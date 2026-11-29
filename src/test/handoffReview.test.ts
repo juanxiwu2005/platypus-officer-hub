@@ -12,6 +12,7 @@ import { draftPayload } from "../pages/Handoff"
 import { addDays } from "../lib/dates"
 import type { DemoState, HandbookSource } from "../data/types"
 import type { HandoffAction } from "../data/handoff"
+import { handOver } from "./handoverHelpers"
 
 /** Fixes from the Claude review of the Handoff redesign (2026-11-09, docs/PROGRESS.md). One block per finding. */
 const act = (s: DemoState, action: HandoffAction) => reducer(s, { type: "handoffAction", action })
@@ -24,7 +25,8 @@ function approved(s0 = season(), roleId = "r-fin", out = "maya"): DemoState {
   s = act(as(s, out), { kind: "confirm", roleId })
   return act(as(s, "alex"), { kind: "approve", roleId })
 }
-const finish = (s: DemoState, name = "Taylor Example", roleId = "r-fin") => act(as(s, "alex"), { kind: "complete", roleId, successor: { kind: "new", name } })
+/** Hand the role to a new person through the five steps (docs/feedback-fix/HANDOFF_FIVE_STEP_CONTRACT.md); the handbook is not needed. */
+const finish = (s: DemoState, name = "Taylor Example", roleId = "r-fin") => handOver(as(s, "alex"), roleId, { kind: "new", name })
 
 describe("1: a second handoff of a role keeps the first one", () => {
   it("the finished round moves to handoffHistory instead of being overwritten", () => {
@@ -40,7 +42,8 @@ describe("1: a second handoff of a role keeps the first one", () => {
 
 describe("2: only current officers lead or stand in", () => {
   it("a president who handed the role over no longer counts as a leader", () => {
-    const s = finish(approved(season(), "r-pres", "alex"), "New President", "r-pres")
+    // The President role goes last, so it is handed over on its own (naming it opens a one-role round).
+    const s = finish({ ...seedDemo(), handoff: null, handoffRoles: [] }, "New President", "r-pres")
     expect(s.people.find(p => p.id === "alex")!.leftOn).toBeTruthy()
     expect(leaders(s)).not.toContain("alex")
     expect(leaders(s)).toContain(s.roles.find(r => r.id === "r-pres")!.holderId)
@@ -141,7 +144,8 @@ describe("7: changing the next officer", () => {
     expect(r.incomingId).not.toBe(first)
     expect(r).toMatchObject({ shadowNodeId: null, reading: {}, readBack: null })
     expect(r.questions?.some(q => q.kind === "unclear")).toBe(true) // the question stays for the outgoing officer
-    expect(s.notifications.some(n => n.recipientId === r.incomingId)).toBe(false)
+    // Nothing of the first pick's (the shadow notice) reaches the second: only their own naming notice.
+    expect(s.notifications.filter(n => n.recipientId === r.incomingId).map(n => n.text)).toEqual(["You are taking over Treasurer. Your handover has five steps."])
     expect(act(s, { kind: "startShadow", roleId: "r-fin" })).not.toBe(s)
   })
 })
@@ -153,13 +157,14 @@ describe("8: a handbook goes stale only when a line it quotes changes", () => {
     expect(handbookFresh(rec(s), handbookSources(s, "r-fin"))).toBe(true)
     expect(rec(finish(s)).completed).toBe(true)
   })
-  it("changing a quoted task makes it stale", () => {
+  it("changing a quoted task makes it stale, which no longer blocks the handover (five steps, contract §4)", () => {
     const s = approved()
     const quoted = rec(s).entries.find(e => e.sourceId.startsWith("task:"))!
     const t = reducer(as(s, "alex"), { type: "updateNode", id: quoted.sourceId.slice(5), patch: { why: "A brand new purpose" } })
     expect(handbookFresh(rec(t), handbookSources(t, "r-fin"))).toBe(false)
-    expect(rec(finish(t)).completed).toBe(false)
+    expect(rec(finish(t)).completed).toBe(true)
   })
+
 })
 
 describe("9: the draft request keeps the interview and does not grow every day", () => {

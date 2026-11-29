@@ -4,7 +4,8 @@ import { reducer } from "../data/store"
 import { clubDraft, validateClub } from "../data/settings"
 import { officers } from "../data/permissions"
 import { claimTask } from "../data/taskWorkflow"
-import { handbookSources, sourceFingerprint } from "../lib/handbook"
+import { handbookSources } from "../lib/handbook"
+import { handOver } from "./handoverHelpers"
 import type { DemoState } from "../data/types"
 import type { HandoffAction, Successor } from "../data/handoff"
 
@@ -18,20 +19,19 @@ function seasonWithoutSample(): DemoState {
   const s = seedDemo()
   return act({ ...s, handoff: null, handoffRoles: [] }, { kind: "start", from: s.today, to: "2026-11-21" })
 }
-/** Draft, confirm (by `speaker`) and approve (president Alex): ready for Finish. */
-function ready(s: DemoState, roleId: string, speaker: string): DemoState {
-  const src = handbookSources(s, roleId)
-  s = act(s, { kind: "draft", roleId, raw: { entries: src.slice(0, 3).map(x => ({ sourceId: x.id })) }, fingerprint: sourceFingerprint(src), model: null, source: "test" })
-  s = act(as(s, speaker), { kind: "confirm", roleId })
-  s = act(as(s, "alex"), { kind: "approve", roleId })
-  return s
-}
-const finish = (s: DemoState, roleId: string, successor: Successor) => act(as(s, "alex"), { kind: "complete", roleId, successor })
+/**
+ * Finish a role's handover (five steps, docs/feedback-fix/HANDOFF_FIVE_STEP_CONTRACT.md): a successor is named and goes through the
+ * steps; "vacant" leaves the role open, which has no step gates. The handbook is no longer part of it.
+ */
+const finish = (s: DemoState, roleId: string, successor: Successor) => successor.kind === "vacant"
+  ? act(as(s, "alex"), { kind: "complete", roleId, successor })
+  : handOver(as(s, "alex"), roleId, successor)
+/** Naming alone (step 1), as Alex. */
+const name = (s: DemoState, roleId: string, successor: Exclude<Successor, { kind: "vacant" }>) => act(as(s, "alex"), { kind: "setIncoming", roleId, successor })
 
 describe("B2: someone already in the club can take a role over", () => {
   it("Sam (Marketing lead) takes the Treasurer role; Marketing becomes open and Settings still save", () => {
-    let s = ready(seasonWithoutSample(), "r-fin", "maya")
-    s = finish(s, "r-fin", { kind: "existing", personId: "sam" })
+    const s = finish(seasonWithoutSample(), "r-fin", { kind: "existing", personId: "sam" })
     expect(record(s, "r-fin")).toMatchObject({ completed: true, incomingId: "sam" })
     expect(holder(s, "r-fin")).toBe("sam")
     expect(holder(s, "r-mkt")).toBeNull()
@@ -41,33 +41,29 @@ describe("B2: someone already in the club can take a role over", () => {
     expect(validateClub(clubDraft(s))).toBeNull()
   })
 
-  it("no duplicate person is created, and the open-tasks go to Sam as Not claimed", () => {
-    let s = ready(seasonWithoutSample(), "r-fin", "maya")
-    const mayaOpen = s.nodes.filter(n => n.ownerId === "maya" && n.status !== "done").map(n => n.id)
-    expect(mayaOpen.length).toBeGreaterThan(0)
+  it("no duplicate person is created, and the open tasks are Sam's at once, with their statuses kept", () => {
+    let s = seasonWithoutSample()
+    const mayaOpen = s.nodes.filter(n => n.ownerId === "maya" && n.status !== "done")
+    expect(mayaOpen.length).toBeGreaterThan(1)
     const people = s.people.length
     s = finish(s, "r-fin", { kind: "existing", personId: "sam" })
     expect(s.people.length).toBe(people)
-    for (const id of mayaOpen) expect(s.nodes.find(n => n.id === id)).toMatchObject({ ownerId: "sam", status: "unclaimed", acceptedOn: null })
-    expect(s.notifications.some(n => n.recipientId === "sam" && n.text.includes("waiting for you"))).toBe(true)
+    for (const n of mayaOpen) expect(s.nodes.find(x => x.id === n.id)).toMatchObject({ ownerId: "sam", status: n.status, assignedOn: s.today })
+    expect(s.notifications.some(n => n.recipientId === "sam" && n.text === `${mayaOpen.length} open tasks from Treasurer are now yours.`)).toBe(true)
   })
 
-  it("transferred tasks wait for the new officer: only they can claim, and then it is accepted", () => {
-    let s = ready(seasonWithoutSample(), "r-fin", "maya")
+  it("moved tasks need no claim: nobody else can take them, and none is left Not claimed", () => {
+    let s = seasonWithoutSample()
     const id = s.nodes.find(n => n.ownerId === "maya" && n.status !== "done")!.id
     s = finish(s, "r-fin", { kind: "existing", personId: "sam" })
     expect(claimTask(s, id, "jordan")).toBe(s)
-    expect(claimTask(s, id, "sam").nodes.find(n => n.id === id)).toMatchObject({ ownerId: "sam", status: "accepted" })
+    expect(s.nodes.filter(n => n.ownerId === "sam" && n.status === "unclaimed")).toEqual([])
   })
 
   it("a former officer can come back: they are an officer again", () => {
-    let s = ready(seasonWithoutSample(), "r-fin", "maya")
-    s = finish(s, "r-fin", { kind: "new", name: "Taylor Example" })
+    let s = finish(seasonWithoutSample(), "r-fin", { kind: "new", name: "Taylor Example" })
     expect(s.people.find(p => p.id === "maya")!.leftOn).toBeTruthy()
-    // Taylor hands the role back to Maya in a new round.
-    s = act(as(s, "alex"), { kind: "startRole", roleId: "r-fin" })
-    const taylor = holder(s, "r-fin")!
-    s = ready(s, "r-fin", taylor)
+    // Taylor hands the role back to Maya in a new round (naming opens it; no separate Start).
     s = finish(s, "r-fin", { kind: "existing", personId: "maya" })
     const maya = s.people.find(p => p.id === "maya")!
     expect(maya.leftOn).toBeUndefined()
@@ -76,35 +72,37 @@ describe("B2: someone already in the club can take a role over", () => {
     expect(validateClub(clubDraft(s))).toBeNull()
   })
 
-  it("is refused for: the president role leaving its post, the person already holding the role, an unknown person", () => {
-    const s = ready(seasonWithoutSample(), "r-fin", "maya")
+  it("naming is refused for: the president leaving their post, the person already holding the role, an unknown person", () => {
+    const s = as(seasonWithoutSample(), "alex")
     // Alex is the president: taking Treasurer would leave no president.
-    expect(finish(s, "r-fin", { kind: "existing", personId: "alex" })).toEqual(s)
-    expect(finish(s, "r-fin", { kind: "existing", personId: "maya" })).toEqual(s)
-    expect(finish(s, "r-fin", { kind: "existing", personId: "nobody" })).toEqual(s)
+    expect(name(s, "r-fin", { kind: "existing", personId: "alex" })).toEqual(s)
+    expect(name(s, "r-fin", { kind: "existing", personId: "maya" })).toEqual(s)
+    expect(name(s, "r-fin", { kind: "existing", personId: "nobody" })).toEqual(s)
   })
 
-  it("only the president or vice president can finish a handoff", () => {
-    const s = ready(seasonWithoutSample(), "r-fin", "maya")
+  it("only the president can finish a handover, and a successor can no longer be given at the finish", () => {
+    const s = seasonWithoutSample()
     const attempt = act(as(s, "sam"), { kind: "complete", roleId: "r-fin", successor: { kind: "existing", personId: "sam" } })
     expect(attempt).toEqual(as(s, "sam"))
+    expect(act(as(s, "alex"), { kind: "complete", roleId: "r-fin", successor: { kind: "existing", personId: "sam" } })).toEqual(as(s, "alex"))
+    expect(act(as(s, "alex"), { kind: "complete", roleId: "r-fin", incomingName: "Taylor Example" })).toEqual(as(s, "alex"))
   })
 
   it("a new person still cannot reuse a name already in the club", () => {
-    const s = ready(seasonWithoutSample(), "r-fin", "maya")
-    const name = s.people.find(p => p.id === "sam")!.name
-    expect(finish(s, "r-fin", { kind: "new", name: name.toUpperCase() })).toEqual(s)
+    const s = as(seasonWithoutSample(), "alex")
+    const taken = s.people.find(p => p.id === "sam")!.name
+    expect(name(s, "r-fin", { kind: "new", name: taken.toUpperCase() })).toEqual(s)
   })
 })
 
 describe("B5: a role nobody holds can be handed over", () => {
   /** Maya's Treasurer role left open at the end of her handoff. */
   function leftOpen(): DemoState {
-    return finish(ready(seasonWithoutSample(), "r-fin", "maya"), "r-fin", { kind: "vacant" })
+    return finish(seasonWithoutSample(), "r-fin", { kind: "vacant" })
   }
 
   it("leaving a role open: no officer, tasks have no owner and are Not claimed, Maya is a former officer", () => {
-    const before = ready(seasonWithoutSample(), "r-fin", "maya")
+    const before = as(seasonWithoutSample(), "alex")
     const mayaOpen = before.nodes.filter(n => n.ownerId === "maya" && n.status !== "done").map(n => n.id)
     const s = finish(before, "r-fin", { kind: "vacant" })
     expect(holder(s, "r-fin")).toBeNull()
@@ -116,7 +114,7 @@ describe("B5: a role nobody holds can be handed over", () => {
   })
 
   it("the president role can never be left open", () => {
-    const s = ready(seasonWithoutSample(), "r-pres", "alex")
+    const s = as(seasonWithoutSample(), "alex")
     expect(finish(s, "r-pres", { kind: "vacant" })).toEqual(s)
   })
 
@@ -126,13 +124,11 @@ describe("B5: a role nobody holds can be handed over", () => {
     expect(finish(again, "r-fin", { kind: "vacant" })).toEqual(again)
   })
 
-  it("the president answers for an open role: interview, confirm, then a new person takes it", () => {
+  it("the president answers for an open role (old interview action), then a new person takes it", () => {
     let s = act(as(leftOpen(), "alex"), { kind: "startRole", roleId: "r-fin" })
     expect(record(s, "r-fin")).toMatchObject({ completed: false, incomingId: null })
-    expect(record(s, "r-fin").entries.length).toBeGreaterThan(0) // the work already done is kept
     s = act(s, { kind: "interview", roleId: "r-fin", lines: ["Reconcile after every event."] }) // president answering
     expect(record(s, "r-fin").interview).toEqual(["Reconcile after every event."])
-    s = ready(s, "r-fin", "alex")
     s = finish(s, "r-fin", { kind: "new", name: "Riley Example" })
     const riley = holder(s, "r-fin")!
     expect(s.people.find(p => p.id === riley)).toMatchObject({ name: "Riley Example", roleId: "r-fin" })
@@ -196,7 +192,7 @@ describe("D7: hand over one role without a club-wide season", () => {
     expect(s.handoffRoles.map(r => r.roleId)).toEqual(["r-fin", "r-mkt"])
   })
 
-  it("only the president or vice president can start one", () => {
+  it("only the role's handover lead (here the president) can start one", () => {
     const s0 = { ...seedDemo(), handoff: null, handoffRoles: [] }
     expect(act(as(s0, "maya"), { kind: "startRole", roleId: "r-fin" })).toEqual(as(s0, "maya"))
     expect(act(as(s0, "alex"), { kind: "startRole", roleId: "nope" })).toEqual(as(s0, "alex"))
@@ -204,7 +200,6 @@ describe("D7: hand over one role without a club-wide season", () => {
 
   it("the one-role handoff finishes and does not touch other roles", () => {
     let s = act(as({ ...seedDemo(), handoff: null, handoffRoles: [] }, "alex"), { kind: "startRole", roleId: "r-fin" })
-    s = ready(s, "r-fin", "maya")
     s = finish(s, "r-fin", { kind: "new", name: "Casey Example" })
     expect(holder(s, "r-fin")).not.toBe("maya")
     expect(holder(s, "r-mkt")).toBe("sam")

@@ -2,6 +2,7 @@ import type { ActivityEvent, ActivityFact, Cheer, DemoState, Event, Node, Nudge,
 import type { ReminderDelivery } from "../reminders/contracts"
 import { ACTIVITY_KINDS, isActivityFact, liveActivityId, nextActivitySeq } from "./activityIds"
 import { daysBetween } from "../lib/dates"
+import { meetingDone } from "../lib/handoverSteps"
 
 /**
  * Live activity events (R0, docs/feedback-fix/CHEERS_R0_CONTRACT.md §3–§4). The reducer hands over the state before and after
@@ -17,7 +18,13 @@ const BUDGET_ACTIONS = new Set([
   "budgetLineAdd", "budgetLineUpdate", "budgetLineDelete",
   "startFunding", "advanceFunding", "fundingAmount", "fundingSpend", "fundingSpendBy", "fundingPackage",
 ])
+/**
+ * Boolean fields of a role's handover record whose change to true is a step. `confirmed`, `approved` and `reviewed` belong to the
+ * six-step Handoff (old data and its old actions) and stay readable; the five-step handover adds `named` and `met` (contract §4).
+ */
 const HANDOFF_STEPS = ["confirmed", "approved", "completed", "reviewed"] as const
+/** The one-on-one is met when both sides confirmed it. meetingDone only reads two fields, so a malformed saved value is simply not met. */
+const metOf = (h: RoleHandoff | undefined) => meetingDone(h?.meeting)
 /** The demo clock is moved by the lead, but what it triggers is done by the club's schedule, not a person. */
 export const CLOCK_ACTOR = "system:clock"
 
@@ -137,9 +144,13 @@ export function deriveActivity(prev: DemoState, next: DemoState, action: { type:
   const oldHandoffs = new Map<string, RoleHandoff>()
   for (const h of keyed<RoleHandoff>(prev.handoffRoles, "roleId")) if (!oldHandoffs.has(h.roleId)) oldHandoffs.set(h.roleId, h)
   for (const h of keyed<RoleHandoff>(next.handoffRoles, "roleId")) {
-    const old = oldHandoffs.get(h.roleId)
+    const old = oldHandoffs.get(h.roleId), who = people(h.outgoingId, h.incomingId)
+    // Step 1: a next officer named (or another one) while the round is open. The person is in personIds; facts hold IDs only.
+    if (!h.completed && typeof h.incomingId === "string" && h.incomingId && h.incomingId !== old?.incomingId)
+      add("handoff.step", who, { facts: { roleId: h.roleId, step: "named" } })
+    if (metOf(h) && !metOf(old)) add("handoff.step", who, { facts: { roleId: h.roleId, step: "met" } })
     for (const step of HANDOFF_STEPS) if (h[step] === true && old?.[step] !== true)
-      add("handoff.step", people(h.outgoingId, h.incomingId), { facts: { roleId: h.roleId, step } })
+      add("handoff.step", who, { facts: { roleId: h.roleId, step } })
   }
 
   // Cheers (R1, docs/feedback-fix/CHEERS_R1_CONTRACT.md §2): the sender is the actor. IDs and numbers only: never the note, and

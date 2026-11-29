@@ -7,6 +7,7 @@ import { handbookSources, sourceFingerprint } from "../lib/handbook"
 import { currentStep, handoffSteps, nextLine, presidentWaitsFor, STEP_IDS, visibleRoleIds } from "../lib/handoffSteps"
 import type { DemoState } from "../data/types"
 import type { HandoffAction } from "../data/handoff"
+import { readyToHandOver } from "./handoverHelpers"
 
 /** Handoff in six steps (Juanxi 2026-11-29): name, fill the gaps, learn, meet, hand over, first 30 days. */
 const act = (s: DemoState, action: HandoffAction) => reducer(s, { type: "handoffAction", action })
@@ -72,7 +73,10 @@ describe("handoffSteps", () => {
     s = act(as(s, "maya"), { kind: "confirm", roleId: "r-fin" })
     expect(handoffSteps(as(s, "alex"), "r-fin", true)[4].mine).toBe(true)
     s = act(as(s, "alex"), { kind: "approve", roleId: "r-fin" })
-    s = act(s, { kind: "complete", roleId: "r-fin" })
+    // Since the five-step handover (contract §4) the approval alone no longer finishes it: the reading, cards and one-on-one do.
+    expect(act(s, { kind: "complete", roleId: "r-fin" })).toBe(s)
+    s = act(readyToHandOver(s, "r-fin"), { kind: "complete", roleId: "r-fin" })
+
     const steps = handoffSteps(as(s, incomingOf(s)), "r-fin", false)
     expect(steps[4].done).toBe(true)
     expect(steps[5].mine).toBe(true)
