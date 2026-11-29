@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test"
 import { ask, closeRail, demoClock, noOverflow, resetDemo, viewAs } from "./helpers"
-import { openRole, step } from "./handoffHelpers"
+import { confirmHandover, incomingIdOf, meet, nameNext, openRolePage, openStep, setLearning } from "./handoffHelpers"
 
 test.beforeEach(async ({ page }) => { await page.route("**/api/health", r => r.fulfill({ json: { ok: true, configured: true, provider: "mock", model: "mock" } })) })
 
@@ -128,35 +128,31 @@ test("Plan B appears when the funding decision date is reached without approval"
   await expect(page.getByText("No-food version", { exact: true })).toBeVisible()
 })
 
-test("sourced handbook requires outgoing confirmation before presidential approval", async ({ page }) => {
-  await page.route("**/api/handbook/draft", r => {
-    const data = r.request().postDataJSON(); expect(JSON.stringify(data)).not.toMatch(/personalBuffer|demoLinkKey|email|dataUrl|busyWeeks/)
-    return r.fulfill({ json: { entries: [{ sourceId: "task:t-recon", text: "Hallucinated 2099-01-01" }, { sourceId: "interview:r-fin:1" }], model: "mock-live-contract", provider: "mock", source: "ai" } })
-  })
-  const role = await openRole(page, "Treasurer") // the sample roles are already in a handoff (P3-A)
-  await step(role, 2)
-  await role.getByRole("button", { name: "Draft role handbook" }).click()
-  const draft = role.getByTestId("handbook-draft")
-  await expect(draft).toContainText("AI-selected source extracts")
-  await expect(draft).not.toContainText("Hallucinated")
-  // Only the outgoing officer confirms (step 2); the president approves after that (step 5).
-  await expect(role.getByRole("button", { name: "Confirm as outgoing officer", exact: true })).toHaveCount(0)
-  // The handbook reads in sections (stage 4): the interview note comes first, so the task record is Source 2. The source line names no raw id.
-  await draft.getByText("Source 2", { exact: true }).click()
-  await expect(draft.getByRole("link", { name: "Open task record" })).toBeVisible()
-  await expect(draft).not.toContainText("task:t-recon")
-  await step(role, 5)
-  await expect(role.getByRole("button", { name: "Approve as president", exact: true })).toBeDisabled()
-  await viewAs(page, "maya")
-  await step(role, 2)
-  await role.getByRole("button", { name: "Confirm as outgoing officer", exact: true }).click()
+// The five-step handover (2026-11-29) replaced the handbook sign-off: only the president confirms, and only once every earlier step
+// is done (contract §1, decisions 5 and 7). DRAFTED BY W4 BEFORE INTEGRATION: passes only once W1, W2 and W3 are merged.
+test("only the president confirms a handover, only after every earlier step, and no step calls the AI", async ({ page }) => {
+  const ai: string[] = []
+  page.on("request", r => { if (/\/api\/(chat|handbook)/.test(r.url())) ai.push(r.url()) })
+  await openRolePage(page, "r-fin", "Treasurer") // the sample roles are already in a handoff (P3-A)
+  await nameNext(page, { name: "Taylor Example" })
+  const taylor = await incomingIdOf(page, "r-fin")
+  // Read and cards done; the one-on-one not yet: the button is disabled and says why.
+  await setLearning(page, taylor)
+  const step = await openStep(page, "handover")
+  await expect(step.getByRole("button", { name: "Confirm the handover", exact: true })).toBeDisabled()
+  await expect(step).toContainText("The one-on-one is not marked as done yet.")
+  await meet(page, "alex", taylor)
+  // The outgoing officer and the next officer cannot confirm it.
+  for (const viewer of ["maya", taylor]) {
+    await viewAs(page, viewer)
+    await expect(page.getByRole("button", { name: "Confirm the handover", exact: true })).toHaveCount(0)
+  }
   await viewAs(page, "alex")
-  await step(role, 5)
-  await role.getByRole("button", { name: "Approve as president", exact: true }).click()
-  await expect(role).toContainText("President approved")
+  await confirmHandover(page)
+  await expect(page.locator("main")).toContainText("Handed over to Taylor Example")
   await page.reload()
-  const again = await openRole(page, "Treasurer", false)
-  await step(again, 5)
-  await expect(again).toContainText("President approved")
+  await openRolePage(page, "r-fin", "Treasurer")
+  await expect(page.locator("main")).toContainText("Handed over to Taylor Example")
   expect(await noOverflow(page)).toBeLessThanOrEqual(1)
+  expect(ai).toEqual([])
 })

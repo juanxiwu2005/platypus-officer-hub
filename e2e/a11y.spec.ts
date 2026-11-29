@@ -154,7 +154,7 @@ const DETAIL_TRIGGERS: [string, string, (p: Pg) => import("@playwright/test").Lo
   ["flow step", "/events", p => p.getByTestId("flow-node-purchaseRequest")],
   ["task", "/tasks", p => p.locator("main button.task-title").first()],
   ["funding", "/events?event=e-night&view=budget", p => p.getByRole("button", { name: "Funding application", exact: true })],
-  ["handoff", "/handoff", p => p.locator("main button.relay").first()],
+  // No "handoff" entry: a role's handover is a page (/handoff/<roleId>) since 2026-11-29, not a Details panel.
   // The Settings workflow editor draws its own canvas: the Event Plan step is `workflow-task-plan` there (WORKFLOW_SETTINGS_REDESIGN).
   ["workflow settings", "/settings", p => p.getByTestId("workflow-builder").getByTestId("workflow-task-plan")],
 ]
