@@ -174,6 +174,7 @@ export function completeSetup(s: DemoState, d: ClubDraft, rawEvent: unknown, eve
   delete cleanWorkspace.matchingContext
   delete cleanWorkspace.activity // a new club starts a new activity record (R0); the prior club's events are not carried over
   delete cleanWorkspace.cheers // and no cheers from the prior club (R1)
+  delete cleanWorkspace.learning // nor the prior club's people's learning progress (option B)
   // Nor the prior club's Playbook (its authors, votes and reads are the prior club's people), its earlier handoff rounds
   // (they would feed "Start from your handoff notes") or its onboarding checklist (role IDs). Role terms restart from the new holders.
   delete cleanWorkspace.playbook
