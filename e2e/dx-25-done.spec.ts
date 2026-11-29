@@ -15,7 +15,7 @@ async function withChain(page: Page) {
   await fresh(page, "/events?event=e-night&view=budget")
   await closeRail(page)
   await page.getByRole("button", { name: "Funding application", exact: true }).click()
-  await expect(page.locator("main .chain li").nth(1)).toBeAttached()
+  await expect(page.locator(".funding-detail .chain li").nth(1)).toBeAttached()
 }
 
 test.describe("with motion", () => {
@@ -25,7 +25,7 @@ test.describe("with motion", () => {
     await withChain(page)
     const r = await page.evaluate(async () => {
       // Any finished stop that has a line leading to it (the first stop of a chain has none).
-      const li = [...document.querySelectorAll("main .chain li")].find(x => !x.matches(":first-child"))!
+      const li = [...document.querySelectorAll(".funding-detail .chain li")].find(x => !x.matches(":first-child"))!
       // Make this stop look exactly as Chain draws a finished stop.
       li.className = "past done"; li.querySelector(".dot")!.className = "dot done"
       const plain = { line: getComputedStyle(li, "::before").animationName, dot: getComputedStyle(li.querySelector(".dot")!).animationName }
@@ -93,7 +93,7 @@ test.describe("Reduce Motion", () => {
   test("no movement: no animation on the line, dot or number", async ({ page }) => {
     await withChain(page)
     const r = await page.evaluate(() => {
-      const li = [...document.querySelectorAll("main .chain li")].find(x => !x.matches(":first-child"))!
+      const li = [...document.querySelectorAll(".funding-detail .chain li")].find(x => !x.matches(":first-child"))!
       // Make this stop look exactly as Chain draws a finished stop.
       li.className = "past done"; li.querySelector(".dot")!.className = "dot done"
       li.classList.add("just-done")
