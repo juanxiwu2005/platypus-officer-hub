@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test"
 import { openMore, viewAs } from "./helpers"
+import { nameNext, openRole, step, treasurerApproved } from "./handoffHelpers"
 
 // Handoff stage 1 (docs/HANDOFF_EXECUTION_PLAN.md §3). The sample club's handoff season is already open (P3-A).
 test.beforeEach(async ({ page }) => {
@@ -7,18 +8,11 @@ test.beforeEach(async ({ page }) => {
   await page.route("**/api/handbook/draft", r => r.fulfill({ json: { entries: [{ sourceId: "interview:r-fin:1" }], model: "mock", provider: "mock", source: "ai" } }))
 })
 
-/** Treasurer: draft, Maya confirms, Alex approves, finish. Leaves the viewer on Alex (the president). */
+/** Treasurer: Alex names the next officer, drafts, Maya confirms, Alex approves and finishes. Leaves the viewer on Alex (the president). */
 async function handOverTreasurer(page: Page) {
-  await page.goto("/#/handoff")
-  await expect(page.getByRole("button", { name: "Save dates" })).toBeVisible()
-  await page.getByRole("button", { name: /^Treasurer handbook/ }).click()
-  const role = page.getByRole("region", { name: "Treasurer handbook" })
-  await role.getByRole("button", { name: "Draft role handbook" }).click()
-  await expect(role.getByTestId("handbook-draft")).toBeVisible()
-  await viewAs(page, "maya")
-  await role.getByRole("button", { name: "Confirm as outgoing officer", exact: true }).click()
-  await viewAs(page, "alex")
-  await role.getByRole("button", { name: "Approve as president", exact: true }).click()
+  const role = await openRole(page, "Treasurer")
+  await nameNext(role, "Incoming Treasurer (example)")
+  await treasurerApproved(page, role)
   await role.getByRole("button", { name: "Finish role handoff" }).click()
   await expect(role).toContainText("Handed to Incoming Treasurer (example)")
 }
@@ -48,24 +42,27 @@ test("a role added in Settings during the season gets its own handbook card", as
   await settings.getByRole("button", { name: "Add role", exact: true }).click()
   await settings.getByLabel("Role title", { exact: true }).last().fill("Events Chair")
   await expect(settings.getByRole("status")).toContainText("Saved")
-  await page.goto("/#/handoff")
-  await page.getByRole("button", { name: /^Events Chair handbook/ }).click()
-  const role = page.getByRole("region", { name: "Events Chair handbook" })
-  await expect(role).toBeVisible()
-  await expect(page.getByText("Start the handoff season to draft this handbook")).toHaveCount(0)
+  // A role added later is not in a handoff yet: its panel opens on step 1, and the president can start it from step 2.
+  const role = await openRole(page, "Events Chair")
+  await expect(role.getByRole("button", { name: /^Step 1: / })).toHaveAttribute("aria-current", "step")
+  await step(role, 2)
+  await role.getByRole("button", { name: "Start this role's handoff" }).click()
+  await expect(role.getByRole("button", { name: "Draft role handbook" })).toBeVisible()
 })
 
 test("a new interview box is empty with a hint, not prefilled", async ({ page }) => {
   await page.goto("/#/handoff")
-  await page.getByRole("button", { name: "Save dates" }).waitFor()
-  // A season the president starts from scratch: clear the sample season first.
+  await page.getByTestId("role-handbooks").waitFor()
+  // A handoff the president starts from scratch: clear the sample handoff first.
   await page.evaluate(() => { const s = JSON.parse(localStorage.getItem("platypus.v1.demo")!); s.handoff = null; s.handoffRoles = []; localStorage.setItem("platypus.v1.demo", JSON.stringify(s)) })
   await page.reload()
-  await page.getByRole("button", { name: "Start handoff season" }).click()
-  await page.getByRole("button", { name: /^Treasurer handbook/ }).click()
-  const box = page.getByRole("region", { name: "Treasurer handbook" }).getByLabel("Outgoing interview")
+  const role = await openRole(page, "Treasurer", false)
+  await step(role, 2)
+  await role.getByRole("button", { name: "Start this role's handoff" }).click()
+  await viewAs(page, "maya") // the outgoing officer fills the gaps
+  const box = role.getByLabel("Outgoing interview")
   await expect(box).toHaveValue("")
   await expect(box).toHaveAttribute("placeholder", "One point per line")
   await expect(box).toHaveAccessibleDescription("Fictional only — never paste real transcripts or participant details.")
-  await expect(page.getByRole("region", { name: "Treasurer handbook" }).getByTestId("interview-fictional")).toBeVisible()
+  await expect(role.getByTestId("interview-fictional")).toBeVisible()
 })

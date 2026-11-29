@@ -1,21 +1,20 @@
-import { lazy, Suspense, useEffect, useState, type CSSProperties } from "react"
+import { useEffect, useState, type CSSProperties } from "react"
 import { isOfficer } from "../data/permissions"
 import type { Successor } from "../data/handoff"
-import { Link, useSearchParams } from "react-router-dom"
+import { Link, Navigate, useSearchParams } from "react-router-dom"
 import { PageHead } from "../components/Page"
 import { useStore, useViewer } from "../data/store"
 import { useRail } from "../components/rail/RailContext"
-import { handoffDates } from "../engine/schedule"
 import { handbookFresh, handbookSources, sourceFingerprint, sanitizeHandbook, WEEK_ONE } from "../lib/handbook"
 import { HANDBOOK_SECTIONS, localHandbook, sectionOf } from "../lib/handbookDraft"
 import { roleDossier, type DossierBlock, type DossierRow } from "../lib/roleDossier"
 import { handoffRisk } from "../lib/handoffRisk"
+import { currentStep, handoffSteps, learnCounts, nextLine, presidentWaitsFor, visibleRoleIds } from "../lib/handoffSteps"
 import { NewOfficerCard, QuestionsList, ReviewsPanel } from "./HandoffNewOfficer"
-import { RoleChanges, StarterQuestions } from "./HandoffRoleChanges"
+import { StarterQuestions } from "./HandoffRoleChanges"
 import { aiMiss, aiWaitMs, callApi } from "../lib/api"
 import { Feedback } from "../components/Feedback"
-import { Avatar, Chain, Empty, Hover, Info, Ring, RISK_SHAPE, useStatusStyles, useTouch, type Stop } from "../components/ui"
-import { Bts, BtsRow } from "../components/Bts"
+import { Avatar, Empty, Hover, Info, RISK_SHAPE, useStatusStyles, useTouch } from "../components/ui"
 import { fmtShort } from "../lib/dates"
 import { withSourceNames } from "../lib/sourceNames"
 import type { HandbookSource, RoleHandoff } from "../data/types"
@@ -33,14 +32,8 @@ function RiskMark({ color, label }: { color: "green" | "yellow" | "red"; label: 
  */
 export const draftPayload = (sources: HandbookSource[]) => [...sources.filter(s => s.kind === "interview"), ...sources.filter(s => s.kind !== "interview")].slice(0, 100).map(({ id, kind, text }) => ({ id, kind, text }))
 const RISK_COLOR = { high: "red", medium: "yellow", low: "green" } as const
-// Option B (2026-11-28): each person's learning path, loaded with its rule cards only when "My path" or the team table opens.
-const MyPath = lazy(() => import("./HandoffPath"))
-const TeamLearning = lazy(() => import("./HandoffPath").then(m => ({ default: m.TeamLearning })))
-const STATIONS = ["reading", "cards", "handbook", "firstWeek", "day30"] as const
-type StationParam = typeof STATIONS[number]
-const stationParam = (v: string | null): StationParam | undefined => STATIONS.find(s => s === v)
 const STEPS = ["Interview", "Handbook", "Confirmed", "Approved", "Handed over", "First week", "Day 30"]
-/** Seven checkpoints per role; the ring shows how many are done. */
+/** Seven checkpoints per role (kept for the record's own tests; the screen uses the six steps in src/lib/handoffSteps.ts). */
 export function roleProgress(r: RoleHandoff | undefined): { done: number; stage: string } {
   if (!r) return { done: 0, stage: "Not started" }
   const flags = [r.interview.length > 0, r.entries.length > 0, r.confirmed, r.approved, r.completed, r.checks.length === WEEK_ONE.length, r.reviewed]
@@ -49,76 +42,50 @@ export function roleProgress(r: RoleHandoff | undefined): { done: number; stage:
   return { done, stage: next < 0 ? "Complete" : STEPS[next] }
 }
 
-/** Handoff as a relay (v1.1): one season track and one baton card per role. */
+/**
+ * Handoff (Juanxi 2026-11-29): one card per role and nothing else. No season dates, no timeline, no Team | My path switch,
+ * no team learning table. Each card says who acts next; the cards that need the viewer come first. The president and vice
+ * president see every role; anyone else sees only the roles they hand over or take over. Study lives in Rules.
+ */
 export default function Handoff() {
-  const { state, dispatch } = useStore()
+  const { state } = useStore()
   const { canNudge } = useViewer()
   const rail = useRail()
   const statusStyles = useStatusStyles()
   const [params] = useSearchParams()
-  const station = stationParam(params.get("station"))
-  // Leads open on the team board, everyone else on their own path. Chosen once on arrival, so switching "View as" keeps the view.
-  const [view, setView] = useState<"team" | "path">(() => params.get("view") === "path" || station ? "path" : canNudge ? "team" : "path")
-  const [teamLearning, setTeamLearning] = useState(false)
-  const [from, setFrom] = useState(state.handoff?.from ?? state.today), [to, setTo] = useState(state.handoff?.to ?? handoffDates(state.today).review)
-  const start = state.handoff?.from ?? from
-  const d = handoffDates(start)
-  const marks = [["Start", start], ["Interview", d.interview], ["Handbook", d.weekOne], ["First week", d.weekTwo], ["Day 30", d.review]] as const
-  const stops: Stop[] = marks.map(([label, date], i) => {
-    const next = marks[i + 1]?.[1]
-    const state_ = !state.handoff ? "todo" : next && state.today >= next ? "done" : state.today >= date ? "now" : "todo"
-    return { key: label, label, state: state_, hint: <><b>{label}</b><span className="hc-line">{state.handoff ? fmtShort(date) : "Starts when the season starts"}</span></> }
-  })
-  // The president looks at the riskiest role first; roles already handed over go last.
-  const rolesByRisk = state.roles.map((role, i) => ({ role, i, risk: handoffRisk(state, role.id), done: !!state.handoffRoles.find(h => h.roleId === role.id)?.completed }))
-    .sort((a, b) => Number(a.done) - Number(b.done) || b.risk.score - a.risk.score || a.i - b.i)
+  // Old links to the former "My path" view open the study page in Rules.
+  if (params.get("view") === "path" || params.get("station")) return <Navigate to="/rules?view=study" replace />
+  const visible = new Set(visibleRoleIds(state, canNudge))
+  const cards = state.roles.map((role, i) => ({ role, i, risk: handoffRisk(state, role.id), line: nextLine(state, handoffSteps(state, role.id, canNudge)) }))
+    .filter(c => visible.has(c.role.id))
+    .sort((a, b) => Number(b.line.mine) - Number(a.line.mine) || Number(a.line.done) - Number(b.line.done) || b.risk.score - a.risk.score || a.i - b.i)
   return <>
-    <PageHead path="/handoff" actions={canNudge && <form className="add-row" onSubmit={e => { e.preventDefault(); dispatch({ type: "handoffAction", action: { kind: "start", from, to } }) }}>
-      <input type="date" aria-label="Season starts" value={from} onChange={e => setFrom(e.target.value)} />
-      <span className="small muted">to</span>
-      <input type="date" aria-label="Season ends" value={to} onChange={e => setTo(e.target.value)} />
-      <button className="btn btn-primary small" disabled={!from || !to || from > to}>{state.handoff && !state.handoff.partial ? "Save dates" : "Start handoff season"}</button>
-    </form>} />
-    <div className="seg" role="group" aria-label="Handoff view">
-      <button type="button" aria-pressed={view === "team"} onClick={() => setView("team")}>Team</button>
-      <button type="button" aria-pressed={view === "path"} onClick={() => setView("path")}>My path</button>
-    </div>
-    {view === "path" ? <Suspense fallback={<p className="small muted">Loading…</p>}><MyPath station={station} /></Suspense> : <>
-    <section className="card season">
-      <Chain label="Handoff season" stops={stops} />
-      <BtsRow><Bts label="Rule engine">Five checkpoints from the season start date: the interview, handbook, first-week and day-30 dates are worked out from it. A checkpoint is done when the next checkpoint's date arrives, not its own.</Bts></BtsRow>
-    </section>
-    <section className="relay-grid" data-testid="role-handbooks" aria-label="Role handbooks">
-      {rolesByRisk.map(({ role, risk }) => {
+    <PageHead path="/handoff" />
+    {cards.length ? <section className="relay-grid" data-testid="role-handbooks" aria-label="Role handoffs">
+      {cards.map(({ role, risk, line }) => {
         const r = state.handoffRoles.find(x => x.roleId === role.id)
         const out = state.people.find(p => p.id === (r?.outgoingId ?? role.holderId))
         const inc = state.people.find(p => p.id === r?.incomingId)
-        const p = roleProgress(r)
         return <button type="button" key={role.id} className="relay" onClick={() => rail.show({ kind: "handoff", roleId: role.id })}>
-          <span className="relay-role">{role.displayName}</span><span className="sr-only"> handbook </span>
+          <span className="relay-role">{role.displayName}</span><span className="sr-only"> handoff </span>
           <span className="relay-people">
             <Avatar name={out?.name} />
             <svg viewBox="0 0 40 12" aria-hidden="true"><path d="M2 6h32M28 1l6 5-6 5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>
-            <Avatar name={inc?.name} title={inc?.name ?? "Incoming officer not named yet"} />
+            <Avatar name={inc?.name} title={inc?.name ?? "Next officer not named yet"} />
           </span>
-          <span className="relay-foot">{!r?.completed && <RiskMark color={RISK_COLOR[risk.level]} label={`Handover risk ${risk.level}: ${risk.reasons.join(", ")}`} />}<Ring value={p.done} max={7} size={34} label={`${p.done} of 7 steps`} /><span className={`pill sm ${p.stage === "Complete" ? "" : "quiet"}`} style={{ "--pill": (p.stage === "Complete" ? statusStyles.done : p.done ? statusStyles.accepted : statusStyles.unclaimed).color } as CSSProperties}>{p.stage}</span></span>
+          <span className="relay-foot">{!line.done && <RiskMark color={RISK_COLOR[risk.level]} label={`Handover risk ${risk.level}: ${risk.reasons.join(", ")}`} />}<span data-testid="handoff-next" className={`pill sm ${line.mine || line.done ? "" : "quiet"}`} style={{ "--pill": (line.done ? statusStyles.done : line.mine ? statusStyles.accepted : statusStyles.unclaimed).color } as CSSProperties}>{line.text}</span></span>
         </button>
       })}
-    </section>
-    {canNudge && <div className="action-row"><button type="button" className="btn small" aria-pressed={teamLearning} onClick={() => setTeamLearning(o => !o)}>Learning progress</button></div>}
-    {canNudge && teamLearning && <Suspense fallback={<p className="small muted">Loading…</p>}><TeamLearning /></Suspense>}
-    </>}
+    </section> : <Empty>Nothing to hand over for you right now. <Link to="/rules?view=study">Study the club rules</Link> any time.</Empty>}
   </>
 }
 
-/** One role's handbook, Trainual-style: steps with a progress bar, sources on hover. */
+/** One role's handoff in the rail: six steps, one per page with Back and Next (Juanxi 2026-11-29). */
 export function HandoffRoleDetail({ roleId }: { roleId: string }) {
   const { state } = useStore()
   const role = state.roles.find(r => r.id === roleId)
-  const record = state.handoffRoles.find(r => r.roleId === roleId)
   if (!role) return <Empty>This role no longer exists.</Empty>
-  if (!record) return <section className="form-stack"><h2>{role.displayName} handbook</h2><Dossier roleId={role.id} open /><RoleChanges roleId={role.id} /><StartRole roleId={role.id} /></section>
-  return <RolePanel record={record} title={`${role.displayName} handbook`} />
+  return <RolePanel roleId={roleId} record={state.handoffRoles.find(r => r.roleId === roleId)} />
 }
 
 /**
@@ -156,32 +123,46 @@ function StartRole({ roleId, label = "Hand over this role" }: { roleId: string; 
   return <button type="button" className="btn btn-primary" onClick={() => dispatch({ type: "handoffAction", action: { kind: "startRole", roleId } })}>{label}</button>
 }
 
-function RolePanel({ record: r, title }: { record: RoleHandoff; title: string }) {
+
+function RolePanel({ roleId, record: r }: { roleId: string; record: RoleHandoff | undefined }) {
   const touch = useTouch()
-  const { state, dispatch } = useStore(); const { canNudge } = useViewer(); const role = state.roles.find(x => x.id === r.roleId)
+  const { state, dispatch } = useStore(); const { canNudge } = useViewer()
+  const role = state.roles.find(x => x.id === roleId)!
+  const steps = handoffSteps(state, roleId, canNudge)
+  const [at, setAt] = useState(() => currentStep(steps))
   // A role nobody holds has nobody to interview, so the president answers for it.
-  const open = !role?.holderId
-  const self = state.viewerId === r.outgoingId || (canNudge && open)
-  const [interview, setInterview] = useState(r.interview.join("\n")), [name, setName] = useState(`Incoming ${state.roles.find(x => x.id === r.roleId)?.displayName} (example)`), [who, setWho] = useState("new"), [busy, setBusy] = useState(false), [notice, setNotice] = useState("")
+  const vacantRole = !role.holderId
+  const self = !!r && (state.viewerId === r.outgoingId || (canNudge && vacantRole))
+  const [interview, setInterview] = useState(r?.interview.join("\n") ?? ""), [name, setName] = useState(`Incoming ${role.displayName} (example)`), [who, setWho] = useState("new"), [busy, setBusy] = useState(false), [notice, setNotice] = useState("")
   // An answer to a question (or a read-back line) adds to the interview from outside this box; the box follows the record.
-  const saved = r.interview.join("\n")
+  const saved = r?.interview.join("\n") ?? ""
   useEffect(() => setInterview(saved), [saved])
-  const sources = r.completed ? r.sources : handbookSources(state, r.roleId), fresh = handbookFresh(r, sources)
+  const sources = !r ? [] : r.completed ? r.sources : handbookSources(state, roleId), fresh = !!r && handbookFresh(r, sources)
   const act = (action: import("../data/handoff").HandoffAction) => dispatch({ type: "handoffAction", action })
-  const p = roleProgress(r)
-  const risk = handoffRisk(state, r.roleId)
-  const upcoming = roleDossier(state, r.roleId).blocks.calendar.filter(row => row.id.startsWith("deadline:"))
+  const nameOf = (id: string | null | undefined) => state.people.find(p => p.id === id)?.name
+  const outgoing = nameOf(r?.outgoingId ?? role.holderId)
+  const incoming = r?.incomingId ? nameOf(r.incomingId) : undefined
+  const upcoming = roleDossier(state, roleId).blocks.calendar.filter(row => row.id.startsWith("deadline:"))
   const sourceOf = (id: string, text: string): HandbookSource => sources.find(s => s.id === id) ?? { id, kind: id.split(":")[0] as HandbookSource["kind"], text }
   const successor: Successor = who === "new" ? { kind: "new", name } : who === "open" ? { kind: "vacant" } : { kind: "existing", personId: who }
-  const named = !r.completed && r.incomingId ? state.people.find(p => p.id === r.incomingId) : undefined
   const takesOver = who !== "new" && who !== "open"
-  const vacated = takesOver ? state.roles.find(x => x.holderId === who && x.id !== r.roleId) : undefined
-  const start = r.startDate ?? state.handoff!.from
+  const vacated = takesOver ? state.roles.find(x => x.holderId === who && x.id !== roleId) : undefined
+  const waitsFor = presidentWaitsFor(state, roleId)
+  const learn = learnCounts(state, r?.incomingId ?? null)
+  const sections = r ? HANDBOOK_SECTIONS.filter(sec => r.entries.some(e => sectionOf(sourceOf(e.sourceId, e.text)) === sec)) : []
+  const step = steps[at]
+  const actorName = step.actorId === state.viewerId ? "You" : nameOf(step.actorId) ?? (step.actor === "incoming" ? "The next officer" : step.actor === "president" ? "The president" : "The outgoing officer")
+  /** Name the next officer; a role not in this round yet starts its handoff first. */
+  function nameNext() {
+    if (!r) act({ kind: "startRole", roleId })
+    if (who !== "open") act({ kind: "setIncoming", roleId, successor: who === "new" ? { kind: "new", name } : { kind: "existing", personId: who } })
+  }
   /**
    * The AI picks and orders source records; if it is off, too slow or fails, the app builds the handbook from the same
    * records itself (interview points, then open tasks), so the step never ends in a dead end. Both are labelled.
    */
   async function draft() {
+    if (!r) return
     setBusy(true); setNotice("")
     const fingerprint = sourceFingerprint(sources)
     try {
@@ -189,87 +170,105 @@ function RolePanel({ record: r, title }: { record: RoleHandoff; title: string })
       const result = await callApi<{ entries: unknown; model: string; provider: string; partial?: boolean }>("/handbook/draft", { sources: draftPayload(sources) }, aiWaitMs())
       const entries = sanitizeHandbook(result, sources)
       if (!entries.length) throw new Error("No sources")
-      act({ kind: "draft", roleId: r.roleId, raw: { entries }, fingerprint, model: result.model, source: `AI-selected source extracts · ${result.provider}${result.partial ? " · reply was cut short, complete picks kept" : ""}` })
+      act({ kind: "draft", roleId, raw: { entries }, fingerprint, model: result.model, source: `AI-selected source extracts · ${result.provider}${result.partial ? " · reply was cut short, complete picks kept" : ""}` })
     } catch (e) {
       const why = !state.aiEnabled ? "off" : aiMiss(e)
-      act({ kind: "draft", roleId: r.roleId, raw: localHandbook(sources), fingerprint, model: null, source: `Built from your sources · ${why === "off" ? "AI off" : why === "timeout" ? "AI didn't answer in time" : "AI unavailable"}` })
+      act({ kind: "draft", roleId, raw: localHandbook(sources), fingerprint, model: null, source: `Built from your sources · ${why === "off" ? "AI off" : why === "timeout" ? "AI didn't answer in time" : "AI unavailable"}` })
       setNotice(why === "off" ? "AI is off, so the app built this handbook from your sources." : `${why === "timeout" ? "The AI didn't answer in time" : "The AI couldn't draft it right now"}, so the app built this handbook from your sources. You can draft again later.`)
     } finally { setBusy(false) }
   }
-  return <section className="form-stack handbook" aria-label={title}>
-    <h2>{title}</h2>
-    <div className="progress-line"><div style={{ width: `${(p.done / 7) * 100}%` }} /></div>
-    <p className="small muted">{p.done} of 7 · next: {p.stage} · outgoing {state.people.find(x => x.id === r.outgoingId)?.name ?? "—"}</p>
-    {!r.completed && <p className="small" data-testid="handoff-risk"><RiskMark color={RISK_COLOR[risk.level]} label={`Handover risk ${risk.level}`} /> Handover risk: <b>{risk.level}</b> · {risk.reasons.join(" · ")}</p>}
-    <Dossier roleId={r.roleId} />
-    <RoleChanges roleId={r.roleId} />
+  const waiting = (what: string) => <p className="small muted">Waiting on {actorName === "You" ? "you" : actorName}: {what}.</p>
+  const notYet = <p className="small muted">Starts when the next officer is named.</p>
+  const handbook = r && r.entries.length > 0 && <div data-testid="handbook-draft" className="form-stack">
+    <p className="small muted">{r.source}{r.model ? ` · ${r.model}` : ""}</p>
+    {!fresh && !r.completed && <p className="warn-text small">Sources changed. Draft again before confirming.</p>}
+    {(() => {
+      // The handbook reads in sections (interview, calendar, open work, people, lessons); the AI's order holds within each.
+      let n = 0
+      return HANDBOOK_SECTIONS.map(sec => {
+        const rows = r.entries.filter(e => sectionOf(sourceOf(e.sourceId, e.text)) === sec)
+        if (!rows.length) return null
+        return <div key={sec}><p className="small"><b>{sec}</b></p><ol className="entries" start={n + 1}>{rows.map(entry => { n++; const source = sources.find(x => x.id === entry.sourceId); return <li key={entry.sourceId}><span>{withSourceNames(entry.text)}</span> <details className="src"><summary>Source {n}</summary><blockquote>{withSourceNames(source?.text ?? entry.text)}</blockquote>{source?.nodeId && <Link to={`/tasks?node=${encodeURIComponent(source.nodeId)}`}>Open task record</Link>}</details></li> })}</ol></div>
+      })
+    })()}
+    <Feedback id={`handbook:${roleId}:${r.fingerprint}`} text={r.entries.map(e => e.text).join("\n")} />
+  </div>
 
-    <article className="step-card">
-      <header><span className="step-n">1</span><b>Outgoing interview</b></header>
-      {/* The interview is sent to the AI to draft the handbook (netlify/functions/handbook-draft.mts), so the fictional-data warning stays visible. */}
-      <p className="small muted" id={`interview-note-${r.roleId}`} data-testid="interview-fictional">Fictional only — never paste real transcripts or participant details.</p>
-      <textarea aria-label="Outgoing interview" aria-describedby={`interview-note-${r.roleId}`} placeholder="One point per line" maxLength={12000} rows={4} value={interview} disabled={!self || r.completed} onChange={e => setInterview(e.target.value)} />
-      <button className="btn small" disabled={!self || r.completed} onClick={() => act({ kind: "interview", roleId: r.roleId, lines: interview.split("\n") })}>Save</button>
-      <QuestionsList record={r} />
-    </article>
+  return <section className="form-stack handbook" aria-label={`${role.displayName} handoff`}>
+    <h2>{role.displayName} handoff</h2>
+    <p className="small muted" data-testid="handoff-who">{outgoing ?? "Open role"} → {incoming ?? "next officer not named yet"}</p>
+    <ol className="step-dots" aria-label="Steps">{steps.map((x, i) => <li key={x.id}><button type="button" aria-current={i === at ? "step" : undefined} aria-label={`Step ${i + 1}: ${x.title}${x.done ? ", done" : ""}`} className={x.done ? "done" : x.mine ? "mine" : ""} onClick={() => setAt(i)}>{i + 1}</button></li>)}</ol>
 
-    <article className="step-card">
-      <header><span className="step-n">2</span><b>Handbook</b></header>
-      <button className="btn btn-primary" disabled={busy || r.completed || (!self && !canNudge) || interview !== r.interview.join("\n")} onClick={draft}>{busy ? "Drafting from sources…" : "Draft role handbook"}</button>
-      {notice && <p role="status" className="small">{notice}</p>}
-      {!!r.entries.length && <div data-testid="handbook-draft" className="form-stack">
-        <p className="small muted">{r.source}{r.model ? ` · ${r.model}` : ""}</p>
-        {!fresh && !r.completed && <p className="warn-text small">Sources changed. Draft again before confirming.</p>}
-        {(() => {
-          // The handbook reads in sections (interview, calendar, open work, people, lessons); the AI's order holds within each.
-          let n = 0
-          return HANDBOOK_SECTIONS.map(name => {
-            const rows = r.entries.filter(e => sectionOf(sourceOf(e.sourceId, e.text)) === name)
-            if (!rows.length) return null
-            return <div key={name}><p className="small"><b>{name}</b></p><ol className="entries" start={n + 1}>{rows.map(entry => { n++; const source = sources.find(s => s.id === entry.sourceId); return <li key={entry.sourceId}><span>{withSourceNames(entry.text)}</span> <details className="src"><summary>Source {n}: {entry.sourceId}</summary><blockquote>{withSourceNames(source?.text ?? entry.text)}</blockquote>{source?.nodeId && <Link to={`/tasks?node=${encodeURIComponent(source.nodeId)}`}>Open task record</Link>}</details></li> })}</ol></div>
-          })
-        })()}
-        <Feedback id={`handbook:${r.roleId}:${r.fingerprint}`} text={r.entries.map(e => e.text).join("\n")} />
-      </div>}
-    </article>
+    <article className="step-card" data-testid={`step-${step.id}`}>
+      <header><span className="step-n">{at + 1}</span><b>{step.title}</b>{step.done && <span className="small good-text">Done</span>}</header>
+      <p className="small muted">{actorName === "You" ? "Your step" : `${actorName}'s step`}</p>
 
-    <article className="step-card">
-      <header><span className="step-n">3</span><b>Sign-off</b></header>
-      <div className="action-row"><button className="btn" disabled={!self || !fresh || r.confirmed || !r.entries.length} onClick={() => act({ kind: "confirm", roleId: r.roleId })}>{r.confirmed ? "Outgoing officer confirmed" : "Confirm as outgoing officer"}</button><button className="btn" disabled={!canNudge || !r.confirmed || !fresh || r.approved} onClick={() => act({ kind: "approve", roleId: r.roleId })}>{r.approved ? "President approved" : "Approve as president"}</button></div>
-    </article>
-
-    <NewOfficerCard record={r} sections={HANDBOOK_SECTIONS.filter(name => r.entries.some(e => sectionOf(sourceOf(e.sourceId, e.text)) === name))} />
-
-    <article className="step-card">
-      <header><span className="step-n">4</span><b>Hand over</b></header>
-      {!r.completed ? <>
-        {named ? <>
-          <p className="small">Next officer: <b>{named.name}</b>. They can read this handbook and the open tasks now; the tasks stay with {state.people.find(p => p.id === r.outgoingId)?.name ?? "the role"} until you finish.</p>
-          {canNudge && <button type="button" className="btn small" onClick={() => act({ kind: "clearIncoming", roleId: r.roleId })}>Change next officer</button>}
-        </> : <>
+      {step.id === "name" && (r?.completed ? <p className="small">{r.incomingId ? <>Handed to <b>{incoming}</b>.</> : "Left open."}</p>
+        : r?.incomingId ? <>
+          <p className="small">Next officer: <b>{incoming}</b>. They can read the handbook and the open tasks now; the tasks stay with {outgoing ?? "the role"} until the handover.</p>
+          {canNudge && <button type="button" className="btn small" onClick={() => act({ kind: "clearIncoming", roleId })}>Change next officer</button>}
+        </> : canNudge ? <>
           <label className="field"><span>Who takes over?</span><select value={who} onChange={e => setWho(e.target.value)}>
             <option value="new">A new person</option>
-            {state.people.filter(p => p.id !== r.outgoingId && p.id !== role?.holderId && !p.incomingFor).map(p => <option key={p.id} value={p.id}>{p.name} · {isOfficer(p) ? state.roles.find(x => x.id === p.roleId)?.displayName : "former officer"}</option>)}
-            {role?.fn !== "president" && !open && <option value="open">Nobody yet (leave it open)</option>}
+            {state.people.filter(p => p.id !== r?.outgoingId && p.id !== role.holderId && !p.incomingFor).map(p => <option key={p.id} value={p.id}>{p.name} · {isOfficer(p) ? state.roles.find(x => x.id === p.roleId)?.displayName : "former officer"}</option>)}
+            {role.fn !== "president" && !vacantRole && <option value="open">Nobody yet (leave it open)</option>}
           </select></label>
           {who === "new" && <label className="field"><span>Incoming officer name</span><input maxLength={80} value={name} onChange={e => setName(e.target.value)} /></label>}
           {takesOver && vacated && <p className="small warn-text">{vacated.displayName} will be open until someone takes it.</p>}
-          {who !== "open" && <button type="button" className="btn small" disabled={!canNudge || (who === "new" && !name.trim())} onClick={() => act({ kind: "setIncoming", roleId: r.roleId, successor: who === "new" ? { kind: "new", name } : { kind: "existing", personId: who } })}>Name as next officer</button>}
-        </>}
-        <button className="btn btn-primary" disabled={!canNudge || !r.approved || (!named && who === "new" && !name.trim())} onClick={() => act(named ? { kind: "complete", roleId: r.roleId } : { kind: "complete", roleId: r.roleId, successor })}>Finish role handoff</button>
-        <p className="small muted">Tasks wait to be claimed.</p>
-      </> : r.incomingId ? <p className="good-text small">Handed to {state.people.find(p => p.id === r.incomingId)?.name}.</p> : <><p className="small">Left open: {role?.displayName} has no officer yet.</p><StartRole roleId={r.roleId} label="Hand over to someone" /></>}
-      <label className="field"><span>Role handoff starts</span><input type="date" disabled={!canNudge || r.completed} value={start} onChange={e => act({ kind: "roleDate", roleId: r.roleId, date: e.target.value })} /></label>
+          {who === "open" ? <>{!r && <StartRole roleId={roleId} label="Start without a next officer" />}<p className="small muted">You can leave the role open when you hand over (step 5).</p></>
+            : <button type="button" className="btn btn-primary small" disabled={who === "new" && !name.trim()} onClick={nameNext}>Name as next officer</button>}
+        </> : waiting("naming the next officer"))}
+
+      {step.id === "gaps" && (!r ? (canNudge ? <StartRole roleId={roleId} label="Start this role's handoff" /> : <p className="small muted">Starts when the president starts this role's handoff.</p>) : <>
+        {self && !r.completed ? <>
+          <QuestionsList record={r} />
+          {/* The interview is sent to the AI to draft the handbook (netlify/functions/handbook-draft.mts), so the fictional-data warning stays visible. */}
+          <p className="small muted" id={`interview-note-${roleId}`} data-testid="interview-fictional">Fictional only — never paste real transcripts or participant details.</p>
+          <label className="field"><span className="small">Anything else the next officer should know? One point per line.</span>
+            <textarea aria-label="Outgoing interview" aria-describedby={`interview-note-${roleId}`} maxLength={12000} rows={4} placeholder="One point per line" value={interview} onChange={e => setInterview(e.target.value)} /></label>
+          <button type="button" className="btn small" onClick={() => act({ kind: "interview", roleId, lines: interview.split("\n") })}>Save</button>
+        </> : !r.confirmed && waiting(steps[1].detail)}
+        {(self || canNudge) && !r.completed && <button type="button" className="btn btn-primary" disabled={busy || interview !== r.interview.join("\n")} onClick={draft}>{busy ? "Drafting from sources…" : "Draft role handbook"}</button>}
+        {notice && <p role="status" className="small">{notice}</p>}
+        {handbook}
+        {self && !r.completed && r.entries.length > 0 && <button type="button" className="btn" disabled={!fresh || r.confirmed} onClick={() => act({ kind: "confirm", roleId })}>{r.confirmed ? "Outgoing officer confirmed" : "Confirm as outgoing officer"}</button>}
+        <Dossier roleId={roleId} />
+      </>)}
+
+      {step.id === "learn" && (!r?.incomingId ? notYet : <>
+        <p className="small" data-testid="learn-counts">Readings {learn.read} of {learn.readings} · rule cards {learn.cards} of {learn.required}</p>
+        <p className="small muted">Read the six school documents first, then flip the rule cards.</p>
+        {r.incomingId === state.viewerId ? <Link className="btn btn-primary small" to="/rules?view=study">Open study</Link> : !step.done && waiting("reading and rule cards")}
+      </>)}
+
+      {step.id === "meet" && (!r || (!r.incomingId && !r.completed) ? notYet : <NewOfficerCard record={r} sections={sections} />)}
+
+      {step.id === "handover" && (!r ? notYet : r.completed ? <>
+        {r.incomingId ? <p className="good-text small">Handed to {nameOf(r.incomingId)}.</p> : <><p className="small">Left open: {role.displayName} has no officer yet.</p><StartRole roleId={roleId} label="Hand over to someone" /></>}
+      </> : <>
+        {!r.confirmed && <p className="small muted">Waiting on {outgoing ?? "the outgoing officer"} to confirm the handbook (step 2).</p>}
+        {canNudge ? <>
+          <button type="button" className="btn" disabled={!r.confirmed || !fresh || r.approved} onClick={() => act({ kind: "approve", roleId })}>{r.approved ? "President approved" : "Approve as president"}</button>
+          {waitsFor.length > 0 && <p className="small warn-text" data-testid="president-last">Hand over {waitsFor.join(", ")} first. After this, {incoming ?? "the next president"} becomes president and approves the rest.</p>}
+          {!r.incomingId && who === "open" && role.fn !== "president" && <p className="small muted">No next officer: the role is left open.</p>}
+          <button type="button" className="btn btn-primary" disabled={!r.approved || waitsFor.length > 0 || (!r.incomingId && who !== "open")} onClick={() => act(r.incomingId ? { kind: "complete", roleId } : { kind: "complete", roleId, successor })}>Finish role handoff</button>
+          <p className="small muted">{r.incomingId ? `${outgoing ?? "The outgoing officer"}'s open tasks move to ${incoming}, who takes each one with "I've got it".` : "Name the next officer in step 1 first, or choose to leave the role open."}</p>
+        </> : waiting("approving and handing over")}
+      </>)}
+
+      {step.id === "first30" && (!r ? notYet : <>
+        <p className="small"><b>First week</b> <span className="muted">{r.checks.length}/{WEEK_ONE.length}</span></p>
+        {WEEK_ONE.map(item => <label key={item.id} className="check-label"><input type="checkbox" disabled={!r.completed || (!canNudge && state.viewerId !== r.incomingId)} checked={r.checks.includes(item.id)} onChange={() => act({ kind: "check", roleId, itemId: item.id })} />{touch ? <><span className="small">{item.text}</span><Info label={`Where "${item.text}" comes from`}>{item.source}</Info></> : <Hover card={item.source}><span className="small">{item.text}</span></Hover>}</label>)}
+        {!r.completed && <p className="small muted">Opens after handover.</p>}
+        {upcoming.length > 0 && <div data-testid="first-30-days"><p className="small"><b>Next 30 days</b></p><ul className="small">{upcoming.slice(0, 5).map(row => <li key={row.id}><Link to={`/tasks?node=${encodeURIComponent(row.nodeId!)}`}>{withSourceNames(row.text)}</Link></li>)}</ul></div>}
+        {r.completed && <ReviewsPanel record={r} start={r.startDate ?? state.handoff?.from ?? state.today} />}
+      </>)}
     </article>
 
-    <article className="step-card">
-      <header><span className="step-n">5</span><b>First week</b><span className="small muted">{r.checks.length}/{WEEK_ONE.length}</span></header>
-      {WEEK_ONE.map(item => <label key={item.id} className="check-label"><input type="checkbox" disabled={!r.completed || (!canNudge && state.viewerId !== r.incomingId)} checked={r.checks.includes(item.id)} onChange={() => act({ kind: "check", roleId: r.roleId, itemId: item.id })} />{touch ? <><span className="small">{item.text}</span><Info label={`Where "${item.text}" comes from`}>{item.source}</Info></> : <Hover card={item.source}><span className="small">{item.text}</span></Hover>}</label>)}
-      {!r.completed && <p className="small muted">Opens after handover.</p>}
-      {upcoming.length > 0 && <div data-testid="first-30-days"><p className="small"><b>Next 30 days</b></p><ul className="small">{upcoming.slice(0, 5).map(row => <li key={row.id}><Link to={`/tasks?node=${encodeURIComponent(row.nodeId!)}`}>{withSourceNames(row.text)}</Link></li>)}</ul></div>}
-      <BtsRow><Bts label="Source">{[...new Set(WEEK_ONE.map(item => item.source))].join(" · ")}</Bts></BtsRow>
-      <ReviewsPanel record={r} start={start} />
-    </article>
-
+    <nav className="action-row" aria-label="Step navigation">
+      <button type="button" className="btn small" disabled={at === 0} onClick={() => setAt(at - 1)}>Back</button>
+      <span className="small muted">Step {at + 1} of {steps.length}</span>
+      <button type="button" className="btn small" disabled={at === steps.length - 1} onClick={() => setAt(at + 1)}>Next</button>
+    </nav>
   </section>
 }

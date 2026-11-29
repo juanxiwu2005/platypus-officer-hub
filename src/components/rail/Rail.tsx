@@ -144,7 +144,7 @@ function DetailView() {
     case "event": body = <EventDetail eventId={d.eventId} />; break
     case "partner": body = <PartnerDetail id={d.id} />; break
     case "org": body = <OrgDetail id={d.id} />; break
-    case "handoff": body = <HandoffRoleDetail roleId={d.roleId} />; break
+    case "handoff": body = <HandoffRoleDetail key={d.roleId} roleId={d.roleId} />; break
     // Cheers (R1): Give points. A new prefill (another person or task) starts a fresh form.
     case "cheer": body = <GiveCheer key={`${state.viewerId}:${(d.toIds ?? []).join(",")}:${d.nodeId ?? ""}`} toIds={d.toIds} nodeId={d.nodeId} />; break
   }

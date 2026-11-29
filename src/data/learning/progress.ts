@@ -16,6 +16,9 @@ export const READING_IDS: readonly ReadingId[] = ["handbook", "eventGuidelines",
 export const CARD_ID = /^c[1-9]-\d{2}$/
 /** At most this many known card ids per person: a guard against a hostile import, far above the real card count. */
 export const KNOWN_MAX = 500
+/** Required rule cards are chapters c1–c6 (75 cards; Juanxi kept all 75 on 2026-11-29). The Handoff steps count them without loading the content. */
+export const REQUIRED_CARD = /^c[1-6]-\d{2}$/
+export const REQUIRED_CARD_COUNT = 75
 
 const EMPTY: LearningProgress = Object.freeze({ read: Object.freeze([]) as unknown as ReadingId[], known: Object.freeze([]) as unknown as string[] })
 

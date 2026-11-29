@@ -44,8 +44,8 @@ export function NewOfficerCard({ record, sections }: { record: RoleHandoff; sect
   const predecessor = state.people.find(p => p.id === record.outgoingId)
   const shadow = state.nodes.find(n => n.id === record.shadowNodeId)
   if (!record.incomingId && !record.completed) return null
-  return <article className="step-card" data-testid="new-officer">
-    <header><span className="step-n">+</span><b>Next officer: read, read back, shadow</b></header>
+  // Step 4 of the role panel ("Meet and shadow") supplies the heading; this is only the step's body.
+  return <div className="form-stack" data-testid="new-officer">
     {/* Q4 (Juanxi 2026-11-09): the next officer sees who held the role and how to reach them. Shown on this page only; never sent to the AI. */}
     {mine && predecessor && <p className="small muted" data-testid="predecessor">Your predecessor: {predecessor.name}{predecessor.email ? <> · <a href={`mailto:${predecessor.email}`}>{predecessor.email}</a></> : null}{predecessor.phone ? ` · ${predecessor.phone}` : ""}. Ask them when something is unclear.</p>}
     {record.entries.length > 0 && <>
@@ -71,7 +71,7 @@ export function NewOfficerCard({ record, sections }: { record: RoleHandoff; sect
     {canNudge && !record.completed && !shadow && <button type="button" className="btn small" onClick={() => act({ kind: "startShadow", roleId: record.roleId })}>Pick a task to shadow</button>}
     {role && <span className="sr-only">{role.displayName}</span>}
     {(mine || canNudge) && <AskedQuestions record={record} />}
-  </article>
+  </div>
 }
 
 /** What the next officer has asked Ask, read from the study log (the one record there is) when this is drawn. Not stored, not sent to the AI. */
