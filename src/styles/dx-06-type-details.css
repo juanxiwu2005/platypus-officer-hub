@@ -20,4 +20,6 @@ h3 { letter-spacing: 0; }
 /* Phone: the small labels on charts and progress chains go up one step so they can be read. */
 @media (max-width: 600px) {
   :is(.chain-label, .m-tick, .m-label span, .gantt-tick) { font-size: var(--fs-md); }
+  /* The funding stages draw their labels smaller on wider screens; on a phone they follow the rule above too. */
+  .funding-detail .chain-label { font-size: var(--fs-md); }
 }

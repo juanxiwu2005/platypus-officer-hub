@@ -42,11 +42,11 @@ test("a role added in Settings during the season gets its own handbook card", as
   await settings.getByRole("button", { name: "Add role", exact: true }).click()
   await settings.getByLabel("Role title", { exact: true }).last().fill("Events Chair")
   await expect(settings.getByRole("status")).toContainText("Saved")
-  // A role added later is not in a handoff yet: its panel opens on step 1, and the president can start it from step 2.
+  // A role added while the sample roles are in a handoff joins it: its panel opens on step 1, and step 2 can draft at once.
   const role = await openRole(page, "Events Chair")
   await expect(role.getByRole("button", { name: /^Step 1: / })).toHaveAttribute("aria-current", "step")
   await step(role, 2)
-  await role.getByRole("button", { name: "Start this role's handoff" }).click()
+  await expect(role.getByRole("button", { name: "Start this role's handoff" })).toHaveCount(0)
   await expect(role.getByRole("button", { name: "Draft role handbook" })).toBeVisible()
 })
 
