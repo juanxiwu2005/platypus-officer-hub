@@ -49,10 +49,11 @@ test("Start workspace keeps the sample events, tasks, risks and handoff in the n
 
   await page.goto("/#/handoff")
   await closeRail(page)
-  await expect(page.getByRole("button", { name: "Save dates" })).toBeVisible()            // the season is already open
+  await expect(page.getByTestId("role-handbooks")).toBeVisible()            // the sample roles are already in a handoff
   const cards = page.getByTestId("role-handbooks").locator("button.relay")
   await expect.poll(() => cards.count()).toBeGreaterThan(0)
   await expect(page.getByTestId("role-handbooks")).not.toContainText("Not started")
   await cards.first().click()
+  await page.getByRole("button", { name: /^Step 2: / }).click()
   await expect(page.getByRole("button", { name: "Draft role handbook" })).toBeVisible()
 })

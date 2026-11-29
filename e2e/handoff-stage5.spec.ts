@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test"
 import { demoClock, viewAs } from "./helpers"
+import { nameNext, openRole, step } from "./handoffHelpers"
 
 // Handoff stage 5 (docs/HANDOFF_EXECUTION_PLAN.md §7): questions, reading and read-back, shadow task, check-ins.
 test.beforeEach(async ({ page }) => {
@@ -9,13 +10,11 @@ test.beforeEach(async ({ page }) => {
 
 test("questions, reading, read-back, shadow task and check-ins, with scores seen only by the president and the new officer", async ({ page }) => {
   test.setTimeout(90_000) // one long story, about 25 steps
-  await page.goto("/#/handoff")
-  await expect(page.getByRole("button", { name: "Save dates" })).toBeVisible()
-  await page.getByRole("button", { name: /^Treasurer handbook/ }).click()
-  const role = page.getByRole("region", { name: "Treasurer handbook" })
+  const role = await openRole(page, "Treasurer")
 
-  // The outgoing officer answers a question the records raise; the answer joins the interview.
+  // The outgoing officer answers a question the records raise (step 2); the answer joins the interview.
   await viewAs(page, "maya")
+  await step(role, 2)
   const questions = role.getByTestId("gap-questions")
   await expect(questions).toContainText("Questions from the records")
   await questions.getByLabel(/^Answer: What usually goes wrong/).fill("Late receipts. Reconcile every Friday.")
@@ -28,9 +27,10 @@ test("questions, reading, read-back, shadow task and check-ins, with scores seen
   await expect(role.getByTestId("handbook-draft")).toBeVisible()
   await role.getByRole("button", { name: "Confirm as outgoing officer", exact: true }).click()
   await viewAs(page, "alex")
+  await step(role, 5)
   await role.getByRole("button", { name: "Approve as president", exact: true }).click()
-  await role.getByLabel("Incoming officer name").fill("Taylor Example")
-  await role.getByRole("button", { name: "Name as next officer" }).click()
+  await nameNext(role, "Taylor Example")
+  await step(role, 4)
   await role.getByRole("button", { name: "Pick a task to shadow" }).click()
   await expect(role.getByTestId("new-officer")).toContainText("Shadowing")
 
@@ -49,22 +49,27 @@ test("questions, reading, read-back, shadow task and check-ins, with scores seen
 
   // The outgoing officer sees the "unclear" question and the flagged answer, and decides.
   await viewAs(page, "maya")
+  await step(role, 2)
   await expect(role.getByTestId("gap-questions")).toContainText("found “")
+  await step(role, 4)
   await role.getByTestId("new-officer").getByRole("button", { name: "Fine as it is" }).first().click()
   await expect(role.getByTestId("new-officer")).toContainText("looked at")
 
   // Hand over (the handbook was withdrawn by the answer, so draft and sign off again).
+  await step(role, 2)
   await role.getByRole("button", { name: "Draft role handbook" }).click()
   await role.getByRole("button", { name: "Confirm as outgoing officer", exact: true }).click()
   await viewAs(page, "alex")
+  await step(role, 5)
   await role.getByRole("button", { name: "Approve as president", exact: true }).click()
   await role.getByRole("button", { name: "Finish role handoff" }).click()
   await expect(role).toContainText("Handed to Taylor Example.")
 
-  // Day 7 check-in: not open yet, then open; only the new officer writes, only they and the president read.
+  // Day 7 check-in (step 6): not open yet, then open; only the new officer writes, only they and the president read.
+  await step(role, 6)
   await expect(role.getByTestId("reviews")).toContainText("Opens ")
   await demoClock(page, 10)
-  if (!(await role.isVisible())) await page.getByRole("button", { name: /^Treasurer handbook/ }).click() // on a phone the clock menu closes the side panel
+  if (!(await role.isVisible())) { await openRole(page, "Treasurer", false); await step(role, 6) } // on a phone the clock menu closes the side panel
   await viewAs(page, "incoming:season:2026-10-26:r-fin")
   const reviews = role.getByTestId("reviews")
   await reviews.getByLabel("What was missing from the handbook?").first().fill("Who approves the USG forms.")
@@ -77,6 +82,7 @@ test("questions, reading, read-back, shadow task and check-ins, with scores seen
   await expect(reviews).toContainText("Clarity 3/5")
   await reviews.getByRole("button", { name: "Add to dossier" }).click()
   await expect(reviews).toContainText("in the dossier")
+  await step(role, 2)
   await role.getByTestId("role-dossier").getByText("Role dossier").click()
   await expect(role.getByTestId("dossier-lessons")).toContainText("A new officer's note after day 7: Who approves the USG forms.")
 })

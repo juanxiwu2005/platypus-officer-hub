@@ -14,7 +14,8 @@ import { NewOfficerCard, QuestionsList, ReviewsPanel } from "./HandoffNewOfficer
 import { StarterQuestions } from "./HandoffRoleChanges"
 import { aiMiss, aiWaitMs, callApi } from "../lib/api"
 import { Feedback } from "../components/Feedback"
-import { Avatar, Empty, Hover, Info, RISK_SHAPE, useStatusStyles, useTouch } from "../components/ui"
+import { Avatar, Empty, Hover, Info, RISK_SHAPE, Ring, useStatusStyles, useTouch } from "../components/ui"
+import { Bts, BtsRow } from "../components/Bts"
 import { fmtShort } from "../lib/dates"
 import { withSourceNames } from "../lib/sourceNames"
 import type { HandbookSource, RoleHandoff } from "../data/types"
@@ -56,13 +57,13 @@ export default function Handoff() {
   // Old links to the former "My path" view open the study page in Rules.
   if (params.get("view") === "path" || params.get("station")) return <Navigate to="/rules?view=study" replace />
   const visible = new Set(visibleRoleIds(state, canNudge))
-  const cards = state.roles.map((role, i) => ({ role, i, risk: handoffRisk(state, role.id), line: nextLine(state, handoffSteps(state, role.id, canNudge)) }))
+  const cards = state.roles.map((role, i) => { const steps = handoffSteps(state, role.id, canNudge); return { role, i, risk: handoffRisk(state, role.id), line: nextLine(state, steps), done: steps.filter(x => x.done).length } })
     .filter(c => visible.has(c.role.id))
     .sort((a, b) => Number(b.line.mine) - Number(a.line.mine) || Number(a.line.done) - Number(b.line.done) || b.risk.score - a.risk.score || a.i - b.i)
   return <>
     <PageHead path="/handoff" />
     {cards.length ? <section className="relay-grid" data-testid="role-handbooks" aria-label="Role handoffs">
-      {cards.map(({ role, risk, line }) => {
+      {cards.map(({ role, risk, line, done }) => {
         const r = state.handoffRoles.find(x => x.roleId === role.id)
         const out = state.people.find(p => p.id === (r?.outgoingId ?? role.holderId))
         const inc = state.people.find(p => p.id === r?.incomingId)
@@ -73,10 +74,11 @@ export default function Handoff() {
             <svg viewBox="0 0 40 12" aria-hidden="true"><path d="M2 6h32M28 1l6 5-6 5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>
             <Avatar name={inc?.name} title={inc?.name ?? "Next officer not named yet"} />
           </span>
-          <span className="relay-foot">{!line.done && <RiskMark color={RISK_COLOR[risk.level]} label={`Handover risk ${risk.level}: ${risk.reasons.join(", ")}`} />}<span data-testid="handoff-next" className={`pill sm ${line.mine || line.done ? "" : "quiet"}`} style={{ "--pill": (line.done ? statusStyles.done : line.mine ? statusStyles.accepted : statusStyles.unclaimed).color } as CSSProperties}>{line.text}</span></span>
+          <span className="relay-foot">{!line.done && <RiskMark color={RISK_COLOR[risk.level]} label={`Handover risk ${risk.level}: ${risk.reasons.join(", ")}`} />}<Ring value={done} max={6} size={34} label={`${done} of 6 steps`} /><span data-testid="handoff-next" className={`pill sm ${line.mine || line.done ? "" : "quiet"}`} style={{ "--pill": (line.done ? statusStyles.done : line.mine ? statusStyles.accepted : statusStyles.unclaimed).color } as CSSProperties}>{line.text}</span></span>
         </button>
       })}
     </section> : <Empty>Nothing to hand over for you right now. <Link to="/rules?view=study">Study the club rules</Link> any time.</Empty>}
+    <BtsRow><Bts label="Rule engine">Six steps per role. A step is done when its record shows it: a next officer named, a confirmed handbook, six readings and 75 rule cards, a saved read-back, the handover, the day-30 check-in.</Bts></BtsRow>
   </>
 }
 
@@ -137,6 +139,8 @@ function RolePanel({ roleId, record: r }: { roleId: string; record: RoleHandoff 
   // An answer to a question (or a read-back line) adds to the interview from outside this box; the box follows the record.
   const saved = r?.interview.join("\n") ?? ""
   useEffect(() => setInterview(saved), [saved])
+  // A role left open has no "Nobody yet" choice any more, so a pick of it goes back to a new person.
+  useEffect(() => { if (vacantRole && who === "open") setWho("new") }, [vacantRole, who])
   const sources = !r ? [] : r.completed ? r.sources : handbookSources(state, roleId), fresh = !!r && handbookFresh(r, sources)
   const act = (action: import("../data/handoff").HandoffAction) => dispatch({ type: "handoffAction", action })
   const nameOf = (id: string | null | undefined) => state.people.find(p => p.id === id)?.name
@@ -219,7 +223,7 @@ function RolePanel({ roleId, record: r }: { roleId: string; record: RoleHandoff 
             : <button type="button" className="btn btn-primary small" disabled={who === "new" && !name.trim()} onClick={nameNext}>Name as next officer</button>}
         </> : waiting("naming the next officer"))}
 
-      {step.id === "gaps" && (!r ? (canNudge ? <StartRole roleId={roleId} label="Start this role's handoff" /> : <p className="small muted">Starts when the president starts this role's handoff.</p>) : <>
+      {step.id === "gaps" && (!r ? <>{canNudge ? <StartRole roleId={roleId} label="Start this role's handoff" /> : <p className="small muted">Starts when the president starts this role's handoff.</p>}<Dossier roleId={roleId} /></> : <>
         {self && !r.completed ? <>
           <QuestionsList record={r} />
           {/* The interview is sent to the AI to draft the handbook (netlify/functions/handbook-draft.mts), so the fictional-data warning stays visible. */}
@@ -261,6 +265,7 @@ function RolePanel({ roleId, record: r }: { roleId: string; record: RoleHandoff 
         {WEEK_ONE.map(item => <label key={item.id} className="check-label"><input type="checkbox" disabled={!r.completed || (!canNudge && state.viewerId !== r.incomingId)} checked={r.checks.includes(item.id)} onChange={() => act({ kind: "check", roleId, itemId: item.id })} />{touch ? <><span className="small">{item.text}</span><Info label={`Where "${item.text}" comes from`}>{item.source}</Info></> : <Hover card={item.source}><span className="small">{item.text}</span></Hover>}</label>)}
         {!r.completed && <p className="small muted">Opens after handover.</p>}
         {upcoming.length > 0 && <div data-testid="first-30-days"><p className="small"><b>Next 30 days</b></p><ul className="small">{upcoming.slice(0, 5).map(row => <li key={row.id}><Link to={`/tasks?node=${encodeURIComponent(row.nodeId!)}`}>{withSourceNames(row.text)}</Link></li>)}</ul></div>}
+        <BtsRow><Bts label="Source">{[...new Set(WEEK_ONE.map(item => item.source))].join(" · ")}</Bts></BtsRow>
         {r.completed && <ReviewsPanel record={r} start={r.startDate ?? state.handoff?.from ?? state.today} />}
       </>)}
     </article>

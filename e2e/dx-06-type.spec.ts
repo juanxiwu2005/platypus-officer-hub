@@ -1,5 +1,6 @@
 import { enableUpdatedReminders } from "./reminderHelpers"
 import { expect, test } from "@playwright/test"
+import { closeRail } from "./helpers"
 
 // DX-06: tracking follows size, numbers line up, and the small phone labels are readable.
 const px = (s: string) => parseFloat(s)
@@ -41,7 +42,10 @@ test("phone chart and chain labels are at least 14px", async ({ page }, info) =>
   test.skip(!info.project.name.startsWith("mobile"), "phone only")
   await page.goto("/#/")
   await page.evaluate(() => window.localStorage.clear())
-  await page.goto("/#/handoff")   // FB-8: the Events strip and its chains left the home page; the Handoff page has a labelled chain
+  // FB-8: the Events strip and its chains left the home page; an event's funding stages are a labelled chain.
+  await page.goto("/#/events?event=e-night&view=budget")
+  await closeRail(page)
+  await page.getByRole("button", { name: "Funding application", exact: true }).click()
   await expect(page.locator(".chain-label").first()).toBeVisible()
   const sizes = await page.locator(".chain-label").evaluateAll(els => els.map(e => parseFloat(getComputedStyle(e).fontSize)))
   expect(Math.min(...sizes)).toBeGreaterThanOrEqual(14)

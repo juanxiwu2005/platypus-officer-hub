@@ -81,6 +81,7 @@ test("Handoff can still open shared contact details after the standalone Partner
     return { contact, role: state.roles.find((item: { id: string }) => item.id === contact.ownerRoleId) }
   })
   await page.getByTestId("role-handbooks").locator("button.relay").filter({ hasText: role.displayName }).click()
+  await page.getByRole("button", { name: /^Step 2: / }).click() // the role dossier is part of "Fill the gaps"
   const dossier = page.getByTestId("role-dossier")
   if (!(await dossier.getAttribute("open"))) {
     // The boolean open attribute is an empty string when present.

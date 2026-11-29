@@ -35,18 +35,15 @@ test("Events funding on a phone: each of the six stages opens when tapped, and a
   expect(await scan(page)).toEqual([])
 })
 
-test("Handoff on a phone: the season dots and each first-week item open their source when tapped", async ({ page }, info) => {
+test("Handoff on a phone: each first-week item opens its source when tapped", async ({ page }, info) => {
   phoneOnly(info)
   await page.goto("/#/handoff")
   await closeRail(page)
-  const dot = page.locator(".season button.chain-btn").first()
-  await dot.tap()
-  await expect(page.locator(".season .hover-card").first()).toBeVisible()
-  await page.getByRole("heading", { level: 1 }).tap()
-  await expect(page.getByRole("button", { name: "Save dates" })).toBeVisible() // the sample club's handoff season is already open, so the role handbooks open (P3-A)
+  await expect(page.getByTestId("role-handbooks")).toBeVisible() // the sample roles are already in a handoff (P3-A)
   await page.locator("main button.relay").first().tap()
   const details = page.getByRole("region", { name: "Details" })
   await expect(details).toBeVisible()
+  await details.getByRole("button", { name: /^Step 6: / }).tap() // First 30 days
   const source = details.getByRole("button", { name: /^Where ".*" comes from$/ }).first()
   await source.tap()
   await expect(details.locator(".hover-card").filter({ hasText: /SEO|ASU/ }).first()).toBeVisible()

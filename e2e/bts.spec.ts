@@ -87,7 +87,7 @@ test("when on: Event Budget and Handoff say where progress and sources come from
   await page.getByTestId("view-budget").click()
   await expect(page.getByTestId("event-budget").locator(".bts").filter({ hasText: "Line-item status" }).first()).toBeVisible()
   await page.goto("/#/handoff")
-  await expect(page.locator(".season .bts")).toBeVisible()
+  await expect(page.locator("main .bts").filter({ hasText: "Six steps per role" })).toBeVisible()
   await openDemoMenu(page)
   await page.getByTestId("bts-toggle").uncheck()
   await expect(page.locator(NOTES)).toHaveCount(0)

@@ -220,7 +220,7 @@ Five shared primitives: status pills, progress chains, tables, hover cards, and 
 | Tasks | What should I do? | Event-grouped table with distant groups collapsed and inline owner/due edits; draggable customizable board; Timeline |
 | Team | Who is overloaded, who deserves recognition, when can we meet? | Workload bands, contributions, weekly availability heatmap and meeting slots |
 | Funding | Where is each funding request? | Six-stop chain per event, three totals, rail for amounts/preflight/Plan B |
-| Handoff | How do we avoid starting from zero? | Transition-season chain, outgoing-to-incoming role cards and progress rings, stepwise handbook |
+| Handoff | How do we avoid starting from zero? | Outgoing-to-incoming role cards with a six-step ring; one step per page: name the next officer, fill the gaps, learn the rules, meet and shadow, hand over, first 30 days (2026-11-29) |
 | Partners | Which relationships need contact? | Search/filter table, colored time-since-contact, direct add |
 | Rules | What does the school require? | Short rule, timing label, official source and AI question actions; full text/date on hover |
 | Settings | How should Platypus work for this organization? | Club, Roles, Links & files, My preferences, Admin; autosave and undo |

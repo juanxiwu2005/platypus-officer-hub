@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test"
 import { ask, viewAs } from "./helpers"
+import { openRole, step } from "./handoffHelpers"
 import { savedDemo, savedEvent } from "./demo-contract"
 
 /**
@@ -62,10 +63,8 @@ test("Handoff: a failed AI handbook draft falls back to one built from the sourc
     await sleep(800)
     await r.fulfill({ status: 502, json: { error: "bad_json", message: "AIR stopped before finishing the response (output limit)." } })
   })
-  await page.goto("/#/handoff")
-  await expect(page.getByRole("button", { name: "Save dates" })).toBeVisible()
-  await page.getByRole("button", { name: /^Treasurer handbook/ }).click()
-  const role = page.getByRole("region", { name: "Treasurer handbook" })
+  const role = await openRole(page, "Treasurer")
+  await step(role, 2)
   await role.getByRole("button", { name: "Draft role handbook" }).click()
   await expect(role.getByRole("button", { name: "Drafting from sources…" })).toBeVisible()
   const draft = role.getByTestId("handbook-draft")
