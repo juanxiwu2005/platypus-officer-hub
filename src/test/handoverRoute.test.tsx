@@ -11,7 +11,8 @@ import { respond, suggestionsFor } from "../lib/assistant"
 import { HANDOVER_STEP_IDS, HANDOVER_STEP_TITLES } from "../lib/handoverSteps"
 import { handoffEntryText } from "../pages/Playbook"
 import { READING_IDS } from "../data/learning/progress"
-import type { DemoState } from "../data/types"
+import { noticeTo, PrivateInbox } from "../components/PrivateInbox"
+import type { DemoState, Notice } from "../data/types"
 
 /**
  * The five-step handover (docs/feedback-fix/HANDOFF_FIVE_STEP_CONTRACT.md §5, W4): one role's handover is a page at
@@ -60,6 +61,27 @@ describe("the rail", () => {
     expect(screen.getByTestId("where").textContent).toBe("/handoff/r-fin")
     expect(screen.getByTestId("detail").textContent).toBe("none")
     expect(screen.queryByRole("button", { name: /^Step \d: / })).toBeNull()
+  })
+})
+
+describe("the naming notice in the inbox", () => {
+  const notice = (id: string, recipientId: string): Notice => ({ id, recipientId, nodeId: "", kind: "info", text: "You are taking over Treasurer. Your handover has five steps.", createdOn: "2026-10-28", read: false })
+
+  it("opens the role's handover page, not an empty task link", () => {
+    // Person ids of someone new contain colons themselves; the id ends with the recipient's id.
+    const taylor = "incoming:season:2026-10-26:r-fin"
+    expect(noticeTo(notice(`handoff-named:season:2026-10-26:r-fin:${taylor}`, taylor))).toBe("/handoff/r-fin")
+    expect(noticeTo(notice("handoff-named:season:2026-10-26:r-events:sam", "sam"))).toBe("/handoff/r-events")
+    expect(noticeTo(notice("handoff-named::r-fin:sam", "sam"))).toBe("/handoff/r-fin") // no season
+    expect(noticeTo(notice("handoff-named:season:x:r-fin:sam", "someone-else"))).toBe("/handoff") // malformed: the board
+    expect(noticeTo({ ...notice("n-1", "sam"), nodeId: "t-recon" })).toBe("/tasks?node=t-recon")
+  })
+
+  it("links the inbox row there", () => {
+    const s = demo()
+    const n = notice("handoff-named:season:2026-10-26:r-fin:sam", "sam")
+    render(<MemoryRouter><StoreProvider initial={{ ...as(s, "sam"), notifications: [...s.notifications, n] }}><PrivateInbox /></StoreProvider></MemoryRouter>)
+    expect(screen.getByRole("link", { name: n.text }).getAttribute("href")).toBe("/handoff/r-fin")
   })
 })
 

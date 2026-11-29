@@ -9,6 +9,17 @@ const shown = (s: DemoState) => {
   return (n: Notice) => n.kind !== "cheer" || (!!n.cheerId && live.has(n.cheerId))
 }
 
+/**
+ * Where a notice opens. A cheer opens its card; the five-step handover's naming notice (no task) has the id
+ * `handoff-named:<season>:<roleId>:<recipientId>` and opens that role's page; anything else opens its task.
+ */
+export function noticeTo(n: Notice): string {
+  if (n.kind === "cheer" && n.cheerId) return `/?cheer=${encodeURIComponent(n.cheerId)}`
+  if (!n.id.startsWith("handoff-named:")) return `/tasks?node=${encodeURIComponent(n.nodeId)}`
+  const rest = n.id.endsWith(`:${n.recipientId}`) ? n.id.slice(0, -n.recipientId.length - 1) : ""
+  return rest ? `/handoff/${encodeURIComponent(rest.slice(rest.lastIndexOf(":") + 1))}` : "/handoff"
+}
+
 /** Private updates for the current viewer (shown from the bell in the top bar). */
 export function PrivateInbox({ onPick }: { onPick?: () => void }) {
   const { state, dispatch } = useStore()
@@ -19,7 +30,7 @@ export function PrivateInbox({ onPick }: { onPick?: () => void }) {
       {/* Cheers (R1): a cheer notice opens its card (F5), which only the people in the cheer can open. Its text names the
           sender (and, for someone the sender let know, R1.1, the recipients and the note), so the research log records the
           link by a fixed name. */}
-      <Link to={n.kind === "cheer" && n.cheerId ? `/?cheer=${encodeURIComponent(n.cheerId)}` : `/tasks?node=${encodeURIComponent(n.nodeId)}`} data-testid={n.kind === "cheer" ? "inbox-cheer" : undefined} data-log-name={n.kind === "cheer" ? "inbox-cheer" : undefined} onClick={() => { if (!n.read) dispatch({ type: "markNoticeRead", id: n.id }); onPick?.() }}>{n.text}</Link>
+      <Link to={noticeTo(n)} data-testid={n.kind === "cheer" ? "inbox-cheer" : undefined} data-log-name={n.kind === "cheer" ? "inbox-cheer" : undefined} onClick={() => { if (!n.read) dispatch({ type: "markNoticeRead", id: n.id }); onPick?.() }}>{n.text}</Link>
       {!n.read && <button type="button" className="btn small btn-quiet" onClick={() => dispatch({ type: "markNoticeRead", id: n.id })}>Mark read</button>}
     </li>)}</ul> : <p className="small muted">Nothing new.</p>}
   </section>
