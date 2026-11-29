@@ -28,6 +28,10 @@ export type HandoffAction =
  |{kind:"readBack";roleId:string;answers:string[]}
  |{kind:"resolveReadBack";roleId:string;index:number;add:boolean}
  |{kind:"startShadow";roleId:string}
+ // Five-step handover (2026-11-29, HANDOFF_FIVE_STEP_CONTRACT.md §4): plan the one-on-one, the president's "we talked", the new officer's confirmation.
+ |{kind:"meetPlan";roleId:string;on:string|null}
+ |{kind:"meetDone";roleId:string}
+ |{kind:"meetConfirm";roleId:string}
 export function changeHandoff(s:DemoState,a:HandoffAction):DemoState{
  const record="roleId" in a?s.handoffRoles.find(r=>r.roleId===a.roleId):undefined
  const lead=canLead(s), self=record?.outgoingId===s.viewerId

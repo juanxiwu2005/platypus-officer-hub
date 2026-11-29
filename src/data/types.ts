@@ -806,7 +806,12 @@ export interface ActivityEvent {
 
 export interface HandbookSource { id:string; kind:"task"|"interview"|"deadline"|"step"|"contact"|"lesson"; text:string; nodeId?:string }
 export interface HandbookEntry { sourceId:string; text:string }
-export interface RoleHandoff { roleId:string; outgoingId:string|null; interview:string[]; entries:HandbookEntry[]; sources:HandbookSource[]; startDate?:string; fingerprint:string; source:string; model:string|null; confirmed:boolean; approved:boolean; checks:string[]; completed:boolean; reviewed:boolean; incomingId:string|null; completedOn?:string|null; questions?:HandoffQuestion[]; reading?:Record<string,"got"|"unclear">; readBack?:ReadBack|null; shadowNodeId?:string|null; reviews?:HandoffReview[] }
+/**
+ * The one-on-one with the president in the five-step handover (Juanxi 2026-11-29, docs/feedback-fix/HANDOFF_FIVE_STEP_CONTRACT.md):
+ * an optional planned day the two choose themselves, then each person's own "we talked" mark (the president first). No notes, no agenda.
+ */
+export interface HandoverMeeting { on?:string|null; presidentOn?:string|null; incomingOn?:string|null }
+export interface RoleHandoff { roleId:string; outgoingId:string|null; interview:string[]; entries:HandbookEntry[]; sources:HandbookSource[]; startDate?:string; fingerprint:string; source:string; model:string|null; confirmed:boolean; approved:boolean; checks:string[]; completed:boolean; reviewed:boolean; incomingId:string|null; completedOn?:string|null; questions?:HandoffQuestion[]; reading?:Record<string,"got"|"unclear">; readBack?:ReadBack|null; shadowNodeId?:string|null; reviews?:HandoffReview[]; meeting?:HandoverMeeting }
 /** A question for the outgoing officer (Handoff stage 5). "gap" questions come from holes in the role's records; "unclear" ones from the new officer's reading. Answers become interview lines. */
 export interface HandoffQuestion { id:string; text:string; kind:"gap"|"unclear"; status:"open"|"answered"|"skipped"; answer:string }
 /** The new officer's own words on three fixed questions, and which answers the handbook does not seem to cover. Nothing here is a score. */

@@ -106,6 +106,8 @@ describe("the log stays out of the handoff data and the AI (hard rule: no resear
     "src/data/handoff.ts", "src/data/roleChanges.ts", "src/data/roleTerms.ts", "src/data/permissions.ts",
     "src/lib/handbook.ts", "src/lib/handbookDraft.ts", "src/lib/roleDossier.ts", "src/lib/handoffQuestions.ts", "src/lib/handoffRisk.ts",
     "netlify/functions/handbook-draft.mts",
+    // The five-step handover (2026-11-29): its step model decides what the page shows and what the reducer allows.
+    "src/lib/handoverSteps.ts",
     // Playbook (phase 1): the library is stored club data and later feeds Ask, so it never reads the log either.
     "src/data/playbook.ts", "src/data/playbookStarter.ts", "src/lib/playbookMatch.ts", "src/data/playbookSeed.ts", "src/pages/Playbook.tsx",
     // The Ask AI context (2026-11-26) is sent to the AI as `playbookQuestion`.

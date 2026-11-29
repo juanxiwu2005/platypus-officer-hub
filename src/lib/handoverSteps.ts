@@ -1,0 +1,175 @@
+import type { DemoState, HandoverMeeting, RoleHandoff } from "../data/types"
+import { progressOf, READING_IDS, REQUIRED_CARD, REQUIRED_CARD_COUNT } from "../data/learning/progress"
+
+/**
+ * The five-step handover (Juanxi 2026-11-29; docs/feedback-fix/HANDOFF_FIVE_STEP_CONTRACT.md). One role, five steps in a fixed
+ * order: the president names the next officer; the next officer reads the six school documents, then flips the 75 required rule
+ * cards; the president and the next officer each confirm their one-on-one; the president confirms the handover. A step opens only
+ * when every earlier step is done, and the reducer checks the same rules (handoverBlockers), so the numbers on the screen are the
+ * real order. For the President role itself the vice president acts as "the president" (decision 6).
+ *
+ * Pure functions over DemoState: no store, no React, and no learning content (only ids from progress.ts), so the role cards can use
+ * them without loading the card deck. Frozen in Stage A: change the signatures only through the contract.
+ */
+export const HANDOVER_STEP_IDS = ["name", "read", "cards", "meet", "handover"] as const
+export type HandoverStepId = typeof HANDOVER_STEP_IDS[number]
+export const HANDOVER_STEP_TITLES: Record<HandoverStepId, string> = {
+  name: "Name the next officer",
+  read: "Read the six documents",
+  cards: "Flip the rule cards",
+  meet: "One-on-one with the president",
+  handover: "Confirm the handover",
+}
+/** Who does a step: the handover lead (the president, or the vice president for the President role), the next officer, or both. */
+export type HandoverActor = "lead" | "incoming" | "both"
+export interface HandoverStep {
+  id: HandoverStepId
+  title: string
+  actor: HandoverActor
+  /** The people who act on this step, when known (lead first). */
+  actorIds: string[]
+  done: boolean
+  /** An earlier step is not done yet, so this one cannot start (never true for a done step). */
+  locked: boolean
+  /** The viewer can act on this step now. */
+  mine: boolean
+  /** A short "what is left", e.g. "2 of 6 read", "31 of 75 cards". */
+  detail: string
+}
+
+const holderOf = (s: DemoState, fn: string) => s.roles.find(r => r.fn === fn)?.holderId ?? null
+const recordOf = (s: DemoState, roleId: string): RoleHandoff | undefined => s.handoffRoles.find(r => r.roleId === roleId)
+
+/**
+ * The person who acts as "the president" for this role's handover (steps 1, 4 and 5): the president, except for the President
+ * role itself, where the vice president acts, or the president when no vice president holds office.
+ */
+export function handoverLeadId(s: DemoState, roleId: string): string | null {
+  const role = s.roles.find(r => r.id === roleId)
+  const president = holderOf(s, "president")
+  if (role?.fn === "president") return holderOf(s, "vice_president") ?? president
+  return president
+}
+
+/** The next officer's reading and required-card counts (their own saved progress, shared with Rules → Study). */
+export function handoverLearning(s: DemoState, personId: string | null) {
+  const p = personId ? progressOf(s, personId) : { read: [], known: [] }
+  return { read: p.read.length, readings: READING_IDS.length, cards: p.known.filter(id => REQUIRED_CARD.test(id)).length, required: REQUIRED_CARD_COUNT }
+}
+
+export const meetingDone = (m: HandoverMeeting | undefined | null) => !!m?.presidentOn && !!m?.incomingOn
+
+/**
+ * The President role goes last: finishing it passes the president's rights on, so it waits while another role in this round is
+ * not handed over. Names of the roles it waits for.
+ */
+export function presidentRoleWaitsFor(s: DemoState, roleId: string): string[] {
+  const role = s.roles.find(r => r.id === roleId)
+  if (role?.fn !== "president") return []
+  return s.handoffRoles.filter(h => h.roleId !== roleId && !h.completed).map(h => s.roles.find(r => r.id === h.roleId)?.displayName).filter((n): n is string => !!n)
+}
+
+/**
+ * Why "Confirm the handover" cannot be pressed yet, in plain words, in step order; empty when it can. The reducer refuses the
+ * handover while this is not empty (W1), and the page shows the same lines under the disabled button.
+ */
+export function handoverBlockers(s: DemoState, roleId: string): string[] {
+  const r = recordOf(s, roleId)
+  if (r?.completed) return []
+  if (!r?.incomingId) return ["Name the next officer first."]
+  const first = s.people.find(p => p.id === r.incomingId)?.name.split(" ")[0] ?? "The next officer"
+  const l = handoverLearning(s, r.incomingId)
+  const out: string[] = []
+  if (l.read < l.readings) out.push(`${first} has read ${l.read} of ${l.readings} documents.`)
+  if (l.cards < l.required) out.push(`${first} has ${l.cards} of ${l.required} rule cards.`)
+  if (!r.meeting?.presidentOn) out.push("The one-on-one is not marked as done yet.")
+  else if (!r.meeting.incomingOn) out.push(`${first} has not confirmed the one-on-one yet.`)
+  const waits = presidentRoleWaitsFor(s, roleId)
+  if (waits.length) out.push(`Hand over ${waits.join(", ")} first.`)
+  return out
+}
+
+/** The five steps of one role's handover, for the viewer (s.viewerId). */
+export function handoverSteps(s: DemoState, roleId: string): HandoverStep[] {
+  const r = recordOf(s, roleId)
+  const me = s.viewerId
+  const leadId = handoverLeadId(s, roleId)
+  const incomingId = r?.incomingId ?? null
+  const completed = !!r?.completed
+  const l = handoverLearning(s, incomingId)
+  const m = r?.meeting
+  const done: Record<HandoverStepId, boolean> = {
+    name: completed || !!incomingId,
+    read: completed || (!!incomingId && l.read >= l.readings),
+    cards: completed || (!!incomingId && l.cards >= l.required),
+    meet: completed || meetingDone(m),
+    handover: completed,
+  }
+  const isLead = !!leadId && leadId === me
+  const isIncoming = !!incomingId && incomingId === me
+  const mineFor: Record<HandoverStepId, boolean> = {
+    name: isLead,
+    read: isIncoming,
+    cards: isIncoming,
+    meet: (isLead && !m?.presidentOn) || (isIncoming && !!m?.presidentOn && !m?.incomingOn),
+    handover: isLead && presidentRoleWaitsFor(s, roleId).length === 0,
+  }
+  const detail: Record<HandoverStepId, string> = {
+    name: incomingId ? s.people.find(p => p.id === incomingId)?.name ?? "Named" : "name the next officer",
+    read: `${l.read} of ${l.readings} read`,
+    cards: `${l.cards} of ${l.required} cards`,
+    meet: meetingDone(m) ? "done" : m?.presidentOn ? "waiting for the next officer's confirmation" : m?.on ? `planned for ${m.on}` : "not yet",
+    handover: completed ? "handed over" : "not yet",
+  }
+  const actor: Record<HandoverStepId, HandoverActor> = { name: "lead", read: "incoming", cards: "incoming", meet: "both", handover: "lead" }
+  const ids = (a: HandoverActor) => (a === "lead" ? [leadId] : a === "incoming" ? [incomingId] : [leadId, incomingId]).filter((id): id is string => !!id)
+  return HANDOVER_STEP_IDS.map((id, i) => {
+    const locked = !done[id] && HANDOVER_STEP_IDS.slice(0, i).some(prev => !done[prev])
+    return { id, title: HANDOVER_STEP_TITLES[id], actor: actor[id], actorIds: ids(actor[id]), done: done[id], locked, mine: mineFor[id] && !done[id] && !locked, detail: detail[id] }
+  })
+}
+
+/** The step a page opens on: the first not done; after the handover, the last one (never back to an earlier step). */
+export const currentHandoverStep = (steps: HandoverStep[]) => {
+  const i = steps.findIndex(x => !x.done)
+  return i < 0 ? steps.length - 1 : i
+}
+
+/** Done steps, 0–5, for the role row's five-part bar. */
+export const handoverDoneCount = (steps: HandoverStep[]) => steps.filter(x => x.done).length
+
+/**
+ * One line for a role row: the viewer's own open step first ("You: …"), otherwise who acts on the first open step and what is left.
+ * After the handover: "Handed over".
+ */
+export function handoverLine(s: DemoState, steps: HandoverStep[]): { text: string; mine: boolean; done: boolean } {
+  if (steps[steps.length - 1].done) return { text: "Handed over", mine: false, done: true }
+  const mine = steps.find(x => x.mine)
+  if (mine) return { text: `You: ${mine.id === "name" ? "name the next officer" : mine.id === "meet" ? "one-on-one" : mine.id === "handover" ? "confirm the handover" : mine.detail}`, mine: true, done: false }
+  const next = steps.find(x => !x.done)!
+  // The one-on-one waits on the president until they mark it done, then on the next officer's confirmation.
+  const waitingOnIncoming = next.id === "meet" && next.detail.startsWith("waiting")
+  const whoId = waitingOnIncoming ? next.actorIds[next.actorIds.length - 1] : next.actorIds[0]
+  const name = whoId ? s.people.find(p => p.id === whoId)?.name.split(" ")[0] : undefined
+  if (!name) return { text: next.actor === "incoming" ? "Waiting for the next officer" : next.detail, mine: false, done: false }
+  return { text: `${name}: ${next.id === "name" ? "name the next officer" : next.id === "meet" ? "one-on-one" : next.id === "handover" ? "confirm the handover" : next.detail}`, mine: false, done: false }
+}
+
+/**
+ * Which roles a person sees: the president and vice president see every role; anyone else only the roles they hand over or take
+ * over (Juanxi 2026-11-28). Counts on Playbook's entry use the same list.
+ */
+export function visibleHandoverRoleIds(s: DemoState): string[] {
+  const me = s.viewerId
+  const lead = s.roles.some(r => r.holderId === me && (r.fn === "president" || r.fn === "vice_president"))
+  if (lead) return s.roles.map(r => r.id)
+  return s.roles.filter(role => {
+    const r = recordOf(s, role.id)
+    return role.holderId === me || r?.outgoingId === me || r?.incomingId === me
+  }).map(r => r.id)
+}
+
+/** The role the viewer is taking over and has not finished, if any (their "My handover" page and home card). */
+export function myIncomingRoleId(s: DemoState): string | null {
+  return s.handoffRoles.find(h => !h.completed && !!h.incomingId && h.incomingId === s.viewerId)?.roleId ?? null
+}
