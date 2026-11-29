@@ -51,7 +51,7 @@ export interface Chapter {
 export interface LearningProgress {
   /** Required readings the person marked as read. */
   read: ReadingId[]
-  /** Card ids the person marked "Got it". */
+  /** Card ids the person marked "Know it" (the deck's button was "Got it" before 2026-11-29). */
   known: string[]
 }
 

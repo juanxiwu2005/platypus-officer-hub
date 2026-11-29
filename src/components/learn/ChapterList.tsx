@@ -10,10 +10,12 @@ export interface ChapterListProps {
   onOpen(chapterId: ChapterId): void
   /** Optional chapters are hidden unless this is set. */
   showOptional?: boolean
+  /** Counts read "3 of 8" instead of "3/8" (the handover's card step, which no word budget measures). */
+  countInWords?: boolean
 }
 
 /** One row per chapter: title, Required pill, known/total with a thin bar, and a read-first hint while that reading is unread. */
-export function ChapterList({ chapters, known, readIds, readingTitles, onOpen, showOptional }: ChapterListProps) {
+export function ChapterList({ chapters, known, readIds, readingTitles, onOpen, showOptional, countInWords }: ChapterListProps) {
   return <ul className="lp-chapters" data-testid="chapter-list">
     {chapters.filter(c => showOptional || c.required).map(c => {
       const total = c.cards.length
@@ -23,7 +25,7 @@ export function ChapterList({ chapters, known, readIds, readingTitles, onOpen, s
         <button type="button" className="lp-chapter" onClick={() => onOpen(c.id)} data-testid={`chapter-${c.id}`}>
           <span className="lp-chapter-title">{c.title}{c.required && <span className="pill sm lp-req">Required</span>}</span>
           {first && <span className="lp-chapter-hint" data-testid="chapter-read-first">{`Read ${first} first`}</span>}
-          <span className="lp-chapter-meter"><Bar value={done} max={total} label={`${done} of ${total} cards known`} /><span className="lp-count">{fraction(done, total)}</span></span>
+          <span className="lp-chapter-meter"><Bar value={done} max={total} label={`${done} of ${total} cards known`} /><span className="lp-count">{countInWords ? `${done} of ${total}` : fraction(done, total)}</span></span>
         </button>
       </li>
     })}

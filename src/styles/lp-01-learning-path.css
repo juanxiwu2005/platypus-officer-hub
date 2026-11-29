@@ -64,3 +64,14 @@
 .lp-read-btn svg, .lp-read-state svg { width: 16px; height: 16px; }
 .lp-read-btn[aria-pressed="true"] { border-color: var(--good); background: var(--good-soft); color: var(--good); }
 .lp-read-state { display: inline-flex; align-items: center; gap: var(--s2); font-size: var(--fs-sm); color: var(--good); }
+
+/* H5, the next officer's handover (src/pages/handover/LearnSteps.tsx, HandoverHomeCard.tsx) and Rules → Study's line back to it. */
+.lp-step-count { font-size: var(--fs-sm); color: var(--muted); }
+.lp-reading-handover li { flex-wrap: wrap; align-items: flex-start; padding: var(--s4) 0; }
+.lp-reading-handover .lp-reading-title { display: grid; gap: var(--s1); flex: 1 1 14rem; }
+.lp-reading-why { font-size: var(--fs-sm); color: var(--muted); }
+.lp-reading-handover .lp-reading-title a { justify-self: start; }
+.lp-reading-handover .lp-read-btn { display: inline-flex; align-items: center; gap: var(--s2); white-space: nowrap; }
+.lp-home { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s4) var(--s5); }
+.lp-home-text { flex: 1 1 14rem; min-width: 0; font-size: var(--fs-md); }
+.lp-handover-link { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3); font-size: var(--fs-sm); color: var(--muted); }

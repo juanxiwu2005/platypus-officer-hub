@@ -6,7 +6,7 @@ import { sourceNames } from "../../lib/sourceNames"
 
 export interface CardDeckProps {
   chapter: Chapter
-  /** Card ids the person already marked "Got it". */
+  /** Card ids the person already marked "Know it". */
   known: ReadonlySet<string>
   onMark(cardId: string, known: boolean): void
   onClose(): void
@@ -60,7 +60,7 @@ export function CardDeck({ chapter, known, onMark, onClose, readFirst }: CardDec
     document.addEventListener("keydown", keys, true)
     return () => { document.removeEventListener("keydown", keys, true); restore(); if (opener?.isConnected) opener.focus() }
   }, [])
-  // After Got it, Again or a move, the buttons that were pressed may be gone: focus goes back to the card (or to Study again).
+  // After Know it, Again or a move, the buttons that were pressed may be gone: focus goes back to the card (or to Study again).
   useLayoutEffect(() => {
     if (!refocus.current) return
     refocus.current = false
@@ -69,7 +69,7 @@ export function CardDeck({ chapter, known, onMark, onClose, readFirst }: CardDec
 
   const go = (next: number) => { setPos(next); setFlipped(false); refocus.current = true }
   const move = (delta: number) => { if (ids.length) go(Math.min(ids.length - 1, Math.max(0, at + delta))) }
-  function gotIt() {
+  function knowIt() {
     if (!current) return
     onMark(current.id, true)
     const rest = ids.filter(cardId => cardId !== current.id)
@@ -107,7 +107,7 @@ export function CardDeck({ chapter, known, onMark, onClose, readFirst }: CardDec
         {current && <span className="lp-deck-count" data-testid="deck-count">{`Card ${at + 1} of ${ids.length}`}</span>}
         <button type="button" className="btn btn-quiet icon-btn" aria-label="Close" onClick={onClose}>{chevron("M6 6l12 12M18 6L6 18")}</button>
       </header>
-      {readFirst && !readFirst.read && <p className="lp-deck-hint" data-testid="deck-read-first">Read {readFirst.href ? <a href={readFirst.href} target="_blank" rel="noopener noreferrer">{readFirst.title}</a> : <b>{readFirst.title}</b>} first.</p>}
+      {readFirst && !readFirst.read && <p className="lp-deck-hint" data-testid="deck-read-first">Read {readFirst.href ? <a href={readFirst.href} target="_blank" rel="noopener noreferrer" aria-label={`${readFirst.title} (opens in a new tab)`}>{readFirst.title}</a> : <b>{readFirst.title}</b>} first.</p>}
       {current ? <>
         <button type="button" ref={card} className="lp-card" data-side={flipped ? "back" : "front"} onClick={onCardClick} onKeyDown={onCardKey} data-testid="deck-card">
           {flipped ? <>
@@ -127,7 +127,7 @@ export function CardDeck({ chapter, known, onMark, onClose, readFirst }: CardDec
           <button type="button" className="btn btn-quiet icon-btn" aria-label="Previous card" disabled={at === 0} onClick={() => move(-1)}>{chevron("M15 5l-7 7 7 7")}</button>
           {flipped && <span className="lp-deck-actions ctl-row">
             <button type="button" className="btn" onClick={studyLater}>Again</button>
-            <button type="button" className="btn btn-primary" onClick={gotIt}>Got it</button>
+            <button type="button" className="btn btn-primary" onClick={knowIt}>Know it</button>
           </span>}
           <button type="button" className="btn btn-quiet icon-btn" aria-label="Next card" disabled={at >= ids.length - 1} onClick={() => move(1)}>{chevron("M9 5l7 7-7 7")}</button>
         </footer>

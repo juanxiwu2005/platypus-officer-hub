@@ -18,6 +18,7 @@ import { Icons } from "../components/icons"
 import { YourReminders } from "../reminders/YourReminders"
 import { isReminderRuntime } from "../reminders/runtime"
 import { WeeklyLine } from "../components/cheers/WeeklyLine"
+import { HandoverHomeEntry } from "./handover/HandoverHomeEntry"
 import "../reminders/centre.css"
 import "../reminders/digest-centre.css"
 
@@ -25,7 +26,7 @@ export default function Today() {
   const { state } = useStore()
   const { canNudge } = useViewer()
   const q = useMemo(() => reminderCentre(state), [state])
-  return <><PageHead path="/" />{canNudge ? <ReminderCentre q={q} /> : <YourReminders q={q} />}</>
+  return <><PageHead path="/" /><HandoverHomeEntry />{canNudge ? <ReminderCentre q={q} /> : <YourReminders q={q} />}</>
 }
 
 const people = (n: number) => n === 1 ? "1 person" : `${n} people`

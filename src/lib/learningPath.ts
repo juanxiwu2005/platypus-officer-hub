@@ -10,7 +10,7 @@ import { sectionOf } from "./handbookDraft"
  * card content is passed in as `chapters`, so this module never imports src/data/learning/content.ts.
  *
  * - reading: readings marked read, out of the six required readings.
- * - cards: "Got it" cards of the required chapters, out of every card in the required chapters. Optional chapters never count.
+ * - cards: "Know it" cards of the required chapters, out of every card in the required chapters. Optional chapters never count.
  * - handbook, firstWeek, day30: from the handoff record in which the person is the INCOMING officer (`incomingId`), the same record
  *   the Handoff page shows them. With no such record the three are "notInHandoff" (0 of 0): an officer who is staying in a role still
  *   studies the reading and the cards.
