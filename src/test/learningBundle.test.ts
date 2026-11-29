@@ -1,4 +1,5 @@
-import { readFileSync } from "node:fs"
+import { existsSync, readdirSync, readFileSync } from "node:fs"
+import { join } from "node:path"
 import { describe, expect, it } from "vitest"
 
 /**
@@ -33,5 +34,24 @@ describe("Learning path in the entry chunk", () => {
   it("the station logic takes chapters as a parameter and never imports the content", () => {
     expect(staticImports("src/lib/learningPath.ts").filter(i => /content/.test(i))).toEqual([])
     expect(src("src/lib/learningPath.ts")).not.toMatch(/import\([^)]*content/)
+  })
+
+  it("the handover's learn steps load lazily: nothing imports LearnSteps statically, and it brings the content with it", () => {
+    expect(staticImports("src/pages/handover/LearnSteps.tsx")).toContain("../../data/learning/content")
+    const files = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap(e => e.isDirectory() ? files(join(dir, e.name)) : /\.tsx?$/.test(e.name) ? [join(dir, e.name)] : [])
+    const importers = files("src").filter(f => !f.startsWith(join("src", "test")) && !/\.test\.tsx?$/.test(f) && staticImports(f).some(i => /handover\/LearnSteps|\.\/LearnSteps$/.test(i)))
+    expect(importers).toEqual([])
+    // The role page (W3) renders it through React.lazy.
+    if (existsSync("src/pages/handover/RolePage.tsx")) expect(src("src/pages/handover/RolePage.tsx")).toMatch(/import\(\s*"\.\/LearnSteps"\s*\)/)
+  })
+
+  it("the home card keeps the entry small: Today loads only the tiny gate, and the gate loads the card and step model lazily", () => {
+    const today = staticImports("src/pages/Today.tsx")
+    expect(today).toContain("./handover/HandoverHomeEntry")
+    expect(today.filter(i => /handoverSteps|learning\/content|LearnSteps|HandoverHomeCard|components\/learn/.test(i))).toEqual([])
+    const gate = staticImports("src/pages/handover/HandoverHomeEntry.tsx")
+    expect(gate.filter(i => !/^react$|data\/store$/.test(i))).toEqual([])
+    expect(src("src/pages/handover/HandoverHomeEntry.tsx")).toMatch(/lazy\(\(\) => import\("\.\/HandoverHomeCard"\)\)/)
+    expect(staticImports("src/pages/handover/HandoverHomeCard.tsx").filter(i => /learning\/content|LearnSteps|components\/learn/.test(i))).toEqual([])
   })
 })

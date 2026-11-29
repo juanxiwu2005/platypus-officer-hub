@@ -68,7 +68,7 @@ describe("Rules → Study: readings first, then rule cards", () => {
     expect(screen.getByRole("button", { name: "Hide optional" }).getAttribute("aria-pressed")).toBe("true")
   })
 
-  it("opening a chapter and pressing Got it updates the chapter count; the card back names its sources, never their ids", async () => {
+  it("opening a chapter and pressing Know it updates the chapter count; the card back names its sources, never their ids", async () => {
     page()
     const chapter = await screen.findByTestId("chapter-c1")
     const total = CHAPTERS.find(c => c.id === "c1")!.cards.length
@@ -79,7 +79,7 @@ describe("Rules → Study: readings first, then rule cards", () => {
     const sources = within(deck).getByTestId("deck-sources").textContent!
     expect(sources).toBe("Sources: Club Requirements, How to Register a Club")
     expect(sources).not.toMatch(/ASU-R-\d/)
-    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Got it" }))
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Know it" }))
     expect(screen.getByTestId("chapter-c1").textContent).toContain(`1/${total}`)
     expect(count("study-cards-count")).toBe("1/75 known")
   })
