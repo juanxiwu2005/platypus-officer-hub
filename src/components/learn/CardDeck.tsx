@@ -2,6 +2,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent
 import { createPortal } from "react-dom"
 import type { Chapter } from "../../data/learning/types"
 import { isolateDialog, trapTabKey } from "../../lib/focus"
+import { sourceNames } from "../../lib/sourceNames"
 
 export interface CardDeckProps {
   chapter: Chapter
@@ -17,6 +18,12 @@ export interface CardDeckProps {
 export function roundOf(chapter: Chapter, known: ReadonlySet<string>): string[] {
   const open = chapter.cards.filter(c => !known.has(c.id)).map(c => c.id)
   return open.length ? open : chapter.cards.map(c => c.id)
+}
+
+/** "Source: Handbook" or "Sources: Handbook, Funding Guide": catalog names, each once, in order. */
+export function sourceLine(ids: readonly string[]): string {
+  const names = sourceNames(ids)
+  return `${names.length === 1 ? "Source" : "Sources"}: ${names.join(", ")}`
 }
 
 const chevron = (d: string) => <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d={d} /></svg>
@@ -107,7 +114,8 @@ export function CardDeck({ chapter, known, onMark, onClose, readFirst }: CardDec
             <span className="lp-answer">{current.answer}</span>
             {current.detail && <span className="lp-detail">{current.detail}</span>}
             {current.conflict && <span className="lp-conflict" data-testid="deck-conflict"><b>Sources disagree.</b> {current.conflict}</span>}
-            {!!current.sources.length && <span className="lp-sources">{`Sources: ${current.sources.join(", ")}`}</span>}
+            {/* People read a source by its name, never its record id (2026-11-25); an unknown id reads as a neutral name. */}
+            {!!current.sources.length && <span className="lp-sources" data-testid="deck-sources">{sourceLine(current.sources)}</span>}
           </> : <>
             <span className="lp-q">{current.question}</span>
             <span className="lp-flip-hint">Show answer</span>

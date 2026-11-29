@@ -1,7 +1,7 @@
 import { useState } from "react"
 import { useStore, useViewer } from "../data/store"
 import { fmtShort } from "../lib/dates"
-import { roleTasks, ROLE_START_PROMPTS } from "../lib/roleDossier"
+import { roleDossier, roleTasks, ROLE_START_PROMPTS } from "../lib/roleDossier"
 import type { RoleChange } from "../data/roleChanges"
 
 /** Handoff stage 6 screens: change a role (move work, close it), the starter questions of a new role, and the list of closed roles. Presidents and vice presidents only, except the list. */
@@ -49,6 +49,21 @@ export function StarterQuestions({ roleId }: { roleId: string }) {
       <textarea rows={2} maxLength={300} value={draft[i]} onChange={e => setDraft(draft.map((x, j) => j === i ? e.target.value : x))} onBlur={() => { if (draft[i].trim() !== (role.startNotes?.[i] ?? "")) change({ kind: "startNote", roleId, index: i, answer: draft[i] }) }} />
     </label>)}
   </div>
+}
+
+/**
+ * Settings → Roles & teams, under the selected role in the inspector (Juanxi, 2026-11-29): change the role, and for a role
+ * with no history yet, its starter questions. Both stay folded so the inspector stays short. Presidents and vice presidents only.
+ */
+export function RoleTools({ roleId }: { roleId: string }) {
+  const { state } = useStore(); const { canNudge } = useViewer()
+  if (!canNudge || !state.roles.some(r => r.id === roleId)) return null
+  const d = roleDossier(state, roleId)
+  const fresh = !d.blocks.inFlight.length && !d.blocks.people.length
+  return <>
+    {fresh && <details className="step-card" data-testid="role-starter"><summary><b>Starter questions</b></summary><StarterQuestions roleId={roleId} /></details>}
+    <RoleChanges key={roleId} roleId={roleId} />
+  </>
 }
 
 /** Closed roles, with when and where their work went. They stay in the club's history. */

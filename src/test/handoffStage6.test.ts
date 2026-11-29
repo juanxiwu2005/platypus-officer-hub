@@ -149,6 +149,14 @@ describe("closing a role keeps its history (D-6a)", () => {
     expect(taken.roles.some(r => r.id === "r-out2")).toBe(true) // the title can be used again
   })
 
+  it("a settings draft from before the close cannot bring the role back (autosave or Undo in Roles & teams)", () => {
+    const before = withNewRole()
+    const stale = clubDraft(before)
+    const s = close(before)
+    expect(reducer(s, { type: "saveClubSettings", draft: stale, defaults: s.org.settings })).toBe(s)
+    expect(reducer(s, { type: "saveClubSettings", draft: clubDraft(s), defaults: s.org.settings }).roles.some(r => r.id === "r-out")).toBe(false)
+  })
+
   it("is refused for: a role someone holds, the president role, the same role, an unknown role, anyone but the president", () => {
     const s = withNewRole()
     expect(close(s, { roleId: "r-fin", intoRoleId: "r-pres" })).toEqual(as(s, "alex")) // Maya still holds it

@@ -1,9 +1,12 @@
-import { useEffect, useState } from "react"
-import { Link } from "react-router-dom"
+import { Suspense, lazy, useEffect, useState } from "react"
+import { Link, useSearchParams } from "react-router-dom"
 import { PageHead } from "../components/Page"
 import { useRail } from "../components/rail/RailContext"
 import { Empty, Hover } from "../components/ui"
 import { POLICY_CATALOG, type PolicyCategory } from "../data/policyCatalog"
+
+// The study view (readings, then rule cards) is its own chunk, so the card content stays out of the startup bundle.
+const RulesStudy = lazy(() => import("./RulesStudy"))
 
 const ICON: Record<PolicyCategory, JSX.Element> = {
   governance: <path d="M4 20V9l8-5 8 5v11M9 20v-6h6v6" />,
@@ -47,8 +50,15 @@ function useWideScreen() {
   return wide
 }
 
-/** Human browsing for the policy-source catalog. Detailed text stays server-side for policy search. */
+/** Rules: the policy-source catalog, or with `?view=study` the study page (required readings, then rule cards). */
 export default function Rules() {
+  const [params] = useSearchParams()
+  if (params.get("view") === "study") return <Suspense fallback={<p className="small muted">Loading…</p>}><RulesStudy /></Suspense>
+  return <Catalog />
+}
+
+/** Human browsing for the policy-source catalog. Detailed text stays server-side for policy search. */
+function Catalog() {
   const [tab, setTab] = useState<(typeof CATEGORIES)[number]["id"]>("all")
   const [query, setQuery] = useState("")
   const [page, setPage] = useState(0)
@@ -62,8 +72,7 @@ export default function Rules() {
     <PageHead path="/rules" actions={<div className="seg" role="group" aria-label="Policy category">{CATEGORIES.map(category => <button key={category.id} type="button" aria-pressed={tab === category.id} onClick={() => { setTab(category.id); setPage(0) }}>{category.label}</button>)}</div>} />
     <section className="card">
       <div className="toolbar">
-        {/* Option B: the rule cards live on each person's Handoff path; this is the way in for a review at any time. */}
-        <Link className="btn small" to="/handoff?view=path&station=cards">Study cards</Link>
+        <Link className="btn small" to="/rules?view=study">Study cards</Link>
         <label className="field-inline">Search rules<input type="search" value={query} onChange={e => { setQuery(e.target.value); setPage(0) }} /></label>
         {wide
           ? <span className="small muted" role="status">{matches.length === 1 ? "1 source" : `${matches.length} sources`}</span>

@@ -17,9 +17,10 @@ type TeamStatus = { text: string; undo?: TeamSnapshot; failed?: boolean } | null
  * Settings → Roles & teams (concept C, docs/feedback-fix/ROLES_TEAMS_CONCEPTS_2026-11-19.md): the organization chart with workflow
  * teams as coloured areas, and an inspector for the selected role or team. Roles and people are the ClubSettings draft (`onChange`,
  * saved by its autosave with Undo; `status` is that save line). Teams are the organization's workflow teams, the same ones the
- * Settings → Workflow canvas uses; they save at once with saveWorkflowTeams, with their own Undo.
+ * Settings → Workflow canvas uses; they save at once with saveWorkflowTeams, with their own Undo. `roleTools` adds the page's own
+ * tools under a saved role in its inspector (Settings passes "Change this role").
  */
-export function RolesTeams({ roles, people, onChange, status }: { roles: Role[]; people: Person[]; onChange: (roles: Role[], people?: Person[]) => void; status: ReactNode }) {
+export function RolesTeams({ roles, people, onChange, status, roleTools }: { roles: Role[]; people: Person[]; onChange: (roles: Role[], people?: Person[]) => void; status: ReactNode; roleTools?: (roleId: string) => ReactNode }) {
   const { state, tryDispatch } = useStore()
   const go = useSettingsNav()
   // Like the Workflow canvas: this page has its own inspector, so the Ask panel steps aside to give the chart room (Ask stays one click away).
@@ -71,7 +72,7 @@ export function RolesTeams({ roles, people, onChange, status }: { roles: Role[];
     </section>
     {view === "chart" && <aside className="card form-stack rt-inspector" aria-labelledby="rt-inspector-title" data-testid="roles-inspector">
       {selected.kind === "role"
-        ? <RoleInspector key={selected.id} role={roles.find(r => r.id === selected.id)!} roles={roles} people={people} onChange={onChange} teams={teams} counts={counts} templateName={templateName} onClose={reset} onTeam={(roleId, teamId) => { const next = withRoleTeam(state, roleId, teamId); if (next) saveTeams(next, `Team saved for ${roles.find(r => r.id === roleId)?.displayName ?? "the role"}.`) }} onRemoved={reset} onWorkflow={() => go("workflow")} />
+        ? <RoleInspector key={selected.id} role={roles.find(r => r.id === selected.id)!} roles={roles} people={people} onChange={onChange} teams={teams} counts={counts} templateName={templateName} onClose={reset} onTeam={(roleId, teamId) => { const next = withRoleTeam(state, roleId, teamId); if (next) saveTeams(next, `Team saved for ${roles.find(r => r.id === roleId)?.displayName ?? "the role"}.`) }} onRemoved={reset} onWorkflow={() => go("workflow")} tools={roleTools} />
         : <TeamInspector key={`${selected.id}-${rev}`} team={teams.find(t => t.id === selected.id)!} roles={roles} people={people} counts={counts} templateName={templateName} onClose={reset} onSelectRole={id => select({ kind: "role", id })} onWorkflow={() => go("workflow")} onSave={saveTeams} onDeleted={reset} />}
       {status}{teamLine}
     </aside>}
@@ -82,9 +83,10 @@ function Close({ onClose }: { onClose: () => void }) {
   return <button type="button" className="icon-btn rt-close" aria-label="Close details" title="Back to the president" onClick={onClose}>×</button>
 }
 
-function RoleInspector({ role, roles, people, teams, counts, templateName, onChange, onClose, onTeam, onRemoved, onWorkflow }: {
+function RoleInspector({ role, roles, people, teams, counts, templateName, onChange, onClose, onTeam, onRemoved, onWorkflow, tools }: {
   role: Role; roles: Role[]; people: Person[]; teams: readonly WorkflowTeam[]; counts: Record<string, number>; templateName: string
   onChange: (roles: Role[], people?: Person[]) => void; onClose: () => void; onTeam: (roleId: string, teamId: string) => void; onRemoved: () => void; onWorkflow: () => void
+  tools?: (roleId: string) => ReactNode
 }) {
   const { state } = useStore()
   const person = holderOf(people, role)
@@ -112,6 +114,7 @@ function RoleInspector({ role, roles, people, teams, counts, templateName, onCha
       </div>
     </>}
     <label>Duties<textarea aria-label="Duties" rows={4} maxLength={MAX_DUTIES} value={role.duties ?? ""} onChange={e => onChange(patchRole(roles, role.id, { duties: e.target.value }))} /></label>
+    {saved && tools?.(role.id)}
     {canRemoveRole(role, people) && <div className="action-row"><button type="button" className="btn small btn-quiet" aria-label={`Remove ${role.displayName}`} onClick={() => { onChange(removeRole(roles, role.id)); onRemoved() }}>Remove role</button></div>}
   </>
 }
