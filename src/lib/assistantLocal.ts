@@ -7,6 +7,7 @@ import { workload } from "../engine/team"
 import { visibleContacts } from "../data/crm"
 import { checkPreflight, EMPTY_PACKAGE } from "./preflight"
 import { WEEK_ONE } from "./handbook"
+import { HANDOVER_STEP_IDS, HANDOVER_STEP_TITLES } from "./handoverSteps"
 
 /** Local Ask answers that respond (assistant.ts) imports on first use, so they stay out of the startup bundle. */
 const textCard = (text: string): ChatCard => ({ kind: "text", text })
@@ -69,6 +70,9 @@ export function fundingMissing(s: DemoState, eventId: string | undefined): ChatC
   const r = checkPreflight({ ...EMPTY_PACKAGE, amount: f.amount, attendees: e?.headcount ?? 0, ...f.application })
   return textCard(r.ready ? `${e?.name}: the checklist is complete. The office still reviews it.` : `${e?.name} still needs: ${r.issues.map(i => i.text).join(" ")}`)
 }
+
+/** "What are the handover steps?": the five steps in their fixed order; each opens when the one before it is done. */
+export const handoverStepsAnswer = (): ChatCard => textCard([...HANDOVER_STEP_IDS.map((id, i) => `${i + 1}. ${HANDOVER_STEP_TITLES[id]}`), "Each step opens when the one before it is done."].join("\n"))
 
 /** "What does a new officer need in week one?" */
 export const weekOne = (): ChatCard => textCard(WEEK_ONE.map((w, i) => `${i + 1}. ${w.text}`).join("\n"))

@@ -15,7 +15,6 @@ const FundingDetail = lazy(() => import("../../pages/Funding").then(module => ({
 const TaskDetail = lazy(() => import("../TaskDetail").then(module => ({ default: module.TaskDetail })))
 const PartnerDetail = lazy(() => import("../crm/ContactDetail").then(module => ({ default: module.PartnerDetail })))
 const OrgDetail = lazy(() => import("../crm/OrgDetail").then(module => ({ default: module.OrgDetail })))
-const HandoffRoleDetail = lazy(() => import("../../pages/Handoff").then(module => ({ default: module.HandoffRoleDetail })))
 const ReminderHistoryPanel = lazy(() => import("../../reminders/DigestPanel").then(module => ({ default: module.ReminderHistoryPanel })))
 const EventDetail = lazy(() => import("../EventDetail").then(module => ({ default: module.EventDetail })))
 const GiveCheer = lazy(() => import("../cheers/GiveCheer"))
@@ -88,6 +87,23 @@ export function Rail({ closing = false, shown = true }: { closing?: boolean; sho
   </aside>
 }
 
+/**
+ * The five-step handover (2026-11-29) is a page, not a rail wizard: a "handoff" detail opens /handoff/<roleId> at once and closes
+ * Details. It renders nothing (the entry bundle has little room); the ref keeps a double effect from adding two history entries.
+ */
+function OpenHandover({ roleId }: { roleId: string }) {
+  const rail = useRail()
+  const navigate = useNavigate()
+  const done = useRef(false)
+  useEffect(() => {
+    if (done.current) return
+    done.current = true
+    navigate(`/handoff/${encodeURIComponent(roleId)}`)
+    rail.closeDetail()
+  }, [roleId])
+  return null
+}
+
 function DetailView() {
   const rail = useRail()
   const { state } = useStore()
@@ -144,7 +160,7 @@ function DetailView() {
     case "event": body = <EventDetail eventId={d.eventId} />; break
     case "partner": body = <PartnerDetail id={d.id} />; break
     case "org": body = <OrgDetail id={d.id} />; break
-    case "handoff": body = <HandoffRoleDetail key={d.roleId} roleId={d.roleId} />; break
+    case "handoff": body = <OpenHandover key={d.roleId} roleId={d.roleId} />; break
     // Cheers (R1): Give points. A new prefill (another person or task) starts a fresh form.
     case "cheer": body = <GiveCheer key={`${state.viewerId}:${(d.toIds ?? []).join(",")}:${d.nodeId ?? ""}`} toIds={d.toIds} nodeId={d.nodeId} />; break
   }

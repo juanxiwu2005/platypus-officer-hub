@@ -120,6 +120,7 @@ const MISSING_RE = /\bwhat'?s missing\b|\bready to submit\b|\bmissing in (this|t
 const DUE_WEEK_RE = /\bdue this week\b|\bdue in the next (?:7|seven) days\b/i
 const PLAYBOOK_SUMMARY_RE = /\bsummari[sz]e\b.*\banswers?\b/i
 const READ_FIRST_RE = /\bread first\b/i
+const HANDOVER_STEPS_RE = /\b(?:handover|handoff) steps?\b/i
 const WEEKONE_RE = /\bweek one\b|\bfirst week\b|\bnew officer\b|新干部|交接/i
 const DATES_RE = /\bhow (are|do) (deadlines|dates).*(calculat|work|set)|\bwhy (this|that) date\b/i
 const STEP_RE = /\babout this step\b|\bexplain this (step|task)\b|\bwhat should happen next\b/i
@@ -370,6 +371,7 @@ export async function respond(text: string, s: DemoState, viewerId: string, focu
     const card = (await local()).fundingMissing(s, focusEvent?.id)
     if (card) return { cards: [card], source: "Pre-submission check" }
   }
+  if (HANDOVER_STEPS_RE.test(t)) return { cards: [(await local()).handoverStepsAnswer()], source: "Handover steps" }
   if (WEEKONE_RE.test(t)) return { cards: [(await local()).weekOne()], source: `SEO onboarding + ${ruleSourceName("R16")}` }
   if (DATES_RE.test(t)) return { cards: [textCard(`Dates work back from the ASU deadline: ${s.org.settings.clubBufferBusinessDays} days early for the club, each officer's extra days and busy weeks, and ASU holidays.`)], source: "Rule engine" }
   if (REMIND_RE.test(t)) {
@@ -438,6 +440,8 @@ export async function reviewEvent(s: DemoState, eventId: string, signal?: AbortS
  */
 const REMINDER_CHIP = "Who needs a reminder?"
 const DUE_CHIP = "What's due this week?"
+/** The five-step handover (2026-11-29) replaced the first-week list on Handoff, so its chip names the steps. */
+const HANDOVER_CHIP = "What are the handover steps?"
 const PLAYBOOK_CHIPS = ["Can members bring homemade food?", "Summarize the funding answers", "What should a new treasurer read first?"]
 const PAGE_SUGGESTIONS: Record<string, { lead: string[]; member: string[] }> = {
   "/": { lead: [REMINDER_CHIP, DUE_CHIP, "Plan a new event"], member: [DUE_CHIP, "What are my top 5 tasks?", "Plan a new event"] },
@@ -445,13 +449,13 @@ const PAGE_SUGGESTIONS: Record<string, { lead: string[]; member: string[] }> = {
   "/tasks": { lead: ["Add a task", "What are my top 5 tasks?", "What is stuck?"], member: ["Add a task", "What are my top 5 tasks?", "What is stuck?"] },
   "/team": { lead: ["Who is overloaded?", REMINDER_CHIP, "What is stuck?"], member: ["Who is overloaded?", "What is stuck?", DUE_CHIP] },
   "/playbook": { lead: PLAYBOOK_CHIPS, member: PLAYBOOK_CHIPS },
-  "/handoff": { lead: ["What does a new officer need in week one?", "What should a new treasurer read first?", REMINDER_CHIP], member: ["What does a new officer need in week one?", "What should a new treasurer read first?", DUE_CHIP] },
+  "/handoff": { lead: [HANDOVER_CHIP, "What should a new treasurer read first?", REMINDER_CHIP], member: [HANDOVER_CHIP, "What should a new treasurer read first?", DUE_CHIP] },
   "/rules": { lead: ["Can we use an outside caterer?", "Can we run a raffle?", "Does the advisor need to attend?"], member: ["Can we use an outside caterer?", "Can we run a raffle?", "Does the advisor need to attend?"] },
   "/settings": { lead: ["How are deadlines calculated?", "Who is overloaded?", "What is stuck?"], member: ["How are deadlines calculated?", "Who is overloaded?", "What is stuck?"] },
 }
-/** The chips for this page and viewer; an unknown page gets the home page's. */
+/** The chips for this page and viewer; a sub-page (/handoff/<roleId>) gets its parent's, an unknown page the home page's. */
 export function suggestionsFor(page: string, s: DemoState): string[] {
-  const chips = PAGE_SUGGESTIONS[page] ?? PAGE_SUGGESTIONS["/"]
+  const chips = PAGE_SUGGESTIONS[page] ?? PAGE_SUGGESTIONS[page.replace(/^(\/[^/]+)\/.*$/, "$1")] ?? PAGE_SUGGESTIONS["/"]
   return canLead(s) ? chips.lead : chips.member
 }
 export const ruleById = (id: string) => RULES.find(r => r.id === id)

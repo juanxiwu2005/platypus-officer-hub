@@ -7,7 +7,21 @@ import { categoriesOf, focusSoon, playbookDispatch, playbookViewer, rowButton } 
 import { isRead, PLAYBOOK_CATEGORIES, playbookOf, QUESTIONS_PER_VIEW, questionsFor } from "../data/playbook"
 import { starterPlaybook } from "../data/playbookStarter"
 import { useStore } from "../data/store"
+import type { DemoState } from "../data/types"
+import { currentHandoverStep, HANDOVER_STEP_IDS, handoverSteps, myIncomingRoleId, visibleHandoverRoleIds } from "../lib/handoverSteps"
 import "../styles/pb-01-playbook.css"
+
+/**
+ * The words of Playbook's link to Handoff (five-step handover, 2026-11-29): a next officer sees their own step; anyone else the
+ * number of open (named or started, not handed over) handovers among the roles they can see on the board, the same list.
+ */
+export function handoffEntryText(s: DemoState): string {
+  const mine = myIncomingRoleId(s)
+  if (mine) return `Your handover · step ${currentHandoverStep(handoverSteps(s, mine)) + 1} of ${HANDOVER_STEP_IDS.length}`
+  const visible = new Set(visibleHandoverRoleIds(s))
+  const open = s.handoffRoles.filter(r => visible.has(r.roleId) && !r.completed).length
+  return open ? `Handoff in progress · ${open === 1 ? "1 role" : `${open} roles`}` : "Handoff workspace"
+}
 
 /**
  * Playbook (docs/feedback-fix/PLAYBOOK_P1_CONTRACT.md §3, redesigned 2026-11-26 §6): the club's question-first library, a compact
@@ -38,7 +52,7 @@ export default function Playbook() {
   const questions = questionsFor(state, { category: category === "all" ? null : category })
   const shown = questions.slice(0, limit)
   const more = Math.min(questions.length - shown.length, QUESTIONS_PER_VIEW)
-  const openHandoffs = state.handoff ? state.handoffRoles.filter(r => !r.completed).length : 0
+  const handoffEntry = handoffEntryText(state)
   const clubCategories = playbookOf(state).categories ?? []
   const clubSelected = clubCategories.some(c => c.id === category)
   const showClub = moreCategories || clubSelected
@@ -67,7 +81,7 @@ export default function Playbook() {
 
   return <>
     <PageHead path="/playbook" actions={viewer.officer && total > 0 && <button ref={addButton} type="button" className="btn btn-primary small" aria-expanded={adding} onClick={() => setAdding(!adding)} data-testid="pb-add-open">+ Add experience</button>} />
-    <p className="pb-handoff"><Link to="/handoff" data-testid="pb-handoff-link">{openHandoffs ? `Handoff in progress · ${openHandoffs === 1 ? "1 role" : `${openHandoffs} roles`}` : "Handoff workspace"}</Link></p>
+    <p className="pb-handoff"><Link to="/handoff" data-testid="pb-handoff-link">{handoffEntry}</Link></p>
     {adding && <AddExperience viewer={viewer} defaultCategory={category === "all" ? categoriesOf(state)[0].id : category}
       onCancel={closeAdd}
       onSaved={(id, cat, next) => {
