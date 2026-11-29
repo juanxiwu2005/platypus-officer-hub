@@ -1,3 +1,4 @@
+import type { LearningBook } from "./learning/types"
 /**
  * Platypus data model (product plan v1.0, §11). v1.0 keeps all of this in the browser;
  * v1.5 moves the same shapes into Supabase. Dates are ISO strings "YYYY-MM-DD".
@@ -732,6 +733,11 @@ export interface DemoState {
   activity?: ActivityEvent[]
   /** Cheers (R1, 2026-11-26; docs/feedback-fix/CHEERS_R1_CONTRACT.md): voluntary peer recognition. Optional: absent in older saves, read as empty. */
   cheers?: CheerBook
+  /**
+   * Handoff learning path (option B, 2026-11-28; src/data/learning/): the required readings and rule cards each person has marked,
+   * by person id. Optional: absent in older saves, read as empty. Ids only, never text, and never sent to the AI.
+   */
+  learning?: LearningBook
 }
 
 /**
