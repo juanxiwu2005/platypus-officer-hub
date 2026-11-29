@@ -1,7 +1,7 @@
-import { useEffect, useState, type CSSProperties } from "react"
+import { lazy, Suspense, useEffect, useState, type CSSProperties } from "react"
 import { isOfficer } from "../data/permissions"
 import type { Successor } from "../data/handoff"
-import { Link } from "react-router-dom"
+import { Link, useSearchParams } from "react-router-dom"
 import { PageHead } from "../components/Page"
 import { useStore, useViewer } from "../data/store"
 import { useRail } from "../components/rail/RailContext"
@@ -33,6 +33,12 @@ function RiskMark({ color, label }: { color: "green" | "yellow" | "red"; label: 
  */
 export const draftPayload = (sources: HandbookSource[]) => [...sources.filter(s => s.kind === "interview"), ...sources.filter(s => s.kind !== "interview")].slice(0, 100).map(({ id, kind, text }) => ({ id, kind, text }))
 const RISK_COLOR = { high: "red", medium: "yellow", low: "green" } as const
+// Option B (2026-11-28): each person's learning path, loaded with its rule cards only when "My path" or the team table opens.
+const MyPath = lazy(() => import("./HandoffPath"))
+const TeamLearning = lazy(() => import("./HandoffPath").then(m => ({ default: m.TeamLearning })))
+const STATIONS = ["reading", "cards", "handbook", "firstWeek", "day30"] as const
+type StationParam = typeof STATIONS[number]
+const stationParam = (v: string | null): StationParam | undefined => STATIONS.find(s => s === v)
 const STEPS = ["Interview", "Handbook", "Confirmed", "Approved", "Handed over", "First week", "Day 30"]
 /** Seven checkpoints per role; the ring shows how many are done. */
 export function roleProgress(r: RoleHandoff | undefined): { done: number; stage: string } {
@@ -49,6 +55,11 @@ export default function Handoff() {
   const { canNudge } = useViewer()
   const rail = useRail()
   const statusStyles = useStatusStyles()
+  const [params] = useSearchParams()
+  const station = stationParam(params.get("station"))
+  // Leads open on the team board, everyone else on their own path. Chosen once on arrival, so switching "View as" keeps the view.
+  const [view, setView] = useState<"team" | "path">(() => params.get("view") === "path" || station ? "path" : canNudge ? "team" : "path")
+  const [teamLearning, setTeamLearning] = useState(false)
   const [from, setFrom] = useState(state.handoff?.from ?? state.today), [to, setTo] = useState(state.handoff?.to ?? handoffDates(state.today).review)
   const start = state.handoff?.from ?? from
   const d = handoffDates(start)
@@ -68,6 +79,11 @@ export default function Handoff() {
       <input type="date" aria-label="Season ends" value={to} onChange={e => setTo(e.target.value)} />
       <button className="btn btn-primary small" disabled={!from || !to || from > to}>{state.handoff && !state.handoff.partial ? "Save dates" : "Start handoff season"}</button>
     </form>} />
+    <div className="seg" role="group" aria-label="Handoff view">
+      <button type="button" aria-pressed={view === "team"} onClick={() => setView("team")}>Team</button>
+      <button type="button" aria-pressed={view === "path"} onClick={() => setView("path")}>My path</button>
+    </div>
+    {view === "path" ? <Suspense fallback={<p className="small muted">Loading…</p>}><MyPath station={station} /></Suspense> : <>
     <section className="card season">
       <Chain label="Handoff season" stops={stops} />
       <BtsRow><Bts label="Rule engine">Five checkpoints from the season start date: the interview, handbook, first-week and day-30 dates are worked out from it. A checkpoint is done when the next checkpoint's date arrives, not its own.</Bts></BtsRow>
@@ -89,6 +105,9 @@ export default function Handoff() {
         </button>
       })}
     </section>
+    {canNudge && <div className="action-row"><button type="button" className="btn small" aria-pressed={teamLearning} onClick={() => setTeamLearning(o => !o)}>Learning progress</button></div>}
+    {canNudge && teamLearning && <Suspense fallback={<p className="small muted">Loading…</p>}><TeamLearning /></Suspense>}
+    </>}
   </>
 }
 

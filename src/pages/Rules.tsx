@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react"
+import { Link } from "react-router-dom"
 import { PageHead } from "../components/Page"
 import { useRail } from "../components/rail/RailContext"
 import { Empty, Hover } from "../components/ui"
@@ -61,6 +62,8 @@ export default function Rules() {
     <PageHead path="/rules" actions={<div className="seg" role="group" aria-label="Policy category">{CATEGORIES.map(category => <button key={category.id} type="button" aria-pressed={tab === category.id} onClick={() => { setTab(category.id); setPage(0) }}>{category.label}</button>)}</div>} />
     <section className="card">
       <div className="toolbar">
+        {/* Option B: the rule cards live on each person's Handoff path; this is the way in for a review at any time. */}
+        <Link className="btn small" to="/handoff?view=path&station=cards">Study cards</Link>
         <label className="field-inline">Search rules<input type="search" value={query} onChange={e => { setQuery(e.target.value); setPage(0) }} /></label>
         {wide
           ? <span className="small muted" role="status">{matches.length === 1 ? "1 source" : `${matches.length} sources`}</span>
