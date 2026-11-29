@@ -5,19 +5,16 @@ import { clubDraft, validateClub } from "../data/settings"
 import { officers } from "../data/permissions"
 import { claimTask } from "../data/taskWorkflow"
 import { handbookSources } from "../lib/handbook"
-import { handOver } from "./handoverHelpers"
+import { syncSeasonRoles, type Successor } from "../data/handoff"
+import { act, as, handOver, oldSeason, withRecord } from "./handoverHelpers"
 import type { DemoState } from "../data/types"
-import type { HandoffAction, Successor } from "../data/handoff"
 
 /** Handoff stage 2 (docs/HANDOFF_EXECUTION_PLAN.md §4): bugs B2 (club members can take over), B5 (open roles), D7 (one role at a time). */
-const act = (s: DemoState, action: HandoffAction) => reducer(s, { type: "handoffAction", action })
-const as = (s: DemoState, viewerId: string) => ({ ...s, viewerId })
 const record = (s: DemoState, roleId: string) => s.handoffRoles.find(r => r.roleId === roleId)!
 const holder = (s: DemoState, roleId: string) => s.roles.find(r => r.id === roleId)!.holderId
 
 function seasonWithoutSample(): DemoState {
-  const s = seedDemo()
-  return act({ ...s, handoff: null, handoffRoles: [] }, { kind: "start", from: s.today, to: "2026-11-21" })
+  return oldSeason({ ...seedDemo(), handoff: null, handoffRoles: [] })
 }
 /**
  * Finish a role's handover (five steps, docs/feedback-fix/HANDOFF_FIVE_STEP_CONTRACT.md): a successor is named and goes through the
@@ -124,11 +121,10 @@ describe("B5: a role nobody holds can be handed over", () => {
     expect(finish(again, "r-fin", { kind: "vacant" })).toEqual(again)
   })
 
-  it("the president answers for an open role (old interview action), then a new person takes it", () => {
-    let s = act(as(leftOpen(), "alex"), { kind: "startRole", roleId: "r-fin" })
-    expect(record(s, "r-fin")).toMatchObject({ completed: false, incomingId: null })
-    s = act(s, { kind: "interview", roleId: "r-fin", lines: ["Reconcile after every event."] }) // president answering
-    expect(record(s, "r-fin").interview).toEqual(["Reconcile after every event."])
+  it("an open role reopens with the interview it already has, then a new person takes it", () => {
+    let s = withRecord(leftOpen(), "r-fin", { interview: ["Reconcile after every event."] }) // old saved interview
+    s = act(as(s, "alex"), { kind: "startRole", roleId: "r-fin" })
+    expect(record(s, "r-fin")).toMatchObject({ completed: false, incomingId: null, interview: ["Reconcile after every event."] })
     s = finish(s, "r-fin", { kind: "new", name: "Riley Example" })
     const riley = holder(s, "r-fin")!
     expect(s.people.find(p => p.id === riley)).toMatchObject({ name: "Riley Example", roleId: "r-fin" })
@@ -137,9 +133,10 @@ describe("B5: a role nobody holds can be handed over", () => {
     expect(validateClub(clubDraft(s))).toBeNull()
   })
 
-  it("only the president can speak for an open role", () => {
-    const s = act(as(leftOpen(), "alex"), { kind: "startRole", roleId: "r-fin" })
-    expect(act(as(s, "jordan"), { kind: "interview", roleId: "r-fin", lines: ["x"] })).toEqual(as(s, "jordan"))
+  it("only the president can reopen or name for an open role", () => {
+    const s = leftOpen()
+    expect(act(as(s, "jordan"), { kind: "startRole", roleId: "r-fin" })).toEqual(as(s, "jordan"))
+    expect(act(as(s, "jordan"), { kind: "setIncoming", roleId: "r-fin", successor: { kind: "new", name: "Riley Example" } })).toEqual(as(s, "jordan"))
   })
 
   it("an open role's handbook does not collect every unowned task of every kind", () => {
@@ -155,7 +152,7 @@ describe("B5: a role nobody holds can be handed over", () => {
     const s1 = reducer(s0, { type: "saveClubSettings", draft, defaults: s0.org.settings })
     expect(record(s1, "r-new").outgoingId).toBeNull()
     const holderPerson = { ...s1.people.find(p => p.id === "jordan")!, id: "kim", name: "Kim Example", email: "kim@example.org", roleId: "r-new" }
-    const s2 = act({ ...s1, roles: s1.roles.map(r => r.id === "r-new" ? { ...r, holderId: "kim" } : r), people: [...s1.people, holderPerson] }, { kind: "start", from: s1.today, to: "2026-11-25" })
+    const s2 = syncSeasonRoles({ ...s1, roles: s1.roles.map(r => r.id === "r-new" ? { ...r, holderId: "kim" } : r), people: [...s1.people, holderPerson] })
     expect(record(s2, "r-new").outgoingId).toBe("kim")
   })
 })
@@ -176,16 +173,9 @@ describe("D7: hand over one role without a club-wide season", () => {
     expect(saved.handoffRoles.map(r => r.roleId)).toEqual(["r-fin"])
   })
 
-  it("'Start handoff season' turns it into a full season", () => {
-    const s0 = act(as({ ...seedDemo(), handoff: null, handoffRoles: [] }, "alex"), { kind: "startRole", roleId: "r-fin" })
-    const s = act(s0, { kind: "start", from: s0.today, to: "2026-11-30" })
-    expect(s.handoff?.partial).toBeUndefined()
-    expect(s.handoffRoles.length).toBe(s.roles.length)
-  })
-
   it("a second role can be added to a one-role season; an unfinished role is not restarted", () => {
     let s = act(as({ ...seedDemo(), handoff: null, handoffRoles: [] }, "alex"), { kind: "startRole", roleId: "r-fin" })
-    s = act(s, { kind: "interview", roleId: "r-fin", lines: ["kept"] } as HandoffAction)
+    s = withRecord(s, "r-fin", { interview: ["kept"] })
     const again = act(s, { kind: "startRole", roleId: "r-fin" })
     expect(again).toEqual(s)
     s = act(s, { kind: "startRole", roleId: "r-mkt" })

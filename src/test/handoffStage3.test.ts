@@ -5,28 +5,18 @@ import { clubDraft, validateClub } from "../data/settings"
 import { isOfficer, officers } from "../data/permissions"
 import { normalizeTerms } from "../data/roleTerms"
 import { claimTask } from "../data/taskWorkflow"
-import { handbookSources, sourceFingerprint, WEEK_ONE } from "../lib/handbook"
-import { readyToHandOver } from "./handoverHelpers"
+import { handbookSources, WEEK_ONE } from "../lib/handbook"
+import { act, as, oldSeason, readyToHandOver, withRecord } from "./handoverHelpers"
 import type { DemoState } from "../data/types"
-import type { HandoffAction, Successor } from "../data/handoff"
+import type { Successor } from "../data/handoff"
 
 /** Handoff stage 3 (docs/HANDOFF_EXECUTION_PLAN.md §5): people and role terms are separate; the next officer exists before the handover (B3). */
-const act = (s: DemoState, action: HandoffAction) => reducer(s, { type: "handoffAction", action })
-const as = (s: DemoState, viewerId: string) => ({ ...s, viewerId })
 const record = (s: DemoState, roleId: string) => s.handoffRoles.find(r => r.roleId === roleId)!
 const holder = (s: DemoState, roleId: string) => s.roles.find(r => r.id === roleId)!.holderId
 const terms = (s: DemoState, roleId: string) => s.roleTerms.filter(t => t.roleId === roleId)
 
 function season(): DemoState {
-  const s = seedDemo()
-  return act({ ...s, handoff: null, handoffRoles: [] }, { kind: "start", from: s.today, to: "2026-11-21" })
-}
-/** The old six-step handbook (draft, confirm, approve): no longer needed to hand over, kept only where old data matters (the first-week list). */
-function approvedHandbook(s: DemoState, roleId: string, speaker: string): DemoState {
-  const src = handbookSources(s, roleId)
-  s = act(s, { kind: "draft", roleId, raw: { entries: src.slice(0, 3).map(x => ({ sourceId: x.id })) }, fingerprint: sourceFingerprint(src), model: null, source: "test" })
-  s = act(as(s, speaker), { kind: "confirm", roleId })
-  return act(as(s, "alex"), { kind: "approve", roleId })
+  return oldSeason({ ...seedDemo(), handoff: null, handoffRoles: [] })
 }
 const name = (s: DemoState, roleId: string, succ: { kind: "new"; name: string } | { kind: "existing"; personId: string }) => act(as(s, "alex"), { kind: "setIncoming", roleId, successor: succ })
 /**
@@ -99,7 +89,6 @@ describe("the next officer exists before the handover (B3)", () => {
     expect(reducer(s, { type: "updateNode", id: task.id, patch: { title: "Changed" } })).toEqual(s)
     expect(reducer(s, { type: "moveTask", nodeId: task.id, status: "done" })).toEqual(s)
     expect(claimTask(s, task.id, taylor)).toBe(s)
-    expect(act(s, { kind: "approve", roleId: "r-fin" })).toEqual(s)
     expect(act(s, { kind: "complete", roleId: "r-fin" })).toEqual(s)
     expect(act(s, { kind: "meetDone", roleId: "r-fin" })).toEqual(s)
     expect(handbookSources(s, "r-fin").length).toBeGreaterThan(0) // the handbook and the open tasks are readable
@@ -172,22 +161,11 @@ describe("the next officer exists before the handover (B3)", () => {
   })
 })
 
-describe("the first-week list belongs to the new officer, after the handover (B3)", () => {
-  const tick = (s: DemoState, viewer: string, itemId = WEEK_ONE[0].id) => act(as(s, viewer), { kind: "check", roleId: "r-fin", itemId })
-
-  it("nothing can be ticked before the handover, by anyone", () => {
-    const named = name(approvedHandbook(season(), "r-fin", "maya"), "r-fin", { kind: "new", name: "Taylor Example" })
-    const taylor = named.people.find(x => x.name === "Taylor Example")!.id
-    for (const who of ["alex", "maya", taylor]) expect(record(tick(named, who), "r-fin").checks).toEqual([])
-  })
-
-  it("old data: after the handover the new officer or the president can tick; the former officer and other officers cannot", () => {
-    const done = finish(name(approvedHandbook(season(), "r-fin", "maya"), "r-fin", { kind: "new", name: "Taylor Example" }), "r-fin")
-    const taylor = holder(done, "r-fin")!
-    expect(record(tick(done, taylor), "r-fin").checks).toEqual([WEEK_ONE[0].id])
-    expect(record(tick(done, "alex"), "r-fin").checks).toEqual([WEEK_ONE[0].id])
-    expect(record(tick(done, "maya"), "r-fin").checks).toEqual([])
-    expect(record(tick(done, "jordan"), "r-fin").checks).toEqual([])
+describe("the first-week list left the flow; old ticks stay (contract decision 3)", () => {
+  it("old data: a saved approved handbook and ticked first-week items survive the five-step handover unchanged", () => {
+    const old = withRecord(season(), "r-fin", { approved: true, confirmed: true, checks: [WEEK_ONE[0].id] })
+    const done = finish(name(old, "r-fin", { kind: "new", name: "Taylor Example" }), "r-fin")
+    expect(record(done, "r-fin")).toMatchObject({ completed: true, approved: true, confirmed: true, checks: [WEEK_ONE[0].id] })
   })
 
   it("the handover itself no longer waits for the checklist (or the handbook)", () => {

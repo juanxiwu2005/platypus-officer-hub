@@ -2,8 +2,8 @@ import { reducer } from "../data/store"
 import { CHAPTERS, REQUIRED_READING } from "../data/learning/content"
 import { REQUIRED_CARD } from "../data/learning/progress"
 import { handoverLeadId } from "../lib/handoverSteps"
-import type { DemoState } from "../data/types"
-import type { HandoffAction } from "../data/handoff"
+import { seasonRecord, type HandoffAction } from "../data/handoff"
+import type { DemoState, RoleHandoff } from "../data/types"
 
 /**
  * Shared test steps for the five-step handover (docs/feedback-fix/HANDOFF_FIVE_STEP_CONTRACT.md). They go through the reducer as the
@@ -14,6 +14,17 @@ export const act = (s: DemoState, action: HandoffAction) => reducer(s, { type: "
 export const as = (s: DemoState, viewerId: string): DemoState => ({ ...s, viewerId })
 export const REQUIRED_CARD_IDS = CHAPTERS.flatMap(c => c.cards.map(card => card.id)).filter(id => REQUIRED_CARD.test(id))
 export type NamedSuccessor = { kind: "new"; name: string } | { kind: "existing"; personId: string }
+
+/**
+ * A club-wide season, as the removed six-step `start` action opened it (2026-11-29, contract decisions 2–3): old saves still carry
+ * one, so tests that need it build the saved shape directly. Every role gets an empty record; nothing else changes.
+ */
+export const oldSeason = (s: DemoState, to = "2026-11-21"): DemoState =>
+  ({ ...s, handoff: { id: `season:${s.today}`, from: s.today, to, roleIds: s.roles.map(r => r.id) }, handoffRoles: s.roles.map(seasonRecord) })
+
+/** Patch one role's saved record directly (old-save fields such as the interview, handbook or read-back that no action writes now). */
+export const withRecord = (s: DemoState, roleId: string, patch: Partial<RoleHandoff>): DemoState =>
+  ({ ...s, handoffRoles: s.handoffRoles.map(r => r.roleId === roleId ? { ...r, ...patch } : r) })
 
 /** The person's learning set directly: every required reading and every required card (the learnAction reducer is tested elsewhere). */
 export const learnedAll = (s: DemoState, personId: string): DemoState =>

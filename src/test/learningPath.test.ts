@@ -5,7 +5,7 @@ import { seedDemo } from "../data/seed"
 import { reducer } from "../data/store"
 import { READING_IDS } from "../data/learning/progress"
 import { handbookSectionsOf, incomingRecord, stationsFor, teamRows } from "../lib/learningPath"
-import { handbookSources, sourceFingerprint, WEEK_ONE } from "../lib/handbook"
+import { handbookSources, sanitizeHandbook, sourceFingerprint, WEEK_ONE } from "../lib/handbook"
 
 /**
  * The five stations of the learning path (option B, Juanxi 2026-11-28), computed from the v2 seed. The card content is not
@@ -31,11 +31,13 @@ const withNora = () => {
   const nora = s.people.find(p => p.incomingFor === "r-fin")!
   return { s, nora: nora.id }
 }
-/** The treasurer handbook drafted by the president from every record the role has. */
+/** A treasurer handbook drafted from every record the role has, as an old save holds it (no action drafts one since 2026-11-29). */
 const drafted = (s: DemoState): DemoState => {
   const sources = handbookSources(s, "r-fin")
-  return reducer(as(s, "alex"), { type: "handoffAction", action: { kind: "draft", roleId: "r-fin", raw: { entries: sources.slice(0, 12).map(x => ({ sourceId: x.id })) }, fingerprint: sourceFingerprint(sources), model: null, source: "Test draft" } })
+  return patchRecord(s, "r-fin", { entries: sanitizeHandbook({ entries: sources.slice(0, 12).map(x => ({ sourceId: x.id })) }, sources), sources, fingerprint: sourceFingerprint(sources), source: "Test draft" })
 }
+/** An old saved reading mark on one handbook section. */
+const mark = (s: DemoState, section: string, value: "got" | "unclear") => patchRecord(s, "r-fin", { reading: { ...record(s, "r-fin").reading, [section]: value } })
 
 describe("stationsFor", () => {
   it("gives five stations in order; an officer with no incoming handoff starts on reading and has no handoff stations", () => {
@@ -92,11 +94,11 @@ describe("stationsFor", () => {
     const sections = handbookSectionsOf(s, record(s, "r-fin"))
     expect(sections.length).toBeGreaterThan(1)
     expect(stationsFor(s, nora, CHAPTERS)[2]).toEqual({ id: "handbook", state: "todo", done: 0, total: sections.length })
-    s = reducer(as(s, nora), { type: "handoffAction", action: { kind: "readSection", roleId: "r-fin", section: sections[0], mark: "got" } })
-    s = reducer(as(s, nora), { type: "handoffAction", action: { kind: "readSection", roleId: "r-fin", section: sections[1], mark: "unclear" } })
+    s = mark(s, sections[0], "got")
+    s = mark(s, sections[1], "unclear")
     // "Unclear" is a question for the outgoing officer, not done.
     expect(stationsFor(s, nora, CHAPTERS)[2]).toMatchObject({ done: 1, total: sections.length })
-    for (const section of sections) s = reducer(as(s, nora), { type: "handoffAction", action: { kind: "readSection", roleId: "r-fin", section, mark: "got" } })
+    for (const section of sections) s = mark(s, section, "got")
     expect(stationsFor(s, nora, CHAPTERS)[2]).toEqual({ id: "handbook", state: "done", done: sections.length, total: sections.length })
     // A "Got it" for a section the handbook does not have never counts.
     const extra = patchRecord(s, "r-fin", { reading: { ...record(s, "r-fin").reading, Nonexistent: "got" } })

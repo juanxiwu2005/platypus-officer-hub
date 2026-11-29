@@ -2,9 +2,10 @@ import { existsSync, readdirSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 import { describe, expect, it } from "vitest"
 import { seedDemo } from "../data/seed"
-import { appendUiLog, loggedReducer, reducer } from "../data/store"
+import { appendUiLog, loggedReducer } from "../data/store"
 import { firstQuestions, MAX_FIRST_QUESTIONS } from "../lib/firstQuestions"
-import { handbookSources, sourceFingerprint } from "../lib/handbook"
+import { handbookSources, sanitizeHandbook, sourceFingerprint } from "../lib/handbook"
+import { oldSeason, withRecord } from "./handoverHelpers"
 import type { Action } from "../data/store"
 import type { DemoState, LogEntry } from "../data/types"
 
@@ -18,24 +19,24 @@ const filesIn = (dir: string): string[] => existsSync(dir) ? readdirSync(dir, { 
 const T = 1_800_000_000_000
 const handoff = (action: object): Action => ({ type: "handoffAction", action } as unknown as Action)
 
-/** A log with real entries: the president drafts and approves the Treasurer handbook and names Taylor, then people ask Ask questions. */
+/**
+ * A log with real entries: a club-wide season whose Treasurer record holds an old saved handbook (no action drafts one since the
+ * five-step handover), then the president names Taylor and people ask Ask questions.
+ */
 function story() {
-  let s: DemoState = seedDemo()
-  s = reducer({ ...s, handoff: null, handoffRoles: [] }, handoff({ kind: "start", from: s.today, to: "2026-11-21" }))
+  let s: DemoState = oldSeason({ ...seedDemo(), handoff: null, handoffRoles: [] })
   const src = handbookSources(s, "r-fin")
+  s = withRecord(s, "r-fin", { entries: sanitizeHandbook({ entries: src.slice(0, 8).map(x => ({ sourceId: x.id })) }, src), sources: src, fingerprint: sourceFingerprint(src), confirmed: true, approved: true })
   let root: Root = { app: s, log: [] }
   let t = T
   const run = (action: Action, viewer?: string) => { root = loggedReducer({ ...root, app: viewer ? { ...root.app, viewerId: viewer } : root.app }, { action, at: (t += 1000) }) }
   const ask = (actor: string, question: string) => { root = { ...root, log: appendUiLog(root.log, actor, { type: "ui.ask", payload: { question, via: "typed", route: "/" } }, (t += 1000)) } }
-  return { root: () => root, log: () => root.log, run, ask, src }
+  return { root: () => root, log: () => root.log, run, ask }
 }
 
 function named() {
   const h = story()
-  const { src, run, ask } = h
-  run(handoff({ kind: "draft", roleId: "r-fin", raw: { entries: src.slice(0, 8).map(x => ({ sourceId: x.id })) }, fingerprint: sourceFingerprint(src), model: null, source: "t" }), "alex")
-  run(handoff({ kind: "confirm", roleId: "r-fin" }), "maya")
-  run(handoff({ kind: "approve", roleId: "r-fin" }), "alex")
+  const { run, ask } = h
   ask("alex", "An old question before anyone was named")
   run(handoff({ kind: "setIncoming", roleId: "r-fin", successor: { kind: "new", name: "Taylor Example" } }), "alex")
   const taylor = h.root().app.handoffRoles.find(r => r.roleId === "r-fin")!.incomingId!
