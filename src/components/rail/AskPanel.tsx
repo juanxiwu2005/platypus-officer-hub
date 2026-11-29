@@ -125,7 +125,8 @@ export function AskPanel() {
       const e = state.events.find(x => x.id === new URLSearchParams(location.search).get("event")) ?? state.events[0]
       if (e) return { kind: "event", id: e.id, title: e.name }
     }
-    const page = PAGES.find(p => p.path === location.pathname)
+    // A sub-page (a role's handover at /handoff/<roleId>) is its parent page.
+    const page = PAGES.find(p => p.path === location.pathname) ?? PAGES.find(p => p.path !== "/" && location.pathname.startsWith(`${p.path}/`))
     return page ? { kind: "page", id: page.path, title: page.label } : null
   }, [askContext, rail.detail, location.pathname, location.search, state.nodes, state.events, state.playbook, state.people])
   const activeFocus = focus && focusOff !== `${focus.kind}:${focus.id}` ? focus : null

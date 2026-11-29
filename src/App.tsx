@@ -1,5 +1,5 @@
 import { lazy, Suspense, type ReactNode } from "react"
-import { Navigate, Route, Routes } from "react-router-dom"
+import { Navigate, Route, Routes, useParams } from "react-router-dom"
 import { Layout } from "./components/Layout"
 import { OnboardingShell } from "./onboarding/shell/OnboardingShell"
 import { OnboardingDraftProvider } from "./onboarding/draft"
@@ -24,6 +24,7 @@ const Events = lazy(() => import("./pages/Events"))
 const Tasks = lazy(() => import("./pages/Tasks"))
 const Team = lazy(() => import("./pages/Team"))
 const Handoff = lazy(() => import("./pages/Handoff"))
+const HandoverRolePage = lazy(() => import("./pages/handover/RolePage"))
 const Playbook = lazy(() => import("./pages/Playbook"))
 const Rules = lazy(() => import("./pages/Rules"))
 const Settings = lazy(() => import("./pages/Settings"))
@@ -31,6 +32,12 @@ const Officer = lazy(() => import("./pages/Officer"))
 
 function screen(children: ReactNode, label: string, fullPage = false) {
   return <Suspense fallback={<RouteLoading label={label} fullPage={fullPage} />}>{children}</Suspense>
+}
+
+/** /handoff/:roleId: one role's five-step handover page. A new role id starts a fresh page (no state carried over). */
+function HandoverRole() {
+  const { roleId = "" } = useParams()
+  return <HandoverRolePage key={roleId} roleId={roleId} />
 }
 
 export default function App() {
@@ -66,6 +73,8 @@ export default function App() {
         <Route path="funding" element={<Navigate to="/events" replace />} />
         <Route path="playbook" element={screen(<Playbook />, "Loading Playbook…")} />
         <Route path="handoff" element={screen(<Handoff />, "Loading handoff…")} />
+        {/* The five-step handover (2026-11-29): one role's page. Playbook stays the current navigation item (routes.ts `also`). */}
+        <Route path="handoff/:roleId" element={screen(<HandoverRole />, "Loading handover…")} />
         {/* Partners is temporarily archived; old bookmarks return to the main workspace. */}
         <Route path="partners/*" element={<Navigate to="/" replace />} />
         {/* Help is archived (S5, 2026-11-23, src/archive/help); old bookmarks return to the main workspace too. */}

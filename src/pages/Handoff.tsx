@@ -94,12 +94,3 @@ export default function Handoff() {
   </div>
 }
 
-/**
- * The rail's handoff kind (until W4 retires it): the steps now live on the role's own page, so the rail only points there.
- */
-export function HandoffRoleDetail({ roleId }: { roleId: string }) {
-  const { state } = useStore()
-  const role = state.roles.find(r => r.id === roleId)
-  if (!role) return <Empty>This role no longer exists.</Empty>
-  return <p className="small"><Link to={`/handoff/${encodeURIComponent(roleId)}`}>Open the {role.displayName} handover</Link></p>
-}

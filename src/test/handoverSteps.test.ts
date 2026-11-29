@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest"
 import { seedDemo } from "../data/seed"
 import { reducer } from "../data/store"
 import { CHAPTERS, REQUIRED_READING } from "../data/learning/content"
-import { REQUIRED_CARD } from "../data/learning/progress"
+import { READING_IDS, REQUIRED_CARD, REQUIRED_CARD_COUNT } from "../data/learning/progress"
 import { currentHandoverStep, handoverBlockers, handoverDoneCount, handoverLeadId, handoverLine, handoverSteps, HANDOVER_STEP_IDS, myIncomingRoleId, visibleHandoverRoleIds } from "../lib/handoverSteps"
 import type { DemoState } from "../data/types"
 import type { HandoffAction } from "../data/handoff"
@@ -19,6 +19,15 @@ const learned = (s: DemoState, who: string, read = 6, cards = required.length): 
   ({ ...s, learning: { ...(s.learning ?? {}), [who]: { read: REQUIRED_READING.slice(0, read).map(r => r.id), known: required.slice(0, cards) } } })
 const met = (s: DemoState, presidentOn: string | null, incomingOn: string | null): DemoState =>
   ({ ...s, handoffRoles: s.handoffRoles.map(h => h.roleId === "r-fin" ? { ...h, meeting: { presidentOn, incomingOn } } : h) })
+
+describe("required learning (decision 4: 75 cards, six readings)", () => {
+  it("chapters c1–c6 hold exactly the 75 required cards, and there are six required readings", () => {
+    expect(required).toHaveLength(REQUIRED_CARD_COUNT)
+    expect(REQUIRED_CARD_COUNT).toBe(75)
+    expect(READING_IDS).toHaveLength(6)
+    expect(REQUIRED_READING).toHaveLength(6)
+  })
+})
 
 describe("handoverSteps (five steps, fixed order)", () => {
   it("has exactly the owner's five steps", () => {

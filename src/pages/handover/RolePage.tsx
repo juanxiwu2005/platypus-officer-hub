@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useRef, useState, type ReactNode } from "react"
+import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react"
 import { Link } from "react-router-dom"
 import { PageHead } from "../../components/Page"
 import { useStore, useViewer } from "../../data/store"
@@ -17,17 +17,8 @@ import {
 } from "../../lib/handoverSteps"
 import "../../styles/fb-12-handover.css"
 
-/**
- * W2 swap point (HANDOFF_FIVE_STEP_CONTRACT.md §6): until `src/pages/handover/LearnSteps.tsx` lands, this placeholder shows the
- * step's detail line. At integration, delete this function and add
- *   const LearnSteps = lazy(() => import("./LearnSteps"))
- * (and `lazy` to the React import). Every use below is already inside <Suspense>.
- */
-function LearnSteps({ roleId, step }: { roleId: string; step: "read" | "cards" | "meetIncoming" }) {
-  const { state } = useStore()
-  const x = handoverSteps(state, roleId).find(s => s.id === (step === "meetIncoming" ? "meet" : step))
-  return <p className="small" data-testid={`learn-${step}`}>{x ? cap(x.detail) : ""}</p>
-}
+/** The next officer's reading, cards and half of the one-on-one (W2). Loaded lazily, so the card content never reaches the entry. */
+const LearnSteps = lazy(() => import("./LearnSteps"))
 
 const cap = (t: string) => t ? t[0].toUpperCase() + t.slice(1) : t
 const firstName = (s: DemoState, id: string | null | undefined) => s.people.find(p => p.id === id)?.name.split(" ")[0]

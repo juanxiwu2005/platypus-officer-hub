@@ -16,6 +16,10 @@ export type Detail =
   | { kind: "event"; eventId: string }
   | { kind: "partner"; id: string }
   | { kind: "org"; id: string }
+  /**
+   * A role's handover (2026-11-29): no longer shown in the rail. Details opens /handoff/<roleId> and closes. Kept only while an
+   * older caller (the six-step board) still uses it; remove once nothing calls rail.show({ kind: "handoff" }).
+   */
   | { kind: "handoff"; roleId: string }
   /** Cheers (R1): the Give points form, optionally with recipients and a task already chosen. */
   | { kind: "cheer"; toIds?: string[]; nodeId?: string }

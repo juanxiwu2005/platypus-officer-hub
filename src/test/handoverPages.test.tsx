@@ -180,11 +180,12 @@ describe("Handover role page", () => {
     expect(screen.getByText("Waiting on Alex to name the next officer.")).toBeTruthy()
   })
 
-  it("next officer: step 2 is theirs and shows their learning step; no board link", () => {
+  it("next officer: step 2 is theirs and shows their learning step; no board link", async () => {
     const s = named()
     rolePage(as(s, incomingOf(s)))
     expect(stateOf("read")).toBe("Your step")
-    expect(screen.getByTestId("learn-read")).toBeTruthy()
+    // The real reading step, loaded lazily (W2's LearnSteps).
+    expect((await screen.findByTestId("learn-read-count")).textContent).toBe("0 of 6 read")
     expect(screen.queryByRole("link", { name: "All handovers" })).toBeNull()
   })
 

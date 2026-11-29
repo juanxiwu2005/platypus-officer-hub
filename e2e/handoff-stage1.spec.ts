@@ -1,24 +1,21 @@
-import { expect, test, type Page } from "@playwright/test"
+import { expect, test } from "@playwright/test"
 import { openMore, viewAs } from "./helpers"
-import { nameNext, openRole, step, treasurerApproved } from "./handoffHelpers"
+import { expectStep, handOver, nameNext, openRoleFromBoard, openRolePage, setLearning, incomingIdOf } from "./handoffHelpers"
 
-// Handoff stage 1 (docs/HANDOFF_EXECUTION_PLAN.md §3). The sample club's handoff season is already open (P3-A).
+// Handoff stage 1 (docs/HANDOFF_EXECUTION_PLAN.md §3), on the five-step role page (2026-11-29,
+// docs/feedback-fix/HANDOFF_FIVE_STEP_CONTRACT.md). The sample club's roles are already in a handoff (P3-A).
+// DRAFTED BY W4 BEFORE INTEGRATION: these tests pass only once W1 (reducer), W2 (learn steps) and W3 (role page) are merged.
 test.beforeEach(async ({ page }) => {
   await page.route("**/api/health", r => r.fulfill({ json: { ok: true, configured: true, provider: "mock", model: "mock" } }))
-  await page.route("**/api/handbook/draft", r => r.fulfill({ json: { entries: [{ sourceId: "interview:r-fin:1" }], model: "mock", provider: "mock", source: "ai" } }))
+  // No step calls the AI; a handbook draft request would be a regression.
+  await page.route("**/api/handbook/draft", r => r.fulfill({ status: 500, json: { error: "not_expected" } }))
 })
 
-/** Treasurer: Alex names the next officer, drafts, Maya confirms, Alex approves and finishes. Leaves the viewer on Alex (the president). */
-async function handOverTreasurer(page: Page) {
-  const role = await openRole(page, "Treasurer")
-  await nameNext(role, "Incoming Treasurer (example)")
-  await treasurerApproved(page, role)
-  await role.getByRole("button", { name: "Finish role handoff" }).click()
-  await expect(role).toContainText("Handed to Incoming Treasurer (example)")
-}
-
-test("after a role handoff, Settings still save and the former officer leaves the View as list", async ({ page }) => {
-  await handOverTreasurer(page)
+test("after a role handover, Settings still save and the former officer leaves the View as list", async ({ page }) => {
+  const drafts: string[] = []
+  page.on("request", r => { if (r.url().includes("/api/handbook/draft")) drafts.push(r.url()) })
+  await handOver(page, "r-fin", { name: "Incoming Treasurer (example)" })
+  await expect(page.locator("main")).toContainText("Handed over to Incoming Treasurer (example)")
   await openMore(page)
   const options = await page.getByTestId("view-as").locator("option").allTextContents()
   expect(options.some(o => o.startsWith("Incoming Treasurer (example)"))).toBe(true)
@@ -31,9 +28,10 @@ test("after a role handoff, Settings still save and the former officer leaves th
   await expect(settings.getByRole("status")).toContainText("Saved")
   await page.reload()
   await expect(page.getByTestId("club-settings").getByLabel("Club name", { exact: true })).toHaveValue("Desert Founders Renamed")
+  expect(drafts).toEqual([])
 })
 
-test("a role added in Settings during the season gets its own handbook card", async ({ page }) => {
+test("a role added in Settings during the season is on the board, and its page opens on step 1 with the rest locked", async ({ page }) => {
   await page.goto("/#/settings")
   await page.getByRole("button", { name: "Roles & teams", exact: true }).click()
   const settings = page.getByTestId("club-settings")
@@ -42,27 +40,19 @@ test("a role added in Settings during the season gets its own handbook card", as
   await settings.getByRole("button", { name: "Add role", exact: true }).click()
   await settings.getByLabel("Role title", { exact: true }).last().fill("Events Chair")
   await expect(settings.getByRole("status")).toContainText("Saved")
-  // A role added while the sample roles are in a handoff joins it: its panel opens on step 1, and step 2 can draft at once.
-  const role = await openRole(page, "Events Chair")
-  await expect(role.getByRole("button", { name: /^Step 1: / })).toHaveAttribute("aria-current", "step")
-  await step(role, 2)
-  await expect(role.getByRole("button", { name: "Start this role's handoff" })).toHaveCount(0)
-  await expect(role.getByRole("button", { name: "Draft role handbook" })).toBeVisible()
+  await openRoleFromBoard(page, "Events Chair")
+  await expectStep(page, "name", "mine")
+  for (const id of ["read", "cards", "meet", "handover"] as const) await expectStep(page, id, "locked")
 })
 
-test("a new interview box is empty with a hint, not prefilled", async ({ page }) => {
-  await page.goto("/#/handoff")
-  await page.getByTestId("role-handbooks").waitFor()
-  // A handoff the president starts from scratch: clear the sample handoff first.
-  await page.evaluate(() => { const s = JSON.parse(localStorage.getItem("platypus.v1.demo")!); s.handoff = null; s.handoffRoles = []; localStorage.setItem("platypus.v1.demo", JSON.stringify(s)) })
-  await page.reload()
-  const role = await openRole(page, "Treasurer", false)
-  await step(role, 2)
-  await role.getByRole("button", { name: "Start this role's handoff" }).click()
-  await viewAs(page, "maya") // the outgoing officer fills the gaps
-  const box = role.getByLabel("Outgoing interview")
-  await expect(box).toHaveValue("")
-  await expect(box).toHaveAttribute("placeholder", "One point per line")
-  await expect(box).toHaveAccessibleDescription("Fictional only — never paste real transcripts or participant details.")
-  await expect(role.getByTestId("interview-fictional")).toBeVisible()
+test("the outgoing officer sees one line, nothing to do, and a link to leave tips in Playbook", async ({ page }) => {
+  await openRolePage(page, "r-fin", "Treasurer")
+  await nameNext(page, { name: "Taylor Example" })
+  const taylor = await incomingIdOf(page, "r-fin")
+  await setLearning(page, taylor, { cards: 0 }) // read 6 of 6; on step 3
+  await viewAs(page, "maya")
+  await expect(page.locator("main")).toContainText("Taylor is on step 3 of 5. Nothing for you to do.")
+  for (const id of ["name", "read", "cards", "meet", "handover"] as const) await expect(page.getByTestId(`handover-step-${id}`)).not.toHaveAttribute("data-state", "mine")
+  await page.getByRole("link", { name: "Leave tips in Playbook" }).click()
+  await expect(page).toHaveURL(/#\/playbook/)
 })

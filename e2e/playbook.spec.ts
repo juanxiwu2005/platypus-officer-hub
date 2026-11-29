@@ -47,6 +47,11 @@ test("navigation shows Playbook, current on /playbook and /handoff, and the hand
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Handoff")
   await closeRail(page)
   await expect(item).toHaveAttribute("aria-current", "page")
+  // A role's five-step handover page (2026-11-29) keeps Playbook current too.
+  await page.goto("/#/handoff/r-events")
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Events lead handover")
+  await closeRail(page)
+  await expect(item).toHaveAttribute("aria-current", "page")
   expect(errors).toEqual([])
 })
 
