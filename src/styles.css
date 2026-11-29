@@ -759,14 +759,6 @@ tr.clickable { cursor: pointer; }
 .add-row input, .add-row select { min-width: 0; }
 .add-row input { flex: 1 1 140px; }
 .season { padding: 16px 16px 14px; }
-.relay-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px; }
-.relay { display: grid; gap: 12px; text-align: left; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px; cursor: pointer; color: var(--ink); font: inherit; }
-.relay:hover { border-color: var(--accent); }
-.relay-role { font-weight: 600; font-size: var(--fs-base); }
-.relay-people { display: flex; align-items: center; gap: 6px; color: var(--muted); }
-.relay-people svg { width: 40px; height: 12px; }
-.relay-people .avatar { width: 34px; height: 34px; font-size: var(--fs-sm); }
-.relay-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .progress-line { height: 6px; background: var(--line); border-radius: var(--r-pill); overflow: hidden; }
 .progress-line > div { height: 100%; background: var(--accent); border-radius: var(--r-pill); }
 .step-card { display: grid; gap: 8px; border: 1px solid var(--line); border-radius: var(--r-md); padding: 12px; }
