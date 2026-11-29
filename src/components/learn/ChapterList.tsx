@@ -1,0 +1,31 @@
+import type { Chapter, ChapterId, ReadingId } from "../../data/learning/types"
+import { Bar, fraction } from "./shared"
+
+export interface ChapterListProps {
+  chapters: Chapter[]
+  known: ReadonlySet<string>
+  readIds: ReadonlySet<ReadingId>
+  /** Short reading titles for the "Read … first" hint. */
+  readingTitles: Record<ReadingId, string>
+  onOpen(chapterId: ChapterId): void
+  /** Optional chapters are hidden unless this is set. */
+  showOptional?: boolean
+}
+
+/** One row per chapter: title, Required pill, known/total with a thin bar, and a read-first hint while that reading is unread. */
+export function ChapterList({ chapters, known, readIds, readingTitles, onOpen, showOptional }: ChapterListProps) {
+  return <ul className="lp-chapters" data-testid="chapter-list">
+    {chapters.filter(c => showOptional || c.required).map(c => {
+      const total = c.cards.length
+      const done = c.cards.filter(card => known.has(card.id)).length
+      const first = c.readFirst && !readIds.has(c.readFirst) ? readingTitles[c.readFirst] : null
+      return <li key={c.id}>
+        <button type="button" className="lp-chapter" onClick={() => onOpen(c.id)} data-testid={`chapter-${c.id}`}>
+          <span className="lp-chapter-title">{c.title}{c.required && <span className="pill sm lp-req">Required</span>}</span>
+          {first && <span className="lp-chapter-hint" data-testid="chapter-read-first">{`Read ${first} first`}</span>}
+          <span className="lp-chapter-meter"><Bar value={done} max={total} label={`${done} of ${total} cards known`} /><span className="lp-count">{fraction(done, total)}</span></span>
+        </button>
+      </li>
+    })}
+  </ul>
+}
