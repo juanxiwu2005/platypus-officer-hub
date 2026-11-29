@@ -1,4 +1,4 @@
-import { changeHandoff, repairLegacyHandoff, type HandoffAction } from "./handoff"
+import { changeHandoff, repairLegacyHandoff, withSanitizedMeetings, type HandoffAction } from "./handoff"
 import { changePlaybook, playbookOf, type PlaybookAction } from "./playbook"
 import { changeCheers, withSanitizedCheers, type CheerAction } from "./cheers"
 import { changeLearning, withSanitizedLearning } from "./learning/progress"
@@ -404,7 +404,7 @@ export function reducer(state: DemoState, action: Action): DemoState {
   if (next === state) return state
   // First-time setup replaces the demo club with a new one, so its record starts again from the new club's data.
   if (action.type === "completeSetup") { const { activity: _old, cheers: _oldCheers, learning: _oldLearning, ...fresh } = next; void _old; void _oldCheers; void _oldLearning; return withActivityBackfill(fresh) }
-  if (action.type === "reset" || action.type === "replace") return withActivityBackfill(withSanitizedLearning(withSanitizedCheers(next)))
+  if (action.type === "reset" || action.type === "replace") return withActivityBackfill(withSanitizedLearning(withSanitizedCheers(withSanitizedMeetings(next))))
   return withActivity(state, next, action, actorOf(state, action))
 }
 
@@ -776,7 +776,7 @@ export function loadStateWithNotice(): { state: DemoState; notice: StorageNotice
   const loaded = readStateWithNotice()
   // Data held back for download (migration_blocked) is kept exactly as it was read.
   if (loaded.notice?.kind === "migration_blocked") return { ...loaded, state: ensureWorkflowPresetTeams(loaded.state) }
-  return { ...loaded, state: withActivityBackfill(withSanitizedLearning(withSanitizedCheers(withCurrentReminders(ensureWorkflowPresetTeams(loaded.state))))) }
+  return { ...loaded, state: withActivityBackfill(withSanitizedLearning(withSanitizedCheers(withSanitizedMeetings(withCurrentReminders(ensureWorkflowPresetTeams(loaded.state)))))) }
 }
 
 /**

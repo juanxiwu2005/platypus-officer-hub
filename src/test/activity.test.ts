@@ -410,7 +410,7 @@ describe("deriveActivity", () => {
       handoffRoles: s.handoffRoles.map(h => h.roleId === "r-fin" ? { ...h, confirmed: true, approved: true, incomingId: "priya" } : h),
     }
     const events = deriveActivity(s, next, { type: "test" }, "alex")
-    expect(events.map(e => e.kind)).toEqual(["task.created", "task.removed", "event.created", "playbook.answer_added", "playbook.voted", "playbook.voted", "handoff.step", "handoff.step"])
+    expect(events.map(e => e.kind)).toEqual(["task.created", "task.removed", "event.created", "playbook.answer_added", "playbook.voted", "playbook.voted", "handoff.step", "handoff.step", "handoff.step"])
     expect(events[0]).toMatchObject({ nodeId: "t-new", personIds: [], facts: { status: "unclaimed", eventId: null } })
     expect(events[0].eventId).toBeUndefined()
     expect(events[1]).toMatchObject({ nodeId: "t-agenda", personIds: ["priya"], facts: { status: "accepted" } })
@@ -418,8 +418,11 @@ describe("deriveActivity", () => {
     expect(events[3]).toMatchObject({ personIds: ["maya"], facts: { questionId: answers[1].questionId, answerKind: "experience" } })
     expect(events[4]).toMatchObject({ personIds: ["sam"], facts: { answerId: "pa-2", vote: "up" } })
     expect(events[5]).toMatchObject({ personIds: ["priya"], facts: { answerId: "pa-2", vote: "down" } })
-    expect(events[6]).toMatchObject({ personIds: ["maya", "priya"], facts: { roleId: "r-fin", step: "confirmed" } })
-    expect(events[7].facts).toEqual({ roleId: "r-fin", step: "approved" })
+    // Naming Priya is the five-step handover's step 1; confirmed and approved are the old six-step facts, still recorded for old actions.
+    expect(events[6]).toMatchObject({ personIds: ["maya", "priya"], facts: { roleId: "r-fin", step: "named" } })
+    expect(events[7]).toMatchObject({ personIds: ["maya", "priya"], facts: { roleId: "r-fin", step: "confirmed" } })
+    expect(events[8].facts).toEqual({ roleId: "r-fin", step: "approved" })
+
   })
 
   it("marks completions from a budget action and never lets a long value through as a fact", () => {

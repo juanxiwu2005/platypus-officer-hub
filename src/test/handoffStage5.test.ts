@@ -6,7 +6,8 @@ import { handoffQuestions, MAX_QUESTIONS, questionCandidates, READBACK_PROMPTS, 
 import { roleDossier } from "../lib/roleDossier"
 import { normalizeTerms } from "../data/roleTerms"
 import type { DemoState } from "../data/types"
-import type { HandoffAction, Successor } from "../data/handoff"
+import type { HandoffAction } from "../data/handoff"
+import { readyToHandOver } from "./handoverHelpers"
 
 /** Handoff stage 5 (docs/HANDOFF_EXECUTION_PLAN.md §7): gap questions, the new officer's reading and read-back, the shadow task and the check-ins. */
 const act = (s: DemoState, action: HandoffAction) => reducer(s, { type: "handoffAction", action })
@@ -18,7 +19,7 @@ function season(): DemoState {
   const s = seedDemo()
   return act({ ...s, handoff: null, handoffRoles: [] }, { kind: "start", from: s.today, to: "2026-11-21" })
 }
-/** A drafted, confirmed and approved Treasurer handbook with Taylor named as the next officer. */
+/** A drafted, confirmed and approved Treasurer handbook (old six-step data) with Taylor named as the next officer. */
 function named(): DemoState {
   let s = season()
   const src = handbookSources(s, "r-fin")
@@ -28,7 +29,9 @@ function named(): DemoState {
   return act(s, { kind: "setIncoming", roleId: "r-fin", successor: { kind: "new", name: "Taylor Example" } })
 }
 const taylor = (s: DemoState) => rec(s).incomingId!
-const finish = (s: DemoState, successor?: Successor) => act(as(s, "alex"), { kind: "complete", roleId: "r-fin", successor })
+/** The handover confirmed after the five steps (the handbook no longer matters for it). */
+const finish = (s: DemoState) => act(readyToHandOver(as(s, "alex"), "r-fin"), { kind: "complete", roleId: "r-fin" })
+
 const later = (s: DemoState, days: number) => ({ ...s, today: new Date(Date.parse(s.today) + days * 86_400_000).toISOString().slice(0, 10) })
 
 describe("questions from the records", () => {
