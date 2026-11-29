@@ -96,6 +96,8 @@ export function saveClubSettings(s: DemoState, d: ClubDraft, defaults: OrgSettin
   if (!canLead(s) || validateClub(d) || validateDefaults(defaults)) return s
   // Leads may add vacant roles and update the shared officer directory, but cannot remove existing roles, move officers, or change private profile fields.
   if (!s.roles.every(old => d.roles.some(r => r.id === old.id && r.holderId === old.holderId)) || d.people.some(p => !s.people.some(old => old.id === p.id && old.roleId === p.roleId))) return s
+  // A closed role stays closed: a draft (or an Undo) from before the close cannot add it back.
+  if (d.roles.some(r => s.archivedRoles.some(a => a.id === r.id))) return s
   // Roles keep their old titles (Handoff stage 6): a rename adds the old one with today's date. The history is the club's record, so it is never taken from the form.
   const roles = orderRoles(d.roles.map(r => {
     const old = s.roles.find(x => x.id === r.id), name = r.displayName.trim()

@@ -1,4 +1,4 @@
-/* LP-01: the handoff learning path (option B): card deck, reading list, path stations, chapter list and team table.
+/* LP-01: Rules → Study (src/pages/RulesStudy.tsx): card deck, reading list and chapter list.
    Components: src/components/learn/. Tokens only (docs/DESIGN_TOKENS.md); motion moves transform and opacity only. */
 
 /* Thin progress bar: the fill scales, so it can ease without animating a layout property. */
@@ -45,12 +45,6 @@
   .lp-chapter:active { transform: none; }
 }
 
-/* Path stations: the Chain look plus a count; a stop that waits for the handover is dashed and muted. */
-.lp-stations .chain-btn { gap: var(--s1); }
-.lp-stations li.lp-waiting .dot { border-style: dashed; }
-.lp-stations li.lp-waiting .chain-label { color: var(--muted); font-style: italic; }
-.lp-stations button.chain-btn[aria-pressed="true"] .chain-label { color: var(--accent-ink); text-decoration: underline; text-underline-offset: 3px; }
-
 /* Chapter list. */
 .lp-chapters { display: grid; gap: var(--s3); margin: 0; padding: 0; list-style: none; }
 .lp-chapter { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--s2) var(--s5); width: 100%; padding: var(--s4) var(--s5); border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); color: var(--ink); font: inherit; text-align: left; cursor: pointer; transition: transform var(--dur-press) var(--ease-out); }
@@ -70,7 +64,3 @@
 .lp-read-btn svg, .lp-read-state svg { width: 16px; height: 16px; }
 .lp-read-btn[aria-pressed="true"] { border-color: var(--good); background: var(--good-soft); color: var(--good); }
 .lp-read-state { display: inline-flex; align-items: center; gap: var(--s2); font-size: var(--fs-sm); color: var(--good); }
-
-/* Team table. */
-.lp-team .lp-cell { display: grid; grid-template-columns: 56px auto; align-items: center; gap: var(--s3); }
-.lp-team .lp-dash { color: var(--muted); }

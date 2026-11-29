@@ -13,7 +13,7 @@ import { clubDraft, profilePatch, validateClub, validateDefaults, validateProfil
 import type { OrgSettings } from "../data/types"
 import { Empty, Info } from "../components/ui"
 import { officers } from "../data/permissions"
-import { ClosedRoles } from "./HandoffRoleChanges"
+import { ClosedRoles, RoleTools } from "./HandoffRoleChanges"
 import { REMINDER_MODE_COPY, REMINDER_MODES, reminderModeTestId } from "../data/reminderMode"
 import { PERSON_WEEKLY_EMAIL_LIMIT } from "../reminders/policy"
 
@@ -90,9 +90,20 @@ function ClubSettings({ tab }: { tab: "club" | "roles" }) {
   const reminderBox = useRef<HTMLFieldSetElement>(null)
   useEffect(() => { if (openReminders) reminderBox.current?.scrollIntoView({ block: "center" }) }, [openReminders])
   const saveStatus = <SaveStatus status={status} onUndo={undo} onRetry={retry} />
+  // "Close role" in the inspector changes the saved roles at once. The draft takes the saved roles and people again, and the
+  // save line (with its Undo) goes, so neither the next autosave nor an Undo can bring the closed role back.
+  const closedCount = state.archivedRoles.length
+  const seenClosed = useRef(closedCount)
+  useEffect(() => {
+    if (seenClosed.current === closedCount) return
+    seenClosed.current = closedCount
+    const fresh = clubDraft(state)
+    setDraft(d => ({ ...d, roles: fresh.roles, people: fresh.people }))
+    clear()
+  }, [closedCount])
   // Roles & teams: the chart (or contact list) card with its inspector, then closed roles and invitations as before.
   if (tab === "roles") return <div className="form-stack" data-testid="club-settings">
-    <RolesTeams roles={draft.roles} people={draft.people} onChange={(roles, people = draft.people) => setDraft({ ...draft, roles, people })} status={saveStatus} />
+    <RolesTeams roles={draft.roles} people={draft.people} onChange={(roles, people = draft.people) => setDraft({ ...draft, roles, people })} status={saveStatus} roleTools={roleId => <RoleTools roleId={roleId} />} />
     <section className="card form-stack rt-after" aria-label="Closed roles and invitations"><ClosedRoles />
       <details className="more"><summary>Invite officers</summary><InviteLink code={state.org.inviteCode} /></details>
     </section>

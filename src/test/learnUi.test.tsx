@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { useState } from "react"
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react"
-import { CardDeck, ChapterList, PathStations, ReadingList, TeamLearningTable } from "../components/learn"
-import type { Chapter, ReadingId, Station } from "../data/learning/types"
+import { CardDeck, ChapterList, ReadingList, sourceLine } from "../components/learn"
+import { UNKNOWN_SOURCE_NAME } from "../lib/sourceNames"
+import type { Chapter, ReadingId } from "../data/learning/types"
 
 afterEach(cleanup)
 
@@ -51,7 +52,9 @@ describe("CardDeck", () => {
     expect(deckCard().textContent).toContain("Answer 1.")
     expect(deckCard().textContent).toContain("Detail one.")
     expect(screen.getByTestId("deck-conflict").textContent).toContain("different lead times")
-    expect(deckCard().textContent).toContain("FIC-R-001")
+    // The fixture's id is not in the catalog: the back shows a neutral name, never the id.
+    expect(screen.getByTestId("deck-sources").textContent).toBe(`Source: ${UNKNOWN_SOURCE_NAME}`)
+    expect(deckCard().textContent).not.toContain("FIC-R-001")
     fireEvent.keyDown(deckCard(), { key: " " })
     expect(deckCard().getAttribute("data-side")).toBe("front")
     // The click a browser sends for the same key press does not flip the card back.
@@ -167,33 +170,12 @@ describe("ReadingList", () => {
   })
 })
 
-const STATIONS: Station[] = [
-  { id: "reading", state: "done", done: 6, total: 6 },
-  { id: "cards", state: "now", done: 3, total: 8 },
-  { id: "handbook", state: "notInHandoff", done: 0, total: 0 },
-  { id: "firstWeek", state: "notInHandoff", done: 0, total: 5 },
-  { id: "day30", state: "notInHandoff", done: 0, total: 1 },
-]
-
-describe("PathStations", () => {
-  it("shows five labelled stops with counts and mutes the ones that wait for the handover", () => {
-    const select = vi.fn()
-    render(<PathStations stations={STATIONS} selected="cards" onSelect={select} />)
-    const list = screen.getByRole("list", { name: "Learning path" })
-    expect(within(list).getAllByRole("listitem")).toHaveLength(5)
-    const cards = screen.getByRole("button", { name: "Rule cards: 3 of 8, current" })
-    expect(cards.getAttribute("aria-pressed")).toBe("true")
-    expect(cards.textContent).toContain("3/8")
-    const handbook = screen.getByRole("button", { name: "Handbook: starts when your role is handed over" })
-    expect(handbook.closest("li")!.className).toContain("lp-waiting")
-    expect(handbook.textContent).not.toMatch(/\d/)
-    fireEvent.click(screen.getByRole("button", { name: /^Reading:/ }))
-    expect(select).toHaveBeenCalledWith("reading")
-  })
-  it("without onSelect the stops are not buttons", () => {
-    render(<PathStations stations={STATIONS} />)
-    expect(screen.queryAllByRole("button")).toHaveLength(0)
-    expect(screen.getByRole("img", { name: "Day 30: starts when your role is handed over" })).toBeTruthy()
+describe("sourceLine", () => {
+  it("names catalog sources once each, in order, and never shows an id", () => {
+    expect(sourceLine(["ASU-R-001", "ASU-R-002", "ASU-R-001"])).toBe("Sources: Club Requirements, How to Register a Club")
+    expect(sourceLine(["ASU-R-004"])).toBe("Source: Student Club and Organization Handbook 2026-2027")
+    expect(sourceLine(["ASU-R-001", "FIC-R-999"])).toBe(`Sources: Club Requirements, ${UNKNOWN_SOURCE_NAME}`)
+    expect(sourceLine(["FIC-R-999"])).not.toMatch(/FIC|R-\d/)
   })
 })
 
@@ -211,20 +193,5 @@ describe("ChapterList", () => {
     rerender(<ChapterList chapters={[CHAPTER, OPTIONAL]} known={new Set()} readIds={new Set<ReadingId>(["reservations"])} readingTitles={TITLES} onOpen={openChapter} showOptional />)
     expect(screen.queryByTestId("chapter-read-first")).toBeNull()
     expect(screen.getByTestId("chapter-c9").textContent).not.toContain("Required")
-  })
-})
-
-describe("TeamLearningTable", () => {
-  it("draws a bar and count per station and a dash before the handover", () => {
-    const nudge = vi.fn()
-    render(<TeamLearningTable rows={[{ personId: "p1", label: "Rowan Vale", stations: STATIONS }]} onNudge={nudge} />)
-    const table = screen.getByRole("table")
-    expect(within(table).getAllByRole("columnheader").map(h => h.textContent)).toEqual(["Person", "Reading", "Rule cards", "Handbook", "First week", "Day 30", ""])
-    expect(screen.getByRole("img", { name: "Rowan Vale, Rule cards: 3 of 8" })).toBeTruthy()
-    expect(table.querySelector('[data-station="cards"]')!.textContent).toBe("3/8")
-    expect(table.querySelector('[data-station="handbook"]')!.textContent).toBe("–")
-    expect(screen.getAllByRole("img", { name: /starts when your role is handed over/ })).toHaveLength(3)
-    fireEvent.click(screen.getByRole("button", { name: "Nudge Rowan Vale" }))
-    expect(nudge).toHaveBeenCalledWith("p1")
   })
 })

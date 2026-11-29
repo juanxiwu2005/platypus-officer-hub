@@ -2,9 +2,9 @@ import { readFileSync } from "node:fs"
 import { describe, expect, it } from "vitest"
 
 /**
- * Learning path (option B): only the saved progress (src/data/learning/progress.ts) is in the store's entry chunk. The card content
- * (content.ts) and the station logic (src/lib/learningPath.ts) load with the learning screens, so the store and progress.ts must not
- * import them. The entry-size budget itself is measured by e2e/bundle-performance.spec.ts.
+ * Rules → Study: only the saved progress (src/data/learning/progress.ts) is in the store's entry chunk. The card content
+ * (content.ts) loads with the study page (src/pages/RulesStudy.tsx), which Rules imports lazily; the station logic
+ * (src/lib/learningPath.ts) stays out too. So the store, progress.ts and Rules must not import them. The entry-size budget itself is measured by e2e/bundle-performance.spec.ts.
  */
 const src = (file: string) => readFileSync(file, "utf8")
 /** Runtime imports only: `import type` is erased from the build. */
@@ -21,6 +21,13 @@ describe("Learning path in the entry chunk", () => {
       expect(staticImports(file).filter(i => /learning\/content|learningPath/.test(i)), file).toEqual([])
     }
     expect(staticImports("src/data/store.tsx")).toContain("./learning/progress")
+  })
+
+  it("Rules loads the study page lazily, and only the study page imports the card content", () => {
+    const rules = staticImports("src/pages/Rules.tsx")
+    expect(rules.filter(i => /learning\/content|learningPath|RulesStudy|components\/learn/.test(i))).toEqual([])
+    expect(src("src/pages/Rules.tsx")).toMatch(/lazy\(\(\) => import\("\.\/RulesStudy"\)\)/)
+    expect(staticImports("src/pages/RulesStudy.tsx")).toContain("../data/learning/content")
   })
 
   it("the station logic takes chapters as a parameter and never imports the content", () => {
