@@ -1,0 +1,135 @@
+/* H5 five-step handover (docs/feedback-fix/HANDOFF_FIVE_STEP_CONTRACT.md §5): the /handoff board and the role page.
+   Loaded by those two pages only (not from index.css), so it stays out of the entry bundle. Tokens only; motion is opacity
+   and transform on tokens, and Reduce Motion turns it off. */
+
+/* Both pages keep their last action clear of the floating Ask button. */
+.hand-page { display: grid; gap: var(--s6); padding-bottom: calc(var(--fab-size) + var(--s7)); min-width: 0; }
+.hand-page .page-head { margin-bottom: 0; }
+
+/* ---- Board ---- */
+/* One grid for the labels and every row (subgrid), so the bar labels written once line up with each row's bar. */
+.hand-board {
+  display: grid;
+  grid-template-columns: [role] minmax(8rem, max-content) [people] max-content [bar] minmax(10rem, 15rem) [line] minmax(0, 1fr) [act] max-content;
+  column-gap: var(--s6);
+  min-width: 0;
+}
+.hand-head, .hand-list, .hand-row { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-items: center; }
+.hand-head { padding: 0 var(--s5) var(--s2); }
+.hand-labels { grid-column: bar; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--s2); font-size: var(--fs-xs); color: var(--muted); }
+.hand-labels > span { min-width: 0; white-space: nowrap; }
+.hand-list { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); }
+.hand-row { row-gap: var(--s3); padding: var(--s5); border-top: 1px solid var(--line); min-height: var(--control-h-lg); }
+.hand-row:first-child { border-top: 0; }
+.hand-role { grid-column: role; font-weight: 600; color: var(--ink); text-decoration: none; min-height: var(--control-h-lg); display: inline-flex; align-items: center; overflow-wrap: anywhere; }
+.hand-role:hover { color: var(--accent-ink); text-decoration: underline; text-underline-offset: 2px; }
+.hand-people { grid-column: people; display: inline-flex; align-items: center; gap: var(--s3); color: var(--muted); }
+.hand-people svg { width: 28px; height: 12px; flex: none; }
+.hand-people > span { display: contents; }
+.hand-bar { grid-column: bar; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--s2); }
+.hand-bar > i { display: block; height: 8px; border-radius: var(--r-pill); background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--line); }
+.hand-bar > i[data-part="done"] { background: var(--accent); box-shadow: none; }
+.hand-bar > i[data-part="current"] { background: transparent; box-shadow: inset 0 0 0 2px var(--accent); }
+/* The line wraps; it never sits in a pill that could overflow its row. */
+.hand-line { grid-column: line; min-width: 0; font-size: var(--fs-md); color: var(--muted); overflow-wrap: anywhere; }
+.hand-row[data-mine="true"] .hand-line { color: var(--accent-ink); font-weight: 600; }
+.hand-act { grid-column: act; justify-self: end; }
+.hand-act:empty { display: none; }
+
+/* Narrow: each row stacks (name and people, then the bar, then the line and action); the labels follow the bar's width. */
+@media (max-width: 760px) {
+  .hand-board { grid-template-columns: minmax(0, 1fr); }
+  .hand-head, .hand-list, .hand-row { grid-column: 1; grid-template-columns: minmax(0, 1fr) auto; }
+  .hand-head, .hand-list { display: block; }
+  .hand-labels, .hand-bar { grid-column: 1 / -1; }
+  .hand-role { grid-column: 1; }
+  .hand-people { grid-column: 2; }
+  .hand-line { grid-column: 1 / -1; }
+  .hand-act { grid-column: 1 / -1; justify-self: start; }
+}
+
+/* ---- Role page ---- */
+.hand-back { justify-self: start; color: var(--accent-ink); min-height: var(--control-h-lg); display: inline-flex; align-items: center; margin-bottom: calc(-1 * var(--s5)); }
+.hand-who { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3); margin: 0; color: var(--muted); }
+.hand-who > svg { width: 28px; height: 12px; flex: none; }
+.hand-note { display: grid; gap: var(--s4); justify-items: start; padding: var(--s5); border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface-2); }
+.hand-note p { margin: 0; }
+.hand-page > .good-text { margin: 0; font-weight: 600; }
+
+.hand-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s4); max-width: 48rem; }
+.hand-step { border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); min-width: 0; }
+.hand-step[data-tone="mine"] { border-color: var(--accent); }
+.hand-step-h { margin: 0; font: inherit; }
+.hand-step-head {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) auto;
+  grid-template-areas: "n title state" "n detail detail";
+  column-gap: var(--s5);
+  row-gap: var(--s1);
+  align-items: center;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: var(--control-h-lg);
+  padding: var(--s5);
+  border: 0;
+  border-radius: var(--r-md);
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+}
+button.hand-step-head { cursor: pointer; }
+button.hand-step-head:hover { background: var(--surface-2); }
+button.hand-step-head:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.hand-step-n {
+  grid-area: n;
+  align-self: start;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--r-circle);
+  display: inline-grid;
+  place-items: center;
+  font-size: var(--fs-sm);
+  font-weight: 700;
+  background: var(--surface-2);
+  color: var(--muted);
+}
+.hand-step-n svg { width: 16px; height: 16px; }
+.hand-step[data-tone="done"] .hand-step-n { background: var(--good-soft); color: var(--good); }
+.hand-step[data-tone="mine"] .hand-step-n { background: var(--accent); color: var(--on-accent); }
+.hand-step[data-tone="waiting"] .hand-step-n { background: var(--accent-soft); color: var(--accent-ink); }
+.hand-step-title { grid-area: title; font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
+.hand-step-state { grid-area: state; font-size: var(--fs-sm); color: var(--muted); text-align: right; }
+.hand-step[data-tone="mine"] .hand-step-state { color: var(--accent-ink); font-weight: 600; }
+.hand-step[data-tone="done"] .hand-step-state { color: var(--good); }
+.hand-step-detail { grid-area: detail; font-size: var(--fs-sm); color: var(--muted); min-width: 0; overflow-wrap: anywhere; }
+.hand-step[data-tone="locked"] .hand-step-title { color: var(--muted); }
+.hand-step-body { display: grid; gap: var(--s4); padding: 0 var(--s5) var(--s5) calc(28px + 2 * var(--s5)); min-width: 0; animation: hand-in var(--dur-base) var(--ease-out); }
+.hand-step-body p { margin: 0; }
+.hand-step-body .field input, .hand-step-body .field select { max-width: 24rem; }
+.hand-days { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s4); }
+.hand-day-form { display: flex; flex-wrap: wrap; align-items: end; gap: var(--s4); }
+.hand-day-form .field { flex: 1 1 12rem; max-width: 16rem; }
+.hand-tasks, .hand-blockers { margin: 0; padding-left: var(--s6); display: grid; gap: var(--s2); }
+.hand-blockers { color: var(--muted); }
+.hand-confirm { display: grid; gap: var(--s4); padding: var(--s5); border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface-2); }
+
+.hand-about { max-width: 48rem; border-top: 1px solid var(--line); padding-top: var(--s5); }
+.hand-about > summary { cursor: pointer; padding: var(--s5) 0; font-weight: 600; color: var(--ink); }
+.hand-about-body { display: grid; gap: var(--s4); padding-top: var(--s4); }
+.hand-about-body p, .hand-about-body ul { margin: 0; }
+
+@keyframes hand-in {
+  from { opacity: 0; transform: translateY(-4px); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hand-step-body { animation: none; }
+}
+
+/* Very narrow (320px): the state moves under the title so neither is squeezed. */
+@media (max-width: 420px) {
+  .hand-step-head { grid-template-areas: "n title" "n state" "n detail"; grid-template-columns: 28px minmax(0, 1fr); }
+  .hand-step-state { text-align: left; }
+  .hand-step-body { padding-left: var(--s5); }
+}
