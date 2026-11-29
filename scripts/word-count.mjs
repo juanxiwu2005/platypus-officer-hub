@@ -11,6 +11,7 @@
 //              script only waits for the real centre to render (and fails loudly if it never does).
 //   /settings  the enforced row is the first tab (Club). Every other Settings tab gets an extra "info" row
 //              that is report-only and never fails the check (their budgets are not set yet).
+//   /handoff/r-events  one role's five-step handover page as the president sees it: an "info" row, report-only.
 import { chromium } from "@playwright/test"
 import { spawn } from "node:child_process"
 
@@ -19,6 +20,8 @@ const enforce = !args.includes("--report-only")
 const out = args.find(a => !a.startsWith("--"))
 // /funding redirects to /events; its content is counted once under /events.
 const LIMITS = { "/": [200, 500], "/events": [180, 420], "/rules": [340, 1700], "/tasks": [130, 130], "/team": [160, 290], "/handoff": [120, 120], "/playbook": [200, 600], "/settings": [150, 150] }
+/** Measured and printed, never enforced: the Events lead's handover page, opened by the president (the demo's default viewer). */
+const REPORT_ONLY = ["/handoff/r-events"]
 const PORT = Number(process.env.WORDS_PORT) || 4177
 const base = `http://localhost:${PORT}`
 
@@ -97,6 +100,23 @@ for (const [path, [vLimit, aLimit]] of Object.entries(LIMITS)) {
   console.log(`${isOver ? "OVER" : "ok  "} ${path.padEnd(10)} visible ${String(r.visible).padStart(4)}/${String(vLimit).padStart(4)} · all ${String(r.all).padStart(4)}/${String(aLimit).padStart(4)} · ${screens(r)}`)
   await shot(page, path === "/" ? "today" : path.slice(1))
   if (path === "/settings") await reportSettingsTabs(page)
+  await context.close()
+}
+// One role's five-step handover page (2026-11-29), as the president sees it on a fresh demo. Report only: its budget is not set
+// yet, and a page that fails to open is reported, never a reason for the check to fail.
+for (const path of REPORT_ONLY) {
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 } })
+  const page = await context.newPage()
+  try {
+    await page.goto(`${base}/#${path}`)
+    await page.getByRole("heading", { level: 1 }).waitFor({ timeout: 10_000 })
+    await page.waitForTimeout(900)
+    const r = await measure(page)
+    console.log(`info ${path.padEnd(18)} visible ${String(r.visible).padStart(4)} · all ${String(r.all).padStart(4)} · ${screens(r)} (not enforced)`)
+    await shot(page, slug(path))
+  } catch (error) {
+    console.log(`info ${path.padEnd(18)} not measured: ${error instanceof Error ? error.message.split("\n")[0] : error}`)
+  }
   await context.close()
 }
 await browser.close()
