@@ -20,6 +20,10 @@ export type HandoffAction =
  |{kind:"meetPlan";roleId:string;on:string|null}
  |{kind:"meetDone";roleId:string}
  |{kind:"meetConfirm";roleId:string}
+ // The club checklist (HANDOVER_CHECKLIST_CONTRACT.md §4; declared in Stage A, implemented by W1): the lead adds the checklist to a
+ // handover named before the template had items for the role; the lead or the next officer ticks or unticks one item.
+ |{kind:"checklistAdd";roleId:string}
+ |{kind:"checklistTick";roleId:string;itemId:string;done:boolean}
 export function changeHandoff(s:DemoState,a:HandoffAction):DemoState{
  const record="roleId" in a?s.handoffRoles.find(r=>r.roleId===a.roleId):undefined
  // Every action but the next officer's confirmation is the role's handover lead's (decision 7), not the vice president's for other roles.

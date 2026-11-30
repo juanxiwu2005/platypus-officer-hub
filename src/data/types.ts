@@ -828,7 +828,13 @@ export interface HandbookEntry { sourceId:string; text:string }
  * an optional planned day the two choose themselves, then each person's own "we talked" mark (the president first). No notes, no agenda.
  */
 export interface HandoverMeeting { on?:string|null; presidentOn?:string|null; incomingOn?:string|null }
-export interface RoleHandoff { roleId:string; outgoingId:string|null; interview:string[]; entries:HandbookEntry[]; sources:HandbookSource[]; startDate?:string; fingerprint:string; source:string; model:string|null; confirmed:boolean; approved:boolean; checks:string[]; completed:boolean; reviewed:boolean; incomingId:string|null; completedOn?:string|null; questions?:HandoffQuestion[]; reading?:Record<string,"got"|"unclear">; readBack?:ReadBack|null; shadowNodeId?:string|null; reviews?:HandoffReview[]; meeting?:HandoverMeeting }
+/**
+ * One club item of a handover's checklist (option A, docs/feedback-fix/HANDOVER_CHECKLIST_CONTRACT.md): a copy of a Settings →
+ * Onboarding template item the role gets, taken when the next officer is named, so later template edits never change a handover
+ * in progress. `when` stays a relative label (never a date). Ticked when `doneOn` is set; `doneBy` is the person who ticked it.
+ */
+export interface HandoverChecklistItem { id:string; title:string; module:string; when:ChecklistWhen; doneOn?:string; doneBy?:string }
+export interface RoleHandoff { roleId:string; outgoingId:string|null; interview:string[]; entries:HandbookEntry[]; sources:HandbookSource[]; startDate?:string; fingerprint:string; source:string; model:string|null; confirmed:boolean; approved:boolean; checks:string[]; completed:boolean; reviewed:boolean; incomingId:string|null; completedOn?:string|null; questions?:HandoffQuestion[]; reading?:Record<string,"got"|"unclear">; readBack?:ReadBack|null; shadowNodeId?:string|null; reviews?:HandoffReview[]; meeting?:HandoverMeeting; checklist?:HandoverChecklistItem[] }
 /** A question for the outgoing officer (Handoff stage 5). "gap" questions come from holes in the role's records; "unclear" ones from the new officer's reading. Answers become interview lines. */
 export interface HandoffQuestion { id:string; text:string; kind:"gap"|"unclear"; status:"open"|"answered"|"skipped"; answer:string }
 /** The new officer's own words on three fixed questions, and which answers the handbook does not seem to cover. Nothing here is a score. */
