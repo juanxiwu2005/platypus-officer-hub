@@ -169,3 +169,15 @@ test("the President role waits for the other roles, with the vice president acti
   await expect(step5.getByTestId("handover-blockers")).toContainText(/^Hand over .*Treasurer.* first\.$/)
   expect((await savedDemo(page)).roles.find(r => r.id === "r-pres")!.holderId).toBe("alex")
 })
+
+test("the board stays readable beside the open side panel: the line never collapses to one letter per row", async ({ page, isMobile }) => {
+  test.skip(isMobile, "the side panel is docked only on a wide screen")
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto("/#/handoff")
+  const line = page.getByTestId("hand-row-r-fin").getByTestId("handoff-next")
+  await expect(line).toBeVisible()
+  const box = (await line.boundingBox())!
+  expect(box.width).toBeGreaterThan(100)
+  // One or two lines of text, not a column of single letters.
+  expect(box.height).toBeLessThan(60)
+})

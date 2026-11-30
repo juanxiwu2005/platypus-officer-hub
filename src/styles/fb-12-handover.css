@@ -3,14 +3,16 @@
    and transform on tokens, and Reduce Motion turns it off. */
 
 /* Both pages keep their last action clear of the floating Ask button. */
-.hand-page { display: grid; gap: var(--s6); padding-bottom: calc(var(--fab-size) + var(--s7)); min-width: 0; }
+/* The page is a size container: the board stacks by the width the page really has, so it also stacks beside an open side panel
+   (at 1440px with Ask open the column is about 440px wide), not only on a narrow window. */
+.hand-page { display: grid; gap: var(--s6); padding-bottom: calc(var(--fab-size) + var(--s7)); min-width: 0; container-type: inline-size; }
 .hand-page .page-head { margin-bottom: 0; }
 
 /* ---- Board ---- */
 /* One grid for the labels and every row (subgrid), so the bar labels written once line up with each row's bar. */
 .hand-board {
   display: grid;
-  grid-template-columns: [role] minmax(8rem, max-content) [people] max-content [bar] minmax(10rem, 15rem) [line] minmax(0, 1fr) [act] max-content;
+  grid-template-columns: [role] minmax(8rem, max-content) [people] max-content [bar] minmax(10rem, 15rem) [line] minmax(9rem, 1fr) [act] max-content;
   column-gap: var(--s6);
   min-width: 0;
 }
@@ -36,8 +38,9 @@
 .hand-act { grid-column: act; justify-self: end; }
 .hand-act:empty { display: none; }
 
-/* Narrow: each row stacks (name and people, then the bar, then the line and action); the labels follow the bar's width. */
-@media (max-width: 760px) {
+/* Narrow page (a phone, or beside the side panel): each row stacks (name and people, then the bar, then the line and action);
+   the labels follow the bar's width. */
+@container (max-width: 760px) {
   .hand-board { grid-template-columns: minmax(0, 1fr); }
   .hand-head, .hand-list, .hand-row { grid-column: 1; grid-template-columns: minmax(0, 1fr) auto; }
   .hand-head, .hand-list { display: block; }
@@ -128,7 +131,7 @@ button.hand-step-head:focus-visible { outline: none; box-shadow: var(--focus-rin
 }
 
 /* Very narrow (320px): the state moves under the title so neither is squeezed. */
-@media (max-width: 420px) {
+@container (max-width: 420px) {
   .hand-step-head { grid-template-areas: "n title" "n state" "n detail"; grid-template-columns: 28px minmax(0, 1fr); }
   .hand-step-state { text-align: left; }
   .hand-step-body { padding-left: var(--s5); }
