@@ -4,14 +4,12 @@ import { loadStateWithNotice, reducer, STORAGE_KEY } from "../data/store"
 import { clubDraft, validateClub } from "../data/settings"
 import { handbookFresh, handbookSources, sanitizeHandbook, sourceFingerprint } from "../lib/handbook"
 import { roleDossier } from "../lib/roleDossier"
-import { handoffRisk } from "../lib/handoffRisk"
 import { leaders } from "../data/taskWorkflow"
 import { runFollowupDay, suggestedOwner } from "../engine/followup"
 import { reviewPayload } from "../lib/eventReview"
-import { draftPayload } from "../pages/Handoff"
 import { addDays } from "../lib/dates"
 import { REQUIRED_READING } from "../data/learning/content"
-import type { DemoState, HandbookSource } from "../data/types"
+import type { DemoState } from "../data/types"
 import { act, as, handOver, oldSeason, withRecord } from "./handoverHelpers"
 
 /** Fixes from the Claude review of the Handoff redesign (2026-11-09, docs/PROGRESS.md). One block per finding. */
@@ -106,14 +104,14 @@ describe("4: saves from before the redesign", () => {
   })
 })
 
-describe("5: after the handover the dossier and risk describe the new holder's work", () => {
-  it("open tasks moved to the new officer still show in the dossier and the risk", () => {
+describe("5: after the handover the dossier describes the new holder's work", () => {
+  // The handoff risk mark left with the six-step board (2026-11-29); src/lib/handoffRisk.ts was removed in the H5 review fixes.
+  it("open tasks moved to the new officer still show in the dossier", () => {
     const before = approved()
     const open = roleDossier(before, "r-fin").blocks.inFlight.length
     const s = finish(before)
     expect(open).toBeGreaterThan(0)
     expect(roleDossier(s, "r-fin").blocks.inFlight.length).toBe(open)
-    expect(handoffRisk(s, "r-fin").reasons.join(" ")).not.toMatch(/^0 open tasks/)
   })
 })
 
@@ -166,13 +164,8 @@ describe("8: a handbook goes stale only when a line it quotes changes", () => {
 
 })
 
-describe("9: the draft request keeps the interview and does not grow every day", () => {
-  it("interview lines go first and the request holds at most 100 records", () => {
-    const many: HandbookSource[] = [...Array.from({ length: 120 }, (_, i) => ({ id: `task:t${i}`, kind: "task" as const, text: `Task ${i}` })), { id: "interview:r-fin:1", kind: "interview", text: "Keep receipts" }]
-    const sent = draftPayload(many)
-    expect(sent).toHaveLength(100)
-    expect(sent[0].id).toBe("interview:r-fin:1")
-  })
+describe("9: the handbook sources do not grow every day", () => {
+  // The browser no longer drafts a handbook (five steps, 2026-11-29), so the old request-order helper and its test are gone.
   it("a task that goes quiet many times is one lesson, not one per day", () => {
     let s = approved()
     for (let i = 0; i < 10; i++) s = runFollowupDay(s, addDays(s.today, 1))

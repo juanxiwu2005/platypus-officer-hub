@@ -62,8 +62,3 @@ export type LearningAction =
   | { kind: "read"; readingId: ReadingId; read: boolean }
   | { kind: "card"; cardId: string; known: boolean }
   | { kind: "resetChapter"; cardIds: string[] }
-
-/** The five stations of one person's path, in order. */
-export type StationId = "reading" | "cards" | "handbook" | "firstWeek" | "day30"
-export type StationState = "done" | "now" | "todo" | "notInHandoff"
-export interface Station { id: StationId; state: StationState; done: number; total: number }

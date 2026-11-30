@@ -105,7 +105,7 @@ describe("the log stays out of the handoff data and the AI (hard rule: no resear
   // These files build what is stored, shown in a handbook or dossier, or sent to the AI. None may read the log.
   const FILES = [
     "src/data/handoff.ts", "src/data/roleChanges.ts", "src/data/roleTerms.ts", "src/data/permissions.ts",
-    "src/lib/handbook.ts", "src/lib/handbookDraft.ts", "src/lib/roleDossier.ts", "src/lib/handoffQuestions.ts", "src/lib/handoffRisk.ts",
+    "src/lib/handbook.ts", "src/lib/handbookDraft.ts", "src/lib/roleDossier.ts", "src/lib/handoffQuestions.ts",
     "netlify/functions/handbook-draft.mts",
     // The five-step handover (2026-11-29): its step model decides what the page shows and what the reducer allows; the role
     // page and the next officer's steps show it. Every other file under src/pages/handover joins as it is added.
@@ -122,8 +122,13 @@ describe("the log stays out of the handoff data and the AI (hard rule: no resear
     expect(text).not.toMatch(/\bgetLog\b|interactionLog|firstQuestions|\buiLog\b|LogEntry|loadLog|"ui\.ask"/)
   })
 
-  it("no handoff screen reads the log since the five-step handover (2026-11-29): firstQuestions.ts stays, with no screen user", () => {
-    const users = ["src/pages/Handoff.tsx", "src/pages/HandoffRoleChanges.tsx", ...filesIn("src/pages/handover")].filter(f => /firstQuestions/.test(readFileSync(f, "utf8")))
-    expect(users).toEqual([])
+  it("nothing in src imports firstQuestions since the five-step handover (2026-11-29) but its own tests", () => {
+    // Static imports, re-exports and lazy imports of the module, anywhere under src/ (not only the handoff screens).
+    const importsIt = /(?:from\s*|import\s*\(\s*|import\s+)["'][^"']*firstQuestions(?:\.tsx?)?["']/
+    const users = filesIn("src").filter(f => importsIt.test(readFileSync(f, "utf8")))
+    const tests = users.filter(f => /^src[\\/]test[\\/]|\.test\.tsx?$/.test(f))
+    expect(users.filter(f => !tests.includes(f))).toEqual([])
+    expect(tests).toContain(join("src", "test", "handoffStage7.test.ts"))
+    expect(existsSync("src/lib/firstQuestions.ts")).toBe(true)
   })
 })

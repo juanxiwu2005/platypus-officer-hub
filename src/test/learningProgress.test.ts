@@ -237,6 +237,26 @@ describe("Learning progress: never sent to the AI or written as text to the log"
     for (const r of s.roles) expect(JSON.stringify(handbookSources(s, r.id))).toBe(JSON.stringify(handbookSources(without, r.id)))
   })
 
+  it("for a named next officer, learning reaches the AI only as the handover's step id, never as counts or ids (H5 review, finding 12)", () => {
+    // Maya is named as the next Secretary: her readings move her handover from step 2 ("read") to step 3 ("cards").
+    const named = reducer(as(withLearning(), "alex"), { type: "handoffAction", action: { kind: "setIncoming", roleId: "r-sec", successor: { kind: "existing", personId: "maya" } } })
+    const { learning: _l, ...plain } = named
+    void _l
+    for (const viewer of ["alex", "maya", "priya"]) {
+      const a = aiSnapshot(as(named, viewer)), b = aiSnapshot(as(plain as DemoState, viewer))
+      const sec = (x: typeof a) => x.handoff?.roles.find(r => r.roleId === "r-sec")
+      expect(sec(a)).toMatchObject({ roleId: "r-sec", outgoing: "Priya Nair", incoming: "Maya Chen", completed: false, step: "cards" })
+      expect(sec(b)?.step).toBe("read")
+      // Apart from that one step id, the payloads are the same; the old six-step flags are gone.
+      expect(JSON.stringify(a).replace('"step":"cards"', '"step":"read"')).toBe(JSON.stringify(b))
+      expect(Object.keys(sec(a)!).sort()).toEqual(["completed", "incoming", "outgoing", "roleId", "step"])
+      expect(JSON.stringify(a)).not.toMatch(/learning|c4-07|c9-99|eventGuidelines|foodSafety|"read":\d|"cards":\d|"known"/)
+    }
+    // Only the roles the viewer can see on the board: Maya sees Treasurer (hers) and Secretary (her next role), not Marketing.
+    expect(aiSnapshot(as(named, "maya")).handoff?.roles.map(r => r.roleId).sort()).toEqual(["r-fin", "r-sec"])
+    expect(aiSnapshot(as(named, "sam")).handoff?.roles.map(r => r.roleId)).toEqual(["r-mkt"])
+  })
+
   it("records ids only in the research log, and no activity event", () => {
     let root = { app: as(seed(), "maya"), log: [] as LogEntry[] }
     root = loggedReducer(root, { action: { type: "learnAction", action: { kind: "read", readingId: "funding", read: true } }, at: 1 })

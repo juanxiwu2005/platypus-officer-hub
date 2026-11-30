@@ -7,6 +7,7 @@ import { RULES } from "../data/rules"
 import { dutiesOf } from "../data/structure"
 import { nextStep, orgName, visibleContacts } from "../data/crm"
 import { officers } from "../data/permissions"
+import { currentHandoverStep, HANDOVER_STEP_IDS, handoverSteps, visibleHandoverRoleIds } from "./handoverSteps"
 
 /**
  * Everything the signed-in officer can see in the app, as one compact object for the assistant (v1.2,
@@ -21,6 +22,7 @@ export function aiSnapshot(s: DemoState) {
   const f = forecastFor(s)
   const name = (id: string | null | undefined) => s.people.find(p => p.id === id)?.name ?? null
   const role = (id: string | null | undefined) => s.roles.find(r => r.id === id)?.displayName ?? null
+  const seenRoles = new Set(visibleHandoverRoleIds(s))
   return {
     today: s.today,
     you: me && { id: me.id, name: me.name, role: role(me.roleId), canApprove: lead, canCreateEvents: canCreateEvent(s), personalBufferDays: personalBuffer(s, me).days, busyWeeks: me.busyWeeks, remindAt: me.remindAt, channels: me.channels },
@@ -41,7 +43,9 @@ export function aiSnapshot(s: DemoState) {
       }),
     funding: s.funding.map(x => ({ eventId: x.eventId, event: s.events.find(e => e.id === x.eventId)?.name, source: x.source, amount: x.amount, spent: x.spent ?? 0, stage: x.stage, spendBy: x.spendBy })),
     partners: visibleContacts(s).map(c => ({ id: c.id, name: c.name, title: c.title, organization: orgName(s, c.organizationId), relation: c.relation, stage: c.stage, tags: c.tags, owner: role(c.ownerRoleId), lastContact: c.lastContact, cadenceDays: c.cadenceDays, events: c.eventIds, nextStep: nextStep(s, c.id)?.nextStep ?? null })),
-    handoff: s.handoff && { from: s.handoff.from, to: s.handoff.to, roles: s.handoffRoles.map(h => ({ role: role(h.roleId), outgoing: name(h.outgoingId), incoming: name(h.incomingId), confirmed: h.confirmed, approved: h.approved, completed: h.completed })) },
+    // The five-step handover (2026-11-29), with the board's visibility: only the roles the viewer can see there, and only who and
+    // which step. Learning progress (readings and cards, and their counts) never goes to the AI.
+    handoff: s.handoff && { from: s.handoff.from, to: s.handoff.to, roles: s.handoffRoles.filter(h => seenRoles.has(h.roleId)).map(h => ({ roleId: h.roleId, outgoing: name(h.outgoingId), incoming: name(h.incomingId), completed: h.completed, step: HANDOVER_STEP_IDS[currentHandoverStep(handoverSteps(s, h.roleId))] })) },
     yourUpdates: s.notifications.filter(n => n.recipientId === s.viewerId && n.kind !== "cheer").slice(-15).map(n => ({ text: n.text, on: n.createdOn, read: n.read, taskId: n.nodeId })),
     extensionRequests: s.extensionRequests.filter(r => lead || r.ownerId === s.viewerId).map(r => ({ taskId: r.nodeId, owner: name(r.ownerId), requestedDate: r.requestedDate, reason: r.reason.slice(0, 200), status: r.status })),
     silentTasks: lead ? s.silenceCases.filter(c => !c.closedOn).map(c => ({ taskId: c.nodeId, owner: name(c.ownerId), since: c.startedOn })) : [],

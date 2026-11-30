@@ -1,11 +1,11 @@
+import { readFileSync } from "node:fs"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react"
-import { HashRouter, MemoryRouter, useLocation } from "react-router-dom"
+import { cleanup, render, screen, within } from "@testing-library/react"
+import { HashRouter, MemoryRouter } from "react-router-dom"
 import App from "../App"
 import { StoreProvider } from "../data/store"
 import { seedDemo } from "../data/seed"
-import { RailProvider, useRail } from "../components/rail/RailContext"
-import { Rail } from "../components/rail/Rail"
+import { act as handoffAct } from "./handoverHelpers"
 import { isCurrent, PAGES } from "../routes"
 import { respond, suggestionsFor } from "../lib/assistant"
 import { HANDOVER_STEP_IDS, HANDOVER_STEP_TITLES } from "../lib/handoverSteps"
@@ -44,43 +44,46 @@ describe("the role page route", () => {
   })
 })
 
-function Probe() {
-  const rail = useRail()
-  const location = useLocation()
-  return <>
-    <button type="button" onClick={() => rail.show({ kind: "handoff", roleId: "r-fin" })}>Open Treasurer</button>
-    <output data-testid="where">{location.pathname}</output>
-    <output data-testid="detail">{rail.detail ? rail.detail.kind : "none"}</output>
-  </>
-}
-
 describe("the rail", () => {
-  it("a handoff detail opens the role's page and closes Details instead of showing a wizard", async () => {
-    render(<MemoryRouter initialEntries={["/handoff"]}><StoreProvider initial={demo()}><RailProvider><Probe /><Rail /></RailProvider></StoreProvider></MemoryRouter>)
-    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Open Treasurer" })) })
-    expect(screen.getByTestId("where").textContent).toBe("/handoff/r-fin")
-    expect(screen.getByTestId("detail").textContent).toBe("none")
-    expect(screen.queryByRole("button", { name: /^Step \d: / })).toBeNull()
+  it("has no handoff detail any more: the handover is a page, and nothing in src opens it in the rail (H5 review, finding 14)", () => {
+    for (const file of ["src/components/rail/Rail.tsx", "src/components/rail/RailContext.tsx"]) {
+      expect(readFileSync(file, "utf8"), file).not.toMatch(/kind:\s*"handoff"|case "handoff"|OpenHandover/)
+    }
   })
 })
 
 describe("the naming notice in the inbox", () => {
   const notice = (id: string, recipientId: string): Notice => ({ id, recipientId, nodeId: "", kind: "info", text: "You are taking over Treasurer. Your handover has five steps.", createdOn: "2026-10-28", read: false })
+  const plain = (): DemoState => as({ ...seedDemo(), handoff: null, handoffRoles: [] }, "alex")
+  const named = (s: DemoState) => s.notifications.filter(n => n.id.startsWith("handoff-named:"))
 
-  it("opens the role's handover page, not an empty task link", () => {
-    // Person ids of someone new contain colons themselves; the id ends with the recipient's id.
+  it("opens the role's page for a notice the reducer sends to someone already in the club (H5 review, finding 1)", () => {
+    const s = handoffAct(plain(), { kind: "setIncoming", roleId: "r-fin", successor: { kind: "existing", personId: "sam" } })
+    const [n] = named(s)
+    expect(n.recipientId).toBe("sam")
+    expect(n.id.endsWith(":sam:sam")).toBe(false) // the recipient is in the id once
+    expect(noticeTo(n)).toBe("/handoff/r-fin")
+  })
+
+  it("opens the role's page for a notice the reducer sends to a new person, whose id has colons", () => {
+    const s = handoffAct(plain(), { kind: "setIncoming", roleId: "r-fin", successor: { kind: "new", name: "Taylor Example" } })
+    const [n] = named(s)
+    expect(n.recipientId).toMatch(/^incoming:.*:r-fin$/)
+    expect(noticeTo(n)).toBe("/handoff/r-fin")
+  })
+
+  it("still opens the role's page for notices saved before the fix, which carry the recipient twice", () => {
     const taylor = "incoming:season:2026-10-26:r-fin"
-    expect(noticeTo(notice(`handoff-named:season:2026-10-26:r-fin:${taylor}`, taylor))).toBe("/handoff/r-fin")
-    expect(noticeTo(notice("handoff-named:season:2026-10-26:r-events:sam", "sam"))).toBe("/handoff/r-events")
-    expect(noticeTo(notice("handoff-named::r-fin:sam", "sam"))).toBe("/handoff/r-fin") // no season
+    expect(noticeTo(notice(`handoff-named:season:2026-10-26:r-fin:${taylor}:${taylor}`, taylor))).toBe("/handoff/r-fin")
+    expect(noticeTo(notice("handoff-named:season:2026-10-26:r-events:sam:sam", "sam"))).toBe("/handoff/r-events")
     expect(noticeTo(notice("handoff-named:season:x:r-fin:sam", "someone-else"))).toBe("/handoff") // malformed: the board
     expect(noticeTo({ ...notice("n-1", "sam"), nodeId: "t-recon" })).toBe("/tasks?node=t-recon")
   })
 
   it("links the inbox row there", () => {
-    const s = demo()
-    const n = notice("handoff-named:season:2026-10-26:r-fin:sam", "sam")
-    render(<MemoryRouter><StoreProvider initial={{ ...as(s, "sam"), notifications: [...s.notifications, n] }}><PrivateInbox /></StoreProvider></MemoryRouter>)
+    const s = handoffAct(as(demo(), "alex"), { kind: "setIncoming", roleId: "r-fin", successor: { kind: "existing", personId: "sam" } })
+    const [n] = named(s)
+    render(<MemoryRouter><StoreProvider initial={as(s, "sam")}><PrivateInbox /></StoreProvider></MemoryRouter>)
     expect(screen.getByRole("link", { name: n.text }).getAttribute("href")).toBe("/handoff/r-fin")
   })
 })
@@ -92,6 +95,17 @@ describe("Ask on a role's page", () => {
     expect(suggestionsFor("/handoff", s)).toContain("What are the handover steps?")
     const reply = await respond("What are the handover steps?", s, "alex", null, "/handoff/r-events", [])
     expect(reply.cards).toEqual([{ kind: "text", text: [...HANDOVER_STEP_IDS.map((id, i) => `${i + 1}. ${HANDOVER_STEP_TITLES[id]}`), "Each step opens when the one before it is done."].join("\n") }])
+  })
+
+  it("answers a new officer's first-week questions with the five steps, not the retired first-week list (H5 review, finding 13)", async () => {
+    const s = { ...demo(), aiEnabled: false }
+    const steps = [...HANDOVER_STEP_IDS.map((id, i) => `${i + 1}. ${HANDOVER_STEP_TITLES[id]}`), "Each step opens when the one before it is done."].join("\n")
+    // Functional multilingual input: the Chinese word for "handover" keeps reaching the same local answer.
+    for (const q of ["What does a new officer need?", "What should I do in week one?", "\u4ea4\u63a5"]) {
+      const reply = await respond(q, s, "alex", null, "/", [])
+      expect(reply.cards, q).toEqual([{ kind: "text", text: steps }])
+      expect(reply.source, q).toBe("Handover steps")
+    }
   })
 })
 
