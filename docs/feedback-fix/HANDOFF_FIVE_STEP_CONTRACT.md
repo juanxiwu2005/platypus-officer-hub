@@ -1,6 +1,6 @@
 # Handoff in five steps: contract (H5)
 
-**Status:** approved by Juanxi on November 29, 2026 (America/Phoenix); in progress. Branch `feat/handoff-five-steps`, from `fix/batch1-pre-study-fixes` at `dfbb745` (PR #21, the six-step Handoff). Diagnosis: [Handoff five-step review](https://claude.ai/artifact/7R56yj7n6FBAJwJBPoVLz3) (Chinese, private to the owner), four read-only agents on November 29.
+**Status:** approved by Juanxi on November 29, 2026 (America/Phoenix); delivered on `81758b9`, awaiting acceptance (see `docs/PROGRESS.md`). Amendment §1.7a awaits Juanxi's confirmation. Branch `feat/handoff-five-steps`, from `fix/batch1-pre-study-fixes` at `dfbb745` (PR #21, the six-step Handoff). Diagnosis: [Handoff five-step review](https://claude.ai/artifact/7R56yj7n6FBAJwJBPoVLz3) (Chinese, private to the owner), four read-only agents on November 29.
 
 This replaces the six-step Handoff of November 29 (PROGRESS entry "Handoff in six steps") for what the screens show and what the reducer allows. Saved data keeps every old field.
 
