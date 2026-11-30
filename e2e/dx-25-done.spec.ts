@@ -45,9 +45,13 @@ test.describe("with motion", () => {
   })
 
   test("a ring moves to its new value instead of jumping", async ({ page }) => {
-    await fresh(page, "/handoff")   // FB-8: the goal rings left the home page; each Handoff role card has a ring of its six steps
+    // FB-8: the goal rings left the home page, and the Handoff role cards' rings left with the six-step board (2026-11-29). No page
+    // draws a Ring now, so one is placed on the page with the markup of Ring (src/components/ui/index.tsx) to check the app's CSS.
+    await fresh(page, "/")
     const r = await page.evaluate(async () => {
-      const arc = document.querySelector("main .ring .ring-arc") as SVGCircleElement
+      document.body.insertAdjacentHTML("beforeend", '<svg class="ring" width="44" height="44" viewBox="0 0 44 44"><circle cx="22" cy="22" r="18" fill="none" stroke="var(--line)" stroke-width="5"></circle><circle class="ring-arc" cx="22" cy="22" r="18" fill="none" stroke="var(--accent)" stroke-width="5" stroke-dasharray="0 113.1"></circle></svg>')
+      await new Promise(requestAnimationFrame)
+      const arc = document.querySelector("body > .ring .ring-arc") as SVGCircleElement
       let [a, b] = arc.getAttribute("stroke-dasharray")!.split(" ").map(Number)
       // A role card at 0 of 6 has an empty arc: fill most of it first and let that settle, so there is a distance to move.
       if (a < 4) { a = Math.round(b * 0.8); arc.setAttribute("stroke-dasharray", `${a} ${b}`); await new Promise(r => setTimeout(r, 900)) }

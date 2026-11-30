@@ -1,10 +1,9 @@
 import { expect, test } from "@playwright/test"
 import { openMore, viewAs } from "./helpers"
-import { expectStep, handOver, nameNext, openRoleFromBoard, openRolePage, setLearning, incomingIdOf } from "./handoffHelpers"
+import { expectStep, handOver, nameNext, openRoleFromBoard, openRolePage, setLearning, incomingIdOf, stepOf } from "./handoffHelpers"
 
 // Handoff stage 1 (docs/HANDOFF_EXECUTION_PLAN.md §3), on the five-step role page (2026-11-29,
 // docs/feedback-fix/HANDOFF_FIVE_STEP_CONTRACT.md). The sample club's roles are already in a handoff (P3-A).
-// DRAFTED BY W4 BEFORE INTEGRATION: these tests pass only once W1 (reducer), W2 (learn steps) and W3 (role page) are merged.
 test.beforeEach(async ({ page }) => {
   await page.route("**/api/health", r => r.fulfill({ json: { ok: true, configured: true, provider: "mock", model: "mock" } }))
   // No step calls the AI; a handbook draft request would be a regression.
@@ -52,7 +51,8 @@ test("the outgoing officer sees one line, nothing to do, and a link to leave tip
   await setLearning(page, taylor, { cards: 0 }) // read 6 of 6; on step 3
   await viewAs(page, "maya")
   await expect(page.locator("main")).toContainText("Taylor is on step 3 of 5. Nothing for you to do.")
-  for (const id of ["name", "read", "cards", "meet", "handover"] as const) await expect(page.getByTestId(`handover-step-${id}`)).not.toHaveAttribute("data-state", "mine")
+  for (const id of ["name", "read", "cards", "meet", "handover"] as const) await expect(stepOf(page, id)).not.toHaveAttribute("data-tone", "mine")
+  await expect(page.getByRole("button", { name: "Confirm the handover", exact: true })).toHaveCount(0)
   await page.getByRole("link", { name: "Leave tips in Playbook" }).click()
   await expect(page).toHaveURL(/#\/playbook/)
 })

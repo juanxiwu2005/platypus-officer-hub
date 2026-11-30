@@ -1,55 +1,30 @@
 import type { DemoState, HandoverMeeting, Person, Role, RoleHandoff } from "./types"
 import { demoEmail } from "./structure"
-import { canLead } from "./changeReview"
 import { validDate } from "../lib/commands"
 import { handoffDates, applySchedule } from "../engine/schedule"
-import { HANDBOOK_SECTIONS, handbookFresh, handbookSources, sanitizeHandbook, sourceFingerprint, WEEK_ONE } from "../lib/handbook"
 import { addNotices } from "./taskWorkflow"
-import { handoffQuestions, READBACK_PROMPTS, readBackFlags } from "../lib/handoffQuestions"
 import { handoverLeadId, handoverLearning, meetingDone, presidentRoleWaitsFor } from "../lib/handoverSteps"
 /** Who takes the role over: a new person, someone already in the club (an officer or a former officer), or nobody yet (the role stays open). */
 export type Successor=|{kind:"new";name:string}|{kind:"existing";personId:string}|{kind:"vacant"}
+/**
+ * The five-step handover's actions (HANDOFF_FIVE_STEP_CONTRACT.md §4). The six-step flow's actions (season start, interview,
+ * handbook draft, confirm and approve, first-week checks, questions, read-back, shadow task, day 7 and day 30 check-ins) were removed
+ * on 2026-11-29 (decisions 2 and 3): no screen dispatched them any more. Their saved fields stay in RoleHandoff and load unchanged.
+ */
 export type HandoffAction =
- |{kind:"start";from:string;to:string}
  |{kind:"startRole";roleId:string}
- |{kind:"roleDate";roleId:string;date:string}
- |{kind:"interview";roleId:string;lines:string[]}
- |{kind:"draft";roleId:string;raw:unknown;fingerprint:string;model:string|null;provider?:string;source:string}
- |{kind:"confirm";roleId:string}
- |{kind:"approve";roleId:string}
- |{kind:"check";roleId:string;itemId:string}
  |{kind:"retainBuffer";keep:boolean}
  |{kind:"setIncoming";roleId:string;successor:{kind:"new";name:string}|{kind:"existing";personId:string}}
  |{kind:"clearIncoming";roleId:string}
  |{kind:"complete";roleId:string;incomingName?:string;successor?:Successor}
- |{kind:"review";roleId:string;day?:7|30;clarity?:number;confidence?:number;welcome?:number;missing?:string}
- |{kind:"acceptReview";roleId:string;day:7|30}
- |{kind:"answerQuestion";roleId:string;id:string;answer?:string;skip?:boolean}
- |{kind:"readSection";roleId:string;section:string;mark:"got"|"unclear"}
- |{kind:"readBack";roleId:string;answers:string[]}
- |{kind:"resolveReadBack";roleId:string;index:number;add:boolean}
- |{kind:"startShadow";roleId:string}
- // Five-step handover (2026-11-29, HANDOFF_FIVE_STEP_CONTRACT.md §4): plan the one-on-one, the president's "we talked", the new officer's confirmation.
  |{kind:"meetPlan";roleId:string;on:string|null}
  |{kind:"meetDone";roleId:string}
  |{kind:"meetConfirm";roleId:string}
 export function changeHandoff(s:DemoState,a:HandoffAction):DemoState{
  const record="roleId" in a?s.handoffRoles.find(r=>r.roleId===a.roleId):undefined
- // Old six-step actions (interview, draft, confirm, approve, check, review, read-back, shadow) keep their president-or-VP rule for
- // old data; the five-step actions (HANDOFF_FIVE_STEP_CONTRACT.md §4) check the role's handover lead instead.
- const lead=canLead(s), self=record?.outgoingId===s.viewerId
+ // Every action but the next officer's confirmation is the role's handover lead's (decision 7), not the vice president's for other roles.
  const leads=(roleId:string)=>!!s.viewerId&&handoverLeadId(s,roleId)===s.viewerId
- // A role nobody holds has no one to interview: the president answers for it (Handoff stage 2).
- const speaks=self||(lead&&!!record&&!s.roles.find(r=>r.id===record.roleId)?.holderId)
  const update=(patch:object)=>({...s,handoffRoles:s.handoffRoles.map(r=>r===record?{...r,...patch}:r)})
- // A handbook is current while every line it quotes is still in the role's records, word for word (Juanxi 2026-11-09: new records alone do not make it stale).
- const fresh=()=>!!record&&handbookFresh(record,handbookSources(s,record.roleId))
- if(a.kind==="start"){
-  if(!lead||!validDate(a.from)||!validDate(a.to)||a.to<a.from)return s
-  if(s.handoff){const {partial:_one,...season}=s.handoff;return syncSeasonRoles({...s,handoff:{...season,from:a.from,to:a.to}})}
-  // The interview starts empty (the page shows a hint), so step 1 only counts once the outgoing officer has saved something.
-  return {...keepHistory(s,s.handoffRoles),handoff:{id:`season:${s.today}`,from:a.from,to:a.to,roleIds:s.roles.map(r=>r.id)},handoffRoles:s.roles.map(seasonRecord)}
- }
  if(a.kind==="startRole")return leads(a.roleId)?openRole(s,a.roleId)??s:s
  // Naming, and leaving a role open with nobody named (the lead's separate decision, with no step gates), work for any role, with or
  // without a season: the role's record (and a one-role season) is opened in the same action. A refused action leaves the state
@@ -65,64 +40,6 @@ export function changeHandoff(s:DemoState,a:HandoffAction):DemoState{
  }
  if(a.kind==="retainBuffer")return {...s,people:s.people.map(p=>p.id===s.viewerId?{...p,retainBufferAtHandoff:a.keep}:p)}
  if(!record||!s.handoff)return s
- if(a.kind==="roleDate")return lead&&validDate(a.date)&&!record.completed?update({startDate:a.date}):s
- if(a.kind==="interview"){
-  if(!speaks||record.completed||a.lines.length>20||a.lines.some(t=>typeof t!=="string"||t.length>1500))return s
-  return update({interview:a.lines.map(t=>t.trim()).filter(Boolean),entries:[],sources:[],fingerprint:"",confirmed:false,approved:false,source:"",model:null})
- }
- if(a.kind==="draft"){
-  if((!self&&!lead)||record.completed)return s
-  const sources=handbookSources(s,record.roleId)
-  if(a.fingerprint!==sourceFingerprint(sources))return s
-  const entries=sanitizeHandbook(a.raw,sources)
-  if(!entries.length)return s
-  return update({entries,sources,fingerprint:a.fingerprint,source:a.source.slice(0,120),model:a.model?.slice(0,100)??null,confirmed:false,approved:false})
- }
- if(a.kind==="confirm")return speaks&&record.entries.length&&fresh()?update({confirmed:true}):s
- if(a.kind==="approve")return lead&&record.confirmed&&fresh()?update({approved:true}):s
- if(a.kind==="check"){
-  // The first-week list belongs to the new officer, after the handover (Handoff stage 3): nothing to tick while the role is still with its old holder.
-  if(!record.completed||!record.approved||(!lead&&record.incomingId!==s.viewerId)||!WEEK_ONE.some(i=>i.id===a.itemId))return s
-  return update({checks:record.checks.includes(a.itemId)?record.checks.filter(i=>i!==a.itemId):[...record.checks,a.itemId]})
- }
- const addLine=(line:string,patch:object={})=>update({interview:[...record.interview,line.slice(0,1500)],entries:[],sources:[],fingerprint:"",confirmed:false,approved:false,source:"",model:null,...patch})
- const incoming=!!record.incomingId&&record.incomingId===s.viewerId
- if(a.kind==="answerQuestion"){
-  const q=handoffQuestions(s,record).find(x=>x.id===a.id)
-  const text=(a.answer??"").trim()
-  if(!speaks||record.completed||!q||q.status!=="open"||(!a.skip&&(!text||text.length>1000||record.interview.length>=20)))return s
-  const done={...q,status:a.skip?"skipped" as const:"answered" as const,answer:a.skip?"":text}
-  const questions=[...(record.questions??[]).filter(x=>x.id!==q.id),done]
-  return a.skip?update({questions}):addLine(`Q: ${q.text} A: ${text}`,{questions})
- }
- if(a.kind==="readSection"){
-  if(!incoming||!(HANDBOOK_SECTIONS as readonly string[]).includes(a.section)||(a.mark!=="got"&&a.mark!=="unclear"))return s
-  const id=`q:unclear:${a.section}`,have=(record.questions??[]).find(x=>x.id===id)
-  const questions=a.mark==="unclear"&&!have?[...(record.questions??[]),{id,text:`The new officer found “${a.section}” unclear. What would help?`,kind:"unclear" as const,status:"open" as const,answer:""}]:record.questions
-  return update({reading:{...record.reading,[a.section]:a.mark},questions})
- }
- if(a.kind==="readBack"){
-  if(!incoming||!record.entries.length||a.answers.length!==READBACK_PROMPTS.length||a.answers.some(x=>typeof x!=="string"||x.length>500))return s
-  const answers=a.answers.map(x=>x.trim()),flags=readBackFlags(answers,record.completed?record.sources:handbookSources(s,record.roleId),record.entries.map(e=>e.sourceId))
-  return update({readBack:{answers,flags:flags.map(flagged=>({flagged,resolved:false}))}})
- }
- if(a.kind==="resolveReadBack"){
-  const rb=record.readBack,f=rb?.flags[a.index]
-  if(!rb||!f||!f.flagged||f.resolved||!(speaks||lead)||record.completed&&!lead||(a.add&&(record.completed||record.interview.length>=20)))return s
-  const flags=rb.flags.map((x,i)=>i===a.index?{...x,resolved:true}:x)
-  const line=`Read-back: Q: ${READBACK_PROMPTS[a.index]} A: ${rb.answers[a.index]}`
-  return a.add?addLine(line,{readBack:{...rb,flags}}):update({readBack:{...rb,flags}})
- }
- if(a.kind==="startShadow"){
-  const who=record.outgoingId,open=s.nodes.filter(n=>!!who&&n.ownerId===who&&n.status!=="done"&&n.status!=="blocked")
-  const pick=[...open].sort((x,y)=>Number(y.tier==="light")-Number(x.tier==="light")||(x.clubDeadline??"9").localeCompare(y.clubDeadline??"9"))[0]
-  if(!lead||!record.incomingId||record.completed||record.shadowNodeId||!pick)return s
-  return addNotices(update({shadowNodeId:pick.id}),pick.id,[record.incomingId],"info",`You are shadowing “${pick.title}” with ${s.people.find(p=>p.id===who)?.name??"the outgoing officer"}. Watch how it is done; the task stays with them.`,`shadow:${record.roleId}:${pick.id}`)
- }
- if(a.kind==="acceptReview"){
-  const r=record.reviews?.find(x=>x.day===a.day)
-  return lead&&r&&r.missing&&!r.accepted?update({reviews:record.reviews!.map(x=>x===r?{...x,accepted:true}:x)}):s
- }
  // The reading, read-back, shadow task and one-on-one belonged to the person no longer named; the next one starts clean. Questions they raised stay for the outgoing officer.
  if(a.kind==="clearIncoming"){
   if(!leads(record.roleId)||record.completed||!record.incomingId)return s
@@ -143,17 +60,6 @@ export function changeHandoff(s:DemoState,a:HandoffAction):DemoState{
  if(a.kind==="meetConfirm"){
   if(!record.incomingId||record.incomingId!==s.viewerId||record.completed||!record.meeting?.presidentOn||record.meeting.incomingOn)return s
   return update({meeting:{...record.meeting,incomingOn:s.today}})
- }
- if(a.kind==="review"){
-  const day=a.day??30,scored=a.clarity!==undefined||a.confidence!==undefined||a.welcome!==undefined||a.missing!==undefined
-  const dates=handoffDates(record.startDate??s.handoff.from)
-  if(!record.completed||s.today<(day===7?dates.weekOne:dates.review)||(record.reviews??[]).some(x=>x.day===day))return s
-  if(!scored)return day===30&&(lead||incoming)?update({reviewed:true}):s
-  // Scores come from the new officer only, and only the president and they read them (Q5).
-  const ok=(n:unknown)=>Number.isInteger(n)&&(n as number)>=1&&(n as number)<=5
-  if(!incoming||!ok(a.clarity)||!ok(a.confidence)||!ok(a.welcome)||typeof(a.missing??"")!=="string"||(a.missing??"").length>500)return s
-  const entry={day,on:s.today,clarity:a.clarity!,confidence:a.confidence!,welcome:a.welcome!,missing:(a.missing??"").trim(),accepted:false}
-  return update({reviews:[...(record.reviews??[]),entry],...(day===30?{reviewed:true}:{})})
  }
  return s
 }

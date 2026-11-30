@@ -79,7 +79,8 @@ test("when on: dates show where they come from on Reminders, Events and Tasks", 
   await expect(page.locator(NOTES)).toHaveCount(0)
 })
 
-test("when on: Event Budget and Handoff say where progress and sources come from; off removes them", async ({ page }) => {
+// The Handoff board's "Six steps per role" note left with the six-step flow (2026-11-29): the five-step board and role page have none.
+test("when on: Event Budget says where progress comes from; off removes it", async ({ page }) => {
   await page.goto("/#/events")
   await expect(page.locator(NOTES)).toHaveCount(0)
   await switchOn(page)
@@ -87,7 +88,7 @@ test("when on: Event Budget and Handoff say where progress and sources come from
   await page.getByTestId("view-budget").click()
   await expect(page.getByTestId("event-budget").locator(".bts").filter({ hasText: "Line-item status" }).first()).toBeVisible()
   await page.goto("/#/handoff")
-  await expect(page.locator("main .bts").filter({ hasText: "Six steps per role" })).toBeVisible()
+  await expect(page.locator("main .bts").filter({ hasText: "Six steps per role" })).toHaveCount(0)
   await openDemoMenu(page)
   await page.getByTestId("bts-toggle").uncheck()
   await expect(page.locator(NOTES)).toHaveCount(0)

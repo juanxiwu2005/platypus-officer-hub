@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest"
 import { seedDemo, SCHEMA_VERSION } from "../data/seed"
 import { loadStateWithNotice, reducer, STORAGE_KEY } from "../data/store"
 import { clubDraft, validateClub } from "../data/settings"
-import { handbookFresh, handbookSources, sourceFingerprint } from "../lib/handbook"
+import { handbookFresh, handbookSources, sanitizeHandbook, sourceFingerprint } from "../lib/handbook"
 import { roleDossier } from "../lib/roleDossier"
 import { handoffRisk } from "../lib/handoffRisk"
 import { leaders } from "../data/taskWorkflow"
@@ -10,20 +10,17 @@ import { runFollowupDay, suggestedOwner } from "../engine/followup"
 import { reviewPayload } from "../lib/eventReview"
 import { draftPayload } from "../pages/Handoff"
 import { addDays } from "../lib/dates"
+import { REQUIRED_READING } from "../data/learning/content"
 import type { DemoState, HandbookSource } from "../data/types"
-import type { HandoffAction } from "../data/handoff"
-import { handOver } from "./handoverHelpers"
+import { act, as, handOver, oldSeason, withRecord } from "./handoverHelpers"
 
 /** Fixes from the Claude review of the Handoff redesign (2026-11-09, docs/PROGRESS.md). One block per finding. */
-const act = (s: DemoState, action: HandoffAction) => reducer(s, { type: "handoffAction", action })
-const as = (s: DemoState, viewerId: string) => ({ ...s, viewerId })
 const rec = (s: DemoState, roleId = "r-fin") => s.handoffRoles.find(r => r.roleId === roleId)!
-function season(): DemoState { const s = seedDemo(); return act({ ...s, handoff: null, handoffRoles: [] }, { kind: "start", from: s.today, to: "2026-11-21" }) }
-function approved(s0 = season(), roleId = "r-fin", out = "maya"): DemoState {
+function season(): DemoState { return as(oldSeason({ ...seedDemo(), handoff: null, handoffRoles: [] }), "alex") }
+/** An approved six-step handbook as old saves hold it (no action drafts, confirms or approves one since 2026-11-29). */
+function approved(s0 = season(), roleId = "r-fin"): DemoState {
   const sources = handbookSources(s0, roleId)
-  let s = act(as(s0, "alex"), { kind: "draft", roleId, raw: { entries: sources.slice(0, 3).map(x => ({ sourceId: x.id })) }, fingerprint: sourceFingerprint(sources), model: null, source: "test" })
-  s = act(as(s, out), { kind: "confirm", roleId })
-  return act(as(s, "alex"), { kind: "approve", roleId })
+  return withRecord(s0, roleId, { entries: sanitizeHandbook({ entries: sources.slice(0, 3).map(x => ({ sourceId: x.id })) }, sources), sources, fingerprint: sourceFingerprint(sources), source: "test", confirmed: true, approved: true })
 }
 /** Hand the role to a new person through the five steps (docs/feedback-fix/HANDOFF_FIVE_STEP_CONTRACT.md); the handbook is not needed. */
 const finish = (s: DemoState, name = "Taylor Example", roleId = "r-fin") => handOver(as(s, "alex"), roleId, { kind: "new", name })
@@ -67,8 +64,9 @@ describe("3: a next officer reads but does not change tasks before the handover 
     expect(reducer(viewer, { type: "claimTask", nodeId: free.id })).toBe(viewer)
     expect(reducer(viewer, { type: "createTasks", id: "mine", sentence: "Mine", tasks: [{ title: "Mine", ownerId: inc, eventId: null }], date: "2026-11-10", buffered: false })).toBe(viewer)
     expect(reducer(viewer, { type: "updateNode", id: free.id, patch: { title: "Renamed" } })).toBe(viewer)
-    const read = act(viewer, { kind: "readSection", roleId: "r-fin", section: "In flight", mark: "got" })
-    expect(rec(read).reading).toEqual({ "In flight": "got" })
+    const reading = REQUIRED_READING[0].id
+    const read = reducer(viewer, { type: "learnAction", action: { kind: "read", readingId: reading, read: true } })
+    expect(read.learning?.[inc]?.read).toEqual([reading])
     expect(reducer(viewer, { type: "setViewer", viewerId: "alex" }).viewerId).toBe("alex")
   })
 })
@@ -135,18 +133,19 @@ describe("7: changing the next officer", () => {
   it("the next one starts clean and never gets the dropped person's id", () => {
     let s = approved()
     s = act(s, { kind: "setIncoming", roleId: "r-fin", successor: { kind: "new", name: "First Pick" } })
-    s = act(s, { kind: "startShadow", roleId: "r-fin" })
     const first = rec(s).incomingId!
-    s = act(as(s, first), { kind: "readSection", roleId: "r-fin", section: "In flight", mark: "unclear" })
+    // Old six-step data of the first pick's (a shadow task, a reading mark and its question) and a planned one-on-one.
+    s = withRecord(s, "r-fin", { shadowNodeId: s.nodes.find(n => n.ownerId === "maya" && n.status !== "done")!.id, reading: { "In flight": "unclear" }, questions: [{ id: "q:unclear:In flight", text: "Unclear", kind: "unclear", status: "open", answer: "" }] })
+    s = act(s, { kind: "meetPlan", roleId: "r-fin", on: s.today })
     s = act(as(s, "alex"), { kind: "clearIncoming", roleId: "r-fin" })
     s = act(s, { kind: "setIncoming", roleId: "r-fin", successor: { kind: "new", name: "Second Pick" } })
     const r = rec(s)
     expect(r.incomingId).not.toBe(first)
     expect(r).toMatchObject({ shadowNodeId: null, reading: {}, readBack: null })
+    expect(r.meeting).toBeUndefined()
     expect(r.questions?.some(q => q.kind === "unclear")).toBe(true) // the question stays for the outgoing officer
-    // Nothing of the first pick's (the shadow notice) reaches the second: only their own naming notice.
+    // Nothing of the first pick's reaches the second: only their own naming notice.
     expect(s.notifications.filter(n => n.recipientId === r.incomingId).map(n => n.text)).toEqual(["You are taking over Treasurer. Your handover has five steps."])
-    expect(act(s, { kind: "startShadow", roleId: "r-fin" })).not.toBe(s)
   })
 })
 
@@ -187,11 +186,5 @@ describe("10 and 12: lists and section names", () => {
     const s = finish(approved())
     const ids = reviewPayload(s, s.events[0].id)!.people.map(p => p.id)
     expect(ids).not.toContain("maya")
-  })
-  it("a section that is not in the handbook cannot be marked", () => {
-    let s = approved()
-    s = act(s, { kind: "setIncoming", roleId: "r-fin", successor: { kind: "new", name: "Pat Waiting" } })
-    const v = as(s, rec(s).incomingId!)
-    expect(act(v, { kind: "readSection", roleId: "r-fin", section: "Made up", mark: "unclear" })).toBe(v)
   })
 })

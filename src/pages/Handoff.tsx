@@ -1,10 +1,9 @@
 import { Link, Navigate, useSearchParams } from "react-router-dom"
 import { PageHead } from "../components/Page"
 import { useStore, useViewer } from "../data/store"
-import { WEEK_ONE } from "../lib/handbook"
 import { currentHandoverStep, handoverDoneCount, handoverLeadId, handoverLine, handoverSteps, HANDOVER_STEP_IDS, myIncomingRoleId, visibleHandoverRoleIds, type HandoverStep } from "../lib/handoverSteps"
 import { Avatar, Empty } from "../components/ui"
-import type { HandbookSource, RoleHandoff } from "../data/types"
+import type { HandbookSource } from "../data/types"
 import "../styles/fb-12-handover.css"
 
 /**
@@ -13,15 +12,6 @@ import "../styles/fb-12-handover.css"
  * Kept for old saved handbooks; the five-step handover no longer drafts one.
  */
 export const draftPayload = (sources: HandbookSource[]) => [...sources.filter(s => s.kind === "interview"), ...sources.filter(s => s.kind !== "interview")].slice(0, 100).map(({ id, kind, text }) => ({ id, kind, text }))
-const STEPS = ["Interview", "Handbook", "Confirmed", "Approved", "Handed over", "First week", "Day 30"]
-/** Seven checkpoints of the old record (kept for the record's own tests; the screens use src/lib/handoverSteps.ts). */
-export function roleProgress(r: RoleHandoff | undefined): { done: number; stage: string } {
-  if (!r) return { done: 0, stage: "Not started" }
-  const flags = [r.interview.length > 0, r.entries.length > 0, r.confirmed, r.approved, r.completed, r.checks.length === WEEK_ONE.length, r.reviewed]
-  const done = flags.filter(Boolean).length
-  const next = flags.findIndex(f => !f)
-  return { done, stage: next < 0 ? "Complete" : STEPS[next] }
-}
 
 /** The five bar labels, shown once above the list. "Hand over" is two words on purpose: it is the verb, as in the step's button. */
 const BAR_LABELS: Record<HandoverStep["id"], string> = { name: "Name", read: "Read", cards: "Cards", meet: "Meet", handover: "Hand over" }

@@ -129,7 +129,6 @@ test("Plan B appears when the funding decision date is reached without approval"
 })
 
 // The five-step handover (2026-11-29) replaced the handbook sign-off: only the president confirms, and only once every earlier step
-// is done (contract §1, decisions 5 and 7). DRAFTED BY W4 BEFORE INTEGRATION: passes only once W1, W2 and W3 are merged.
 test("only the president confirms a handover, only after every earlier step, and no step calls the AI", async ({ page }) => {
   const ai: string[] = []
   page.on("request", r => { if (/\/api\/(chat|handbook)/.test(r.url())) ai.push(r.url()) })

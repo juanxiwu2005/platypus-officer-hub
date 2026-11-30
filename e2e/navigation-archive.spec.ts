@@ -80,13 +80,12 @@ test("Handoff can still open shared contact details after the standalone Partner
     const contact = state.contacts.find((item: { visibility: string; ownerRoleId: string }) => item.visibility === "all" && item.ownerRoleId)
     return { contact, role: state.roles.find((item: { id: string }) => item.id === contact.ownerRoleId) }
   })
-  await page.getByTestId("role-handbooks").locator("button.relay").filter({ hasText: role.displayName }).click()
-  await page.getByRole("button", { name: /^Step 2: / }).click() // the role dossier is part of "Fill the gaps"
+  // The role dossier is "About this role" on the role's handover page (five steps, 2026-11-29).
+  await page.getByTestId("role-handbooks").getByRole("link", { name: new RegExp(`^${role.displayName} handover$`) }).click()
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(`${role.displayName} handover`)
+  await closeRail(page)
   const dossier = page.getByTestId("role-dossier")
-  if (!(await dossier.getAttribute("open"))) {
-    // The boolean open attribute is an empty string when present.
-    if (!(await dossier.evaluate(element => (element as HTMLDetailsElement).open))) await dossier.locator("summary").click()
-  }
+  if (!(await dossier.evaluate(element => (element as HTMLDetailsElement).open))) await dossier.locator("summary").click()
   await dossier.getByTestId("dossier-people").getByRole("button").filter({ hasText: contact.name }).click()
   await expect(page.getByRole("heading", { name: contact.name, exact: true })).toBeVisible()
   await expect(page.getByRole("button", { name: "Contacted today", exact: true })).toBeVisible()

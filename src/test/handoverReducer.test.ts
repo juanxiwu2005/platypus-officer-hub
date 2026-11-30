@@ -5,7 +5,7 @@ import { withSanitizedMeetings } from "../data/handoff"
 import { deriveActivity } from "../data/activity"
 import { addDays } from "../lib/dates"
 import { handoverBlockers, handoverSteps } from "../lib/handoverSteps"
-import { act, as, handOver, incomingFor, learnedAll, readyToHandOver, REQUIRED_CARD_IDS } from "./handoverHelpers"
+import { act, as, handOver, incomingFor, learnedAll, oldSeason, readyToHandOver, REQUIRED_CARD_IDS } from "./handoverHelpers"
 import type { DemoState, Node, RoleHandoff } from "../data/types"
 import type { HandoffAction } from "../data/handoff"
 import { normalizeTerms } from "../data/roleTerms"
@@ -99,7 +99,7 @@ describe("naming works without a season", () => {
   })
 
   it("names someone already in the club the same way, inside a running season", () => {
-    const season = act(plain(), { kind: "start", from: plain().today, to: "2026-11-21" })
+    const season = oldSeason(plain())
     const s = act(season, { kind: "setIncoming", roleId: "r-fin", successor: { kind: "existing", personId: "sam" } })
     expect(rec(s).incomingId).toBe("sam")
     expect(s.handoff!.partial).toBeUndefined()
@@ -189,7 +189,7 @@ describe("confirming the handover", () => {
     const partial = (read: number, cards: number) => ({ ...named, learning: { [who]: { read: learnedAll(named, who).learning![who].read.slice(0, read), known: REQUIRED_CARD_IDS.slice(0, cards) } } })
     const full = learnedAll(named, who), talked = act(full, { kind: "meetDone", roleId: "r-fin" })
     const met = as(act(as(talked, who), { kind: "meetConfirm", roleId: "r-fin" }), "alex")
-    const season = act(plain(), { kind: "start", from: plain().today, to: "2026-11-21" })
+    const season = oldSeason(plain())
     const states: [DemoState, string][] = [[plain(), "r-fin"], [named, "r-fin"], [partial(6, 74), "r-fin"], [partial(5, 75), "r-fin"], [full, "r-fin"], [talked, "r-fin"], [met, "r-fin"],
       [readyToHandOver(season, "r-pres", { kind: "new", name: "Pat Example" }), "r-pres"], [readyToHandOver(plain(), "r-pres", { kind: "new", name: "Pat Example" }), "r-pres"]]
     for (const [s, roleId] of states) expect(act(s, { kind: "complete", roleId }) !== s).toBe(handoverBlockers(s, roleId).length === 0)
@@ -197,7 +197,7 @@ describe("confirming the handover", () => {
   })
 
   it("the President role still goes last", () => {
-    let s = act(plain(), { kind: "start", from: plain().today, to: "2026-11-21" })
+    let s = oldSeason(plain())
     s = readyToHandOver(s, "r-pres", { kind: "new", name: "Pat Example" })
     expect(handoverBlockers(s, "r-pres")[0]).toMatch(/^Hand over .*Treasurer/)
     expect(act(s, { kind: "complete", roleId: "r-pres" })).toBe(s)
@@ -270,7 +270,7 @@ describe("tasks move to the next officer automatically", () => {
 describe("saved one-on-ones are sanitized on load", () => {
   beforeEach(() => window.localStorage.clear())
   const withMeetings = (meetings: unknown[]): DemoState => {
-    const s = act(plain(), { kind: "start", from: plain().today, to: "2026-11-21" })
+    const s = oldSeason(plain())
     return { ...s, handoffRoles: s.handoffRoles.map((h, i) => (i < meetings.length ? { ...h, meeting: meetings[i] } : h) as RoleHandoff) }
   }
 
@@ -289,7 +289,7 @@ describe("saved one-on-ones are sanitized on load", () => {
   })
 
   it("returns the same state when nothing is wrong, including old saves without meetings", () => {
-    const old = act(plain(), { kind: "start", from: plain().today, to: "2026-11-21" })
+    const old = oldSeason(plain())
     expect(withSanitizedMeetings(old)).toBe(old)
     const good = withMeetings([{ on: "2026-11-01", presidentOn: "2026-11-02" }])
     expect(withSanitizedMeetings(good)).toBe(good)
@@ -303,6 +303,59 @@ describe("saved one-on-ones are sanitized on load", () => {
     expect(state.schemaVersion).toBe(SCHEMA_VERSION)
     expect(state.handoffRoles[0].meeting).toEqual({ presidentOn: "2026-11-02" })
     expect("meeting" in state.handoffRoles[1]).toBe(false)
+  })
+})
+
+describe("old six-step saves (contract decisions 2–3)", () => {
+  beforeEach(() => window.localStorage.clear())
+  /** Treasurer half-way through the six-step flow: Taylor named, an interview, an approved handbook, questions, reading, read-back, a shadow task, ticks and a check-in. */
+  function sixStepSave(): DemoState {
+    const s = nameTaylor(oldSeason(plain()))
+    const r = rec(s)
+    const shadow = s.nodes.find(n => n.ownerId === "maya" && n.status !== "done")!.id
+    const old: Partial<RoleHandoff> = {
+      interview: ["Reconcile after every event."], entries: [{ sourceId: "interview:r-fin:1", text: "Reconcile after every event." }],
+      sources: [{ id: "interview:r-fin:1", kind: "interview", text: "Reconcile after every event." }], fingerprint: "fp", source: "Built-in", model: null,
+      confirmed: true, approved: true, checks: ["confirm"], reviewed: false, startDate: s.today,
+      questions: [{ id: "q:generic:wrong", text: "What went wrong?", kind: "gap", status: "answered", answer: "Late receipts." }],
+      reading: { Calendar: "got" }, readBack: { answers: ["a", "b", "c"], flags: [{ flagged: true, resolved: false }, { flagged: false, resolved: false }, { flagged: false, resolved: false }] },
+      shadowNodeId: shadow, reviews: [{ day: 7, on: s.today, clarity: 4, confidence: 3, welcome: 5, missing: "", accepted: false }],
+    }
+    return { ...s, handoffRoles: s.handoffRoles.map(h => h === r ? { ...h, ...old } : h) }
+  }
+
+  it("the removed six-step actions change nothing", () => {
+    const s = sixStepSave()
+    const removed = ["start", "roleDate", "interview", "draft", "confirm", "approve", "check", "answerQuestion", "readSection", "readBack", "resolveReadBack", "startShadow", "review", "acceptReview"]
+    const payload = { roleId: "r-fin", from: s.today, to: "2026-11-21", date: s.today, lines: ["x"], raw: { entries: [] }, fingerprint: "fp", model: null, source: "t", itemId: "confirm", id: "q:generic:wrong", answer: "x", section: "Calendar", mark: "got", answers: ["a", "b", "c"], index: 0, add: true, day: 7, clarity: 3, confidence: 3, welcome: 3, missing: "" }
+    for (const kind of removed) for (const viewer of ["alex", "maya", incomingFor(s, "r-fin")!]) {
+      const v = as(s, viewer)
+      expect(act(v, { ...payload, kind } as unknown as HandoffAction)).toEqual(v)
+    }
+  })
+
+  it("loads with every old field untouched and shows the five steps from its data", () => {
+    const saved = sixStepSave()
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...saved, schemaVersion: SCHEMA_VERSION }))
+    const { state, notice } = loadStateWithNotice()
+    expect(notice).toBeNull()
+    expect(state.handoffRoles).toEqual(saved.handoffRoles)
+    const steps = handoverSteps(as(state, "alex"), "r-fin")
+    expect(steps.map(x => [x.id, x.done, x.locked])).toEqual([["name", true, false], ["read", false, false], ["cards", false, true], ["meet", false, true], ["handover", false, true]])
+    // The approved handbook no longer counts for anything: the handover still needs steps 2–4.
+    expect(handoverBlockers(as(state, "alex"), "r-fin").length).toBeGreaterThan(0)
+    const done = handOver(as(state, "alex"), "r-fin")
+    const { meeting: _m, ...kept } = rec(done)
+    const { meeting: _none, ...before } = rec(saved)
+    expect(kept).toEqual({ ...before, completed: true, completedOn: done.today })
+  })
+
+  it("a save finished in the six-step flow shows all five steps done", () => {
+    const s = sixStepSave()
+    const finished = { ...s, handoffRoles: s.handoffRoles.map(h => h.roleId === "r-fin" ? { ...h, completed: true, completedOn: s.today } : h) }
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...finished, schemaVersion: SCHEMA_VERSION }))
+    const { state } = loadStateWithNotice()
+    expect(handoverSteps(as(state, "alex"), "r-fin").every(x => x.done)).toBe(true)
   })
 })
 

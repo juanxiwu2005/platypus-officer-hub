@@ -50,10 +50,11 @@ test("Start workspace keeps the sample events, tasks, risks and handoff in the n
   await page.goto("/#/handoff")
   await closeRail(page)
   await expect(page.getByTestId("role-handbooks")).toBeVisible()            // the sample roles are already in a handoff
-  const cards = page.getByTestId("role-handbooks").locator("button.relay")
-  await expect.poll(() => cards.count()).toBeGreaterThan(0)
-  await expect(page.getByTestId("role-handbooks")).not.toContainText("Not started")
-  await cards.first().click()
-  await page.getByRole("button", { name: /^Step 2: / }).click()
-  await expect(page.getByRole("button", { name: "Draft role handbook" })).toBeVisible()
+  // The five-step board (2026-11-29): one row per role; the sample's six-step data shows as the five steps, with no handbook draft.
+  const rows = page.getByTestId("role-handbooks").locator("li.hand-row")
+  await expect.poll(() => rows.count()).toBeGreaterThan(0)
+  await rows.first().locator("a.hand-role").click()
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(/ handover$/)
+  await expect(page.getByTestId("handover-role").locator("li.hand-step")).toHaveCount(5)
+  await expect(page.getByRole("button", { name: "Draft role handbook" })).toHaveCount(0)
 })

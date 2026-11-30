@@ -1,12 +1,13 @@
 import { expect, test } from "@playwright/test"
-import { ask, viewAs } from "./helpers"
-import { openRole, step } from "./handoffHelpers"
+import { ask } from "./helpers"
+import { handOver } from "./handoffHelpers"
 import { savedDemo, savedEvent } from "./demo-contract"
 
 /**
  * Production 2026-11-07: "Plan an event about March 3 for networking night with 50 people" waited 31 s for /api/chat, got a 504,
  * and showed only "Local fallback · server unavailable" with no planning form. "Draft role handbook" got a 502 (the AI's reply was
- * cut off). Here the AI endpoints answer 504/502 after a short delay; the person must still get a usable form and handbook.
+ * cut off). Here the AI endpoints answer 504/502 after a short delay; the person must still get a usable form, and a handover
+ * that never needed the AI (the handbook draft left the handover on 2026-11-29).
  * No real AI is called.
  */
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms))
@@ -56,34 +57,19 @@ test("Ask: a planning message left to the AI still ends in the form when the AI 
   expect(calls).toBe(1)
 })
 
-test("Handoff: a failed AI handbook draft falls back to one built from the sources, which can be signed off", async ({ page }) => {
-  let calls = 0
-  await page.route("**/api/handbook/draft", async r => {
-    calls++
-    await sleep(800)
+// The AI handbook draft left the handover on 2026-11-29 (docs/feedback-fix/HANDOFF_FIVE_STEP_CONTRACT.md, decision 2 and §7):
+// none of the five steps calls the AI, so with every AI endpoint failing the whole handover still finishes.
+test("Handoff: with every AI endpoint failing, the five steps still finish without calling the AI", async ({ page }) => {
+  test.setTimeout(90_000)
+  const calls: string[] = []
+  await page.route("**/api/**", async r => {
+    if (/\/api\/health/.test(r.request().url())) return r.fulfill({ json: { ok: true, configured: true, provider: "mock", model: "mock" } })
+    calls.push(r.request().url())
+    await sleep(300)
     await r.fulfill({ status: 502, json: { error: "bad_json", message: "AIR stopped before finishing the response (output limit)." } })
   })
-  const role = await openRole(page, "Treasurer")
-  await step(role, 2)
-  await role.getByRole("button", { name: "Draft role handbook" }).click()
-  await expect(role.getByRole("button", { name: "Drafting from sources…" })).toBeVisible()
-  const draft = role.getByTestId("handbook-draft")
-  await expect(draft).toContainText("Built from your sources · AI unavailable")
-  await expect(role.getByRole("status")).toHaveText("The AI couldn't draft it right now, so the app built this handbook from your sources. You can draft again later.")
-  await expect(draft.locator("ol.entries > li").first()).toBeVisible()
-  expect(calls).toBe(1)
-  // Not a dead end: the outgoing officer can confirm this handbook.
-  await viewAs(page, "maya")
-  await expect(role.getByRole("button", { name: "Confirm as outgoing officer", exact: true })).toBeEnabled()
-
-  // A timeout is named as one, and once the AI answers the draft is the AI's again.
-  await viewAs(page, "alex")
-  await page.unroute("**/api/handbook/draft")
-  await page.route("**/api/handbook/draft", async r => { await sleep(300); await r.fulfill({ status: 504, json: { error: "timeout", message: "The AI provider took too long to answer." } }) })
-  await role.getByRole("button", { name: "Draft role handbook" }).click()
-  await expect(draft).toContainText("Built from your sources · AI didn't answer in time")
-  await page.unroute("**/api/handbook/draft")
-  await page.route("**/api/handbook/draft", r => r.fulfill({ json: { entries: [{ sourceId: "interview:r-fin:1" }], model: "mock-model", provider: "mock", source: "ai", partial: true } }))
-  await role.getByRole("button", { name: "Draft role handbook" }).click()
-  await expect(draft).toContainText("AI-selected source extracts · mock · reply was cut short, complete picks kept")
+  const next = await handOver(page, "r-fin", { name: "Taylor Example" })
+  await expect(page.getByTestId("handed-over")).toContainText("Handed over to Taylor Example")
+  expect((await savedDemo(page)).roles.find(r => r.id === "r-fin")!.holderId).toBe(next)
+  expect(calls).toEqual([])
 })

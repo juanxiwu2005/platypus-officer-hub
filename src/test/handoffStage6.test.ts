@@ -6,6 +6,7 @@ import { handbookSources } from "../lib/handbook"
 import { ROLE_START_PROMPTS, roleDossier } from "../lib/roleDossier"
 import type { RoleChange } from "../data/roleChanges"
 import type { DemoState, Role } from "../data/types"
+import { oldSeason } from "./handoverHelpers"
 
 /** Handoff stage 6 (docs/HANDOFF_EXECUTION_PLAN.md §8): role renames, new-role starter notes, moving work, closing a role (kept, never deleted: D-6a). */
 const change = (s: DemoState, c: RoleChange) => reducer(s, { type: "roleChange", change: c })
@@ -169,7 +170,7 @@ describe("closing a role keeps its history (D-6a)", () => {
 
   it("a handed-over role can be closed after it was left open", () => {
     let s = as(sample(), "alex")
-    s = reducer(s, { type: "handoffAction", action: { kind: "start", from: s.today, to: "2026-11-21" } })
+    s = oldSeason(s)
     s = { ...s, roles: s.roles.map(r => r.id === "r-sec" ? { ...r, holderId: null } : r) }
     s = change(s, { kind: "closeRole", roleId: "r-sec", intoRoleId: "r-pres" })
     expect(s.archivedRoles.map(r => r.id)).toEqual(["r-sec"])
