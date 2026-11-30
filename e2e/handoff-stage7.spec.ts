@@ -1,54 +1,30 @@
 import { expect, test } from "@playwright/test"
 import { ask, closeRail, viewAs } from "./helpers"
-import { nameNext, openRole, step, treasurerApproved } from "./handoffHelpers"
+import { incomingIdOf, nameNext, openRolePage } from "./handoffHelpers"
 
-// Handoff stage 7 (docs/HANDOFF_EXECUTION_PLAN.md §8). Juanxi (Q3): the product's question record is the study log; nothing new is recorded.
-test("what the next officer asked in Ask shows to the president and to them, read from the study log, never sent to the AI", async ({ page }) => {
+// Handoff stage 7 (docs/HANDOFF_EXECUTION_PLAN.md §8). Juanxi (Q3): the product's question record is the study log; nothing new is
+// recorded. Since the five-step handover (2026-11-29) no handoff screen reads the log (src/test/handoffStage7.test.ts): what the next
+// officer asks stays out of the club's data, the role page and anything sent for the handover.
+test("what the next officer asks in Ask is not saved with the club and not shown on the role page", async ({ page }) => {
   test.setTimeout(90_000)
-  let sentToAi = ""
+  const handoverCalls: string[] = []
   await page.route("**/api/health", r => r.fulfill({ json: { ok: true, configured: true, provider: "mock", model: "mock" } }))
-  await page.route("**/api/handbook/draft", r => { sentToAi += r.request().postData() ?? ""; return r.fulfill({ status: 502, json: { error: "bad_json", message: "x" } }) })
-  const role = await openRole(page, "Treasurer")
+  page.on("request", r => { if (/\/api\/handbook/.test(r.url())) handoverCalls.push(r.url()) })
+  await openRolePage(page, "r-fin", "Treasurer")
+  await nameNext(page, { name: "Taylor Example" })
+  const taylor = await incomingIdOf(page, "r-fin")
 
-  // The president names a next officer (the handbook is built from the club's records).
-  await treasurerApproved(page, role)
-  await nameNext(role, "Taylor Example")
-
-  // The next officer asks Ask something the handbook does not cover.
-  await viewAs(page, "incoming:season:2026-10-26:r-fin")
+  await viewAs(page, taylor)
   await ask(page, "Quokkas zeppelin xylophone?")
   await expect(page.locator(".ask-list")).toContainText("zeppelin")
   await closeRail(page) // on a phone the Ask panel covers the page
 
-  // The president sees it, once they look; the question appears nowhere else.
-  await viewAs(page, "alex")
-  await page.goto("/#/handoff") // a hash change: the app, and its log, stay as they are
-  const panel = await openRole(page, "Treasurer", false)
-  await step(panel, 4) // Meet and shadow
-  const asked = panel.getByTestId("asked-questions")
-  await asked.getByRole("button", { name: "Refresh" }).click()
-  await expect(asked).toContainText("1 asked · 1 not covered by the handbook")
-  await expect(asked).toContainText("Quokkas zeppelin xylophone?")
-  await expect(asked).toContainText("never sent to the AI")
-
-  // Another officer does not see it; the next officer does.
-  await viewAs(page, "jordan")
-  await expect(panel.getByTestId("asked-questions")).toHaveCount(0)
-  await viewAs(page, "incoming:season:2026-10-26:r-fin")
-  await expect(panel.getByTestId("asked-questions")).toContainText("Quokkas zeppelin xylophone?")
-
-  // Drafting again after the question was asked: the question is not in what goes to the AI, and not in the club's saved data.
-  await viewAs(page, "alex")
-  await step(panel, 2)
-  sentToAi = ""
-  // (The first draft is still on screen, so wait for the new request itself rather than for the page text.)
-  await Promise.all([
-    page.waitForRequest("**/api/handbook/draft"),
-    panel.getByRole("button", { name: "Draft role handbook" }).click(),
-  ])
-  await expect(panel.getByTestId("handbook-draft")).toContainText("Built from your sources")
-  expect(sentToAi).toContain("\"sources\"") // the draft did go out, with the club's records
-  expect(sentToAi).not.toContain("zeppelin")
+  for (const who of ["alex", taylor]) {
+    await viewAs(page, who)
+    await openRolePage(page, "r-fin", "Treasurer")
+    await expect(page.locator("main")).not.toContainText("zeppelin")
+  }
   const saved = await page.evaluate(() => localStorage.getItem("platypus.v1.demo") ?? "")
   expect(saved).not.toContain("zeppelin")
+  expect(handoverCalls).toEqual([])
 })

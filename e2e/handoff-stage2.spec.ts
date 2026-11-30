@@ -4,7 +4,6 @@ import { confirmHandover, expectStep, incomingIdOf, meet, nameNext, openRolePage
 
 // Handoff stage 2 (docs/HANDOFF_EXECUTION_PLAN.md §4), on the five-step role page (2026-11-29,
 // docs/feedback-fix/HANDOFF_FIVE_STEP_CONTRACT.md §4). The sample club's roles are already in a handoff (P3-A).
-// DRAFTED BY W4 BEFORE INTEGRATION: these tests pass only once W1 (reducer), W2 (learn steps) and W3 (role page) are merged.
 test.beforeEach(async ({ page }) => {
   await page.route("**/api/health", r => r.fulfill({ json: { ok: true, configured: true, provider: "mock", model: "mock" } }))
 })
@@ -18,8 +17,8 @@ test("a club member takes the role over: the old role is open, the person is not
   const step = await openStep(page, "name")
   await step.getByLabel("Who takes over?").selectOption({ label: "Sam Okafor · Marketing lead" })
   await expect(step).toContainText("Marketing lead will be open until someone takes it.")
-  await expect(step.getByLabel("Incoming officer name")).toHaveCount(0)
-  await step.getByRole("button", { name: "Name as next officer" }).click()
+  await expect(step.getByLabel("Their name")).toHaveCount(0)
+  await step.getByRole("button", { name: "Name", exact: true }).click()
   await expectStep(page, "name", "done")
   expect(await incomingIdOf(page, "r-fin")).toBe("sam")
   await setLearning(page, "sam")
@@ -46,20 +45,24 @@ test("a club member takes the role over: the old role is open, the person is not
   await expect(settings.getByRole("status")).toContainText("Saved")
 })
 
-// Leaving a role open is a separate lead action with no step gates (contract §4). The control's words below are W3's
-// expected wording; adjust them here if the page names them differently.
+// Leaving a role open is a separate lead action with no step gates (contract §4): "Leave the role open", then "Leave it open".
 test("a role can be left open, and then handed to someone later", async ({ page }) => {
   await openRolePage(page, "r-fin", "Treasurer")
   const step = await openStep(page, "name")
-  await step.getByLabel("Who takes over?").selectOption({ label: "Nobody yet (leave it open)" })
-  await step.getByRole("button", { name: "Leave the role open" }).click()
-  await expect(page.locator("main")).toContainText("Left open: Treasurer has no officer yet.")
+  await step.getByRole("button", { name: "Leave the role open", exact: true }).click()
+  await expect(step).toContainText("Treasurer will have no officer, and its open tasks will have no owner.")
+  await step.getByRole("button", { name: "Leave it open", exact: true }).click()
+  await expect(page.getByTestId("handed-over")).toHaveText(/^Left open/)
   expect((await savedDemo(page)).roles.find((r: { id: string }) => r.id === "r-fin")!.holderId).toBeNull()
-  await page.getByRole("button", { name: "Hand over to someone" }).click()
-  await expectStep(page, "name", "mine")
+  // Later the president names someone on step 1; that opens a new round. A role nobody holds cannot be "left open" again.
   const again = await openStep(page, "name")
   await expect(again.getByLabel("Who takes over?")).toBeVisible()
-  await expect(again.getByRole("option", { name: "Nobody yet (leave it open)" })).toHaveCount(0)
+  await expect(again.getByRole("button", { name: "Leave the role open" })).toHaveCount(0)
+  await nameNext(page, { name: "Riley Example" })
+  await expectStep(page, "read", "waiting")
+  await expect(page.getByTestId("handed-over")).toHaveCount(0)
+  const record = (await savedDemo(page)).handoffRoles.find((r: { roleId: string }) => r.roleId === "r-fin")!
+  expect(record.completed).toBe(false)
 })
 
 test("one role can be handed over without a club-wide season: naming creates that role's record and no other", async ({ page }) => {

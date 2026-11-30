@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test"
 import AxeBuilder from "@axe-core/playwright"
-import { closeRail } from "./helpers"
+import { closeRail, viewAs } from "./helpers"
+import { incomingIdOf, nameNext, openRolePage, stepOf } from "./handoffHelpers"
 import { fmtShort } from "../src/lib/dates"
 
 // S8: hover cards cannot be hovered on a phone, so a tap opens the same card as a sheet at the bottom of the screen.
@@ -35,20 +36,26 @@ test("Events funding on a phone: each of the six stages opens when tapped, and a
   expect(await scan(page)).toEqual([])
 })
 
-test("Handoff on a phone: each first-week item opens its source when tapped", async ({ page }, info) => {
+// The first-week list and its source cards left the handover (2026-11-29, five steps). On the role page each reading shows why to
+// read it in the row itself, so a phone needs no card: one tap marks a document read, and a done step reopens when its head is tapped.
+test("Handoff on a phone: the next officer taps 'I read this', and a done step reopens when tapped", async ({ page }, info) => {
   phoneOnly(info)
-  await page.goto("/#/handoff")
-  await closeRail(page)
-  await expect(page.getByTestId("role-handbooks")).toBeVisible() // the sample roles are already in a handoff (P3-A)
-  await page.locator("main button.relay").first().tap()
-  const details = page.getByRole("region", { name: "Details" })
-  await expect(details).toBeVisible()
-  await details.getByRole("button", { name: /^Step 6: / }).tap() // First 30 days
-  const source = details.getByRole("button", { name: /^Where ".*" comes from$/ }).first()
-  await source.tap()
-  await expect(details.locator(".hover-card").filter({ hasText: /SEO|ASU/ }).first()).toBeVisible()
-  // Tapping the item's text still ticks the box; only the ⓘ opens the source.
-  await expect(details.locator("label.check-label input[type=checkbox]").first()).not.toBeChecked()
+  await openRolePage(page, "r-fin", "Treasurer")
+  await nameNext(page, { name: "Taylor Example" })
+  await viewAs(page, await incomingIdOf(page, "r-fin"))
+  const read = stepOf(page, "read")
+  const first = read.getByRole("button", { name: /^I read this: /, pressed: false }).first()
+  const box = await first.boundingBox()
+  expect(box!.height).toBeGreaterThanOrEqual(44)
+  await first.tap()
+  await expect(read.getByTestId("learn-read-count")).toHaveText("1 of 6 read")
+  await expect(read.getByRole("button", { name: /^I read this: /, pressed: true })).toHaveCount(1)
+  const name = stepOf(page, "name").getByRole("button", { name: /^Step 1: / })
+  await expect(name).toHaveAttribute("aria-expanded", "false")
+  await name.tap()
+  await expect(name).toHaveAttribute("aria-expanded", "true")
+  await expect(stepOf(page, "name")).toContainText("Next officer: Taylor Example.")
+  expect(await scan(page)).toEqual([])
 })
 
 test("Events flow steps open the shared task details with deadlines and rule sources", async ({ page }, info) => {

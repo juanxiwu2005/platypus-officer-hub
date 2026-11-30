@@ -126,6 +126,22 @@ describe("Handover role page", () => {
     expect(screen.queryByRole("button", { name: "Leave the role open" })).toBeNull()
   })
 
+  it("a role left open can be handed to someone later: the lead names them from step 1, which opens a new round", () => {
+    const open = act(fresh(), { kind: "complete", roleId: "r-fin", successor: { kind: "vacant" } })
+    rolePage(open)
+    expect(screen.getByTestId("handed-over").textContent).toMatch(/^Left open/)
+    fireEvent.click(within(screen.getByTestId("step-name")).getByRole("button", { name: /Step 1/ }))
+    expect(screen.queryByRole("button", { name: "Leave the role open" })).toBeNull() // nobody holds it any more
+    fireEvent.change(screen.getByLabelText("Their name"), { target: { value: "Riley Example" } })
+    fireEvent.click(screen.getByRole("button", { name: "Name" }))
+    expect(screen.queryByTestId("handed-over")).toBeNull()
+    expect(stateOf("name")).toBe("Done")
+    expect(stateOf("read")).toBe("Waiting on Riley")
+    cleanup()
+    rolePage(as(open, "maya")) // a former officer, not the lead: nothing to do here
+    expect(screen.queryByLabelText("Who takes over?")).toBeNull()
+  })
+
   it("naming moves the page to step 2, which waits on the next officer; step 1 reopens read-only", () => {
     rolePage(fresh())
     fireEvent.change(screen.getByLabelText("Their name"), { target: { value: "Taylor Example" } })

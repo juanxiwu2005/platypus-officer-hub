@@ -7,7 +7,6 @@ import { confirmHandover, expectStep, incomingIdOf, nameNext, openRolePage, open
 // names the next officer, the next officer reads the six documents and flips the 75 rule cards, both confirm the one-on-one, and the
 // president confirms the handover. A step opens only when every earlier step is done. This replaces the stage 5 story of questions,
 // read-back, shadow task and check-ins, which left the flow (their saved data still loads).
-// DRAFTED BY W4 BEFORE INTEGRATION: this test passes only once W1 (reducer), W2 (learn steps) and W3 (role page) are merged.
 test.beforeEach(async ({ page }) => {
   await page.route("**/api/health", r => r.fulfill({ json: { ok: true, configured: true, provider: "mock", model: "mock" } }))
 })
@@ -36,9 +35,13 @@ test("five steps in order: name, read, cards, one-on-one, handover", async ({ pa
 
   // 3. The cards: one "Know it" on the page counts, then the rest of the 75 come from saved progress.
   const cards = await openStep(page, "cards")
-  await expect(cards).toContainText("0 of 75")
-  await cards.getByRole("button", { name: "Know it" }).first().click()
-  await expect(cards).toContainText("1 of 75")
+  await expect(cards.getByTestId("learn-cards-count")).toHaveText("0 of 75 cards known")
+  await cards.getByTestId("chapter-c1").click()
+  const deck = page.getByTestId("card-deck")
+  await deck.getByTestId("deck-card").click()
+  await deck.getByRole("button", { name: "Know it", exact: true }).click()
+  await deck.getByRole("button", { name: "Close", exact: true }).first().click()
+  await expect(cards.getByTestId("learn-cards-count")).toHaveText("1 of 75 cards known")
   // The president cannot mark the one-on-one before the cards are done.
   await viewAs(page, "alex")
   await expectStep(page, "meet", "locked")
@@ -49,7 +52,9 @@ test("five steps in order: name, read, cards, one-on-one, handover", async ({ pa
   // 4. The president plans the day (optional) and marks "We talked"; Taylor confirms.
   const meeting = await openStep(page, "meet")
   const today = (await savedDemo(page)).today
-  await meeting.getByLabel("One-on-one day").fill(today)
+  await meeting.getByLabel("Plan a day (optional)").fill(today)
+  await meeting.getByRole("button", { name: "Plan", exact: true }).click()
+  await expect(meeting).toContainText("Planned for")
   await meeting.getByRole("button", { name: "We talked", exact: true }).click()
   await expectStep(page, "meet", "waiting")
   await expectStep(page, "handover", "locked")

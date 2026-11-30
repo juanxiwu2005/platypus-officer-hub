@@ -159,7 +159,8 @@ function NameStep({ roleId, isLead }: { roleId: string; isLead: boolean }) {
   const r = state.handoffRoles.find(h => h.roleId === roleId)
   const incoming = fullName(state, r?.incomingId)
   const leadFirst = firstName(state, handoverLeadId(state, roleId)) ?? "the president"
-  if (r?.completed) return <p className="small">{r.incomingId ? <>Handed to <b>{incoming}</b>.</> : "Left open."}</p>
+  // A role left open can still be handed to someone later: the lead names them here, which opens a new round (B5).
+  if (r?.completed && (r.incomingId || !isLead)) return <p className="small">{r.incomingId ? <>Handed to <b>{incoming}</b>.</> : "Left open."}</p>
   if (r?.incomingId) return <>
     <p className="small">Next officer: <b>{incoming}</b>.</p>
     {isLead && <div className="action-row"><button type="button" className="btn small" onClick={() => act({ kind: "clearIncoming", roleId })}>Change next officer</button></div>}
