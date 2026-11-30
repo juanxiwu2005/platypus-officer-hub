@@ -3,7 +3,7 @@ import { demoEmail } from "./structure"
 import { validDate } from "../lib/commands"
 import { handoffDates, applySchedule } from "../engine/schedule"
 import { addNotices } from "./taskWorkflow"
-import { handoverLeadId, handoverLearning, meetingDone, presidentRoleWaitsFor } from "../lib/handoverSteps"
+import { handoverLeadId, handoverLearning, mayNameSuccessor, meetingDone, presidentRoleWaitsFor } from "../lib/handoverSteps"
 /** Who takes the role over: a new person, someone already in the club (an officer or a former officer), or nobody yet (the role stays open). */
 export type Successor=|{kind:"new";name:string}|{kind:"existing";personId:string}|{kind:"vacant"}
 /**
@@ -31,7 +31,8 @@ export function changeHandoff(s:DemoState,a:HandoffAction):DemoState{
  // exactly as it was, without the record it would have opened.
  const vacant=a.kind==="complete"&&a.successor?.kind==="vacant"&&!record?.incomingId
  if(a.kind==="setIncoming"||vacant){
-  if(!leads(a.roleId))return s
+  // Nobody names themself; for the President role only the president names the vice president (amendment §1.7a).
+  if(a.kind==="setIncoming"?!mayNameSuccessor(s,a.roleId,a.successor.kind==="existing"?a.successor.personId:null):!leads(a.roleId))return s
   const opened=record&&!record.completed&&s.handoff?s:openRole(s,a.roleId)
   const rec=opened?.handoffRoles.find(h=>h.roleId===a.roleId)
   if(!opened||!rec)return s
@@ -49,9 +50,16 @@ export function changeHandoff(s:DemoState,a:HandoffAction):DemoState{
  if(a.kind==="complete")return leads(record.roleId)?completeHandoff(s,record,a.successor??(a.incomingName!==undefined?{kind:"new",name:a.incomingName}:undefined)):s
  // The one-on-one (step 4): the lead may plan its day once someone is named; "We talked" only after steps 1–3; then the next officer confirms.
  if(a.kind==="meetPlan"){
-  if(!leads(record.roleId)||record.completed||!record.incomingId)return s
+  // Nothing left to plan once both have confirmed the one-on-one.
+  if(!leads(record.roleId)||record.completed||!record.incomingId||meetingDone(record.meeting))return s
   const {on:_old,...m}=record.meeting??{}
-  if(a.on===null)return record.meeting?.on==null?s:update({meeting:m})
+  if(a.on===null){
+   if(record.meeting?.on==null)return s
+   // Clearing the only date leaves no empty `meeting: {}` behind.
+   if(Object.keys(m).length)return update({meeting:m})
+   const {meeting:_drop,...rest}=record
+   return {...s,handoffRoles:s.handoffRoles.map(r=>r===record?rest:r)}
+  }
   if(typeof a.on!=="string"||!validDate(a.on)||a.on<s.today||record.meeting?.on===a.on)return s
   return update({meeting:{...m,on:a.on}})
  }
@@ -84,8 +92,9 @@ function openRole(s:DemoState,roleId:string):DemoState|null{
  if(old&&!old.completed)return null
  // A role left open at its last handoff is reopened with the interview and handbook it already has; a role handed to someone starts a new round.
  const next=old&&!role.holderId&&old.incomingId===null?{...old,completed:false,reviewed:false,checks:[],outgoingId:old.outgoingId}:fresh
- // The finished round is kept in handoffHistory, never overwritten (D-6a: keep history).
- return {...(old&&next===fresh?keepHistory(s,[old]):s),handoff:{...s.handoff,roleIds:s.handoff.roleIds.includes(role.id)?s.handoff.roleIds:[...s.handoff.roleIds,role.id]},handoffRoles:old?s.handoffRoles.map(h=>h===old?next:h):[...s.handoffRoles,next]}
+ // The finished round is kept in handoffHistory, never overwritten (D-6a: keep history), including a round that left the role
+ // open: the reopened record reuses its interview and handbook, but its finish would otherwise overwrite the left-open one.
+ return {...(old?keepHistory(s,[old]):s),handoff:{...s.handoff,roleIds:s.handoff.roleIds.includes(role.id)?s.handoff.roleIds:[...s.handoff.roleIds,role.id]},handoffRoles:old?s.handoffRoles.map(h=>h===old?next:h):[...s.handoffRoles,next]}
 }
 /** Steps 1–3 of the five-step handover: a next officer named who has read all six documents and knows all required cards. */
 function learned(s:DemoState,r:RoleHandoff):boolean{
@@ -192,7 +201,7 @@ function nameSuccessor(s:DemoState,record:RoleHandoff,succ:{kind:"new";name:stri
  const role=s.roles.find(r=>r.id===record.roleId)
  if(!s.handoff||!role||record.completed||record.incomingId)return s
  const season=s.handoff.id
- const set=(personId:string,people=s.people)=>addNotices({...s,people,handoffRoles:s.handoffRoles.map(h=>h===record?{...h,incomingId:personId}:h)},"",[personId],"info",`You are taking over ${role.displayName}. Your handover has five steps.`,`handoff-named:${season}:${role.id}:${personId}`)
+ const set=(personId:string,people=s.people)=>addNotices({...s,people,handoffRoles:s.handoffRoles.map(h=>h===record?{...h,incomingId:personId}:h)},"",[personId],"info",`You are taking over ${role.displayName}. Your handover has five steps.`,`handoff-named:${season}:${role.id}`)
  if(succ.kind==="existing"){
   const p=s.people.find(x=>x.id===succ.personId)
   if(!p||p.incomingFor||p.id===role.holderId||p.id===record.outgoingId||s.roles.some(r=>r.holderId===p.id&&r.fn==="president"))return s

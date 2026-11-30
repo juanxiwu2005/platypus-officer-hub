@@ -87,23 +87,6 @@ export function Rail({ closing = false, shown = true }: { closing?: boolean; sho
   </aside>
 }
 
-/**
- * The five-step handover (2026-11-29) is a page, not a rail wizard: a "handoff" detail opens /handoff/<roleId> at once and closes
- * Details. It renders nothing (the entry bundle has little room); the ref keeps a double effect from adding two history entries.
- */
-function OpenHandover({ roleId }: { roleId: string }) {
-  const rail = useRail()
-  const navigate = useNavigate()
-  const done = useRef(false)
-  useEffect(() => {
-    if (done.current) return
-    done.current = true
-    navigate(`/handoff/${encodeURIComponent(roleId)}`)
-    rail.closeDetail()
-  }, [roleId])
-  return null
-}
-
 function DetailView() {
   const rail = useRail()
   const { state } = useStore()
@@ -113,7 +96,7 @@ function DetailView() {
   const d = rail.detail!
   const box = useRef<HTMLDivElement>(null)
   // Every kind of detail takes focus when it opens or changes (unless it already put focus inside itself).
-  const key = d.kind === "node" || d.kind === "task" || d.kind === "nudge" || d.kind === "partner" || d.kind === "handoff" ? `${d.kind}:${"id" in d ? d.id : d.roleId}` : d.kind === "funding" || d.kind === "event" ? `${d.kind}:${d.eventId}` : d.kind === "cheer" ? `${d.kind}:${(d.toIds ?? []).join(",")}:${d.nodeId ?? ""}` : d.kind
+  const key = d.kind === "node" || d.kind === "task" || d.kind === "nudge" || d.kind === "partner" ? `${d.kind}:${d.id}` : d.kind === "funding" || d.kind === "event" ? `${d.kind}:${d.eventId}` : d.kind === "cheer" ? `${d.kind}:${(d.toIds ?? []).join(",")}:${d.nodeId ?? ""}` : d.kind
   useEffect(() => {
     box.current?.scrollTo?.({ top: 0 })
     if (box.current && !box.current.contains(document.activeElement)) box.current.focus()
@@ -160,7 +143,6 @@ function DetailView() {
     case "event": body = <EventDetail eventId={d.eventId} />; break
     case "partner": body = <PartnerDetail id={d.id} />; break
     case "org": body = <OrgDetail id={d.id} />; break
-    case "handoff": body = <OpenHandover key={d.roleId} roleId={d.roleId} />; break
     // Cheers (R1): Give points. A new prefill (another person or task) starts a fresh form.
     case "cheer": body = <GiveCheer key={`${state.viewerId}:${(d.toIds ?? []).join(",")}:${d.nodeId ?? ""}`} toIds={d.toIds} nodeId={d.nodeId} />; break
   }

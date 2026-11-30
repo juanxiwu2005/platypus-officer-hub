@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react"
 import { Link } from "react-router-dom"
 import { PageHead } from "../../components/Page"
-import { useStore, useViewer } from "../../data/store"
+import { useStore } from "../../data/store"
 import { useRail } from "../../components/rail/RailContext"
 import { isOfficer } from "../../data/permissions"
 import type { HandoffAction } from "../../data/handoff"
@@ -12,8 +12,8 @@ import { commonMeetingSlots } from "../../engine/team"
 import { roleDossier, type DossierBlock, type DossierRow } from "../../lib/roleDossier"
 import { withSourceNames } from "../../lib/sourceNames"
 import {
-  currentHandoverStep, handoverBlockers, handoverLeadId, handoverLearning, handoverSteps, myIncomingRoleId, presidentRoleWaitsFor,
-  visibleHandoverRoleIds, type HandoverStep,
+  currentHandoverStep, handoverBlockers, handoverLeadId, handoverLearning, handoverSteps, mayNameSuccessor, myIncomingRoleId,
+  presidentRoleWaitsFor, visibleHandoverRoleIds, type HandoverStep,
 } from "../../lib/handoverSteps"
 import "../../styles/fb-12-handover.css"
 
@@ -23,6 +23,21 @@ const LearnSteps = lazy(() => import("./LearnSteps"))
 const cap = (t: string) => t ? t[0].toUpperCase() + t.slice(1) : t
 const firstName = (s: DemoState, id: string | null | undefined) => s.people.find(p => p.id === id)?.name.split(" ")[0]
 const fullName = (s: DemoState, id: string | null | undefined) => s.people.find(p => p.id === id)?.name
+
+/**
+ * Focus after an action (WCAG 2.4.3): the button pressed often disappears with the state it changed, so `arm()` before the dispatch
+ * and the element under `ref` (a status line with tabIndex -1) takes focus once the new state has rendered.
+ */
+function useFocusAfter<T extends HTMLElement>() {
+  const ref = useRef<T>(null)
+  const armed = useRef(false)
+  useEffect(() => {
+    if (!armed.current || !ref.current) return
+    armed.current = false
+    ref.current.focus()
+  })
+  return [ref, () => { armed.current = true }] as const
+}
 
 /** The outgoing officer's open tasks that move to the next officer at the handover (the same set the reducer moves). */
 export function tasksThatMove(s: DemoState, roleId: string): TaskNode[] {
@@ -41,7 +56,7 @@ export function tasksThatMove(s: DemoState, roleId: string): TaskNode[] {
  */
 export default function HandoverRolePage({ roleId }: { roleId: string }) {
   const { state } = useStore()
-  const { canNudge } = useViewer()
+  const act = useAct()
   const role = state.roles.find(r => r.id === roleId)
   const steps = handoverSteps(state, roleId)
   const current = currentHandoverStep(steps)
@@ -62,8 +77,9 @@ export default function HandoverRolePage({ roleId }: { roleId: string }) {
     if (!active || active === document.body || !active.isConnected) el.querySelector<HTMLElement>(".hand-step-head")?.focus({ preventScroll: true })
   }, [current])
 
-  if (!role) return <Empty>This role no longer exists. <Link to="/handoff">All handovers</Link></Empty>
-  if (!visibleHandoverRoleIds(state).includes(roleId)) return <><PageHead path="/handoff" title={`${role.displayName} handover`} /><Empty>Only the president and the officers handing over or taking over follow this handover.</Empty></>
+  if (!role) return <><PageHead path="/handoff" title="Handover" /><Empty>This role no longer exists. <Link to="/handoff">All handovers</Link></Empty></>
+  const visible = visibleHandoverRoleIds(state)
+  if (!visible.includes(roleId)) return <><PageHead path="/handoff" title={`${role.displayName} handover`} /><Empty>Only the president and the officers handing over or taking over follow this handover.</Empty></>
 
   const r = state.handoffRoles.find(h => h.roleId === roleId)
   const me = state.viewerId
@@ -87,10 +103,17 @@ export default function HandoverRolePage({ roleId }: { roleId: string }) {
     const who = whoId === me ? undefined : firstName(state, whoId)
     return who ? `Waiting on ${who}` : "Waiting"
   }
-  const detailOf = (x: HandoverStep): string => {
-    if (x.id === "name") return completed && !incomingId ? "Left open" : fullName(state, incomingId) ?? "Not named yet"
-    if (x.id === "meet") return meetingDoneLine() ?? (m?.presidentOn ? `Waiting for ${incFirst}'s confirmation` : m?.on ? `Planned for ${fmtShort(m.on)}` : "No day planned")
-    if (x.id === "handover") return completed ? (r?.completedOn ? `Handed over on ${fmtShort(r.completedOn)}` : "Handed over") : waits.length ? `After ${waits.join(", ")}` : "Not yet"
+  const detailOf = (x: HandoverStep, expanded: boolean): string => {
+    if (x.id === "name") return completed && !incomingId ? "Left open" : isIncoming ? "You" : fullName(state, incomingId) ?? "Not named yet"
+    if (x.id === "meet") return meetingDoneLine() ?? (m?.presidentOn ? (isIncoming ? "Waiting for your confirmation" : `Waiting for ${incFirst}'s confirmation`) : m?.on ? `Planned for ${fmtShort(m.on)}` : "No day planned")
+    if (x.id === "handover") {
+      const verb = incomingId ? "Handed over" : "Left open"
+      return completed ? (r?.completedOn ? `${verb} on ${fmtShort(r.completedOn)}` : verb) : waits.length ? `After ${waits.join(", ")}` : "Not yet"
+    }
+    // Reading and cards: after the handover the counts no longer matter (practice in Rules → Study may untick); while the next
+    // officer works on the open step, its live count inside the step is the only one shown.
+    if (completed) return "Done before the handover"
+    if (isIncoming && expanded && !x.done) return ""
     return cap(x.detail)
   }
   function meetingDoneLine() {
@@ -100,14 +123,17 @@ export default function HandoverRolePage({ roleId }: { roleId: string }) {
   // The lead may look ahead to steps 4 and 5 once a next officer is named: plan the day, see what will move and why it waits.
   const canOpen = (x: HandoverStep) => x.done || !x.locked || (isLead && steps[0].done && !completed && (x.id === "meet" || x.id === "handover"))
   const toggle = (i: number) => setManual({ at: open === i ? -1 : i, for: current })
-  // A next officer who is not a lead opens their own handover straight from the board, so the board link would only bounce back.
-  const showBoardLink = !(myIncomingRoleId(state) && !canNudge)
+  // The board sends a next officer who sees only their own role straight here, so the board link would only bounce back.
+  const showBoardLink = !(myIncomingRoleId(state) && visible.length === 1)
 
-  const bodies: Record<HandoverStep["id"], () => ReactNode> = {
+  const learn = (step: "read" | "cards" | "meetIncoming", readOnly = false) =>
+    <Suspense fallback={<p className="small muted">Loading…</p>}><LearnSteps roleId={roleId} step={step} readOnly={readOnly} /></Suspense>
+  // A done step (and every step after the handover) reopens read-only: nothing there can undo it.
+  const bodies: Record<HandoverStep["id"], (x: HandoverStep) => ReactNode> = {
     name: () => <NameStep roleId={roleId} isLead={isLead} />,
-    read: () => isIncoming ? <Suspense fallback={<p className="small muted">Loading…</p>}><LearnSteps roleId={roleId} step="read" /></Suspense> : <LearnStatus roleId={roleId} kind="read" />,
-    cards: () => isIncoming ? <Suspense fallback={<p className="small muted">Loading…</p>}><LearnSteps roleId={roleId} step="cards" /></Suspense> : <LearnStatus roleId={roleId} kind="cards" />,
-    meet: () => isIncoming ? <Suspense fallback={<p className="small muted">Loading…</p>}><LearnSteps roleId={roleId} step="meetIncoming" /></Suspense> : <MeetStep roleId={roleId} isLead={isLead} locked={steps[3].locked} />,
+    read: x => isIncoming ? learn("read", x.done) : <LearnStatus roleId={roleId} kind="read" />,
+    cards: x => isIncoming ? learn("cards", x.done) : <LearnStatus roleId={roleId} kind="cards" />,
+    meet: () => isIncoming ? learn("meetIncoming") : <MeetStep roleId={roleId} isLead={isLead} locked={steps[3].locked} />,
     handover: () => <HandoverStepBody roleId={roleId} isLead={isLead} />,
   }
 
@@ -121,6 +147,8 @@ export default function HandoverRolePage({ roleId }: { roleId: string }) {
       <span aria-hidden="true"><Avatar name={fullName(state, incomingId)} /></span><span>{fullName(state, incomingId) ?? "Next officer not named yet"}</span>
     </p>
     {completed && <p className="good-text" data-testid="handed-over">{incomingId ? `Handed over to ${fullName(state, incomingId)}` : "Left open"}{r?.completedOn ? ` on ${fmtLong(r.completedOn)}` : ""}.</p>}
+    {/* A finished round stays in handoffHistory; the lead starts the next one here (startRole). */}
+    {completed && isLead && <div className="action-row"><button type="button" className="btn small" data-testid="start-new-handover" onClick={() => act({ kind: "startRole", roleId })}>Start a new handover</button></div>}
     {isOutgoing && !completed && <div className="hand-note" data-testid="outgoing-note">
       <p>{incomingId ? `${incFirst} is on step ${current + 1} of 5.` : "No next officer is named yet."} Nothing for you to do.</p>
       <Link className="btn small" to="/playbook">Leave tips in Playbook</Link>
@@ -134,13 +162,13 @@ export default function HandoverRolePage({ roleId }: { roleId: string }) {
           <span className="hand-step-n" aria-hidden="true">{x.done ? <svg viewBox="0 0 16 16" focusable="false"><path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg> : i + 1}</span>
           <span className="hand-step-title"><span className="sr-only">Step {i + 1}: </span>{x.title}</span>
           <span className="hand-step-state" data-testid={`step-state-${x.id}`}>{stateLabel(x)}</span>
-          <span className="hand-step-detail">{detailOf(x)}</span>
+          <span className="hand-step-detail">{detailOf(x, expanded)}</span>
         </>
         return <li key={x.id} ref={el => { items.current[i] = el }} className="hand-step" data-tone={tone} data-open={expanded ? "true" : undefined} data-testid={`step-${x.id}`}>
           <h2 className="hand-step-h">{canOpen(x)
             ? <button type="button" className="hand-step-head" aria-expanded={expanded} aria-controls={`hand-body-${x.id}`} onClick={() => toggle(i)}>{head}</button>
             : <span className="hand-step-head">{head}</span>}</h2>
-          {expanded && <div className="hand-step-body" id={`hand-body-${x.id}`}>{bodies[x.id]()}</div>}
+          {expanded && <div className="hand-step-body" id={`hand-body-${x.id}`}>{bodies[x.id](x)}</div>}
         </li>
       })}
     </ol>
@@ -165,21 +193,25 @@ function NameStep({ roleId, isLead }: { roleId: string; isLead: boolean }) {
     <p className="small">Next officer: <b>{incoming}</b>.</p>
     {isLead && <div className="action-row"><button type="button" className="btn small" onClick={() => act({ kind: "clearIncoming", roleId })}>Change next officer</button></div>}
   </>
-  if (!isLead) return <p className="small muted">Waiting on {leadFirst} to name the next officer.</p>
   const presidentId = state.roles.find(x => x.fn === "president")?.holderId
-  const choices = state.people.filter(p => p.id !== r?.outgoingId && p.id !== role.holderId && !p.incomingFor && p.id !== presidentId)
+  // Amendment §1.7a: nobody is offered themself; for the President role only the president may name the vice president, so the
+  // president (not the lead there) sees a list with the vice president only.
+  const canNameNew = mayNameSuccessor(state, roleId, null)
+  const choices = state.people.filter(p => p.id !== r?.outgoingId && p.id !== role.holderId && !p.incomingFor && p.id !== presidentId && mayNameSuccessor(state, roleId, p.id))
+  if (!canNameNew && !choices.length) return <p className="small muted">Waiting on {leadFirst} to name the next officer.</p>
+  const pick = !canNameNew && who === "new" ? choices[0].id : who
   const typed = name.trim()
-  const taken = who === "new" && !!typed && state.people.some(p => p.name.toLowerCase() === typed.toLowerCase())
-  const ready = who === "new" ? !!typed && !taken : choices.some(p => p.id === who)
-  const vacated = who !== "new" ? state.roles.find(x => x.holderId === who && x.id !== roleId) : undefined
+  const taken = pick === "new" && !!typed && state.people.some(p => p.name.toLowerCase() === typed.toLowerCase())
+  const ready = pick === "new" ? !!typed && !taken : choices.some(p => p.id === pick)
+  const vacated = pick !== "new" ? state.roles.find(x => x.holderId === pick && x.id !== roleId) : undefined
   // The President role always keeps a holder, and a role nobody holds is already open.
-  const canLeaveOpen = role.fn !== "president" && !!role.holderId
-  return <form className="form-stack" onSubmit={e => { e.preventDefault(); if (ready) act({ kind: "setIncoming", roleId, successor: who === "new" ? { kind: "new", name: typed } : { kind: "existing", personId: who } }) }}>
-    <label className="field"><span>Who takes over?</span><select value={who} onChange={e => setWho(e.target.value)}>
-      <option value="new">A new person</option>
+  const canLeaveOpen = isLead && role.fn !== "president" && !!role.holderId
+  return <form className="form-stack" onSubmit={e => { e.preventDefault(); if (ready) act({ kind: "setIncoming", roleId, successor: pick === "new" ? { kind: "new", name: typed } : { kind: "existing", personId: pick } }) }}>
+    <label className="field"><span>Who takes over?</span><select value={pick} onChange={e => setWho(e.target.value)}>
+      {canNameNew && <option value="new">A new person</option>}
       {choices.map(p => <option key={p.id} value={p.id}>{p.name} · {isOfficer(p) ? state.roles.find(x => x.id === p.roleId)?.displayName ?? "officer" : "former officer"}</option>)}
     </select></label>
-    {who === "new" && <label className="field"><span>Their name</span><input name="incoming-name" maxLength={80} autoComplete="off" value={name} onChange={e => setName(e.target.value)} /></label>}
+    {pick === "new" && <label className="field"><span>Their name</span><input name="incoming-name" maxLength={80} autoComplete="off" value={name} onChange={e => setName(e.target.value)} /></label>}
     {taken && <p className="small warn-text">Someone in the club already has this name. Choose them from the list.</p>}
     {vacated && <p className="small warn-text">{vacated.displayName} will be open until someone takes it.</p>}
     <div className="action-row">
@@ -213,43 +245,51 @@ function LearnStatus({ roleId, kind }: { roleId: string; kind: "read" | "cards" 
 function MeetStep({ roleId, isLead, locked }: { roleId: string; isLead: boolean; locked: boolean }) {
   const { state } = useStore(); const act = useAct()
   const [day, setDay] = useState("")
+  // After Plan, a suggested day, Clear the day or We talked, focus goes to the step's status line (the pressed button is gone).
+  const [status, focusStatus] = useFocusAfter<HTMLParagraphElement>()
+  const run = (action: HandoffAction) => { focusStatus(); act(action) }
   const r = state.handoffRoles.find(h => h.roleId === roleId)
   const m = r?.meeting
   const leadId = handoverLeadId(state, roleId)
   const incFirst = firstName(state, r?.incomingId) ?? "the next officer"
   const leadFirst = firstName(state, leadId) ?? "The president"
-  if (m?.presidentOn && m.incomingOn) return <p className="small">Talked on {fmtShort(m.presidentOn)}; {incFirst} confirmed on {fmtShort(m.incomingOn)}.</p>
+  if (m?.presidentOn && m.incomingOn) return <p className="small" ref={status} tabIndex={-1} data-testid="meet-status">Talked on {fmtShort(m.presidentOn)}; {incFirst} confirmed on {fmtShort(m.incomingOn)}.</p>
   if (r?.completed) return <p className="small muted">Done before the handover.</p>
   if (!isLead) return <p className="small muted">{m?.presidentOn ? `${leadFirst} marked it done; waiting for ${incFirst} to confirm.` : m?.on ? `Planned for ${fmtLong(m.on)}.` : `${leadFirst} and ${incFirst} meet once, one on one.`}</p>
-  if (m?.presidentOn) return <p className="small muted">You marked it done on {fmtShort(m.presidentOn)}. Waiting for {incFirst} to confirm.</p>
+  if (m?.presidentOn) return <p className="small muted" ref={status} tabIndex={-1} data-testid="meet-status">You marked it done on {fmtShort(m.presidentOn)}. Waiting for {incFirst} to confirm.</p>
   const ids = [leadId, r?.incomingId].filter((id): id is string => !!id)
   const suggested = ids.length === 2 ? Array.from({ length: 14 }, (_, i) => addDays(state.today, i))
     .map(date => ({ date, slot: commonMeetingSlots(state, ids, date, 30).slots[0] })).filter(x => !!x.slot).slice(0, 3) : []
   return <div className="form-stack">
-    {m?.on ? <div className="action-row"><span className="small">Planned for <b>{fmtLong(m.on)}</b>.</span><button type="button" className="btn small btn-quiet" onClick={() => act({ kind: "meetPlan", roleId, on: null })}>Clear the day</button></div>
+    <p className="small" ref={status} tabIndex={-1} data-testid="meet-status">{m?.on ? <>Planned for <b>{fmtLong(m.on)}</b>.</> : "No day planned yet."}</p>
+    {m?.on ? <div className="action-row"><button type="button" className="btn small btn-quiet" onClick={() => run({ kind: "meetPlan", roleId, on: null })}>Clear the day</button></div>
       : <>
         {suggested.length > 0 && <div className="hand-days" role="group" aria-label="Days you are both free">
           <span className="small muted">Both free:</span>
-          {suggested.map(x => <button key={x.date} type="button" className="btn small" onClick={() => act({ kind: "meetPlan", roleId, on: x.date })}>{fmtLong(x.date)} · {x.slot.from}</button>)}
+          {suggested.map(x => <button key={x.date} type="button" className="btn small" onClick={() => run({ kind: "meetPlan", roleId, on: x.date })}>{fmtLong(x.date)} · {x.slot.from}</button>)}
         </div>}
-        <form className="hand-day-form" onSubmit={e => { e.preventDefault(); if (day >= state.today) act({ kind: "meetPlan", roleId, on: day }) }}>
+        <form className="hand-day-form" onSubmit={e => { e.preventDefault(); if (day >= state.today) run({ kind: "meetPlan", roleId, on: day }) }}>
           <label className="field"><span>Plan a day (optional)</span><input type="date" min={state.today} value={day} onChange={e => setDay(e.target.value)} /></label>
           <button type="submit" className="btn small" disabled={!day || day < state.today}>Plan</button>
         </form>
       </>}
     <div className="action-row">
-      <button type="button" className="btn btn-primary" disabled={locked} aria-describedby={locked ? "hand-meet-wait" : undefined} onClick={() => act({ kind: "meetDone", roleId })}>We talked</button>
+      <button type="button" className="btn btn-primary" disabled={locked} aria-describedby={locked ? "hand-meet-wait" : undefined} onClick={() => run({ kind: "meetDone", roleId })}>We talked</button>
     </div>
     {locked && <p className="small muted" id="hand-meet-wait">Opens when {incFirst} has read the six documents and flipped the rule cards.</p>}
   </div>
 }
 
+/** How many of the moving tasks step 5 lists by name; the rest is a count. */
+const SHOWN_TASKS = 5
 /** Step 5: what moves to the next officer, and "Confirm the handover", disabled with the blockers listed under it. */
 function HandoverStepBody({ roleId, isLead }: { roleId: string; isLead: boolean }) {
   const { state } = useStore(); const act = useAct()
+  // After "Confirm the handover" the button is gone: focus goes to the line saying it is done.
+  const [doneLine, focusDone] = useFocusAfter<HTMLParagraphElement>()
   const r = state.handoffRoles.find(h => h.roleId === roleId)
   const incFirst = firstName(state, r?.incomingId) ?? "the next officer"
-  if (r?.completed) return <p className="small">{r.incomingId ? `Handed over to ${fullName(state, r.incomingId)}` : "Left open"}{r.completedOn ? ` on ${fmtLong(r.completedOn)}` : ""}.</p>
+  if (r?.completed) return <p className="small" ref={doneLine} tabIndex={-1} data-testid="handover-done">{r.incomingId ? `Handed over to ${fullName(state, r.incomingId)}` : "Left open"}{r.completedOn ? ` on ${fmtLong(r.completedOn)}` : ""}.</p>
   const leadFirst = firstName(state, handoverLeadId(state, roleId)) ?? "The president"
   if (!isLead) return <p className="small muted">{leadFirst} confirms the handover after the one-on-one.</p>
   const role = state.roles.find(x => x.id === roleId)!
@@ -257,10 +297,14 @@ function HandoverStepBody({ roleId, isLead }: { roleId: string; isLead: boolean 
   const moving = tasksThatMove(state, roleId)
   const blockers = handoverBlockers(state, roleId)
   return <div className="form-stack">
-    <p className="small">{moving.length ? `${moving.length} open task${moving.length === 1 ? "" : "s"} move${moving.length === 1 ? "s" : ""} from ${outFirst} to ${incFirst}:` : `${outFirst} has no open tasks to move.`}</p>
-    {moving.length > 0 && <ul className="hand-tasks small" data-testid="tasks-that-move">{moving.map(n => <li key={n.id}><Link to={`/tasks?node=${encodeURIComponent(n.id)}`}>{n.title}</Link></li>)}</ul>}
+    <p className="small">{moving.length ? `${moving.length} open task${moving.length === 1 ? "" : "s"} move${moving.length === 1 ? "s" : ""} from ${outFirst} to ${incFirst}${moving.length > SHOWN_TASKS ? `, including:` : ":"}` : `${outFirst} has no open tasks to move.`}</p>
+    {moving.length > 0 && <ul className="hand-tasks small" data-testid="tasks-that-move">{moving.slice(0, SHOWN_TASKS).map(n => {
+      const event = state.events.find(e => e.id === n.eventId)?.name
+      return <li key={n.id}><Link to={`/tasks?node=${encodeURIComponent(n.id)}`}>{n.title}</Link>{event && <span className="muted"> · {event}</span>}</li>
+    })}</ul>}
+    {moving.length > SHOWN_TASKS && <p className="small muted" data-testid="tasks-that-move-more">and {moving.length - SHOWN_TASKS} more</p>}
     <div className="action-row">
-      <button type="button" className="btn btn-primary" disabled={blockers.length > 0} aria-describedby={blockers.length ? "hand-blockers" : undefined} onClick={() => act({ kind: "complete", roleId })}>Confirm the handover</button>
+      <button type="button" className="btn btn-primary" disabled={blockers.length > 0} aria-describedby={blockers.length ? "hand-blockers" : undefined} onClick={() => { focusDone(); act({ kind: "complete", roleId }) }}>Confirm the handover</button>
     </div>
     {blockers.length > 0 && <ul className="hand-blockers small" id="hand-blockers" data-testid="handover-blockers">{blockers.map(b => <li key={b}>{b}</li>)}</ul>}
   </div>

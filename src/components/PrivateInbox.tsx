@@ -11,13 +11,19 @@ const shown = (s: DemoState) => {
 
 /**
  * Where a notice opens. A cheer opens its card; the five-step handover's naming notice (no task) has the id
- * `handoff-named:<season>:<roleId>:<recipientId>` and opens that role's page; anything else opens its task.
+ * `handoff-named:<season>:<roleId>:<recipientId>` (addNotices appends the recipient) and opens that role's page; anything else
+ * opens its task.
  */
 export function noticeTo(n: Notice): string {
   if (n.kind === "cheer" && n.cheerId) return `/?cheer=${encodeURIComponent(n.cheerId)}`
   if (!n.id.startsWith("handoff-named:")) return `/tasks?node=${encodeURIComponent(n.nodeId)}`
-  const rest = n.id.endsWith(`:${n.recipientId}`) ? n.id.slice(0, -n.recipientId.length - 1) : ""
-  return rest ? `/handoff/${encodeURIComponent(rest.slice(rest.lastIndexOf(":") + 1))}` : "/handoff"
+  const tail = `:${n.recipientId}`
+  if (!n.recipientId || !n.id.endsWith(tail)) return "/handoff"
+  let rest = n.id.slice(0, -tail.length)
+  // Saves from before the fix carry the recipient twice (the key already ended with it and addNotices appended it again).
+  if (rest.endsWith(tail)) rest = rest.slice(0, -tail.length)
+  const roleId = rest.slice(rest.lastIndexOf(":") + 1)
+  return roleId && rest.length > "handoff-named:".length ? `/handoff/${encodeURIComponent(roleId)}` : "/handoff"
 }
 
 /** Private updates for the current viewer (shown from the bell in the top bar). */

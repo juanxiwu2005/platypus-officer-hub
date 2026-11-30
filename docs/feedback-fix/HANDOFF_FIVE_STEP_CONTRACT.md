@@ -13,6 +13,8 @@ This replaces the six-step Handoff of November 29 (PROGRESS entry "Handoff in si
 5. **The order is enforced.** A step opens only when every earlier step is done, and the reducer checks the same rule. The president may plan the one-on-one's day early, but "We talked" is allowed only after steps 2 and 3 are done.
 6. **The one-on-one has no notes and no agenda.** The president marks "We talked", then the next officer confirms. That is all.
 7. **Only the president acts on steps 1, 4 and 5** (not the vice president). For the President role itself, the vice president acts as the president, or the president when no vice president holds office. The President role still goes last.
+
+   **7a. Amendment (main-agent decision, November 30, 2026, after the independent review; to be confirmed by Juanxi).** Nobody leads their own handover. For the President role the lead is the vice president, except when the vice president is the named next officer: then the president leads steps 4 and 5. No one may name themself. For the President role's successor, the vice president may name anyone except themself, and only the president may name the vice president. `handoverLeadId(s, roleId)` keeps its signature and now reads the record's `incomingId`; `mayNameSuccessor(s, roleId, personId | null)` (new export) holds the naming rule for the reducer and the name list.
 8. **Tasks move automatically.** At the handover the outgoing officer's open tasks get the next officer as owner. A task that was Not claimed becomes To do; every other status stays. No one-by-one "I've got it" claim. This supersedes decision D-2a of November 9.
 
 ## 2. Step model (Stage A, frozen): `src/lib/handoverSteps.ts`
@@ -81,6 +83,18 @@ Every package works in its own worktree from the Stage A commit, adds regression
 - **AI:** none of the five steps calls the AI. `/api/handbook/draft` stays for old data only, or is unused.
 - **Other rules:** fictional data only; the six task statuses unchanged; tokens only; motion uses transform and opacity, with reduced motion respected; 44px targets on touch; nothing hidden under the floating Ask button; no new dependency; no `SCHEMA_VERSION` change; no `main` changes.
 
-## 8. Out of scope
+## 8. Review fixes (F1, November 30, 2026)
+
+The independent review of the integrated branch found 18 issues; all are fixed on top of `4c6448c`, each with a regression test (mostly `src/test/handoverReviewFixes.test.tsx`).
+
+- **Naming notice:** the notice key no longer repeats the recipient (addNotices appends it); `noticeTo` also reads saves that carry it twice.
+- **Leads:** amendment 7a above, in `handoverLeadId`, the reducer and the name list.
+- **Board and role page:** a next officer is sent straight to their role page only when it is the one role they can see, and "All handovers" shows whenever they can see more. Done steps reopen read-only (readings and chapter counts, no toggles; `LearnSteps` takes an optional `readOnly`). The lead can "Start a new handover" (`startRole`) after a handover or a role left open, on the page and on their board row; the finished round, including a left-open one, goes to `handoffHistory`. Focus moves to the step's status line, or the board row's line, after Plan, a suggested day, Clear the day, We talked and Confirm the handover.
+- **Words:** the President role's waiting line says "After <roles>, confirm the handover"; a role left open reads "Left open"; the next officer reads "you"; step 5 lists five moving tasks with their events and "and N more"; the card count shows once; the missing-role screen has a heading.
+- **Reducer:** `meetPlan` is refused once both have confirmed, and clearing the only date removes `meeting`.
+- **AI:** the snapshot's `handoff.roles` holds only the roles the viewer sees on the board, each with `roleId`, outgoing and incoming names, `completed` and `step` (the current step id). The old `confirmed` / `approved` flags are gone; learning progress and counts are never sent. Ask answers "new officer", "week one" and the Chinese word for handover with the five steps.
+- **Removed dead code:** `draftPayload`, the rail's `handoff` kind and `OpenHandover`, `src/lib/learningPath.ts`, `src/lib/handoffRisk.ts` and their tests, the station types and the Ask first-week answer. The research-log guard now scans all of `src/` for imports of `firstQuestions`.
+
+## 9. Out of scope
 
 AI coaching, the onboarding checklist instance from Settings, the quest game, real calendar invites, real email, exporting a handbook, and changes to Playbook beyond the entry count and the tip link.

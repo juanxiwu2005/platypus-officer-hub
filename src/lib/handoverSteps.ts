@@ -35,6 +35,8 @@ export interface HandoverStep {
   mine: boolean
   /** A short "what is left", e.g. "2 of 6 read", "31 of 75 cards". */
   detail: string
+  /** Step 5 of the President role only: the roles it still waits for (presidentRoleWaitsFor), when any. */
+  waitsFor?: string[]
 }
 
 const holderOf = (s: DemoState, fn: string) => s.roles.find(r => r.fn === fn)?.holderId ?? null
@@ -47,8 +49,24 @@ const recordOf = (s: DemoState, roleId: string): RoleHandoff | undefined => s.ha
 export function handoverLeadId(s: DemoState, roleId: string): string | null {
   const role = s.roles.find(r => r.id === roleId)
   const president = holderOf(s, "president")
-  if (role?.fn === "president") return holderOf(s, "vice_president") ?? president
-  return president
+  if (role?.fn !== "president") return president
+  // Amendment §1.7a (2026-11-30): when the vice president is the named next president, the president leads instead, so nobody
+  // leads their own handover.
+  const vp = holderOf(s, "vice_president")
+  return vp && recordOf(s, roleId)?.incomingId !== vp ? vp : president
+}
+
+/**
+ * Whether the viewer may name this person (a person id, or null for a new person) as the role's next officer (amendment §1.7a):
+ * the lead may name anyone but themself; for the President role, only the president may name the vice president. The reducer and
+ * the name step's list use the same rule.
+ */
+export function mayNameSuccessor(s: DemoState, roleId: string, personId: string | null): boolean {
+  const me = s.viewerId
+  if (!me || personId === me) return false
+  const vp = holderOf(s, "vice_president")
+  if (s.roles.find(r => r.id === roleId)?.fn === "president" && vp && personId === vp) return holderOf(s, "president") === me
+  return handoverLeadId(s, roleId) === me
 }
 
 /** The next officer's reading and required-card counts (their own saved progress, shared with Rules → Study). */
@@ -115,17 +133,19 @@ export function handoverSteps(s: DemoState, roleId: string): HandoverStep[] {
     handover: isLead && presidentRoleWaitsFor(s, roleId).length === 0,
   }
   const detail: Record<HandoverStepId, string> = {
-    name: incomingId ? s.people.find(p => p.id === incomingId)?.name ?? "Named" : "name the next officer",
+    name: incomingId ? s.people.find(p => p.id === incomingId)?.name ?? "Named" : completed ? "left open" : "name the next officer",
     read: `${l.read} of ${l.readings} read`,
     cards: `${l.cards} of ${l.required} cards`,
     meet: meetingDone(m) ? "done" : m?.presidentOn ? "waiting for the next officer's confirmation" : m?.on ? `planned for ${m.on}` : "not yet",
-    handover: completed ? "handed over" : "not yet",
+    handover: completed ? (incomingId ? "handed over" : "left open") : "not yet",
   }
   const actor: Record<HandoverStepId, HandoverActor> = { name: "lead", read: "incoming", cards: "incoming", meet: "both", handover: "lead" }
   const ids = (a: HandoverActor) => (a === "lead" ? [leadId] : a === "incoming" ? [incomingId] : [leadId, incomingId]).filter((id): id is string => !!id)
+  const waits = completed ? [] : presidentRoleWaitsFor(s, roleId)
   return HANDOVER_STEP_IDS.map((id, i) => {
     const locked = !done[id] && HANDOVER_STEP_IDS.slice(0, i).some(prev => !done[prev])
-    return { id, title: HANDOVER_STEP_TITLES[id], actor: actor[id], actorIds: ids(actor[id]), done: done[id], locked, mine: mineFor[id] && !done[id] && !locked, detail: detail[id] }
+    const step: HandoverStep = { id, title: HANDOVER_STEP_TITLES[id], actor: actor[id], actorIds: ids(actor[id]), done: done[id], locked, mine: mineFor[id] && !done[id] && !locked, detail: detail[id] }
+    return id === "handover" && waits.length ? { ...step, waitsFor: waits } : step
   })
 }
 
@@ -140,13 +160,19 @@ export const handoverDoneCount = (steps: HandoverStep[]) => steps.filter(x => x.
 
 /**
  * One line for a role row: the viewer's own open step first ("You: …"), otherwise who acts on the first open step and what is left.
- * After the handover: "Handed over".
+ * The President role's last step waits for the other roles: "After <roles>, confirm the handover" ("You: after …" for its lead).
+ * After the handover: "Handed over", or "Left open" when nobody took the role.
  */
 export function handoverLine(s: DemoState, steps: HandoverStep[]): { text: string; mine: boolean; done: boolean } {
-  if (steps[steps.length - 1].done) return { text: "Handed over", mine: false, done: true }
+  const last = steps[steps.length - 1]
+  if (last.done) return { text: last.detail === "left open" ? "Left open" : "Handed over", mine: false, done: true }
   const mine = steps.find(x => x.mine)
   if (mine) return { text: `You: ${mine.id === "name" ? "name the next officer" : mine.id === "meet" ? "one-on-one" : mine.id === "handover" ? "confirm the handover" : mine.detail}`, mine: true, done: false }
   const next = steps.find(x => !x.done)!
+  if (next.id === "handover" && !next.locked && next.waitsFor?.length) {
+    const lead = !!s.viewerId && next.actorIds[0] === s.viewerId
+    return { text: `${lead ? "You: after" : "After"} ${next.waitsFor.join(", ")}, confirm the handover`, mine: false, done: false }
+  }
   // The one-on-one waits on the president until they mark it done, then on the next officer's confirmation.
   const waitingOnIncoming = next.id === "meet" && next.detail.startsWith("waiting")
   const whoId = waitingOnIncoming ? next.actorIds[next.actorIds.length - 1] : next.actorIds[0]

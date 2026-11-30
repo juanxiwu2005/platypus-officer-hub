@@ -9,7 +9,7 @@ import type { EventReview, ReviewRisk } from "./eventReview"
 import { forecastFor, forecastQueue } from "../engine/forecast"
 import { computeSchedule } from "../engine/schedule"
 import { eventStrip } from "./today"
-import { RULES, ruleSourceName } from "../data/rules"
+import { RULES } from "../data/rules"
 import { canLead } from "../data/permissions"
 import type { PlaybookAskContext } from "./playbookAsk"
 
@@ -371,8 +371,8 @@ export async function respond(text: string, s: DemoState, viewerId: string, focu
     const card = (await local()).fundingMissing(s, focusEvent?.id)
     if (card) return { cards: [card], source: "Pre-submission check" }
   }
-  if (HANDOVER_STEPS_RE.test(t)) return { cards: [(await local()).handoverStepsAnswer()], source: "Handover steps" }
-  if (WEEKONE_RE.test(t)) return { cards: [(await local()).weekOne()], source: `SEO onboarding + ${ruleSourceName("R16")}` }
+  // A new officer's first week is the five-step handover now (2026-11-29, decision 3 retired the first-week list).
+  if (HANDOVER_STEPS_RE.test(t) || WEEKONE_RE.test(t)) return { cards: [(await local()).handoverStepsAnswer()], source: "Handover steps" }
   if (DATES_RE.test(t)) return { cards: [textCard(`Dates work back from the ASU deadline: ${s.org.settings.clubBufferBusinessDays} days early for the club, each officer's extra days and busy weeks, and ASU holidays.`)], source: "Rule engine" }
   if (REMIND_RE.test(t)) {
     const lower = t.toLowerCase()

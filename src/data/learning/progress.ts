@@ -7,7 +7,7 @@ import type { LearningAction, LearningBook, LearningProgress, ReadingId } from "
  * snapshot field by field and has no learning field; src/test/learningProgress.test.ts proves it).
  *
  * This module is in the store's entry chunk (the reducer and loading use it). It must not import the card content
- * (src/data/learning/content.ts) or the station logic (src/lib/learningPath.ts): both load with the learning screens only.
+ * (src/data/learning/content.ts), which loads with the learning screens only.
  */
 
 /** The six required readings, in reading order. Kept here (not in content.ts) so the store can validate an id without the content. */

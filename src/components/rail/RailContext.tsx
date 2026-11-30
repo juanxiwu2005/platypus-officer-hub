@@ -16,11 +16,6 @@ export type Detail =
   | { kind: "event"; eventId: string }
   | { kind: "partner"; id: string }
   | { kind: "org"; id: string }
-  /**
-   * A role's handover (2026-11-29): no longer shown in the rail. Details opens /handoff/<roleId> and closes. Kept only while an
-   * older caller (the six-step board) still uses it; remove once nothing calls rail.show({ kind: "handoff" }).
-   */
-  | { kind: "handoff"; roleId: string }
   /** Cheers (R1): the Give points form, optionally with recipients and a task already chosen. */
   | { kind: "cheer"; toIds?: string[]; nodeId?: string }
   | { kind: "workflow" }
@@ -101,7 +96,7 @@ export function RailProvider({ children }: { children: ReactNode }) {
     else if (!detailOpen.current) returnFocus.current = null
     detailOpen.current = true
     // Research log: what was opened (kind and id of fictional data), not its content.
-    emitUi("ui.details", { action: "open", kind: d.kind, id: "id" in d ? d.id : "eventId" in d ? d.eventId : "roleId" in d ? d.roleId : null })
+    emitUi("ui.details", { action: "open", kind: d.kind, id: "id" in d ? d.id : "eventId" in d ? d.eventId : null })
     setDetail(d)
     setTab("details")
     if (!openRef.current) openedForDetail.current = true

@@ -1,4 +1,5 @@
 import { useId, useMemo, useRef, useState } from "react"
+import { Link } from "react-router-dom"
 import { useStore } from "../../data/store"
 import { POLICY_CATALOG } from "../../data/policyCatalog"
 import { CHAPTERS, REQUIRED_READING } from "../../data/learning/content"
@@ -18,17 +19,43 @@ import { fmtLong } from "../../lib/dates"
  * entry bundle (src/test/learningBundle.test.ts). Optional chapters stay in Rules → Study.
  */
 export type LearnStep = "read" | "cards" | "meetIncoming"
-export interface LearnStepsProps { roleId: string; step: LearnStep }
+export interface LearnStepsProps {
+  roleId: string
+  step: LearnStep
+  /**
+   * A done step (or any step after the handover): the readings or chapters with their state, and nothing to toggle, so reopening a
+   * done step never undoes it. Practice stays open in Rules → Study.
+   */
+  readOnly?: boolean
+}
 
 const href = (recordId: string) => POLICY_CATALOG.find(p => p.recordId === recordId)?.sourceUrl ?? null
 const READING_TITLES = Object.fromEntries(REQUIRED_READING.map(r => [r.id, r.title])) as Record<ReadingId, string>
 const REQUIRED = CHAPTERS.filter(c => c.required)
 const REQUIRED_CARDS = REQUIRED.flatMap(c => c.cards.map(card => card.id))
 
-export default function LearnSteps({ roleId, step }: LearnStepsProps) {
-  if (step === "read") return <ReadStep />
-  if (step === "cards") return <CardsStep />
+export default function LearnSteps({ roleId, step, readOnly }: LearnStepsProps) {
+  if (step === "read") return readOnly ? <ReadDone /> : <ReadStep />
+  if (step === "cards") return readOnly ? <CardsDone /> : <CardsStep />
   return <MeetStep roleId={roleId} />
+}
+
+/** Step 2 once done: the six readings (links still open), with no "I read this" toggles. The count is in the step's heading. */
+function ReadDone() {
+  const { readIds } = useMyProgress()
+  const items: ReadingItem[] = REQUIRED_READING.map(r => ({ id: r.id, title: r.title, why: r.why, href: href(r.policyRecordId), read: readIds.has(r.id) }))
+  return <div className="lp-step stack" data-testid="learn-read-done">
+    <ReadingList handover readOnly items={items} onToggle={() => {}} />
+  </div>
+}
+
+/** Step 3 once done: each required chapter's count, with no card deck. */
+function CardsDone() {
+  const { known, readIds } = useMyProgress()
+  return <div className="lp-step stack" data-testid="learn-cards-done">
+    <ChapterList chapters={REQUIRED} known={known} readIds={readIds} readingTitles={READING_TITLES} onOpen={() => {}} countInWords readOnly />
+    <p className="small muted">Practice any time in <Link to="/rules?view=study">Rules → Study</Link>.</p>
+  </div>
 }
 
 function useMyProgress() {
