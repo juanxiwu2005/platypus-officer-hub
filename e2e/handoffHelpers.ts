@@ -12,17 +12,19 @@ import type { DemoState } from "../src/data/types"
  * officer reads the six documents), cards (the 75 required rule cards), meet (the one-on-one: "We talked", then the next officer's
  * "Confirm") and handover (the president's "Confirm the handover"). The sample club's roles are all in a handoff already (P3-A).
  *
- * The page's DOM, as these helpers expect it (W2/W3; adjust here, in one place, if the page differs at integration):
+ * The page's DOM (src/pages/handover/RolePage.tsx and LearnSteps.tsx, as integrated; adjust here, in one place, if it changes):
  * - the page head is an h1 "<Role> handover";
- * - each step is one element with data-testid="handover-step-<id>" and data-state="done" | "mine" | "waiting" | "locked";
- * - a step's header is a button whose name starts with the step title (HANDOVER_STEP_TITLES) and carries aria-expanded;
- *   only the current step is expanded, a done step can be reopened, and a locked step can be opened to show what it waits for
- *   (step 5 lists the handoverBlockers under its disabled button);
- * - a person sees an action button only when the action is theirs (no disabled "Confirm the handover" for the outgoing officer);
- * - step 1: "Who takes over?" (a select with club members and "Someone new"), "Incoming officer name", "Name as next officer";
- * - step 2: one "I read this" button per unread document; step 3: "Know it" / "Again";
- * - step 4: "One-on-one day" (a date input, optional), "We talked" (lead), "Confirm" (next officer);
- * - step 5: "Confirm the handover", disabled while the blockers are listed under it.
+ * - each step is an li with data-testid="step-<id>" and data-tone="done" | "mine" | "waiting" | "locked";
+ * - a step's header is a button named "Step <n>: <title> <state> <detail>" (HANDOVER_STEP_TITLES) with aria-expanded; only the
+ *   current step is expanded and a done step can be reopened. A locked step has no button, except that the lead may open steps 4
+ *   and 5 early once a next officer is named (plan the day; step 5 lists the handoverBlockers under its disabled button);
+ * - a person sees an action button only when the action is theirs (no "Confirm the handover" for the outgoing officer);
+ * - step 1: "Who takes over?" (a select: "A new person" and club members as "<Name> · <Role>"), "Their name", "Name",
+ *   and "Leave the role open" → "Leave it open";
+ * - step 2: one "I read this: <title>" toggle (aria-pressed) per document; step 3: chapter buttons, then the card deck
+ *   (click the card to flip, then "Know it" / "Again");
+ * - step 4: "Plan a day (optional)" (a date input) and "Plan", or "Clear the day"; "We talked" (lead); "Confirm" (next officer);
+ * - step 5: "Confirm the handover", disabled while the blockers are listed under it (data-testid="handover-blockers").
  */
 export type StepState = "done" | "mine" | "waiting" | "locked"
 
@@ -49,16 +51,16 @@ export async function openRoleFromBoard(page: Page, title: string, go = true) {
 }
 
 /** One step's element on the role page. */
-export const stepOf = (page: Page, id: HandoverStepId): Locator => page.getByTestId(`handover-step-${id}`)
+export const stepOf = (page: Page, id: HandoverStepId): Locator => page.getByTestId(`step-${id}`)
 
 export async function expectStep(page: Page, id: HandoverStepId, state: StepState) {
-  await expect(stepOf(page, id)).toHaveAttribute("data-state", state)
+  await expect(stepOf(page, id)).toHaveAttribute("data-tone", state)
 }
 
 /** Expand a step (the current one is expanded already; a done step reopens read-only). Returns the step's element. */
 export async function openStep(page: Page, id: HandoverStepId): Promise<Locator> {
   const step = stepOf(page, id)
-  const head = step.getByRole("button", { name: new RegExp(`^${HANDOVER_STEP_TITLES[id]}`) })
+  const head = step.getByRole("button", { name: new RegExp(`^Step \\d: ${HANDOVER_STEP_TITLES[id]}`) })
   if ((await head.getAttribute("aria-expanded")) !== "true") await head.click()
   await expect(head).toHaveAttribute("aria-expanded", "true")
   return step
@@ -68,8 +70,8 @@ export async function openStep(page: Page, id: HandoverStepId): Promise<Locator>
 export async function nameNext(page: Page, who: { name: string } | { member: string }) {
   const step = await openStep(page, "name")
   if ("member" in who) await step.getByLabel("Who takes over?").selectOption({ label: who.member })
-  else await step.getByLabel("Incoming officer name").fill(who.name)
-  await step.getByRole("button", { name: "Name as next officer" }).click()
+  else await step.getByLabel("Their name").fill(who.name)
+  await step.getByRole("button", { name: "Name", exact: true }).click()
   await expectStep(page, "name", "done")
 }
 
@@ -82,10 +84,10 @@ export async function incomingIdOf(page: Page, roleId: string): Promise<string> 
 /** Step 2, as the next officer: press "I read this" for each of the six documents. */
 export async function readAll(page: Page) {
   const step = await openStep(page, "read")
-  const buttons = step.getByRole("button", { name: "I read this" })
+  const unread = step.getByRole("button", { name: /^I read this: /, pressed: false })
   for (let left = READING_IDS.length; left > 0; left--) {
-    await expect(buttons).toHaveCount(left)
-    await buttons.first().click()
+    await expect(unread).toHaveCount(left)
+    await unread.first().click()
   }
   await expectStep(page, "read", "done")
 }
