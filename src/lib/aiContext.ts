@@ -7,7 +7,7 @@ import { RULES } from "../data/rules"
 import { dutiesOf } from "../data/structure"
 import { nextStep, orgName, visibleContacts } from "../data/crm"
 import { officers } from "../data/permissions"
-import { currentHandoverStep, HANDOVER_STEP_IDS, handoverSteps, visibleHandoverRoleIds } from "./handoverSteps"
+import { visibleHandoverRoleIds } from "./handoverSteps"
 
 /**
  * Everything the signed-in officer can see in the app, as one compact object for the assistant (v1.2,
@@ -44,8 +44,9 @@ export function aiSnapshot(s: DemoState) {
     funding: s.funding.map(x => ({ eventId: x.eventId, event: s.events.find(e => e.id === x.eventId)?.name, source: x.source, amount: x.amount, spent: x.spent ?? 0, stage: x.stage, spendBy: x.spendBy })),
     partners: visibleContacts(s).map(c => ({ id: c.id, name: c.name, title: c.title, organization: orgName(s, c.organizationId), relation: c.relation, stage: c.stage, tags: c.tags, owner: role(c.ownerRoleId), lastContact: c.lastContact, cadenceDays: c.cadenceDays, events: c.eventIds, nextStep: nextStep(s, c.id)?.nextStep ?? null })),
     // The five-step handover (2026-11-29), with the board's visibility: only the roles the viewer can see there, and only who and
-    // which step. Learning progress (readings and cards, and their counts) never goes to the AI.
-    handoff: s.handoff && { from: s.handoff.from, to: s.handoff.to, roles: s.handoffRoles.filter(h => seenRoles.has(h.roleId)).map(h => ({ roleId: h.roleId, outgoing: name(h.outgoingId), incoming: name(h.incomingId), completed: h.completed, step: HANDOVER_STEP_IDS[currentHandoverStep(handoverSteps(s, h.roleId))] })) },
+    // a coarse state. The step id is NOT sent: steps 2–4 depend on the next officer's readings and cards, and learning progress
+    // must never reach the AI (src/test/learningProgress.test.ts), so the AI only learns "not named", "in progress" or "handed over".
+    handoff: s.handoff && { from: s.handoff.from, to: s.handoff.to, roles: s.handoffRoles.filter(h => seenRoles.has(h.roleId)).map(h => ({ roleId: h.roleId, outgoing: name(h.outgoingId), incoming: name(h.incomingId), completed: h.completed, state: h.completed ? "handed over" : h.incomingId ? "in progress" : "not named" })) },
     yourUpdates: s.notifications.filter(n => n.recipientId === s.viewerId && n.kind !== "cheer").slice(-15).map(n => ({ text: n.text, on: n.createdOn, read: n.read, taskId: n.nodeId })),
     extensionRequests: s.extensionRequests.filter(r => lead || r.ownerId === s.viewerId).map(r => ({ taskId: r.nodeId, owner: name(r.ownerId), requestedDate: r.requestedDate, reason: r.reason.slice(0, 200), status: r.status })),
     silentTasks: lead ? s.silenceCases.filter(c => !c.closedOn).map(c => ({ taskId: c.nodeId, owner: name(c.ownerId), since: c.startedOn })) : [],
