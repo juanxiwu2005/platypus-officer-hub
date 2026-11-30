@@ -20,6 +20,9 @@ import { PERSON_WEEKLY_EMAIL_LIMIT } from "../reminders/policy"
 const WorkflowLibrary = lazy(() => import("../components/workflowLibrary/WorkflowLibrary"))
 // Settings → Onboarding (docs/feedback-fix/CHECKLIST_MATRIX_CONTRACT.md): its own chunk, so the entry bundle does not grow.
 const OnboardingChecklist = lazy(() => import("../components/settings/OnboardingChecklist"))
+// Settings → Onboarding → Handover readings (2026-11-30): also its own chunk. It sits above the checklist, whose frozen-header
+// frame is sized by what is below it on the page.
+const HandoverReadings = lazy(() => import("../components/settings/HandoverReadings"))
 
 export function InviteLink({ code }: { code: string }) {
   const url = `${window.location.origin}${window.location.pathname}#/join?invite=${encodeURIComponent(code)}`
@@ -52,7 +55,7 @@ export default function Settings() {
     <div className="settings">
       <nav className="settings-nav" aria-label="Settings sections">{tabs.map(t => <button key={t.id} type="button" aria-current={active === t.id ? "page" : undefined} onClick={() => go(t.id)}>{t.label}</button>)}</nav>
       <div className="settings-body">
-        {active === "me" ? <MySettings /> : active === "admin" ? <Admin /> : active === "workflow" ? <Suspense fallback={<p>Loading workflows…</p>}><WorkflowLibrary /></Suspense> : active === "onboarding" ? <Suspense fallback={<p>Loading checklist…</p>}><OnboardingChecklist /></Suspense> : <ClubSettings tab={active} />}
+        {active === "me" ? <MySettings /> : active === "admin" ? <Admin /> : active === "workflow" ? <Suspense fallback={<p>Loading workflows…</p>}><WorkflowLibrary /></Suspense> : active === "onboarding" ? <div className="form-stack"><Suspense fallback={<p>Loading readings…</p>}><HandoverReadings /></Suspense><Suspense fallback={<p>Loading checklist…</p>}><OnboardingChecklist /></Suspense></div> : <ClubSettings tab={active} />}
       </div>
     </div>
   </SettingsNavContext.Provider>

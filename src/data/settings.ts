@@ -182,6 +182,8 @@ export function completeSetup(s: DemoState, d: ClubDraft, rawEvent: unknown, eve
   delete cleanWorkspace.playbook
   delete cleanWorkspace.handoffHistory
   delete cleanOrg.onboardingChecklist
+  // A new club starts with the default handover reading list (the six school documents), not the prior club's links.
+  delete cleanOrg.handoverReadings
   delete cleanOrg.matchingWorkspaceId
   // A deliberately new workspace starts its own template library and team IDs.
   delete cleanOrg.workflowTemplates

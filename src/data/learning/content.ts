@@ -6,7 +6,7 @@
  * and add new cards at the end of a chapter with the next free number.
  * Page chunk only: do not import this file from the store bundle.
  */
-import type { Chapter, ChapterId, ReadingId, RequiredReading, RuleCard } from "./types"
+import type { Chapter, ChapterId, RequiredReading, RuleCard, SchoolReadingId } from "./types"
 
 export const REQUIRED_READING: RequiredReading[] = [
   {
@@ -55,7 +55,7 @@ export const REQUIRED_READING: RequiredReading[] = [
 
 type CardInput = Omit<RuleCard, "chapterId">
 
-function chapter(id: ChapterId, title: string, required: boolean, readFirst: ReadingId | undefined, cards: CardInput[]): Chapter {
+function chapter(id: ChapterId, title: string, required: boolean, readFirst: SchoolReadingId | undefined, cards: CardInput[]): Chapter {
   return { id, title, required, ...(readFirst ? { readFirst } : {}), cards: cards.map(card => ({ ...card, chapterId: id })) }
 }
 

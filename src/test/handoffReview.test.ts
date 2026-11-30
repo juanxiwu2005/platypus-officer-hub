@@ -63,7 +63,9 @@ describe("3: a next officer reads but does not change tasks before the handover 
     expect(reducer(viewer, { type: "createTasks", id: "mine", sentence: "Mine", tasks: [{ title: "Mine", ownerId: inc, eventId: null }], date: "2026-11-10", buffered: false })).toBe(viewer)
     expect(reducer(viewer, { type: "updateNode", id: free.id, patch: { title: "Renamed" } })).toBe(viewer)
     const reading = REQUIRED_READING[0].id
-    const read = reducer(viewer, { type: "learnAction", action: { kind: "read", readingId: reading, read: true } })
+    // Open first (2026-11-30): the link, then "I read this".
+    const opened = reducer(viewer, { type: "learnAction", action: { kind: "open", readingId: reading } })
+    const read = reducer(opened, { type: "learnAction", action: { kind: "read", readingId: reading, read: true } })
     expect(read.learning?.[inc]?.read).toEqual([reading])
     expect(reducer(viewer, { type: "setViewer", viewerId: "alex" }).viewerId).toBe("alex")
   })

@@ -2,11 +2,12 @@ import { changeHandoff, repairLegacyHandoff, withSanitizedMeetings, type Handoff
 import { changePlaybook, playbookOf, type PlaybookAction } from "./playbook"
 import { changeCheers, withSanitizedCheers, type CheerAction } from "./cheers"
 import { changeLearning, withSanitizedLearning } from "./learning/progress"
+import { validHandoverReadings, withSanitizedReadings } from "./learning/readings"
 import type { LearningAction } from "./learning/types"
 import { validDate } from "../lib/commands"
 import type { ApplicationPackage } from "../lib/preflight"
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
-import type { BudgetLineItem, ChangeSet, DemoState, Event, LogEntry, Node, OnboardingChecklist, Phase, StepTemplate, WorkflowBranch, WorkflowTemplateDraft, WorkflowTeam } from "./types"
+import type { BudgetLineItem, ChangeSet, DemoState, Event, HandoverReading, LogEntry, Node, OnboardingChecklist, Phase, StepTemplate, WorkflowBranch, WorkflowTemplateDraft, WorkflowTeam } from "./types"
 import { countItems, sameChecklist, sanitizeChecklist } from "../lib/checklist"
 import { commandContext, isSmallOp, sanitizeOps } from "../lib/commands"
 import { assignedNotice, canApplyOp, canChangeEvent, canLead, createTasks, newObjects, sendTaskEmail, undoCreatedEvent, validateReview, type HumanInputs, type NewTask } from "./changeReview"
@@ -212,6 +213,8 @@ export type Action =
   | { type: "saveWorkflowTeams"; teams: WorkflowTeam[]; roleTeams: Record<string, string> }
   /** Settings → Onboarding: the whole checklist template, sanitized against the current roles. Null removes it (start over). */
   | { type: "saveOnboardingChecklist"; checklist: OnboardingChecklist | null }
+  /** Settings → Onboarding: the handover's reading list (1–12 valid readings), saved whole. Null restores the six school documents. */
+  | { type: "saveHandoverReadings"; readings: HandoverReading[] | null }
   | { type: "playbookAction"; action: PlaybookAction }
 
 const NODE_FIELDS: (keyof NodePatch)[] = ["externalLinks", "title", "instructions", "completionCriteria", "tags", "ownerId", "clubDeadlineOverride", "estDays", "startPolicy", "approverRoleId", "consultedRoleIds", "informedRoleIds", "why", "draftLink", "tier", "dependsOn", "phase"]
@@ -404,7 +407,7 @@ export function reducer(state: DemoState, action: Action): DemoState {
   if (next === state) return state
   // First-time setup replaces the demo club with a new one, so its record starts again from the new club's data.
   if (action.type === "completeSetup") { const { activity: _old, cheers: _oldCheers, learning: _oldLearning, ...fresh } = next; void _old; void _oldCheers; void _oldLearning; return withActivityBackfill(fresh) }
-  if (action.type === "reset" || action.type === "replace") return withActivityBackfill(withSanitizedLearning(withSanitizedCheers(withSanitizedMeetings(next))))
+  if (action.type === "reset" || action.type === "replace") return withActivityBackfill(withSanitizedLearning(withSanitizedReadings(withSanitizedCheers(withSanitizedMeetings(next)))))
   return withActivity(state, next, action, actorOf(state, action))
 }
 
@@ -707,6 +710,7 @@ function baseReducer(state: DemoState, action: Action): DemoState {
     case "restoreWorkflowPreset": return restoreWorkflowPreset(state, action.id)
     case "saveWorkflowTeams": return saveWorkflowTeams(state, action.teams, action.roleTeams)
     case "saveOnboardingChecklist": return saveOnboardingChecklist(state, action.checklist)
+    case "saveHandoverReadings": return saveHandoverReadings(state, action.readings)
     case "playbookAction": return changePlaybook(state, action.action)
     case "saveWorkflow": return saveWorkflow(state, action.steps, action.branches)
     case "resetWorkflow": return resetWorkflow(state)
@@ -730,6 +734,26 @@ function saveOnboardingChecklist(state: DemoState, raw: unknown): DemoState {
   const next = sanitizeChecklist(raw, state.roles.map(r => r.id), state.today)
   if (!next || (current && sameChecklist(current, next))) return state
   return { ...state, org: { ...state.org, onboardingChecklist: next } }
+}
+
+/**
+ * Leads only (the president or the VP, like the other club settings). The whole list is checked (validHandoverReadings: 1–12
+ * readings, https links, the length limits, unique ids, school ids as "school" and club ids as "club"); anything wrong refuses the
+ * save rather than dropping a row. Null removes the list, so the six school documents apply again. The same state comes back when
+ * nothing would change, so Undo and the log never record an empty save.
+ */
+function saveHandoverReadings(state: DemoState, raw: unknown): DemoState {
+  if (!canLead(state)) return state
+  const current = state.org.handoverReadings
+  if (raw === null) {
+    if (current === undefined) return state
+    const { handoverReadings: _removed, ...org } = state.org
+    void _removed
+    return { ...state, org }
+  }
+  const next = validHandoverReadings(raw)
+  if (!next || JSON.stringify(next) === JSON.stringify(current)) return state
+  return { ...state, org: { ...state.org, handoverReadings: next } }
 }
 
 /* ───────────── Storage: load, back up, save ───────────── */
@@ -776,7 +800,7 @@ export function loadStateWithNotice(): { state: DemoState; notice: StorageNotice
   const loaded = readStateWithNotice()
   // Data held back for download (migration_blocked) is kept exactly as it was read.
   if (loaded.notice?.kind === "migration_blocked") return { ...loaded, state: ensureWorkflowPresetTeams(loaded.state) }
-  return { ...loaded, state: withActivityBackfill(withSanitizedLearning(withSanitizedCheers(withSanitizedMeetings(withCurrentReminders(ensureWorkflowPresetTeams(loaded.state)))))) }
+  return { ...loaded, state: withActivityBackfill(withSanitizedLearning(withSanitizedReadings(withSanitizedCheers(withSanitizedMeetings(withCurrentReminders(ensureWorkflowPresetTeams(loaded.state))))))) }
 }
 
 /**
@@ -898,6 +922,13 @@ function slim(v: unknown, depth = 0): unknown {
   return undefined
 }
 
+/** A reading list as the log records it: null for the default list, otherwise its ids and kinds (never titles or links). */
+function readingsLog(list: unknown) {
+  if (list === null) return { schoolDefault: true }
+  const items = Array.isArray(list) ? list : []
+  return { items: items.length, club: items.filter(r => r?.kind === "club").length, ids: items.map(r => typeof r?.id === "string" ? r.id.slice(0, 20) : null).slice(0, 12) }
+}
+
 /** The action's arguments as they go into the log. */
 function payloadOf(a: Action): unknown {
   switch (a.type) {
@@ -913,10 +944,12 @@ function payloadOf(a: Action): unknown {
     // IDs and numbers only: a cheer's note never enters the log, and of the people let know (R1.1) only how many. Every cheer is emailed since R1.1.
     case "cheerAction": { const x = a.action; return x.kind === "send" ? { kind: x.kind, recipients: Array.isArray(x.toIds) ? x.toIds.length : 0, points: x.points, noteLength: typeof x.note === "string" ? x.note.trim().length : 0, nodeId: x.nodeId ?? null, card: x.card, email: true, cc: Array.isArray(x.ccIds) ? x.ccIds.length : 0 } : x.kind === "markSeen" ? { kind: x.kind, ids: Array.isArray(x.ids) ? x.ids.slice(0, 20) : [] } : x.kind === "withdraw" ? { kind: x.kind, id: x.id } : { kind: x.kind } }
     // Learning path: ids only (a reading or a card), and for a chapter reset only how many cards.
-    case "learnAction": { const x = a.action as Partial<Record<string, unknown>> | null; const kind = x && typeof x === "object" ? x.kind : undefined; return slim(kind === "read" ? { kind, readingId: x!.readingId, read: x!.read } : kind === "card" ? { kind, cardId: x!.cardId, known: x!.known } : kind === "resetChapter" ? { kind, cards: Array.isArray(x!.cardIds) ? x!.cardIds.length : 0 } : { kind: null }) }
+    case "learnAction": { const x = a.action as Partial<Record<string, unknown>> | null; const kind = x && typeof x === "object" ? x.kind : undefined; return slim(kind === "read" ? { kind, readingId: x!.readingId, read: x!.read } : kind === "open" ? { kind, readingId: x!.readingId } : kind === "card" ? { kind, cardId: x!.cardId, known: x!.known } : kind === "resetChapter" ? { kind, cards: Array.isArray(x!.cardIds) ? x!.cardIds.length : 0 } : { kind: null }) }
     // Counts only, like its "before" value: the default would copy (truncated) checklist titles on every debounced save.
     // Counts and IDs only: question and answer text never enters the log.
     case "playbookAction": { const x = a.action; return { kind: x.kind, ...("questionId" in x ? { questionId: x.questionId } : {}), ...("answerId" in x ? { answerId: x.answerId } : {}), ...("vote" in x ? { vote: x.vote } : {}), ...(x.kind === "addQuestion" ? { category: x.category } : {}), ...(x.kind === "addAnswer" ? { answerKind: x.answerKind } : {}) } }
+    // The reading list: ids, kinds and counts only. Titles, links and "why" lines are club text and never enter the log.
+    case "saveHandoverReadings": return readingsLog(a.readings)
     case "saveOnboardingChecklist": { const modules = Array.isArray(a.checklist?.modules) ? a.checklist.modules : []; return { cleared: a.checklist === null, modules: modules.length, items: modules.reduce((n, m) => n + (Array.isArray(m?.items) ? m.items.length : 0), 0) } }
     case "officerAction": return { reply: a.reply, input: slim(a.input) }
     case "issueOfficerGrant": return { nodeId: a.grant.nodeId, ownerId: a.grant.ownerId, issuedOn: a.grant.issuedOn }
@@ -969,6 +1002,7 @@ function beforeOf(s: DemoState, a: Action): unknown {
     case "saveWorkflowTeams": out = { workflowTeams: s.org.workflowTeams, workflowRoleTeams: s.org.workflowRoleTeams }; break
     // Counts only: checklist titles are club text the log does not need. Guarded: an imported state may hold a damaged checklist.
     case "playbookAction": { const p = playbookOf(s); out = { playbookQuestions: p.questions.length, playbookAnswers: p.answers.length }; break }
+    case "saveHandoverReadings": out = { handoverReadings: readingsLog(s.org.handoverReadings ?? null) }; break
     case "saveOnboardingChecklist": { const c = s.org.onboardingChecklist, ok = Array.isArray(c?.modules) && c!.modules.every(m => Array.isArray(m?.items)); out = { onboardingModules: ok ? c!.modules.length : 0, onboardingItems: ok ? countItems(c!) : 0 }; break }
     case "saveWorkflow": case "resetWorkflow": out = { eventWorkflow: s.org.eventWorkflow }; break
     case "saveClubSettings": out = { name: s.org.name, mission: s.org.mission, settings: s.org.settings }; break

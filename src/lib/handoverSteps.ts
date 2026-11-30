@@ -1,21 +1,25 @@
 import type { DemoState, HandoverMeeting, RoleHandoff } from "../data/types"
-import { progressOf, READING_IDS, REQUIRED_CARD, REQUIRED_CARD_COUNT } from "../data/learning/progress"
+import { progressOf, REQUIRED_CARD, REQUIRED_CARD_COUNT } from "../data/learning/progress"
+import { handoverReadingIds } from "../data/learning/readings"
 
 /**
  * The five-step handover (Juanxi 2026-11-29; docs/feedback-fix/HANDOFF_FIVE_STEP_CONTRACT.md). One role, five steps in a fixed
- * order: the president names the next officer; the next officer reads the six school documents, then flips the 75 required rule
- * cards; the president and the next officer each confirm their one-on-one; the president confirms the handover. A step opens only
- * when every earlier step is done, and the reducer checks the same rules (handoverBlockers), so the numbers on the screen are the
- * real order. For the President role itself the vice president acts as "the president" (decision 6).
+ * order: the president names the next officer; the next officer reads the club's documents (the six school documents unless the
+ * club changed the list in Settings, 2026-11-30), then flips the 75 required rule cards; the president and the next officer each
+ * confirm their one-on-one; the president confirms the handover. A step opens only when every earlier step is done, and the
+ * reducer checks the same rules (handoverBlockers), so the numbers on the screen are the real order. For the President role itself
+ * the vice president acts as "the president" (decision 6).
  *
- * Pure functions over DemoState: no store, no React, and no learning content (only ids from progress.ts), so the role cards can use
- * them without loading the card deck. Frozen in Stage A: change the signatures only through the contract.
+ * Pure functions over DemoState: no store, no React, and no learning content (only ids from progress.ts and readings.ts), so the
+ * role cards can use them without loading the card deck. Frozen in Stage A: change the signatures only through the contract.
  */
+/** The ids on the club's handover reading list, in order (step 2 counts these; the titles and links load with the pages). */
+export { handoverReadingIds }
 export const HANDOVER_STEP_IDS = ["name", "read", "cards", "meet", "handover"] as const
 export type HandoverStepId = typeof HANDOVER_STEP_IDS[number]
 export const HANDOVER_STEP_TITLES: Record<HandoverStepId, string> = {
   name: "Name the next officer",
-  read: "Read the six documents",
+  read: "Read the documents",
   cards: "Flip the rule cards",
   meet: "One-on-one with the president",
   handover: "Confirm the handover",
@@ -69,10 +73,15 @@ export function mayNameSuccessor(s: DemoState, roleId: string, personId: string 
   return handoverLeadId(s, roleId) === me
 }
 
-/** The next officer's reading and required-card counts (their own saved progress, shared with Rules → Study). */
+/**
+ * The next officer's reading and required-card counts (their own saved progress, shared with Rules → Study). Readings count
+ * against the club's current list (Settings → Onboarding, 2026-11-30; default the six school documents): a read id that left the
+ * list does not count, and a reading added later is one more to read.
+ */
 export function handoverLearning(s: DemoState, personId: string | null) {
   const p = personId ? progressOf(s, personId) : { read: [], known: [] }
-  return { read: p.read.length, readings: READING_IDS.length, cards: p.known.filter(id => REQUIRED_CARD.test(id)).length, required: REQUIRED_CARD_COUNT }
+  const list = handoverReadingIds(s)
+  return { read: list.filter(id => p.read.includes(id)).length, readings: list.length, cards: p.known.filter(id => REQUIRED_CARD.test(id)).length, required: REQUIRED_CARD_COUNT }
 }
 
 export const meetingDone = (m: HandoverMeeting | undefined | null) => !!m?.presidentOn && !!m?.incomingOn

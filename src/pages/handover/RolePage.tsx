@@ -276,7 +276,7 @@ function MeetStep({ roleId, isLead, locked }: { roleId: string; isLead: boolean;
     <div className="action-row">
       <button type="button" className="btn btn-primary" disabled={locked} aria-describedby={locked ? "hand-meet-wait" : undefined} onClick={() => run({ kind: "meetDone", roleId })}>We talked</button>
     </div>
-    {locked && <p className="small muted" id="hand-meet-wait">Opens when {incFirst} has read the six documents and flipped the rule cards.</p>}
+    {locked && <p className="small muted" id="hand-meet-wait">Opens when {incFirst} has read the documents and flipped the rule cards.</p>}
   </div>
 }
 

@@ -9,7 +9,8 @@
  * What is never read: keystrokes, the value of text, number, date, password or file fields (not even their
  * length), scrolling, mouse movement, and the AI's reply text. Query strings are dropped from every address.
  * Controls whose visible name or chosen option would name a person or a club's own text carry `data-log-name` (a fixed
- * name for the log) or, on a drop-down, `data-log-value="omit"` (no chosen value): the Cheers screens use both.
+ * name for the log) or, on a drop-down, `data-log-value="omit"` (no chosen value): the Cheers screens use both. A link to an
+ * address the club typed carries `data-log-href="omit"` (the handover readings a club added in Settings, 2026-11-30).
  * Nothing here sends anything anywhere; events only go to the in-browser log.
  *
  * Four behaviour-only items approved by Juanxi on 2026-11-07 (docs/PHASE3_DATA_DICTIONARY.md section 11):
@@ -180,7 +181,8 @@ export function describeClick(target: EventTarget | null, route: string, origin:
   if (c.matches("a[download]")) return null                       // the export's own file link; "ui.export" records it
   if (c.closest("[data-ui-log='skip']")) return null              // a control that writes its own entry (the study task buttons: "ui.task")
   const payload = common(c, route)
-  if (c.matches("a[href]")) Object.assign(payload, linkTarget(c.getAttribute("href") ?? "", origin))
+  // A link to an address a club typed (a handover reading added in Settings) records that it was external, never where it went.
+  if (c.matches("a[href]")) Object.assign(payload, c.getAttribute("data-log-href") === "omit" ? { external: true, href: "omitted" } : linkTarget(c.getAttribute("href") ?? "", origin))
   if (c.matches("summary") && c.parentElement instanceof HTMLDetailsElement) payload.expanded = !c.parentElement.open
   else if (c.hasAttribute("aria-expanded")) payload.expanded = c.getAttribute("aria-expanded") !== "true"
   if (c.getAttribute("role") === "tab") payload.selected = true

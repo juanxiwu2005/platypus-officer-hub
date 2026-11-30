@@ -12,9 +12,19 @@ const src = (file: string) => readFileSync(file, "utf8")
 const staticImports = (file: string) => [...src(file).matchAll(/^import\s(?!type\s)[^;"]*?from\s+"([^"]+)"|^import\s+"([^"]+)"/gm)].map(m => m[1] ?? m[2])
 
 describe("Learning path in the entry chunk", () => {
-  it("progress.ts imports nothing at runtime (types only)", () => {
-    expect(staticImports("src/data/learning/progress.ts")).toEqual([])
-    expect(src("src/data/learning/progress.ts")).not.toMatch(/import\([^)]*content/)
+  it("progress.ts imports only the reading-list ids (readings.ts), which import nothing at runtime", () => {
+    expect(staticImports("src/data/learning/progress.ts")).toEqual(["./readings"])
+    expect(staticImports("src/data/learning/readings.ts")).toEqual([])
+    for (const file of ["src/data/learning/progress.ts", "src/data/learning/readings.ts"]) expect(src(file)).not.toMatch(/import\([^)]*content/)
+  })
+
+  it("the club's reading list with titles and links (readingList.ts) and its Settings editor stay out of the entry (2026-11-30)", () => {
+    // readingList.ts brings the reading titles and the policy catalog; only page chunks import it.
+    expect(staticImports("src/data/learning/readingList.ts")).toEqual(expect.arrayContaining(["./content", "../policyCatalog"]))
+    for (const file of ["src/data/store.tsx", "src/data/handoff.ts", "src/lib/handoverSteps.ts", "src/data/learning/readings.ts", "src/data/learning/progress.ts", "src/pages/Settings.tsx"]) {
+      expect(staticImports(file).filter(i => /readingList|policyCatalog|HandoverReadings/.test(i)), file).toEqual([])
+    }
+    expect(src("src/pages/Settings.tsx")).toMatch(/lazy\(\(\) => import\("\.\.\/components\/settings\/HandoverReadings"\)\)/)
   })
 
   it("the store and the data model load the card content", () => {

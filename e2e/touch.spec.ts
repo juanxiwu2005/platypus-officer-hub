@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test"
 import AxeBuilder from "@axe-core/playwright"
 import { closeRail, viewAs } from "./helpers"
-import { incomingIdOf, nameNext, openRolePage, stepOf } from "./handoffHelpers"
+import { incomingIdOf, keepLinksOffline, nameNext, openRolePage, stepOf } from "./handoffHelpers"
 import { fmtShort } from "../src/lib/dates"
 
 // S8: hover cards cannot be hovered on a phone, so a tap opens the same card as a sheet at the bottom of the screen.
@@ -47,6 +47,12 @@ test("Handoff on a phone: the next officer taps 'I read this', and a done step r
   const first = read.getByRole("button", { name: /^I read this: /, pressed: false }).first()
   const box = await first.boundingBox()
   expect(box!.height).toBeGreaterThanOrEqual(44)
+  // Open first (2026-11-30): the toggle waits for its link; a tap on the link opens it (the new tab is closed, offline).
+  await expect(first).toBeDisabled()
+  await keepLinksOffline(page)
+  const tab = page.context().waitForEvent("page")
+  await read.getByTestId("reading-list").locator("li").first().getByRole("link").tap()
+  await (await tab).close()
   await first.tap()
   await expect(read.getByTestId("learn-read-count")).toHaveText("1 of 6 read")
   await expect(read.getByRole("button", { name: /^I read this: /, pressed: true })).toHaveCount(1)

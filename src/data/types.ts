@@ -201,6 +201,23 @@ export interface Org {
   board?: BoardSettings
   /** The new-officer onboarding template (Settings → Onboarding, option C matrix). Absent: not set up yet; no schema change. */
   onboardingChecklist?: OnboardingChecklist
+  /**
+   * The handover's reading list (step 2 and Rules → Study; Settings → Onboarding, 2026-11-30), in order. Absent: the six school
+   * documents with their catalog links, exactly as before. 1–12 items; no schema change.
+   */
+  handoverReadings?: HandoverReading[]
+}
+
+/**
+ * One reading on the club's handover list. School items keep their reading id ("handbook" …); a club's own link gets
+ * "club-<n>", never reused. `url` is https only (at most 500 characters); `title` 1–100; `why` at most 160, one line.
+ */
+export interface HandoverReading {
+  id: string
+  title: string
+  url: string
+  why?: string
+  kind: "school" | "club"
 }
 
 /** When an onboarding item is due, as a label relative to the start of the term. Never a date: the rule engine converts these later. */

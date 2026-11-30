@@ -4,11 +4,15 @@
  * (content.ts, page chunk only), the saved progress (progress.ts, in the store bundle) and the screens.
  */
 
-/** The six documents every officer reads before the rule cards (Juanxi's minimum, 2026-11-28). */
-export type ReadingId = "handbook" | "eventGuidelines" | "funding" | "reservations" | "outdoor" | "foodSafety"
+/** The six school documents every officer reads before the rule cards (Juanxi's minimum, 2026-11-28): the default reading list. */
+export type SchoolReadingId = "handbook" | "eventGuidelines" | "funding" | "reservations" | "outdoor" | "foodSafety"
+/** A reading the club added in Settings → Onboarding (2026-11-30): "club-1", "club-2" …, never reused for another link. */
+export type ClubReadingId = `club-${number}`
+/** Any reading on a club's handover reading list (`org.handoverReadings`; default: the six school documents). */
+export type ReadingId = SchoolReadingId | ClubReadingId
 
 export interface RequiredReading {
-  id: ReadingId
+  id: SchoolReadingId
   /** The official title, as in src/data/policyCatalog.ts. */
   title: string
   /** POLICY_CATALOG recordId (for example "ASU-R-004"); the screen takes the link from that record. */
@@ -42,23 +46,29 @@ export interface Chapter {
   title: string
   /** Required chapters count toward the "Rule cards" station; optional ones do not. */
   required: boolean
-  /** The required reading to do before this chapter, if any. */
-  readFirst?: ReadingId
+  /** The school document to read before this chapter, if any. Its hint shows only while that document is on the club's list. */
+  readFirst?: SchoolReadingId
   cards: RuleCard[]
 }
 
 /** One person's saved progress. Ids only; never sent to the AI. */
 export interface LearningProgress {
-  /** Required readings the person marked as read. */
+  /** Readings the person marked as read. Ids that left the club's list stay saved; counts use the current list only. */
   read: ReadingId[]
   /** Card ids the person marked "Know it" (the deck's button was "Got it" before 2026-11-29). */
   known: string[]
+  /**
+   * Readings whose link the person opened (2026-11-30): "I read this" is allowed only after that. Absent when none (older saves
+   * have none); a reading already marked read stays read.
+   */
+  opened?: ReadingId[]
 }
 
 /** Progress by person id. Optional on DemoState: absent in older saves, read as empty. */
 export type LearningBook = Record<string, LearningProgress>
 
 export type LearningAction =
+  | { kind: "open"; readingId: ReadingId }
   | { kind: "read"; readingId: ReadingId; read: boolean }
   | { kind: "card"; cardId: string; known: boolean }
   | { kind: "resetChapter"; cardIds: string[] }

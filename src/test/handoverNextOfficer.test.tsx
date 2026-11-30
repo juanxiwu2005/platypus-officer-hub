@@ -40,7 +40,7 @@ beforeEach(() => localStorage.clear())
 afterEach(cleanup)
 
 describe("LearnSteps: read", () => {
-  it("lists the six readings with their link (a new tab), their why line and an I read this toggle; the count follows", async () => {
+  it("lists the six school readings by default with their link (a new tab), their why line and an I read this toggle; the count follows", async () => {
     mount(<LearnSteps roleId="r-fin" step="read" />)
     const count = await screen.findByTestId("learn-read-count")
     expect(count.getAttribute("role")).toBe("status")
@@ -54,6 +54,9 @@ describe("LearnSteps: read", () => {
       expect(link.getAttribute("target")).toBe("_blank")
       expect(link.getAttribute("rel")).toBe("noopener noreferrer")
     }
+    // Open first (2026-11-30): every toggle waits for its link.
+    expect(toggles.every(t => (t as HTMLButtonElement).disabled)).toBe(true)
+    fireEvent.click(screen.getByRole("link", { name: /^ASASU Funding.*opens in a new tab/ }))
     fireEvent.click(screen.getByRole("button", { name: /^I read this: ASASU Funding/ }))
     expect(screen.getByRole("button", { name: /^I read this: ASASU Funding/ }).getAttribute("aria-pressed")).toBe("true")
     expect(screen.getByTestId("learn-read-count").textContent).toBe("1 of 6 read")
@@ -64,6 +67,42 @@ describe("LearnSteps: read", () => {
   it("is the same progress as Rules → Study: what the viewer read there counts here", async () => {
     mount(<LearnSteps roleId="r-fin" step="read" />, nextOfficer({ learning: { jordan: { read: ["handbook", "funding"], known: [] } } }))
     expect((await screen.findByTestId("learn-read-count")).textContent).toBe("2 of 6 read")
+  })
+
+  it("open first: I read this opens once the link was clicked, with an Open it first hint until then, saved as opened", async () => {
+    let current: DemoState | null = null
+    function Spy() { const { state } = useStore(); current = state; return null }
+    mount(<><LearnSteps roleId="r-fin" step="read" /><Spy /></>)
+    await screen.findByTestId("learn-read-count")
+    const button = () => screen.getByRole("button", { name: /^I read this: ASASU Funding/ }) as HTMLButtonElement
+    expect(button().disabled).toBe(true)
+    expect(document.getElementById(button().getAttribute("aria-describedby")!)?.textContent).toBe("Open it first")
+    fireEvent.click(button())
+    expect(screen.getByTestId("learn-read-count").textContent).toBe("0 of 6 read")
+    fireEvent.keyDown(screen.getByRole("link", { name: /^ASASU Funding/ }), { key: "Enter" })
+    fireEvent.click(screen.getByRole("link", { name: /^ASASU Funding/ }))
+    expect(button().disabled).toBe(false)
+    expect(button().hasAttribute("aria-describedby")).toBe(false)
+    expect(current!.learning?.jordan).toEqual({ read: [], known: [], opened: ["funding"] })
+    // Only that one: the other five still wait for their links.
+    expect(screen.getAllByText("Open it first")).toHaveLength(5)
+  })
+
+  it("uses the club's list from Settings: a club link counts, a removed school document does not", async () => {
+    const s = nextOfficer({ learning: { jordan: { read: ["handbook", "funding"], known: [], opened: ["handbook", "funding"] } } })
+    const club = { ...s, org: { ...s.org, handoverReadings: [
+      { id: "funding", title: "ASASU Funding Handbook 2026-2027", url: "https://www.asuusgt.org/funding", kind: "school" as const },
+      { id: "club-1", title: "Platypus Club handoff notes", url: "https://example.org/club-handoff", why: "What last year's officers wrote down.", kind: "club" as const },
+    ] } }
+    mount(<LearnSteps roleId="r-fin" step="read" />, club)
+    expect((await screen.findByTestId("learn-read-count")).textContent).toBe("1 of 2 read")
+    expect(screen.getAllByRole("button", { name: /^I read this:/ })).toHaveLength(2)
+    expect(screen.getByTestId("learn-read").textContent).toContain("What last year's officers wrote down.")
+    const link = screen.getByRole("link", { name: "Platypus Club handoff notes (opens in a new tab)" })
+    expect(link.getAttribute("href")).toBe("https://example.org/club-handoff")
+    fireEvent.click(link)
+    fireEvent.click(screen.getByRole("button", { name: "I read this: Platypus Club handoff notes" }))
+    expect(screen.getByTestId("learn-read-count").textContent).toBe("2 of 2 read")
   })
 })
 
