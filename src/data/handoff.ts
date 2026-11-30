@@ -96,7 +96,10 @@ function openRole(s:DemoState,roleId:string):DemoState|null{
  // open: the reopened record reuses its interview and handbook, but its finish would otherwise overwrite the left-open one.
  return {...(old?keepHistory(s,[old]):s),handoff:{...s.handoff,roleIds:s.handoff.roleIds.includes(role.id)?s.handoff.roleIds:[...s.handoff.roleIds,role.id]},handoffRoles:old?s.handoffRoles.map(h=>h===old?next:h):[...s.handoffRoles,next]}
 }
-/** Steps 1–3 of the five-step handover: a next officer named who has read all six documents and knows all required cards. */
+/**
+ * Steps 1–3 of the five-step handover: a next officer named who has read every document on the club's current reading list
+ * (handoverLearning counts against it, as handoverBlockers does) and knows all required cards.
+ */
 function learned(s:DemoState,r:RoleHandoff):boolean{
  const l=handoverLearning(s,r.incomingId)
  return !!r.incomingId&&l.read>=l.readings&&l.cards>=l.required
@@ -141,7 +144,7 @@ function uniqueDemoEmail(s:DemoState,name:string):string{
 const blankPerson=(roleId:string):Omit<Person,"id"|"name"|"email">=>({roleId,channels:["email"],remindAt:"morning",busyWeeks:[],careerGoal:"",interests:"",personalBufferDays:1,personalBufferEnabled:true,phone:"",expectations:"",freeSlots:[],setupCompletedOn:null})
 /**
  * Finish a role handover (the lead only; checked by the caller). Either the named next officer takes over, allowed only when
- * handoverBlockers (src/lib/handoverSteps.ts) is empty: the next officer named, all six readings and 75 required cards known, the
+ * handoverBlockers (src/lib/handoverSteps.ts) is empty: the next officer named, every reading on the club's list read and 75 required cards known, the
  * one-on-one confirmed by both, and for the President role every other role in the round handed over. The reducer checks those
  * conditions directly, without the blockers' wording, which only the lazily loaded role page needs (entry budget, contract §7);
  * src/test/handoverReducer.test.ts holds the two together. Or the role is left open (successor vacant,

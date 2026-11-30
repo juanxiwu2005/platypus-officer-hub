@@ -10,8 +10,11 @@ export interface CardDeckProps {
   known: ReadonlySet<string>
   onMark(cardId: string, known: boolean): void
   onClose(): void
-  /** The required reading for this chapter; a one-line hint shows while it is unread. */
-  readFirst?: { title: string; read: boolean; href: string | null }
+  /**
+   * The school document for this chapter, while it is on the club's list; a one-line hint shows while it is unread. Opening its
+   * link counts as opening the reading (`onOpen`); `custom` (the club changed it) keeps its title and address out of the log.
+   */
+  readFirst?: { title: string; read: boolean; href: string | null; custom?: boolean; onOpen?: () => void }
 }
 
 /** A round studies the cards not yet known, in chapter order; when every card is known, it studies them all again. */
@@ -112,7 +115,9 @@ export function CardDeck({ chapter, known, onMark, onClose, readFirst }: CardDec
         {current && known.has(current.id) && <span className="lp-deck-count" data-testid="deck-known">Known</span>}
         <button type="button" className="btn btn-quiet icon-btn" aria-label="Close" onClick={onClose}>{chevron("M6 6l12 12M18 6L6 18")}</button>
       </header>
-      {readFirst && !readFirst.read && <p className="lp-deck-hint" data-testid="deck-read-first">Read {readFirst.href ? <a href={readFirst.href} target="_blank" rel="noopener noreferrer" aria-label={`${readFirst.title} (opens in a new tab)`}>{readFirst.title}</a> : <b>{readFirst.title}</b>} first.</p>}
+      {readFirst && !readFirst.read && <p className="lp-deck-hint" data-testid="deck-read-first">Read {readFirst.href ? <a href={readFirst.href} target="_blank" rel="noopener noreferrer" aria-label={`${readFirst.title} (opens in a new tab)`}
+        onClick={() => readFirst.onOpen?.()} onAuxClick={e => { if (e.button === 1) readFirst.onOpen?.() }}
+        {...(readFirst.custom ? { "data-log-name": "Club reading", "data-log-href": "omit" } : {})}>{readFirst.title}</a> : <b>{readFirst.title}</b>} first.</p>}
       {current ? <>
         <button type="button" ref={card} className="lp-card" data-side={flipped ? "back" : "front"} onClick={onCardClick} onKeyDown={onCardKey} data-testid="deck-card">
           {flipped ? <>

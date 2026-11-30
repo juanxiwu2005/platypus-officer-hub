@@ -190,10 +190,15 @@ describe("confirming the handover", () => {
     const full = learnedAll(named, who), talked = act(full, { kind: "meetDone", roleId: "r-fin" })
     const met = as(act(as(talked, who), { kind: "meetConfirm", roleId: "r-fin" }), "alex")
     const season = oldSeason(plain())
+    // The club's reading list from Settings (2026-11-30): a link added after everything was read blocks again; a shorter list does not.
+    const listed = (s: DemoState, ids: string[], extra = false): DemoState => ({ ...s, org: { ...s.org, handoverReadings: [
+      ...ids.map(id => ({ id, title: `Reading ${id}`, url: `https://example.org/${id}`, kind: "school" as const })),
+      ...(extra ? [{ id: "club-1", title: "Club notes", url: "https://example.org/club", kind: "club" as const }] : [])] } })
     const states: [DemoState, string][] = [[plain(), "r-fin"], [named, "r-fin"], [partial(6, 74), "r-fin"], [partial(5, 75), "r-fin"], [full, "r-fin"], [talked, "r-fin"], [met, "r-fin"],
-      [readyToHandOver(season, "r-pres", { kind: "new", name: "Pat Example" }), "r-pres"], [readyToHandOver(plain(), "r-pres", { kind: "new", name: "Pat Example" }), "r-pres"]]
+      [readyToHandOver(season, "r-pres", { kind: "new", name: "Pat Example" }), "r-pres"], [readyToHandOver(plain(), "r-pres", { kind: "new", name: "Pat Example" }), "r-pres"],
+      [listed(met, ["handbook", "funding"], true), "r-fin"], [listed(met, ["handbook", "funding"]), "r-fin"], [listed(as(act(as(act(partial(5, 75), { kind: "meetDone", roleId: "r-fin" }), who), { kind: "meetConfirm", roleId: "r-fin" }), "alex"), ["handbook"]), "r-fin"]]
     for (const [s, roleId] of states) expect(act(s, { kind: "complete", roleId }) !== s).toBe(handoverBlockers(s, roleId).length === 0)
-    expect(states.filter(([s, roleId]) => handoverBlockers(s, roleId).length === 0)).toHaveLength(2)
+    expect(states.filter(([s, roleId]) => handoverBlockers(s, roleId).length === 0)).toHaveLength(3)
   })
 
   it("the President role still goes last", () => {

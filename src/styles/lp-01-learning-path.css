@@ -64,6 +64,9 @@
 .lp-read-btn svg, .lp-read-state svg { width: 16px; height: 16px; }
 .lp-read-btn[aria-pressed="true"] { border-color: var(--good); background: var(--good-soft); color: var(--good); }
 .lp-read-state { display: inline-flex; align-items: center; gap: var(--s2); font-size: var(--fs-sm); color: var(--good); }
+/* Open first (2026-11-30): the toggle with "Open it first" under it while the link has not been opened. */
+.lp-read-act { display: inline-flex; flex-direction: column; align-items: flex-end; gap: var(--s1); }
+.lp-read-hint { font-size: var(--fs-sm); color: var(--muted); white-space: nowrap; }
 
 /* H5, the next officer's handover (src/pages/handover/LearnSteps.tsx, HandoverHomeCard.tsx) and Rules → Study's line back to it. */
 .lp-step-count { font-size: var(--fs-sm); color: var(--muted); }

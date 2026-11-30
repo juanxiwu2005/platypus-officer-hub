@@ -162,9 +162,50 @@ describe("CardDeck without a harness", () => {
 
 describe("ReadingList", () => {
   const items = [
-    { id: "funding" as const, title: "Funding Guide", why: "Explains how club money is requested.", href: "https://example.org/fictional-funding", read: false },
+    { id: "funding" as const, title: "Funding Guide", why: "Explains how club money is requested.", href: "https://example.org/fictional-funding", read: false, opened: true },
     { id: "outdoor" as const, title: "Outdoor Events", why: "Explains outdoor permits.", href: null, read: true },
   ]
+  it("open first: I read this is disabled with an Open it first hint until the link is opened (click, middle click or Enter)", () => {
+    const toggle = vi.fn(), open = vi.fn()
+    const unopened = [
+      { id: "funding" as const, title: "Funding Guide", why: "Why one.", href: "https://example.org/fictional-funding", read: false },
+      { id: "club-1" as const, title: "Fictional club notes", href: "https://example.org/club-notes", read: false, custom: true },
+      { id: "outdoor" as const, title: "Outdoor Events", why: "Why three.", href: "https://example.org/fictional-outdoor", read: true },
+    ]
+    const { rerender } = render(<ReadingList items={unopened} onToggle={toggle} onOpen={open} handover />)
+    const [funding, club, outdoor] = screen.getAllByRole("button", { name: /^I read this:/ }) as HTMLButtonElement[]
+    expect([funding.disabled, club.disabled, outdoor.disabled]).toEqual([true, true, false])
+    // The hint names what to do, and the button points to it.
+    const hint = document.getElementById(funding.getAttribute("aria-describedby")!)
+    expect(hint?.textContent).toBe("Open it first")
+    expect(outdoor.hasAttribute("aria-describedby")).toBe(false)
+    fireEvent.click(funding)
+    expect(toggle).not.toHaveBeenCalled()
+    // A read item without an opened mark (an older save) can still be unmarked.
+    fireEvent.click(outdoor)
+    expect(toggle).toHaveBeenCalledWith("outdoor", false)
+    fireEvent.click(screen.getByRole("link", { name: "Funding Guide (opens in a new tab)" }))
+    fireEvent(screen.getByRole("link", { name: "Fictional club notes (opens in a new tab)" }), new MouseEvent("auxclick", { bubbles: true, button: 1 }))
+    expect(open.mock.calls).toEqual([["funding"], ["club-1"]])
+    // A right click (button 2) is not an open.
+    fireEvent(screen.getByRole("link", { name: "Fictional club notes (opens in a new tab)" }), new MouseEvent("auxclick", { bubbles: true, button: 2 }))
+    expect(open).toHaveBeenCalledTimes(2)
+    rerender(<ReadingList items={unopened.map(i => ({ ...i, opened: true }))} onToggle={toggle} onOpen={open} handover />)
+    const after = screen.getAllByRole("button", { name: /^I read this:/ }) as HTMLButtonElement[]
+    expect(after.map(b => b.disabled)).toEqual([false, false, false])
+    expect(screen.queryByText("Open it first")).toBeNull()
+    // Club text gets fixed names in the research log and its address is not recorded.
+    const clubLink = screen.getByRole("link", { name: "Fictional club notes (opens in a new tab)" })
+    expect([clubLink.getAttribute("data-log-name"), clubLink.getAttribute("data-log-href")]).toEqual(["Club reading", "omit"])
+    expect(after[1].getAttribute("data-log-name")).toBe("I read this (club reading)")
+    expect(screen.getByRole("link", { name: "Funding Guide (opens in a new tab)" }).hasAttribute("data-log-href")).toBe(false)
+  })
+  it("a read-only list never records an open", () => {
+    const open = vi.fn()
+    render(<ReadingList items={[{ id: "funding", title: "Funding Guide", href: "https://example.org/f", read: true }]} onToggle={() => {}} onOpen={open} readOnly handover />)
+    fireEvent.click(screen.getByRole("link", { name: "Funding Guide (opens in a new tab)" }))
+    expect(open).not.toHaveBeenCalled()
+  })
   it("toggles read state with aria-pressed and keeps the why text out of the DOM until opened", () => {
     const toggle = vi.fn()
     render(<ReadingList items={items} onToggle={toggle} />)

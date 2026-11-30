@@ -2,7 +2,8 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest"
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react"
 import { MemoryRouter } from "react-router-dom"
 import { useEffect, useState, type ReactNode } from "react"
-import { StoreProvider, useStore } from "../data/store"
+import { StoreProvider, STORAGE_KEY, useStore } from "../data/store"
+import { seedDemo } from "../data/seed"
 import { RailProvider } from "../components/rail/RailContext"
 import { POLICY_CATALOG } from "../data/policyCatalog"
 import { CHAPTERS } from "../data/learning/content"
@@ -53,9 +54,33 @@ describe("Rules → Study: readings first, then rule cards", () => {
     page()
     expect(await screen.findByTestId("study-reading-count")).toBeTruthy()
     expect(count("study-reading-count")).toBe("0/6 read")
-    fireEvent.click(screen.getByRole("button", { name: /^Mark read: Event Registry/ }))
-    expect(screen.getByRole("button", { name: /^Mark read: Event Registry/ }).getAttribute("aria-pressed")).toBe("true")
+    // Open first, as in the handover (2026-11-30): Mark read waits for the link.
+    const mark = () => screen.getByRole("button", { name: /^Mark read: Event Registry/ }) as HTMLButtonElement
+    expect(mark().disabled).toBe(true)
+    expect(document.getElementById(mark().getAttribute("aria-describedby")!)?.textContent).toBe("Open it first")
+    fireEvent.click(screen.getByRole("link", { name: /^Event Registry Event Guidelines/ }))
+    fireEvent.click(mark())
+    expect(mark().getAttribute("aria-pressed")).toBe("true")
     expect(count("study-reading-count")).toBe("1/6 read")
+  })
+
+  it("uses the club's reading list: a club link is listed, and a chapter's read-first hint goes with its school document", async () => {
+    const s = seedDemo()
+    const handoverReadings = [
+      { id: "funding", title: "ASASU Funding Handbook 2026-2027", url: "https://www.asuusgt.org/funding", kind: "school" as const },
+      { id: "club-1", title: "Platypus Club website", url: "https://example.org/platypus-club", kind: "club" as const },
+    ]
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...s, org: { ...s.org, handoverReadings } }))
+    page()
+    expect(await screen.findByTestId("study-reading-count")).toBeTruthy()
+    expect(count("study-reading-count")).toBe("0/2 read")
+    expect(within(screen.getByTestId("study-reading")).getAllByRole("button", { name: /^Mark read:/ }).map(b => b.getAttribute("aria-label"))).toEqual(["Mark read: ASASU Funding Handbook 2026-2027", "Mark read: Platypus Club website"])
+    // c1's document (the handbook) is off the list, so its hint is gone; c4's (funding) stays while it is unread.
+    expect(within(screen.getByTestId("chapter-c1")).queryByTestId("chapter-read-first")).toBeNull()
+    expect(within(screen.getByTestId("chapter-c4")).getByTestId("chapter-read-first").textContent).toBe("Read ASASU Funding Handbook 2026-2027 first")
+    fireEvent.click(screen.getByRole("link", { name: "Platypus Club website (opens in a new tab)" }))
+    fireEvent.click(screen.getByRole("button", { name: "Mark read: Platypus Club website" }))
+    expect(count("study-reading-count")).toBe("1/2 read")
   })
 
   it("each chapter keeps its read-first hint, and optional chapters show on request", async () => {

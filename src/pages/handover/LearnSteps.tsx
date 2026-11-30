@@ -1,16 +1,15 @@
-import { useId, useMemo, useRef, useState } from "react"
+import { useId, useRef, useState } from "react"
 import { Link } from "react-router-dom"
 import { useStore } from "../../data/store"
-import { POLICY_CATALOG } from "../../data/policyCatalog"
-import { CHAPTERS, REQUIRED_READING } from "../../data/learning/content"
-import { progressOf } from "../../data/learning/progress"
-import type { ChapterId, ReadingId } from "../../data/learning/types"
-import { CardDeck, ChapterList, ReadingList, type ReadingItem } from "../../components/learn"
+import { CHAPTERS } from "../../data/learning/content"
+import type { ChapterId } from "../../data/learning/types"
+import { CardDeck, ChapterList, ReadingList } from "../../components/learn"
 import { handoverLeadId } from "../../lib/handoverSteps"
 import { fmtLong } from "../../lib/dates"
+import { useReadings } from "./useReadings"
 
 /**
- * The next officer's part of the five-step handover (docs/feedback-fix/HANDOFF_FIVE_STEP_CONTRACT.md §5): step 2 (read the six
+ * The next officer's part of the five-step handover (docs/feedback-fix/HANDOFF_FIVE_STEP_CONTRACT.md §5): step 2 (read the club's
  * documents), step 3 (the 75 required rule cards, chapters c1–c6) and their side of step 4 (confirm the one-on-one). The role page
  * (src/pages/handover/RolePage.tsx) loads this module lazily and renders one step at a time, under its own step heading.
  *
@@ -29,8 +28,6 @@ export interface LearnStepsProps {
   readOnly?: boolean
 }
 
-const href = (recordId: string) => POLICY_CATALOG.find(p => p.recordId === recordId)?.sourceUrl ?? null
-const READING_TITLES = Object.fromEntries(REQUIRED_READING.map(r => [r.id, r.title])) as Record<ReadingId, string>
 const REQUIRED = CHAPTERS.filter(c => c.required)
 const REQUIRED_CARDS = REQUIRED.flatMap(c => c.cards.map(card => card.id))
 
@@ -40,10 +37,9 @@ export default function LearnSteps({ roleId, step, readOnly }: LearnStepsProps) 
   return <MeetStep roleId={roleId} />
 }
 
-/** Step 2 once done: the six readings (links still open), with no "I read this" toggles. The count is in the step's heading. */
+/** Step 2 once done: the club's readings (links still open), with no "I read this" toggles. The count is in the step's heading. */
 function ReadDone() {
-  const { readIds } = useMyProgress()
-  const items: ReadingItem[] = REQUIRED_READING.map(r => ({ id: r.id, title: r.title, why: r.why, href: href(r.policyRecordId), read: readIds.has(r.id) }))
+  const { items } = useReadings()
   return <div className="lp-step stack" data-testid="learn-read-done">
     <ReadingList handover readOnly items={items} onToggle={() => {}} />
   </div>
@@ -51,45 +47,38 @@ function ReadDone() {
 
 /** Step 3 once done: each required chapter's count, with no card deck. */
 function CardsDone() {
-  const { known, readIds } = useMyProgress()
+  const { known, readIds, titles } = useReadings()
   return <div className="lp-step stack" data-testid="learn-cards-done">
-    <ChapterList chapters={REQUIRED} known={known} readIds={readIds} readingTitles={READING_TITLES} onOpen={() => {}} countInWords readOnly />
+    <ChapterList chapters={REQUIRED} known={known} readIds={readIds} readingTitles={titles} onOpen={() => {}} countInWords readOnly />
     <p className="small muted">Practice any time in <Link to="/rules?view=study">Rules → Study</Link>.</p>
   </div>
 }
 
-function useMyProgress() {
-  const { state, dispatch } = useStore()
-  const progress = progressOf(state, state.viewerId)
-  const known = useMemo(() => new Set(progress.known), [progress])
-  const readIds = useMemo(() => new Set(progress.read), [progress])
-  return { known, readIds, dispatch }
-}
-
-/** Step 2: the six readings, each with its link (a new tab), its one-line why and an "I read this" toggle. */
+/**
+ * Step 2: the club's readings (Settings → Onboarding; default the six school documents), each with its link (a new tab), its
+ * one-line why and an "I read this" toggle that opens once its link was opened (open first, 2026-11-30).
+ */
 function ReadStep() {
-  const { readIds, dispatch } = useMyProgress()
-  const items: ReadingItem[] = REQUIRED_READING.map(r => ({ id: r.id, title: r.title, why: r.why, href: href(r.policyRecordId), read: readIds.has(r.id) }))
+  const { items, onOpen, onToggle } = useReadings()
   const n = items.filter(item => item.read).length
   return <div className="lp-step stack" data-testid="learn-read">
     <p className="lp-step-count" role="status" data-testid="learn-read-count">{`${n} of ${items.length} read`}</p>
-    <ReadingList handover items={items} onToggle={(readingId, read) => dispatch({ type: "learnAction", action: { kind: "read", readingId, read } })} />
+    <ReadingList handover items={items} onOpen={onOpen} onToggle={onToggle} />
   </div>
 }
 
 /** Step 3: the required chapters with their counts; a chapter opens the card deck (Know it / Again). */
 function CardsStep() {
-  const { known, readIds, dispatch } = useMyProgress()
+  const { known, readIds, titles, readFirst, dispatch } = useReadings()
   const [open, setOpen] = useState<ChapterId | null>(null)
   const n = REQUIRED_CARDS.filter(id => known.has(id)).length
   const chapter = open ? REQUIRED.find(c => c.id === open) : undefined
-  const first = chapter?.readFirst ? REQUIRED_READING.find(r => r.id === chapter.readFirst) : undefined
   return <div className="lp-step stack" data-testid="learn-cards">
     <p className="lp-step-count" role="status" data-testid="learn-cards-count">{`${n} of ${REQUIRED_CARDS.length} cards known`}</p>
-    <ChapterList chapters={REQUIRED} known={known} readIds={readIds} readingTitles={READING_TITLES} onOpen={setOpen} countInWords />
+    <ChapterList chapters={REQUIRED} known={known} readIds={readIds} readingTitles={titles} onOpen={setOpen} countInWords />
     {chapter && <CardDeck chapter={chapter} known={known} onClose={() => setOpen(null)}
       onMark={(cardId, k) => dispatch({ type: "learnAction", action: { kind: "card", cardId, known: k } })}
-      readFirst={first ? { title: first.title, read: readIds.has(first.id), href: href(first.policyRecordId) } : undefined} />}
+      readFirst={readFirst(chapter)} />}
   </div>
 }
 

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
 import type { DemoState, LogEntry } from "../data/types"
-import type { LearningAction, LearningBook } from "../data/learning/types"
+import type { LearningAction, LearningBook, ReadingId } from "../data/learning/types"
 import { SCHEMA_VERSION, seedDemo } from "../data/seed"
 import { loadStateWithNotice, loggedReducer, reducer, STORAGE_KEY } from "../data/store"
 import { CARD_ID, changeLearning, KNOWN_MAX, progressOf, READING_IDS, withSanitizedLearning } from "../data/learning/progress"
@@ -17,6 +17,8 @@ import { handbookSources } from "../lib/handbook"
 const seed = (): DemoState => seedDemo(undefined, "v2")
 const as = (s: DemoState, viewerId: string): DemoState => ({ ...s, viewerId })
 const learn = (s: DemoState, action: LearningAction) => reducer(s, { type: "learnAction", action })
+/** Open first (2026-11-30): open the reading's link, then mark it read. */
+const readIt = (s: DemoState, readingId: ReadingId) => learn(learn(s, { kind: "open", readingId }), { kind: "read", readingId, read: true })
 
 beforeEach(() => window.localStorage.clear())
 afterEach(() => window.localStorage.clear())
@@ -30,15 +32,46 @@ describe("Learning progress: reading and cards", () => {
     expect(SCHEMA_VERSION).toBe(23)
   })
 
-  it("marks and unmarks a required reading, kept in reading order, and an empty entry leaves no learning field", () => {
+  it("marks and unmarks a reading once its link was opened, kept in reading order; opened marks stay; an empty entry leaves no learning field", () => {
     const base = as(seed(), "maya")
-    let s = learn(base, { kind: "read", readingId: "funding", read: true })
-    s = learn(s, { kind: "read", readingId: "handbook", read: true })
-    expect(progressOf(s, "maya").read).toEqual(["handbook", "funding"])
+    let s = readIt(base, "funding")
+    s = readIt(s, "handbook")
+    expect(progressOf(s, "maya")).toEqual({ read: ["handbook", "funding"], known: [], opened: ["funding", "handbook"] })
     s = learn(s, { kind: "read", readingId: "handbook", read: false })
     s = learn(s, { kind: "read", readingId: "funding", read: false })
-    expect(s.learning).toBeUndefined()
-    expect(s).not.toHaveProperty("learning")
+    expect(progressOf(s, "maya")).toEqual({ read: [], known: [], opened: ["funding", "handbook"] })
+    const card = learn(learn(base, { kind: "card", cardId: "c1-01", known: true }), { kind: "card", cardId: "c1-01", known: false })
+    expect(card.learning).toBeUndefined()
+    expect(card).not.toHaveProperty("learning")
+  })
+
+  it("open first: a reading cannot be marked read before its link was opened; once read it stays read and can be unmarked", () => {
+    const base = as(seed(), "maya")
+    expect(learn(base, { kind: "read", readingId: "handbook", read: true })).toBe(base)
+    const opened = learn(base, { kind: "open", readingId: "handbook" })
+    expect(progressOf(opened, "maya")).toEqual({ read: [], known: [], opened: ["handbook"] })
+    // Opening twice changes nothing; another reading is still locked.
+    expect(learn(opened, { kind: "open", readingId: "handbook" })).toBe(opened)
+    expect(learn(opened, { kind: "read", readingId: "funding", read: true })).toBe(opened)
+    expect(progressOf(learn(opened, { kind: "read", readingId: "handbook", read: true }), "maya").read).toEqual(["handbook"])
+    // An older save marked a reading read without an opened list: it stays read, and unmarking still works.
+    const old = { ...base, learning: { maya: { read: ["funding" as const], known: [] } } }
+    expect(progressOf(old, "maya").read).toEqual(["funding"])
+    expect(progressOf(learn(old, { kind: "read", readingId: "funding", read: false }), "maya").read).toEqual([])
+    for (const bad of [{ kind: "open", readingId: "constitution" }, { kind: "open", readingId: 3 }, { kind: "open" }]) expect(learn(base, bad as LearningAction), JSON.stringify(bad)).toBe(base)
+  })
+
+  it("opens and reads only what is on the club's reading list (org.handoverReadings)", () => {
+    const base = as(seed(), "maya")
+    const club = { ...base, org: { ...base.org, handoverReadings: [
+      { id: "funding", title: "ASASU Funding Handbook 2026-2027", url: "https://www.asuusgt.org/funding", kind: "school" as const },
+      { id: "club-1", title: "Our handoff notes", url: "https://example.org/handoff", kind: "club" as const },
+    ] } }
+    // A school document taken off the list, and a club id that is not on it, cannot be opened.
+    expect(learn(club, { kind: "open", readingId: "handbook" })).toBe(club)
+    expect(learn(club, { kind: "open", readingId: "club-2" })).toBe(club)
+    const s = readIt(readIt(club, "club-1"), "funding")
+    expect(progressOf(s, "maya")).toEqual({ read: ["funding", "club-1"], known: [], opened: ["club-1", "funding"] })
   })
 
   it("marks and unmarks a card", () => {
@@ -50,13 +83,13 @@ describe("Learning progress: reading and cards", () => {
   })
 
   it("is idempotent: marking twice or unmarking something unmarked returns the same state", () => {
-    const s = learn(as(seed(), "maya"), { kind: "read", readingId: "outdoor", read: true })
+    const s = readIt(as(seed(), "maya"), "outdoor")
     expect(learn(s, { kind: "read", readingId: "outdoor", read: true })).toBe(s)
     expect(learn(s, { kind: "read", readingId: "foodSafety", read: false })).toBe(s)
     const c = learn(s, { kind: "card", cardId: "c2-03", known: true })
     expect(learn(c, { kind: "card", cardId: "c2-03", known: true })).toBe(c)
     expect(learn(c, { kind: "card", cardId: "c2-04", known: false })).toBe(c)
-    expect(progressOf(c, "maya")).toEqual({ read: ["outdoor"], known: ["c2-03"] })
+    expect(progressOf(c, "maya")).toEqual({ read: ["outdoor"], known: ["c2-03"], opened: ["outdoor"] })
   })
 
   it("resets a chapter: removes only the given ids, and returns the same state when none is known", () => {
@@ -102,9 +135,10 @@ describe("Learning progress: reading and cards", () => {
 describe("Learning progress: whose entry", () => {
   it("changes only the viewer's own entry; the action names no one else", () => {
     let s = learn(as(seed(), "jordan"), { kind: "card", cardId: "c5-01", known: true })
-    s = learn(as(s, "maya"), { kind: "read", readingId: "funding", read: true, personId: "jordan" } as LearningAction)
+    s = learn(as(s, "maya"), { kind: "open", readingId: "funding", personId: "jordan" } as LearningAction)
+    s = learn(s, { kind: "read", readingId: "funding", read: true, personId: "jordan" } as LearningAction)
     expect(progressOf(s, "jordan")).toEqual({ read: [], known: ["c5-01"] })
-    expect(progressOf(s, "maya")).toEqual({ read: ["funding"], known: [] })
+    expect(progressOf(s, "maya")).toEqual({ read: ["funding"], known: [], opened: ["funding"] })
     expect(Object.keys(s.learning ?? {})).toEqual(["jordan", "maya"])
     // A reset by Maya never touches Jordan's cards.
     expect(learn(s, { kind: "resetChapter", cardIds: ["c5-01"] })).toBe(s)
@@ -124,8 +158,8 @@ describe("Learning progress: whose entry", () => {
     const viewing = as(named, nora.id)
     // Read-only: a change to settings is refused for them.
     expect(reducer(viewing, { type: "contacted", id: viewing.contacts[0].id })).toBe(viewing)
-    const s = learn(learn(viewing, { kind: "read", readingId: "handbook", read: true }), { kind: "card", cardId: "c1-02", known: true })
-    expect(progressOf(s, nora.id)).toEqual({ read: ["handbook"], known: ["c1-02"] })
+    const s = learn(readIt(viewing, "handbook"), { kind: "card", cardId: "c1-02", known: true })
+    expect(progressOf(s, nora.id)).toEqual({ read: ["handbook"], known: ["c1-02"], opened: ["handbook"] })
   })
 })
 
@@ -153,6 +187,27 @@ describe("Learning progress: sanitizing loaded and imported data", () => {
     expect(clean.learning!.maya).toEqual({ read: ["handbook", "funding"], known: ["c4-07", "c9-99"] })
     expect(clean.learning!.alex.known).toHaveLength(KNOWN_MAX)
     expect(withSanitizedLearning(clean)).toBe(clean)
+  })
+
+  it("cleans the opened list like the read list: club ids stay even when not on the club's list, malformed ids go (2026-11-30)", () => {
+    const s = { ...seed(), learning: { maya: { read: ["club-3", "club-0", "handbook"], known: [], opened: ["handbook", "handbook", "club-3", "club-x", 7, "constitution", "club-12345"] } } as unknown as LearningBook }
+    const clean = withSanitizedLearning(s)
+    expect(clean.learning!.maya).toEqual({ read: ["club-3", "handbook"], known: [], opened: ["handbook", "club-3"] })
+    expect(withSanitizedLearning(clean)).toBe(clean)
+    // An entry with only opened links is kept; an opened value that is not a list is dropped.
+    const kept = { ...seed(), learning: { maya: { read: [], known: [], opened: ["funding" as const] } } }
+    expect(withSanitizedLearning(kept)).toBe(kept)
+    expect(withSanitizedLearning({ ...seed(), learning: { maya: { read: [], known: [], opened: "handbook" } } as unknown as LearningBook })).not.toHaveProperty("learning")
+    // Counts read against the club's list only: club-3 is saved but not on the default list.
+    expect(progressOf(clean, "maya").read).toEqual(["club-3", "handbook"])
+  })
+
+  it("cleans opened marks in a loaded save and in an imported file", () => {
+    const saved = { ...seed(), learning: { maya: { read: [], known: [], opened: ["funding", "bogus", "funding"] } } }
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(saved))
+    expect(loadStateWithNotice().state.learning).toEqual({ maya: { read: [], known: [], opened: ["funding"] } })
+    const imported = reducer(seed(), { type: "replace", state: saved as unknown as DemoState })
+    expect(imported.learning).toEqual({ maya: { read: [], known: [], opened: ["funding"] } })
   })
 
   it("removes a book that is not a book, or one left empty", () => {
@@ -202,7 +257,7 @@ describe("Learning progress: sanitizing loaded and imported data", () => {
 
   it("does not carry learning into a new club made in setup", () => {
     const CODE = "12345678-1234-1234-1234-123456789abc"
-    const s = learn(as(seed(), "alex"), { kind: "read", readingId: "handbook", read: true })
+    const s = readIt(as(seed(), "alex"), "handbook")
     expect(s.learning).toBeDefined()
     const mixer = parseCommand("Plan Welcome Mixer on Nov 19, 30 people", s)[0]
     expect(startWorkspace(s, clubDraft(s), mixer, "2026-11-19", CODE)).not.toHaveProperty("learning")
@@ -215,7 +270,7 @@ describe("Learning progress: sanitizing loaded and imported data", () => {
 describe("Learning progress: never sent to the AI or written as text to the log", () => {
   const withLearning = (): DemoState => {
     let s = as(seed(), "maya")
-    for (const readingId of READING_IDS) s = learn(s, { kind: "read", readingId, read: true })
+    for (const readingId of READING_IDS) s = readIt(s, readingId)
     for (const cardId of ["c1-01", "c4-07", "c9-99"]) s = learn(s, { kind: "card", cardId, known: true })
     return s
   }
@@ -255,12 +310,36 @@ describe("Learning progress: never sent to the AI or written as text to the log"
     expect(aiSnapshot(as(named, "sam")).handoff?.roles.map(r => r.roleId)).toEqual(["r-mkt"])
   })
 
+  it("the club's reading list (its titles and links) and opened marks never reach the AI (2026-11-30)", () => {
+    const base = withLearning()
+    const custom = { ...base, org: { ...base.org, handoverReadings: [
+      { id: "handbook", title: "Student Club and Organization Handbook 2026-2027", url: "https://example.org/handbook-copy", kind: "school" as const },
+      { id: "club-1", title: "Platypus Club handoff notes", url: "https://example.org/secret-handoff", why: "What we learned last year.", kind: "club" as const },
+    ] } }
+    const s = readIt(as(custom, "maya"), "club-1")
+    expect(progressOf(s, "maya").opened).toContain("club-1")
+    const { learning: _l, ...rest } = s
+    void _l
+    const { handoverReadings: _r, ...org } = rest.org
+    void _r
+    const plainState = { ...rest, org } as DemoState
+    for (const viewer of ["maya", "alex"]) {
+      const a = aiSnapshot(as(s, viewer)), b = aiSnapshot(as(plainState, viewer))
+      expect(JSON.stringify(a), viewer).toBe(JSON.stringify(b))
+      expect(JSON.stringify(a)).not.toMatch(/handoverReadings|secret-handoff|handoff notes|What we learned|club-1|opened/)
+    }
+    expect(JSON.stringify(commandContext(s))).toBe(JSON.stringify(commandContext(plainState)))
+  })
+
   it("records ids only in the research log, and no activity event", () => {
     let root = { app: as(seed(), "maya"), log: [] as LogEntry[] }
+    root = loggedReducer(root, { action: { type: "learnAction", action: { kind: "open", readingId: "funding" } }, at: 0 })
     root = loggedReducer(root, { action: { type: "learnAction", action: { kind: "read", readingId: "funding", read: true } }, at: 1 })
     root = loggedReducer(root, { action: { type: "learnAction", action: { kind: "card", cardId: "c4-07", known: true } }, at: 2 })
     root = loggedReducer(root, { action: { type: "learnAction", action: { kind: "resetChapter", cardIds: ["c4-07", "c4-08"] } }, at: 3 })
+    expect(root.log.every(e => e.applied)).toBe(true)
     expect(root.log.map(e => e.payload)).toEqual([
+      { kind: "open", readingId: "funding" },
       { kind: "read", readingId: "funding", read: true },
       { kind: "card", cardId: "c4-07", known: true },
       { kind: "resetChapter", cards: 2 },

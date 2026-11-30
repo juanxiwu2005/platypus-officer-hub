@@ -5,8 +5,8 @@ export interface ChapterListProps {
   chapters: Chapter[]
   known: ReadonlySet<string>
   readIds: ReadonlySet<ReadingId>
-  /** Short reading titles for the "Read … first" hint. */
-  readingTitles: Record<ReadingId, string>
+  /** Titles of the readings on the club's list, for the "Read … first" hint; a chapter whose document is not listed shows none. */
+  readingTitles: Partial<Record<ReadingId, string>>
   onOpen(chapterId: ChapterId): void
   /** Optional chapters are hidden unless this is set. */
   showOptional?: boolean
@@ -22,7 +22,7 @@ export function ChapterList({ chapters, known, readIds, readingTitles, onOpen, s
     {chapters.filter(c => showOptional || c.required).map(c => {
       const total = c.cards.length
       const done = c.cards.filter(card => known.has(card.id)).length
-      const first = c.readFirst && !readIds.has(c.readFirst) ? readingTitles[c.readFirst] : null
+      const first = c.readFirst && !readIds.has(c.readFirst) ? readingTitles[c.readFirst] ?? null : null
       const body = <>
         <span className="lp-chapter-title">{c.title}{c.required && <span className="pill sm lp-req">Required</span>}</span>
         {first && !readOnly && <span className="lp-chapter-hint" data-testid="chapter-read-first">{`Read ${first} first`}</span>}
