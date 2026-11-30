@@ -203,11 +203,16 @@ describe("6: focus stays on the page after each lead action", () => {
   })
 
   it("a suggested day moves focus to the status line", () => {
-    rolePage(samNamed())
-    const days = screen.queryByRole("group", { name: "Days you are both free" })
-    if (!days) return // the sample club has no shared free time in the next two weeks
+    // Both share every evening, so the step suggests days.
+    const evenings = Array.from({ length: 7 }, (_, day) => ({ day, from: "18:00", to: "20:00" }))
+    const s = samNamed()
+    rolePage({ ...s, people: s.people.map(p => p.id === "alex" || p.id === "sam" ? { ...p, freeSlots: evenings, weeklyAvailabilityHistory: undefined, availabilityOverrides: undefined } : p) })
+    // The lead may plan the day early: open step 4 ahead of the readings.
+    fireEvent.click(within(screen.getByTestId("step-meet")).getByRole("button", { name: /Step 4/ }))
+    const days = screen.getByRole("group", { name: "Days you are both free" })
     fireEvent.click(within(days).getAllByRole("button")[0])
     expect(document.activeElement).toBe(screen.getByTestId("meet-status"))
+    expect(screen.getByTestId("meet-status").textContent).toMatch(/Planned for/)
   })
 
   it("Confirm the handover moves focus to the line saying it is done", () => {

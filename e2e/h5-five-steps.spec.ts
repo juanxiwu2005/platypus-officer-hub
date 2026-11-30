@@ -87,7 +87,10 @@ test("the whole handover, as the president, the next officer and the outgoing of
   // 5. The president sees what moves and confirms the handover.
   await viewAs(page, "alex")
   const step5 = await openStep(page, "handover")
-  await expect(step5.getByTestId("tasks-that-move").locator("li")).toHaveCount(before.length)
+  // The count of every moving task, the first five by name, then "and N more" (H5 review, finding 10).
+  await expect(step5.getByText(`${before.length} open tasks move from Maya to Taylor`)).toBeVisible()
+  await expect(step5.getByTestId("tasks-that-move").locator("li")).toHaveCount(Math.min(5, before.length))
+  if (before.length > 5) await expect(step5.getByTestId("tasks-that-move-more")).toHaveText(`and ${before.length - 5} more`)
   await step5.getByRole("button", { name: "Confirm the handover", exact: true }).click()
   await expectStep(page, "handover", "done")
   await expect(page.getByTestId("handed-over")).toContainText("Handed over to Taylor Example on")

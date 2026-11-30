@@ -9,7 +9,7 @@ import { REQUIRED_CARD } from "../data/learning/progress"
 import type { DemoState } from "../data/types"
 import type { HandoffAction } from "../data/handoff"
 import Handoff from "../pages/Handoff"
-import HandoverRolePage from "../pages/handover/RolePage"
+import HandoverRolePage, { tasksThatMove } from "../pages/handover/RolePage"
 
 /** The five-step board and role page (W3, docs/feedback-fix/HANDOFF_FIVE_STEP_CONTRACT.md §5). */
 const act = (s: DemoState, action: HandoffAction) => reducer(s, { type: "handoffAction", action })
@@ -163,7 +163,11 @@ describe("Handover role page", () => {
     expect(confirm.disabled).toBe(true)
     const blockers = within(screen.getByTestId("handover-blockers")).getAllByRole("listitem").map(li => li.textContent)
     expect(blockers).toEqual(["Taylor has read 0 of 6 documents.", `Taylor has 0 of ${required.length} rule cards.`, "The one-on-one is not marked as done yet."])
-    expect(within(screen.getByTestId("tasks-that-move")).getAllByRole("link").map(a => a.textContent)).toContain("Reconcile September receipts")
+    // The first five moving tasks by name (H5 review, finding 10), then a count of the rest.
+    const moving = tasksThatMove(named(), "r-fin")
+    expect(moving.map(n => n.title)).toContain("Reconcile September receipts")
+    expect(within(screen.getByTestId("tasks-that-move")).getAllByRole("link").map(a => a.textContent)).toEqual(moving.slice(0, 5).map(n => n.title))
+    expect(screen.getByTestId("tasks-that-move-more").textContent).toBe(`and ${moving.length - 5} more`)
   })
 
   it("the lead's step 4: We talked stays disabled while steps 2–3 are open; a day can be planned from today", () => {
