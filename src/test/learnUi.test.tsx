@@ -67,28 +67,37 @@ describe("CardDeck", () => {
     expect(deckCard().getAttribute("data-side")).toBe("back")
   })
 
-  it("Know it marks the card and leaves the round; Again moves it to the end (no Got it, which is the handbook's word)", () => {
+  it("Know it marks the card and moves on; the count goes 1, 2, 3 of the same total; Again moves the card to the end (2026-11-30)", () => {
     const mark = vi.fn()
     render(<DeckHarness onMark={mark} />)
     openDeck()
+    expect(count()).toBe("Card 1 of 3")
     fireEvent.click(deckCard(), { detail: 1 })
     fireEvent.click(screen.getByRole("button", { name: "Again" }))
     expect(mark).not.toHaveBeenCalled()
+    // Card 1 went to the end of the round; the total stays 3.
     expect(deckCard().textContent).toContain("Question 2?")
+    expect(count()).toBe("Card 1 of 3")
     expect(deckCard().getAttribute("data-side")).toBe("front")
     expect(document.activeElement).toBe(deckCard())
     fireEvent.click(deckCard(), { detail: 1 })
     fireEvent.click(screen.getByRole("button", { name: "Know it" }))
     expect(mark).toHaveBeenCalledWith("c1-02", true)
-    expect(count()).toBe("Card 1 of 2")
+    // The known card stays in the round: the count moves on to 2 of 3, it does not shrink to 1 of 2.
+    expect(count()).toBe("Card 2 of 3")
     expect(deckCard().textContent).toContain("Question 3?")
-    // Round is now 3, 1: Card 1 was sent to the end.
+    // Round is 2, 3, 1. Back to the known card, which says so; then forward again.
+    fireEvent.keyDown(deckCard(), { key: "ArrowLeft" })
+    expect(deckCard().textContent).toContain("Question 2?")
+    expect(screen.getByTestId("deck-known").textContent).toBe("Known")
+    fireEvent.keyDown(deckCard(), { key: "ArrowRight" })
     fireEvent.keyDown(deckCard(), { key: "ArrowRight" })
     expect(deckCard().textContent).toContain("Question 1?")
+    expect(count()).toBe("Card 3 of 3")
     fireEvent.keyDown(deckCard(), { key: "ArrowLeft" })
-    expect(deckCard().textContent).toContain("Question 3?")
-    for (const n of [3, 1]) {
+    for (const [n, k] of [[3, 2], [1, 3]] as const) {
       expect(deckCard().textContent).toContain(`Question ${n}?`)
+      expect(count()).toBe(`Card ${k} of 3`)
       fireEvent.click(deckCard(), { detail: 1 })
       fireEvent.click(screen.getByRole("button", { name: "Know it" }))
     }
@@ -97,6 +106,17 @@ describe("CardDeck", () => {
     // Every card is known now, so the next round studies them all.
     fireEvent.click(screen.getByRole("button", { name: "Study again" }))
     expect(count()).toBe("Card 1 of 3")
+  })
+
+  it("Again on the last card ends the round instead of showing the same card at once", () => {
+    render(<DeckHarness onMark={vi.fn()} />)
+    openDeck()
+    fireEvent.keyDown(deckCard(), { key: "ArrowRight" })
+    fireEvent.keyDown(deckCard(), { key: "ArrowRight" })
+    expect(count()).toBe("Card 3 of 3")
+    fireEvent.click(deckCard(), { detail: 1 })
+    fireEvent.click(screen.getByRole("button", { name: "Again" }))
+    expect(screen.getByTestId("deck-done").textContent).toContain("0 of 3 known")
   })
 
   it("studies only the cards not yet known", () => {

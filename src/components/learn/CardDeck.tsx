@@ -33,8 +33,12 @@ const chevron = (d: string) => <svg viewBox="0 0 24 24" aria-hidden="true" fill=
  * never counts toward the page's word budget. Focus moves in on open, stays inside, and returns to the opener on close.
  */
 export function CardDeck({ chapter, known, onMark, onClose, readFirst }: CardDeckProps) {
+  // The round is fixed when it starts: "Know it" marks a card and moves on, it never removes the card, so the count reads
+  // 1 of 7, 2 of 7, 3 of 7 (2026-11-30: removing it made "Card 1 of 7" turn into "Card 1 of 6"). "Again" moves the card to the
+  // end of the round, which keeps the total. After the last card the round is done.
   const [round, setRound] = useState(() => roundOf(chapter, known))
   const [pos, setPos] = useState(0)
+  const [finished, setFinished] = useState(false)
   const [flipped, setFlipped] = useState(false)
   const box = useRef<HTMLDivElement>(null), card = useRef<HTMLButtonElement>(null), again = useRef<HTMLButtonElement>(null)
   const refocus = useRef(false), keyFlipAt = useRef(-Infinity)
@@ -45,7 +49,7 @@ export function CardDeck({ chapter, known, onMark, onClose, readFirst }: CardDec
   const byId = new Map(chapter.cards.map(c => [c.id, c]))
   const ids = round.filter(cardId => byId.has(cardId))
   const at = Math.min(pos, Math.max(0, ids.length - 1))
-  const current = ids.length ? byId.get(ids[at]) : undefined
+  const current = ids.length && !finished ? byId.get(ids[at]) : undefined
 
   useEffect(() => {
     const dialog = box.current
@@ -69,21 +73,21 @@ export function CardDeck({ chapter, known, onMark, onClose, readFirst }: CardDec
 
   const go = (next: number) => { setPos(next); setFlipped(false); refocus.current = true }
   const move = (delta: number) => { if (ids.length) go(Math.min(ids.length - 1, Math.max(0, at + delta))) }
+  /** Move past the current card: to the next one, or, after the last, to the end of the round. */
+  const advance = () => { if (at >= ids.length - 1) { setFinished(true); setFlipped(false); refocus.current = true } else go(at + 1) }
   function knowIt() {
     if (!current) return
     onMark(current.id, true)
-    const rest = ids.filter(cardId => cardId !== current.id)
-    setRound(rest)
-    go(at >= rest.length ? 0 : at)
+    advance()
   }
   function studyLater() {
     if (!current) return
-    const rest = [...ids.filter(cardId => cardId !== current.id), current.id]
-    setRound(rest)
-    // The card was already last: start the round from the top instead of showing it again at once.
-    go(at === ids.length - 1 && ids.length > 1 ? 0 : at)
+    // The last card again is the end of this round; otherwise it goes to the end and the next card comes up in its place.
+    if (at === ids.length - 1) { advance(); return }
+    setRound([...ids.filter(cardId => cardId !== current.id), current.id])
+    go(at)
   }
-  function studyAgain() { setRound(roundOf(chapter, known)); go(0) }
+  function studyAgain() { setRound(roundOf(chapter, known)); setFinished(false); go(0) }
 
   const flip = () => setFlipped(f => !f)
   // A keyboard press flips on keydown; the click a browser may still send for that key (detail 0) is the same press.
@@ -105,6 +109,7 @@ export function CardDeck({ chapter, known, onMark, onClose, readFirst }: CardDec
       <header className="lp-deck-head">
         <h2 id={`${id}-title`}>{chapter.title}</h2>
         {current && <span className="lp-deck-count" data-testid="deck-count">{`Card ${at + 1} of ${ids.length}`}</span>}
+        {current && known.has(current.id) && <span className="lp-deck-count" data-testid="deck-known">Known</span>}
         <button type="button" className="btn btn-quiet icon-btn" aria-label="Close" onClick={onClose}>{chevron("M6 6l12 12M18 6L6 18")}</button>
       </header>
       {readFirst && !readFirst.read && <p className="lp-deck-hint" data-testid="deck-read-first">Read {readFirst.href ? <a href={readFirst.href} target="_blank" rel="noopener noreferrer" aria-label={`${readFirst.title} (opens in a new tab)`}>{readFirst.title}</a> : <b>{readFirst.title}</b>} first.</p>}
