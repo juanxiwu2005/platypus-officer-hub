@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test"
+import { expect, test, type Locator, type Page } from "@playwright/test"
 import AxeBuilder from "@axe-core/playwright"
 import { closeRail, noOverflow, viewAs } from "./helpers"
 import { savedDemo } from "./demo-contract"
@@ -38,6 +38,13 @@ async function loadStarter(page: Page): Promise<string[]> {
 const block = (page: Page) => stepOf(page, "meet").getByTestId("club-checklist")
 const section = (page: Page) => page.getByTestId("club-checklist-section")
 
+/** `upper` ends above where `lower` starts (document order on screen, both visible). */
+async function expectAbove(upper: Locator, lower: Locator) {
+  const [a, b] = [await upper.boundingBox(), await lower.boundingBox()]
+  expect(a && b, "both are on screen").toBeTruthy()
+  expect(a!.y + a!.height).toBeLessThanOrEqual(b!.y)
+}
+
 async function noSidewaysScroll(page: Page) {
   expect(await noOverflow(page)).toBeLessThanOrEqual(0)
   const size = page.viewportSize()!
@@ -59,16 +66,21 @@ test("the club checklist from Settings → Onboarding, through step 4, the board
   await expect.poll(async () => (await listOf(page)).map(i => i.title)).toEqual(titles)
   expect((await listOf(page)).every(i => !i.doneOn)).toBe(true)
 
-  // Steps 2–3 from saved progress; step 4 is next. The president sees the list under "We talked" and ticks the first item.
+  // Steps 2–3 from saved progress; step 4 is next. The president sees the list (the talk's outline) between the planned day and
+  // "We talked", and ticks the first item.
   await setLearning(page, taylor)
   await closeRail(page)
   await expectStep(page, "meet", "mine")
   const step4 = await openStep(page, "meet")
-  await expect(step4.getByRole("button", { name: "We talked", exact: true })).toBeVisible()
+  const talked = step4.getByRole("button", { name: "We talked", exact: true })
+  await expect(talked).toBeVisible()
   await expect(block(page).getByRole("heading", { name: "Go through these together" })).toBeVisible()
   await expect(block(page).getByTestId("club-checklist-count")).toHaveText(`0 of ${total}`)
   await expect(block(page).getByRole("checkbox")).toHaveCount(total)
   await expect(block(page)).not.toContainText("No deadline")
+  await expectAbove(step4.getByTestId("meet-status"), block(page))
+  await expectAbove(step4.getByLabel("Plan a day (optional)"), block(page))
+  await expectAbove(block(page), talked)
   expect(await serious(page)).toEqual([])
   await noSidewaysScroll(page)
   await block(page).getByRole("checkbox", { name: titles[0], exact: true }).check()
@@ -82,10 +94,12 @@ test("the club checklist from Settings → Onboarding, through step 4, the board
   await expect(page.getByRole("checkbox")).toHaveCount(0)
   await expect(page.getByTestId("club-checklist")).toHaveCount(0)
 
-  // The next officer sees the president's tick under their Confirm and ticks the second item.
+  // The next officer sees the president's tick between their status line and Confirm, and ticks the second item.
   await viewAs(page, taylor)
   const theirs = await openStep(page, "meet")
   await expect(theirs.getByTestId("learn-meet-confirm")).toBeVisible()
+  await expectAbove(theirs.getByTestId("learn-meet-state"), block(page))
+  await expectAbove(block(page), theirs.getByTestId("learn-meet-confirm"))
   await expect(block(page).getByRole("checkbox", { name: titles[0], exact: true })).toBeChecked()
   await block(page).getByRole("checkbox", { name: titles[1], exact: true }).check()
   await expect(block(page).getByTestId("club-checklist-count")).toHaveText(`2 of ${total}`)

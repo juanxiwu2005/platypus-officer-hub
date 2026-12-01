@@ -135,8 +135,8 @@ export default function HandoverRolePage({ roleId }: { roleId: string }) {
     name: () => <NameStep roleId={roleId} isLead={isLead} />,
     read: x => isIncoming ? learn("read", x.done) : <LearnStatus roleId={roleId} kind="read" />,
     cards: x => isIncoming ? learn("cards", x.done) : <LearnStatus roleId={roleId} kind="cards" />,
-    // The club checklist sits under the lead's half here; the next officer's half (LearnSteps) renders it under its own content.
-    meet: () => isIncoming ? learn("meetIncoming") : <><MeetStep roleId={roleId} isLead={isLead} locked={steps[3].locked} /><ClubChecklist roleId={roleId} /></>,
+    // Both halves of step 4 place the club checklist themselves: before the step's action, as the one-on-one's outline.
+    meet: () => isIncoming ? learn("meetIncoming") : <MeetStep roleId={roleId} isLead={isLead} locked={steps[3].locked} />,
     handover: () => <HandoverStepBody roleId={roleId} isLead={isLead} />,
   }
 
@@ -247,6 +247,8 @@ function LearnStatus({ roleId, kind }: { roleId: string; kind: "read" | "cards" 
 /**
  * Step 4 for the lead: an optional day (days when both have shared free time come first, else any date from today) and
  * "We talked", allowed only once steps 1–3 are done. The next officer's half is LearnSteps "meetIncoming".
+ * The club checklist ("Go through these together") is the conversation's outline, so it comes after the day and before
+ * "We talked" (HANDOVER_CHECKLIST_CONTRACT.md §4); ClubChecklist itself decides whether this viewer sees it.
  */
 function MeetStep({ roleId, isLead, locked }: { roleId: string; isLead: boolean; locked: boolean }) {
   const { state } = useStore(); const act = useAct()
@@ -259,10 +261,11 @@ function MeetStep({ roleId, isLead, locked }: { roleId: string; isLead: boolean;
   const leadId = handoverLeadId(state, roleId)
   const incFirst = firstName(state, r?.incomingId) ?? "the next officer"
   const leadFirst = firstName(state, leadId) ?? "The president"
+  const list = <ClubChecklist roleId={roleId} />
   if (m?.presidentOn && m.incomingOn) return <p className="small" ref={status} tabIndex={-1} data-testid="meet-status">Talked on {fmtShort(m.presidentOn)}; {incFirst} confirmed on {fmtShort(m.incomingOn)}.</p>
   if (r?.completed) return <p className="small muted">Done before the handover.</p>
-  if (!isLead) return <p className="small muted">{m?.presidentOn ? `${leadFirst} marked it done; waiting for ${incFirst} to confirm.` : m?.on ? `Planned for ${fmtLong(m.on)}.` : `${leadFirst} and ${incFirst} meet once, one on one.`}</p>
-  if (m?.presidentOn) return <p className="small muted" ref={status} tabIndex={-1} data-testid="meet-status">You marked it done on {fmtShort(m.presidentOn)}. Waiting for {incFirst} to confirm.</p>
+  if (!isLead) return <><p className="small muted">{m?.presidentOn ? `${leadFirst} marked it done; waiting for ${incFirst} to confirm.` : m?.on ? `Planned for ${fmtLong(m.on)}.` : `${leadFirst} and ${incFirst} meet once, one on one.`}</p>{list}</>
+  if (m?.presidentOn) return <><p className="small muted" ref={status} tabIndex={-1} data-testid="meet-status">You marked it done on {fmtShort(m.presidentOn)}. Waiting for {incFirst} to confirm.</p>{list}</>
   const ids = [leadId, r?.incomingId].filter((id): id is string => !!id)
   const suggested = ids.length === 2 ? Array.from({ length: 14 }, (_, i) => addDays(state.today, i))
     .map(date => ({ date, slot: commonMeetingSlots(state, ids, date, 30).slots[0] })).filter(x => !!x.slot).slice(0, 3) : []
@@ -279,6 +282,7 @@ function MeetStep({ roleId, isLead, locked }: { roleId: string; isLead: boolean;
           <button type="submit" className="btn small" disabled={!day || day < state.today}>Plan</button>
         </form>
       </>}
+    {list}
     <div className="action-row">
       <button type="button" className="btn btn-primary" disabled={locked} aria-describedby={locked ? "hand-meet-wait" : undefined} onClick={() => run({ kind: "meetDone", roleId })}>We talked</button>
     </div>

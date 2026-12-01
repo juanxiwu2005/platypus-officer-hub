@@ -125,9 +125,9 @@ button.hand-step-head:focus-visible { outline: none; box-shadow: var(--focus-rin
 .hand-about-body p, .hand-about-body ul { margin: 0; }
 
 /* ---- Club checklist (HC, docs/feedback-fix/HANDOVER_CHECKLIST_CONTRACT.md §4; src/pages/handover/ClubChecklist.tsx) ---- */
-/* In step 4 it sits under the step's own content, set off by a line; after step 4 it is a card of its own under the steps. Each
-   row is a label around a native checkbox and the when label at its end (the whole label is the hit area; its accessible name
-   is the title, the when label is its description). */
+/* In step 4 it sits after the planned day and before the step's action (the one-on-one's outline), set off by a line; after
+   step 4 it is a card of its own under the steps. Each row is a label around a native checkbox and the when label at its end
+   (the whole label is the hit area; its accessible name is the title, the when label is its description). */
 .hc-list { display: grid; gap: var(--s4); min-width: 0; }
 .hc-list[data-variant="step"] { border-top: 1px solid var(--line); padding-top: var(--s5); }
 .hc-list[data-variant="section"] { max-width: 48rem; padding: var(--s5); border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); }

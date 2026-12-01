@@ -61,6 +61,8 @@ function atMeet(list: HandoverChecklistItem[] | null = LIST): DemoState {
 const taylor = (s: DemoState) => incomingFor(s, ROLE) ?? s.handoffRoles.find(h => h.roleId === ROLE)!.incomingId!
 const withTemplate = (s: DemoState): DemoState => { let n = 0; return { ...s, org: { ...s.org, onboardingChecklist: starterChecklist(s, () => `tpl-${++n}`) } } }
 
+/** Whether the elements come in this order in the document. */
+const inOrder = (els: Element[]) => els.every((el, i) => i === 0 || !!(els[i - 1].compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING))
 const rolePage = (initial: DemoState) => render(<MemoryRouter initialEntries={[`/handoff/${ROLE}`]}><StoreProvider initial={initial}><RailProvider><main><HandoverRolePage roleId={ROLE} /></main></RailProvider></StoreProvider></MemoryRouter>)
 const board = (initial: DemoState) => render(<MemoryRouter initialEntries={["/handoff"]}><StoreProvider initial={initial}><RailProvider><main>
   <Routes><Route path="/handoff" element={<Handoff />} /><Route path="/handoff/:roleId" element={<p data-testid="role-route">role page</p>} /></Routes>
@@ -86,10 +88,22 @@ describe("step 4: Go through these together", () => {
     expect(block.textContent).not.toContain("No deadline")
     expect(boxes[2].getAttribute("aria-describedby")).toBeNull()
     expect(boxes.map(b => b.closest("li")!.getAttribute("data-done"))).toEqual(["true", null, null])
-    // It sits under the step's own content: the day and "We talked" come first.
-    const body = step.querySelector<HTMLElement>(".hand-step-body")!
-    expect(body.lastElementChild).toBe(block)
-    expect(within(body).getByRole("button", { name: "We talked" })).toBeTruthy()
+    // The list is the one-on-one's outline: after the planned-day line and the day picker, before "We talked".
+    const order = [
+      within(step).getByTestId("meet-status"),
+      within(step).getByLabelText("Plan a day (optional)"),
+      block,
+      within(step).getByRole("button", { name: "We talked" }),
+    ]
+    expect(inOrder(order)).toBe(true)
+  })
+
+  it("after the lead marks We talked, the list still comes after the status line", () => {
+    rolePage(act(atMeet(), { kind: "meetDone", roleId: ROLE }))
+    const step = screen.getByTestId("step-meet")
+    expect(within(step).getByTestId("meet-status").textContent).toMatch(/^You marked it done/)
+    expect(inOrder([within(step).getByTestId("meet-status"), within(step).getByTestId("club-checklist")])).toBe(true)
+    expect(screen.getAllByTestId("club-checklist")).toHaveLength(1)
   })
 
   it("tapping the when label toggles the item; the checkbox is named by its title alone and described by the when", () => {
@@ -106,13 +120,14 @@ describe("step 4: Go through these together", () => {
     expect(box.checked).toBe(true)
   })
 
-  it("the next officer sees the same block under their Confirm", async () => {
+  it("the next officer sees the same block between their status line and Confirm", async () => {
     const s = atMeet()
     rolePage(as(s, taylor(s)))
     const block = await screen.findByTestId("club-checklist")
     expect(within(block).getAllByRole("checkbox")).toHaveLength(3)
     const meet = within(screen.getByTestId("step-meet")).getByTestId("learn-meet")
-    expect(meet.lastElementChild).toBe(block)
+    expect(inOrder([within(meet).getByTestId("learn-meet-state"), block, within(meet).getByTestId("learn-meet-confirm")])).toBe(true)
+    cleanup()
     expect(within(meet).getByRole("button", { name: "Confirm" })).toBeTruthy()
   })
 
