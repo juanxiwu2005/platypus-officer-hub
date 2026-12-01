@@ -90,6 +90,15 @@ describe("reading a choice", () => {
     expect(describeChange(document.querySelector("#many"), "/team")?.payload).not.toHaveProperty("selected")
     expect(JSON.stringify([describeChange(to, "/"), describeChange(task, "/"), describeChange(document.querySelector("#many"), "/")])).not.toContain("SECRET")
   })
+  it("a checkbox and its group named by club text (the handover's club checklist) record their fixed log names only", () => {
+    html(`<main><fieldset data-log-name="club-checklist-module"><legend>SECRET module</legend><label><input type="checkbox" id="a" data-log-name="club-checklist-item"> SECRET item</label></fieldset>
+      <div role="group" aria-label="SECRET group" data-log-name="club-checklist-module"><label><input type="checkbox" id="b" data-log-name="club-checklist-item"> SECRET other</label></div></main>`)
+    const a = document.querySelector<HTMLInputElement>("#a")!; a.checked = true
+    expect(describeChange(a, "/handoff/r-fin")?.payload).toEqual({ route: "/handoff/r-fin", role: "checkbox", name: "club-checklist-item", checked: true, group: "club-checklist-module", area: "main" })
+    const b = document.querySelector<HTMLInputElement>("#b")!
+    expect(describeChange(b, "/handoff/r-fin")?.payload).toEqual({ route: "/handoff/r-fin", role: "checkbox", name: "club-checklist-item", checked: false, group: "club-checklist-module", area: "main" })
+    expect(JSON.stringify([describeChange(a, "/"), describeChange(b, "/")])).not.toContain("SECRET")
+  })
   it("never reads text, number, date, password or file fields", () => {
     html(`<input type="text" value="SECRET"><input type="number" value="42"><input type="date" value="2026-12-01"><input type="password" value="pw"><input type="file"><textarea>SECRET</textarea>`)
     for (const el of document.querySelectorAll("input, textarea")) expect(describeChange(el, "/")).toBeNull()

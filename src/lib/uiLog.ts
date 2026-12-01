@@ -10,7 +10,9 @@
  * length), scrolling, mouse movement, and the AI's reply text. Query strings are dropped from every address.
  * Controls whose visible name or chosen option would name a person or a club's own text carry `data-log-name` (a fixed
  * name for the log) or, on a drop-down, `data-log-value="omit"` (no chosen value): the Cheers screens use both. A link to an
- * address the club typed carries `data-log-href="omit"` (the handover readings a club added in Settings, 2026-11-30).
+ * address the club typed carries `data-log-href="omit"` (the handover readings a club added in Settings, 2026-11-30). A checkbox
+ * group named by club text carries `data-log-name` too (the club checklist inside a handover, whose item titles and module names
+ * are the club's own: HANDOVER_CHECKLIST_CONTRACT.md §3); the store logs that checklist's ticks by item id only.
  * Nothing here sends anything anywhere; events only go to the in-browser log.
  *
  * Four behaviour-only items approved by Juanxi on 2026-11-07 (docs/PHASE3_DATA_DICTIONARY.md section 11):
@@ -202,7 +204,9 @@ export function describeChange(target: EventTarget | null, route: string): UiEve
     const payload = common(el, route)
     payload.checked = el.checked
     const group = el.closest("fieldset")?.querySelector("legend") ?? el.closest("[role='radiogroup'], [role='group']")
-    if (group) { const g = group.matches("legend") ? clip(ownText(group), 60) : clip(group.getAttribute("aria-label"), 60); if (g) payload.group = g }
+    // A group named by club text (a handover checklist's module) carries `data-log-name`, on the group or its legend, like a control.
+    const fixed = group && (group.getAttribute("data-log-name") ?? group.closest("fieldset")?.getAttribute("data-log-name"))
+    if (group) { const g = fixed ? clip(fixed, 60) : group.matches("legend") ? clip(ownText(group), 60) : clip(group.getAttribute("aria-label"), 60); if (g) payload.group = g }
     return { type: "ui.change", payload }
   }
   if (el instanceof HTMLSelectElement) {
