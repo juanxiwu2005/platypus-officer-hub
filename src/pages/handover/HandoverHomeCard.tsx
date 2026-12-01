@@ -59,14 +59,15 @@ function LeadCard() {
   const more = actions.length - shown.length
   const title = actions.length ? `Handover · ${actions.length === 1 ? "1 thing" : `${actions.length} things`} for you` : "Handover · done for now"
   return <section className="card hp-home" aria-labelledby="hp-home-h" data-testid="handover-lead-card">
-    <header className="hp-home-head">
-      <h2 id="hp-home-h" ref={heading} tabIndex={-1}>{title}</h2>
-      <Link className="btn btn-quiet small" to="/handoff">All handovers</Link>
-    </header>
+    <h2 id="hp-home-h" ref={heading} tabIndex={-1}>{title}</h2>
     {shown.length > 0 && <ul className="hp-home-list">
       {shown.map((a, i) => <LeadRow key={a.roleId} a={a} slot={el => { buttons.current[i] = el }} onAct={action => act(i, action)} />)}
     </ul>}
-    {more > 0 && <p className="hp-home-more"><Link to="/handoff" data-testid="handover-lead-more">{`and ${more} more`}</Link></p>}
+    {/* Below the rows, so the heading keeps its line on a phone. */}
+    <p className="hp-home-foot">
+      {more > 0 && <Link to="/handoff" data-testid="handover-lead-more">{`and ${more} more`}</Link>}
+      <Link to="/handoff">All handovers</Link>
+    </p>
   </section>
 }
 
