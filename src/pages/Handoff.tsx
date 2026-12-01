@@ -4,7 +4,7 @@ import { PageHead } from "../components/Page"
 import { useStore } from "../data/store"
 import type { HandoffAction } from "../data/handoff"
 import { currentHandoverStep, handoverDoneCount, handoverLeadId, handoverLine, handoverSteps, HANDOVER_STEP_IDS, myIncomingRoleId, visibleHandoverRoleIds, type HandoverStep } from "../lib/handoverSteps"
-import { checklistCount } from "../lib/handoverChecklist"
+import { checklistCount, checklistItems } from "../lib/handoverChecklist"
 import { Avatar, Empty } from "../components/ui"
 import "../styles/fb-12-handover.css"
 
@@ -74,7 +74,7 @@ export default function Handoff() {
           const text = outgoingView ? `${inc ? `${inc.name.split(" ")[0]} is on step ${at + 1} of 5.` : "No next officer yet."} Nothing for you to do.` : line.text
           // The club checklist's count (HANDOVER_CHECKLIST_CONTRACT.md §4), for the row's lead and next officer only, while items are
           // open, also after the handover. It never blocks anything; there is no count without a checklist.
-          const club = isLead || (!!r?.incomingId && r.incomingId === me) ? checklistCount(r) : null
+          const club = isLead || (!!r?.incomingId && r.incomingId === me) ? checklistCount({ checklist: checklistItems(state, role.id) }) : null
           return <li key={role.id} className="hand-row" data-mine={line.mine ? "true" : undefined} data-testid={`hand-row-${role.id}`}>
             <Link className="hand-role" to={to}>{role.displayName}<span className="sr-only"> handover</span></Link>
             {/* One name for the pair, so screen readers hear who hands over to whom; the avatars themselves are decoration. */}

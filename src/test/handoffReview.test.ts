@@ -37,7 +37,7 @@ describe("1: a second handoff of a role keeps the first one", () => {
 
 describe("2: only current officers lead or stand in", () => {
   it("a president who handed the role over no longer counts as a leader", () => {
-    // The President role goes last, so it is handed over on its own (naming it opens a one-role round).
+    // The President role is handed over on its own here (naming it opens a one-role round).
     const s = finish({ ...seedDemo(), handoff: null, handoffRoles: [] }, "New President", "r-pres")
     expect(s.people.find(p => p.id === "alex")!.leftOn).toBeTruthy()
     expect(leaders(s)).not.toContain("alex")

@@ -19,6 +19,17 @@ export function checklistSnapshot(s: DemoState, roleId: string): HandoverCheckli
   return itemsForRole(c, roleId).map(({ module, item }) => ({ id: item.id, title: item.title, module: module.title, when: effectiveWhen(module, item) }))
 }
 
+/**
+ * The list a handover shows (Juanxi 2026-11-30, after the first preview): its own copy once it has one; until then, for a handover
+ * with a named next officer, the role's items read live from the template, so a handover named before the template (or before this
+ * feature) still shows the Settings → Onboarding list in step 4. The first tick saves the copy (checklistTick).
+ */
+export function checklistItems(s: DemoState, roleId: string): HandoverChecklistItem[] {
+  const r = s.handoffRoles.find(h => h.roleId === roleId)
+  if (!r?.incomingId) return []
+  return r.checklist?.length ? r.checklist : checklistSnapshot(s, roleId)
+}
+
 /** Ticked and total items of a handover's checklist; null when the handover has no checklist (nothing to show). */
 export function checklistCount(r: Pick<RoleHandoff, "checklist"> | undefined | null): { done: number; total: number } | null {
   const list = r?.checklist
@@ -36,7 +47,7 @@ export const checklistOpen = (r: Pick<RoleHandoff, "checklist"> | undefined | nu
 export function mayTickChecklist(s: DemoState, roleId: string): boolean {
   const r = s.handoffRoles.find(h => h.roleId === roleId)
   const me = s.viewerId
-  if (!me || !r?.incomingId || !r.checklist?.length) return false
+  if (!me || !r?.incomingId || !checklistItems(s, roleId).length) return false
   return me === r.incomingId || me === handoverLeadId(s, roleId)
 }
 

@@ -110,8 +110,8 @@ function MeetStep({ roleId }: { roleId: string }) {
     <p data-testid="learn-meet-day">{m?.on ? <>Planned for <b>{fmtLong(m.on)}</b></> : "No day planned yet."}</p>
     <p className="lp-step-count" role="status" ref={line} tabIndex={-1} id={stateId} data-testid="learn-meet-state">{status}</p>
     {/* The club checklist (HANDOVER_CHECKLIST_CONTRACT.md §4): the one-on-one's outline, tickable by the next officer too, so it
-        comes before Confirm. This is the next officer's half only; the lead's block (with "Add the club checklist") is in the
-        lead's step 4 in RolePage. */}
+        comes before Confirm, and stays after the one-on-one and the handover. This is the next officer's half only; the lead's
+        list is in the lead's step 4 in RolePage. */}
     {mine && <ClubChecklist roleId={roleId} />}
     {!m?.incomingOn && <div className="ctl-row">
       <button type="button" className="btn btn-primary" disabled={!canConfirm} aria-describedby={stateId} onClick={confirm} data-testid="learn-meet-confirm">Confirm</button>

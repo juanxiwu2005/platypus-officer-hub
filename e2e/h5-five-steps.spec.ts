@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test"
 import { closeRail, viewAs } from "./helpers"
 import { savedDemo } from "./demo-contract"
-import { expectStep, incomingIdOf, nameNext, openRolePage, openStep, readAll, REQUIRED_CARD_IDS, rewriteDemo, setLearning, stepOf } from "./handoffHelpers"
+import { confirmHandover, expectStep, incomingIdOf, nameNext, openRolePage, openStep, readAll, REQUIRED_CARD_IDS, rewriteDemo, setLearning, stepOf } from "./handoffHelpers"
 import type { DemoState } from "../src/data/types"
 
 /**
@@ -161,13 +161,16 @@ test("the President role waits for the other roles, with the vice president acti
   await viewAs(page, pat)
   await (await openStep(page, "meet")).getByRole("button", { name: "Confirm", exact: true }).click()
   await expectStep(page, "meet", "done")
-  // Steps 1–4 are done, but the other roles in the round are not handed over yet.
+  // Steps 1–4 are done. The other roles in the round are not handed over yet, and the President role no longer waits for them
+  // (Juanxi 2026-11-30): the vice president confirms it now.
   await viewAs(page, "vera")
-  await expectStep(page, "handover", "waiting")
+  await expectStep(page, "handover", "mine")
   const step5 = await openStep(page, "handover")
-  await expect(step5.getByRole("button", { name: "Confirm the handover", exact: true })).toBeDisabled()
-  await expect(step5.getByTestId("handover-blockers")).toContainText(/^Hand over .*Treasurer.* first\.$/)
-  expect((await savedDemo(page)).roles.find(r => r.id === "r-pres")!.holderId).toBe("alex")
+  await expect(step5.getByTestId("handover-blockers")).toHaveCount(0)
+  await expect(step5).not.toContainText("Waiting on other roles")
+  await confirmHandover(page)
+  await expect.poll(async () => (await savedDemo(page)).roles.find(r => r.id === "r-pres")!.holderId).toBe(pat)
+  expect((await savedDemo(page)).handoffRoles.filter(h => h.roleId !== "r-pres").every(h => !h.completed)).toBe(true)
 })
 
 test("the board stays readable beside the open side panel: the line never collapses to one letter per row", async ({ page, isMobile }) => {

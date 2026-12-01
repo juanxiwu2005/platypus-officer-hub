@@ -14,6 +14,8 @@ The Settings → Onboarding checklist (`docs/feedback-fix/CHECKLIST_MATRIX_CONTR
    - d. **Starter overlap:** the Platypus starter drops the two items the five steps already cover: "Read the ASU student org handbook" (step 2 readings) and "Walk through open work together" (step 4, plus the automatic task move at step 5). Templates already saved are not changed.
 3. **Outside the AI.** Checklist titles, ticks and counts are never sent to the AI. The interaction log records ids only.
 
+4. **Amendment (Juanxi, November 30, 2026, after preview 21): the list lives in step 4, and shows without a copy.** The President handover's one-on-one showed no checklist, because the next officer had been named before the template existed. Now (a) a handover with no copy yet shows the role's template items live (`checklistItems(s, roleId)`, new export), for the lead and the next officer, and the first tick saves the copy (`checklistTick` falls back to the live list), so the "Add the club checklist" button is retired (the `checklistAdd` action stays for old callers); (b) the list stays inside step 4 when the step is done and after the handover (reopen step 4), still tickable, and the separate "Club checklist" section under the steps is removed. Step 5's line and the board count read the same list.
+
 ## 2. Data and helpers (Stage A, frozen)
 
 - `HandoverChecklistItem { id; title; module; when: ChecklistWhen; doneOn?; doneBy? }` in `src/data/types.ts`. `id` is the template item's id, `module` is its module's title at copy time, `when` is the item's effective when (still a relative label, never a date). Ticked means `doneOn` is set.

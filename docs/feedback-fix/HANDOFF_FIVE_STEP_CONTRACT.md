@@ -17,6 +17,8 @@ This replaces the six-step Handoff of November 29 (PROGRESS entry "Handoff in si
    **7a. Amendment (main-agent decision, November 30, 2026, after the independent review; to be confirmed by Juanxi).** Nobody leads their own handover. For the President role the lead is the vice president, except when the vice president is the named next officer: then the president leads steps 4 and 5. No one may name themself. For the President role's successor, the vice president may name anyone except themself, and only the president may name the vice president. `handoverLeadId(s, roleId)` keeps its signature and now reads the record's `incomingId`; `mayNameSuccessor(s, roleId, personId | null)` (new export) holds the naming rule for the reducer and the name list.
 8. **Tasks move automatically.** At the handover the outgoing officer's open tasks get the next officer as owner. A task that was Not claimed becomes To do; every other status stays. No one-by-one "I've got it" claim. This supersedes decision D-2a of November 9.
 
+   **7b. Amendment (Juanxi, November 30, 2026, after preview 21):** "The President role still goes last" is withdrawn. Each role is handed over on its own, the President role included: its step 5 opens when its own steps 1–4 are done, whatever other roles are still open. `presidentRoleWaitsFor` and `HandoverStep.waitsFor` are removed, and `handoverBlockers` no longer lists other roles. After the President handover, the new president leads the remaining roles (`handoverLeadId` reads the current holders).
+
 ## 2. Step model (Stage A, frozen): `src/lib/handoverSteps.ts`
 
 | # | id | Actor | Done when | Opens when |
@@ -25,7 +27,7 @@ This replaces the six-step Handoff of November 29 (PROGRESS entry "Handoff in si
 | 2 | `read` | incoming | every reading on the club's list (`handoverReadingIds`, default the six school documents; §10) in `learning[incomingId].read` (or completed) | step 1 done |
 | 3 | `cards` | incoming | 75 of 75 required cards known (or completed) | steps 1–2 done |
 | 4 | `meet` | both | `meeting.presidentOn` and `meeting.incomingOn` set (or completed) | steps 1–3 done |
-| 5 | `handover` | lead | `completed` | steps 1–4 done, and for the President role every other role in the round completed |
+| 5 | `handover` | lead | `completed` | steps 1–4 done (amendment 7b: the President role no longer waits for other roles) |
 
 "lead" is `handoverLeadId(s, roleId)`. Exported functions, whose signatures must not change: `HANDOVER_STEP_IDS`, `HANDOVER_STEP_TITLES`, `handoverLeadId`, `handoverLearning`, `meetingDone`, `presidentRoleWaitsFor`, `handoverBlockers`, `handoverSteps`, `currentHandoverStep`, `handoverDoneCount`, `handoverLine`, `visibleHandoverRoleIds`, `myIncomingRoleId`. Tests: `src/test/handoverSteps.test.ts`. The old `src/lib/handoffSteps.ts` stays until W4 removes it, once nothing imports it.
 

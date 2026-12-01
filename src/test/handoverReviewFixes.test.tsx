@@ -238,10 +238,14 @@ describe("6: focus stays on the page after each lead action", () => {
 describe("7–9: lines say who acts, in the viewer's own words", () => {
   const season = () => oldSeason(plain())
 
-  it("7: the President role's last step names the roles it waits for", () => {
+  it("7: the President role waits for no other role (Juanxi 2026-11-30): its lead confirms it like any other", () => {
     const s = readyToHandOver(season(), "r-pres", { kind: "existing", personId: "jordan" })
-    expect(handoverLine(s, handoverSteps(s, "r-pres")).text).toBe("You: after Treasurer, Events lead, Marketing lead, Secretary, confirm the handover")
-    expect(handoverLine(as(s, "jordan"), handoverSteps(as(s, "jordan"), "r-pres")).text).toBe("After Treasurer, Events lead, Marketing lead, Secretary, confirm the handover")
+    expect(handoverLine(s, handoverSteps(s, "r-pres")).text).toBe("You: confirm the handover")
+    expect(handoverLine(as(s, "jordan"), handoverSteps(as(s, "jordan"), "r-pres")).text).toBe("Alex: confirm the handover")
+    rolePage(s, "r-pres")
+    const step = screen.getByTestId("step-handover")
+    expect(step.textContent).not.toMatch(/Waiting on other roles|Hand over .* first|After Treasurer/)
+    expect((screen.getByRole("button", { name: "Confirm the handover" }) as HTMLButtonElement).disabled).toBe(false)
   })
 
   it("8: a role left open reads Left open, on the board line and in step 5", () => {

@@ -39,8 +39,6 @@ export interface HandoverStep {
   mine: boolean
   /** A short "what is left", e.g. "2 of 6 read", "31 of 75 cards". */
   detail: string
-  /** Step 5 of the President role only: the roles it still waits for (presidentRoleWaitsFor), when any. */
-  waitsFor?: string[]
 }
 
 const holderOf = (s: DemoState, fn: string) => s.roles.find(r => r.fn === fn)?.holderId ?? null
@@ -87,16 +85,6 @@ export function handoverLearning(s: DemoState, personId: string | null) {
 export const meetingDone = (m: HandoverMeeting | undefined | null) => !!m?.presidentOn && !!m?.incomingOn
 
 /**
- * The President role goes last: finishing it passes the president's rights on, so it waits while another role in this round is
- * not handed over. Names of the roles it waits for.
- */
-export function presidentRoleWaitsFor(s: DemoState, roleId: string): string[] {
-  const role = s.roles.find(r => r.id === roleId)
-  if (role?.fn !== "president") return []
-  return s.handoffRoles.filter(h => h.roleId !== roleId && !h.completed).map(h => s.roles.find(r => r.id === h.roleId)?.displayName).filter((n): n is string => !!n)
-}
-
-/**
  * Why "Confirm the handover" cannot be pressed yet, in plain words, in step order; empty when it can. The reducer refuses the
  * handover while this is not empty (W1), and the page shows the same lines under the disabled button.
  */
@@ -111,8 +99,6 @@ export function handoverBlockers(s: DemoState, roleId: string): string[] {
   if (l.cards < l.required) out.push(`${first} has ${l.cards} of ${l.required} rule cards.`)
   if (!r.meeting?.presidentOn) out.push("The one-on-one is not marked as done yet.")
   else if (!r.meeting.incomingOn) out.push(`${first} has not confirmed the one-on-one yet.`)
-  const waits = presidentRoleWaitsFor(s, roleId)
-  if (waits.length) out.push(`Hand over ${waits.join(", ")} first.`)
   return out
 }
 
@@ -139,7 +125,7 @@ export function handoverSteps(s: DemoState, roleId: string): HandoverStep[] {
     read: isIncoming,
     cards: isIncoming,
     meet: (isLead && !m?.presidentOn) || (isIncoming && !!m?.presidentOn && !m?.incomingOn),
-    handover: isLead && presidentRoleWaitsFor(s, roleId).length === 0,
+    handover: isLead,
   }
   const detail: Record<HandoverStepId, string> = {
     name: incomingId ? s.people.find(p => p.id === incomingId)?.name ?? "Named" : completed ? "left open" : "name the next officer",
@@ -150,11 +136,10 @@ export function handoverSteps(s: DemoState, roleId: string): HandoverStep[] {
   }
   const actor: Record<HandoverStepId, HandoverActor> = { name: "lead", read: "incoming", cards: "incoming", meet: "both", handover: "lead" }
   const ids = (a: HandoverActor) => (a === "lead" ? [leadId] : a === "incoming" ? [incomingId] : [leadId, incomingId]).filter((id): id is string => !!id)
-  const waits = completed ? [] : presidentRoleWaitsFor(s, roleId)
   return HANDOVER_STEP_IDS.map((id, i) => {
     const locked = !done[id] && HANDOVER_STEP_IDS.slice(0, i).some(prev => !done[prev])
     const step: HandoverStep = { id, title: HANDOVER_STEP_TITLES[id], actor: actor[id], actorIds: ids(actor[id]), done: done[id], locked, mine: mineFor[id] && !done[id] && !locked, detail: detail[id] }
-    return id === "handover" && waits.length ? { ...step, waitsFor: waits } : step
+    return step
   })
 }
 
@@ -169,7 +154,6 @@ export const handoverDoneCount = (steps: HandoverStep[]) => steps.filter(x => x.
 
 /**
  * One line for a role row: the viewer's own open step first ("You: …"), otherwise who acts on the first open step and what is left.
- * The President role's last step waits for the other roles: "After <roles>, confirm the handover" ("You: after …" for its lead).
  * After the handover: "Handed over", or "Left open" when nobody took the role.
  */
 export function handoverLine(s: DemoState, steps: HandoverStep[]): { text: string; mine: boolean; done: boolean } {
@@ -178,10 +162,6 @@ export function handoverLine(s: DemoState, steps: HandoverStep[]): { text: strin
   const mine = steps.find(x => x.mine)
   if (mine) return { text: `You: ${mine.id === "name" ? "name the next officer" : mine.id === "meet" ? "one-on-one" : mine.id === "handover" ? "confirm the handover" : mine.detail}`, mine: true, done: false }
   const next = steps.find(x => !x.done)!
-  if (next.id === "handover" && !next.locked && next.waitsFor?.length) {
-    const lead = !!s.viewerId && next.actorIds[0] === s.viewerId
-    return { text: `${lead ? "You: after" : "After"} ${next.waitsFor.join(", ")}, confirm the handover`, mine: false, done: false }
-  }
   // The one-on-one waits on the president until they mark it done, then on the next officer's confirmation.
   const waitingOnIncoming = next.id === "meet" && next.detail.startsWith("waiting")
   const whoId = waitingOnIncoming ? next.actorIds[next.actorIds.length - 1] : next.actorIds[0]

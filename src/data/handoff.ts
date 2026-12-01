@@ -3,8 +3,8 @@ import { demoEmail } from "./structure"
 import { validDate } from "../lib/commands"
 import { handoffDates, applySchedule } from "../engine/schedule"
 import { addNotices } from "./taskWorkflow"
-import { handoverLeadId, handoverLearning, mayNameSuccessor, meetingDone, presidentRoleWaitsFor } from "../lib/handoverSteps"
-import { checklistSnapshot, mayAddChecklist, mayTickChecklist, sanitizeHandoverChecklist } from "../lib/handoverChecklist"
+import { handoverLeadId, handoverLearning, mayNameSuccessor, meetingDone } from "../lib/handoverSteps"
+import { checklistItems, checklistSnapshot, mayAddChecklist, mayTickChecklist, sanitizeHandoverChecklist } from "../lib/handoverChecklist"
 /** Who takes the role over: a new person, someone already in the club (an officer or a former officer), or nobody yet (the role stays open). */
 export type Successor=|{kind:"new";name:string}|{kind:"existing";personId:string}|{kind:"vacant"}
 /**
@@ -48,12 +48,14 @@ export function changeHandoff(s:DemoState,a:HandoffAction):DemoState{
  // The club checklist is never a step gate and stays tickable after the handover while the round is the role's record, so a tick
  // needs only the record (the season check below is for the steps). The same state when the item is already in that state.
  if(a.kind==="checklistTick"){
-  if(!record||typeof a.done!=="boolean"||!mayTickChecklist(s,record.roleId)||!Array.isArray(record.checklist))return s
-  const item=record.checklist.find(i=>i.id===a.itemId)
+  if(!record||typeof a.done!=="boolean"||!mayTickChecklist(s,record.roleId))return s
+  // Without its own copy yet the handover shows the template's items live; the first tick saves that copy.
+  const list=checklistItems(s,record.roleId)
+  const item=list.find(i=>i.id===a.itemId)
   if(!item||!!item.doneOn===a.done)return s
   const {doneOn:_on,doneBy:_by,...open}=item
   const ticked:HandoverChecklistItem=a.done?{...open,doneOn:s.today,doneBy:s.viewerId}:open
-  return update({checklist:record.checklist.map(i=>i===item?ticked:i)})
+  return update({checklist:list.map(i=>i===item?ticked:i)})
  }
  if(!record||!s.handoff)return s
  // A handover named before the template had items for the role: the lead copies the role's items now.
@@ -186,7 +188,7 @@ function completeHandoff(s:DemoState,record:RoleHandoff,given:Successor|undefine
  if(record.incomingId&&given)return s
  // Without a named next officer only "leave open" remains: a new person or club member is named with setIncoming first.
  const succ:Successor|undefined=record.incomingId?{kind:"existing",personId:record.incomingId}:given?.kind==="vacant"?given:undefined
- if(!succ||(succ.kind!=="vacant"&&!(learned(s,record)&&meetingDone(record.meeting)&&!presidentRoleWaitsFor(s,role.id).length)))return s
+ if(!succ||(succ.kind!=="vacant"&&!(learned(s,record)&&meetingDone(record.meeting))))return s
  const holder=s.people.find(p=>p.id===role.holderId)
  if(role.holderId&&!holder)return s
  let incoming:Person|null=null,vacated:Role|undefined

@@ -180,16 +180,20 @@ describe("the interaction log", () => {
 })
 
 describe("step 4 without a checklist", () => {
-  it("with a template for the role, the lead gets Add the club checklist (checklistAdd); the next officer sees nothing", async () => {
+  it("named before the template had items: step 4 shows the role's Settings → Onboarding items live, for the lead and the next officer", async () => {
+    // Juanxi 2026-11-30 (preview 21): the President handover's one-on-one showed no checklist, because Tony was named first.
     const s = withTemplate(atMeet(null))
     const { unmount } = rolePage(s)
-    expect(screen.queryByTestId("club-checklist-setup")).toBeNull()
-    fireEvent.click(within(screen.getByTestId("step-meet")).getByRole("button", { name: "Add the club checklist" }))
-    expect(sent()).toEqual([{ kind: "checklistAdd", roleId: ROLE }])
+    const block = within(screen.getByTestId("step-meet")).getByTestId("club-checklist")
+    expect(within(block).getByTestId("club-checklist-count").textContent).toBe("0 of 15")
+    expect(within(block).getByRole("checkbox", { name: "Get added as a bank co-signer" })).toBeTruthy()
+    expect(screen.queryByRole("button", { name: "Add the club checklist" })).toBeNull()
+    fireEvent.click(within(block).getByRole("checkbox", { name: "Join the officer group chat" }))
+    expect(sent()).toEqual([{ kind: "checklistTick", roleId: ROLE, itemId: expect.stringMatching(/^tpl-/), done: true }])
     unmount()
     rolePage(as(s, taylor(s)))
     await screen.findByTestId("learn-meet")
-    expect(screen.queryByRole("button", { name: "Add the club checklist" })).toBeNull()
+    expect(within(screen.getByTestId("learn-meet")).getByTestId("club-checklist-count").textContent).toBe("0 of 15")
     expect(screen.queryByTestId("club-checklist-setup")).toBeNull()
   })
 
@@ -220,7 +224,7 @@ describe("step 4 without a checklist", () => {
   })
 })
 
-describe("step 5 and the Club checklist section", () => {
+describe("step 5, and the list after step 4", () => {
   /** Steps 1–4 done, with the list on the record; the lead is the viewer. */
   const ready = (list: HandoverChecklistItem[] | null = LIST) => withRecord(readyToHandOver(as({ ...seedDemo(), handoff: null, handoffRoles: [] }, "alex"), ROLE), ROLE, { checklist: list ?? undefined })
 
@@ -259,48 +263,51 @@ describe("step 5 and the Club checklist section", () => {
     expect(screen.queryByTestId("club-checklist-open")).toBeNull()
   })
 
-  it("after step 4 the list is its own section under the steps, still tickable, and never shown twice", () => {
+  it("after step 4 the list stays in step 4: reopening the done step shows it, still tickable, once, with no separate section", () => {
     rolePage(ready())
-    const section = screen.getByTestId("club-checklist-section")
-    expect(within(section).getByRole("heading", { level: 2, name: "Club checklist" })).toBeTruthy()
-    expect(within(section).getAllByRole("heading", { level: 3 }).map(h => h.textContent)).toEqual(["Access", "People"])
-    expect(within(section).getByTestId("club-checklist-count").textContent).toBe("1 of 3")
-    expect(section.compareDocumentPosition(screen.getByRole("list", { name: "Five steps" })) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy()
-    expect(screen.queryByTestId("club-checklist")).toBeNull()
-    // Reopening the done step 4 shows its read-only line; the list stays in the section only.
+    expect(screen.queryByTestId("club-checklist")).toBeNull() // step 5 is the open step
     fireEvent.click(within(screen.getByTestId("step-meet")).getByRole("button", { name: /^Step 4:/ }))
-    expect(within(screen.getByTestId("step-meet")).getByTestId("meet-status")).toBeTruthy()
-    expect(screen.queryByTestId("club-checklist")).toBeNull()
-    expect(screen.getAllByTestId("club-checklist-section")).toHaveLength(1)
+    const meet = screen.getByTestId("step-meet")
+    const block = within(meet).getByTestId("club-checklist")
+    expect(inOrder([within(meet).getByTestId("meet-status"), block])).toBe(true)
+    expect(within(block).getAllByRole("heading", { level: 4 }).map(h => h.textContent)).toEqual(["Access", "People"])
+    expect(within(block).getByTestId("club-checklist-count").textContent).toBe("1 of 3")
+    expect(screen.queryByTestId("club-checklist-section")).toBeNull()
     expect(screen.getAllByRole("checkbox")).toHaveLength(3)
-    fireEvent.click(within(section).getByRole("checkbox", { name: "Review the budget sheet" }))
+    fireEvent.click(within(block).getByRole("checkbox", { name: "Review the budget sheet" }))
     expect(sent()).toEqual([{ kind: "checklistTick", roleId: ROLE, itemId: "ck-2", done: true }])
   })
 
-  it("after the handover the lead and the next officer still tick in the section; the outgoing officer sees nothing", () => {
+  it("after the handover the lead and the next officer still tick in step 4; the outgoing officer sees nothing", async () => {
     const s0 = ready()
     const who = taylor(s0)
     const done = withRecord(act(s0, { kind: "complete", roleId: ROLE }), ROLE, { checklist: LIST })
     expect(done.handoffRoles.find(h => h.roleId === ROLE)!.completed).toBe(true)
+    const openStep4 = () => fireEvent.click(within(screen.getByTestId("step-meet")).getByRole("button", { name: /^Step 4:/ }))
     const { unmount } = rolePage(as(done, "alex"))
     expect(screen.getByTestId("handed-over")).toBeTruthy()
-    fireEvent.click(within(screen.getByTestId("club-checklist-section")).getByRole("checkbox", { name: "Meet the faculty advisor" }))
+    openStep4()
+    fireEvent.click(within(screen.getByTestId("club-checklist")).getByRole("checkbox", { name: "Meet the faculty advisor" }))
     unmount()
     const second = rolePage(as(done, who))
-    fireEvent.click(within(screen.getByTestId("club-checklist-section")).getByRole("checkbox", { name: "Get added to the bank account" }))
+    openStep4()
+    fireEvent.click(within(await screen.findByTestId("club-checklist")).getByRole("checkbox", { name: "Get added to the bank account" }))
     expect(sent()).toEqual([
       { kind: "checklistTick", roleId: ROLE, itemId: "ck-3", done: true },
       { kind: "checklistTick", roleId: ROLE, itemId: "ck-1", done: false },
     ])
     second.unmount()
     rolePage(as(done, "maya"))
-    expect(screen.queryByTestId("club-checklist-section")).toBeNull()
+    openStep4()
+    expect(screen.queryByTestId("club-checklist")).toBeNull()
     expect(screen.queryAllByRole("checkbox")).toHaveLength(0)
   })
 
-  it("no section without a checklist", () => {
+  it("with no template items, the done step 4 tells the lead where the checklist is set up", () => {
     rolePage(ready(null))
-    expect(screen.queryByTestId("club-checklist-section")).toBeNull()
+    fireEvent.click(within(screen.getByTestId("step-meet")).getByRole("button", { name: /^Step 4:/ }))
+    expect(within(screen.getByTestId("step-meet")).getByTestId("club-checklist-setup")).toBeTruthy()
+    expect(screen.queryAllByRole("checkbox")).toHaveLength(0)
   })
 })
 

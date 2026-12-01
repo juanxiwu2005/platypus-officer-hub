@@ -57,7 +57,10 @@ describe("who may tick and add", () => {
     expect(mayTickChecklist({ ...s, viewerId: "sam" }, "r-fin")).toBe(false)
     const done = named(base(), "r-fin", "jordan", { checklist: [item], completed: true })
     expect(mayTickChecklist({ ...done, viewerId: "jordan" }, "r-fin")).toBe(true)
-    expect(mayTickChecklist(named(base(), "r-fin", "jordan"), "r-fin")).toBe(false)
+    // No copy yet: the template's items show live and may be ticked (the first tick saves the copy); no template, nothing to tick.
+    expect(mayTickChecklist(named(base(), "r-fin", "jordan"), "r-fin")).toBe(true)
+    const bare = base()
+    expect(mayTickChecklist(named({ ...bare, org: { ...bare.org, onboardingChecklist: undefined } }, "r-fin", "jordan"), "r-fin")).toBe(false)
   })
   it("only the lead may add, once someone is named, before the handover, when the record has none and the template has items", () => {
     const s = named(base(), "r-fin", "jordan")

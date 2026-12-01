@@ -4,7 +4,7 @@ import { loadStateWithNotice, reducer, STORAGE_KEY } from "../data/store"
 import { withSanitizedMeetings } from "../data/handoff"
 import { deriveActivity } from "../data/activity"
 import { addDays } from "../lib/dates"
-import { handoverBlockers, handoverSteps } from "../lib/handoverSteps"
+import { handoverBlockers, handoverLeadId, handoverSteps } from "../lib/handoverSteps"
 import { act, as, handOver, incomingFor, learnedAll, oldSeason, readyToHandOver, REQUIRED_CARD_IDS } from "./handoverHelpers"
 import type { DemoState, Node, RoleHandoff } from "../data/types"
 import type { HandoffAction } from "../data/handoff"
@@ -198,14 +198,23 @@ describe("confirming the handover", () => {
       [readyToHandOver(season, "r-pres", { kind: "new", name: "Pat Example" }), "r-pres"], [readyToHandOver(plain(), "r-pres", { kind: "new", name: "Pat Example" }), "r-pres"],
       [listed(met, ["handbook", "funding"], true), "r-fin"], [listed(met, ["handbook", "funding"]), "r-fin"], [listed(as(act(as(act(partial(5, 75), { kind: "meetDone", roleId: "r-fin" }), who), { kind: "meetConfirm", roleId: "r-fin" }), "alex"), ["handbook"]), "r-fin"]]
     for (const [s, roleId] of states) expect(act(s, { kind: "complete", roleId }) !== s).toBe(handoverBlockers(s, roleId).length === 0)
-    expect(states.filter(([s, roleId]) => handoverBlockers(s, roleId).length === 0)).toHaveLength(3)
+    // The President role no longer waits for the other roles (Juanxi 2026-11-30), so its ready state in a full season counts too.
+    expect(states.filter(([s, roleId]) => handoverBlockers(s, roleId).length === 0)).toHaveLength(4)
   })
 
-  it("the President role still goes last", () => {
+  it("each role is handed over on its own: the President role does not wait for the others, and the new president leads the rest", () => {
+    // Juanxi 2026-11-30: "Handoff does not need to wait for the other roles"; this supersedes five-step decision 7's "President goes last".
     let s = oldSeason(plain())
     s = readyToHandOver(s, "r-pres", { kind: "new", name: "Pat Example" })
-    expect(handoverBlockers(s, "r-pres")[0]).toMatch(/^Hand over .*Treasurer/)
-    expect(act(s, { kind: "complete", roleId: "r-pres" })).toBe(s)
+    expect(handoverBlockers(s, "r-pres")).toEqual([])
+    expect(s.handoffRoles.filter(h => h.roleId !== "r-pres").every(h => !h.completed)).toBe(true)
+    const done = act(s, { kind: "complete", roleId: "r-pres" })
+    expect(done).not.toBe(s)
+    expect(done.handoffRoles.find(h => h.roleId === "r-pres")?.completed).toBe(true)
+    const pat = holder(done, "r-pres")!
+    expect(done.people.find(p => p.id === pat)?.name).toBe("Pat Example")
+    expect(handoverLeadId(done, "r-fin")).toBe(pat)
+    expect(done.handoffRoles.find(h => h.roleId === "r-fin")?.completed).toBe(false)
   })
 
   it("leaving a role open is a separate lead decision with no step gates, even without a season", () => {

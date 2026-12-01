@@ -34,9 +34,8 @@ async function loadStarter(page: Page): Promise<string[]> {
   expect(titles.length).toBeGreaterThan(3)
   return titles
 }
-/** The checklist block in step 4 (open), or the section under the steps. */
+/** The checklist block, which lives in step 4 (open, done, and after the handover). */
 const block = (page: Page) => stepOf(page, "meet").getByTestId("club-checklist")
-const section = (page: Page) => page.getByTestId("club-checklist-section")
 
 /** `upper` ends above where `lower` starts (document order on screen, both visible). */
 async function expectAbove(upper: Locator, lower: Locator) {
@@ -129,28 +128,30 @@ test("the club checklist from Settings → Onboarding, through step 4, the board
   expect(await serious(page)).toEqual([])
   await noSidewaysScroll(page)
 
-  // Step 4 done: the list moves to its own section. Step 5 reminds that items are open; the button stays enabled.
+  // Step 4 done: the list stays in step 4 (reopen it), with no separate section. Step 5 reminds that items are open.
   await openRolePage(page, ROLE, "Treasurer")
   await meet(page, "alex", taylor)
-  await expect(block(page)).toHaveCount(0)
-  await expect(section(page).getByRole("heading", { name: "Club checklist" })).toBeVisible()
+  await openStep(page, "meet")
+  await expect(block(page).getByTestId("club-checklist-count")).toHaveText(`2 of ${total}`)
+  await expect(page.getByTestId("club-checklist-section")).toHaveCount(0)
   const step5 = await openStep(page, "handover")
   await expect(step5.getByTestId("club-checklist-open")).toHaveText(`${total - 2} club items are not ticked yet. You can still confirm the handover.`)
   await expect(step5.getByRole("button", { name: "Confirm the handover", exact: true })).toBeEnabled()
   await expect(step5.getByTestId("handover-blockers")).toHaveCount(0)
-  await expect(section(page)).toHaveCount(1)
   await confirmHandover(page)
   await expect(page.getByTestId("handed-over")).toContainText("Handed over to Taylor Example")
 
-  // After the handover both still tick, in the section.
-  await expect(section(page).getByTestId("club-checklist-count")).toHaveText(`2 of ${total}`)
-  await section(page).getByRole("checkbox", { name: titles[2], exact: true }).check()
-  await expect(section(page).getByTestId("club-checklist-count")).toHaveText(`3 of ${total}`)
+  // After the handover both still tick, in step 4.
+  await openStep(page, "meet")
+  await expect(block(page).getByTestId("club-checklist-count")).toHaveText(`2 of ${total}`)
+  await block(page).getByRole("checkbox", { name: titles[2], exact: true }).check()
+  await expect(block(page).getByTestId("club-checklist-count")).toHaveText(`3 of ${total}`)
   await viewAs(page, taylor)
   await openRolePage(page, ROLE, "Treasurer")
-  await section(page).getByRole("checkbox", { name: titles[3], exact: true }).check()
-  await section(page).getByRole("checkbox", { name: titles[0], exact: true }).uncheck()
-  await expect(section(page).getByTestId("club-checklist-count")).toHaveText(`3 of ${total}`)
+  await openStep(page, "meet")
+  await block(page).getByRole("checkbox", { name: titles[3], exact: true }).check()
+  await block(page).getByRole("checkbox", { name: titles[0], exact: true }).uncheck()
+  await expect(block(page).getByTestId("club-checklist-count")).toHaveText(`3 of ${total}`)
   await expect.poll(async () => (await listOf(page)).map(i => !!i.doneOn).slice(0, 4)).toEqual([false, true, true, true])
   expect(await serious(page)).toEqual([])
   await noSidewaysScroll(page)
@@ -161,7 +162,7 @@ test("the club checklist from Settings → Onboarding, through step 4, the board
   await expect(page.getByTestId(`hand-row-${ROLE}`).getByTestId("hand-club")).toHaveText(`Club 3/${total}`)
 })
 
-test("a handover named before the template: the president adds the club checklist in step 4", async ({ page }) => {
+test("a handover named before the template: step 4 shows the role's template items live, and the first tick saves them", async ({ page }) => {
   test.setTimeout(90_000)
   await openRolePage(page, ROLE, "Treasurer")
   await nameNext(page, { name: "Taylor Example" })
@@ -186,9 +187,15 @@ test("a handover named before the template: the president adds the club checklis
   await expect(page).toHaveURL(/#\/settings\?tab=onboarding/)
   const titles = await loadStarter(page)
   await openRolePage(page, ROLE, "Treasurer")
-  const again = await openStep(page, "meet")
-  await again.getByRole("button", { name: "Add the club checklist", exact: true }).click()
+  await openStep(page, "meet")
   await expect(block(page).getByTestId("club-checklist-count")).toHaveText(`0 of ${titles.length}`)
-  await expect(block(page).getByRole("heading", { name: "Go through these together" })).toBeFocused()
+  await expect(page.getByRole("button", { name: "Add the club checklist" })).toHaveCount(0)
+  expect((await record(page))?.checklist).toBeUndefined()
+  await block(page).getByRole("checkbox", { name: titles[0], exact: true }).check()
+  await expect(block(page).getByTestId("club-checklist-count")).toHaveText(`1 of ${titles.length}`)
   await expect.poll(async () => (await listOf(page)).map(i => i.title)).toEqual(titles)
+  // The next officer sees the same list in their step 4.
+  await viewAs(page, taylor)
+  await openStep(page, "meet")
+  await expect(block(page).getByTestId("club-checklist-count")).toHaveText(`1 of ${titles.length}`)
 })

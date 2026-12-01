@@ -13,10 +13,10 @@ import { roleDossier, type DossierBlock, type DossierRow } from "../../lib/roleD
 import { withSourceNames } from "../../lib/sourceNames"
 import {
   currentHandoverStep, handoverBlockers, handoverLeadId, handoverLearning, handoverSteps, mayNameSuccessor, myIncomingRoleId,
-  presidentRoleWaitsFor, visibleHandoverRoleIds, type HandoverStep,
+  visibleHandoverRoleIds, type HandoverStep,
 } from "../../lib/handoverSteps"
-import { checklistOpen } from "../../lib/handoverChecklist"
-import { ClubChecklist, checklistInSection } from "./ClubChecklist"
+import { checklistItems, checklistOpen } from "../../lib/handoverChecklist"
+import { ClubChecklist } from "./ClubChecklist"
 import "../../styles/fb-12-handover.css"
 
 /** The next officer's reading, cards and half of the one-on-one (W2). Loaded lazily, so the card content never reaches the entry. */
@@ -93,14 +93,12 @@ export default function HandoverRolePage({ roleId }: { roleId: string }) {
   const isIncoming = !!incomingId && incomingId === me
   const isOutgoing = !isLead && !!outgoingId && outgoingId === me
   const m = r?.meeting
-  const waits = presidentRoleWaitsFor(state, roleId)
   const incFirst = firstName(state, incomingId) ?? "The next officer"
 
   const stateLabel = (x: HandoverStep): string => {
     if (x.done) return "Done"
     if (x.mine) return "Your step"
     if (x.locked) return "Locked"
-    if (x.id === "handover" && waits.length) return "Waiting on other roles"
     const whoId = x.id === "meet" && m?.presidentOn ? incomingId : x.actorIds[0]
     const who = whoId === me ? undefined : firstName(state, whoId)
     return who ? `Waiting on ${who}` : "Waiting"
@@ -110,7 +108,7 @@ export default function HandoverRolePage({ roleId }: { roleId: string }) {
     if (x.id === "meet") return meetingDoneLine() ?? (m?.presidentOn ? (isIncoming ? "Waiting for your confirmation" : `Waiting for ${incFirst}'s confirmation`) : m?.on ? `Planned for ${fmtShort(m.on)}` : "No day planned")
     if (x.id === "handover") {
       const verb = incomingId ? "Handed over" : "Left open"
-      return completed ? (r?.completedOn ? `${verb} on ${fmtShort(r.completedOn)}` : verb) : waits.length ? `After ${waits.join(", ")}` : "Not yet"
+      return completed ? (r?.completedOn ? `${verb} on ${fmtShort(r.completedOn)}` : verb) : "Not yet"
     }
     // Reading and cards: after the handover the counts no longer matter (practice in Rules → Study may untick); while the next
     // officer works on the open step, its live count inside the step is the only one shown.
@@ -176,8 +174,6 @@ export default function HandoverRolePage({ roleId }: { roleId: string }) {
       })}
     </ol>
 
-    {/* Once step 4 is done, and after the handover, the club checklist is its own section (step 4's body no longer shows it). */}
-    {checklistInSection(state, roleId) && <ClubChecklist roleId={roleId} variant="section" />}
 
     {(isLead || isOutgoing || isIncoming) && <AboutRole roleId={roleId} />}
   </div>
@@ -262,8 +258,9 @@ function MeetStep({ roleId, isLead, locked }: { roleId: string; isLead: boolean;
   const incFirst = firstName(state, r?.incomingId) ?? "the next officer"
   const leadFirst = firstName(state, leadId) ?? "The president"
   const list = <ClubChecklist roleId={roleId} />
-  if (m?.presidentOn && m.incomingOn) return <p className="small" ref={status} tabIndex={-1} data-testid="meet-status">Talked on {fmtShort(m.presidentOn)}; {incFirst} confirmed on {fmtShort(m.incomingOn)}.</p>
-  if (r?.completed) return <p className="small muted">Done before the handover.</p>
+  // Done, and after the handover, step 4 still shows the club checklist (still tickable): it is where the list lives.
+  if (m?.presidentOn && m.incomingOn) return <><p className="small" ref={status} tabIndex={-1} data-testid="meet-status">Talked on {fmtShort(m.presidentOn)}; {incFirst} confirmed on {fmtShort(m.incomingOn)}.</p>{list}</>
+  if (r?.completed) return <><p className="small muted">Done before the handover.</p>{list}</>
   if (!isLead) return <><p className="small muted">{m?.presidentOn ? `${leadFirst} marked it done; waiting for ${incFirst} to confirm.` : m?.on ? `Planned for ${fmtLong(m.on)}.` : `${leadFirst} and ${incFirst} meet once, one on one.`}</p>{list}</>
   if (m?.presidentOn) return <><p className="small muted" ref={status} tabIndex={-1} data-testid="meet-status">You marked it done on {fmtShort(m.presidentOn)}. Waiting for {incFirst} to confirm.</p>{list}</>
   const ids = [leadId, r?.incomingId].filter((id): id is string => !!id)
@@ -306,7 +303,7 @@ function HandoverStepBody({ roleId, isLead }: { roleId: string; isLead: boolean 
   const outFirst = firstName(state, r?.outgoingId ?? role.holderId) ?? "The outgoing officer"
   const moving = tasksThatMove(state, roleId)
   const blockers = handoverBlockers(state, roleId)
-  const openItems = checklistOpen(r).length
+  const openItems = checklistOpen({ checklist: checklistItems(state, roleId) }).length
   return <div className="form-stack">
     <p className="small">{moving.length ? `${moving.length} open task${moving.length === 1 ? "" : "s"} move${moving.length === 1 ? "s" : ""} from ${outFirst} to ${incFirst}${moving.length > SHOWN_TASKS ? `, including:` : ":"}` : `${outFirst} has no open tasks to move.`}</p>
     {moving.length > 0 && <ul className="hand-tasks small" data-testid="tasks-that-move">{moving.slice(0, SHOWN_TASKS).map(n => {
