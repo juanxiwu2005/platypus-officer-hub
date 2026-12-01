@@ -18,6 +18,17 @@ describe("Learning path in the entry chunk", () => {
     for (const file of ["src/data/learning/progress.ts", "src/data/learning/readings.ts"]) expect(src(file)).not.toMatch(/import\([^)]*content/)
   })
 
+  it("the handover-rules chunk is a closed set: the step model imports only progress.ts and readings.ts at runtime", () => {
+    // vite.config.ts puts these three files in their own chunk, which the entry imports. Any other runtime import (the store,
+    // React, a page) would pull entry code into the chunk or make the chunk and the entry import each other.
+    expect(staticImports("src/lib/handoverSteps.ts").sort()).toEqual(["../data/learning/progress", "../data/learning/readings"])
+    const chunk = /if \((\/.*\/)\.test\(id\)\) return "handover-rules"/.exec(src("vite.config.ts"))
+    expect(chunk).toBeTruthy()
+    const re = new RegExp(chunk![1].slice(1, -1).replace(/\\\//g, "/"))
+    expect(["/x/src/lib/handoverSteps.ts", "/x/src/data/learning/progress.ts", "/x/src/data/learning/readings.ts"].every(f => re.test(f))).toBe(true)
+    expect(["/x/src/data/learning/readingList.ts", "/x/src/data/learning/content.ts", "/x/src/lib/handoverChecklist.ts"].some(f => re.test(f))).toBe(false)
+  })
+
   it("the club's reading list with titles and links (readingList.ts) and its Settings editor stay out of the entry (2026-11-30)", () => {
     // readingList.ts brings the reading titles and the policy catalog; only page chunks import it.
     expect(staticImports("src/data/learning/readingList.ts")).toEqual(expect.arrayContaining(["./content", "../policyCatalog"]))
