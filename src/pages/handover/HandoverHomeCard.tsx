@@ -82,7 +82,7 @@ function LeadRow({ a, slot, onAct }: { a: MyHandoverAction; slot: (el: HTMLEleme
   const line = a.step === "name" ? null : handoverLine(state, handoverSteps(state, a.roleId)).text
   const to = `/handoff/${encodeURIComponent(a.roleId)}`
   // The board's row action; each accessible name starts with the button's text and adds the role. The role's name is club-typed
-  // text (Settings), so the interaction log records a fixed name instead (data-log-name, src/lib/uiLog.ts).
+  // text (Settings), so the interaction log records a fixed name instead (data-log-name).
   const action = a.step === "name" ? <Link ref={slot} className="btn small btn-primary" to={to} aria-label={`Name… the next ${role}`} data-log-name="handover-card-name">Name…</Link>
     : a.step === "meet" ? <button ref={slot} type="button" className="btn small btn-primary" aria-label={`We talked: ${role}`} data-log-name="handover-card-met" onClick={() => onAct({ kind: "meetDone", roleId: a.roleId })}>We talked</button>
     : a.step === "handover" ? <button ref={slot} type="button" className="btn small btn-primary" aria-label={`Confirm the handover: ${role}`} data-log-name="handover-card-confirm" onClick={() => onAct({ kind: "complete", roleId: a.roleId })}>Confirm the handover</button>
