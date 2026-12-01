@@ -4,6 +4,7 @@ import { PageHead } from "../components/Page"
 import { useStore } from "../data/store"
 import type { HandoffAction } from "../data/handoff"
 import { currentHandoverStep, handoverDoneCount, handoverLeadId, handoverLine, handoverSteps, HANDOVER_STEP_IDS, myIncomingRoleId, visibleHandoverRoleIds, type HandoverStep } from "../lib/handoverSteps"
+import { checklistCount } from "../lib/handoverChecklist"
 import { Avatar, Empty } from "../components/ui"
 import "../styles/fb-12-handover.css"
 
@@ -71,6 +72,9 @@ export default function Handoff() {
             : step.id === "handover" ? <button type="button" className="btn small btn-primary" onClick={() => act(role.id, { kind: "complete", roleId: role.id })}>Confirm the handover</button>
             : null
           const text = outgoingView ? `${inc ? `${inc.name.split(" ")[0]} is on step ${at + 1} of 5.` : "No next officer yet."} Nothing for you to do.` : line.text
+          // The club checklist's count (HANDOVER_CHECKLIST_CONTRACT.md §4), for the row's lead and next officer only, while items are
+          // open, also after the handover. It never blocks anything; there is no count without a checklist.
+          const club = isLead || (!!r?.incomingId && r.incomingId === me) ? checklistCount(r) : null
           return <li key={role.id} className="hand-row" data-mine={line.mine ? "true" : undefined} data-testid={`hand-row-${role.id}`}>
             <Link className="hand-role" to={to}>{role.displayName}<span className="sr-only"> handover</span></Link>
             {/* One name for the pair, so screen readers hear who hands over to whom; the avatars themselves are decoration. */}
@@ -82,7 +86,8 @@ export default function Handoff() {
             <span className="hand-bar" role="img" aria-label={line.done ? line.text : `${done} of 5 steps done`} data-testid="hand-bar">
               {steps.map((x, i) => <i key={x.id} data-part={x.done ? "done" : i === at ? "current" : "todo"} />)}
             </span>
-            <span className="hand-line" data-testid="handoff-next" tabIndex={-1} ref={el => { lines.current[role.id] = el }}>{text}</span>
+            <span className="hand-line" data-testid="handoff-next" tabIndex={-1} ref={el => { lines.current[role.id] = el }}>{text}
+              {club && club.done < club.total && <> <span className="hand-club" role="img" aria-label={`${club.done} of ${club.total} club items ticked`} data-testid="hand-club">Club {club.done}/{club.total}</span></>}</span>
             <span className="hand-act">{outgoingView ? <Link className="btn small" to="/playbook">Leave tips in Playbook</Link> : action}</span>
           </li>
         })}

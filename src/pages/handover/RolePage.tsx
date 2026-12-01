@@ -15,6 +15,8 @@ import {
   currentHandoverStep, handoverBlockers, handoverLeadId, handoverLearning, handoverSteps, mayNameSuccessor, myIncomingRoleId,
   presidentRoleWaitsFor, visibleHandoverRoleIds, type HandoverStep,
 } from "../../lib/handoverSteps"
+import { checklistOpen } from "../../lib/handoverChecklist"
+import { ClubChecklist, checklistInSection } from "./ClubChecklist"
 import "../../styles/fb-12-handover.css"
 
 /** The next officer's reading, cards and half of the one-on-one (W2). Loaded lazily, so the card content never reaches the entry. */
@@ -133,7 +135,8 @@ export default function HandoverRolePage({ roleId }: { roleId: string }) {
     name: () => <NameStep roleId={roleId} isLead={isLead} />,
     read: x => isIncoming ? learn("read", x.done) : <LearnStatus roleId={roleId} kind="read" />,
     cards: x => isIncoming ? learn("cards", x.done) : <LearnStatus roleId={roleId} kind="cards" />,
-    meet: () => isIncoming ? learn("meetIncoming") : <MeetStep roleId={roleId} isLead={isLead} locked={steps[3].locked} />,
+    // The club checklist sits under the lead's half here; the next officer's half (LearnSteps) renders it under its own content.
+    meet: () => isIncoming ? learn("meetIncoming") : <><MeetStep roleId={roleId} isLead={isLead} locked={steps[3].locked} /><ClubChecklist roleId={roleId} /></>,
     handover: () => <HandoverStepBody roleId={roleId} isLead={isLead} />,
   }
 
@@ -172,6 +175,9 @@ export default function HandoverRolePage({ roleId }: { roleId: string }) {
         </li>
       })}
     </ol>
+
+    {/* Once step 4 is done, and after the handover, the club checklist is its own section (step 4's body no longer shows it). */}
+    {checklistInSection(state, roleId) && <ClubChecklist roleId={roleId} variant="section" />}
 
     {(isLead || isOutgoing || isIncoming) && <AboutRole roleId={roleId} />}
   </div>
@@ -296,6 +302,7 @@ function HandoverStepBody({ roleId, isLead }: { roleId: string; isLead: boolean 
   const outFirst = firstName(state, r?.outgoingId ?? role.holderId) ?? "The outgoing officer"
   const moving = tasksThatMove(state, roleId)
   const blockers = handoverBlockers(state, roleId)
+  const openItems = checklistOpen(r).length
   return <div className="form-stack">
     <p className="small">{moving.length ? `${moving.length} open task${moving.length === 1 ? "" : "s"} move${moving.length === 1 ? "s" : ""} from ${outFirst} to ${incFirst}${moving.length > SHOWN_TASKS ? `, including:` : ":"}` : `${outFirst} has no open tasks to move.`}</p>
     {moving.length > 0 && <ul className="hand-tasks small" data-testid="tasks-that-move">{moving.slice(0, SHOWN_TASKS).map(n => {
@@ -303,6 +310,8 @@ function HandoverStepBody({ roleId, isLead }: { roleId: string; isLead: boolean 
       return <li key={n.id}><Link to={`/tasks?node=${encodeURIComponent(n.id)}`}>{n.title}</Link>{event && <span className="muted"> · {event}</span>}</li>
     })}</ul>}
     {moving.length > SHOWN_TASKS && <p className="small muted" data-testid="tasks-that-move-more">and {moving.length - SHOWN_TASKS} more</p>}
+    {/* The club checklist never blocks the handover (handoverBlockers does not read it): a reminder, not a gate. */}
+    {openItems > 0 && <p className="small muted" data-testid="club-checklist-open">{openItems} club item{openItems === 1 ? " is" : "s are"} not ticked yet. You can still confirm the handover.</p>}
     <div className="action-row">
       <button type="button" className="btn btn-primary" disabled={blockers.length > 0} aria-describedby={blockers.length ? "hand-blockers" : undefined} onClick={() => { focusDone(); act({ kind: "complete", roleId }) }}>Confirm the handover</button>
     </div>
