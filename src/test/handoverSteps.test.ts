@@ -3,7 +3,7 @@ import { seedDemo } from "../data/seed"
 import { reducer } from "../data/store"
 import { CHAPTERS, REQUIRED_READING } from "../data/learning/content"
 import { READING_IDS, REQUIRED_CARD, REQUIRED_CARD_COUNT } from "../data/learning/progress"
-import { currentHandoverStep, handoverBlockers, handoverDoneCount, handoverLeadId, handoverLine, handoverSteps, HANDOVER_STEP_IDS, myIncomingRoleId, visibleHandoverRoleIds } from "../lib/handoverSteps"
+import { currentHandoverStep, handoverBlockers, handoverDoneCount, handoverLeadId, handoverLine, handoverSteps, HANDOVER_STEP_IDS, myHandoverActions, myIncomingRoleId, visibleHandoverRoleIds } from "../lib/handoverSteps"
 import type { DemoState } from "../data/types"
 import type { HandoffAction } from "../data/handoff"
 
@@ -102,5 +102,25 @@ describe("handoverSteps (five steps, fixed order)", () => {
     expect(visibleHandoverRoleIds(as(s, who))).toEqual(["r-fin"])
     expect(myIncomingRoleId(as(s, who))).toBe("r-fin")
     expect(myIncomingRoleId(s)).toBeNull()
+  })
+})
+
+describe("myHandoverActions (Playbook badge and home card, HANDOFF_PLACEMENT_CONTRACT.md §2)", () => {
+  const roleIds = (s: DemoState) => myHandoverActions(s).map(a => `${a.roleId}:${a.step}:${a.lead ? "lead" : "own"}`)
+  it("the president's open lead steps, one per role; nothing for someone with nothing to do", () => {
+    const s = fresh()
+    expect(roleIds(s)).toEqual(s.roles.map(r => `${r.id}:name:lead`))
+    expect(roleIds(as(s, "maya"))).toEqual([])
+  })
+  it("after naming, the next officer's own step is theirs (not lead), and the lead's next step waits", () => {
+    const named = act(fresh(), { kind: "setIncoming", roleId: "r-fin", successor: { kind: "existing", personId: "sam" } })
+    expect(roleIds(named).includes("r-fin:name:lead")).toBe(false)
+    expect(roleIds(named).some(x => x.startsWith("r-fin:"))).toBe(false)
+    expect(roleIds(as(named, "sam"))).toEqual(["r-fin:read:own"])
+  })
+  it("a handed-over role lists nothing", () => {
+    let s = act(fresh(), { kind: "setIncoming", roleId: "r-fin", successor: { kind: "existing", personId: "sam" } })
+    s = { ...s, handoffRoles: s.handoffRoles.map(h => h.roleId === "r-fin" ? { ...h, completed: true } : h) }
+    expect(roleIds(s).some(x => x.startsWith("r-fin:"))).toBe(false)
   })
 })
