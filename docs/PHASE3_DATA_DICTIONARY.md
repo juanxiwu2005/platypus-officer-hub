@@ -516,6 +516,8 @@ Juanxi chose option A on November 30, 2026: when the next officer is named, the 
 
 ### Handover cards on the Reminders home (2026-12-01 addition)
 
+**Inviting a new next officer (Juanxi, 2026-12-01).** `handoffAction` `setIncoming` with a new person may carry `successor.email`; the log records `successor: { kind: "new", name, emailGiven: true | false }`, never the address. The new `invite` action (`roleId` only) records that the lead sent the invitation and sets `Person.invitedOn` (a `YYYY-MM-DD` day; optional, absent before any invitation). The invite controls log fixed names: `handover-invite-email` (Send invitation, an external Gmail link, so only its host and path are recorded, never the address or the message) and `handover-invite-copy` (Copy link). The email field itself is a text field and is never read by the screen log. The person's email is stored in this browser with the rest of the club's people, as other officers' emails are.
+
 The home's handover cards (HANDOFF_PLACEMENT_CONTRACT.md §4) name the role in each control's accessible name ("Name… the next Treasurer"), and role names are club-typed text (Settings). Their controls therefore carry fixed `data-log-name` values, so `ui.click` records `handover-card-name`, `handover-card-met` (We talked), `handover-card-confirm` (Confirm the handover), `handover-card-all` (All handovers) and `handover-card-continue` (the next officer's Continue), never the role's name. Links still record their in-app path (`/handoff` or `/handoff/<roleId>`, a role id, not its name). The actions themselves are the existing `handoffAction` entries (ids only).
 
 ## Cheers (`state.cheers`, 2026-11-26 addition, phase R1)

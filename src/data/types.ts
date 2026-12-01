@@ -332,6 +332,11 @@ export interface Person {
    * Finishing the handoff removes this field. Absent: not waiting for a role.
    */
   incomingFor?: string
+  /**
+   * The day the handover lead last sent this new next officer their invitation (a Gmail draft with the club's join link for them,
+   * Juanxi 2026-12-01). Absent: not invited from the handover yet. Joining (setupCompletedOn) is shown instead once they finish.
+   */
+  invitedOn?: string
   phone: string
   /** Fictional ASU ID (10 digits starting 9999). Kept in this browser; never sent to AI. */
   asuId?: string

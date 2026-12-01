@@ -1,6 +1,7 @@
 import { lazy, Suspense, useState } from "react"
 import { useStore } from "../../data/store"
 import { myHandoverActions, myIncomingRoleId } from "../../lib/handoverSteps"
+import { HOME_LEAD_CARD } from "./homeLeadCard"
 
 const HandoverHomeCard = lazy(() => import("./HandoverHomeCard"))
 
@@ -14,7 +15,7 @@ const HandoverHomeCard = lazy(() => import("./HandoverHomeCard"))
 export function HandoverHomeEntry() {
   const { state } = useStore()
   const [shownFor, setShownFor] = useState<string | null>(null)
-  const show = !!myIncomingRoleId(state) || myHandoverActions(state).some(a => a.lead)
+  const show = !!myIncomingRoleId(state) || (HOME_LEAD_CARD && myHandoverActions(state).some(a => a.lead))
   // Derived state: remembered per viewer, so switching people never carries the card over.
   if (show && state.viewerId && shownFor !== state.viewerId) setShownFor(state.viewerId)
   if (!show && (!state.viewerId || shownFor !== state.viewerId)) return null

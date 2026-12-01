@@ -1,4 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+
+// The card is hidden on the home (HOME_LEAD_CARD = false, Juanxi 2026-12-01); these tests keep the hidden card working for when it
+// is switched back on. src/test/homeLeadCardHidden.test.tsx checks the real switch.
+vi.mock("../pages/handover/homeLeadCard", () => ({ HOME_LEAD_CARD: true }))
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react"
 import { MemoryRouter } from "react-router-dom"
 import { useEffect, useState, type ReactNode } from "react"

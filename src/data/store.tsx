@@ -947,7 +947,9 @@ function payloadOf(a: Action): unknown {
     case "learnAction": { const x = a.action as Partial<Record<string, unknown>> | null; const kind = x && typeof x === "object" ? x.kind : undefined; return slim(kind === "read" ? { kind, readingId: x!.readingId, read: x!.read } : kind === "open" ? { kind, readingId: x!.readingId } : kind === "card" ? { kind, cardId: x!.cardId, known: x!.known } : kind === "resetChapter" ? { kind, cards: Array.isArray(x!.cardIds) ? x!.cardIds.length : 0 } : { kind: null }) }
     // The club checklist inside a handover: the role, the item's id and done only, never an item's title or module
     // (HANDOVER_CHECKLIST_CONTRACT.md §3). Every other handover action keeps the default shape, `{ action }`.
-    case "handoffAction": { const x = a.action; return x.kind === "checklistTick" ? slim({ action: { kind: x.kind, roleId: x.roleId, itemId: x.itemId, done: x.done } }) : x.kind === "checklistAdd" ? slim({ action: { kind: x.kind, roleId: x.roleId } }) : slim({ action: x }) }
+    // A new next officer's email (for the invitation, 2026-12-01) never enters the log: only whether one was given.
+    case "handoffAction": { const x = a.action; return x.kind === "checklistTick" ? slim({ action: { kind: x.kind, roleId: x.roleId, itemId: x.itemId, done: x.done } }) : x.kind === "checklistAdd" ? slim({ action: { kind: x.kind, roleId: x.roleId } })
+      : x.kind === "setIncoming" && x.successor?.kind === "new" ? slim({ action: { kind: x.kind, roleId: x.roleId, successor: { kind: "new", name: x.successor.name, emailGiven: !!x.successor.email } } }) : slim({ action: x }) }
     // Counts only, like its "before" value: the default would copy (truncated) checklist titles on every debounced save.
     // Counts and IDs only: question and answer text never enters the log.
     case "playbookAction": { const x = a.action; return { kind: x.kind, ...("questionId" in x ? { questionId: x.questionId } : {}), ...("answerId" in x ? { answerId: x.answerId } : {}), ...("vote" in x ? { vote: x.vote } : {}), ...(x.kind === "addQuestion" ? { category: x.category } : {}), ...(x.kind === "addAnswer" ? { answerKind: x.answerKind } : {}) } }

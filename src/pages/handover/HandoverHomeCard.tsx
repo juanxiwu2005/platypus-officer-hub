@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react"
 import { Link } from "react-router-dom"
 import { useStore } from "../../data/store"
 import { changeHandoff, type HandoffAction } from "../../data/handoff"
+import { HOME_LEAD_CARD } from "./homeLeadCard"
 import { currentHandoverStep, HANDOVER_STEP_IDS, handoverLine, handoverSteps, myHandoverActions, myIncomingRoleId, type MyHandoverAction } from "../../lib/handoverSteps"
 
 /**
@@ -9,7 +10,7 @@ import { currentHandoverStep, HANDOVER_STEP_IDS, handoverLine, handoverSteps, my
  * the next officer's card first, then the lead's card (docs/feedback-fix/HANDOFF_PLACEMENT_CONTRACT.md §4).
  */
 export default function HandoverHomeCard() {
-  return <><NextOfficerCard /><LeadCard /></>
+  return <><NextOfficerCard />{HOME_LEAD_CARD && <LeadCard />}</>
 }
 
 /**

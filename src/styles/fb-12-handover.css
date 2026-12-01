@@ -167,3 +167,8 @@ button.hand-step-head:focus-visible { outline: none; box-shadow: var(--focus-rin
   .hand-step-state { text-align: left; }
   .hand-step-body { padding-left: var(--s5); }
 }
+
+/* The invitation for a new next officer (2026-12-01): status, Send invitation and Copy link; a link that could not be copied wraps. */
+.hand-invite { display: grid; gap: var(--s2); margin-block: var(--s2); }
+.hand-invite .action-row { margin: 0; }
+.hand-invite-link { overflow-wrap: anywhere; font-family: var(--mono); }

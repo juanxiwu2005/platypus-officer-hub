@@ -4,7 +4,9 @@ import { PageHead } from "../../components/Page"
 import { useStore } from "../../data/store"
 import { useRail } from "../../components/rail/RailContext"
 import { isOfficer } from "../../data/permissions"
-import { takingOver, type HandoffAction } from "../../data/handoff"
+import { invitationEmailProblem, takingOver, type HandoffAction } from "../../data/handoff"
+import { composeUrl } from "../../lib/nudges"
+import { validDate } from "../../lib/commands"
 import type { DemoState, Node as TaskNode } from "../../data/types"
 import { Avatar, Empty } from "../../components/ui"
 import { addDays, fmtLong, fmtShort } from "../../lib/dates"
@@ -151,6 +153,8 @@ export default function HandoverRolePage({ roleId }: { roleId: string }) {
     </p>
     {completed && <p className="good-text" data-testid="handed-over">{incomingId ? `Handed over to ${fullName(state, incomingId)}` : "Left open"}{r?.completedOn ? ` on ${fmtLong(r.completedOn)}` : ""}.</p>}
     {/* A finished round stays in handoffHistory; the lead starts the next one here (startRole). */}
+    {/* The invitation for a new next officer sits right under who takes over, so the lead sees it as soon as they name someone. */}
+    {isLead && !completed && <InvitePanel roleId={roleId} />}
     {completed && isLead && <div className="action-row"><button type="button" className="btn small" data-testid="start-new-handover" onClick={() => act({ kind: "startRole", roleId })}>Start a new handover</button></div>}
     {isOutgoing && !completed && <div className="hand-note" data-testid="outgoing-note">
       <p>{incomingId ? `${incFirst} is on step ${current + 1} of 5.` : "No next officer is named yet."} Nothing for you to do.</p>
@@ -186,7 +190,7 @@ const useAct = () => { const { dispatch } = useStore(); return (action: HandoffA
 /** Step 1: the lead names the next officer (a new person or someone already in the club), changes them, or leaves the role open. */
 function NameStep({ roleId, isLead }: { roleId: string; isLead: boolean }) {
   const { state } = useStore(); const act = useAct()
-  const [who, setWho] = useState("new"), [name, setName] = useState(""), [leaving, setLeaving] = useState(false)
+  const [who, setWho] = useState("new"), [name, setName] = useState(""), [email, setEmail] = useState(""), [leaving, setLeaving] = useState(false)
   const role = state.roles.find(x => x.id === roleId)!
   const r = state.handoffRoles.find(h => h.roleId === roleId)
   const incoming = fullName(state, r?.incomingId)
@@ -207,16 +211,21 @@ function NameStep({ roleId, isLead }: { roleId: string; isLead: boolean }) {
   const pick = !canNameNew && who === "new" ? choices[0].id : who
   const typed = name.trim()
   const taken = pick === "new" && !!typed && state.people.some(p => p.name.toLowerCase() === typed.toLowerCase())
-  const ready = pick === "new" ? !!typed && !taken : choices.some(p => p.id === pick)
+  const typedEmail = email.trim()
+  const emailProblem = pick === "new" && typedEmail ? invitationEmailProblem(state, typedEmail) : null
+  const ready = pick === "new" ? !!typed && !taken && !emailProblem : choices.some(p => p.id === pick)
   const vacated = pick !== "new" ? state.roles.find(x => x.holderId === pick && x.id !== roleId) : undefined
   // The President role always keeps a holder, and a role nobody holds is already open.
   const canLeaveOpen = isLead && role.fn !== "president" && !!role.holderId
-  return <form className="form-stack" onSubmit={e => { e.preventDefault(); if (ready) act({ kind: "setIncoming", roleId, successor: pick === "new" ? { kind: "new", name: typed } : { kind: "existing", personId: pick } }) }}>
+  return <form className="form-stack" onSubmit={e => { e.preventDefault(); if (ready) act({ kind: "setIncoming", roleId, successor: pick === "new" ? { kind: "new", name: typed, ...(typedEmail ? { email: typedEmail } : {}) } : { kind: "existing", personId: pick } }) }}>
     <label className="field"><span>Who takes over?</span><select value={pick} onChange={e => setWho(e.target.value)}>
       {canNameNew && <option value="new">A new person</option>}
       {choices.map(p => <option key={p.id} value={p.id}>{p.name} · {isOfficer(p) ? state.roles.find(x => x.id === p.roleId)?.displayName ?? "officer" : "former officer"}</option>)}
     </select></label>
     {pick === "new" && <label className="field"><span>Their name</span><input name="incoming-name" maxLength={80} autoComplete="off" value={name} onChange={e => setName(e.target.value)} /></label>}
+    {/* The email is for the invitation (Juanxi 2026-12-01). The screen log never reads text fields, and the action log keeps only whether one was given. */}
+    {pick === "new" && <label className="field"><span>Their email (for the invitation)</span><input name="incoming-email" type="email" inputMode="email" maxLength={254} autoComplete="off" value={email} aria-invalid={emailProblem ? true : undefined} aria-describedby={emailProblem ? "hand-email-problem" : undefined} onChange={e => setEmail(e.target.value)} /></label>}
+    {emailProblem && <p className="small warn-text" id="hand-email-problem">{emailProblem}</p>}
     {taken && <p className="small warn-text">Someone in the club already has this name. Choose them from the list.</p>}
     {vacated && <p className="small warn-text">{vacated.displayName} will be open until someone takes it.</p>}
     <div className="action-row">
@@ -231,6 +240,40 @@ function NameStep({ roleId, isLead }: { roleId: string; isLead: boolean }) {
       </div>
     </div>}
   </form>
+}
+
+/**
+ * The invitation for a new next officer (Juanxi 2026-12-01): a Gmail draft to their email with the club's join link for them
+ * (`/join?invite=<club code>&person=<id>`, the same link the founder's Invite screen shares), which opens the member welcome
+ * pages where they confirm their name and email and set their reminders. Platypus sends no email itself: the lead sends the draft.
+ * In this demo everything lives in one browser, so the link opens their welcome page in this browser only.
+ */
+function InvitePanel({ roleId }: { roleId: string }) {
+  const { state } = useStore(); const act = useAct()
+  const [copied, setCopied] = useState<"yes" | "no" | null>(null)
+  const r = state.handoffRoles.find(h => h.roleId === roleId)
+  const p = state.people.find(x => x.id === r?.incomingId)
+  if (!p || p.incomingFor !== roleId) return null
+  const role = state.roles.find(x => x.id === roleId)?.displayName ?? "a role"
+  const first = p.name.split(" ")[0]
+  const lead = firstName(state, handoverLeadId(state, roleId)) ?? ""
+  const link = `${window.location.origin}${window.location.pathname}#/join?invite=${encodeURIComponent(state.org.inviteCode)}&person=${encodeURIComponent(p.id)}`
+  const subject = `Join ${state.org.name} on Platypus`
+  const body = `Hi ${first},\n\nYou are taking over ${role} in ${state.org.name}. Open this link to confirm your details and set up your reminders:\n${link}\n\n${lead}`
+  const sentOn = p.invitedOn && validDate(p.invitedOn) ? p.invitedOn : null
+  const copy = () => {
+    const done = (ok: boolean) => setCopied(ok ? "yes" : "no")
+    try { navigator.clipboard.writeText(link).then(() => done(true), () => done(false)) } catch { done(false) }
+  }
+  if (p.setupCompletedOn) return <p className="small good-text" data-testid="invite-status">{first} has joined Platypus.</p>
+  return <div className="hand-invite" data-testid="handover-invite">
+    <p className="small" data-testid="invite-status">{sentOn ? `Invitation sent on ${fmtShort(sentOn)}.` : `Invite ${first} to Platypus.`}</p>
+    <div className="action-row">
+      <a className="btn small btn-primary" href={composeUrl("email", body, subject, p.email)} target="_blank" rel="noopener noreferrer" data-log-name="handover-invite-email" onClick={() => act({ kind: "invite", roleId })}>{sentOn ? "Send again" : "Send invitation"}</a>
+      <button type="button" className="btn small" data-log-name="handover-invite-copy" onClick={copy}>{copied === "yes" ? "Copied" : "Copy link"}</button>
+    </div>
+    {copied === "no" && <p className="small" data-testid="invite-link">Copy this link: <span className="hand-invite-link">{link}</span></p>}
+  </div>
 }
 
 /** Steps 2–3 for anyone but the next officer: one read-only line. */
