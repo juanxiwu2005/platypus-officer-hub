@@ -219,6 +219,18 @@ describe("step 5 and the Club checklist section", () => {
     expect(handoverBlockers(s, ROLE)).toEqual([])
   })
 
+  it("while something else blocks the handover, the line says only how many items are open", () => {
+    // Step 4 is not done yet: the lead looks ahead to step 5, whose button waits on the one-on-one.
+    const s = atMeet()
+    expect(handoverBlockers(s, ROLE).length).toBeGreaterThan(0)
+    rolePage(s)
+    fireEvent.click(within(screen.getByTestId("step-handover")).getByRole("button", { name: /^Step 5:/ }))
+    const step = screen.getByTestId("step-handover")
+    expect(within(step).getByTestId("club-checklist-open").textContent).toBe("2 club items are not ticked yet.")
+    expect(within(step).getByTestId("handover-blockers")).toBeTruthy()
+    expect((within(step).getByRole("button", { name: "Confirm the handover" }) as HTMLButtonElement).disabled).toBe(true)
+  })
+
   it("one open item reads in the singular; none open, or no checklist, shows no line", () => {
     const one = LIST.map(i => i.id === "ck-3" ? i : { ...i, doneOn: "2026-10-30", doneBy: "alex" })
     const { unmount } = rolePage(ready(one))

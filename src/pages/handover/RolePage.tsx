@@ -311,7 +311,8 @@ function HandoverStepBody({ roleId, isLead }: { roleId: string; isLead: boolean 
     })}</ul>}
     {moving.length > SHOWN_TASKS && <p className="small muted" data-testid="tasks-that-move-more">and {moving.length - SHOWN_TASKS} more</p>}
     {/* The club checklist never blocks the handover (handoverBlockers does not read it): a reminder, not a gate. */}
-    {openItems > 0 && <p className="small muted" data-testid="club-checklist-open">{openItems} club item{openItems === 1 ? " is" : "s are"} not ticked yet. You can still confirm the handover.</p>}
+    {/* "You can still confirm" only when nothing else blocks the handover; otherwise the blockers below say why it waits. */}
+    {openItems > 0 && <p className="small muted" data-testid="club-checklist-open">{openItems} club item{openItems === 1 ? " is" : "s are"} not ticked yet.{blockers.length ? "" : " You can still confirm the handover."}</p>}
     <div className="action-row">
       <button type="button" className="btn btn-primary" disabled={blockers.length > 0} aria-describedby={blockers.length ? "hand-blockers" : undefined} onClick={() => { focusDone(); act({ kind: "complete", roleId }) }}>Confirm the handover</button>
     </div>

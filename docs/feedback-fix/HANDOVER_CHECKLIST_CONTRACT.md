@@ -40,7 +40,7 @@ The Settings → Onboarding checklist (`docs/feedback-fix/CHECKLIST_MATRIX_CONTR
 
 **After step 4 is done, and after the handover.** The step list stays as it is (done steps reopen read-only). The same block appears as its own section under the five steps, titled "Club checklist", still tickable by the lead and the next officer, as long as the record has a checklist.
 
-**Step 5 (lead).** When items are open, one line under the tasks that move: "n club items are not ticked yet. You can still confirm the handover." It is not a blocker: the button's state does not change.
+**Step 5 (lead).** When items are open, one line under the tasks that move: "n club items are not ticked yet. You can still confirm the handover." The second sentence shows only when `handoverBlockers` is empty; otherwise the line is the first sentence alone. It is not a blocker: the button's state does not change.
 
 **Board (`/handoff`).** For the lead and the next officer of a row, while items are open, a short count after the row's line: "Club 6/11" (with an accessible name such as "6 of 11 club items ticked"). Nothing when there is no checklist or all items are ticked. The `/handoff` word limit is 120 visible and 120 total (`scripts/word-count.mjs`) and must not be raised: run `npm run words`, and if the seed board goes over, keep the count off the board and report it.
 
