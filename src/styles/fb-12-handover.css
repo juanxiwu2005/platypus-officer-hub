@@ -131,7 +131,8 @@ button.hand-step-head:focus-visible { outline: none; box-shadow: var(--focus-rin
 .hc-list[data-variant="step"] { border-top: 1px solid var(--line); padding-top: var(--s5); }
 .hc-list[data-variant="section"] { max-width: 48rem; padding: var(--s5); border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); }
 .hc-list-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s4); }
-.hc-list-h { margin: 0; font-size: var(--fs-md); font-weight: 600; color: var(--ink); }
+/* Sans like the step titles around it (the global h2/h3 rule is the serif page-heading face). */
+.hc-list-h { margin: 0; font-family: var(--sans); font-size: var(--fs-md); font-weight: 600; letter-spacing: 0; color: var(--ink); }
 .hc-list[data-variant="section"] .hc-list-h { font-size: var(--fs-base); }
 .hc-count { font-size: var(--fs-sm); color: var(--muted); }
 .hc-module { display: grid; gap: var(--s1); min-width: 0; }
