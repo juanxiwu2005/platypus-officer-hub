@@ -1,6 +1,6 @@
 # Club checklist inside the handover (option A): contract (HC)
 
-**Status:** Juanxi chose option A on November 30, 2026 (America/Phoenix), from five options on a design page (Chinese, private to the owner): https://claude.ai/artifact/8MC7mfXEjaaDCcsMBgRhPL. Branch `feat/handoff-five-steps` (PR #21's five-step Handoff). Stage A (this contract, the data type, the declared actions and the pure helpers) is frozen; W1 and W2 build on it in parallel worktrees, then an independent review and fixes follow.
+**Status:** Juanxi chose option A on November 30, 2026 (America/Phoenix), from five options on a design page (Chinese, private to the owner): https://claude.ai/artifact/8MC7mfXEjaaDCcsMBgRhPL. Branch `feat/handoff-five-steps` (PR #21's five-step Handoff). Stage A (`bff28ec`: this contract, the data type, the declared actions and the pure helpers) → W1 model (`3e56246`) and W2 screens (`ec96777`) in parallel worktrees → independent read-only review (0 P1, 2 P2, 5 P3) → fix agent F1 (`4dc8602`–`4958d5b`). Delivered, awaiting Juanxi's acceptance; the defaults in §1.2 await his confirmation.
 
 The Settings → Onboarding checklist (`docs/feedback-fix/CHECKLIST_MATRIX_CONTRACT.md`) is the president's template, with one column per role. Until now nothing read it. The five-step Handoff (`docs/feedback-fix/HANDOFF_FIVE_STEP_CONTRACT.md`) is the same for every club. Option A joins them without a sixth step: the role's template items appear inside the handover as the outline for step 4, the one-on-one, which until now had no agenda.
 
