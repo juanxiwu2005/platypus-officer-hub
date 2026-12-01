@@ -143,6 +143,29 @@ describe("the Playbook navigation item", () => {
     expect(playbookItem().getAttribute("href")).toBe("#/handoff")
   })
 
+  it("opens Experience for a next officer who sees only their own role, and their role page is not remembered as Handoff", async () => {
+    // /handoff sends Taylor straight to the Treasurer page, which has no switch: an item pointing at /handoff would loop back.
+    const s = as(withRole(withPerson(demo(), "taylor", "Taylor Example"), "r-fin", { incomingId: "taylor" }), "taylor")
+    await open("#/handoff/r-fin", s, "Treasurer handover")
+    expect(playbookItem().getAttribute("aria-current")).toBe("page")
+    expect(playbookItem().getAttribute("href")).toBe("#/playbook")
+    expect(window.sessionStorage.getItem("platypus.v1.playbookView")).toBeNull()
+    fireEvent.click(within(sections()).getByRole("link", { name: "Team" }))
+    expect(await screen.findByRole("heading", { level: 1, name: "Team" })).toBeTruthy()
+    expect(playbookItem().getAttribute("href")).toBe("#/playbook")
+    fireEvent.click(playbookItem())
+    expect(await screen.findByRole("heading", { level: 1, name: "Playbook" })).toBeTruthy()
+    expect(window.location.hash).toBe("#/playbook")
+  })
+
+  it("still follows the switch for a next officer who also sees other roles (they keep the board)", async () => {
+    // Sam holds a role of his own and takes Treasurer over: /handoff is his board, so the item remembers it as usual.
+    const s = as(withRole(demo(), "r-fin", { incomingId: "sam" }), "sam")
+    await open("#/handoff/r-fin", s, "Treasurer handover")
+    expect(playbookItem().getAttribute("href")).toBe("#/handoff")
+    expect(window.sessionStorage.getItem("platypus.v1.playbookView")).toBe("/handoff")
+  })
+
   it("opens Experience when storage is blocked, and nothing breaks", async () => {
     vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => { throw new Error("blocked") })
     vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new Error("blocked") })

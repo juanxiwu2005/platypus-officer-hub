@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test"
 import AxeBuilder from "@axe-core/playwright"
 import { closeRail, noOverflow, viewAs } from "./helpers"
+import { incomingIdOf, nameNext, openRolePage } from "./handoffHelpers"
 
 /**
  * Where Handoff lives, option C (docs/feedback-fix/HANDOFF_PLACEMENT_CONTRACT.md §3), on desktop and phone: Playbook's
@@ -120,4 +121,26 @@ test("the switch fits a 320px screen with no sideways scroll, and both halves pa
     expect(box.x, path).toBeGreaterThanOrEqual(0)
     expect(box.x + box.width, path).toBeLessThanOrEqual(320)
   }
+})
+
+test("a new next officer who sees only their role reaches Experience from the Playbook item", async ({ page }) => {
+  // Alex names a new person, Taylor Example, for Treasurer; Taylor sees only that role, so /handoff sends them on to its page.
+  await openRolePage(page, "r-fin", "Treasurer")
+  await nameNext(page, { name: "Taylor Example" })
+  const taylor = await incomingIdOf(page, "r-fin")
+  await page.goto("/#/")
+  await viewAs(page, taylor)
+  await closeRail(page)
+  const card = page.getByTestId("handover-home-card")
+  await card.getByRole("link", { name: "Continue your Treasurer handover" }).click()
+  await expect(h1(page)).toHaveText("Treasurer handover")
+  await closeRail(page)
+  await sections(page).getByRole("link", { name: "Team", exact: true }).click()
+  await expect(h1(page)).toHaveText("Team")
+  await closeRail(page)
+  await expect(playbookItem(page)).toHaveAttribute("href", "#/playbook")
+  await playbookItem(page).click()
+  await expect(page).toHaveURL(/#\/playbook$/)
+  await expect(h1(page)).toHaveText("Playbook")
+  await expect(pbSwitch(page).getByRole("link", { name: "Experience", exact: true })).toHaveAttribute("aria-current", "page")
 })

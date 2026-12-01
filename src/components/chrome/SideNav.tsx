@@ -4,7 +4,7 @@ import { Icons } from "../icons"
 import { PAGES, isCurrent, planView, playbookView, type PageDef } from "../../routes"
 import { useStore, useViewer } from "../../data/store"
 import { myOpenWorkCount } from "../../data/myWork"
-import { myHandoverActions } from "../../lib/handoverSteps"
+import { myHandoverActions, myIncomingRoleId, visibleHandoverRoleIds } from "../../lib/handoverSteps"
 import { prefersReducedMotion } from "../../lib/motion"
 
 /**
@@ -19,8 +19,14 @@ export function SideNav() {
   const openTaskCount = myOpenWorkCount(state, person.id)
   // Plan opens Tasks and Playbook opens Experience, or the half of each last chosen in this tab (on the item itself, the half on
   // screen). Playbook counts the handover steps that are the viewer's to do now, the same number as its switch's Handoff link
-  // (HANDOFF_PLACEMENT_CONTRACT.md §3).
-  useEffect(() => { planView.remember(pathname); playbookView.remember(pathname) }, [pathname])
+  // (HANDOFF_PLACEMENT_CONTRACT.md §3). A next officer who sees only the role they take over has no board: /handoff sends them on
+  // to their role page (src/pages/Handoff.tsx, the same rule), which has no switch. For them the item always opens Experience, and
+  // their role page is not remembered as the Handoff half, so Playbook never loops back to the role page.
+  const boardRedirects = !!myIncomingRoleId(state) && visibleHandoverRoleIds(state).length === 1
+  useEffect(() => {
+    planView.remember(pathname)
+    if (!(boardRedirects && (pathname === "/handoff" || pathname.startsWith("/handoff/")))) playbookView.remember(pathname)
+  }, [pathname, boardRedirects])
   const handoverCount = myHandoverActions(state).length
   // The number gives a small pop each time it changes (not when the page first draws), DX-25.
   const lastCount = useRef(openTaskCount)
@@ -39,7 +45,7 @@ export function SideNav() {
     const current = isCurrent(p, pathname)
     const plan = p.path === "/events"
     const playbook = p.path === "/playbook"
-    return <Link key={p.path} to={plan ? planView.to(pathname) : playbook ? playbookView.to(pathname) : p.path} title={p.question} aria-current={current ? "page" : undefined} className={current ? "active" : undefined}>
+    return <Link key={p.path} to={plan ? planView.to(pathname) : playbook ? (boardRedirects ? "/playbook" : playbookView.to(pathname)) : p.path} title={p.question} aria-current={current ? "page" : undefined} className={current ? "active" : undefined}>
       {Icons[p.icon]}<span>{p.label}</span>
       {plan && openTaskCount > 0 && <span key={pops} className={`count${pops ? " is-pop" : ""}`} data-testid="nav-open-tasks">{openTaskCount}<span className="sr-only"> open tasks</span></span>}
       {playbook && handoverCount > 0 && <span className="count" data-testid="nav-handover-steps">{handoverCount}<span className="sr-only"> handover step{handoverCount === 1 ? "" : "s"} for you</span></span>}
