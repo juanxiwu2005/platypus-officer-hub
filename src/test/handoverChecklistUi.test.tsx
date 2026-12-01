@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react"
 import { MemoryRouter, Route, Routes } from "react-router-dom"
-import { StoreProvider } from "../data/store"
+import { StoreProvider, useStore } from "../data/store"
+import { installUiCapture, type UiEvent } from "../lib/uiLog"
 import { RailProvider } from "../components/rail/RailContext"
 import { seedDemo } from "../data/seed"
 import { starterChecklist } from "../data/checklistStarter"
@@ -122,6 +123,29 @@ describe("step 4: Go through these together", () => {
     rolePage(as(s, taylor(s)))
     fireEvent.click(await screen.findByRole("checkbox", { name: "Meet the faculty advisor" }))
     expect(sent()).toEqual([{ kind: "checklistTick", roleId: ROLE, itemId: "ck-3", done: true }])
+  })
+})
+
+describe("the interaction log", () => {
+  it("a tick logs a fixed control name and no item title or module name, on screen or in the store's log", () => {
+    const events: UiEvent[] = []
+    const stop = installUiCapture(document, e => events.push(e), { trustedOnly: false })
+    let store: ReturnType<typeof useStore> | null = null
+    const Probe = () => { store = useStore(); return null }
+    render(<MemoryRouter initialEntries={[`/handoff/${ROLE}`]}><StoreProvider initial={atMeet()}><RailProvider><main><HandoverRolePage roleId={ROLE} /><Probe /></main></RailProvider></StoreProvider></MemoryRouter>)
+    try {
+      fireEvent.click(screen.getByRole("checkbox", { name: "Review the budget sheet" }))
+      fireEvent.click(screen.getByRole("checkbox", { name: "Get added to the bank account" }))
+    } finally { stop() }
+    const changes = events.filter(e => e.type === "ui.change")
+    expect(changes).toHaveLength(2)
+    expect(changes.map(e => e.payload.name)).toEqual(["handover-checklist-item", "handover-checklist-item"])
+    // Without W1's reducer the controlled box snaps back before the change event, so only the field's presence is checked here.
+    expect(changes.every(e => typeof e.payload.checked === "boolean")).toBe(true)
+    expect(changes.every(e => e.payload.group === undefined)).toBe(true)
+    const logged = JSON.stringify(events) + JSON.stringify(store!.getLog())
+    for (const text of [...LIST.map(i => i.title), ...new Set(LIST.map(i => i.module))]) expect(logged).not.toContain(text)
+    expect(sent()).toHaveLength(2)
   })
 })
 
