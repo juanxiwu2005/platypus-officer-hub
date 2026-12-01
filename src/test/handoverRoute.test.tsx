@@ -123,34 +123,34 @@ describe("Playbook's switch to Handoff", () => {
     expect(screen.queryByTestId("pb-handoff-link")).toBeNull()
     const link = within(screen.getByRole("navigation", { name: "Playbook" })).getByRole("link", { name: /^Handoff/ })
     expect(link.getAttribute("href")).toBe("#/handoff")
-    return link
+    return { text: link.textContent, name: link.getAttribute("aria-label") }
   }
 
   it("counts the president's open handover steps, and leaves out finished handovers", async () => {
-    expect((await handoffLink(demo())).textContent).toBe("Handoff · 5, 5 for you")
-    expect((await handoffLink(withRole(demo(), "r-events", { completed: true }))).textContent).toBe("Handoff · 4, 4 for you")
+    expect(await handoffLink(demo())).toEqual({ text: "Handoff · 5", name: "Handoff, 5 for you" })
+    expect(await handoffLink(withRole(demo(), "r-events", { completed: true }))).toEqual({ text: "Handoff · 4", name: "Handoff, 4 for you" })
   })
 
   it("counts only what is the viewer's: an outgoing officer, whose role's next step is the president's, sees no count", async () => {
     // Maya hands over the Treasurer role and sees only that one on the board; naming her successor is the president's step.
-    expect((await handoffLink(as(demo(), "maya"))).textContent).toBe("Handoff")
-    expect((await handoffLink(as(withRole(demo(), "r-fin", { completed: true }), "maya"))).textContent).toBe("Handoff")
+    expect(await handoffLink(as(demo(), "maya"))).toEqual({ text: "Handoff", name: null })
+    expect(await handoffLink(as(withRole(demo(), "r-fin", { completed: true }), "maya"))).toEqual({ text: "Handoff", name: null })
   })
 
   it("counts a next officer's own step while their steps go on", async () => {
     const named = withRole(demo(), "r-fin", { incomingId: "sam" })
-    expect((await handoffLink(as(named, "sam"))).textContent).toBe("Handoff · 1, 1 for you")
+    expect(await handoffLink(as(named, "sam"))).toEqual({ text: "Handoff · 1", name: "Handoff, 1 for you" })
     // Six of six documents read: step 3 (the rule cards) is theirs next, still one step.
     const read: DemoState = { ...named, learning: { ...named.learning, sam: { read: [...READING_IDS], known: [] } } }
-    expect((await handoffLink(as(read, "sam"))).textContent).toBe("Handoff · 1, 1 for you")
+    expect(await handoffLink(as(read, "sam"))).toEqual({ text: "Handoff · 1", name: "Handoff, 1 for you" })
   })
 
   it("keeps the plain Handoff link when every handover is finished", async () => {
     const s = demo()
-    expect((await handoffLink({ ...s, handoffRoles: s.handoffRoles.map(r => ({ ...r, completed: true })) })).textContent).toBe("Handoff")
+    expect((await handoffLink({ ...s, handoffRoles: s.handoffRoles.map(r => ({ ...r, completed: true })) }))).toEqual({ text: "Handoff", name: null })
   })
 
   it("still counts the president's naming steps before any handover has started (every role starts at step 1)", async () => {
-    expect((await handoffLink({ ...demo(), handoff: null, handoffRoles: [] })).textContent).toBe("Handoff · 5, 5 for you")
+    expect((await handoffLink({ ...demo(), handoff: null, handoffRoles: [] }))).toEqual({ text: "Handoff · 5", name: "Handoff, 5 for you" })
   })
 })

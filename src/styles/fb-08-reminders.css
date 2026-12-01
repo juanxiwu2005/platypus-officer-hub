@@ -25,6 +25,10 @@
   .sidenav .nav-more-items a { padding-left: 10px; }
 }
 
+/* A count's screen-reader words (.sr-only, absolutely placed) stay inside the count, so on the phone's scrolling strip they never
+   reach past the strip and widen the page (the Playbook item sits beyond the right edge at 320px). */
+.sidenav a .count { position: relative; }
+
 /* ---- Plan's "Events | Tasks" switch, at the left of both page heads ---- */
 .page-title { display: flex; align-items: center; gap: var(--s5); flex-wrap: wrap; min-width: 0; }
 .plan-switch { display: inline-flex; gap: var(--s2); padding: var(--s1); background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--r-md); }

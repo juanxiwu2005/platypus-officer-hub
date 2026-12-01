@@ -33,8 +33,12 @@ function HalfSwitch({ name, pages, current }: { name: (typeof SWITCHES)[number][
   const mine = name === "Playbook" ? myHandoverActions(state).length : 0
   if (pathname.startsWith(`${current}/`)) return null
   return <nav className={name === "Plan" ? "plan-switch" : "plan-switch playbook-switch"} aria-label={name} data-testid={`${name.toLowerCase()}-switch`}>
-    {pages.map((p, i) => <Link key={p.path} to={p.path} aria-current={p.path === current ? "page" : undefined}>
-      {p.label}{i > 0 && mine > 0 && <><span aria-hidden="true" data-testid="playbook-switch-count"> · {mine}</span><span className="sr-only">, {mine} for you</span></>}
-    </Link>)}
+    {pages.map((p, i) => {
+      // The name spells the count out ("Handoff, 2 for you"); the visible "Handoff · 2" starts with the same word (WCAG 2.5.3).
+      const count = i > 0 && mine > 0
+      return <Link key={p.path} to={p.path} aria-current={p.path === current ? "page" : undefined} aria-label={count ? `${p.label}, ${mine} for you` : undefined}>
+        {count ? `${p.label} · ${mine}` : p.label}
+      </Link>
+    })}
   </nav>
 }

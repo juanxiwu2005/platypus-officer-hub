@@ -66,14 +66,16 @@ describe("the Experience | Handoff switch", () => {
     await open("#/playbook", demo(), "Playbook")
     // The president names the next officer for all five roles.
     const handoff = within(pbSwitch()).getByRole("link", { name: "Handoff, 5 for you" })
-    expect(within(handoff).getByTestId("playbook-switch-count").textContent).toBe(" · 5")
-    expect(within(handoff).getByTestId("playbook-switch-count").getAttribute("aria-hidden")).toBe("true")
+    expect(handoff.textContent).toBe("Handoff · 5")
+    // Experience never carries a number.
+    expect(within(pbSwitch()).getByRole("link", { name: "Experience" }).textContent).toBe("Experience")
   })
 
   it("shows no number to an officer with nothing to do", async () => {
     await open("#/playbook", as(demo(), "maya"), "Playbook")
-    expect(within(pbSwitch()).getByRole("link", { name: "Handoff" })).toBeTruthy()
-    expect(screen.queryByTestId("playbook-switch-count")).toBeNull()
+    const handoff = within(pbSwitch()).getByRole("link", { name: "Handoff" })
+    expect(handoff.textContent).toBe("Handoff")
+    expect(handoff.hasAttribute("aria-label")).toBe(false)
   })
 
   it("is not on a role's own handover page, which keeps its link to all handovers", async () => {
