@@ -45,48 +45,42 @@ export const PAGES: PageDef[] = [
 /** Plan's two pages, in the order of the "Events | Tasks" switch. */
 export const PLAN_PAGES = [{ path: "/events", label: "Events" }, { path: "/tasks", label: "Tasks" }] as const
 
-const PLAN_VIEW_KEY = "platypus.v1.planView"
-/**
- * Where the Plan navigation item opens (audit I1): the Tasks table its open-task count describes, unless this tab last
- * chose Events on the "Events | Tasks" switch. sessionStorage only; blocked storage just means Tasks.
- */
-export function planEntryPath(): string {
-  try { const last = sessionStorage.getItem(PLAN_VIEW_KEY); if (PLAN_PAGES.some(p => p.path === last)) return last! } catch { /* storage blocked */ }
-  return "/tasks"
-}
-/** Remember the Plan half a person is on, so Plan reopens it in this tab. */
-export function rememberPlanView(pathname: string) {
-  if (!PLAN_PAGES.some(p => p.path === pathname)) return
-  try { sessionStorage.setItem(PLAN_VIEW_KEY, pathname) } catch { /* storage blocked: Plan opens Tasks */ }
-}
-
 /**
  * Playbook's two halves, in the order of the "Experience | Handoff" switch (Juanxi 2026-11-30, option C;
  * docs/feedback-fix/HANDOFF_PLACEMENT_CONTRACT.md §3). The page headings stay "Playbook" and "Handoff".
  */
 export const PLAYBOOK_PAGES = [{ path: "/playbook", label: "Experience" }, { path: "/handoff", label: "Handoff" }] as const
 
-/** The Playbook half `pathname` belongs to: /playbook, or /handoff (a role's page, /handoff/<roleId>, is inside Handoff); else null. */
-export function playbookHalf(pathname: string): string | null {
-  if (pathname === "/playbook") return "/playbook"
-  return pathname === "/handoff" || pathname.startsWith("/handoff/") ? "/handoff" : null
+/**
+ * Which half of a two-page item (Plan, Playbook) its navigation link opens: the half on screen, else the half last chosen in this
+ * tab, else `fallback`. A page under a half (a role's page, /handoff/<roleId>) counts as that half. sessionStorage only; blocked
+ * storage just means `fallback`.
+ */
+function halfMemory(key: string, pages: readonly { path: string }[], fallback: string) {
+  const half = (pathname: string) => pages.find(p => pathname === p.path || pathname.startsWith(`${p.path}/`))?.path
+  const entry = (): string => {
+    try { const last = sessionStorage.getItem(key); if (pages.some(p => p.path === last)) return last! } catch { /* storage blocked */ }
+    return fallback
+  }
+  return {
+    entry,
+    /** Remember the half a person is on, so the item reopens it in this tab. */
+    remember: (pathname: string) => { const h = half(pathname); if (h) try { sessionStorage.setItem(key, h) } catch { /* storage blocked */ } },
+    to: (pathname: string) => half(pathname) ?? entry(),
+  }
 }
 
-const PLAYBOOK_VIEW_KEY = "platypus.v1.playbookView"
 /**
- * Where the Playbook navigation item opens: the half last chosen in this tab, else Experience (/playbook). sessionStorage only;
- * blocked storage just means /playbook. A next officer with one role is still sent on from /handoff to their role's page.
+ * Where the Plan navigation item opens (audit I1): the Tasks table its open-task count describes, unless this tab last
+ * chose Events on the "Events | Tasks" switch.
  */
-export function playbookEntryPath(): string {
-  try { const last = sessionStorage.getItem(PLAYBOOK_VIEW_KEY); if (PLAYBOOK_PAGES.some(p => p.path === last)) return last! } catch { /* storage blocked */ }
-  return "/playbook"
-}
-/** Remember the Playbook half a person is on, so the Playbook item reopens it in this tab. */
-export function rememberPlaybookView(pathname: string) {
-  const half = playbookHalf(pathname)
-  if (!half) return
-  try { sessionStorage.setItem(PLAYBOOK_VIEW_KEY, half) } catch { /* storage blocked: Playbook opens Experience */ }
-}
+export const planView = halfMemory("platypus.v1.planView", PLAN_PAGES, "/tasks")
+export const planEntryPath = planView.entry, rememberPlanView = planView.remember
+/**
+ * Where the Playbook navigation item opens: Experience (/playbook), unless this tab last chose Handoff on the switch. A next officer
+ * with one role is still sent on from /handoff to their role's page (src/pages/Handoff.tsx).
+ */
+export const playbookView = halfMemory("platypus.v1.playbookView", PLAYBOOK_PAGES, "/playbook")
 
 /** Is `item` the current navigation item at `pathname`? */
 export const isCurrent = (item: PageDef, pathname: string) => item.path === "/" ? pathname === "/" : [item.path, ...(item.also ?? [])].some(p => pathname === p || pathname.startsWith(`${p}/`))

@@ -6,7 +6,7 @@ import postcss, { type Rule } from "postcss"
 import App from "../App"
 import { StoreProvider } from "../data/store"
 import { seedDemo } from "../data/seed"
-import { PAGES, PLAYBOOK_PAGES, playbookEntryPath, playbookHalf, rememberPlaybookView } from "../routes"
+import { PAGES, PLAYBOOK_PAGES, playbookView } from "../routes"
 import type { DemoState } from "../data/types"
 
 /**
@@ -108,16 +108,21 @@ describe("the Experience | Handoff switch", () => {
 
 describe("the Playbook navigation item", () => {
   it("opens Experience by default and in this tab remembers the last half, a role's page counting as Handoff", () => {
-    expect(playbookEntryPath()).toBe("/playbook")
-    rememberPlaybookView("/handoff")
-    expect(playbookEntryPath()).toBe("/handoff")
-    rememberPlaybookView("/team")
-    expect(playbookEntryPath()).toBe("/handoff")
-    rememberPlaybookView("/playbook")
-    expect(playbookEntryPath()).toBe("/playbook")
-    rememberPlaybookView("/handoff/r-fin")
-    expect(playbookEntryPath()).toBe("/handoff")
-    expect(playbookHalf("/handoffs")).toBeNull()
+    expect(playbookView.entry()).toBe("/playbook")
+    playbookView.remember("/handoff")
+    expect(playbookView.entry()).toBe("/handoff")
+    playbookView.remember("/team")
+    expect(playbookView.entry()).toBe("/handoff")
+    playbookView.remember("/playbook")
+    expect(playbookView.entry()).toBe("/playbook")
+    playbookView.remember("/handoff/r-fin")
+    expect(playbookView.entry()).toBe("/handoff")
+    playbookView.remember("/handoffs")
+    expect(playbookView.entry()).toBe("/handoff")
+    // On screen, the item opens the half shown (a role page counts as Handoff); elsewhere the remembered one.
+    playbookView.remember("/playbook")
+    expect(playbookView.to("/handoff/r-fin")).toBe("/handoff")
+    expect(playbookView.to("/team")).toBe("/playbook")
   })
 
   it("reopens Handoff after the switch chose it, from another page and in a fresh page of the same tab", async () => {
@@ -139,8 +144,8 @@ describe("the Playbook navigation item", () => {
   it("opens Experience when storage is blocked, and nothing breaks", async () => {
     vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => { throw new Error("blocked") })
     vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new Error("blocked") })
-    expect(playbookEntryPath()).toBe("/playbook")
-    expect(() => rememberPlaybookView("/handoff")).not.toThrow()
+    expect(playbookView.entry()).toBe("/playbook")
+    expect(() => playbookView.remember("/handoff")).not.toThrow()
     await open("#/handoff", demo(), "Handoff")
     // On a Playbook half, the item points at the half on screen; elsewhere at Experience.
     expect(playbookItem().getAttribute("href")).toBe("#/handoff")
