@@ -7,7 +7,7 @@ Today the navigation is Reminders, Plan, Team, Playbook, Settings (Rules hidden)
 ## 1. Decisions
 
 1. **C + E (Juanxi, 2026-11-30).** No new navigation item.
-2. **Defaults set by the main agent, to be confirmed by Juanxi** (the three questions on the design page):
+2. **Defaults set by the main agent, confirmed by Juanxi on November 30, 2026** (the three questions on the design page); he also asked that preview 21 be updated as soon as the package is done:
    - a. **Officers outside a handover** see the switch like everyone; the Handoff half shows only the roles they may see (`visibleHandoverRoleIds`, unchanged), and its existing empty state otherwise.
    - b. **The home card is for leads.** The lead card lists the viewer's lead actions (`myHandoverActions(s).filter(a => a.lead)`): name the next officer, We talked, Confirm the handover. The next officer keeps their existing card ("You are taking over … · Step n of 5 · Continue"). Someone with both sees both, the next-officer card first. The outgoing officer sees no card.
    - c. **Finished handovers** stay where they are today (the board shows "Handed over"; `handoffHistory` is not shown). No change.
