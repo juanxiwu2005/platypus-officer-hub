@@ -1,12 +1,22 @@
+import { useEffect, useRef, useState } from "react"
 import { Link } from "react-router-dom"
 import { useStore } from "../../data/store"
-import { currentHandoverStep, HANDOVER_STEP_IDS, handoverSteps, myIncomingRoleId } from "../../lib/handoverSteps"
+import type { HandoffAction } from "../../data/handoff"
+import { currentHandoverStep, HANDOVER_STEP_IDS, handoverLine, handoverSteps, myHandoverActions, myIncomingRoleId, type MyHandoverAction } from "../../lib/handoverSteps"
+
+/**
+ * The handover cards on the Reminders home, loaded lazily by HandoverHomeEntry so the card UI stays out of the entry bundle:
+ * the next officer's card first, then the lead's card (docs/feedback-fix/HANDOFF_PLACEMENT_CONTRACT.md §4).
+ */
+export default function HandoverHomeCard() {
+  return <><NextOfficerCard /><LeadCard /></>
+}
 
 /**
  * "You are taking over Treasurer · Step 2 of 5 · Continue" on the next officer's Reminders home, linking to their role page
- * (/handoff/<roleId>). Loaded lazily by HandoverHomeEntry, so the step model stays out of the entry bundle.
+ * (/handoff/<roleId>).
  */
-export default function HandoverHomeCard() {
+function NextOfficerCard() {
   const { state } = useStore()
   const roleId = myIncomingRoleId(state)
   if (!roleId) return null
@@ -17,4 +27,63 @@ export default function HandoverHomeCard() {
     <p className="lp-home-text"><b>{`You are taking over ${role}`}</b><span className="muted">{` · Step ${n} of ${HANDOVER_STEP_IDS.length}`}</span></p>
     <Link className="btn btn-primary small" to={`/handoff/${encodeURIComponent(roleId)}`} aria-label={`Continue your ${role} handover`}>Continue</Link>
   </section>
+}
+
+/** At most this many rows on the home (the seed club has five roles); the rest are behind "and n more", for the home word budget (contract §4). */
+const LEAD_CARD_ROWS = 5
+
+/**
+ * "Handover · 3 things for you": the lead's own open handover steps (name the next officer, We talked, Confirm the handover),
+ * one row per role with the role, the board's line and the board's single action, dispatched the same way (src/pages/Handoff.tsx).
+ * After "We talked" or "Confirm the handover" the row leaves the card: focus moves to the next row's action, or to the heading
+ * when none is left, where the card then says "done for now" until the viewer leaves the page (WCAG 2.4.3).
+ */
+function LeadCard() {
+  const { state, dispatch } = useStore()
+  const actions = myHandoverActions(state).filter(a => a.lead)
+  const [shownFor, setShownFor] = useState<string | null>(null)
+  if (actions.length && state.viewerId && shownFor !== state.viewerId) setShownFor(state.viewerId)
+  const heading = useRef<HTMLHeadingElement>(null)
+  const buttons = useRef<(HTMLElement | null)[]>([])
+  const focusAt = useRef<number | null>(null)
+  useEffect(() => {
+    const i = focusAt.current
+    if (i === null) return
+    focusAt.current = null
+    const rows = buttons.current.slice(0, Math.min(actions.length, LEAD_CARD_ROWS))
+    ;(rows[i] ?? rows[rows.length - 1] ?? heading.current)?.focus()
+  })
+  if (!actions.length && shownFor !== state.viewerId) return null
+  const act = (i: number, action: HandoffAction) => { focusAt.current = i; dispatch({ type: "handoffAction", action }) }
+  const shown = actions.slice(0, LEAD_CARD_ROWS)
+  const more = actions.length - shown.length
+  const title = actions.length ? `Handover · ${actions.length === 1 ? "1 thing" : `${actions.length} things`} for you` : "Handover · done for now"
+  return <section className="card hp-home" aria-labelledby="hp-home-h" data-testid="handover-lead-card">
+    <h2 id="hp-home-h" ref={heading} tabIndex={-1}>{title}</h2>
+    {shown.length > 0 && <ul className="hp-home-list">
+      {shown.map((a, i) => <LeadRow key={a.roleId} a={a} slot={el => { buttons.current[i] = el }} onAct={action => act(i, action)} />)}
+    </ul>}
+    {/* Below the rows, so the heading keeps its line on a phone. */}
+    <p className="hp-home-foot">
+      {more > 0 && <Link to="/handoff" data-testid="handover-lead-more">{`and ${more} more`}</Link>}
+      <Link to="/handoff">All handovers</Link>
+    </p>
+  </section>
+}
+
+function LeadRow({ a, slot, onAct }: { a: MyHandoverAction; slot: (el: HTMLElement | null) => void; onAct: (action: HandoffAction) => void }) {
+  const { state } = useStore()
+  const role = state.roles.find(r => r.id === a.roleId)?.displayName ?? "Role"
+  const line = handoverLine(state, handoverSteps(state, a.roleId)).text
+  const to = `/handoff/${encodeURIComponent(a.roleId)}`
+  // The board's row action; each accessible name starts with the button's text and adds the role.
+  const action = a.step === "name" ? <Link ref={slot} className="btn small btn-primary" to={to} aria-label={`Name… the next ${role}`}>Name…</Link>
+    : a.step === "meet" ? <button ref={slot} type="button" className="btn small btn-primary" aria-label={`We talked: ${role}`} onClick={() => onAct({ kind: "meetDone", roleId: a.roleId })}>We talked</button>
+    : a.step === "handover" ? <button ref={slot} type="button" className="btn small btn-primary" aria-label={`Confirm the handover: ${role}`} onClick={() => onAct({ kind: "complete", roleId: a.roleId })}>Confirm the handover</button>
+    : null
+  return <li className="hp-home-row" data-testid={`handover-lead-row-${a.roleId}`}>
+    <span className="hp-home-role">{role}</span>
+    <span className="hp-home-line">{line}</span>
+    {action}
+  </li>
 }

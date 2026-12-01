@@ -78,3 +78,25 @@
 .lp-home { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s4) var(--s5); }
 .lp-home-text { flex: 1 1 14rem; min-width: 0; font-size: var(--fs-md); }
 .lp-handover-link { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3); font-size: var(--fs-sm); color: var(--muted); }
+
+/* HP (W2): the lead's handover card on the Reminders home (src/pages/handover/HandoverHomeCard.tsx, HANDOFF_PLACEMENT_CONTRACT.md
+   §4). One row per role: the role, the board's line and its single action. The card follows its own width: below 520px the line
+   moves under the role and the action stays on the right. */
+.hp-home { container-type: inline-size; display: grid; gap: var(--s3); }
+.hp-home h2 { margin: 0; font-family: var(--sans); font-weight: 700; }
+.hp-home h2:focus { outline: none; }
+.hp-home h2:focus-visible { outline: 2px solid var(--accent); outline-offset: var(--s1); border-radius: var(--r-xs); }
+.hp-home-list { list-style: none; margin: 0; padding: 0; }
+.hp-home-row { display: grid; grid-template-columns: minmax(7rem, 12rem) minmax(0, 1fr) auto; align-items: center; gap: var(--s2) var(--s5); padding: var(--s4) 0; border-top: 1px solid var(--line); }
+.hp-home-row:first-child { border-top: 0; }
+.hp-home-role { font-weight: 600; overflow-wrap: anywhere; }
+.hp-home-line { min-width: 0; font-size: var(--fs-md); color: var(--muted); overflow-wrap: anywhere; }
+.hp-home-row > .btn { justify-self: end; }
+.hp-home-foot { display: flex; flex-wrap: wrap; gap: 0 var(--s6); margin: 0; padding-top: var(--s2); border-top: 1px solid var(--line); font-size: var(--fs-md); }
+.hp-home-foot a { display: inline-flex; align-items: center; min-height: var(--control-h); }
+@container (max-width: 520px) {
+  .hp-home-row { grid-template-columns: minmax(0, 1fr) auto; }
+  .hp-home-role { grid-column: 1; grid-row: 1; }
+  .hp-home-line { grid-column: 1; grid-row: 2; }
+  .hp-home-row > .btn { grid-column: 2; grid-row: 1 / span 2; }
+}

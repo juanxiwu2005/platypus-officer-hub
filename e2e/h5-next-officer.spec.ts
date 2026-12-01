@@ -59,15 +59,27 @@ test("the card stays readable in dark mode", async ({ page }) => {
   expect(lum(fg)).toBeGreaterThan(lum(bg) + 100)
 })
 
-test("nobody else gets the card, nor downloads it", async ({ page }) => {
+// Since HP W2 (HANDOFF_PLACEMENT_CONTRACT.md §4) the president, who leads every handover, gets the lead card from the same chunk,
+// so "nobody else" is checked with the outgoing Treasurer (Maya) and an officer outside the handover (Sam); the president is
+// checked to get no next-officer card.
+for (const viewerId of ["maya", "sam"]) test(`nobody else gets the card, nor downloads it (${viewerId})`, async ({ page }) => {
   const scripts: string[] = []
   page.on("request", r => { if (/\.js(?:\?|$)/.test(r.url())) scripts.push(r.url()) })
-  await seed(page, { ...nextTreasurer(), viewerId: "alex" })
+  await seed(page, { ...nextTreasurer(), viewerId })
   await page.goto("/#/")
-  await expect(page.getByTestId("reminder-centre")).toBeAttached()
+  // An officer who cannot send reminders sees their own reminders instead of the president's reminder centre.
+  await expect(page.getByTestId("your-reminders")).toBeAttached()
   await page.waitForLoadState("networkidle")
   await expect(page.getByTestId("handover-home-card")).toHaveCount(0)
+  await expect(page.getByTestId("handover-lead-card")).toHaveCount(0)
   expect(scripts.filter(u => /HandoverHomeCard/.test(u))).toEqual([])
+})
+
+test("the president gets no next-officer card", async ({ page }) => {
+  await seed(page, { ...nextTreasurer(), viewerId: "alex" })
+  await page.goto("/#/")
+  await expect(page.getByTestId("handover-lead-card")).toBeVisible()
+  await expect(page.getByTestId("handover-home-card")).toHaveCount(0)
 })
 
 test("Rules → Study links the next officer back to their handover, with the same progress", async ({ page }) => {

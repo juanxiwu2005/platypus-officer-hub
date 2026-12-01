@@ -55,7 +55,10 @@ describe("Learning path in the entry chunk", () => {
     expect(today).toContain("./handover/HandoverHomeEntry")
     expect(today.filter(i => /handoverSteps|learning\/content|LearnSteps|HandoverHomeCard|components\/learn/.test(i))).toEqual([])
     const gate = staticImports("src/pages/handover/HandoverHomeEntry.tsx")
-    expect(gate.filter(i => !/^react$|data\/store$/.test(i))).toEqual([])
+    // Since HP W2 (HANDOFF_PLACEMENT_CONTRACT.md §2, §4) the gate also asks myHandoverActions whether the viewer leads a step. That
+    // adds no module to the entry: the step model is in it already, through the store's data model (src/data/handoff.ts).
+    expect(gate.filter(i => !/^react$|data\/store$|lib\/handoverSteps$/.test(i))).toEqual([])
+    expect(staticImports("src/data/handoff.ts")).toContain("../lib/handoverSteps")
     expect(src("src/pages/handover/HandoverHomeEntry.tsx")).toMatch(/lazy\(\(\) => import\("\.\/HandoverHomeCard"\)\)/)
     expect(staticImports("src/pages/handover/HandoverHomeCard.tsx").filter(i => /learning\/content|LearnSteps|components\/learn/.test(i))).toEqual([])
   })
