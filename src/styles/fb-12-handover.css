@@ -136,7 +136,8 @@ button.hand-step-head:focus-visible { outline: none; box-shadow: var(--focus-rin
 .hc-list[data-variant="section"] .hc-list-h { font-size: var(--fs-base); }
 .hc-count { font-size: var(--fs-sm); color: var(--muted); }
 .hc-module { display: grid; gap: var(--s1); min-width: 0; }
-.hc-module-h { margin: 0; font-size: var(--fs-xs); font-weight: 600; color: var(--muted); }
+/* The same sans face in step 4 (h4) and in the section (h3, which would otherwise take the global serif). */
+.hc-module-h { margin: 0; font-family: var(--sans); font-size: var(--fs-xs); font-weight: 600; letter-spacing: 0; color: var(--muted); }
 .hc-items { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s1); }
 .hc-item { display: flex; align-items: center; gap: var(--s4); min-width: 0; }
 .hc-item > label { flex: 1 1 auto; min-width: 0; min-height: var(--control-h-sm); display: flex; align-items: center; gap: var(--s4); font-size: var(--fs-md); cursor: pointer; overflow-wrap: anywhere; }
