@@ -47,8 +47,9 @@ test("task markers, a field edit, a hover card and time away are exported in ord
   await expect(page.getByTestId("demo-task")).toHaveText("· Task 1")
   expect(await noOverflow(page)).toBeLessThanOrEqual(0)
 
-  // 2. Edit a field: type into the sources search on Rules, then leave it.
-  await nav(page, "Rules")
+  // 2. Edit a field: type into the sources search on Rules, then leave it. Rules is hidden from the navigation (RULES_VISIBLE,
+  // Juanxi 2026-11-30) but its route stays, so the session opens it by its address (a hash change keeps the session).
+  await page.evaluate(() => { window.location.hash = "#/rules" })
   await expect(page.locator("main h1")).toHaveText("Rules")
   const search = page.getByLabel("Search rules")
   await search.fill(TYPED)

@@ -13,11 +13,19 @@ export interface PageDef {
    * main = the side navigation; more = inside the collapsible "More" (FB-8); footer = Settings at the bottom;
    * plan = reached from Plan's "Events | Tasks" switch, not a navigation item of its own.
    * sub = reached from another page (the handoff workspace is opened from Playbook during Playbook phase 1).
+   * hidden = not in the navigation and not linked from other pages; the page and its route stay (see RULES_VISIBLE).
    */
-  group: "main" | "more" | "footer" | "plan" | "sub"
+  group: "main" | "more" | "footer" | "plan" | "sub" | "hidden"
   /** Other paths that make this item the current one (FB-8: Plan is current on /tasks too). */
   also?: string[]
 }
+
+/**
+ * Rules is hidden (Juanxi 2026-11-30): rule questions go to Ask, so officers no longer open the rule pages and their links by hand.
+ * Nothing is deleted: the page, Rules → Study and the route `/rules` stay, only the navigation item and the links to it are gone.
+ * Set this to true to bring Rules back.
+ */
+export const RULES_VISIBLE = false
 
 /**
  * Navigation (FB-8, docs/feedback-fix/PLAN.md §12.2): the product does two things, reminding officers and handing a role over,
@@ -29,7 +37,7 @@ export const PAGES: PageDef[] = [
   { path: "/team", label: "Team", icon: "team", question: "Who is overloaded, who deserves credit, and when can we meet?", group: "main" },
   { path: "/playbook", label: "Playbook", icon: "playbook", question: "What has this club learned, and what does the school require?", group: "main", also: ["/handoff"] },
   { path: "/handoff", label: "Handoff", icon: "handoff", question: "How do we hand over without starting from zero?", group: "sub" },
-  { path: "/rules", label: "Rules", icon: "rules", question: "What does ASU require?", group: "main" },
+  { path: "/rules", label: "Rules", icon: "rules", question: "What does ASU require?", group: RULES_VISIBLE ? "main" : "hidden" },
   { path: "/tasks", label: "Tasks", icon: "tasks", question: "What has to happen, and who owns it?", group: "plan" },
   { path: "/settings", label: "Settings", icon: "settings", question: "How should Platypus work for this club?", group: "footer" },
 ]

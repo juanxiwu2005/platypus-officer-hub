@@ -1,5 +1,6 @@
 import { useId, useRef, useState } from "react"
 import { Link } from "react-router-dom"
+import { RULES_VISIBLE } from "../../routes"
 import { useStore } from "../../data/store"
 import { CHAPTERS } from "../../data/learning/content"
 import type { ChapterId } from "../../data/learning/types"
@@ -51,7 +52,7 @@ function CardsDone() {
   const { known, readIds, titles } = useReadings()
   return <div className="lp-step stack" data-testid="learn-cards-done">
     <ChapterList chapters={REQUIRED} known={known} readIds={readIds} readingTitles={titles} onOpen={() => {}} countInWords readOnly />
-    <p className="small muted">Practice any time in <Link to="/rules?view=study">Rules → Study</Link>.</p>
+    {RULES_VISIBLE && <p className="small muted">Practice any time in <Link to="/rules?view=study">Rules → Study</Link>.</p>}
   </div>
 }
 

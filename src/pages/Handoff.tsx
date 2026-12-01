@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react"
 import { Link, Navigate, useSearchParams } from "react-router-dom"
+import { RULES_VISIBLE } from "../routes"
 import { PageHead } from "../components/Page"
 import { useStore } from "../data/store"
 import type { HandoffAction } from "../data/handoff"
@@ -29,7 +30,7 @@ export default function Handoff() {
     lines.current[id]?.focus()
   })
   // Old links to the former "My path" view open the study page in Rules.
-  if (params.get("view") === "path" || params.get("station")) return <Navigate to="/rules?view=study" replace />
+  if (RULES_VISIBLE && (params.get("view") === "path" || params.get("station"))) return <Navigate to="/rules?view=study" replace />
   const mine = myIncomingRoleId(state)
   const visibleIds = visibleHandoverRoleIds(state)
   // Only when their own role is all they can see: a next officer who also holds a role (or leads) keeps the board.
@@ -42,7 +43,7 @@ export default function Handoff() {
   const act = (roleId: string, action: HandoffAction) => { focusRow.current = roleId; dispatch({ type: "handoffAction", action }) }
   if (!rows.length) return <>
     <PageHead path="/handoff" />
-    <Empty>Nothing to hand over for you right now. <Link to="/rules?view=study">Study the club rules</Link> any time.</Empty>
+    <Empty>Nothing to hand over for you right now.{RULES_VISIBLE && <> <Link to="/rules?view=study">Study the club rules</Link> any time.</>}</Empty>
   </>
   return <div className="hand-page">
     <PageHead path="/handoff" />

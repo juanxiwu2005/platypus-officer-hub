@@ -25,8 +25,9 @@ async function session(page: Page) {
   await page.goto("/#/")
   await expect(page.locator("main h1")).toHaveText("Reminders")
   await closeRail(page)
-  await page.getByRole("navigation", { name: "Sections" }).getByRole("link", { name: /^Rules/ }).click()
-  await expect(page.locator("main h1")).toHaveText("Rules")
+  // Rules is hidden from the navigation (RULES_VISIBLE, 2026-11-30), so the look around opens Playbook instead.
+  await page.getByRole("navigation", { name: "Sections" }).getByRole("link", { name: /^Playbook/ }).click()
+  await expect(page.locator("main h1")).toHaveText("Playbook")
   // 1. Setup through the walkthrough: the study link begins the session
   await page.goto("/#/start")
   await expect(page.getByRole("heading", { level: 1, name: "Name your club" })).toBeVisible()
@@ -101,7 +102,7 @@ test("a short session is exported whole: walkthrough, a reminder, clicks, a rule
   expect(file.sessions).toHaveLength(1)
   const start = log.findIndex(e => e.type === "ui.navigate" && e.payload.to === "/welcome/founder/name")
   expect(start).toBeGreaterThan(0)
-  expect(log.slice(0, start).some(e => e.type === "ui.click" && /^Rules/.test(String(e.payload.name)))).toBe(true)
+  expect(log.slice(0, start).some(e => e.type === "ui.click" && /^Playbook/.test(String(e.payload.name)))).toBe(true)
   const tagged = (e: Entry) => (e as Entry & { session?: string }).session
   expect(log.slice(0, start).every(e => tagged(e) === undefined)).toBe(true)
   expect(log.slice(start).every(e => tagged(e) === file.session.id)).toBe(true)
