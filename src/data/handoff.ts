@@ -1,9 +1,10 @@
-import type { DemoState, HandoverMeeting, Person, Role, RoleHandoff } from "./types"
+import type { DemoState, HandoverChecklistItem, HandoverMeeting, Person, Role, RoleHandoff } from "./types"
 import { demoEmail } from "./structure"
 import { validDate } from "../lib/commands"
 import { handoffDates, applySchedule } from "../engine/schedule"
 import { addNotices } from "./taskWorkflow"
 import { handoverLeadId, handoverLearning, mayNameSuccessor, meetingDone, presidentRoleWaitsFor } from "../lib/handoverSteps"
+import { checklistSnapshot, mayAddChecklist, mayTickChecklist, sanitizeHandoverChecklist } from "../lib/handoverChecklist"
 /** Who takes the role over: a new person, someone already in the club (an officer or a former officer), or nobody yet (the role stays open). */
 export type Successor=|{kind:"new";name:string}|{kind:"existing";personId:string}|{kind:"vacant"}
 /**
@@ -20,8 +21,8 @@ export type HandoffAction =
  |{kind:"meetPlan";roleId:string;on:string|null}
  |{kind:"meetDone";roleId:string}
  |{kind:"meetConfirm";roleId:string}
- // The club checklist (HANDOVER_CHECKLIST_CONTRACT.md §4; declared in Stage A, implemented by W1): the lead adds the checklist to a
- // handover named before the template had items for the role; the lead or the next officer ticks or unticks one item.
+ // The club checklist (HANDOVER_CHECKLIST_CONTRACT.md §3): the lead adds the checklist to a handover named before the template had
+ // items for the role; the lead or the next officer ticks or unticks one item, before or after the handover.
  |{kind:"checklistAdd";roleId:string}
  |{kind:"checklistTick";roleId:string;itemId:string;done:boolean}
 export function changeHandoff(s:DemoState,a:HandoffAction):DemoState{
@@ -44,11 +45,24 @@ export function changeHandoff(s:DemoState,a:HandoffAction):DemoState{
   return next===opened?s:next
  }
  if(a.kind==="retainBuffer")return {...s,people:s.people.map(p=>p.id===s.viewerId?{...p,retainBufferAtHandoff:a.keep}:p)}
+ // The club checklist is never a step gate and stays tickable after the handover while the round is the role's record, so a tick
+ // needs only the record (the season check below is for the steps). The same state when the item is already in that state.
+ if(a.kind==="checklistTick"){
+  if(!record||typeof a.done!=="boolean"||!mayTickChecklist(s,record.roleId)||!Array.isArray(record.checklist))return s
+  const item=record.checklist.find(i=>i.id===a.itemId)
+  if(!item||!!item.doneOn===a.done)return s
+  const {doneOn:_on,doneBy:_by,...open}=item
+  const ticked:HandoverChecklistItem=a.done?{...open,doneOn:s.today,doneBy:s.viewerId}:open
+  return update({checklist:record.checklist.map(i=>i===item?ticked:i)})
+ }
  if(!record||!s.handoff)return s
- // The reading, read-back, shadow task and one-on-one belonged to the person no longer named; the next one starts clean. Questions they raised stay for the outgoing officer.
+ // A handover named before the template had items for the role: the lead copies the role's items now.
+ if(a.kind==="checklistAdd")return mayAddChecklist(s,record.roleId)?update({checklist:checklistSnapshot(s,record.roleId)}):s
+ // The reading, read-back, shadow task, one-on-one and club checklist belonged to the person no longer named; the next one starts
+ // clean (naming copies the template again). Questions they raised stay for the outgoing officer.
  if(a.kind==="clearIncoming"){
   if(!leads(record.roleId)||record.completed||!record.incomingId)return s
-  const {meeting:_meeting,...rest}=record
+  const {meeting:_meeting,checklist:_checklist,...rest}=record
   return {...s,handoffRoles:s.handoffRoles.map(r=>r===record?{...rest,incomingId:null,reading:{},readBack:null,shadowNodeId:null}:r)}
  }
  if(a.kind==="complete")return leads(record.roleId)?completeHandoff(s,record,a.successor??(a.incomingName!==undefined?{kind:"new",name:a.incomingName}:undefined)):s
@@ -95,10 +109,17 @@ function openRole(s:DemoState,roleId:string):DemoState|null{
  if(!s.handoff)return {...keepHistory(s,s.handoffRoles),handoff:{id:`season:${s.today}`,from:s.today,to:handoffDates(s.today).review,roleIds:[role.id],partial:true},handoffRoles:[fresh]}
  if(old&&!old.completed)return null
  // A role left open at its last handoff is reopened with the interview and handbook it already has; a role handed to someone starts a new round.
- const next=old&&!role.holderId&&old.incomingId===null?{...old,completed:false,reviewed:false,checks:[],outgoingId:old.outgoingId}:fresh
+ // A new round never starts with a checklist: naming copies the template (the finished round keeps its list in handoffHistory).
+ const next=old&&!role.holderId&&old.incomingId===null?{...withoutChecklist(old),completed:false,reviewed:false,checks:[],outgoingId:old.outgoingId}:fresh
  // The finished round is kept in handoffHistory, never overwritten (D-6a: keep history), including a round that left the role
  // open: the reopened record reuses its interview and handbook, but its finish would otherwise overwrite the left-open one.
  return {...(old?keepHistory(s,[old]):s),handoff:{...s.handoff,roleIds:s.handoff.roleIds.includes(role.id)?s.handoff.roleIds:[...s.handoff.roleIds,role.id]},handoffRoles:old?s.handoffRoles.map(h=>h===old?next:h):[...s.handoffRoles,next]}
+}
+/** The record without its club checklist (absent, never an empty list, means "no checklist"). */
+function withoutChecklist(r:RoleHandoff):RoleHandoff{
+ if(!("checklist" in r))return r
+ const {checklist:_drop,...rest}=r
+ return rest
 }
 /**
  * Steps 1–3 of the five-step handover: a next officer named who has read every document on the club's current reading list
@@ -202,13 +223,17 @@ function completeHandoff(s:DemoState,record:RoleHandoff,given:Successor|undefine
  * Name the next holder before the handover is finished (the lead only; checked by the caller). A new person is created now, marked
  * `incomingFor` (not an officer yet); someone already in the club just gets an incoming term. Either way they work through their
  * own steps but cannot change tasks until the handover. Change the choice with clearIncoming first. The next officer gets one
- * notice; a Notice carries only a task id, so this one has none ("") and its text says what to do.
+ * notice; a Notice carries only a task id, so this one has none ("") and its text says what to do. The role's items in the club's
+ * Settings → Onboarding template are copied into the record in the same action (HANDOVER_CHECKLIST_CONTRACT.md decision 2b: a
+ * copy, so later template edits never change this handover); with no items the record has no checklist.
  */
 function nameSuccessor(s:DemoState,record:RoleHandoff,succ:{kind:"new";name:string}|{kind:"existing";personId:string}):DemoState{
  const role=s.roles.find(r=>r.id===record.roleId)
  if(!s.handoff||!role||record.completed||record.incomingId)return s
  const season=s.handoff.id
- const set=(personId:string,people=s.people)=>addNotices({...s,people,handoffRoles:s.handoffRoles.map(h=>h===record?{...h,incomingId:personId}:h)},"",[personId],"info",`You are taking over ${role.displayName}. Your handover has five steps.`,`handoff-named:${season}:${role.id}`)
+ const list=checklistSnapshot(s,role.id)
+ const named=(h:RoleHandoff,personId:string):RoleHandoff=>list.length?{...h,incomingId:personId,checklist:list}:{...withoutChecklist(h),incomingId:personId}
+ const set=(personId:string,people=s.people)=>addNotices({...s,people,handoffRoles:s.handoffRoles.map(h=>h===record?named(h,personId):h)},"",[personId],"info",`You are taking over ${role.displayName}. Your handover has five steps.`,`handoff-named:${season}:${role.id}`)
  if(succ.kind==="existing"){
   const p=s.people.find(x=>x.id===succ.personId)
   if(!p||p.incomingFor||p.id===role.holderId||p.id===record.outgoingId||s.roles.some(r=>r.holderId===p.id&&r.fn==="president"))return s
@@ -244,6 +269,30 @@ export function withSanitizedMeetings(s:DemoState):DemoState{
   return Object.keys(kept).length?{...rest,meeting:kept}:rest
  })
  return changed?{...s,handoffRoles}:s
+}
+
+/**
+ * Loading, reset and import (HANDOVER_CHECKLIST_CONTRACT.md §3): every saved club checklist, in the open records and in
+ * handoffHistory, goes through sanitizeHandoverChecklist; a checklist with nothing valid left becomes absent. Returns the same
+ * object when nothing is wrong, like withSanitizedMeetings. Malformed records are left for the other readers, which skip them.
+ */
+export function withSanitizedChecklists(s:DemoState):DemoState{
+ const clean=<T extends RoleHandoff>(list:T[]|undefined):T[]|undefined=>{
+  if(!Array.isArray(list))return list
+  let changed=false
+  const out=list.map(h=>{
+   if(!h||typeof h!=="object"||!("checklist" in h)||h.checklist===undefined)return h
+   const kept=sanitizeHandoverChecklist(h.checklist)
+   if(kept===h.checklist)return h
+   changed=true
+   const {checklist:_drop,...rest}=h
+   return (kept?{...rest,checklist:kept}:rest) as T
+  })
+  return changed?out:list
+ }
+ const handoffRoles=clean(s.handoffRoles),handoffHistory=clean(s.handoffHistory)
+ if(handoffRoles===s.handoffRoles&&handoffHistory===s.handoffHistory)return s
+ return {...s,handoffRoles:handoffRoles as RoleHandoff[],...(handoffHistory?{handoffHistory}:{})}
 }
 
 /** A new fictional person for a role, with a free id, name and example.org email; null when the name is empty, too long or already in the club. */
