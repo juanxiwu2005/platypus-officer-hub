@@ -4,7 +4,7 @@ import { PageHead } from "../../components/Page"
 import { useStore } from "../../data/store"
 import { useRail } from "../../components/rail/RailContext"
 import { isOfficer } from "../../data/permissions"
-import type { HandoffAction } from "../../data/handoff"
+import { takingOver, type HandoffAction } from "../../data/handoff"
 import type { DemoState, Node as TaskNode } from "../../data/types"
 import { Avatar, Empty } from "../../components/ui"
 import { addDays, fmtLong, fmtShort } from "../../lib/dates"
@@ -197,9 +197,10 @@ function NameStep({ roleId, isLead }: { roleId: string; isLead: boolean }) {
   </>
   const presidentId = state.roles.find(x => x.fn === "president")?.holderId
   // Amendment §1.7a: nobody is offered themself; for the President role only the president may name the vice president, so the
-  // president (not the lead there) sees a list with the vice president only.
+  // president (not the lead there) sees a list with the vice president only. Someone already named for another open handover is
+  // not offered either: the reducer refuses a second role for them (takingOver).
   const canNameNew = mayNameSuccessor(state, roleId, null)
-  const choices = state.people.filter(p => p.id !== r?.outgoingId && p.id !== role.holderId && !p.incomingFor && p.id !== presidentId && mayNameSuccessor(state, roleId, p.id))
+  const choices = state.people.filter(p => p.id !== r?.outgoingId && p.id !== role.holderId && !p.incomingFor && p.id !== presidentId && !takingOver(state, p.id, roleId) && mayNameSuccessor(state, roleId, p.id))
   if (!canNameNew && !choices.length) return <p className="small muted">Waiting on {leadFirst} to name the next officer.</p>
   const pick = !canNameNew && who === "new" ? choices[0].id : who
   const typed = name.trim()

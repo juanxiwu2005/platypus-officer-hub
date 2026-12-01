@@ -121,6 +121,19 @@ describe("Handover role page", () => {
     expect(screen.queryByRole("button", { name: "Back" })).toBeNull()
   })
 
+  it("someone already named for another open handover is not offered as the next officer", () => {
+    // Sam is the named next President, so he is not on Treasurer's list; Jordan, named for nothing, still is.
+    const s = patch(fresh(), "r-pres", { incomingId: "sam" })
+    rolePage(s)
+    const options = [...(screen.getByLabelText("Who takes over?") as HTMLSelectElement).options].map(o => o.textContent)
+    expect(options.some(o => o!.startsWith("Sam Okafor"))).toBe(false)
+    expect(options.some(o => o!.startsWith("Jordan Patel"))).toBe(true)
+    cleanup()
+    // Without that other handover Sam is offered, so the list above left him out for that reason only.
+    rolePage(fresh())
+    expect([...(screen.getByLabelText("Who takes over?") as HTMLSelectElement).options].some(o => o.textContent!.startsWith("Sam Okafor"))).toBe(true)
+  })
+
   it("the President role cannot be left open", () => {
     rolePage(fresh(), "r-pres")
     expect(screen.queryByRole("button", { name: "Leave the role open" })).toBeNull()

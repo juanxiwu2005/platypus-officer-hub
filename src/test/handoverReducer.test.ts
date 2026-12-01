@@ -106,6 +106,20 @@ describe("naming works without a season", () => {
     expect(s.notifications.filter(n => n.recipientId === "sam" && n.text.startsWith("You are taking over Treasurer"))).toHaveLength(1)
   })
 
+  it("nobody is named for two open handovers at once: the second name is refused until the first is cleared", () => {
+    // Vera, as vice president, names Sam the next President; Alex then tries to name Sam the next Treasurer as well.
+    const pres = act(as(withVp(), "vera"), { kind: "setIncoming", roleId: "r-pres", successor: { kind: "existing", personId: "sam" } })
+    expect(rec(pres, "r-pres").incomingId).toBe("sam")
+    const s = as(pres, "alex")
+    expect(act(s, { kind: "setIncoming", roleId: "r-fin", successor: { kind: "existing", personId: "sam" } })).toBe(s)
+    // Once Vera changes the next President, Sam can be named for Treasurer.
+    const cleared = as(act(as(pres, "vera"), { kind: "clearIncoming", roleId: "r-pres" }), "alex")
+    expect(rec(act(cleared, { kind: "setIncoming", roleId: "r-fin", successor: { kind: "existing", personId: "sam" } })).incomingId).toBe("sam")
+    // A finished handover does not count: it is no longer open.
+    const finished = as({ ...pres, handoffRoles: pres.handoffRoles.map(h => h.roleId === "r-pres" ? { ...h, completed: true } : h) }, "alex")
+    expect(rec(act(finished, { kind: "setIncoming", roleId: "r-fin", successor: { kind: "existing", personId: "sam" } })).incomingId).toBe("sam")
+  })
+
   it("a refused name opens nothing: no season, no record", () => {
     const s = plain()
     expect(act(s, { kind: "setIncoming", roleId: "r-fin", successor: { kind: "existing", personId: "alex" } })).toBe(s)

@@ -238,13 +238,22 @@ function nameSuccessor(s:DemoState,record:RoleHandoff,succ:{kind:"new";name:stri
  const set=(personId:string,people=s.people)=>addNotices({...s,people,handoffRoles:s.handoffRoles.map(h=>h===record?named(h,personId):h)},"",[personId],"info",`You are taking over ${role.displayName}. Your handover has five steps.`,`handoff-named:${season}:${role.id}`)
  if(succ.kind==="existing"){
   const p=s.people.find(x=>x.id===succ.personId)
-  if(!p||p.incomingFor||p.id===role.holderId||p.id===record.outgoingId||s.roles.some(r=>r.holderId===p.id&&r.fn==="president"))return s
+  if(!p||p.incomingFor||p.id===role.holderId||p.id===record.outgoingId||s.roles.some(r=>r.holderId===p.id&&r.fn==="president")||takingOver(s,p.id,role.id))return s
   return set(p.id)
  }
  const person=newPerson(s,role,succ.name)
  if(!person)return s
  person.incomingFor=role.id
  return set(person.id,[...s.people,person])
+}
+
+/**
+ * Whether this person is already the named next officer of another role whose handover is open and unfinished. Nobody takes two
+ * roles over at once: after the first handover they would lead and take over the same role, with steps nobody can finish. The
+ * name step's list (src/pages/handover/RolePage.tsx) leaves them out by the same rule.
+ */
+export function takingOver(s:DemoState,personId:string,exceptRoleId?:string):boolean{
+ return s.handoffRoles.some(h=>h.roleId!==exceptRoleId&&!h.completed&&h.incomingId===personId)
 }
 
 /**
