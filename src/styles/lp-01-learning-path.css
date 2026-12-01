@@ -80,8 +80,9 @@
 .lp-handover-link { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3); font-size: var(--fs-sm); color: var(--muted); }
 
 /* HP (W2): the lead's handover card on the Reminders home (src/pages/handover/HandoverHomeCard.tsx, HANDOFF_PLACEMENT_CONTRACT.md
-   §4). One row per role: the role, the board's line and its single action. The card follows its own width: below 520px the line
-   moves under the role and the action stays on the right. */
+   §4). One row per role: the role, the board's line (not on a name row, where the button says it) and its single action, which
+   keeps the last column. The card follows its own width: below 520px the line moves under the role and the action stays on the
+   right. */
 .hp-home { container-type: inline-size; display: grid; gap: var(--s3); }
 .hp-home h2 { margin: 0; font-family: var(--sans); font-weight: 700; }
 .hp-home h2:focus { outline: none; }
@@ -91,7 +92,7 @@
 .hp-home-row:first-child { border-top: 0; }
 .hp-home-role { font-weight: 600; overflow-wrap: anywhere; }
 .hp-home-line { min-width: 0; font-size: var(--fs-md); color: var(--muted); overflow-wrap: anywhere; }
-.hp-home-row > .btn { justify-self: end; }
+.hp-home-row > .btn { grid-column: 3; justify-self: end; }
 .hp-home-foot { display: flex; flex-wrap: wrap; gap: 0 var(--s6); margin: 0; padding-top: var(--s2); border-top: 1px solid var(--line); font-size: var(--fs-md); }
 .hp-home-foot a { display: inline-flex; align-items: center; min-height: var(--control-h); }
 @container (max-width: 520px) {
@@ -99,4 +100,5 @@
   .hp-home-role { grid-column: 1; grid-row: 1; }
   .hp-home-line { grid-column: 1; grid-row: 2; }
   .hp-home-row > .btn { grid-column: 2; grid-row: 1 / span 2; }
+  .hp-home-row:not(:has(> .hp-home-line)) > .btn { grid-row: 1; }
 }

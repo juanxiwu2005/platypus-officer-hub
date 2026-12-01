@@ -39,7 +39,8 @@ test("Alex sees his five handover actions on the seed home, and Name… opens th
   for (const [i, role] of ROLES.entries()) {
     const row = card.getByRole("listitem").nth(i)
     await expect(row).toContainText(role)
-    await expect(row).toContainText("You: name the next officer")
+    // A name row has no line: its button says what to do.
+    await expect(row).not.toContainText("name the next officer")
     await expect(row.getByRole("link", { name: `Name… the next ${role}` })).toHaveText("Name…")
   }
   await expect(card.getByRole("link", { name: "All handovers" })).toHaveAttribute("href", "#/handoff")

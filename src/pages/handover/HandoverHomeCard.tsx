@@ -29,7 +29,7 @@ function NextOfficerCard() {
   </section>
 }
 
-/** At most this many rows on the home (the seed club has five roles); the rest are behind "and n more", for the home word budget (contract §4). */
+/** At most this many rows on the home (the seed club has five roles); the rest are counted in "All handovers (n more)", for the home word budget (contract §4). */
 const LEAD_CARD_ROWS = 5
 
 /**
@@ -63,10 +63,9 @@ function LeadCard() {
     {shown.length > 0 && <ul className="hp-home-list">
       {shown.map((a, i) => <LeadRow key={a.roleId} a={a} slot={el => { buttons.current[i] = el }} onAct={action => act(i, action)} />)}
     </ul>}
-    {/* Below the rows, so the heading keeps its line on a phone. */}
+    {/* Below the rows, so the heading keeps its line on a phone. One link to the board, counting the rows not shown. */}
     <p className="hp-home-foot">
-      {more > 0 && <Link to="/handoff" data-testid="handover-lead-more" data-log-name="handover-card-all">{`and ${more} more`}</Link>}
-      <Link to="/handoff" data-log-name="handover-card-all">All handovers</Link>
+      <Link to="/handoff" data-testid="handover-lead-all" data-log-name="handover-card-all">{more > 0 ? `All handovers (${more} more)` : "All handovers"}</Link>
     </p>
   </section>
 }
@@ -74,7 +73,8 @@ function LeadCard() {
 function LeadRow({ a, slot, onAct }: { a: MyHandoverAction; slot: (el: HTMLElement | null) => void; onAct: (action: HandoffAction) => void }) {
   const { state } = useStore()
   const role = state.roles.find(r => r.id === a.roleId)?.displayName ?? "Role"
-  const line = handoverLine(state, handoverSteps(state, a.roleId)).text
+  // A name row's line ("You: name the next officer") repeats its button, so only We talked and Confirm rows have one.
+  const line = a.step === "name" ? null : handoverLine(state, handoverSteps(state, a.roleId)).text
   const to = `/handoff/${encodeURIComponent(a.roleId)}`
   // The board's row action; each accessible name starts with the button's text and adds the role. The role's name is club-typed
   // text (Settings), so the interaction log records a fixed name instead (data-log-name, src/lib/uiLog.ts).
@@ -84,7 +84,7 @@ function LeadRow({ a, slot, onAct }: { a: MyHandoverAction; slot: (el: HTMLEleme
     : null
   return <li className="hp-home-row" data-testid={`handover-lead-row-${a.roleId}`}>
     <span className="hp-home-role">{role}</span>
-    <span className="hp-home-line">{line}</span>
+    {line && <span className="hp-home-line">{line}</span>}
     {action}
   </li>
 }

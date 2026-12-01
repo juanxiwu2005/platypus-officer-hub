@@ -94,7 +94,9 @@ describe("the lead card", () => {
     const rows = rowsOf(el)
     expect(rows.map(r => r.querySelector(".hp-home-role")!.textContent)).toEqual(["President", "Treasurer", "Events lead", "Marketing lead", "Secretary"])
     for (const row of rows) {
-      expect(row.querySelector(".hp-home-line")!.textContent).toBe("You: name the next officer")
+      // No line on a name row: "You: name the next officer" would only repeat the button.
+      expect(row.querySelector(".hp-home-line")).toBeNull()
+      expect(row.textContent).not.toMatch(/name the next officer/)
       expect(within(row).getAllByRole("link")).toHaveLength(1)
       expect(within(row).queryByRole("button")).toBeNull()
     }
@@ -102,7 +104,9 @@ describe("the lead card", () => {
     expect(name.textContent).toBe("Name…")
     expect(name.getAttribute("href")).toBe("/handoff/r-fin")
     expect(within(el).getByRole("link", { name: "All handovers" }).getAttribute("href")).toBe("/handoff")
-    expect(screen.queryByTestId("handover-lead-more")).toBeNull()
+    // Every row is shown, so the one board link carries no count.
+    expect(within(el).getAllByRole("link", { name: /^All handovers/ })).toHaveLength(1)
+    expect(within(el).getByTestId("handover-lead-all").textContent).toBe("All handovers")
     // The lead is not taking a role over: no next-officer card.
     expect(screen.queryByTestId("handover-home-card")).toBeNull()
   })
@@ -172,16 +176,19 @@ describe("the lead card", () => {
     expect(document.activeElement).toBe(within(el).getByRole("link", { name: "Name… the next Secretary" }))
   })
 
-  it("shows at most five rows; the rest are behind and n more, linking to the board", async () => {
+  it("shows at most five rows; the rest are counted in the one All handovers link", async () => {
     const s = base()
     const extra: Role[] = ["Historian", "Webmaster"].map((displayName, i) => ({ ...s.roles[4], id: `r-extra-${i}`, displayName, holderId: null }))
     mount({ ...s, roles: [...s.roles, ...extra], handoffRoles: [...s.handoffRoles, ...extra.map(seasonRecord)] })
     const el = await card()
     expect(within(el).getByRole("heading", { level: 2 }).textContent).toBe("Handover · 7 things for you")
     expect(rowsOf(el)).toHaveLength(5)
-    const more = within(el).getByTestId("handover-lead-more")
-    expect(more.textContent).toBe("and 2 more")
-    expect(more.getAttribute("href")).toBe("/handoff")
+    const all = within(el).getAllByRole("link", { name: /^All handovers/ })
+    expect(all).toHaveLength(1)
+    expect(all[0].textContent).toBe("All handovers (2 more)")
+    expect(all[0].getAttribute("href")).toBe("/handoff")
+    expect(all[0].getAttribute("data-log-name")).toBe("handover-card-all")
+    expect(within(el).queryByText(/^and \d+ more$/)).toBeNull()
   })
 })
 
