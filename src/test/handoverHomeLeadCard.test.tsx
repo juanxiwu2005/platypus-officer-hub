@@ -1,0 +1,197 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react"
+import { MemoryRouter } from "react-router-dom"
+import { useEffect, useState, type ReactNode } from "react"
+import { StoreProvider, useStore } from "../data/store"
+import { RailProvider } from "../components/rail/RailContext"
+import { seedDemo } from "../data/seed"
+import { seasonRecord } from "../data/handoff"
+import { CHAPTERS, REQUIRED_READING } from "../data/learning/content"
+import { REQUIRED_CARD } from "../data/learning/progress"
+import type { DemoState, Role } from "../data/types"
+import { HandoverHomeEntry } from "../pages/handover/HandoverHomeEntry"
+
+/**
+ * HP W2, the lead's handover card on the Reminders home (docs/feedback-fix/HANDOFF_PLACEMENT_CONTRACT.md §4): the entry gate,
+ * the rows and their single actions, the heading's count, focus after an action, and who sees nothing. Fictional seed: Alex is
+ * president, so he leads every role's handover; Maya holds Treasurer (r-fin).
+ */
+// Records whether the lazy card module was ever requested, so "downloads nothing" is checked, not assumed.
+const loads = vi.hoisted(() => ({ n: 0 }))
+vi.mock("../pages/handover/HandoverHomeCard", async importOriginal => { loads.n++; return importOriginal() })
+
+const required = CHAPTERS.flatMap(c => c.cards.map(card => card.id)).filter(id => REQUIRED_CARD.test(id))
+const base = (): DemoState => ({ ...seedDemo(), handoff: null, handoffRoles: [], viewerId: "alex" })
+const fin = (s: DemoState) => seasonRecord(s.roles.find(r => r.id === "r-fin")!)
+/** Jordan is named the next Treasurer; with `learned`, he has read all six documents and knows the 75 cards. */
+const jordanNext = (learned: boolean, meeting?: { presidentOn: string | null; incomingOn: string | null }): DemoState => {
+  const s = base()
+  return {
+    ...s,
+    // A one-role season, as naming opens it (the reducer acts on a role's steps only inside a season).
+    handoff: { id: "season:2026-10-01", from: "2026-10-01", to: "2026-11-25", roleIds: ["r-fin"], partial: true },
+    handoffRoles: [{ ...fin(s), incomingId: "jordan", ...(meeting ? { meeting } : {}) }],
+    ...(learned ? { learning: { jordan: { read: REQUIRED_READING.map(r => r.id), known: required } } } : {}),
+  }
+}
+
+let current: DemoState | null = null
+function Spy() { const { state } = useStore(); current = state; return null }
+/** Loads a state before the page mounts, the way an import does. */
+function Seeded({ state, children }: { state: DemoState; children: ReactNode }) {
+  const { dispatch } = useStore()
+  const [ready, setReady] = useState(false)
+  useEffect(() => { dispatch({ type: "replace", state }); setReady(true) }, [dispatch, state])
+  return ready ? <>{children}</> : null
+}
+const mount = (state: DemoState) =>
+  render(<MemoryRouter><StoreProvider><RailProvider><main><Seeded state={state}><HandoverHomeEntry /><p>ready</p><Spy /></Seeded></main></RailProvider></StoreProvider></MemoryRouter>)
+const card = () => screen.findByTestId("handover-lead-card")
+const rowsOf = (el: HTMLElement) => within(el).getAllByRole("listitem")
+
+beforeEach(() => { localStorage.clear(); current = null })
+afterEach(cleanup)
+
+// First in the file: the module registry keeps the card once any test has loaded it.
+describe("the gate: who downloads nothing", () => {
+  it("an officer with nothing to do sees no card and never requests the card's code", async () => {
+    mount({ ...base(), viewerId: "sam" })
+    await screen.findByText("ready")
+    await act(async () => { await new Promise(r => setTimeout(r, 50)) })
+    expect(screen.queryByTestId("handover-lead-card")).toBeNull()
+    expect(screen.queryByTestId("handover-home-card")).toBeNull()
+    expect(loads.n).toBe(0)
+  })
+
+  it("the outgoing officer sees no card while their role is handed over", async () => {
+    mount({ ...jordanNext(true, { presidentOn: "2026-10-20", incomingOn: null }), viewerId: "maya" })
+    await screen.findByText("ready")
+    await act(async () => { await new Promise(r => setTimeout(r, 50)) })
+    expect(screen.queryByTestId("handover-lead-card")).toBeNull()
+    expect(screen.queryByTestId("handover-home-card")).toBeNull()
+    expect(loads.n).toBe(0)
+  })
+})
+
+describe("the lead card", () => {
+  it("shows the seed president one row per role to name, with the role, the board's line and Name… to the role page", async () => {
+    mount(base())
+    const el = await card()
+    expect(loads.n).toBe(1)
+    expect(within(el).getByRole("heading", { level: 2 }).textContent).toBe("Handover · 5 things for you")
+    const rows = rowsOf(el)
+    expect(rows.map(r => r.querySelector(".hp-home-role")!.textContent)).toEqual(["President", "Treasurer", "Events lead", "Marketing lead", "Secretary"])
+    for (const row of rows) {
+      expect(row.querySelector(".hp-home-line")!.textContent).toBe("You: name the next officer")
+      expect(within(row).getAllByRole("link")).toHaveLength(1)
+      expect(within(row).queryByRole("button")).toBeNull()
+    }
+    const name = within(rows[1]).getByRole("link", { name: "Name… the next Treasurer" })
+    expect(name.textContent).toBe("Name…")
+    expect(name.getAttribute("href")).toBe("/handoff/r-fin")
+    expect(within(el).getByRole("link", { name: "All handovers" }).getAttribute("href")).toBe("/handoff")
+    expect(screen.queryByTestId("handover-lead-more")).toBeNull()
+    // The lead is not taking a role over: no next-officer card.
+    expect(screen.queryByTestId("handover-home-card")).toBeNull()
+  })
+
+  it("lists only the viewer's own lead steps: a role waiting on the next officer has no row", async () => {
+    mount(jordanNext(false))
+    const rows = rowsOf(await card())
+    expect(rows.map(r => r.querySelector(".hp-home-role")!.textContent)).toEqual(["President", "Events lead", "Marketing lead", "Secretary"])
+    expect(screen.getByRole("heading", { level: 2 }).textContent).toBe("Handover · 4 things for you")
+  })
+
+  it("We talked marks the lead's side of the one-on-one, as the board does, and focus moves to the next row's action", async () => {
+    mount(jordanNext(true))
+    const el = await card()
+    const talked = within(el).getByRole("button", { name: "We talked: Treasurer" })
+    expect(talked.textContent).toBe("We talked")
+    expect(talked.closest("li")!.querySelector(".hp-home-line")!.textContent).toBe("You: one-on-one")
+    talked.focus()
+    fireEvent.click(talked)
+    const meeting = current!.handoffRoles.find(h => h.roleId === "r-fin")!.meeting
+    expect(meeting?.presidentOn).toBe(current!.today)
+    expect(meeting?.incomingOn ?? null).toBeNull()
+    expect(within(el).queryByRole("button", { name: "We talked: Treasurer" })).toBeNull()
+    expect(document.activeElement).toBe(within(el).getByRole("link", { name: "Name… the next Events lead" }))
+    expect(within(el).getByRole("heading", { level: 2 }).textContent).toBe("Handover · 4 things for you")
+  })
+
+  it("Confirm the handover completes the role, as the board does", async () => {
+    mount(jordanNext(true, { presidentOn: "2026-10-20", incomingOn: "2026-10-21" }))
+    const el = await card()
+    const confirm = within(el).getByRole("button", { name: "Confirm the handover: Treasurer" })
+    expect(confirm.textContent).toBe("Confirm the handover")
+    expect(confirm.closest("li")!.querySelector(".hp-home-line")!.textContent).toBe("You: confirm the handover")
+    confirm.focus()
+    fireEvent.click(confirm)
+    expect(current!.handoffRoles.find(h => h.roleId === "r-fin")!.completed).toBe(true)
+    expect(current!.roles.find(r => r.id === "r-fin")!.holderId).toBe("jordan")
+    expect(document.activeElement).toBe(within(el).getByRole("link", { name: "Name… the next Events lead" }))
+  })
+
+  it("after the last action the card stays, says done for now, and holds focus on its heading", async () => {
+    const s = jordanNext(true, { presidentOn: "2026-10-20", incomingOn: "2026-10-21" })
+    // Every other role is already handed over, so Treasurer is the lead's only row; Treasurer is the last row too.
+    const others = s.roles.filter(r => r.id !== "r-fin").map(r => ({ ...seasonRecord(r), completed: true }))
+    mount({ ...s, handoffRoles: [...s.handoffRoles, ...others] })
+    const el = await card()
+    expect(within(el).getByRole("heading", { level: 2 }).textContent).toBe("Handover · 1 thing for you")
+    const confirm = within(el).getByRole("button", { name: "Confirm the handover: Treasurer" })
+    confirm.focus()
+    fireEvent.click(confirm)
+    const heading = within(screen.getByTestId("handover-lead-card")).getByRole("heading", { level: 2 })
+    expect(heading.textContent).toBe("Handover · done for now")
+    expect(document.activeElement).toBe(heading)
+    expect(within(screen.getByTestId("handover-lead-card")).queryByRole("listitem")).toBeNull()
+    expect(within(screen.getByTestId("handover-lead-card")).getByRole("link", { name: "All handovers" })).toBeTruthy()
+  })
+
+  it("after the last row's action, focus moves to the row before it", async () => {
+    const s = jordanNext(true)
+    // Treasurer is the last role here, so its row is the last one.
+    const roles = [...s.roles.filter(r => r.id !== "r-fin"), s.roles.find(r => r.id === "r-fin")!]
+    mount({ ...s, roles })
+    const el = await card()
+    const talked = within(el).getByRole("button", { name: "We talked: Treasurer" })
+    expect(rowsOf(el).at(-1)!.contains(talked)).toBe(true)
+    talked.focus()
+    fireEvent.click(talked)
+    expect(document.activeElement).toBe(within(el).getByRole("link", { name: "Name… the next Secretary" }))
+  })
+
+  it("shows at most five rows; the rest are behind and n more, linking to the board", async () => {
+    const s = base()
+    const extra: Role[] = ["Historian", "Webmaster"].map((displayName, i) => ({ ...s.roles[4], id: `r-extra-${i}`, displayName, holderId: null }))
+    mount({ ...s, roles: [...s.roles, ...extra] })
+    const el = await card()
+    expect(within(el).getByRole("heading", { level: 2 }).textContent).toBe("Handover · 7 things for you")
+    expect(rowsOf(el)).toHaveLength(5)
+    const more = within(el).getByTestId("handover-lead-more")
+    expect(more.textContent).toBe("and 2 more")
+    expect(more.getAttribute("href")).toBe("/handoff")
+  })
+})
+
+describe("a next officer who also leads", () => {
+  it("sees the next-officer card first, then the lead card with one thing (singular)", async () => {
+    const s = base()
+    // Priya as vice president leads the President role's handover, and is named the next Treasurer.
+    const roles = s.roles.map(r => r.id === "r-sec" ? { ...r, fn: "vice_president" as const } : r)
+    mount({ ...s, roles, viewerId: "priya", handoffRoles: [{ ...fin(s), incomingId: "priya" }] })
+    const lead = await card()
+    const next = screen.getByTestId("handover-home-card")
+    expect(next.textContent).toBe("You are taking over Treasurer · Step 2 of 5Continue")
+    expect(next.compareDocumentPosition(lead) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(within(lead).getByRole("heading", { level: 2 }).textContent).toBe("Handover · 1 thing for you")
+    expect(rowsOf(lead).map(r => r.querySelector(".hp-home-role")!.textContent)).toEqual(["President"])
+    expect(within(lead).getByRole("link", { name: "Name… the next President" }).getAttribute("href")).toBe("/handoff/r-pres")
+  })
+
+  it("a next officer without lead steps keeps only their own card", async () => {
+    mount({ ...jordanNext(false), viewerId: "jordan" })
+    await screen.findByTestId("handover-home-card")
+    expect(screen.queryByTestId("handover-lead-card")).toBeNull()
+  })
+})
