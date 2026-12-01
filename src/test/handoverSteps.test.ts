@@ -5,7 +5,7 @@ import { CHAPTERS, REQUIRED_READING } from "../data/learning/content"
 import { READING_IDS, REQUIRED_CARD, REQUIRED_CARD_COUNT } from "../data/learning/progress"
 import { currentHandoverStep, handoverBlockers, handoverDoneCount, handoverLeadId, handoverLine, handoverSteps, HANDOVER_STEP_IDS, myHandoverActions, myIncomingRoleId, visibleHandoverRoleIds } from "../lib/handoverSteps"
 import type { DemoState } from "../data/types"
-import type { HandoffAction } from "../data/handoff"
+import { seasonRecord, type HandoffAction } from "../data/handoff"
 
 /** The five-step handover model (Stage A, docs/feedback-fix/HANDOFF_FIVE_STEP_CONTRACT.md §3). Pure functions only. */
 const act = (s: DemoState, action: HandoffAction) => reducer(s, { type: "handoffAction", action })
@@ -107,10 +107,14 @@ describe("handoverSteps (five steps, fixed order)", () => {
 
 describe("myHandoverActions (Playbook badge and home card, HANDOFF_PLACEMENT_CONTRACT.md §2)", () => {
   const roleIds = (s: DemoState) => myHandoverActions(s).map(a => `${a.roleId}:${a.step}:${a.lead ? "lead" : "own"}`)
-  it("the president's open lead steps, one per role; nothing for someone with nothing to do", () => {
-    const s = fresh()
+  it("the president's open lead steps, one per started role; nothing for someone with nothing to do", () => {
+    const f = fresh()
+    const s = { ...f, handoff: { id: "season:2026-10-26", from: "2026-10-26", to: "2026-11-25", roleIds: f.roles.map(r => r.id) }, handoffRoles: f.roles.map(seasonRecord) }
     expect(roleIds(s)).toEqual(s.roles.map(r => `${r.id}:name:lead`))
     expect(roleIds(as(s, "maya"))).toEqual([])
+  })
+  it("before any handover has started (no open record), nothing counts", () => {
+    expect(roleIds(fresh())).toEqual([])
   })
   it("after naming, the next officer's own step is theirs (not lead), and the lead's next step waits", () => {
     const named = act(fresh(), { kind: "setIncoming", roleId: "r-fin", successor: { kind: "existing", personId: "sam" } })

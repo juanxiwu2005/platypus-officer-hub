@@ -14,7 +14,7 @@ Today the navigation is Reminders, Plan, Team, Playbook, Settings (Rules hidden)
 
 ## 2. Stage A (frozen)
 
-`myHandoverActions(s): MyHandoverAction[]` and `interface MyHandoverAction { roleId; step: HandoverStepId; lead: boolean }` in `src/lib/handoverSteps.ts`: the viewer's open step per visible, unfinished role when that step is `mine`; `lead` is true for the lead's steps (name, We talked, confirm), false for the next officer's (read, cards, confirm the one-on-one). Tests in `src/test/handoverSteps.test.ts`. `handoverSteps.ts` is already in the entry bundle (the store imports it through `src/data/handoff.ts`), so both packages may call it from entry code.
+`myHandoverActions(s): MyHandoverAction[]` and `interface MyHandoverAction { roleId; step: HandoverStepId; lead: boolean }` in `src/lib/handoverSteps.ts`: the viewer's open step per visible role whose handover has started (an open, unfinished record; amendment at integration, 2026-11-30, so outside a handover season neither the home card nor the badge appears and the board stays the place to start one) when that step is `mine`; `lead` is true for the lead's steps (name, We talked, confirm), false for the next officer's (read, cards, confirm the one-on-one). Tests in `src/test/handoverSteps.test.ts`. `handoverSteps.ts` is already in the entry bundle (the store imports it through `src/data/handoff.ts`), so both packages may call it from entry code.
 
 ## 3. W1: the Playbook switch (C)
 

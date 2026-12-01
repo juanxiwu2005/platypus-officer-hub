@@ -196,15 +196,18 @@ export interface MyHandoverAction { roleId: string; step: HandoverStepId; lead: 
  * The viewer's own open handover steps, one per role, in role order (Playbook × Handoff, option C + E, Juanxi 2026-11-30;
  * docs/feedback-fix/HANDOFF_PLACEMENT_CONTRACT.md): a step is listed when it is `mine` (the viewer may act on it now). `lead` is
  * true when the viewer acts as the role's handover lead (steps 1, 4 and 5), false for the next officer's own steps. The Playbook
- * navigation badge counts these; the Reminders home card lists the lead ones. Only roles the viewer may see count.
+ * navigation badge counts these; the Reminders home card lists the lead ones. Only roles the viewer may see, and only roles whose
+ * handover has started (an open record in `handoffRoles`), count.
  */
 export function myHandoverActions(s: DemoState): MyHandoverAction[] {
   const me = s.viewerId
   if (!me) return []
   const out: MyHandoverAction[] = []
   for (const roleId of visibleHandoverRoleIds(s)) {
+    // Only during a handover (amendment, 2026-11-30): a role counts once its handover has started (it has an open record), so
+    // outside a handover season the home card and the badge stay away; the board is where a handover starts.
     const r = s.handoffRoles.find(h => h.roleId === roleId)
-    if (r?.completed) continue
+    if (!r || r.completed) continue
     const step = handoverSteps(s, roleId).find(x => x.mine)
     if (step) out.push({ roleId, step: step.id, lead: handoverLeadId(s, roleId) === me && step.id !== "read" && step.id !== "cards" && !(step.id === "meet" && r?.incomingId === me) })
   }

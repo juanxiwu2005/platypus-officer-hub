@@ -21,16 +21,19 @@ const loads = vi.hoisted(() => ({ n: 0 }))
 vi.mock("../pages/handover/HandoverHomeCard", async importOriginal => { loads.n++; return importOriginal() })
 
 const required = CHAPTERS.flatMap(c => c.cards.map(card => card.id)).filter(id => REQUIRED_CARD.test(id))
-const base = (): DemoState => ({ ...seedDemo(), handoff: null, handoffRoles: [], viewerId: "alex" })
+/** The demo's handover season: every role has an open record (the card only lists started handovers). */
+const base = (): DemoState => {
+  const s = seedDemo()
+  return { ...s, handoff: { id: "season:2026-10-26", from: "2026-10-26", to: "2026-11-25", roleIds: s.roles.map(r => r.id) }, handoffRoles: s.roles.map(seasonRecord), viewerId: "alex" }
+}
 const fin = (s: DemoState) => seasonRecord(s.roles.find(r => r.id === "r-fin")!)
 /** Jordan is named the next Treasurer; with `learned`, he has read all six documents and knows the 75 cards. */
 const jordanNext = (learned: boolean, meeting?: { presidentOn: string | null; incomingOn: string | null }): DemoState => {
   const s = base()
   return {
     ...s,
-    // A one-role season, as naming opens it (the reducer acts on a role's steps only inside a season).
-    handoff: { id: "season:2026-10-01", from: "2026-10-01", to: "2026-11-25", roleIds: ["r-fin"], partial: true },
-    handoffRoles: [{ ...fin(s), incomingId: "jordan", ...(meeting ? { meeting } : {}) }],
+    // Inside the season, Jordan is named for Treasurer; the other roles still wait to be named.
+    handoffRoles: s.handoffRoles.map(h => h.roleId === "r-fin" ? { ...fin(s), incomingId: "jordan", ...(meeting ? { meeting } : {}) } : h),
     ...(learned ? { learning: { jordan: { read: REQUIRED_READING.map(r => r.id), known: required } } } : {}),
   }
 }
@@ -134,8 +137,7 @@ describe("the lead card", () => {
   it("after the last action the card stays, says done for now, and holds focus on its heading", async () => {
     const s = jordanNext(true, { presidentOn: "2026-10-20", incomingOn: "2026-10-21" })
     // Every other role is already handed over, so Treasurer is the lead's only row; Treasurer is the last row too.
-    const others = s.roles.filter(r => r.id !== "r-fin").map(r => ({ ...seasonRecord(r), completed: true }))
-    mount({ ...s, handoffRoles: [...s.handoffRoles, ...others] })
+    mount({ ...s, handoffRoles: s.handoffRoles.map(h => h.roleId === "r-fin" ? h : { ...h, completed: true }) })
     const el = await card()
     expect(within(el).getByRole("heading", { level: 2 }).textContent).toBe("Handover · 1 thing for you")
     const confirm = within(el).getByRole("button", { name: "Confirm the handover: Treasurer" })
@@ -164,7 +166,7 @@ describe("the lead card", () => {
   it("shows at most five rows; the rest are behind and n more, linking to the board", async () => {
     const s = base()
     const extra: Role[] = ["Historian", "Webmaster"].map((displayName, i) => ({ ...s.roles[4], id: `r-extra-${i}`, displayName, holderId: null }))
-    mount({ ...s, roles: [...s.roles, ...extra] })
+    mount({ ...s, roles: [...s.roles, ...extra], handoffRoles: [...s.handoffRoles, ...extra.map(seasonRecord)] })
     const el = await card()
     expect(within(el).getByRole("heading", { level: 2 }).textContent).toBe("Handover · 7 things for you")
     expect(rowsOf(el)).toHaveLength(5)
@@ -174,12 +176,21 @@ describe("the lead card", () => {
   })
 })
 
+describe("outside a handover", () => {
+  it("with no handover started (no open record), the president gets no card", async () => {
+    mount({ ...seedDemo(), handoff: null, handoffRoles: [], viewerId: "alex" })
+    await new Promise(r => setTimeout(r, 50))
+    expect(screen.queryByTestId("handover-lead-card")).toBeNull()
+  })
+})
+
 describe("a next officer who also leads", () => {
   it("sees the next-officer card first, then the lead card with one thing (singular)", async () => {
     const s = base()
     // Priya as vice president leads the President role's handover, and is named the next Treasurer.
     const roles = s.roles.map(r => r.id === "r-sec" ? { ...r, fn: "vice_president" as const } : r)
-    mount({ ...s, roles, viewerId: "priya", handoffRoles: [{ ...fin(s), incomingId: "priya" }] })
+    // Every other role is handed over already, so the President role is Priya's one lead step.
+    mount({ ...s, roles, viewerId: "priya", handoffRoles: s.handoffRoles.map(h => h.roleId === "r-fin" ? { ...fin(s), incomingId: "priya" } : h.roleId === "r-pres" ? h : { ...h, completed: true }) })
     const lead = await card()
     const next = screen.getByTestId("handover-home-card")
     expect(next.textContent).toBe("You are taking over Treasurer · Step 2 of 5Continue")

@@ -150,7 +150,7 @@ describe("Playbook's switch to Handoff", () => {
     expect((await handoffLink({ ...s, handoffRoles: s.handoffRoles.map(r => ({ ...r, completed: true })) }))).toEqual({ text: "Handoff", name: null })
   })
 
-  it("still counts the president's naming steps before any handover has started (every role starts at step 1)", async () => {
-    expect((await handoffLink({ ...demo(), handoff: null, handoffRoles: [] }))).toEqual({ text: "Handoff · 5", name: "Handoff, 5 for you" })
+  it("shows no count before any handover has started: only started handovers count (2026-11-30)", async () => {
+    expect((await handoffLink({ ...demo(), handoff: null, handoffRoles: [] }))).toEqual({ text: "Handoff", name: null })
   })
 })

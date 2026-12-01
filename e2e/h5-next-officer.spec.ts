@@ -78,8 +78,11 @@ for (const viewerId of ["maya", "sam"]) test(`nobody else gets the card, nor dow
 test("the president gets no next-officer card", async ({ page }) => {
   await seed(page, { ...nextTreasurer(), viewerId: "alex" })
   await page.goto("/#/")
-  await expect(page.getByTestId("handover-lead-card")).toBeVisible()
+  await expect(page.getByRole("heading", { level: 1, name: "Reminders" })).toBeVisible()
+  await page.waitForLoadState("networkidle")
   await expect(page.getByTestId("handover-home-card")).toHaveCount(0)
+  // Only Treasurer's handover has started, and its open step is the next officer's: nothing is the president's to do either.
+  await expect(page.getByTestId("handover-lead-card")).toHaveCount(0)
 })
 
 test("Rules → Study links the next officer back to their handover, with the same progress", async ({ page }) => {
