@@ -9,6 +9,7 @@ import { handoverBlockers, handoverSteps } from "../lib/handoverSteps"
 import { act, as, handOver, incomingFor, readyToHandOver } from "./handoverHelpers"
 import type { DemoState, HandoverChecklistItem, OnboardingChecklist, RoleHandoff } from "../data/types"
 import type { HandoffAction } from "../data/handoff"
+import { normalizeTerms } from "../data/roleTerms"
 
 /**
  * The club checklist inside the handover, W1 (docs/feedback-fix/HANDOVER_CHECKLIST_CONTRACT.md §3): naming copies the role's
@@ -25,6 +26,15 @@ const noTemplate = (s: DemoState): DemoState => ({ ...s, org: { ...s.org, onboar
 const rec = (s: DemoState, roleId = "r-fin") => s.handoffRoles.find(r => r.roleId === roleId)!
 const nameTaylor = (s: DemoState, roleId = "r-fin") => act(s, { kind: "setIncoming", roleId, successor: { kind: "new", name: "Taylor Example" } })
 const tick = (s: DemoState, itemId: string, done = true, roleId = "r-fin") => act(s, { kind: "checklistTick", roleId, itemId, done })
+/** The same club with Vera Example as vice president (with her role term, as the store keeps it), as in handoverReducer.test.ts. */
+function withVp(s = base()): DemoState {
+  const jordan = s.people.find(p => p.id === "jordan")!
+  return normalizeTerms({
+    ...s,
+    roles: [...s.roles, { id: "r-vp", displayName: "Vice President", fn: "vice_president", holderId: "vera", reportsToId: "r-pres" }],
+    people: [...s.people, { ...jordan, id: "vera", name: "Vera Example", email: "vera.example@example.org", roleId: "r-vp" }],
+  })
+}
 /** Every title and module name of the club's template: none of them may reach the log or the AI. */
 const textsOf = (c: OnboardingChecklist) => [...new Set(c.modules.flatMap(m => [m.title, ...m.items.map(i => i.title)]))]
 
@@ -224,6 +234,61 @@ describe("checklistTick", () => {
     const reopened = act(stale, { kind: "startRole", roleId: "r-fin" })
     expect(rec(reopened).completed).toBe(false)
     expect("checklist" in rec(reopened)).toBe(false)
+  })
+})
+
+describe("the President role: the lead ticks (amendment 7a), the outgoing president only when leading", () => {
+  const presidentOf = (s: DemoState) => s.roles.find(r => r.fn === "president")!.holderId
+
+  it("the vice president named next president: the president leads and ticks, the vice president ticks, others are refused", () => {
+    const s = withVp()
+    // Only the president may name the vice president; doing so makes the president the lead (nobody leads their own handover).
+    const named = act(s, { kind: "setIncoming", roleId: "r-pres", successor: { kind: "existing", personId: "vera" } })
+    expect(rec(named, "r-pres").incomingId).toBe("vera")
+    const items = rec(named, "r-pres").checklist!
+    expect(items.length).toBeGreaterThan(1)
+    const byPresident = tick(named, items[0].id, true, "r-pres")
+    expect(rec(byPresident, "r-pres").checklist![0]).toEqual({ ...items[0], doneOn: s.today, doneBy: "alex" })
+    const byVp = tick(as(byPresident, "vera"), items[1].id, true, "r-pres")
+    expect(rec(byVp, "r-pres").checklist![1]).toEqual({ ...items[1], doneOn: s.today, doneBy: "vera" })
+    for (const viewer of ["maya", "jordan", "sam", "priya"]) {
+      const v = as(byVp, viewer)
+      expect(tick(v, items[2].id, true, "r-pres"), viewer).toBe(v)
+    }
+  })
+
+  it("someone else named next president: the vice president (lead) and the next officer tick; the outgoing president and others are refused", () => {
+    const s = as(withVp(), "vera")
+    const named = act(s, { kind: "setIncoming", roleId: "r-pres", successor: { kind: "new", name: "Pat Example" } })
+    const pat = incomingFor(named, "r-pres")!
+    expect(pat).toBeTruthy()
+    const items = rec(named, "r-pres").checklist!
+    const byVp = tick(named, items[0].id, true, "r-pres")
+    expect(rec(byVp, "r-pres").checklist![0]).toMatchObject({ doneOn: s.today, doneBy: "vera" })
+    const byPat = tick(as(byVp, pat), items[1].id, true, "r-pres")
+    expect(rec(byPat, "r-pres").checklist![1]).toMatchObject({ doneOn: s.today, doneBy: pat })
+    for (const viewer of ["alex", "maya", "jordan", "sam"]) {
+      const v = as(byPat, viewer)
+      expect(tick(v, items[2].id, true, "r-pres"), viewer).toBe(v)
+    }
+  })
+
+  it("after the President handover, a finished Treasurer list is ticked by the new president as lead and by its next officer, not by the former president", () => {
+    const treasurerDone = handOver(withVp(), "r-fin")
+    const taylor = rec(treasurerDone).incomingId!
+    expect(rec(treasurerDone).completed).toBe(true)
+    const items = rec(treasurerDone).checklist!
+    const presidentDone = handOver(as(treasurerDone, "vera"), "r-pres", { kind: "new", name: "Pat Example" })
+    expect(rec(presidentDone, "r-pres").completed).toBe(true)
+    const pat = presidentOf(presidentDone)!
+    expect(presidentDone.people.find(p => p.id === pat)!.name).toBe("Pat Example")
+    const byPat = tick(as(presidentDone, pat), items[0].id)
+    expect(rec(byPat).checklist![0]).toMatchObject({ doneOn: presidentDone.today, doneBy: pat })
+    const byTaylor = tick(as(byPat, taylor), items[1].id)
+    expect(rec(byTaylor).checklist![1]).toMatchObject({ doneOn: presidentDone.today, doneBy: taylor })
+    const former = as(byTaylor, "alex")
+    expect(tick(former, items[2].id)).toBe(former)
+    expect(tick(former, items[0].id, false)).toBe(former)
   })
 })
 
