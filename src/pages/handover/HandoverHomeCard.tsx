@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react"
 import { Link } from "react-router-dom"
 import { useStore } from "../../data/store"
-import type { HandoffAction } from "../../data/handoff"
+import { changeHandoff, type HandoffAction } from "../../data/handoff"
 import { currentHandoverStep, HANDOVER_STEP_IDS, handoverLine, handoverSteps, myHandoverActions, myIncomingRoleId, type MyHandoverAction } from "../../lib/handoverSteps"
 
 /**
@@ -54,7 +54,12 @@ function LeadCard() {
     ;(rows[i] ?? rows[rows.length - 1] ?? heading.current)?.focus()
   })
   if (!actions.length && shownFor !== state.viewerId) return null
-  const act = (i: number, action: HandoffAction) => { focusAt.current = i; dispatch({ type: "handoffAction", action }) }
+  // Focus moves only after an action the store takes: a refused one (the state would stay the same) arms nothing, so focus does
+  // not jump on a later, unrelated render. The same pure rule the store's reducer applies (changeHandoff).
+  const act = (i: number, action: HandoffAction) => {
+    focusAt.current = changeHandoff(state, action) === state ? null : i
+    dispatch({ type: "handoffAction", action })
+  }
   const shown = actions.slice(0, LEAD_CARD_ROWS)
   const more = actions.length - shown.length
   const title = actions.length ? `Handover · ${actions.length === 1 ? "1 thing" : `${actions.length} things`} for you` : "Handover · done for now"

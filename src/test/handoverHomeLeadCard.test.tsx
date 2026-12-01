@@ -147,6 +147,27 @@ describe("the lead card", () => {
     expect(document.activeElement).toBe(within(el).getByRole("link", { name: "Name… the next Events lead" }))
   })
 
+  it("a refused action moves no focus, now or on a later unrelated render", async () => {
+    const s = jordanNext(true, { presidentOn: "2026-10-20", incomingOn: "2026-10-21" })
+    // Treasurer changed hands in Settings after its handover began, so the reducer refuses this round's handover; the step model
+    // still offers it (Treasurer is the second row).
+    mount({ ...s, roles: s.roles.map(r => r.id === "r-fin" ? { ...r, holderId: "sam" } : r) })
+    const el = await card()
+    const confirm = within(el).getByRole("button", { name: "Confirm the handover: Treasurer" })
+    expect(rowsOf(el).indexOf(confirm.closest("li")!)).toBe(1)
+    const before = current!
+    fireEvent.click(confirm)
+    expect(current).toBe(before)
+    expect(current!.handoffRoles.find(h => h.roleId === "r-fin")!.completed).toBe(false)
+    // The viewer moves on; then something unrelated renders the card again. Focus stays where they put it.
+    confirm.blur()
+    expect(document.activeElement).toBe(document.body)
+    act(() => { send!({ type: "replace", state: { ...current! } }) })
+    expect(current).not.toBe(before)
+    expect(screen.getByTestId("handover-lead-card")).toBeTruthy()
+    expect(document.activeElement).toBe(document.body)
+  })
+
   it("after the last action the card stays, says done for now, and holds focus on its heading", async () => {
     const s = jordanNext(true, { presidentOn: "2026-10-20", incomingOn: "2026-10-21" })
     // Every other role is already handed over, so Treasurer is the lead's only row; Treasurer is the last row too.
