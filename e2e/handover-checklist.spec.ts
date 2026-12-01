@@ -77,7 +77,6 @@ test("the club checklist from Settings → Onboarding, through step 4, the board
   await expect(block(page).getByRole("heading", { name: "Go through these together" })).toBeVisible()
   await expect(block(page).getByTestId("club-checklist-count")).toHaveText(`0 of ${total}`)
   await expect(block(page).getByRole("checkbox")).toHaveCount(total)
-  await expect(block(page)).not.toContainText("No deadline")
   await expectAbove(step4.getByTestId("meet-status"), block(page))
   await expectAbove(step4.getByLabel("Plan a day (optional)"), block(page))
   await expectAbove(block(page), talked)

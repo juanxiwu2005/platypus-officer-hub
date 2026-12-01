@@ -170,8 +170,8 @@ describe("the interaction log", () => {
     const changes = events.filter(e => e.type === "ui.change")
     expect(changes).toHaveLength(2)
     expect(changes.map(e => e.payload.name)).toEqual(["handover-checklist-item", "handover-checklist-item"])
-    // Without W1's reducer the controlled box snaps back before the change event, so only the field's presence is checked here.
-    expect(changes.every(e => typeof e.payload.checked === "boolean")).toBe(true)
+    // A tick of an open item, then an untick of a ticked one.
+    expect(changes.map(e => e.payload.checked)).toEqual([true, false])
     expect(changes.every(e => e.payload.group === undefined)).toBe(true)
     const logged = JSON.stringify(events) + JSON.stringify(store!.getLog())
     for (const text of [...LIST.map(i => i.title), ...new Set(LIST.map(i => i.module))]) expect(logged).not.toContain(text)
