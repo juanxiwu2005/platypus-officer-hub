@@ -10,6 +10,7 @@ import { CHAPTERS, REQUIRED_READING } from "../data/learning/content"
 import { REQUIRED_CARD } from "../data/learning/progress"
 import type { DemoState, Role } from "../data/types"
 import { HandoverHomeEntry } from "../pages/handover/HandoverHomeEntry"
+import { installUiCapture, type UiEvent } from "../lib/uiLog"
 
 /**
  * HP W2, the lead's handover card on the Reminders home (docs/feedback-fix/HANDOFF_PLACEMENT_CONTRACT.md §4): the entry gate,
@@ -216,6 +217,44 @@ describe("switching the viewer (View as)", () => {
     act(() => { send!({ type: "setViewer", viewerId: "sam" }) })
     expect(screen.queryByTestId("handover-lead-card")).toBeNull()
     expect(screen.queryByTestId("lazy-card-root")).toBeNull()
+  })
+})
+
+describe("the interaction log", () => {
+  /** Club-typed role names: the log must never record them. */
+  const secret = (s: DemoState): DemoState => ({ ...s, roles: s.roles.map(r => ({ ...r, displayName: `${r.displayName} SECRET` })) })
+  const clicks = async (state: DemoState, press: (el: HTMLElement) => HTMLElement[]) => {
+    mount(secret(state))
+    const el = await card()
+    const got: UiEvent[] = []
+    const stop = installUiCapture(document, e => got.push(e), { trustedOnly: false })
+    try { for (const target of press(el)) fireEvent.click(target) } finally { stop() }
+    return got.filter(e => e.type === "ui.click").map(e => e.payload)
+  }
+
+  it("Name… and All handovers log fixed names, never the role's name", async () => {
+    const logged = await clicks(base(), el => [within(el).getByRole("link", { name: "Name… the next Treasurer SECRET" }), within(el).getByRole("link", { name: "All handovers" })])
+    expect(logged.map(p => p.name)).toEqual(["handover-card-name", "handover-card-all"])
+    expect(logged.map(p => p.to)).toEqual(["/handoff/r-fin", "/handoff"])
+    expect(JSON.stringify(logged)).not.toMatch(/SECRET/)
+  })
+
+  it("We talked and Confirm the handover log fixed names", async () => {
+    const met = await clicks(jordanNext(true), el => [within(el).getByRole("button", { name: "We talked: Treasurer SECRET" })])
+    expect(met.map(p => p.name)).toEqual(["handover-card-met"])
+    cleanup()
+    const confirmed = await clicks(jordanNext(true, { presidentOn: "2026-10-20", incomingOn: "2026-10-21" }), el => [within(el).getByRole("button", { name: "Confirm the handover: Treasurer SECRET" })])
+    expect(confirmed.map(p => p.name)).toEqual(["handover-card-confirm"])
+    expect(JSON.stringify([...met, ...confirmed])).not.toMatch(/SECRET/)
+  })
+
+  it("the next officer's Continue logs a fixed name too", async () => {
+    mount(secret({ ...jordanNext(false), viewerId: "jordan" }))
+    const go = within(await screen.findByTestId("handover-home-card")).getByRole("link", { name: "Continue your Treasurer SECRET handover" })
+    const got: UiEvent[] = []
+    const stop = installUiCapture(document, e => got.push(e), { trustedOnly: false })
+    try { fireEvent.click(go) } finally { stop() }
+    expect(got.map(e => e.payload.name)).toEqual(["handover-card-continue"])
   })
 })
 

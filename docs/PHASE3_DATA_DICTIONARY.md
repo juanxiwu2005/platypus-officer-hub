@@ -514,6 +514,10 @@ Juanxi chose option A on November 30, 2026: when the next officer is named, the 
 
 `src/lib/handoverChecklist.ts` joins the guard list of `src/test/handoffStage7.test.ts`, so it never reads the log.
 
+### Handover cards on the Reminders home (2026-12-01 addition)
+
+The home's handover cards (HANDOFF_PLACEMENT_CONTRACT.md §4) name the role in each control's accessible name ("Name… the next Treasurer"), and role names are club-typed text (Settings). Their controls therefore carry fixed `data-log-name` values, so `ui.click` records `handover-card-name`, `handover-card-met` (We talked), `handover-card-confirm` (Confirm the handover), `handover-card-all` (All handovers) and `handover-card-continue` (the next officer's Continue), never the role's name. Links still record their in-app path (`/handoff` or `/handoff/<roleId>`, a role id, not its name). The actions themselves are the existing `handoffAction` entries (ids only).
+
 ## Cheers (`state.cheers`, 2026-11-26 addition, phase R1)
 
 Voluntary peer recognition between officers. Contract: `docs/feedback-fix/CHEERS_R1_CONTRACT.md` (R1.1 amendments of 2026-11-26 in §8). Optional field; the outer schema remains 23. A cheer is visible in the interface to its sender, its recipients and the officers the sender chose to let know (`ccIds`) only, is never sent to AI, and its note never enters the interaction log or the activity record.
