@@ -77,7 +77,8 @@ test.describe("with motion", () => {
     await page.getByTestId("task-detail").getByRole("textbox", { name: "Details", exact: true }).fill("Finished.")
     await page.getByTestId("task-detail").getByRole("button", { name: "Submit & mark done", exact: true }).click()
     await expect.poll(async () => (await page.getByTestId("nav-open-tasks").innerText().catch(() => "")) !== before).toBe(true)
-    await expect(page.getByTestId("nav-open-tasks").or(page.locator(".sidenav a .count"))).toBeVisible()
+    // Plan's own count: the Playbook item carries a count of handover steps too (HANDOFF_PLACEMENT_CONTRACT.md §3).
+    await expect(page.getByTestId("nav-open-tasks").or(page.locator('.sidenav a[href="#/tasks"] .count'))).toBeVisible()
   })
 })
 
