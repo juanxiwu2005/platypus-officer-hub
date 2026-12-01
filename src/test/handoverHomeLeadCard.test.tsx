@@ -18,7 +18,14 @@ import { HandoverHomeEntry } from "../pages/handover/HandoverHomeEntry"
  */
 // Records whether the lazy card module was ever requested, so "downloads nothing" is checked, not assumed.
 const loads = vi.hoisted(() => ({ n: 0 }))
-vi.mock("../pages/handover/HandoverHomeCard", async importOriginal => { loads.n++; return importOriginal() })
+// The card module's default export is wrapped in a marker element, so a test can see whether the gate mounts the card at all
+// (its cards may each render nothing). Test-only: the real card has no wrapper.
+vi.mock("../pages/handover/HandoverHomeCard", async importOriginal => {
+  loads.n++
+  const mod = await importOriginal<typeof import("../pages/handover/HandoverHomeCard")>()
+  const Card = mod.default
+  return { ...mod, default: () => <div data-testid="lazy-card-root"><Card /></div> }
+})
 
 const required = CHAPTERS.flatMap(c => c.cards.map(card => card.id)).filter(id => REQUIRED_CARD.test(id))
 /** The demo's handover season: every role has an open record (the card only lists started handovers). */
@@ -39,7 +46,8 @@ const jordanNext = (learned: boolean, meeting?: { presidentOn: string | null; in
 }
 
 let current: DemoState | null = null
-function Spy() { const { state } = useStore(); current = state; return null }
+let send: ReturnType<typeof useStore>["dispatch"] | null = null
+function Spy() { const { state, dispatch } = useStore(); current = state; send = dispatch; return null }
 /** Loads a state before the page mounts, the way an import does. */
 function Seeded({ state, children }: { state: DemoState; children: ReactNode }) {
   const { dispatch } = useStore()
@@ -52,7 +60,7 @@ const mount = (state: DemoState) =>
 const card = () => screen.findByTestId("handover-lead-card")
 const rowsOf = (el: HTMLElement) => within(el).getAllByRole("listitem")
 
-beforeEach(() => { localStorage.clear(); current = null })
+beforeEach(() => { localStorage.clear(); current = null; send = null })
 afterEach(cleanup)
 
 // First in the file: the module registry keeps the card once any test has loaded it.
@@ -173,6 +181,41 @@ describe("the lead card", () => {
     const more = within(el).getByTestId("handover-lead-more")
     expect(more.textContent).toBe("and 2 more")
     expect(more.getAttribute("href")).toBe("/handoff")
+  })
+})
+
+describe("switching the viewer (View as)", () => {
+  it("never carries the lead card over to a viewer with no lead steps, and brings it back for the lead", async () => {
+    mount(base())
+    expect(rowsOf(await card())).toHaveLength(5)
+    // Maya hands Treasurer over: none of the lead's steps are hers. Neither the card nor its "done for now" state follows her.
+    act(() => { send!({ type: "setViewer", viewerId: "maya" }) })
+    expect(current!.viewerId).toBe("maya")
+    expect(screen.queryByTestId("handover-lead-card")).toBeNull()
+    expect(screen.queryByTestId("handover-home-card")).toBeNull()
+    // The gate itself lets go: the lazy card is not even mounted for her.
+    expect(screen.queryByTestId("lazy-card-root")).toBeNull()
+    act(() => { send!({ type: "setViewer", viewerId: "alex" }) })
+    expect(within(await card()).getByRole("heading", { level: 2 }).textContent).toBe("Handover · 5 things for you")
+  })
+
+  it("to a next officer with no lead steps it shows only their own card, never the lead card", async () => {
+    // Jordan takes Treasurer over: the gate stays open for his card, so the lead card must let go by itself.
+    mount(jordanNext(false))
+    expect(rowsOf(await card())).toHaveLength(4)
+    act(() => { send!({ type: "setViewer", viewerId: "jordan" }) })
+    expect(await screen.findByTestId("handover-home-card")).toBeTruthy()
+    expect(screen.queryByTestId("handover-lead-card")).toBeNull()
+  })
+
+  it("does not carry a lead's finished card (done for now) over to another viewer either", async () => {
+    const s = jordanNext(true, { presidentOn: "2026-10-20", incomingOn: "2026-10-21" })
+    mount({ ...s, handoffRoles: s.handoffRoles.map(h => h.roleId === "r-fin" ? h : { ...h, completed: true }) })
+    fireEvent.click(within(await card()).getByRole("button", { name: "Confirm the handover: Treasurer" }))
+    expect(within(screen.getByTestId("handover-lead-card")).getByRole("heading", { level: 2 }).textContent).toBe("Handover · done for now")
+    act(() => { send!({ type: "setViewer", viewerId: "sam" }) })
+    expect(screen.queryByTestId("handover-lead-card")).toBeNull()
+    expect(screen.queryByTestId("lazy-card-root")).toBeNull()
   })
 })
 

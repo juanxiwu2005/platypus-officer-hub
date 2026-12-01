@@ -6,6 +6,7 @@ import { READING_IDS, REQUIRED_CARD, REQUIRED_CARD_COUNT } from "../data/learnin
 import { currentHandoverStep, handoverBlockers, handoverDoneCount, handoverLeadId, handoverLine, handoverSteps, HANDOVER_STEP_IDS, myHandoverActions, myIncomingRoleId, visibleHandoverRoleIds } from "../lib/handoverSteps"
 import type { DemoState } from "../data/types"
 import { seasonRecord, type HandoffAction } from "../data/handoff"
+import { normalizeTerms } from "../data/roleTerms"
 
 /** The five-step handover model (Stage A, docs/feedback-fix/HANDOFF_FIVE_STEP_CONTRACT.md §3). Pure functions only. */
 const act = (s: DemoState, action: HandoffAction) => reducer(s, { type: "handoffAction", action })
@@ -121,6 +122,37 @@ describe("myHandoverActions (Playbook badge and home card, HANDOFF_PLACEMENT_CON
     expect(roleIds(named).includes("r-fin:name:lead")).toBe(false)
     expect(roleIds(named).some(x => x.startsWith("r-fin:"))).toBe(false)
     expect(roleIds(as(named, "sam"))).toEqual(["r-fin:read:own"])
+  })
+  it("amendment 7a with a vice president: the VP leads the President role until named for it, then the president leads", () => {
+    // Vera Example is vice president (with her role term, as the store keeps it); every role's handover has started.
+    const f = fresh()
+    const jordan = f.people.find(p => p.id === "jordan")!
+    const club = normalizeTerms({
+      ...f,
+      roles: [...f.roles, { id: "r-vp", displayName: "Vice President", fn: "vice_president", holderId: "vera", reportsToId: "r-pres" }],
+      people: [...f.people, { ...jordan, id: "vera", name: "Vera Example", email: "vera.example@example.org", roleId: "r-vp" }],
+    })
+    let s: DemoState = { ...club, handoff: { id: "season:2026-10-26", from: "2026-10-26", to: "2026-11-25", roleIds: club.roles.map(r => r.id) }, handoffRoles: club.roles.map(seasonRecord) }
+    const pres = (v: string) => roleIds(as(s, v)).filter(x => x.startsWith("r-pres:"))
+    // Before naming: the VP names the next President; the president has nothing for that role (but leads every other one).
+    expect(roleIds(as(s, "vera"))).toEqual(["r-pres:name:lead"])
+    expect(pres("alex")).toEqual([])
+    expect(roleIds(as(s, "alex"))).toEqual(club.roles.filter(r => r.id !== "r-pres").map(r => `${r.id}:name:lead`))
+    // The president names the VP the next President: the VP's step is now their own reading, and the president leads.
+    s = act(as(s, "alex"), { kind: "setIncoming", roleId: "r-pres", successor: { kind: "existing", personId: "vera" } })
+    expect(s.handoffRoles.find(h => h.roleId === "r-pres")!.incomingId).toBe("vera")
+    expect(pres("vera")).toEqual(["r-pres:read:own"])
+    expect(pres("alex")).toEqual([])
+    // After the VP has learned everything: the president's We talked, then the VP's confirmation, then the president's handover.
+    s = learned(s, "vera")
+    expect(pres("alex")).toEqual(["r-pres:meet:lead"])
+    expect(pres("vera")).toEqual([])
+    s = act(as(s, "alex"), { kind: "meetDone", roleId: "r-pres" })
+    expect(pres("alex")).toEqual([])
+    expect(pres("vera")).toEqual(["r-pres:meet:own"])
+    s = act(as(s, "vera"), { kind: "meetConfirm", roleId: "r-pres" })
+    expect(pres("alex")).toEqual(["r-pres:handover:lead"])
+    expect(pres("vera")).toEqual([])
   })
   it("a handed-over role lists nothing", () => {
     let s = act(fresh(), { kind: "setIncoming", roleId: "r-fin", successor: { kind: "existing", personId: "sam" } })
