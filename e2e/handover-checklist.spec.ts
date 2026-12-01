@@ -94,6 +94,8 @@ test("the club checklist from Settings → Onboarding, through step 4, the board
   // The board: "Club 2/n" on Treasurer's row for the president.
   await viewAs(page, "alex")
   await page.goto("/#/handoff")
+  // The board keeps the role page's scroll position; start from the top so no row sits under the sticky top bar.
+  await page.evaluate(() => window.scrollTo(0, 0))
   await closeRail(page)
   const count = page.getByTestId(`hand-row-${ROLE}`).getByTestId("hand-club")
   await expect(count).toHaveText(`Club 2/${total}`)
