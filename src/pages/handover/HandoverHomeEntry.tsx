@@ -1,15 +1,22 @@
-import { lazy, Suspense } from "react"
+import { lazy, Suspense, useState } from "react"
 import { useStore } from "../../data/store"
+import { myHandoverActions, myIncomingRoleId } from "../../lib/handoverSteps"
 
 const HandoverHomeCard = lazy(() => import("./HandoverHomeCard"))
 
 /**
- * The next officer's way into their handover from the Reminders home (src/pages/Today.tsx). This part ships in the entry bundle,
- * so it only checks whether the viewer is taking a role over (the same test as myIncomingRoleId) and loads the card, with the
- * step model, lazily. Everyone else gets nothing and downloads nothing.
+ * The handover's way in from the Reminders home (src/pages/Today.tsx): the next officer's card, and the lead's card with their
+ * own handover actions (docs/feedback-fix/HANDOFF_PLACEMENT_CONTRACT.md §4). This part ships in the entry bundle, so it only
+ * checks whether the viewer takes a role over or has a lead action (handoverSteps.ts is already in the entry) and loads the
+ * cards lazily. Everyone else gets nothing and downloads nothing. Once a viewer has seen the lead card on this visit, it stays
+ * mounted after their last action ("done for now"), so focus has a place to land.
  */
 export function HandoverHomeEntry() {
   const { state } = useStore()
-  if (!state.handoffRoles.some(h => !h.completed && !!h.incomingId && h.incomingId === state.viewerId)) return null
+  const [shownFor, setShownFor] = useState<string | null>(null)
+  const show = !!myIncomingRoleId(state) || myHandoverActions(state).some(a => a.lead)
+  // Derived state: remembered per viewer, so switching people never carries the card over.
+  if (show && state.viewerId && shownFor !== state.viewerId) setShownFor(state.viewerId)
+  if (!show && (!state.viewerId || shownFor !== state.viewerId)) return null
   return <Suspense fallback={null}><HandoverHomeCard /></Suspense>
 }
