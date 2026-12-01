@@ -45,6 +45,15 @@ async function expectAbove(upper: Locator, lower: Locator) {
   expect(a!.y + a!.height).toBeLessThanOrEqual(b!.y)
 }
 
+/** The row's checkbox, title and when label sit on one line, left to right. */
+async function expectOneLine(row: Locator) {
+  const [box, title, when] = await Promise.all([row.getByRole("checkbox"), row.locator(".hc-title"), row.locator(".hc-when")].map(l => l.boundingBox()))
+  expect(box && title && when, "checkbox, title and when label are on screen").toBeTruthy()
+  for (const x of [title!, when!]) expect(Math.abs((x.y + x.height / 2) - (box!.y + box!.height / 2))).toBeLessThan(box!.height)
+  expect(box!.x + box!.width).toBeLessThanOrEqual(title!.x)
+  expect(title!.x + title!.width).toBeLessThanOrEqual(when!.x)
+}
+
 async function noSidewaysScroll(page: Page) {
   expect(await noOverflow(page)).toBeLessThanOrEqual(0)
   const size = page.viewportSize()!
@@ -80,6 +89,9 @@ test("the club checklist from Settings → Onboarding, through step 4, the board
   await expectAbove(step4.getByTestId("meet-status"), block(page))
   await expectAbove(step4.getByLabel("Plan a day (optional)"), block(page))
   await expectAbove(block(page), talked)
+  // Each row is one line: the checkbox, its title and its when label side by side (inside the lead's form, a form-field label
+  // rule once stacked them).
+  await expectOneLine(block(page).locator(".hc-item").first())
   expect(await serious(page)).toEqual([])
   await noSidewaysScroll(page)
   await block(page).getByRole("checkbox", { name: titles[0], exact: true }).check()
