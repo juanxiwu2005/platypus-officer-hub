@@ -79,9 +79,13 @@ export default function HandoverRolePage({ roleId }: { roleId: string }) {
     if (!active || active === document.body || !active.isConnected) el.querySelector<HTMLElement>(".hand-step-head")?.focus({ preventScroll: true })
   }, [current])
 
-  if (!role) return <><PageHead path="/handoff" title="Handover" /><Empty>This role no longer exists. <Link to="/handoff">All handovers</Link></Empty></>
   const visible = visibleHandoverRoleIds(state)
-  if (!visible.includes(roleId)) return <><PageHead path="/handoff" title={`${role.displayName} handover`} /><Empty>Only the president and the officers handing over or taking over follow this handover.</Empty></>
+  // The board sends a next officer who sees only their own role straight to its page, so for them a board link would only bounce
+  // back there: they get Playbook instead (the same rule as the Playbook navigation item).
+  const showBoardLink = !(myIncomingRoleId(state) && visible.length === 1)
+  const wayBack = showBoardLink ? <Link to="/handoff">All handovers</Link> : <Link to="/playbook">Playbook</Link>
+  if (!role) return <><PageHead path="/handoff" title="Handover" /><Empty>This role no longer exists. {wayBack}</Empty></>
+  if (!visible.includes(roleId)) return <><PageHead path="/handoff" title={`${role.displayName} handover`} /><Empty>Only the president and the officers handing over or taking over follow this handover. {wayBack}</Empty></>
 
   const r = state.handoffRoles.find(h => h.roleId === roleId)
   const me = state.viewerId
@@ -123,8 +127,6 @@ export default function HandoverRolePage({ roleId }: { roleId: string }) {
   // The lead may look ahead to steps 4 and 5 once a next officer is named: plan the day, see what will move and why it waits.
   const canOpen = (x: HandoverStep) => x.done || !x.locked || (isLead && steps[0].done && !completed && (x.id === "meet" || x.id === "handover"))
   const toggle = (i: number) => setManual({ at: open === i ? -1 : i, for: current })
-  // The board sends a next officer who sees only their own role straight here, so the board link would only bounce back.
-  const showBoardLink = !(myIncomingRoleId(state) && visible.length === 1)
 
   const learn = (step: "read" | "cards" | "meetIncoming", readOnly = false) =>
     <Suspense fallback={<p className="small muted">Loading…</p>}><LearnSteps roleId={roleId} step={step} readOnly={readOnly} /></Suspense>

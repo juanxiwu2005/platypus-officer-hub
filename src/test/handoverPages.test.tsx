@@ -226,6 +226,23 @@ describe("Handover role page", () => {
     rolePage(as(named(), "jordan"))
     expect(screen.queryByRole("list", { name: "Five steps" })).toBeNull()
     expect(screen.getByText(/Only the president and the officers handing over or taking over/)).toBeTruthy()
+    // A way back: the board, which Jordan has (his own role's row).
+    expect(screen.getByRole("link", { name: "All handovers" }).getAttribute("href")).toBe("/handoff")
+  })
+
+  it("a next officer who sees only their own role gets Playbook as the way back from a role they do not follow", () => {
+    // /handoff would only send Taylor back to Treasurer, so the screen links to Playbook instead.
+    const s = named()
+    rolePage(as(s, incomingOf(s)), "r-events")
+    expect(screen.getByText(/Only the president and the officers handing over or taking over/)).toBeTruthy()
+    expect(screen.queryByRole("link", { name: "All handovers" })).toBeNull()
+    expect(screen.getByRole("link", { name: "Playbook" }).getAttribute("href")).toBe("/playbook")
+  })
+
+  it("a role that no longer exists links back to the board", () => {
+    rolePage(fresh(), "r-gone")
+    expect(screen.getByText(/This role no longer exists/)).toBeTruthy()
+    expect(screen.getByRole("link", { name: "All handovers" }).getAttribute("href")).toBe("/handoff")
   })
 
   it("after the handover: handed over to the next officer on the date; every step done", () => {
