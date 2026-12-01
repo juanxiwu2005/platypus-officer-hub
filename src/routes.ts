@@ -12,7 +12,7 @@ export interface PageDef {
   /**
    * main = the side navigation; more = inside the collapsible "More" (FB-8); footer = Settings at the bottom;
    * plan = reached from Plan's "Events | Tasks" switch, not a navigation item of its own.
-   * sub = reached from another page (the handoff workspace is opened from Playbook during Playbook phase 1).
+   * sub = reached from another page (Handoff is the second half of Playbook's "Experience | Handoff" switch).
    * hidden = not in the navigation and not linked from other pages; the page and its route stay (see RULES_VISIBLE).
    */
   group: "main" | "more" | "footer" | "plan" | "sub" | "hidden"
@@ -58,6 +58,34 @@ export function planEntryPath(): string {
 export function rememberPlanView(pathname: string) {
   if (!PLAN_PAGES.some(p => p.path === pathname)) return
   try { sessionStorage.setItem(PLAN_VIEW_KEY, pathname) } catch { /* storage blocked: Plan opens Tasks */ }
+}
+
+/**
+ * Playbook's two halves, in the order of the "Experience | Handoff" switch (Juanxi 2026-11-30, option C;
+ * docs/feedback-fix/HANDOFF_PLACEMENT_CONTRACT.md §3). The page headings stay "Playbook" and "Handoff".
+ */
+export const PLAYBOOK_PAGES = [{ path: "/playbook", label: "Experience" }, { path: "/handoff", label: "Handoff" }] as const
+
+/** The Playbook half `pathname` belongs to: /playbook, or /handoff (a role's page, /handoff/<roleId>, is inside Handoff); else null. */
+export function playbookHalf(pathname: string): string | null {
+  if (pathname === "/playbook") return "/playbook"
+  return pathname === "/handoff" || pathname.startsWith("/handoff/") ? "/handoff" : null
+}
+
+const PLAYBOOK_VIEW_KEY = "platypus.v1.playbookView"
+/**
+ * Where the Playbook navigation item opens: the half last chosen in this tab, else Experience (/playbook). sessionStorage only;
+ * blocked storage just means /playbook. A next officer with one role is still sent on from /handoff to their role's page.
+ */
+export function playbookEntryPath(): string {
+  try { const last = sessionStorage.getItem(PLAYBOOK_VIEW_KEY); if (PLAYBOOK_PAGES.some(p => p.path === last)) return last! } catch { /* storage blocked */ }
+  return "/playbook"
+}
+/** Remember the Playbook half a person is on, so the Playbook item reopens it in this tab. */
+export function rememberPlaybookView(pathname: string) {
+  const half = playbookHalf(pathname)
+  if (!half) return
+  try { sessionStorage.setItem(PLAYBOOK_VIEW_KEY, half) } catch { /* storage blocked: Playbook opens Experience */ }
 }
 
 /** Is `item` the current navigation item at `pathname`? */

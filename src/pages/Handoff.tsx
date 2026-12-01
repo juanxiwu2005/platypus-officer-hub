@@ -16,6 +16,7 @@ const BAR_LABELS: Record<HandoverStep["id"], string> = { name: "Name", read: "Re
  * Handoff board (Juanxi 2026-11-29, five steps): one row per role the viewer may see, with who hands over to whom, a five-part bar,
  * one line saying who acts next, and the lead's single action when it is theirs. Rows that need the viewer come first. The role's
  * own page (/handoff/<roleId>) holds the steps. A next officer who sees only the role they take over goes straight to its page.
+ * The board is the Handoff half of Playbook: its page head (also on the empty state) carries the "Experience | Handoff" switch.
  */
 export default function Handoff() {
   const { state, dispatch } = useStore()

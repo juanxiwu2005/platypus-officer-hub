@@ -36,6 +36,9 @@
    switch beside it stays put on both halves of Plan. Keep the word in step with the longest label in PLAN_PAGES (src/routes.ts);
    src/test/stablePageFrame.test.ts checks it. */
 .page-title:has(> .plan-switch) > h1::after { content: "Events"; display: block; height: 0; overflow: hidden; visibility: hidden; }
+/* Playbook's "Experience | Handoff" switch (HANDOFF_PLACEMENT_CONTRACT.md §3) has Plan's look (.plan-switch) and lives here, not in the
+   lazy Playbook stylesheet, because /handoff shows it too. Its headings are "Playbook" and "Handoff": the longer one is reserved. */
+.page-title:has(> .playbook-switch) > h1::after { content: "Playbook"; }
 @media (pointer: coarse) {
   .plan-switch a { min-height: 44px; display: inline-flex; align-items: center; }
 }

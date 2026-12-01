@@ -9,7 +9,6 @@ import { act as handoffAct } from "./handoverHelpers"
 import { isCurrent, PAGES } from "../routes"
 import { respond, suggestionsFor } from "../lib/assistant"
 import { HANDOVER_STEP_IDS, HANDOVER_STEP_TITLES } from "../lib/handoverSteps"
-import { handoffEntryText } from "../pages/Playbook"
 import { READING_IDS } from "../data/learning/progress"
 import { noticeTo, PrivateInbox } from "../components/PrivateInbox"
 import type { DemoState, Notice } from "../data/types"
@@ -17,7 +16,7 @@ import type { DemoState, Notice } from "../data/types"
 /**
  * The five-step handover (docs/feedback-fix/HANDOFF_FIVE_STEP_CONTRACT.md §5, W4): one role's handover is a page at
  * /handoff/<roleId>, Playbook stays the current navigation item there, the rail no longer shows a handoff wizard, and
- * Playbook's link counts the open handovers the viewer can see on the board.
+ * the Handoff half of Playbook's "Experience | Handoff" switch counts the viewer's own open handover steps.
  */
 vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} })
 beforeEach(() => { window.localStorage.clear(); window.sessionStorage.clear() })
@@ -40,7 +39,8 @@ describe("the role page route", () => {
     render(<StoreProvider initial={demo()}><HashRouter><App /></HashRouter></StoreProvider>)
     expect(await screen.findByRole("heading", { level: 1, name: "Events lead handover" })).toBeTruthy()
     const nav = screen.getByRole("navigation", { name: "Sections" })
-    expect(within(nav).getByRole("link", { name: "Playbook" }).getAttribute("aria-current")).toBe("page")
+    // The item's name is "Playbook" and then its count of the viewer's handover steps (the president has five to name).
+    expect(within(nav).getByRole("link", { name: /^Playbook/ }).getAttribute("aria-current")).toBe("page")
   })
 })
 
@@ -109,27 +109,48 @@ describe("Ask on a role's page", () => {
   })
 })
 
-describe("Playbook's link to Handoff", () => {
-  it("counts the open handovers the president sees, and leaves out finished ones", () => {
-    expect(handoffEntryText(demo())).toBe("Handoff in progress · 5 roles")
-    expect(handoffEntryText(withRole(demo(), "r-events", { completed: true }))).toBe("Handoff in progress · 4 roles")
+/**
+ * Playbook's former link line to Handoff ("Handoff in progress · 5 roles") became the Handoff half of the "Experience | Handoff"
+ * switch (HANDOFF_PLACEMENT_CONTRACT.md §3). The switch's Handoff link still reaches the board from Playbook, and its count says
+ * what is open for the viewer: their own open handover steps (myHandoverActions), never finished handovers or roles they cannot see.
+ */
+describe("Playbook's switch to Handoff", () => {
+  async function handoffLink(s: DemoState) {
+    cleanup()
+    window.location.hash = "#/playbook"
+    render(<StoreProvider initial={s}><HashRouter><App /></HashRouter></StoreProvider>)
+    expect(await screen.findByRole("heading", { level: 1, name: "Playbook" })).toBeTruthy()
+    expect(screen.queryByTestId("pb-handoff-link")).toBeNull()
+    const link = within(screen.getByRole("navigation", { name: "Playbook" })).getByRole("link", { name: /^Handoff/ })
+    expect(link.getAttribute("href")).toBe("#/handoff")
+    return link
+  }
+
+  it("counts the president's open handover steps, and leaves out finished handovers", async () => {
+    expect((await handoffLink(demo())).textContent).toBe("Handoff · 5, 5 for you")
+    expect((await handoffLink(withRole(demo(), "r-events", { completed: true }))).textContent).toBe("Handoff · 4, 4 for you")
   })
 
-  it("counts only the roles another officer can see on the board", () => {
-    // Maya hands over the Treasurer role and sees only that one.
-    expect(handoffEntryText(as(demo(), "maya"))).toBe("Handoff in progress · 1 role")
-    expect(handoffEntryText(as(withRole(demo(), "r-fin", { completed: true }), "maya"))).toBe("Handoff workspace")
+  it("counts only what is the viewer's: an outgoing officer, whose role's next step is the president's, sees no count", async () => {
+    // Maya hands over the Treasurer role and sees only that one on the board; naming her successor is the president's step.
+    expect((await handoffLink(as(demo(), "maya"))).textContent).toBe("Handoff")
+    expect((await handoffLink(as(withRole(demo(), "r-fin", { completed: true }), "maya"))).textContent).toBe("Handoff")
   })
 
-  it("shows a next officer their own step of five", () => {
+  it("counts a next officer's own step while their steps go on", async () => {
     const named = withRole(demo(), "r-fin", { incomingId: "sam" })
-    expect(handoffEntryText(as(named, "sam"))).toBe("Your handover · step 2 of 5")
-    // Six of six documents read: step 3 (the rule cards) is next.
+    expect((await handoffLink(as(named, "sam"))).textContent).toBe("Handoff · 1, 1 for you")
+    // Six of six documents read: step 3 (the rule cards) is theirs next, still one step.
     const read: DemoState = { ...named, learning: { ...named.learning, sam: { read: [...READING_IDS], known: [] } } }
-    expect(handoffEntryText(as(read, "sam"))).toBe("Your handover · step 3 of 5")
+    expect((await handoffLink(as(read, "sam"))).textContent).toBe("Handoff · 1, 1 for you")
   })
 
-  it("shows the workspace link when nothing is open", () => {
-    expect(handoffEntryText({ ...demo(), handoff: null, handoffRoles: [] })).toBe("Handoff workspace")
+  it("keeps the plain Handoff link when every handover is finished", async () => {
+    const s = demo()
+    expect((await handoffLink({ ...s, handoffRoles: s.handoffRoles.map(r => ({ ...r, completed: true })) })).textContent).toBe("Handoff")
+  })
+
+  it("still counts the president's naming steps before any handover has started (every role starts at step 1)", async () => {
+    expect((await handoffLink({ ...demo(), handoff: null, handoffRoles: [] })).textContent).toBe("Handoff · 5, 5 for you")
   })
 })

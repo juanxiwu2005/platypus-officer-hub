@@ -10,10 +10,6 @@
   padding: var(--s5) var(--s6) var(--s4);
 }
 
-.pb-handoff { margin: calc(-1 * var(--s5)) 0 var(--s4); font-size: var(--fs-md); }
-.pb-handoff a { display: inline-flex; align-items: center; min-height: 32px; color: var(--muted); text-underline-offset: 2px; }
-.pb-handoff a:hover { color: var(--accent-ink); }
-
 /* Category chips. The selected chip changes background and colour only, never its weight or size, so no chip moves. */
 .pb-cats { min-width: 0; margin-bottom: var(--s4); }
 .pb-cats button { font-weight: 400; }
