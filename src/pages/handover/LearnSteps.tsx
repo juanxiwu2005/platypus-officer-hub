@@ -7,6 +7,7 @@ import { CardDeck, ChapterList, ReadingList } from "../../components/learn"
 import { handoverLeadId } from "../../lib/handoverSteps"
 import { fmtLong } from "../../lib/dates"
 import { useReadings } from "./useReadings"
+import { ClubChecklist } from "./ClubChecklist"
 
 /**
  * The next officer's part of the five-step handover (docs/feedback-fix/HANDOFF_FIVE_STEP_CONTRACT.md §5): step 2 (read the club's
@@ -111,5 +112,8 @@ function MeetStep({ roleId }: { roleId: string }) {
     {!m?.incomingOn && <div className="ctl-row">
       <button type="button" className="btn btn-primary" disabled={!canConfirm} aria-describedby={stateId} onClick={confirm} data-testid="learn-meet-confirm">Confirm</button>
     </div>}
+    {/* The club checklist (HANDOVER_CHECKLIST_CONTRACT.md §4): the one-on-one's outline, tickable by the next officer too. This is
+        the next officer's half only; the lead's block (with "Add the club checklist") is under the lead's step 4 in RolePage. */}
+    {mine && <ClubChecklist roleId={roleId} />}
   </div>
 }

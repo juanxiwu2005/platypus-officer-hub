@@ -35,6 +35,8 @@
 /* The line wraps; it never sits in a pill that could overflow its row. */
 .hand-line { grid-column: line; min-width: 0; font-size: var(--fs-md); color: var(--muted); overflow-wrap: anywhere; }
 .hand-row[data-mine="true"] .hand-line { color: var(--accent-ink); font-weight: 600; }
+/* The club checklist's count after the line ("Club 6/11"), for the row's lead and next officer while items are open (HC). */
+.hand-club { font-size: var(--fs-sm); font-weight: 400; color: var(--muted); white-space: nowrap; }
 .hand-act { grid-column: act; justify-self: end; }
 .hand-act:empty { display: none; }
 
@@ -121,6 +123,30 @@ button.hand-step-head:focus-visible { outline: none; box-shadow: var(--focus-rin
 .hand-about > summary { cursor: pointer; padding: var(--s5) 0; font-weight: 600; color: var(--ink); }
 .hand-about-body { display: grid; gap: var(--s4); padding-top: var(--s4); }
 .hand-about-body p, .hand-about-body ul { margin: 0; }
+
+/* ---- Club checklist (HC, docs/feedback-fix/HANDOVER_CHECKLIST_CONTRACT.md §4; src/pages/handover/ClubChecklist.tsx) ---- */
+/* In step 4 it sits under the step's own content, set off by a line; after step 4 it is a card of its own under the steps. Each
+   row is a label around a native checkbox (the label is the hit area; its name is the title), with the when label at the end. */
+.hc-list { display: grid; gap: var(--s4); min-width: 0; }
+.hc-list[data-variant="step"] { border-top: 1px solid var(--line); padding-top: var(--s5); }
+.hc-list[data-variant="section"] { max-width: 48rem; padding: var(--s5); border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); }
+.hc-list-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s4); }
+/* Sans like the step titles around it (the global h2/h3 rule is the serif page-heading face). */
+.hc-list-h { margin: 0; font-family: var(--sans); font-size: var(--fs-md); font-weight: 600; letter-spacing: 0; color: var(--ink); }
+.hc-list[data-variant="section"] .hc-list-h { font-size: var(--fs-base); }
+.hc-count { font-size: var(--fs-sm); color: var(--muted); }
+.hc-module { display: grid; gap: var(--s1); min-width: 0; }
+.hc-module-h { margin: 0; font-size: var(--fs-xs); font-weight: 600; color: var(--muted); }
+.hc-items { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s1); }
+.hc-item { display: flex; align-items: center; gap: var(--s4); min-width: 0; }
+.hc-item > label { flex: 1 1 auto; min-width: 0; min-height: var(--control-h-sm); display: flex; align-items: center; gap: var(--s4); font-size: var(--fs-md); cursor: pointer; overflow-wrap: anywhere; }
+.hc-item input[type="checkbox"] { flex: none; width: 18px; height: 18px; margin: 0; accent-color: var(--accent); cursor: pointer; }
+.hc-item[data-done="true"] .hc-title { color: var(--muted); text-decoration: line-through; }
+.hc-when { flex: none; font-size: var(--fs-xs); color: var(--muted); white-space: nowrap; }
+/* Touch screens: every row is a 44px target (DESIGN_TOKENS 12.2 rule 6). */
+@media (pointer: coarse) {
+  .hc-item > label { min-height: var(--control-h-lg); }
+}
 
 @keyframes hand-in {
   from { opacity: 0; transform: translateY(-4px); }
