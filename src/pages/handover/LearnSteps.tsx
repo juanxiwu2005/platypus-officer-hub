@@ -112,7 +112,8 @@ function MeetStep({ roleId }: { roleId: string }) {
     {!m?.incomingOn && <div className="ctl-row">
       <button type="button" className="btn btn-primary" disabled={!canConfirm} aria-describedby={stateId} onClick={confirm} data-testid="learn-meet-confirm">Confirm</button>
     </div>}
-    {/* The club checklist (HANDOVER_CHECKLIST_CONTRACT.md §4): the one-on-one's outline, tickable by the next officer too. */}
-    <ClubChecklist roleId={roleId} />
+    {/* The club checklist (HANDOVER_CHECKLIST_CONTRACT.md §4): the one-on-one's outline, tickable by the next officer too. This is
+        the next officer's half only; the lead's block (with "Add the club checklist") is under the lead's step 4 in RolePage. */}
+    {mine && <ClubChecklist roleId={roleId} />}
   </div>
 }
