@@ -25,6 +25,10 @@
   .sidenav .nav-more-items a { padding-left: 10px; }
 }
 
+/* A count's screen-reader words (.sr-only, absolutely placed) stay inside the count, so on the phone's scrolling strip they never
+   reach past the strip and widen the page (the Playbook item sits beyond the right edge at 320px). */
+.sidenav a .count { position: relative; }
+
 /* ---- Plan's "Events | Tasks" switch, at the left of both page heads ---- */
 .page-title { display: flex; align-items: center; gap: var(--s5); flex-wrap: wrap; min-width: 0; }
 .plan-switch { display: inline-flex; gap: var(--s2); padding: var(--s1); background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--r-md); }
@@ -36,6 +40,9 @@
    switch beside it stays put on both halves of Plan. Keep the word in step with the longest label in PLAN_PAGES (src/routes.ts);
    src/test/stablePageFrame.test.ts checks it. */
 .page-title:has(> .plan-switch) > h1::after { content: "Events"; display: block; height: 0; overflow: hidden; visibility: hidden; }
+/* Playbook's "Experience | Handoff" switch (HANDOFF_PLACEMENT_CONTRACT.md §3) has Plan's look (.plan-switch) and lives here, not in the
+   lazy Playbook stylesheet, because /handoff shows it too. Its headings are "Playbook" and "Handoff": the longer one is reserved. */
+.page-title:has(> .playbook-switch) > h1::after { content: "Playbook"; }
 @media (pointer: coarse) {
   .plan-switch a { min-height: 44px; display: inline-flex; align-items: center; }
 }

@@ -32,16 +32,20 @@ async function rewrite(page: Page, fn: (s: DemoState) => DemoState) {
   await page.reload()
 }
 
-test("navigation shows Playbook, current on /playbook and /handoff, and the handoff link opens the existing workspace", async ({ page }) => {
+test("navigation shows Playbook, current on /playbook and /handoff, and the switch's Handoff half opens the existing workspace", async ({ page }) => {
   const errors: string[] = []
   page.on("pageerror", e => errors.push(e.message))
   await openPlaybook(page)
   const nav = page.getByRole("navigation", { name: "Sections", exact: true })
-  const item = nav.getByRole("link", { name: "Playbook", exact: true })
+  // The item's name is "Playbook" and its count of the viewer's handover steps (HANDOFF_PLACEMENT_CONTRACT.md §3).
+  const item = nav.getByRole("link", { name: /^Playbook/ })
+  await expect(item).toHaveCount(1)
   await expect(item).toHaveAttribute("aria-current", "page")
-  await expect(nav.getByRole("link", { name: "Handoff", exact: true })).toHaveCount(0)
-  const link = page.getByTestId("pb-handoff-link")
-  await expect(link).toHaveText("Handoff in progress · 5 roles")
+  await expect(nav.getByRole("link", { name: /^Handoff/ })).toHaveCount(0)
+  // The former link line ("Handoff in progress · 5 roles") is now the Handoff half of the "Experience | Handoff" switch.
+  await expect(page.getByTestId("pb-handoff-link")).toHaveCount(0)
+  const link = page.getByRole("navigation", { name: "Playbook", exact: true }).getByRole("link", { name: "Handoff, 5 for you", exact: true })
+  await expect(link).toHaveText("Handoff · 5")
   await link.click()
   await expect(page).toHaveURL(/#\/handoff$/)
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Handoff")
