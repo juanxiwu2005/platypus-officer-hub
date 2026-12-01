@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { cleanup, render, screen } from "@testing-library/react"
 import { ErrorBoundary, clearSavedDemo } from "../main"
-import { RELOAD_WINDOW_MS, errorLine, isChunkLoadError, reloadOnceForNewVersion } from "../lib/chunkReload"
+import { FRESH_PARAM, MAX_AUTO_RELOADS, RELOAD_WINDOW_MS, errorLine, freshUrl, isChunkLoadError, reloadForNewVersion, stripFreshParam } from "../lib/chunkReload"
 
 /** Audit §5.3: a render error used to leave a white page, and damaged saved data repeated it on every reload. */
 function Boom(): never { throw new Error("broken node") }
@@ -46,12 +46,38 @@ describe("a page's code file from an older deploy", () => {
     expect(isChunkLoadError(new TypeError("Cannot read properties of undefined (reading 'id')"))).toBe(false)
   })
 
-  it("reloads once, and not again within the window, so a missing file cannot loop", () => {
-    const reload = vi.fn()
-    expect(reloadOnceForNewVersion(1_000_000, reload)).toBe(true)
-    expect(reloadOnceForNewVersion(1_000_000 + RELOAD_WINDOW_MS - 1, reload)).toBe(false)
-    expect(reload).toHaveBeenCalledTimes(1)
-    expect(reloadOnceForNewVersion(1_000_000 + RELOAD_WINDOW_MS + 1, reload)).toBe(true)
+  it("loads the page fresh by itself at most twice a minute, so a missing file cannot loop", () => {
+    const go = vi.fn()
+    expect(MAX_AUTO_RELOADS).toBe(2)
+    expect(reloadForNewVersion(1_000_000, go)).toBe(true)
+    expect(reloadForNewVersion(1_000_000 + 5_000, go)).toBe(true)
+    expect(reloadForNewVersion(1_000_000 + 10_000, go)).toBe(false)
+    expect(go).toHaveBeenCalledTimes(2)
+    expect(reloadForNewVersion(1_000_000 + RELOAD_WINDOW_MS + 1, go)).toBe(true)
+    expect(go).toHaveBeenCalledTimes(3)
+  })
+
+  it("a fresh load uses a new address before the hash, so no cached copy answers, and the app removes it again", () => {
+    expect(freshUrl("https://x.example/?a=1#/playbook", 42)).toBe(`https://x.example/?a=1&${FRESH_PARAM}=42#/playbook`)
+    expect(freshUrl(`https://x.example/?${FRESH_PARAM}=1#/`, 7)).toBe(`https://x.example/?${FRESH_PARAM}=7#/`)
+    window.history.replaceState(null, "", `/?${FRESH_PARAM}=5#/playbook`)
+    stripFreshParam()
+    expect(window.location.search).toBe("")
+    expect(window.location.hash).toBe("#/playbook")
+  })
+
+  it("a file that did not download gets its own page: no 'damaged data', no reset, one 'Load the latest version'", () => {
+    vi.spyOn(console, "error").mockImplementation(() => {})
+    window.sessionStorage.setItem("platypus.reloadedForNewVersion", `${Date.now()}:${MAX_AUTO_RELOADS}`)
+    function Missing(): never { throw new TypeError("Importing a module script failed.") }
+    render(<ErrorBoundary><Missing /></ErrorBoundary>)
+    const page = screen.getByTestId("app-error")
+    expect(page.textContent).toContain("Platypus could not load this page")
+    expect(page.textContent).toMatch(/saved demo is fine/i)
+    expect(page.textContent).not.toMatch(/damaged/)
+    expect(screen.queryByTestId("error-reset")).toBeNull()
+    expect(screen.getByRole("button", { name: "Load the latest version" })).toBeTruthy()
+    vi.restoreAllMocks()
   })
 
   it("the error page shows the error's own message under Details", () => {

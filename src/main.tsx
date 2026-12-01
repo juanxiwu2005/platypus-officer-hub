@@ -6,7 +6,7 @@ import { HashRouter } from "react-router-dom"
 import App from "./App"
 import { StoreProvider } from "./data/store"
 import { UiLogger } from "./components/UiLogger"
-import { errorLine, isChunkLoadError, reloadOnceForNewVersion } from "./lib/chunkReload"
+import { errorLine, isChunkLoadError, loadFresh, reloadForNewVersion, stripFreshParam } from "./lib/chunkReload"
 import "./styles.css"
 import "./styles/index.css"
 
@@ -27,13 +27,14 @@ export function clearSavedDemo(): void {
  * Without this, one render error is a white page, and damaged saved data makes every reload a
  * white page again. A participant would simply be stuck, so the reset here bypasses the store.
  */
-export class ErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean; reloading: boolean; detail: string }> {
-  state = { failed: false, reloading: false, detail: "" }
-  static getDerivedStateFromError(error: unknown) { return { failed: true, detail: errorLine(error) } }
+export class ErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean; reloading: boolean; detail: string; files: boolean }> {
+  state = { failed: false, reloading: false, detail: "", files: false }
+  static getDerivedStateFromError(error: unknown) { return { failed: true, detail: errorLine(error), files: isChunkLoadError(error) } }
   componentDidCatch(error: unknown, info: ErrorInfo) {
     console.error("Platypus stopped:", error, info.componentStack)
-    // A newer version was published while this tab was open (see src/lib/chunkReload.ts): load it instead of failing.
-    if (isChunkLoadError(error) && reloadOnceForNewVersion()) this.setState({ reloading: true })
+    // A page's code file did not arrive (a newer deploy, an old cached page, an expired preview sign-in or a dropped
+    // connection; see src/lib/chunkReload.ts): load the page fresh by itself instead of failing, at most twice a minute.
+    if (isChunkLoadError(error) && reloadForNewVersion()) this.setState({ reloading: true })
   }
   render() {
     if (!this.state.failed) return this.props.children
@@ -44,12 +45,15 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, { failed: 
       <div className="shell single">
         <main id="main">
           <section className="card" role="alert" data-testid="app-error">
-            <header><h2>Platypus could not open this page</h2></header>
-            <p className="small">Something in the demo went wrong. Reload first. If reloading keeps failing, the saved demo data is damaged — reset it to start again from the example club.</p>
-            <div className="action-row">
-              <button type="button" className="btn btn-primary" onClick={() => window.location.reload()}>Reload</button>
-              <button type="button" className="btn" data-testid="error-reset" onClick={() => { clearSavedDemo(); window.location.reload() }}>Reset demo data</button>
-            </div>
+            <header><h2>Platypus could not {this.state.files ? "load" : "open"} this page</h2></header>
+            {this.state.files
+              ? <><p className="small">The page's files did not download; your saved demo is fine. Check the connection. On a preview, Netlify may ask you to sign in again.</p>
+                <div className="action-row"><button type="button" className="btn btn-primary" onClick={() => loadFresh()}>Load the latest version</button></div></>
+              : <><p className="small">Something in the demo went wrong. Reload first. If reloading keeps failing, the saved demo data is damaged — reset it to start again from the example club.</p>
+                <div className="action-row">
+                  <button type="button" className="btn btn-primary" onClick={() => window.location.reload()}>Reload</button>
+                  <button type="button" className="btn" data-testid="error-reset" onClick={() => { clearSavedDemo(); window.location.reload() }}>Reset demo data</button>
+                </div></>}
             {/* What to send when asking for help: the page and the error's own message, nothing from the saved data. */}
             <details className="small" data-testid="error-detail"><summary>Details</summary><p className="muted">Page: {page}</p><p className="muted">{this.state.detail}</p></details>
           </section>
@@ -63,6 +67,7 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, { failed: 
 // ErrorBoundary wraps App, so every page is covered.
 const root = document.getElementById("root")
 if (root) {
+  stripFreshParam()
   createRoot(root).render(
     <StrictMode>
       <ErrorBoundary>
