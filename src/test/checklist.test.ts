@@ -296,10 +296,15 @@ describe("Platypus starter", () => {
     const c = starterChecklist(s, counter())
     expect(c.updatedOn).toBe(s.today)
     expect(c.modules.map(m => [m.title, m.when, m.items.length])).toEqual([
-      ["First 3 days", "day3", 3], ["Learn the club", "week1", 5], ["Tools & access", "week2", 10],
-      ["Handoff from your predecessor", "week2", 3], ["Check-ins", "month1", 2],
+      ["First 3 days", "day3", 3], ["Learn the club", "week1", 4], ["Tools & access", "week2", 10],
+      ["Handoff from your predecessor", "week2", 2], ["Check-ins", "month1", 2],
     ])
     expect(JSON.stringify(c)).not.toContain('"who"')
+    // Decision 2d of the handover checklist contract: what the five steps already cover is not in the starter.
+    const titles = c.modules.flatMap(m => m.items.map(i => i.title))
+    expect(titles).not.toContain("Read the ASU student org handbook")
+    expect(titles).not.toContain("Walk through open work together")
+    expect(c.modules.find(m => m.title === "Handoff from your predecessor")!.items.map(i => i.title)).toEqual(["Hand over account access", "Introduce key contacts"])
     const find = (title: string) => c.modules.flatMap(m => m.items).find(i => i.title === title)!
     expect(find("Complete Officer Training")).toMatchObject({ everyone: false, roleIds: ["r-pres", "r-fin"], source: "ASU-R-004" })
     expect(find("Get added as a bank co-signer")).toMatchObject({ everyone: false, roleIds: ["r-fin"] })
@@ -307,8 +312,8 @@ describe("Platypus starter", () => {
     expect(find("Update the member roster in Sun Devil Central")).toMatchObject({ roleIds: ["r-sec"] })
     expect(find("Meet your buddy")).toMatchObject({ everyone: true })
     expect(find("Week 2 check-in")).toMatchObject({ when: "week2" })
-    expect(countEveryone(c, s.roles.map(r => r.id))).toBe(13)
-    expect(countForRole(c, "r-fin")).toBe(17)
+    expect(countEveryone(c, s.roles.map(r => r.id))).toBe(11)
+    expect(countForRole(c, "r-fin")).toBe(15)
   })
 
   it("is already sanitized, and every policy label exists in the catalog", () => {

@@ -5,6 +5,9 @@ import { checklistIdMaker } from "../lib/checklist"
  * The Platypus starter for Settings → Onboarding (contract Section 4). Items that only some roles need name role
  * functions, which are mapped to the club's current role ids, so renamed roles still line up; a function no current role
  * has simply gives no column a dot. Each `source` is a record in src/data/policyCatalog.ts (checked by a test). Template v2: no "who does it".
+ * Since the club checklist joined the handover (HANDOVER_CHECKLIST_CONTRACT.md decision 2d, 2026-11-30) the starter leaves out what the
+ * five steps already cover: reading the ASU student org handbook (step 2's readings) and walking through open work together (step 4,
+ * and the task move at step 5). Templates a club already saved are not changed.
  */
 interface StarterItem { title: string; when?: ChecklistWhen; fns?: RoleFunction[]; source?: string }
 interface StarterModule { title: string; when: ChecklistWhen; items: StarterItem[] }
@@ -19,7 +22,6 @@ const STARTER: StarterModule[] = [
   ] },
   { title: "Learn the club", when: "week1", items: [
     { title: "Read the constitution" },
-    { title: "Read the ASU student org handbook", source: HANDBOOK },
     { title: "Complete anti-hazing training", source: HANDBOOK },
     { title: "Complete Officer Training", source: HANDBOOK, fns: ["president", "vice_president", "finance"] },
     { title: "Agree on 3–5 core duties with the president" },
@@ -37,7 +39,6 @@ const STARTER: StarterModule[] = [
     { title: "Update the member roster in Sun Devil Central", source: HANDBOOK, fns: ["secretary", "membership"] },
   ] },
   { title: "Handoff from your predecessor", when: "week2", items: [
-    { title: "Walk through open work together" },
     { title: "Hand over account access" },
     { title: "Introduce key contacts", source: HANDBOOK },
   ] },

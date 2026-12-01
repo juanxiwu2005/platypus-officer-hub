@@ -62,7 +62,7 @@ test("the starter loads, its totals match the model, and taking an Everyone item
   const ids = roles.map(r => r.id)
   await expect(page.getByTestId("count-everyone")).toHaveText(String(countEveryone(saved, ids)))
   for (const r of roles) await expect(page.getByTestId(`count-${r.id}`)).toHaveText(String(countForRole(saved, r.id)))
-  expect([countEveryone(saved, ids), countForRole(saved, "r-fin")]).toEqual([13, 17])
+  expect([countEveryone(saved, ids), countForRole(saved, "r-fin")]).toEqual([11, 15])
   await expect(matrix(page).getByRole("columnheader", { name: "Treasurer", exact: true })).toBeVisible()
   const handbookTag = row(page, "Complete anti-hazing training").locator('[data-source-id="ASU-R-004"]')
   await expect(handbookTag).toHaveText("ASU rule")
@@ -74,10 +74,10 @@ test("the starter loads, its totals match the model, and taking an Everyone item
   await cell.click()
   const off = row(page, "Join the officer group chat").getByRole("button", { name: "Treasurer: does not get Join the officer group chat", exact: true })
   await expect(off).toHaveAttribute("aria-pressed", "false")
-  await expect(page.getByTestId("count-r-fin")).toHaveText("16")
+  await expect(page.getByTestId("count-r-fin")).toHaveText("14")
   // Not every role gets it any more, so the Everyone cell is empty and its count drops.
   await expect(row(page, "Join the officer group chat").getByRole("button", { name: "Everyone: not all roles get Join the officer group chat", exact: true })).toHaveAttribute("aria-pressed", "false")
-  await expect(page.getByTestId("count-everyone")).toHaveText("12")
+  await expect(page.getByTestId("count-everyone")).toHaveText("10")
   await expect.poll(async () => itemOf(await checklist(page), "Join the officer group chat")?.hiddenFor).toEqual(["r-fin"])
   await expect(page.getByTestId("onboarding-status")).toHaveText("Saved")
 
@@ -107,14 +107,14 @@ test("two-state cells and the Everyone rule: filled exactly when every role gets
   await everyone(true).click()
   await expect(everyone(false)).toHaveAttribute("aria-pressed", "false")
   await expect(r.getByRole("button", { name: "Treasurer: does not get Read the constitution", exact: true })).toHaveAttribute("aria-pressed", "false")
-  await expect(page.getByTestId("count-everyone")).toHaveText("12")
+  await expect(page.getByTestId("count-everyone")).toHaveText("10")
   await expect.poll(async () => { const i = itemOf(await checklist(page), "Read the constitution"); return i && { everyone: i.everyone, roleIds: i.roleIds, hiddenFor: i.hiddenFor } }).toEqual({ everyone: false, roleIds: [], hiddenFor: [] })
   // One role on: still not everyone.
   await r.getByRole("button", { name: "Treasurer: does not get Read the constitution", exact: true }).click()
   await expect(r.getByRole("button", { name: "Treasurer: gets Read the constitution", exact: true })).toHaveAttribute("aria-pressed", "true")
   await expect(r.getByRole("button", { name: "Secretary: does not get Read the constitution", exact: true })).toBeVisible()
   await expect.poll(async () => { const i = itemOf(await checklist(page), "Read the constitution"); return i && { everyone: i.everyone, roleIds: i.roleIds } }).toEqual({ everyone: false, roleIds: ["r-fin"] })
-  await expect(page.getByTestId("count-r-fin")).toHaveText("17")
+  await expect(page.getByTestId("count-r-fin")).toHaveText("15")
   await expect(page.getByTestId("count-r-sec")).toHaveText(String(countForRole((await checklist(page))!, "r-sec")))
   // Not all have it: Everyone gives it to every current role.
   await everyone(false).click()
@@ -155,7 +155,7 @@ test("every module has + Add item at its right end; the toolbar has none", async
   await expect(page.locator("textarea.ck-title:focus")).toHaveValue("")
   await page.keyboard.type("Shadow a meeting")
   await page.keyboard.press("Tab")
-  await expect.poll(() => itemsIn(page, "Learn the club")).toEqual(["Read the constitution", "Read the ASU student org handbook", "Complete anti-hazing training", "Complete Officer Training", "Agree on 3–5 core duties with the president", "Shadow a meeting"])
+  await expect.poll(() => itemsIn(page, "Learn the club")).toEqual(["Read the constitution","Complete anti-hazing training", "Complete Officer Training", "Agree on 3–5 core duties with the president", "Shadow a meeting"])
 })
 
 test("Enter adds the next row with focus, shorthand sets When, @ words stay in the title, and Backspace on an empty row goes back", async ({ page }) => {
@@ -241,7 +241,7 @@ test("the checklist survives a reload, including a typed module name and a keybo
   await nav(page).getByRole("button", { name: "Onboarding", exact: true }).click()
   await expect(page.getByRole("textbox", { name: "Module name", exact: true }).first()).toHaveValue("Week one basics")
   await expect(page.getByRole("textbox", { name: "Item title", exact: true }).first()).toHaveValue("Meet your buddy")
-  await expect(page.getByTestId("onboarding-item")).toHaveCount(23)
+  await expect(page.getByTestId("onboarding-item")).toHaveCount(21)
 })
 
 test("a non-lead viewer sees no Onboarding tab, even from the deep link", async ({ page }) => {
@@ -419,7 +419,7 @@ test("a mouse drag moves an item into another module, Escape cancels a drag, and
   await expect(page.getByTestId("onboarding-announce")).toHaveText("Moved Read the constitution. Position 6 of 11 in Tools & access.")
   // One Undo step per drop.
   await page.getByRole("button", { name: "Undo", exact: true }).click()
-  await expect.poll(() => itemsIn(page, "Learn the club")).toEqual(["Read the constitution", "Read the ASU student org handbook", "Complete anti-hazing training", "Complete Officer Training", "Agree on 3–5 core duties with the president"])
+  await expect.poll(() => itemsIn(page, "Learn the club")).toEqual(["Read the constitution","Complete anti-hazing training", "Complete Officer Training", "Agree on 3–5 core duties with the president"])
   // Into an empty module, over its header row.
   await page.getByRole("button", { name: "+ Add module", exact: true }).click()
   await page.locator("textarea.ck-name:focus").fill("New module extra")
@@ -459,15 +459,15 @@ test("the grip is a keyboard alternative: Space picks up, arrows move, Space dro
   // Down past the end of its module: the first place of the next one. Enter drops too.
   await page.keyboard.press("Enter")
   await page.keyboard.press("ArrowDown")
-  await expect(announce).toHaveText("Position 1 of 6 in Learn the club.")
+  await expect(announce).toHaveText("Position 1 of 5 in Learn the club.")
   await expect(g).toBeFocused()
   await page.keyboard.press("ArrowDown")
-  await expect(announce).toHaveText("Position 2 of 6 in Learn the club.")
+  await expect(announce).toHaveText("Position 2 of 5 in Learn the club.")
   // Nothing is saved until the drop.
   expect(await itemsIn(page, "First 3 days")).toHaveLength(3)
   await page.keyboard.press("Enter")
-  await expect(announce).toHaveText("Dropped Get added to the club shared drive. Position 2 of 6 in Learn the club.")
-  await expect.poll(() => itemsIn(page, "Learn the club")).toEqual(["Read the constitution", "Get added to the club shared drive", "Read the ASU student org handbook", "Complete anti-hazing training", "Complete Officer Training", "Agree on 3–5 core duties with the president"])
+  await expect(announce).toHaveText("Dropped Get added to the club shared drive. Position 2 of 5 in Learn the club.")
+  await expect.poll(() => itemsIn(page, "Learn the club")).toEqual(["Read the constitution", "Get added to the club shared drive","Complete anti-hazing training", "Complete Officer Training", "Agree on 3–5 core duties with the president"])
   await expect(g).toBeFocused()
   // One Undo step for the whole move.
   await page.getByRole("button", { name: "Undo", exact: true }).click()
@@ -486,7 +486,8 @@ test("a keyboard move passes over a full module to the next one with room, as a 
   await open(page)
   await startStarter(page)
   await page.getByRole("button", { name: "Paste a list", exact: true }).click()
-  await page.getByRole("textbox", { name: "Paste a list", exact: true }).fill(`Learn the club:\n${Array.from({ length: 55 }, (_, k) => `Task ${k}`).join("\n")}`)
+  // The starter's four items plus 56 fill the module (a module holds at most 60).
+  await page.getByRole("textbox", { name: "Paste a list", exact: true }).fill(`Learn the club:\n${Array.from({ length: 56 }, (_, k) => `Task ${k}`).join("\n")}`)
   await page.getByRole("button", { name: "Add to checklist", exact: true }).click()
   await expect.poll(() => itemsIn(page, "Learn the club").then(t => t?.length)).toBe(60)
   const announce = page.getByTestId("onboarding-announce")
@@ -508,7 +509,7 @@ test("a finger drags an item by its grip on a phone after a press and hold", asy
   test.skip(info.project.name !== "mobile", "a touch screen")
   await open(page)
   await startStarter(page)
-  const from = grip(page, "Day 30 review"), to = row(page, "Walk through open work together")
+  const from = grip(page, "Day 30 review"), to = row(page, "Hand over account access")
   // Mid-screen, away from the edges that scroll the view while a drag rests near them.
   await from.evaluate(el => el.scrollIntoView({ block: "center" }))
   await expect(to).toBeInViewport()
@@ -522,7 +523,7 @@ test("a finger drags an item by its grip on a phone after a press and hold", asy
   for (let k = 1; k <= steps; k++) await touch("touchMove", a.x, a.y + (b.y + 4 - a.y) * k / steps)
   await expect(page.getByTestId("onboarding-drop-line")).toBeVisible()
   await touch("touchEnd", 0, 0)
-  await expect.poll(() => itemsIn(page, "Handoff from your predecessor")).toEqual(["Day 30 review", "Walk through open work together", "Hand over account access", "Introduce key contacts"])
+  await expect.poll(() => itemsIn(page, "Handoff from your predecessor")).toEqual(["Day 30 review", "Hand over account access", "Introduce key contacts"])
   expect(await itemsIn(page, "Check-ins")).toEqual(["Week 2 check-in"])
   expect(await noOverflow(page)).toBeLessThanOrEqual(0)
 })
@@ -718,7 +719,7 @@ test("limits say what they cut: the paste preview counts what fits, and Enter in
   await expect(page.getByRole("button", { name: "+ Add item to First 3 days", exact: true })).toBeDisabled()
   await titleField(page, "Task 10").press("Enter")
   await expect(page.getByTestId("onboarding-note")).toHaveText("No room for another item: a module holds at most 60.")
-  await expect(page.getByTestId("onboarding-item")).toHaveCount(80)
+  await expect(page.getByTestId("onboarding-item")).toHaveCount(78)
 })
 
 test("the save status is not a live region; Undo is announced; cells and selects name their item", async ({ page }) => {
@@ -799,7 +800,7 @@ test("Tab away from a row lifted into another module puts it back and keeps focu
   await grip(page, "Join the officer group chat").focus()
   await page.keyboard.press("Space")
   for (let k = 0; k < 3; k++) await page.keyboard.press("ArrowDown")
-  await expect(page.getByTestId("onboarding-announce")).toHaveText("Position 1 of 6 in Learn the club.")
+  await expect(page.getByTestId("onboarding-announce")).toHaveText("Position 1 of 5 in Learn the club.")
   await page.keyboard.press("Tab")
   await expect(page.getByTestId("onboarding-announce")).toHaveText("Move cancelled.")
   expect(await shownTitles(page, "First 3 days")).toEqual(["Join the officer group chat", "Meet your buddy", "Get added to the club shared drive"])
@@ -822,7 +823,7 @@ test("a pointer press elsewhere puts a lifted row back; a press on a cell still 
   await grip(page, "Join the officer group chat").focus()
   await page.keyboard.press("Space")
   for (let k = 0; k < 3; k++) await page.keyboard.press("ArrowDown")
-  await expect(announce).toHaveText("Position 1 of 6 in Learn the club.")
+  await expect(announce).toHaveText("Position 1 of 5 in Learn the club.")
   await page.getByRole("heading", { name: "Onboarding checklist", exact: true }).click()
   await expect(announce).toHaveText("Move cancelled.")
   expect(await shownTitles(page, "First 3 days")).toEqual(["Join the officer group chat", "Meet your buddy", "Get added to the club shared drive"])

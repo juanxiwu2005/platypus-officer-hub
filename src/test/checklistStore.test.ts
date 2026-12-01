@@ -96,7 +96,7 @@ describe("saveOnboardingChecklist", () => {
     expect(first.payload).toEqual({ cleared: false, modules: 5, items: countItems(saved.org.onboardingChecklist!) })
     const cleared = save(saved, null)
     const second = appendLog([], saved, cleared, { type: "saveOnboardingChecklist", checklist: null }, 2)[0]
-    expect(second.before).toEqual({ onboardingModules: 5, onboardingItems: 23 })
+    expect(second.before).toEqual({ onboardingModules: 5, onboardingItems: 21 })
     expect(second.payload).toEqual({ cleared: true, modules: 0, items: 0 })
     expect(JSON.stringify([first, second])).not.toContain("Meet your buddy")
   })
