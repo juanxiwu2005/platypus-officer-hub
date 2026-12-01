@@ -126,7 +126,8 @@ button.hand-step-head:focus-visible { outline: none; box-shadow: var(--focus-rin
 
 /* ---- Club checklist (HC, docs/feedback-fix/HANDOVER_CHECKLIST_CONTRACT.md §4; src/pages/handover/ClubChecklist.tsx) ---- */
 /* In step 4 it sits under the step's own content, set off by a line; after step 4 it is a card of its own under the steps. Each
-   row is a label around a native checkbox (the label is the hit area; its name is the title), with the when label at the end. */
+   row is a label around a native checkbox and the when label at its end (the whole label is the hit area; its accessible name
+   is the title, the when label is its description). */
 .hc-list { display: grid; gap: var(--s4); min-width: 0; }
 .hc-list[data-variant="step"] { border-top: 1px solid var(--line); padding-top: var(--s5); }
 .hc-list[data-variant="section"] { max-width: 48rem; padding: var(--s5); border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); }
@@ -139,10 +140,11 @@ button.hand-step-head:focus-visible { outline: none; box-shadow: var(--focus-rin
 /* The same sans face in step 4 (h4) and in the section (h3, which would otherwise take the global serif). */
 .hc-module-h { margin: 0; font-family: var(--sans); font-size: var(--fs-xs); font-weight: 600; letter-spacing: 0; color: var(--muted); }
 .hc-items { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s1); }
-.hc-item { display: flex; align-items: center; gap: var(--s4); min-width: 0; }
+.hc-item { display: flex; align-items: center; min-width: 0; }
 .hc-item > label { flex: 1 1 auto; min-width: 0; min-height: var(--control-h-sm); display: flex; align-items: center; gap: var(--s4); font-size: var(--fs-md); cursor: pointer; overflow-wrap: anywhere; }
 .hc-item input[type="checkbox"] { flex: none; width: 18px; height: 18px; margin: 0; accent-color: var(--accent); cursor: pointer; }
 .hc-item[data-done="true"] .hc-title { color: var(--muted); text-decoration: line-through; }
+.hc-title { flex: 1 1 auto; min-width: 0; }
 .hc-when { flex: none; font-size: var(--fs-xs); color: var(--muted); white-space: nowrap; }
 /* Touch screens: every row is a 44px target (DESIGN_TOKENS 12.2 rule 6). */
 @media (pointer: coarse) {

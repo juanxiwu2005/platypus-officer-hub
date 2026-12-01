@@ -75,7 +75,8 @@ describe("step 4: Go through these together", () => {
     expect(within(block).getByTestId("club-checklist-count").textContent).toBe("1 of 3")
     expect(within(block).getAllByRole("heading", { level: 4 }).map(h => h.textContent)).toEqual(["Access", "People"])
     const boxes = within(block).getAllByRole("checkbox") as HTMLInputElement[]
-    expect(boxes.map(b => b.closest("label")!.textContent)).toEqual(LIST.map(i => i.title))
+    // In list order, each checkbox named by its title alone (the when label inside the same label is not part of the name).
+    expect(LIST.map(i => within(block).getByRole("checkbox", { name: i.title }))).toEqual(boxes)
     // Each checkbox is named by its title alone; the when label describes it.
     expect(within(block).getByRole("checkbox", { name: "Review the budget sheet" })).toBeTruthy()
     expect(boxes.map(b => b.checked)).toEqual([true, false, false])
@@ -89,6 +90,20 @@ describe("step 4: Go through these together", () => {
     const body = step.querySelector<HTMLElement>(".hand-step-body")!
     expect(body.lastElementChild).toBe(block)
     expect(within(body).getByRole("button", { name: "We talked" })).toBeTruthy()
+  })
+
+  it("tapping the when label toggles the item; the checkbox is named by its title alone and described by the when", () => {
+    rolePage(atMeet())
+    const box = screen.getByRole("checkbox", { name: "Review the budget sheet" }) as HTMLInputElement
+    const when = document.getElementById(box.getAttribute("aria-describedby")!)!
+    expect(when.textContent).toBe("Week 2")
+    expect(when.getAttribute("aria-hidden")).toBe("true")
+    expect(when.closest("label")).toBe(box.closest("label"))
+    expect(screen.queryByRole("checkbox", { name: /Week 2/ })).toBeNull()
+    expect(screen.getByRole("checkbox", { name: "Review the budget sheet", description: "Week 2" })).toBe(box)
+    fireEvent.click(when)
+    expect(sent()).toEqual([{ kind: "checklistTick", roleId: ROLE, itemId: "ck-2", done: true }])
+    expect(box.checked).toBe(true)
   })
 
   it("the next officer sees the same block under their Confirm", async () => {

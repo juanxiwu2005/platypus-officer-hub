@@ -87,12 +87,14 @@ export function ClubChecklist({ roleId, variant = "step" }: ClubChecklistProps) 
           const whenId = `${uid}-when-${item.id}`
           const when = item.when !== "none" ? WHEN_LABEL[item.when] : null
           return <li key={item.id} className="hc-item" data-done={item.doneOn ? "true" : undefined}>
+            {/* The whole row, the when label included, is the hit area. The when label is hidden from the accessible name (the
+                name is the title alone) and read as the checkbox's description instead. */}
             <label>
               {/* The title is the club's own text: screen events record this fixed name instead. */}
               <input type="checkbox" data-log-name="handover-checklist-item" checked={!!item.doneOn} aria-describedby={when ? whenId : undefined} onChange={e => tick(item.id, e.currentTarget.checked)} />
               <span className="hc-title">{item.title}</span>
+              {when && <span className="hc-when" id={whenId} aria-hidden="true">{when}</span>}
             </label>
-            {when && <span className="hc-when" id={whenId}>{when}</span>}
           </li>
         })}
       </ul>
