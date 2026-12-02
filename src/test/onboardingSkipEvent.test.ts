@@ -3,16 +3,16 @@ import { seedDemo } from "../data/seed"
 import { clubDraft, completeSetup } from "../data/settings"
 import { parseCommand } from "../lib/commands"
 import { freshDraft } from "../onboarding/draft"
-import { EVENT_STEP, finishSetup } from "../onboarding/founder/team/finish"
+import { finishSetup } from "../onboarding/founder/team/finish"
 import { onboardingCopy } from "../onboarding/copy"
 import { firstEventChoice, firstEventStep, type OnboardingAttempt } from "../lib/onboardingRecord"
 
-// Phase 3: the founder walkthrough's first event can be skipped. Start workspace (on Team since ob-6; Confirm before) then calls completeSetup
-// with no event (null) and no date ("").
+// Phase 3: the founder walkthrough's first event could be skipped (ob-3 to ob-6). Since ob-7 (2026-12-02) setup has no first event at all:
+// Continue on Who does what calls completeSetup with no event (null) and no date (""); the first event moves to the phase 2 tour.
 const base = () => seedDemo("2026-10-22")
 const code = "12345678-1234-1234-1234-123456789abc"
 
-describe("Start workspace after Skip for now on First event", () => {
+describe("Setup without the first event", () => {
   it("sets the club up without creating the setup event", () => {
     const s = base(), d = clubDraft(s); d.name = "Fictional Skip Club"
     const next = completeSetup(s, d, null, "", code)
@@ -30,25 +30,26 @@ describe("Start workspace after Skip for now on First event", () => {
     const event = parseCommand("Plan Founder Dinner on Nov 19, 30 people, outside caterer, USG funding", s)[0]
     expect(completeSetup(s, d, event, "", code)).toBe(s)
   })
-  it("Team's Start workspace: no event after Skip for now on screen 1, the planned event otherwise, and a typed address still asks for one", () => {
-    const s = base(), d = freshDraft(s); d.club.name = "Fictional Skip Club"
-    const none = finishSetup(d, d.club, s.today)
-    expect(none).toEqual({ ok: false, problem: onboardingCopy.founder.team.missing, needsEvent: true })
-    const skipped = finishSetup({ ...d, skipped: [EVENT_STEP] }, d.club, s.today)
-    expect(skipped.ok && skipped.event === null && skipped.date === "").toBe(true)
-    const event = parseCommand("Plan Founder Dinner on Nov 19, 30 people, outside caterer, USG funding", s)[0]
-    const planned = finishSetup({ ...d, event: event as never, date: "2026-11-19" }, d.club, s.today)
-    expect(planned.ok && planned.date === "2026-11-19").toBe(true)
-    expect(finishSetup({ ...d, event: event as never, date: "2026-10-01" }, d.club, s.today).ok).toBe(false)   // a date before today
+  it("Team's Continue (ob-7) never carries a first event: it moved to the phase 2 tour", () => {
+    const s = base(), d = freshDraft(s); d.club.name = "Fictional Skip Club"; d.club.mission = "Build robots together."
+    const done = finishSetup(d, d.club)
+    expect(done.ok).toBe(true)
+    expect(done.ok && "event" in done).toBe(false)
+    expect(done.ok && completeSetup(s, done.club, null, "", code).events.some(e => e.id.startsWith("setup-event-"))).toBe(false)
   })
-  it("no mission is asked any more: an empty one becomes the standard line, a read or typed one stays, and no goals are written", () => {
+  it("keeps a typed mission, falls back to the standard line when it is empty, and writes no goals", () => {
     const s = base(), d = freshDraft(s); d.club.name = "Fictional Skip Club"
-    const plain = finishSetup({ ...d, skipped: [EVENT_STEP] }, d.club, s.today)
+    const plain = finishSetup(d, d.club)
     expect(plain.ok && plain.club.mission).toBe(onboardingCopy.founder.team.mission)
     expect(plain.ok && plain.club.goals).toEqual([])
-    const own = finishSetup({ ...d, skipped: [EVENT_STEP], club: { ...d.club, mission: "Build robots together." } }, d.club, s.today)
+    const own = finishSetup({ ...d, club: { ...d.club, mission: "Build robots together." } }, d.club)
     expect(own.ok && own.club.mission).toBe("Build robots together.")
     expect(plain.ok && completeSetup(s, plain.club, null, "", code)).not.toBe(s)
+  })
+  it("refuses a work group name that Settings would refuse", () => {
+    const s = base(), d = freshDraft(s); d.club.name = "Fictional Skip Club"; d.club.mission = "Build robots together."
+    expect(finishSetup({ ...d, teams: d.teams.map((t, i) => i === 1 ? { ...t, name: d.teams[0].name.toUpperCase() } : t) }, d.club).ok).toBe(false)
+    expect(finishSetup({ ...d, teams: d.teams.map((t, i) => i === 0 ? { ...t, name: "  " } : t) }, d.club).ok).toBe(false)
   })
 })
 
@@ -58,6 +59,8 @@ describe("firstEventChoice across flow versions (the export's plan-or-skip answe
     expect(firstEventStep("ob-3")).toBe("founder.first-event")
     expect(firstEventStep("ob-5")).toBe("founder.first-event")
     expect(firstEventStep("ob-6")).toBe("founder.name")
+    expect(firstEventStep("ob-7")).toBeNull()
+    expect(firstEventChoice(attempt("ob-7", "founder.name", ["enter", "leave"]))).toBeNull()   // ob-7 has no first event to plan or skip
     expect(firstEventChoice(attempt("ob-5", "founder.first-event", ["enter", "skip", "leave"]))).toBe("skipped")
     expect(firstEventChoice(attempt("ob-4", "founder.first-event", ["enter", "leave"]))).toBe("planned")
     expect(firstEventChoice(attempt("ob-6", "founder.name", ["enter", "skip", "leave"]))).toBe("skipped")

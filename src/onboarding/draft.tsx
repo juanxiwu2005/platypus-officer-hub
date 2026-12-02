@@ -2,12 +2,13 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { useLocation } from "react-router-dom"
 import { useStore } from "../data/store"
 import { BUFFER_CHOICES, clubDraft, type ClubDraft, type FirstEvent } from "../data/settings"
-import type { DemoState, StepTemplate, WorkflowBranch } from "../data/types"
+import type { DemoState, StepTemplate, WorkflowBranch, WorkflowTeam } from "../data/types"
 import { orgSteps } from "../engine/playbooks"
 import { withOwners } from "../engine/workflow"
 import type { ConstitutionDoc } from "../components/setup/ConstitutionStep"
 import type { ConstitutionRead } from "../lib/constitution"
 import { deleteJson, loadJson, saveJson } from "../lib/localDocs"
+import { presetGroups, type SetupStart } from "./founder/setup/groups"
 
 /** The AI's reading of the constitution while the president keeps going. Shared by every setup entry. */
 export type Reading = { status: "idle" } | { status: "reading" } | { status: "ready"; read: ConstitutionRead; note: string; retry: boolean; pending: number }
@@ -33,6 +34,10 @@ export interface OnboardingDraft {
   confirmed: boolean
   inviteCode: string
   skipped: string[]               // optional steps the president skipped (shown as hollow dots, never nagged)
+  // ob-7 (2026-12-02): how the team started, the work groups (the organization's workflow teams) and each role's group ("" = none).
+  start: SetupStart | null
+  teams: WorkflowTeam[]
+  roleTeams: Record<string, string>
 }
 /** Saved copy: everything except a reading still in progress, tagged with the tab's walkthrough it belongs to. */
 type Saved = Omit<OnboardingDraft, "reading"> & { tab: string; reading?: Reading }
@@ -69,6 +74,7 @@ export function freshDraft(state: DemoState): OnboardingDraft {
     buffer: (BUFFER_CHOICES as readonly number[]).includes(state.org.settings.clubBufferBusinessDays) ? state.org.settings.clubBufferBusinessDays : 3,
     sentence: "", event: null, date: "", source: "", confirmed: false,
     inviteCode: crypto.randomUUID(), skipped: [],
+    start: null, teams: presetGroups(), roleTeams: {},
   }
 }
 

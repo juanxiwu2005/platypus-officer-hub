@@ -19,7 +19,7 @@ import { clearLocalDocs } from "../lib/localDocs"
 import { applySchedule, computeSchedule, topoOrder, type Schedule } from "../engine/schedule"
 import { buildEventNodes, CORE_EVENT_STEP_KEYS, EVENT_STEPS, orgSteps } from "../engine/playbooks"
 import { newWorkflowTemplate, saveWorkflowTemplateDraft, publishWorkflowTemplate, duplicateWorkflowTemplate, setDefaultWorkflowTemplate, discardWorkflowTemplateDraft, restoreWorkflowPreset } from "./workflowTemplates"
-import { ensureWorkflowPresetTeams } from "./workflowTeamDefaults"
+import { applySetupTeams, ensureWorkflowPresetTeams } from "./workflowTeamDefaults"
 import { saveWorkflowTeams } from "./workflowTeamSettings"
 import { nextCounter } from "../lib/ids"
 import { PHASES, ancestorsOf, cleanPatch, createsLoop, phaseOrderOf, type StepEdit } from "../lib/stepOrder"
@@ -210,7 +210,7 @@ export type Action =
   | { type: "officerAction"; token: string; reply: TaskReply | "claim"; input?: ReplyInput }
   | { type: "saveClubSettings"; draft: ClubDraft; defaults: OrgSettings }
   | { type: "saveProfile"; personId: string; patch: ProfilePatch; invite?: string }
-  | { type: "completeSetup"; draft: ClubDraft; event: unknown; date: string; inviteCode: string; taskDueDays?: number; clubBufferBusinessDays?: number; workflow?: StepTemplate[]; workflowBranches?: WorkflowBranch[]; reminderMode?: ReminderMode | null }
+  | { type: "completeSetup"; draft: ClubDraft; event: unknown; date: string; inviteCode: string; taskDueDays?: number; clubBufferBusinessDays?: number; workflow?: StepTemplate[]; workflowBranches?: WorkflowBranch[]; reminderMode?: ReminderMode | null; teams?: { teams: WorkflowTeam[]; roleTeams: Record<string, string> } }
   | { type: "saveWorkflow"; steps: StepTemplate[]; branches?: WorkflowBranch[] }
   | { type: "resetWorkflow" }
   | { type: "newWorkflowTemplate"; id: string; name: string }
@@ -720,7 +720,8 @@ function baseReducer(state: DemoState, action: Action): DemoState {
     case "saveProfile": return saveProfile(state, action.personId, action.patch, action.invite)
     case "completeSetup": {
       const next = startWorkspace(state, action.draft, action.event, action.date, action.inviteCode, action.taskDueDays, action.clubBufferBusinessDays, action.workflow, action.reminderMode, action.workflowBranches)
-      return next === state ? state : ensureWorkflowPresetTeams(next)
+      // ob-7: the work groups named in setup are stored first; the preset check then only fills what is missing.
+      return next === state ? state : ensureWorkflowPresetTeams(action.teams ? applySetupTeams(next, action.teams.teams, action.teams.roleTeams) : next)
     }
     case "newWorkflowTemplate": return newWorkflowTemplate(state, action.id, action.name)
     case "saveWorkflowTemplateDraft": return saveWorkflowTemplateDraft(state, action.id, action.draft)

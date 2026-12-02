@@ -41,9 +41,8 @@ for (const entry of ["/#/setup", "/#/welcome/classic", "/#/welcome/setup"]) {
     await page.goto(entry)
     await expect(page).toHaveURL(/#\/welcome\/founder\/name$/)
     await expect(page.getByRole("list", { name: "Walkthrough progress" }).getByRole("listitem")).toHaveCount(3)
-    await page.getByLabel("Club name").fill("Fictional same guide")
-    await page.getByRole("button", { name: "Skip for now", exact: true }).click()
-    await expect(page.locator(".ob-role-list")).toBeVisible()
+    await page.goto("/#/welcome/founder/team")                               // ob-7: the role chart is screen 5 of 7
+    await expect(page.locator(".ob7-chart")).toBeVisible()
     await expect(page.getByRole("textbox", { name: /Email|Phone|ASU ID/ })).toHaveCount(0)
     await expect(page.locator(".ob-role-duties")).toHaveCount(0)
     expect((await onboardingRecord(page)).attempts).toHaveLength(0)
@@ -55,7 +54,7 @@ test("Settings Replay setup opens the same guide", async ({ page }) => {
   await page.goto("/#/settings")
   await page.getByRole("link", { name: "Replay setup", exact: true }).click()
   await expect(page).toHaveURL(/#\/welcome\/founder\/name$/)
-  await expect(page.locator("main h1")).toHaveText("Name your club")
+  await expect(page.locator("main h1")).toHaveText("What's your club called?")
 })
 
 test("ob-6: an older setup draft is no longer offered (its importer was removed) and is left in this browser untouched", async ({ page }) => {

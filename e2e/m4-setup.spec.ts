@@ -21,40 +21,33 @@ test.beforeEach(async ({ page }) => {
 })
 
 
-import { continueSetup, finishSetup, openConstitution, openSetup, planEvent, setupRole } from "./setupHelpers"
+import { chartTitles, continueSetup, finishSetup, openConstitution, pickRole, setupToStart } from "./setupHelpers"
 import type { Page } from "@playwright/test"
 
-/** Screen 1 with the name and Skip for now, then Team with "Import roles from your constitution" open. */
-const toReading = async (page: Page) => {
-  await openSetup(page)
-  await page.getByRole("button", { name: "Skip for now", exact: true }).click()
-  await expect(page).toHaveURL(/#\/welcome\/founder\/team$/)
+/** Name and Mission, then Start with "Import your constitution" open (ob-7; on Team in ob-6). */
+const toReading = async (page: Page, mission?: string) => {
+  await setupToStart(page, undefined, undefined, mission)
   await openConstitution(page)
 }
+/** From Start to Who does what (through Work groups). */
+const toTeam = async (page: Page) => { await continueSetup(page); await continueSetup(page); await expect(page).toHaveURL(/#\/welcome\/founder\/team$/) }
 
 test("constitution roles and duties flow through the shared setup into saved roles and member invitations", async ({ page }) => {
   const sent: Record<string, unknown>[] = []
   await page.route("**/api/setup/constitution", r => { const b = r.request().postDataJSON(); sent.push(b); return r.fulfill({ json: b.part === "duties" ? DUTIES : REPLY }) })
-  await openSetup(page)
-  await planEvent(page)
-  await page.getByRole("button", { name: "5 days", exact: true }).click()
-  await continueSetup(page)
-  await openConstitution(page)
+  await toReading(page, "Fictional founders who ship.")
   await page.getByLabel("Constitution file", { exact: true }).setInputFiles({ name: "constitution.txt", mimeType: "text/plain", buffer: Buffer.from("The President leads the club. The Director of Marketing leads promotion. Contact boss@example.org.") })
   await expect(page.getByTestId("reading-note")).toContainText("Suggested by AI")
-  await expect(page.locator(".ob-role")).toHaveCount(6)
-  const marketing = await setupRole(page, "Director of Marketing")
-  await marketing.getByRole("textbox", { name: /^Person/ }).fill("Sam Okafor")
-  await marketing.getByRole("button", { name: "Edit duties", exact: true }).click()
-  await expect(marketing.getByRole("textbox", { name: /^Duties/ })).toHaveValue("Leads promotion.")
-  await expect(marketing.getByRole("combobox").locator("option:checked")).toHaveText("Executive Vice President")
-  await expect(page.getByTestId("org-chart").locator(".org-card")).toHaveCount(6)
+  await toTeam(page)
+  expect(await chartTitles(page)).toHaveLength(6)
+  const marketing = await pickRole(page, "Director of Marketing")
+  await marketing.getByLabel("Officer name", { exact: true }).fill("Sam Okafor")
+  await expect(marketing.getByRole("combobox", { name: "Reports to" }).locator("option:checked")).toHaveText("Executive Vice President")
   expect(sent.map(b => b.part)).toEqual(["structure", "duties"])
   expect(JSON.stringify(sent)).not.toContain("boss@example.org")
   await finishSetup(page)
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("platypus.v1.demo")!))
-  expect(saved.org.settings.clubBufferBusinessDays).toBe(5)
-  expect(saved.org.mission).toBe(REPLY.mission)                          // the reading's mission (the walkthrough no longer asks for one)
+  expect(saved.org.mission).toBe("Fictional founders who ship.")          // a typed mission wins over the reading's (ob-7 asks for one)
   const role = saved.roles.find((r: { displayName: string }) => r.displayName === "Director of Marketing")
   expect(role.duties).toBe("Leads promotion.")
   expect(saved.people.find((p: { id: string }) => p.id === role.holderId).name).toBe("Sam Okafor")
@@ -70,14 +63,15 @@ test("local reading retains the hierarchy and supports manual role creation/remo
   await toReading(page)
   await page.getByRole("button", { name: /Use sample/ }).click()
   await expect(page.getByTestId("reading-note")).toBeVisible({ timeout: 15000 })
-  await expect.poll(() => page.locator(".ob-role-title").evaluateAll(els => els.map(e => (e as HTMLTextAreaElement).value))).toContain("Executive Vice President")
-  const count = await page.locator(".ob-role").count()
-  const vp = await setupRole(page, "Executive Vice President")
-  await expect(vp.getByRole("combobox").locator("option:checked")).toHaveText("President")
-  await page.getByRole("button", { name: "Add role", exact: true }).click()
-  await expect(page.locator(".ob-role")).toHaveCount(count + 1)
-  await page.locator(".ob-role").last().getByRole("button", { name: /^Remove/ }).click()
-  await expect(page.locator(".ob-role")).toHaveCount(count)
+  await toTeam(page)
+  await expect.poll(() => chartTitles(page)).toContain("Executive Vice President")
+  const count = (await chartTitles(page)).length
+  const vp = await pickRole(page, "Executive Vice President")
+  await expect(vp.getByRole("combobox", { name: "Reports to" }).locator("option:checked")).toHaveText("President")
+  await page.getByRole("button", { name: "+ Role", exact: true }).click()
+  await expect.poll(async () => (await chartTitles(page)).length).toBe(count + 1)
+  await page.getByRole("complementary", { name: "Selected role" }).getByRole("button", { name: "Remove", exact: true }).click()
+  await expect.poll(async () => (await chartTitles(page)).length).toBe(count)
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1)
 })
 

@@ -1,19 +1,7 @@
-import { lazy, Suspense, type ReactNode } from "react"
+import { lazy, Suspense, type ComponentType, type ReactNode } from "react"
 import { Navigate, Route, Routes, useParams } from "react-router-dom"
 import { Layout } from "./components/Layout"
-import { OnboardingShell } from "./onboarding/shell/OnboardingShell"
-import { OnboardingDraftProvider } from "./onboarding/draft"
-import { Name } from "./onboarding/founder/Name"
-import { Team as OnboardingTeam } from "./onboarding/founder/Team"
-import { Invite } from "./onboarding/founder/Invite"
-import { Invitation } from "./onboarding/member/Invitation"
-import { Reminders } from "./onboarding/member/Reminders"
-import { BusyWeeks } from "./onboarding/member/BusyWeeks"
-import { Done } from "./onboarding/member/Done"
-import { Welcome } from "./onboarding/gate/Welcome"
 import { WelcomeGate } from "./onboarding/gate/WelcomeGate"
-import { StartWalkthrough } from "./onboarding/gate/StartWalkthrough"
-import { TestWalkthrough } from "./onboarding/gate/TestWalkthrough"
 import { Redirect } from "./onboarding/gate/Redirect"
 import { FOUNDER_START } from "./onboarding/target"
 import { RouteLoading } from "./components/RouteLoading"
@@ -29,6 +17,14 @@ const Playbook = lazy(() => import("./pages/Playbook"))
 const Rules = lazy(() => import("./pages/Rules"))
 const Settings = lazy(() => import("./pages/Settings"))
 const Officer = lazy(() => import("./pages/Officer"))
+// The walkthrough loads as one chunk when /welcome opens (ob-7): every screen comes from src/onboarding/screens.ts.
+const walkthrough = <K extends keyof typeof import("./onboarding/screens")>(name: K) =>
+  lazy(() => import("./onboarding/screens").then(m => ({ default: m[name] as ComponentType<Record<string, unknown>> })))
+const OnboardingShell = walkthrough("OnboardingShell"), OnboardingDraftProvider = walkthrough("OnboardingDraftProvider")
+const Name = walkthrough("Name"), Mission = walkthrough("Mission"), Start = walkthrough("Start"), Groups = walkthrough("Groups")
+const OnboardingTeam = walkthrough("Team"), Invite = walkthrough("Invite"), Ready = walkthrough("Ready")
+const Invitation = walkthrough("Invitation"), Reminders = walkthrough("Reminders"), BusyWeeks = walkthrough("BusyWeeks"), Done = walkthrough("Done")
+const Welcome = walkthrough("Welcome"), StartWalkthrough = walkthrough("StartWalkthrough"), TestWalkthrough = walkthrough("TestWalkthrough")
 
 function screen(children: ReactNode, label: string, fullPage = false) {
   return <Suspense fallback={<RouteLoading label={label} fullPage={fullPage} />}>{children}</Suspense>
@@ -43,16 +39,18 @@ function HandoverRole() {
 export default function App() {
   return (
     <Routes>
-      <Route path="welcome" element={<OnboardingDraftProvider><OnboardingShell /></OnboardingDraftProvider>}>
+      <Route path="welcome" element={screen(<OnboardingDraftProvider><OnboardingShell /></OnboardingDraftProvider>, "Opening setup…", true)}>
         <Route index element={<Welcome />} /><Route path="start" element={<StartWalkthrough />} /><Route path="test/president" element={<TestWalkthrough to={FOUNDER_START} />} /><Route path="test/invite" element={<TestWalkthrough to="/welcome/member/invitation" />} />
-        <Route path="founder/name" element={<Name />} /><Route path="founder/team" element={<OnboardingTeam />} /><Route path="founder/invite" element={<Invite />} />
+        {/* ob-7 (2026-12-02): name, mission, start, work groups, who does what (creates the club), invite, ready. */}
+        <Route path="founder/name" element={<Name />} /><Route path="founder/mission" element={<Mission />} /><Route path="founder/start" element={<Start />} /><Route path="founder/groups" element={<Groups />} />
+        <Route path="founder/team" element={<OnboardingTeam />} /><Route path="founder/invite" element={<Invite />} /><Route path="founder/ready" element={<Ready />} />
         <Route path="member/invitation" element={<Invitation />} /><Route path="member/reminders" element={<Reminders />} /><Route path="member/busy-weeks" element={<BusyWeeks />} /><Route path="member/done" element={<Done />} />
         {/* ob-6 (S6, 2026-11-23): old addresses go to the screen that now does their job. Setup doors that are not the study link record nothing,
             and neither do invitation links (classic-join here, /join below): only "See what your officers will see" on Invite records the member screens.
             Constitution, Goals, the old Reminders screen and Confirm fold into Team; First event is on the first screen; You is on Invitation;
             About you led to Done. The classic setup and join pages, the legacy-draft importer and the "Coming soon" page are gone. */}
         <Route path="setup" element={<Redirect to={FOUNDER_START} outside />} /><Route path="classic" element={<Redirect to={FOUNDER_START} outside />} /><Route path="classic-join" element={<Redirect to="/welcome/member/invitation" keepQuery outside />} />
-        <Route path="founder/constitution" element={<Redirect to="/welcome/founder/team" />} /><Route path="founder/goals" element={<Redirect to="/welcome/founder/team" />} /><Route path="founder/first-event" element={<Redirect to={FOUNDER_START} />} /><Route path="founder/reminders" element={<Redirect to="/welcome/founder/team" />} /><Route path="founder/confirm" element={<Redirect to="/welcome/founder/team" />} />
+        <Route path="founder/constitution" element={<Redirect to="/welcome/founder/start" />} /><Route path="founder/goals" element={<Redirect to="/welcome/founder/groups" />} /><Route path="founder/first-event" element={<Redirect to={FOUNDER_START} />} /><Route path="founder/reminders" element={<Redirect to="/welcome/founder/team" />} /><Route path="founder/confirm" element={<Redirect to="/welcome/founder/team" />} />
         <Route path="member/you" element={<Redirect to="/welcome/member/invitation" keepQuery />} /><Route path="member/about" element={<Redirect to="/welcome/member/done" />} />
         <Route path="*" element={<Redirect to="/welcome" />} />
       </Route>

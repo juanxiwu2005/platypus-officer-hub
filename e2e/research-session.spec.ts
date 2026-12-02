@@ -38,16 +38,23 @@ test("an earlier day is cleared, the link opened twice keeps both sessions; Star
   await expect(page.locator("main h1")).toHaveText("Tasks")
   await page.getByRole("combobox", { name: "Task scope" }).selectOption({ label: "Team tasks" })
 
-  // Session 2: the link opened again; setup with First event skipped, Start workspace, then the officer preview and Exit.
+  // Session 2: the link opened again; setup to the end, then the officer preview and Exit.
   await page.goto("/#/start")
   await h1(page, c.founder.name.title)
   await page.getByLabel(c.founder.name.field).fill("Fictional Heron Club")
-  // The three-screen founder flow (ob-6): Skip for now on screen 1 skips the first event; Team's Start workspace finishes setup.
-  await page.getByRole("button", { name: c.skip, exact: true }).click()
+  // The ob-7 founder flow: Mission, Start, Work groups, Who does what (Continue creates the club), Invite, Ready.
+  const next = () => page.getByRole("button", { name: c.next, exact: true }).click()
+  await next()
+  await page.getByRole("button", { name: c.founder.mission.presets[0] }).click()
+  await next()
+  await page.getByRole("button", { name: new RegExp(c.founder.start.standard) }).click()
+  await h1(page, c.founder.groups.title)
+  await next()
   await h1(page, c.founder.team.title)
-  await page.getByRole("button", { name: c.founder.team.start }).click()
+  await next()
   await h1(page, c.founder.invite.title)
-  await page.getByRole("button", { name: c.founder.invite.preview }).click()
+  await next()
+  await page.getByRole("button", { name: c.founder.ready.preview }).click()
   await expect(page).toHaveURL(/#\/welcome\/member\/invitation$/)
   await page.getByRole("button", { name: c.exit, exact: true }).click()
   await expect(page.locator("main h1")).toHaveText("Reminders")
@@ -65,7 +72,7 @@ test("an earlier day is cleared, the link opened twice keeps both sessions; Star
   // session 1 (left at once): no setup, cleared the day before
   expect(first).toMatchObject({ outcome: "exited", setupCompletedAt: null, setupChoice: null, previousEntriesCleared: OLD })
   // session 2 (the latest, also as `session`): setup completed with Start workspace, the attempt still ended "exited"; nothing more cleared
-  expect(second).toMatchObject({ outcome: "exited", setupChoice: "start-workspace", firstEventChoice: "skipped", reminderModeChoice: null, previousEntriesCleared: 0 })   // ob-5: no Reminders screen, so no answer
+  expect(second).toMatchObject({ outcome: "exited", setupChoice: "start-workspace", firstEventChoice: null, reminderModeChoice: null, previousEntriesCleared: 0 })   // ob-7: no first event in setup   // ob-5: no Reminders screen, so no answer
   expect(file.session).toMatchObject({ ...second, olderEntriesLeftOut: OLD, olderAttemptsLeftOut: 0 })
   expect(Date.parse(second.setupCompletedAt)).toBeGreaterThan(Date.parse(second.startedAt))
   expect(second.startedAtAz).toBe(new Date(second.startedAtMs - 7 * 3600_000).toISOString().replace("T", " ").replace("Z", ""))
