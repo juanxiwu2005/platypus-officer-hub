@@ -1,0 +1,252 @@
+import { useEffect, useId, useRef, useState } from "react"
+import { useStore } from "../../data/store"
+import { answerSet, canDeleteAnswer, canEditAnswer, canReport, liveQuestion, MAX_ANSWER_TEXT, MAX_QUESTION_TEXT, MAX_REPORT_NOTE, netVotes, newPlaybookId, playbookOf, REPORT_REASONS, reportsOn, type PlaybookAction } from "../../data/playbook"
+import { policySourceById } from "../../data/policyCatalog"
+import { sourceName } from "../../lib/sourceNames"
+import { similarQuestions } from "../../lib/playbookMatch"
+import type { DemoState, PlaybookAnswer, PlaybookQuestion, PlaybookReportReason } from "../../data/types"
+import { useRail, type Detail } from "../rail/RailContext"
+import { AnswerFields } from "./AnswerFields"
+import { capital, CategorySelect, categoriesOf, dayLabel, KIND_LABEL, managerWho, permissionLine, playbookDispatch, playbookViewer, previewPlaybook, REASON_LABEL, showInPlaybook, type PlaybookViewer } from "./shared"
+import "../../styles/pb-01-playbook.css"
+
+/*
+ * Playbook Details (design A, Juanxi 2026-12-02), in the shared right rail and built like Event Details: a serif heading with a
+ * tag, two-column facts, a footer with Edit on the left, and confirmations in the same grey box. One answer shows its source,
+ * when it was last updated, how helpful officers found it and any reports; "This is wrong", Edit and Delete (with Undo) follow
+ * Settings › Playbook. Below it, "+ Add your experience" answers the same question. Loaded on demand with the rail.
+ */
+
+const kindTag = (kind: PlaybookAnswer["kind"]) => <span className={`pb-flair pb-flair-${kind}`} data-testid="pb-detail-kind">{KIND_LABEL[kind]}</span>
+
+export function PlaybookAnswerDetail({ questionId, answerId, compose }: { questionId: string; answerId?: string; compose: boolean }) {
+  const { state, dispatch } = useStore()
+  const viewer = playbookViewer(state)
+  const act = (x: PlaybookAction) => dispatch(playbookDispatch(x))
+  const p = playbookOf(state)
+  const q = liveQuestion(p, questionId)
+  const a = answerId ? p.answers.find(x => x.id === answerId) : undefined
+  const [mode, setMode] = useState<"view" | "edit" | "report" | "delete">("view")
+  const [gone, setGone] = useState<PlaybookAnswer | null>(null)
+  const [undoError, setUndoError] = useState<string | null>(null)
+
+  if (gone && !a) return <section className="pb-detail" aria-label="Answer details" data-testid="pb-detail">
+    <div className="mini-card" role="status" data-testid="pb-deleted">
+      <b>{KIND_LABEL[gone.kind]} deleted.</b>
+      <span className="small muted">{gone.text}</span>
+      {undoError && <span className="small late-text" role="alert">{undoError}</span>}
+      <div className="action-row"><button type="button" className="btn btn-quiet small" data-testid="pb-undo-delete" onClick={() => {
+        const action: PlaybookAction = { kind: "restoreAnswer", answer: gone }
+        const check = previewPlaybook(state, [action])
+        if (check.error !== null) { setUndoError("It can't come back now."); return }
+        act(action); setGone(null); setMode("view")
+      }}>Undo</button></div>
+    </div>
+  </section>
+  if (!q) return <p className="empty">This question is no longer in the Playbook.</p>
+  if (answerId && !a) return <p className="empty">This answer is no longer in the Playbook.</p>
+
+  return <section className="pb-detail" aria-label="Answer details" data-testid="pb-detail">
+    <header className="event-detail-head">
+      <h2>{q.text}</h2>
+      {a && kindTag(a.kind)}
+    </header>
+    {!a
+      ? <p className="muted pb-detail-none">No answer yet.</p>
+      : mode === "edit"
+        ? <EditAnswer a={a} onDone={() => setMode("view")} />
+        : <AnswerFacts a={a} viewer={viewer} />}
+    {a && mode === "report" && <ReportForm a={a} onDone={() => setMode("view")} />}
+    {a && mode === "delete" && <div className="event-confirm" role="group" aria-label={`Delete this ${KIND_LABEL[a.kind].toLowerCase()}?`} data-testid="pb-delete-confirm">
+      <b>Delete this {KIND_LABEL[a.kind].toLowerCase()}?</b>
+      <span className="small muted">It is removed from the Playbook for every officer. You can undo right after.</span>
+      <div className="action-row">
+        <button type="button" className="btn btn-danger" data-testid="pb-delete-yes" autoFocus onClick={() => { act({ kind: "deleteAnswer", answerId: a.id }); setGone(a); setUndoError(null) }}>Delete</button>
+        <button type="button" className="btn" onClick={() => setMode("view")}>Go back</button>
+      </div>
+    </div>}
+    {a && mode === "view" && <Footer a={a} onEdit={() => setMode("edit")} onReport={() => setMode("report")} onDelete={() => setMode("delete")} />}
+    {viewer.officer && mode === "view" && <Composer key={`${q.id}:${a?.id ?? ""}`} q={q} viewer={viewer} open={compose || !a} />}
+  </section>
+}
+
+function AnswerFacts({ a, viewer }: { a: PlaybookAnswer; viewer: PlaybookViewer }) {
+  const { state, dispatch } = useStore()
+  const reports = reportsOn(state, a.id)
+  const mine = reports.find(r => r.by === viewer.id)
+  const up = a.votes.up.includes(viewer.id), down = a.votes.down.includes(viewer.id), score = netVotes(a)
+  const vote = (v: 1 | -1 | 0) => dispatch(playbookDispatch({ kind: "vote", answerId: a.id, vote: v }))
+  return <>
+    <p className="pb-detail-text" data-testid="pb-detail-text">{a.text}</p>
+    <dl className="event-facts" data-testid="pb-facts">
+      <div><dt>Source</dt><dd><Source state={state} a={a} /></dd></div>
+      <div><dt>Last updated</dt><dd><time dateTime={a.verifiedOn ?? a.on}>{dayLabel(a.verifiedOn ?? a.on)}</time></dd></div>
+      {a.kind !== "rule" && <div><dt>Helpful</dt><dd>{viewer.canVote
+        ? <span className="pb-votes" role="group" aria-label="Helpful?">
+          <button type="button" className="btn small" aria-pressed={up} data-testid="pb-vote-up" onClick={() => vote(up ? 0 : 1)}><span aria-hidden="true">▲</span><span className="sr-only">Helpful,</span> {score}</button>
+          <button type="button" className="btn small" aria-pressed={down} aria-label="Not helpful" data-testid="pb-vote-down" onClick={() => vote(down ? 0 : -1)}><span aria-hidden="true">▼</span></button>
+        </span>
+        : <span data-testid="pb-score"><span aria-hidden="true">▲</span> {score}</span>}</dd></div>}
+      {reports.length > 0 && <div><dt>Reports</dt><dd className="late-text" data-testid="pb-reports">{reports.length} open · {REASON_LABEL[reports[0].reason]}</dd></div>}
+    </dl>
+    <p className="small muted pb-detail-rights" data-testid="pb-rights">{permissionLine(state, a.kind)}</p>
+    {mine && <div className="mini-card" role="status" data-testid="pb-my-report">
+      <b>You reported this: {REASON_LABEL[mine.reason]}</b>
+      <span className="small muted">{a.kind === "rule" ? "The Platypus team will check the school document. The answer shows Reported until then." : `${capital(managerWho(state))} sees it on this answer and can edit or delete it.`}</span>
+    </div>}
+  </>
+}
+
+function Source({ state, a }: { state: DemoState; a: PlaybookAnswer }) {
+  if (a.kind === "rule" && a.policyId) {
+    const name = sourceName(a.policyId), url = policySourceById(a.policyId)?.sourceUrl ?? null
+    return url ? <a href={url} target="_blank" rel="noreferrer">{name} <span aria-hidden="true">↗</span></a> : <>{name}</>
+  }
+  const author = a.authorId ? state.people.find(x => x.id === a.authorId) : undefined
+  if (!author) return <>Club</>
+  const role = state.roles.find(r => r.id === author.roleId)
+  return <>{author.name}{role && <span className="muted"> · {author.leftOn ? `Former ${role.displayName}` : role.displayName}</span>}</>
+}
+
+function Footer({ a, onEdit, onReport, onDelete }: { a: PlaybookAnswer; onEdit: () => void; onReport: () => void; onDelete: () => void }) {
+  const { state } = useStore()
+  const edit = canEditAnswer(state, a), report = canReport(state, a), del = canDeleteAnswer(state, a)
+  if (!edit && !report && !del) return null
+  return <footer className="event-detail-foot" data-testid="pb-detail-foot">
+    {edit && <button type="button" className="btn" data-testid="pb-edit" onClick={onEdit}>Edit</button>}
+    <span className="spacer" />
+    {report && <button type="button" className="btn" data-testid="pb-report" onClick={onReport}>This is wrong</button>}
+    {del && <button type="button" className="btn btn-quiet late-text" data-testid="pb-delete" onClick={onDelete}>Delete</button>}
+  </footer>
+}
+
+function EditAnswer({ a, onDone }: { a: PlaybookAnswer; onDone: () => void }) {
+  const { dispatch } = useStore()
+  const [text, setText] = useState(a.text)
+  return <form className="pb-detail-form" data-testid="pb-edit-form" onSubmit={e => {
+    e.preventDefault()
+    if (!text.trim()) return
+    if (text.trim() !== a.text) dispatch(playbookDispatch({ kind: "editAnswer", answerId: a.id, text }))
+    onDone()
+  }}>
+    <label className="field"><span>{KIND_LABEL[a.kind]}</span><textarea rows={5} maxLength={MAX_ANSWER_TEXT} value={text} onChange={e => setText(e.target.value)} autoFocus /></label>
+    <div className="action-row"><button type="submit" className="btn btn-primary" disabled={!text.trim()}>Save</button><button type="button" className="btn" onClick={onDone}>Discard changes</button></div>
+  </form>
+}
+
+/** The four reasons of "This is wrong", as radios (exported for the stylesheet guard in src/test/playbookAnswerType.test.tsx). */
+export function ReasonChoices({ name, value, onChange }: { name: string; value: PlaybookReportReason; onChange: (v: PlaybookReportReason) => void }) {
+  return <div className="pb-reasons" role="radiogroup" aria-label="What is wrong?">
+    {REPORT_REASONS.map(r => <label key={r}><input type="radio" name={name} value={r} checked={value === r} onChange={() => onChange(r)} />{REASON_LABEL[r]}</label>)}
+  </div>
+}
+
+function ReportForm({ a, onDone }: { a: PlaybookAnswer; onDone: () => void }) {
+  const { state, dispatch } = useStore()
+  const id = useId()
+  const [reason, setReason] = useState<PlaybookReportReason>("outdated")
+  const [note, setNote] = useState("")
+  return <form className="event-confirm" aria-label="What is wrong?" data-testid="pb-report-form" onSubmit={e => {
+    e.preventDefault()
+    dispatch(playbookDispatch({ kind: "report", id: newPlaybookId(state, "pr-"), answerId: a.id, reason, ...(note.trim() ? { note } : {}) }))
+    onDone()
+  }}>
+    <b>What is wrong?</b>
+    <span className="small muted">{a.kind === "rule" ? "It goes to the Platypus team, who check the school document. A fix reaches every club." : `It goes to ${managerWho(state)}, who can edit or delete it.`}</span>
+    <ReasonChoices name={`${id}-reason`} value={reason} onChange={setReason} />
+    <label className="field"><span>What should it say? (optional)</span><textarea rows={3} maxLength={MAX_REPORT_NOTE} value={note} onChange={e => setNote(e.target.value)} /></label>
+    <div className="action-row"><button type="submit" className="btn btn-primary" data-testid="pb-report-send">Send report</button><button type="button" className="btn" onClick={onDone}>Go back</button></div>
+  </form>
+}
+
+/** "+ Add your experience" under an answer's Details: a new answer to the same question. */
+function Composer({ q, viewer, open: startOpen }: { q: PlaybookQuestion; viewer: PlaybookViewer; open: boolean }) {
+  const { state, dispatch } = useStore()
+  const rail = useRail()
+  const [open, setOpen] = useState(startOpen)
+  const [kind, setKind] = useState<"club" | "experience">("experience")
+  const [text, setText] = useState("")
+  const [error, setError] = useState<string | null>(null)
+  const first = useRef<HTMLButtonElement>(null)
+  if (!open) return <div className="pb-dadd"><button ref={first} type="button" className="btn pb-addbtn" data-testid="pb-compose" onClick={() => setOpen(true)}>+ Add your experience</button></div>
+  return <div className="pb-dadd" data-testid="pb-composer">
+    <h3>Add your experience</h3>
+    <form className="pb-detail-form" aria-label="Add your experience" onSubmit={e => {
+      e.preventDefault()
+      if (!text.trim()) return
+      const answerId = newPlaybookId(state, "pa-")
+      const action: PlaybookAction = { kind: "addAnswer", id: answerId, questionId: q.id, answerKind: viewer.manage ? kind : "experience", text }
+      const check = previewPlaybook(state, [action])
+      if (check.error !== null) { setError(check.error); return }
+      dispatch(playbookDispatch(action))
+      showInPlaybook({ questionId: q.id, answerId })
+      rail.show({ kind: "playbookAnswer", questionId: q.id, answerId })
+    }}>
+      <AnswerFields manage={viewer.manage} kind={kind} setKind={setKind} text={text} setText={setText} label="Your answer" autoFocus />
+      {error && <p className="small late-text" role="alert">{error}</p>}
+      <div className="action-row"><button type="submit" className="btn btn-primary" disabled={!text.trim()}>Post</button><button type="button" className="btn" onClick={() => { setOpen(false); setText(""); setError(null) }}>Cancel</button></div>
+    </form>
+  </div>
+}
+
+/** "+ Add experience": a new question and its first answer, in Details. */
+export function PlaybookNewDetail({ n, category: startCategory }: { n: number; category?: string }) {
+  const { state, dispatch } = useStore()
+  const rail = useRail()
+  const viewer = playbookViewer(state)
+  const firstField = useRef<HTMLInputElement>(null)
+  const cats = categoriesOf(state)
+  const [question, setQuestion] = useState("")
+  const [category, setCategory] = useState(startCategory && cats.some(c => c.id === startCategory) ? startCategory : cats[0].id)
+  const [kind, setKind] = useState<"club" | "experience">("experience")
+  const [text, setText] = useState("")
+  const [error, setError] = useState<string | null>(null)
+  const [posted, setPosted] = useState<string | null>(null)
+  useEffect(() => { firstField.current?.focus() }, [n, posted])
+  if (!viewer.officer) return <p className="empty">Former officers can read the Playbook but not add to it.</p>
+  if (posted) return <section className="pb-detail" aria-label="New question" data-testid="pb-new-detail">
+    <header className="event-detail-head"><h2>New question</h2></header>
+    <div className="mini-card" role="status" data-testid="pb-posted">
+      <b>Posted: {posted}</b>
+      <div className="action-row"><button type="button" className="btn" onClick={() => { setPosted(null); setQuestion(""); setText(""); setKind("experience"); setError(null) }}>Add another</button></div>
+    </div>
+  </section>
+  const similar = similarQuestions(state, question, { category })[0]
+  const ready = !!question.trim() && !!text.trim()
+  const useSimilar = (target: PlaybookQuestion) => {
+    const set = answerSet(state, target.id), firstAnswer = set.rule ?? set.club ?? set.experience
+    showInPlaybook({ questionId: target.id })
+    rail.show({ kind: "playbookAnswer", questionId: target.id, answerId: firstAnswer?.id, compose: true })
+  }
+  return <section className="pb-detail" aria-label="New question" data-testid="pb-new-detail">
+    <header className="event-detail-head"><h2>New question</h2></header>
+    <p className="small muted pb-detail-lede">Officers see it in the Playbook as soon as you post it.</p>
+    <form className="pb-detail-form" onSubmit={e => {
+      e.preventDefault()
+      if (!ready) return
+      const questionId = newPlaybookId(state, "pq-")
+      const actions: PlaybookAction[] = [
+        { kind: "addQuestion", id: questionId, text: question, category, roleIds: "all" },
+        { kind: "addAnswer", id: newPlaybookId(state, "pa-"), questionId, answerKind: viewer.manage ? kind : "experience", text },
+      ]
+      // The model is pure: try the save first, and when it would be refused keep the form (and the text) with a short reason.
+      const check = previewPlaybook(state, actions)
+      if (check.error !== null) { setError(check.error); return }
+      for (const x of actions) dispatch(playbookDispatch(x))
+      showInPlaybook({ questionId })
+      setPosted(question.trim())
+    }}>
+      <label className="field"><span>Question</span><input ref={firstField} data-testid="pb-new-question" maxLength={MAX_QUESTION_TEXT} placeholder="e.g. Who signs a vendor contract?" value={question} onChange={e => setQuestion(e.target.value)} /></label>
+      <div aria-live="polite">{similar && <p className="pb-similar" data-testid="pb-similar">Similar: {similar.text} <button type="button" className="link" onClick={() => useSimilar(similar)}>Answer that one instead</button></p>}</div>
+      <CategorySelect state={state} value={category} onChange={setCategory} />
+      <AnswerFields manage={viewer.manage} kind={kind} setKind={setKind} text={text} setText={setText} />
+      {error && <p className="small late-text" role="alert">{error}</p>}
+      <div className="action-row"><button type="submit" className="btn btn-primary" data-testid="pb-new-post" disabled={!ready}>Post</button><button type="button" className="btn" onClick={rail.closeDetail}>Discard</button></div>
+    </form>
+  </section>
+}
+
+/** The rail's Details for the Playbook (one lazy chunk for both kinds). */
+export default function PlaybookDetail({ d }: { d: Extract<Detail, { kind: "playbookAnswer" | "playbookNew" }> }) {
+  return d.kind === "playbookNew" ? <PlaybookNewDetail n={d.n} category={d.category} /> : <PlaybookAnswerDetail questionId={d.questionId} answerId={d.answerId} compose={!!d.compose} />
+}

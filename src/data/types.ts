@@ -945,4 +945,17 @@ export interface Playbook {
   asked?: PlaybookAsked[]
   /** Per person: question IDs they have opened (only shown to that person). */
   reads?: Record<string, string[]>
+  /** Who may change answers (Settings › Playbook, Juanxi 2026-12-02). Absent: the president and VP manage, and authors edit their own tips. */
+  settings?: PlaybookSettings
+  /** "This is wrong" reports on answers, one per officer and answer. Reports on a school rule go to the Platypus team. */
+  reports?: PlaybookReport[]
 }
+/** Settings › Playbook. Only the president changes them. */
+export interface PlaybookSettings {
+  /** Who manages club rules: adds, edits and deletes them, deletes any tip and gets the reports. */
+  managers: "president" | "lead" | "officers"
+  /** May an officer edit their own tips? */
+  ownTips: boolean
+}
+export type PlaybookReportReason = "outdated" | "untrue" | "missing" | "other"
+export interface PlaybookReport { id: string; answerId: string; reason: PlaybookReportReason; note?: string; by: string; on: string }

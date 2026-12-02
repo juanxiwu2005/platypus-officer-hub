@@ -25,6 +25,8 @@ const OnboardingChecklist = lazy(() => import("../components/settings/Onboarding
 const HandoverReadings = lazy(() => import("../components/settings/HandoverReadings"))
 // Settings → My preferences → Calendar sync (calendar option C, 2026-12-02): its own chunk too.
 const CalendarSync = lazy(() => import("../components/settings/CalendarSync"))
+// Settings → Playbook (2026-12-02): who manages club rules and who edits tips. Its own chunk too.
+const PlaybookSettings = lazy(() => import("../components/settings/PlaybookSettings"))
 
 export function InviteLink({ code }: { code: string }) {
   const url = `${window.location.origin}${window.location.pathname}#/join?invite=${encodeURIComponent(code)}`
@@ -35,10 +37,10 @@ export function InviteLink({ code }: { code: string }) {
 type Tab = SettingsTab
 const TABS: { id: Tab; label: string; lead: boolean }[] = [
   { id: "club", label: "Club", lead: true }, { id: "roles", label: "Roles & teams", lead: true }, { id: "workflow", label: "Workflow", lead: true },
-  { id: "onboarding", label: "Onboarding", lead: true }, { id: "me", label: "My preferences", lead: false }, { id: "admin", label: "Admin", lead: true },
+  { id: "onboarding", label: "Onboarding", lead: true }, { id: "playbook", label: "Playbook", lead: true }, { id: "me", label: "My preferences", lead: false }, { id: "admin", label: "Admin", lead: true },
 ]
 
-/** Settings in six small sections; every change saves itself, with Undo (decision 5). */
+/** Settings in seven small sections; every change saves itself, with Undo (decision 5). */
 export default function Settings() {
   const { canNudge } = useViewer()
   const tabs = TABS.filter(t => canNudge || !t.lead)
@@ -57,7 +59,7 @@ export default function Settings() {
     <div className="settings">
       <nav className="settings-nav" aria-label="Settings sections">{tabs.map(t => <button key={t.id} type="button" aria-current={active === t.id ? "page" : undefined} onClick={() => go(t.id)}>{t.label}</button>)}</nav>
       <div className="settings-body">
-        {active === "me" ? <MySettings /> : active === "admin" ? <Admin /> : active === "workflow" ? <Suspense fallback={<p>Loading workflows…</p>}><WorkflowLibrary /></Suspense> : active === "onboarding" ? <div className="form-stack"><Suspense fallback={<p>Loading readings…</p>}><HandoverReadings /></Suspense><Suspense fallback={<p>Loading checklist…</p>}><OnboardingChecklist /></Suspense></div> : <ClubSettings tab={active} />}
+        {active === "me" ? <MySettings /> : active === "admin" ? <Admin /> : active === "workflow" ? <Suspense fallback={<p>Loading workflows…</p>}><WorkflowLibrary /></Suspense> : active === "playbook" ? <Suspense fallback={<p>Loading Playbook settings…</p>}><PlaybookSettings /></Suspense> : active === "onboarding" ? <div className="form-stack"><Suspense fallback={<p>Loading readings…</p>}><HandoverReadings /></Suspense><Suspense fallback={<p>Loading checklist…</p>}><OnboardingChecklist /></Suspense></div> : <ClubSettings tab={active} />}
       </div>
     </div>
   </SettingsNavContext.Provider>

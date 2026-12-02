@@ -1,29 +1,31 @@
 import { useId } from "react"
 import { MAX_ANSWER_TEXT } from "../../data/playbook"
 
-/** The answer part shared by "Add an answer" (in a row) and "Add experience" (toolbar): kind (Tip or Club rule, president/VP only), text, demo note. */
-export function AnswerFields({ lead, kind, setKind, text, setText, autoFocus }: {
-  lead: boolean
+/**
+ * The answer part of both Playbook forms in Details (New question, Add your experience): the answer type (Tip or Club rule, only for
+ * the club's managers, as a `.seg` choice like the app's other choices), the text and the demo note.
+ */
+export function AnswerFields({ manage, kind, setKind, text, setText, label = "Answer", autoFocus }: {
+  manage: boolean
   kind: "club" | "experience"
   setKind: (k: "club" | "experience") => void
   text: string
   setText: (t: string) => void
+  label?: string
   autoFocus?: boolean
 }) {
   const id = useId()
   return <>
-    {lead && <fieldset className="field pb-kind">
-      <legend>Answer type</legend>
-      <div className="pb-radios">
-        {(["experience", "club"] as const).map(k => <label key={k} className="pb-radio">
-          <input type="radio" name={`${id}-kind`} value={k} checked={kind === k} onChange={() => setKind(k)} />
-          {k === "club" ? "Club rule" : "Tip"}
-        </label>)}
+    {manage && <div className="field pb-kind">
+      <span id={`${id}-kind`}>Answer type</span>
+      <div className="seg" role="group" aria-labelledby={`${id}-kind`} aria-describedby={`${id}-kind-hint`} data-testid="pb-kind">
+        {(["experience", "club"] as const).map(k => <button key={k} type="button" aria-pressed={kind === k} onClick={() => setKind(k)}>{k === "club" ? "Club rule" : "Tip"}</button>)}
       </div>
-    </fieldset>}
+      <span className="small muted" id={`${id}-kind-hint`}>Club rule: what the club always does. Tip: what worked for you.</span>
+    </div>}
     <label className="field">
-      <span>Answer</span>
-      <textarea rows={3} maxLength={MAX_ANSWER_TEXT} value={text} onChange={e => setText(e.target.value)} autoFocus={autoFocus} aria-describedby={`${id}-note`} />
+      <span>{label}</span>
+      <textarea rows={4} maxLength={MAX_ANSWER_TEXT} value={text} onChange={e => setText(e.target.value)} autoFocus={autoFocus} aria-describedby={`${id}-note`} />
     </label>
     <p className="small muted pb-note" id={`${id}-note`}>{text.length}/{MAX_ANSWER_TEXT} · Demo: use fictional names only.</p>
   </>

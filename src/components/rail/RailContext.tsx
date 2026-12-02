@@ -27,6 +27,13 @@ export type Detail =
   /** Cheers (R1): the Give points form, optionally with recipients and a task already chosen. */
   | { kind: "cheer"; toIds?: string[]; nodeId?: string }
   | { kind: "workflow" }
+  /**
+   * Playbook (design A, Juanxi 2026-12-02): one answer's Details, or a question with no answer picked. `compose` opens
+   * "Add your experience" at once.
+   */
+  | { kind: "playbookAnswer"; questionId: string; answerId?: string; compose?: boolean }
+  /** Playbook "+ Add experience": the New question form in Details. `n` counts presses. */
+  | { kind: "playbookNew"; n: number; category?: string }
 
 export type RailTab = "ask" | "details"
 

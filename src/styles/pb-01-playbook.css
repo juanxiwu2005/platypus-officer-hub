@@ -1,10 +1,10 @@
 /* Playbook (P1-U, docs/feedback-fix/PLAYBOOK_P1_CONTRACT.md §3; redesigned 2026-11-26, §6). Imported by src/pages/Playbook.tsx, so it
-   loads with the lazy Playbook chunk only. Tokens only. A compact Q&A list: one row per question (category tag, question, Ask AI
-   icon, chevron); an open row shows short answers with little chrome. Answer kinds are told apart by the label's text colour alone. */
+   loads with the lazy Playbook chunk only, and by the Playbook Details in the rail. Tokens only. Design A (Juanxi 2026-12-02): one
+   row per question (question, Ask AI icon, chevron); an open row lists its answers as buttons with a bullet, the text, and the
+   answer type on the right; an answer's facts and actions are in Details, which reuses the Event Details classes. */
 
 .pb-list {
-  /* The tag column is fixed so every question starts at the same x; the Ask AI icon is 32px (44px under a finger, below). */
-  --pb-tag-w: 6.5rem;
+  /* The Ask AI icon is 32px (44px under a finger, below). */
   --pb-ask-w: 32px;
   --pb-gap: var(--s5);
   padding: var(--s5) var(--s6) var(--s4);
@@ -23,8 +23,8 @@
 .pb-q-head { display: grid; grid-template-columns: minmax(0, 1fr); align-items: center; }
 .pb-q-btn {
   grid-area: 1 / 1;
-  display: grid; grid-template-columns: var(--pb-tag-w) minmax(0, 1fr) auto var(--pb-ask-w) 16px;
-  grid-template-areas: "tag text new ask chev"; align-items: center; column-gap: var(--pb-gap);
+  display: grid; grid-template-columns: minmax(0, 1fr) auto var(--pb-ask-w) 16px;
+  grid-template-areas: "text new ask chev"; align-items: center; column-gap: var(--pb-gap);
   width: 100%; min-height: 44px; padding: var(--s3) var(--s2);
   border: 0; background: transparent; color: var(--ink); font: inherit; text-align: left; cursor: pointer;
 }
@@ -44,59 +44,45 @@
 .pb-ask:hover { color: var(--accent-ink); background: var(--surface-2); }
 .pb-ask svg { width: 16px; height: 16px; fill: currentColor; }
 
-/* Category tag: a small pill with a light tint of its category's colour; the text is that colour mixed toward the ink. */
-.pb-tag {
-  grid-area: tag; justify-self: stretch; min-width: 0; padding: 0 var(--s4); border-radius: var(--r-pill);
-  background: color-mix(in srgb, var(--pb-c) 14%, transparent); color: color-mix(in srgb, var(--pb-c) 55%, var(--ink));
-  font-size: var(--fs-md); line-height: 1.6; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-}
-.pb-tag-funding { --pb-c: var(--good); }
-.pb-tag-venues { --pb-c: var(--info); }
-.pb-tag-food { --pb-c: var(--warn); }
-.pb-tag-promotion { --pb-c: var(--late); }
-.pb-tag-people { --pb-c: var(--accent); }
-.pb-tag-timeline { --pb-c: color-mix(in srgb, var(--info) 55%, var(--late)); }
-.pb-tag-tools { --pb-c: var(--risk-yellow); }
-.pb-tag-club { --pb-c: var(--muted); }
-
-/* An open row: answers line up under the question text. */
-.pb-answers {
-  display: grid; gap: var(--s3); padding: 0 var(--s2) var(--s4) calc(var(--s2) + var(--pb-tag-w) + var(--pb-gap));
-  animation: pb-in var(--dur-fast) var(--ease-out);
-}
+/* An open row: its answers, each a button that opens it in Details. */
+.pb-answers { display: grid; gap: var(--s1); padding: 0 var(--s2) var(--s4); animation: pb-in var(--dur-fast) var(--ease-out); }
 @keyframes pb-in { from { opacity: 0; transform: translateY(-4px); } }
-.pb-ans { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; column-gap: var(--s5); min-width: 0; }
-.pb-ans-main { display: grid; min-width: 0; font-size: var(--fs-md); line-height: 1.45; }
-/* "Label · meta" stays on one line; a long source name ends with an ellipsis (its link keeps the full name). */
-.pb-ans-meta { margin: 0; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.pb-ans-meta a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
-.pb-ans-meta a:hover { color: var(--accent-ink); }
-.pb-label { font-weight: 600; }
-/* --info alone is 3.96:1 on the dark background; mixed a quarter toward --ink it is at least 5.3:1 on every background in both themes. */
-.pb-ans-rule .pb-label { color: color-mix(in srgb, var(--info) 75%, var(--ink)); }
-.pb-ans-club .pb-label { color: var(--accent-ink); }
-.pb-ans-experience .pb-label { color: var(--warn); }
-.pb-ans-text { margin: 0; overflow-wrap: anywhere; }
+.pb-ans {
+  display: flex; align-items: flex-start; gap: var(--s4); width: calc(100% + 2 * var(--s3)); min-height: 32px; margin: 0 calc(-1 * var(--s3));
+  padding: var(--s3); border: 0; border-radius: var(--r-sm); background: transparent; color: var(--ink);
+  font: inherit; font-size: var(--fs-md); line-height: 1.45; text-align: left; cursor: pointer;
+}
+.pb-ans:hover, .pb-ans.is-selected { background: var(--surface-2); }
+/* A small bullet with a hanging indent, so an answer reads as part of the question above it. */
+.pb-ans-text { position: relative; flex: 1; min-width: 0; padding-left: 18px; overflow-wrap: anywhere; }
+.pb-ans-text::before { content: ""; position: absolute; left: 4px; top: .6em; width: 6px; height: 6px; border-radius: var(--r-circle); background: var(--control-line); }
+.pb-ans:hover .pb-ans-text::before, .pb-ans.is-selected .pb-ans-text::before { background: var(--ink); }
+.pb-ans-side { display: flex; align-items: center; gap: var(--s3); padding-top: 1px; color: var(--muted); font-size: var(--fs-sm); white-space: nowrap; }
+.pb-hover { display: flex; align-items: center; gap: var(--s3); opacity: 0; }
+.pb-ans:hover .pb-hover, .pb-ans:focus-visible .pb-hover, .pb-ans.is-selected .pb-hover { opacity: 1; }
+.pb-flag { color: var(--late); font-size: var(--fs-xs); font-weight: 600; }
 .pb-none { margin: 0; font-size: var(--fs-md); }
 
-/* Small icon controls on the right of an answer: like, dislike (with counts) and the ⋯ menu. */
-.pb-ans-tools { display: flex; align-items: center; gap: var(--s1); margin-top: calc(-1 * var(--s2)); }
+/* The answer type: a small pill, the same in the list and in Details. --info alone is 3.96:1 on the dark background; mixed a
+   quarter toward --ink it is at least 5.3:1 on every background in both themes. */
+.pb-flair { display: inline-block; min-width: 80px; padding: 1px var(--s4); border-radius: var(--r-pill); font-size: var(--fs-xs); font-weight: 600; line-height: 1.6; text-align: center; white-space: nowrap; }
+.pb-flair-rule { background: color-mix(in srgb, var(--info) 14%, transparent); color: color-mix(in srgb, var(--info) 75%, var(--ink)); }
+.pb-flair-club { background: var(--accent-soft); color: var(--accent-ink); }
+.pb-flair-experience { background: var(--warn-soft); color: var(--warn); }
+.event-detail-head .pb-flair { min-width: 0; }
+
 .pb-icon {
   display: inline-flex; align-items: center; justify-content: center; gap: var(--s2); min-width: 32px; min-height: 32px; padding: 0 var(--s3);
   border: 0; border-radius: var(--r-sm); background: transparent; color: var(--muted); font-size: var(--fs-md); cursor: pointer;
 }
 .pb-icon:hover { background: var(--surface-2); color: var(--ink); }
 .pb-icon svg { width: 16px; height: 16px; }
-.pb-vote svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-.pb-vote[aria-pressed="true"] { color: var(--accent-ink); }
-.pb-vote[aria-pressed="true"] svg { fill: color-mix(in srgb, var(--accent) 22%, transparent); }
 .pb-dots { fill: currentColor; }
 .pb-more .mb-caret { display: none; }
 .pb-more[aria-expanded="true"] { background: var(--surface-2); color: var(--ink); }
 
 .pb-more-answers { font-size: var(--fs-md); min-height: 24px; }
-.pb-row-foot { display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--s6); row-gap: var(--s2); min-height: 32px; }
-.pb-add-answer { font-size: var(--fs-md); min-height: 24px; }
+.pb-row-foot { display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--s6); row-gap: var(--s2); min-height: 32px; margin-top: var(--s2); }
 .pb-show-more { margin-top: var(--s4); }
 
 /* Inline delete confirmation (no dialog). */
@@ -104,19 +90,8 @@
 .pb-delete { color: var(--late); border-color: color-mix(in srgb, var(--late) 45%, var(--line)); }
 
 .pb-form { display: grid; gap: var(--s5); min-width: 0; }
-.pb-form .field, .pb-add .field { font-size: var(--fs-md); }
-.pb-radios { display: flex; flex-wrap: wrap; gap: var(--s6); }
-.pb-radio { display: inline-flex; align-items: center; gap: var(--s3); min-height: 24px; color: var(--ink); font-size: var(--fs-md); white-space: nowrap; cursor: pointer; }
-.pb-radio input { flex: none; margin: 0; accent-color: var(--accent); cursor: pointer; }
+.pb-form .field { font-size: var(--fs-md); }
 .pb-note { margin: 0; }
-
-.pb-add { display: grid; gap: var(--s5); margin-bottom: var(--s6); }
-.pb-add-title { margin: 0; font-size: var(--fs-lg); }
-.pb-existing { margin: 0; overflow-wrap: anywhere; }
-.pb-similar p { margin: 0 0 var(--s3); }
-.pb-similar ul { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s4); }
-.pb-similar li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s4); }
-.pb-similar li span { flex: 1 1 220px; min-width: 0; overflow-wrap: anywhere; }
 
 .pb-empty p { margin: 0 0 var(--s5); }
 .pb-error { margin: 0; }
@@ -130,17 +105,42 @@
   /* One row of category chips that scrolls sideways inside itself, so the list starts near the top of a phone. */
   .pb-cats { flex-wrap: nowrap; max-width: 100%; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
   .pb-cats button { flex: none; white-space: nowrap; }
-  /* The tag sits above the question, with "New" beside it, so the question gets the full width. */
-  .pb-q-btn { grid-template-columns: auto minmax(0, 1fr) var(--pb-ask-w) 16px; grid-template-areas: "tag new ask chev" "text text ask chev"; row-gap: var(--s1); }
-  .pb-tag { justify-self: start; max-width: 100%; }
-  .pb-new { justify-self: start; }
   .pb-answers { padding-left: var(--s2); }
-  /* An answer: like, dislike and ⋯ on the label's line, the text across the full width under them. */
-  .pb-ans { grid-template-areas: "meta tools" "body body"; align-items: center; }
-  .pb-ans-main { display: contents; }
-  .pb-ans-meta { grid-area: meta; white-space: normal; overflow-wrap: anywhere; }
-  /* A school rule has no controls beside it: its source name keeps one line, ending with an ellipsis. */
-  .pb-ans-rule .pb-ans-meta { grid-column: 1 / -1; white-space: nowrap; }
-  .pb-ans-main > :not(.pb-ans-meta) { grid-column: 1 / -1; }
-  .pb-ans-tools { grid-area: tools; margin-top: 0; }
 }
+
+/* No hover under a finger: "Reported" always shows; the score is left to Details. */
+@media (hover: none) {
+  .pb-hover { opacity: 1; }
+  .pb-score, .pb-go { display: none; }
+}
+
+/* Details (in the rail). The head, facts, footer and confirmations are Event Details' own classes (fb-13-event-lifecycle.css). */
+.pb-detail-text { margin: var(--s5) 0 0; font-size: var(--fs-base); overflow-wrap: anywhere; }
+.pb-detail-none { margin: var(--s5) 0 0; }
+.pb-detail-rights { margin: 0; }
+.pb-detail .mini-card { margin-top: var(--s5); }
+.pb-detail-lede { margin: var(--s3) 0 0; }
+.pb-detail-form { display: grid; gap: var(--s5); margin-top: var(--s5); min-width: 0; }
+.pb-detail-form .seg { justify-self: start; }
+.pb-votes { display: inline-flex; align-items: center; gap: var(--s2); }
+.pb-reasons { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s3) var(--s5); }
+.pb-reasons label { display: flex; align-items: center; gap: var(--s3); min-height: 24px; color: var(--ink); font-size: var(--fs-md); cursor: pointer; }
+.pb-reasons input { flex: none; margin: 0; accent-color: var(--accent); cursor: pointer; }
+.pb-dadd { margin-top: var(--s6); padding-top: var(--s5); border-top: 1px solid var(--line); }
+.pb-dadd h3 { margin: 0; font-size: var(--fs-md); }
+.pb-dadd .pb-detail-form { margin-top: var(--s4); }
+.pb-addbtn { width: 100%; justify-content: flex-start; border-style: dashed; color: var(--accent-ink); }
+.pb-similar { margin: 0; padding: var(--s3) var(--s4); border-radius: var(--r-sm); background: var(--surface-2); font-size: var(--fs-sm); overflow-wrap: anywhere; }
+
+/* Settings › Playbook: each choice a bordered row, the chosen one tinted. */
+.pb-opts { display: grid; gap: var(--s3); }
+.pb-settings.form-stack .pb-opts label { display: flex; align-items: flex-start; gap: var(--s4); padding: var(--s4) var(--s5); border: 1px solid var(--line); border-radius: var(--r-md); color: var(--ink); font-size: var(--fs-md); cursor: pointer; }
+.pb-settings.form-stack .pb-opts label:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); }
+.pb-opts input { flex: none; margin: 3px 0 0; accent-color: var(--accent); }
+.pb-opts small { display: block; color: var(--muted); font-size: var(--fs-sm); }
+.pb-settings fieldset:disabled label { cursor: default; }
+.pb-settings fieldset > p { margin: 0; }
+.pb-fixed p { margin: 0 0 var(--s3); }
+.pb-fixed dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--s3) var(--s5); margin: 0; font-size: var(--fs-md); }
+.pb-fixed dt { font-weight: 600; }
+.pb-fixed dd { margin: 0; color: var(--muted); }

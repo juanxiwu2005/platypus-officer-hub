@@ -4,9 +4,10 @@ import { closeRail, noOverflow, openAsk, viewAs } from "./helpers"
 import { savedDemo } from "./demo-contract"
 import type { DemoState } from "../src/data/types"
 
-// Playbook (docs/feedback-fix/PLAYBOOK_P1_CONTRACT.md §3, redesigned 2026-11-26 §6): compact question rows that open in place, three
-// answer kinds (School rule, Club rule, Tip), votes, Ask AI with its context, delete instead of hide, every question for every role,
-// "Add experience" with the duplicate check, and what an incoming or former officer may do. All data is the fictional v2 demo.
+// Playbook (docs/feedback-fix/PLAYBOOK_P1_CONTRACT.md §3, redesigned 2026-11-26 §6, design A 2026-12-02): compact question rows that
+// open in place to one line per answer (School rule, Club rule, Tip); clicking an answer shows it in the shared Details panel with its
+// source, votes, "This is wrong", Edit and Delete. Ask AI with its context, every question for every role, "Add experience" in Details
+// with the duplicate check, and what an incoming or former officer may do. All data is the fictional v2 demo.
 
 test.beforeEach(async ({ page }) => {
   await page.route("**/api/**", route => route.fulfill({ status: 503, json: { configured: false } }))
@@ -17,7 +18,8 @@ const row = (page: Page, text: string) => page.getByTestId("pb-question").filter
 /** A row's own toggle button (its accessible name is the question, then "New" and the category tag). */
 const head = (page: Page, text: string) => row(page, text).locator(".pb-q-btn")
 const askAi = (page: Page, text: string) => row(page, text).getByRole("button", { name: `Ask AI about ${text}`, exact: true })
-const answerMenu = (answer: ReturnType<Page["locator"]>) => answer.getByRole("button", { name: "More actions for this answer" })
+/** The answer shown in the shared Details panel. */
+const detail = (page: Page) => page.getByTestId("pb-detail")
 /** Scrolled to the top first, so no control sits under the sticky top bar while axe measures target sizes. */
 const scan = async (page: Page) => (await page.evaluate(() => window.scrollTo(0, 0)), await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze()).violations.map(v => `${v.id}: ${v.nodes.map(n => n.target.join(" ")).slice(0, 3).join(" ; ")}`)
 
@@ -59,7 +61,7 @@ test("navigation shows Playbook, current on /playbook and /handoff, and the swit
   expect(errors).toEqual([])
 })
 
-test("a row opens in place with School rule, Club rule and Tip, full author names and source names, and stays read after a reload", async ({ page }) => {
+test("a row opens in place with School rule, Club rule and Tip; Details shows full author names and source names; the row stays read after a reload", async ({ page }) => {
   await openPlaybook(page)
   // Answers of closed rows are not in the page at all.
   await expect(page.getByTestId("pb-answer")).toHaveCount(0)
@@ -68,7 +70,6 @@ test("a row opens in place with School rule, Club rule and Tip, full author name
   const toggle = head(page, FUNDING_Q)
   await expect(toggle).toHaveAttribute("aria-expanded", "false")
   await expect(r).toContainText("New")
-  await expect(r.locator(".pb-tag")).toHaveText("Funding")
   await toggle.click()
   await expect(toggle).toHaveAttribute("aria-expanded", "true")
   const answers = r.getByTestId("pb-answer")
@@ -76,21 +77,34 @@ test("a row opens in place with School rule, Club rule and Tip, full author name
   await expect(answers.nth(0)).toHaveAttribute("data-kind", "rule")
   await expect(answers.nth(1)).toHaveAttribute("data-kind", "club")
   await expect(answers.nth(2)).toHaveAttribute("data-kind", "experience")
-  await expect(answers.nth(0).locator(".pb-label")).toHaveText("School rule")
-  await expect(answers.nth(1).locator(".pb-label")).toHaveText("Club rule")
-  await expect(answers.nth(2).locator(".pb-label")).toHaveText("Tip")
-  const source = answers.nth(0).getByRole("link", { name: "The Bylaws of the Undergraduate Student Government - Tempe of Arizona State University" })
+  // The kind tag sits on the right of each line.
+  await expect(answers.nth(0).locator(".pb-flair")).toHaveText("School rule")
+  await expect(answers.nth(1).locator(".pb-flair")).toHaveText("Club rule")
+  await expect(answers.nth(2).locator(".pb-flair")).toHaveText("Tip")
+  // The source and the author show in Details. School rules take no votes.
+  await answers.nth(0).click()
+  await expect(answers.nth(0)).toHaveAttribute("aria-pressed", "true")
+  const source = detail(page).getByRole("link", { name: /^The Bylaws of the Undergraduate Student Government - Tempe of Arizona State University/ })
   await expect(source).toHaveAttribute("href", /^https:\/\//)
+  await expect(detail(page).getByTestId("pb-vote-up")).toHaveCount(0)
   // Full names, never a first name alone.
-  await expect(answers.nth(1)).toContainText("Club rule · Alex Rivera · Sep 2026")
-  await expect(answers.nth(2)).toContainText("Tip · Maya Chen · Apr 2026")
+  await answers.nth(1).click()
+  await expect(detail(page)).toContainText("Alex Rivera")
+  await answers.nth(2).click()
+  await expect(detail(page)).toContainText("Maya Chen")
   await expect(page.locator("main")).not.toContainText("ASU-R-")
-  // School rules take no votes and have no menu.
-  await expect(answers.nth(0).getByRole("button")).toHaveCount(0)
   // One more tip stays folded until asked for.
-  await r.getByRole("button", { name: "1 more answer" }).click()
+  await r.getByRole("button", { name: "1 more" }).click()
   await expect(answers).toHaveCount(4)
-  await expect(answers.nth(3)).toContainText("Tip · Jordan Patel · Mar 2026")
+  await answers.nth(3).click()
+  await expect(detail(page)).toContainText("Jordan Patel")
+  // Clicking the selected answer again closes Details; collapsing the row closes it too.
+  await answers.nth(3).click()
+  await expect(detail(page)).toHaveCount(0)
+  await answers.nth(3).click()
+  await toggle.click()
+  await expect(detail(page)).toHaveCount(0)
+  await toggle.click()
   // Only the open row has answers in the page.
   expect(await page.locator("[data-testid=pb-question]:not(.is-open) [data-testid=pb-answer]").count()).toBe(0)
   await expect(r).not.toContainText("New")
@@ -110,8 +124,8 @@ test("an open row with three answers is compact", async ({ page, isMobile }) => 
   await expect(row(page, FUNDING_Q).getByTestId("pb-answer")).toHaveCount(3)
   // About a third of a 900px-tall screen (Juanxi, 2026-11-26).
   expect(await row(page, FUNDING_Q).evaluate(e => e.getBoundingClientRect().height)).toBeLessThanOrEqual(320)
-  // No row of buttons under each answer: per answer at most like, dislike and the ⋯ menu.
-  for (const a of await row(page, FUNDING_Q).getByTestId("pb-answer").all()) expect(await a.getByRole("button").count()).toBeLessThanOrEqual(3)
+  // Each answer is one line that opens it in Details: no buttons inside it.
+  for (const a of await row(page, FUNDING_Q).getByTestId("pb-answer").all()) expect(await a.locator("button, a").count()).toBe(0)
 })
 
 test("every viewer sees every question: no role select, and the Treasurer and the Events lead see the same list", async ({ page }) => {
@@ -223,41 +237,39 @@ test("sending from Ask AI includes playbookQuestion in the /api/chat request (se
 test("Add experience suggests an existing question and adds the answer there instead of a duplicate", async ({ page }) => {
   await openPlaybook(page)
   await page.getByTestId("pb-add-open").click()
-  const form = page.getByTestId("pb-add")
+  const form = page.getByTestId("pb-new-detail")
   await form.getByLabel("Question").fill("How far ahead must a funding request be submitted?")
   const similar = form.getByTestId("pb-similar")
   await expect(similar).toContainText(FUNDING_Q)
-  await similar.locator("li").filter({ hasText: FUNDING_Q }).getByRole("button", { name: "Answer this existing question instead" }).click()
-  await expect(form.getByTestId("pb-existing")).toContainText(FUNDING_Q)
-  await expect(form.getByLabel("Answer", { exact: true })).toBeFocused()
-  await form.getByLabel("Answer", { exact: true }).fill("Ask the Business Office to confirm the date the request arrived.")
-  await form.getByRole("button", { name: "Save" }).click()
-  await expect(form).toHaveCount(0)
+  await similar.getByRole("button", { name: "Answer that one instead" }).click()
+  const composer = detail(page).getByTestId("pb-composer")
+  await expect(composer.getByLabel("Your answer")).toBeFocused()
+  await composer.getByLabel("Your answer").fill("Ask the Business Office to confirm the date the request arrived.")
+  await composer.getByRole("button", { name: "Post" }).click()
+  await expect(detail(page)).toContainText("Ask the Business Office to confirm")
   const saved = await savedDemo(page)
   expect(saved.playbook!.questions).toHaveLength(12)
   expect(saved.playbook!.answers.find(a => a.text.startsWith("Ask the Business Office"))).toMatchObject({ questionId: "pq-1", kind: "experience", authorId: "alex" })
   const r = row(page, FUNDING_Q)
   await expect(head(page, FUNDING_Q)).toHaveAttribute("aria-expanded", "true")
-  await r.getByRole("button", { name: "2 more answers" }).click()
   await expect(r).toContainText("Ask the Business Office to confirm")
 })
 
 test("a new question appears in its category, for every role", async ({ page }) => {
   await openPlaybook(page)
   await page.getByTestId("pb-add-open").click()
-  const form = page.getByTestId("pb-add")
+  const form = page.getByTestId("pb-new-detail")
   const text = "Where do we keep the club banner between events?"
   await form.getByLabel("Question").fill(text)
   await form.getByLabel("Category").selectOption({ label: "Tools & accounts" })
-  await form.getByRole("group", { name: "Answer type" }).getByLabel("Club rule").check()
+  await form.getByTestId("pb-kind").getByRole("button", { name: "Club rule" }).click()
   await form.getByLabel("Answer", { exact: true }).fill("In the Secretary's locker in the Memorial Union, with the table cloth.")
-  await form.getByRole("button", { name: "Save" }).click()
+  await form.getByTestId("pb-new-post").click()
+  await expect(form.getByTestId("pb-posted")).toContainText(text)
   await expect(page.getByRole("group", { name: "Category" }).getByRole("button", { name: "Tools & accounts" })).toHaveAttribute("aria-pressed", "true")
   const r = row(page, text)
   await expect(r).toBeVisible()
-  await expect(head(page, text)).toBeFocused()
   await expect(r.locator("[data-kind=club]")).toContainText("In the Secretary's locker")
-  await expect(r.locator("[data-kind=club]")).toContainText("Club rule · Alex Rivera")
   const saved = await savedDemo(page)
   expect(saved.playbook!.questions.find(q => q.text === text)).toMatchObject({ category: "tools", roleIds: "all", createdBy: "alex" })
 })
@@ -272,9 +284,11 @@ test("an incoming officer can read and vote but sees no add, edit or delete", as
   const r = row(page, FUNDING_Q)
   await head(page, FUNDING_Q).click()
   await expect(r.getByTestId("pb-answer")).toHaveCount(3)
-  await expect(r.getByRole("button", { name: "Add an answer" })).toHaveCount(0)
   await expect(r.getByRole("button", { name: /^More actions/ })).toHaveCount(0)
-  const like = r.locator("[data-kind=club]").getByRole("button", { name: /^Like/ })
+  await r.locator("[data-kind=club]").click()
+  await expect(detail(page).getByTestId("pb-compose")).toHaveCount(0)
+  await expect(detail(page).getByTestId("pb-detail-foot").getByRole("button")).toHaveCount(0)
+  const like = detail(page).getByTestId("pb-vote-up")
   await expect(like).toBeEnabled()
   await like.click()
   await expect(like).toHaveAttribute("aria-pressed", "true")
@@ -283,36 +297,39 @@ test("an incoming officer can read and vote but sees no add, edit or delete", as
   expect(saved.playbook!.reads?.riley).toContain("pq-1")
 })
 
-for (const scheme of ["light", "dark"] as const) test(`no accessibility violations with a row open, a menu and a confirm (${scheme})`, async ({ page }) => {
+for (const scheme of ["light", "dark"] as const) test(`no accessibility violations with a row open, an answer in Details, a report and a confirm (${scheme})`, async ({ page }) => {
   await page.emulateMedia({ colorScheme: scheme })
   await openPlaybook(page)
   expect(await scan(page)).toEqual([])
   const r = row(page, FUNDING_Q)
   await head(page, FUNDING_Q).click()
-  await r.getByRole("button", { name: "1 more answer" }).click()
-  await answerMenu(r.locator("[data-kind=club]")).click()
-  await expect(r.getByRole("menu")).toBeVisible()
+  await r.getByRole("button", { name: "1 more" }).click()
+  await r.locator("[data-kind=club]").click()
+  await expect(detail(page)).toBeVisible()
   expect(await scan(page)).toEqual([])
-  await r.getByRole("menuitem", { name: "Delete" }).click()
-  await expect(r.getByTestId("pb-confirm")).toBeVisible()
+  await detail(page).getByTestId("pb-delete").click()
+  await expect(detail(page).getByTestId("pb-delete-confirm")).toBeVisible()
   expect(await scan(page)).toEqual([])
-  await r.getByTestId("pb-confirm").getByRole("button", { name: "Cancel" }).click()
-  await r.getByRole("button", { name: "Add an answer" }).click()
+  await detail(page).getByTestId("pb-delete-confirm").getByRole("button", { name: "Go back" }).click()
+  await detail(page).getByTestId("pb-report").click()
+  await expect(detail(page).getByTestId("pb-report-form")).toBeVisible()
+  expect(await scan(page)).toEqual([])
+  await detail(page).getByTestId("pb-report-form").getByRole("button", { name: "Go back" }).click()
+  await detail(page).getByTestId("pb-compose").click()
   expect(await scan(page)).toEqual([])
   await page.getByTestId("pb-add-open").click()
-  await page.getByTestId("pb-add").getByLabel("Question").fill("How far ahead must a funding request be submitted?")
+  await page.getByTestId("pb-new-detail").getByLabel("Question").fill("How far ahead must a funding request be submitted?")
   await expect(page.getByTestId("pb-similar")).toBeVisible()
   expect(await scan(page)).toEqual([])
 })
 
-test("no horizontal overflow with rows open and the add form shown", async ({ page }) => {
+test("no horizontal overflow with rows open, an answer in Details and the add form shown", async ({ page }) => {
   await openPlaybook(page)
   for (const text of [FUNDING_Q, "Can members bring homemade food to an event?"]) await head(page, text).click()
-  await answerMenu(row(page, FUNDING_Q).locator("[data-kind=club]")).click()
+  await row(page, FUNDING_Q).locator("[data-kind=club]").click()
   expect(await noOverflow(page)).toBeLessThanOrEqual(1)
-  await page.keyboard.press("Escape")
   await page.getByTestId("pb-add-open").click()
-  await page.getByTestId("pb-add").getByLabel("Question").fill("How far ahead must a funding request be submitted?")
+  await page.getByTestId("pb-new-detail").getByLabel("Question").fill("How far ahead must a funding request be submitted?")
   expect(await noOverflow(page)).toBeLessThanOrEqual(1)
 })
 
@@ -320,9 +337,6 @@ test("no horizontal overflow with rows open and the add form shown", async ({ pa
 
 const logOf = (page: Page) => page.evaluate(() => JSON.parse(localStorage.getItem("platypus.v1.log") ?? "[]") as { type: string; payload: Record<string, unknown>; applied?: boolean }[])
 const focusedId = (page: Page) => page.evaluate(() => document.activeElement?.id ?? "")
-const focusedText = (page: Page) => page.evaluate(() => (document.activeElement?.textContent ?? "").trim())
-const focusedName = (page: Page) => page.evaluate(() => document.activeElement?.getAttribute("aria-label") ?? "")
-const focusedAnswer = (page: Page) => page.evaluate(() => document.activeElement?.closest("[data-answer-id]")?.getAttribute("data-answer-id") ?? "")
 const rowIds = (page: Page) => page.getByTestId("pb-question").evaluateAll(els => els.map(e => e.getAttribute("data-question-id") ?? ""))
 /** Counts the words in <main> exactly as scripts/word-count.mjs does. */
 const words = (page: Page) => page.evaluate(() => {
@@ -353,7 +367,7 @@ test("opening a row and Ask AI log fixed names, never the question text; the scr
   await openPlaybook(page)
   await expect(head(page, FUNDING_Q)).toHaveAccessibleName(new RegExp(`^${FUNDING_Q.replace(/[?$]/g, "\\$&")}`))
   await head(page, FUNDING_Q).click()
-  await row(page, FUNDING_Q).getByRole("button", { name: "1 more answer" }).click()
+  await row(page, FUNDING_Q).getByRole("button", { name: "1 more" }).click()
   await askAi(page, FUNDING_Q).click()
   await expect.poll(async () => (await logOf(page)).filter(e => e.type === "ui.click").map(e => e.payload.name)).toEqual(expect.arrayContaining(["Playbook question", "Playbook Ask AI"]))
   const log = JSON.stringify(await logOf(page))
@@ -379,44 +393,46 @@ test("empty Playbook: Add experience, and the president starts from the handoff 
   await expect(page.getByRole("button", { name: "Start from your handoff notes" })).toHaveCount(0)
 })
 
-test("delete an answer from its ⋯ menu with an inline confirm, edit one, and where the focus goes after each", async ({ page }) => {
+test("delete an answer in Details with a confirm and Undo, edit one, and report one", async ({ page }) => {
   await openPlaybook(page)
   const r = row(page, FUNDING_Q)
   await head(page, FUNDING_Q).click()
   const club = r.locator("[data-kind=club]")
-  // ⋯ holds Edit and Delete; the answer shows no separate Edit or Delete buttons.
-  await expect(club.getByRole("button", { name: /^(Edit|Delete|Hide)$/ })).toHaveCount(0)
-  await answerMenu(club).click()
-  await expect(r.getByRole("menuitem")).toHaveText(["Edit", "Delete"])
-  await r.getByRole("menuitem", { name: "Delete" }).click()
-  const confirm = club.getByTestId("pb-confirm")
-  await expect(confirm).toContainText("Delete this answer?")
+  await club.click()
+  const foot = detail(page).getByTestId("pb-detail-foot")
+  await expect(foot.getByRole("button")).toHaveText(["Edit", "This is wrong", "Delete"])
+  await foot.getByRole("button", { name: "Delete" }).click()
+  const confirm = detail(page).getByTestId("pb-delete-confirm")
+  await expect(confirm).toContainText("Delete this club rule?")
   await expect(confirm.getByRole("button", { name: "Delete" })).toBeFocused()
-  // Cancel keeps it, and the focus returns to its ⋯.
-  await confirm.getByRole("button", { name: "Cancel" }).click()
+  // Go back keeps it.
+  await confirm.getByRole("button", { name: "Go back" }).click()
   await expect(club).toHaveCount(1)
-  await expect.poll(() => focusedName(page)).toBe("More actions for this answer")
-  expect(await focusedAnswer(page)).toBe("pa-2")
-  // Delete it: the focus moves to the next answer's first control (Like on the tip).
-  await answerMenu(club).click()
-  await r.getByRole("menuitem", { name: "Delete" }).click()
-  await club.getByTestId("pb-confirm").getByRole("button", { name: "Delete" }).click()
+  // Delete it, then Undo brings it back.
+  await foot.getByRole("button", { name: "Delete" }).click()
+  await detail(page).getByTestId("pb-delete-yes").click()
   await expect(r.locator("[data-kind=club]")).toHaveCount(0)
-  await expect.poll(() => focusedAnswer(page)).toBe("pa-3")
-  expect(await focusedText(page)).toMatch(/^Like/)
-  // Edit the tip: the new text shows and persists, and the focus returns to the row's button.
+  await expect(detail(page).getByTestId("pb-deleted")).toContainText("Club rule deleted.")
+  await detail(page).getByTestId("pb-undo-delete").click()
+  await expect(r.locator("[data-kind=club]")).toHaveCount(1)
+  // Delete it for good.
+  await r.locator("[data-kind=club]").click()
+  await detail(page).getByTestId("pb-delete").click()
+  await detail(page).getByTestId("pb-delete-yes").click()
+  await expect(r.locator("[data-kind=club]")).toHaveCount(0)
+  // Edit the tip: the new text shows in the row and in Details, and persists.
   const tip = r.locator("[data-answer-id=pa-3]")
-  await answerMenu(tip).click()
-  await r.getByRole("menuitem", { name: "Edit" }).click()
-  await tip.getByLabel("Edit answer").fill("Send every vendor quote together, with tax included.")
-  await tip.getByRole("button", { name: "Save", exact: true }).click()
+  await tip.click()
+  await detail(page).getByTestId("pb-edit").click()
+  await detail(page).getByTestId("pb-edit-form").getByRole("textbox").fill("Send every vendor quote together, with tax included.")
+  await detail(page).getByTestId("pb-edit-form").getByRole("button", { name: "Save" }).click()
   await expect(tip).toContainText("Send every vendor quote together, with tax included.")
-  await expect.poll(() => focusedId(page)).toBe("pb-q-pq-1")
-  // Save an answer: back to the row's button.
-  await r.getByRole("button", { name: "Add an answer" }).click()
-  await r.getByLabel("Answer", { exact: true }).fill("Keep a copy of the confirmation email.")
-  await r.getByRole("button", { name: "Save answer" }).click()
-  await expect.poll(() => focusedId(page)).toBe("pb-q-pq-1")
+  await expect(detail(page).getByTestId("pb-detail-text")).toHaveText("Send every vendor quote together, with tax included.")
+  // Add an experience under the same question from Details.
+  await detail(page).getByTestId("pb-compose").click()
+  await detail(page).getByLabel("Your answer").fill("Keep a copy of the confirmation email.")
+  await detail(page).getByTestId("pb-composer").getByRole("button", { name: "Post" }).click()
+  await expect(r).toContainText("Keep a copy of the confirmation email.")
   const saved = await savedDemo(page)
   expect(saved.playbook!.answers.some(a => a.id === "pa-2")).toBe(false)
   expect(saved.playbook!.answers.find(a => a.id === "pa-3")!.text).toBe("Send every vendor quote together, with tax included.")
@@ -456,20 +472,27 @@ test("delete a question: its answers go too, and the focus moves to the next row
   expect(saved.playbook!.questions).toHaveLength(10)
 })
 
-test("only the president or VP can delete; an author keeps Edit on their own tip", async ({ page }) => {
+test("only the president or VP can delete; an author keeps Edit on their own tip; any officer reports once", async ({ page }) => {
   await openPlaybook(page)
   await viewAs(page, "maya")
   await closeRail(page)
   const r = row(page, FUNDING_Q)
   await head(page, FUNDING_Q).click()
-  // Maya's own tip: ⋯ with Edit only. Alex's club rule: no ⋯ for her. The question (not hers): no ⋯ either.
-  await answerMenu(r.locator("[data-answer-id=pa-3]")).click()
-  await expect(r.getByRole("menuitem")).toHaveText(["Edit"])
-  await page.keyboard.press("Escape")
-  await expect(answerMenu(r.locator("[data-kind=club]"))).toHaveCount(0)
-  await expect(answerMenu(r.locator("[data-answer-id=pa-4]"))).toHaveCount(0)
+  // Maya's own tip: Edit and This is wrong, no Delete.
+  await r.locator("[data-answer-id=pa-3]").click()
+  await expect(detail(page).getByTestId("pb-detail-foot").getByRole("button")).toHaveText(["Edit", "This is wrong"])
+  // Alex's club rule and Jordan's tip: This is wrong only.
+  await r.locator("[data-kind=club]").click()
+  await expect(detail(page).getByTestId("pb-detail-foot").getByRole("button")).toHaveText(["This is wrong"])
+  await detail(page).getByTestId("pb-report").click()
+  await detail(page).getByTestId("pb-report-form").getByLabel("Out of date").check()
+  await detail(page).getByTestId("pb-report-send").click()
+  await expect(detail(page).getByTestId("pb-my-report")).toBeVisible()
+  await expect(detail(page).getByTestId("pb-report")).toHaveCount(0)
+  // The question (not hers): no ⋯.
   await expect(r.getByRole("button", { name: "More actions for this question" })).toHaveCount(0)
-  await expect(r.getByRole("button", { name: "Add an answer" })).toBeVisible()
+  const saved = await savedDemo(page)
+  expect(saved.playbook!.reports).toEqual([expect.objectContaining({ answerId: "pa-2", reason: "outdated", by: "maya" })])
 })
 
 test("an old save whose questions were all hidden shows the empty state (hidden items are dropped when read)", async ({ page }) => {
@@ -488,9 +511,11 @@ test("a former officer only reads: no like or dislike, no add, and opening a row
   const r = row(page, FUNDING_Q)
   await head(page, FUNDING_Q).click()
   await expect(r.getByTestId("pb-answer")).toHaveCount(3)
-  await expect(r.getByRole("button", { name: /^(Like|Dislike)/ })).toHaveCount(0)
-  await expect(r.getByRole("button", { name: "Add an answer" })).toHaveCount(0)
   await expect(r.getByRole("button", { name: /^More actions/ })).toHaveCount(0)
+  await r.locator("[data-kind=club]").click()
+  await expect(detail(page).getByTestId("pb-vote-up")).toHaveCount(0)
+  await expect(detail(page).getByTestId("pb-compose")).toHaveCount(0)
+  await expect(detail(page).getByTestId("pb-detail-foot").getByRole("button")).toHaveCount(0)
   await expect(askAi(page, FUNDING_Q)).toBeVisible()
   expect((await logOf(page)).filter(e => e.type === "playbookAction")).toEqual([])
 })
@@ -503,15 +528,15 @@ test("a vice president who is not the president leads the Playbook too", async (
   const text = "When must the RITM number reach Student Unions?"
   const r = row(page, text)
   await head(page, text).click()
-  await answerMenu(r.locator("[data-kind=experience]")).click()
-  await expect(r.getByRole("menuitem")).toHaveText(["Edit", "Delete"])
-  await page.keyboard.press("Escape")
-  await r.getByRole("button", { name: "Add an answer" }).click()
-  await r.getByRole("group", { name: "Answer type" }).getByLabel("Club rule").check()
-  await r.getByLabel("Answer", { exact: true }).fill("The events lead sends the number the day it arrives.")
-  await r.getByRole("button", { name: "Save answer" }).click()
+  await r.locator("[data-kind=experience]").click()
+  await expect(detail(page).getByTestId("pb-detail-foot").getByRole("button")).toHaveText(["Edit", "This is wrong", "Delete"])
+  await detail(page).getByTestId("pb-compose").click()
+  const composer = detail(page).getByTestId("pb-composer")
+  await composer.getByTestId("pb-kind").getByRole("button", { name: "Club rule" }).click()
+  await composer.getByLabel("Your answer").fill("The events lead sends the number the day it arrives.")
+  await composer.getByRole("button", { name: "Post" }).click()
   await expect(r.locator("[data-kind=club]")).toContainText("The events lead sends the number")
-  await expect(r.locator("[data-kind=club]")).toContainText("Club rule · Jordan Patel")
+  await expect(detail(page)).toContainText("Jordan Patel")
   await r.getByRole("button", { name: "More actions for this question" }).click()
   await r.getByRole("menuitem", { name: "Delete question" }).click()
   await r.getByTestId("pb-confirm").getByRole("button", { name: "Delete" }).click()
@@ -544,22 +569,24 @@ test("a full Playbook stays within the word budget, shows seven categories plus 
 
   // Answering an existing question near the top of a long category shows the list only down to that question (at least eight rows).
   await page.getByTestId("pb-add-open").click()
-  const form = page.getByTestId("pb-add")
+  const form = page.getByTestId("pb-new-detail")
   await form.getByLabel("Question").fill(LARGE_Q(20))
-  await form.getByTestId("pb-similar").locator("li").filter({ hasText: LARGE_Q(20) }).getByRole("button", { name: "Answer this existing question instead" }).click()
-  await form.getByLabel("Answer", { exact: true }).fill("Collect every quote before the request goes in.")
-  await form.getByRole("button", { name: "Save" }).click()
-  await expect(form).toHaveCount(0)
+  await expect(form.getByTestId("pb-similar")).toContainText(LARGE_Q(20))
+  await form.getByTestId("pb-similar").getByRole("button", { name: "Answer that one instead" }).click()
+  const composer = detail(page).getByTestId("pb-composer")
+  await composer.getByLabel("Your answer").fill("Collect every quote before the request goes in.")
+  await composer.getByRole("button", { name: "Post" }).click()
+  await expect(composer).toHaveCount(0)
   await expect(page.getByRole("group", { name: "Category" }).getByRole("button", { name: "Funding", exact: true })).toHaveAttribute("aria-pressed", "true")
   await expect(page.getByTestId("pb-question")).toHaveCount(8)
   await expect(page.getByRole("button", { name: /^Show \d+ more$/ })).toBeVisible()
-  await expect(page.locator("#pb-q-pq-x20")).toBeFocused()
+  await expect(page.locator("#pb-q-pq-x20")).toHaveAttribute("aria-expanded", "true")
 
   // The Playbook is full (500 questions): a new question is refused, and the form stays open with the text and a short reason.
   await page.getByTestId("pb-add-open").click()
   await form.getByLabel("Question").fill("Where do we keep the zebra costume?")
   await form.getByLabel("Answer", { exact: true }).fill("In the storage room.")
-  await form.getByRole("button", { name: "Save" }).click()
+  await form.getByTestId("pb-new-post").click()
   await expect(form.getByRole("alert")).toHaveText("Not saved: the Playbook is full.")
   await expect(form).toBeVisible()
   // (The label wraps the field, so its accessible name now includes the typed text: find it by tag.)
