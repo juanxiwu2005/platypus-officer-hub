@@ -1,14 +1,27 @@
-import { Component, StrictMode, type ErrorInfo, type ReactNode } from "react"
+/// <reference types="vite/client" />
+
+import { Component, StrictMode, Suspense, lazy, type ErrorInfo, type ReactNode } from "react"
 import { createRoot } from "react-dom/client"
 // HashRouter keeps every page under /#/..., so Netlify never needs a catch-all redirect
 // that could shadow /api/* or /legacy/ (plan §12).
-import { HashRouter } from "react-router-dom"
+import { HashRouter, useMatch } from "react-router-dom"
 import App from "./App"
 import { StoreProvider } from "./data/store"
 import { UiLogger } from "./components/UiLogger"
+import { RouteLoading } from "./components/RouteLoading"
 import { errorLine, isChunkLoadError, loadFresh, reloadForNewVersion, stripFreshParam } from "./lib/chunkReload"
 import "./styles.css"
 import "./styles/index.css"
+
+const DataPilot = lazy(() => import("./pages/DataPilot"))
+
+function RoutedApp() {
+  const pilot = useMatch("/data-pilot")
+  if (pilot && import.meta.env.VITE_DATA_PILOT_ENABLED === "true") {
+    return <Suspense fallback={<RouteLoading label="Loading the data pilot…" fullPage />}><DataPilot /></Suspense>
+  }
+  return <StoreProvider><UiLogger /><App /></StoreProvider>
+}
 
 /**
  * Clear the saved demo without going through the store: when the saved state is the thing that
@@ -71,12 +84,7 @@ if (root) {
   createRoot(root).render(
     <StrictMode>
       <ErrorBoundary>
-        <StoreProvider>
-          <HashRouter>
-            <UiLogger />
-            <App />
-          </HashRouter>
-        </StoreProvider>
+        <HashRouter><RoutedApp /></HashRouter>
       </ErrorBoundary>
     </StrictMode>,
   )

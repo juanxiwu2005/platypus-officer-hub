@@ -24,6 +24,7 @@
 - [Phase 3 session runbook](PHASE3_SESSION_RUNBOOK.md) and [data dictionary](PHASE3_DATA_DICTIONARY.md): study behavior and logging definitions, without participant data.
 - [Organization handoff](organization/HANDOFF.md), [data foundation](organization/DATA_FOUNDATION.md), and [workspace implementation](organization/ACTIVITY_WORKSPACE_IMPLEMENTATION.md): isolated organization/workspace work and its limits.
 - [Handoff execution plan](HANDOFF_EXECUTION_PLAN.md): leadership-transition work and evidence.
+- [Multi-club data architecture](architecture/DATA_ARCHITECTURE.md): the account and club model, protected task pilot, and staged migration.
 
 ## Historical work and evidence
 
