@@ -17,14 +17,19 @@ test.beforeEach(async ({ page }) => {
 
 const inspector = (page: Page) => page.getByTestId("roles-inspector")
 const zone = (page: Page, label: string) => page.getByRole("button", { name: `${label}, edit team`, exact: true })
+/** Below 1200px the side panel floats over the chart (full screen on a phone): close Details before picking another item. */
+const closeDetails = (page: Page) => page.getByTestId("rail").getByRole("button", { name: "Close details" }).click()
 
 test("the chart shows the preset teams as areas with their step counts, and Details edits a role's team", async ({ page }) => {
   for (const label of ["Club leadership · 1 step", "Operations · 25 steps", "Marketing · 8 steps", "Finance · 12 steps"]) await expect(zone(page, label)).toBeVisible()
   await expect(page.getByTestId("team-zone")).toHaveCount(4)
   // No second editor beside the chart: nothing is open until a role is picked, and then it opens in the side panel's Details.
   await expect(inspector(page)).toHaveCount(0)
-  await page.getByTestId("tab-details").click() // the side panel opens on Ask
-  await expect(page.getByTestId("detail-empty")).toBeVisible()
+  // Beside the page the panel opens on Ask and Details says nothing is picked; on a phone the panel stays closed until then.
+  if ((page.viewportSize()?.width ?? 1280) >= 1200) {
+    await page.getByTestId("tab-details").click()
+    await expect(page.getByTestId("detail-empty")).toBeVisible()
+  }
   expect(await noOverflow(page)).toBeLessThanOrEqual(0)
   expect(await serious(page)).toEqual([])
 
@@ -33,6 +38,7 @@ test("the chart shows the preset teams as areas with their step counts, and Deta
   await expect(inspector(page).getByRole("heading", { level: 2 })).toHaveText("Treasurer")
   await expect(inspector(page).getByLabel("Team", { exact: true })).toHaveValue("workflow-finance")
   await expect(inspector(page)).toContainText("Owns 12 steps in Speaker series.")
+  await closeDetails(page)
 
   // Secretary moves to Marketing: the areas follow, and the Workflow canvas roster for Marketing lists Priya.
   await page.getByRole("button", { name: "Secretary, Priya Nair", exact: true }).click()
@@ -65,6 +71,7 @@ test("+ Team adds a team that can be renamed and deleted; a used team cannot be 
   await zone(page, "Finance · 12 steps").click()
   await expect(inspector(page).getByRole("button", { name: "Delete team" })).toBeDisabled()
   await expect(inspector(page)).toContainText("Roles are in this team. Move them to another team first.")
+  await closeDetails(page)
 
   await page.getByRole("button", { name: "+ Team", exact: true }).click()
   await expect(inspector(page).getByRole("heading", { level: 2 })).toHaveText("New team")

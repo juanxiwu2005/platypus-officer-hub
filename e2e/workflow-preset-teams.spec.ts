@@ -62,6 +62,8 @@ test("arbitrary team names survive reload and the preset still creates grouped P
   for (let i = 0; i < before.org.workflowTeams!.length; i++) {
     await page.locator(`[data-testid="team-zone"][data-team-id="${before.org.workflowTeams![i].id}"] button`).first().click()
     await page.getByTestId("roles-inspector").getByLabel("Team name", { exact: true }).fill(renamed[i])
+    // On a phone Details covers the chart: close it before picking the next team.
+    await page.getByTestId("rail").getByRole("button", { name: "Close details" }).click()
   }
   await expect.poll(async () => (await read(page)).org.workflowTeams?.map(team => team.name)).toEqual(renamed)
   await page.reload()

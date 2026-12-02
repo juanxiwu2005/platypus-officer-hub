@@ -365,9 +365,13 @@ test("renaming a team or moving a role in Roles & teams changes the matrix's tea
   await page.getByRole("button", { name: "Finance · 12 steps, edit team", exact: true }).click()
   await page.getByTestId("roles-inspector").getByLabel("Team name", { exact: true }).fill("Money")
   await expect.poll(async () => (await read(page)).org.workflowTeams!.find(t => t.id === "workflow-finance")!.name).toBe("Money")
+  // On a phone Details covers the chart and the tabs: close it before the next click.
+  const closeDetails = () => page.getByTestId("rail").getByRole("button", { name: "Close details" }).click()
+  await closeDetails()
   await page.getByRole("button", { name: "Secretary, Priya Nair", exact: true }).click()
   await page.getByTestId("roles-inspector").getByLabel("Team", { exact: true }).selectOption({ label: "Marketing" })
   await expect.poll(async () => (await read(page)).org.workflowRoleTeams!["r-sec"]).toBe("workflow-marketing")
+  await closeDetails()
   await nav(page).getByRole("button", { name: "Onboarding", exact: true }).click()
   const teams = matrix(page).getByTestId("onboarding-team")
   await expect(teams).toHaveText(["Club leadership", "Operations", "Marketing", "Money"])
