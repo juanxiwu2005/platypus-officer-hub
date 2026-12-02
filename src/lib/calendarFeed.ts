@@ -2,8 +2,8 @@
  * Calendar option B (Juanxi, 2026-12-01): a Platypus calendar feed that an officer subscribes to once in Google Calendar
  * or Apple Calendar, so the club's meetings show up there and stay up to date.
  *
- * Status (Juanxi, 2026-12-02): only the connection is built. "做好链接端口… 后续我们再做": he will move the whole site onto a
- * server in the coming days, and the feed goes live once meetings are stored there. Until then nothing stores meetings
+ * Status (Juanxi, 2026-12-02): only the connection is built ("build the connection; we do the rest later"): he will move
+ * the whole site onto a server in the coming days, and the feed goes live once meetings are stored there. Until then nothing stores meetings
  * and /api/calendar-feed answers that subscriptions are not on yet. This file is the pure part: meetings in, .ics text out.
  */
 import { ICS_HEADER, escapeIcsText, joinIcs, veventLines } from "./ics"
