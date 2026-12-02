@@ -45,6 +45,9 @@ test("the seed fits in a short page: three collapsed lights; red holds 3 emails,
   await expect(red.getByRole("heading", { level: 3 })).toHaveText(["Emails to approve", "No owner yet", "Behind schedule"])
   await openBand(page, "amber")
   await expect(page.getByTestId("band-amber").getByTestId("rq-tile")).toHaveCount(6)
+  // Only one light is open at a time: opening amber folded red.
+  await expect(page.getByTestId("band-toggle-red")).toHaveAttribute("aria-expanded", "false")
+  await expect(red.getByTestId("rq-tile")).toHaveCount(0)
   // Every tile is a full-size target that fits the screen.
   for (const tile of await page.getByTestId("rq-tile").all()) {
     const box = (await tile.boundingBox())!
@@ -136,10 +139,7 @@ for (const [width, height] of [[390, 844], [320, 640]]) {
     await page.setViewportSize({ width, height })
     const fab = page.locator(".ask-fab")
     await expect(fab).toBeVisible()
-    await openBand(page, "red")
-    await openBand(page, "amber")
-    // At the end of the page every button and link of the board sits above the Ask button.
-    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
+    // At the end of the page every button and link of the board sits above the Ask button, whichever light is open.
     const covered = () => page.evaluate(() => {
       const f = document.querySelector(".ask-fab")!.getBoundingClientRect()
       return [...document.querySelectorAll<HTMLElement>("main button, main a[href]")].filter(el => el.getClientRects().length).filter(el => {
@@ -147,6 +147,10 @@ for (const [width, height] of [[390, 844], [320, 640]]) {
         return b.right > f.left && b.left < f.right && b.bottom > f.top && b.top < f.bottom
       }).map(el => el.textContent)
     })
-    expect(await covered()).toEqual([])
+    for (const band of ["red", "amber"] as const) {
+      await openBand(page, band)
+      await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
+      expect(await covered()).toEqual([])
+    }
   })
 }

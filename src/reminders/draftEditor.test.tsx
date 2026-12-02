@@ -8,7 +8,7 @@ import { seedDemo } from "../data/seed"
 import type { DemoState, LogEntry, ReminderMode } from "../data/types"
 import { installEditCapture, installUiCapture, type UiEvent } from "../lib/uiLog"
 import Today from "../pages/Today"
-import { BoardDetails, closeDetails, expandBands, openEmail } from "../test/boardHarness"
+import { BoardDetails, closeDetails, openBand, openEmail } from "../test/boardHarness"
 import { clearDrafts } from "./draft"
 import { planReminderDigests } from "./digest"
 
@@ -251,7 +251,7 @@ describe("the editable email in a person's row", () => {
   it("auto_email keeps the read-only preview", async () => {
     show("auto_email")
     await waitFor(() => expect(latest.reminderRuntime!.digests?.length ?? 0).toBeGreaterThan(0), { timeout: 8000 })
-    expandBands()
+    openBand("green")
     fireEvent.click(document.querySelector<HTMLElement>('[data-testid="band-green"] [data-testid="rq-tile"]')!)
     const person = await waitFor(() => document.querySelector<HTMLElement>('[data-testid="board-detail"] [data-testid="rq-person"]')!)
     await within(person).findByTestId("digest-mail", undefined, { timeout: 8000 })

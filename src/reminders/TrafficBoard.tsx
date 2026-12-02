@@ -6,20 +6,20 @@ import "./board.css"
 const LIGHT = { red: "tb-l-red", amber: "tb-l-amber", green: "tb-l-green" } as const
 
 /**
- * The three lights (Juanxi 2026-12-02, z1 v4). Every band starts collapsed and opens when its header is pressed; the band
- * that holds the item open in Details is opened for it. A tile only selects: its Details open in the rail.
+ * The three lights (Juanxi 2026-12-02, z1 v4). Every band starts collapsed and opens when its header is pressed. Only one
+ * band is open at a time, so opening one folds the others; the band that holds the item open in Details is opened for it. A tile only selects: its Details open in the rail.
  * `action` (Send N emails, or Choose how reminders go out) sits in the red band's header row.
  */
 export function TrafficBoard({ bands, seen, selected, onPick, action, summaryRef }: {
   bands: BandInfo[]; seen: ReadonlySet<string>; selected: string | null; onPick: (id: string) => void
   action?: ReactNode; summaryRef?: Ref<HTMLButtonElement>
 }) {
-  const [open, setOpen] = useState<Set<string>>(() => new Set())
+  const [open, setOpen] = useState<string | null>(null)
   const owner = selected ? bands.find(b => b.items.some(x => x.id === selected))?.band : undefined
-  useEffect(() => { if (owner) setOpen(o => o.has(owner) ? o : new Set(o).add(owner)) }, [owner, selected])
-  const toggle = (band: string) => setOpen(o => { const next = new Set(o); if (next.has(band)) next.delete(band); else next.add(band); return next })
+  useEffect(() => { if (owner) setOpen(owner) }, [owner, selected])
+  const toggle = (band: string) => setOpen(o => o === band ? null : band)
   return <div className="tb-bands" data-testid="traffic-board">{bands.map(b => {
-    const expanded = open.has(b.band) && b.items.length > 0
+    const expanded = open === b.band && b.items.length > 0
     const region = `tb-tiles-${b.band}`
     let group = ""
     return <section key={b.band} className={`card tb-band${expanded ? " open" : ""}`} data-testid={`band-${b.band}`} data-band={b.band}>

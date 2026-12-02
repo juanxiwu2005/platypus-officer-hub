@@ -11,7 +11,7 @@ import type { DemoState, ReminderMode } from "../data/types"
 import { createReminderRuntime } from "../reminders/engine"
 import * as digest from "../reminders/digest"
 import type { PreparedDigest, ReminderDigestSnapshot } from "../reminders/digestContracts"
-import { BoardDetails, closeDetails, expandBands, openEmail, openTask } from "../test/boardHarness"
+import { BoardDetails, closeDetails, openBand, openEmail, openTask } from "../test/boardHarness"
 import { addDays } from "../lib/dates"
 import type { ReminderDelivery } from "../reminders/contracts"
 import Today from "./Today"
@@ -46,7 +46,11 @@ const seedClub = (mode: ReminderMode | null = "review_then_auto") => reducer({ .
 const show = (state = fixture(), path = "/") => render(<MemoryRouter initialEntries={[path]}><StoreProvider initial={state}><RailProvider><Observer /><Today /><BoardDetails /></RailProvider></StoreProvider></MemoryRouter>)
 const feedback = () => screen.getByTestId("rq-feedback")
 const section = (id: string) => within(screen.getByTestId(id))
-const tiles = (band?: "red" | "amber" | "green") => [...(band ? screen.getByTestId(`band-${band}`) : document).querySelectorAll<HTMLElement>('[data-testid="rq-tile"]')]
+/** A light's tiles, opening that light first (which folds the others); with no light, the tiles showing now. */
+const tiles = (band?: "red" | "amber" | "green") => {
+  if (band) openBand(band)
+  return [...(band ? screen.getByTestId(`band-${band}`) : document).querySelectorAll<HTMLElement>('[data-testid="rq-tile"]')]
+}
 const summaryOf = (band: "red" | "amber" | "green") => screen.getByTestId(band === "red" ? "rq-summary-line" : `band-summary-${band}`).textContent
 const detail = () => within(screen.getByTestId("board-detail"))
 const fakePrepared = (state: DemoState, groupId: string): PreparedDigest => {
@@ -96,7 +100,6 @@ describe("reminder centre (concept F): one email per person", () => {
     for (const band of ["red", "amber", "green"]) expect(screen.getByTestId(`band-toggle-${band}`).getAttribute("aria-expanded")).toBe("false")
     expect(tiles()).toHaveLength(0)
     expect(summaryOf("red")).toContain("1 email to approve")
-    expandBands()
     expect(tiles("red").filter(t => t.dataset.kind === "mail").map(t => t.dataset.recipient)).toEqual(["jordan"])
     const jordan = within(await openEmail("jordan"))
     expect(screen.getAllByTestId("rq-person")).toHaveLength(1)
@@ -115,7 +118,6 @@ describe("reminder centre (concept F): one email per person", () => {
     // Each light is a heading that reads its name, count and summary (the coloured count itself is hidden from screen readers).
     for (const name of ["Needs you now: 10. 3 emails to approve · 2 without an owner · 5 behind schedule", "Keep an eye on: 6. 4 waiting on someone · 2 stuck", "Emails are on hold: 0. They go out when you press Send."])
       expect(screen.getByRole("button", { name })).toBeTruthy()
-    expandBands()
     const red = tiles("red")
     expect(red.filter(t => t.dataset.kind === "mail").map(t => t.dataset.recipient)).toEqual(groups.map(g => g.recipientId))
     expect(red.filter(t => t.dataset.kind === "no_owner").map(t => t.dataset.node)).toEqual(["t-photos", "t-tabling"])
@@ -126,9 +128,23 @@ describe("reminder centre (concept F): one email per person", () => {
     expect(amber.map(t => t.dataset.kind)).toEqual(["waiting", "waiting", "waiting", "waiting", "stuck", "stuck"])
     expect(within(amber[0]).getByText(/^Maya · Waiting on a reply from the USG/)).toBeTruthy()
     // Nothing is listed twice inside a light, and the old Fix first list is gone.
-    expect(new Set(tiles().map(t => t.dataset.item)).size).toBe(tiles().length)
+    for (const band of ["red", "amber"] as const) { const t = tiles(band); expect(new Set(t.map(x => x.dataset.item)).size).toBe(t.length) }
     expect(screen.queryByRole("heading", { name: /^Fix first/ })).toBeNull()
     expect(screen.getByTestId("band-toggle-green").hasAttribute("disabled")).toBe(true)
+  })
+
+  it("only one light is open at a time: opening one folds the others, and pressing it again folds it", () => {
+    show(seedClub("auto_email"))
+    const expanded = () => (["red", "amber", "green"] as const).filter(b => screen.getByTestId(`band-toggle-${b}`).getAttribute("aria-expanded") === "true")
+    fireEvent.click(screen.getByTestId("band-toggle-red"))
+    expect(expanded()).toEqual(["red"])
+    fireEvent.click(screen.getByTestId("band-toggle-amber"))
+    expect(expanded()).toEqual(["amber"])
+    expect(screen.getByTestId("band-red").querySelectorAll('[data-testid="rq-tile"]')).toHaveLength(0)
+    fireEvent.click(screen.getByTestId("band-toggle-green"))
+    expect(expanded()).toEqual(["green"])
+    fireEvent.click(screen.getByTestId("band-toggle-green"))
+    expect(expanded()).toEqual([])
   })
 
   it("with nothing to send or watch, the lights say so and cannot be opened", () => {
@@ -219,7 +235,6 @@ describe("reminder centre (concept F): one email per person", () => {
   it("review_then_auto: Send all is the board's one filled button, and an email's Send announces who it went to once", async () => {
     show(seedClub("review_then_auto"))
     const centre = screen.getByTestId("reminder-centre")
-    expandBands()
     expect([...centre.querySelectorAll(".btn-primary")]).toEqual([screen.getByTestId("send-all-digests")])
     const jordan = within(await openEmail("jordan"))
     await jordan.findByTestId("rq-draft-subject")
@@ -281,7 +296,6 @@ describe("reminder centre (concept F): one email per person", () => {
     expect(screen.getByTestId("band-toggle-green").querySelector(".tb-title")!.textContent).toMatch(/^Platypus is on it/)
     // The other two emails go out automatically; the count follows today's records.
     await waitFor(() => expect(summaryOf("green")).toMatch(/^3 sent today · 0 replied/), { timeout: 5000 })
-    expandBands()
     expect(tiles("green").map(t => t.dataset.kind)).toEqual(["sent", "sent", "sent"])
     expect(screen.queryByTestId("rq-auto-failed")).toBeNull()
     cleanup()
@@ -371,7 +385,6 @@ describe("reminder centre (concept F): one email per person", () => {
     }))
     const sequence = runtime.sequence + earlier.length
     show({ ...s, reminderRuntime: { ...runtime, sequence, mailRequiredAfter: sequence, deliveries: [...runtime.deliveries, ...earlier] } })
-    expandBands()
     expect(tiles("red").filter(t => t.dataset.kind === "mail").map(t => t.dataset.recipient)).toEqual(["priya"])
     expect(summaryOf("red")).toMatch(/^1 email to approve/)
     const held = tiles("green").filter(t => t.dataset.kind === "held")
@@ -386,11 +399,10 @@ describe("reminder centre (concept F): one email per person", () => {
 
   it("an email recorded today moves to green as Sent and opens to the recorded email; History is one link", async () => {
     show(recordedToday(seedClub("review_then_auto"), 0))
-    expandBands()
+    expect(tiles("red").some(t => t.dataset.item === "mail:maya")).toBe(false)
     const sent = tiles("green").find(t => t.dataset.recipient === "maya")!
     expect(sent.dataset.kind).toBe("sent")
     expect(within(sent).getByText("No reply yet")).toBeTruthy()
-    expect(tiles("red").some(t => t.dataset.item === "mail:maya")).toBe(false)
     fireEvent.click(sent)
     const maya = within(await waitFor(() => screen.getByTestId("rq-person")))
     expect(maya.queryByRole("button", { name: /^Send/ })).toBeNull()
@@ -411,7 +423,6 @@ describe("reminder centre (concept F): one email per person", () => {
     const legacy = { ...s, reminderRuntime: { ...createReminderRuntime(s.today), legacyUnresolvedNodeIds: ["room"] }, nudges: [old] }
     show(reducer(legacy, { type: "upgradeReminderPlan" }))
     expect(latest.nudges).toEqual([old])
-    expandBands()
     const fix = tiles("red").find(t => t.dataset.node === "room")!
     expect(fix.dataset.kind).toBe("fix")
     const room = within(await openTask("room"))

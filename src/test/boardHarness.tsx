@@ -17,14 +17,21 @@ export function BoardDetails() {
 
 const tileOf = (recipientId: string) => [...document.querySelectorAll<HTMLElement>(`[data-testid="rq-tile"][data-recipient="${recipientId}"]`)]
   .sort((a, b) => Number(b.dataset.item!.startsWith("mail:")) - Number(a.dataset.item!.startsWith("mail:")))[0]
-/** Opens every collapsed light, so its tiles can be pressed. */
-export function expandBands() {
-  for (const b of document.querySelectorAll<HTMLButtonElement>('[data-testid^="band-toggle-"][aria-expanded="false"]')) if (!b.disabled) fireEvent.click(b)
+export type Band = "red" | "amber" | "green"
+/** Opens one light (only one is open at a time, so this folds the others), so its tiles can be pressed. */
+export function openBand(band: Band) {
+  const b = document.querySelector<HTMLButtonElement>(`[data-testid="band-toggle-${band}"]`)
+  if (b && !b.disabled && b.getAttribute("aria-expanded") === "false") fireEvent.click(b)
+}
+/** Opens each light in turn until `find` sees the tile it looks for. */
+function findTile(find: () => HTMLElement | undefined | null) {
+  let tile = find()
+  for (const band of ["red", "amber", "green"] as const) { if (tile) break; openBand(band); tile = find() }
+  return tile
 }
 /** Presses a person's email tile and waits for that email's Details (the person's row, always open). */
 export async function openEmail(recipientId: string) {
-  if (!tileOf(recipientId)) expandBands()
-  const tile = tileOf(recipientId)
+  const tile = findTile(() => tileOf(recipientId))
   if (!tile) throw new Error(`No email tile for ${recipientId}`)
   fireEvent.click(tile)
   return waitFor(() => {
@@ -35,8 +42,7 @@ export async function openEmail(recipientId: string) {
 }
 /** Presses a task's tile (red or amber) and returns its Details. */
 export async function openTask(nodeId: string) {
-  let tile = document.querySelector<HTMLElement>(`[data-testid="rq-tile"][data-node="${nodeId}"]`)
-  if (!tile) { expandBands(); tile = document.querySelector<HTMLElement>(`[data-testid="rq-tile"][data-node="${nodeId}"]`) }
+  const tile = findTile(() => document.querySelector<HTMLElement>(`[data-testid="rq-tile"][data-node="${nodeId}"]`))
   if (!tile) throw new Error(`No tile for ${nodeId}`)
   fireEvent.click(tile)
   return waitFor(() => {
