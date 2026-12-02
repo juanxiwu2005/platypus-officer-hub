@@ -26,7 +26,6 @@
   /* A flow-chart dot is 24px with a 2.5px ring, and the invisible area starts inside the ring: -6.5px makes it 32px. */
   .m-dot::after { inset: -6.5px; }
   .mt-c { min-height: 32px; }
-  .mt-pc button { width: 32px; height: 32px; }
   .risk { position: relative; }
   .risk::after { content: ""; position: absolute; inset: -9px; }
   /* A text link in a card header: taller to hit, but the line stays where it was. */

@@ -98,6 +98,11 @@
 .mt-keys i.o { background: var(--once); }
 .mt-keys i.f { background: var(--surface-2); box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--accent) 55%, transparent); }
 
+/* Phones: the remove button on an attendee reaches 32px (DX-04). This file loads after dx-04, so the rule lives here. */
+@media (pointer: coarse) {
+  .mt-pc button { width: 32px; height: 32px; }
+}
+
 @media (max-width: 600px) {
   .mt-form { grid-template-columns: minmax(0, 1fr); }
   .mt-form > label, .mt-fl { margin-bottom: calc(-1 * var(--s3)); }
