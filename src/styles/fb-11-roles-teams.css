@@ -6,6 +6,8 @@
 /* ---- Layout: chart + sticky inspector side by side; one column (inspector under the chart) when the section is narrow. ----
    The width that counts is the section's, not the window's: with the side panel open at 1440px the section is about 720px wide and
    a 300px inspector squeezed the chart to about 231px. `container-type` also keeps the wide chart from stretching the section. */
+/* The section body is a fieldset; a size container directly inside one lost its height in Chromium once Closed roles appeared. */
+.pp-body { display: grid; min-width: 0; }
 .rt-wrap { container-type: inline-size; display: grid; gap: var(--s5); min-width: 0; }
 .rt-toolbar { justify-content: flex-start; }
 .rt-layout { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: var(--s6); align-items: start; min-width: 0; }

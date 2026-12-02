@@ -24,6 +24,8 @@ export const combinedStatus = (last: SaveState, other: SaveState): SaveState => 
  * Roles save with saveRoles and officers' contact fields with saveDirectory, each through useSectionSave; the section shows one save line.
  * Everyone can explore it; only the president and VP change it. The read-only line is drawn here rather than through SettingsSection's
  * `readOnly`, whose disabled fieldset would also switch off the chart, the view switch and the inspector's Close.
+ * "Change this role" (move work, close the role) saves at once, so a pending rename is saved first: closing a role just renamed closes it
+ * under its new title.
  */
 export default function PeopleSettings() {
   const { state, trySave } = useStore()
@@ -41,7 +43,9 @@ export default function PeopleSettings() {
 
   return <SettingsSection title="People & roles" testId="people-settings" status={readOnly ? undefined : status} actions={invite || undefined}>
     {managedBy && <p className="st-readonly" data-testid="settings-read-only">{managedBy}</p>}
-    <PeopleChart roles={roles.value} people={people} onRoles={onRoles} onPerson={onPerson} readOnly={readOnly} fieldError={problem} roleTools={roleId => <RoleTools roleId={roleId} />} />
-    <ClosedRoles />
+    <div className="pp-body">
+      <PeopleChart roles={roles.value} people={people} onRoles={onRoles} onPerson={onPerson} readOnly={readOnly} fieldError={problem} roleTools={roleId => <div className="form-stack" onClickCapture={roles.flush}><RoleTools roleId={roleId} /></div>} />
+      <ClosedRoles />
+    </div>
   </SettingsSection>
 }

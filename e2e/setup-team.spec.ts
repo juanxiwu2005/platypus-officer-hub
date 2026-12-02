@@ -44,8 +44,8 @@ test("first-event API dates are ignored and private profile/files stay out of th
 
 test("renaming a role saves itself, can be undone, and follows through team and handoff", async ({ page }) => {
   await page.goto("/#/settings")
-  await page.getByRole("button", { name: "Roles & teams", exact: true }).click()
-  const settings = page.getByTestId("club-settings")
+  await page.getByRole("button", { name: "People & roles", exact: true }).click()
+  const settings = page.getByTestId("people-settings")
   await settings.getByRole("button", { name: "Contact list", exact: true }).click()
   await settings.getByRole("button", { name: "Edit roles", exact: true }).click()
   await settings.getByLabel("Role title", { exact: true }).nth(1).fill("Finance Chair")
@@ -64,8 +64,8 @@ test("renaming a role saves itself, can be undone, and follows through team and 
 test("Settings → Try officer setup opens the member walkthrough (ob-6), which saves the officer's choices and leaves private buffers alone", async ({ page }) => {
   const started = Date.now()
   await page.goto("/#/settings")
-  await page.getByRole("button", { name: "Roles & teams", exact: true }).click()
-  const settings = page.getByTestId("club-settings")
+  await page.getByRole("button", { name: "People & roles", exact: true }).click()
+  const settings = page.getByTestId("people-settings")
   await settings.getByText("Invite officers", { exact: true }).click()
   await settings.getByRole("link", { name: "Try officer setup", exact: true }).click()
   await expect(page).toHaveURL(/#\/welcome\/member\/invitation\?invite=/)
@@ -196,12 +196,12 @@ for (const width of [375, 390, 768]) {
     await page.goto("/#/settings")
     const activate = async (target: import("@playwright/test").Locator) => info.project.name === "mobile" ? target.tap() : target.click()
     const nav = page.getByRole("navigation", { name: "Settings sections" })
-    for (const name of ["Roles & teams", "Workflow", "My preferences", "Admin", "Club", "Roles & teams"]) {
+    for (const name of ["People & roles", "Workflow", "My preferences", "Permissions", "Club", "People & roles"]) {
       const button = nav.getByRole("button", { name, exact: true })
       await activate(button)
       await expect(button).toHaveAttribute("aria-current", "page")
     }
-    const settings = page.getByTestId("club-settings")
+    const settings = page.getByTestId("people-settings")
     await activate(settings.getByRole("button", { name: "Contact list", exact: true }))
     await activate(settings.getByRole("button", { name: "Edit roles", exact: true }))
     await settings.getByLabel("Role title", { exact: true }).nth(1).fill("Finance Chair")

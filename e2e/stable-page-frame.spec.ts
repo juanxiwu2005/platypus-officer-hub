@@ -148,9 +148,9 @@ test.describe("computer", () => {
     }
   })
 
-  test("Settings → Roles & teams: Chart and Contact list keep the card where it was", async ({ page }) => {
+  test("Settings › People & roles: Chart and Contact list keep the card where it was", async ({ page }) => {
     await fresh(page, 1780, "/settings", "closed")
-    await openSettingsTab(page, "Roles & teams")
+    await openSettingsTab(page, "People & roles")
     const views = page.getByRole("group", { name: "Roles view" })
     const card = page.locator(".rt-main")
     const start = { card: await x(card), list: await x(views.getByRole("button", { name: "Contact list", exact: true })) }

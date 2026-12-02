@@ -67,7 +67,7 @@ function TeamRow({ team, tone, members, stepsLine, onSave }: { team: WorkflowTea
     {error && <p className="small rt-field-error" role="alert" id={`${id}-error`}>{error}</p>}
     <p className="small muted" id={`${id}-meta`}>{members.length ? members.join(", ") : "No roles yet"} · {stepsLine}</p>
     <div className="action-row">
-      <button type="button" className="btn small" disabled={!!block} aria-label={`Delete ${team.name}`} aria-describedby={block ? `${id}-block` : undefined} onClick={() => onSave({ teams: teams.filter(t => t.id !== team.id), roleTeams })}>Delete team</button>
+      <button type="button" className="btn small" disabled={!!block} aria-label={`Delete ${team.name}`} aria-describedby={block ? `${id}-block` : undefined} onClick={() => onSave({ teams: teams.filter(t => t.id !== team.id), roleTeams })}>Delete</button>
       {block && <span className="small muted" id={`${id}-block`}>{block}</span>}
     </div>
   </li>
