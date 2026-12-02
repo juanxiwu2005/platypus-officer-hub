@@ -6,6 +6,9 @@ import type { PlaybookAskContext } from "../../lib/playbookAsk"
  * The right rail (v1.1, decision 1): one column on the right of every page with two tabs.
  * "Ask" is the only AI entry point; "Details" shows whatever was clicked.
  */
+/** What the event menu (right click in the event list) opens Details at; Archive needs no question and is done at once. */
+export type EventAction = "edit" | "cancel" | "delete"
+
 export type Detail =
   | { kind: "node"; id: string }
   | { kind: "task"; id: string; reply?: string | null }
@@ -16,7 +19,7 @@ export type Detail =
   | { kind: "reminderItem"; id: string }
   | { kind: "funding"; eventId: string }
   /** One event's Details: read-only facts with Edit, and Cancel, Archive or Delete. `created` names the change set that just created it. */
-  | { kind: "event"; eventId: string; created?: string }
+  | { kind: "event"; eventId: string; created?: string; action?: EventAction; at?: number }
   /** The New event form (Events design A v2, 2026-12-02): it opens in Details, and the same panel shows the event once created. `n` counts presses. */
   | { kind: "newEvent"; n: number }
   | { kind: "partner"; id: string }

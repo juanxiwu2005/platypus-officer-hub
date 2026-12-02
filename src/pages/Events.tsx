@@ -8,6 +8,7 @@ import { flowChartKind } from "../components/flow/milestoneExecution"
 // The Settings workflow editor, for a saved-template run; loaded only when its Edit flow opens (entry bundle budget).
 const RunFlowEditor = lazy(() => import("../components/flow/RunFlowEditor").then(module => ({ default: module.RunFlowEditor })))
 import { useRail } from "../components/rail/RailContext"
+import { EventMenu, type EventMenuAt } from "../components/EventMenu"
 import { forecastFor } from "../engine/forecast"
 import { daysBetween, fmtLong } from "../lib/dates"
 import { Empty, Info } from "../components/ui"
@@ -60,6 +61,8 @@ export default function Events() {
   const listed = useMemo(() => eventsByDate.filter(e => !e.archived), [eventsByDate])
   const archived = useMemo(() => eventsByDate.filter(e => e.archived), [eventsByDate])
   const [archivedOpen, setArchivedOpen] = useState(false)
+  const [menu, setMenu] = useState<EventMenuAt | null>(null)
+  const menuFrom = useRef<HTMLElement | null>(null)
   const selected = entry.linked && !entry.error && !entry.checking ? entry.node?.id ?? null : rail.detail?.kind === "node" || rail.detail?.kind === "task" ? rail.detail.id : null
   const selectionKey = JSON.stringify([params.get("event"), params.get("node"), params.get("access"), params.get("from")])
   useEffect(() => {
@@ -117,6 +120,10 @@ export default function Events() {
     next.set("event", eventId)
     setParams(next)
   }
+  // Double click on an event: switch to it and open its Details (round 2, Juanxi 2026-12-02).
+  const openDetails = (eventId: string) => { chooseEvent(eventId); rail.show({ kind: "event", eventId }) }
+  // Right click, or the keyboard's menu key, opens the event menu at the pointer (or under the event's button).
+  const openMenu = (eventId: string, x: number, y: number, from: HTMLElement) => { menuFrom.current = from; setMenu({ eventId, x, y }) }
   const setView = (v: View) => {
     setViewState(v)
     const next = new URLSearchParams(params)
@@ -152,15 +159,16 @@ export default function Events() {
       {/* The event list with "+ New event" at its bottom and archived events folded away (Events design A v2, 2026-12-02). */}
       <div className="event-side">
         {listed.length > 0 && <nav className="event-nav" aria-label="Events">
-          {listed.map(e => <EventNavItem key={e.id} event={e} kind={eventKind(state, e)} current={e.id === ev.id} onChoose={chooseEvent} />)}
+          {listed.map(e => <EventNavItem key={e.id} event={e} kind={eventKind(state, e)} current={e.id === ev.id} onChoose={chooseEvent} onOpen={openDetails} onMenu={openMenu} />)}
         </nav>}
         <NewEvent />
         {archived.length > 0 && <div className="event-archived" data-testid="event-archived">
           <button type="button" className="event-archived-toggle" aria-expanded={archivedOpen} onClick={() => setArchivedOpen(o => !o)} data-testid="event-archived-toggle">Archived ({archived.length})</button>
           {archivedOpen && <nav className="event-nav event-nav-archived" aria-label="Archived events">
-            {archived.map(e => <EventNavItem key={e.id} event={e} kind="archived" current={e.id === ev.id} onChoose={chooseEvent} />)}
+            {archived.map(e => <EventNavItem key={e.id} event={e} kind="archived" current={e.id === ev.id} onChoose={chooseEvent} onOpen={openDetails} onMenu={openMenu} />)}
           </nav>}
         </div>}
+        {menu && <EventMenu at={menu} onChoose={chooseEvent} onClose={refocus => { setMenu(null); if (refocus) menuFrom.current?.focus() }} />}
       </div>
       <div className="events-content">
       <DeletedBar />
@@ -175,6 +183,7 @@ export default function Events() {
           <time dateTime={ev.date} data-testid="event-date-text">{fmtLong(ev.date)}</time>
           <span className="spacer" />
           <div className="stat-row">
+            <div data-testid="event-stat-people"><b className="num">{ev.headcount}</b><span>{ev.headcount === 1 ? "person" : "people"}</span></div>
             <div><b className="num">${budgetTotal(ev.budgetItems).toLocaleString()}</b><span>requested</span></div>
             <div><b className="num">{daysBetween(state.today, ev.date)}</b><span>days left</span></div>
             <div><b className="num">{done}/{nodes.length}</b><span>done</span></div>
@@ -216,11 +225,17 @@ const TAG: Record<EventKind, string | null> = { upcoming: null, held: "Held", ca
 const pickerName = (s: DemoState, e: Event) => { const tag = TAG[eventKind(s, e)]; return tag ? `${e.name} (${tag})` : e.name }
 
 /** One event in the list. The Held or Cancelled tag sits beside the button, so the button's text stays the event's name. */
-function EventNavItem({ event, kind, current, onChoose }: { event: Event; kind: EventKind; current: boolean; onChoose: (id: string) => void }) {
+function EventNavItem({ event, kind, current, onChoose, onOpen, onMenu }: { event: Event; kind: EventKind; current: boolean; onChoose: (id: string) => void; onOpen: (id: string) => void; onMenu: (id: string, x: number, y: number, from: HTMLElement) => void }) {
   const tag = kind === "archived" ? null : TAG[kind]
   const tagId = `event-tag-${event.id.replace(/[^a-zA-Z0-9_-]/g, "-")}`
   return <span className={`event-nav-item${tag ? " has-tag" : ""}`}>
-    <button type="button" title={event.name} aria-current={current ? "page" : undefined} aria-describedby={tag ? tagId : undefined} onClick={() => onChoose(event.id)}>{event.name}</button>
+    <button type="button" title={event.name} aria-current={current ? "page" : undefined} aria-describedby={tag ? tagId : undefined} onClick={() => onChoose(event.id)} onDoubleClick={() => onOpen(event.id)} onContextMenu={e => {
+      e.preventDefault()
+      const box = e.currentTarget.getBoundingClientRect()
+      // The keyboard's menu key gives no pointer place, so the menu opens under the button.
+      const keyboard = e.clientX === 0 && e.clientY === 0
+      onMenu(event.id, keyboard ? box.left : e.clientX, keyboard ? box.bottom : e.clientY, e.currentTarget)
+    }}>{event.name}</button>
     {tag && <span className={`event-tag event-tag-${kind}`} id={tagId}>{tag}</span>}
   </span>
 }

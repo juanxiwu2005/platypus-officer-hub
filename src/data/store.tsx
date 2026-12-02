@@ -125,7 +125,8 @@ function completeDemoSpeakerPlan(state: DemoState): DemoState {
 
 /** Fields a person may edit on a node. Dates are not here: only the club deadline override, which the engine then applies. */
 export type NodePatch = Partial<Pick<Node, "externalLinks" | "title" | "instructions" | "completionCriteria" | "tags" | "ownerId" | "clubDeadlineOverride" | "estDays" | "startPolicy" | "approverRoleId" | "consultedRoleIds" | "informedRoleIds" | "why" | "draftLink" | "tier" | "dependsOn" | "phase">>
-export type EventPatch = Partial<Pick<Event, "date" | "name" | "headcount" | "details">>
+export type EventPatch = Partial<Pick<Event, "date" | "name" | "headcount" | "food" | "details">>
+export const EVENT_FOODS: Event["food"][] = ["none", "dining", "offsite", "onsite", "tbd"]
 
 export type Action =
   | { type: "handoffAction"; action:HandoffAction }
@@ -551,11 +552,15 @@ function baseReducer(state: DemoState, action: Action): DemoState {
     case "restoreEventNodes": return canLead(state) ? restoreEventNodes(state, action.eventId, action.nodes, action.branches) : state
     case "updateEvent": {
       // Event Details stay open to every officer; date, name and headcount follow who may create events.
-      const patch = pick(action.patch, canChangeEvent(state) ? ["date", "name", "headcount", "details"] : ["details"])
+      const patch = pick(action.patch, canChangeEvent(state) ? ["date", "name", "headcount", "food", "details"] : ["details"])
       if (!Object.keys(patch).length) return state
       if (patch.date !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(patch.date)) return state
+      if (patch.food !== undefined && !EVENT_FOODS.includes(patch.food)) return state
       if (patch.details !== undefined) patch.details = String(patch.details).slice(0, 5000) || undefined
-      return applySchedule({ ...state, events: state.events.map(e => (e.id === action.id ? { ...e, ...patch } : e)) })
+      // Food is editable in Details (Juanxi 2026-12-02); its three checklist ticks follow it so "This event has" stays true.
+      // Steps already planned are not added or removed.
+      const withFood = (e: Event): Event => patch.food === undefined ? e : { ...e, checks: { ...e.checks, food: patch.food !== "none", externalFood: patch.food === "offsite", onsiteFood: patch.food === "onsite" } }
+      return applySchedule({ ...state, events: state.events.map(e => (e.id === action.id ? withFood({ ...e, ...patch }) : e)) })
     }
     case "draftChanges": {
       if (state.changeSets.some(c => c.id === action.changeSet.id)) return state
@@ -1002,7 +1007,7 @@ function beforeOf(s: DemoState, a: Action): unknown {
     case "recordReminderDigests": out = remindersEnabled(s) ? { reminderDeliveryCount: s.reminderRuntime!.deliveries.length, reminderDigestCount: s.reminderRuntime!.digests?.length ?? 0 } : undefined; break
     case "updateTaskTarget": out = fields(node(a.nodeId), ["clubDeadline", "clubDeadlineOverride", "targetDates"]); break
     case "updateNode": out = fields(node(a.id), Object.keys(a.patch).filter(k => (NODE_FIELDS as string[]).includes(k))); break
-    case "updateEvent": out = fields(s.events.find(e => e.id === a.id), Object.keys(a.patch).filter(k => ["date", "name", "headcount", "details"].includes(k))); break
+    case "updateEvent": { const keys = Object.keys(a.patch).filter(k => ["date", "name", "headcount", "food", "details"].includes(k)); out = fields(s.events.find(e => e.id === a.id), keys.includes("food") ? [...keys, "checks"] : keys); break }
     case "moveTask":
     case "assignTeamTask": out = fields(node(a.nodeId), ["status", "ownerId"]); break
     case "claimTask":

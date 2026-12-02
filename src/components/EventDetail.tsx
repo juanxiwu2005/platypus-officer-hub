@@ -1,26 +1,30 @@
 import { useEffect, useState } from "react"
 import { useLocation, useNavigate } from "react-router-dom"
-import { useStore } from "../data/store"
+import { EVENT_FOODS, useStore } from "../data/store"
+import type { Event } from "../data/types"
 import { canChangeEvent, canLead, eventBlocked } from "../data/changeReview"
-import { eventKind, eventTaskCount, type EventKind } from "../data/eventLifecycle"
+import { eventKind, eventTaskCount, mayEditEvent, type EventKind } from "../data/eventLifecycle"
 import { EVENT_CHECKLIST } from "../data/eventChecklist"
-import { useRail } from "./rail/RailContext"
+import { useRail, type EventAction } from "./rail/RailContext"
 import { fmtLong } from "../lib/dates"
 import { Empty } from "./ui"
 
 /*
  * An event's Details (Events design A v2, Juanxi 2026-12-02). The facts are plain text, so a number cannot be changed by a
- * stray tap; Edit (bottom left) turns them into fields with Save and Discard changes. Name, date and people follow who may
- * change events; Details stay open to every officer. Food and the checklists are shown but not edited here, because
- * changing them would change which steps the event needs. Cancel event asks whether to only cancel it or delete it; a held
- * or cancelled event can be archived (hidden from the list, every record kept).
+ * stray tap; Edit (bottom left) turns them into fields with Save and Discard changes. Name, date, people and food follow who
+ * may change events; Details stay open to every officer. Changing Food updates its checklist ticks but adds or removes no
+ * planned step; the other checklists are shown, not edited. Cancel event asks whether to only cancel it or delete it; a held
+ * or cancelled event can be archived (hidden from the list, every record kept). The event menu in the list (right click)
+ * opens this panel at Edit, Cancel or Delete with the same questions (round 2, Juanxi 2026-12-02).
  */
 
 const FOOD: Record<string, string> = { none: "No food", dining: "Sun Devil Dining", offsite: "Outside caterer", onsite: "Food made on site", tbd: "Yes, how to be decided" }
 const TAG: Record<EventKind, string | null> = { upcoming: null, held: "Held", cancelled: "Cancelled", archived: "Archived" }
 type Confirm = null | "cancel" | "delete"
+type Draft = { name: string; date: string; headcount: number; food: Event["food"]; details: string }
+const draftOf = (event: Event): Draft => ({ name: event.name, date: event.date, headcount: event.headcount, food: event.food, details: event.details ?? "" })
 
-export function EventDetail({ eventId, created }: { eventId: string; created?: string }) {
+export function EventDetail({ eventId, created, action }: { eventId: string; created?: string; action?: EventAction }) {
   const { state, dispatch } = useStore()
   const rail = useRail()
   const navigate = useNavigate()
@@ -29,27 +33,36 @@ export function EventDetail({ eventId, created }: { eventId: string; created?: s
   const [editing, setEditing] = useState(false)
   const [confirm, setConfirm] = useState<Confirm>(null)
   const [copied, setCopied] = useState(false)
-  const [draft, setDraft] = useState({ name: "", date: "", headcount: 0, details: "" })
+  const [draft, setDraft] = useState<Draft>({ name: "", date: "", headcount: 0, food: "none", details: "" })
   const [error, setError] = useState("")
   useEffect(() => { setCopied(false) }, [event?.details])
+  // Opened from the event menu: start at the matching step, only where the footer would offer that button.
+  useEffect(() => {
+    if (!event || !action) return
+    const k = eventKind(state, event)
+    const may = canChangeEvent(state)
+    if (action === "edit" && mayEditEvent(state, k)) { setDraft(draftOf(event)); setEditing(true) }
+    if (action === "cancel" && may && k === "upcoming") setConfirm("cancel")
+    if (action === "delete" && may) setConfirm("delete")
+  }, [])
   if (!event) return <Empty>This event no longer exists.</Empty>
   const kind = eventKind(state, event)
   const mayChange = canChangeEvent(state)
   const blocked = eventBlocked(state, "change")
-  const officer = !blocked?.startsWith("Only current officers")
   const tasks = eventTaskCount(state, event.id)
   const has = EVENT_CHECKLIST.filter(item => item.key === "speaker" ? event.speaker || event.checks?.speaker : event.checks?.[item.key] === true && item.key !== "food").map(item => item.label)
 
-  const startEdit = () => { setDraft({ name: event.name, date: event.date, headcount: event.headcount, details: event.details ?? "" }); setError(""); setConfirm(null); setEditing(true) }
+  const startEdit = () => { setDraft(draftOf(event)); setError(""); setConfirm(null); setEditing(true) }
   const save = () => {
     const name = draft.name.trim()
     if (mayChange && !name) return setError("Give the event a name.")
     if (mayChange && !/^\d{4}-\d{2}-\d{2}$/.test(draft.date)) return setError("Pick a date.")
     if (mayChange && (!Number.isInteger(draft.headcount) || draft.headcount < 1 || draft.headcount > 5000)) return setError("People must be a whole number from 1 to 5000.")
-    const patch: { name?: string; date?: string; headcount?: number; details?: string } = {}
+    const patch: { name?: string; date?: string; headcount?: number; food?: Event["food"]; details?: string } = {}
     if (mayChange && name !== event.name) patch.name = name
     if (mayChange && draft.date !== event.date) patch.date = draft.date
     if (mayChange && draft.headcount !== event.headcount) patch.headcount = draft.headcount
+    if (mayChange && draft.food !== event.food) patch.food = draft.food
     if (draft.details.trim() !== (event.details ?? "")) patch.details = draft.details.trim()
     if (Object.keys(patch).length) dispatch({ type: "updateEvent", id: event.id, patch })
     setEditing(false)
@@ -90,19 +103,21 @@ export function EventDetail({ eventId, created }: { eventId: string; created?: s
         <div><dt>Date</dt><dd><time dateTime={event.date}>{fmtLong(event.date)}</time></dd></div>
         <div><dt>People</dt><dd>About {event.headcount}</dd></div>
         <div><dt>Food</dt><dd>{FOOD[event.food]}</dd></div>
-        <div><dt>This event has</dt><dd>{has.length ? has.join(", ") : "None of the checklist items"}</dd></div>
+        {/* One item to a line, full width, so long items do not run together (round 2). */}
+        <div className="event-facts-wide"><dt>This event has</dt><dd>{has.length ? <ul className="event-has-list" data-testid="event-has-list">{has.map(item => <li key={item}>{item}</li>)}</ul> : "None of the checklist items"}</dd></div>
         <div className="event-facts-wide"><dt>Event Details</dt><dd className="event-details-text" data-testid="event-details-text">{event.details?.trim() || <span className="muted">No details yet. Press Edit to add them.</span>}</dd></div>
       </dl>
       <div className="event-copy"><button type="button" className="btn small" disabled={!event.details?.trim()} onClick={copy}>{copied ? "Event details copied" : "Copy details"}</button></div>
     </> : <form className="event-edit" data-testid="event-edit-form" onSubmit={e => { e.preventDefault(); save() }}>
       <label className="field"><span>Event name</span><input data-testid="event-edit-name" value={draft.name} maxLength={80} disabled={!mayChange} onChange={e => setDraft(d => ({ ...d, name: e.target.value }))} /></label>
-      <div className="form-2">
+      <div className="form-3">
         <label className="field"><span>Date</span><input type="date" data-testid="event-edit-date" value={draft.date} disabled={!mayChange} onChange={e => setDraft(d => ({ ...d, date: e.target.value }))} /></label>
         <label className="field"><span>People</span><input type="number" data-testid="event-edit-people" min={1} max={5000} value={draft.headcount} disabled={!mayChange} onChange={e => setDraft(d => ({ ...d, headcount: Number(e.target.value) }))} /></label>
+        <label className="field"><span>Food</span><select data-testid="event-edit-food" value={draft.food} disabled={!mayChange} onChange={e => setDraft(d => ({ ...d, food: e.target.value as Event["food"] }))}>{EVENT_FOODS.map(f => <option key={f} value={f}>{FOOD[f]}</option>)}</select></label>
       </div>
       {!mayChange && blocked && <p className="small muted">{blocked} You can still edit Event Details.</p>}
       <label className="field"><span>Event Details</span><textarea data-testid="event-edit-details" rows={10} maxLength={5000} value={draft.details} placeholder="Describe the event, agenda, audience, venue needs, partners, supplies, accessibility needs, and anything a form or assistant should know." onChange={e => setDraft(d => ({ ...d, details: e.target.value }))} /></label>
-      <p className="small muted">Food and checklists decide which steps the event needs, so they stay as planned.</p>
+      <p className="small muted">Changing Food does not add or remove planned steps. The other checklists stay as planned.</p>
       {error && <p className="small late-text" role="alert">{error}</p>}
       <div className="action-row"><button type="submit" className="btn btn-primary" data-testid="event-save">Save</button><button type="button" className="btn" data-testid="event-discard" onClick={() => { setEditing(false); setError("") }}>Discard changes</button></div>
     </form>}
@@ -124,7 +139,7 @@ export function EventDetail({ eventId, created }: { eventId: string; created?: s
     </div>}
 
     {!editing && !confirm && <footer className="event-detail-foot" data-testid="event-detail-foot">
-      {officer && (kind === "upcoming" || kind === "held") && <button type="button" className="btn" data-testid="event-edit" onClick={startEdit}>Edit</button>}
+      {mayEditEvent(state, kind) && <button type="button" className="btn" data-testid="event-edit" onClick={startEdit}>Edit</button>}
       <span className="spacer" />
       {mayChange && kind === "upcoming" && <button type="button" className="btn" data-testid="event-cancel" onClick={() => setConfirm("cancel")}>Cancel event</button>}
       {mayChange && kind === "cancelled" && <button type="button" className="btn" data-testid="event-restore" onClick={() => dispatch({ type: "restoreEvent", id: event.id })}>Restore</button>}

@@ -164,7 +164,8 @@ export function PlanForm({ card, onDone, mode }: { card: FormCard; onDone: PlanD
     {teamChoices.length > 0 && <fieldset className="team-leads" data-testid="team-leads">
       <legend>Team leads</legend>
       {teamChoices.map(t => <div key={t.teamId} className="team-lead-row">
-        <span className="team-lead-name">{t.name}<span className="small muted"> · {t.steps} {t.steps === 1 ? "step" : "steps"}</span></span>
+        {/* The name only: the step count does not help choose a lead (Juanxi 2026-12-02). */}
+        <span className="team-lead-name">{t.name}</span>
         {t.members.length > 1
           ? <label><span className="sr-only">{t.name} lead</span><select aria-label={`${t.name} lead`} value={leadOf(t.teamId, t.defaultLeadId) ?? ""} onChange={e => setLeads(prev => ({ ...prev, [t.teamId]: e.target.value }))}>{t.members.map(id => <option key={id} value={id}>{nameOf(id)}</option>)}</select></label>
           : t.members.length === 1 ? <span className="small">{nameOf(t.members[0])}</span> : <span className="small muted">No one on this team yet</span>}

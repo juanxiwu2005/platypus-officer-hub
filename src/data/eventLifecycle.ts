@@ -1,6 +1,6 @@
 import type { DemoState, Event, Node } from "./types"
 import { applySchedule } from "../engine/schedule"
-import { canChangeEvent } from "./changeReview"
+import { canChangeEvent, eventBlocked } from "./changeReview"
 
 /*
  * Cancel, delete and archive an event (Events design A v2, Juanxi 2026-12-02).
@@ -123,3 +123,6 @@ export function forgetDeletedEvent(s: DemoState): DemoState {
   void _gone
   return rest
 }
+
+/** Edit in Details is for officers, on an upcoming or held event. One rule for the Details button and the event menu. */
+export const mayEditEvent = (s: DemoState, kind: EventKind) => !eventBlocked(s, "change")?.startsWith("Only current officers") && (kind === "upcoming" || kind === "held")
