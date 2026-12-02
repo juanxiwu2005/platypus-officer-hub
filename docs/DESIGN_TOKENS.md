@@ -19,7 +19,7 @@ All values here were read directly from these two files on 2026-10-29. Contrast 
 | `--fs-2xl` | 26px | Large numbers, emphasis |
 | `--fs-input` | 16px | Text fields, selects and text areas **on touch screens only** (`@media (pointer: coarse)` in `src/styles.css`). iPhone Safari zooms the page when it focuses a field under 16px; desktop keeps the component sizes (14–15px). Batch 1, audit V4 |
 
-The touch-screen field rule lifts its specificity with `:not(#fs-input-guard, …)` (one id) so it beats every class-based component rule without `!important`; fields already larger than 16px (the workflow name field, `--fs-xl`) are excluded. `src/test/controlContrast.test.ts` fails if a component rule would win.
+The touch-screen field rule lifts its specificity with `:not(#fs-input-guard, …)` (one id) so it beats every class-based component rule without `!important`; fields already larger than 16px (the workflow name field, `--fs-lg`) are excluded. `src/test/controlContrast.test.ts` fails if a component rule would win.
 
 Page titles `h1` use a fixed `var(--fs-2xl)` (26px); on mobile, `.page-head h1` uses `var(--fs-xl)`. **They no longer scale continuously with viewport width** (the previously documented `clamp(26px, 3.2vw, 34px)` has long differed from the code; DX-27 corrected the documentation to match. A clamp version requires a separate decision from Juanxi). Sizes in `font:` shorthands (`15px/1.55` on `body`, `600 13.5px/1.3` on `.board-col > header h2`) have not been tokenized and are known exceptions.
 

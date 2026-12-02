@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react"
 import { useStore } from "../../data/store"
+import { can } from "../../data/capabilities"
 import type { HandoverReading } from "../../data/types"
 import { handoverReadingList, nextClubReadingId } from "../../data/learning/readingList"
 import { isHttpsUrl, READING_TITLE_MAX, READING_URL_MAX, READING_WHY_MAX, READINGS_MAX } from "../../data/learning/readings"
@@ -11,8 +12,8 @@ import "../../styles/hr-01-handover-readings.css"
  * or its own handoff document, or restores the six school documents. Each change saves at once through the store's validated
  * `saveHandoverReadings`; a row's Edit form saves on Save. Undo walks back the last 30 saved versions made here, like the onboarding
  * checklist. When the saved list changes from outside (Reset demo, an import), the editor takes it and clears its Undo history.
- * The section opens from its heading and starts closed (one line: how many documents), so the onboarding checklist under it,
- * whose frozen-header frame is sized to the screen, keeps its place.
+ * The sub-group opens from its heading and starts closed for a lead (one line: how many documents), so the onboarding checklist
+ * under it, whose frozen-header frame is sized to the screen, keeps its place.
  * Club text never reaches the research log: rows and buttons carry fixed `data-log-name`s, and links `data-log-href="omit"`.
  * Loaded lazily inside the Settings chunk (entry budget).
  */
@@ -32,7 +33,8 @@ export default function HandoverReadings() {
   const [undoStack, setUndoStack] = useState<Saved[]>([])
   const [status, setStatus] = useState<{ text: string; failed?: boolean } | null>(null)
   const [editing, setEditing] = useState<Editing | null>(null)
-  const [open, setOpen] = useState(false)
+  // Someone who cannot edit (Settings is read-only for them, its buttons disabled) sees the list open, since its toggle is disabled too.
+  const [open, setOpen] = useState(() => !can(state, "onboarding.edit"))
   const base = useRef<unknown>(raw)
   const focusNext = useRef<string | null>(null)
   const [, setTick] = useState(0)
@@ -133,11 +135,12 @@ export default function HandoverReadings() {
 
   const clubCount = list.filter(r => r.kind === "club").length
   const summary = `${list.length} ${list.length === 1 ? "document" : "documents"}${clubCount ? `, ${clubCount} from the club` : raw === undefined ? " from the school" : ""}`
-  return <section className="card form-stack hr-root" aria-labelledby="hr-heading" data-testid="handover-readings">
+  // A sub-group of Settings › Onboarding & handover (the section's card and heading are SettingsSection's).
+  return <section className="st-group form-stack hr-root" aria-labelledby="hr-heading" data-testid="handover-readings">
     {/* Closed by default, one line high: the onboarding checklist below keeps its place on the screen. */}
     <div className="hr-head">
-      <h2 id="hr-heading"><button type="button" className="hr-toggle" aria-expanded={open} aria-controls="hr-body" onClick={() => { setOpen(o => !o); setEditing(null) }}>
-        <svg className="hr-chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4l4 4-4 4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>Handover readings</button></h2>
+      <h3 id="hr-heading" className="st-subhead"><button type="button" className="hr-toggle" aria-expanded={open} aria-controls="hr-body" onClick={() => { setOpen(o => !o); setEditing(null) }}>
+        <svg className="hr-chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4l4 4-4 4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>Handover readings</button></h3>
       <span className="small muted" data-testid="handover-readings-summary">{summary}</span>
     </div>
     {open && <div id="hr-body" className="form-stack">

@@ -2,7 +2,7 @@
    component only. Tokens only (docs/DESIGN_TOKENS.md); no motion. One compact row per reading: title link, kind tag and the
    optional why line, then Move up / Move down / Edit / Remove. On a phone the buttons wrap under the title. */
 
-.hr-root h2, .hr-root p { margin: 0; }
+.hr-root h3, .hr-root p { margin: 0; }
 /* Closed by default: the heading is the toggle, with the count beside it. The chevron turns without motion. */
 .hr-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s2) var(--s5); }
 .hr-toggle { display: inline-flex; align-items: center; gap: var(--s3); min-height: 32px; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; cursor: pointer; }
