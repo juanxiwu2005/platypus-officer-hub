@@ -21,12 +21,22 @@ const arden = { id: uuid(21), subject: uuid(31), name: "Arden Example" }
 const belen = { id: uuid(22), subject: uuid(32), name: "Belen Example" }
 const casey = { id: uuid(23), subject: uuid(33), name: "Casey Example" }
 const ardenRobotics = uuid(41), belenRobotics = uuid(42), belenChess = uuid(43), caseyArts = uuid(44), caseyCycling = uuid(45)
+const roboticsPresident = uuid(61), roboticsMember = uuid(62), chessMember = uuid(63)
+const artsVicePresident = uuid(64), cyclingPresident = uuid(65), artsPresident = uuid(66)
+const roles = [
+  { id: roboticsPresident, club: robotics, name: "Robotics president", permission: "president", workFunction: "leadership" },
+  { id: roboticsMember, club: robotics, name: "Robotics participant", permission: "member", workFunction: "general" },
+  { id: chessMember, club: chess, name: "Chess player", permission: "member", workFunction: "general" },
+  { id: artsVicePresident, club: arts, name: "Arts vice president", permission: "vice_president", workFunction: "leadership" },
+  { id: cyclingPresident, club: cycling, name: "Cycling president", permission: "president", workFunction: "leadership" },
+  { id: artsPresident, club: arts, name: "Arts president", permission: "president", workFunction: "leadership" },
+]
 const memberships = [
-  { id: ardenRobotics, club: robotics, user: arden, role: "president" },
-  { id: belenRobotics, club: robotics, user: belen, role: "member" },
-  { id: belenChess, club: chess, user: belen, role: "member" },
-  { id: caseyArts, club: arts, user: casey, role: "vice_president" },
-  { id: caseyCycling, club: cycling, user: casey, role: "president" },
+  { id: ardenRobotics, club: robotics, user: arden, roleIds: [roboticsPresident] },
+  { id: belenRobotics, club: robotics, user: belen, roleIds: [roboticsMember] },
+  { id: belenChess, club: chess, user: belen, roleIds: [chessMember] },
+  { id: caseyArts, club: arts, user: casey, roleIds: [artsVicePresident, artsPresident] },
+  { id: caseyCycling, club: cycling, user: casey, roleIds: [cyclingPresident] },
 ]
 const defaultPreferences = { locale: "en", theme: "system", timeZone: "UTC", version: 0 }
 const denied = { code: "42501" }
@@ -52,14 +62,26 @@ async function prepare(db) {
   for (const club of clubs) {
     await db.query("insert into platypus_private.clubs (id, school_id, name, slug) values ($1, $2, $3, $4)", [club.id, club.school.id, club.name, club.slug])
   }
+  for (const role of roles) {
+    await db.query("insert into platypus_private.club_roles (id, club_id, name, permission_key, work_function) values ($1, $2, $3, $4, $5)",
+      [role.id, role.club, role.name, role.permission, role.workFunction])
+  }
   for (const user of [arden, belen, casey]) {
     await db.query("insert into platypus_private.users (id, display_name) values ($1, $2)", [user.id, user.name])
     await db.query("insert into platypus_private.identities (issuer, subject, user_id) values ($1, $2, $3)", [issuer, user.subject, user.id])
   }
   for (const membership of memberships) {
     await db.query("insert into platypus_private.memberships (id, club_id, user_id) values ($1, $2, $3)", [membership.id, membership.club, membership.user.id])
-    await db.query("insert into platypus_private.role_terms (club_id, membership_id, role_key) values ($1, $2, $3)", [membership.club, membership.id, membership.role])
+    for (const roleId of membership.roleIds) await addRoleTerm(db, membership.club, membership.id, roleId)
   }
+}
+
+function addRoleTerm(db, clubId, membershipId, roleId) {
+  return db.query("insert into platypus_private.role_terms (club_id, membership_id, role_id) values ($1, $2, $3)", [clubId, membershipId, roleId])
+}
+
+function endRoleTerm(db, membershipId, roleId) {
+  return db.query("update platypus_private.role_terms set ended_at = clock_timestamp() where membership_id = $1 and role_id = $2 and ended_at is null", [membershipId, roleId])
 }
 
 async function runAs(db, role, claims, check) {
@@ -222,12 +244,46 @@ test("pilot migration enforces access and data integrity in PostgreSQL", async t
       await assert.rejects(() => createTask(robotics, "New assignment", belenRobotics, dueOn, uuid(54)), invalid)
       assert.deepEqual(await makeRoboticsTask(), club.tasks[0])
     })
-    await db.query("update platypus_private.role_terms set ended_at = clock_timestamp() where membership_id = $1", [ardenRobotics])
+    await endRoleTerm(db, ardenRobotics, roboticsPresident)
     await asUser(arden, async () => {
       assert.equal((await getClub(robotics)).tasks.length, 1)
       assert.equal((await bootstrap()).clubs[0].canCreateTask, false)
       await assert.rejects(makeRoboticsTask, denied)
       await assert.rejects(() => createTask(robotics, "New task after role ended", null, null, uuid(55)), denied)
+    })
+  })
+
+  await t.test("renaming leadership and member roles preserves their database permissions", async () => {
+    await db.query("update platypus_private.club_roles set name = $1, work_function = $2 where id = $3", ["Ride coordinator", "logistics", cyclingPresident])
+    await db.query("update platypus_private.club_roles set name = $1, work_function = $2 where id = $3", ["President", "leadership", chessMember])
+    await asUser(casey, async () => {
+      assert.equal((await bootstrap()).clubs.find(club => club.id === cycling)?.canCreateTask, true)
+      const created = await createTask(cycling, "Check tire pumps", caseyCycling, null, uuid(56))
+      assert.equal(created.title, "Check tire pumps")
+    })
+    await asUser(belen, async () => {
+      assert.equal((await bootstrap()).clubs.find(club => club.id === chess)?.canCreateTask, false)
+      await assert.rejects(() => createTask(chess, "Check chess clocks", belenChess, null, uuid(57)), denied)
+    })
+  })
+
+  await t.test("two roles can coexist in one club and each seat belongs only to that club", async () => {
+    await assert.rejects(() => addRoleTerm(db, robotics, ardenRobotics, artsPresident), { code: "23503" })
+    const belenArts = uuid(46)
+    await db.query("insert into platypus_private.memberships (id, club_id, user_id) values ($1, $2, $3)", [belenArts, arts, belen.id])
+    await assert.rejects(() => addRoleTerm(db, arts, belenArts, artsPresident), { code: "23505" })
+    await endRoleTerm(db, caseyArts, artsPresident)
+    await asUser(casey, async () => {
+      assert.equal((await bootstrap()).clubs.find(club => club.id === arts)?.canCreateTask, true)
+      const created = await createTask(arts, "Collect paint brushes", caseyArts, null, uuid(58))
+      assert.equal(created.title, "Collect paint brushes")
+    })
+    await endRoleTerm(db, caseyArts, artsVicePresident)
+    await asUser(casey, async () => {
+      assert.equal((await bootstrap()).clubs.find(club => club.id === arts)?.canCreateTask, false)
+      assert.ok((await getClub(arts)).tasks.length > 0)
+      await assert.rejects(() => createTask(arts, "Get poster paper", caseyArts, null, uuid(59)), denied)
+      assert.equal((await bootstrap()).clubs.find(club => club.id === cycling)?.canCreateTask, true)
     })
   })
 })
