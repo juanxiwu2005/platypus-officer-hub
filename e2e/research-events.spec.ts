@@ -161,7 +161,7 @@ test("the running task survives a reload, and the task buttons are not in the wa
   const scan = await new AxeBuilder({ page }).include(".menu-wrap").withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze()
   expect(scan.violations.map(v => v.id)).toEqual([])
   await page.goto("/#/welcome/test/president")
-  await expect(page.getByRole("heading", { level: 1, name: "Name your club" })).toBeVisible()
+  await expect(page.getByRole("heading", { level: 1, name: "What's your club called?" })).toBeVisible()
   await expect(page.getByRole("group", { name: "Study tasks" })).toHaveCount(0)
   await expect(page.getByTestId("demo-menu")).toHaveCount(0)
 })

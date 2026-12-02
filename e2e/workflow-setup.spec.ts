@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test"
 import { closeRail, noOverflow } from "./helpers"
-import { finishSetup, openConstitution, openSetup, savedSetupDraft, setupToTeam } from "./setupHelpers"
+import { chartTitles, continueSetup, finishSetup, openConstitution, savedSetupDraft, setupToStart, setupToTeam } from "./setupHelpers"
 
 import { insertedKey, openWorkflow, openWorkflowStep, readWorkflowState, savedWorkflow, savedWorkflowStep } from "./workflowLegacyHelpers"
 
@@ -64,17 +64,20 @@ test("Settings workflow preserves school dependencies, Undo, manual owners, vers
 test("a signed-out constitution request is not retried, and reload retains the shared draft", async ({ page }) => {
   const bodies: Record<string, unknown>[] = []
   await page.route("**/api/setup/constitution", r => { bodies.push(r.request().postDataJSON()); return r.fulfill({ status: 401, contentType: "text/html", body: "<html><title>Login Redirect</title></html>" }) })
-  await openSetup(page)
-  await page.getByRole("button", { name: "Skip for now", exact: true }).click()   // screen 1 → Team, where the reading opens (ob-6)
+  await setupToStart(page)                                                         // the reading opens on Start (ob-7)
   await openConstitution(page)
   await page.getByRole("button", { name: /Use sample/ }).click()
   await expect(page.getByRole("button", { name: "Try AI again", exact: true })).toBeVisible()
   expect(bodies).toHaveLength(1)
   expect(JSON.stringify(bodies)).not.toMatch(/personalBuffer|busyWeeks|dataUrl|careerGoal|phone|9999000|@example\.org/)
-  await page.getByRole("textbox", { name: "Role 2", exact: true }).fill("Fictional restored role")
+  await continueSetup(page); await continueSetup(page)                             // Start, Work groups
+  await page.locator(".ob7-card").nth(1).click()
+  await page.getByRole("complementary", { name: "Selected role" }).getByLabel("Role", { exact: true }).fill("Fictional restored role")
   await expect.poll(async () => (await savedSetupDraft(page) as { club: { roles?: { displayName: string }[] } } | null)?.club.roles?.some(r => r.displayName === "Fictional restored role")).toBe(true)
   await page.reload()
-  await expect(page.getByRole("textbox", { name: "Role 2", exact: true })).toHaveValue("Fictional restored role")
+  await expect.poll(() => chartTitles(page)).toContain("Fictional restored role")
+  await page.getByRole("button", { name: "Back", exact: true }).click()
+  await page.getByRole("button", { name: "Back", exact: true }).click()
   await expect(page.getByTestId("constitution-chip")).toBeVisible()
   expect(bodies).toHaveLength(1)
   await page.getByRole("button", { name: "Exit", exact: true }).click()

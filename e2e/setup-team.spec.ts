@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test"
-import { finishSetup, openSetup, setupToTeam } from "./setupHelpers"
+import { finishSetup, pickRole, setupToTeam } from "./setupHelpers"
 import { onboardingCopy as c } from "../src/onboarding/copy"
 import { closeRail, resetDemo } from "./helpers"
 
@@ -8,10 +8,12 @@ test.beforeEach(async ({ page }) => {
   await page.route("**/api/command", r => r.fulfill({ status: 503, json: { message: "Local demo" } }))
 })
 
-test("the shared setup creates the workspace only with Start workspace", async ({ page }) => {
+test("the shared setup creates the workspace only with Continue on Who does what (ob-7)", async ({ page }) => {
   await setupToTeam(page)
   const before = await page.evaluate(() => localStorage.getItem("platypus.v1.demo"))
-  await page.getByRole("textbox", { name: "Role 2", exact: true }).fill("VP of Finance")
+  const ed = await pickRole(page, "Treasurer")
+  await ed.getByLabel(c.founder.team.role, { exact: true }).fill("VP of Finance")
+  await ed.getByLabel(c.founder.team.officer, { exact: true }).fill("Dana Cole")   // the Team page lists named officers
   await page.getByRole("button", { name: c.back, exact: true }).click()
   await page.getByRole("button", { name: c.next, exact: true }).click()
   expect(await page.evaluate(() => localStorage.getItem("platypus.v1.demo"))).toBe(before)
@@ -23,25 +25,8 @@ test("the shared setup creates the workspace only with Start workspace", async (
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1)
 })
 
-test("first-event API dates are ignored and private profile/files stay out of the request", async ({ page }) => {
-  let requestBody: Record<string, unknown> | null = null
-  await page.unroute("**/api/command")
-  await page.route("**/api/command", r => {
-    requestBody = r.request().postDataJSON()
-    return r.fulfill({ json: { source: "ai", ops: [{ op: "create_event", name: "Fictional API Dinner", type: "social", headcount: 30, venue: "campus", food: "offsite", funding: "usg", speaker: false, date: "2099-01-01", officialDeadline: "2098-01-01" }] } })
-  })
-  await openSetup(page)
-  await page.getByRole("button", { name: "Spring dinner", exact: true }).click()
-  await page.getByRole("button", { name: "Plan it", exact: true }).click()
-  await page.locator("summary").filter({ hasText: "Event details" }).click()
-  await expect(page.getByLabel("Event name", { exact: true })).toHaveValue("Fictional API Dinner")
-  await expect(page.getByLabel("Event date", { exact: true })).not.toHaveValue("2099-01-01")
-  expect(requestBody).not.toBeNull()
-  expect(JSON.stringify(requestBody)).not.toMatch(/personalBuffer|busyWeeks|dataUrl|files|careerGoal|phone/)
-  await page.getByRole("button", { name: "Exit", exact: true }).click()
-  expect(await page.evaluate(() => JSON.parse(localStorage.getItem("platypus.v1.demo")!).events.length)).toBe(3)
-})
-
+// The first event's API-date test moved out with the first event (ob-7: it is part of the phase 2 tour, not setup); the date rules themselves
+// are covered by the unit tests of the planner (src/test/onboardingFirstEvent.test.ts).
 test("renaming a role saves itself, can be undone, and follows through team and handoff", async ({ page }) => {
   await page.goto("/#/settings")
   await page.getByRole("button", { name: "Roles & teams", exact: true }).click()
