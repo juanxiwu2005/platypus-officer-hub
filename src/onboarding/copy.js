@@ -6,16 +6,38 @@
  */
 export const onboardingCopy = {
     // shell
-    exit: "Exit", back: "Back", next: "Continue", skip: "Skip for now", progress: "Walkthrough progress",
+    exit: "Exit", back: "Back", next: "Continue", skip: "Skip for now", progress: "Walkthrough progress", enterHint: "to continue",
+    sections: { club: "Club", team: "Team", invite: "Invite" },
     demo: "Demo", demoNote: "Fictional data. It stays in this browser.",
     // welcome gate (OB-03)
     welcomeTitle: "Welcome to Platypus", welcomeLead: "Your club's chief of staff.",
-    welcomeBody: "Plan your first event in 5 minutes.",
+    welcomeBody: "Set up your club in about 3 minutes.",
     start: "Start walkthrough", explore: "Explore the sample club",
-    // founder flow: screen 1 (name and first event), screen 2 (team, with the constitution reading), screen 3 (invite)
+    // founder flow (ob-7): name, mission, start, work groups, who does what, invite, ready. firstEvent is kept for the phase 2 tour (not shown in setup).
     founder: {
+        // ob-7 (2026-12-02): one question per screen. Club: name, then mission.
         name: {
-            title: "Name your club", field: "Club name", example: "e.g. Sun Devil Robotics Club",
+            title: "What's your club called?", field: "Club name", example: "e.g. Sun Devil Robotics Club",
+        },
+        mission: {
+            title: "In one sentence, what does {club} do?", titleFallback: "your club", field: "Mission", example: "Write one sentence",
+            presetsLabel: "Mission ideas",
+            presets: [
+                "Turn curious students into leaders who build things that last.",
+                "Take on projects none of us could pull off alone.",
+                "Give every member a team, a stage and a reason to stay.",
+                "Leave this campus better than we found it, one event at a time.",
+                "Make this the club people call the best part of college.",
+            ],
+        },
+        start: {
+            title: "How should we start your team?",
+            standard: "Standard officers", standardNote: "6 roles, 4 work groups",
+            constitution: "Import your constitution", constitutionNote: "AI reads the officer titles",
+            solo: "Just me for now", soloNote: "Add roles later",
+        },
+        groups: {
+            title: "Name your work groups.", name: "Work group name", add: "+ Work group", remove: "Remove", newGroup: "New group",
         },
         constitution: {
             open: "Import roles from your constitution", sample: "Use sample", upload: "Upload a file", paste: "Paste text",
@@ -31,13 +53,15 @@ export const onboardingCopy = {
             tooLong: "This document is very long. Paste the sections about officers and departments.", unreadable: "This file could not be read.",
         },
         team: {
-            title: "Who's on your team?", role: "Role", person: "Person", open: "Open position", invited: "Officers add their own contact details.",
-            add: "Add role", remove: "Remove", newRole: "New role", top: "Top", reportsTo: "Reports to", duties: "Duties", editDuties: "Edit duties", nobody: "Nobody (top)",
-            suggested: "AI suggested roles.", use: "Use these suggestions", sameName: "Each officer needs a different name.",
-            // Start workspace finishes setup here (it was on the Confirm screen up to ob-5). Stored values stay "start-workspace" / "keep-demo".
-            start: "Start workspace", keep: "Keep current demo", replaceWarning: "This replaces the current demo workspace.",
-            missing: "Plan your first event before you start.", saveFailed: "Your club could not be saved. Export your current data and retry before leaving this page.",
-            // completeSetup needs a mission and the walkthrough no longer asks for one: a constitution reading may give one, otherwise this. Editable in Settings.
+            title: "Who does what?", role: "Role", officer: "Officer name", you: "Your name", example: "e.g. Alexander", noName: "No name yet", youTag: "you",
+            reportsTo: "Reports to", nobody: "Nobody (top)", group: "Work group", addUnder: "+ Role under {role}", add: "+ Role", remove: "Remove",
+            nextRole: "Next role", sample: "Use sample names", chart: "Your club's organization chart", editing: "Selected role",
+            newRole: "New role", sameName: "Each officer needs a different name.",
+            suggested: "AI suggested roles.", use: "Use these suggestions",
+            // Continue on this screen creates the club (ob-7; Start workspace up to ob-6). Stored values stay "start-workspace" / "keep-demo".
+            keep: "Keep current demo", replaceWarning: "This replaces the current demo workspace.",
+            saveFailed: "Your club could not be saved. Export your current data and retry before leaving this page.",
+            // completeSetup needs a mission. The Mission screen asks for one; an address typed past it gets this line, editable in Settings.
             mission: "Plan events together and follow through.",
         },
         firstEvent: {
@@ -53,7 +77,16 @@ export const onboardingCopy = {
             ],
             fields: { name: "Event name", date: "Event date", type: "Event type", headcount: "Headcount", venue: "Venue", food: "Food", funding: "Funding", speaker: "Includes a guest speaker", source: "Planned with" },
         },
-        invite: { title: "Your club is ready.", lead: "Invite your officers.", copy: "Copy link", copied: "Copied", copyFailed: "Press Ctrl+C to copy.", whatsapp: "WhatsApp", email: "Email", link: "Officer invitation link", permission: "Only people with this link can join.", preview: "See what your officers will see", today: "Go to Reminders", invited: "Invited", joined: "Joined", open: "Open position", officers: "Officers", subject: "Join {club} on Platypus", message: "Join {club} on Platypus as an officer: {link}" },
+        // Invite (ob-7): one message to copy, as an email or for a group chat. links.ts still builds the link and the short message.
+        invite: {
+            title: "Invite your officers.", email: "Email", chat: "Group chat", style: "Message style", text: "Invitation message",
+            copyMessage: "Copy message", copyLink: "Copy link", copied: "Copied", copyFailed: "Press Ctrl+C to copy.", reset: "Reset text",
+            subject: "Join {club} on Platypus", message: "Join {club} on Platypus as an officer: {link}",
+            emailBody: "Subject: Join {club} on Platypus\n\nHi everyone,\n\nI set up {club} on Platypus so we can plan events, split the work and keep each other on track, all in one place.\n\nJoin here and pick your role. It takes about two minutes:\n{link}\n\nLet's make this our best year yet.\n{name}",
+            chatBody: "Hey team! {club} is on Platypus now. Join here and pick your role (2 min): {link}",
+            preview: "See what your officers will see", today: "Go to Reminders",
+        },
+        ready: { title: "{club} is ready.", roles: "roles", groups: "work groups", named: "officers named", today: "Go to Reminders", preview: "See what your officers will see" },
     },
     // member preview (OB-07, OB-08): Invitation (with name and email since ob-6), Reminders, Busy weeks, Done
     member: {

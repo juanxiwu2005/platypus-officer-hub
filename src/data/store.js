@@ -16,7 +16,7 @@ import { clearLocalDocs } from "../lib/localDocs";
 import { applySchedule, computeSchedule, topoOrder } from "../engine/schedule";
 import { buildEventNodes, CORE_EVENT_STEP_KEYS, EVENT_STEPS, orgSteps } from "../engine/playbooks";
 import { newWorkflowTemplate, saveWorkflowTemplateDraft, publishWorkflowTemplate, duplicateWorkflowTemplate, setDefaultWorkflowTemplate, discardWorkflowTemplateDraft, restoreWorkflowPreset } from "./workflowTemplates";
-import { ensureWorkflowPresetTeams } from "./workflowTeamDefaults";
+import { applySetupTeams, ensureWorkflowPresetTeams } from "./workflowTeamDefaults";
 import { saveWorkflowTeams } from "./workflowTeamSettings";
 import { nextCounter } from "../lib/ids";
 import { PHASES, ancestorsOf, cleanPatch, createsLoop, phaseOrderOf } from "../lib/stepOrder";
@@ -742,7 +742,8 @@ function baseReducer(state, action) {
         case "saveAvailability": return applySectionSave(state, action);
         case "completeSetup": {
             const next = startWorkspace(state, action.draft, action.event, action.date, action.inviteCode, action.taskDueDays, action.clubBufferBusinessDays, action.workflow, action.reminderMode, action.workflowBranches);
-            return next === state ? state : ensureWorkflowPresetTeams(next);
+            // ob-7: the work groups named in setup are stored first; the preset check then only fills what is missing.
+            return next === state ? state : ensureWorkflowPresetTeams(action.teams ? applySetupTeams(next, action.teams.teams, action.teams.roleTeams) : next);
         }
         case "newWorkflowTemplate": return newWorkflowTemplate(state, action.id, action.name);
         case "saveWorkflowTemplateDraft": return saveWorkflowTemplateDraft(state, action.id, action.draft);

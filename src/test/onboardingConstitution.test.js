@@ -19,7 +19,7 @@ const doc = (text = SAMPLE_CONSTITUTION, checksum = "sum-1") => ({ fileName: "sa
 let current;
 const fresh = (over = {}) => ({
     club: clubDraft(seedDemo()), doc: doc(), reading: { status: "idle" }, applied: false, structureTouched: false, missionTouched: false,
-    steps: [], workflowTouched: false, buffer: 3, sentence: "", event: null, date: "", source: "", confirmed: false, inviteCode: "x", skipped: [], ...over,
+    steps: [], workflowTouched: false, buffer: 3, sentence: "", event: null, date: "", source: "", confirmed: false, inviteCode: "x", skipped: [], start: null, teams: [], roleTeams: {}, ...over,
 });
 let calls = [];
 function mockFetch(handler) {

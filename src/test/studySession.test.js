@@ -183,7 +183,7 @@ describe("the export", () => {
         act(() => { beginWalkthrough(); });
         const session = currentSession();
         const attempt = loadOnboardingRecord().attempts.at(-1);
-        recordStep(attempt.id, "founder.name", "enter"); // ob-6: the first event is on screen 1
+        recordStep(attempt.id, "founder.name", "enter"); // ob-7: setup has no first event, so a Skip here is not a first-event answer
         now = T + 1000;
         recordStep(attempt.id, "founder.name", "skip");
         recordStep(attempt.id, "founder.name", "leave");
@@ -203,7 +203,7 @@ describe("the export", () => {
             id: session.id, startedAt: "2026-11-07T17:46:40.337Z", startedAtMs: T, startedAtAz: "2026-11-07 10:46:40.337",
             attempt: attempt.id, outcome: "exited",
             setupCompletedAt: new Date(T + 2000).toISOString(), setupCompletedAtMs: T + 2000, setupCompletedAtAz: "2026-11-07 10:46:42.337", setupChoice: "start-workspace",
-            firstEventChoice: "skipped", reminderModeChoice: null, entries: 1, previousEntriesCleared: 49, previousAttemptsCleared: 1,
+            firstEventChoice: null, reminderModeChoice: null, entries: 1, previousEntriesCleared: 49, previousAttemptsCleared: 1,
         };
         expect(out.sessions).toEqual([item]);
         expect(out.session).toEqual({ ...item, olderEntriesLeftOut: 50, olderAttemptsLeftOut: 1 });

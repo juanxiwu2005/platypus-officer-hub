@@ -66,6 +66,8 @@ const ALLOWED = {
     "src/styles/ck-01-onboarding-matrix.css|.tbl.ck-table select.ck-select": "an invisible menu laid over a status chip; the chip is what shows",
     "src/styles/ob-07-member-invitation.css|.ob-m-opt input": "a radio inside a whole-row option",
     "src/styles/ob-07-member-invitation.css|.ob-m-seg input": "an invisible radio over a segment",
+    "src/styles/ob-10-setup.css|.ob7-group input": "a work-group name edited in place at heading size, like the workflow title",
+    "src/styles/ob-10-setup.css|.ob7-message textarea": "the invitation message: a multi-line message box, not a form field",
     "src/styles/dx-04-touch-targets.css|:is(select, input:not([type=\"checkbox\"], [type=\"radio\"], [type=\"range\"], [type=\"color\"]))": "DX-04 touch floor for fields (agrees with the medium tier on touch)",
     "src/styles/dx-04-touch-targets.css|:is(.tbl, .mini-card, .crm-card, .task-card, .menu, .m-menu) :is(.btn, .chip, select)": "DX-04 touch floor for dense rows (agrees with the small tier on touch)",
     "src/components/workflowLibrary/workflowLibrary.css|.wfl-bar .wfl-name input": "the workflow title, edited in place at heading size",

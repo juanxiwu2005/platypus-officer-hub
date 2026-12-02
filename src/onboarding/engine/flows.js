@@ -1,10 +1,15 @@
-// ob-6 (S6, 2026-11-23): three founder screens. Screen 1 holds the club name and the first event (its Skip for now skips the event only; the
-// name is still required), Team finishes setup (Confirm is gone) and opens the constitution reading inline, and Goals is gone. The member
-// preview has four screens: Invitation now asks for the name and email (You is gone) and About you is gone. Old addresses redirect (src/App.tsx).
+// ob-7 (Juanxi, 2026-12-02, design A with "click the organization chart"): one question per screen. Club: name, then one-sentence mission.
+// Team: how to start (standard officers, constitution or just me), the work groups, then who does what on the organization chart; Continue on
+// that screen creates the club. Invite: one message to copy. Ready closes setup. The first event and how reminders go out moved to phase 2
+// (the guided tour, not built yet); new clubs start with reminders sent automatically. The member preview is unchanged. Old addresses redirect.
 export const FOUNDER_STEPS = [
-    { id: "founder.name", path: "founder/name", label: "Name and first event", optional: true },
-    { id: "founder.team", path: "founder/team", label: "Team", optional: false },
-    { id: "founder.invite", path: "founder/invite", label: "Invite", optional: false },
+    { id: "founder.name", path: "founder/name", label: "Club name", optional: false, section: "club" },
+    { id: "founder.mission", path: "founder/mission", label: "Mission", optional: false, section: "club" },
+    { id: "founder.start", path: "founder/start", label: "How to start", optional: false, section: "team" },
+    { id: "founder.groups", path: "founder/groups", label: "Work groups", optional: false, section: "team" },
+    { id: "founder.team", path: "founder/team", label: "Who does what", optional: false, section: "team" },
+    { id: "founder.invite", path: "founder/invite", label: "Invite", optional: false, section: "invite" },
+    { id: "founder.ready", path: "founder/ready", label: "Ready", optional: false },
 ];
 export const MEMBER_STEPS = [
     { id: "member.invitation", path: "member/invitation", label: "Invitation", optional: false },

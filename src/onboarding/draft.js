@@ -7,6 +7,7 @@ import { DEFAULT_CLUB_BUFFER_DAYS, validClubBuffer } from "../data/settingsDefau
 import { orgSteps } from "../engine/playbooks";
 import { withOwners } from "../engine/workflow";
 import { deleteJson, loadJson, saveJson } from "../lib/localDocs";
+import { presetGroups } from "./founder/setup/groups";
 const DRAFT_ID = "onboarding-draft"; // an older "setup-draft" record is left as it is (its importer was removed in ob-6)
 const TAB_KEY = "platypus.v1.onboarding.draft"; // sessionStorage: which saved draft belongs to this tab's current walkthrough
 const WEEK = 7 * 86400000;
@@ -41,6 +42,7 @@ export function freshDraft(state) {
         buffer: validClubBuffer(state.org.settings.clubBufferBusinessDays) ? state.org.settings.clubBufferBusinessDays : DEFAULT_CLUB_BUFFER_DAYS,
         sentence: "", event: null, date: "", source: "", confirmed: false,
         inviteCode: crypto.randomUUID(), skipped: [],
+        start: null, teams: presetGroups(), roleTeams: {},
     };
 }
 /**

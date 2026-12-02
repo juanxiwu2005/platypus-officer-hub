@@ -1,24 +1,17 @@
 import { validateClub } from "../../../data/settings";
 import { fillEmails } from "../../../data/structure";
-import { validDate } from "../../../lib/commands";
 import { onboardingCopy } from "../../copy";
+import { groupsError, setupRoleTeams } from "../setup/groups";
 const c = onboardingCopy.founder.team;
-/** The screen whose Skip for now means "no first event" (screen 1 since ob-6). */
-export const EVENT_STEP = "founder.name";
 /**
- * What Start workspace on the Team screen passes to completeSetup (it was the Confirm screen's job up to ob-5): the planned first event and its
- * date, or, after Skip for now on screen 1, no event and no date. Arriving without planning and without skipping (an address typed by hand)
- * still asks for the first event. The walkthrough no longer asks for a mission, so an empty one becomes the standard line (editable in Settings);
- * goals are never written here (a new club starts with none). Emails are made from the officers' names, as on the Team screen.
+ * What Continue on Who does what passes to completeSetup (ob-7, 2026-12-02): the club with its mission, roles and officers (emails made from
+ * the names, as before), and the work groups with each role's group. There is no first event any more: it moved to the phase 2 tour.
+ * An empty mission (an address typed by hand past the Mission screen) becomes the standard line, editable in Settings; goals are never written.
  */
-export function finishSetup(d, team, today) {
-    const noEvent = !d.event && d.skipped.includes(EVENT_STEP);
-    const planned = !!d.event && validDate(d.date) && d.date >= today;
-    if (!planned && !noEvent)
-        return { ok: false, problem: c.missing, needsEvent: true };
+export function finishSetup(d, team) {
     const club = { ...d.club, people: fillEmails(team.people), mission: d.club.mission.trim() || c.mission, goals: [] };
-    const error = validateClub(club);
+    const error = validateClub(club) ?? groupsError(d.teams);
     if (error)
-        return { ok: false, problem: error, needsEvent: false };
-    return { ok: true, club, event: noEvent ? null : d.event, date: noEvent ? "" : d.date };
+        return { ok: false, problem: error };
+    return { ok: true, club, teams: { teams: d.teams.map(t => ({ id: t.id, name: t.name.trim() })), roleTeams: setupRoleTeams(d.teams, d.roleTeams, club.roles) } };
 }

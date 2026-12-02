@@ -61,24 +61,30 @@ const CSS_RULES = [
 ];
 const scan = (text, rules) => rules.filter(r => r.pattern.test(text)).map(r => r.name);
 describe("OB-09 guard", () => {
-    const files = ["onboarding/founder/Invite.tsx", "onboarding/founder/team/finish.ts", "onboarding/founder/invite/links.ts"];
+    // ob-7 screens: Name, Mission, Start, Groups, Invite and Ready never move the flow themselves (SetupScreen does), and Team only through moveForward.
+    const files = ["onboarding/founder/Invite.tsx", "onboarding/founder/team/finish.ts", "onboarding/founder/invite/links.ts", "onboarding/founder/Name.tsx", "onboarding/founder/Mission.tsx",
+        "onboarding/founder/Start.tsx", "onboarding/founder/Groups.tsx", "onboarding/founder/Ready.tsx", "onboarding/founder/setup/groups.ts", "onboarding/founder/setup/chart.ts", "onboarding/founder/setup/SetupChart.tsx"];
     it("keeps the screens off the server and storage, and off next()", () => {
         for (const f of files)
             expect(scan(read(f), SCREEN_RULES), f).toEqual([]);
-        // Team is not the last step: its Start workspace goes on to Invite with next().
+        // Team is not the last step: Continue goes on to Invite.
         expect(scan(read("onboarding/founder/Team.tsx"), SCREEN_RULES.filter(r => !r.name.includes("next()")))).toEqual([]);
     });
-    it("has Team's Start workspace create the workspace once, preserving workflow branches, behind a ref (Confirm's job up to ob-5)", () => {
+    it("has Team's Continue create the workspace once, with its work groups, workflow branches and automatic reminders, behind a ref (ob-7)", () => {
         const team = read("onboarding/founder/Team.tsx");
         expect(existsSync(join(root, "onboarding/founder/Confirm.tsx"))).toBe(false);
         expect(team.match(/tryDispatch\(/g)).toHaveLength(1);
-        expect(team).toMatch(/tryDispatch\(\{ type: "completeSetup", draft: plan\.club, event: plan\.event, date: plan\.date, inviteCode: draft\.inviteCode, clubBufferBusinessDays: draft\.buffer, workflow: draft\.steps, workflowBranches: draft\.workflowBranches \}\)/);
+        expect(team).toMatch(/tryDispatch\(\{ type: "completeSetup", draft: plan\.club, event: null, date: "", inviteCode: draft\.inviteCode, clubBufferBusinessDays: draft\.buffer, workflow: draft\.steps, workflowBranches: draft\.workflowBranches, reminderMode: "auto_email", teams: plan\.teams \}\)/);
         expect(team).toMatch(/if \(started\.current\) return/);
         expect(team).toMatch(/started\.current = true/);
         expect(team).toMatch(/recordSetup\("start-workspace"\)/);
         expect(read("onboarding/founder/team/finish.ts")).toMatch(/fillEmails\(team\.people\)/);
     });
-    it("has Invite open links in a new tab with rel=noopener noreferrer", () => { expect(read("onboarding/founder/Invite.tsx").match(/target="_blank" rel="noopener noreferrer"/g)).toHaveLength(2); });
+    it("has Invite send nothing and open nothing: the message and the link are only copied (ob-7)", () => {
+        const invite = read("onboarding/founder/Invite.tsx");
+        expect(invite).toMatch(/navigator\.clipboard\.writeText/);
+        expect(invite).not.toMatch(/href=|mailto:|wa\.me|window\.open/);
+    });
     it("catches each violation (these samples must be flagged)", () => {
         const bad = {
             "calls the org or workspace server": "fetch('/api/org/state')",
@@ -90,7 +96,8 @@ describe("OB-09 guard", () => {
         for (const rule of SCREEN_RULES)
             expect(scan(bad[rule.name], SCREEN_RULES), rule.name).toContain(rule.name);
     });
-    it("keeps the stylesheet to tokens and no layout motion", () => { expect(scan(read("styles/ob-09-confirm-invite.css"), CSS_RULES)).toEqual([]); });
+    it("keeps the stylesheets to tokens and no layout motion", () => { for (const f of ["styles/ob-09-confirm-invite.css", "styles/ob-10-setup.css"])
+        expect(scan(read(f), CSS_RULES), f).toEqual([]); });
     it("catches each stylesheet violation (these samples must be flagged)", () => {
         const bad = {
             "!important": ".a { color: red !important; }",

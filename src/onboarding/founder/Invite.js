@@ -1,40 +1,39 @@
-import { jsx as _jsx, jsxs as _jsxs, Fragment as _Fragment } from "react/jsx-runtime";
+import { jsx as _jsx, jsxs as _jsxs } from "react/jsx-runtime";
 import { useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
 import { useStore } from "../../data/store";
+import { presidentRole } from "../../data/structure";
 import { onboardingCopy } from "../copy";
-import { useFlow } from "../engine/useFlow";
-import { endWalkthrough, recordEvent } from "../record";
-import { emailHref, inviteUrl, officerRows, whatsappHref } from "./invite/links";
+import { inviteUrl } from "./invite/links";
+import { SetupScreen } from "./setup/Screen";
 const c = onboardingCopy.founder.invite;
+/** The written invitation for a club: the email (with its subject line) or the short group-chat line, both with the club's own link. */
+export function inviteText(kind, club, link, president) {
+    return (kind === "email" ? c.emailBody : c.chatBody).replaceAll("{club}", club).replaceAll("{link}", link).replaceAll("{name}", president);
+}
 /**
- * Screen 3 of 3 in the founder flow (ob-6): the invitation moment. Nothing is sent from here: Copy link uses the clipboard, and WhatsApp and Email are plain
- * links that open a written message in a new tab. The list is local: Joined means that officer finished setup in this browser (the demo has no server).
- * "See what your officers will see" continues the same walkthrough into the member preview; it does not end the attempt.
+ * Founder screen 6 (ob-7): the invitation, as one message the president copies and sends from their own email or group chat. Nothing is
+ * sent from here and nothing about the officers is listed: in a club made a minute ago nobody has been invited yet. The text can be edited
+ * before copying (Reset text brings the original back). The club already exists, so there is no Back.
  */
 export function Invite() {
     const { state } = useStore();
-    const flow = useFlow();
-    const navigate = useNavigate();
-    const input = useRef(null);
-    const [copied, setCopied] = useState("idle");
+    const area = useRef(null);
+    const [kind, setKind] = useState("email");
+    const [edited, setEdited] = useState({});
+    const [copied, setCopied] = useState(null);
     const link = inviteUrl(state.org.inviteCode, window.location.origin, window.location.pathname);
-    const club = state.org.name;
-    const rows = officerRows(state.roles, state.people);
-    if (!flow)
-        return null;
-    const copy = async () => {
+    const president = state.people.find(p => p.id === presidentRole(state.roles)?.holderId)?.name ?? "";
+    const text = edited[kind] ?? inviteText(kind, state.org.name, link, president);
+    const copy = async (what) => {
         try {
-            await navigator.clipboard.writeText(link);
-            setCopied("yes");
+            await navigator.clipboard.writeText(what === "message" ? text : link);
+            setCopied({ what, ok: true });
         }
         catch {
-            setCopied("failed");
-            input.current?.focus();
-            input.current?.select();
+            setCopied({ what, ok: false });
+            area.current?.focus();
+            area.current?.select();
         }
     };
-    const preview = () => { recordEvent(flow.current.id, "leave"); recordEvent("member.invitation", "enter"); navigate("/welcome/member/invitation"); };
-    const today = () => { recordEvent(flow.current.id, "complete"); endWalkthrough("completed"); navigate("/"); };
-    return _jsxs("section", { className: "ob-card ob-i9", "aria-labelledby": "ob-i9-h", children: [_jsxs("div", { children: [_jsx("h1", { id: "ob-i9-h", children: c.title }), _jsx("p", { className: "ob-lead", children: c.lead })] }), _jsxs("div", { className: "ob-actions", children: [_jsx("button", { type: "button", className: "btn", onClick: () => void copy(), children: copied === "yes" ? c.copied : c.copy }), _jsx("a", { className: "btn", href: whatsappHref(club, link), target: "_blank", rel: "noopener noreferrer", children: c.whatsapp }), _jsx("a", { className: "btn", href: emailHref(club, link), target: "_blank", rel: "noopener noreferrer", children: c.email })] }), _jsx("input", { ref: input, className: "ob-i9-link", readOnly: true, value: link, "aria-label": c.link, onFocus: e => e.currentTarget.select() }), _jsx("p", { role: "status", className: "ob-i9-note small muted", children: copied === "failed" ? c.copyFailed : "" }), _jsx("p", { className: "small muted", children: c.permission }), _jsx("ul", { className: "ob-i9-list", "aria-label": c.officers, children: rows.map(r => _jsxs("li", { className: "ob-i9-row", "data-status": r.status, children: [_jsx("span", { className: "ob-i9-who", children: r.status === "open" ? _jsxs(_Fragment, { children: [_jsx("b", { children: r.role }), _jsx("span", { className: "muted", children: c.open })] }) : _jsxs(_Fragment, { children: [_jsx("b", { children: r.name }), _jsx("span", { className: "muted", children: r.role })] }) }), r.status !== "open" && _jsx("span", { className: `ob-i9-status is-${r.status}`, "data-testid": "officer-status", children: r.status === "joined" ? c.joined : c.invited })] }, r.id)) }), _jsxs("div", { className: "ob-actions", children: [_jsx("button", { type: "button", className: "btn btn-primary", onClick: preview, children: c.preview }), _jsx("button", { type: "button", className: "btn", onClick: today, children: c.today })] })] });
+    return _jsx(SetupScreen, { id: "ob-invite", title: c.title, back: false, children: _jsxs("div", { className: "ob7-invite", children: [_jsxs("div", { className: "ob7-row is-spread", children: [_jsxs("div", { className: "seg", role: "group", "aria-label": c.style, children: [_jsx("button", { type: "button", "aria-pressed": kind === "email", onClick: () => { setKind("email"); setCopied(null); }, children: c.email }), _jsx("button", { type: "button", "aria-pressed": kind === "chat", onClick: () => { setKind("chat"); setCopied(null); }, children: c.chat })] }), edited[kind] !== undefined && _jsx("button", { type: "button", className: "btn btn-quiet small", onClick: () => setEdited(e => { const { [kind]: _gone, ...rest } = e; void _gone; return rest; }), children: c.reset })] }), _jsx("div", { className: `ob7-message${copied?.ok ? " is-copied" : ""}`, children: _jsx("textarea", { ref: area, "aria-label": c.text, rows: kind === "email" ? 12 : 4, value: text, onChange: e => { setEdited(x => ({ ...x, [kind]: e.target.value })); setCopied(null); } }) }), _jsxs("div", { className: "ob7-row is-end", children: [_jsx("p", { role: "status", className: "small muted ob7-status", children: copied && !copied.ok ? c.copyFailed : "" }), _jsx("button", { type: "button", className: "btn", onClick: () => void copy("link"), children: copied?.what === "link" && copied.ok ? `✓ ${c.copied}` : c.copyLink }), _jsx("button", { type: "button", className: "btn btn-primary", onClick: () => void copy("message"), children: copied?.what === "message" && copied.ok ? `✓ ${c.copied}` : c.copyMessage })] })] }) });
 }

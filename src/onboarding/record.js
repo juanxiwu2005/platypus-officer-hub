@@ -2,10 +2,12 @@ import { finishAttempt, loadOnboardingRecord, markSetup, markWelcomeSeen, record
 import { beginSession } from "../lib/studySession";
 /** The walkthrough's current attempt lives in sessionStorage, so a reload keeps recording into the same attempt. */
 const ACTIVE = "platypus.v1.onboarding.active";
+// ob-7 (2026-12-02): seven founder screens (Name, Mission, Start, Work groups, Who does what, Invite, Ready), no first event and no
+// reminders question in setup; the club is created on Who does what and starts with reminders sent automatically (auto_email).
 // ob-6 (S6, 2026-11-23): three founder screens (Name and first event, Team, Invite) and four member screens; see engine/flows.ts.
 // ob-5 (S2, 2026-11-22): the founder Reminders screen is removed; new clubs start with "I review, Platypus sends" (review_then_auto).
 // ob-4 (P3-H, 2026-11-08): a new optional founder screen, Reminders, between First event and Confirm. ob-3: First event can be skipped (ob-2: it was required).
-export const FLOW_VERSION = "ob-6";
+export const FLOW_VERSION = "ob-7";
 const read = () => { try {
     return window.sessionStorage.getItem(ACTIVE);
 }

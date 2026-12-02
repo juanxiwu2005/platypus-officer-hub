@@ -103,15 +103,23 @@ export function markSetup(attemptId, choice) {
     attempt.setupChoice = choice;
     save(record);
 }
-/** The screen that holds the first event: its own screen up to ob-5; since ob-6 (S6, 2026-11-23) the first screen, together with the club name. */
-export const firstEventStep = (flowVersion) => /^ob-[1-5]$/.test(flowVersion ?? "ob-1") ? "founder.first-event" : "founder.name";
+/**
+ * The screen that holds the first event: its own screen up to ob-5; in ob-6 (S6, 2026-11-23) the first screen, together with the club name.
+ * From ob-7 (2026-12-02) setup has no first event (it moved to the phase 2 tour), so there is no such screen: null.
+ */
+export const firstEventStep = (flowVersion) => {
+    const v = flowVersion ?? "ob-1";
+    if (/^ob-[1-5]$/.test(v))
+        return "founder.first-event";
+    return v === "ob-6" ? "founder.name" : null;
+};
 /**
  * Whether the president planned a first event or pressed Skip for now, read from the step events only (nothing typed):
  * the last time the First event screen was left forward (before setup ended, when it did), was that a Skip? null when it never was.
  * The screen follows the attempt's own flowVersion (firstEventStep), so files with older attempts export the same answer as before.
  */
 export function firstEventChoice(attempt, step = firstEventStep(attempt?.flowVersion)) {
-    if (!attempt)
+    if (!attempt || !step)
         return null;
     const until = attempt.setupCompletedAt ?? Infinity;
     const own = attempt.steps.filter(s => s.step === step && s.at <= until);
