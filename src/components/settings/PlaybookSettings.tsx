@@ -11,7 +11,7 @@ import "../../styles/pb-01-playbook.css"
  * Undo step, like the other Settings sections. Loaded on demand with Settings.
  */
 const MANAGERS: { id: Settings["managers"]; label: string; hint: string }[] = [
-  { id: "president", label: "President only", hint: "The VP can still add tips" },
+  { id: "president", label: "President only", hint: "The VP can still add tips and delete or merge questions" },
   { id: "lead", label: "President and VP", hint: "Recommended · default" },
   { id: "officers", label: "Every current officer", hint: "Every officer can change what the club always does" },
 ]

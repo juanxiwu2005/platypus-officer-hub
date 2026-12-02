@@ -4,6 +4,8 @@ import { MAX_DUTIES, MAX_ROLES, hasReportingLoop, orderRoles } from "./structure
 import type { CommandOp } from "../lib/commands"
 import { sanitizeOps, validDate } from "../lib/commands"
 import { canLead, isOfficer } from "./permissions"
+import { can, type Capability } from "./capabilities"
+import { roleChangeError } from "./roleEdits"
 import { seasonRecord, syncSeasonRoles } from "./handoff"
 import { CLUB_BUFFER_PRESETS, EVENT_CREATOR_CHOICES, FOLLOWUP_DAY_RANGE, MAX_EVENT_CREATORS, REMINDER_CAP_RANGE, TASK_DUE_CHOICES, validClubBuffer, validTaskDueDays } from "./settingsDefaults"
 import { applySchedule } from "../engine/schedule"
@@ -229,7 +231,7 @@ export function rolesProblem(s: DemoState, roles: Role[]): string | null {
     const used = roleInUse(s, old, roles)
     if (used) return `${old.displayName} is still used by ${used}. Use Close role to move its work and keep its history.`
   }
-  return validateRoles(roles, s.people)
+  return roleChangeError(s, roles) ?? validateRoles(roles, s.people)
 }
 
 /** The checks behind every part save and saveProfile, in one place: the reducers refuse exactly when this returns a refusal. */
@@ -246,7 +248,8 @@ export function whyRefused(s: DemoState, a: SaveAction): SaveRefusal | null {
     if (a.personId !== s.viewerId || !s.people.some(p => p.id === a.personId)) return { reason: "denied", message: "You can change only your own free times." }
     return invalid(validateAvailability(a.overrides))
   }
-  if (!canLead(s)) return { reason: "denied", message: LEADS_ONLY_MESSAGE }
+  const capability: Capability = a.type === "saveRoles" || a.type === "saveDirectory" ? "roles.edit" : "club.edit"
+  if (!can(s, capability)) return { reason: "denied", message: LEADS_ONLY_MESSAGE }
   switch (a.type) {
     case "saveClubProfile": return invalid(clubProfileProblem(s, a.profile))
     case "saveRoles": return invalid(rolesProblem(s, a.roles))
@@ -430,7 +433,9 @@ export function completeSetup(s: DemoState, d: ClubDraft, rawEvent: unknown, eve
   const { reminderMode: _earlier, matchingMode: _matchingMode, eventCreatorIds: earlierCreators, ...rest } = s.org.settings; void _earlier; void _matchingMode
   // Chosen event creators are people: keep only those who are in the new club.
   const creators = earlierCreators?.filter(id => people.some(p => p.id === id))
-  const kept = { ...rest, ...(creators ? { eventCreatorIds: creators } : {}) }
+  // Chosen roles carry over only when the new club still has them.
+  const creatorRoles = rest.eventCreatorRoleIds?.filter(id => roles.some(r => r.id === id))
+  const kept = { ...rest, ...(creators ? { eventCreatorIds: creators } : {}), ...(creatorRoles ? { eventCreatorRoleIds: creatorRoles } : {}) }
   return applySchedule({ ...cleanWorkspace, viewerId: president.holderId!, org: { ...cleanOrg, name: d.name.trim(), mission: d.mission.trim(), goals: d.goals.map(g => ({ ...g, current: 0 })), workspace: d.workspace, setupCompletedOn: s.today, inviteCode, ...(steps ? { eventWorkflow: { steps, ...(branches ? { branches: structuredClone(branches) } : {}), updatedOn: s.today, summary: describeWorkflow(steps) } } : { eventWorkflow: undefined }), settings: { ...kept, reminderMode: reminderMode ?? DEFAULT_REMINDER_MODE, ...(taskDueDays ? { taskDueDays } : {}), ...(clubBufferBusinessDays !== undefined ? { clubBufferBusinessDays } : {}) } }, roles, people, events: event ? [event] : [], nodes, nudges: [], contributions: [], contacts: [], organizations: [], interactions: [], funding: [], handoff: null, handoffRoles: [], roleTerms: [], archivedRoles: [], feedback: [], changeSets: [], extensionRequests: [], notifications: [], silenceCases: [], protocolLog: [], officerGrants: [] })
 }
 

@@ -8,7 +8,8 @@ import type { DemoState } from "../data/types"
 // Event Details stay open to every officer (Juanxi, S0).
 const base = seedDemo("2026-10-22", "v2")
 const as = (viewerId: string, s: DemoState = base): DemoState => ({ ...s, viewerId })
-const withMode = (mode: "leads" | "everyone" | "chosen", ids: string[] = []): DemoState => ({ ...base, org: { ...base.org, settings: { ...base.org.settings, eventCreators: mode, eventCreatorIds: ids } } })
+// Chosen creators are roles (Settings overhaul, 2026-12-02): maya holds r-fin and sam holds r-mkt.
+const withMode = (mode: "leads" | "everyone" | "chosen", roleIds: string[] = []): DemoState => ({ ...base, org: { ...base.org, settings: { ...base.org.settings, eventCreators: mode, eventCreatorRoleIds: roleIds } } })
 const withVp = (): DemoState => ({ ...base, roles: [...base.roles, { id: "vp", fn: "vice_president" as const, displayName: "VP", holderId: "maya" }], people: base.people.map(p => p.id === "maya" ? { ...p, roleId: "vp" } : p) })
 const night = (s: DemoState) => s.events.find(e => e.id === "e-night")!
 const NEW_DATE = "2026-12-03"
@@ -37,9 +38,9 @@ describe("updateEvent permissions", () => {
   })
 
   it("an officer the president chose can change the date; one not chosen cannot", () => {
-    const chosen = as("maya", withMode("chosen", ["maya"]))
+    const chosen = as("maya", withMode("chosen", ["r-fin"]))
     expect(night(reducer(chosen, { type: "updateEvent", id: "e-night", patch: { date: NEW_DATE } })).date).toBe(NEW_DATE)
-    const other = as("sam", withMode("chosen", ["maya"]))
+    const other = as("sam", withMode("chosen", ["r-fin"]))
     expect(reducer(other, { type: "updateEvent", id: "e-night", patch: { date: NEW_DATE } })).toBe(other)
   })
 

@@ -49,6 +49,7 @@ import { normalizeTerms } from "./roleTerms"
 import { withActivity } from "./activity"
 import { withActivityBackfill } from "./activityBackfill"
 import { isOfficer } from "./permissions"
+import { can, withEventCreatorRoles } from "./capabilities"
 import { archiveEvent, cancelEvent, deleteEvent, forgetDeletedEvent, restoreEvent, unarchiveEvent, undoDeleteEvent } from "./eventLifecycle"
 import { changeRole, type RoleChange } from "./roleChanges"
 import { advancePlannedClock, afterReminderAction, confirmLegacyPlannedReminder, confirmPlannedReminder, enableReminderPlan, remindersEnabled, upgradeReminderPlan, reviewLegacyReminder } from "../reminders/adapter"
@@ -392,7 +393,7 @@ function updateNode(state: DemoState, id: string, raw: NodePatch): DemoState {
 
 function canEditBudget(state: DemoState) {
   // A budget is part of the event's shared operating record. Every current officer may maintain its line items.
-  return state.people.some(person => person.id === state.viewerId)
+  return can(state, "budget.edit")
 }
 
 function withBudgetItems(state: DemoState, eventId: string, items: BudgetLineItem[]): DemoState {
@@ -420,7 +421,7 @@ export function reducer(state: DemoState, action: Action): DemoState {
   if (next === state) return state
   // First-time setup replaces the demo club with a new one, so its record starts again from the new club's data.
   if (action.type === "completeSetup") { const { activity: _old, cheers: _oldCheers, learning: _oldLearning, ...fresh } = next; void _old; void _oldCheers; void _oldLearning; return withActivityBackfill(fresh) }
-  if (action.type === "reset" || action.type === "replace") return withActivityBackfill(withSanitizedLearning(withSanitizedReadings(withSanitizedCheers(withSanitizedChecklists(withSanitizedMeetings(next))))))
+  if (action.type === "reset" || action.type === "replace") return withEventCreatorRoles(withActivityBackfill(withSanitizedLearning(withSanitizedReadings(withSanitizedCheers(withSanitizedChecklists(withSanitizedMeetings(next)))))))
   return withActivity(state, next, action, actorOf(state, action))
 }
 
@@ -468,7 +469,7 @@ function baseReducer(state: DemoState, action: Action): DemoState {
     case "learnAction": return changeLearning(state, action.action, state.viewerId)
     case "roleChange": return changeRole(state,action.change)
     case "reportOutput": return state.feedback.some(f=>f.outputId===action.outputId&&f.reportedBy===state.viewerId)?state:{...state,feedback:[...state.feedback,{id:`report:${nextCounter(state.feedback.map(f=>f.id),/^report:(\d+)/)}`,outputId:action.outputId.slice(0,20000),text:action.text.slice(0,10000),reportedBy:state.viewerId,on:state.today,resolved:false}]}
-    case "resolveReport":return canLead(state)?{...state,feedback:state.feedback.map(f=>f.id===action.id?{...f,resolved:true}:f)}:state
+    case "resolveReport":return can(state,"reports.review")?{...state,feedback:state.feedback.map(f=>f.id===action.id?{...f,resolved:true}:f)}:state
     case "contacted":
     case "contactCadence": {
       const contact=state.contacts.find(c=>c.id===action.id),role=state.roles.find(r=>r.id===contact?.ownerRoleId)
@@ -477,8 +478,8 @@ function baseReducer(state: DemoState, action: Action): DemoState {
       return {...state,contacts:state.contacts.map(c=>c.id===contact.id?{...c,...(action.type==="contacted"?{lastContact:state.today}:{cadenceDays:action.days})}:c)}
     }
     case "startFunding": {
-      const role=state.roles.find(r=>r.holderId===state.viewerId),event=state.events.find(e=>e.id===action.eventId)
-      if((!canLead(state)&&role?.fn!=="finance")||!event||event.funding==="none"||state.funding.some(f=>f.eventId===event.id))return state
+      const event=state.events.find(e=>e.id===action.eventId)
+      if(!can(state,"funding.advance")||!event||event.funding==="none"||state.funding.some(f=>f.eventId===event.id))return state
       return {...state,funding:[...state.funding,{eventId:event.id,source:event.funding,amount:0,stage:"budget_request",spendBy:null,spent:0}]}
     }
     case "advanceFunding":
@@ -486,8 +487,8 @@ function baseReducer(state: DemoState, action: Action): DemoState {
     case "fundingSpend":
     case "fundingSpendBy":
     case "fundingPackage": {
-      const role=state.roles.find(r=>r.holderId===state.viewerId),funding=state.funding.find(f=>f.eventId===action.eventId)
-      if((!canLead(state)&&role?.fn!=="finance")||!funding)return state
+      const funding=state.funding.find(f=>f.eventId===action.eventId)
+      if(!can(state,"funding.advance")||!funding)return state
       const ids=["budget_request","budget_approved","purchase_request","purchase_approved","ordered_or_reimbursed","attendance_submitted"] as const
       let patch:Partial<typeof funding>={}
       if(action.type==="advanceFunding"){const next=ids[ids.indexOf(funding.stage)+1];if(!next)return state;patch={stage:next}}
@@ -825,7 +826,7 @@ export function loadStateWithNotice(): { state: DemoState; notice: StorageNotice
   const loaded = readStateWithNotice()
   // Data held back for download (migration_blocked) is kept exactly as it was read.
   if (loaded.notice?.kind === "migration_blocked") return { ...loaded, state: ensureWorkflowPresetTeams(loaded.state) }
-  return { ...loaded, state: withActivityBackfill(withSanitizedLearning(withSanitizedReadings(withSanitizedCheers(withSanitizedChecklists(withSanitizedMeetings(withCurrentReminders(ensureWorkflowPresetTeams(withOrgSettingsDefaults(loaded.state))))))))) }
+  return { ...loaded, state: withEventCreatorRoles(withActivityBackfill(withSanitizedLearning(withSanitizedReadings(withSanitizedCheers(withSanitizedChecklists(withSanitizedMeetings(withCurrentReminders(ensureWorkflowPresetTeams(withOrgSettingsDefaults(loaded.state)))))))))) }
 }
 
 /**
@@ -1438,9 +1439,10 @@ export function useSchedule(): Schedule {
 /** Convenience selectors */
 export function useViewer() {
   const { state } = useStore()
+  // The fallback person only fills the display; rights come from the viewer id alone, so an unknown viewer has no lead rights.
   const person = state.people.find(p => p.id === state.viewerId) ?? state.people[0]
   const role = state.roles.find(r => r.id === person.roleId)
-  const canNudge = role?.holderId === person.id && (role?.fn === "president" || role?.fn === "vice_president")
+  const canNudge = canLead(state)
   return { person, role, canNudge }
 }
 

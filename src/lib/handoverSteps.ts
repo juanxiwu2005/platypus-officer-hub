@@ -176,6 +176,8 @@ export function handoverLine(s: DemoState, steps: HandoverStep[]): { text: strin
  */
 export function visibleHandoverRoleIds(s: DemoState): string[] {
   const me = s.viewerId
+  // The same rule as capabilities.ts `isLead`, written out: this file is in the closed handover-rules chunk (learningBundle.test.ts),
+  // so it cannot import the data modules.
   const lead = s.roles.some(r => r.holderId === me && (r.fn === "president" || r.fn === "vice_president"))
   if (lead) return s.roles.map(r => r.id)
   return s.roles.filter(role => {

@@ -37,7 +37,8 @@ function topicFn(t: string): RoleFunction | null {
 /**
  * Which checklist function a role works as, read from its title. Event steps still need an owner by kind of work
  * ("finance", "marketing"...), and this is how a role like "Vice President of Finance" gets the finance steps.
- * Leadership titles keep their own: "President", "Executive Vice President". The president can rename a role and the function follows.
+ * Leadership titles keep their own: "President", "Executive Vice President". This only suggests the function of a new, unsaved role:
+ * a saved role keeps its function when renamed (Settings overhaul ②B, 2026-12-02; see roleEdits.ts `patchRole`, `roleChangeError`).
  */
 export function fnForRole(title: string): RoleFunction {
   const t = title.toLowerCase()
