@@ -30,8 +30,7 @@
 }
 .pb-q-btn:hover .pb-q-text { color: var(--accent-ink); }
 .pb-q-text { grid-area: text; min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
-.pb-q.is-read .pb-q-text { color: var(--muted); font-weight: 400; }
-.pb-q.is-open .pb-q-text { color: var(--ink); font-weight: 600; }
+/* Every question is bold, read or not (Juanxi, 2026-12-02): it heads its answers; "New" alone marks what the viewer has not opened. */
 .pb-new { grid-area: new; color: var(--accent-ink); font-size: var(--fs-md); font-weight: 600; white-space: nowrap; }
 .pb-chev { grid-area: chev; width: 16px; height: 16px; fill: none; stroke: var(--muted); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; transition: transform var(--dur-fast) var(--ease-out); }
 .pb-q.is-open .pb-chev { transform: rotate(90deg); }
@@ -122,7 +121,16 @@
 .pb-detail-lede { margin: var(--s3) 0 0; }
 .pb-detail-form { display: grid; gap: var(--s5); margin-top: var(--s5); min-width: 0; }
 .pb-detail-form .seg { justify-self: start; }
-.pb-votes { display: inline-flex; align-items: center; gap: var(--s2); }
+.pb-votes { display: flex; align-items: center; gap: var(--s2); margin: var(--s4) 0 0; }
+.pb-votes svg, .pb-score svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; vertical-align: -3px; }
+.pb-score { display: inline-flex; align-items: center; gap: var(--s1); }
+.pb-vote {
+  display: inline-flex; align-items: center; gap: var(--s2); min-height: 32px; padding: 0 var(--s4);
+  border: 1px solid var(--control-line); border-radius: var(--r-pill); background: var(--surface); color: var(--muted); font: inherit; font-size: var(--fs-sm); cursor: pointer;
+}
+.pb-vote:hover { background: var(--surface-2); color: var(--ink); }
+.pb-vote[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-ink); font-weight: 600; }
+.pb-vote[aria-pressed="true"] svg { fill: currentColor; fill-opacity: .25; }
 .pb-reasons { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s3) var(--s5); }
 .pb-reasons label { display: flex; align-items: center; gap: var(--s3); min-height: 24px; color: var(--ink); font-size: var(--fs-md); cursor: pointer; }
 .pb-reasons input { flex: none; margin: 0; accent-color: var(--accent); cursor: pointer; }

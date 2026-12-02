@@ -1,20 +1,21 @@
 import { useEffect, useId, useRef, useState } from "react"
 import { useStore } from "../../data/store"
-import { answerSet, canDeleteAnswer, canEditAnswer, canReport, liveQuestion, MAX_ANSWER_TEXT, MAX_QUESTION_TEXT, MAX_REPORT_NOTE, netVotes, newPlaybookId, playbookOf, REPORT_REASONS, reportsOn, type PlaybookAction } from "../../data/playbook"
+import { answerSet, canDeleteAnswer, canEditAnswer, canReport, liveQuestion, MAX_QUESTION_TEXT, MAX_REPORT_NOTE, newPlaybookId, playbookOf, REPORT_REASONS, reportsOn, type PlaybookAction } from "../../data/playbook"
 import { policySourceById } from "../../data/policyCatalog"
 import { sourceName } from "../../lib/sourceNames"
 import { similarQuestions } from "../../lib/playbookMatch"
 import type { DemoState, PlaybookAnswer, PlaybookQuestion, PlaybookReportReason } from "../../data/types"
 import { useRail, type Detail } from "../rail/RailContext"
 import { AnswerFields } from "./AnswerFields"
-import { capital, CategorySelect, categoriesOf, dayLabel, KIND_LABEL, managerWho, permissionLine, playbookDispatch, playbookViewer, previewPlaybook, REASON_LABEL, showInPlaybook, type PlaybookViewer } from "./shared"
+import { capital, CategorySelect, categoriesOf, dayLabel, KIND_LABEL, managerWho, permissionLine, playbookDispatch, playbookViewer, previewPlaybook, REASON_LABEL, showInPlaybook, ThumbDown, ThumbUp, type PlaybookViewer } from "./shared"
 import "../../styles/pb-01-playbook.css"
 
 /*
  * Playbook Details (design A, Juanxi 2026-12-02), in the shared right rail and built like Event Details: a serif heading with a
  * tag, two-column facts, a footer with Edit on the left, and confirmations in the same grey box. One answer shows its source,
- * when it was last updated, how helpful officers found it and any reports; "This is wrong", Edit and Delete (with Undo) follow
- * Settings › Playbook. Below it, "+ Add your experience" answers the same question. Loaded on demand with the rail.
+ * when it was last updated, thumbs up and down (one vote per officer; a thumbs down asks whether to report it) and any reports;
+ * "This is wrong", Edit (which shows the answer type and lets the managers switch Tip and Club rule) and Delete (with Undo) follow
+ * Settings › Playbook (round 2, Juanxi 2026-12-02). Below it, "+ Add your experience" answers the same question. Loaded on demand with the rail.
  */
 
 const kindTag = (kind: PlaybookAnswer["kind"]) => <span className={`pb-flair pb-flair-${kind}`} data-testid="pb-detail-kind">{KIND_LABEL[kind]}</span>
@@ -29,6 +30,7 @@ export function PlaybookAnswerDetail({ questionId, answerId, compose }: { questi
   const [mode, setMode] = useState<"view" | "edit" | "report" | "delete">("view")
   const [gone, setGone] = useState<PlaybookAnswer | null>(null)
   const [undoError, setUndoError] = useState<string | null>(null)
+  const [askReport, setAskReport] = useState(false)
 
   if (gone && !a) return <section className="pb-detail" aria-label="Answer details" data-testid="pb-detail">
     <div className="mini-card" role="status" data-testid="pb-deleted">
@@ -55,7 +57,15 @@ export function PlaybookAnswerDetail({ questionId, answerId, compose }: { questi
       ? <p className="muted pb-detail-none">No answer yet.</p>
       : mode === "edit"
         ? <EditAnswer a={a} onDone={() => setMode("view")} />
-        : <AnswerFacts a={a} viewer={viewer} />}
+        : <AnswerFacts a={a} viewer={viewer} onDown={setAskReport} />}
+    {a && mode === "view" && askReport && canReport(state, a) && <div className="mini-card" role="status" data-testid="pb-down-ask">
+      <b>Is something wrong with this {KIND_LABEL[a.kind].toLowerCase()}?</b>
+      <span className="small muted">A report tells {managerWho(state)} what to fix.</span>
+      <div className="action-row">
+        <button type="button" className="btn small" data-testid="pb-down-report" onClick={() => { setAskReport(false); setMode("report") }}>Report it</button>
+        <button type="button" className="btn btn-quiet small" onClick={() => setAskReport(false)}>Not now</button>
+      </div>
+    </div>}
     {a && mode === "report" && <ReportForm a={a} onDone={() => setMode("view")} />}
     {a && mode === "delete" && <div className="event-confirm" role="group" aria-label={`Delete this ${KIND_LABEL[a.kind].toLowerCase()}?`} data-testid="pb-delete-confirm">
       <b>Delete this {KIND_LABEL[a.kind].toLowerCase()}?</b>
@@ -70,25 +80,26 @@ export function PlaybookAnswerDetail({ questionId, answerId, compose }: { questi
   </section>
 }
 
-function AnswerFacts({ a, viewer }: { a: PlaybookAnswer; viewer: PlaybookViewer }) {
+function AnswerFacts({ a, viewer, onDown }: { a: PlaybookAnswer; viewer: PlaybookViewer; onDown: (asked: boolean) => void }) {
   const { state, dispatch } = useStore()
   const reports = reportsOn(state, a.id)
   const mine = reports.find(r => r.by === viewer.id)
-  const up = a.votes.up.includes(viewer.id), down = a.votes.down.includes(viewer.id), score = netVotes(a)
-  const vote = (v: 1 | -1 | 0) => dispatch(playbookDispatch({ kind: "vote", answerId: a.id, vote: v }))
+  // One vote per officer: thumbs up and thumbs down are one choice, so pressing the other moves the vote and pressing it again takes it back.
+  const up = a.votes.up.includes(viewer.id), down = a.votes.down.includes(viewer.id), ups = a.votes.up.length, downs = a.votes.down.length
+  const vote = (v: 1 | -1 | 0) => { dispatch(playbookDispatch({ kind: "vote", answerId: a.id, vote: v })); onDown(v === -1) }
   return <>
     <p className="pb-detail-text" data-testid="pb-detail-text">{a.text}</p>
     <dl className="event-facts" data-testid="pb-facts">
       <div><dt>Source</dt><dd><Source state={state} a={a} /></dd></div>
       <div><dt>Last updated</dt><dd><time dateTime={a.verifiedOn ?? a.on}>{dayLabel(a.verifiedOn ?? a.on)}</time></dd></div>
-      {a.kind !== "rule" && <div><dt>Helpful</dt><dd>{viewer.canVote
-        ? <span className="pb-votes" role="group" aria-label="Helpful?">
-          <button type="button" className="btn small" aria-pressed={up} data-testid="pb-vote-up" onClick={() => vote(up ? 0 : 1)}><span aria-hidden="true">▲</span><span className="sr-only">Helpful,</span> {score}</button>
-          <button type="button" className="btn small" aria-pressed={down} aria-label="Not helpful" data-testid="pb-vote-down" onClick={() => vote(down ? 0 : -1)}><span aria-hidden="true">▼</span></button>
-        </span>
-        : <span data-testid="pb-score"><span aria-hidden="true">▲</span> {score}</span>}</dd></div>}
       {reports.length > 0 && <div><dt>Reports</dt><dd className="late-text" data-testid="pb-reports">{reports.length} open · {REASON_LABEL[reports[0].reason]}</dd></div>}
     </dl>
+    {a.kind !== "rule" && (viewer.canVote
+      ? <div className="pb-votes" role="group" aria-label="Your vote" data-testid="pb-votes">
+        <button type="button" className="pb-vote" aria-pressed={up} aria-label={`Helpful, ${ups}`} data-testid="pb-vote-up" onClick={() => vote(up ? 0 : 1)}><ThumbUp /><span aria-hidden="true">{ups}</span></button>
+        <button type="button" className="pb-vote" aria-pressed={down} aria-label={`Not helpful, ${downs}`} data-testid="pb-vote-down" onClick={() => vote(down ? 0 : -1)}><ThumbDown /><span aria-hidden="true">{downs}</span></button>
+      </div>
+      : <p className="pb-votes small muted" data-testid="pb-score"><ThumbUp /> {ups} <ThumbDown /> {downs}</p>)}
     <p className="small muted pb-detail-rights" data-testid="pb-rights">{permissionLine(state, a.kind)}</p>
     {mine && <div className="mini-card" role="status" data-testid="pb-my-report">
       <b>You reported this: {REASON_LABEL[mine.reason]}</b>
@@ -120,16 +131,20 @@ function Footer({ a, onEdit, onReport, onDelete }: { a: PlaybookAnswer; onEdit: 
   </footer>
 }
 
+/** Edit: the answer type shows first; the managers can switch it between Tip and Club rule (a school rule is never edited). */
 function EditAnswer({ a, onDone }: { a: PlaybookAnswer; onDone: () => void }) {
-  const { dispatch } = useStore()
+  const { state, dispatch } = useStore()
+  const manage = playbookViewer(state).manage
   const [text, setText] = useState(a.text)
+  const [kind, setKind] = useState<"club" | "experience">(a.kind === "club" ? "club" : "experience")
   return <form className="pb-detail-form" data-testid="pb-edit-form" onSubmit={e => {
     e.preventDefault()
     if (!text.trim()) return
-    if (text.trim() !== a.text) dispatch(playbookDispatch({ kind: "editAnswer", answerId: a.id, text }))
+    if (text.trim() !== a.text || kind !== a.kind) dispatch(playbookDispatch({ kind: "editAnswer", answerId: a.id, text, ...(kind !== a.kind ? { answerKind: kind } : {}) }))
     onDone()
   }}>
-    <label className="field"><span>{KIND_LABEL[a.kind]}</span><textarea rows={5} maxLength={MAX_ANSWER_TEXT} value={text} onChange={e => setText(e.target.value)} autoFocus /></label>
+    {!manage && <p className="small muted pb-detail-rights" data-testid="pb-edit-kind">You are editing a {KIND_LABEL[a.kind].toLowerCase()}. Only {managerWho(state)} can change its type.</p>}
+    <AnswerFields manage={manage} kind={kind} setKind={setKind} text={text} setText={setText} autoFocus />
     <div className="action-row"><button type="submit" className="btn btn-primary" disabled={!text.trim()}>Save</button><button type="button" className="btn" onClick={onDone}>Discard changes</button></div>
   </form>
 }

@@ -34,7 +34,8 @@ export const DEFAULT_PLAYBOOK_SETTINGS: PlaybookSettings = { managers: "lead", o
 export type PlaybookAction =
   | { kind: "addQuestion"; id: string; text: string; category: string; roleIds: string[] | "all"; policyIds?: string[] }
   | { kind: "addAnswer"; id: string; questionId: string; answerKind: "club" | "experience"; text: string }
-  | { kind: "editAnswer"; answerId: string; text: string }
+  /** answerKind (the managers only) turns a tip into a club rule or back; a school rule never changes type. */
+  | { kind: "editAnswer"; answerId: string; text: string; answerKind?: "club" | "experience" }
   /** President or VP. Rule answers cannot be deleted. Replaced hiding on 2026-11-26. */
   | { kind: "deleteAnswer"; answerId: string }
   | { kind: "vote"; answerId: string; vote: 1 | -1 | 0 }
@@ -399,6 +400,8 @@ export function changePlaybook(s: DemoState, a: PlaybookAction): DemoState {
   const question = (id: unknown) => typeof id === "string" ? p.questions.find(x => x.id === id) : undefined
   /** Reads, votes and new answers need a listed question: one that was not merged away. */
   const listed = (q: PlaybookQuestion | undefined) => !!q && !q.mergedInto
+  const tipOrClub = (k: unknown) => k === "club" || k === "experience"
+  const dropReports = (id: string) => p.reports ? { reports: p.reports.filter(x => x.answerId !== id) } : {}
   switch (a.kind) {
     case "markRead": {
       const q = question(a.questionId), target = q && liveQuestion(p, q.id)
@@ -408,8 +411,7 @@ export function changePlaybook(s: DemoState, a: PlaybookAction): DemoState {
     case "vote": {
       const ans = answer(a.answerId)
       if (!r.vote || !ans || !listed(question(ans.questionId)) || (a.vote !== 1 && a.vote !== -1 && a.vote !== 0)) return s
-      const was = ans.votes.up.includes(me) ? 1 : ans.votes.down.includes(me) ? -1 : 0
-      if (was === a.vote) return s
+      if ((ans.votes.up.includes(me) ? 1 : ans.votes.down.includes(me) ? -1 : 0) === a.vote) return s
       const up = ans.votes.up.filter(id => id !== me), down = ans.votes.down.filter(id => id !== me)
       return putAnswer(ans, { votes: { up: a.vote === 1 ? [...up, me] : up, down: a.vote === -1 ? [...down, me] : down } })
     }
@@ -441,22 +443,21 @@ export function changePlaybook(s: DemoState, a: PlaybookAction): DemoState {
     }
     case "addAnswer": {
       const text = str(a.text, MAX_ANSWER_TEXT), target = question(a.questionId) && liveQuestion(p, a.questionId)
-      if (!r.write || !text || (a.answerKind !== "club" && a.answerKind !== "experience") || (a.answerKind === "club" && !r.manage)) return s
+      if (!r.write || !text || !tipOrClub(a.answerKind) || (a.answerKind === "club" && !r.manage)) return s
       if (!target || !listed(target) || !validId(a.id) || answer(a.id) || p.answers.length >= MAX_ANSWERS) return s
       const ans: PlaybookAnswer = { id: a.id, questionId: target.id, kind: a.answerKind, text, authorId: me, on: s.today, status: "active", votes: { up: [], down: [] } }
       return put({ ...p, answers: [...p.answers, ans] })
     }
     case "editAnswer": {
-      const ans = answer(a.answerId), text = str(a.text, MAX_ANSWER_TEXT)
-      if (!ans || !text || text === ans.text || !canEditAnswer(s, ans)) return s
+      const ans = answer(a.answerId), text = str(a.text, MAX_ANSWER_TEXT), kind = a.answerKind ?? ans?.kind
+      if (!ans || !text || (text === ans.text && kind === ans.kind) || !canEditAnswer(s, ans) || (kind !== ans.kind && (!r.manage || !tipOrClub(kind)))) return s
       // A manager's edit answers the reports on it; an author's own edit leaves them for the managers.
-      const reports = r.manage && p.reports?.some(x => x.answerId === ans.id) ? { reports: p.reports.filter(x => x.answerId !== ans.id) } : {}
-      return put({ ...p, ...reports, answers: p.answers.map(x => x === ans ? { ...x, text, on: s.today } : x) })
+      return put({ ...p, ...(r.manage ? dropReports(ans.id) : {}), answers: p.answers.map(x => x === ans ? { ...x, text, kind: kind!, on: s.today } : x) })
     }
     case "deleteAnswer": {
       const ans = answer(a.answerId)
       if (!ans || !canDeleteAnswer(s, ans)) return s
-      return put({ ...p, answers: p.answers.filter(x => x !== ans), ...(p.reports ? { reports: p.reports.filter(x => x.answerId !== ans.id) } : {}) })
+      return put({ ...p, answers: p.answers.filter(x => x !== ans), ...dropReports(ans.id) })
     }
     case "mergeQuestion": {
       const from = question(a.fromId), into = question(a.intoId) && liveQuestion(p, a.intoId)
@@ -495,7 +496,7 @@ export function changePlaybook(s: DemoState, a: PlaybookAction): DemoState {
       const x = a.answer as Partial<PlaybookAnswer> | null
       if (!x || typeof x !== "object" || answer(x.id as string)) return s
       const next = sanitize({ ...p, answers: [...p.answers, x as PlaybookAnswer] }, s.people), back = next.answers.find(y => y.id === x.id)
-      return back && back.kind !== "rule" && canDeleteAnswer(s, back) ? put(next) : s
+      return back && canDeleteAnswer(s, back) ? put(next) : s
     }
   }
   // Anything else (an unknown kind from an old or damaged caller) changes nothing.

@@ -721,4 +721,16 @@ describe("Playbook model: Settings › Playbook and reports (design A, 2026-12-0
     const bad = withPlaybook(base(), { settings: { managers: "everyone" as "lead", ownTips: true } })
     expect(playbookSettings(bad)).toEqual({ managers: "lead", ownTips: true })
   })
+
+  it("editAnswer can switch a tip and a club rule, for the managers only", () => {
+    const s = base()
+    const club = act(s, { kind: "editAnswer", answerId: "pa-3", text: ans(s, "pa-3").text, answerKind: "club" })
+    expect(ans(club, "pa-3")).toMatchObject({ kind: "club", on: s.today })
+    expect(ans(act(club, { kind: "editAnswer", answerId: "pa-3", text: ans(s, "pa-3").text, answerKind: "experience" }), "pa-3").kind).toBe("experience")
+    // The author of a tip may edit its text but not its type; a school rule never changes.
+    const maya = as(s, "maya")
+    expect(act(maya, { kind: "editAnswer", answerId: "pa-3", text: "Send all quotes together.", answerKind: "club" })).toBe(maya)
+    expect(act(s, { kind: "editAnswer", answerId: "pa-1", text: "Changed.", answerKind: "club" })).toBe(s)
+    expect(act(s, { kind: "editAnswer", answerId: "pa-3", text: ans(s, "pa-3").text, answerKind: "rule" as "club" })).toBe(s)
+  })
 })

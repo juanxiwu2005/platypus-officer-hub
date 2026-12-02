@@ -1,11 +1,11 @@
 import { useRef, useState } from "react"
 import { useStore } from "../../data/store"
-import { answerSet, canDeleteQuestion, canEditQuestion, MAX_QUESTION_TEXT, netVotes, playbookOf, reportsOn } from "../../data/playbook"
+import { answerSet, canDeleteQuestion, canEditQuestion, MAX_QUESTION_TEXT, playbookOf, reportsOn } from "../../data/playbook"
 import { playbookAskContext } from "../../lib/playbookAsk"
 import type { PlaybookAnswer, PlaybookQuestion } from "../../data/types"
 import { useRail } from "../rail/RailContext"
 import { MenuButton } from "../workflowLibrary/MenuButton"
-import { CategorySelect, Chevron, Dots, focusSoon, KIND_LABEL, playbookDispatch, rowButton, Spark, type PlaybookViewer } from "./shared"
+import { CategorySelect, Chevron, Dots, focusSoon, KIND_LABEL, playbookDispatch, rowButton, Spark, ThumbUp, type PlaybookViewer } from "./shared"
 
 /**
  * One question (Playbook design A, Juanxi 2026-12-02): a compact row with the question, the chevron and an Ask AI icon button. The
@@ -93,7 +93,7 @@ function AnswerRow({ a, selected, onPick }: { a: PlaybookAnswer; selected: boole
     <span className="pb-ans-side">
       <span className="pb-hover">
         {reported && <span className="pb-flag">Reported</span>}
-        {a.kind !== "rule" && <span className="pb-score" aria-hidden="true">▲ {netVotes(a)}</span>}
+        {a.kind !== "rule" && <span className="pb-score" aria-hidden="true"><ThumbUp />{a.votes.up.length}</span>}
       </span>
       <span className={`pb-flair pb-flair-${a.kind}`}>{KIND_LABEL[a.kind]}</span>
       <span className="pb-hover pb-go" aria-hidden="true">›</span>
