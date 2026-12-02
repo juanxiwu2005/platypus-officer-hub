@@ -26,9 +26,10 @@ const MARGIN_X = 64, TOP_PAD = 16, BOTTOM_PAD = 24, ABOVE_CLEARANCE = 56, BELOW_
 /** Gaps between dots, lane cards and the main line. "compact" is the Settings workflow canvas (Juanxi 2026-12-02: option A,
     tighter gaps with dots still spread evenly along each branch); Plan's execution chart keeps "standard" for its taller date-carrying dots. */
 export type LaneSpacing = "standard" | "compact"
-const SPACING: Record<LaneSpacing, { col: number; laneHeight: number; laneGap: number; dotY: number; above: number; below: number }> = {
-  standard: { col: COL, laneHeight: LANE_HEIGHT, laneGap: LANE_GAP, dotY: LANE_DOT_Y, above: ABOVE_CLEARANCE, below: BELOW_CLEARANCE },
-  compact: { col: 96, laneHeight: 100, laneGap: 8, dotY: 46, above: 36, below: 48 },
+/** `minSpan` keeps a short Settings lane wide enough for its team pill, move arrows and + button. */
+const SPACING: Record<LaneSpacing, { col: number; laneHeight: number; laneGap: number; dotY: number; above: number; below: number; minSpan: number }> = {
+  standard: { col: COL, laneHeight: LANE_HEIGHT, laneGap: LANE_GAP, dotY: LANE_DOT_Y, above: ABOVE_CLEARANCE, below: BELOW_CLEARANCE, minSpan: 0 },
+  compact: { col: 96, laneHeight: 100, laneGap: 8, dotY: 46, above: 36, below: 48, minSpan: 300 },
 }
 const round = (value: number) => Math.round(value * 100) / 100
 
@@ -53,7 +54,7 @@ export function buildLaneLayout(steps: readonly StepTemplate[], graph: WorkflowM
   const widths = Array.from({ length: Math.max(0, graph.spine.length - 1) }, () => gap.col)
   for (const { branch, start, end } of intervals) {
     const count = branchSteps.get(branch.id)!.length
-    const desired = Math.min(LANE_MAX, Math.max(1, count)) * gap.col + 2 * EDGE
+    const desired = Math.max(gap.minSpan, Math.min(LANE_MAX, Math.max(1, count)) * gap.col + 2 * EDGE)
     const extra = desired - widths.slice(start, end).reduce((total, width) => total + width, 0)
     if (extra > 0) for (let index = start; index < end; index++) widths[index] += extra / (end - start)
   }
