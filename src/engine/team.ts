@@ -81,9 +81,13 @@ export function commonMeetingSlots(s: DemoState, ids: string[], date: string, du
   }
   return { slots, reason: slots.length ? null : "No shared time in the availability entered for this date. Try another date or fewer attendees." }
 }
+/** Shared by the Google Calendar draft link and the .ics download (src/lib/ics.ts). */
+export const MEETING_DRAFT_TITLE = "Fictional club planning meeting"
+export const MEETING_DRAFT_DETAILS = "Draft from self-reported availability in the Platypus local demo. Check before saving; no invitations have been sent."
+
 export function calendarDraftUrl(date: string, from: string, to: string, title = ""): string {
   const stamp = (time: string) => date.replaceAll("-", "") + "T" + time.replace(":", "") + "00"
-  const params = new URLSearchParams({ action: "TEMPLATE", text: title.trim() || "Fictional club planning meeting", dates: `${stamp(from)}/${stamp(to)}`, ctz: "America/Phoenix", details: "Draft from self-reported availability in the Platypus local demo. Check before saving; no invitations have been sent." })
+  const params = new URLSearchParams({ action: "TEMPLATE", text: title.trim() || MEETING_DRAFT_TITLE, dates: `${stamp(from)}/${stamp(to)}`, ctz: "America/Phoenix", details: MEETING_DRAFT_DETAILS })
   return `https://calendar.google.com/calendar/render?${params}`
 }
 

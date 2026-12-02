@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react"
 import { useStore } from "../data/store"
-import { GRID_FROM, GRID_ROWS, GRID_STEP, GRID_TO, availableFor, availableAt, calendarDraftUrl, hhmm, suggestMeetingTimes, teamMemberIds } from "../engine/team"
+import { GRID_FROM, GRID_ROWS, GRID_STEP, GRID_TO, MEETING_DRAFT_DETAILS, MEETING_DRAFT_TITLE, availableFor, availableAt, calendarDraftUrl, hhmm, suggestMeetingTimes, teamMemberIds } from "../engine/team"
 import { addDays, fromISO } from "../lib/dates"
 import { officers } from "../data/permissions"
 import { Avatar } from "./ui"
+import { icsDataUrl, icsFileName, meetingIcs } from "../lib/ics"
 import { MyAvailability, clock, dayLabel, range } from "./MyAvailability"
 
 /** Quick lengths beside When. The grid works in half hours, so there is no 45 minutes. */
@@ -50,6 +51,8 @@ function ScheduleMeeting() {
   const setStart = (start: number) => setPick({ date, from: Math.max(GRID_FROM, Math.min(start, GRID_TO - length)) })
   const setLen = (n: number) => { setLength(n); if (from + n > GRID_TO) setPick({ date, from: GRID_TO - n }) }
   const draft = calendarDraftUrl(date, hhmm(from), hhmm(to), title)
+  // Calendar option A: the same meeting as a file for Apple Calendar or any other calendar app.
+  const ics = icsDataUrl(meetingIcs({ date, from: hhmm(from), to: hhmm(to), title: title.trim() || MEETING_DRAFT_TITLE, details: MEETING_DRAFT_DETAILS, stampDate: state.today }))
 
   return <div className="mt-schedule">
     <div className="mt-form">
@@ -93,8 +96,7 @@ function ScheduleMeeting() {
     </div>
     <DayBoard date={date} from={from} length={length} people={people} meId={meId} freeIds={freeNow.map(p => p.id)}
       onMove={start => setStart(start)} onResize={n => setLen(Math.max(GRID_STEP, Math.min(n, GRID_TO - from)))} />
-    {/* Room is kept beside Draft invite for a second calendar button (the calendar-sync work). */}
-    <div className="mt-actions"><a className="btn btn-primary" target="_blank" rel="noreferrer" href={draft} data-testid="mt-draft">Draft invite</a></div>
+    <div className="mt-actions"><a className="btn" href={ics} download={icsFileName(date, hhmm(from))} data-testid="mt-ics">Apple (.ics)</a><a className="btn btn-primary" target="_blank" rel="noreferrer" href={draft} data-testid="mt-draft">Draft invite</a></div>
   </div>
 }
 
