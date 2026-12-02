@@ -1,6 +1,7 @@
 import type { Cheer, CheerBook, CheerCard, CheerPoints, DemoState, Notice, Person } from "./types"
 import { ALLOWANCE_LEAD, ALLOWANCE_OFFICER, CHEER_CARDS, LEGACY_POINTS, MAX_CC, MAX_RECIPIENTS, NOTE_MAX, NOTE_MIN, POINTS_MIN, POINTS_SAVED_MAX } from "./cheerRules"
 import { isOfficer } from "./permissions"
+import { isLead as holdsLead } from "./capabilities"
 import { addDays, fromISO } from "../lib/dates"
 import { nextCounter } from "../lib/ids"
 
@@ -43,12 +44,7 @@ export const weekOf = (day: string) => {
   return { monday, sunday: addDays(monday, 6) }
 }
 /** The president or vice president who currently holds that role. Also used by cheerViews.ts and the weekly line's first check. */
-export const isLead = (s: DemoState, personId: string) => {
-  const person = personOf(s, personId)
-  if (!person || !isOfficer(person)) return false
-  const role = s.roles.find(r => r.id === person.roleId)
-  return role?.holderId === person.id && (role.fn === "president" || role.fn === "vice_president")
-}
+export const isLead = (s: DemoState, personId: string) => holdsLead(s, personId)
 
 /**
  * Whether a saved entry has every field the read helpers and the reducer touch. Loading, reset and import clean cheers

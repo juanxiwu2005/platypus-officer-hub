@@ -1,5 +1,6 @@
 import type { DemoState, Event, Node } from "./types"
 import { canLead, isOfficer } from "./permissions"
+import { can, eventCreatorsOf } from "./capabilities"
 import { commandContext, sanitizeOps, validDate, type CommandOp } from "../lib/commands"
 import type { ChangeSet, Tier } from "./types"
 import { applySchedule } from "../engine/schedule"
@@ -11,27 +12,23 @@ import { findWorkflowTemplateVersion, instantiateWorkflowTemplate, publishedWork
 
 export { canLead }
 /**
- * Who may create events (Juanxi, 2026-10-27): the president and VP by default; the president can open it to
- * everyone or to chosen officers in Settings.
+ * Who may create events (Juanxi, 2026-10-27; by role since the Settings overhaul, 2026-12-02): the president and VP by default; the
+ * president or VP can open it to every officer or to chosen roles in Settings. The rule lives in capabilities.ts (`events.create`).
  */
-export const canCreateEvent = (s: DemoState) => {
-  if (canLead(s)) return true
-  const mode = s.org.settings.eventCreators ?? "leads"
-  return mode === "everyone" || (mode === "chosen" && (s.org.settings.eventCreatorIds ?? []).includes(s.viewerId))
-}
+export const canCreateEvent = (s: DemoState) => can(s, "events.create")
 /**
- * Who may change an event's date, name and headcount (S0, Juanxi 2026-11-22): the same people who may create events,
- * and only while they are a current officer (the reducer already makes former and incoming officers read-only).
+ * Who may change an event's date, name and headcount, and cancel, archive or delete it (S0, Juanxi 2026-11-22): the same people who
+ * may create events, and only while they are a current officer (`events.change`).
  */
-export const canChangeEvent = (s: DemoState) => canCreateEvent(s) && !s.people.some(p => p.id === s.viewerId && !isOfficer(p))
+export const canChangeEvent = (s: DemoState) => can(s, "events.change")
 /**
  * The one permission line for events (S3), for "+ New event", Ask's event forms and the event date. It names who can:
- * the president or VP, plus the officers they choose when Settings says so. Null when this viewer may.
+ * the president or VP, plus the roles they choose when Settings says so. Null when this viewer may.
  */
 export function eventBlocked(s: DemoState, verb: "create" | "change"): string | null {
   if (s.people.some(p => p.id === s.viewerId && !isOfficer(p))) return `Only current officers can ${verb} events.`
-  if (canCreateEvent(s)) return null
-  return (s.org.settings.eventCreators ?? "leads") === "chosen" ? `Only the president, VP and officers they choose can ${verb} events.` : `Only the president or VP can ${verb} events.`
+  if (can(s, verb === "create" ? "events.create" : "events.change")) return null
+  return eventCreatorsOf(s) === "chosen" ? `Only the president, VP and officers they choose can ${verb} events.` : `Only the president or VP can ${verb} events.`
 }
 /** Tasks are open to everyone: for yourself, or for anyone else in the club (Juanxi, 2026-10-27). */
 export function canApplyOp(s: DemoState, op: { op: string; eventId?: string | null }): boolean {
@@ -41,7 +38,7 @@ export function canApplyOp(s: DemoState, op: { op: string; eventId?: string | nu
   if (op.op === "create_event") return canCreateEvent(s)
   return canLead(s)
 }
-export const notAllowedText = (op: { op: string }) => op.op === "create_event" ? "The president chooses who can create events (Settings)." : "The president or VP approves changes."
+export const notAllowedText = (op: { op: string }) => op.op === "create_event" ? "The president or vice president choose who can create, change, cancel and delete events (Settings)." : "The president or VP approves changes."
 
 /** `date` is the event date, or a standalone task's due date; `buffered` sets its club deadline earlier. */
 export interface HumanInputs {
