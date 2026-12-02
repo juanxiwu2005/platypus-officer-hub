@@ -90,7 +90,7 @@ test("Settings → Try officer setup opens the member walkthrough (ob-6), which 
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1)
 })
 
-test("meeting time suggests three fixed times and opens only an Arizona calendar draft", async ({ page }) => {
+test("meeting time suggests three fixed times and opens an Arizona calendar draft with the attendees as guests", async ({ page }) => {
   await page.goto("/#/team")
   const finder = page.getByTestId("meeting-finder")
   await expect(finder.getByRole("heading", { name: "Meeting time", exact: true })).toBeVisible()
@@ -103,9 +103,14 @@ test("meeting time suggests three fixed times and opens only an Arizona calendar
   expect(await sugg.allTextContents()).toEqual(before)
   await expect(finder.getByTestId("mt-date")).toHaveText(before[1].split(" · ")[0])
   const params = new URL((await finder.getByRole("link", { name: "Draft invite", exact: true }).getAttribute("href"))!).searchParams
-  expect(params.get("ctz")).toBe("America/Phoenix"); expect(params.has("add")).toBe(false); expect(params.get("text")).toBe("Officer check-in")
+  expect(params.get("ctz")).toBe("America/Phoenix"); expect(params.get("text")).toBe("Officer check-in")
+  // Every attendee but you is on the draft's guest list.
+  const guests = params.get("add")!.split(",")
+  expect(guests).toHaveLength(4); expect(guests.every(g => g.includes("@"))).toBe(true); expect(guests.some(g => g.startsWith("sam."))).toBe(true)
   await finder.getByRole("button", { name: "Remove Sam", exact: true }).click()
   await expect(finder.getByTestId("mt-row-sam")).toHaveCount(0)
+  const after = new URL((await finder.getByRole("link", { name: "Draft invite", exact: true }).getAttribute("href"))!).searchParams.get("add")!.split(",")
+  expect(after).toHaveLength(3); expect(after.some(g => g.startsWith("sam."))).toBe(false)
   await expect(page.getByTestId("your-cheers")).toBeVisible()   // Cheers R1: Your cheers replaces the Contributions board
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1)
 })

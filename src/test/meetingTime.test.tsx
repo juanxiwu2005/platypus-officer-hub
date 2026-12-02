@@ -35,7 +35,7 @@ describe("Schedule a meeting", () => {
     expect((screen.getByRole("combobox", { name: "End time" }) as HTMLSelectElement).value).toBe(String(18 * 60 + 30 + 30))
     fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Budget review" } })
     const u = new URL(screen.getByTestId("mt-draft").getAttribute("href")!)
-    expect(u.searchParams.get("text")).toBe("Budget review"); expect(u.searchParams.get("ctz")).toBe("America/Phoenix"); expect(u.searchParams.has("add")).toBe(false)
+    expect(u.searchParams.get("text")).toBe("Budget review"); expect(u.searchParams.get("ctz")).toBe("America/Phoenix"); expect(u.searchParams.get("add")).toBe("maya.chen@example.org,jordan.patel@example.org,sam.okafor@example.org,priya.nair@example.org")
     expect(screen.getByRole("link", { name: "Draft invite" })).toBeTruthy()
   })
   it("removes and re-adds attendees, keeping You fixed", () => {
@@ -44,6 +44,7 @@ describe("Schedule a meeting", () => {
     expect(att.queryByRole("button", { name: /Remove Alex/ })).toBeNull()
     fireEvent.click(att.getByRole("button", { name: "Remove Maya" }))
     expect(screen.queryByTestId("mt-row-maya")).toBeNull()
+    expect(new URL(screen.getByTestId("mt-draft").getAttribute("href")!).searchParams.get("add")).not.toContain("maya")
     fireEvent.click(att.getByRole("button", { name: /Add/ }))
     const pop = within(screen.getByRole("dialog", { name: "Add attendees" }))
     fireEvent.click(pop.getAllByRole("button", { name: /Maya/ }).find(b => !b.textContent?.startsWith("Whole team"))!)
@@ -83,6 +84,14 @@ describe("My availability", () => {
     fireEvent.click(cell(/^Fri Oct 23 6:00 pm/))
     expect(cell(/^Fri Oct 23 6:00 pm/).classList.contains("once")).toBe(true); expect(cell(/^Fri Oct 23 6:00 pm/).getAttribute("aria-label")).toMatch(/available only this week$/)
     expect(alex().availabilityOverrides?.["2026-10-23:20"]).toBe(true)
+  })
+  it("lets every day of the week be edited after Edit, days before today included, and fills the width", () => {
+    open(); fireEvent.click(screen.getByRole("button", { name: "Edit" }))
+    const mon = cell(/^Mon Oct 19 9:00 am/)
+    expect(mon.getAttribute("aria-disabled")).toBe("false"); expect(mon.classList.contains("past")).toBe(false)
+    fireEvent.click(mon)
+    expect(cell(/^Mon Oct 19 9:00 am/).getAttribute("aria-label")).toMatch(/available every week$/)
+    expect(alex().freeSlots).toContainEqual({ day: 1, from: "09:00", to: "09:30" })
   })
   it("shows a usual half hour taken off one week as an empty teal-edged cell", () => {
     open(); fireEvent.click(screen.getByRole("button", { name: "Edit" })); fireEvent.click(screen.getByRole("button", { name: "Only this week" }))

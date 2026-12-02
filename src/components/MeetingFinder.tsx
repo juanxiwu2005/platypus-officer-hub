@@ -50,7 +50,8 @@ function ScheduleMeeting() {
 
   const setStart = (start: number) => setPick({ date, from: Math.max(GRID_FROM, Math.min(start, GRID_TO - length)) })
   const setLen = (n: number) => { setLength(n); if (from + n > GRID_TO) setPick({ date, from: GRID_TO - n }) }
-  const draft = calendarDraftUrl(date, hhmm(from), hhmm(to), title)
+  // Everyone picked except you goes on the draft's guest list; Google Calendar sends nothing until you save there.
+  const draft = calendarDraftUrl(date, hhmm(from), hhmm(to), title, people.filter(p => p.id !== meId).map(p => p.email))
   // Calendar option A: the same meeting as a file for Apple Calendar or any other calendar app.
   const ics = icsDataUrl(meetingIcs({ date, from: hhmm(from), to: hhmm(to), title: title.trim() || MEETING_DRAFT_TITLE, details: MEETING_DRAFT_DETAILS, stampDate: state.today }))
 

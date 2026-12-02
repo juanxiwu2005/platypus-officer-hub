@@ -80,7 +80,7 @@
 .mt-frame.once { border: 2px dashed var(--once); background: color-mix(in srgb, var(--once-soft) 45%, transparent); }
 .mt-cap { margin: 0 0 var(--s4); font-size: var(--fs-md); font-weight: 600; color: var(--once); }
 .mt-cap span { padding: var(--s1) var(--s5); border-radius: var(--r-pill); background: var(--once-soft); }
-.mt-grid { display: grid; gap: 3px; max-width: 760px; user-select: none; -webkit-user-select: none; }
+.mt-grid { display: grid; gap: 3px; user-select: none; -webkit-user-select: none; }
 .mt-gr { display: grid; grid-template-columns: 40px repeat(7, minmax(0, 1fr)); gap: 3px; align-items: center; }
 .mt-gr.head span { display: grid; padding-bottom: var(--s2); font-size: var(--fs-xs); line-height: 1.2; text-align: center; color: var(--muted); }
 .mt-gr.head span b { font-size: var(--fs-md); color: var(--ink); }
@@ -90,9 +90,8 @@
 .mt-c.week { background: var(--accent); }
 .mt-c.once { background: var(--once); }
 .mt-c.off { box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--accent) 55%, transparent); }
-.mt-grid:not(.view) .mt-c:not(.past):hover { filter: brightness(1.12); }
-.mt-grid.view .mt-c, .mt-c.past { cursor: default; }
-.mt-c.past { opacity: .6; }
+.mt-grid:not(.view) .mt-c:hover { filter: brightness(1.12); }
+.mt-grid.view .mt-c { cursor: default; }
 .mt-keys { margin-top: var(--s5); }
 .mt-keys i.w { background: var(--accent); }
 .mt-keys i.o { background: var(--once); }

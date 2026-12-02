@@ -57,10 +57,9 @@ export function MyAvailability() {
   const dates = Array.from({ length: 7 }, (_, i) => addDays(start, i))
   const saved: Draft = { weekly: slotsToCells(weeklySlotsOn(me, state.today)), overrides: me.availabilityOverrides ?? {} }
   const now = draft ?? saved
-  // Days before today keep the usual week that was in force then; editing starts today.
-  const usual = (date: string, k: number) => date < state.today ? slotsToCells(weeklySlotsOn(me, date)).has(cellKey(fromISO(date).getDay(), k)) : now.weekly.has(cellKey(fromISO(date).getDay(), k))
+  // Every day of the shown week can be edited, the days before today included (Juanxi 2026-12-02).
   const kind = (date: string, k: number, d: Draft = now): Kind => {
-    const w = date < state.today ? usual(date, k) : d.weekly.has(cellKey(fromISO(date).getDay(), k)), x = d.overrides[availabilityKey(date, GRID_FROM + k * GRID_STEP)]
+    const w = d.weekly.has(cellKey(fromISO(date).getDay(), k)), x = d.overrides[availabilityKey(date, GRID_FROM + k * GRID_STEP)]
     if (x === true) return w ? "week" : "once"
     if (x === false) return w ? "off" : ""
     return w ? "week" : ""
@@ -95,7 +94,6 @@ export function MyAvailability() {
     if (on === d.weekly.has(wk)) delete overrides[key]; else overrides[key] = on
     return { weekly: d.weekly, overrides }
   }
-  const editable = (date: string) => editing && date >= state.today
   const paintTo = (d: number, k: number) => {
     const p = paint.current
     if (!p) return
@@ -104,13 +102,13 @@ export function MyAvailability() {
     let next = draftRef.current ?? saved
     for (let i = 1; i <= steps; i++) {
       const dd = Math.round(ld + (d - ld) * i / steps), kk = Math.round(lk + (k - lk) * i / steps)
-      if (editable(dates[dd])) next = setCell(next, dates[dd], kk, p.on)
+      next = setCell(next, dates[dd], kk, p.on)
     }
     setDraft(next)
     p.last = [d, k]
   }
   const endPaint = () => { if (!paint.current) return; paint.current = null; const d = draftRef.current; if (d) commit(d) }
-  const toggle = (d: number, k: number) => { if (editable(dates[d])) commit(setCell(saved, dates[d], k, !isFree(dates[d], k, saved))) }
+  const toggle = (d: number, k: number) => { if (editing) commit(setCell(saved, dates[d], k, !isFree(dates[d], k, saved))) }
 
   const keys = (e: KeyboardEvent, d: number, k: number) => {
     const move = ({ ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowDown: [0, 1], ArrowUp: [0, -1] } as Record<string, number[]>)[e.key]
@@ -120,17 +118,17 @@ export function MyAvailability() {
     setCur([nd, nk]); box.current?.querySelector<HTMLElement>(`[data-pos="${nd}:${nk}"]`)?.focus()
   }
 
-  const freeHours = (d: Draft) => scope === "week" ? d.weekly.size / 2 : dates.filter(date => date >= state.today).reduce((n, date) => n + Array.from({ length: GRID_ROWS }, (_, k) => isFree(date, k, d)).filter(Boolean).length, 0) / 2
+  const freeHours = (d: Draft) => scope === "week" ? d.weekly.size / 2 : dates.reduce((n, date) => n + Array.from({ length: GRID_ROWS }, (_, k) => isFree(date, k, d)).filter(Boolean).length, 0) / 2
   const clear = () => {
     setConfirming(false)
     if (scope === "week") { commit({ weekly: new Set(), overrides: saved.overrides }); return }
     let d = saved
-    for (const date of dates.filter(x => x >= state.today)) for (let k = 0; k < GRID_ROWS; k++) d = setCell(d, date, k, false)
+    for (const date of dates) for (let k = 0; k < GRID_ROWS; k++) d = setCell(d, date, k, false)
     commit(d)
   }
   const evenings = () => {
     let d = saved
-    for (const date of dates.filter(x => x >= state.today)) for (let k = 0; k < GRID_ROWS; k++) if (EVENINGS.includes(cellKey(fromISO(date).getDay(), k))) d = setCell(d, date, k, true)
+    for (const date of dates) for (let k = 0; k < GRID_ROWS; k++) if (EVENINGS.includes(cellKey(fromISO(date).getDay(), k))) d = setCell(d, date, k, true)
     if (scope === "week") d = { weekly: new Set([...d.weekly, ...EVENINGS]), overrides: d.overrides }
     commit(d)
   }
@@ -180,11 +178,11 @@ export function MyAvailability() {
           {dates.map((date, d) => {
             const c = kind(date, k), free = c === "week" || c === "once"
             return <button key={date} type="button" role="gridcell" data-pos={`${d}:${k}`} tabIndex={cur[0] === d && cur[1] === k ? 0 : -1}
-              className={`mt-c${c ? ` ${c}` : ""}${date < state.today ? " past" : ""}`} aria-selected={free} aria-disabled={!editable(date)}
+              className={`mt-c${c ? ` ${c}` : ""}`} aria-selected={free} aria-disabled={!editing}
               aria-label={`${dayLabel(date)} ${clock(GRID_FROM + k * GRID_STEP)} · ${KIND_LABEL[c]}`}
               onFocus={() => setCur([d, k])}
               onPointerDown={e => {
-                if (!editable(date) || e.pointerType === "touch" || e.button !== 0) return
+                if (!editing || e.pointerType === "touch" || e.button !== 0) return
                 e.preventDefault()
                 paint.current = { on: !free, last: [d, k] }
                 try { box.current?.setPointerCapture(e.pointerId) } catch { /* already released */ }

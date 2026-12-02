@@ -43,7 +43,7 @@ describe("self-reported meeting intersection", () => {
   it("rejects invalid dates, attendees and durations", () => {
     const s = base(); for (const [ids, date, duration] of [[[], s.today, 30], [["alex", "alex"], s.today, 30], [["missing"], s.today, 30], [["alex"], "2026-02-30", 30], [["alex"], "2026-10-21", 30], [["alex"], s.today, 45]] as [string[], string, number][]) expect(commonMeetingSlots(s, ids, date, duration).slots).toHaveLength(0)
   })
-  it("makes an Arizona Calendar draft with no guests and normalizes busy weeks to Mondays", () => {
+  it("makes an Arizona Calendar draft with no guests unless given, and normalizes busy weeks to Mondays", () => {
     const u = new URL(calendarDraftUrl("2026-10-22", "18:30", "19:00")); expect(u.searchParams.get("ctz")).toBe("America/Phoenix"); expect(u.searchParams.get("dates")).toBe("20261022T183000/20261022T190000"); expect(u.searchParams.has("add")).toBe(false)
     expect(mondayOf("2026-10-22")).toBe("2026-10-19"); expect(mondayOf("2026-10-25")).toBe("2026-10-19")
     expect(sundayOf("2026-10-22")).toBe("2026-10-18"); expect(sundayOf("2026-10-18")).toBe("2026-10-18")
@@ -126,6 +126,11 @@ describe("Meeting time v6 suggestions", () => {
   it("finds a Settings team's members through their roles", () => {
     const s = base(); s.org.workflowRoleTeams = { "r-fin": "t-money", "r-sec": "t-money", "r-pres": "t-lead" }
     expect(teamMemberIds(s, "t-money")).toEqual(["maya", "priya"]); expect(teamMemberIds(s, "nope")).toEqual([])
+  })
+  it("fills the Calendar draft's guest list with valid, unique addresses only", () => {
+    const u = new URL(calendarDraftUrl("2026-10-22", "18:30", "19:30", "Sync", ["maya.chen@example.org", " jordan.patel@example.org ", "maya.chen@example.org", "not an email", ""]))
+    expect(u.searchParams.get("add")).toBe("maya.chen@example.org,jordan.patel@example.org")
+    expect(new URL(calendarDraftUrl("2026-10-22", "18:30", "19:30", "Sync", [])).searchParams.has("add")).toBe(false)
   })
   it("puts the meeting title on the Calendar draft", () => {
     expect(new URL(calendarDraftUrl("2026-10-22", "18:30", "19:30", "Budget review")).searchParams.get("text")).toBe("Budget review")
