@@ -11,7 +11,7 @@ export interface TeamOrgChartProps {
 }
 
 /**
- * Settings → Roles & teams, Chart view: reporting lines (as in the organization chart) with each workflow team drawn as a coloured
+ * Settings › People & roles, Chart view: reporting lines (as in the organization chart) with each workflow team drawn as a coloured
  * area around its roles, in the same colours as the Settings → Workflow canvas (`wfx-tone-*`, src/styles/fb-10-team-tones.css).
  * Selecting a role or a team's label opens it in the inspector beside the chart. The chart scrolls sideways inside its box.
  */
@@ -41,7 +41,7 @@ export function TeamOrgChart({ roles, people, teams, roleTeams, stepCounts, sele
         {chart.zones.map(z => {
           const label = zoneLabel(z), pressed = selected.kind === "team" && selected.id === z.teamId
           return <div key={z.key} data-testid="team-zone" data-team-id={z.teamId ?? ""} className={`rt-zone ${z.tone === null ? "is-none" : `wfx-tone-${z.tone}`}${pressed ? " is-selected" : ""}`} style={{ left: z.x, top: z.y, width: z.width, height: z.height }}>
-            {z.teamId ? <button type="button" className="rt-pill" aria-pressed={pressed} aria-label={`${label}, edit team`} title={label} onClick={() => onSelect({ kind: "team", id: z.teamId! })}>{label}</button> : <span className="rt-pill">{label}</span>}
+            {z.teamId ? <button type="button" className="rt-pill" aria-pressed={pressed} aria-label={`${label}, show team`} title={label} onClick={() => onSelect({ kind: "team", id: z.teamId! })}>{label}</button> : <span className="rt-pill">{label}</span>}
           </div>
         })}
         {chart.nodes.map(n => {

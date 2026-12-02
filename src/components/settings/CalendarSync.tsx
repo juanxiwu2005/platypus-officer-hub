@@ -11,7 +11,7 @@ import { SYNC_DAYS, busyKeys, looksLikeCalendarLink, readBusyTimes, readCalendar
  * not grow.
  */
 export default function CalendarSync() {
-  const { state, dispatch } = useStore()
+  const { state, trySave } = useStore()
   const { person } = useViewer()
   const [link, setLink] = useState(() => readCalendarLink(person.id))
   const [saved, setSaved] = useState(link)
@@ -36,15 +36,16 @@ export default function CalendarSync() {
       if (!keys.length) { setStatus({ text: `No busy times in your calendar from ${range}.`, ok: true }); return }
       const overrides = { ...before }
       for (const k of keys) overrides[k] = false
-      dispatch({ type: "saveAvailability", personId: person.id, overrides })
-      setStatus({ text: `Marked ${keys.length} busy half-hours as not free, ${range}.`, ok: true, undo: before })
+      // Report what really happened: a refused or failed save never reads as marked.
+      const result = trySave({ type: "saveAvailability", personId: person.id, overrides })
+      setStatus(result.ok ? { text: `Marked ${keys.length} busy half-hours as not free, ${range}.`, ok: true, undo: before } : { text: result.message, ok: false })
     } catch (e) {
       setStatus({ text: e instanceof Error && e.message ? e.message : "Could not read that calendar.", ok: false })
     } finally { setBusy(false) }
   }
   const undo = (before: Record<string, boolean>) => {
-    dispatch({ type: "saveAvailability", personId: person.id, overrides: before })
-    setStatus({ text: "Undone.", ok: true })
+    const result = trySave({ type: "saveAvailability", personId: person.id, overrides: before })
+    setStatus(result.ok ? { text: "Undone.", ok: true } : { text: result.message, ok: false, undo: before })
   }
 
   return <div className="form-stack" data-testid="calendar-sync">
