@@ -64,14 +64,19 @@
 .st-static p { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s4); min-height: var(--control-h); color: var(--ink); font-size: var(--fs-md); }
 .st-note { color: var(--muted); font-size: var(--fs-sm); }
 
-/* Goals: name, then "now of target unit" on one line; on a phone the numbers go under the name. */
+/* Goals: name, then "now of target unit" on one line; on a phone Remove sits beside the name and the numbers get the next line. */
 .st-goals { display: grid; gap: var(--s4); margin: 0; padding: 0; list-style: none; }
 .st-goal { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: var(--s4); }
+.st-section .st-goal .st-num { width: 5em; }
 .st-goal-count { display: flex; align-items: center; gap: var(--s3); color: var(--muted); font-size: var(--fs-md); }
-.st-section .st-goal-unit { width: 8em; }
+.st-section .st-goal-unit { width: 7em; }
 @media (max-width: 720px) {
   .st-goal { grid-template-columns: minmax(0, 1fr) auto; }
-  .st-goal-name { grid-column: 1 / -1; }
+  .st-goal-name { grid-area: 1 / 1; }
+  .st-goal > button { grid-area: 1 / 2; }
+  .st-goal-count { grid-area: 2 / 1 / 3 / -1; }
+  .st-goal:not(:has(> button)) .st-goal-name { grid-column: 1 / -1; }   /* read-only: no Remove */
+  .st-section .st-goal .st-num { width: 6.5em; }
 }
 
 /* ---- Option cards: pick one (or a yes/no), each a bordered row, the chosen one tinted ---- */

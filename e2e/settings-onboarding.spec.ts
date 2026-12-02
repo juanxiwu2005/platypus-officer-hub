@@ -28,7 +28,7 @@ async function open(page: Page) {
   await page.route("**/api/**", route => route.fulfill({ status: 503, json: { configured: false, message: "Offline onboarding checklist" } }))
   await page.goto("/#/settings")
   await closeRail(page)
-  await nav(page).getByRole("button", { name: "Onboarding", exact: true }).click()
+  await nav(page).getByRole("button", { name: "Onboarding & handover", exact: true }).click()
   await expect(page.getByTestId("onboarding-settings")).toBeVisible()
 }
 async function startStarter(page: Page) {
@@ -54,7 +54,7 @@ async function mouseDrag(page: Page, from: Locator, to: Locator, dy: number, opt
 
 test("the starter loads, its totals match the model, and taking an Everyone item from the Treasurer lowers both counts", async ({ page }) => {
   await open(page)
-  await expect(nav(page).getByRole("button", { name: "Onboarding", exact: true })).toHaveAttribute("aria-current", "page")
+  await expect(nav(page).getByRole("button", { name: "Onboarding & handover", exact: true })).toHaveAttribute("aria-current", "page")
   await startStarter(page)
   const saved = (await checklist(page))!
   const { roles } = await read(page)
@@ -237,20 +237,25 @@ test("the checklist survives a reload, including a typed module name and a keybo
   await expect.poll(async () => (await checklist(page))?.modules[0].items.map(i => i.title)).toEqual(["Meet your buddy", "Join the officer group chat", "Get added to the club shared drive"])
   await page.reload()
   await closeRail(page)
-  await nav(page).getByRole("button", { name: "Onboarding", exact: true }).click()
+  await nav(page).getByRole("button", { name: "Onboarding & handover", exact: true }).click()
   await expect(page.getByRole("textbox", { name: "Module name", exact: true }).first()).toHaveValue("Week one basics")
   await expect(page.getByRole("textbox", { name: "Item title", exact: true }).first()).toHaveValue("Meet your buddy")
   await expect(page.getByTestId("onboarding-item")).toHaveCount(21)
 })
 
-test("a non-lead viewer sees no Onboarding tab, even from the deep link", async ({ page }) => {
+// Settings overhaul ③B (2026-12-02): every current officer reads Onboarding & handover; only the president and VP change it.
+test("a non-lead viewer reads Onboarding & handover from the deep link, with the readings open and nothing to change", async ({ page }) => {
   await page.goto("/#/settings")
   await viewAs(page, "maya")
   await page.goto("/#/settings?tab=onboarding")
   await closeRail(page)
-  await expect(nav(page).getByRole("button", { name: "My preferences", exact: true })).toBeVisible()
-  await expect(nav(page).getByRole("button", { name: "Onboarding", exact: true })).toHaveCount(0)
-  await expect(page.getByTestId("onboarding-settings")).toHaveCount(0)
+  await expect(nav(page).getByRole("button", { name: "Onboarding & handover", exact: true })).toHaveAttribute("aria-current", "page")
+  const section = page.getByTestId("onboarding-tab")
+  await expect(section.getByTestId("settings-read-only")).toHaveText("Only the president and vice president can change onboarding.")
+  await expect(page.getByTestId("onboarding-settings")).toBeVisible()
+  await expect(page.getByTestId("handover-reading-row").first()).toBeVisible()
+  await expect(page.getByTestId("handover-reading-row").first().getByRole("button", { name: /^Edit: / })).toBeDisabled()
+  await expect(page.getByRole("button", { name: "Start from Platypus starter", exact: true })).toBeDisabled()
 })
 
 test("the deep link opens Onboarding, and dark mode has no serious accessibility issues", async ({ page }) => {
@@ -368,7 +373,7 @@ test("renaming a team or moving a role in Roles & teams changes the matrix's tea
   await page.getByRole("button", { name: "Secretary, Priya Nair", exact: true }).click()
   await page.getByTestId("roles-inspector").getByLabel("Team", { exact: true }).selectOption({ label: "Marketing" })
   await expect.poll(async () => (await read(page)).org.workflowRoleTeams!["r-sec"]).toBe("workflow-marketing")
-  await nav(page).getByRole("button", { name: "Onboarding", exact: true }).click()
+  await nav(page).getByRole("button", { name: "Onboarding & handover", exact: true }).click()
   const teams = matrix(page).getByTestId("onboarding-team")
   await expect(teams).toHaveText(["Club leadership", "Operations", "Marketing", "Money"])
   expect(await teams.evaluateAll(els => els.map(e => (e as HTMLTableCellElement).colSpan))).toEqual([1, 1, 2, 1])
@@ -614,7 +619,7 @@ test("a damaged saved checklist never breaks Settings: what can be read shows, t
     await page.evaluate(v => { const s = JSON.parse(localStorage.getItem("platypus.v1.demo")!); s.org.onboardingChecklist = v; localStorage.setItem("platypus.v1.demo", JSON.stringify(s)) }, value)
     await page.reload()
     await closeRail(page)
-    await nav(page).getByRole("button", { name: "Onboarding", exact: true }).click()
+    await nav(page).getByRole("button", { name: "Onboarding & handover", exact: true }).click()
   }
   // A module without its items list (and a template v1 "who"): the module still shows, with no items.
   await seed({ version: 1, updatedOn: "", modules: [{ id: "a", title: "Damaged module", when: "none", who: "new" }] })
@@ -936,7 +941,7 @@ test("six modules and six teams each get their own tone: module tones 0–5 and 
   })
   await page.reload()
   await closeRail(page)
-  await nav(page).getByRole("button", { name: "Onboarding", exact: true }).click()
+  await nav(page).getByRole("button", { name: "Onboarding & handover", exact: true }).click()
   await startStarter(page)
   await page.getByRole("button", { name: "+ Add module", exact: true }).click()
   await expect(page.getByTestId("onboarding-module")).toHaveCount(6)

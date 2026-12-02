@@ -79,8 +79,9 @@ describe("slimmer Settings", () => {
     fireEvent.change(screen.getByLabelText("Club name"), { target: { value: "Fictional Quick Club" } })
     expect(current.state.org.name).not.toBe("Fictional Quick Club")
     fireEvent.click(tab("Permissions"))
-    expect(current.state.org.name).toBe("Fictional Quick Club")
     await screen.findByTestId("permissions-settings")
+    // Well inside the 500 ms wait: the save came from leaving the tab, not from its timer.
+    expect(current.state.org.name).toBe("Fictional Quick Club")
   })
 
   it("edits up to three goals, and Undo puts the last change back", async () => {
@@ -120,8 +121,9 @@ describe("slimmer Settings", () => {
     expect(within(nav()).getAllByRole("button").map(b => b.textContent)).toEqual(ALL_TABS.filter(t => t !== "Workflow"))
     const club = screen.getByTestId("club-settings")
     expect(within(club).getByTestId("settings-read-only").textContent).toBe("Only the president and vice president can change the club's details.")
-    expect((screen.getByLabelText("Club name") as HTMLInputElement).disabled).toBe(true)
+    expect(screen.getByLabelText("Club name").matches(":disabled")).toBe(true)
     expect(within(club).queryByTestId("start-new-club")).toBeNull()
+    expect(within(club).queryByRole("button", { name: /^(Remove goal \d|Add goal)$/ })).toBeNull()
     cleanup()
     show({ ...seedDemo(undefined, "v2"), viewerId: "maya" }, "/settings?tab=workflow")
     expect(open()).toBe("Club")

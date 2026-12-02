@@ -40,10 +40,10 @@ export default function ClubSettings() {
             <input type="number" className="st-num" aria-label={`Goal ${i + 1}: target`} min={1} value={shown(g.target)} onChange={e => goal(i, { target: num(e.target.value) })} />
             <input className="st-goal-unit" aria-label={`Goal ${i + 1}: unit`} value={g.unit} maxLength={20} onChange={e => goal(i, { unit: e.target.value })} />
           </span>
-          <button type="button" className="btn btn-quiet" aria-label={`Remove goal ${i + 1}`} data-log-name="Remove goal" onClick={() => removeGoal(i)}>Remove</button>
+          {!readOnly && <button type="button" className="btn btn-quiet" aria-label={`Remove goal ${i + 1}`} data-log-name="Remove goal" onClick={() => removeGoal(i)}>Remove</button>}
         </li>)}
       </ol>}
-      {value.goals.length < MAX_GOALS && <div className="action-row"><button type="button" className="btn" onClick={addGoal}>Add goal</button></div>}
+      {!readOnly && value.goals.length < MAX_GOALS && <div className="action-row"><button type="button" className="btn" onClick={addGoal}>Add goal</button></div>}
     </SettingsGroup>
     <label>Planning notes<textarea maxLength={2000} rows={3} value={value.planningNotes} onChange={e => set({ ...value, planningNotes: e.target.value })} /></label>
     {!readOnly && <StartNewClub />}

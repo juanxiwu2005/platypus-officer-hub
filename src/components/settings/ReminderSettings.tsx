@@ -35,7 +35,7 @@ export default function ReminderSettings() {
   })
   const [params] = useSearchParams()
   const choice = useRef<HTMLDivElement>(null)
-  useEffect(() => { if (params.has("reminders")) choice.current?.scrollIntoView({ block: "center" }) }, [])  // once, on arrival
+  useEffect(() => { if (params.has("reminders")) choice.current?.scrollIntoView?.({ block: "center" }) }, [])  // once, on arrival
   const followUp = (key: (typeof FOLLOW_UPS)[number][0], raw: string) => set(v => ({ ...v, silenceProtocol: { ...v.silenceProtocol, [key]: num(raw) } }))
 
   return <SettingsSection title="Reminders & deadlines" status={status} readOnly={readOnly} testId="reminder-settings">
