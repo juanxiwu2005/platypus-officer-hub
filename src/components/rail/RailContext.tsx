@@ -15,7 +15,10 @@ export type Detail =
   /** One tile of the home page's traffic-light board (2026-12-02): `mail:`, `sent:`, `going:`, `held:` + person, `task:` or `fix:` + task. */
   | { kind: "reminderItem"; id: string }
   | { kind: "funding"; eventId: string }
-  | { kind: "event"; eventId: string }
+  /** One event's Details: read-only facts with Edit, and Cancel, Archive or Delete. `created` names the change set that just created it. */
+  | { kind: "event"; eventId: string; created?: string }
+  /** The New event form (Events design A v2, 2026-12-02): it opens in Details, and the same panel shows the event once created. `n` counts presses. */
+  | { kind: "newEvent"; n: number }
   | { kind: "partner"; id: string }
   | { kind: "org"; id: string }
   /** Cheers (R1): the Give points form, optionally with recipients and a task already chosen. */
@@ -51,12 +54,11 @@ interface RailValue {
   takePending: () => void
   /** A new event waiting for its plan check (M2b). Kept here so it survives the Ask panel closing on a phone. */
   reviewEventId: string | null
-  requestReview: (eventId: string) => void
+  /** `stay` keeps the current tab (a new event's Details stays open while the plan check runs in Ask). */
+  requestReview: (eventId: string, stay?: boolean) => void
   takeReview: () => void
-  /** "+ New event" (FB-5): show the empty event form in Ask at once, without AI. Ask takes the request when it is mounted. */
+  /** "+ New event": open the empty event form in Details at once, without AI (Events design A v2, 2026-12-02). */
   newEvent: () => void
-  formRequest: { kind: "event"; n: number } | null
-  takeFormRequest: () => void
 }
 
 const RailCtx = createContext<RailValue | null>(null)
@@ -137,15 +139,10 @@ export function RailProvider({ children }: { children: ReactNode }) {
   const clearAskContext = useCallback(() => setAskContext(null), [])
   const takePending = useCallback(() => setPending(null), [])
   const [reviewEventId, setReviewEventId] = useState<string | null>(null)
-  const requestReview = useCallback((eventId: string) => { setReviewEventId(eventId); setTab("ask"); setOpenState(true) }, [])
+  const requestReview = useCallback((eventId: string, stay = false) => { setReviewEventId(eventId); if (!stay) setTab("ask"); setOpenState(true) }, [])
   const takeReview = useCallback(() => setReviewEventId(null), [])
-  const [formRequest, setFormRequest] = useState<RailValue["formRequest"]>(null)
-  const newEvent = useCallback(() => {
-    setFormRequest(r => ({ kind: "event", n: (r?.n ?? 0) + 1 }))
-    setTab("ask")
-    setOpenState(true)
-  }, [])
-  const takeFormRequest = useCallback(() => setFormRequest(null), [])
+  const presses = useRef(0)
+  const newEvent = useCallback(() => { presses.current += 1; show({ kind: "newEvent", n: presses.current }) }, [show])
 
   // "/" focuses the Ask box from anywhere (unless typing in a field).
   useEffect(() => {
@@ -160,7 +157,7 @@ export function RailProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener("keydown", onKey)
   }, [])
 
-  const value = useMemo(() => ({ open, setOpen, tab, setTab, detail, show, closeDetail, setWorkflowDetail, workflowDetail, ask, askAbout, askContext, clearAskContext, pending, takePending, reviewEventId, requestReview, takeReview, newEvent, formRequest, takeFormRequest }), [open, setOpen, tab, detail, show, closeDetail, setWorkflowDetail, workflowDetail, ask, askAbout, askContext, clearAskContext, pending, takePending, reviewEventId, requestReview, takeReview, newEvent, formRequest, takeFormRequest])
+  const value = useMemo(() => ({ open, setOpen, tab, setTab, detail, show, closeDetail, setWorkflowDetail, workflowDetail, ask, askAbout, askContext, clearAskContext, pending, takePending, reviewEventId, requestReview, takeReview, newEvent }), [open, setOpen, tab, detail, show, closeDetail, setWorkflowDetail, workflowDetail, ask, askAbout, askContext, clearAskContext, pending, takePending, reviewEventId, requestReview, takeReview, newEvent])
   return <RailCtx.Provider value={value}>{children}</RailCtx.Provider>
 }
 

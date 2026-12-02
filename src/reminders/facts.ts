@@ -1,3 +1,4 @@
+import { inactiveEventIds, onInactiveEvent } from "../data/eventLifecycle"
 import type { DemoState, Event, Node } from "../data/types"
 import { canLead, isOfficer } from "../data/permissions"
 import { fmtShort, fromISO, toISO } from "../lib/dates"
@@ -115,12 +116,15 @@ export function reminderSenderName(state: DemoState, via?: ReminderDelivery["via
 
 /** Adapt facts without effects or runtime changes. */
 export function buildReminderInput(state: DemoState, runtime: ReminderRuntime): ReminderInput {
+  const inactive = inactiveEventIds(state)
   return {
     today: state.today,
     mode: state.org.settings.reminderMode ?? null,
     maxPerTask: state.org.settings.maxRemindersPerTask,
     people: reminderPeople(state),
+    // A cancelled or archived event's tasks get no reminders (Events design A v2, 2026-12-02); their history is kept.
     tasks: state.nodes.flatMap(node => {
+      if (onInactiveEvent(state, node, inactive)) return []
       const facts = buildReminderFacts(state, node.id)
       return facts ? [facts] : []
     }),

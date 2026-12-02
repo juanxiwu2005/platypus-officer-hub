@@ -7,7 +7,8 @@ import { addDays } from "../src/lib/dates"
 import type { DemoState } from "../src/data/types"
 
 /**
- * FB-5 (docs/feedback-fix/PLAN.md §8): "+ New event" opens the event form in Ask at once, without AI; "+ New task"
+ * FB-5 (docs/feedback-fix/PLAN.md §8): "+ New event" opens the event form at once, without AI (in Details since Events
+ * design A v2, 2026-12-02); "+ New task"
  * names a person and one Due date. A task without an owner can never be reminded about.
  * AI is never reachable here: /api/chat is counted, and the event form must not call it.
  */
@@ -34,7 +35,7 @@ async function rewrite(page: Page, fn: (s: DemoState) => DemoState) {
 const withIncoming = (s: DemoState): DemoState => ({ ...s, handoffRoles: s.handoffRoles.map(h => h.roleId === "r-fin" ? { ...h, incomingId: "riley" } : h), people: [...s.people, { ...s.people.find(p => p.id === "maya")!, id: "riley", name: "Riley Example", email: "riley.example@example.org", incomingFor: "r-fin" }] })
 
 test.describe("+ New event (PLAN 8.1)", () => {
-  test("the president opens the empty event form in Ask without AI, fills it in, and the event appears", async ({ page }, info) => {
+  test("the president opens the empty event form in Details without AI, fills it in, and the event appears", async ({ page }, info) => {
     await page.goto("/#/events")
     await closeRail(page)
     const button = page.getByTestId("new-event")
@@ -43,7 +44,7 @@ test.describe("+ New event (PLAN 8.1)", () => {
     await shot(page, "events-head-president", info.project.name)
     await button.click()
     const rail = page.getByTestId("rail")
-    await expect(page.getByTestId("tab-ask")).toHaveAttribute("aria-selected", "true")
+    await expect(page.getByTestId("tab-details")).toHaveAttribute("aria-selected", "true")
     const form = rail.getByTestId("plan-form")
     await expect(form).toHaveCount(1)
     await expect(form.getByLabel("Event name")).toBeFocused()
@@ -56,7 +57,7 @@ test.describe("+ New event (PLAN 8.1)", () => {
       expect(box.width).toBeGreaterThanOrEqual(page.viewportSize()!.width - 1)
     }
     await shot(page, "event-form", info.project.name)
-    // A second press while the form is still open only brings focus back to it.
+    // A second press starts the form again, still one form, with focus on its first field.
     if (info.project.name === "desktop") {
       await page.locator("main").click({ position: { x: 5, y: 5 } })
       await button.click()
@@ -67,11 +68,12 @@ test.describe("+ New event (PLAN 8.1)", () => {
     const date = addDays(s.today, 40)
     await form.getByLabel("Event name").fill("Stage Night")
     await form.getByLabel("Date").fill(date)
-    // Option A (2026-11-28): Create event makes the event at once and the chat shows it with Undo.
-    await form.getByRole("button", { name: "Review event" }).click()
-    // Review option B: the form drafts; Create event in the change list is the approval.
-    await page.getByTestId("change-set").last().getByRole("button", { name: "Create event" }).click()
+    // Events design A v2 (2026-12-02): the form says what it would make, Create event makes the event at once, and the
+    // same panel shows the new event's Details with Undo.
+    await expect(form.getByTestId("new-event-preview")).toContainText(/^Makes \d+ tasks? for \d+ (person|people)/)
+    await form.getByRole("button", { name: "Create event" }).click()
     await expect(rail.getByTestId("event-created")).toContainText("Stage Night created")
+    await expect(rail.getByTestId("event-detail")).toContainText(/Stage Night/)
     await expect.poll(async () => (await demo(page)).events.find(e => e.name === "Stage Night")?.date).toBe(date)
     expect(chatCalls).toBe(0)
     // Everything after the form is as before: the plan check follows in Ask, and the new event opens on the Events page.

@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react"
 import { useLocation } from "react-router-dom"
 import { useStore, useViewer } from "../../data/store"
-import { newEventForm, respond, reviewEvent, STOPPED_FORM_SOURCE, suggestionsFor, ruleById, type ChatCard, type ChatMsg, type Focus, type Reply } from "../../lib/assistant"
+import { respond, reviewEvent, STOPPED_FORM_SOURCE, suggestionsFor, ruleById, type ChatCard, type ChatMsg, type Focus, type Reply } from "../../lib/assistant"
 import { PAGES } from "../../routes"
 import { fmtLong, fmtShort } from "../../lib/dates"
 import { FINALS, findPeriod } from "../../engine/calendar"
@@ -179,27 +179,6 @@ export function AskPanel() {
     else { setText(p.text); setTimeout(() => input.current?.focus(), 30) }
   }, [rail.pending?.n])
 
-  // "+ New event" (FB-5): the empty event form, shown at once without AI, with focus on its first field. A second
-  // click while that form is still the last message and untouched only moves focus back to it.
-  const blankForm = useRef<string | null>(null)
-  // The form loads on demand the first time, so this waits for it (up to about 3 s) before moving focus.
-  const focusFirst = (formId: string, tries = 60): void => void setTimeout(() => {
-    const field = list.current?.querySelector<HTMLElement>(`[data-form-id="${formId}"] input`)
-    if (field) field.focus()
-    else if (tries > 0) focusFirst(formId, tries - 1)
-  }, tries === 60 ? 30 : 50)
-  useEffect(() => {
-    const r = rail.formRequest
-    if (!r) return
-    rail.takeFormRequest()
-    const last = messagesRef.current.at(-1)
-    const open = last?.cards?.find(c => c.kind === "form" && c.id === blankForm.current && !c.done)
-    if (open && open.kind === "form") { focusFirst(open.id); return }
-    const card = newEventForm()
-    blankForm.current = card.id
-    setMessages(m => [...m, { id: uid(), role: "assistant", cards: [card], source: "Platypus" }])
-    focusFirst(card.id)
-  }, [rail.formRequest?.n])
 
   /**
    * The assistant's answer to a message whose form is already showing (M2b): it fills the form's untouched fields.

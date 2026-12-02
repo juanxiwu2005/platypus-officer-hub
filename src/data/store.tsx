@@ -48,6 +48,7 @@ import { normalizeTerms } from "./roleTerms"
 import { withActivity } from "./activity"
 import { withActivityBackfill } from "./activityBackfill"
 import { isOfficer } from "./permissions"
+import { archiveEvent, cancelEvent, deleteEvent, forgetDeletedEvent, restoreEvent, unarchiveEvent, undoDeleteEvent } from "./eventLifecycle"
 import { changeRole, type RoleChange } from "./roleChanges"
 import { advancePlannedClock, afterReminderAction, confirmLegacyPlannedReminder, confirmPlannedReminder, enableReminderPlan, remindersEnabled, upgradeReminderPlan, reviewLegacyReminder } from "../reminders/adapter"
 import { recordReminderBatch } from "../reminders/batch"
@@ -171,6 +172,14 @@ export type Action =
   | { type: "assignTeamTask"; nodeId: string; ownerId: string; expectedTask?: string }
   | { type: "restoreEventNodes"; eventId: string; nodes: Node[]; branches?: WorkflowBranch[] }
   | { type: "updateEvent"; id: string; patch: EventPatch }
+  /** Events design A v2 (Juanxi 2026-12-02): cancel, restore, archive, unarchive and delete an event (src/data/eventLifecycle.ts). */
+  | { type: "cancelEvent"; id: string }
+  | { type: "restoreEvent"; id: string }
+  | { type: "archiveEvent"; id: string }
+  | { type: "unarchiveEvent"; id: string }
+  | { type: "deleteEvent"; id: string }
+  | { type: "undoDeleteEvent"; id: string }
+  | { type: "forgetDeletedEvent" }
   | { type: "draftChanges"; changeSet: ChangeSet }
   | { type: "aiAutoApply"; changeSet: ChangeSet }
   | { type: "undoAuto"; id: string }
@@ -580,6 +589,13 @@ function baseReducer(state: DemoState, action: Action): DemoState {
       return applySchedule({ ...state, nodes: kept, notifications: state.notifications.filter(n => !created.has(n.nodeId ?? "")), contacts: state.contacts.map(c => contacts.get(c.id) ?? c), changeSets: state.changeSets.map(c => c.id === change.id ? { ...c, undone: true } : c) })
     }
     case "undoCreatedEvent": return undoCreatedEvent(state, action.id)
+    case "cancelEvent": return cancelEvent(state, action.id)
+    case "restoreEvent": return restoreEvent(state, action.id)
+    case "archiveEvent": return archiveEvent(state, action.id)
+    case "unarchiveEvent": return unarchiveEvent(state, action.id)
+    case "deleteEvent": return deleteEvent(state, action.id)
+    case "undoDeleteEvent": return undoDeleteEvent(state, action.id)
+    case "forgetDeletedEvent": return forgetDeletedEvent(state)
     case "createTasks": return createTasks(state, action)
     case "sendTaskEmail": return sendTaskEmail(state, action.nodeId)
     case "reviewChange": {
@@ -1019,6 +1035,10 @@ function beforeOf(s: DemoState, a: Action): unknown {
     case "reviewExtension": out = fields(s.extensionRequests.find(r => r.id === a.id), ["status"]); break
     case "undoAuto":
     case "undoCreatedEvent": out = fields(s.changeSets.find(c => c.id === a.id), ["undone"]); break
+    case "cancelEvent":
+    case "restoreEvent":
+    case "archiveEvent":
+    case "unarchiveEvent": out = fields(s.events.find(e => e.id === a.id), ["cancelledOn", "archived"]); break
     case "applyStepEdits": out = { steps: (Array.isArray(a.edits) ? a.edits : []).map(e => ({ id: e?.id, ...fields(node(e?.id), ["dependsOn", "estDays", "phase"]) })), ...(a.phaseOrder ? { phaseOrder: phaseOrderOf(s.events.find(e => e.id === a.eventId)) } : {}) }; break
     case "reviewChange": { const c = s.changeSets.find(x => x.id === a.id); out = c ? { review: c.reviews?.[a.index] ?? "pending", status: c.status } : undefined; break }
   }

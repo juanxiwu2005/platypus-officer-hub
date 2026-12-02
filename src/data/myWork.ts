@@ -1,6 +1,7 @@
 import type { DemoState, Node } from "./types"
 import { addDays, fromISO, toISO } from "../lib/dates"
 import { canLead } from "./permissions"
+import { inactiveEventIds, onInactiveEvent } from "./eventLifecycle"
 
 /**
  * One source of truth for "my open work" (audit D1 + I1, 2026-11-27). The Plan badge in the navigation, the Tasks page's
@@ -36,12 +37,14 @@ export const canAssignOpenWork = (s: DemoState, personId: string) => canLead({ .
 
 /** My unfinished tasks in the action horizon, including those a teammate is waiting on me for. */
 export function myOpenWork(s: DemoState, personId: string, today = s.today): Node[] {
-  return s.nodes.filter(n => n.status !== "done" && isMine(n, personId) && isInActionHorizon(n, today))
+  const inactive = inactiveEventIds(s)
+  return s.nodes.filter(n => n.status !== "done" && isMine(n, personId) && isInActionHorizon(n, today) && !onInactiveEvent(s, n, inactive))
 }
 
 /** Unfinished tasks with no owner in the same horizon. */
 export function unclaimedOpenWork(s: DemoState, today = s.today): Node[] {
-  return s.nodes.filter(n => n.status !== "done" && isUnclaimedOpen(n) && isInActionHorizon(n, today))
+  const inactive = inactiveEventIds(s)
+  return s.nodes.filter(n => n.status !== "done" && isUnclaimedOpen(n) && isInActionHorizon(n, today) && !onInactiveEvent(s, n, inactive))
 }
 
 /**
@@ -49,7 +52,8 @@ export function unclaimedOpenWork(s: DemoState, today = s.today): Node[] {
  * open work with no owner. Other officers find open work under "Team tasks", so it does not inflate their personal count.
  */
 export function inMyTasks(s: DemoState, n: Node, personId: string, today = s.today, lead = canAssignOpenWork(s, personId)): boolean {
-  return (isMine(n, personId) || (lead && isUnclaimedOpen(n))) && isInTaskHorizon(n, today)
+  // A cancelled or archived event's tasks leave the list (Events design A v2, 2026-12-02).
+  return (isMine(n, personId) || (lead && isUnclaimedOpen(n))) && isInTaskHorizon(n, today) && !onInactiveEvent(s, n)
 }
 
 /** The open rows of "My tasks": exactly what the Plan badge counts. */

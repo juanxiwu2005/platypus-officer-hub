@@ -1,0 +1,53 @@
+/* Events design A v2 (Juanxi 2026-12-02): the event list with "+ New event" at its bottom and archived events folded away;
+   Held and Cancelled tags; read-only event Details with Edit, Cancel, Archive and Delete; the Undo bar after Delete. */
+
+/* The side column carries the list, the New event row and Archived; it is what sticks while the page scrolls. */
+.event-side { position: sticky; top: calc(var(--topbar-h) + var(--s5)); display: grid; gap: var(--s4); align-content: start; max-height: calc(100dvh - var(--topbar-h) - var(--s7)); overflow: auto; min-width: 0; }
+.event-side .event-nav { position: static; max-height: none; overflow: visible; }
+.event-nav-item { position: relative; display: grid; min-width: 0; }
+.event-nav .event-nav-item.has-tag button { padding-right: 6.5em; }
+.event-nav-item .event-tag { position: absolute; right: var(--s4); top: 50%; transform: translateY(-50%); pointer-events: none; }
+
+.event-tag { display: inline-flex; align-items: center; padding: 0 var(--s3); border-radius: var(--r-pill); background: var(--surface-2); color: var(--muted); font-size: var(--fs-xs); font-weight: 600; line-height: 1.6; white-space: nowrap; }
+.event-tag-cancelled { background: var(--late-soft); color: var(--late); }
+.event-tag-held { background: var(--good-soft); color: var(--good); }
+
+.new-event.new-event-row { display: grid; justify-items: stretch; justify-content: stretch; }
+.new-event-row .new-event-why { max-width: none; text-align: left; }
+.event-new-btn { width: 100%; justify-content: flex-start; border-style: dashed; color: var(--accent-ink); }
+
+.event-archived { display: grid; gap: var(--s1); }
+.event-archived-toggle { width: 100%; border: 0; border-radius: var(--r-md); background: transparent; color: var(--muted); cursor: pointer; font: inherit; font-size: var(--fs-sm); padding: var(--s4) var(--s5); text-align: left; }
+.event-archived-toggle::before { content: "▸"; display: inline-block; width: 1.2em; }
+.event-archived-toggle[aria-expanded="true"]::before { content: "▾"; }
+.event-archived-toggle:hover { background: var(--surface-2); color: var(--ink); }
+.event-nav-archived button { color: var(--muted); }
+
+.event-deleted-bar { display: flex; align-items: center; flex-wrap: wrap; gap: var(--control-gap); margin-bottom: var(--s5); padding: var(--s4) var(--s5); border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface-2); font-size: var(--fs-md); }
+
+/* Event Details */
+.event-detail-head { display: flex; align-items: center; flex-wrap: wrap; gap: var(--s4); }
+.event-detail-head h2 { margin: 0; }
+.event-facts { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s5) var(--s6); margin: var(--s6) 0 var(--s4); }
+.event-facts > div { min-width: 0; }
+.event-facts dt { color: var(--muted); font-size: var(--fs-xs); font-weight: 600; }
+.event-facts dd { margin: var(--s1) 0 0; overflow-wrap: anywhere; }
+.event-facts .event-facts-wide { grid-column: 1 / -1; }
+.event-details-text { white-space: pre-wrap; }
+.event-edit { display: grid; gap: var(--s5); margin-top: var(--s6); }
+.event-edit .form-2 { gap: var(--s5); }
+.event-detail .event-edit textarea { min-height: 200px; }
+.event-detail-foot { display: flex; align-items: center; flex-wrap: wrap; gap: var(--control-gap); margin-top: var(--s6); padding-top: var(--s5); border-top: 1px solid var(--line); }
+.event-confirm { display: grid; gap: var(--s4); margin-top: var(--s6); padding: var(--s5); border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface-2); }
+.event-confirm > .btn-quiet { justify-self: start; }
+.event-choice { display: grid; gap: var(--s1); padding: var(--s5); border: 1px solid var(--control-line); border-radius: var(--control-r); background: var(--surface); color: var(--ink); cursor: pointer; font: inherit; text-align: left; }
+.event-choice:hover { background: var(--bg); }
+.event-choice-danger > b { color: var(--late); }
+.btn-danger { background: var(--late-soft); border-color: var(--late); color: var(--late); font-weight: 600; }
+.btn-danger:hover { background: var(--late-soft); filter: brightness(.96); }
+.new-event-detail .plan-form { margin: 0; }
+
+@media (max-width: 860px) {
+  .event-side { position: static; max-height: none; overflow: visible; margin-bottom: var(--s5); }
+  .event-archived { display: none; }
+}

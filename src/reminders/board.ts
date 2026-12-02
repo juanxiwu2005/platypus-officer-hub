@@ -1,3 +1,4 @@
+import { inactiveEventIds, onInactiveEvent } from "../data/eventLifecycle"
 import type { DemoState, Node } from "../data/types"
 import { fmtShort } from "../lib/dates"
 import { firstName, type DigestCentre, type DigestPerson, type ReminderCentre } from "./centre"
@@ -73,8 +74,9 @@ export function boardItems(state: DemoState, q: ReminderCentre, dc: DigestCentre
       tag: { label: "Fix", tone: "late" } })
   }
   const late: BoardItem[] = []
+  const inactive = inactiveEventIds(state)
   for (const n of state.nodes) {
-    if (taken.has(n.id) || n.status === "done") continue
+    if (taken.has(n.id) || n.status === "done" || onInactiveEvent(state, n, inactive)) continue
     const kind = lateKind(n, today)
     if (kind) {
       const key = seenKeyOf(n, kind), done = seen.has(key)

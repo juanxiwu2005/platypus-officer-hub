@@ -1,12 +1,12 @@
-import { useEffect, useMemo, useRef, useState } from "react"
+import { useEffect, useMemo, useRef, useState, type Ref } from "react"
 import { useLocation, useNavigate } from "react-router-dom"
 import { useStore } from "../../data/store"
 import type { ChangeSet, DemoState, Event, EventCheck, EventChecks } from "../../data/types"
 import type { ChatCard } from "../../lib/assistant"
-import { fmtLong } from "../../lib/dates"
+import { fmtLong, fmtShort } from "../../lib/dates"
 import { FINALS, findPeriod } from "../../engine/calendar"
 import { sanitizeOps, type CommandOp } from "../../lib/commands"
-import { canLead, draftEventNodes, eventBlocked, validateReview, type HumanInputs } from "../../data/changeReview"
+import { canLead, draftEventNodes, eventBlocked, previewNewEvent, validateReview, type HumanInputs } from "../../data/changeReview"
 import { teamLeadChoices } from "../../data/teamLeads"
 import { sourceName } from "../../lib/sourceNames"
 import { COMMON_EVENT_CHECKS, EVENT_CHECKLIST, OTHER_EVENT_CHECKLIST } from "../../data/eventChecklist"
@@ -67,7 +67,13 @@ export default function PlanFormCard({ card, onCreated }: { card: FormCard; onCr
  * The event form: Event name, the saved workflow, Date / People / Food in one row, the six common "This event has…" chips,
  * the other checklist items folded under "Other checklists", and Details in the person's own words.
  */
-export function PlanForm({ card, onDone }: { card: FormCard; onDone: PlanDone }) {
+/**
+ * In Details (Events design A v2, 2026-12-02) the form creates the event itself: its button is Create event, a line under it
+ * says what it would make, and Discard closes it. In Ask's chat it keeps Review event and the change list.
+ */
+export interface PlanFormMode { submitLabel: string; onDiscard: () => void; nameRef?: Ref<HTMLInputElement> }
+
+export function PlanForm({ card, onDone, mode }: { card: FormCard; onDone: PlanDone; mode?: PlanFormMode }) {
   const { state } = useStore()
   const blocked = eventBlocked(state, "create"), allowed = !blocked
   const [f, setF] = useState({ name: card.prefill.name ?? "", type: card.prefill.type ?? (card.prefill.speaker ? "speaker" : "social"), headcount: card.prefill.headcount ?? 30, venue: card.prefill.venue ?? "campus", food: card.prefill.food ?? "none", funding: card.prefill.funding ?? "none", speaker: card.prefill.speaker ?? false, checks: card.prefill.checks ?? {} as EventChecks, details: card.prefill.details ?? "" })
@@ -107,6 +113,13 @@ export function PlanForm({ card, onDone }: { card: FormCard; onDone: PlanDone })
     const human: HumanInputs = { date: /^\d{4}-\d{2}-\d{2}$/.test(date) && date >= state.today ? date : state.today, workflowTemplateId: workflowChoice.templateId, workflowTemplateVersion: workflowChoice.templateVersion }
     return teamLeadChoices(state, draftEventNodes(state, op, human))
   }, [state, f, date, workflowChoice])
+  // What Create event would make, for the form in Details: the same preview the change list shows.
+  const preview = useMemo(() => {
+    if (!mode || !workflowChoice || !f.name.trim() || !/^\d{4}-\d{2}-\d{2}$/.test(date) || date < state.today) return null
+    const op = sanitizeOps([{ ...f, name: f.name.trim(), details: undefined, op: "create_event" }], state)[0]
+    const human: HumanInputs = { date, workflowTemplateId: workflowChoice.templateId, workflowTemplateVersion: workflowChoice.templateVersion }
+    return op && !validateReview(state, op, human) ? previewNewEvent(state, op, human) : null
+  }, [mode, state, f, date, workflowChoice])
   if (card.done) return <div className="mini-card done"><b>{card.prefill.name}</b><span className="small muted">Sent for review · {fmtLong(card.date)}</span></div>
   const hasFood = f.food !== "none"
   const checked = (key: EventCheck) => key === "speaker" ? f.speaker : f.checks[key] === true
@@ -129,7 +142,7 @@ export function PlanForm({ card, onDone }: { card: FormCard; onDone: PlanDone })
     <b>New event</b>
     {card.thinking && <p className="small muted" data-testid="ai-reading">Reading…</p>}
     {filled && <p className="small muted" data-testid="ai-filled">Filled from your message.</p>}
-    <label>Event name<input name="platypus-event-title" autoComplete="off" value={f.name} maxLength={80} onChange={e => edit({ name: e.target.value })} placeholder="e.g. Founder Dinner" /></label>
+    <label>Event name<input ref={mode?.nameRef} name="platypus-event-title" autoComplete="off" value={f.name} maxLength={80} onChange={e => edit({ name: e.target.value })} placeholder="e.g. Founder Dinner" /></label>
     <WorkflowTemplatePicker state={state} value={workflowChoice} onChange={setWorkflowChoice} />
     <div className="form-3">
       <label>Date<input type="date" aria-label="Date" value={date} min={state.today} onChange={e => setDate(e.target.value)} /></label>
@@ -160,7 +173,10 @@ export function PlanForm({ card, onDone }: { card: FormCard; onDone: PlanDone })
     <label>Details<textarea rows={3} maxLength={500} autoComplete="off" value={f.details} onChange={e => edit({ details: e.target.value })} placeholder="Describe the event, agenda, audience, venue needs, partners, supplies, accessibility needs, and anything a form or assistant should know." /></label>
     {blocked && <p className="small muted">{blocked}</p>}
     {error && <p className="small late-text" role="alert">{error}</p>}
-    <button className="btn btn-primary" type="submit" disabled={!allowed}>Review event</button>
+    {mode && <p className="small muted" data-testid="new-event-preview">{preview ? `Makes ${preview.tasks} ${preview.tasks === 1 ? "task" : "tasks"} for ${preview.people} ${preview.people === 1 ? "person" : "people"}${preview.firstDue ? `, first due ${fmtShort(preview.firstDue)}` : ""}.` : "Add a name and a date."}</p>}
+    {mode
+      ? <div className="action-row"><button className="btn btn-primary" type="submit" disabled={!allowed}>{mode.submitLabel}</button><button type="button" className="btn" onClick={mode.onDiscard}>Discard</button></div>
+      : <button className="btn btn-primary" type="submit" disabled={!allowed}>Review event</button>}
   </form>
 }
 

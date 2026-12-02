@@ -378,6 +378,26 @@ export interface Event {
   phaseOrder?: Phase[]
   /** Event Budget is the sole user-facing source for line-item funding progress. */
   budgetItems?: BudgetLineItem[]
+  /**
+   * Cancelled on this day (Events design A v2, Juanxi 2026-12-02). The event stays in the list as a record; its open tasks
+   * leave reminders and task lists. Absent for an event that goes ahead.
+   */
+  cancelledOn?: string
+  /** Archived: hidden from the event list, every record kept; only a held or cancelled event can be archived. */
+  archived?: boolean
+}
+
+/** What Delete removed, kept until the next delete or until Undo, so Undo can put it all back. */
+export interface DeletedEventRecord {
+  event: Event
+  index: number
+  nodes: Node[]
+  /** Club tasks that were linked to the event, as they were before Delete unlinked them. */
+  linkedTasks: Node[]
+  notifications: Notice[]
+  funding: Funding[]
+  on: string
+  by: string
 }
 
 export type BudgetCategory = "general" | "food" | "speaker" | "travel"
@@ -740,6 +760,8 @@ export interface DemoState {
   changeSets: ChangeSet[]
   extensionRequests: ExtensionRequest[]
   notifications: Notice[]
+  /** The event Delete removed most recently, for Undo (optional: absent until something is deleted). */
+  deletedEvent?: DeletedEventRecord
   /** New-task emails (optional: older saves have none). Kept apart from reminders so they never count toward reminder limits. */
   taskEmails?: TaskEmail[]
   silenceCases: SilenceCase[]

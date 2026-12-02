@@ -9,6 +9,19 @@ export async function closeRail(page: Page) {
   if (await hide.isVisible()) await hide.click()
 }
 /**
+ * Move the open event to another date the way a person does since Events design A v2 (2026-12-02): the date at the top is
+ * plain text, so open the event's Details, press Edit, change Date and Save. The side panel is closed again on a small screen.
+ */
+export async function changeEventDate(page: Page, date: string) {
+  await page.getByTestId("event-details-open").click()
+  const details = page.getByTestId("event-detail")
+  await details.getByTestId("event-edit").click()
+  await details.getByTestId("event-edit-date").fill(date)
+  await details.getByTestId("event-save").click()
+  await expect(details.getByTestId("event-facts")).toBeVisible()
+  await closeRail(page)
+}
+/**
  * "View as" and "AI features" are in the Demo menu on every screen size (I12). Open it if it is closed.
  * The side panel is NOT closed: several tests open a task's details first and then change viewer. With the side panel full screen the top
  * bar is switched off for a person (inert), so the pill is pressed with a click event instead of a mouse click, the same way the old

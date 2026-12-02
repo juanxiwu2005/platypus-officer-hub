@@ -77,9 +77,8 @@ test("arbitrary team names survive reload and the preset still creates grouped P
   const form = page.getByTestId("plan-form").last()
   await form.getByLabel("Event name", { exact: true }).fill("Renamed team preset event")
   await form.getByLabel("Date", { exact: true }).fill(addDays(saved.today, 150))
-  await form.getByRole("button", { name: "Review event" }).click()
-  // Review option B: the form drafts; Create event in the change list is the approval.
-  await page.getByTestId("change-set").last().getByRole("button", { name: "Create event" }).click()
+  // Events design A v2 (2026-12-02): the form in Details creates the event itself.
+  await form.getByRole("button", { name: "Create event" }).click()
   await expect.poll(async () => (await read(page)).events.some(event => event.name === "Renamed team preset event")).toBe(true)
   await closeRail(page)
   saved = await read(page)

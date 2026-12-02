@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test"
-import { closeRail, noOverflow, resetDemo, viewAs } from "./helpers"
+import { changeEventDate, closeRail, noOverflow, resetDemo, viewAs } from "./helpers"
 import { savedTask } from "./taskHelpers"
 import { fmtLong, fmtShort } from "../src/lib/dates"
 
@@ -94,31 +94,33 @@ test("moving an upstream due date later reschedules its dependants and flags the
   await expect(page.getByTestId("flow-node-purchaseRequest")).not.toHaveClass(/has-error/)
 })
 
-test("only officers who may create events can change the event date", async ({ page }) => {
+test("only officers who may create events can change the event date, in Details with Edit", async ({ page }) => {
   const head = page.locator("section.event-head")
   const savedDate = () => page.evaluate(() => JSON.parse(localStorage.getItem("platypus.v1.demo")!).events.find((e: { id: string }) => e.id === "e-night").date)
-  // The president sees the date input and can move the event.
-  await head.getByTestId("event-date").fill("2026-12-03")
-  await expect(head.getByTestId("event-date")).toHaveValue("2026-12-03")
+  // The date at the top is plain text for everyone, so a stray tap cannot move the event (Juanxi 2026-12-02).
+  await expect(head.locator("input[type=date]")).toHaveCount(0)
+  // The president moves the event with Edit in its Details.
+  await changeEventDate(page, "2026-12-03")
   expect(await savedDate()).toBe("2026-12-03")
-  await expect(head.getByTestId("event-date-text")).toHaveCount(0)
-  // A treasurer (not a lead, default "leads" setting) sees the date as text only.
-  await viewAs(page, "maya")
-  await closeRail(page)
-  await expect(head.getByTestId("event-date")).toHaveCount(0)
   await expect(head.getByTestId("event-date-text")).toHaveText(fmtLong("2026-12-03"))
   await expect(head.getByTestId("event-date-text")).toHaveAttribute("datetime", "2026-12-03")
-  expect(await savedDate()).toBe("2026-12-03")
-  await viewAs(page, "alex")
+  // A treasurer (not a lead, default "leads" setting) can edit the Event Details but not the date.
+  await viewAs(page, "maya")
   await closeRail(page)
-  await expect(head.getByTestId("event-date")).toHaveValue("2026-12-03")
+  await page.getByTestId("event-details-open").click()
+  const details = page.getByTestId("event-detail")
+  await details.getByTestId("event-edit").click()
+  await expect(details.getByTestId("event-edit-date")).toBeDisabled()
+  await expect(details.getByTestId("event-edit-details")).toBeEnabled()
+  await details.getByTestId("event-discard").click()
+  expect(await savedDate()).toBe("2026-12-03")
 })
 
 test("changing the event date recomputes the plan and warnings in the Flow", async ({ page }) => {
-  await page.getByTestId("event-date").fill("2026-12-09")
+  await changeEventDate(page, "2026-12-09")
   await expect(page.getByTestId("event-issues")).toContainText("Student Organization Handbook 2025–26")
   await expect(page.getByTestId("event-issues")).not.toContainText("R13")
-  await page.getByTestId("event-date").fill("2026-12-03")
+  await changeEventDate(page, "2026-12-03")
   await page.getByTestId("flow-node-purchaseRequest").click()
   const replanned = await savedTask(page, "e-night:purchaseRequest")
   const detail = page.getByTestId("task-detail")

@@ -93,9 +93,8 @@ async function createEvent(page: Page, name: string, templateId: string, version
   await form.getByLabel("Event name", { exact: true }).fill(name)
   await form.getByLabel("Date", { exact: true }).fill(addDays((await read(page)).today, 150))
   await form.getByRole("combobox", { name: "Workflow template", exact: true }).selectOption({ label: `${definition.name} · v${version}` })
-  await form.getByRole("button", { name: "Review event" }).click()
-  // Review option B: the form drafts; Create event in the change list is the approval.
-  await page.getByTestId("change-set").last().getByRole("button", { name: "Create event" }).click()
+  // Events design A v2 (2026-12-02): the form in Details creates the event itself.
+  await form.getByRole("button", { name: "Create event" }).click()
   await expect.poll(async () => (await read(page)).events.some(event => event.name === name)).toBe(true)
   await closeRail(page)
   return (await read(page)).events.find(event => event.name === name)!
