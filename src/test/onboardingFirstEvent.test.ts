@@ -87,9 +87,12 @@ describe("the chain", () => {
     expect(previewFor(state, club, null, "2026-11-20", CODE, steps, 3)).toBeNull()
     expect(chainDots(null)).toEqual([])
   })
-  it("a buffer outside the five choices is refused", async () => {
+  // Settings overhaul ⑥B (2026-12-02): setup accepts the same 0 to 10 days as Settings; the five buttons are only quick picks.
+  it("a buffer Settings accepts is accepted, and one outside 0 to 10 days is refused", async () => {
     const { event, date } = await eventOf(c.examples[0].sentence)
-    expect(previewFor(state, club, event, date, CODE, steps, 4)).toBeNull()
+    expect(previewFor(state, club, event, date, CODE, steps, 4)).not.toBeNull()
+    expect(previewFor(state, club, event, date, CODE, steps, 0)).not.toBeNull()
+    for (const bad of [-1, 11, 2.5]) expect(previewFor(state, club, event, date, CODE, steps, bad), String(bad)).toBeNull()
   })
 })
 

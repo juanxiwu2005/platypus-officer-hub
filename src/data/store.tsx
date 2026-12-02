@@ -33,7 +33,8 @@ import { advanceClock } from "../engine/followup"
 import { addNotices, claimTask, closeSilence, replyToTask, reviewExtension, type ReplyInput, type TaskReply } from "./taskWorkflow"
 import { usableGrant } from "../lib/officerLinks"
 import type { OfficerGrant } from "./types"
-import { startWorkspace, resetWorkflow, saveClubSettings, saveProfile, saveWorkflow, type ClubDraft, type ProfilePatch } from "./settings"
+import { startWorkspace, resetWorkflow, saveClubSettings, saveProfile, saveWorkflow, applySectionSave, whyRefused, type ClubDraft, type ProfilePatch, type SaveAction, type SectionSaveAction } from "./settings"
+import { withSettingsDefaults } from "./settingsDefaults"
 import type { NodeStatus, OrgSettings, ReminderMode } from "./types"
 import { canMoveTask, moveTask } from "./board"
 import { addContact, addOrganization, deleteContact, deleteOrganization, logInteraction, updateContact, updateInteraction, updateOrganization, type ContactInput, type ContactPatch, type InteractionInput, type OrgPatch } from "./crm"
@@ -210,6 +211,8 @@ export type Action =
   | { type: "officerAction"; token: string; reply: TaskReply | "claim"; input?: ReplyInput }
   | { type: "saveClubSettings"; draft: ClubDraft; defaults: OrgSettings }
   | { type: "saveProfile"; personId: string; patch: ProfilePatch; invite?: string }
+  // Settings overhaul ④B: each part of Settings saves on its own (src/data/settings.ts).
+  | SectionSaveAction
   | { type: "completeSetup"; draft: ClubDraft; event: unknown; date: string; inviteCode: string; taskDueDays?: number; clubBufferBusinessDays?: number; workflow?: StepTemplate[]; workflowBranches?: WorkflowBranch[]; reminderMode?: ReminderMode | null }
   | { type: "saveWorkflow"; steps: StepTemplate[]; branches?: WorkflowBranch[] }
   | { type: "resetWorkflow" }
@@ -530,7 +533,7 @@ function baseReducer(state: DemoState, action: Action): DemoState {
       return { ...state, aiEnabled: action.enabled }
     case "replace":
       return action.state && [22, 23].includes(action.state.schemaVersion) && Array.isArray(action.state.nodes) && Array.isArray(action.state.people) && Array.isArray(action.state.roles) && action.state.org
-        ? ensureWorkflowPresetTeams(applySchedule({ ...action.state, schemaVersion: SCHEMA_VERSION })) : state
+        ? ensureWorkflowPresetTeams(applySchedule(withOrgSettingsDefaults({ ...action.state, schemaVersion: SCHEMA_VERSION }))) : state
     case "updateNode": {
       const node = state.nodes.find(n => n.id === action.id)
       if (!canLead(state) || !node || (action.expectedTask !== undefined && action.expectedTask !== taskDefinitionKey(node))) return state
@@ -718,6 +721,7 @@ function baseReducer(state: DemoState, action: Action): DemoState {
     }
     case "saveClubSettings": return saveClubSettings(state, action.draft, action.defaults)
     case "saveProfile": return saveProfile(state, action.personId, action.patch, action.invite)
+    case "saveClubProfile": case "saveRoles": case "saveDirectory": case "saveClubRules": case "saveAvailability": return applySectionSave(state, action)
     case "completeSetup": {
       const next = startWorkspace(state, action.draft, action.event, action.date, action.inviteCode, action.taskDueDays, action.clubBufferBusinessDays, action.workflow, action.reminderMode, action.workflowBranches)
       return next === state ? state : ensureWorkflowPresetTeams(next)
@@ -821,7 +825,17 @@ export function loadStateWithNotice(): { state: DemoState; notice: StorageNotice
   const loaded = readStateWithNotice()
   // Data held back for download (migration_blocked) is kept exactly as it was read.
   if (loaded.notice?.kind === "migration_blocked") return { ...loaded, state: ensureWorkflowPresetTeams(loaded.state) }
-  return { ...loaded, state: withActivityBackfill(withSanitizedLearning(withSanitizedReadings(withSanitizedCheers(withSanitizedChecklists(withSanitizedMeetings(withCurrentReminders(ensureWorkflowPresetTeams(loaded.state)))))))) }
+  return { ...loaded, state: withActivityBackfill(withSanitizedLearning(withSanitizedReadings(withSanitizedCheers(withSanitizedChecklists(withSanitizedMeetings(withCurrentReminders(ensureWorkflowPresetTeams(withOrgSettingsDefaults(loaded.state))))))))) }
+}
+
+/**
+ * Settings overhaul ⑥B: a club rule missing from saved data (an older build) gets its default once, on load or import (src/data/settingsDefaults.ts).
+ * No schema change; a rule that is present is kept. Returns the same object when nothing is missing.
+ */
+export function withOrgSettingsDefaults(s: DemoState): DemoState {
+  if (!s?.org) return s
+  const settings = withSettingsDefaults(s.org.settings)
+  return settings === s.org.settings ? s : { ...s, org: { ...s.org, settings } }
 }
 
 /**
@@ -978,6 +992,8 @@ function payloadOf(a: Action): unknown {
     case "saveHandoverReadings": return readingsLog(a.readings)
     case "saveOnboardingChecklist": { const modules = Array.isArray(a.checklist?.modules) ? a.checklist.modules : []; return { cleared: a.checklist === null, modules: modules.length, items: modules.reduce((n, m) => n + (Array.isArray(m?.items) ? m.items.length : 0), 0) } }
     case "officerAction": return { reply: a.reply, input: slim(a.input) }
+    // Calendar sync and Meeting time: how many half-hours are marked, not which (up to 2,000 keys).
+    case "saveAvailability": return { personId: a.personId, overrides: a.overrides && typeof a.overrides === "object" ? Object.keys(a.overrides).length : 0 }
     case "issueOfficerGrant": return { nodeId: a.grant.nodeId, ownerId: a.grant.ownerId, issuedOn: a.grant.issuedOn }
     case "fundingPackage": return { eventId: a.eventId, application: "[application package]" }
     case "draftChanges":
@@ -1035,6 +1051,12 @@ function beforeOf(s: DemoState, a: Action): unknown {
     case "saveWorkflow": case "resetWorkflow": out = { eventWorkflow: s.org.eventWorkflow }; break
     case "saveClubSettings": out = { name: s.org.name, mission: s.org.mission, settings: s.org.settings }; break
     case "saveProfile": out = fields(s.people.find(p => p.id === a.personId), Object.keys(a.patch)); break
+    // The part saves: only the fields each one writes.
+    case "saveClubProfile": out = { name: s.org.name, mission: s.org.mission, goals: s.org.goals, planningNotes: s.org.workspace.planningNotes }; break
+    case "saveRoles": out = { roles: s.roles.map(r => ({ id: r.id, displayName: r.displayName, fn: r.fn, holderId: r.holderId, reportsToId: r.reportsToId })) }; break
+    case "saveDirectory": out = { people: (Array.isArray(a.entries) ? a.entries : []).map(e => ({ id: e?.id, ...fields(s.people.find(p => p.id === e?.id), ["name", "email", "phone", "asuId"]) })) }; break
+    case "saveClubRules": out = { settings: s.org.settings }; break
+    case "saveAvailability": { const p = s.people.find(x => x.id === a.personId); out = p ? { availabilityOverrides: Object.keys(p.availabilityOverrides ?? {}).length } : undefined; break }
     case "markNoticeRead": out = fields(s.notifications.find(n => n.id === a.id), ["read"]); break
     case "resolveReport": out = fields(s.feedback.find(f => f.id === a.id), ["resolved"]); break
     case "reviewExtension": out = fields(s.extensionRequests.find(r => r.id === a.id), ["status"]); break
@@ -1137,6 +1159,15 @@ function sessionItem(session: StudySession, walk: OnboardingAttempt | undefined,
 }
 
 /**
+ * Settings overhaul ④B (2026-12-02): Settings now saves each part with its own action. The study export keeps the names earlier
+ * exports used, so analysis scripts keep counting the same thing: the four club parts are `saveClubSettings`, and one-off availability
+ * (Calendar sync, Meeting time) is `saveProfile`, as before. The entry's own name is kept in `actionName`. The browser's log keeps the new names.
+ */
+export const STUDY_ACTION_NAMES: Readonly<Record<string, string>> = { saveClubProfile: "saveClubSettings", saveRoles: "saveClubSettings", saveDirectory: "saveClubSettings", saveClubRules: "saveClubSettings", saveAvailability: "saveProfile" }
+export type ExportedLogEntry = LogEntry & { actionName?: string }
+export const studyEntries = (log: LogEntry[]): ExportedLogEntry[] => log.map(e => Object.hasOwn(STUDY_ACTION_NAMES, e.type) ? { ...e, type: STUDY_ACTION_NAMES[e.type], actionName: e.type } : e)
+
+/**
  * Everything the person has done and the state they ended up with, as one JSON-able object.
  * formatVersion 2 (Phase 3 logging) kept every version-1 field and added `build`, `demoToday`, `onboardingFlowVersion` and the merged `timeline`.
  * formatVersion 3 (study sessions) adds `sessions` (each study session in the file) and `session` (the latest, with counts of what is not in the
@@ -1147,7 +1178,7 @@ export function buildExport(state: DemoState, log: LogEntry[], exportedAt: numbe
   const latest = book.sessions[book.sessions.length - 1] ?? null
   // The same rule the latest session start applied, so a stale tab's older entries cannot slip in.
   const keep = latest ? keeper(book.sessions, latest.startedAt) : () => true
-  const entries = keepSitting(log, keep).log
+  const entries = studyEntries(keepSitting(log, keep).log)
   const attempts = onboarding.attempts.filter(a => keep(attemptLastAt(a), a.sessionId))
   const record: OnboardingRecord = attempts.length === onboarding.attempts.length ? onboarding : { attempts }
   const listed = book.sessions.filter(s => s === latest || entries.some(e => e.session === s.id) || attempts.some(a => a.sessionId === s.id))
@@ -1210,6 +1241,12 @@ interface StoreValue {
   /** Configuration/AI prerequisites: persist before publishing the state; false leaves current business state intact. */
   tryDispatch: (a: Action) => boolean
   /**
+   * A Settings save that says why it did not happen: "denied" (the viewer may not change this) and "invalid" (a field needs another
+   * value; the message names it) never offer Retry; "storage" (this browser refused the write, or another tab changed the data) may.
+   * Persisted before it is shown, like tryDispatch. Saving the same values again is `{ ok: true }`.
+   */
+  trySave: (a: SaveAction) => SaveResult
+  /**
    * Why the last tryDispatch could not save, read at call time (so a handler can ask right after a refused tryDispatch):
    * "other-tab" when another tab changed the saved data, "storage" when this browser refused or blocked the write
    * (or saving is held back), null when nothing is known to be wrong.
@@ -1226,6 +1263,11 @@ interface StoreValue {
 }
 
 export type SaveProblem = "other-tab" | "storage" | null
+export type SaveResult = { ok: true } | { ok: false; reason: "denied" | "invalid" | "storage"; message: string }
+export const SAVE_MESSAGES = {
+  storage: "Saving failed: this browser could not store the change. Your changes are kept here.",
+  otherTab: "Saving is paused: this club changed in another tab. Reload to use the latest data.",
+} as const
 const StoreContext = createContext<StoreValue | null>(null)
 
 export function StoreProvider({ children, initial, initialLog }: { children: ReactNode; initial?: DemoState; initialLog?: LogEntry[] }) {
@@ -1309,17 +1351,27 @@ export function StoreProvider({ children, initial, initialLog }: { children: Rea
     // Unsent reminder drafts belong to this club, viewer and sending mode (R-S0): reset, import and View as clear them.
     draftsAfterAction(action.type, before.app, next.app)
   }, [commit, sessionAt, held, boot.notice, storageUnchanged])
-  const tryDispatch = useCallback((action: Action) => {
-    if (held || !storageUnchanged()) return false
+  // Persist first, then publish. "unchanged": the reducer refused or there was nothing to change; "storage": the write was refused or held back.
+  const persistAction = useCallback((action: Action): "saved" | "unchanged" | "storage" => {
+    if (held || !storageUnchanged()) return "storage"
     const before = rootRef.current!, at = Date.now(), next = loggedReducer(before, { action, at, session: sessionAt(at) })
-    if (["completeSetup", "replace"].includes(action.type) && before.app.matching && !backUp(JSON.stringify(before.app), `matching-${before.app.org.matchingWorkspaceId ?? "prior"}`)) { setSaveFailed(true); return false }
-    if (next.app === before.app) return false
-    if (!persistApp(next.app)) { saved.current.app = false; setSaveFailed(true); return false }
+    if (["completeSetup", "replace"].includes(action.type) && before.app.matching && !backUp(JSON.stringify(before.app), `matching-${before.app.org.matchingWorkspaceId ?? "prior"}`)) { setSaveFailed(true); return "storage" }
+    if (next.app === before.app) return "unchanged"
+    if (!persistApp(next.app)) { saved.current.app = false; setSaveFailed(true); return "storage" }
     savedApp.current = next.app; saved.current.app = true
     commit(next); setSaveFailed(!saved.current.log)
     draftsAfterAction(action.type, before.app, next.app)
-    return true
+    return "saved"
   }, [held, commit, sessionAt, storageUnchanged, persistApp])
+  const tryDispatch = useCallback((action: Action) => persistAction(action) === "saved", [persistAction])
+  const trySave = useCallback((action: SaveAction): SaveResult => {
+    const refused = whyRefused(rootRef.current!.app, action)
+    if (refused) return { ok: false, ...refused }
+    const result = persistAction(action)
+    // No refusal and nothing to change (the same values again) is a save that already holds.
+    if (result !== "storage") return { ok: true }
+    return { ok: false, reason: "storage", message: conflict.current ? SAVE_MESSAGES.otherTab : SAVE_MESSAGES.storage }
+  }, [persistAction])
   const getState = useCallback(() => rootRef.current!.app, [])
   const saveProblem = useCallback((): SaveProblem => conflict.current ? "other-tab" : held || !saved.current.app ? "storage" : null, [held])
   const logUi = useCallback((e: UiEvent) => {
@@ -1342,7 +1394,7 @@ export function StoreProvider({ children, initial, initialLog }: { children: Rea
   const persistenceFailed = saveFailed || held
   const automaticReminders = useAutomaticReminders(root.app, held, getState, tryDispatch)
   // The log is left out of the value on purpose: a click must not re-render every screen that reads the store.
-  const value = useMemo(() => ({ state: root.app, persistenceFailed, automaticReminders, dispatch, tryDispatch, saveProblem, getState, reset, getLog, logUi, exportData }), [root.app, persistenceFailed, automaticReminders, dispatch, tryDispatch, saveProblem, getState, reset, getLog, logUi, exportData])
+  const value = useMemo(() => ({ state: root.app, persistenceFailed, automaticReminders, dispatch, tryDispatch, trySave, saveProblem, getState, reset, getLog, logUi, exportData }), [root.app, persistenceFailed, automaticReminders, dispatch, tryDispatch, trySave, saveProblem, getState, reset, getLog, logUi, exportData])
   const shown: StorageNotice | null = notice?.kind === "storage_conflict" ? notice : saveFailed ? { kind: "save_failed" } : notice
   return <StoreContext.Provider value={value}>
     {exportPartial && <div role="status" className="save-status err">Exported without task files and private drafts; this browser could not read them. <button type="button" className="btn small" onClick={downloadCurrent}>Retry export</button></div>}
