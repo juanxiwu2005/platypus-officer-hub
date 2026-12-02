@@ -1,39 +1,43 @@
-import { useRef, useState, type KeyboardEvent, type ReactNode } from "react"
+import { useEffect, useRef, useState, type ReactNode } from "react"
 import { useStore } from "../../data/store"
 import type { Person, Role, WorkflowTeam } from "../../data/types"
 import { MAX_DUTIES } from "../../data/structure"
 import { addRole, asuDigits, canAddRole, canRemoveRole, holderOf, patchPerson, patchRole, removeRole, reportsToChoices, type PersonPatch } from "../../data/roleEdits"
 import { MAX_WORKFLOW_TEAMS, nextTeamName, savableRoleTeams, teamDeleteBlock, teamNameError, teamSnapshot, teamStepCounts, withRoleTeam, type TeamSnapshot } from "../../data/workflowTeamSettings"
 import { TEAM_TONES } from "../../engine/teamOrgChart"
+import { useRail } from "../rail/RailContext"
 import { RolesTable } from "./RolesTable"
 import { TeamOrgChart, type RolesSelection } from "./TeamOrgChart"
 import { useSettingsNav } from "./settingsNav"
 
 const steps = (n: number) => `${n} ${n === 1 ? "step" : "steps"}`
 type TeamStatus = { text: string; undo?: TeamSnapshot; failed?: boolean } | null
+const detailId = (s: RolesSelection) => `${s.kind}:${s.id}`
 
 /**
  * Settings → Roles & teams (concept C, docs/feedback-fix/ROLES_TEAMS_CONCEPTS_2026-11-19.md): the organization chart with workflow
- * teams as coloured areas, and an inspector for the selected role or team. Roles and people are the ClubSettings draft (`onChange`,
- * saved by its autosave with Undo; `status` is that save line). Teams are the organization's workflow teams, the same ones the
- * Settings → Workflow canvas uses; they save at once with saveWorkflowTeams, with their own Undo. `roleTools` adds the page's own
- * tools under a saved role in its inspector (Settings passes "Change this role").
+ * teams as coloured areas. The selected role or team opens in the side panel's Details tab, as a workflow step does; the page no
+ * longer draws a second inspector column beside the chart (Juanxi, 2026-12-02). Roles and people are the ClubSettings draft
+ * (`onChange`, saved by its autosave with Undo; `status` is that save line). Teams are the organization's workflow teams, the same
+ * ones the Settings → Workflow canvas uses; they save at once with saveWorkflowTeams, with their own Undo. `roleTools` adds the
+ * page's own tools under a saved role in its editor (Settings passes "Change this role").
  */
 export function RolesTeams({ roles, people, onChange, status, roleTools }: { roles: Role[]; people: Person[]; onChange: (roles: Role[], people?: Person[]) => void; status: ReactNode; roleTools?: (roleId: string) => ReactNode }) {
   const { state, tryDispatch } = useStore()
+  const rail = useRail()
   const go = useSettingsNav()
-  // The side panel used to step aside here for the chart; it now stays on every page (Juanxi, 2026-12-02) and > hides it.
   const [view, setView] = useState<"chart" | "list">("chart")
-  const presidentId = roles.find(r => r.fn === "president")?.id ?? roles[0]?.id ?? ""
-  const [picked, setPicked] = useState<RolesSelection>({ kind: "role", id: presidentId })
+  const [picked, setPicked] = useState<RolesSelection | null>(null)
   const [teamStatus, setTeamStatus] = useState<TeamStatus>(null)
   const [rev, setRev] = useState(0)
   const { teams, roleTeams } = teamSnapshot(state)
   const { templateName, counts } = teamStepCounts(state)
-  const valid = picked.kind === "role" ? roles.some(r => r.id === picked.id) : teams.some(t => t.id === picked.id)
-  const selected: RolesSelection = valid ? picked : { kind: "role", id: presidentId }
-  const select = (next: RolesSelection) => { setPicked(next); setView("chart") }
-  const reset = () => setPicked({ kind: "role", id: presidentId })
+  const valid = !!picked && (picked.kind === "role" ? roles.some(r => r.id === picked.id) : teams.some(t => t.id === picked.id))
+  // Details shows this page's editor only while it holds our selection; closing Details (✕ or Escape) deselects the chart.
+  const ours = !!picked && rail.detail?.kind === "roles" && rail.detail.id === detailId(picked)
+  const selected: RolesSelection | null = ours && valid && view === "chart" ? picked : null
+  const select = (next: RolesSelection) => { setPicked(next); setView("chart"); rail.show({ kind: "roles", id: detailId(next) }) }
+  const close = () => { setPicked(null); rail.closeDetail() }
   const teamTag = (roleId: string) => { const i = teams.findIndex(t => t.id === roleTeams[roleId]); return i < 0 || state.roles.find(r => r.id === roleId)?.fn === "advisor" ? null : { name: teams[i].name, tone: i % TEAM_TONES } }
 
   /** Every team change saves at once; Undo puts back the teams and role map from before it. */
@@ -50,39 +54,49 @@ export function RolesTeams({ roles, people, onChange, status, roleTools }: { rol
     const team: WorkflowTeam = { id: crypto.randomUUID(), name: nextTeamName(teams) }
     if (saveTeams({ teams: [...teams, team], roleTeams }, `Added ${team.name}.`)) select({ kind: "team", id: team.id })
   }
-  const onKey = (e: KeyboardEvent) => { if (e.key === "Escape" && !(selected.kind === "role" && selected.id === presidentId)) { e.stopPropagation(); reset() } }
+  const showView = (next: "chart" | "list") => { setView(next); if (next === "list" && ours) close() }
   const teamLine = teamStatus && <p role="status" data-testid="team-save-status" className={`save-status ${teamStatus.failed ? "err" : "ok"}`}>{teamStatus.text}{teamStatus.undo && <button type="button" className="link" onClick={() => undoTeams(teamStatus.undo!)}>Undo</button>}</p>
+  // The save lines sit with the editor while Details shows it, and under the chart or list otherwise (never both).
+  const linesInDetails = !!selected && rail.open && rail.tab === "details"
 
-  return <div className={`rt-layout${view === "list" ? " is-list" : ""}`} onKeyDown={onKey}>
-    <section className="card form-stack rt-main" aria-labelledby="rt-title">
-      <header className="rt-head">
-        <div><h2 id="rt-title">Roles & teams</h2></div>
-        <div className="action-row">
-          <div className="seg" role="group" aria-label="Roles view"><button type="button" aria-pressed={view === "chart"} onClick={() => setView("chart")}>Chart</button><button type="button" aria-pressed={view === "list"} onClick={() => setView("list")}>Contact list</button></div>
-          <button type="button" className="btn small" disabled={!canAddRole(roles)} onClick={plusRole}>+ Role</button>
-          <button type="button" className="btn small" disabled={teams.length >= MAX_WORKFLOW_TEAMS} title={teams.length >= MAX_WORKFLOW_TEAMS ? `Up to ${MAX_WORKFLOW_TEAMS} teams.` : undefined} onClick={plusTeam}>+ Team</button>
-        </div>
-      </header>
-      {view === "chart"
-        ? <TeamOrgChart roles={roles} people={people} teams={teams} roleTeams={roleTeams} stepCounts={counts} selected={selected} onSelect={select} />
-        : <><RolesTable roles={roles} people={people} teamOf={teamTag} onChange={onChange} />{status}{teamLine}</>}
-    </section>
-    {view === "chart" && <aside className="card form-stack rt-inspector" aria-labelledby="rt-inspector-title" data-testid="roles-inspector">
+  // The editor in Details, refreshed whenever what it shows changes and taken out when the selection goes.
+  useEffect(() => {
+    if (!selected) return
+    rail.setWorkflowDetail(<section className="form-stack rt-inspector" aria-labelledby="rt-inspector-title" data-testid="roles-inspector">
       {selected.kind === "role"
-        ? <RoleInspector key={selected.id} role={roles.find(r => r.id === selected.id)!} roles={roles} people={people} onChange={onChange} teams={teams} counts={counts} templateName={templateName} onClose={reset} onTeam={(roleId, teamId) => { const next = withRoleTeam(state, roleId, teamId); if (next) saveTeams(next, `Team saved for ${roles.find(r => r.id === roleId)?.displayName ?? "the role"}.`) }} onRemoved={reset} onWorkflow={() => go("workflow")} tools={roleTools} />
-        : <TeamInspector key={`${selected.id}-${rev}`} team={teams.find(t => t.id === selected.id)!} roles={roles} people={people} counts={counts} templateName={templateName} onClose={reset} onSelectRole={id => select({ kind: "role", id })} onWorkflow={() => go("workflow")} onSave={saveTeams} onDeleted={reset} />}
-      {status}{teamLine}
-    </aside>}
-  </div>
+        ? <RoleInspector key={selected.id} role={roles.find(r => r.id === selected.id)!} roles={roles} people={people} onChange={onChange} teams={teams} counts={counts} templateName={templateName} onTeam={(roleId, teamId) => { const next = withRoleTeam(state, roleId, teamId); if (next) saveTeams(next, `Team saved for ${roles.find(r => r.id === roleId)?.displayName ?? "the role"}.`) }} onRemoved={close} onWorkflow={() => go("workflow")} tools={roleTools} />
+        : <TeamInspector key={`${selected.id}-${rev}`} team={teams.find(t => t.id === selected.id)!} roles={roles} people={people} counts={counts} templateName={templateName} onSelectRole={id => select({ kind: "role", id })} onWorkflow={() => go("workflow")} onSave={saveTeams} onDeleted={close} />}
+      {linesInDetails && <>{status}{teamLine}</>}
+    </section>)
+    return () => rail.setWorkflowDetail(null)
+  }, [selected?.kind, selected?.id, roles, people, state, status, teamStatus, rev, onChange, roleTools, linesInDetails])
+  // A role closed or removed elsewhere (or a new one taken back by Undo) leaves nothing to show: close Details, not an empty editor.
+  useEffect(() => { if (ours && !valid) close() }, [ours, valid])
+  // Leaving People & roles for another Settings tab takes its editor out of Details.
+  const detailNow = useRef(rail.detail)
+  detailNow.current = rail.detail
+  const closeDetail = rail.closeDetail
+  useEffect(() => () => { if (detailNow.current?.kind === "roles") closeDetail() }, [closeDetail])
+
+  return <section className="card form-stack rt-main" aria-labelledby="rt-title">
+    <header className="rt-head">
+      <div><h2 id="rt-title">Roles & teams</h2></div>
+      <div className="action-row">
+        <div className="seg" role="group" aria-label="Roles view"><button type="button" aria-pressed={view === "chart"} onClick={() => showView("chart")}>Chart</button><button type="button" aria-pressed={view === "list"} onClick={() => showView("list")}>Contact list</button></div>
+        <button type="button" className="btn small" disabled={!canAddRole(roles)} onClick={plusRole}>+ Role</button>
+        <button type="button" className="btn small" disabled={teams.length >= MAX_WORKFLOW_TEAMS} title={teams.length >= MAX_WORKFLOW_TEAMS ? `Up to ${MAX_WORKFLOW_TEAMS} teams.` : undefined} onClick={plusTeam}>+ Team</button>
+      </div>
+    </header>
+    {view === "chart"
+      ? <TeamOrgChart roles={roles} people={people} teams={teams} roleTeams={roleTeams} stepCounts={counts} selected={selected} onSelect={select} />
+      : <RolesTable roles={roles} people={people} teamOf={teamTag} onChange={onChange} />}
+    {!linesInDetails && <>{status}{teamLine}</>}
+  </section>
 }
 
-function Close({ onClose }: { onClose: () => void }) {
-  return <button type="button" className="icon-btn rt-close" aria-label="Close details" title="Back to the president" onClick={onClose}>×</button>
-}
-
-function RoleInspector({ role, roles, people, teams, counts, templateName, onChange, onClose, onTeam, onRemoved, onWorkflow, tools }: {
+function RoleInspector({ role, roles, people, teams, counts, templateName, onChange, onTeam, onRemoved, onWorkflow, tools }: {
   role: Role; roles: Role[]; people: Person[]; teams: readonly WorkflowTeam[]; counts: Record<string, number>; templateName: string
-  onChange: (roles: Role[], people?: Person[]) => void; onClose: () => void; onTeam: (roleId: string, teamId: string) => void; onRemoved: () => void; onWorkflow: () => void
+  onChange: (roles: Role[], people?: Person[]) => void; onTeam: (roleId: string, teamId: string) => void; onRemoved: () => void; onWorkflow: () => void
   tools?: (roleId: string) => ReactNode
 }) {
   const { state } = useStore()
@@ -93,7 +107,7 @@ function RoleInspector({ role, roles, people, teams, counts, templateName, onCha
   const team = teams.find(t => t.id === teamId)
   const teamNote = role.fn === "advisor" ? "Advisors are not part of workflow teams." : !saved ? "Choose a team once the new role is saved." : !teams.length ? "Add a team first." : null
   return <>
-    <header className="rt-inspector-head"><h2 id="rt-inspector-title">{role.displayName.trim() || "Untitled role"}</h2><Close onClose={onClose} /></header>
+    <h2 id="rt-inspector-title" className="rt-inspector-title">{role.displayName.trim() || "Untitled role"}</h2>
     <label>Title<input type="text" value={role.displayName} maxLength={60} onChange={e => onChange(patchRole(roles, role.id, { displayName: e.target.value }, !saved))} /></label>
     {person
       ? <label>Officer name<input type="text" value={person.name} maxLength={80} onChange={e => changePerson({ name: e.target.value })} /></label>
@@ -116,9 +130,9 @@ function RoleInspector({ role, roles, people, teams, counts, templateName, onCha
   </>
 }
 
-function TeamInspector({ team, roles, people, counts, templateName, onClose, onSelectRole, onWorkflow, onSave, onDeleted }: {
+function TeamInspector({ team, roles, people, counts, templateName, onSelectRole, onWorkflow, onSave, onDeleted }: {
   team: WorkflowTeam; roles: Role[]; people: Person[]; counts: Record<string, number>; templateName: string
-  onClose: () => void; onSelectRole: (id: string) => void; onWorkflow: () => void; onSave: (next: TeamSnapshot, text: string, before?: TeamSnapshot) => boolean; onDeleted: () => void
+  onSelectRole: (id: string) => void; onWorkflow: () => void; onSave: (next: TeamSnapshot, text: string, before?: TeamSnapshot) => boolean; onDeleted: () => void
 }) {
   const { state } = useStore()
   const { teams, roleTeams } = teamSnapshot(state)
@@ -133,7 +147,7 @@ function TeamInspector({ team, roles, people, counts, templateName, onClose, onS
     onSave({ teams: teams.map(t => t.id === team.id ? { ...t, name: value } : t), roleTeams }, "Team renamed.", before.current ?? undefined)
   }
   return <>
-    <header className="rt-inspector-head"><h2 id="rt-inspector-title">{team.name}</h2><Close onClose={onClose} /></header>
+    <h2 id="rt-inspector-title" className="rt-inspector-title">{team.name}</h2>
     <label>Team name<input type="text" value={name} maxLength={80} aria-invalid={!!error} aria-describedby={error ? "rt-team-name-error" : undefined} onFocus={() => { before.current = teamSnapshot(state) }} onChange={e => rename(e.target.value)} /></label>
     {error && <p className="small" role="alert" id="rt-team-name-error">{error}</p>}
     <div className="form-stack tight">

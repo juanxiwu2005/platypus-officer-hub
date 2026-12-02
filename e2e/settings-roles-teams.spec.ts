@@ -3,7 +3,7 @@ import AxeBuilder from "@axe-core/playwright"
 import { noOverflow } from "./helpers"
 import type { DemoState } from "../src/data/types"
 
-// Settings → Roles & teams (concept C, docs/feedback-fix/ROLES_TEAMS_CONCEPTS_2026-11-19.md): org chart + workflow team areas + inspector.
+// Settings → Roles & teams (concept C, docs/feedback-fix/ROLES_TEAMS_CONCEPTS_2026-11-19.md): org chart + workflow team areas; the picked role or team opens in the side panel's Details (Juanxi, 2026-12-02).
 const read = (page: Page): Promise<DemoState> => page.evaluate(() => JSON.parse(localStorage.getItem("platypus.v1.demo")!))
 const serious = async (page: Page) => (await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze()).violations
   .filter(v => v.impact === "serious" || v.impact === "critical").map(v => `${v.id}: ${v.nodes.map(n => n.target.join(" ")).slice(0, 3).join(" ; ")}`)
@@ -18,14 +18,17 @@ test.beforeEach(async ({ page }) => {
 const inspector = (page: Page) => page.getByTestId("roles-inspector")
 const zone = (page: Page, label: string) => page.getByRole("button", { name: `${label}, edit team`, exact: true })
 
-test("the chart shows the preset teams as areas with their step counts, and the inspector edits a role's team", async ({ page }) => {
+test("the chart shows the preset teams as areas with their step counts, and Details edits a role's team", async ({ page }) => {
   for (const label of ["Club leadership · 1 step", "Operations · 25 steps", "Marketing · 8 steps", "Finance · 12 steps"]) await expect(zone(page, label)).toBeVisible()
   await expect(page.getByTestId("team-zone")).toHaveCount(4)
-  await expect(inspector(page).getByRole("heading", { level: 2 })).toHaveText("President")
+  // No second editor beside the chart: nothing is open until a role is picked, and then it opens in the side panel's Details.
+  await expect(inspector(page)).toHaveCount(0)
+  await expect(page.getByTestId("detail-empty")).toBeVisible()
   expect(await noOverflow(page)).toBeLessThanOrEqual(0)
   expect(await serious(page)).toEqual([])
 
   await page.getByRole("button", { name: "Treasurer, Maya Chen", exact: true }).click()
+  await expect(page.getByTestId("rail").getByTestId("roles-inspector")).toBeVisible()
   await expect(inspector(page).getByRole("heading", { level: 2 })).toHaveText("Treasurer")
   await expect(inspector(page).getByLabel("Team", { exact: true })).toHaveValue("workflow-finance")
   await expect(inspector(page)).toContainText("Owns 12 steps in Speaker series.")
@@ -70,16 +73,19 @@ test("+ Team adds a team that can be renamed and deleted; a used team cannot be 
   await expect(inspector(page)).toContainText("No roles yet.")
   await inspector(page).getByRole("button", { name: "Delete team" }).click()
   await expect.poll(async () => (await read(page)).org.workflowTeams!.map(t => t.name)).toEqual(["Club leadership", "Operations", "Marketing", "Finance"])
-  await expect(inspector(page).getByRole("heading", { level: 2 })).toHaveText("President")
+  await expect(inspector(page)).toHaveCount(0)
   expect(await serious(page)).toEqual([])
 })
 
-test("the contact list shows each role's team, and Escape brings the inspector back to the president", async ({ page }) => {
-  await page.getByRole("button", { name: "Marketing lead, Sam Okafor", exact: true }).click()
+test("the contact list shows each role's team, and Escape closes the role's Details", async ({ page }) => {
+  const marketing = page.getByRole("button", { name: "Marketing lead, Sam Okafor", exact: true })
+  await marketing.click()
   await expect(inspector(page).getByRole("heading", { level: 2 })).toHaveText("Marketing lead")
+  await expect(marketing).toHaveAttribute("aria-pressed", "true")
   await inspector(page).getByLabel("Duties", { exact: true }).focus()
   await page.keyboard.press("Escape")
-  await expect(inspector(page).getByRole("heading", { level: 2 })).toHaveText("President")
+  await expect(inspector(page)).toHaveCount(0)
+  await expect(marketing).toHaveAttribute("aria-pressed", "false")
 
   await page.getByRole("button", { name: "Contact list", exact: true }).click()
   await expect(page.getByRole("columnheader", { name: "Team", exact: true })).toBeVisible()

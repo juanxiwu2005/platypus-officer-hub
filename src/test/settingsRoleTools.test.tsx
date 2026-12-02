@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { MemoryRouter } from "react-router-dom"
 import { useEffect, useState, type ReactNode } from "react"
 import { StoreProvider, STORAGE_KEY, useStore } from "../data/store"
-import { RailProvider } from "../components/rail/RailContext"
+import { RailProvider, useRail } from "../components/rail/RailContext"
 import Settings from "../pages/Settings"
 
 /** "Change this role" lives in Settings → Roles & teams, under the selected role (Juanxi, 2026-11-29). */
@@ -14,9 +14,12 @@ function As({ viewerId, children }: { viewerId: string; children: ReactNode }) {
   useEffect(() => { if (state.viewerId === viewerId) setReady(true) }, [state.viewerId, viewerId])
   return ready ? <>{children}</> : null
 }
+/** The side panel's Details tab, reduced to the editor Settings puts there (Juanxi, 2026-12-02: no inspector beside the chart). */
+function Details() { return <aside aria-label="Details">{useRail().workflowDetail}</aside> }
 const page = (viewerId = "alex") => render(<MemoryRouter initialEntries={["/settings?tab=roles"]}><StoreProvider><RailProvider><main>
   <As viewerId={viewerId}><Settings /></As>
-</main></RailProvider></StoreProvider></MemoryRouter>)
+</main><Details /></RailProvider></StoreProvider></MemoryRouter>)
+const pick = async (name: string) => fireEvent.click(await screen.findByRole("button", { name }))
 const inspector = () => screen.getByTestId("roles-inspector")
 const saved = () => JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "{}") as { roles?: { id: string; displayName: string }[]; archivedRoles?: { displayName: string }[] }
 
@@ -26,6 +29,7 @@ describe("Settings → Roles & teams: Change this role", () => {
 
   it("shows under the selected role, folded, and follows the selection", async () => {
     page()
+    await pick("President, Alex Rivera")
     const tools = await within(inspector()).findByTestId("role-changes")
     expect(tools.tagName).toBe("DETAILS")
     expect((tools as HTMLDetailsElement).open).toBe(false)
@@ -39,8 +43,7 @@ describe("Settings → Roles & teams: Change this role", () => {
 
   it("closing a new role keeps it in the history, and a later autosave does not bring it back", async () => {
     page()
-    await screen.findByTestId("roles-inspector")
-    fireEvent.click(screen.getByRole("button", { name: "+ Role" }))
+    fireEvent.click(await screen.findByRole("button", { name: "+ Role" }))
     fireEvent.change(within(inspector()).getByLabelText("Title"), { target: { value: "Outreach Chair" } })
     // The role is saved by the page's autosave before it can be changed or closed.
     const tools = await within(inspector()).findByTestId("role-changes", {}, { timeout: 3000 })
@@ -49,7 +52,8 @@ describe("Settings → Roles & teams: Change this role", () => {
     expect(await screen.findByTestId("closed-roles")).toBeTruthy()
     expect(screen.getByTestId("closed-roles").textContent).toContain("Outreach Chair · closed ")
     expect(screen.queryByRole("button", { name: "Outreach Chair, Open position" })).toBeNull()
-    expect(within(inspector()).getByRole("heading", { level: 2 }).textContent).toBe("President")
+    expect(screen.queryByTestId("roles-inspector")).toBeNull()
+    await pick("President, Alex Rivera")
     fireEvent.change(within(inspector()).getByLabelText("Duties"), { target: { value: "Lead the club and run the weekly meeting." } })
     await waitFor(() => expect(screen.getByText("Saved.")).toBeTruthy(), { timeout: 3000 })
     await act(async () => { await new Promise(res => setTimeout(res, 50)) })

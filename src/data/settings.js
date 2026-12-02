@@ -1,0 +1,490 @@
+import { DEFAULT_REMINDER_MODE, isReminderMode } from "./reminderMode";
+import { MAX_DUTIES, MAX_ROLES, hasReportingLoop, orderRoles } from "./structure";
+import { sanitizeOps, validDate } from "../lib/commands";
+import { canLead, isOfficer } from "./permissions";
+import { can } from "./capabilities";
+import { roleChangeError } from "./roleEdits";
+import { seasonRecord, syncSeasonRoles } from "./handoff";
+import { CLUB_BUFFER_PRESETS, EVENT_CREATOR_CHOICES, FOLLOWUP_DAY_RANGE, MAX_EVENT_CREATORS, REMINDER_CAP_RANGE, TASK_DUE_CHOICES, validClubBuffer, validTaskDueDays } from "./settingsDefaults";
+import { applySchedule } from "../engine/schedule";
+import { buildEventNodes } from "../engine/playbooks";
+import { MAX_STEPS, PHASE_LIST, checkWorkflow, describeWorkflow, withOwners } from "../engine/workflow";
+import { seedDemo } from "./seed";
+import { withSampleScenario } from "./sampleScenario";
+export const ROLE_FUNCTIONS = [
+    { value: "president", label: "President" }, { value: "vice_president", label: "Vice president" },
+    { value: "finance", label: "Finance" }, { value: "programs", label: "Programs" },
+    { value: "marketing", label: "Marketing" }, { value: "outreach", label: "Outreach" },
+    { value: "secretary", label: "Secretary" }, { value: "membership", label: "Membership" },
+    { value: "advisor", label: "Advisor" },
+];
+/** The setup walkthrough's quick picks for days early, under their old name. The allowed range is CLUB_BUFFER_RANGE (settingsDefaults.ts). */
+export const BUFFER_CHOICES = CLUB_BUFFER_PRESETS;
+/** The preferred channel goes first; the person's other channels stay, in their order (the channel picker shows only the first). */
+export const withPreferredChannel = (channels, preferred) => [preferred, ...(channels ?? []).filter(c => c !== preferred)];
+const nonempty = (s, max) => typeof s === "string" && !!s.trim() && s.trim().length <= max;
+export const webLink = (s) => { try {
+    return ["http:", "https:"].includes(new URL(s).protocol);
+}
+catch {
+    return false;
+} };
+export const minutes = (s) => /^([01]\d|2[0-3]):[0-5]\d$/.test(s) ? Number(s.slice(0, 2)) * 60 + Number(s.slice(3)) : NaN;
+const validFreeSlots = (slots) => Array.isArray(slots) && slots.length <= 120 && slots.every(f => !!f && Number.isInteger(f.day) && f.day >= 0 && f.day <= 6 && Number.isFinite(minutes(f.from)) && Number.isFinite(minutes(f.to)) && minutes(f.to) > minutes(f.from));
+/**
+ * Withdrawn from saving: the calendar and folder links, the messaging choice and planning files are no longer edited, shown or validated
+ * when the club is saved, and their stored values are kept. Only planning notes are still edited (validPlanningNotes). Kept for imports and tests.
+ */
+export function validateWorkspace(w) {
+    if (!w || !webLink(w.calendarUrl) || (w.driveLink && !webLink(w.driveLink)))
+        return "Use an http or https calendar/folder link.";
+    if (!["email", "whatsapp"].includes(w.messaging) || typeof w.planningNotes !== "string" || w.planningNotes.length > 2000)
+        return "Choose a messaging channel and keep planning notes under 2,000 characters.";
+    if (!Array.isArray(w.files) || w.files.length > 3 || w.files.reduce((sum, f) => sum + f.size, 0) > 1000000)
+        return "Keep up to three planning files, at most 1 MB in total.";
+    if (w.files.some(f => !nonempty(f.id, 100) || !nonempty(f.name, 160) || !/\.(txt|md|csv|pdf|docx|xlsx)$/i.test(f.name) || !Number.isInteger(f.size) || f.size < 1 || f.size > 512000 || (f.text !== undefined && (typeof f.text !== "string" || f.text.length > 60000)) || typeof f.dataUrl !== "string" || !/^data:[^,]*;base64,[A-Za-z0-9+/=]+$/.test(f.dataUrl) || f.dataUrl.length > 700000))
+        return "Use small .txt, .md, .csv, .pdf, .docx or .xlsx files (up to 512 KB each).";
+    return null;
+}
+/** A workflow is saved only if its steps are well formed and nothing in it breaks an ASU rule (the engine's check, not the AI's). */
+export function validateWorkflow(steps, roles, branches) {
+    if (!Array.isArray(steps) || steps.length < 1 || steps.length > MAX_STEPS)
+        return `A workflow needs 1 to ${MAX_STEPS} steps.`;
+    if (new Set(steps.map(x => x.key)).size !== steps.length)
+        return "Each step needs its own key.";
+    if (steps.some(x => !nonempty(x.key, 40) || !nonempty(x.title, 120) || typeof x.why !== "string" || x.why.length > 400 || !PHASE_LIST.includes(x.phase) || !Number.isInteger(x.estDays) || x.estDays < 0 || x.estDays > 30 || !["light", "medium", "heavy"].includes(x.tier) || (x.dependsOn !== undefined && (!Array.isArray(x.dependsOn) || x.dependsOn.some(d => typeof d !== "string")))))
+        return "Give each step a title, a phase and 0 to 30 days of work.";
+    return checkWorkflow(steps, roles, undefined, branches).find(i => i.level === "blocked")?.text ?? null;
+}
+export function validateGoals(goals) {
+    if (!Array.isArray(goals) || goals.length > 3 || new Set(goals.map(g => g.id)).size !== goals.length)
+        return "Use up to three semester goals.";
+    return goals.some(g => !nonempty(g.label, 100) || !nonempty(g.id, 80) || !nonempty(g.unit, 20) || !Number.isFinite(g.target) || g.target <= 0 || g.target > 1000000 || !Number.isFinite(g.current) || g.current < 0) ? "Give each goal a name, a positive target, and a nonnegative current value." : null;
+}
+export function validateRoles(roles, people) {
+    if (!Array.isArray(roles) || roles.length < 1 || roles.length > MAX_ROLES || new Set(roles.map(r => r.id)).size !== roles.length || new Set(roles.map(r => r.displayName.trim().toLowerCase())).size !== roles.length)
+        return `Use up to ${MAX_ROLES} roles, each with a different title.`;
+    if (roles.filter(r => r.fn === "president").length !== 1 || roles.filter(r => r.fn === "president" && r.holderId).length !== 1)
+        return "Keep one president with an assigned officer.";
+    if (roles.some(r => !nonempty(r.id, 80) || !nonempty(r.displayName, 60) || !ROLE_FUNCTIONS.some(f => f.value === r.fn) || (r.holderId && !people.some(p => p.id === r.holderId))))
+        return "Each role needs a title and a valid officer.";
+    if (new Set(roles.filter(r => r.holderId).map(r => r.holderId)).size !== roles.filter(r => r.holderId).length)
+        return "Each officer holds one role in this demo.";
+    if (people.some(p => isOfficer(p) && !roles.some(r => r.id === p.roleId && r.holderId === p.id)))
+        return "Match every officer to their own role.";
+    if (roles.some(r => r.duties !== undefined && (typeof r.duties !== "string" || r.duties.length > MAX_DUTIES)))
+        return `Keep each role's duties under ${MAX_DUTIES} characters.`;
+    if (roles.some(r => r.reportsToId && (r.reportsToId === r.id || !roles.some(x => x.id === r.reportsToId))) || hasReportingLoop(roles))
+        return "Each role reports to a different, existing role, with no loops.";
+    return null;
+}
+export const validPlanningNotes = (notes) => typeof notes === "string" && notes.length <= 2000;
+const demoEmail = (email) => typeof email === "string" && /^[^\s@]+@example\.org$/i.test(email);
+const demoPhone = (phone) => typeof phone === "string" && (!phone.replace(/[ ()+-]/g, "") || /^(1)?[2-9]\d{2}55501\d{2}$/.test(phone.replace(/[ ()+-]/g, "")));
+const demoAsuId = (asuId) => asuId === undefined || asuId === "" || (typeof asuId === "string" && /^9999\d{6}$/.test(asuId));
+export function validateProfile(p) {
+    if (!nonempty(p.name, 80) || !demoEmail(p.email))
+        return "Enter a fictional name and an example.org demo email.";
+    if (!demoPhone(p.phone))
+        return "Leave the number blank or use a fictional US 555-01xx number.";
+    if (!demoAsuId(p.asuId))
+        return "Leave the ASU ID blank or use a fictional 10-digit one starting with 9999.";
+    if (!Array.isArray(p.channels) || !p.channels.length || new Set(p.channels).size !== p.channels.length || p.channels.some(c => !["whatsapp", "sms", "email"].includes(c)) || !["morning", "evening"].includes(p.remindAt))
+        return "Choose a preferred channel and morning/evening reminder time.";
+    if (!Array.isArray(p.busyWeeks) || p.busyWeeks.length > 20 || p.busyWeeks.some(d => !validDate(d) || new Date(d + "T12:00:00Z").getUTCDay() !== 1))
+        return "Choose valid busy weeks, beginning on Monday.";
+    if (![p.careerGoal, p.interests, p.expectations].every(v => typeof v === "string" && v.length <= 500))
+        return "Keep each profile note under 500 characters.";
+    if (!Number.isInteger(p.personalBufferDays) || p.personalBufferDays < 0 || p.personalBufferDays > 5 || typeof p.personalBufferEnabled !== "boolean")
+        return "Extra days must be between zero and five working days.";
+    if (!validFreeSlots(p.freeSlots))
+        return "Each free slot needs a weekday and an end time later than its start.";
+    if (p.weeklyAvailabilityHistory !== undefined && (!Array.isArray(p.weeklyAvailabilityHistory) || p.weeklyAvailabilityHistory.length > 200 || p.weeklyAvailabilityHistory.some(v => !v || !validDate(v.startsOn) || !validFreeSlots(v.freeSlots))))
+        return "Weekly schedule history needs valid effective dates and times.";
+    return null;
+}
+const PLANNING_NOTES_ERROR = "Keep planning notes under 2,000 characters.";
+export function validateClub(d) {
+    if (!nonempty(d.name, 80) || !nonempty(d.mission, 300))
+        return "Enter a club name and mission (up to 300 characters).";
+    if (!Array.isArray(d.people) || !d.people.some(isOfficer) || d.people.filter(isOfficer).length > MAX_ROLES || new Set(d.people.map(p => p.id)).size !== d.people.length || new Set(d.people.map(p => p.name.toLowerCase().trim())).size !== d.people.length)
+        return "Use distinct fictional officers (a name can be used once).";
+    for (const p of d.people) {
+        const error = validateProfile(p);
+        if (error)
+            return error;
+    }
+    // Of the workspace only planning notes are still edited; the withdrawn links and files are not checked (see validateWorkspace).
+    return validateGoals(d.goals) ?? validateRoles(d.roles, d.people) ?? (validPlanningNotes(d.workspace?.planningNotes) ? null : PLANNING_NOTES_ERROR);
+}
+/** One-off free (true) or not free (false) half-hours, keyed "YYYY-MM-DD:<half-hour index>". */
+export function validateAvailability(overrides) {
+    if (!overrides || typeof overrides !== "object" || Array.isArray(overrides) || Object.keys(overrides).length > 2000 || Object.entries(overrides).some(([key, value]) => !/^\d{4}-\d{2}-\d{2}:\d{1,2}$/.test(key) || typeof value !== "boolean"))
+        return "Weekly exceptions need valid dates and times.";
+    return null;
+}
+/**
+ * The club rules (Settings → Reminders & deadlines and Permissions). Ranges come from settingsDefaults.ts. Withdrawn fields (`sendMode`,
+ * `quietHours`, `matchingMode`) are not checked: no save writes them (mergeRules keeps the stored values). `nudgeDays` belongs to the
+ * older reminder plan only: with `reminderRuntime` (every club since S2) it is neither checked nor allowed to hold back the private check day.
+ * Without `s` the older plan is assumed, so callers that cannot say keep the stricter check.
+ */
+export function validateDefaults(d, s) {
+    const p = d?.silenceProtocol;
+    const day = (n) => Number.isInteger(n) && n >= FOLLOWUP_DAY_RANGE.min && n <= FOLLOWUP_DAY_RANGE.max;
+    if (!validClubBuffer(d?.clubBufferBusinessDays))
+        return "Days early must be zero to ten working days.";
+    if (!p || ![p.presidentDay, p.reassignDay, p.retroDay].every(day) || !(p.presidentDay < p.reassignDay && p.reassignDay < p.retroDay))
+        return "Follow-up days must increase: private check, temporary owner, recovery (each 1 to 30).";
+    if (!s?.reminderRuntime && (!Array.isArray(p.nudgeDays) || p.nudgeDays.length !== 2 || !p.nudgeDays.every(day) || !(p.nudgeDays[0] < p.nudgeDays[1] && p.nudgeDays[1] < p.presidentDay)))
+        return `Follow-up days must increase: private check (after day ${Array.isArray(p.nudgeDays) ? p.nudgeDays[1] : "5"}), temporary owner, recovery.`;
+    if (!Number.isInteger(d.maxRemindersPerTask) || d.maxRemindersPerTask < REMINDER_CAP_RANGE.min || d.maxRemindersPerTask > REMINDER_CAP_RANGE.max)
+        return "Keep the reminder limit between one and three.";
+    if (d.taskDueDays !== undefined && !validTaskDueDays(d.taskDueDays))
+        return `Choose ${TASK_DUE_CHOICES.slice(0, -1).join(", ")} or ${TASK_DUE_CHOICES.at(-1)} days for a usual task.`;
+    if (d.reminderMode !== undefined && !isReminderMode(d.reminderMode))
+        return "Choose how reminders go out.";
+    if (d.eventCreators !== undefined && !EVENT_CREATOR_CHOICES.includes(d.eventCreators))
+        return "Choose who can create events.";
+    if (d.eventCreatorIds !== undefined && (!Array.isArray(d.eventCreatorIds) || d.eventCreatorIds.length > MAX_EVENT_CREATORS || d.eventCreatorIds.some(id => typeof id !== "string")))
+        return "Choose officers from the list.";
+    if (d.eventCreatorRoleIds !== undefined && (!Array.isArray(d.eventCreatorRoleIds) || d.eventCreatorRoleIds.length > MAX_EVENT_CREATORS || d.eventCreatorRoleIds.some(id => typeof id !== "string")))
+        return "Choose roles from the list.";
+    return null;
+}
+export const CLUB_RULE_KEYS = ["clubBufferBusinessDays", "maxRemindersPerTask", "taskDueDays", "reminderMode", "eventCreators", "eventCreatorIds", "eventCreatorRoleIds"];
+export const SECTION_SAVE_TYPES = ["saveClubProfile", "saveRoles", "saveDirectory", "saveClubRules", "saveAvailability"];
+export const LEADS_ONLY_MESSAGE = "Only the president and vice president can change this.";
+const defined = (patch) => Object.fromEntries(Object.entries(patch ?? {}).filter(([, v]) => v !== undefined));
+const mergedProfile = (s, patch) => {
+    const p = defined(patch);
+    return { name: p.name ?? s.org.name, mission: p.mission ?? s.org.mission, goals: p.goals ?? s.org.goals, planningNotes: p.planningNotes ?? s.org.workspace.planningNotes };
+};
+export function clubProfileProblem(s, patch) {
+    if (!patch || typeof patch !== "object")
+        return "Nothing to save.";
+    const m = mergedProfile(s, patch);
+    if (!nonempty(m.name, 80))
+        return "Enter a club name (up to 80 characters).";
+    if (!nonempty(m.mission, 300))
+        return "Enter a club mission (up to 300 characters).";
+    return validateGoals(m.goals) ?? (validPlanningNotes(m.planningNotes) ? null : PLANNING_NOTES_ERROR);
+}
+/** The stored rules with the given ones on top. Withdrawn fields and anything not a rule keep their stored values. */
+export function mergeRules(stored, patch) {
+    const p = defined(patch ?? {});
+    const picked = Object.fromEntries(CLUB_RULE_KEYS.filter(k => k in p).map(k => [k, Array.isArray(p[k]) ? [...p[k]] : p[k]]));
+    const protocol = p.silenceProtocol && typeof p.silenceProtocol === "object" ? { ...stored.silenceProtocol, ...defined(p.silenceProtocol) } : stored.silenceProtocol;
+    return { ...stored, ...picked, silenceProtocol: protocol };
+}
+export const clubRulesProblem = (s, patch) => !patch || typeof patch !== "object" ? "Nothing to save." : validateDefaults(mergeRules(s.org.settings, patch), s);
+/** Settings → directory: the first problem, naming the person and the field, so one officer's bad email says whose it is. */
+export function directoryProblem(s, entries) {
+    if (!Array.isArray(entries) || entries.length > 100 || entries.some(e => !e || typeof e.id !== "string") || new Set(entries.map(e => e.id)).size !== entries.length)
+        return { personId: null, field: null, message: "Save each person once." };
+    const merged = s.people.map(p => { const e = entries.find(x => x.id === p.id); return e ? { ...p, ...defined(e) } : p; });
+    for (const e of entries) {
+        const before = s.people.find(p => p.id === e.id);
+        if (!before)
+            return { personId: e.id, field: null, message: "That person is no longer in the club." };
+        const p = merged.find(x => x.id === e.id), who = before.name.trim() || "This officer";
+        if (!nonempty(p.name, 80))
+            return { personId: p.id, field: "name", message: `${who}: enter a fictional name (up to 80 characters).` };
+        if (merged.some(x => x.id !== p.id && typeof x.name === "string" && x.name.trim().toLowerCase() === p.name.trim().toLowerCase()))
+            return { personId: p.id, field: "name", message: `${p.name.trim()}: another person already has this name. Use a distinct fictional name.` };
+        if (!demoEmail(typeof p.email === "string" ? p.email.trim() : p.email))
+            return { personId: p.id, field: "email", message: `${who}: use an example.org demo email.` };
+        if (!demoPhone(p.phone ?? ""))
+            return { personId: p.id, field: "phone", message: `${who}: leave the phone blank or use a fictional US 555-01xx number.` };
+        if (!demoAsuId(p.asuId))
+            return { personId: p.id, field: "asuId", message: `${who}: leave the ASU ID blank or use a fictional 10-digit one starting with 9999.` };
+    }
+    return null;
+}
+const mentions = (value, id) => value !== undefined && JSON.stringify(value).includes(JSON.stringify(id));
+/**
+ * What still points at a saved, vacant role that a save would remove, or null when nothing does. Its own automatic team grouping and an
+ * untouched handoff-season record are not counts: they belong to the role and go with it. Everything else (tasks and their approvers,
+ * open work only this role's function can take, contacts, the event workflow, templates, events, the onboarding checklist, Playbook
+ * questions, event creators, people, terms and handoff history, a closed role merged into it, roles reporting to it) does.
+ */
+export function roleInUse(s, role, remaining) {
+    const id = role.id;
+    if (role.holderId || s.people.some(p => p.roleId === id || p.incomingFor === id))
+        return "an officer";
+    const orphaned = s.nodes.some(n => n.status !== "done" && !n.ownerId && n.fn === role.fn) && !remaining.some(r => r.fn === role.fn);
+    const season = s.handoffRoles.filter(h => h.roleId === id && JSON.stringify(h) !== JSON.stringify(seasonRecord(role)));
+    const uses = [
+        ["tasks", orphaned || mentions(s.nodes, id)],
+        ["contacts", mentions(s.contacts, id)],
+        ["the event workflow or its templates", mentions(s.org.eventWorkflow, id) || mentions(s.org.workflowTemplates, id)],
+        ["events", mentions(s.events, id)],
+        ["the onboarding checklist", mentions(s.org.onboardingChecklist, id)],
+        ["Playbook questions", mentions(s.playbook, id)],
+        ["who can create events", mentions(s.org.settings.eventCreatorRoleIds, id)],
+        ["its handoff and history", season.length > 0 || mentions(s.roleTerms, id) || mentions(s.handoffHistory, id) || s.archivedRoles.some(a => a.closedInto === id)],
+        ["roles that report to it", remaining.some(r => r.reportsToId === id)],
+    ];
+    return uses.filter(([, used]) => used).map(([what]) => what).join(", ") || null;
+}
+/**
+ * The roles a save may write. Who holds a role does not change here (Handoff does that), a new role starts open, a closed role stays
+ * closed, and a saved role can be removed only while it is open, is not the president and nothing points at it (S2). Otherwise Close role
+ * (which moves its work and keeps its history) is the way.
+ */
+export function rolesProblem(s, roles) {
+    if (!Array.isArray(roles) || roles.some(r => !r || typeof r.id !== "string"))
+        return "Each role needs a title and a valid officer.";
+    if (roles.some(r => s.archivedRoles.some(a => a.id === r.id)))
+        return "A closed role stays closed. Add a new role instead.";
+    for (const r of roles) {
+        const old = s.roles.find(x => x.id === r.id);
+        if (old ? (old.holderId ?? null) !== (r.holderId ?? null) : r.holderId)
+            return "Who holds a role changes in Handoff, not here.";
+    }
+    for (const old of s.roles.filter(o => !roles.some(r => r.id === o.id))) {
+        if (old.fn === "president")
+            return "The president role always stays.";
+        if (old.holderId)
+            return `${old.displayName} has an officer. Hand it over in Handoff first, then use Close role.`;
+        const used = roleInUse(s, old, roles);
+        if (used)
+            return `${old.displayName} is still used by ${used}. Use Close role to move its work and keep its history.`;
+    }
+    return roleChangeError(s, roles) ?? validateRoles(roles, s.people);
+}
+/** The checks behind every part save and saveProfile, in one place: the reducers refuse exactly when this returns a refusal. */
+export function whyRefused(s, a) {
+    const invalid = (message) => message ? { reason: "invalid", message } : null;
+    if (a.type === "saveProfile") {
+        if (a.personId !== s.viewerId && a.invite !== s.org.inviteCode)
+            return { reason: "denied", message: "You can change only your own preferences." };
+        if (!s.people.some(p => p.id === a.personId))
+            return invalid("That person is no longer in the club.");
+        const error = a.patch && typeof a.patch === "object" ? validateProfile(a.patch) : "Nothing to save.";
+        if (error)
+            return invalid(error);
+        return invalid(s.people.some(p => p.id !== a.personId && p.name.toLowerCase() === a.patch.name.trim().toLowerCase()) ? "Choose a distinct fictional name." : null);
+    }
+    if (a.type === "saveAvailability") {
+        if (a.personId !== s.viewerId || !s.people.some(p => p.id === a.personId))
+            return { reason: "denied", message: "You can change only your own free times." };
+        return invalid(validateAvailability(a.overrides));
+    }
+    const capability = a.type === "saveRoles" || a.type === "saveDirectory" ? "roles.edit" : "club.edit";
+    if (!can(s, capability))
+        return { reason: "denied", message: LEADS_ONLY_MESSAGE };
+    switch (a.type) {
+        case "saveClubProfile": return invalid(clubProfileProblem(s, a.profile));
+        case "saveRoles": return invalid(rolesProblem(s, a.roles));
+        case "saveDirectory": return invalid(directoryProblem(s, a.entries)?.message ?? null);
+        case "saveClubRules": return invalid(clubRulesProblem(s, a.rules));
+        default: return invalid("Nothing to save.");
+    }
+}
+/** Saved roles with their history kept (Handoff stage 6), the function of their holders' tasks followed, and a removed open role's own leftovers gone. */
+function withRoles(s, draft) {
+    // Roles keep their old titles (Handoff stage 6): a rename adds the old one with today's date. The history is the club's record, so it is never taken from the form.
+    const roles = orderRoles(draft.map(r => {
+        const old = s.roles.find(x => x.id === r.id), name = r.displayName.trim();
+        const { formerNames: _form, startNotes: _notes, renamedOn: _day, ...rest } = r;
+        const renamed = !!old && old.displayName !== name;
+        let formerNames = old?.formerNames ?? [];
+        // Autosave sees every pause while typing: only the first rename of a day records the title the role really had; going back to it removes the entry.
+        // Today's entry, if any, already holds the title the role had this morning; without one, the title before this rename is it.
+        if (renamed && !formerNames.some(f => f.until === s.today))
+            formerNames = [...formerNames, { name: old.displayName, until: s.today }];
+        if (renamed)
+            formerNames = formerNames.filter(f => !(f.until === s.today && f.name === name));
+        const renamedOn = renamed ? s.today : old?.renamedOn;
+        return { ...rest, displayName: name, ...(formerNames.length ? { formerNames } : {}), ...(renamedOn ? { renamedOn } : {}), ...(old?.startNotes ? { startNotes: old.startNotes } : {}) };
+    }));
+    const nodes = s.nodes.map(n => {
+        const oldRole = s.roles.find(r => r.holderId === n.ownerId);
+        const nextRole = roles.find(r => r.id === oldRole?.id);
+        return nextRole && n.fn === oldRole?.fn ? { ...n, fn: nextRole.fn } : n;
+    });
+    const removed = new Set(s.roles.filter(o => !roles.some(r => r.id === o.id)).map(r => r.id));
+    if (!removed.size)
+        return { ...s, roles, nodes };
+    const roleTeams = s.org.workflowRoleTeams && Object.fromEntries(Object.entries(s.org.workflowRoleTeams).filter(([id]) => !removed.has(id)));
+    return {
+        ...s, roles, nodes,
+        org: { ...s.org, ...(roleTeams ? { workflowRoleTeams: roleTeams } : {}) },
+        handoff: s.handoff ? { ...s.handoff, roleIds: s.handoff.roleIds.filter(id => !removed.has(id)) } : s.handoff,
+        handoffRoles: s.handoffRoles.filter(h => !removed.has(h.roleId)),
+    };
+}
+/** The rules as saved: chosen people and roles that are no longer in the club are dropped. */
+function cleanRules(s, settings) {
+    return {
+        ...settings,
+        ...(settings.eventCreatorIds ? { eventCreatorIds: settings.eventCreatorIds.filter(id => s.people.some(p => p.id === id)) } : {}),
+        ...(settings.eventCreatorRoleIds ? { eventCreatorRoleIds: settings.eventCreatorRoleIds.filter(id => s.roles.some(r => r.id === id)) } : {}),
+    };
+}
+/** Settings → Club: name, mission, goals and planning notes. */
+export function saveClubProfile(s, profile) {
+    if (whyRefused(s, { type: "saveClubProfile", profile }))
+        return s;
+    const m = mergedProfile(s, profile);
+    return { ...s, org: { ...s.org, name: m.name.trim(), mission: m.mission.trim(), goals: structuredClone(m.goals), workspace: { ...s.org.workspace, planningNotes: m.planningNotes } } };
+}
+/** Settings → People & roles: the roles only (titles, functions, reporting lines, duties; adding open roles and removing unused open ones). */
+export function saveRoles(s, roles) {
+    if (whyRefused(s, { type: "saveRoles", roles }))
+        return s;
+    // A role added while a handoff season is open joins the season.
+    return syncSeasonRoles(applySchedule(withRoles(s, roles)));
+}
+/** Settings → People & roles → directory: officers' name, email, phone and ASU ID. Nothing else about a person changes here. */
+export function saveDirectory(s, entries) {
+    if (whyRefused(s, { type: "saveDirectory", entries }))
+        return s;
+    const people = s.people.map(p => {
+        const e = entries.find(x => x.id === p.id);
+        if (!e)
+            return p;
+        const v = defined(e);
+        return { ...p, ...(v.name !== undefined ? { name: v.name.trim() } : {}), ...(v.email !== undefined ? { email: v.email.trim() } : {}), ...(v.phone !== undefined ? { phone: v.phone.trim() } : {}), ...(v.asuId !== undefined ? { asuId: v.asuId } : {}) };
+    });
+    return { ...s, people };
+}
+/** Settings → Reminders & deadlines and Permissions: the OrgSettings numbers, the reminder mode and who can create events. */
+export function saveClubRules(s, rules) {
+    if (whyRefused(s, { type: "saveClubRules", rules }))
+        return s;
+    return applySchedule({ ...s, org: { ...s.org, settings: cleanRules(s, mergeRules(s.org.settings, rules)) } });
+}
+/** Calendar sync and Meeting time: the viewer's own one-off free and busy half-hours, and nothing else. */
+export function saveAvailability(s, personId, overrides) {
+    if (whyRefused(s, { type: "saveAvailability", personId, overrides }))
+        return s;
+    return { ...s, people: s.people.map(p => p.id === personId ? { ...p, availabilityOverrides: { ...overrides } } : p) };
+}
+/** The store's reducer for the five part saves. */
+export function applySectionSave(s, a) {
+    switch (a.type) {
+        case "saveClubProfile": return saveClubProfile(s, a.profile);
+        case "saveRoles": return saveRoles(s, a.roles);
+        case "saveDirectory": return saveDirectory(s, a.entries);
+        case "saveClubRules": return saveClubRules(s, a.rules);
+        case "saveAvailability": return saveAvailability(s, a.personId, a.overrides);
+        default: return s;
+    }
+}
+/**
+ * The former one-draft save, kept for older callers and tests; Settings saves each part with the reducers above. It writes the same
+ * fields they write, with the same checks (roles: rolesProblem, so an unused open role can be removed here too), and keeps the
+ * withdrawn workspace and settings fields as stored.
+ */
+export function saveClubSettings(s, d, defaults) {
+    if (!canLead(s) || validateClub(d) || validateDefaults(defaults, s))
+        return s;
+    // Leads may add vacant roles and update the shared officer directory, but cannot move officers or change private profile fields.
+    if (rolesProblem(s, d.roles) || d.people.some(p => !s.people.some(old => old.id === p.id && old.roleId === p.roleId)))
+        return s;
+    const people = s.people.map(p => {
+        const edited = d.people.find(candidate => candidate.id === p.id);
+        return edited ? { ...p, name: edited.name.trim(), email: edited.email.trim(), phone: edited.phone.trim(), asuId: edited.asuId ?? "" } : p;
+    });
+    const next = withRoles(s, d.roles);
+    const settings = cleanRules(s, mergeRules(s.org.settings, { ...defaults, silenceProtocol: defaults.silenceProtocol }));
+    // A role added while a handoff season is open joins the season.
+    return syncSeasonRoles(applySchedule({ ...next, org: { ...next.org, name: d.name.trim(), mission: d.mission.trim(), goals: d.goals, workspace: { ...s.org.workspace, planningNotes: d.workspace.planningNotes }, settings }, people }));
+}
+/** The president edits the club's event workflow. It applies to events made from now on; events already made keep their steps. */
+export function saveWorkflow(s, steps, branches = s.org.eventWorkflow?.branches) {
+    if (!canLead(s) || validateWorkflow(steps, s.roles, branches))
+        return s;
+    const owned = withOwners(steps, s.roles);
+    return { ...s, org: { ...s.org, eventWorkflow: { steps: owned, ...(branches ? { branches: structuredClone(branches) } : {}), updatedOn: s.today, summary: describeWorkflow(owned) } } };
+}
+/** Back to the standard event workflow. */
+export function resetWorkflow(s) {
+    if (!canLead(s))
+        return s;
+    const { eventWorkflow: _gone, ...org } = s.org;
+    return { ...s, org };
+}
+/** A person's own preferences (or, with the club's invite code, a joining member's). One-off availability is saveAvailability's and is kept. */
+export function saveProfile(s, personId, patch, invite) {
+    if (whyRefused(s, { type: "saveProfile", personId, patch, invite }))
+        return s;
+    const clean = { asuId: patch.asuId ?? "", name: patch.name.trim(), email: patch.email.trim(), phone: patch.phone.trim(), channels: patch.channels, remindAt: patch.remindAt, busyWeeks: [...new Set(patch.busyWeeks)], careerGoal: patch.careerGoal, interests: patch.interests, expectations: patch.expectations, personalBufferDays: patch.personalBufferDays, personalBufferEnabled: patch.personalBufferEnabled, freeSlots: patch.freeSlots, weeklyAvailabilityHistory: patch.weeklyAvailabilityHistory ?? [] };
+    return applySchedule({ ...s, people: s.people.map(p => p.id === personId ? { ...p, ...clean, setupCompletedOn: s.today } : p) });
+}
+/**
+ * The participant's own club from setup. `rawEvent` null (or undefined) means the first event was skipped: no setup event, and the
+ * event date is not checked; everything else in setup still applies. Previews (the first-event chain) use this on its own.
+ * `reminderMode` is stored as org.settings.reminderMode. Without one (null or undefined) the new club gets DEFAULT_REMINDER_MODE,
+ * "I review, Platypus sends" (S2, Juanxi 2026-11-22); a club set up again never keeps an older answer. Any other value refuses the setup.
+ */
+export function completeSetup(s, d, rawEvent, eventDate, inviteCode, taskDueDays, clubBufferBusinessDays, workflow, reminderMode, branches) {
+    const planned = rawEvent !== null && rawEvent !== undefined;
+    if (!canLead(s) || validateClub(d) || (planned && (!validDate(eventDate) || eventDate < s.today)) || !/^[a-f0-9-]{36}$/i.test(inviteCode))
+        return s;
+    if (reminderMode !== undefined && reminderMode !== null && !isReminderMode(reminderMode))
+        return s;
+    if (taskDueDays !== undefined && !validTaskDueDays(taskDueDays))
+        return s;
+    // The same days early Settings accepts (0 to 10); the walkthrough's buttons are only quick picks.
+    if (clubBufferBusinessDays !== undefined && !validClubBuffer(clubBufferBusinessDays))
+        return s;
+    if (workflow && validateWorkflow(workflow, d.roles, branches))
+        return s;
+    let event = null;
+    if (planned) {
+        const op = sanitizeOps([rawEvent], s)[0];
+        if (op?.op !== "create_event")
+            return s;
+        const { op: _kind, ...fields } = op;
+        event = { ...fields, id: `setup-event-${s.org.id}`, date: eventDate, goalId: d.goals[0]?.id ?? null, playbookId: "seo-event", ...(branches ? { workflowBranches: structuredClone(branches) } : {}) };
+    }
+    const people = d.people.map(p => ({ ...p, name: p.name.trim() }));
+    const roles = orderRoles(d.roles.map(r => ({ ...r, displayName: r.displayName.trim() })));
+    const president = roles.find(r => r.fn === "president");
+    const steps = workflow ? withOwners(workflow, roles) : undefined;
+    const nodes = event ? buildEventNodes(event, roles, steps ? { steps, branches } : {}).map(n => ({ ...n, assignedOn: s.today, ownerVersion: 0 })) : [];
+    // A confirmed new workspace must not inherit the withdrawn prototype's archived identity.
+    // The Provider backs up the prior complete business snapshot before allowing this action.
+    const cleanWorkspace = { ...s }, cleanOrg = { ...s.org };
+    delete cleanWorkspace.matching;
+    delete cleanWorkspace.matchingContext;
+    delete cleanWorkspace.activity; // a new club starts a new activity record (R0); the prior club's events are not carried over
+    delete cleanWorkspace.cheers; // and no cheers from the prior club (R1)
+    delete cleanWorkspace.learning; // nor the prior club's people's learning progress (option B)
+    // Nor the prior club's Playbook (its authors, votes and reads are the prior club's people), its earlier handoff rounds
+    // (they would feed "Start from your handoff notes") or its onboarding checklist (role IDs). Role terms restart from the new holders.
+    delete cleanWorkspace.playbook;
+    delete cleanWorkspace.handoffHistory;
+    delete cleanOrg.onboardingChecklist;
+    // A new club starts with the default handover reading list (the six school documents), not the prior club's links.
+    delete cleanOrg.handoverReadings;
+    delete cleanOrg.matchingWorkspaceId;
+    // A deliberately new workspace starts its own template library and team IDs.
+    delete cleanOrg.workflowTemplates;
+    delete cleanOrg.defaultWorkflowTemplateId;
+    delete cleanOrg.workflowTeams;
+    delete cleanOrg.workflowPresetTeamIds;
+    delete cleanOrg.workflowRoleTeams;
+    const { reminderMode: _earlier, matchingMode: _matchingMode, eventCreatorIds: earlierCreators, ...rest } = s.org.settings;
+    void _earlier;
+    void _matchingMode;
+    // Chosen event creators are people: keep only those who are in the new club.
+    const creators = earlierCreators?.filter(id => people.some(p => p.id === id));
+    // Chosen roles carry over only when the new club still has them.
+    const creatorRoles = rest.eventCreatorRoleIds?.filter(id => roles.some(r => r.id === id));
+    const kept = { ...rest, ...(creators ? { eventCreatorIds: creators } : {}), ...(creatorRoles ? { eventCreatorRoleIds: creatorRoles } : {}) };
+    return applySchedule({ ...cleanWorkspace, viewerId: president.holderId, org: { ...cleanOrg, name: d.name.trim(), mission: d.mission.trim(), goals: d.goals.map(g => ({ ...g, current: 0 })), workspace: d.workspace, setupCompletedOn: s.today, inviteCode, ...(steps ? { eventWorkflow: { steps, ...(branches ? { branches: structuredClone(branches) } : {}), updatedOn: s.today, summary: describeWorkflow(steps) } } : { eventWorkflow: undefined }), settings: { ...kept, reminderMode: reminderMode ?? DEFAULT_REMINDER_MODE, ...(taskDueDays ? { taskDueDays } : {}), ...(clubBufferBusinessDays !== undefined ? { clubBufferBusinessDays } : {}) } }, roles, people, events: event ? [event] : [], nodes, nudges: [], contributions: [], contacts: [], organizations: [], interactions: [], funding: [], handoff: null, handoffRoles: [], roleTerms: [], archivedRoles: [], feedback: [], changeSets: [], extensionRequests: [], notifications: [], silenceCases: [], protocolLog: [], officerGrants: [] });
+}
+/**
+ * Start workspace (P3-A): the participant's club from setup, plus the sample scenario (three event templates, board tasks, risks, school-rule Playbook questions,
+ * funding, contacts, handoff season) moved onto the participant's roles and officers. A refused setup changes nothing.
+ */
+export function startWorkspace(s, d, rawEvent, eventDate, inviteCode, taskDueDays, clubBufferBusinessDays, workflow, reminderMode, branches) {
+    const club = completeSetup(s, d, rawEvent, eventDate, inviteCode, taskDueDays, clubBufferBusinessDays, workflow, reminderMode, branches);
+    return club === s ? s : withSampleScenario(club, seedDemo(club.today, "v2"));
+}
+export const clubDraft = (s) => structuredClone({ name: s.org.name, mission: s.org.mission, goals: s.org.goals, roles: s.roles, people: s.people, workspace: s.org.workspace });
+export const profilePatch = (p) => ({ name: p.name, email: p.email, phone: p.phone, channels: p.channels, remindAt: p.remindAt, busyWeeks: p.busyWeeks, careerGoal: p.careerGoal, interests: p.interests, expectations: p.expectations, personalBufferDays: p.personalBufferDays, personalBufferEnabled: p.personalBufferEnabled, freeSlots: p.freeSlots, weeklyAvailabilityHistory: p.weeklyAvailabilityHistory ?? [], asuId: p.asuId ?? "" });

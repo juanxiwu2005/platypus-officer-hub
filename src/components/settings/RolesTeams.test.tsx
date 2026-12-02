@@ -4,28 +4,42 @@ import type { DemoState } from "../../data/types"
 import { seedDemo } from "../../data/seed"
 import { reducer } from "../../data/store"
 import { ensureWorkflowPresetTeams } from "../../data/workflowTeamDefaults"
+import { RailProvider, useRail } from "../rail/RailContext"
 import { RolesTeams } from "./RolesTeams"
 
 let state: DemoState
 // The fake store applies the real reducer, so the component sees what it saved.
 const tryDispatch = vi.fn((action: Parameters<typeof reducer>[1]) => { const next = reducer(state, action); if (next === state) return false; state = next; return true })
 vi.mock("../../data/store", async importOriginal => ({ ...(await importOriginal<typeof import("../../data/store")>()), useStore: () => ({ state, tryDispatch }) }))
-vi.mock("../rail/RailContext", () => ({ useRail: () => ({ tab: "details", setOpen: vi.fn() }) }))
 afterEach(() => { cleanup(); vi.clearAllMocks() })
 
+/** The side panel's Details tab, reduced to what this page puts there, with its close button. */
+function Details() {
+  const rail = useRail()
+  return <aside aria-label="Details">{rail.detail?.kind === "roles" && <button type="button" onClick={rail.closeDetail}>Close details</button>}{rail.workflowDetail}</aside>
+}
+const page = (onChange: Parameters<typeof RolesTeams>[0]["onChange"]) => <RailProvider><RolesTeams roles={state.roles} people={state.people} onChange={onChange} status={null} /><Details /></RailProvider>
 const view = () => {
   state = ensureWorkflowPresetTeams(seedDemo(undefined, "v2"))
   const onChange = vi.fn()
-  const utils = render(<RolesTeams roles={state.roles} people={state.people} onChange={onChange} status={null} />)
-  return { ...utils, onChange, rerender: () => utils.rerender(<RolesTeams roles={state.roles} people={state.people} onChange={onChange} status={null} />) }
+  const utils = render(page(onChange))
+  return { ...utils, onChange, rerender: () => utils.rerender(page(onChange)) }
 }
 const inspector = () => screen.getByTestId("roles-inspector")
 
 describe("Roles & teams", () => {
-  it("opens on the president and shows the four preset team areas with their step counts", () => {
+  it("draws no inspector beside the chart: a picked role opens in Details, and closing Details deselects it", () => {
     view()
+    expect(screen.queryByTestId("roles-inspector")).toBeNull()
+    const president = screen.getByRole("button", { name: "President, Alex Rivera" })
+    expect(president.getAttribute("aria-pressed")).toBe("false")
+    fireEvent.click(president)
+    expect(inspector().closest("aside")?.getAttribute("aria-label")).toBe("Details")
     expect(within(inspector()).getByRole("heading", { level: 2 }).textContent).toBe("President")
-    expect(screen.getByRole("button", { name: "President, Alex Rivera" }).getAttribute("aria-pressed")).toBe("true")
+    expect(president.getAttribute("aria-pressed")).toBe("true")
+    fireEvent.click(screen.getByRole("button", { name: "Close details" }))
+    expect(screen.queryByTestId("roles-inspector")).toBeNull()
+    expect(president.getAttribute("aria-pressed")).toBe("false")
     for (const name of ["Club leadership · 1 step", "Operations · 25 steps", "Marketing · 8 steps", "Finance · 12 steps"]) expect(screen.getByRole("button", { name: `${name}, edit team` })).toBeTruthy()
   })
 
@@ -50,8 +64,8 @@ describe("Roles & teams", () => {
     expect(onChange.mock.lastCall![1].find((p: { id: string }) => p.id === "maya").asuId).toBe("9999")
     fireEvent.change(within(inspector()).getByLabelText("Duties"), { target: { value: "Keeps the books." } })
     expect(onChange.mock.lastCall![0].find((r: { id: string }) => r.id === "r-fin").duties).toBe("Keeps the books.")
-    fireEvent.keyDown(inspector(), { key: "Escape" })
-    expect(within(inspector()).getByRole("heading", { level: 2 }).textContent).toBe("President")
+    fireEvent.click(screen.getByRole("button", { name: "Events lead, Jordan Patel" }))
+    expect(within(inspector()).getByRole("heading", { level: 2 }).textContent).toBe("Events lead")
   })
 
   it("adds, renames and deletes a team; a used team cannot be deleted", () => {
@@ -72,11 +86,12 @@ describe("Roles & teams", () => {
     fireEvent.click(within(inspector()).getByRole("button", { name: "Delete team" }))
     rerender()
     expect(state.org.workflowTeams!.map(t => t.name)).toEqual(["Club leadership", "Operations", "Marketing", "Finance"])
-    expect(within(inspector()).getByRole("heading", { level: 2 }).textContent).toBe("President")
+    expect(screen.queryByTestId("roles-inspector")).toBeNull()
   })
 
   it("shows the contact list with a Team column", () => {
     view()
+    fireEvent.click(screen.getByRole("button", { name: "Secretary, Priya Nair" }))
     fireEvent.click(screen.getByRole("button", { name: "Contact list" }))
     expect(screen.queryByTestId("roles-inspector")).toBeNull()
     expect(screen.getByRole("columnheader", { name: "Team" })).toBeTruthy()
