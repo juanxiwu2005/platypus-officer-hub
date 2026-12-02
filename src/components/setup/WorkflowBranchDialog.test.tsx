@@ -23,7 +23,7 @@ describe("new workflow branch checklist", () => {
     expect(screen.getByText("Leave all unchecked to include it always.")).toBeTruthy()
     expect(screen.getByRole("status").textContent).toBe("Every event")
     expect(speaker()).toBeTruthy()
-    expect(screen.getByRole("checkbox", { name: "Partner, sponsor, co-host, vendor, or contract" })).toBeTruthy()
+    expect(screen.getByRole("checkbox", { name: "Partner, sponsor, or vendor" })).toBeTruthy()
     expect(screen.queryByRole("checkbox", { name: "Speaker or partner" })).toBeNull()
     expect(screen.queryByLabelText("Applies to")).toBeNull()
   })

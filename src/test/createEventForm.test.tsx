@@ -104,7 +104,7 @@ describe("the compact New event card", () => {
   it("shows Date, People and Food, the six chips by their labels, and the other checklists folded with a count", () => {
     render(<PlanForm card={form()} onDone={vi.fn()} />)
     const chips = screen.getByRole("group", { name: "This event has…" })
-    expect(within(chips).getAllByRole("checkbox").map(box => box.closest("label")?.textContent)).toEqual(["Guest speaker or performer", "Need funding or reimbursement", "External food provider", "Partner, sponsor, co-host, vendor, or contract", "Advisor involvement required", "RSVP registration needed"])
+    expect(within(chips).getAllByRole("checkbox").map(box => box.closest("label")?.textContent)).toEqual(["Guest speaker or performer", "Need funding or reimbursement", "External food provider", "Partner, sponsor, or vendor", "Advisor involvement required", "RSVP registration needed"])
     expect(screen.getByLabelText("Date")).toBeTruthy()
     expect(screen.getByLabelText("People")).toBeTruthy()
     expect(screen.getByLabelText("Food")).toBeTruthy()

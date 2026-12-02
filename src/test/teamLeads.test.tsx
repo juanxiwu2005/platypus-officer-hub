@@ -63,8 +63,11 @@ describe("creating an event with team leads", () => {
     expect(next.events.find(item => item.id === "made:0")!.teamLeads).toBeUndefined()
     expect(new Set(tasksOf(next, ops).map(node => node.ownerId))).toEqual(new Set(["jordan", "priya"]))
   })
-  it("refuses a lead who is not on the team, before anything is drafted", () => {
-    expect(eventFromForm(base, form(), choice, "x", { [ops]: "maya" })).toEqual({ error: "Choose someone on the Operations team to lead it." })
+  it("takes any current officer as a team's lead, refuses anyone else, before anything is drafted", () => {
+    const next = create(base, { [ops]: "maya" })
+    expect(next.events.find(item => item.id === "made:0")!.teamLeads?.[ops]).toBe("maya")
+    expect(tasksOf(next, ops).every(node => node.ownerId === "maya")).toBe(true)
+    expect(eventFromForm(base, form(), choice, "x", { [ops]: "nobody" })).toEqual({ error: "Choose a current officer to lead the Operations team." })
     const op = sanitizeOps([{ name: "Pitch Workshop", op: "create_event" }], base)[0]
     expect(validateReview(base, op, { date, workflowTemplateId: "standard-event", workflowTemplateVersion: 1, teamLeads: { [ops]: "jordan" } })).toBeNull()
   })
@@ -91,13 +94,15 @@ describe("a team lead hands out the team's tasks", () => {
 })
 
 describe("the New event form", () => {
-  it("asks who leads each team with more than one member, and sends the choice", () => {
+  it("asks who leads every team in a dropdown, members first, then other officers, and sends the choice", () => {
     const done = vi.fn(() => null)
     render(<PlanForm card={form()} onDone={done} />)
     const group = screen.getByRole("group", { name: "Team leads" })
     const select = within(group).getByLabelText("Operations lead") as HTMLSelectElement
     expect(select.value).toBe("jordan")
-    expect(within(group).getByText("Maya Chen")).toBeTruthy()
+    expect(within(group).getByLabelText("Finance lead")).toBeTruthy()
+    expect([...select.querySelectorAll("optgroup")].map(g => g.label)).toEqual(["On Operations", "Other officers"])
+    expect([...select.querySelectorAll("option")].some(o => o.textContent === "Maya Chen")).toBe(true)
     fireEvent.change(select, { target: { value: "priya" } })
     fireEvent.click(screen.getByRole("button", { name: "Review event" }))
     expect(done).toHaveBeenCalledWith(expect.anything(), expect.anything(), expect.objectContaining({ [ops]: "priya", [teamId("Finance")]: "maya" }))

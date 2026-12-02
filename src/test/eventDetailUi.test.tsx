@@ -79,7 +79,7 @@ describe("event Details", () => {
     show()
     const items = [...screen.getByTestId("event-has-list").querySelectorAll("li")].map(li => li.textContent)
     expect(items.length).toBeGreaterThanOrEqual(3)
-    expect(items.some(text => text?.includes(","))).toBe(items.some(text => text?.includes("co-host")))
+    expect(items).toContain("Partner, sponsor, or vendor")
   })
   it("Edit changes Food, and its checklist ticks follow it", () => {
     show()

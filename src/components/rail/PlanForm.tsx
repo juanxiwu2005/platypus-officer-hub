@@ -126,7 +126,7 @@ export function PlanForm({ card, onDone, mode }: { card: FormCard; onDone: PlanD
   const toggle = (key: EventCheck, on: boolean) => edit(key === "speaker" ? { speaker: on, checks: { ...f.checks, speaker: on } } : { checks: { ...f.checks, [key]: on } })
   const finals = /^\d{4}-\d{2}-\d{2}$/.test(date) ? findPeriod(date, FINALS) : null
   const teamChoices = teams
-  const leadOf = (teamId: string, fallback: string | null) => leads[teamId] && teamChoices.find(t => t.teamId === teamId)?.members.includes(leads[teamId]) ? leads[teamId] : fallback
+  const leadOf = (teamId: string, fallback: string | null) => { const t = teamChoices.find(item => item.teamId === teamId); return leads[teamId] && t && (t.members.includes(leads[teamId]) || t.others.includes(leads[teamId])) ? leads[teamId] : fallback }
   const chosenLeads = Object.fromEntries(teamChoices.flatMap(t => { const lead = leadOf(t.teamId, t.defaultLeadId); return lead ? [[t.teamId, lead]] : [] }))
   const nameOf = (id: string) => state.people.find(p => p.id === id)?.name ?? "Unknown"
   return <form className="mini-card plan-form" data-testid="plan-form" data-form-id={card.id} autoComplete="off" onSubmit={e => {
@@ -166,15 +166,18 @@ export function PlanForm({ card, onDone, mode }: { card: FormCard; onDone: PlanD
       {teamChoices.map(t => <div key={t.teamId} className="team-lead-row">
         {/* The name only: the step count does not help choose a lead (Juanxi 2026-12-02). */}
         <span className="team-lead-name">{t.name}</span>
-        {t.members.length > 1
-          ? <label><span className="sr-only">{t.name} lead</span><select aria-label={`${t.name} lead`} value={leadOf(t.teamId, t.defaultLeadId) ?? ""} onChange={e => setLeads(prev => ({ ...prev, [t.teamId]: e.target.value }))}>{t.members.map(id => <option key={id} value={id}>{nameOf(id)}</option>)}</select></label>
-          : t.members.length === 1 ? <span className="small">{nameOf(t.members[0])}</span> : <span className="small muted">No one on this team yet</span>}
+        {/* Always a dropdown (Juanxi 2026-12-02): the team's members first, then any other current officer. */}
+        <label><span className="sr-only">{t.name} lead</span><select aria-label={`${t.name} lead`} value={leadOf(t.teamId, t.defaultLeadId) ?? ""} onChange={e => setLeads(prev => { const next = { ...prev }; if (e.target.value) next[t.teamId] = e.target.value; else delete next[t.teamId]; return next })}>
+          {!t.defaultLeadId && <option value="">No lead yet</option>}
+          {t.members.length > 0 && <optgroup label={`On ${t.name}`}>{t.members.map(id => <option key={id} value={id}>{nameOf(id)}</option>)}</optgroup>}
+          {t.others.length > 0 && <optgroup label="Other officers">{t.others.map(id => <option key={id} value={id}>{nameOf(id)}</option>)}</optgroup>}
+        </select></label>
       </div>)}
     </fieldset>}
     <label>Details<textarea rows={3} maxLength={500} autoComplete="off" value={f.details} onChange={e => edit({ details: e.target.value })} placeholder="Describe the event, agenda, audience, venue needs, partners, supplies, accessibility needs, and anything a form or assistant should know." /></label>
     {blocked && <p className="small muted">{blocked}</p>}
     {error && <p className="small late-text" role="alert">{error}</p>}
-    {mode && <p className="small muted" data-testid="new-event-preview">{preview ? `Makes ${preview.tasks} ${preview.tasks === 1 ? "task" : "tasks"} for ${preview.people} ${preview.people === 1 ? "person" : "people"}${preview.firstDue ? `, first due ${fmtShort(preview.firstDue)}` : ""}.` : "Add a name and a date."}</p>}
+    {mode && preview && <p className="small muted" data-testid="new-event-preview">{`Makes ${preview.tasks} ${preview.tasks === 1 ? "task" : "tasks"} for ${preview.people} ${preview.people === 1 ? "person" : "people"}${preview.firstDue ? `, first due ${fmtShort(preview.firstDue)}` : ""}.`}</p>}
     {mode
       ? <div className="action-row"><button className="btn btn-primary" type="submit" disabled={!allowed}>{mode.submitLabel}</button><button type="button" className="btn" onClick={mode.onDiscard}>Discard</button></div>
       : <button className="btn btn-primary" type="submit" disabled={!allowed}>Review event</button>}

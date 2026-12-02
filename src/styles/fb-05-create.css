@@ -76,9 +76,9 @@
 .plan-form .check-chip:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-ink); }
 
 /* "Other checklists": the remaining items, folded; it opens by itself when one of them is ticked (PlanForm.tsx). */
-/* "This event has" and Other checklists are one group (Juanxi 2026-12-02): no line between them; the line sits under
-   Other checklists, as the top border of Team leads. */
-.plan-form .more-checks { min-width: 0; }
+/* "This event has" and Other checklists are one group (Juanxi 2026-12-02): no line between them, and one dashed line under
+   Other checklists. --line was too faint to see there, so the line uses the form-control colour. */
+.plan-form .more-checks { min-width: 0; padding-bottom: var(--s4); border-bottom: 1px dashed var(--control-line); }
 .plan-form .more-checks > summary { padding-block: var(--s2); line-height: 1.25; cursor: pointer; font-size: var(--fs-sm); font-weight: 600; color: var(--ink); }
 .plan-form .more-checks > summary .muted { font-weight: 400; }
 .plan-form .more-checks .checklist { display: grid; gap: var(--s2); min-width: 0; margin: var(--s3) 0 0; padding: 0; border: 0; }
@@ -86,7 +86,7 @@
 /* The card that follows Create event: the event's name, Open event and Undo. */
 .created-card .action-row { gap: var(--control-gap); }
 /* Who leads each team this time (option A, Juanxi 2026-11-28): one row per team, the team on the left, its lead on the right. */
-.plan-form .team-leads { display: grid; gap: var(--s2); min-width: 0; margin: 0; padding: var(--s4) 0 0; border: 0; border-top: 1px solid var(--line); }
+.plan-form .team-leads { display: grid; gap: var(--s2); min-width: 0; margin: 0; padding: var(--s2) 0 0; border: 0; }
 .plan-form .team-leads legend { float: left; width: 100%; padding: 0; margin-bottom: var(--s1); font-size: var(--fs-sm); font-weight: 600; color: var(--ink); }
 .plan-form .team-leads > p { margin: 0; clear: both; }
 .plan-form .team-lead-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 11rem); gap: var(--s3); align-items: center; min-width: 0; }
