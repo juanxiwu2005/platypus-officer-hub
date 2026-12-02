@@ -23,6 +23,7 @@
   },
   "dependencies": {
     "@netlify/blobs": "^11.1.6",
+    "@supabase/supabase-js": "2.120.0",
     "@xyflow/react": "^12.12.0",
     "mammoth": "^1.13.0",
     "pdfjs-dist": "^6.4.299",

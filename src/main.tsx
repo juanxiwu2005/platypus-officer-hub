@@ -1,14 +1,17 @@
-import { Component, StrictMode, type ErrorInfo, type ReactNode } from "react"
+import { Component, StrictMode, Suspense, lazy, type ErrorInfo, type ReactNode } from "react"
 import { createRoot } from "react-dom/client"
 // HashRouter keeps every page under /#/..., so Netlify never needs a catch-all redirect
 // that could shadow /api/* or /legacy/ (plan §12).
-import { HashRouter } from "react-router-dom"
+import { HashRouter, Route, Routes } from "react-router-dom"
 import App from "./App"
 import { StoreProvider } from "./data/store"
 import { UiLogger } from "./components/UiLogger"
+import { RouteLoading } from "./components/RouteLoading"
 import { installSetupNavigationProtection } from "./organization/useSetupNavigationGuard"
 import "./styles.css"
 import "./styles/index.css"
+
+const SupabaseTest = lazy(() => import("./pages/SupabaseTest"))
 
 /**
  * Clear the saved demo without going through the store: when the saved state is the thing that
@@ -59,12 +62,12 @@ if (root) {
   createRoot(root).render(
     <StrictMode>
       <ErrorBoundary>
-        <StoreProvider>
-          <HashRouter>
-            <UiLogger />
-            <App />
-          </HashRouter>
-        </StoreProvider>
+        <HashRouter>
+          <Routes>
+            <Route path="supabase-test" element={<Suspense fallback={<RouteLoading label="Loading connection test…" fullPage />}><SupabaseTest /></Suspense>} />
+            <Route path="*" element={<StoreProvider><UiLogger /><App /></StoreProvider>} />
+          </Routes>
+        </HashRouter>
       </ErrorBoundary>
     </StrictMode>,
   )
