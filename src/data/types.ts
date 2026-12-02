@@ -137,8 +137,9 @@ export interface WorkflowMilestoneGraph {
   done: { title: string; details: string }
   /** Ordered shared stations and real shared task IDs; endpoints and day markers are not executable tasks. */
   spine: string[]
-  /** `details` is an optional author note for the team assignment (up to 400 characters). */
-  teamBranches: { id: string; teamId: string; fromId: string; toId: string; stepIds: string[]; details?: string }[]
+  /** `details` is an optional author note for the team assignment (up to 400 characters). `side` and `order` are an
+      optional hand-set lane position (Juanxi 2026-12-02): which side of the main line and the top-to-bottom rank. */
+  teamBranches: { id: string; teamId: string; fromId: string; toId: string; stepIds: string[]; details?: string; side?: "above" | "below"; order?: number }[]
   taskAnchors: Record<string, { eventDayId: string; offsetDays: number; unit?: "calendar" | "business" }>
 }
 

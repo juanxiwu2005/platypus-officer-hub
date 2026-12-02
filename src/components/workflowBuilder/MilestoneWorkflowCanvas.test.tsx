@@ -7,7 +7,7 @@ import { buildLaneLayout, laneDropSlots } from "./laneLayout"
 const task = (key: string, title: string, phase: StepTemplate["phase"] = "prepare"): StepTemplate => ({ key, title, fn: "programs", phase, estDays: 1, tier: "light", dependsOn: [], why: "Saved details", source: "Fictional test" })
 const steps = [task("A", "Prepare event materials", "plan"), task("B", "Send thank you", "close"), task("check", "Full check")]
 const graph = (): WorkflowMilestoneGraph => ({ version: 1, start: { title: "Start here", details: "Entry" }, done: { title: "Wrap up", details: "Finish" }, eventDays: [{ id: "__event__", title: "Show day", offsetDays: 0, details: "Main day" }], spine: ["__start__", "check", "__event__", "__end__"], teamBranches: [{ id: "prepare", teamId: "ops", fromId: "__start__", toId: "check", stepIds: ["A"] }, { id: "after", teamId: "ops", fromId: "__event__", toId: "__end__", stepIds: ["B"] }, { id: "empty", teamId: "finance", fromId: "__start__", toId: "check", stepIds: [] }], taskAnchors: {} })
-const props = () => ({ steps, graph: graph(), teams: [{ id: "ops", name: "Operations" }, { id: "finance", name: "Finance" }], eventDate: "2027-05-14", selected: null, selectMode: false, checked: new Set<string>() as ReadonlySet<string>, onSelect: vi.fn(), onToggleCheck: vi.fn(), onMove: vi.fn(), onAddTask: vi.fn() })
+const props = () => ({ steps, graph: graph(), teams: [{ id: "ops", name: "Operations" }, { id: "finance", name: "Finance" }], eventDate: "2027-05-14", selected: null, selectMode: false, checked: new Set<string>() as ReadonlySet<string>, onSelect: vi.fn(), onToggleCheck: vi.fn(), onMove: vi.fn(), onAddTask: vi.fn(), onLaneOrder: vi.fn() })
 // jsdom reports no width, so the canvas measures its 1040px fallback and fits at 100%.
 const layoutFor = (value: ReturnType<typeof props>) => buildLaneLayout(value.steps, value.graph, { availableWidth: 1036, spacing: "compact" })
 afterEach(cleanup)
@@ -208,5 +208,23 @@ describe("editable lane workflow canvas", () => {
     expect(screen.getByTestId("workflow-branch-pill-prepare").textContent).toBe("Operations · 0 steps")
     fireEvent.click(screen.getByTestId("workflow-task-A"))
     expect(value.onSelect).toHaveBeenCalledWith("A")
+  })
+
+  it("moves a lane with its arrows and offers Auto-arrange once lanes are hand-set", () => {
+    const value = props()
+    const { unmount } = render(<MilestoneWorkflowCanvas {...value} />)
+    expect(screen.queryByTestId("workflow-auto-arrange")).toBeNull()
+    const lanes = layoutFor(value).lanes.sort((a, b) => a.y - b.y || a.x - b.x)
+    const top = lanes[0].branch.id, bottom = lanes.at(-1)!.branch.id
+    expect((screen.getByTestId(`workflow-lane-up-${top}`) as HTMLButtonElement).disabled).toBe(true)
+    expect((screen.getByTestId(`workflow-lane-down-${bottom}`) as HTMLButtonElement).disabled).toBe(true)
+    fireEvent.click(screen.getByTestId(`workflow-lane-down-${top}`))
+    const moved = value.onLaneOrder.mock.calls[0][0] as WorkflowMilestoneGraph
+    expect(moved.teamBranches.every(branch => branch.side)).toBe(true)
+    unmount()
+    const next = { ...props(), graph: moved }
+    render(<MilestoneWorkflowCanvas {...next} />)
+    fireEvent.click(screen.getByTestId("workflow-auto-arrange"))
+    expect((next.onLaneOrder.mock.calls[0][0] as WorkflowMilestoneGraph).teamBranches.some(branch => branch.side)).toBe(false)
   })
 })

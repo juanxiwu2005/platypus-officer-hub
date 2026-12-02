@@ -3,7 +3,7 @@ import type { StepTemplate, WorkflowMilestoneGraph } from "../../data/types"
 import { workflowMilestoneDates, WORKFLOW_DONE, WORKFLOW_START } from "../../engine/workflowMilestones"
 import { workflowStepKind } from "../../engine/workflowStepKind"
 import { fmtShort } from "../../lib/dates"
-import { buildLaneLayout, laneDropSlots, nearestDropSlot, type Lane, type LaneDropSlot, type LaneStation } from "./laneLayout"
+import { buildLaneLayout, clearLaneOrder, hasLaneOrder, laneDropSlots, moveLane, nearestDropSlot, type Lane, type LaneDropSlot, type LaneStation } from "./laneLayout"
 import "./lane-editor.css"
 
 export interface MilestoneWorkflowCanvasProps {
@@ -16,6 +16,8 @@ export interface MilestoneWorkflowCanvasProps {
   onToggleCheck: (stepKey: string) => void
   onMove: (stepId: string, branchId: string, targetId?: string, before?: boolean) => void
   onAddTask: (branchId?: string) => void
+  /** Up/down arrows on a lane and "Auto-arrange lanes" save the graph with the new lane positions. */
+  onLaneOrder: (graph: WorkflowMilestoneGraph) => void
 }
 interface Gesture { pointerId: number; stepId: string; x: number; y: number; clientX: number; clientY: number; scrollLeft: number; scrollTop: number; active: boolean; slots: LaneDropSlot[] }
 interface Moving { stepId: string; x: number; y: number; slots: LaneDropSlot[]; near: LaneDropSlot | null }
@@ -27,11 +29,16 @@ const MIN_ZOOM = 0.5, MAX_ZOOM = 1.6, READABLE_ZOOM = 0.85, ZOOM_STEP = 0.15, TO
 const stationTestId = (station: LaneStation) => station.id === WORKFLOW_START ? "workflow-start" : station.id === WORKFLOW_DONE ? "workflow-done" : station.kind === "day" ? `workflow-event-day-${(station.dayIndex ?? 0) + 1}` : `workflow-task-${station.id}`
 
 /** One horizontal row per team branch around a centred main line; every node reports its stored identity. */
-export function MilestoneWorkflowCanvas({ steps, graph, teams, eventDate, selected, selectMode, checked, onSelect, onToggleCheck, onMove, onAddTask }: MilestoneWorkflowCanvasProps) {
+export function MilestoneWorkflowCanvas({ steps, graph, teams, eventDate, selected, selectMode, checked, onSelect, onToggleCheck, onMove, onAddTask, onLaneOrder }: MilestoneWorkflowCanvasProps) {
   const viewport = useRef<HTMLDivElement>(null), gesture = useRef<Gesture | null>(null), suppressClick = useRef(false)
   const [available, setAvailable] = useState(1040), [zoom, setZoom] = useState<number | null>(null), [moving, setMoving] = useState<Moving | null>(null), [dropNote, setDropNote] = useState("")
   const layout = useMemo(() => buildLaneLayout(steps, graph, { availableWidth: available - 4, spacing: "compact" }), [steps, graph, available])
   const dates = useMemo(() => workflowMilestoneDates(graph, eventDate), [graph, eventDate])
+  // Each lane's up/down result, worked out once per layout so an arrow is disabled when it would change nothing.
+  const laneMoves = useMemo(() => new Map(layout.lanes.map(lane => [lane.branch.id, {
+    up: moveLane(steps, graph, lane.branch.id, -1, { availableWidth: available - 4, spacing: "compact" }),
+    down: moveLane(steps, graph, lane.branch.id, 1, { availableWidth: available - 4, spacing: "compact" }),
+  }])), [layout, steps, graph, available])
   // Fit shows the whole chart; the default opens at a readable size and scrolls sideways when the chart is wider.
   const fit = Math.min(1, Math.max(MIN_ZOOM, (available - 4) / layout.width))
   const scale = zoom ?? Math.max(READABLE_ZOOM, fit)
@@ -130,6 +137,7 @@ export function MilestoneWorkflowCanvas({ steps, graph, teams, eventDate, select
         <button type="button" className="btn small" aria-label="Zoom in" disabled={scale >= MAX_ZOOM} onClick={() => setZoom(Math.min(MAX_ZOOM, scale + ZOOM_STEP))}>+</button>
         <button type="button" className="btn small" onClick={() => setZoom(fit)}>Fit</button>
       </div>
+      {hasLaneOrder(graph) && <button type="button" className="btn small btn-quiet" data-testid="workflow-auto-arrange" title="Let Platypus place the team lanes again" onClick={() => onLaneOrder(clearLaneOrder(graph))}>Auto-arrange lanes</button>}
     </div>
     <p className="small wfx-drop-note" role="status" data-testid="workflow-drop-note">{dropNote}</p>
     <div className="wfx-scroll" ref={viewport} role="region" tabIndex={0} aria-label="Workflow main line and team branches" style={{ "--wfx-scale": scale} as CSSProperties}>
@@ -140,7 +148,13 @@ export function MilestoneWorkflowCanvas({ steps, graph, teams, eventDate, select
             return <div key={lane.branch.id} data-testid={`workflow-segment-${lane.branch.id}`} data-branch-id={lane.branch.id} role="group" aria-label={`${team.name} branch`} className={`wfx-lane wfx-tone-${team.tone}${selected === `branch:${lane.branch.id}` ? " is-selected" : ""}${moving?.near?.branchId === lane.branch.id ? " is-drop-target" : ""}`} style={{ left: lane.x, top: lane.y, width: lane.width, height: lane.height }}>
               <div className="wfx-lane-head">
                 <button type="button" className="wfx-pill" data-testid={`workflow-branch-pill-${lane.branch.id}`} aria-label={`${team.name} · ${count} ${count === 1 ? "step" : "steps"}, edit branch`} aria-pressed={selected === `branch:${lane.branch.id}`} title={`${team.name} · ${count} ${count === 1 ? "step" : "steps"}`} onClick={() => onSelect(`branch:${lane.branch.id}`)}>{team.name} · {count} {count === 1 ? "step" : "steps"}</button>
-                <button type="button" className="wfx-add" aria-label={`Add task to ${team.name} branch`} title="Add task" onClick={() => onAddTask(lane.branch.id)}>+</button>
+                <span className="wfx-lane-tools">
+                  {(["up", "down"] as const).map(way => {
+                    const next = laneMoves.get(lane.branch.id)?.[way]
+                    return <button key={way} type="button" className="wfx-add wfx-move" data-testid={`workflow-lane-${way}-${lane.branch.id}`} aria-label={`Move ${team.name} branch ${way}`} title={way === "up" ? "Move lane up" : "Move lane down"} disabled={!next} onClick={() => { if (next) onLaneOrder(next) }}>{way === "up" ? "↑" : "↓"}</button>
+                  })}
+                  <button type="button" className="wfx-add" aria-label={`Add task to ${team.name} branch`} title="Add task" onClick={() => onAddTask(lane.branch.id)}>+</button>
+                </span>
               </div>
             </div>
           })}

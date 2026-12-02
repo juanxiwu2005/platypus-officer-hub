@@ -18,9 +18,12 @@
 .wfx-lane.is-selected, .wfx-lane.is-drop-target { outline: 2px solid var(--accent); outline-offset: var(--s1); }
 .wfx-lane.is-drop-target { background: var(--accent-soft); }
 .wfx-lane-head { position: relative; z-index: var(--z-sticky); justify-content: space-between; padding: var(--s4) var(--s4) 0 var(--s5); }
-.wfx-pill { display: inline-block; min-width: 0; max-width: calc(100% - 40px); min-height: 28px; padding: 0 var(--s5); border: 0; border-radius: var(--r-pill); background: color-mix(in srgb, var(--wfx-team) 20%, var(--surface)); color: color-mix(in srgb, var(--wfx-team) 72%, var(--ink)); font-size: var(--fs-sm); font-weight: 600; line-height: 28px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+.wfx-pill { display: inline-block; min-width: 0; max-width: calc(100% - 104px); min-height: 28px; padding: 0 var(--s5); border: 0; border-radius: var(--r-pill); background: color-mix(in srgb, var(--wfx-team) 20%, var(--surface)); color: color-mix(in srgb, var(--wfx-team) 72%, var(--ink)); font-size: var(--fs-sm); font-weight: 600; line-height: 28px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
 .wfx-add { flex-shrink: 0; width: 28px; height: 28px; padding: 0; border: 1px solid color-mix(in srgb, var(--wfx-team) 30%, transparent); border-radius: var(--r-circle); background: var(--surface); color: color-mix(in srgb, var(--wfx-team) 72%, var(--ink)); font-size: var(--fs-md); font-weight: 600; line-height: 1; cursor: pointer; }
-.wfx-pill:hover, .wfx-add:hover { background: color-mix(in srgb, var(--wfx-team) 28%, var(--surface)); }
+.wfx-lane-tools { display: flex; flex-shrink: 0; gap: var(--s2); }
+.wfx-move { font-size: var(--fs-sm); }
+.wfx-move:disabled { opacity: 0.35; cursor: default; }
+.wfx-pill:hover, .wfx-add:not(:disabled):hover { background: color-mix(in srgb, var(--wfx-team) 28%, var(--surface)); }
 .wfx-pill:focus-visible, .wfx-add:focus-visible { outline: 2px solid var(--accent); outline-offset: var(--s1); }
 
 .wfx-lines { position: absolute; inset: 0; z-index: var(--z-raised); pointer-events: none; overflow: visible; }
