@@ -3,13 +3,6 @@ import { Navigate, Route, Routes, useParams } from "react-router-dom"
 import { Layout } from "./components/Layout"
 import { OnboardingShell } from "./onboarding/shell/OnboardingShell"
 import { OnboardingDraftProvider } from "./onboarding/draft"
-import { Name } from "./onboarding/founder/Name"
-import { Team as OnboardingTeam } from "./onboarding/founder/Team"
-import { Invite } from "./onboarding/founder/Invite"
-import { Invitation } from "./onboarding/member/Invitation"
-import { Reminders } from "./onboarding/member/Reminders"
-import { BusyWeeks } from "./onboarding/member/BusyWeeks"
-import { Done } from "./onboarding/member/Done"
 import { Welcome } from "./onboarding/gate/Welcome"
 import { WelcomeGate } from "./onboarding/gate/WelcomeGate"
 import { StartWalkthrough } from "./onboarding/gate/StartWalkthrough"
@@ -20,6 +13,14 @@ import { RouteLoading } from "./components/RouteLoading"
 import Today from "./pages/Today"
 
 // Keep Today and its interactions ready in the entry bundle. Other screens load on navigation.
+// The walkthrough's step screens load on demand, so they stay out of the entry bundle (the welcome gate and shell stay eager).
+const Name = lazy(() => import("./onboarding/founder/Name").then(m => ({ default: m.Name })))
+const OnboardingTeam = lazy(() => import("./onboarding/founder/Team").then(m => ({ default: m.Team })))
+const Invite = lazy(() => import("./onboarding/founder/Invite").then(m => ({ default: m.Invite })))
+const Invitation = lazy(() => import("./onboarding/member/Invitation").then(m => ({ default: m.Invitation })))
+const Reminders = lazy(() => import("./onboarding/member/Reminders").then(m => ({ default: m.Reminders })))
+const BusyWeeks = lazy(() => import("./onboarding/member/BusyWeeks").then(m => ({ default: m.BusyWeeks })))
+const Done = lazy(() => import("./onboarding/member/Done").then(m => ({ default: m.Done })))
 const Events = lazy(() => import("./pages/Events"))
 const Tasks = lazy(() => import("./pages/Tasks"))
 const Team = lazy(() => import("./pages/Team"))
@@ -45,8 +46,8 @@ export default function App() {
     <Routes>
       <Route path="welcome" element={<OnboardingDraftProvider><OnboardingShell /></OnboardingDraftProvider>}>
         <Route index element={<Welcome />} /><Route path="start" element={<StartWalkthrough />} /><Route path="test/president" element={<TestWalkthrough to={FOUNDER_START} />} /><Route path="test/invite" element={<TestWalkthrough to="/welcome/member/invitation" />} />
-        <Route path="founder/name" element={<Name />} /><Route path="founder/team" element={<OnboardingTeam />} /><Route path="founder/invite" element={<Invite />} />
-        <Route path="member/invitation" element={<Invitation />} /><Route path="member/reminders" element={<Reminders />} /><Route path="member/busy-weeks" element={<BusyWeeks />} /><Route path="member/done" element={<Done />} />
+        <Route path="founder/name" element={screen(<Name />, "Loading…", true)} /><Route path="founder/team" element={screen(<OnboardingTeam />, "Loading…", true)} /><Route path="founder/invite" element={screen(<Invite />, "Loading…", true)} />
+        <Route path="member/invitation" element={screen(<Invitation />, "Loading…", true)} /><Route path="member/reminders" element={screen(<Reminders />, "Loading…", true)} /><Route path="member/busy-weeks" element={screen(<BusyWeeks />, "Loading…", true)} /><Route path="member/done" element={screen(<Done />, "Loading…", true)} />
         {/* ob-6 (S6, 2026-11-23): old addresses go to the screen that now does their job. Setup doors that are not the study link record nothing,
             and neither do invitation links (classic-join here, /join below): only "See what your officers will see" on Invite records the member screens.
             Constitution, Goals, the old Reminders screen and Confirm fold into Team; First event is on the first screen; You is on Invitation;
