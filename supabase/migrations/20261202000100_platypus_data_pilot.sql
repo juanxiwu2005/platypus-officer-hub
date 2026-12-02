@@ -43,19 +43,34 @@ create index pilot_active_memberships_by_user
   on platypus_private.memberships (user_id, club_id)
   where status = 'active';
 
+-- Display names and work functions can change without modifying access or rewriting terms.
+create table platypus_private.club_roles (
+  id uuid primary key default gen_random_uuid(),
+  club_id uuid not null references platypus_private.clubs (id),
+  name text not null check (length(btrim(name)) between 1 and 120),
+  permission_key text not null check (permission_key in ('president', 'vice_president', 'officer', 'member')),
+  work_function text not null check (work_function ~ '^[a-z0-9]+(-[a-z0-9]+)*$' and length(work_function) <= 64),
+  unique (club_id, id)
+);
+
 create table platypus_private.role_terms (
   id uuid primary key default gen_random_uuid(),
   club_id uuid not null,
   membership_id uuid not null,
-  role_key text not null check (role_key in ('president', 'vice_president', 'officer', 'member')),
+  role_id uuid not null,
   started_at timestamptz not null default statement_timestamp(),
   ended_at timestamptz check (ended_at >= started_at),
-  foreign key (club_id, membership_id) references platypus_private.memberships (club_id, id)
+  foreign key (club_id, membership_id) references platypus_private.memberships (club_id, id),
+  foreign key (club_id, role_id) references platypus_private.club_roles (club_id, id)
 );
 
+-- Each role has one seat. Provisioners must ensure dated historical terms do not overlap.
 create unique index pilot_open_role_terms
-  on platypus_private.role_terms (club_id, membership_id, role_key)
+  on platypus_private.role_terms (club_id, role_id)
   where ended_at is null;
+
+create index pilot_role_terms_by_membership
+  on platypus_private.role_terms (club_id, membership_id, role_id);
 
 create table platypus_private.user_preferences (
   user_id uuid primary key references platypus_private.users (id),
@@ -91,6 +106,7 @@ alter table platypus_private.clubs enable row level security;
 alter table platypus_private.users enable row level security;
 alter table platypus_private.identities enable row level security;
 alter table platypus_private.memberships enable row level security;
+alter table platypus_private.club_roles enable row level security;
 alter table platypus_private.role_terms enable row level security;
 alter table platypus_private.user_preferences enable row level security;
 alter table platypus_private.tasks enable row level security;
@@ -157,8 +173,9 @@ begin
     'schoolName', s.name,
     'canCreateTask', exists (
       select 1 from platypus_private.role_terms t
+      join platypus_private.club_roles r on (r.club_id, r.id) = (t.club_id, t.role_id)
       where t.club_id = m.club_id and t.membership_id = m.id
-        and t.role_key in ('president', 'vice_president')
+        and r.permission_key in ('president', 'vice_president')
         and t.started_at <= statement_timestamp()
         and (t.ended_at is null or t.ended_at > statement_timestamp())
     )
@@ -239,11 +256,12 @@ begin
   for share;
 
   perform 1 from platypus_private.role_terms t
+  join platypus_private.club_roles r on (r.club_id, r.id) = (t.club_id, t.role_id)
   where t.club_id = p_club_id and t.membership_id = actor_membership_id
-    and t.role_key in ('president', 'vice_president')
+    and r.permission_key in ('president', 'vice_president')
     and t.started_at <= statement_timestamp()
     and (t.ended_at is null or t.ended_at > statement_timestamp())
-  for share;
+  for share of t, r;
   if not found then
     raise exception using errcode = '42501', message = 'Current club leadership is required to create tasks.';
   end if;
