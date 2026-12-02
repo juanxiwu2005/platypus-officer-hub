@@ -25,7 +25,7 @@ describe("Schedule a meeting", () => {
     expect(list().map(b => b.textContent)).toEqual(["Thu Oct 22 · 6:30–7:30 pm", "Mon Oct 26 · 6:00–7:00 pm", "Thu Oct 29 · 6:30–7:30 pm"])
     expect(list()[1].getAttribute("aria-pressed")).toBe("true")
     expect(screen.getByTestId("mt-date").textContent).toContain("Mon Oct 26")
-    expect(screen.getByTestId("mt-day-summary").textContent).toContain("5 of 5 free at 6:00 pm")
+    expect(screen.getByTestId("mt-day-summary").textContent).toContain("Mon Oct 26 · 5 of 5 free")
   })
   it("changes length with the quick chips and puts the title on the draft only", () => {
     mount()

@@ -91,7 +91,7 @@ function ScheduleMeeting() {
           : <span className="small muted">No time works in the next 4 weeks. Try a shorter meeting or another date.</span>}
       </div>
     </div>
-    <div className="mt-dayhead"><h3 data-testid="mt-day-summary">{dayLabel(date)} · {freeNow.length} of {people.length} free at {clock(from)}</h3>
+    <div className="mt-dayhead"><h3 data-testid="mt-day-summary">{dayLabel(date)} · {freeNow.length} of {people.length} free</h3>
       <span className="mt-legend" aria-hidden="true"><i className="f" /> Free <i className="x" /> Not free</span>
     </div>
     <DayBoard date={date} from={from} length={length} people={people} meId={meId} freeIds={freeNow.map(p => p.id)}
