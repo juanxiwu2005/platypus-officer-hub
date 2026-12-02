@@ -50,7 +50,7 @@ test("the outgoing officer sees one line, nothing to do, and a link to leave tip
   const taylor = await incomingIdOf(page, "r-fin")
   await setLearning(page, taylor, { cards: 0 }) // read 6 of 6; on step 3
   await viewAs(page, "maya")
-  await expect(page.locator("main")).toContainText("Taylor is on step 3 of 5. Nothing for you to do.")
+  await expect(page.locator("main")).toContainText("Taylor is on step 3 of 5.")
   for (const id of ["name", "read", "cards", "meet", "handover"] as const) await expect(stepOf(page, id)).not.toHaveAttribute("data-tone", "mine")
   await expect(page.getByRole("button", { name: "Confirm the handover", exact: true })).toHaveCount(0)
   await page.getByRole("link", { name: "Leave tips in Playbook" }).click()

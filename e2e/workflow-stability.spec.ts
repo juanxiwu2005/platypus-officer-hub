@@ -114,7 +114,7 @@ test("multiple branch requirements survive reload and apply to inserted steps in
   const keys = (await planState(page)).nodes.map(node => node.id)
   const dialog = await openBranchDialog(page)
   await dialog.getByLabel("Branch name").fill("Speaker travel")
-  await expect(dialog).toContainText("Leave all unchecked for every event.")
+  await expect(dialog).toContainText("Leave all unchecked to include it always.")
   await dialog.getByRole("checkbox", { name: "External speaker, artist, or performer", exact: true }).check()
   await dialog.getByRole("checkbox", { name: "Travel or off-site participant trip", exact: true }).check()
   await dialog.getByLabel("Default role").selectOption("r-events")

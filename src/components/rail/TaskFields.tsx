@@ -1,6 +1,5 @@
 import { useMemo, useRef, useState } from "react"
 import { useStore } from "../../data/store"
-import { fmtLong } from "../../lib/dates"
 import { Bts, BtsRow } from "../Bts"
 import { officers } from "../../data/permissions"
 
@@ -14,7 +13,6 @@ export function TaskDueFields({ due, onDue }: { due: string; onDue: (d: string) 
   const valid = /^\d{4}-\d{2}-\d{2}$/.test(due) && due >= state.today
   return <>
     <label>Due<input type="date" aria-label="Due" value={due} min={state.today} onChange={e => onDue(e.target.value)} /></label>
-    {valid && <p className="small muted" data-testid="club-deadline">Due <b>{fmtLong(due)}</b></p>}
     {valid && <BtsRow>
       <Bts label="Rule engine">A new task has one date, its due date. Days early (Settings) apply only to event steps with an ASU deadline.</Bts>
       <Bts label="Data">The due date is what you pick; the default is today plus the number of days set in Settings. The assistant never supplies a date.</Bts>
@@ -66,7 +64,7 @@ export function OwnerPicker({ value, onChange }: { value: string[]; onChange: (i
     <span className="owner-label" id="owners-label">Owners</span>
     <div className="owner-picker" onClick={() => input.current?.focus()}>
       {value.map(id => { const o = options.find(x => x.id === id); return o && <span key={id} className="owner-chip">{o.label}<button type="button" aria-label={`Remove ${o.label}`} onClick={e => { e.stopPropagation(); onChange(value.filter(v => v !== id)) }}>×</button></span> })}
-      <input ref={input} aria-label="Owners" value={query} placeholder={value.length ? "" : "Names or roles, separated by commas"}
+      <input ref={input} aria-label="Owners" value={query} placeholder={value.length ? "" : "Names or roles"}
         onChange={e => type(e.target.value)} onFocus={() => setOpen(true)} onBlur={() => setTimeout(() => setOpen(false), 150)}
         onKeyDown={e => {
           if (e.key === "Enter" || e.key === "Tab") { if (query.trim()) { e.preventDefault(); commit([query]); setQuery("") } }

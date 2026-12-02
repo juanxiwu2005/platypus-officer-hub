@@ -11,7 +11,7 @@ import { useRail } from "./RailContext"
 import { AppliedCard, ChangeCard } from "./ChangeCard"
 import { Bts, BtsRow } from "../Bts"
 import { OwnerPicker, ownersToPeople, TaskDueFields } from "./TaskFields"
-import { canChangeEvent, canLead, eventBlocked } from "../../data/changeReview"
+import { canChangeEvent, eventBlocked } from "../../data/changeReview"
 import { policySourceById } from "../../data/policyCatalog"
 import { distinctSources, sourceName, withSourceNames } from "../../lib/sourceNames"
 import { answerSummary, emitUi } from "../../lib/uiLog"
@@ -197,7 +197,7 @@ export function AskPanel() {
     if (open && open.kind === "form") { focusFirst(open.id); return }
     const card = newEventForm()
     blankForm.current = card.id
-    setMessages(m => [...m, { id: uid(), role: "assistant", cards: [{ kind: "text", text: "Choose a saved workflow and tell me about the event." }, card], source: "Platypus" }])
+    setMessages(m => [...m, { id: uid(), role: "assistant", cards: [card], source: "Platypus" }])
     focusFirst(card.id)
   }, [rail.formRequest?.n])
 
@@ -347,7 +347,6 @@ function TaskForm({ card, onDone }: { card: Extract<ChatCard, { kind: "taskform"
   const [error, setError] = useState("")
   const touched = useRef(new Set<string>())
   const edit = (patch: Partial<typeof c>) => { Object.keys(patch).forEach(k => touched.current.add(k)); setC(prev => ({ ...prev, ...patch })) }
-  const [filled, setFilled] = useState(false)
   useEffect(() => {
     const ai = card.ai
     if (!ai) return
@@ -356,7 +355,6 @@ function TaskForm({ card, onDone }: { card: Extract<ChatCard, { kind: "taskform"
       ...(ai.title && !touched.current.has("title") ? { title: ai.title } : {}),
       ...(ai.owners.length && !touched.current.has("owners") ? { owners: ai.owners } : {}),
     }))
-    setFilled(true)
   }, [card.ai])
   const people = ownersToPeople(c.owners, state.people, state.roles).filter(Boolean).length
   return <form className="mini-card plan-form" data-testid="task-form" autoComplete="off" onSubmit={e => {
@@ -367,11 +365,9 @@ function TaskForm({ card, onDone }: { card: Extract<ChatCard, { kind: "taskform"
   }}>
     <b>New task</b>
     {card.thinking && <p className="small muted" data-testid="ai-reading">Reading…</p>}
-    {filled && <p className="small muted" data-testid="ai-filled">Filled from your message.</p>}
     <label>Task name<input aria-label="Task name" name="platypus-task-title" autoComplete="off" value={c.title} maxLength={100} onChange={e => edit({ title: e.target.value })} placeholder="e.g. Order name tags" /></label>
     <OwnerPicker value={c.owners} onChange={owners => edit({ owners })} />
-    {people > 1 && <p className="small muted">Makes {people} tasks, one for each person, so everyone has their own deadline.</p>}
-    {!c.owners.length && <p className="small muted">{canLead(state) ? "No owner yet: anyone can claim it." : "No owner: it will be yours."}</p>}
+    {people > 1 && <p className="small muted">Makes {people} tasks, one per person.</p>}
     <TaskDueFields due={c.due} onDue={due => edit({ due })} />
     {error && <p className="small late-text" role="alert">{error}</p>}
     <button className="btn btn-primary" type="submit">{people > 1 ? `Create ${people} tasks` : "Create task"}</button>

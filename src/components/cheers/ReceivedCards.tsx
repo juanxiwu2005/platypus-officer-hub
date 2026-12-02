@@ -80,7 +80,7 @@ export default function ReceivedCards({ offered }: { offered: OfferedCards }) {
   const footer = batch.ids.length > 1 ? `${index + 1} of ${batch.ids.length} new cheers`
     : mine ? `You have ${fmtPoints(receivedThisTerm(state, viewer))} points this term.`
     : sharedWithMe ? `${firstName(fullName(state, cheer.fromId))} shared this with you.`
-    : cheer.ccIds?.length ? "Only the people in this cheer see this." : "Only you and the people you thanked see this."
+    : ""
   const withEmail = canSeeEmail(cheer, viewer)
   return <CheerDialog labelledBy="ch-card-h" onClose={close} narrow testId="cheer-card">
     <div className={`ch-card ch-card-${cheer.card}`} data-cheer={cheer.id}>
@@ -93,7 +93,7 @@ export default function ReceivedCards({ offered }: { offered: OfferedCards }) {
     </div>
     {withEmail && email === cheer.id && <EmailText s={state} c={cheer} viewerId={viewer} id="ch-card-mail" />}
     <div className="ch-row">
-      <span className="small muted" data-testid="cheer-card-count">{footer}</span>
+      {footer && <span className="small muted" data-testid="cheer-card-count">{footer}</span>}
       {last && batch.more > 0 && <Link className="small" to="/team" onClick={close}>{batch.more} more on Team</Link>}
       {/* One button that changes from Next to Close, so focus stays on it. */}
       <span className="ch-left"><button type="button" className="btn btn-primary" data-autofocus data-testid={last ? "cheer-card-close" : "cheer-card-next"} onClick={last ? close : () => setIndex(i => i + 1)}>{last ? "Close" : "Next"}</button></span>

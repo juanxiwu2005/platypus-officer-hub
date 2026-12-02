@@ -124,7 +124,6 @@ export function MilestoneWorkflowCanvas({ steps, graph, teams, eventDate, select
 
   return <div className="wfx" data-testid="workflow-dot-canvas">
     <div className="wfx-controls">
-      <span className="small muted">Team branches join the main line. Select any node to edit.</span>
       <div className="wfx-zoom" role="group" aria-label="Canvas zoom">
         <button type="button" className="btn small" aria-label="Zoom out" disabled={scale <= MIN_ZOOM} onClick={() => setZoom(Math.max(MIN_ZOOM, scale - ZOOM_STEP))}>−</button>
         <output aria-live="polite">{Math.round(scale * 100)}%</output>
@@ -169,10 +168,10 @@ export function MilestoneWorkflowCanvas({ steps, graph, teams, eventDate, select
       </div>
     </div>
     <ul className="wfx-legend small" aria-label="Legend">
-      <li><i className="wfx-key is-core" aria-hidden="true" /><strong>Core step</strong><span>Required in all events</span></li>
-      <li><i className="wfx-key is-situation" aria-hidden="true" /><strong>Conditional step</strong><span>Used only when needed</span></li>
-      <li><i className="wfx-key is-team" aria-hidden="true" /><strong>Team area</strong><span>Owned by an organization team</span></li>
-      <li><i className="wfx-key is-day" aria-hidden="true" /><strong>Event day</strong><span>fixed date</span></li>
+      <li><i className="wfx-key is-core" aria-hidden="true" /><strong>Core step</strong></li>
+      <li><i className="wfx-key is-situation" aria-hidden="true" /><strong>Conditional step</strong></li>
+      <li><i className="wfx-key is-team" aria-hidden="true" /><strong>Team area</strong></li>
+      <li><i className="wfx-key is-day" aria-hidden="true" /><strong>Event day</strong></li>
     </ul>
     {!!layout.unplaced.length && <section className="wfx-unplaced" aria-label="Tasks needing a workflow position"><span className="small muted">Choose a position for these tasks:</span>{layout.unplaced.map(step => <button key={step.key} type="button" className="btn small" data-testid={`workflow-task-${step.key}`} aria-label={`Edit ${step.title}`} onClick={() => onSelect(step.key)}>{step.title}</button>)}</section>}
   </div>

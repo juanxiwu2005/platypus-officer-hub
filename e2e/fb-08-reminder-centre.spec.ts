@@ -271,7 +271,7 @@ test("older reminders keep unknown recipients until a lead explicitly confirms t
   await closeHistory(page)
   const row = await openTaskTile(page, "centre-room")
   await row.getByRole("button", { name: "I checked · allow future reminders" }).click()
-  await expect(page.getByText("Future reminders are enabled for the current assignment. Earlier history is unchanged.")).toBeVisible()
+  await expect(page.getByText("Reminders on again.")).toBeVisible()
   await expect(page.locator('[data-testid="rq-tile"][data-kind="fix"]')).toHaveCount(0)
   await openEmail(page)
   await expect(person(page).locator('[data-node="centre-room"]')).toHaveCount(1)

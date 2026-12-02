@@ -120,9 +120,8 @@ function ClubSettings({ tab }: { tab: "club" | "roles" }) {
       <label>Planning notes<textarea maxLength={2000} rows={3} value={draft.workspace.planningNotes} onChange={e => setDraft({ ...draft, workspace: { ...draft.workspace, planningNotes: e.target.value } })} /></label>
       {/* FB-8: the three sending choices. The demo never sends anything. An old save without a choice shows none ticked. */}
       <fieldset ref={reminderBox} data-testid="settings-reminder-mode"><legend className="small muted">{REMINDER_MODE_COPY.title}</legend>
-        {REMINDER_MODES.map(m => <label key={m} className="check-label"><input type="radio" name="reminder-mode" data-testid={`settings-${reminderModeTestId(m)}`} aria-describedby={defaults.reminderMode === m ? "settings-reminder-mode-body" : undefined} checked={defaults.reminderMode === m} onChange={() => setDefaults({ ...defaults, reminderMode: m })} />{REMINDER_MODE_COPY.options[m].title}</label>)}
+        {REMINDER_MODES.map(m => <label key={m} className="check-label"><input type="radio" name="reminder-mode" data-testid={`settings-${reminderModeTestId(m)}`} checked={defaults.reminderMode === m} onChange={() => setDefaults({ ...defaults, reminderMode: m })} />{REMINDER_MODE_COPY.options[m].title}</label>)}
         {/* Only the chosen option's line, to stay inside the page's word budget. */}
-        {defaults.reminderMode && <p id="settings-reminder-mode-body" className="small muted">{REMINDER_MODE_COPY.options[defaults.reminderMode].body}</p>}
       </fieldset>
       <p className="small muted" data-testid="reminder-plan-settings">At most {PERSON_WEEKLY_EMAIL_LIMIT} reminders per person a week. <Link to="/">Review plan</Link></p>
       <label>Days early before ASU deadlines<input type="number" min="0" max="10" value={defaults.clubBufferBusinessDays} onChange={e => setDefaults({ ...defaults, clubBufferBusinessDays: Number(e.target.value) })} /></label>
@@ -160,7 +159,7 @@ function MySettings() {
       <p className="small" data-testid="my-buffer">Private: {bufferDays} extra {bufferDays === 1 ? "day" : "days"}.</p>
       <label className="check-label"><input type="checkbox" checked={person.retainBufferAtHandoff ?? false} onChange={e => dispatch({ type: "handoffAction", action: { kind: "retainBuffer", keep: e.target.checked } })} />Keep my extra days when I hand off ({role?.displayName})</label>
     </details>
-    <div className="action-row"><button type="button" className="btn" data-testid="export-data" onClick={exportData}>Export my data</button><Info>Downloads a JSON file with your club data and a record of what you did, in order.</Info></div>
+    <div className="action-row"><button type="button" className="btn" data-testid="export-data" onClick={exportData}>Export my data</button></div>
   </section>
 }
 function MyForm() {

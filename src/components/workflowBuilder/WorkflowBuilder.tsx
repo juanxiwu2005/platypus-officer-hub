@@ -206,7 +206,7 @@ function QuickEntry({ state, snapshot, teams, onChange, onSelect, selected }: { 
         <label>Assign team<select value={team} onChange={event => setTeam(event.target.value)}><option value="">Choose later</option>{teams.map(item => <option value={item.id} key={item.id}>{item.name}</option>)}</select></label>
         <label>Assign role<select value={role} onChange={event => setRole(event.target.value)}><option value="">{selected ? "Use selected task's role" : "Choose later"}</option>{state.roles.filter(item => item.fn !== "advisor").map(item => <option value={item.id} key={item.id}>{labels.get(item.id)}</option>)}</select></label>
       </div>
-      <p className="small muted">One task per line, in order. Existing tasks keep their prerequisites.</p>
+      <p className="small muted">One task per line.</p>
       {error && <p className="small late-text" role="alert">{error}</p>}
       <div><button type="submit" className="btn primary">Add tasks</button></div>
     </form>

@@ -100,7 +100,6 @@ test("when on: the new-task form explains its one date and the plan check says w
   await switchOn(page)
   await ask(page, "Add a task: order name tags")
   const form = page.getByTestId("task-form")
-  await expect(form.getByTestId("club-deadline")).toBeVisible()
   // FB-5 (PLAN 8.3): a new task has one date, so the note explains that instead of the working-day buffer.
   await expect(form.locator(".bts").filter({ hasText: "one date" }).first()).toBeVisible()
   await expect(form.locator(".bts").filter({ hasText: "never supplies a date" })).toBeVisible()

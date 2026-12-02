@@ -68,7 +68,7 @@ export default function BoardItemDetail({ id }: { id: string }) {
   const sentToday = !!ownerPerson?.sent?.nodeIds.includes(node?.id ?? "")
   const canRemind = q.mode !== "auto_email" && (inToday || !!summary?.canPrepare)
   const first = owner ? firstName(owner.name) : ""
-  const remindNote = sentToday ? `${first} was emailed about it today. One email per person per day.`
+  const remindNote = sentToday ? `${first} was emailed about it today.`
     : inToday && q.mode === "auto_email" ? `Platypus emails ${first} about it today.`
     : !canRemind ? summary?.explanation ?? "" : ""
   const canChooseWaiting = isPresident(state) || node?.ownerId === state.viewerId
@@ -77,15 +77,15 @@ export default function BoardItemDetail({ id }: { id: string }) {
     const saved = tryDispatch({ type: "reviewLegacyReminder", nodeId: node.id })
     const runtime = getState().reminderRuntime
     setNote(saved && isReminderRuntime(runtime) && !runtime.legacyUnresolvedNodeIds?.includes(node.id)
-      ? "Future reminders are enabled for the current assignment. Earlier history is unchanged."
+      ? "Reminders on again."
       : "This review was not saved. Check the current assignment and browser saving.")
   }
   const remindButton = (primary: boolean) => <button type="button" className={`btn small${primary ? " btn-primary" : " btn-quiet"}`} data-testid="board-remind" onClick={() => setComposing(true)}>Remind {first} now</button>
-  const seenLink = (primary: boolean) => <button type="button" className={`btn small${primary ? " btn-primary" : " btn-quiet"}`} data-testid="board-seen" title="Takes it off your list." onClick={() => markSeen(true)}>Mark as seen</button>
+  const seenLink = (primary: boolean) => <button type="button" className={`btn small${primary ? " btn-primary" : " btn-quiet"}`} data-testid="board-seen" onClick={() => markSeen(true)}>Mark as seen</button>
   const planLink = planPath && <Link className="btn btn-quiet small" to={planPath}>Open in Plan</Link>
   const composer = composing && node && <div className="bd-nudge" data-testid="board-composer">
     {inToday && ownerPerson
-      ? <><p className="small muted">This goes in {first}'s email for today, with their other tasks.</p>
+      ? <><p className="small muted">Added to {first}'s email today.</p>
         <ul className="dg-list"><PersonRow p={ownerPerson} mode={q.mode} forecast={forecast} sendingAll={false} standalone onSent={text => { setNote(text); setActed(true); setComposing(false) }} /></ul>
         <button type="button" className="btn btn-quiet small" onClick={() => setComposing(false)}>Cancel</button></>
       : <NudgeComposer nodeId={node.id} onClose={() => setComposing(false)} />}

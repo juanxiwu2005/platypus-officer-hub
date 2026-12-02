@@ -94,7 +94,7 @@ describe("the New event form", () => {
   it("asks who leads each team with more than one member, and sends the choice", () => {
     const done = vi.fn(() => null)
     render(<PlanForm card={form()} onDone={done} />)
-    const group = screen.getByRole("group", { name: "Who leads each team this time?" })
+    const group = screen.getByRole("group", { name: "Team leads" })
     const select = within(group).getByLabelText("Operations lead") as HTMLSelectElement
     expect(select.value).toBe("jordan")
     expect(within(group).getByText("Maya Chen")).toBeTruthy()

@@ -52,6 +52,5 @@ export default function CheerHistory({ onClose }: { onClose: () => void }) {
       <h3 className="ch-group">{g.label}</h3>
       <ul className="ch-feed">{g.items.map(row)}</ul>
     </section>) : <p className="small muted">Nothing here yet.</p>}
-    <p className="small muted ch-privacy">Only the people in each cheer can see it.</p>
   </CheerDialog>
 }

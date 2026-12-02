@@ -141,7 +141,6 @@ export default function HandoverReadings() {
       <span className="small muted" data-testid="handover-readings-summary">{summary}</span>
     </div>
     {open && <div id="hr-body" className="form-stack">
-    <p className="small muted">A next officer opens and reads each one.</p>
     <ol className="hr-list" data-testid="handover-reading-rows">
       {list.map((r, i) => <li key={r.id} className="hr-row" data-testid="handover-reading-row" data-reading-id={r.id}>
         {editing && !editing.isNew && editing.id === r.id ? form(editing) : <>

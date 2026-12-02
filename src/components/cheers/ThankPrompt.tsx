@@ -10,7 +10,7 @@ export function ThankPrompt({ nodeId }: { nodeId: string }) {
   if (!prompt) return null
   return <div className="ch-banner" data-testid="thank-prompt">
     <span className="ch-banner-icon" aria-hidden="true">🙌</span>
-    <div className="ch-banner-text"><b>{firstName(fullName(state, prompt.ownerId))} finished this.</b><span className="small muted">Say thanks? You write one line about why.</span></div>
+    <div className="ch-banner-text"><b>{firstName(fullName(state, prompt.ownerId))} finished this.</b><span className="small muted">Say thanks?</span></div>
     <button type="button" className="btn btn-primary small" data-testid="thank-prompt-give" onClick={() => openGiveCheer({ toIds: [prompt.ownerId], nodeId })}>Give points</button>
   </div>
 }

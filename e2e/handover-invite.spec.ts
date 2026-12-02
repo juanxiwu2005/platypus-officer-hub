@@ -18,10 +18,10 @@ test("name a new Treasurer with an email, send the invitation, and the link open
   await closeRail(page)
   const step = await openStep(page, "name")
   await step.getByLabel("Their name").fill("Taylor Example")
-  await step.getByLabel("Their email (for the invitation)").fill("taylor@")
+  await step.getByLabel("Email", { exact: true }).fill("taylor@")
   await expect(step.getByText(/Enter an email address/)).toBeVisible()
   await expect(step.getByRole("button", { name: "Name", exact: true })).toBeDisabled()
-  await step.getByLabel("Their email (for the invitation)").fill("taylor@example.org")
+  await step.getByLabel("Email", { exact: true }).fill("taylor@example.org")
   await step.getByRole("button", { name: "Name", exact: true }).click()
   await expectStep(page, "name", "done")
   const taylor = (await savedDemo(page)).people.find(p => p.name === "Taylor Example")!

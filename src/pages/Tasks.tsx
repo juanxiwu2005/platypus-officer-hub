@@ -134,13 +134,11 @@ function NewTaskForm({ onClose, onCreated }: { onClose: () => void; onCreated: (
     </div>
     {/* Only the president or VP may put a task into an event's flow (Juanxi 2026-11-28); other officers make club tasks. */}
     {lead && <>
-      <label className="new-task-link">Link to an event (optional)<select aria-label="Link to an event" value={eventId} onChange={e => { setEventId(e.target.value); setError("") }}>
-        <option value="">No event: a club task</option>
+      <label className="new-task-link">Event (optional)<select aria-label="Link to an event" value={eventId} onChange={e => { setEventId(e.target.value); setError("") }}>
+        <option value="">None</option>
         {events.map(e => <option key={e.id} value={e.id}>{e.name} · {fmtShort(e.date)}</option>)}
       </select></label>
-      <p className="new-task-link-note small muted" data-testid="new-task-link-note">{event
-        ? <>It stays in Club tasks and also goes last in {owner ? `${owner.name.split(" ")[0]}'s` : "the"} <b>{branch?.title ?? "event"}</b> branch before {event.name} ({fmtShort(event.date)}). To change the event's own steps, use Edit flow on <Link to={`/events?event=${encodeURIComponent(event.id)}`}>{event.name}</Link>.</>
-        : "A club task. Linking it to an event also puts it in that event's flow."}</p>
+      {event && <p className="new-task-link-note small muted" data-testid="new-task-link-note">Also added to {owner ? `${owner.name.split(" ")[0]}'s` : "the"} <b>{branch?.title ?? "event"}</b> branch.</p>}
     </>}
     {error && <p className="small late-text" role="alert">{error}</p>}
     <div className="new-task-buttons">
@@ -212,7 +210,7 @@ function EmailAsk({ nodeId, onDone }: { nodeId: string; onDone: (sent: string | 
     <div className="card email-ask" role="alertdialog" aria-modal="true" aria-labelledby="email-ask-title" aria-describedby="email-ask-text" data-testid="email-ask"
       onKeyDown={e => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(null) } }}>
       <h2 id="email-ask-title">Email {to.name.split(" ")[0]} about this task?</h2>
-      <p id="email-ask-text" className="small">“{node.title}” goes to {to.email || to.name} with a link to the task. They already see it in their task list.</p>
+      <p id="email-ask-text" className="small">“{node.title}” goes to {to.email || to.name} with a link to the task.</p>
       <div className="email-ask-buttons ctl-row">
         <button ref={send} type="button" className="btn btn-primary" data-log-name="new-task-email-send" onClick={() => { dispatch({ type: "sendTaskEmail", nodeId }); close(`Emailed ${to.name.split(" ")[0]}.`) }}>Send email</button>
         <button type="button" className="btn" data-log-name="new-task-email-skip" onClick={() => close(null)}>Not now</button>

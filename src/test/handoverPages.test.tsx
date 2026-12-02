@@ -83,7 +83,7 @@ describe("Handoff board (five steps)", () => {
     board(as(named(), "maya"))
     const rows = within(screen.getByRole("list", { name: "Role handovers" })).getAllByRole("listitem")
     expect(rows).toHaveLength(1)
-    expect(within(rows[0]).getByTestId("handoff-next").textContent).toBe("Taylor is on step 2 of 5. Nothing for you to do.")
+    expect(within(rows[0]).getByTestId("handoff-next").textContent).toBe("Taylor is on step 2 of 5.")
     expect(within(rows[0]).getByRole("link", { name: "Leave tips in Playbook" }).getAttribute("href")).toBe("/playbook")
   })
 
@@ -200,7 +200,7 @@ describe("Handover role page", () => {
 
   it("outgoing officer: one status line and the Playbook tip link, no actions", () => {
     rolePage(as(named(), "maya"))
-    expect(screen.getByTestId("outgoing-note").textContent).toContain("Taylor is on step 2 of 5. Nothing for you to do.")
+    expect(screen.getByTestId("outgoing-note").textContent).toContain("Taylor is on step 2 of 5.")
     expect(screen.getByRole("link", { name: "Leave tips in Playbook" }).getAttribute("href")).toBe("/playbook")
     expect(stateOf("read")).toBe("Waiting on Taylor")
     expect(screen.queryByRole("button", { name: "Name" })).toBeNull()

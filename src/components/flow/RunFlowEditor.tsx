@@ -24,7 +24,7 @@ export function RunFlowEditor({ eventId }: { eventId: string }) {
     setError(tryDispatch({ type: "editRunFlow", eventId, definition }) ? "" : "Could not save this change. Try again.")
   }
   return <div className="form-stack" data-testid="run-flow-editor">
-    <p className="small muted">Changes apply to this event only and keep every task's owner, status and work. The saved workflow in Settings stays as it is.</p>
+    <p className="small muted">Changes apply to this event only.</p>
     {error && <p className="small late-text" role="alert">{error}</p>}
     <WorkflowBuilder state={state} steps={snapshot.steps} branches={snapshot.branches} stepTeams={snapshot.teamMap?.stepTeams ?? {}} teams={snapshot.teams} policy={snapshot.kind} graph={runMilestoneGraph(snapshot)} eventDate={event.date} onChange={(steps, _branches, stepTeams, graph) => save(steps, stepTeams, graph)} />
   </div>

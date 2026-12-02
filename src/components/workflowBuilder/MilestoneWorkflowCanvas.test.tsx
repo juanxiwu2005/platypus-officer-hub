@@ -64,7 +64,7 @@ describe("editable lane workflow canvas", () => {
     expect(screen.getByTestId("workflow-branch-pill-empty").getAttribute("aria-pressed")).toBe("true")
     expect(screen.queryByRole("list", { name: "Workflow phases" })).toBeNull()
     for (const text of ["Plan", "Prepare", "Close"]) expect(screen.queryByText(text, { exact: true })).toBeNull()
-    for (const text of ["Core step", "Required in all events", "Conditional step", "Used only when needed", "Team area", "Owned by an organization team", "Event day", "fixed date"]) expect(screen.getAllByText(text).length).toBeGreaterThan(0)
+    for (const text of ["Core step", "Conditional step", "Team area", "Event day"]) expect(screen.getAllByText(text).length).toBeGreaterThan(0)
   })
 
   it("toggles task checks instead of opening Details in select mode", () => {

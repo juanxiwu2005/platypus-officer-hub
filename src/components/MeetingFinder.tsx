@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from "react"
 import { useStore } from "../data/store"
 import { profilePatch } from "../data/settings"
-import { Info } from "./ui"
 import { GRID_FROM, GRID_ROWS, GRID_STEP, GRID_TO, availabilityGrid, availabilityKey, availableAt, calendarDraftUrl, cellKey, cellsToSlots, commonMeetingSlots, hhmm, slotsToCells, sundayOf, weeklySlotsOn, whoIsFree } from "../engine/team"
 import { addDays, fmtShort, fromISO } from "../lib/dates"
 import { officers } from "../data/permissions"
@@ -138,7 +137,7 @@ export function MeetingFinder() {
   const choice = pick && fits ? whoIsFree(state, ids, pick.date, pick.from, pick.from + duration) : null
 
   return <section className="card form-stack" data-testid="meeting-finder" aria-labelledby="mf-h">
-    <header><h2 id="mf-h">Meeting time</h2><Info>Darker means more people free.</Info></header>
+    <header><h2 id="mf-h">Meeting time</h2></header>
     {!weeklyDraft && <><div className="action-row w2m-nav">
       <button type="button" className="btn small" disabled={week === 0} onClick={() => setWeek(week - 1)} aria-label="Previous week">‹</button>
       <span className="small">{fmtShort(dates[0])} – {fmtShort(dates[6])}</span>
@@ -168,7 +167,7 @@ export function MeetingFinder() {
       </div>
     </div></>}
     {weeklyDraft && <section className="weekly-editor" aria-label="Edit weekly schedule" data-testid="weekly-schedule-editor">
-      <header><h3>Weekly schedule</h3><span className="small muted">Applies from today on.</span></header>
+      <header><h3>Weekly schedule</h3></header>
       <SlotGrid label={`${me.name}: weekly schedule`} testId="weekly-grid" dates={dates} marked=""
         cell={(d, k) => { const on = weeklyDraft.has(cellKey(fromISO(dates[d]).getDay(), k)); return { a: 0, on, label: `${dayName(dates[d])} ${clock(GRID_FROM + k * GRID_STEP)} · ${on ? "free" : "not free"}` } }}
         onDown={(d, k) => { const key = cellKey(fromISO(dates[d]).getDay(), k); mode.current = weeklyDraft.has(key) ? "remove" : "add"; const next = paint(weeklyDraft, key); draftRef.current = next; setWeeklyDraft(next) }}

@@ -65,7 +65,6 @@ describe("Your cheers (F1)", () => {
     const list = [cheer({ id: "ch-1", on: "2026-10-27" }), cheer({ id: "ch-2", fromId: "jordan", toIds: ["maya"], on: "2026-10-28", seenBy: ["maya"], note: "The quote was attached, thank you." }), cheer({ id: "ch-3", on: "2026-10-29" }), cheer({ id: "ch-4", on: "2026-10-31" })]
     mount(demo("maya", list), <YourCheers />)
     expect(screen.getByRole("heading", { name: "Your cheers" })).toBeTruthy()
-    expect(screen.getByText("Only you see this")).toBeTruthy()
     const rows = screen.getAllByTestId("cheer-row")
     expect(rows.map(r => r.getAttribute("data-cheer"))).toEqual(["ch-4", "ch-3", "ch-2"])
     expect(rows[0].textContent).toContain("Today")
@@ -94,8 +93,7 @@ describe("Your cheers (F1)", () => {
   it("opens the history dialog and closes it with Escape", async () => {
     mount(demo("maya", [cheer({})]), <YourCheers />)
     fireEvent.click(screen.getByRole("button", { name: "View history" }))
-    const dialog = await screen.findByRole("dialog", { name: "Cheers history" })
-    expect(dialog.textContent).toContain("Only the people in each cheer can see it.")
+    await screen.findByRole("dialog", { name: "Cheers history" })
     expect(screen.getByRole("heading", { name: "This week" })).toBeTruthy()
     fireEvent.keyDown(document, { key: "Escape" })
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
@@ -260,16 +258,16 @@ describe("Give points (F2, R1.1)", () => {
 
   it("let others know: the president first, chosen people as chips, never the sender or a recipient, sent with the cheer", async () => {
     mount(demo("maya", []), <Opened toIds={["jordan"]} />)
-    const add = screen.getByLabelText("Let others know too (optional)") as HTMLSelectElement
+    const add = screen.getByLabelText("Also tell (optional)") as HTMLSelectElement
     expect(add.getAttribute("data-log-value")).toBe("omit")
     expect(add.getAttribute("data-log-name")).toBe("cheer-cc-add")
     const groups = [...add.querySelectorAll("optgroup")].map(g => [g.label, [...g.querySelectorAll("option")].map(o => o.value)])
     expect(groups).toEqual([["Suggested", ["alex"]], ["Other officers", ["priya", "sam"]]])
     fireEvent.change(add, { target: { value: "alex" } })
-    fireEvent.change(screen.getByLabelText("Let others know too (optional)"), { target: { value: "priya" } })
+    fireEvent.change(screen.getByLabelText("Also tell (optional)"), { target: { value: "priya" } })
     const chips = screen.getByTestId("cheer-cc")
     expect(within(chips).getByRole("button", { name: "Do not tell Alex Rivera" }).getAttribute("data-log-name")).toBe("cheer-cc-remove")
-    expect([...(screen.getByLabelText("Let others know too (optional)") as HTMLSelectElement).options].map(o => o.value)).toEqual(["", "sam"])
+    expect([...(screen.getByLabelText("Also tell (optional)") as HTMLSelectElement).options].map(o => o.value)).toEqual(["", "sam"])
     fireEvent.change(note(), { target: { value: NOTE } })
     fireEvent.click(screen.getByTestId("cheer-send"))
     const dialog = await screen.findByRole("dialog")
@@ -428,8 +426,8 @@ describe("research log: Cheers never names who was cheered, who was let know, or
     fireEvent.click(screen.getByRole("button", { name: "+ Add someone" }))
     fireEvent.change(screen.getByLabelText("Add a teammate"), { target: { value: "maya" } })
     fireEvent.click(screen.getByRole("button", { name: "Remove Maya Chen" }))
-    fireEvent.change(screen.getByLabelText("Let others know too (optional)"), { target: { value: "sam" } })
-    fireEvent.change(screen.getByLabelText("Let others know too (optional)"), { target: { value: "priya" } })
+    fireEvent.change(screen.getByLabelText("Also tell (optional)"), { target: { value: "sam" } })
+    fireEvent.change(screen.getByLabelText("Also tell (optional)"), { target: { value: "priya" } })
     fireEvent.click(screen.getByRole("button", { name: "Do not tell Priya Nair" }))
     fireEvent.click(screen.getByRole("button", { name: "More points" }))
     fireEvent.click(screen.getByRole("button", { name: "Heart" }))

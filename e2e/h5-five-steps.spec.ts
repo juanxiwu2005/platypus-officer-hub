@@ -35,7 +35,7 @@ test("the whole handover, as the president, the next officer and the outgoing of
   await nameNext(page, { name: "Taylor Example" })
   const taylor = await incomingIdOf(page, "r-fin")
   await viewAs(page, "maya")
-  await expect(outgoingNote(page)).toContainText("Taylor is on step 2 of 5. Nothing for you to do.")
+  await expect(outgoingNote(page)).toContainText("Taylor is on step 2 of 5.")
   await expect(page.getByRole("button", { name: "We talked" })).toHaveCount(0)
 
   // 2. The next officer finds the handover on their home page and reads the six documents.
@@ -77,7 +77,7 @@ test("the whole handover, as the president, the next officer and the outgoing of
   await meet.getByRole("button", { name: "We talked", exact: true }).click()
   await expectStep(page, "meet", "waiting")
   await viewAs(page, "maya")
-  await expect(outgoingNote(page)).toContainText("Taylor is on step 4 of 5. Nothing for you to do.")
+  await expect(outgoingNote(page)).toContainText("Taylor is on step 4 of 5.")
   await viewAs(page, taylor)
   await (await openStep(page, "meet")).getByRole("button", { name: "Confirm", exact: true }).click()
   await expectStep(page, "meet", "done")

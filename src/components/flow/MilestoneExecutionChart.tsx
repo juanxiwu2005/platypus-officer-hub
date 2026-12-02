@@ -68,7 +68,7 @@ export function MilestoneExecutionChart({ state, sched, forecast, eventId, selec
       <p>{event.name}</p>
       {date && <p>Event date <strong><time dateTime={date}>{fmtShort(date)}</time></strong></p>}
       {description && <p>{description}</p>}
-      <p className="small muted">From {event.workflowRun?.templateName} · v{event.workflowRun?.templateVersion}. {day ? "Late tasks do not move this date." : "Start or end of the workflow."}</p>
+      <p className="small muted">From {event.workflowRun?.templateName} · v{event.workflowRun?.templateVersion}</p>
     </section>)
     return () => rail.setWorkflowDetail(null)
   }, [station, event, graph, projection, rail.setWorkflowDetail])

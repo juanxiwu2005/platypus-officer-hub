@@ -24,7 +24,6 @@ test("a task sentence opens the task form; owners are tags; it creates at once w
   await expect(form.locator(".owner-chip")).toHaveText(["Maya Chen×"])
   // FB-5 (PLAN 8.3): one date, Due. The "Club deadline N working days earlier" checkbox is gone.
   await expect(form.getByLabel("Due", { exact: true })).toHaveValue(addDays(initial.today, initial.org.settings.taskDueDays ?? 5))
-  await expect(form.getByTestId("club-deadline")).toContainText("Due")
   await expect(form.getByRole("checkbox")).toHaveCount(0)
   const owners = form.getByRole("combobox", { name: "Owners" }).or(form.getByLabel("Owners"))
   await owners.fill("Jordan, Treas")
@@ -46,7 +45,6 @@ test("an officer can add a task without the president", async ({ page }) => {
   await viewAs(page, "maya")
   await ask(page, "Add a task: buy painter's tape")
   const form = page.getByTestId("task-form")
-  await expect(form).toContainText("No owner: it will be yours.")
   await form.getByRole("button", { name: "Create task" }).click()
   await expect(page.getByTestId("applied-set").last()).toContainText("Done")
 })

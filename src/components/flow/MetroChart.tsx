@@ -378,7 +378,7 @@ function LegacyMetroChart({ state, sched, forecast, eventId, selectedId, onSelec
       {!alwaysEdit && requestedEditing === undefined && <button type="button" className="btn small" aria-pressed={editing} onClick={() => { setEditing(!editing); setMenu(null); setDragBoth(null) }} data-testid="flow-edit-toggle">{editing ? "Done editing" : "Edit flow"}</button>}
       {on && <button type="button" className="btn small" onClick={undo} disabled={!history.current.length} data-testid="flow-undo">Undo{history.current.length ? `: ${history.current[history.current.length - 1].label}` : ""}</button>}
       {on && port.addBranch && <button type="button" className="btn small" onClick={() => { setMenu(null); setAddingBranch(true) }} data-testid="flow-add-branch">Add branch</button>}
-      {on && <span className="small muted">{touch ? "Tap a step for add, delete and details · Drag it onto a ◆ to move it" : "Drag a step onto a ◆ between two steps · Double-click a step to add or delete"}</span>}
+      {on && <span className="small muted">{touch ? "Tap a step to edit · Drag onto a ◆ to move" : "Drag onto a ◆ to move · Double-click to edit"}</span>}
       <span role="status" aria-live="polite" className={`small ${msg?.error ? "late-text" : ""}`} data-testid="flow-edit-msg">{on ? msg?.text : ""}</span>
     </div>}
   <div className={`metro ${vertical ? "vertical" : ""}${on ? " editing" : ""}${drag ? " dragging" : ""}${settling ? " is-settling" : ""}${ENABLE_LINK_HOVER ? " link-hover-enabled" : ""}`} ref={wrap} data-testid="flow-chart" style={{ "--label-w": `${vertical ? 140 : COL - 8}px` } as CSSProperties}>

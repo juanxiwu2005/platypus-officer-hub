@@ -135,7 +135,7 @@ test("the club checklist from Settings → Onboarding, through step 4, the board
   await expect(block(page).getByTestId("club-checklist-count")).toHaveText(`2 of ${total}`)
   await expect(page.getByTestId("club-checklist-section")).toHaveCount(0)
   const step5 = await openStep(page, "handover")
-  await expect(step5.getByTestId("club-checklist-open")).toHaveText(`${total - 2} club items are not ticked yet. You can still confirm the handover.`)
+  await expect(step5.getByTestId("club-checklist-open")).toHaveText(`${total - 2} club items are not ticked yet.`)
   await expect(step5.getByRole("button", { name: "Confirm the handover", exact: true })).toBeEnabled()
   await expect(step5.getByTestId("handover-blockers")).toHaveCount(0)
   await confirmHandover(page)

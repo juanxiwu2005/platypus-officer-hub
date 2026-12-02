@@ -18,7 +18,7 @@ export function EventBudget({ event }: { event: Event }) {
   const editable = state.people.some(person => person.id === state.viewerId)
   const change = (line: BudgetLineItem, patch: Partial<Omit<BudgetLineItem, "id">>) => dispatch({ type: "budgetLineUpdate", eventId: event.id, id: line.id, patch })
   return <section className="card tbl-wrap event-budget" data-testid="event-budget">
-    <div className="toolbar"><div><h3>Line Items</h3><p className="small muted">Budget progress drives the finance steps in this event’s Flow.</p></div>{editable && <button type="button" className="btn btn-primary small" onClick={() => dispatch({ type: "budgetLineAdd", eventId: event.id })}>+ Add line item</button>}</div>
+    <div className="toolbar"><div><h3>Line Items</h3></div>{editable && <button type="button" className="btn btn-primary small" onClick={() => dispatch({ type: "budgetLineAdd", eventId: event.id })}>+ Add line item</button>}</div>
     {event.funding !== "none" && <div className="action-row">
       <button type="button" className="btn small" disabled={!funding && !canStartFunding} onClick={() => {
         if (!funding) dispatch({ type: "startFunding", eventId: event.id })
@@ -39,7 +39,7 @@ export function EventBudget({ event }: { event: Event }) {
       </tr>)}</tbody>
       <tfoot><tr><th colSpan={4}>Total requested</th><th className="num">{money(budgetTotal(lines))}</th><td colSpan={editable ? 3 : 2} /></tr></tfoot>
     </table>
-    {!lines.length && <p className="small muted">Add at least one line item to begin the event’s budget workflow.</p>}
+    {!lines.length && <p className="small muted">No line items yet.</p>}
     <BtsRow><Bts label="Budget progress">Line-item status is the sole completion source for the finance steps in this event’s Flow. Food Exception Permit applies only to Food items.</Bts><Bts label="Calculation">Each Total Price is Quantity × Price per Unit; requested is the sum of every line item.</Bts></BtsRow>
   </section>
 }

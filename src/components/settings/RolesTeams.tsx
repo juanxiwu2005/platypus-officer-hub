@@ -59,7 +59,7 @@ export function RolesTeams({ roles, people, onChange, status, roleTools }: { rol
   return <div className={`rt-layout${view === "list" ? " is-list" : ""}`} onKeyDown={onKey}>
     <section className="card form-stack rt-main" aria-labelledby="rt-title">
       <header className="rt-head">
-        <div><h2 id="rt-title">Roles & teams</h2><p className="small muted">Select a role to edit it.</p></div>
+        <div><h2 id="rt-title">Roles & teams</h2></div>
         <div className="action-row">
           <div className="seg" role="group" aria-label="Roles view"><button type="button" aria-pressed={view === "chart"} onClick={() => setView("chart")}>Chart</button><button type="button" aria-pressed={view === "list"} onClick={() => setView("list")}>Contact list</button></div>
           <button type="button" className="btn small" disabled={!canAddRole(roles)} onClick={plusRole}>+ Role</button>
@@ -104,7 +104,7 @@ function RoleInspector({ role, roles, people, teams, counts, templateName, onCha
     <label>Reports to<select aria-label="Reports to" value={role.reportsToId ?? ""} onChange={e => onChange(patchRole(roles, role.id, { reportsToId: e.target.value || null }))}><option value="">Nobody (top)</option>{reportsToChoices(roles, role.id).map(x => <option key={x.id} value={x.id}>{x.displayName}</option>)}</select></label>
     <div className="form-stack tight">
       <label>Team<select aria-label="Team" value={team ? team.id : ""} disabled={!!teamNote} aria-describedby="rt-team-note" onChange={e => onTeam(role.id, e.target.value)}>{teams.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}<option value="">Not in a team</option></select></label>
-      <p className="small muted" id="rt-team-note">{teamNote ?? (team ? <>Owns {steps(counts[team.id] ?? 0)} in {templateName}. <button type="button" className="link" onClick={onWorkflow}>Open in Workflow →</button></> : "Not in a team, so no workflow steps.")}</p>
+      <p className="small muted" id="rt-team-note">{teamNote ?? (team ? <>Owns {steps(counts[team.id] ?? 0)} in {templateName}. <button type="button" className="link" onClick={onWorkflow}>Open in Workflow →</button></> : "Not in a team")}</p>
     </div>
     {person && <>
       <label>Email<input type="email" value={person.email} maxLength={120} onChange={e => changePerson({ email: e.target.value })} /></label>

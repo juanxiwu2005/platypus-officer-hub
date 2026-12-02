@@ -61,7 +61,7 @@ describe("the role page", () => {
     rolePage(fresh())
     const step = screen.getByTestId("step-name")
     fireEvent.change(within(step).getByLabelText("Their name"), { target: { value: "Taylor Example" } })
-    const email = within(step).getByLabelText("Their email (for the invitation)")
+    const email = within(step).getByLabelText("Email")
     fireEvent.change(email, { target: { value: "taylor@" } })
     expect(within(step).getByText(/Enter an email address/)).toBeTruthy()
     expect((within(step).getByRole("button", { name: "Name" }) as HTMLButtonElement).disabled).toBe(true)

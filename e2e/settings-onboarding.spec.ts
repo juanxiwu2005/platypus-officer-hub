@@ -55,7 +55,6 @@ async function mouseDrag(page: Page, from: Locator, to: Locator, dy: number, opt
 test("the starter loads, its totals match the model, and taking an Everyone item from the Treasurer lowers both counts", async ({ page }) => {
   await open(page)
   await expect(nav(page).getByRole("button", { name: "Onboarding", exact: true })).toHaveAttribute("aria-current", "page")
-  await expect(page.getByTestId("onboarding-empty")).toContainText("Every new officer gets this list.")
   await startStarter(page)
   const saved = (await checklist(page))!
   const { roles } = await read(page)

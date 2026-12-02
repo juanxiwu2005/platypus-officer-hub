@@ -38,7 +38,6 @@ export function TaskTargetForm({ node, actorId, authorization, onSaved, onCancel
   return <form className="task-progress-form task-target-form" aria-labelledby={heading} onSubmit={e => { e.preventDefault(); save() }}>
     <h3 id={heading}>Update the team</h3>
     <label>New target date<input type="date" required min={state.today} value={date} onChange={e => setDate(e.target.value)} /></label>
-    <p className="small muted">ASU deadlines stay unchanged.</p>
     <label>Message (optional)<textarea value={message} rows={2} maxLength={300} onChange={e => setMessage(e.target.value)} /></label>
     <fieldset className="task-target-people"><legend>Notify others</legend>
       {candidates.map(({ person, lead, tasks }) => <label className="task-target-person" key={person.id}>
@@ -48,7 +47,6 @@ export function TaskTargetForm({ node, actorId, authorization, onSaved, onCancel
       {!candidates.length && <p className="small muted">No connected teammates.</p>}
       {!adding && <button type="button" className="btn small" disabled={!available.length} onClick={() => setAdding(true)}>+ Add teammate</button>}
       {adding && <div className="task-target-add"><label>Teammate<select value={teammate} onChange={e => setTeammate(e.target.value)}><option value="">Choose a teammate</option>{available.map(p => <option key={p.id} value={p.id}>{p.name}{p.id === actorId ? " (you)" : ""}</option>)}</select></label><div className="task-inline-actions"><button type="button" className="btn small" disabled={!available.some(p => p.id === teammate)} onClick={() => { setAdded([...added, teammate]); setChoices({ ...choices, [teammate]: true }); setTeammate(""); setAdding(false) }}>Add</button><button type="button" className="btn btn-quiet small" onClick={() => setAdding(false)}>Cancel adding</button></div></div>}
-      <p className="small muted">One update per person.</p>
     </fieldset>
     <div className="task-inline-actions"><button type="submit" className="btn btn-primary" disabled={date === node.clubDeadline || !targetLog(node)}>Update date &amp; notify</button><button type="button" className="btn btn-quiet small" onClick={onCancel}>Cancel</button></div>
     {error && <p className="small late-text" role="alert">{error}</p>}

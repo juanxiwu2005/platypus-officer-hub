@@ -8,7 +8,6 @@ import {
 } from "../../lib/checklist"
 import { parsePastedList, parseShorthand } from "../../lib/checklistParse"
 import { sourceName } from "../../lib/sourceNames"
-import { Info } from "../ui"
 import { useRail } from "../rail/RailContext"
 import {
   LIMIT_REASON, addPastedCounted, applyLine, canAddModule, focusAfterRemoveItem, focusAfterRemoveModule, insertItems, itemPlace, itemStepWithRoom, limitIn, limitNote,
@@ -388,7 +387,6 @@ export default function OnboardingChecklist() {
     {note && <p className="ck-note" data-testid="onboarding-note">{note}</p>}
     {pasteOpen && <PastePanel checklist={draft} onAdd={addPastedList} onCancel={() => setPasteOpen(false)} />}
     {!hasModules && <div className="ck-empty" data-testid="onboarding-empty">
-      <p>Every new officer gets this list.</p>
       {raw !== null && saved === null && <p className="ck-unreadable">The saved checklist could not be read.</p>}
       <div className="action-row">
         <button type="button" id={START_ID} className="btn btn-primary" onClick={() => start(starterChecklist(state))}>Start from Platypus starter</button>
@@ -484,7 +482,6 @@ export default function OnboardingChecklist() {
           <li><span className="ck-dot is-off" aria-hidden="true" />Does not get it</li>
           <li><span className="ck-chip-swatch" aria-hidden="true" />Follows the module</li>
         </ul>
-        <Info label="How the matrix works">Click a dot to give or take an item for one role. Everyone gives it to all roles, or to none when all have it. Drag the grip to move a row. A dashed chip follows its module.</Info>
       </div>
     </>}
   </section>
@@ -645,7 +642,7 @@ function PastePanel({ checklist, onAdd, onCancel }: { checklist: Checklist | nul
   return <div className="ck-paste" data-testid="onboarding-paste">
     <label htmlFor="ck-paste-text">Paste a list</label>
     <textarea id="ck-paste-text" rows={6} value={text} onChange={e => setText(e.target.value)} aria-describedby="ck-paste-hint" autoFocus />
-    <p id="ck-paste-hint" className="muted">Paste lines or spreadsheet rows. A line ending with ':' starts a module.</p>
+    <p id="ck-paste-hint" className="muted">A line ending with ':' starts a module.</p>
     <div className="action-row">
       <span role="status" data-testid="onboarding-paste-preview">{preview}</span>
       <button type="button" className="btn btn-primary" disabled={!r.added} onClick={() => onAdd(text)}>Add to checklist</button>

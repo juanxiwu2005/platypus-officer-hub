@@ -20,7 +20,7 @@ describe("new workflow branch checklist", () => {
     expect(within(group).getAllByRole("checkbox")).toHaveLength(18)
     expect(within(group).getAllByRole("checkbox").map(input => input.closest("label")?.textContent)).toEqual(EVENT_CHECKLIST.map(item => item.label))
     expect(group.getAttribute("aria-describedby")).toBe("workflow-branch-conditions-description")
-    expect(screen.getByText(/only when every selected item is checked/)).toBeTruthy()
+    expect(screen.getByText("Leave all unchecked to include it always.")).toBeTruthy()
     expect(screen.getByRole("status").textContent).toBe("Every event")
     expect(speaker()).toBeTruthy()
     expect(screen.getByRole("checkbox", { name: "Partner, sponsor, co-host, vendor, or contract" })).toBeTruthy()

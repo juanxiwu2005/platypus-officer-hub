@@ -131,7 +131,7 @@ test.describe("+ New task: assign a person, one Due (PLAN 8.2, 8.3)", () => {
     expect(await noOverflow(page)).toBeLessThanOrEqual(0)
     expect((await new AxeBuilder({ page }).include("[data-testid=new-task-form]").analyze()).violations).toEqual([])
     await form.getByRole("button", { name: "Add", exact: true }).click()
-    await expect(page.locator(".board-notice")).toContainText("Sent to Sam. It stays in Not claimed until Sam accepts.")
+    await expect(page.locator(".board-notice")).toContainText("Sent to Sam.")
     await expect(page.getByTestId("new-task-form")).toHaveCount(0)
     // 2026-11-28: a task for someone else asks once whether to email them; Not now sends nothing.
     const ask = page.getByTestId("email-ask")
@@ -183,7 +183,7 @@ test.describe("+ New task: assign a person, one Due (PLAN 8.2, 8.3)", () => {
     await form.getByLabel("New task name").fill("Book a bigger room")
     await form.getByLabel("Assign to").selectOption({ label: "Anyone (open)" })
     await form.getByRole("button", { name: "Add", exact: true }).click()
-    await expect(page.locator(".board-notice")).toContainText("Posted in Not claimed. Anyone can claim it.")
+    await expect(page.locator(".board-notice")).toContainText("Posted in Not claimed.")
     expect(await savedTask(page, "Book a bigger room")).toMatchObject({ ownerId: null, status: "unclaimed" })
     await page.getByTestId("new-task-undo").click()
     await expect.poll(() => savedTask(page, "Book a bigger room")).toBeUndefined()

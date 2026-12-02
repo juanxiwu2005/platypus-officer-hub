@@ -32,19 +32,19 @@ describe("assigning a person when adding a task (PLAN 8.2)", () => {
     const next = create(as("maya"), "sam")
     expect(made(next)).toMatchObject({ ownerId: "sam", status: "unclaimed", acceptedOn: null })
     expect(next.notifications.find(n => n.nodeId === "fb5:0")).toMatchObject({ recipientId: "sam", text: expect.stringContaining("Maya gave you a new task") })
-    expect(newTaskNotice(as("maya"), "sam")).toBe("Sent to Sam. It stays in Not claimed until Sam accepts.")
+    expect(newTaskNotice(as("maya"), "sam")).toBe("Sent to Sam.")
     const accepted = reducer(as("sam", next), { type: "claimTask", nodeId: "fb5:0" })
     expect(made(accepted)).toMatchObject({ ownerId: "sam", status: "accepted" })
   })
   it("Anyone (open) from the president or VP has no owner; from an officer the task is their own", () => {
     expect(made(create(base, null))).toMatchObject({ ownerId: null, status: "unclaimed" })
-    expect(newTaskNotice(base, null)).toBe("Posted in Not claimed. Anyone can claim it.")
+    expect(newTaskNotice(base, null)).toBe("Posted in Not claimed.")
     expect(made(create(as("maya"), null))).toMatchObject({ ownerId: "maya", status: "accepted" })
   })
   it("the notice uses the six fixed status names, even when an old save renamed them (S3)", () => {
     const renamed = { ...base, viewerId: "maya", org: { ...base.org, board: { labels: { unclaimed: "Up for grabs", accepted: "Ready" } } } }
     expect(newTaskNotice(renamed, "maya")).toBe("Added to your To do.")
-    expect(newTaskNotice(renamed, "jordan")).toBe("Sent to Jordan. It stays in Not claimed until Jordan accepts.")
+    expect(newTaskNotice(renamed, "jordan")).toBe("Sent to Jordan.")
   })
   it("Undo takes the task and its notice away", () => {
     const next = create(as("maya"), "sam")

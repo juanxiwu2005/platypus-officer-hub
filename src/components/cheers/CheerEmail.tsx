@@ -23,6 +23,5 @@ export function EmailText({ s, c, viewerId, id }: { s: DemoState; c: Cheer; view
     <p className="ch-email-meta">From Platypus to {c.toIds.includes(viewerId) ? "you" : joinNames(others.map(x => fullName(s, x)))}</p>
     <p className="ch-email-subj">{mail.subject}</p>
     <p className="ch-email-body">{mail.body}</p>
-    {others.length > 1 && <p className="ch-email-meta">Each got it with their own name.</p>}
   </div>
 }

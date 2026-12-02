@@ -27,7 +27,7 @@ export function YourCheers() {
   const give = canSend && <button type="button" className="btn btn-primary small" data-testid="cheer-give" onClick={() => rail.show({ kind: "cheer" })}><span aria-hidden="true">🙌</span> Give points</button>
   const historyButton = <button type="button" className="btn small" data-testid="cheer-history" onClick={() => setHistory(true)}>View history</button>
   return <section className="card ch-mine" aria-labelledby="ch-mine-h" data-testid="your-cheers">
-    <header><h2 id="ch-mine-h">Your cheers</h2><span className="small muted">Only you see this</span></header>
+    <header><h2 id="ch-mine-h">Your cheers</h2></header>
     {list.length ? <>
       <div className="ch-stats">
         <div className="ch-stat" data-testid="cheer-received"><b>{fmtPoints(receivedThisTerm(state, viewer))}</b><span>received this term</span></div>

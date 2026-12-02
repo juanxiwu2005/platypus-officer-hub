@@ -73,7 +73,7 @@ export default function Handoff() {
             : step.id === "meet" ? <button type="button" className="btn small btn-primary" onClick={() => act(role.id, { kind: "meetDone", roleId: role.id })}>We talked</button>
             : step.id === "handover" ? <button type="button" className="btn small btn-primary" onClick={() => act(role.id, { kind: "complete", roleId: role.id })}>Confirm the handover</button>
             : null
-          const text = outgoingView ? `${inc ? `${inc.name.split(" ")[0]} is on step ${at + 1} of 5.` : "No next officer yet."} Nothing for you to do.` : line.text
+          const text = outgoingView ? `${inc ? `${inc.name.split(" ")[0]} is on step ${at + 1} of 5.` : "No next officer yet."}` : line.text
           // The club checklist's count (HANDOVER_CHECKLIST_CONTRACT.md §4), for the row's lead and next officer only, while items are
           // open, also after the handover. It never blocks anything; there is no count without a checklist.
           const club = isLead || (!!r?.incomingId && r.incomingId === me) ? checklistCount({ checklist: checklistItems(state, role.id) }) : null

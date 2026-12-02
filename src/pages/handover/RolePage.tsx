@@ -157,7 +157,7 @@ export default function HandoverRolePage({ roleId }: { roleId: string }) {
     {isLead && !completed && <InvitePanel roleId={roleId} />}
     {completed && isLead && <div className="action-row"><button type="button" className="btn small" data-testid="start-new-handover" onClick={() => act({ kind: "startRole", roleId })}>Start a new handover</button></div>}
     {isOutgoing && !completed && <div className="hand-note" data-testid="outgoing-note">
-      <p>{incomingId ? `${incFirst} is on step ${current + 1} of 5.` : "No next officer is named yet."} Nothing for you to do.</p>
+      <p>{incomingId ? `${incFirst} is on step ${current + 1} of 5.` : "No next officer is named yet."}</p>
       <Link className="btn small" to="/playbook">Leave tips in Playbook</Link>
     </div>}
 
@@ -224,7 +224,7 @@ function NameStep({ roleId, isLead }: { roleId: string; isLead: boolean }) {
     </select></label>
     {pick === "new" && <label className="field"><span>Their name</span><input name="incoming-name" maxLength={80} autoComplete="off" value={name} onChange={e => setName(e.target.value)} /></label>}
     {/* The email is for the invitation (Juanxi 2026-12-01). The screen log never reads text fields, and the action log keeps only whether one was given. */}
-    {pick === "new" && <label className="field"><span>Their email (for the invitation)</span><input name="incoming-email" type="email" inputMode="email" maxLength={254} autoComplete="off" value={email} aria-invalid={emailProblem ? true : undefined} aria-describedby={emailProblem ? "hand-email-problem" : undefined} onChange={e => setEmail(e.target.value)} /></label>}
+    {pick === "new" && <label className="field"><span>Email</span><input name="incoming-email" type="email" inputMode="email" maxLength={254} autoComplete="off" value={email} aria-invalid={emailProblem ? true : undefined} aria-describedby={emailProblem ? "hand-email-problem" : undefined} onChange={e => setEmail(e.target.value)} /></label>}
     {emailProblem && <p className="small warn-text" id="hand-email-problem">{emailProblem}</p>}
     {taken && <p className="small warn-text">Someone in the club already has this name. Choose them from the list.</p>}
     {vacated && <p className="small warn-text">{vacated.displayName} will be open until someone takes it.</p>}
@@ -307,7 +307,7 @@ function MeetStep({ roleId, isLead, locked }: { roleId: string; isLead: boolean;
   // Done, and after the handover, step 4 still shows the club checklist (still tickable): it is where the list lives.
   if (m?.presidentOn && m.incomingOn) return <><p className="small" ref={status} tabIndex={-1} data-testid="meet-status">Talked on {fmtShort(m.presidentOn)}; {incFirst} confirmed on {fmtShort(m.incomingOn)}.</p>{list}</>
   if (r?.completed) return <><p className="small muted">Done before the handover.</p>{list}</>
-  if (!isLead) return <><p className="small muted">{m?.presidentOn ? `${leadFirst} marked it done; waiting for ${incFirst} to confirm.` : m?.on ? `Planned for ${fmtLong(m.on)}.` : `${leadFirst} and ${incFirst} meet once, one on one.`}</p>{list}</>
+  if (!isLead) return <>{(m?.presidentOn || m?.on) && <p className="small muted">{m?.presidentOn ? `${leadFirst} marked it done; waiting for ${incFirst} to confirm.` : `Planned for ${fmtLong(m!.on!)}.`}</p>}{list}</>
   if (m?.presidentOn) return <><p className="small muted" ref={status} tabIndex={-1} data-testid="meet-status">You marked it done on {fmtShort(m.presidentOn)}. Waiting for {incFirst} to confirm.</p>{list}</>
   const ids = [leadId, r?.incomingId].filter((id): id is string => !!id)
   const suggested = ids.length === 2 ? Array.from({ length: 14 }, (_, i) => addDays(state.today, i))
@@ -329,7 +329,7 @@ function MeetStep({ roleId, isLead, locked }: { roleId: string; isLead: boolean;
     <div className="action-row">
       <button type="button" className="btn btn-primary" disabled={locked} aria-describedby={locked ? "hand-meet-wait" : undefined} onClick={() => run({ kind: "meetDone", roleId })}>We talked</button>
     </div>
-    {locked && <p className="small muted" id="hand-meet-wait">Opens when {incFirst} has read the documents and flipped the rule cards.</p>}
+    {locked && <p className="small muted" id="hand-meet-wait">Opens after the readings.</p>}
   </div>
 }
 
@@ -344,7 +344,7 @@ function HandoverStepBody({ roleId, isLead }: { roleId: string; isLead: boolean 
   const incFirst = firstName(state, r?.incomingId) ?? "the next officer"
   if (r?.completed) return <p className="small" ref={doneLine} tabIndex={-1} data-testid="handover-done">{r.incomingId ? `Handed over to ${fullName(state, r.incomingId)}` : "Left open"}{r.completedOn ? ` on ${fmtLong(r.completedOn)}` : ""}.</p>
   const leadFirst = firstName(state, handoverLeadId(state, roleId)) ?? "The president"
-  if (!isLead) return <p className="small muted">{leadFirst} confirms the handover after the one-on-one.</p>
+  if (!isLead) return <p className="small muted">Waiting on {leadFirst}.</p>
   const role = state.roles.find(x => x.id === roleId)!
   const outFirst = firstName(state, r?.outgoingId ?? role.holderId) ?? "The outgoing officer"
   const moving = tasksThatMove(state, roleId)
@@ -359,7 +359,7 @@ function HandoverStepBody({ roleId, isLead }: { roleId: string; isLead: boolean 
     {moving.length > SHOWN_TASKS && <p className="small muted" data-testid="tasks-that-move-more">and {moving.length - SHOWN_TASKS} more</p>}
     {/* The club checklist never blocks the handover (handoverBlockers does not read it): a reminder, not a gate. */}
     {/* "You can still confirm" only when nothing else blocks the handover; otherwise the blockers below say why it waits. */}
-    {openItems > 0 && <p className="small muted" data-testid="club-checklist-open">{openItems} club item{openItems === 1 ? " is" : "s are"} not ticked yet.{blockers.length ? "" : " You can still confirm the handover."}</p>}
+    {openItems > 0 && <p className="small muted" data-testid="club-checklist-open">{openItems} club item{openItems === 1 ? " is" : "s are"} not ticked yet.</p>}
     <div className="action-row">
       <button type="button" className="btn btn-primary" disabled={blockers.length > 0} aria-describedby={blockers.length ? "hand-blockers" : undefined} onClick={() => { focusDone(); act({ kind: "complete", roleId }) }}>Confirm the handover</button>
     </div>

@@ -17,7 +17,7 @@ const parsePoints = (text: string): number => /^\d{1,9}$/.test(text.trim()) ? Nu
 
 /**
  * F2 (R1, amended by R1.1 §8): Give points, in the right rail's Details. To; points with − and + (steps of 50 from 100, any
- * whole number from 100 typed, at most what is left); the required note; a trophy; and "Let others know too (optional)".
+ * whole number from 100 typed, at most what is left); the required note; a trophy; and "Also tell (optional)".
  * Send stays off until `validateCheer` allows it, then asks for confirmation in a dialog (a cheer cannot be undone). There is
  * no task field: a cheer opened from a finished task's thank prompt carries that task silently. Every cheer is emailed to its
  * recipients by Platypus (the demo records it and sends nothing), so there is no "Also email".
@@ -106,8 +106,7 @@ export default function GiveCheer({ toIds: initialTo, nodeId: initialNode }: { t
     </div>
     <div>
       <label className="ch-label" htmlFor={`${ids}-note`}>What did they do, and how did it help?<span className="ch-req" aria-hidden="true">*</span><span className="sr-only"> (required)</span></label>
-      <textarea id={`${ids}-note`} className="ch-note" data-log-name="cheer-note" data-testid="cheer-note" rows={3} required aria-required="true" aria-describedby={`${ids}-count`}
-        placeholder="Only the people in this cheer will see it." value={note} onChange={e => setNote(e.target.value)} />
+      <textarea id={`${ids}-note`} className="ch-note" data-log-name="cheer-note" data-testid="cheer-note" rows={3} required aria-required="true" aria-describedby={`${ids}-count`} value={note} onChange={e => setNote(e.target.value)} />
       <div className="ch-count" id={`${ids}-count`}><span data-testid="cheer-problem">{problem ?? ""}</span><span>{note.trim().length} / {NOTE_MAX}</span></div>
     </div>
     <div>
@@ -115,7 +114,7 @@ export default function GiveCheer({ toIds: initialTo, nodeId: initialNode }: { t
       <div className="ch-styles" role="group" aria-labelledby={`${ids}-card`} data-testid="cheer-trophies">{CHEER_CARDS.map(c => <button key={c} type="button" className={`ch-sw ch-sw-${c}${card === c ? " on" : ""}`} aria-pressed={card === c} aria-label={CHEER_CARD_NAME[c]} onClick={() => setCard(c)}><span aria-hidden="true">{CHEER_CARD_EMOJI[c]}</span></button>)}</div>
     </div>
     <div>
-      <label className="ch-label" htmlFor={`${ids}-cc`}>Let others know too (optional)</label>
+      <label className="ch-label" htmlFor={`${ids}-cc`}>Also tell (optional)</label>
       <ul className="ch-recips" aria-label="People to let know" data-testid="cheer-cc">
         {ccIds.map(id => <li key={id}><Avatar name={fullName(state, id)} size="sm" />{firstName(fullName(state, id))}<button type="button" className="ch-remove" data-log-name="cheer-cc-remove" aria-label={`Do not tell ${fullName(state, id)}`} onClick={() => setCc(list => list.filter(x => x !== id))}>✕</button></li>)}
         {ccIds.length < MAX_CC && ccAddable && <li className="ch-add-li">
@@ -126,10 +125,9 @@ export default function GiveCheer({ toIds: initialTo, nodeId: initialNode }: { t
           </select>
         </li>}
       </ul>
-      <p className="ch-hint ch-cc-hint">They see the card and your note. No points.</p>
     </div>
     <div className="ch-send">
-      <span className="ch-hint">{to.length ? `${toFirst} will get an email.` : ""}</span>
+      <span className="ch-hint" />
       <button type="submit" className="btn btn-primary" data-testid="cheer-send" disabled={!!problem}>{to.length > 1 ? `Send ${to.length} cheers` : "Send"}</button>
     </div>
     {error && <p className="small late-text" role="alert">{error}</p>}

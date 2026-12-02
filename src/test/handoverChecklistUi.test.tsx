@@ -232,7 +232,7 @@ describe("step 5, and the list after step 4", () => {
     const s = ready()
     rolePage(s)
     const step = screen.getByTestId("step-handover")
-    expect(within(step).getByTestId("club-checklist-open").textContent).toBe("2 club items are not ticked yet. You can still confirm the handover.")
+    expect(within(step).getByTestId("club-checklist-open").textContent).toBe("2 club items are not ticked yet.")
     expect((within(step).getByRole("button", { name: "Confirm the handover" }) as HTMLButtonElement).disabled).toBe(false)
     expect(handoverBlockers(s, ROLE)).toEqual(handoverBlockers(ready(null), ROLE))
     expect(handoverBlockers(s, ROLE)).toEqual([])
@@ -253,7 +253,7 @@ describe("step 5, and the list after step 4", () => {
   it("one open item reads in the singular; none open, or no checklist, shows no line", () => {
     const one = LIST.map(i => i.id === "ck-3" ? i : { ...i, doneOn: "2026-10-30", doneBy: "alex" })
     const { unmount } = rolePage(ready(one))
-    expect(screen.getByTestId("club-checklist-open").textContent).toBe("1 club item is not ticked yet. You can still confirm the handover.")
+    expect(screen.getByTestId("club-checklist-open").textContent).toBe("1 club item is not ticked yet.")
     unmount()
     const all = LIST.map(i => ({ ...i, doneOn: "2026-10-30", doneBy: "alex" }))
     const second = rolePage(ready(all))

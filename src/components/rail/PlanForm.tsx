@@ -149,8 +149,7 @@ export function PlanForm({ card, onDone }: { card: FormCard; onDone: PlanDone })
       </fieldset>
     </details>
     {teamChoices.length > 0 && <fieldset className="team-leads" data-testid="team-leads">
-      <legend>Who leads each team this time?</legend>
-      <p className="small muted">The lead gets the team's tasks and hands them out to teammates.</p>
+      <legend>Team leads</legend>
       {teamChoices.map(t => <div key={t.teamId} className="team-lead-row">
         <span className="team-lead-name">{t.name}<span className="small muted"> · {t.steps} {t.steps === 1 ? "step" : "steps"}</span></span>
         {t.members.length > 1
@@ -158,7 +157,7 @@ export function PlanForm({ card, onDone }: { card: FormCard; onDone: PlanDone })
           : t.members.length === 1 ? <span className="small">{nameOf(t.members[0])}</span> : <span className="small muted">No one on this team yet</span>}
       </div>)}
     </fieldset>}
-    <label>Details<textarea rows={3} maxLength={500} autoComplete="off" value={f.details} onChange={e => edit({ details: e.target.value })} placeholder="Anything unusual: a stage build, a company visit, flying out of state, a competition…" /></label>
+    <label>Details<textarea rows={3} maxLength={500} autoComplete="off" value={f.details} onChange={e => edit({ details: e.target.value })} placeholder="Describe the event, agenda, audience, venue needs, partners, supplies, accessibility needs, and anything a form or assistant should know." /></label>
     {blocked && <p className="small muted">{blocked}</p>}
     {error && <p className="small late-text" role="alert">{error}</p>}
     <button className="btn btn-primary" type="submit" disabled={!allowed}>Review event</button>
