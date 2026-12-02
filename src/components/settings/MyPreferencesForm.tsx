@@ -1,6 +1,6 @@
 import { useState } from "react"
 import type { Channel } from "../../data/types"
-import type { ProfilePatch } from "../../data/settings"
+import { withPreferredChannel, type ProfilePatch } from "../../data/settings"
 import { mondayOf } from "../../engine/team"
 
 const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
@@ -17,7 +17,7 @@ export function MyPreferencesForm({ value: p, onChange }: { value: ProfilePatch;
     <div className="form-grid">
       <label>Fictional name<input value={p.name} maxLength={80} onChange={e => set({ name: e.target.value })} /></label>
       <label>Demo email (example.org)<input type="email" value={p.email} onChange={e => set({ email: e.target.value })} /></label>
-      <label>Preferred channel<select value={p.channels[0]} onChange={e => set({ channels: [e.target.value as Channel] })}><option value="whatsapp">WhatsApp</option><option value="sms">SMS</option><option value="email">Gmail / email</option></select></label>
+      <label>Preferred channel<select value={p.channels[0]} onChange={e => set({ channels: withPreferredChannel(p.channels, e.target.value as Channel) })}><option value="whatsapp">WhatsApp</option><option value="sms">SMS</option><option value="email">Gmail / email</option></select></label>
       <label>Demo phone (optional)<input placeholder="480-555-0100" value={p.phone} onChange={e => set({ phone: e.target.value })} /></label>
       <label>ASU ID (optional)<input inputMode="numeric" placeholder="9999000001" maxLength={10} value={p.asuId ?? ""} onChange={e => set({ asuId: e.target.value.replace(/\D/g, "") })} /></label>
       <label>Reminder preference<select value={p.remindAt} onChange={e => set({ remindAt: e.target.value as ProfilePatch["remindAt"] })}><option value="morning">Morning</option><option value="evening">Evening</option></select></label>

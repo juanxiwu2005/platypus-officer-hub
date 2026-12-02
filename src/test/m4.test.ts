@@ -149,7 +149,9 @@ describe("M4 · roles, duties and reporting lines reach every member", () => {
     expect(next.roles[0].fn).toBe("president")
     expect(next.roles.find(r => r.id === fin.id)).toMatchObject({ reportsToId: expect.any(String), duties: expect.stringMatching(/budget/i) })
     expect(next.people.find(p => p.id === fin.holderId)?.asuId).toBe("9999000042")
-    expect(completeSetup(base, d, event, "2026-11-19", crypto.randomUUID(), undefined, 4)).toBe(base)
+    // Settings overhaul ⑥B (2026-12-02): setup accepts the 0 to 10 days Settings accepts (formerly only 1, 2, 3, 5 or 7, so 4 was refused).
+    expect(completeSetup(base, d, event, "2026-11-19", crypto.randomUUID(), undefined, 4).org.settings.clubBufferBusinessDays).toBe(4)
+    expect(completeSetup(base, d, event, "2026-11-19", crypto.randomUUID(), undefined, 11)).toBe(base)
     expect(next.nodes.find(n => n.stepKey === "purchaseRequest")?.fn).toBe("finance")
   })
   it("the president can edit titles, reporting lines and duties in Settings; others cannot", () => {

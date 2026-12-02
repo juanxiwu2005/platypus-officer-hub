@@ -67,7 +67,12 @@ export function MyAvailability() {
   const isFree = (date: string, k: number, d: Draft = now) => { const c = kind(date, k, d); return c === "week" || c === "once" }
 
   const snapshot = (): Saved => ({ freeSlots: me.freeSlots, weeklyAvailabilityHistory: me.weeklyAvailabilityHistory, availabilityOverrides: me.availabilityOverrides })
-  const save = (next: Saved) => dispatch({ type: "saveProfile", personId: me.id, patch: { ...profilePatch(me), freeSlots: next.freeSlots, weeklyAvailabilityHistory: next.weeklyAvailabilityHistory ?? [], availabilityOverrides: next.availabilityOverrides ?? {} } })
+  // The weekly times are part of the profile; the one-off times are saved on their own (saveAvailability), each only when it changed.
+  const save = (next: Saved) => {
+    if (JSON.stringify(next.freeSlots) !== JSON.stringify(me.freeSlots) || JSON.stringify(next.weeklyAvailabilityHistory ?? []) !== JSON.stringify(me.weeklyAvailabilityHistory ?? []))
+      dispatch({ type: "saveProfile", personId: me.id, patch: { ...profilePatch(me), freeSlots: next.freeSlots, weeklyAvailabilityHistory: next.weeklyAvailabilityHistory ?? [] } })
+    if (JSON.stringify(next.availabilityOverrides ?? {}) !== JSON.stringify(me.availabilityOverrides ?? {})) dispatch({ type: "saveAvailability", personId: me.id, overrides: next.availabilityOverrides ?? {} })
+  }
   /** Saves a changed draft, remembering what was there before so Undo can bring it back. */
   const commit = (d: Draft) => {
     const weeklyChanged = !sameSet(d.weekly, saved.weekly)

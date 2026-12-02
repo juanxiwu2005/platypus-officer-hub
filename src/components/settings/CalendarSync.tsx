@@ -1,6 +1,5 @@
 import { useState } from "react"
 import { useStore, useViewer } from "../../data/store"
-import { profilePatch } from "../../data/settings"
 import { mondayOf } from "../../engine/team"
 import { addDays, fmtShort } from "../../lib/dates"
 import { SYNC_DAYS, busyKeys, looksLikeCalendarLink, readBusyTimes, readCalendarLink, saveCalendarLink } from "../../lib/calendarSync"
@@ -37,14 +36,14 @@ export default function CalendarSync() {
       if (!keys.length) { setStatus({ text: `No busy times in your calendar from ${range}.`, ok: true }); return }
       const overrides = { ...before }
       for (const k of keys) overrides[k] = false
-      dispatch({ type: "saveProfile", personId: person.id, patch: { ...profilePatch(person), availabilityOverrides: overrides } })
+      dispatch({ type: "saveAvailability", personId: person.id, overrides })
       setStatus({ text: `Marked ${keys.length} busy half-hours as not free, ${range}.`, ok: true, undo: before })
     } catch (e) {
       setStatus({ text: e instanceof Error && e.message ? e.message : "Could not read that calendar.", ok: false })
     } finally { setBusy(false) }
   }
   const undo = (before: Record<string, boolean>) => {
-    dispatch({ type: "saveProfile", personId: person.id, patch: { ...profilePatch(person), availabilityOverrides: before } })
+    dispatch({ type: "saveAvailability", personId: person.id, overrides: before })
     setStatus({ text: "Undone.", ok: true })
   }
 

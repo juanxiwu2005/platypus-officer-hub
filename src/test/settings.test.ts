@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 import { seedDemo } from "../data/seed"
 import { reducer } from "../data/store"
-import { clubDraft, completeSetup, profilePatch, saveClubSettings, saveProfile, validateClub, validateDefaults, validateProfile, validateRoles, validateWorkspace } from "../data/settings"
+import { clubDraft, completeSetup, profilePatch, saveClubSettings, saveProfile, validateClub, validateDefaults, validateProfile, validateRoles, validateWorkspace, validateAvailability } from "../data/settings"
 import { computeSchedule } from "../engine/schedule"
 import { parseCommand } from "../lib/commands"
 import { newRole } from "../data/structure"
@@ -47,11 +47,18 @@ describe("club settings", () => {
     const next = saveClubSettings(s, d, s.org.settings)
     expect(next.people.find(p => p.id === "maya")).toMatchObject({ name: "Maya C.", email: "maya.c@example.org", phone: "480-555-0199", asuId: "9999000099", roleId: "r-fin" })
   })
-  it("rejects reordered protocol, excessive nudges and automatic sending", () => {
+  it("rejects reordered protocol and excessive nudges", () => {
     const s = base(); expect(validateDefaults({ ...s.org.settings, silenceProtocol: { ...s.org.settings.silenceProtocol, presidentDay: 4 } })).toBeTruthy()
     expect(validateDefaults({ ...s.org.settings, maxRemindersPerTask: 4 })).toBeTruthy()
-    expect(validateDefaults({ ...s.org.settings, sendMode: "auto" })).toBeTruthy()
-    expect(validateDefaults({ ...s.org.settings, quietHours: { from: "23:00", to: "08:00" } })).toBeTruthy()
+  })
+  // Settings overhaul ⑥B (2026-12-02) changed this: the withdrawn sendMode and quietHours are no longer validated. Instead no save
+  // writes them, so automatic sending still cannot be switched on (formerly: validateDefaults refused sendMode "auto").
+  it("no longer validates the withdrawn sending fields, and no save writes them", () => {
+    const s = base()
+    expect(validateDefaults({ ...s.org.settings, sendMode: "auto" })).toBeNull()
+    expect(validateDefaults({ ...s.org.settings, quietHours: { from: "23:00", to: "08:00" } })).toBeNull()
+    const next = saveClubSettings(s, clubDraft(s), { ...s.org.settings, sendMode: "auto", quietHours: { from: "23:00", to: "08:00" }, clubBufferBusinessDays: 4 })
+    expect(next.org.settings).toMatchObject({ sendMode: "review", quietHours: { from: "22:00", to: "08:00" }, clubBufferBusinessDays: 4 })
   })
   it("allows optional goals, requires a mission, and rejects invalid numeric goals and unsafe workspace links", () => {
     const s = base(), d = clubDraft(s); d.goals = []; expect(validateClub(d)).toBeNull()
@@ -99,7 +106,8 @@ describe("personal preferences and invitations", () => {
     expect(validateProfile({ ...p, phone: "480-123-4567" })).toBeTruthy(); expect(validateProfile({ ...p, phone: "+1 480-555-0100" })).toBeNull()
     expect(validateProfile({ ...p, busyWeeks: ["2026-10-22"] })).toBeTruthy()
     expect(validateProfile({ ...p, freeSlots: [{ day: 1, from: "20:00", to: "18:00" }] })).toBeTruthy()
-    expect(validateProfile({ ...p, availabilityOverrides: { "2026-10-22:20": "no" as unknown as boolean } })).toBeTruthy()
+    // One-off availability is no longer part of the profile (S3, 2026-12-02); saveAvailability checks it.
+    expect(validateAvailability({ "2026-10-22:20": "no" as unknown as boolean })).toBeTruthy()
   })
 })
 describe("first workflow approval", () => {
