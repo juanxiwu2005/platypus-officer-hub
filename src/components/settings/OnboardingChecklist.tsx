@@ -371,8 +371,9 @@ export default function OnboardingChecklist() {
     : raw ? <span className="ck-status">{pending ? "Saving…" : "Saved"}</span> : null
   const drop = dragView?.drop ?? null
 
-  return <section className={`card form-stack ck-root${dragView ? " is-dragging" : ""}`} data-testid="onboarding-settings" aria-labelledby="ck-heading">
-    <h2 id="ck-heading">Onboarding checklist</h2>
+  // A sub-group of Settings › Onboarding & handover (the section's card and heading are SettingsSection's).
+  return <section className={`st-group form-stack ck-root${dragView ? " is-dragging" : ""}`} data-testid="onboarding-settings" aria-labelledby="ck-heading">
+    <h3 id="ck-heading" className="st-subhead">Onboarding checklist</h3>
     {hasModules && draft && <div className="ck-toolbar">
       <button type="button" className="btn" onClick={addModule} disabled={!canAddModule(draft)}>+ Add module</button>
       <button type="button" className="btn" aria-expanded={pasteOpen} onClick={() => setPasteOpen(o => !o)}>Paste a list</button>

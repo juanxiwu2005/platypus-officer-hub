@@ -157,7 +157,8 @@ test("an old save is upgraded on load without changing custom settings or histor
   await page.goto("/#/settings?reminders=1")
   await expect(page.getByRole("heading", { level: 1, name: "Settings", exact: true })).toBeVisible()
   await expect(page.getByTestId("reminder-plan-settings")).toHaveText("At most 6 reminders per person a week. Review plan")
-  await page.getByTestId("tasks-events-settings").locator("summary").click()   // Club → More
+  // Reminders & deadlines shows every number at once (Settings overhaul ⑥B removed the More disclosure).
+  await expect(page.getByRole("navigation", { name: "Settings sections" }).getByRole("button", { name: "Reminders & deadlines", exact: true })).toHaveAttribute("aria-current", "page")
   await expect(page.getByRole("spinbutton", { name: "Private check day", exact: true })).toHaveValue("11")
   await expect(page.getByRole("spinbutton", { name: /Legacy reminder/ })).toHaveCount(0)
   expect((await read(page)).org.settings).toEqual(before.org.settings)

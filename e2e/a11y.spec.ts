@@ -177,20 +177,22 @@ for (const [name, path, trigger] of DETAIL_TRIGGERS) {
 
 // S3 (2026-11-23): the six statuses are fixed, so Settings has no Tasks section. An old #/settings?tab=tasks link opens the first section.
 // S6: Links & files left too; an old #/settings?tab=links link opens Club, where Planning notes moved.
+// Settings overhaul ⑥B (2026-12-02): the tabs are cut by concern.
 test("keyboard: Settings sections open from the keyboard, and old Tasks and Links links open Club", async ({ page }) => {
   await page.goto("/#/settings?tab=tasks")
   const nav = page.getByRole("navigation", { name: "Settings sections" })
-  await expect(nav.getByRole("button")).toHaveText(["Club", "Roles & teams", "Workflow", "Onboarding", "My preferences", "Admin"])
+  await expect(nav.getByRole("button")).toHaveText(["Club", "People & roles", "Reminders & deadlines", "Permissions", "Workflow", "Onboarding & handover", "Playbook", "My preferences"])
   await expect(nav.getByRole("button", { name: "Club", exact: true })).toHaveAttribute("aria-current", "page")
   await expect(page.getByTestId("board-settings")).toHaveCount(0)
   await page.goto("/#/settings?tab=links")
   await expect(nav.getByRole("button", { name: "Club", exact: true })).toHaveAttribute("aria-current", "page")
   await expect(page.getByRole("textbox", { name: "Planning notes", exact: true })).toBeVisible()
-  const opener = nav.getByRole("button", { name: "My preferences", exact: true })
+  const opener = nav.getByRole("button", { name: "Reminders & deadlines", exact: true })
   await opener.focus()
   await page.keyboard.press("Enter")
   await expect(opener).toHaveAttribute("aria-current", "page")
   await expect(opener).toBeFocused()
+  await expect(page.getByTestId("reminder-settings")).toBeVisible()
   expect(await scan(page)).toEqual([])
 })
 

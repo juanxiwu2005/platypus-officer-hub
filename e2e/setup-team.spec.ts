@@ -156,13 +156,16 @@ test("my availability: view-only until Edit, drag every week, Only this week in 
 })
 
 test("invalid defaults and expired invitations cannot change the local demo", async ({ page }) => {
-  await page.goto("/#/settings")
-  const settings = page.getByTestId("club-settings")
-  await settings.getByTestId("tasks-events-settings").locator("summary").click()   // Club → More
-  await settings.getByLabel("Private check day", { exact: true }).fill("4")
-  await expect(settings.getByRole("status")).toContainText("must increase")
+  await page.goto("/#/settings?tab=reminders")
+  const rules = page.getByTestId("reminder-settings")
+  // Day 9 comes after the temporary owner day (8). The former "4" was refused only by the old pre-runtime nudge check, which
+  // validateDefaults(d, state) skips once the reminder runtime is on (Settings overhaul ⑥B checks with the state, as the store does).
+  await rules.getByLabel("Private check day", { exact: true }).fill("9")
+  await expect(rules.getByRole("status")).toContainText("must increase")
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem("platypus.v1.demo")!).org.settings.silenceProtocol.presidentDay)).toBe(7)
-  await page.getByRole("button", { name: "Roles & teams", exact: true }).click()
+  // The invitation now lives in People & roles; the steps below follow that tab's own test updates.
+  const settings = page.getByTestId("club-settings")
+  await page.getByRole("button", { name: "People & roles", exact: true }).click()
   await settings.getByText("Invite officers", { exact: true }).click()
   const href = await settings.getByRole("link", { name: "Try officer setup", exact: true }).getAttribute("href")
   await resetDemo(page)
@@ -246,7 +249,7 @@ test("Settings and officer setup keep drafts and report browser storage failure 
   await expect(page.getByTestId("storage-banner")).toContainText("could not be saved")
   expect(await page.evaluate(() => localStorage.getItem("platypus.v1.demo"))).toBe(before)
   await expect(settings.getByLabel("Club name", { exact: true })).toHaveValue("Fictional unsaved club")
-  await page.getByRole("button", { name: "Roles & teams", exact: true }).click()
+  await page.getByRole("button", { name: "People & roles", exact: true }).click()
   await settings.getByText("Invite officers", { exact: true }).click()
   await settings.getByRole("link", { name: "Try officer setup", exact: true }).click()
   // The member walkthrough keeps its choices in this tab and saves only on Done, which says when the browser refuses the save.

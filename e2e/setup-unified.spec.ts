@@ -51,9 +51,13 @@ for (const entry of ["/#/setup", "/#/welcome/classic", "/#/welcome/setup"]) {
   })
 }
 
-test("Settings Replay setup opens the same guide", async ({ page }) => {
+// Settings overhaul ⑥B: the former "Replay setup" is "Start a new club…", set apart at the bottom of Club, and asks twice.
+test("Settings Start a new club opens the same guide after a second step", async ({ page }) => {
   await page.goto("/#/settings")
-  await page.getByRole("link", { name: "Replay setup", exact: true }).click()
+  const box = page.getByTestId("start-new-club")
+  await box.getByRole("button", { name: "Start a new club…", exact: true }).click()
+  await expect(page).toHaveURL(/#\/settings$/)
+  await box.getByRole("button", { name: "Yes, start a new club", exact: true }).click()
   await expect(page).toHaveURL(/#\/welcome\/founder\/name$/)
   await expect(page.locator("main h1")).toHaveText("Name your club")
 })

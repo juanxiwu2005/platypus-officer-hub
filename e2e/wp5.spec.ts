@@ -40,7 +40,7 @@ test("rules: categories as tabs, sources one click away, sourced answers and ref
   await ask(page, "Which tax form should we file?")
   await expect(page.getByTestId("rule-answer").last()).toContainText("will not guess")
   await page.goto("/#/settings")
-  await page.getByRole("button", { name: "Admin", exact: true }).click()
+  await page.getByRole("button", { name: "Playbook", exact: true }).click()   // the former Admin tab's list sits under Playbook
   await expect(page.getByRole("heading", { name: "Reported answers" })).toBeVisible()
   await expect(page.getByText("Needs review", { exact: true })).toBeVisible()
   expect(await noOverflow(page)).toBeLessThanOrEqual(1)
