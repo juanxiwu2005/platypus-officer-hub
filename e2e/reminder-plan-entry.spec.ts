@@ -28,7 +28,7 @@ async function seed(page: Page, viewerId = "alex", waiting = false, club = false
   await page.addInitScript(({ state, key }) => {
     if (!sessionStorage.getItem("plan-entry-seeded")) {
       localStorage.setItem(key, JSON.stringify(state)); sessionStorage.setItem("plan-entry-seeded", "yes")
-      localStorage.setItem("platypus.v1.railOpen", "0")
+      localStorage.setItem("platypus.v2.railOpen", "0")
     }
   }, { state, key: KEY })
   return { token: taskAccessToken(grant), path: `/#${planTaskPath(state.nodes.find(node => node.id === target)?.eventId, target, taskAccessToken(grant))}` }
@@ -101,7 +101,8 @@ test("members can switch actual workflow dots and return without losing an immed
   await page.goto(path); await seeRoom(page)
   await task(page).getByLabel("Details", { exact: true }).fill("Keep this immediate room update")
   await panel(page).getByRole("button", { name: /^← / }).click()
-  await expect(panel(page)).toBeHidden()
+  // Beside the page the panel stays (2026-12-02) and ← only brings the event's chart dot into view; on a phone it closes.
+  if (info.project.name.includes("mobile")) await expect(panel(page)).toBeHidden()
   await page.getByTestId("flow-node-club-requirements").click()
   await seeOther(page)
   await page.screenshot({ path: info.outputPath("teammate-submission-in-plan.png"), fullPage: !info.project.name.includes("mobile") })
@@ -272,7 +273,7 @@ test("the full seeded Networking Night opens its real selected node and shared r
   const room = base.nodes.find(node => node.eventId === "e-night" && node.stepKey === "venue")!
   const grant = await makeTaskAccessGrant(base, moderator.id)
   const state = reducer(base, { type: "issueTaskAccessGrant", grant })
-  await page.addInitScript(({ state, key }) => { localStorage.setItem(key, JSON.stringify(state)); localStorage.setItem("platypus.v1.railOpen", "0") }, { state, key: KEY })
+  await page.addInitScript(({ state, key }) => { localStorage.setItem(key, JSON.stringify(state)); localStorage.setItem("platypus.v2.railOpen", "0") }, { state, key: KEY })
   const errors: string[] = []
   page.on("pageerror", error => errors.push(error.message))
   await page.goto(`/#/officer?access=${encodeURIComponent(taskAccessToken(grant))}`)

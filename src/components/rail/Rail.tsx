@@ -78,7 +78,7 @@ export function Rail({ closing = false, shown = true }: { closing?: boolean; sho
     <div className="rail-tabs">
       <div role="tablist" aria-label="Side panel" className="tab-group">
         <button type="button" role="tab" aria-selected={tab === "ask"} onClick={() => setTab("ask")} data-testid="tab-ask">Ask</button>
-        <button type="button" role="tab" aria-selected={tab === "details"} disabled={!detail} onClick={() => setTab("details")} data-testid="tab-details">Details</button>
+        <button type="button" role="tab" aria-selected={tab === "details"} onClick={() => setTab("details")} data-testid="tab-details">Details</button>
       </div>
       <span className="spacer" />
       <button type="button" className="btn btn-quiet icon-btn" aria-label="Hide side panel" title="Hide side panel" onClick={() => rail.setOpen(false)}>
@@ -86,7 +86,8 @@ export function Rail({ closing = false, shown = true }: { closing?: boolean; sho
       </button>
     </div>
     <div className="rail-body" hidden={tab !== "ask"}><AskPanel /></div>
-    {detail && <div className="rail-body" hidden={tab !== "details"}><DetailView /></div>}
+    {/* Details is always there (2026-12-02): with nothing picked it says so in one line, so the panel never has to leave. */}
+    <div className="rail-body" hidden={tab !== "details"}>{detail ? <DetailView /> : <p className="detail-empty muted" data-testid="detail-empty">Pick an item to see details.</p>}</div>
   </aside>
 }
 

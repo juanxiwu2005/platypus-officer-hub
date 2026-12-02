@@ -5,7 +5,6 @@ import { getWorkflowTemplates, originalWorkflowPreset, STANDARD_WORKFLOW_TEMPLAT
 import { WorkflowBuilder } from "../workflowBuilder/WorkflowBuilder"
 import { createWorkflowMilestoneGraph } from "../../engine/workflowMilestones"
 import { presetWorkflowStepTeams } from "../../data/workflowTeamDefaults"
-import { useRail } from "../rail/RailContext"
 import { MenuButton } from "./MenuButton"
 import { ConfirmDialog } from "./ConfirmDialog"
 import "./workflowLibrary.css"
@@ -28,10 +27,8 @@ const templateName = (template: WorkflowTemplate) => template.draft?.name ?? tem
 export default function WorkflowLibrary() {
   const { state, tryDispatch } = useStore()
   const templates = getWorkflowTemplates(state)
-  const rail = useRail()
-  // Authoring starts with the dot canvas in focus. Selecting a task still opens
-  // Details explicitly; background draft saves never reopen the generic Ask.
-  useEffect(() => { if (rail.tab === "ask") rail.setOpen(false) }, [])
+  // Selecting a task opens Details explicitly; background draft saves never reopen the generic Ask. The side panel no
+  // longer steps aside here: it stays on every page (Juanxi, 2026-12-02) and > still hides it.
   const [selected, setSelected] = useState(state.org.defaultWorkflowTemplateId ?? STANDARD_WORKFLOW_TEMPLATE_ID)
   const flush = useRef<() => boolean>(() => true)
   const [error, setError] = useState("")

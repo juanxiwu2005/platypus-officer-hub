@@ -27,7 +27,7 @@ describe("clearSavedDemo", () => {
   it("removes every saved key without going through the store, and leaves other sites alone", () => {
     window.localStorage.setItem("platypus.v1.demo", "{broken")
     window.localStorage.setItem("platypus.v1.chat", "[]")
-    window.localStorage.setItem("platypus.v1.railOpen", "1")
+    window.localStorage.setItem("platypus.v2.railOpen", "1")
     window.localStorage.setItem("somebody.else", "keep")
     clearSavedDemo()
     expect(Object.keys(window.localStorage).filter(k => k.startsWith("platypus."))).toEqual([])

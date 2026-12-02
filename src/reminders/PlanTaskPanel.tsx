@@ -1,6 +1,6 @@
 import { Link, useLocation, useSearchParams } from "react-router-dom"
 import { useStore } from "../data/store"
-import { useRail } from "../components/rail/RailContext"
+import { railBesidePage, useRail } from "../components/rail/RailContext"
 import { TaskDetail } from "../components/TaskDetail"
 import { WaitingContent } from "./SingleTaskPage"
 import { planTaskPath, resolvePlanEntry } from "./planEntry"
@@ -25,7 +25,7 @@ export default function PlanTaskPanel({ nodeId }: { nodeId: string }) {
   const request = grant?.scope === "waiting" ? state.reminderRuntime?.waitingRequests.find(item => item.id === grant.waitingRequestId) : undefined
   return <>
     <nav className="plan-task-nav" aria-label={eventSurface ? "Event task navigation" : "Plan task navigation"}>
-      <div className="plan-task-nav-row"><button type="button" className="btn btn-quiet small" onClick={() => { rail.setOpen(false); requestAnimationFrame(() => { const dot = document.querySelector<HTMLElement>(".metro .is-selected .m-dot"); dot?.focus({ preventScroll: true }); dot?.scrollIntoView?.({ block: "nearest", inline: "center" }) }) }}>← {event?.name ?? "Back"}</button>
+      <div className="plan-task-nav-row"><button type="button" className="btn btn-quiet small" onClick={() => { if (!railBesidePage()) rail.setOpen(false); requestAnimationFrame(() => { const dot = document.querySelector<HTMLElement>(".metro .is-selected .m-dot"); dot?.focus({ preventScroll: true }); dot?.scrollIntoView?.({ block: "nearest", inline: "center" }) }) }}>← {event?.name ?? "Back"}</button>
         {origin && origin.id !== node.id && <Link className="small" to={planTaskPath(eventSurface ? event?.id : null, origin.id, token || undefined, origin.id)}>← {origin.title}</Link>}
       </div>
       <label><span className="sr-only">{pickerLabel}</span><select className="select" aria-label={pickerLabel} value={node.id} onChange={e => { const next = new URLSearchParams(params); next.set("node", e.target.value); if (origin) next.set("from", origin.id); setParams(next) }}>{state.nodes.filter(item => !eventSurface || item.eventId === event?.id || item.id === origin?.id || item.id === node.id).map(item => <option key={item.id} value={item.id}>{item.title}</option>)}</select></label>

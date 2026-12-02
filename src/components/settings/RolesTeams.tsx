@@ -1,6 +1,5 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react"
+import { useRef, useState, type KeyboardEvent, type ReactNode } from "react"
 import { useStore } from "../../data/store"
-import { useRail } from "../rail/RailContext"
 import type { Person, Role, WorkflowTeam } from "../../data/types"
 import { MAX_DUTIES } from "../../data/structure"
 import { addRole, asuDigits, canAddRole, canRemoveRole, holderOf, patchPerson, patchRole, removeRole, reportsToChoices, type PersonPatch } from "../../data/roleEdits"
@@ -23,9 +22,7 @@ type TeamStatus = { text: string; undo?: TeamSnapshot; failed?: boolean } | null
 export function RolesTeams({ roles, people, onChange, status, roleTools }: { roles: Role[]; people: Person[]; onChange: (roles: Role[], people?: Person[]) => void; status: ReactNode; roleTools?: (roleId: string) => ReactNode }) {
   const { state, tryDispatch } = useStore()
   const go = useSettingsNav()
-  // Like the Workflow canvas: this page has its own inspector, so the Ask panel steps aside to give the chart room (Ask stays one click away).
-  const rail = useRail()
-  useEffect(() => { if (rail.tab === "ask") rail.setOpen(false) }, [])
+  // The side panel used to step aside here for the chart; it now stays on every page (Juanxi, 2026-12-02) and > hides it.
   const [view, setView] = useState<"chart" | "list">("chart")
   const presidentId = roles.find(r => r.fn === "president")?.id ?? roles[0]?.id ?? ""
   const [picked, setPicked] = useState<RolesSelection>({ kind: "role", id: presidentId })

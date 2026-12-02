@@ -49,8 +49,8 @@ test.describe("computer", () => {
         for (const pass of [1, 2]) {
           for (const name of SETTINGS_TABS) {
             await openSettingsTab(page, name)
-            // These three tabs hide Ask as they open; wait until the panel has gone, so the frame is measured at rest.
-            if (["Roles & teams", "Workflow", "Onboarding"].includes(name)) await expect(page.getByTestId("rail")).toHaveCount(0)
+            // The side panel stays as it was on every tab (2026-12-02: no tab hides it any more).
+            await expect(page.getByTestId("rail")).toHaveCount(panel === "open" ? 1 : 0)
             frames[`${pass}:${name}`] = {
               title: await x(page.locator("main .page-head h1")),
               nav: await box(page.locator(".settings-nav")),
@@ -60,9 +60,8 @@ test.describe("computer", () => {
             panels[`${pass}:${name}`] = (await page.getByTestId("rail").count()) > 0
           }
         }
-        // Roles & teams, Workflow and Onboarding hide Ask when they open (they need the room; that predates §15), so with
-        // the panel open the column is wider from then on. Its left edge, the title, the sections and the content start
-        // never move; its width follows only the panel, never the tab, so tabs with the panel in the same state match exactly.
+        // The left edge, the title, the sections and the content start never move; the column's width follows only the
+        // panel, never the tab, so tabs with the panel in the same state match exactly.
         const first = frames["1:Club"]
         expect(first.nav.width, "the section list has a fixed width").toBe(170)
         const byPanel = new Map<boolean, typeof first>()

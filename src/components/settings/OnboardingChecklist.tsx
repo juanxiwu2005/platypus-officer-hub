@@ -8,7 +8,6 @@ import {
 } from "../../lib/checklist"
 import { parsePastedList, parseShorthand } from "../../lib/checklistParse"
 import { sourceName } from "../../lib/sourceNames"
-import { useRail } from "../rail/RailContext"
 import {
   LIMIT_REASON, addPastedCounted, applyLine, canAddModule, focusAfterRemoveItem, focusAfterRemoveModule, insertItems, itemPlace, itemStepWithRoom, limitIn, limitNote,
   locate, mapItem, moduleFullFor, moveItemTo, moveModuleTo, newItem, newModule, pasteIntoItem, patchModule, removeItem, removeModule, roomIn, type Dir,
@@ -105,9 +104,7 @@ export default function OnboardingChecklist() {
   const liftRef = useRef(lift)
   const wrapRef = useRef<HTMLDivElement>(null)
   const ghostRef = useRef<HTMLDivElement>(null)
-  // Like Workflow and Roles & teams: the matrix needs the width, so the Ask panel steps aside (Ask stays one click away).
-  const rail = useRail()
-  useEffect(() => { if (rail.tab === "ask") rail.setOpen(false) }, [])
+  // The side panel used to step aside here for the matrix; it now stays on every page (Juanxi, 2026-12-02) and > hides it.
   const hasRows = !!draft?.modules.length
   // Frozen header (contract Section 8 item 8): the frame is the matrix's vertical scroll box, so its sticky header stays in view.
   // Its height is what the screen has left once the top bar and everything below the frame (legend, card and page padding) fit:

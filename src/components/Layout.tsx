@@ -70,7 +70,8 @@ function Frame() {
     const t = setTimeout(() => setPageFade(false), tokenMs("--dur-fast", 150) + 60)
     return () => clearTimeout(t)
   }, [location.pathname])
-  // A new page starts with Ask, not with the last page's details.
+  // A new page does not keep the last page's details. Beside the page the panel stays on whichever tab was open, so
+  // Details shows its empty line until something is picked (2026-12-02); on a phone or tablet it goes back to Ask.
   const lastPath = useRef(location.pathname)
   useEffect(() => {
     if (lastPath.current !== location.pathname) {

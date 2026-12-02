@@ -45,7 +45,11 @@ interface RailValue {
   detail: Detail | null
   /** Open something in Details. */
   show: (d: Detail) => void
-  /** Close Details and go back to Ask. */
+  /**
+   * Clear Details. Beside the page (1200px and wider) the panel stays open and Details shows its empty line
+   * (Juanxi, 2026-12-02: the panel always stays, so the layout never jumps). Where it covers the page it goes back to Ask
+   * and closes again if it was opened for this item, as before.
+   */
   closeDetail: () => void
   /** Settings supplies its selected workflow-step editor to the shared Details tab. */
   setWorkflowDetail: (content: ReactNode | null) => void
@@ -72,7 +76,11 @@ interface RailValue {
 }
 
 const RailCtx = createContext<RailValue | null>(null)
-const OPEN_KEY = "platypus.v1.railOpen"
+/**
+ * v2 (Juanxi, 2026-12-02): the panel now stays open on every page, so a "hidden" choice saved under the v1 key no longer
+ * applies and everyone starts with it open once. Hiding it with > is still remembered.
+ */
+const OPEN_KEY = "platypus.v2.railOpen"
 const wide = () => typeof window !== "undefined" && !!window.matchMedia?.("(min-width: 1200px)").matches
 /** True when the rail sits beside the page; on narrower screens it covers the page. */
 export const railBesidePage = wide
@@ -124,8 +132,10 @@ export function RailProvider({ children }: { children: ReactNode }) {
     if (back) setTimeout(() => { if (back.isConnected) back.focus() }, 0)
     setDetail(null)
     setWorkflowDetailState(null)
-    setTab("ask")
-    if (openedForDetail.current) setOpenState(false)
+    if (!wide()) {
+      setTab("ask")
+      if (openedForDetail.current) setOpenState(false)
+    }
     openedForDetail.current = false
   }, [])
   const setWorkflowDetail = useCallback((content: ReactNode | null) => {
