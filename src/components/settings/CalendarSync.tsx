@@ -56,7 +56,7 @@ export default function CalendarSync() {
       <button type="button" className="btn" disabled={!valid || busy} onClick={mark}>{busy ? "Reading…" : "Mark busy times"}</button>
       {saved && <button type="button" className="btn" onClick={() => { setLink(""); keep("") }}>Remove link</button>}
     </div>
-    <p className="small muted">Only busy times are kept, never event names, and nothing goes to AI. The link stays in this browser; anyone with it can read your calendar.</p>
+    <p className="small muted">Others see only that a time is taken, never what it is; event details are not kept and nothing goes to AI. The link stays in this browser; anyone with it can read your calendar.</p>
     {status && <p role="status" className={`save-status ${status.ok ? "ok" : "err"}`}>{status.text}{status.undo && <button type="button" className="link" onClick={() => undo(status.undo as Record<string, boolean>)}>Undo</button>}</p>}
   </div>
 }

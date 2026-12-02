@@ -64,6 +64,9 @@ export function busyKeys(busy: BusyRange[], from: string, days: number): string[
 /** Ask the server for busy times; throws ApiError with a plain message when the calendar cannot be read. */
 export async function readBusyTimes(link: string, from: string, days = SYNC_DAYS): Promise<BusyRange[]> {
   const data = await callApi<{ busy?: unknown }>("/calendar-busy", { url: link.trim(), from, days }, 15_000)
-  return (Array.isArray(data.busy) ? data.busy : []).filter((r): r is BusyRange =>
-    !!r && typeof r === "object" && Number.isFinite((r as BusyRange).start) && Number.isFinite((r as BusyRange).end))
+  // Privacy rule (Juanxi, 2026-12-02): others may see only that a time is taken, never what it is. Keep start and end
+  // only, even if a reply ever carried more.
+  return (Array.isArray(data.busy) ? data.busy : [])
+    .filter((r): r is BusyRange => !!r && typeof r === "object" && Number.isFinite((r as BusyRange).start) && Number.isFinite((r as BusyRange).end))
+    .map(r => ({ start: r.start, end: r.end }))
 }

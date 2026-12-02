@@ -50,26 +50,31 @@ export function foldIcsLine(line: string): string {
   return parts.join("\r\n ")
 }
 
-/** One VEVENT in a VCALENDAR, lines joined with CRLF as the standard requires. */
-export function meetingIcs(m: IcsMeeting): string {
+/** The calendar header shared by the one-meeting file (option A) and the subscription feed (option B). */
+export const ICS_HEADER = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Platypus//Meeting time//EN", "CALSCALE:GREGORIAN", "METHOD:PUBLISH"]
+
+/** The lines of one VEVENT, unfolded. `uid` defaults to one made from the slot, so the same slot keeps the same UID. */
+export function veventLines(m: IcsMeeting, uid?: string, extra: string[] = []): string[] {
   const start = phoenixToUtcStamp(m.date, m.from)
-  const lines = [
-    "BEGIN:VCALENDAR",
-    "VERSION:2.0",
-    "PRODID:-//Platypus//Meeting time//EN",
-    "CALSCALE:GREGORIAN",
-    "METHOD:PUBLISH",
+  return [
     "BEGIN:VEVENT",
-    `UID:${start}-${m.to.replace(":", "")}@platypus-officer-hub`,
+    `UID:${uid ?? `${start}-${m.to.replace(":", "")}`}@platypus-officer-hub`,
     `DTSTAMP:${phoenixToUtcStamp(m.stampDate, "00:00")}`,
     `DTSTART:${start}`,
     `DTEND:${phoenixToUtcStamp(m.date, m.to)}`,
     `SUMMARY:${escapeIcsText(m.title)}`,
     ...(m.details ? [`DESCRIPTION:${escapeIcsText(m.details)}`] : []),
+    ...extra,
     "END:VEVENT",
-    "END:VCALENDAR",
   ]
-  return lines.map(foldIcsLine).join("\r\n") + "\r\n"
+}
+
+/** Folds each line and joins them with CRLF, as the standard requires. */
+export const joinIcs = (lines: string[]) => lines.map(foldIcsLine).join("\r\n") + "\r\n"
+
+/** One VEVENT in a VCALENDAR. */
+export function meetingIcs(m: IcsMeeting): string {
+  return joinIcs([...ICS_HEADER, ...veventLines(m), "END:VCALENDAR"])
 }
 
 /** A data URL the browser can save with an <a download>, so no object URL needs cleaning up. */

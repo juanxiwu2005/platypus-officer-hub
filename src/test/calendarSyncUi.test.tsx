@@ -35,6 +35,19 @@ describe("Calendar sync in Settings", () => {
     await waitFor(() => expect(me().availabilityOverrides?.[`${monday}:4`]).toBeUndefined())
   })
 
+  it("keeps no event details anywhere: only that the time is taken (Juanxi, 2026-12-02)", async () => {
+    const state = seedDemo(undefined, "v2")
+    const start = Date.parse(mondayOf(state.today) + "T17:00:00Z")
+    // Even if a reply carried event details, none may reach the page, the demo state or this browser's storage.
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({ busy: [{ start, end: start + 1_800_000, summary: "Doctor visit", location: "Clinic", attendees: ["x@y.z"] }] }), { status: 200 })))
+    const { container } = render(<StoreProvider initial={state}><Harness /></StoreProvider>)
+    fireEvent.change(screen.getByLabelText("Calendar link"), { target: { value: LINK } })
+    fireEvent.click(screen.getByRole("button", { name: "Mark busy times" }))
+    await screen.findByText(/Marked 1 busy half-hours/)
+    const everywhere = container.innerHTML + JSON.stringify(current) + JSON.stringify({ ...localStorage })
+    for (const detail of ["Doctor visit", "Clinic", "x@y.z"]) expect(everywhere).not.toContain(detail)
+  })
+
   it("does not send a link from another site", () => {
     const f = vi.fn()
     vi.stubGlobal("fetch", f)
