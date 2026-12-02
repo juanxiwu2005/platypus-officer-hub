@@ -90,50 +90,60 @@ test("Settings → Try officer setup opens the member walkthrough (ob-6), which 
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1)
 })
 
-test("meeting finder uses shared slots and opens only an Arizona calendar draft", async ({ page }) => {
+test("meeting time suggests three fixed times and opens only an Arizona calendar draft", async ({ page }) => {
   await page.goto("/#/team")
   const finder = page.getByTestId("meeting-finder")
-  await expect(finder.getByRole("heading", { name: "Shared times", exact: true })).toBeVisible()
-  await expect(finder).toContainText("No shared time in the next two weeks")
-  await finder.getByRole("checkbox", { name: "Sam Okafor", exact: true }).uncheck()
-  await expect(finder.getByRole("button", { name: "18:30–19:00", exact: true }).first()).toBeVisible()
-  await finder.getByRole("button", { name: "18:30–19:00", exact: true }).first().click()
-  const href = (await finder.getByRole("link", { name: "Open Calendar draft for picked time", exact: true }).getAttribute("href"))!
-  const params = new URL(href).searchParams
-  expect(params.get("ctz")).toBe("America/Phoenix"); expect(params.has("add")).toBe(false)
-  for (const checkbox of await finder.getByRole("checkbox").all()) await checkbox.uncheck()
-  await expect(finder).toContainText("No shared time in the next two weeks")
+  await expect(finder.getByRole("heading", { name: "Meeting time", exact: true })).toBeVisible()
+  const sugg = finder.getByTestId("mt-suggestions").getByRole("button")
+  await expect(sugg).toHaveCount(3)
+  const before = await sugg.allTextContents()
+  for (const t of before) expect(t).toMatch(/^[A-Z][a-z]{2} [A-Z][a-z]{2} \d{1,2} · \d/)
+  await sugg.nth(1).click()
+  await expect(sugg.nth(1)).toHaveAttribute("aria-pressed", "true")
+  expect(await sugg.allTextContents()).toEqual(before)
+  await expect(finder.getByTestId("mt-date")).toHaveText(before[1].split(" · ")[0])
+  const params = new URL((await finder.getByRole("link", { name: "Draft invite", exact: true }).getAttribute("href"))!).searchParams
+  expect(params.get("ctz")).toBe("America/Phoenix"); expect(params.has("add")).toBe(false); expect(params.get("text")).toBe("Officer check-in")
+  await finder.getByRole("button", { name: "Remove Sam", exact: true }).click()
+  await expect(finder.getByTestId("mt-row-sam")).toHaveCount(0)
   await expect(page.getByTestId("your-cheers")).toBeVisible()   // Cheers R1: Your cheers replaces the Contributions board
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1)
 })
 
-test("meeting finder: paint my week on the left, see the group on the right, pick a time", async ({ page }) => {
+test("my availability: view-only until Edit, drag every week, Only this week in purple, Undo and keyboard", async ({ page }) => {
   await page.goto("/#/team")
   const finder = page.getByTestId("meeting-finder")
-  const mine = finder.getByTestId("my-grid"), group = finder.getByTestId("group-grid")
-  await expect(mine.getByRole("gridcell")).toHaveCount(196); await expect(group.getByRole("gridcell")).toHaveCount(196)
-  // Alex is free Thu 6–8 pm; paint Friday 6:00–7:00 pm by dragging two half-hour cells.
-  const cell = (grid: typeof mine, label: string) => grid.getByRole("gridcell", { name: label, exact: true })
-  await cell(mine, "Fri 6:30 pm · not free").scrollIntoViewIfNeeded()
-  const a = await cell(mine, "Fri 6:00 pm · not free").boundingBox(), b = await cell(mine, "Fri 6:30 pm · not free").boundingBox()
+  await finder.getByRole("button", { name: "My availability", exact: true }).click()
+  const mine = finder.getByTestId("my-grid")
+  await expect(mine.getByRole("gridcell")).toHaveCount(196)
+  const cell = (label: string) => mine.getByRole("gridcell", { name: label, exact: true })
+  const alex = () => page.evaluate(() => JSON.parse(localStorage.getItem("platypus.v1.demo")!).people.find((p: { id: string }) => p.id === "alex"))
+  await cell("Sat Oct 31 8:00 am · not available").click()
+  await expect(cell("Sat Oct 31 8:00 am · not available")).toHaveCount(1)
+  await finder.getByRole("button", { name: "Edit", exact: true }).click()
+  await expect(finder.getByRole("button", { name: "Every week", exact: true })).toHaveAttribute("aria-pressed", "true")
+  // Drag across two half hours of today (Saturday): both become every-week time.
+  await cell("Sat Oct 31 8:30 am · not available").scrollIntoViewIfNeeded()
+  const a = await cell("Sat Oct 31 8:00 am · not available").boundingBox(), b = await cell("Sat Oct 31 8:30 am · not available").boundingBox()
   await page.mouse.move(a!.x + 3, a!.y + 3); await page.mouse.down(); await page.mouse.move(b!.x + 3, b!.y + 3); await page.mouse.up()
-  await expect(cell(mine, "Fri 6:00 pm · free")).toHaveCount(1); await expect(cell(mine, "Fri 6:30 pm · free")).toHaveCount(1)
-  expect(await page.evaluate(() => JSON.parse(localStorage.getItem("platypus.v1.demo")!).people.find((p: { id: string }) => p.id === "alex").availabilityOverrides["2026-10-30:20"])).toBe(true)
-  await expect(group.getByRole("gridcell", { name: "Fri Oct 30 6:00 pm · 1 of 5 free", exact: true })).toHaveCount(1)
-  // A second press-and-drag over the cell removes it; hovering never changes it.
-  const remove = await cell(mine, "Fri 6:00 pm · free").boundingBox()
-  await page.mouse.move(remove!.x + 3, remove!.y + 3); await page.mouse.down(); await page.mouse.up()
-  await expect(cell(mine, "Fri 6:00 pm · not free")).toHaveCount(1)
-  // Hover names who is free; click picks a time and offers a Calendar draft.
-  await group.getByRole("gridcell", { name: "Thu Oct 29 6:00 pm · 4 of 5 free", exact: true }).hover()
-  await expect(finder.getByRole("status").first()).toContainText("Free: Alex, Maya, Jordan, Priya · Not free: Sam")
-  await group.getByRole("gridcell", { name: "Thu Oct 29 6:30 pm · 5 of 5 free", exact: true }).click()
-  await expect(finder.getByTestId("picked-time")).toContainText("Thu Oct 29, 6:30 pm–7:00 pm · 5 of 5 free")
-  const href = (await finder.getByRole("link", { name: "Open Calendar draft for picked time", exact: true }).getAttribute("href"))!
-  expect(new URL(href).searchParams.get("dates")).toBe("20261029T183000/20261029T190000")
-  // Keyboard: arrow keys move, Enter toggles my cell.
-  await cell(mine, "Sat 8:00 am · not free").focus(); await page.keyboard.press("Enter")
-  await expect(cell(mine, "Sat 8:00 am · free")).toHaveCount(1)
+  await expect(cell("Sat Oct 31 8:00 am · available every week")).toHaveCount(1); await expect(cell("Sat Oct 31 8:30 am · available every week")).toHaveCount(1)
+  expect((await alex()).freeSlots).toContainEqual({ day: 6, from: "08:00", to: "09:00" })
+  await finder.getByRole("button", { name: "↶ Undo", exact: true }).click()
+  await expect(cell("Sat Oct 31 8:00 am · not available")).toHaveCount(1)
+  // Only this week: a dashed purple frame names the week, and the change is a dated exception.
+  await finder.getByRole("button", { name: "Only this week", exact: true }).click()
+  await expect(finder.getByText(/Changes apply to .* only/)).toBeVisible()
+  await cell("Sat Oct 31 8:00 am · not available").click()
+  await expect(cell("Sat Oct 31 8:00 am · available only this week")).toHaveClass(/once/)
+  expect((await alex()).availabilityOverrides["2026-10-31:0"]).toBe(true)
+  // Keyboard: arrow keys move, Enter toggles.
+  await cell("Sat Oct 31 8:00 am · available only this week").focus(); await page.keyboard.press("ArrowDown"); await page.keyboard.press("ArrowDown"); await page.keyboard.press("Enter")
+  await expect(cell("Sat Oct 31 9:00 am · available only this week")).toHaveCount(1)
+  // Done, then Edit again starts on Every week.
+  await finder.getByRole("button", { name: "Done", exact: true }).click()
+  await expect(finder.getByRole("button", { name: "Weekday evenings", exact: true })).toHaveCount(0)
+  await finder.getByRole("button", { name: "Edit", exact: true }).click()
+  await expect(finder.getByRole("button", { name: "Every week", exact: true })).toHaveAttribute("aria-pressed", "true")
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1)
 })
 
@@ -257,12 +267,16 @@ test("a tampered invitation cannot reveal the setup form or change saved state",
 
 test("meeting availability supports a real tap to add and remove a dated exception", async ({ page }, info) => {
   await page.goto("/#/team")
+  const finder = page.getByTestId("meeting-finder")
+  await finder.getByRole("button", { name: "My availability", exact: true }).click()
+  await finder.getByRole("button", { name: "Edit", exact: true }).click()
+  await finder.getByRole("button", { name: "Only this week", exact: true }).click()
   const grid = page.getByTestId("my-grid")
-  const cell = grid.getByRole("gridcell", { name: "Sat 8:00 am · not free", exact: true })
+  const cell = grid.getByRole("gridcell", { name: "Sat Oct 31 8:00 am · not available", exact: true })
   if (info.project.name === "mobile") await cell.tap(); else await cell.click()
-  const selected = grid.getByRole("gridcell", { name: "Sat 8:00 am · free", exact: true })
+  const selected = grid.getByRole("gridcell", { name: "Sat Oct 31 8:00 am · available only this week", exact: true })
   await expect(selected).toHaveAttribute("aria-selected", "true")
-  expect(await page.evaluate(() => JSON.parse(localStorage.getItem("platypus.v1.demo")!).people[0].availabilityOverrides["2026-10-31:0"])).toBe(true)
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem("platypus.v1.demo")!).people.find((p: { id: string }) => p.id === "alex").availabilityOverrides["2026-10-31:0"])).toBe(true)
   if (info.project.name === "mobile") await selected.tap(); else await selected.click()
   await expect(cell).toHaveAttribute("aria-selected", "false")
 })

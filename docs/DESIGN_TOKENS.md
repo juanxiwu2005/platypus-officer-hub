@@ -86,6 +86,7 @@ Lowest to highest:
 | `--accent-soft` | #e4f1ef | #14302c | Soft brand background |
 | `--on-accent` | #ffffff | #06201d | Text on the brand color |
 | `--warn` / `--warn-soft` | #8f5206 / #fbf0dc | #e7a74a / #33270f | Caution (text/background) |
+| `--once` / `--once-soft` | #6d4bc4 / #efe9fb | #a98bf0 / #2a2340 | Availability for one week only (Meeting time > My availability); never a status |
 | `--late` / `--late-soft` | #b42318 / #fbe7e5 | #f08a80 / #3a1c19 | Late/stuck (text/background) |
 | `--good` / `--good-soft` | #197d36 / #e3f4e7 | #6fcf8a / #15301d | Done (text/background) |
 | `--edge` | #878f8b | #5f6965 | Edges of hollow dots, dashed avatars, and Gantt vertical lines |
