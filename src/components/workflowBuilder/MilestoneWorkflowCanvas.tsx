@@ -30,7 +30,7 @@ const stationTestId = (station: LaneStation) => station.id === WORKFLOW_START ? 
 export function MilestoneWorkflowCanvas({ steps, graph, teams, eventDate, selected, selectMode, checked, onSelect, onToggleCheck, onMove, onAddTask }: MilestoneWorkflowCanvasProps) {
   const viewport = useRef<HTMLDivElement>(null), gesture = useRef<Gesture | null>(null), suppressClick = useRef(false)
   const [available, setAvailable] = useState(1040), [zoom, setZoom] = useState<number | null>(null), [moving, setMoving] = useState<Moving | null>(null), [dropNote, setDropNote] = useState("")
-  const layout = useMemo(() => buildLaneLayout(steps, graph, { availableWidth: available - 4 }), [steps, graph, available])
+  const layout = useMemo(() => buildLaneLayout(steps, graph, { availableWidth: available - 4, spacing: "compact" }), [steps, graph, available])
   const dates = useMemo(() => workflowMilestoneDates(graph, eventDate), [graph, eventDate])
   // Fit shows the whole chart; the default opens at a readable size and scrolls sideways when the chart is wider.
   const fit = Math.min(1, Math.max(MIN_ZOOM, (available - 4) / layout.width))
@@ -122,7 +122,7 @@ export function MilestoneWorkflowCanvas({ steps, graph, teams, eventDate, select
   }
   const clickStation = (event: MouseEvent<HTMLButtonElement>, id: string) => { if (!swallowDragClick(event)) onSelect(id) }
 
-  return <div className="wfx" data-testid="workflow-dot-canvas">
+  return <div className="wfx is-compact" data-testid="workflow-dot-canvas">
     <div className="wfx-controls">
       <div className="wfx-zoom" role="group" aria-label="Canvas zoom">
         <button type="button" className="btn small" aria-label="Zoom out" disabled={scale <= MIN_ZOOM} onClick={() => setZoom(Math.max(MIN_ZOOM, scale - ZOOM_STEP))}>−</button>

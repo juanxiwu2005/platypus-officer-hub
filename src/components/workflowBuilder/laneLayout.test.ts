@@ -24,6 +24,22 @@ function standardLike(pre = [7, 5, 6, 6, 8, 8], post = [3, 2, 4]) {
 }
 
 describe("one-row lane layout", () => {
+  it("compact spacing tightens the gaps but still spreads each branch's dots evenly to its lane edges", () => {
+    const { steps, graph } = standardLike(), standard = buildLaneLayout(steps, graph), compact = buildLaneLayout(steps, graph, { spacing: "compact" })
+    expect(compact.height).toBeLessThan(standard.height * 0.85)
+    expect(compact.width).toBeLessThan(standard.width)
+    expect(compact.dotY).toBeLessThan(LANE_DOT_Y)
+    for (const lane of compact.lanes) {
+      expect(lane.points.every(point => point.y === lane.y + compact.dotY)).toBe(true)
+      if (lane.points.length < 2) continue
+      const xs = lane.points.map(point => point.x), steps = xs.slice(1).map((x, index) => x - xs[index])
+      expect(Math.max(...steps) - Math.min(...steps)).toBeLessThan(0.05)
+      expect(xs[0] - lane.x).toBeCloseTo(lane.x + lane.width - xs.at(-1)!, 1)
+    }
+    const short = compact.lanes.find(lane => lane.points.length === 5)!, long = compact.lanes.find(lane => lane.points.length === 8)!
+    expect(short.width).toBe(long.width)
+  })
+
   it("keeps every standard branch on one row, balanced above and below a centred main line", () => {
     const { steps, graph } = standardLike(), layout = buildLaneLayout(steps, graph)
     expect(layout.lanes).toHaveLength(9)

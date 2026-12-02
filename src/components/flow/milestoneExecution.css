@@ -26,7 +26,7 @@
 .mxe-key.is-risk::after { top: -3px; right: -3px; width: 8px; height: 8px; }
 .mxe-task strong { display: -webkit-box; max-width: 100px; font-size: var(--fs-md); font-weight: 600; line-height: 1.25; text-align: center; overflow-wrap: normal; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .mxe-task > span { max-width: 108px; font-size: var(--fs-sm); color: var(--muted); text-align: center; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-/* Main-line labels sit on an opaque chip so branch curves leaving the station pass behind them, as in Settings. */
-.mxe-task.is-shared strong, .mxe-task.is-shared > span { padding: 0 var(--s2); border-radius: var(--r-xs); background: var(--surface); }
+/* Main-line labels keep a surface-coloured halo instead of an opaque chip, as in Settings: branch curves stay visible behind the text. */
+.mxe-task.is-shared strong, .mxe-task.is-shared > span { --wfx-halo: var(--surface); padding: 0 var(--s2); text-shadow: 0 0 1px var(--wfx-halo), 1px 1px 0 var(--wfx-halo), -1px -1px 0 var(--wfx-halo), 1px -1px 0 var(--wfx-halo), -1px 1px 0 var(--wfx-halo), 0 2px 0 var(--wfx-halo), 2px 0 0 var(--wfx-halo), 0 -2px 0 var(--wfx-halo), -2px 0 0 var(--wfx-halo), 0 0 4px var(--wfx-halo); }
 .mxe-task:focus-visible { outline: 2px solid var(--accent); outline-offset: var(--s1); border-radius: var(--r-sm); }
 .mxe-unplaced { display: flex; flex-wrap: wrap; gap: var(--s4); margin-top: var(--s5); }
