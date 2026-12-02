@@ -94,7 +94,7 @@ function RoleInspector({ role, roles, people, teams, counts, templateName, onCha
   const teamNote = role.fn === "advisor" ? "Advisors are not part of workflow teams." : !saved ? "Choose a team once the new role is saved." : !teams.length ? "Add a team first." : null
   return <>
     <header className="rt-inspector-head"><h2 id="rt-inspector-title">{role.displayName.trim() || "Untitled role"}</h2><Close onClose={onClose} /></header>
-    <label>Title<input type="text" value={role.displayName} maxLength={60} onChange={e => onChange(patchRole(roles, role.id, { displayName: e.target.value }, true))} /></label>
+    <label>Title<input type="text" value={role.displayName} maxLength={60} onChange={e => onChange(patchRole(roles, role.id, { displayName: e.target.value }, !saved))} /></label>
     {person
       ? <label>Officer name<input type="text" value={person.name} maxLength={80} onChange={e => changePerson({ name: e.target.value })} /></label>
       : <div className="form-stack tight"><span className="cap">Officer</span><p className="small muted">Open position</p></div>}

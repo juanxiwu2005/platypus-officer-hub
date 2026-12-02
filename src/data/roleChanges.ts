@@ -1,4 +1,4 @@
-import type { DemoState, Node, Role } from "./types"
+import type { ChecklistItem, DemoState, Node, Org, Role, WorkflowTemplateContent } from "./types"
 import { canLead } from "./changeReview"
 import { applySchedule } from "../engine/schedule"
 import { addNotices } from "./taskWorkflow"
@@ -42,12 +42,42 @@ export function changeRole(s: DemoState, a: RoleChange): DemoState {
     ...next,
     nodes: next.nodes.map(n => n.approverRoleId === role.id || n.consultedRoleIds.includes(role.id) || n.informedRoleIds.includes(role.id)
       ? { ...n, approverRoleId: n.approverRoleId === role.id ? into.id : n.approverRoleId, consultedRoleIds: swap(n.consultedRoleIds, role.id, into.id), informedRoleIds: swap(n.informedRoleIds, role.id, into.id) } : n),
-    org: steps?.some(st => st.ownerRoleId === role.id) ? { ...next.org, eventWorkflow: { ...next.org.eventWorkflow!, steps: steps.map(st => st.ownerRoleId === role.id ? { ...st, ownerRoleId: into.id } : st) } } : next.org,
+    org: withoutRole(steps?.some(st => st.ownerRoleId === role.id) ? { ...next.org, eventWorkflow: { ...next.org.eventWorkflow!, steps: steps.map(st => st.ownerRoleId === role.id ? { ...st, ownerRoleId: into.id } : st) } } : next.org, role.id, into),
     // Roles that reported to the closed one now report to whoever it reported to.
     roles: next.roles.filter(r => r.id !== role.id).map(r => r.reportsToId === role.id ? { ...r, reportsToId: role.reportsToId ?? null } : r),
     archivedRoles: [...next.archivedRoles, { ...role, archivedOn: s.today, closedInto: into.id }],
   }
   return applySchedule(next)
+}
+
+/**
+ * The closed role leaves the club's settings that name it, so they still save: workflow template drafts and saved versions (step
+ * owners and branch default roles move to the role that takes over; an advisor cannot own a step, so its steps fall back to their
+ * function), the role → team map (the closed role's entry goes; the other role keeps its own team), and the onboarding checklist
+ * (items only for the closed role go to the other role; "hidden for" drops it). Returns the same object when nothing names the role.
+ */
+function withoutRole(org: Org, closedId: string, into: Role): Org {
+  const owner = into.fn === "advisor" ? null : into.id
+  const content = <T extends WorkflowTemplateContent>(c: T): T => {
+    const steps = c.steps.some(st => st.ownerRoleId === closedId) ? c.steps.map(st => st.ownerRoleId === closedId ? { ...st, ownerRoleId: owner } : st) : c.steps
+    const branches = c.branches?.some(b => b.defaultRoleId === closedId) ? c.branches.map(b => b.defaultRoleId === closedId ? { ...b, defaultRoleId: into.id } : b) : c.branches
+    return steps === c.steps && branches === c.branches ? c : { ...c, steps, ...(branches ? { branches } : {}) }
+  }
+  let changed = false
+  const templates = org.workflowTemplates?.map(t => {
+    const versions = t.versions.map(content), draft = t.draft && content(t.draft)
+    if (draft === t.draft && versions.every((v, i) => v === t.versions[i])) return t
+    changed = true
+    return { ...t, versions, ...(draft ? { draft } : {}) }
+  })
+  const roleTeams = org.workflowRoleTeams && closedId in org.workflowRoleTeams ? Object.fromEntries(Object.entries(org.workflowRoleTeams).filter(([id]) => id !== closedId)) : org.workflowRoleTeams
+  const checklist = org.onboardingChecklist
+  const names = (item: ChecklistItem) => item.roleIds.includes(closedId) || item.hiddenFor.includes(closedId)
+  const modules = checklist?.modules.some(m => m.items.some(names))
+    ? checklist.modules.map(m => m.items.some(names) ? { ...m, items: m.items.map(item => names(item) ? { ...item, roleIds: swap(item.roleIds, closedId, into.id), hiddenFor: item.hiddenFor.filter(id => id !== closedId) } : item) } : m)
+    : checklist?.modules
+  if (!changed && roleTeams === org.workflowRoleTeams && modules === checklist?.modules) return org
+  return { ...org, ...(changed ? { workflowTemplates: templates } : {}), ...(roleTeams !== org.workflowRoleTeams ? { workflowRoleTeams: roleTeams } : {}), ...(checklist && modules !== checklist.modules ? { onboardingChecklist: { ...checklist, modules: modules! } } : {}) }
 }
 
 /** Open tasks and contacts to another role. Tasks become Not claimed and wait for the new holder to tap "I've got it" (nobody owns them if the role is open). */
