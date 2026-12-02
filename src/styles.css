@@ -301,7 +301,8 @@ progress { accent-color: var(--accent); height: 8px; }
 .issue.warn { background: var(--warn-soft); color: var(--warn); }
 .field { display: grid; gap: 4px; font-size: var(--fs-sm); color: var(--muted); border: 0; padding: 0; margin: 0; min-width: 0; }
 .field legend { padding: 0; margin-bottom: 4px; }
-.field select, .field input, .field textarea, .dl-date input { width: 100%; }
+/* Radios and checkboxes in a field keep their own size: stretched to 100%, a flex label squeezed them to nothing (Playbook "Answer type", 2026-12-02). */
+.field select, .field input:not([type="checkbox"], [type="radio"]), .field textarea, .dl-date input { width: 100%; }
 .field-inline input { }
 .checks { display: flex; flex-wrap: wrap; gap: 4px 12px; color: var(--ink); font-size: var(--fs-md); }
 .checks label { display: inline-flex; gap: 4px; align-items: center; white-space: nowrap; }

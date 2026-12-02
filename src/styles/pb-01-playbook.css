@@ -107,6 +107,7 @@
 .pb-form .field, .pb-add .field { font-size: var(--fs-md); }
 .pb-radios { display: flex; flex-wrap: wrap; gap: var(--s6); }
 .pb-radio { display: inline-flex; align-items: center; gap: var(--s3); min-height: 24px; color: var(--ink); font-size: var(--fs-md); white-space: nowrap; cursor: pointer; }
+.pb-radio input { flex: none; margin: 0; accent-color: var(--accent); cursor: pointer; }
 .pb-note { margin: 0; }
 
 .pb-add { display: grid; gap: var(--s5); margin-bottom: var(--s6); }
