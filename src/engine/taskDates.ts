@@ -1,16 +1,15 @@
 import type { DemoState, Node } from "../data/types"
 import { addDays } from "../lib/dates"
 import { isBusinessDay, onOrAfter, shiftWork } from "./calendar"
+import { clubTaskDueDays } from "../data/settingsDefaults"
 
 /**
  * Dates for a task someone creates by hand or from the Ask form (M2b, Juanxi 2026-10-27).
  * Only this engine code computes them; the assistant never supplies a task date (AGENTS.md rule 3).
  */
-export const TASK_DUE_CHOICES = [3, 5, 7] as const
-export const taskDueDays = (s: DemoState) => {
-  const d = s.org.settings.taskDueDays
-  return Number.isInteger(d) && d! >= 1 && d! <= 30 ? d! : 5
-}
+export { TASK_DUE_CHOICES } from "../data/settingsDefaults"
+/** The club's task length: the same choices Settings offers (3, 5 or 7 days); anything else, or none, is the default. */
+export const taskDueDays = (s: DemoState) => clubTaskDueDays(s.org.settings)
 
 /** "Today + Y": the due date a new task starts with. The person can pick another. */
 export const defaultTaskDue = (s: DemoState) => addDays(s.today, taskDueDays(s))

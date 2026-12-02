@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react"
-import { BUFFER_CHOICES, type FirstEvent as FirstEventFields } from "../../data/settings"
+import type { FirstEvent as FirstEventFields } from "../../data/settings"
+import { CLUB_BUFFER_PRESETS } from "../../data/settingsDefaults"
 import { useStore } from "../../data/store"
 import { prefersReducedMotion } from "../../lib/motion"
 import { onboardingCopy } from "../copy"
@@ -88,7 +89,7 @@ export function FirstEventPlan({ planner }: { planner: FirstEventPlanner }) {
       <div className="ob6-buffer">
         <span id="ob6-buffer-label" className="ob6-buffer-label">{c.buffer}</span>
         <div className="seg ob6-seg" role="group" aria-labelledby="ob6-buffer-label">
-          {BUFFER_CHOICES.map(n => <button key={n} type="button" aria-pressed={buffer === n} aria-label={`${n} ${n === 1 ? c.day : c.days}`} onClick={() => patch({ buffer: n })}>{n}</button>)}
+          {CLUB_BUFFER_PRESETS.map(n => <button key={n} type="button" aria-pressed={buffer === n} aria-label={`${n} ${n === 1 ? c.day : c.days}`} onClick={() => patch({ buffer: n })}>{n}</button>)}
         </div>
         <p className="small ob6-example" data-testid="buffer-example">{c.bufferExample.replace("{official}", fmtShort(example.official)).replace("{club}", fmtShort(example.club))}</p>
       </div>

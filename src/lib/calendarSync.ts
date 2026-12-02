@@ -16,11 +16,24 @@ const PHOENIX_OFFSET_MS = 7 * 3_600_000
 
 export interface BusyRange { start: number; end: number }
 
-const linkKey = (personId: string) => `platypus-calendar-link:${personId}`
+/** Under the "platypus." prefix every key this app writes uses, so resetting the demo (src/main.tsx clearSavedDemo) removes it too. */
+export const linkKey = (personId: string) => `platypus.calendar-link.${personId}`
+/** The key the first builds used (2026-12-01). Read once and moved to linkKey. */
+export const oldLinkKey = (personId: string) => `platypus-calendar-link:${personId}`
 const local = (): Storage | null => { try { return window.localStorage } catch { return null } }
 
 export function readCalendarLink(personId: string): string {
-  try { return local()?.getItem(linkKey(personId)) ?? "" } catch { return "" }
+  try {
+    const store = local()
+    if (!store) return ""
+    const link = store.getItem(linkKey(personId))
+    if (link !== null) return link
+    const old = store.getItem(oldLinkKey(personId))
+    if (old === null) return ""
+    // Move it once; if this browser will not take the new key, keep using the old one.
+    try { store.setItem(linkKey(personId), old); store.removeItem(oldLinkKey(personId)) } catch { /* storage full or blocked */ }
+    return old
+  } catch { return "" }
 }
 /** False when this browser cannot keep it (private window, storage full); the link then lasts until reload. */
 export function saveCalendarLink(personId: string, link: string): boolean {
@@ -29,6 +42,7 @@ export function saveCalendarLink(personId: string, link: string): boolean {
     if (!store) return false
     if (link) store.setItem(linkKey(personId), link)
     else store.removeItem(linkKey(personId))
+    store.removeItem(oldLinkKey(personId))
     return true
   } catch { return false }
 }
