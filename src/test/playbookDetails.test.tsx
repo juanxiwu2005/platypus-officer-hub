@@ -109,4 +109,22 @@ describe("Playbook answers in Details", () => {
     expect(screen.getByTestId("pb-edit-kind").textContent).toContain("You are editing a tip.")
     expect(screen.queryByTestId("pb-kind")).toBeNull()
   })
+
+  it("an open question's ⋯ sits in its head row, with no footer line of its own; Edit has Cancel and no demo line", async () => {
+    await open(seedDemo(undefined, "v2"))
+    expect(within(row("pq-4")).queryByRole("button", { name: "More actions for this question" })).toBeNull()
+    expand("pq-4")
+    const head = row("pq-4").querySelector(".pb-q-head") as HTMLElement
+    const more = within(head).getByRole("button", { name: "More actions for this question" })
+    expect(row("pq-4").querySelector(".pb-row-foot")).toBeNull()
+    fireEvent.click(more)
+    fireEvent.click(screen.getByRole("menuitem", { name: "Delete question" }))
+    expect(row("pq-4").querySelector(".pb-row-foot")).not.toBeNull()
+    fireEvent.click(answer("pa-9"))
+    const detail = await screen.findByTestId("pb-detail")
+    fireEvent.click(within(detail).getByTestId("pb-edit"))
+    const form = within(detail).getByTestId("pb-edit-form")
+    expect(within(form).getByRole("button", { name: "Cancel" })).toBeTruthy()
+    expect(form.textContent).not.toMatch(/fictional|Discard/)
+  })
 })

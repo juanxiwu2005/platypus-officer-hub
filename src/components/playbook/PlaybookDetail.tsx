@@ -145,7 +145,7 @@ function EditAnswer({ a, onDone }: { a: PlaybookAnswer; onDone: () => void }) {
   }}>
     {!manage && <p className="small muted pb-detail-rights" data-testid="pb-edit-kind">You are editing a {KIND_LABEL[a.kind].toLowerCase()}. Only {managerWho(state)} can change its type.</p>}
     <AnswerFields manage={manage} kind={kind} setKind={setKind} text={text} setText={setText} autoFocus />
-    <div className="action-row"><button type="submit" className="btn btn-primary" disabled={!text.trim()}>Save</button><button type="button" className="btn" onClick={onDone}>Discard changes</button></div>
+    <div className="action-row"><button type="submit" className="btn btn-primary" disabled={!text.trim()}>Save</button><button type="button" className="btn" onClick={onDone}>Cancel</button></div>
   </form>
 }
 

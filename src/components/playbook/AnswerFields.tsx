@@ -27,6 +27,6 @@ export function AnswerFields({ manage, kind, setKind, text, setText, label = "An
       <span>{label}</span>
       <textarea rows={4} maxLength={MAX_ANSWER_TEXT} value={text} onChange={e => setText(e.target.value)} autoFocus={autoFocus} aria-describedby={`${id}-note`} />
     </label>
-    <p className="small muted pb-note" id={`${id}-note`}>{text.length}/{MAX_ANSWER_TEXT} · Demo: use fictional names only.</p>
+    <p className="small muted pb-note" id={`${id}-note`}>{text.length}/{MAX_ANSWER_TEXT}</p>
   </>
 }

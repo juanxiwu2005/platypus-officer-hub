@@ -41,6 +41,9 @@
   border-color: transparent; background: transparent; color: var(--muted);
 }
 .pb-ask:hover { color: var(--accent-ink); background: var(--surface-2); }
+/* An open question's ⋯ (Edit question, Delete question) sits in its head row, just before Ask AI, so it takes no line of its own. */
+.pb-q.has-menu .pb-q-btn { grid-template-columns: minmax(0, 1fr) auto 32px var(--pb-ask-w) 16px; grid-template-areas: "text new more ask chev"; }
+.pb-q-more { grid-area: 1 / 1; justify-self: end; position: relative; z-index: var(--z-raised); margin-right: calc(var(--s2) + 16px + 2 * var(--pb-gap) + var(--pb-ask-w)); }
 .pb-ask svg { width: 16px; height: 16px; fill: currentColor; }
 
 /* An open row: its answers, each a button that opens it in Details. */
@@ -118,6 +121,8 @@
 .pb-detail-none { margin: var(--s5) 0 0; }
 .pb-detail-rights { margin: 0; }
 .pb-detail .mini-card { margin-top: var(--s5); }
+/* No line above Edit / This is wrong (Juanxi, 2026-12-02); the vote row already ends the facts. */
+.pb-detail .event-detail-foot { border-top: 0; padding-top: 0; margin-top: var(--s5); }
 .pb-detail-lede { margin: var(--s3) 0 0; }
 .pb-detail-form { display: grid; gap: var(--s5); margin-top: var(--s5); min-width: 0; }
 .pb-detail-form .seg { justify-self: start; }
