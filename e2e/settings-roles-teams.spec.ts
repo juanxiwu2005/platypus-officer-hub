@@ -23,6 +23,7 @@ test("the chart shows the preset teams as areas with their step counts, and Deta
   await expect(page.getByTestId("team-zone")).toHaveCount(4)
   // No second editor beside the chart: nothing is open until a role is picked, and then it opens in the side panel's Details.
   await expect(inspector(page)).toHaveCount(0)
+  await page.getByTestId("tab-details").click() // the side panel opens on Ask
   await expect(page.getByTestId("detail-empty")).toBeVisible()
   expect(await noOverflow(page)).toBeLessThanOrEqual(0)
   expect(await serious(page)).toEqual([])
@@ -35,6 +36,7 @@ test("the chart shows the preset teams as areas with their step counts, and Deta
 
   // Secretary moves to Marketing: the areas follow, and the Workflow canvas roster for Marketing lists Priya.
   await page.getByRole("button", { name: "Secretary, Priya Nair", exact: true }).click()
+  await expect(inspector(page).getByRole("heading", { level: 2 })).toHaveText("Secretary")
   await inspector(page).getByLabel("Team", { exact: true }).selectOption({ label: "Marketing" })
   await expect(page.getByTestId("team-save-status")).toContainText("Team saved for Secretary.")
   expect((await read(page)).org.workflowRoleTeams!["r-sec"]).toBe("workflow-marketing")

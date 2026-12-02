@@ -36,7 +36,11 @@ export function RolesTeams({ roles, people, onChange, status, roleTools }: { rol
   // Details shows this page's editor only while it holds our selection; closing Details (✕ or Escape) deselects the chart.
   const ours = !!picked && rail.detail?.kind === "roles" && rail.detail.id === detailId(picked)
   const selected: RolesSelection | null = ours && valid && view === "chart" ? picked : null
-  const select = (next: RolesSelection) => { setPicked(next); setView("chart"); rail.show({ kind: "roles", id: detailId(next) }) }
+  const select = (next: RolesSelection) => {
+    // The new editor mounts one render later; clear the previous one now so a fast edit can never land on the wrong role or team.
+    if (!picked || detailId(next) !== detailId(picked)) rail.setWorkflowDetail(null)
+    setPicked(next); setView("chart"); rail.show({ kind: "roles", id: detailId(next) })
+  }
   const close = () => { setPicked(null); rail.closeDetail() }
   const teamTag = (roleId: string) => { const i = teams.findIndex(t => t.id === roleTeams[roleId]); return i < 0 || state.roles.find(r => r.id === roleId)?.fn === "advisor" ? null : { name: teams[i].name, tone: i % TEAM_TONES } }
 
