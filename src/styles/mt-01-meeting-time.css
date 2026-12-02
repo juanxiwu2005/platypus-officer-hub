@@ -37,13 +37,13 @@
 .mt-sg[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
 .mt-sg.near[aria-pressed="true"] { background: var(--warn); color: var(--surface); }
 
-/* The day: one row per attendee */
+/* The day: one row per attendee. Free is one strong teal for everyone, so a light cell never reads as "only some people free". */
 .mt-dayhead { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s4) var(--s6); margin: var(--s2) 0 var(--s3); }
 .mt-dayhead h3 { margin: 0; font-size: var(--fs-base); }
 .mt-legend, .mt-keys { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3) var(--s6); font-size: var(--fs-sm); color: var(--muted); }
 .mt-legend { margin-left: auto; gap: var(--s3); }
 .mt-legend i, .mt-keys i { display: inline-block; width: 16px; height: 12px; border-radius: var(--r-xs); vertical-align: -1px; }
-.mt-legend i.f { background: color-mix(in srgb, var(--accent) 45%, var(--surface-2)); }
+.mt-legend i.f { background: color-mix(in srgb, var(--accent) 80%, var(--surface-2)); }
 .mt-legend i.x { background: repeating-linear-gradient(135deg, var(--surface-2) 0 4px, transparent 4px 8px); border: 1px solid var(--line); }
 .mt-scroll { overflow-x: auto; }
 .mt-board { position: relative; min-width: 600px; user-select: none; -webkit-user-select: none; touch-action: pan-y; }
@@ -57,7 +57,7 @@
 .mt-track, .mt-ticks { display: grid; grid-template-columns: repeat(28, minmax(0, 1fr)); height: 100%; }
 .mt-track { cursor: pointer; }
 .mt-track i { margin: 7px 0; border-left: 1px solid var(--line); }
-.mt-track i.on { background: color-mix(in srgb, var(--accent) 45%, var(--surface-2)); }
+.mt-track i.on { background: color-mix(in srgb, var(--accent) 80%, var(--surface-2)); }
 .mt-track i.off { background: repeating-linear-gradient(135deg, var(--surface-2) 0 4px, transparent 4px 8px); }
 .mt-ticks span { font-size: var(--fs-xs); color: var(--muted); white-space: nowrap; }
 .mt-ticks span::before, .mt-h::before { content: attr(data-h); }
@@ -70,7 +70,8 @@
 /* Room for a second calendar button beside Draft invite. */
 .mt-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--s4); margin-top: var(--s5); }
 
-/* My availability */
+/* My availability: narrower than the card and centred (Juanxi 2026-12-02). */
+.mt-mine { max-width: 880px; margin: 0 auto; }
 .mt-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s4) var(--s5); margin-bottom: var(--s5); }
 .mt-weeknav { display: inline-flex; align-items: center; gap: var(--s3); }
 .mt-weeknav > span { min-width: 9.5em; text-align: center; font-size: var(--fs-md); white-space: nowrap; }

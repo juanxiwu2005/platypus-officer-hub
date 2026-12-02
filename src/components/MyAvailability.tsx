@@ -137,16 +137,17 @@ export function MyAvailability() {
 
   return <div className="mt-mine" data-testid="my-availability">
     <div className="mt-tools">
-      {editing && <div className="seg" role="group" aria-label="Changes apply to">
-        <button type="button" aria-pressed={scope === "week"} onClick={() => { setScope("week"); setConfirming(false) }}>Every week</button>
-        <button type="button" aria-pressed={scope === "once"} onClick={() => { setScope("once"); setConfirming(false) }}>Only this week</button>
-      </div>}
       <span className="mt-weeknav">
         <button type="button" className="btn small" disabled={week === 0} onClick={() => { setWeek(week - 1); setConfirming(false) }} aria-label="Previous week">‹</button>
         <span>{weekLabel(start)}</span>
         <button type="button" className="btn small" disabled={week >= 20} onClick={() => { setWeek(week + 1); setConfirming(false) }} aria-label="Next week">›</button>
       </span>
       <span className="mt-grow" />
+      {/* The week arrows stay alone on the left; Every week / Only this week sits on the right with the edit tools (Juanxi 2026-12-02). */}
+      {editing && <div className="seg" role="group" aria-label="Changes apply to">
+        <button type="button" aria-pressed={scope === "week"} onClick={() => { setScope("week"); setConfirming(false) }}>Every week</button>
+        <button type="button" aria-pressed={scope === "once"} onClick={() => { setScope("once"); setConfirming(false) }}>Only this week</button>
+      </div>}
       {editing && <span className="mt-etools">
         <button type="button" className="btn small" onClick={evenings}>Weekday evenings</button>
         <button type="button" className="btn small" onClick={() => { if (freeHours(saved) > 0) setConfirming(true) }}>Clear</button>
