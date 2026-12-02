@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test"
 
 // "Change this role" moved from the Handoff panel to Settings › People & roles (Juanxi, 2026-11-29): it sits folded under the selected
-// role in the inspector, for presidents and vice presidents. The same moves as e2e/handoff-stage6.spec.ts, from the new place.
+// role in its Details, for presidents and vice presidents. The same moves as e2e/handoff-stage6.spec.ts, from the new place.
 test.beforeEach(async ({ page }) => {
   await page.route("**/api/**", route => route.fulfill({ status: 503, json: { configured: false, message: "Offline role changes" } }))
   await page.goto("/#/settings")
@@ -39,7 +39,7 @@ test("closing a role from the inspector keeps it in the club's history", async (
   await panel.getByText("Change this role").click()
   await panel.getByRole("button", { name: "Close role, keep its history" }).click()
   await expect(page.getByRole("button", { name: "Outreach Chair, Open position", exact: true })).toHaveCount(0)
-  await expect(inspector(page).getByRole("heading", { level: 3 })).toHaveText("President")
+  await expect(inspector(page)).toHaveCount(0)
   await expect(page.getByTestId("closed-roles")).toContainText("Outreach Chair · closed ")
   const s = await saved(page)
   expect(s.roles.some((r: { displayName: string }) => r.displayName === "Outreach Chair")).toBe(false)

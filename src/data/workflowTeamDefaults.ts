@@ -50,6 +50,25 @@ export function ensureWorkflowPresetTeams(state: DemoState): DemoState {
   return { ...state, org: { ...state.org, workflowTeams: teams, workflowRoleTeams: roleTeams, workflowPresetTeamIds: presetIds } }
 }
 
+/**
+ * The work groups a president named in setup (ob-7, 2026-12-02), stored on the new club before the preset check runs. The four preset
+ * groups must all be there (they can be renamed, not removed, as in Settings); names follow Settings' rules (1–80 characters, distinct,
+ * up to 30 groups). The role map keeps only the club's non-advisor roles and existing groups ("" = no group). Anything invalid leaves the
+ * club as it was, so ensureWorkflowPresetTeams then gives it the standard groups.
+ */
+export function applySetupTeams(state: DemoState, teams: readonly WorkflowTeam[], roleTeams: Readonly<Record<string, string>>): DemoState {
+  if (!Array.isArray(teams) || !teams.length || teams.length > 30 || !roleTeams || typeof roleTeams !== "object") return state
+  const clean = teams.map(t => ({ id: typeof t?.id === "string" ? t.id : "", name: typeof t?.name === "string" ? t.name.trim() : "" }))
+  if (clean.some(t => !t.id || t.id.length > 100 || !t.name || t.name.length > 80)) return state
+  const ids = new Set(clean.map(t => t.id))
+  if (ids.size !== clean.length || new Set(clean.map(t => t.name.toLowerCase())).size !== clean.length) return state
+  if (WORKFLOW_PRESET_TEAMS.some(p => !ids.has(p.id))) return state
+  const roles = state.roles.filter(r => r.fn !== "advisor")
+  const map = Object.fromEntries(roles.map(r => { const t = roleTeams[r.id]; return [r.id, typeof t === "string" && ids.has(t) ? t : ""] }))
+  const presetIds = Object.fromEntries(WORKFLOW_PRESET_TEAMS.map(p => [p.key, p.id])) as Partial<Record<WorkflowPresetTeam, string>>
+  return { ...state, org: { ...state.org, workflowTeams: clean, workflowRoleTeams: map, workflowPresetTeamIds: presetIds } }
+}
+
 /** Fill missing standard-template grouping from explicit original step identities.
  * Before/after-event work stays in one team. Custom task names never infer a group.
  */

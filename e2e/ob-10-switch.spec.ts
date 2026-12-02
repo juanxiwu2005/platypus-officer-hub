@@ -13,13 +13,17 @@ test("a first visit runs welcome → founder flow → invite → officer preview
   await page.getByRole("button", { name: c.start }).click()
   await expect(page).toHaveURL(/#\/welcome\/founder\/name$/)
   await page.getByLabel(c.founder.name.field).fill("Moonlight Typing Society")
-  await page.getByRole("button", { name: "Welcome mixer" }).click()
-  await page.getByRole("button", { name: c.founder.firstEvent.cta }).click()
+  await next(page).click()
+  await page.getByRole("button", { name: c.founder.mission.presets[2] }).click()
+  await next(page).click()
+  await page.getByRole("button", { name: new RegExp(c.founder.start.standard) }).click()
+  await expect(page).toHaveURL(/#\/welcome\/founder\/groups$/)
   await next(page).click()
   await expect(page).toHaveURL(/#\/welcome\/founder\/team$/)
-  await page.getByRole("button", { name: c.founder.team.start }).click()
+  await next(page).click()                                                         // creates the club
   await expect(page.getByRole("heading", { level: 1, name: c.founder.invite.title })).toBeVisible()
-  await page.getByRole("button", { name: c.founder.invite.preview }).click()
+  await next(page).click()
+  await page.getByRole("button", { name: c.founder.ready.preview }).click()
   await expect(page).toHaveURL(/#\/welcome\/member\/invitation$/)
   await next(page).click(); await next(page).click()                              // invitation, reminders
   await page.getByRole("button", { name: c.member.busyWeeks.skip }).click()
@@ -29,11 +33,12 @@ test("a first visit runs welcome → founder flow → invite → officer preview
 
   const rec = await onboardingRecord(page)
   expect(rec.attempts).toHaveLength(1)
-  expect(rec.attempts[0]).toMatchObject({ entry: "start", outcome: "completed", flowVersion: "ob-6", setupChoice: "start-workspace" })
+  expect(rec.attempts[0]).toMatchObject({ entry: "start", outcome: "completed", flowVersion: "ob-7", setupChoice: "start-workspace" })
   const steps = rec.attempts[0].steps.map(s => `${s.step}:${s.event}`)
-  expect(steps.slice(0, 6)).toEqual(["founder.name:enter", "founder.name:leave", "founder.team:enter", "founder.team:leave", "founder.invite:enter", "founder.invite:leave"])
+  const founder = ["name", "mission", "start", "groups", "team", "invite", "ready"].flatMap(id => [`founder.${id}:enter`, `founder.${id}:leave`])
+  expect(steps.slice(0, 14)).toEqual(founder)
   for (const expected of ["member.invitation:enter", "member.busy-weeks:skip", "member.done:enter", "member.done:complete"]) expect(steps).toContain(expected)
-  expect(steps.some(x => /founder\.(reminders|constitution|goals|first-event|confirm)|member\.(you|about)/.test(x))).toBe(false)   // ob-6: three founder and four member screens
+  expect(steps.some(x => /founder\.(reminders|constitution|goals|first-event|confirm)|member\.(you|about)/.test(x))).toBe(false)   // ob-7: seven founder and four member screens
   expect(JSON.stringify(rec)).not.toContain("Moonlight")                                // behaviour only, never what was typed
   const stored = await page.evaluate(() => localStorage.getItem("platypus.v1.demo") ?? "")
   expect(stored).toContain("Moonlight Typing Society")                                  // …while the club itself was really created
@@ -91,8 +96,8 @@ test("the setup doors that are not the study link (/setup, Settings → Replay s
     await expect(page).toHaveURL(/#\/welcome\/founder\/name$/)
   }
   await page.getByLabel(c.founder.name.field).fill("Door Club")
-  await page.getByRole("button", { name: c.skip }).click()
-  await expect(page).toHaveURL(/#\/welcome\/founder\/team$/)
+  await next(page).click()
+  await expect(page).toHaveURL(/#\/welcome\/founder\/mission$/)
   const rec = await onboardingRecord(page)
   expect(rec.attempts).toHaveLength(1)
   expect(rec.attempts[0].steps.length).toBe(before)

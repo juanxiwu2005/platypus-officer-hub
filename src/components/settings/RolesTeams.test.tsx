@@ -3,7 +3,8 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import { MemoryRouter } from "react-router-dom"
 import type { DemoState } from "../../data/types"
 import { StoreProvider } from "../../data/store"
-import { base, current, show } from "../../test/roleViewsFixtures"
+import { RailProvider } from "../rail/RailContext"
+import { base, current, Details, show } from "../../test/roleViewsFixtures"
 import { PeopleChart } from "./RolesTeams"
 import WorkflowTeams from "./WorkflowTeams"
 
@@ -12,16 +13,24 @@ afterEach(() => { cleanup(); localStorage.clear(); vi.clearAllMocks() })
 
 const chart = (state: DemoState = base()) => {
   const onRoles = vi.fn(), onPerson = vi.fn()
-  render(<MemoryRouter><StoreProvider initial={state}><PeopleChart roles={state.roles} people={state.people} onRoles={onRoles} onPerson={onPerson} readOnly={false} /></StoreProvider></MemoryRouter>)
+  render(<MemoryRouter><StoreProvider initial={state}><RailProvider><PeopleChart roles={state.roles} people={state.people} onRoles={onRoles} onPerson={onPerson} readOnly={false} /><Details /></RailProvider></StoreProvider></MemoryRouter>)
   return { onRoles, onPerson }
 }
 const inspector = () => screen.getByTestId("roles-inspector")
 
 describe("People & roles chart", () => {
-  it("opens on the president and shows the four preset team areas with their step counts", () => {
+  it("draws no inspector beside the chart: a picked role opens in Details, and closing Details deselects it", () => {
     chart()
+    expect(screen.queryByTestId("roles-inspector")).toBeNull()
+    const president = screen.getByRole("button", { name: "President, Alex Rivera" })
+    expect(president.getAttribute("aria-pressed")).toBe("false")
+    fireEvent.click(president)
+    expect(inspector().closest("aside")?.getAttribute("aria-label")).toBe("Details")
     expect(within(inspector()).getByRole("heading", { level: 3 }).textContent).toBe("President")
-    expect(screen.getByRole("button", { name: "President, Alex Rivera" }).getAttribute("aria-pressed")).toBe("true")
+    expect(president.getAttribute("aria-pressed")).toBe("true")
+    fireEvent.click(screen.getByRole("button", { name: "Close details" }))
+    expect(screen.queryByTestId("roles-inspector")).toBeNull()
+    expect(president.getAttribute("aria-pressed")).toBe("false")
     for (const name of ["Club leadership · 1 step", "Operations · 25 steps", "Marketing · 8 steps", "Finance · 12 steps"]) expect(screen.getByRole("button", { name: `${name}, show team` })).toBeTruthy()
   })
 
@@ -32,8 +41,8 @@ describe("People & roles chart", () => {
     expect(onPerson).toHaveBeenLastCalledWith("maya", { asuId: "9999" })
     fireEvent.change(within(inspector()).getByLabelText("Duties"), { target: { value: "Keeps the books." } })
     expect(onRoles.mock.lastCall![0].find((r: { id: string }) => r.id === "r-fin").duties).toBe("Keeps the books.")
-    fireEvent.keyDown(inspector(), { key: "Escape" })
-    expect(within(inspector()).getByRole("heading", { level: 3 }).textContent).toBe("President")
+    fireEvent.click(screen.getByRole("button", { name: "Events lead, Jordan Patel" }))
+    expect(within(inspector()).getByRole("heading", { level: 3 }).textContent).toBe("Events lead")
   })
 
   it("a team area opens a read-only team summary", () => {
@@ -47,6 +56,7 @@ describe("People & roles chart", () => {
 
   it("shows the contact list with a Team column", () => {
     chart()
+    fireEvent.click(screen.getByRole("button", { name: "Secretary, Priya Nair" }))
     fireEvent.click(screen.getByRole("button", { name: "Contact list" }))
     expect(screen.queryByTestId("roles-inspector")).toBeNull()
     expect(screen.getByRole("columnheader", { name: "Team" })).toBeTruthy()

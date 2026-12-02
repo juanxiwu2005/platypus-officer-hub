@@ -30,15 +30,21 @@ async function session(page: Page) {
   await expect(page.locator("main h1")).toHaveText("Playbook")
   // 1. Setup through the walkthrough: the study link begins the session
   await page.goto("/#/start")
-  await expect(page.getByRole("heading", { level: 1, name: "Name your club" })).toBeVisible()
+  await expect(page.getByRole("heading", { level: 1, name: "What's your club called?" })).toBeVisible()
   await page.getByLabel(c.founder.name.field).fill("Fictional Lantern Society")
-  // The three-screen founder flow (ob-6): the first event on screen 1, then Team, whose Start workspace finishes setup, then Invite.
-  await page.getByRole("button", { name: "Welcome mixer" }).click()
-  await page.getByRole("button", { name: c.founder.firstEvent.cta }).click()
+  // The ob-7 founder flow: Mission, Start, Work groups, Who does what (Continue creates the club), Invite, Ready.
+  await page.getByRole("button", { name: c.next, exact: true }).click()
+  await page.getByRole("button", { name: c.founder.mission.presets[0] }).click()
+  await page.getByRole("button", { name: c.next, exact: true }).click()
+  await page.getByRole("button", { name: new RegExp(c.founder.start.standard) }).click()
+  await expect(page).toHaveURL(/#\/welcome\/founder\/groups$/)
+  await page.getByRole("button", { name: c.next, exact: true }).click()
+  // Standard officers start with empty seats (ob-7); the fictional sample names give the reminder below an officer to reach.
+  await page.getByRole("button", { name: c.founder.team.sample }).click()
   await next(page)
-  await page.getByRole("button", { name: c.founder.team.start }).click()
   await expect(page.getByRole("heading", { level: 1, name: c.founder.invite.title })).toBeVisible()
-  await page.getByRole("button", { name: c.founder.invite.today }).click()
+  await page.getByRole("button", { name: c.next, exact: true }).click()
+  await page.getByRole("button", { name: c.founder.ready.today }).click()
   await expect(page.locator("main h1")).toHaveText("Reminders")      // FB-8: the home page is the reminder centre
   // ob-5 (S2): the walkthrough no longer asks how reminders go out, so the president picks "I review, then I send" in Settings: the mode where
   // a person opens the draft, so the draft link is still logged below ("I review, Platypus sends" approves in one click with no draft link:
@@ -53,11 +59,17 @@ async function session(page: Page) {
   await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("platypus.v1.demo") ?? "{}").org?.settings?.reminderMode)).toBe("review_then_self")
   // 2. Prepare one reminder in the reminder composer (choose a channel, open the draft: the outside page is stopped). The home page now
   // combines each person's tasks into one email in its own panel; a single-task reminder (ui.reminder, data dictionary §5.1) opens from Ask.
-  await ask(page, "Remind Jordan about the workshop checklist")
+  // ob-7: a new club starts on automatic sending (Juanxi, 2026-12-02), so everything due on the day it was made was already sent. Two days
+  // on (the board's "next check"), the next reminder is due and is reviewed by hand in the mode chosen above.
+  await page.getByTestId("demo-menu").click()
+  await page.getByTestId("clock-1").click(); await page.getByTestId("clock-1").click()
+  await page.keyboard.press("Escape")
+  await ask(page, "Remind Riley about the workshop checklist")
   await page.getByRole("button", { name: "Open the draft" }).last().click()
   const panel = page.getByTestId("nudge-panel")
   await expect(panel).toBeVisible()
   await expect(panel.getByTestId("reminder-mode-note")).toHaveCount(0)      // S2: the mode note left the composer
+  await panel.getByLabel("Preferred channel").selectOption("whatsapp")   // a new officer prefers email already: change it, then back
   await panel.getByLabel("Preferred channel").selectOption("email")
   const draft = panel.getByRole("link", { name: "Open Gmail draft" })
   await expect(draft).toBeVisible()
@@ -100,7 +112,7 @@ test("a short session is exported whole: walkthrough, a reminder, clicks, a rule
   // shape, numbering and time
   expect(file).toMatchObject({ format: "platypus-export", formatVersion: 3, onboardingFlowVersion: FLOW_VERSION, demoToday: file.state.today })
   // the study session: begun by the study link. The browsing minutes before it is the same sitting: kept, with no session; nothing was cleared.
-  expect(file.session).toMatchObject({ setupChoice: "start-workspace", firstEventChoice: "planned", reminderModeChoice: null, outcome: "completed", previousEntriesCleared: 0, olderEntriesLeftOut: 0 })
+  expect(file.session).toMatchObject({ setupChoice: "start-workspace", firstEventChoice: null, reminderModeChoice: null, outcome: "completed", previousEntriesCleared: 0, olderEntriesLeftOut: 0 })
   expect(file.sessions).toHaveLength(1)
   const start = log.findIndex(e => e.type === "ui.navigate" && e.payload.to === "/welcome/founder/name")
   expect(start).toBeGreaterThan(0)
@@ -130,17 +142,17 @@ test("a short session is exported whole: walkthrough, a reminder, clicks, a rule
   let i = find(0, e => e.type === "ui.navigate" && p(e).to === "/welcome/founder/name", "the walkthrough opened")
   // 2026-11-07: typing in a field is recorded as "started / stopped typing", with the field's label and never its text
   i = find(i, e => e.type === "ui.edit" && p(e).event === "start" && String(p(e).field).includes(c.founder.name.field) && p(e).kind === "text", "typing began in the club name")
-  i = find(i, e => e.type === "ui.click" && p(e).name === c.next && p(e).route === "/welcome/founder/name" && p(e).to === "/welcome/founder/team", "Continue on screen 1")
+  i = find(i, e => e.type === "ui.click" && p(e).name === c.next && p(e).route === "/welcome/founder/name" && p(e).to === "/welcome/founder/mission", "Continue on screen 1")
   expect(log.some(e => e.type === "ui.change" && p(e).route === "/welcome/founder/reminders"), "ob-5: no Reminders screen in the walkthrough").toBe(false)
-  i = find(i, e => e.type === "ui.click" && p(e).name === c.founder.team.start && p(e).route === "/welcome/founder/team", "Start workspace, on Team")
+  i = find(i, e => e.type === "ui.click" && p(e).name === c.next && p(e).route === "/welcome/founder/team", "Continue on Who does what (creates the club)")
   i = find(i, e => e.type === "completeSetup" && e.applied, "the club was created")
-  i = find(i, e => e.type === "ui.click" && p(e).name === c.founder.invite.today && p(e).to === "/", "Go to Reminders")
+  i = find(i, e => e.type === "ui.click" && p(e).name === c.founder.ready.today && p(e).to === "/", "Go to Reminders")
   i = find(i, e => e.type === "ui.change" && p(e).route === "/settings" && p(e).role === "radio" && p(e).name === "I review, then I send" && p(e).checked === true, "the reminder choice, in Settings")
-  i = find(i, e => e.type === "ui.ask" && p(e).question === "Remind Jordan about the workshop checklist", "the reminder request")
+  i = find(i, e => e.type === "ui.ask" && p(e).question === "Remind Riley about the workshop checklist", "the reminder request")
   i = find(i, e => e.type === "ui.click" && p(e).name === "Open the draft" && p(e).area === "answer", "Open the draft")
   i = find(i, e => e.type === "ui.details" && p(e).action === "open" && p(e).kind === "nudge", "the reminder opened in Details")
   i = find(i, e => e.type === "ui.reminder" && p(e).action === "open", "the reminder composer opened")
-  i = find(i, e => e.type === "ui.change" && p(e).name === "Preferred channel" && p(e).value === "Gmail" && p(e).area === "reminder", "the channel chosen")
+  i = find(i, e => e.type === "ui.change" && p(e).name === "Preferred channel" && /^Gmail/.test(String(p(e).value)) && p(e).area === "reminder", "the channel chosen")   // "Gmail · preferred" when it already is
   i = find(i, e => e.type === "ui.click" && p(e).name === "Open Gmail draft" && p(e).external === true && p(e).href === "mail.google.com/mail/", "the draft link")
   i = find(i, e => e.type === "ui.click" && p(e).name === "Close reminder", "the composer closed")
   i = find(i, e => e.type === "ui.click" && p(e).role === "link" && /^Plan/.test(String(p(e).name)) && p(e).to === "/tasks" && p(e).area === "nav", "the Plan link")

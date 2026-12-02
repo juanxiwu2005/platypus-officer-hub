@@ -21,15 +21,17 @@ test.beforeEach(async ({ page }) => {
   await page.route("**/api/**", route => route.fulfill({ status: 503, json: { message: "Offline rollback verification" } }))
 })
 
-test("the founder walkthrough opens on its three screens (ob-6: name and first event, team with the constitution, invite)", async ({ page }) => {
+test("the founder walkthrough opens on its seven screens in three stages (ob-7: club, team with the constitution on Start, invite)", async ({ page }) => {
   await page.goto("/#/welcome/test/president")
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Name your club")
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("What's your club called?")
   await expect(page.getByRole("list", { name: "Walkthrough progress" }).getByRole("listitem")).toHaveCount(3)
   await page.getByLabel("Club name", { exact: true }).fill("Fictional main walkthrough")
-  await page.getByRole("button", { name: "Skip for now", exact: true }).click()
-  await expect(page).toHaveURL(/founder\/team$/)
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Who's on your team?")
-  await expect(page.getByRole("button", { name: "Import roles from your constitution", exact: true })).toBeVisible()
+  await page.getByRole("button", { name: "Continue", exact: true }).click()
+  await expect(page).toHaveURL(/founder\/mission$/)
+  await page.goto("/#/welcome/founder/start")
+  await expect(page.getByRole("button", { name: /Import your constitution/ })).toBeVisible()
+  await page.goto("/#/welcome/founder/team")
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Who does what?")
   expect(await noOverflow(page)).toBeLessThanOrEqual(1)
   await page.screenshot({ path: `/tmp/matching-rollback-${test.info().project.name}-team.png`, fullPage: true })
 })

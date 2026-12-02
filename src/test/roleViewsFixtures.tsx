@@ -3,7 +3,7 @@ import { render } from "@testing-library/react"
 import { MemoryRouter } from "react-router-dom"
 import { seedDemo } from "../data/seed"
 import { StoreProvider, useStore } from "../data/store"
-import { RailProvider } from "../components/rail/RailContext"
+import { RailProvider, useRail } from "../components/rail/RailContext"
 import { ensureWorkflowPresetTeams } from "../data/workflowTeamDefaults"
 import type { DemoState } from "../data/types"
 
@@ -27,4 +27,9 @@ export const withAdvisor = (s: DemoState): DemoState => ({
 
 export let current: DemoState
 function Probe() { current = useStore().state; return null }
-export const show = (state: DemoState, ui: ReactNode) => render(<MemoryRouter><StoreProvider initial={state}><RailProvider><Probe />{ui}</RailProvider></StoreProvider></MemoryRouter>)
+/** The side panel's Details tab, reduced to what People & roles puts there, with its close button (Juanxi, 2026-12-02). */
+export function Details() {
+  const rail = useRail()
+  return <aside aria-label="Details">{rail.detail?.kind === "roles" && <button type="button" onClick={rail.closeDetail}>Close details</button>}{rail.workflowDetail}</aside>
+}
+export const show = (state: DemoState, ui: ReactNode) => render(<MemoryRouter><StoreProvider initial={state}><RailProvider><Probe />{ui}<Details /></RailProvider></StoreProvider></MemoryRouter>)

@@ -58,7 +58,7 @@ test("participant path: clean browser → shared setup → task → event → ru
   expect(errors).toEqual([])
 })
 
-test("a refused setup save keeps the founder draft, organization and the Team page (where Start workspace is since ob-6)", async ({ page }) => {
+test("a refused setup save keeps the founder draft, organization and Who does what (whose Continue creates the club since ob-7)", async ({ page }) => {
   await setupToTeam(page, "Fictional unsaved club")
   const original = await page.evaluate(() => localStorage.getItem("platypus.v1.demo"))
   await page.evaluate(() => {
@@ -68,7 +68,7 @@ test("a refused setup save keeps the founder draft, organization and the Team pa
       return write.call(this, key, value)
     }
   })
-  await page.getByRole("button", { name: "Start workspace", exact: true }).click()
+  await page.getByRole("button", { name: "Continue", exact: true }).click()
   await expect(page.locator("main").getByRole("alert")).toContainText("Your club could not be saved")
   await expect(page).toHaveURL(/#\/welcome\/founder\/team$/)
   expect(await page.evaluate(() => localStorage.getItem("platypus.v1.demo"))).toBe(original)
@@ -77,7 +77,7 @@ test("a refused setup save keeps the founder draft, organization and the Team pa
   await expect.poll(async () => (await savedSetupDraft(page))?.club.name).toBe("Fictional unsaved club")
   await page.reload()
   await expect(page).toHaveURL(/#\/welcome\/founder\/team$/)
-  await page.getByRole("button", { name: "Back", exact: true }).click()
+  for (let i = 0; i < 4; i++) await page.getByRole("button", { name: "Back", exact: true }).click()   // Work groups, Start, Mission, Name
   await expect(page.getByLabel("Club name", { exact: true })).toHaveValue("Fictional unsaved club")
 })
 

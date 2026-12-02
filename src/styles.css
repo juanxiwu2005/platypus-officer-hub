@@ -33,6 +33,8 @@
   --r-pill: 999px;  --r-circle: 50%;
   --fs-xs: 12px;  --fs-sm: 13px;  --fs-md: 14px;  --fs-base: 15px;
   --fs-lg: 18px;  --fs-xl: 21px;  --fs-2xl: 26px;
+  /* The one large question on each setup screen (ob-7, design A approved by Juanxi 2026-12-02); 28px on phones (ob-10-setup.css). */
+  --fs-display: 36px;
   /* Text fields on touch screens only (see the pointer: coarse rule below): iPhone Safari zooms the page when it focuses a field under 16px. */
   --fs-input: 16px;
   /* Timeline/chart blue meaning "you are here". It is NOT a status colour:

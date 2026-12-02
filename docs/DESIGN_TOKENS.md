@@ -17,6 +17,7 @@ All values here were read directly from these two files on 2026-10-29. Contrast 
 | `--fs-lg` | 18px | Small headings |
 | `--fs-xl` | 21px | Section headings |
 | `--fs-2xl` | 26px | Large numbers, emphasis |
+| `--fs-display` | 36px (28px under 600px) | The question on each founder setup screen (ob-7, 2026-12-02) and its answer field; nowhere else |
 | `--fs-input` | 16px | Text fields, selects and text areas **on touch screens only** (`@media (pointer: coarse)` in `src/styles.css`). iPhone Safari zooms the page when it focuses a field under 16px; desktop keeps the component sizes (14–15px). Batch 1, audit V4 |
 
 The touch-screen field rule lifts its specificity with `:not(#fs-input-guard, …)` (one id) so it beats every class-based component rule without `!important`; fields already larger than 16px (the workflow name field, `--fs-lg`) are excluded. `src/test/controlContrast.test.ts` fails if a component rule would win.

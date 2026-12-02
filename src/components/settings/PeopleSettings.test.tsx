@@ -29,6 +29,7 @@ describe("Settings › People & roles: the Function select", () => {
 
   it("a function change between ordinary functions saves at once; the president role keeps its function", () => {
     show(base(), <PeopleSettings />)
+    pick("President, Alex Rivera")
     expect(fnSelect().disabled).toBe(true)
     expect(inspector().textContent).toContain("The club has one president.")
     pick("Secretary, Priya Nair")

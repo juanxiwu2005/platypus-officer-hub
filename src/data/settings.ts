@@ -237,6 +237,9 @@ export function rolesProblem(s: DemoState, roles: Role[]): string | null {
 /** The checks behind every part save and saveProfile, in one place: the reducers refuse exactly when this returns a refusal. */
 export function whyRefused(s: DemoState, a: SaveAction): SaveRefusal | null {
   const invalid = (message: string | null): SaveRefusal | null => message ? { reason: "invalid", message } : null
+  // The reducer refuses every Settings save from an incoming or former officer (coreReducer); say so, never "Saved".
+  const viewer = s.people.find(p => p.id === s.viewerId)
+  if (viewer && !isOfficer(viewer)) return { reason: "denied", message: viewer.leftOn ? "Former officers can no longer change Settings." : "You can change these after your handover." }
   if (a.type === "saveProfile") {
     if (a.personId !== s.viewerId && a.invite !== s.org.inviteCode) return { reason: "denied", message: "You can change only your own preferences." }
     if (!s.people.some(p => p.id === a.personId)) return invalid("That person is no longer in the club.")

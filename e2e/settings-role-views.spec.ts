@@ -30,9 +30,9 @@ test("a regular officer reads People & roles with who manages it, and cannot cha
   await expect(people.getByTestId("settings-read-only")).toHaveText("Managed by Alex Rivera (President).")
   await expect(people.getByRole("button", { name: "+ Role" })).toHaveCount(0)
   await expect(people.getByTestId("invite-officers")).toHaveCount(0)
-  // The chart can still be explored: the inspector shows the role as text, with no field to change.
+  // The chart can still be explored: the role opens in Details as text, with no field to change.
   await people.getByRole("button", { name: "Treasurer, Maya Chen", exact: true }).click()
-  const inspector = people.getByTestId("roles-inspector")
+  const inspector = page.getByTestId("rail").getByTestId("roles-inspector")
   await expect(inspector.getByRole("heading", { level: 3 })).toHaveText("Treasurer")
   await expect(inspector).toContainText("maya.chen@example.org")
   await expect(inspector.getByRole("textbox")).toHaveCount(0)

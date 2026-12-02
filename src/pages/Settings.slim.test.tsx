@@ -120,7 +120,7 @@ describe("slimmer Settings", () => {
     show({ ...seedDemo(undefined, "v2"), viewerId: "maya" })
     expect(within(nav()).getAllByRole("button").map(b => b.textContent)).toEqual(ALL_TABS.filter(t => t !== "Workflow"))
     const club = screen.getByTestId("club-settings")
-    expect(within(club).getByTestId("settings-read-only").textContent).toBe("Only the president and vice president can change the club's details.")
+    expect(within(club).getByTestId("settings-read-only").textContent).toBe("Managed by Alex Rivera (President).")
     expect(screen.getByLabelText("Club name").matches(":disabled")).toBe(true)
     expect(within(club).queryByTestId("start-new-club")).toBeNull()
     expect(within(club).queryByRole("button", { name: /^(Remove goal \d|Add goal)$/ })).toBeNull()

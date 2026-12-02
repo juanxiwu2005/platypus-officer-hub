@@ -18,6 +18,8 @@ export type SaveState =
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v)
+/** The value with every string trimmed: what the store's tidying (a trimmed name) cannot tell apart. */
+const trimmed = (v: unknown): unknown => typeof v === "string" ? v.trim() : Array.isArray(v) ? v.map(trimmed) : isRecord(v) ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, trimmed(x)])) : v
 
 /** The draft moved onto a new saved value: fields the draft changed from `base` keep the draft's value, the others take `saved`'s. */
 export function rebaseDraft<T>(draft: T, base: T, saved: T): T {
@@ -39,8 +41,9 @@ export function useSectionSave<T>({ saved, save, delay = 500 }: { saved: T; save
   const dirty = useRef(false)
   /** The saved value the draft was made from, for the field-by-field rebase. */
   const base = useRef<T>(saved)
-  /** Our own save just changed the saved value: the store may have tidied it (trimmed a name), so the draft is not replaced while typing. */
-  const own = useRef(false)
+  /** What our own last save sent. When the saved value comes back as that, tidied (a trimmed name), the draft is not replaced while
+   *  typing. Anything else that arrives with it (a role closed in the same render) is another change, and the draft follows it. */
+  const own = useRef<{ sent: T } | null>(null)
 
   const put = useCallback((next: T) => { latest.current.value = next; setValue(next) }, [])
 
@@ -52,10 +55,10 @@ export function useSectionSave<T>({ saved, save, delay = 500 }: { saved: T; save
     const result = latest.current.save(next)
     if (result.ok) {
       dirty.current = false
-      own.current = true
+      own.current = { sent: next }
       const undo = () => {
         const back = latest.current.save(before)
-        if (back.ok) { own.current = false; dirty.current = false; put(structuredClone(before)); setStatus({ kind: "idle" }) }
+        if (back.ok) { own.current = null; dirty.current = false; put(structuredClone(before)); setStatus({ kind: "idle" }) }
         else if (back.reason === "storage") setStatus({ kind: "failed", message: back.message, retry: undo })
         else setStatus({ kind: "refused", message: back.message })
       }
@@ -76,7 +79,7 @@ export function useSectionSave<T>({ saved, save, delay = 500 }: { saved: T; save
     const resolved = typeof next === "function" ? (next as (current: T) => T)(latest.current.value) : next
     put(resolved)
     dirty.current = true
-    own.current = false
+    own.current = null
     if (now) { commit(resolved); return }
     pending.current = true
     setStatus({ kind: "pending" })
@@ -89,12 +92,13 @@ export function useSectionSave<T>({ saved, save, delay = 500 }: { saved: T; save
   useEffect(() => {
     const from = base.current
     base.current = saved
-    if (own.current) { own.current = false; return }
+    const mine = own.current
+    own.current = null
+    if (mine && same(trimmed(saved), trimmed(mine.sent))) return
     const current = latest.current.value
     const next = dirty.current ? rebaseDraft(current, from, saved) : saved
     if (!same(current, next)) put(structuredClone(next))
   }, [savedKey])
-
   // Never drop a pending save: flush on unmount and when the page is hidden.
   useEffect(() => {
     window.addEventListener("pagehide", flush)

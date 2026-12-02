@@ -39,7 +39,7 @@ describe("Settings › Playbook", () => {
   it("the VP sees the settings locked but reviews reported answers; an officer who is not president or VP reads the tab only", async () => {
     const vp = show(withReport(as(withVp(), "jordan")))
     const page = await screen.findByTestId("playbook-settings")
-    expect(within(page).getByTestId("playbook-settings-locked").textContent).toBe("Only the president can change Playbook settings.")
+    expect(within(page).getByTestId("playbook-settings-locked").textContent).toBe("Managed by Alex Rivera (President).")
     expect(within(page).getByLabelText(/^Every current officer/).closest("fieldset")?.disabled).toBe(true)
     const reports = within(page).getByTestId("reported-answers")
     expect(within(reports).getByRole("heading", { name: "Reported answers" })).toBeTruthy()

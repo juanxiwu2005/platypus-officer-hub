@@ -3,16 +3,17 @@ import AxeBuilder from "@axe-core/playwright"
 import { onboardingRecord } from "./ob-helpers"
 import { onboardingCopy as c } from "../src/onboarding/copy"
 
-// OB-01: the focus shell, the progress chain, the step flow and the draft; since ob-6 (S6) three founder screens, four member screens and
-// redirects for every older address.
+// OB-01: the focus shell, the progress chain, the step flow and the draft; since ob-7 (2026-12-02) seven founder screens in three stages,
+// four member screens and redirects for every older address.
 const scan = async (page: import("@playwright/test").Page) => (await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze()).violations.map(v => v.id)
 
-test("the founder flow shows a progress chain of three that follows the route", async ({ page }) => {
+test("the founder flow shows three stages, Club, Team and Invite, and the chain follows the route (ob-7)", async ({ page }) => {
   await page.goto("/#/welcome/founder/name")
   const chain = page.getByRole("list", { name: "Walkthrough progress" })
   await expect(chain.getByRole("listitem")).toHaveCount(3)
-  await expect(chain.locator("[aria-current=step]")).toHaveText(/Name/)
-  await page.goto("/#/welcome/founder/team")
+  await expect(chain.getByRole("listitem")).toHaveText([/Club/, /Team/, /Invite/])
+  await expect(chain.locator("[aria-current=step]")).toHaveText(/Club/)
+  await page.goto("/#/welcome/founder/groups")
   await expect(chain.locator("[aria-current=step]")).toHaveText(/Team/)
   await expect(chain.locator(".is-done")).toHaveCount(1)
 })
@@ -28,10 +29,10 @@ test("the welcome page has no progress chain or app frame", async ({ page }) => 
   }
 })
 
-// ob-6 redirects: an old screen's address opens the screen that now does its job; an unknown one opens the welcome page.
+// ob-6 and ob-7 redirects: an old screen's address opens the screen that now does its job; an unknown one opens the welcome page.
 const REDIRECTS: [string, RegExp][] = [
-  ["/#/welcome/founder/constitution", /#\/welcome\/founder\/team$/],
-  ["/#/welcome/founder/goals", /#\/welcome\/founder\/team$/],
+  ["/#/welcome/founder/constitution", /#\/welcome\/founder\/start$/],
+  ["/#/welcome/founder/goals", /#\/welcome\/founder\/groups$/],
   ["/#/welcome/founder/first-event", /#\/welcome\/founder\/name$/],
   ["/#/welcome/founder/reminders", /#\/welcome\/founder\/team$/],
   ["/#/welcome/founder/confirm", /#\/welcome\/founder\/team$/],
@@ -77,28 +78,20 @@ test("Exit on a flow screen records the step it left from", async ({ page }) => 
   await page.getByRole("button", { name: "Exit" }).click()
   await expect(page.locator("main h1")).toHaveText("Reminders")
   const rec = await onboardingRecord(page)
-  expect(rec.attempts[0].flowVersion).toBe("ob-6")
+  expect(rec.attempts[0].flowVersion).toBe("ob-7")
   expect(rec.attempts[0].steps).toContainEqual(expect.objectContaining({ step: "founder.team", event: "exit" }))
 })
 
-test("the progress chain looks like what it says: done and current dots are filled, skipped ones are hollow and dashed, upcoming ones are hollow", async ({ page }) => {
-  await page.goto("/#/welcome/start")
-  await page.getByLabel(c.founder.name.field).fill("Maple Club")                  // the name starts empty
-  await page.getByRole("button", { name: c.skip, exact: true }).click()           // the first event skipped
-  await expect(page).toHaveURL(/#\/welcome\/founder\/team$/)
-  const mark = (state: string) => page.locator(`.ob-dot.is-${state} .ob-dot-mark`).first().evaluate(e => { const s = getComputedStyle(e); return { bg: s.backgroundColor, border: s.borderStyle } })
-  await expect(page.locator(".ob-dot.is-now")).toContainText("Team")
-  await expect.poll(async () => (await mark("now")).bg, { message: "the current dot is filled" }).not.toBe("rgba(0, 0, 0, 0)")   // under load the style can land a frame late
-  const now = await mark("now"), skipped = await mark("skipped"), todo = await mark("todo")
-  expect(now.border).toBe("solid")
-  expect(skipped.bg).toBe("rgba(0, 0, 0, 0)"); expect(skipped.border).toBe("dashed")
-  expect(todo.border).toBe("solid"); expect(todo.bg).not.toBe(now.bg)
-  // Back, then Plan it and Continue: the first screen is done (filled) again.
-  await page.getByRole("button", { name: c.back, exact: true }).click()
-  await page.getByRole("button", { name: "Spring dinner", exact: true }).click()
-  await page.getByRole("button", { name: c.founder.firstEvent.cta, exact: true }).click()
-  await page.getByRole("button", { name: c.next, exact: true }).click()
-  await expect(page).toHaveURL(/#\/welcome\/founder\/team$/)
-  const done = await mark("done")
-  expect(done.bg).toBe(now.bg); expect(done.border).toBe("solid")
+test("the progress chain looks like what it says: done stages are filled with a check, the current one is outlined, the bar fills as the stage goes on", async ({ page }) => {
+  await page.goto("/#/welcome/founder/start")
+  const dot = (state: string) => page.locator(`.ob7-stage.is-${state} .ob7-stage-dot`).first().evaluate(e => { const s = getComputedStyle(e); return { bg: s.backgroundColor, text: e.textContent } })
+  await expect(page.locator(".ob7-stage.is-now")).toContainText("Team")
+  const done = await dot("done"), now = await dot("now"), todo = await dot("todo")
+  expect(done.text).toBe("✓"); expect(done.bg).not.toBe("rgba(0, 0, 0, 0)")
+  expect(now.text).toBe("2"); expect(now.bg).toBe("rgba(0, 0, 0, 0)")
+  expect(todo.text).toBe("3")
+  const fill = () => page.locator(".ob7-stage.is-now .ob7-stage-bar i").evaluate(e => getComputedStyle(e).getPropertyValue("--ob7-fill").trim())
+  expect(await fill()).toBe("0.25")
+  await page.goto("/#/welcome/founder/team")
+  expect(await fill()).toBe("0.75")
 })
