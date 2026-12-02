@@ -3,6 +3,11 @@
    row per question (question, Ask AI icon, chevron); an open row lists its answers as buttons with a bullet, the text, and the
    answer type on the right; an answer's facts and actions are in Details, which reuses the Event Details classes. */
 
+/* Type scale B (Juanxi, 2026-12-02): at 15/14 px the Playbook read like an article, so it is one step larger with more room.
+   List: questions 18 px in 56 px rows, answers 16 px, tags 13 px. Details: question 24 px, answer 18 px, facts 14/16 px. These
+   sizes are the Playbook's own; the rest of the app keeps its scale. */
+.pb-list, .pb-detail { --fs-pbq: 18px; --fs-pba: 16px; --fs-pbh: 24px; --fs-pbd: 18px; }
+
 .pb-list {
   /* The Ask AI icon is 32px (44px under a finger, below). */
   --pb-ask-w: 32px;
@@ -12,7 +17,7 @@
 
 /* Category chips. The selected chip changes background and colour only, never its weight or size, so no chip moves. */
 .pb-cats { min-width: 0; margin-bottom: var(--s4); }
-.pb-cats button { font-weight: 400; }
+.pb-cats button { font-weight: 400; font-size: var(--fs-base); }
 .pb-cats button[aria-pressed="true"] { font-weight: 400; background: var(--surface); color: var(--accent-ink); box-shadow: inset 0 -2px 0 var(--accent); }
 
 .pb-questions { list-style: none; margin: 0; padding: 0; }
@@ -25,13 +30,13 @@
   grid-area: 1 / 1;
   display: grid; grid-template-columns: minmax(0, 1fr) auto var(--pb-ask-w) 16px;
   grid-template-areas: "text new ask chev"; align-items: center; column-gap: var(--pb-gap);
-  width: 100%; min-height: 44px; padding: var(--s3) var(--s2);
-  border: 0; background: transparent; color: var(--ink); font: inherit; text-align: left; cursor: pointer;
+  width: 100%; min-height: 56px; padding: var(--s3) var(--s2);
+  border: 0; background: transparent; color: var(--ink); font: inherit; font-size: var(--fs-pbq); text-align: left; cursor: pointer;
 }
 .pb-q-btn:hover .pb-q-text { color: var(--accent-ink); }
 .pb-q-text { grid-area: text; min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
 /* Every question is bold, read or not (Juanxi, 2026-12-02): it heads its answers; "New" alone marks what the viewer has not opened. */
-.pb-new { grid-area: new; color: var(--accent-ink); font-size: var(--fs-md); font-weight: 600; white-space: nowrap; }
+.pb-new { grid-area: new; color: var(--accent-ink); font-size: var(--fs-base); font-weight: 600; white-space: nowrap; }
 .pb-chev { grid-area: chev; width: 16px; height: 16px; fill: none; stroke: var(--muted); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; transition: transform var(--dur-fast) var(--ease-out); }
 .pb-q.is-open .pb-chev { transform: rotate(90deg); }
 .pb-ask {
@@ -47,27 +52,27 @@
 .pb-ask svg { width: 16px; height: 16px; fill: currentColor; }
 
 /* An open row: its answers, each a button that opens it in Details. */
-.pb-answers { display: grid; gap: var(--s1); padding: 0 var(--s2) var(--s4); animation: pb-in var(--dur-fast) var(--ease-out); }
+.pb-answers { display: grid; gap: var(--s3); padding: 0 var(--s2) var(--s6); animation: pb-in var(--dur-fast) var(--ease-out); }
 @keyframes pb-in { from { opacity: 0; transform: translateY(-4px); } }
 .pb-ans {
-  display: flex; align-items: flex-start; gap: var(--s4); width: calc(100% + 2 * var(--s3)); min-height: 32px; margin: 0 calc(-1 * var(--s3));
-  padding: var(--s3); border: 0; border-radius: var(--r-sm); background: transparent; color: var(--ink);
-  font: inherit; font-size: var(--fs-md); line-height: 1.45; text-align: left; cursor: pointer;
+  display: flex; align-items: flex-start; gap: var(--s4); width: calc(100% + 2 * var(--s5)); min-height: 40px; margin: 0 calc(-1 * var(--s5));
+  padding: 10px var(--s5); border: 0; border-radius: var(--r-sm); background: transparent; color: var(--ink);
+  font: inherit; font-size: var(--fs-pba); line-height: 1.55; text-align: left; cursor: pointer;
 }
 .pb-ans:hover, .pb-ans.is-selected { background: var(--surface-2); }
 /* A small bullet with a hanging indent, so an answer reads as part of the question above it. */
-.pb-ans-text { position: relative; flex: 1; min-width: 0; padding-left: 18px; overflow-wrap: anywhere; }
+.pb-ans-text { position: relative; flex: 1; min-width: 0; padding-left: 20px; overflow-wrap: anywhere; }
 .pb-ans-text::before { content: ""; position: absolute; left: 4px; top: .6em; width: 6px; height: 6px; border-radius: var(--r-circle); background: var(--control-line); }
 .pb-ans:hover .pb-ans-text::before, .pb-ans.is-selected .pb-ans-text::before { background: var(--ink); }
 .pb-ans-side { display: flex; align-items: center; gap: var(--s3); padding-top: 1px; color: var(--muted); font-size: var(--fs-sm); white-space: nowrap; }
 .pb-hover { display: flex; align-items: center; gap: var(--s3); opacity: 0; }
 .pb-ans:hover .pb-hover, .pb-ans:focus-visible .pb-hover, .pb-ans.is-selected .pb-hover { opacity: 1; }
 .pb-flag { color: var(--late); font-size: var(--fs-xs); font-weight: 600; }
-.pb-none { margin: 0; font-size: var(--fs-md); }
+.pb-none { margin: 0; font-size: var(--fs-base); }
 
 /* The answer type: a small pill, the same in the list and in Details. --info alone is 3.96:1 on the dark background; mixed a
    quarter toward --ink it is at least 5.3:1 on every background in both themes. */
-.pb-flair { display: inline-block; min-width: 80px; padding: 1px var(--s4); border-radius: var(--r-pill); font-size: var(--fs-xs); font-weight: 600; line-height: 1.6; text-align: center; white-space: nowrap; }
+.pb-flair { display: inline-block; min-width: 80px; padding: 1px var(--s4); border-radius: var(--r-pill); font-size: var(--fs-sm); font-weight: 600; line-height: 1.6; text-align: center; white-space: nowrap; }
 .pb-flair-rule { background: color-mix(in srgb, var(--info) 14%, transparent); color: color-mix(in srgb, var(--info) 75%, var(--ink)); }
 .pb-flair-club { background: var(--accent-soft); color: var(--accent-ink); }
 .pb-flair-experience { background: var(--warn-soft); color: var(--warn); }
@@ -83,12 +88,12 @@
 .pb-more .mb-caret { display: none; }
 .pb-more[aria-expanded="true"] { background: var(--surface-2); color: var(--ink); }
 
-.pb-more-answers { font-size: var(--fs-md); min-height: 24px; }
+.pb-more-answers { font-size: var(--fs-base); min-height: 24px; }
 .pb-row-foot { display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--s6); row-gap: var(--s2); min-height: 32px; margin-top: var(--s2); }
 .pb-show-more { margin-top: var(--s4); }
 
 /* Inline delete confirmation (no dialog). */
-.pb-confirm { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s4); font-size: var(--fs-md); }
+.pb-confirm { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s4); font-size: var(--fs-base); }
 .pb-delete { color: var(--late); border-color: color-mix(in srgb, var(--late) 45%, var(--line)); }
 
 .pb-form { display: grid; gap: var(--s5); min-width: 0; }
@@ -117,7 +122,12 @@
 }
 
 /* Details (in the rail). The head, facts, footer and confirmations are Event Details' own classes (fb-13-event-lifecycle.css). */
-.pb-detail-text { margin: var(--s5) 0 0; font-size: var(--fs-base); overflow-wrap: anywhere; }
+.pb-detail-text { margin: var(--s5) 0 0; font-size: var(--fs-pbd); line-height: 1.55; overflow-wrap: anywhere; }
+.pb-detail .event-detail-head h2 { font-size: var(--fs-pbh); line-height: 1.25; }
+.pb-detail .event-facts dt { font-size: var(--fs-md); font-weight: 400; }
+.pb-detail .event-facts dd { font-size: var(--fs-pba); }
+.pb-detail .small { font-size: var(--fs-md); }
+.pb-detail .btn { font-size: var(--fs-base); }
 .pb-detail-none { margin: var(--s5) 0 0; }
 .pb-detail-rights { margin: 0; }
 .pb-detail .mini-card { margin-top: var(--s5); }
@@ -130,9 +140,10 @@
 .pb-votes svg, .pb-score svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; vertical-align: -3px; }
 .pb-score { display: inline-flex; align-items: center; gap: var(--s1); }
 .pb-vote {
-  display: inline-flex; align-items: center; gap: var(--s2); min-height: 32px; padding: 0 var(--s4);
-  border: 1px solid var(--control-line); border-radius: var(--r-pill); background: var(--surface); color: var(--muted); font: inherit; font-size: var(--fs-sm); cursor: pointer;
+  display: inline-flex; align-items: center; gap: var(--s3); min-height: 36px; padding: 0 var(--s6);
+  border: 1px solid var(--control-line); border-radius: var(--r-pill); background: var(--surface); color: var(--muted); font: inherit; font-size: var(--fs-base); cursor: pointer;
 }
+.pb-vote svg { width: 18px; height: 18px; }
 .pb-vote:hover { background: var(--surface-2); color: var(--ink); }
 .pb-vote[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-ink); font-weight: 600; }
 .pb-vote[aria-pressed="true"] svg { fill: currentColor; fill-opacity: .25; }
@@ -157,3 +168,4 @@
 .pb-fixed dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--s3) var(--s5); margin: 0; font-size: var(--fs-md); }
 .pb-fixed dt { font-weight: 600; }
 .pb-fixed dd { margin: 0; color: var(--muted); }
+

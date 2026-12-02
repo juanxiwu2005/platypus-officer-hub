@@ -30,7 +30,7 @@ describe("event Details", () => {
     expect(screen.queryByRole("spinbutton")).toBeNull()
     expect(screen.getByTestId("event-edit")).toBeTruthy()
   })
-  it("turn into fields with Edit; Save changes only what changed, and Discard changes keeps the event as it was", () => {
+  it("turn into fields with Edit; Save changes only what changed, and Cancel keeps the event as it was", () => {
     const { rerender } = show()
     fireEvent.click(screen.getByTestId("event-edit"))
     fireEvent.change(screen.getByTestId("event-edit-people"), { target: { value: "45" } })

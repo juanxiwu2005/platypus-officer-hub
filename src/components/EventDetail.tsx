@@ -11,7 +11,7 @@ import { Empty } from "./ui"
 
 /*
  * An event's Details (Events design A v2, Juanxi 2026-12-02). The facts are plain text, so a number cannot be changed by a
- * stray tap; Edit (bottom left) turns them into fields with Save and Discard changes. Name, date, people and food follow who
+ * stray tap; Edit (bottom left) turns them into fields with Save and Cancel. Name, date, people and food follow who
  * may change events; Details stay open to every officer. Changing Food updates its checklist ticks but adds or removes no
  * planned step; the other checklists are shown, not edited. Cancel event asks whether to only cancel it or delete it; a held
  * or cancelled event can be archived (hidden from the list, every record kept). The event menu in the list (right click)
@@ -119,7 +119,7 @@ export function EventDetail({ eventId, created, action }: { eventId: string; cre
       <label className="field"><span>Event Details</span><textarea data-testid="event-edit-details" rows={10} maxLength={5000} value={draft.details} placeholder="Describe the event, agenda, audience, venue needs, partners, supplies, accessibility needs, and anything a form or assistant should know." onChange={e => setDraft(d => ({ ...d, details: e.target.value }))} /></label>
       <p className="small muted">Changing Food does not add or remove planned steps. The other checklists stay as planned.</p>
       {error && <p className="small late-text" role="alert">{error}</p>}
-      <div className="action-row"><button type="submit" className="btn btn-primary" data-testid="event-save">Save</button><button type="button" className="btn" data-testid="event-discard" onClick={() => { setEditing(false); setError("") }}>Discard changes</button></div>
+      <div className="action-row"><button type="submit" className="btn btn-primary" data-testid="event-save">Save</button><button type="button" className="btn" data-testid="event-discard" onClick={() => { setEditing(false); setError("") }}>Cancel</button></div>
     </form>}
 
     {confirm === "cancel" && <div className="event-confirm" role="group" aria-label={`Cancel ${event.name}?`} data-testid="event-cancel-confirm">

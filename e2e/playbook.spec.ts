@@ -122,8 +122,8 @@ test("an open row with three answers is compact", async ({ page, isMobile }) => 
   await openPlaybook(page)
   await head(page, FUNDING_Q).click()
   await expect(row(page, FUNDING_Q).getByTestId("pb-answer")).toHaveCount(3)
-  // About a third of a 900px-tall screen (Juanxi, 2026-11-26).
-  expect(await row(page, FUNDING_Q).evaluate(e => e.getBoundingClientRect().height)).toBeLessThanOrEqual(320)
+  // About a third of a 900px-tall screen (Juanxi, 2026-11-26), with room for type scale B (Juanxi, 2026-12-02).
+  expect(await row(page, FUNDING_Q).evaluate(e => e.getBoundingClientRect().height)).toBeLessThanOrEqual(380)
   // Each answer is one line that opens it in Details: no buttons inside it.
   for (const a of await row(page, FUNDING_Q).getByTestId("pb-answer").all()) expect(await a.locator("button, a").count()).toBe(0)
 })
