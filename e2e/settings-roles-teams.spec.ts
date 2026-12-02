@@ -27,8 +27,10 @@ test("the chart shows the preset teams as areas with their step counts; a role's
   await expect(page.getByTestId("team-zone")).toHaveCount(4)
   // No second editor beside the chart: nothing is open until a role is picked, and then it opens in the side panel's Details.
   await expect(inspector(page)).toHaveCount(0)
-  await page.getByTestId("tab-details").click() // the side panel opens on Ask
-  await expect(page.getByTestId("detail-empty")).toBeVisible()
+  if (test.info().project.name !== "mobile") { // on a phone the side panel is closed until something opens in it
+    await page.getByTestId("tab-details").click() // the side panel opens on Ask
+    await expect(page.getByTestId("detail-empty")).toBeVisible()
+  }
   expect(await noOverflow(page)).toBeLessThanOrEqual(0)
   expect(await serious(page)).toEqual([])
 
@@ -37,6 +39,9 @@ test("the chart shows the preset teams as areas with their step counts; a role's
   await expect(inspector(page).getByRole("heading", { level: 3 })).toHaveText("Treasurer")
   await expect(inspector(page).getByLabel("Team", { exact: true })).toHaveCount(0)
   await expect(inspector(page).getByTestId("role-team")).toContainText("Finance · owns 12 steps in Speaker series.")
+  // On a phone Details is a sheet over the chart: close it before picking the next role.
+  await page.keyboard.press("Escape")
+  await expect(inspector(page)).toHaveCount(0)
 
   // Secretary moves to Marketing in Workflow › Teams: the chart's areas follow, and the Workflow canvas roster for Marketing lists Priya.
   await page.getByRole("button", { name: "Secretary, Priya Nair", exact: true }).click()

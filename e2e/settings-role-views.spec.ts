@@ -37,6 +37,9 @@ test("a regular officer reads People & roles with who manages it, and cannot cha
   await expect(inspector).toContainText("maya.chen@example.org")
   await expect(inspector.getByRole("textbox")).toHaveCount(0)
   await expect(inspector.getByRole("combobox")).toHaveCount(0)
+  // On a phone Details is a sheet over the page: close it to get back to the chart.
+  await page.keyboard.press("Escape")
+  await expect(inspector).toHaveCount(0)
   await people.getByRole("button", { name: "Contact list", exact: true }).click()
   await expect(people.getByRole("button", { name: "Edit roles" })).toHaveCount(0)
   await expect(people.getByRole("row").filter({ hasText: "Treasurer" })).toContainText("Finance")

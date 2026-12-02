@@ -151,8 +151,9 @@ test("invalid defaults and expired invitations cannot change the local demo", as
   // The invitation now lives in People & roles; the steps below follow that tab's own test updates.
   const settings = page.getByTestId("club-settings")
   await page.getByRole("button", { name: "People & roles", exact: true }).click()
-  await settings.getByText("Invite officers", { exact: true }).click()
-  const href = await settings.getByRole("link", { name: "Try officer setup", exact: true }).getAttribute("href")
+  const people = page.getByTestId("people-settings")
+  await people.getByText("Invite officers", { exact: true }).click()
+  const href = await people.getByRole("link", { name: "Try officer setup", exact: true }).getAttribute("href")
   await resetDemo(page)
   const resetState = await page.evaluate(() => localStorage.getItem("platypus.v1.demo"))
   await page.goto(href!)
@@ -235,8 +236,8 @@ test("Settings and officer setup keep drafts and report browser storage failure 
   expect(await page.evaluate(() => localStorage.getItem("platypus.v1.demo"))).toBe(before)
   await expect(settings.getByLabel("Club name", { exact: true })).toHaveValue("Fictional unsaved club")
   await page.getByRole("button", { name: "People & roles", exact: true }).click()
-  await settings.getByText("Invite officers", { exact: true }).click()
-  await settings.getByRole("link", { name: "Try officer setup", exact: true }).click()
+  await page.getByTestId("people-settings").getByText("Invite officers", { exact: true }).click()
+  await page.getByTestId("people-settings").getByRole("link", { name: "Try officer setup", exact: true }).click()
   // The member walkthrough keeps its choices in this tab and saves only on Done, which says when the browser refuses the save.
   await page.getByRole("button", { name: c.next, exact: true }).click()
   await page.getByRole("radio", { name: "Email" }).check()

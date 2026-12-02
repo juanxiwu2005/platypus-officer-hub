@@ -251,7 +251,7 @@ test("a non-lead viewer reads Onboarding & handover from the deep link, with the
   await closeRail(page)
   await expect(nav(page).getByRole("button", { name: "Onboarding & handover", exact: true })).toHaveAttribute("aria-current", "page")
   const section = page.getByTestId("onboarding-tab")
-  await expect(section.getByTestId("settings-read-only")).toHaveText("Only the president and vice president can change onboarding.")
+  await expect(section.getByTestId("settings-read-only")).toHaveText("Managed by Alex Rivera (President).")
   await expect(page.getByTestId("onboarding-settings")).toBeVisible()
   await expect(page.getByTestId("handover-reading-row").first()).toBeVisible()
   await expect(page.getByTestId("handover-reading-row").first().getByRole("button", { name: /^Edit: / })).toBeDisabled()
