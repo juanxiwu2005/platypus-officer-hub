@@ -1,4 +1,4 @@
-import { enableUpdatedReminders } from "./reminderHelpers"
+import { enableUpdatedReminders, openBand } from "./reminderHelpers"
 import { expect, test } from "@playwright/test"
 
 // DX-03: pressing a button shrinks it at once and it springs back on release. Reduce Motion keeps the colour change only.
@@ -8,7 +8,6 @@ async function pressedTransform(page: import("@playwright/test").Page) {
   await page.goto("/#/")
   await page.evaluate(() => window.localStorage.clear())
   await page.reload()
-  // S2: the reminder centre's first Fix first button opens a task in the rail and stays in place, so it can be pressed and read back.
   await page.evaluate(() => {
     const s = JSON.parse(localStorage.getItem("platypus.v1.demo")!)
     s.org.settings.reminderMode = "review_then_self"
@@ -17,7 +16,10 @@ async function pressedTransform(page: import("@playwright/test").Page) {
   await page.reload()
   await enableUpdatedReminders(page)   // S2: a loaded or fresh demo is already on the current reminder plan; this only checks it
   await expect(page.getByTestId("reminder-plan-status")).toHaveCount(0)
-  const button = page.getByTestId("rq-fix").getByRole("button").first()
+  // Traffic-light board (2026-12-02): a task's Details in the rail; its Next button stays in place while it is pressed.
+  await openBand(page, "red")
+  await page.getByTestId("band-red").getByTestId("rq-tile").first().click()
+  const button = page.getByTestId("board-next")
   await expect(button).toBeVisible()
   await button.hover()
   const idle = await button.evaluate(el => getComputedStyle(el).transform)

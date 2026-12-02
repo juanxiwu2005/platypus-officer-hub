@@ -18,6 +18,7 @@ const OrgDetail = lazy(() => import("../crm/OrgDetail").then(module => ({ defaul
 const ReminderHistoryPanel = lazy(() => import("../../reminders/DigestPanel").then(module => ({ default: module.ReminderHistoryPanel })))
 const EventDetail = lazy(() => import("../EventDetail").then(module => ({ default: module.EventDetail })))
 const GiveCheer = lazy(() => import("../cheers/GiveCheer"))
+const BoardItemDetail = lazy(() => import("../../reminders/BoardItemDetail"))
 
 /** Right rail: Ask (the only AI box) and Details (whatever was clicked). */
 /**
@@ -96,7 +97,7 @@ function DetailView() {
   const d = rail.detail!
   const box = useRef<HTMLDivElement>(null)
   // Every kind of detail takes focus when it opens or changes (unless it already put focus inside itself).
-  const key = d.kind === "node" || d.kind === "task" || d.kind === "nudge" || d.kind === "partner" ? `${d.kind}:${d.id}` : d.kind === "funding" || d.kind === "event" ? `${d.kind}:${d.eventId}` : d.kind === "cheer" ? `${d.kind}:${(d.toIds ?? []).join(",")}:${d.nodeId ?? ""}` : d.kind
+  const key = d.kind === "node" || d.kind === "task" || d.kind === "nudge" || d.kind === "partner" || d.kind === "reminderItem" ? `${d.kind}:${d.id}` : d.kind === "funding" || d.kind === "event" ? `${d.kind}:${d.eventId}` : d.kind === "cheer" ? `${d.kind}:${(d.toIds ?? []).join(",")}:${d.nodeId ?? ""}` : d.kind
   useEffect(() => {
     box.current?.scrollTo?.({ top: 0 })
     if (box.current && !box.current.contains(document.activeElement)) box.current.focus()
@@ -112,7 +113,8 @@ function DetailView() {
   }
   useEffect(() => {
     if (d.kind === "nudge") return // the reminder composer handles Escape itself
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape" && !e.defaultPrevented) close() }
+    // A reminder composer open inside a board item's Details closes itself first.
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape" && !e.defaultPrevented && !box.current?.querySelector("[data-testid=nudge-panel]")) close() }
     window.addEventListener("keydown", onKey)
     return () => window.removeEventListener("keydown", onKey)
   })
@@ -139,6 +141,7 @@ function DetailView() {
       break
     }
     case "reminderHistory": body = <ReminderHistoryPanel />; break
+    case "reminderItem": body = <BoardItemDetail id={d.id} />; break
     case "funding": body = <FundingDetail eventId={d.eventId} />; break
     case "event": body = <EventDetail eventId={d.eventId} />; break
     case "partner": body = <PartnerDetail id={d.id} />; break

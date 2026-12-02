@@ -31,8 +31,8 @@ test("dates and counts use equal-width digits", async ({ page }) => {
   await page.evaluate(() => window.localStorage.clear())
   await page.reload()
   await enableUpdatedReminders(page)   // S2: already on the current reminder plan; this only checks it (no "Enable updated reminders" card)
-  // Concept F: the reminder centre's counts (Fix first). S2: the email opens in place; the rail's due-date column is no longer on this path.
-  const count = page.getByTestId("rq-fix").locator(".rq-n")
+  // Traffic-light board (2026-12-02): each light's count.
+  const count = page.getByTestId("band-red").locator(".tb-light")
   await expect(count).toBeVisible()
   expect(await count.evaluate(el => getComputedStyle(el).fontVariantNumeric)).toContain("tabular-nums")
   expect(await page.locator(".sidenav .count").first().evaluate(el => getComputedStyle(el).fontVariantNumeric)).toContain("tabular-nums")

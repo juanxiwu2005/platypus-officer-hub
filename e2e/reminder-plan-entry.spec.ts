@@ -8,6 +8,7 @@ import { makeTaskAccessGrant, taskAccessToken } from "../src/reminders/taskAcces
 import { planTaskPath } from "../src/reminders/planEntry"
 import { savedDemo } from "./demo-contract"
 import { noOverflow } from "./helpers"
+import { openEmailFor } from "./reminderHelpers"
 
 const KEY = "platypus.v1.demo"
 async function seed(page: Page, viewerId = "alex", waiting = false, club = false, selectedTask?: string) {
@@ -51,9 +52,8 @@ test.beforeEach(async ({ page, context }) => {
 test("a newly prepared email opens the actual event Plan and keeps the scoped actor after node navigation", async ({ page }, info) => {
   await seed(page)
   await page.goto("/#/")
-  // Concept F / S2: the task sits in its owner's email; the email, opened in place, carries one "Open task" link per task.
-  const composer = page.getByTestId("rq-person").filter({ has: page.getByTestId("rq-person-task").filter({ hasText: "Reserve a room" }) })
-  await composer.getByTestId("rq-person-toggle").click()
+  // Concept F: the task sits in its owner's email; the email (opened in Details from its tile) carries one "Open task" link per task.
+  const composer = await openEmailFor(page, PLAN_ROOM)
   // R-S0: the open email is an editable draft; the link is read from the email as recorded.
   await expect(composer.getByTestId("rq-draft-body")).toBeVisible()
   await composer.getByTestId("rq-person-send").click()
@@ -198,8 +198,7 @@ test("club mail opens the last viewed event, supports graph browsing and leaves 
   await page.goto("/#/events?event=plan-other-event")
   await expect(page.getByRole("heading", { name: "Networking Night", exact: true })).toBeVisible()
   await page.goto("/#/")
-  const agenda = page.getByTestId("rq-person").filter({ has: page.getByTestId("rq-person-task").filter({ hasText: "Draft the meeting agenda" }) })
-  await agenda.getByTestId("rq-person-toggle").click()
+  const agenda = await openEmailFor(page, "t-agenda")
   // R-S0: the open email is an editable draft; the link is read from the email as recorded.
   await expect(agenda.getByTestId("rq-draft-body")).toBeVisible()
   await agenda.getByTestId("rq-person-send").click()

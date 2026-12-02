@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test"
 import { closeRail } from "./helpers"
+import { firstEmailRecipient, openEmail } from "./reminderHelpers"
 
 // P3-A: after the founder walkthrough's Start workspace, the participant's club keeps the sample scenario: the three sample event
 // templates (plus the event they planned), board tasks, an at-risk item to remind about, and an open handoff season.
@@ -42,7 +43,9 @@ test("Start workspace keeps the sample events, tasks, risks and handoff in the n
   await page.goto("/#/")
   await closeRail(page)
   // The home page is the reminder centre (the stars card left home): each owner's tasks are combined into one email, and an owner with an
-  // at-risk task has a reminder email to open. R-S0 W2: "At risk" is plain text after the task title.
+  // at-risk task has a reminder email to open (traffic-light board: the email's tile opens it in Details). R-S0 W2: "At risk" is
+  // plain text after the task title.
+  await openEmail(page, await firstEmailRecipient(page))
   const atRisk = page.getByTestId("rq-person").filter({ has: page.getByTestId("rq-person-task").getByTestId("rq-at-risk") })
   await expect(atRisk.first()).toBeVisible()
   await expect(atRisk.first().locator(".dg-person-head")).toBeVisible()

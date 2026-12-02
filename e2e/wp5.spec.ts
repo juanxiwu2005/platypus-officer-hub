@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test"
 import { ask, closeRail, demoClock, noOverflow, resetDemo, viewAs } from "./helpers"
+import { firstEmailRecipient, openEmail } from "./reminderHelpers"
 import { confirmHandover, incomingIdOf, meet, nameNext, openRolePage, openStep, setLearning } from "./handoffHelpers"
 
 test.beforeEach(async ({ page }) => { await page.route("**/api/health", r => r.fulfill({ json: { ok: true, configured: true, provider: "mock", model: "mock" } })) })
@@ -11,7 +12,8 @@ test("forecast risk reads as plain text on the home page; the numbers stay out o
   // FB-8: the risk list is gone; the reminder centre marks forecast-red tasks on each person's task lines. R-S0 W2 (contract §3,
   // confirmed by Juanxi): the mark is the words "At risk" after the title, with no red mark and no hover card. The hover-card
   // behavior itself is covered on Team's workload meter (e2e/feel.spec.ts, e2e/dx-12-sheet.spec.ts).
-  const risk = page.getByTestId("rq-people")
+  // Traffic-light board (2026-12-02): the task lines are in a person's email, opened from its tile.
+  const risk = await openEmail(page, await firstEmailRecipient(page))
   const mark = risk.getByTestId("rq-at-risk").first()
   await expect(mark).toHaveText("· At risk")
   await expect(risk.getByTestId("forecast")).toHaveCount(0)

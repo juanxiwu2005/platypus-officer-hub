@@ -1,7 +1,7 @@
 import { expect, test, type Page, type Route } from "@playwright/test"
 import AxeBuilder from "@axe-core/playwright"
 import { ask } from "./helpers"
-import { enableUpdatedReminders } from "./reminderHelpers"
+import { enableUpdatedReminders, firstEmailRecipient, openEmail } from "./reminderHelpers"
 
 /**
  * FB-1 3.3 (docs/feedback-fix/PLAN.md): an AI wait you can see and stop. The AI endpoints are mocked to answer very late;
@@ -74,9 +74,8 @@ test("Reminder: a stalled AI endpoint does not delay the rule-written draft", as
   const ai: string[] = []
   page.on("request", r => { if (/\/api\/(?:nudge|chat|command|ask)/.test(r.url())) ai.push(r.url()) })
   await enableUpdatedReminders(page, "review_then_self")   // the Gmail draft path; the sample club starts on review_then_auto
-  // Concept F / S2: today's reminder is the person's combined email, opened in place on the Reminders page.
-  const panel = page.getByTestId("rq-person").first()
-  await panel.getByTestId("rq-person-toggle").click()
+  // Concept F: today's reminder is the person's combined email.
+  const panel = await openEmail(page, await firstEmailRecipient(page))   // traffic-light board: the email opens in Details
   await expect(panel.getByRole("link", { name: "Open in Gmail" })).toBeVisible()
   await expect(panel.getByTestId("ai-wait")).toHaveCount(0)
   // R-S0: the email opens as an editable draft.
@@ -92,8 +91,7 @@ test("Reminder: available AI text is not requested or substituted into the rule 
   let calls = 0
   await page.route("**/api/nudge/draft", route => { calls++; return route.fulfill({ json: { whyItMatters: "UNREQUESTED AI LINE" } }) })
   await enableUpdatedReminders(page, "review_then_self")   // the Gmail draft path; the sample club starts on review_then_auto
-  const panel = page.getByTestId("rq-person").first()
-  await panel.getByTestId("rq-person-toggle").click()
+  const panel = await openEmail(page, await firstEmailRecipient(page))   // traffic-light board: the email opens in Details
   await expect(panel.getByTestId("rq-draft-body")).toHaveValue(/^\[Open task: [^\]]+\]$/m)
   await expect(panel.getByTestId("rq-draft-body")).not.toHaveValue(/UNREQUESTED AI LINE/)
   await expect(panel.getByTestId("rq-draft-subject")).not.toHaveValue(/UNREQUESTED AI LINE/)

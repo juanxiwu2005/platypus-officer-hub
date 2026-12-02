@@ -6,6 +6,7 @@ import { applySchedule } from "../src/engine/schedule"
 import { createReminderRuntime } from "../src/reminders/engine"
 import { savedDemo } from "./demo-contract"
 import { closeRail, noOverflow, viewAs } from "./helpers"
+import { openEmail } from "./reminderHelpers"
 import type { Node, ReminderMode } from "../src/data/types"
 
 const KEY = "platypus.v1.demo", ROOM = "task-work-room", SAP = "task-work-sap", CUSTOM = "task-work-custom"
@@ -127,8 +128,9 @@ test("the email's single link opens the same submission form and remains readabl
   await seed(page, "alex", "review_then_auto")
   await page.goto("/#/"); await closeRail(page)
   // Concept F: the room task is one line of Jordan's email; the email carries exactly one "Open task" link for it.
-  const mail = page.getByTestId("rq-person").filter({ has: page.getByTestId("rq-person-task").filter({ hasText: "Reserve a room" }) })
-  await mail.getByTestId("rq-person-toggle").click()      // S2: the email opens in place (R-S0: as an editable draft)
+  // Traffic-light board (2026-12-02): Jordan's email tile opens the email in Details (R-S0: as an editable draft).
+  const mail = await openEmail(page, "jordan")
+  await expect(mail.getByTestId("rq-person-task").filter({ hasText: "Reserve a room" })).toHaveCount(1)
   await expect(mail.getByTestId("rq-draft-body")).toBeVisible()
   await mail.getByTestId("rq-person-send").click()
   await expect.poll(async () => (await savedDemo(page)).reminderRuntime!.deliveries.some(d => d.nodeId === ROOM)).toBe(true)

@@ -53,3 +53,49 @@ export async function draftTaskLinks(page: Page, recipientId: string): Promise<s
 /** The open draft's body as the box shows it (task links as tokens). */
 export const draftBody = (page: Page, recipientId: string) =>
   page.locator(`[data-testid="rq-person"][data-recipient="${recipientId}"]`).getByTestId("rq-draft-body")
+
+/**
+ * Traffic-light board (Juanxi approved z1 v4, 2026-12-02). The home page shows three lights, each collapsed until pressed;
+ * a tile opens its Details in the right rail. These open a light, a person's email or a task.
+ */
+export async function openBand(page: Page, band: "red" | "amber" | "green") {
+  await closeRail(page)   // on a phone the side panel covers the board
+  const toggle = page.getByTestId(`band-toggle-${band}`)
+  if (await toggle.getAttribute("aria-expanded") === "false") await toggle.click()
+  await expect(toggle).toHaveAttribute("aria-expanded", "true")
+}
+/** Presses a person's email tile (red when it waits for you, else green) and returns that email in Details. */
+export async function openEmail(page: Page, recipientId: string) {
+  const tile = (band: string) => page.getByTestId(`band-${band}`).locator(`[data-testid="rq-tile"][data-recipient="${recipientId}"]`)
+  let band: "red" | "green" = "red"
+  await openBand(page, "red")
+  if (!await tile("red").count()) { band = "green"; await openBand(page, "green") }
+  await closeRail(page)
+  await tile(band).first().click()
+  const row = page.getByTestId("board-detail").locator(`[data-testid="rq-person"][data-recipient="${recipientId}"]`)
+  await expect(row).toBeVisible()
+  return row
+}
+/** The recipient of the first email tile in the red light. */
+export async function firstEmailRecipient(page: Page) {
+  await openBand(page, "red")
+  return (await page.getByTestId("band-red").locator('[data-testid="rq-tile"][data-kind="mail"]').first().getAttribute("data-recipient"))!
+}
+/** Presses a task's tile (red or amber) and returns its Details. */
+export async function openTaskTile(page: Page, nodeId: string) {
+  await closeRail(page)
+  const tile = page.locator(`[data-testid="rq-tile"][data-node="${nodeId}"]`)
+  if (!await tile.count()) { await openBand(page, "red"); if (!await tile.count()) await openBand(page, "amber") }
+  await tile.first().click()
+  const detail = page.locator(`[data-testid="board-detail"][data-item$=":${nodeId}"]`)
+  await expect(detail).toBeVisible()
+  return detail
+}
+/** Opens the email that holds a task: its owner's email (one email per person). */
+export async function openEmailFor(page: Page, nodeId: string) {
+  const owner = (await savedDemo(page)).nodes.find(n => n.id === nodeId)?.ownerId
+  if (!owner) throw new Error(`${nodeId} has no owner`)
+  const row = await openEmail(page, owner)
+  await expect(row.locator(`[data-testid="rq-person-task"][data-node="${nodeId}"]`)).toHaveCount(1)
+  return row
+}

@@ -8,7 +8,7 @@ import { seedDemo } from "../data/seed"
 import type { DemoState, LogEntry, ReminderMode } from "../data/types"
 import { installEditCapture, installUiCapture, type UiEvent } from "../lib/uiLog"
 import Today from "../pages/Today"
-import { ReminderHistoryPanel } from "./DigestPanel"
+import { BoardDetails, closeDetails, expandBands, openEmail } from "../test/boardHarness"
 import { clearDrafts } from "./draft"
 import { planReminderDigests } from "./digest"
 
@@ -27,10 +27,11 @@ const club = (mode: ReminderMode) => {
   const s = seedDemo(undefined, "v2")
   return reducer({ ...s, org: { ...s.org, settings: { ...s.org.settings, reminderMode: mode } } }, { type: "upgradeReminderPlan" })
 }
-const show = (mode: ReminderMode) => render(<MemoryRouter><StoreProvider initial={club(mode)}><RailProvider><Observer /><Today /><ReminderHistoryPanel /></RailProvider></StoreProvider></MemoryRouter>)
+const show = (mode: ReminderMode) => render(<MemoryRouter><StoreProvider initial={club(mode)}><RailProvider><Observer /><Today /><BoardDetails /></RailProvider></StoreProvider></MemoryRouter>)
 const row = (id: string) => within(document.querySelector<HTMLElement>(`[data-testid="rq-person"][data-recipient="${id}"]`)!)
-async function openRow(id: string, name: string) {
-  fireEvent.click(row(id).getByRole("button", { name: `Email to ${name}` }))
+/** Traffic-light board (2026-12-02): a person's email opens in the rail's Details from their tile; `name` labels the call site. */
+async function openRow(id: string, _name: string) {
+  await openEmail(id)
   return row(id).findByTestId("rq-draft", undefined, { timeout: 8000 })
 }
 const bodyOf = (id: string) => row(id).getByRole("textbox", { name: "Message" }) as HTMLTextAreaElement
@@ -79,14 +80,15 @@ describe("the editable email in a person's row", () => {
     expect(snap.body).toContain(LINE)
     expect(snap.body).toContain(`Open task: ${snap.taskUrls[0]}`)
     expect(snap.original!.body).not.toContain(LINE)
-    expect(screen.getByTestId("rq-edited").textContent).toBe("Edited")
+    fireEvent.click(screen.getByTestId("open-history"))
+    expect((await screen.findByTestId("rq-edited")).textContent).toBe("Edited")
   })
 
   it("collapsing and reopening a row, or opening another row, keeps the edit", async () => {
     show("review_then_auto")
     await openRow("jordan", "Jordan Patel")
     type(bodyOf("jordan"), `${bodyOf("jordan").value}\n${LINE}`)
-    fireEvent.click(row("jordan").getByRole("button", { name: "Email to Jordan Patel" }))
+    closeDetails()
     await openRow("maya", "Maya Chen")
     await openRow("jordan", "Jordan Patel")
     expect(bodyOf("jordan").value.endsWith(LINE)).toBe(true)
@@ -111,7 +113,7 @@ describe("the editable email in a person's row", () => {
     expect(row("jordan").queryByTestId("rq-person-sent-self")).toBeNull()
     fireEvent.click(gmail)
     expect(row("jordan").getByTestId("rq-person-sent-self")).toBeTruthy()
-    fireEvent.click(row("jordan").getByRole("button", { name: "Email to Jordan Patel" }))
+    closeDetails()
     await openRow("jordan", "Jordan Patel")
     fireEvent.click(row("jordan").getByTestId("rq-person-sent-self"), { detail: 1 })
     await waitFor(() => expect(latest.reminderRuntime!.digests).toHaveLength(1), { timeout: 8000 })
@@ -134,8 +136,8 @@ describe("the editable email in a person's row", () => {
     show("review_then_auto")
     await openRow("jordan", "Jordan Patel")
     type(bodyOf("jordan"), bodyOf("jordan").value.replace(/\[Open task: [^\]]+\]/, ""))
-    fireEvent.click(row("jordan").getByRole("button", { name: "Email to Jordan Patel" }))
-    expect(row("jordan").getByText("Put back the task link first.")).toBeTruthy()
+    closeDetails()
+    expect(screen.getByTestId("rq-feedback").textContent).toBe("Put back the task link in Jordan's email first.")
     fireEvent.click(screen.getByTestId("send-all-digests"))
     await screen.findByText("Put back the task link in Jordan's email first.", undefined, { timeout: 8000 })
     expect(latest.reminderRuntime!.digests ?? []).toEqual([])
@@ -167,7 +169,7 @@ describe("the editable email in a person's row", () => {
     show("review_then_auto")
     await openRow("jordan", "Jordan Patel")
     type(bodyOf("jordan"), `${bodyOf("jordan").value}\n${LINE}`)
-    fireEvent.click(row("jordan").getByRole("button", { name: "Email to Jordan Patel" }))
+    closeDetails()
     rename("jordan", 0, "Book the large spring meeting room")
     fireEvent.click(screen.getByTestId("send-all-digests"))
     await waitFor(() => expect(screen.getByTestId("rq-feedback").textContent).toBe("Jordan's email changed. Open it and review before sending."), { timeout: 8000 })
@@ -187,18 +189,15 @@ describe("the editable email in a person's row", () => {
     for (const link of jordan.taskUrls) expect(jordan.body).toContain(`Open task: ${link}`)
   })
 
-  it("a task renamed after the edit: a collapsed row's Send stops and asks for a review, then sends after it", async () => {
+  it("a task renamed after the edit, with the email closed: reopening shows the change, then its Send records the edit", async () => {
     show("review_then_auto")
     await openRow("maya", "Maya Chen")
     type(bodyOf("maya"), `${bodyOf("maya").value}\n${LINE}`)
-    fireEvent.click(row("maya").getByRole("button", { name: "Email to Maya Chen" }))
+    closeDetails()
     rename("maya", 0, "Reconcile the October receipts")
-    fireEvent.click(row("maya").getByRole("button", { name: "Send to Maya" }), { detail: 1 })
-    await row("maya").findByText("This email changed. Open it and review before sending.", undefined, { timeout: 8000 })
-    expect(latest.reminderRuntime!.digests ?? []).toEqual([])
-    expect((row("maya").getByRole("button", { name: "Send to Maya" }) as HTMLButtonElement).disabled).toBe(true)
     await openRow("maya", "Maya Chen")
     expect(row("maya").getByTestId("rq-draft-changed")).toBeTruthy()
+    expect(latest.reminderRuntime!.digests ?? []).toEqual([])
     await waitFor(() => expect((row("maya").getByRole("button", { name: "Send to Maya" }) as HTMLButtonElement).disabled).toBe(false))
     fireEvent.click(row("maya").getByRole("button", { name: "Send to Maya" }), { detail: 1 })
     await waitFor(() => expect(latest.reminderRuntime!.digests).toHaveLength(1), { timeout: 8000 })
@@ -227,12 +226,12 @@ describe("the editable email in a person's row", () => {
     const editMaya = async () => {
       await openRow("maya", "Maya Chen")
       type(bodyOf("maya"), `${bodyOf("maya").value}\n${LINE}`)
-      fireEvent.click(row("maya").getByRole("button", { name: "Email to Maya Chen" }))
+      closeDetails()
     }
     const reopened = async () => {
       await openRow("maya", "Maya Chen")
       const body = bodyOf("maya").value
-      fireEvent.click(row("maya").getByRole("button", { name: "Email to Maya Chen" }))
+      closeDetails()
       return body
     }
     await editMaya()
@@ -252,8 +251,9 @@ describe("the editable email in a person's row", () => {
   it("auto_email keeps the read-only preview", async () => {
     show("auto_email")
     await waitFor(() => expect(latest.reminderRuntime!.digests?.length ?? 0).toBeGreaterThan(0), { timeout: 8000 })
-    const person = document.querySelector<HTMLElement>('[data-testid="rq-person"]')!
-    fireEvent.click(within(person).getByTestId("rq-person-toggle"))
+    expandBands()
+    fireEvent.click(document.querySelector<HTMLElement>('[data-testid="band-green"] [data-testid="rq-tile"]')!)
+    const person = await waitFor(() => document.querySelector<HTMLElement>('[data-testid="board-detail"] [data-testid="rq-person"]')!)
     await within(person).findByTestId("digest-mail", undefined, { timeout: 8000 })
     expect(within(person).queryByTestId("rq-draft")).toBeNull()
   })

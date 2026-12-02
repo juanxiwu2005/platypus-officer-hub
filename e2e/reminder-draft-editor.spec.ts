@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test"
 import AxeBuilder from "@axe-core/playwright"
 import { closeRail, noOverflow } from "./helpers"
-import { enableUpdatedReminders } from "./reminderHelpers"
+import { enableUpdatedReminders, openEmail } from "./reminderHelpers"
 import type { DemoState } from "../src/data/types"
 
 // R-S0 §4 (Juanxi 2026-11-27): a lead edits a person's email in a plain compose box before it goes out. Seed club,
@@ -11,8 +11,9 @@ const read = (page: Page) => page.evaluate(() => JSON.parse(localStorage.getItem
 const person = (page: Page, id: string) => page.locator(`[data-testid="rq-person"][data-recipient="${id}"]`)
 const serious = async (page: Page) => (await new AxeBuilder({ page }).include("[data-testid=rq-draft]").withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze())
   .violations.filter(v => v.impact === "serious" || v.impact === "critical").map(v => `${v.id}: ${v.nodes.map(n => n.target.join(" ")).slice(0, 3).join(" ; ")}`)
+/** Traffic-light board (2026-12-02): the person's email tile opens the draft in Details. */
 async function openDraft(page: Page, id: string): Promise<Locator> {
-  await person(page, id).getByTestId("rq-person-toggle").click()
+  await openEmail(page, id)
   const draft = person(page, id).getByTestId("rq-draft")
   await expect(draft).toBeVisible()
   return draft
@@ -76,7 +77,7 @@ test("edit Maya's email: add a line, lose the link, put it back, undo and redo, 
   await expect(row.locator("pre")).toContainText(snap.taskUrls[0])
 })
 
-test("I review, then I send: Open in Gmail carries the edited draft and To; collapsing the row keeps I sent this", async ({ page }) => {
+test("I review, then I send: Open in Gmail carries the edited draft and To; closing the email keeps I sent this", async ({ page }) => {
   await enableUpdatedReminders(page, "review_then_self")
   const draft = await openDraft(page, "jordan")
   const body = draft.getByRole("textbox", { name: "Message" })
@@ -92,8 +93,7 @@ test("I review, then I send: Open in Gmail carries the edited draft and To; coll
   expect(mailed).not.toContain("[Open task:")
   expect(mailed.match(/^Open task: http:\/\/(?:localhost|127\.0\.0\.1):\d+\/#\/events\?\S*access=\S+$/gm)).toHaveLength(3)
   await expect(draft.getByTestId("rq-person-sent-self")).toBeVisible()
-  // Collapse and reopen (and look at another row in between): the draft and "I sent this" stay.
-  await person(page, "jordan").getByTestId("rq-person-toggle").click()
+  // Open another email in between, then reopen: the draft and "I sent this" stay.
   await openDraft(page, "maya")
   const again = await openDraft(page, "jordan")
   await expect(again.getByRole("textbox", { name: "Message" })).toHaveValue(new RegExp(`P\\.S\\. ${LINE.replace(/[.?]/g, "\\$&")}$`))
@@ -109,8 +109,7 @@ test("Send all is disabled while one draft has a missing link, names the person,
   const draft = await openDraft(page, "jordan")
   const body = draft.getByRole("textbox", { name: "Message" })
   await body.fill((await body.inputValue()).replace(await firstToken(body), ""))
-  await person(page, "jordan").getByTestId("rq-person-toggle").click()
-  await expect(person(page, "jordan").getByText("Put back the task link first.")).toBeVisible()
+  await openDraft(page, "maya")
   // Contract §4: disabled, and the summary's status line says why.
   await expect(page.getByTestId("send-all-digests")).toBeDisabled()
   await expect(page.getByTestId("rq-feedback")).toHaveText("Put back the task link in Jordan's email first.")
@@ -134,14 +133,12 @@ test("Reset demo clears an unsent edit: Maya's row opens with the rule-written e
   await body.press("Control+End")
   await page.keyboard.type(`\n${LINE}`)
   await expect(body).toHaveValue(new RegExp(`${LINE.replace(/[.?]/g, "\\$&")}$`))
-  await person(page, "maya").getByTestId("rq-person-toggle").click()
+  await closeRail(page)
   await page.getByTestId("demo-menu").click()
   await page.getByTestId("reset-demo").click()
   await page.getByTestId("reset-demo").click()
   // Same tab, no reload: only the store's reset can clear the in-memory draft.
   await expect(page.getByText("Demo data reset")).toBeVisible()
-  await expect(person(page, "maya")).toBeVisible()
-  if (await person(page, "maya").getAttribute("data-open")) await person(page, "maya").getByTestId("rq-person-toggle").click()
   const again = await openDraft(page, "maya")
   const value = await again.getByRole("textbox", { name: "Message" }).inputValue()
   expect(value).not.toContain(LINE)

@@ -2,6 +2,7 @@ import { expect, test, type Page, type TestInfo } from "@playwright/test"
 import AxeBuilder from "@axe-core/playwright"
 import { savedDemo } from "./demo-contract"
 import { closeRail, noOverflow, viewAs } from "./helpers"
+import { openBand, openTaskTile } from "./reminderHelpers"
 import { applySchedule } from "../src/engine/schedule"
 import { fmtShort } from "../src/lib/dates"
 import type { DemoState, ReminderMode } from "../src/data/types"
@@ -124,8 +125,10 @@ test("an old save is upgraded on load without changing custom settings or histor
   expect(enabled.org.settings).toEqual(before.org.settings)
   expect(enabled.nudges).toEqual(before.nudges)
   expect(enabled.reminderRuntime!.legacyUnresolvedNodeIds).toContain(ROOM)
-  const review = page.getByTestId("rq-fix").locator(`[data-node="${ROOM}"]`)
-  await expect(review).toContainText("Check earlier reminders")
+  // Traffic-light board (2026-12-02): the task waits in the red light as one to fix; its Details hold the review.
+  await openBand(page, "red")
+  await expect(page.locator(`[data-testid="rq-tile"][data-node="${ROOM}"]`)).toContainText("Check earlier reminders")
+  const review = await openTaskTile(page, ROOM)
   await review.getByRole("button", { name: "I checked · allow future reminders" }).click()
   await expect.poll(async () => (await read(page)).reminderRuntime!.legacyUnresolvedNodeIds?.includes(ROOM) ?? false).toBe(false)
   expect((await read(page)).nudges).toEqual(before.nudges)
@@ -164,7 +167,7 @@ test("Send all persists complete unique-link snapshots, survives reload, and rec
   await openLegacy(page, "review_then_auto")
   await activate(page)
   // Two people, so two emails.
-  await expect(page.getByTestId("rq-summary")).toContainText("2 people to remind")
+  await expect(page.getByTestId("rq-summary-line")).toContainText("2 emails to approve")
   await expect(page.getByTestId("send-all-digests")).toHaveText("Send 2 emails")
   await page.getByTestId("send-all-digests").click()
   await expect.poll(async () => (await read(page)).reminderRuntime!.deliveries.length).toBe(2)

@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test"
 import { ask, closeRail, noOverflow, resetDemo, openMore, viewAs } from "./helpers"
 import { savedDemo, savedEvent } from "./demo-contract"
-import { enableUpdatedReminders } from "./reminderHelpers"
+import { enableUpdatedReminders, firstEmailRecipient, openBand, openEmail } from "./reminderHelpers"
 
 test.beforeEach(async ({ page }) => {
   await page.route("**/api/health", r => r.fulfill({ json: { ok: true, configured: false, provider: null, model: null } }))
@@ -70,9 +70,9 @@ test("AI off: a command becomes a labelled change set; owner edits apply and rej
   await card.getByLabel("Owner", { exact: true }).selectOption("jordan")
   await card.getByRole("button", { name: "Apply 1 change" }).click()
   await expect.poll(async () => (await savedDemo(page)).nodes.find(n => n.id === "t-news")?.ownerId).toBe("jordan")
-  // Concept F: the reassigned newsletter leaves Fix first and becomes a line of Jordan's email on the reminder centre.
-  await expect(page.locator('[data-testid="rq-person"][data-recipient="jordan"]').locator('[data-testid="rq-person-task"][data-node="t-news"]')).toBeVisible()
-  await expect(page.getByTestId("rq-fix").locator('[data-node="t-news"]')).toHaveCount(0)
+  // Concept F: the reassigned newsletter becomes a line of Jordan's email (traffic-light board: opened from its tile in Details).
+  const jordan = await openEmail(page, "jordan")
+  await expect(jordan.locator('[data-testid="rq-person-task"][data-node="t-news"]')).toBeVisible()
   await ask(page, "Unassign Send the October newsletter")
   await page.getByTestId("change-set").last().getByRole("button", { name: "Discard" }).click()
   await expect(page.getByTestId("review-row").last()).toContainText("Not applied")
@@ -89,16 +89,15 @@ test("top tasks and the reminder centre's risk marks come from the app; a person
   let aiCalls = 0
   await page.route("**/api/nudge/draft", r => { aiCalls++; return r.fulfill({ json: { whyItMatters: "We build a stronger club together.", source: "ai" } }) })
   await enableUpdatedReminders(page, "review_then_self")   // the Gmail draft path; the sample club starts on review_then_auto
-  const people = page.getByTestId("rq-people")
-  // R-S0 W2: the risk mark on this page is the text "At risk" after the title (no red mark, no extra tab stop).
-  await expect(people.getByTestId("rq-person-task").first().getByTestId("rq-at-risk")).toHaveText("· At risk")
-  await expect(people.getByTestId("forecast")).toHaveCount(0)
   await ask(page, "What are my top 5 tasks?")
   await expect(page.getByTestId("tasks-card")).toContainText("Your top")
   await closeRail(page)
-  const person = people.getByTestId("rq-person").first()
+  // Traffic-light board (2026-12-02): the first email tile opens that person's email in Details.
+  const person = await openEmail(page, await firstEmailRecipient(page))
+  // R-S0 W2: the risk mark is the text "At risk" after the title (no red mark, no extra tab stop).
+  await expect(person.getByTestId("rq-person-task").first().getByTestId("rq-at-risk")).toHaveText("· At risk")
+  await expect(person.getByTestId("forecast")).toHaveCount(0)
   const lines = await person.getByTestId("rq-person-task").evaluateAll(list => list.map(li => (li as HTMLElement).dataset.node!))
-  await person.getByTestId("rq-person-toggle").click()
   const panel = person.getByTestId("rq-person-email")
   // R-S0: the email opens as an editable draft (task links as tokens); the Gmail draft carries the real links.
   const body = panel.getByTestId("rq-draft-body")
@@ -138,12 +137,15 @@ test("officers cannot prepare a reminder or approve a change", async ({ page }) 
 
 // FB-8 (PLAN.md §12.2): home is the reminder centre. The Events progress card, Semester goals and Superstar of the week left home
 // (goals are in Settings, the weekly star on Team); the events are one click away under Plan.
-// Concept F (2026-11-19): a summary card, one email per person, Fix first; the history line appears only once something is recorded.
-test("Reminders: summary, people and Fix first in place of the risk rows, event chains, goals and the weekly star", async ({ page }) => {
+// Traffic-light board (Juanxi approved z1 v4, 2026-12-02): three lights, all collapsed until pressed; the history line appears only
+// once something is recorded.
+test("Reminders: three lights in place of the risk rows, event chains, goals and the weekly star", async ({ page }) => {
   await enableUpdatedReminders(page)
-  await expect(page.getByTestId("rq-summary")).toContainText("3 people to remind")
-  await expect(page.getByTestId("rq-person")).toHaveCount(3)
-  await expect(page.getByTestId("rq-fix").getByRole("heading", { level: 2, name: /^Fix first/ })).toBeVisible()
+  for (const band of ["red", "amber", "green"]) await expect(page.getByTestId(`band-toggle-${band}`)).toHaveAttribute("aria-expanded", "false")
+  await expect(page.getByTestId("rq-summary-line")).toContainText("3 emails to approve")
+  await openBand(page, "red")
+  await expect(page.getByTestId("band-red").locator('[data-testid="rq-tile"][data-kind="mail"]')).toHaveCount(3)
+  await expect(page.getByRole("heading", { level: 2, name: /^Fix first/ })).toHaveCount(0)
   await expect(page.getByTestId("rq-history")).toHaveCount(0)
   for (const id of ["rq-needs-ok", "rq-this-week", "rq-sent", "rq-replies", "rq-no-reply", "approve-all"]) await expect(page.getByTestId(id)).toHaveCount(0)
   for (const name of ["Needs your OK", "This week", "Sent", "Replies", "No reply yet"]) await expect(page.getByRole("heading", { level: 2, name, exact: true })).toHaveCount(0)

@@ -63,9 +63,8 @@ test("when on: dates show where they come from on Reminders, Events and Tasks", 
   await switchOn(page)
   await closeRail(page)
   // FB-8: the home page is the reminder centre; its send days and Due come from the rule engine (the Events strip moved off home).
-  // Concept F: the people list keeps the rule engine's order, and the page note says which dates the checks use.
-  await expect(page.getByTestId("rq-people").locator(".bts")).toContainText("Rule engine")
-  await expect(page.getByTestId("rq-people").locator(".bts")).toContainText("Order: overdue, due, other late tasks, then starts and follow-ups.")
+  // Traffic-light board (2026-12-02): the page note says which dates the checks use.
+  await expect(page.getByTestId("reminder-centre").locator(".bts").first()).toContainText("Rule engine")
   await expect(page.getByTestId("reminder-centre").locator(".bts").first()).toContainText("Start by and Due dates")
   await page.goto("/#/events")
   await expect(page.locator("main .bts").first()).toBeVisible()

@@ -1,4 +1,4 @@
-import { enableUpdatedReminders } from "./reminderHelpers"
+import { enableUpdatedReminders, openEmail as openEmailTile } from "./reminderHelpers"
 import { test, expect, type Page } from "@playwright/test"
 import AxeBuilder from "@axe-core/playwright"
 import { seedDemo } from "../src/data/seed"
@@ -31,12 +31,12 @@ async function simulateDate(page: Page, today: string) {
   await page.reload(); await closeRail(page)
 }
 const row = (page: Page, recipientId: string) => page.locator(`[data-testid="rq-person"][data-recipient="${recipientId}"]`)
-/** Concept F / S2: one person's email opens in place on the page; the row's Send records it. */
+/** Traffic-light board (2026-12-02): one person's email opens in Details from its tile; its Send records it. */
 async function openEmail(page: Page, recipientId: string) {
-  await row(page, recipientId).getByTestId("rq-person-toggle").click()
+  await openEmailTile(page, recipientId)
   await expect(row(page, recipientId).getByTestId("rq-draft-body")).toBeVisible()   // R-S0: an editable draft
 }
-/** The row's Send. Step 0: History's Follow up opens that row on the home page too, so there is no other send flow. */
+/** The email's Send. History's Follow up opens that email in Details too, so there is no other send flow. */
 async function approve(page: Page, count: number, recipientId: string) {
   await row(page, recipientId).getByTestId("rq-person-send").click()
   await expect.poll(async () => (await read(page)).reminderRuntime!.deliveries.length).toBe(count)
@@ -62,7 +62,6 @@ test("no reply produces one actionable follow-up, then an enabled task review in
   await noReply.getByRole("button", { name: "Follow up", exact: true }).click()
   // The follow-up opens in the compose box (R-S0 §4); its rule-written text asks again for an update.
   await expect(row(page, "jordan").getByTestId("rq-draft-body")).toHaveValue(/Checking in again on this one\. Could you share a quick update\?/)
-  await expect(row(page, "jordan").getByTestId("rq-person-toggle")).toBeFocused()
   await approve(page, 2, "jordan")
   expect((await read(page)).reminderRuntime!.deliveries.map(d => d.reason)).toEqual(["start", "no_reply"])
   await simulateDate(page, addDays(initial.today, 4))
@@ -124,7 +123,8 @@ test("automatic mode puts one person's overdue, due and start tasks into one ema
   expect(saved.reminderRuntime!.digests![0].nodeIds).toEqual(saved.reminderRuntime!.deliveries.map(d => d.nodeId))
   await page.reload()
   await closeRail(page)
+  await openEmailTile(page, "jordan")
   await expect(page.locator('[data-testid="rq-person"][data-recipient="jordan"]')).toHaveAttribute("data-state", "sent")
-  await expect(page.getByTestId("rq-fix")).toHaveCount(0)
+  await expect(page.locator('[data-testid="rq-tile"][data-kind="fix"]')).toHaveCount(0)
   expect((await read(page)).reminderRuntime!.deliveries).toHaveLength(3)
 })

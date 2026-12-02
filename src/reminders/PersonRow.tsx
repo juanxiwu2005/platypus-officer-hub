@@ -26,10 +26,12 @@ const DraftEditor = lazy(() => import("./DraftEditor"))
  * R-S0 (2026-11-27): in the review modes (and with no mode chosen) the open email is an editable draft (DraftEditor);
  * "Send automatically" and recorded emails keep the read-only preview.
  */
-export function PersonRow({ p, mode, forecast, sendingAll, reveal = 0, onAction, onSent }: { p: DigestPerson; mode: ReminderMode | null; forecast: Forecast; sendingAll: boolean
-  reveal?: number; onAction?: () => void; onSent?: (text: string) => void }) {
+export function PersonRow({ p, mode, forecast, sendingAll, reveal = 0, onAction, onSent, standalone = false }: { p: DigestPerson; mode: ReminderMode | null; forecast: Forecast; sendingAll: boolean
+  reveal?: number; onAction?: () => void; onSent?: (text: string) => void
+  /** In the rail's Details (traffic-light board, 2026-12-02): the email is always shown and the name is not a toggle. */
+  standalone?: boolean }) {
   const { state, getState, tryDispatch, persistenceFailed } = useStore()
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useState(standalone)
   const [busy, setBusy] = useState(false)
   const [note, setNote] = useState("")
   const toggle = useRef<HTMLButtonElement>(null)
@@ -84,9 +86,9 @@ export function PersonRow({ p, mode, forecast, sendingAll, reveal = 0, onAction,
   // "I review, then I send" (and no mode yet): Open in Gmail with the draft, then I sent this. Drawn by the editor.
   const gmail = via === "manual" ? { primary: mode === "review_then_self", blocked: !!blocker, sentDisabled: busy || sendingAll || persistenceFailed,
     onSent: (clicks: number) => record("manual", clicks) } : undefined
-  return <li className="dg-person" data-testid="rq-person" data-recipient={p.recipientId} data-state={status} data-open={open || undefined}>
+  return <li className={`dg-person${standalone ? " dg-person-standalone" : ""}`} data-testid="rq-person" data-recipient={p.recipientId} data-state={status} data-open={open || undefined}>
     <div className="dg-person-head">
-      <h3 className="dg-person-h">{status === "held"
+      <h3 className="dg-person-h">{status === "held" || standalone
         ? <span className="dg-person-toggle dg-person-static"><span className="avatar dg-av" aria-hidden="true">{p.initials}</span><span className="dg-name">{p.name}</span></span>
         : <button ref={toggle} type="button" className="dg-person-toggle" aria-expanded={open} aria-controls={region} data-testid="rq-person-toggle" onClick={() => setOpen(o => !o)}>
           <span className="avatar dg-av" aria-hidden="true">{p.initials}</span>

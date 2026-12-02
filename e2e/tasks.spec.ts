@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test"
 import { ask, closeRail, demoClock, noOverflow, resetDemo, viewAs } from "./helpers"
 import { createUnclaimedTask, savedTask } from "./taskHelpers"
-import { draftTaskLinks, enableUpdatedReminders } from "./reminderHelpers"
+import { draftTaskLinks, enableUpdatedReminders, firstEmailRecipient, openEmail } from "./reminderHelpers"
 
 test.beforeEach(async ({ page }) => {
   await page.route("**/api/health", r => r.fulfill({ json: { ok: true, configured: false, provider: null, model: null } }))
@@ -146,9 +146,10 @@ test("the task entry opens only its task, does not update on load, and supports 
 test("tampered and reset task entries cannot update any task", async ({ page, isMobile }) => {
   await enableUpdatedReminders(page)
   // Concept F / S2: the first person's email, opened in place; each task line ends in its own "Open task" entry.
-  await page.getByTestId("rq-person").first().getByTestId("rq-person-toggle").click()
+  // Traffic-light board (2026-12-02): the first email tile opens the email in Details.
+  const recipient = await firstEmailRecipient(page)
+  await openEmail(page, recipient)
   // R-S0: the open email is an editable draft; its links are the task entries saved for it.
-  const recipient = (await page.getByTestId("rq-person").first().getAttribute("data-recipient"))!
   const href = (await draftTaskLinks(page, recipient))[0]
   expect(href).toMatch(/access=/)
   await page.goto(`${href}0`)
