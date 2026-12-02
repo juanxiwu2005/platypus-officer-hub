@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import { cleanup, render, screen, within } from "@testing-library/react"
+import { cleanup, render, screen } from "@testing-library/react"
 import { MemoryRouter } from "react-router-dom"
 import { seedDemo, SCHEMA_VERSION } from "../data/seed"
 import { loadState, STORAGE_KEY, StoreProvider } from "../data/store"
@@ -43,7 +43,7 @@ describe("six fixed statuses (S3)", () => {
     expect(JSON.stringify(aiSnapshot(loaded))).not.toMatch(/Up for grabs|Shipped|On hold/)
   })
 
-  it("StatusPill and the Task Details status menu show the default names for an old save", () => {
+  it("StatusPill shows the default names for an old save, and Task Details has no status menu (2026-12-02)", () => {
     const s = oldSave(), source = s.nodes.find(n => n.stepKey === "venue")!
     const node = { ...source, ownerId: "alex", status: "accepted" as const }
     const state = { ...s, nodes: s.nodes.map(n => n.id === node.id ? node : n) }
@@ -54,8 +54,9 @@ describe("six fixed statuses (S3)", () => {
     const pills = [...screen.getByTestId("pills").querySelectorAll<HTMLElement>("[data-status]")]
     expect(pills.map(p => p.textContent)).toEqual(STATUS_ORDER.map(st => DEFAULTS[st][0]))
     expect(pills.map(p => p.style.getPropertyValue("--pill"))).toEqual(STATUS_ORDER.map(st => DEFAULTS[st][1]))
-    const options = within(screen.getByRole("combobox", { name: "Task status" })).getAllByRole("option").map(o => o.textContent)
-    expect(options).toEqual(["To do", "Working on it", "Stuck", "Waiting", "Need more time…"])
+    expect(screen.queryByRole("combobox", { name: "Task status" })).toBeNull()
+    expect(screen.getByRole("button", { name: "Waiting on someone…" })).toBeTruthy()
+    expect(screen.getByRole("button", { name: "Change date" })).toBeTruthy()
     expect(document.body.textContent).not.toMatch(/Ready|Doing|On hold|Help!|Shipped|Up for grabs/)
   })
 })

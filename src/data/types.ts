@@ -41,9 +41,12 @@ export interface OrgSettings {
   quietHours: { from: string; to: string }
   /** M2b (Juanxi, 2026-10-27): a new task is due this many days from today unless someone picks a date. Default 5. */
   taskDueDays?: number
-  /** Who may create events: the president and VP (default), everyone, or the leads plus chosen officers. */
+  /** Who may create and change events (change covers cancel, archive and delete): the president and VP (default), everyone, or the leads plus chosen roles. */
   eventCreators?: "leads" | "everyone" | "chosen"
+  /** Before the Settings overhaul: the chosen people. Kept for export and rollback; no longer read (see eventCreatorRoleIds). */
   eventCreatorIds?: string[]
+  /** The chosen roles, used when eventCreators is "chosen": whoever holds one of them now. Filled once on load from eventCreatorIds (capabilities.ts). */
+  eventCreatorRoleIds?: string[]
   /**
    * How reminders reach officers (P3-H, Juanxi 2026-11-08; chosen in Settings). Nothing in the app ever sends email (sendMode stays "review").
    * New clubs start with "review_then_auto" (S2, 2026-11-22). Old saved data without it stays valid and is never given a choice.

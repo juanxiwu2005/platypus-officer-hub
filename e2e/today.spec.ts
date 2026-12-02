@@ -118,7 +118,7 @@ test("top tasks and the reminder centre's risk marks come from the app; a person
   await page.goto(entry)
   const task = page.getByTestId("task-detail")
   await expect(task).toBeVisible()
-  await expect(task.getByRole("combobox", { name: "Task status", exact: true }).locator("option", { hasText: "Stuck" })).toHaveCount(1)
+  await expect(task.getByRole("button", { name: "Change date", exact: true })).toHaveCount(1)
 })
 
 test("officers cannot prepare a reminder or approve a change", async ({ page }) => {

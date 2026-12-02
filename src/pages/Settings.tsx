@@ -8,7 +8,7 @@ import { RoleCard } from "../components/SettingsForms"
 import { MyPreferencesForm } from "../components/settings/MyPreferencesForm"
 import { AppearanceSetting } from "../components/settings/AppearanceSetting"
 import { RolesTeams } from "../components/settings/RolesTeams"
-import { SettingsNavContext, linkedSettingsTab, type SettingsTab } from "../components/settings/settingsNav"
+import { SETTINGS_TAB_LIST, SettingsNavContext, linkedSettingsTab, type SettingsTab } from "../components/settings/settingsNav"
 import { clubDraft, profilePatch, validateClub, validateDefaults, validateProfile, type ClubDraft } from "../data/settings"
 import type { OrgSettings } from "../data/types"
 import { Empty, Info } from "../components/ui"
@@ -35,10 +35,8 @@ export function InviteLink({ code }: { code: string }) {
 }
 
 type Tab = SettingsTab
-const TABS: { id: Tab; label: string; lead: boolean }[] = [
-  { id: "club", label: "Club", lead: true }, { id: "roles", label: "Roles & teams", lead: true }, { id: "workflow", label: "Workflow", lead: true },
-  { id: "onboarding", label: "Onboarding", lead: true }, { id: "playbook", label: "Playbook", lead: true }, { id: "me", label: "My preferences", lead: false }, { id: "admin", label: "Admin", lead: true },
-]
+const TABS = SETTINGS_TAB_LIST
+const PermissionsSettings = lazy(() => import("../components/settings/PermissionsSettings"))
 
 /** Settings in seven small sections; every change saves itself, with Undo (decision 5). */
 export default function Settings() {
@@ -46,7 +44,7 @@ export default function Settings() {
   const tabs = TABS.filter(t => canNudge || !t.lead)
   // A section can be opened by link (#/settings?tab=roles) or by another section (Roles & teams ↔ Workflow).
   const [params, setParams] = useSearchParams()
-  const linked = linkedSettingsTab(params.get("tab"))
+  const linked = linkedSettingsTab(params.get("tab"), params.has("reminders"))
   const [tab, setTab] = useState<Tab>(() => linked ?? (canNudge ? "club" : "me"))
   useEffect(() => { if (linked) setTab(linked) }, [linked])
   const go = useCallback((next: Tab) => {
@@ -59,7 +57,7 @@ export default function Settings() {
     <div className="settings">
       <nav className="settings-nav" aria-label="Settings sections">{tabs.map(t => <button key={t.id} type="button" aria-current={active === t.id ? "page" : undefined} onClick={() => go(t.id)}>{t.label}</button>)}</nav>
       <div className="settings-body">
-        {active === "me" ? <MySettings /> : active === "admin" ? <Admin /> : active === "workflow" ? <Suspense fallback={<p>Loading workflows…</p>}><WorkflowLibrary /></Suspense> : active === "playbook" ? <Suspense fallback={<p>Loading Playbook settings…</p>}><PlaybookSettings /></Suspense> : active === "onboarding" ? <div className="form-stack"><Suspense fallback={<p>Loading readings…</p>}><HandoverReadings /></Suspense><Suspense fallback={<p>Loading checklist…</p>}><OnboardingChecklist /></Suspense></div> : <ClubSettings tab={active} />}
+        {active === "me" ? <MySettings /> : active === "permissions" ? <Suspense fallback={<p>Loading permissions…</p>}><PermissionsSettings /></Suspense> : active === "workflow" ? <Suspense fallback={<p>Loading workflows…</p>}><WorkflowLibrary /></Suspense> : active === "playbook" ? <div className="form-stack"><Suspense fallback={<p>Loading Playbook settings…</p>}><PlaybookSettings /></Suspense><Admin /></div> : active === "onboarding" ? <div className="form-stack"><Suspense fallback={<p>Loading readings…</p>}><HandoverReadings /></Suspense><Suspense fallback={<p>Loading checklist…</p>}><OnboardingChecklist /></Suspense></div> : <ClubSettings tab={active === "people" ? "roles" : "club"} />}
       </div>
     </div>
   </SettingsNavContext.Provider>
@@ -93,7 +91,7 @@ function ClubSettings({ tab }: { tab: "club" | "roles" }) {
   const p = defaults.silenceProtocol
   // "Choose how reminders go out" on the reminder centre links here with ?reminders=1: scroll to the choice.
   const [params] = useSearchParams()
-  const openReminders = tab === "club" && params.has("reminders")
+  const openReminders = tab === "club" && params.has("reminders")  // until wave 2 moves the choice to Reminders & deadlines
   const reminderBox = useRef<HTMLFieldSetElement>(null)
   useEffect(() => { if (openReminders) reminderBox.current?.scrollIntoView({ block: "center" }) }, [openReminders])
   const saveStatus = <SaveStatus status={status} onUndo={undo} onRetry={retry} />

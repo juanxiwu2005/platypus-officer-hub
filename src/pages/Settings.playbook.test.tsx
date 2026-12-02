@@ -32,13 +32,14 @@ describe("Settings › Playbook", () => {
     expect(playbookSettings(current.state)).toEqual({ managers: "president", ownTips: true })
   })
 
-  it("the VP sees the page locked; an officer who is not president or VP has no Playbook tab", async () => {
+  it("the VP sees the page locked; an officer who is not president or VP sees it read-only", async () => {
     const vp = show(as(withVp(), "jordan"))
     const page = await screen.findByTestId("playbook-settings")
     expect(within(page).getByTestId("playbook-settings-locked")).toBeTruthy()
     expect(within(page).getByLabelText(/^Every current officer/).closest("fieldset")?.disabled).toBe(true)
     vp.unmount()
     show(as(seedDemo(undefined, "v2"), "maya"))
-    expect(within(nav()).queryByRole("button", { name: "Playbook" })).toBeNull()
+    fireEvent.click(within(nav()).getByRole("button", { name: "Playbook" }))
+    expect(within(await screen.findByTestId("playbook-settings")).getByTestId("playbook-settings-locked")).toBeTruthy()
   })
 })

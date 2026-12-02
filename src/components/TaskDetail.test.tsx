@@ -161,9 +161,9 @@ describe("the universal task page and edit drawer", () => {
     expect(screen.queryByRole("button", { name: "I've got it" })).toBeNull()
   })
   it("retains an unknown reminder runtime during ordinary edits and updates", async () => {
-    const s = fixture(), runtime = { opaque: "preserve" } as unknown as DemoState["reminderRuntime"]
+    const s = fixture({ status: "waiting", waitingOn: "School room approval", waitingOnPersonId: null }), runtime = { opaque: "preserve" } as unknown as DemoState["reminderRuntime"]
     await show({ ...s, reminderRuntime: runtime })
-    fireEvent.change(screen.getByRole("combobox", { name: "Task status" }), { target: { value: "in_progress" } })
+    fireEvent.click(screen.getByRole("button", { name: "No longer waiting" }))
     await waitFor(() => expect(store.state.nodes[0].status).toBe("in_progress"))
     expect(store.state.reminderRuntime).toEqual(runtime)
   })
@@ -190,8 +190,8 @@ describe("the universal task page and edit drawer", () => {
     fireEvent.click(screen.getByRole("button", { name: "Submit & mark done" }))
     await waitFor(() => expect(store.state.nodes[0].taskWork?.submissions).toHaveLength(2))
     const saved = store.state; cleanup(); await show(saved)
-    fireEvent.change(screen.getByRole("combobox", { name: "Task status" }), { target: { value: "blocked" } })
-    expect(store.state.nodes[0].status).toBe("blocked")
+    fireEvent.click(screen.getByRole("button", { name: "Reopen" }))
+    expect(store.state.nodes[0].status).toBe("accepted")
     expect((screen.getByLabelText("Details") as HTMLTextAreaElement).value).toContain("Room 204")
   })
   it("keeps Undo mark done after Task Details is closed and reopened, until a reload or a newer change (S3)", async () => {
@@ -293,7 +293,7 @@ describe("the universal task page and edit drawer", () => {
   it("updates a target directly with selected teammates, preserves failed input, and removes the approval step", async () => {
     await show()
     fireEvent.change(screen.getByLabelText("Details"), { target: { value: "Keep my work" } })
-    fireEvent.change(screen.getByRole("combobox", { name: "Task status" }), { target: { value: "extension" } })
+    fireEvent.click(screen.getByRole("button", { name: "Change date" }))
     expect(screen.queryByLabelText("Current draft link")).toBeNull()
     fireEvent.change(screen.getByLabelText("New target date"), { target: { value: "2027-05-03" } })
     fireEvent.change(screen.getByLabelText("Message (optional)"), { target: { value: "We are waiting for the room office." } })

@@ -229,7 +229,7 @@ test("club mail opens the last viewed event, supports graph browsing and leaves 
   await expect(task(page)).toContainText("40 attendees. Accessible room. Projector required.")
   await expect(task(page)).not.toContainText("PRIVATE unsubmitted notes")
   await panel(page).getByRole("link", { name: /Draft the meeting agenda/ }).click()
-  await expect(task(page).getByLabel("Task status")).toBeVisible()
+  await expect(task(page).getByRole("button", { name: "Change date", exact: true })).toBeVisible()
   expect((await savedDemo(page)).nodes.find(node => node.id === "t-agenda")?.eventId).toBeNull()
   await page.goto("/#/tasks")
   await expect(page.getByLabel("Task scope")).toHaveValue("mine")

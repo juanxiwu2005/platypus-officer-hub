@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test"
+import { waitOn } from "./taskHelpers"
 import AxeBuilder from "@axe-core/playwright"
 import type { DemoState, Event, Node, StepTemplate, WorkflowMilestoneGraph } from "../src/data/types"
 import { addDays } from "../src/lib/dates"
@@ -100,13 +101,13 @@ test("five manually entered tasks save, instantiate as Plan dots and reopen afte
   await page.getByTestId(`flow-node-${tasks[0].stepKey}`).click()
   const detail = page.getByTestId("task-detail")
   await expect(detail.getByRole("heading", { name: names[0], exact: true })).toBeVisible()
-  await detail.getByLabel("Task status", { exact: true }).selectOption("in_progress")
-  await expect.poll(async () => (await read(page)).nodes.find(node => node.id === tasks[0].id)?.status).toBe("in_progress")
+  await waitOn(detail, "Someone outside the club", "The fictional host has to confirm the date")
+  await expect.poll(async () => (await read(page)).nodes.find(node => node.id === tasks[0].id)?.status).toBe("waiting")
   await page.reload()
   await closeRail(page)
   saved = await read(page)
   expect(saved.nodes.filter(node => node.eventId === event.id).map(node => node.id)).toEqual(tasks.map(node => node.id))
-  expect(saved.nodes.find(node => node.id === tasks[0].id)?.status).toBe("in_progress")
+  expect(saved.nodes.find(node => node.id === tasks[0].id)?.status).toBe("waiting")
   await expect(page.getByTestId("flow-chart").locator("button.m-dot")).toHaveCount(5)
   expect(calls).toEqual([])
 })
@@ -159,7 +160,6 @@ test("a second template version creates independent tasks without rewriting an e
   const before = (await read(page)).nodes.filter(node => node.eventId === first.id)
   await page.getByTestId(`flow-node-${before[0].stepKey}`).click()
   const detail = page.getByTestId("task-detail")
-  await detail.getByLabel("Task status", { exact: true }).selectOption("in_progress")
   await detail.getByTestId("task-submission").getByLabel("Details", { exact: true }).fill("Fictional April host confirmed the visit.")
   await detail.getByRole("button", { name: "Submit & mark done", exact: true }).click()
   await expect.poll(async () => (await read(page)).nodes.find(node => node.id === before[0].id)?.status).toBe("done")

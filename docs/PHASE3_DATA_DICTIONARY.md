@@ -119,6 +119,7 @@ Participant actions in the prototype are recorded in occurrence order (at most t
 | --- | --- |
 | `completeSetup` | Start workspace in onboarding creates the club (`payload` contains entered club details, truncated under existing rules) |
 | `saveProfile` | Save a personal profile (also written on member-preview Done during onboarding) |
+| `saveClubSettings` | Save club settings. Since the Settings overhaul (2026-12-02, branch only) Settings saves each part with its own action (`saveClubProfile`, `saveRoles`, `saveDirectory`, `saveClubRules`); the export writes these as `saveClubSettings`, with the part's own name in the entry's `actionName`, so counts compare with earlier files. Likewise `saveAvailability` (Calendar sync, Meeting time one-off times) is exported as `saveProfile` with `actionName: "saveAvailability"`. The browser's own log keeps the new names. `payload` and `before` hold only the part's own fields |
 | `draftChanges` / `aiAutoApply` | Ask generated pending changes / AI directly applied small changes |
 | `reviewChange` | Approve or reject a change set (`payload.decision`) |
 | `undoAuto` | Undo a small AI change |

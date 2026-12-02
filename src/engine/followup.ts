@@ -5,6 +5,7 @@ import { addNotices, leaders } from "../data/taskWorkflow"
 import { buildNudge } from "../lib/nudges"
 import { officers } from "../data/permissions"
 import { notifyWaitingOwner } from "../reminders/waitingNotices"
+import { PERSON_WEEKLY_EMAIL_LIMIT, reminderCap } from "../data/settingsDefaults"
 
 // Only current officers can stand in: never someone who handed their role over, nor a next officer who has not taken it yet.
 export const suggestedOwner = (s: DemoState, n: Node) => officers(s).filter(p => p.id !== n.ownerId).sort((a, b) => {
@@ -49,7 +50,7 @@ export function runFollowupDay(input: DemoState, today: string): DemoState {
       if (stage.kind === "reminder") {
         const reminders = s.nudges.filter(x => x.nodeId === n.id).length + s.protocolLog.filter(x => x.nodeId === n.id && x.kind === "reminder" && x.recipientIds.length).length
         const week = s.protocolLog.filter(e => e.kind === "reminder" && e.recipientIds.includes(n.ownerId!) && daysBetween(e.scheduledOn, scheduledOn) >= 0 && daysBetween(e.scheduledOn, scheduledOn) < 7).length + s.nudges.filter(x => x.sentOn <= scheduledOn && daysBetween(x.sentOn, scheduledOn) < 7 && s.nodes.find(t => t.id === x.nodeId)?.ownerId === n.ownerId).length
-        if (reminders >= Math.min(3, s.org.settings.maxRemindersPerTask) || week >= 6) { text = "Reminder skipped: the task or weekly reminder limit has been reached."; recipientIds = [] }
+        if (reminders >= reminderCap(s.org.settings) || week >= PERSON_WEEKLY_EMAIL_LIMIT) { text = "Reminder skipped: the task or weekly reminder limit has been reached."; recipientIds = [] }
         else { const draft = buildNudge(s, n); text = `${draft.subject}\n${draft.body}` }
       }
       if (stage.kind === "private_check") text = `Please check in privately about “${n.title}”. Ask for an update by ${addDays(scheduledOn, 1)} (24 hours in this demo).`

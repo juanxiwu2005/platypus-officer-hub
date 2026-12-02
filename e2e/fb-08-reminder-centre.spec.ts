@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test"
+import { waitOn } from "./taskHelpers"
 import AxeBuilder from "@axe-core/playwright"
 import { closeRail, demoClock, viewAs } from "./helpers"
 import { savedDemo } from "./demo-contract"
@@ -287,8 +288,7 @@ test("an owner's same-day task reply appears against the recorded recipient and 
   await sendRow(page)
   const delivery = (await demo(page)).reminderRuntime!.deliveries.find(d => d.nodeId === "centre-room")!
   await page.goto(delivery.message!.taskUrl)
-  await page.getByTestId("task-detail").getByRole("combobox", { name: "Task status", exact: true }).selectOption("in_progress")
-  await expect(page.getByRole("combobox", { name: "Task status", exact: true })).toHaveValue("in_progress")
+  await waitOn(page.getByTestId("task-detail"), "Someone outside the club", "The room office has to confirm")
   await page.goto("/#/")
   await expect(page.getByTestId("reminder-centre")).toBeVisible()
   // Leaving the task closes its details; on a phone the side panel goes with it.
@@ -296,7 +296,7 @@ test("an owner's same-day task reply appears against the recorded recipient and 
   await openHistory(page)
   await expect(page.getByTestId("rq-replies").getByTestId("rq-row")).toHaveCount(1)
   const reply = page.getByTestId("rq-replies").locator('[data-node="centre-room"]')
-  await expect(reply).toContainText("Working on it")
+  await expect(reply).toContainText("Waiting")
   await expect(reply).toContainText("Jordan Patel")
   await expect(page.getByTestId("rq-no-reply")).toHaveCount(0)
   expect((await demo(page)).reminderRuntime!.updates.some(u => u.ownerReply && u.actorId === "jordan" && u.sequence > delivery.sequence)).toBe(true)

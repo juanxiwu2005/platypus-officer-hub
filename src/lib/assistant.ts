@@ -11,6 +11,7 @@ import { computeSchedule } from "../engine/schedule"
 import { eventStrip } from "./today"
 import { RULES } from "../data/rules"
 import { canLead } from "../data/permissions"
+import { isLead } from "../data/capabilities"
 import type { PlaybookAskContext } from "./playbookAsk"
 
 interface PolicyAnswer { inScope: boolean; answer: string; citations: string[]; model: string | null; provider?: string }
@@ -57,10 +58,7 @@ export const STOPPED_SOURCE = "Platypus · stopped, quick answer from this brows
 export const STOPPED_FORM_SOURCE = "Platypus · AI stopped, filled from your words"
 
 const uid = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`
-const canLeadAs = (s: DemoState, id: string) => {
-  const p = s.people.find(x => x.id === id), r = s.roles.find(x => x.id === p?.roleId)
-  return r?.holderId === id && (r.fn === "president" || r.fn === "vice_president")
-}
+const canLeadAs = (s: DemoState, id: string) => isLead(s, id)
 
 /**
  * A NEW gathering: a planning verb followed closely (at most three words) by a gathering word. Task words and

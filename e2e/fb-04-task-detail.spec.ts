@@ -42,18 +42,18 @@ async function openAs(page: Page, viewer: string, id: string) {
 const shot = async (page: Page, name: string, project: string) => { if (SHOTS) await page.screenshot({ path: `${SHOTS}/${project}-${name}.png`, fullPage: false }) }
 const scan = async (page: Page) => (await new AxeBuilder({ page }).include("[data-testid=task-detail]").withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze()).violations.map(v => `${v.id}: ${v.nodes.map(n => n.target.join(" ")).join(", ")}`)
 
-// The universal Task Details (docs/feedback-fix/TASK_DETAILS_UNIVERSAL_HANDOFF.md) replaced the three zones: one Due, a compact status
-// menu, the requirement and one submission form. Remind moved to the reminder centre; Edit is a separate drawer; planning dates stay private.
-const STATUS_OPTIONS = ["To do", "Working on it", "Stuck", "Waiting", "Need more time\u2026"]
-
-test("the owner: one Due, one primary button, four status updates, and no private planning dates", async ({ page }, info) => {
+// The universal Task Details (docs/feedback-fix/TASK_DETAILS_UNIVERSAL_HANDOFF.md) replaced the three zones: one Due, the requirement
+// and one submission form. Since 2026-12-02 there is no status menu: "Waiting on someone…" and "Change date" are the two actions.
+// Remind moved to the reminder centre; Edit is a separate drawer; planning dates stay private.
+test("the owner: one Due, one primary button, Waiting on someone and Change date, and no private planning dates", async ({ page }, info) => {
   const { n, owner } = await ruledStep(page)
   const detail = await openAs(page, owner, n.id)
   await expect(detail.getByRole("heading", { level: 2, name: n.title })).toBeFocused()
   await expect(detail.getByTestId("task-due")).toHaveText(`Due ${fmtShort(n.clubDeadline!)}`)
   await expect(detail.locator(".btn-primary")).toHaveCount(1)
   await expect(detail.locator(".btn-primary")).toHaveText("Submit & mark done")
-  await expect(detail.getByRole("combobox", { name: "Task status", exact: true }).locator("option")).toHaveText(STATUS_OPTIONS)
+  await expect(detail.getByRole("combobox", { name: "Task status" })).toHaveCount(0)
+  await expect(detail.getByTestId("single-task-status").getByRole("button")).toHaveText(["Waiting on someone…", "Change date"])
   await expect(detail.getByRole("button", { name: /^Remind/ })).toHaveCount(0)
   await expect(detail.getByRole("button", { name: /Edit/ })).toHaveCount(0)
   await expect(detail.getByRole("button", { name: "Copy details", exact: true })).toHaveCount(0)
@@ -76,7 +76,7 @@ test("the owner marks the task done with Submit & mark done once Details has the
   expect(await savedTask(page, n.id)).toMatchObject({ status: n.status })
   await detail.getByLabel("Details", { exact: true }).fill("Room 204 booked")
   await submit.click()
-  await expect(detail.getByRole("combobox", { name: "Task status", exact: true })).toHaveValue("done")
+  await expect(detail.getByTestId("single-task-status")).toContainText("Done")
   expect(await savedTask(page, n.id)).toMatchObject({ status: "done" })
   await expect(detail.getByTestId("single-task-status").getByRole("button", { name: "Undo mark done", exact: true })).toBeFocused()
 })
@@ -116,7 +116,7 @@ test("another officer: a read-only status, no buttons, no Remind and no Edit", a
   const { n, other } = await ruledStep(page)
   const before = await savedTask(page, n.id)
   const detail = await openAs(page, other, n.id)
-  await expect(detail.locator(".task-status-label")).toBeVisible()
+  await expect(detail.getByTestId("single-task-status").getByRole("button")).toHaveCount(0)
   await expect(detail.getByRole("combobox", { name: "Task status" })).toHaveCount(0)
   await expect(detail.getByRole("textbox")).toHaveCount(0)
   await expect(detail.locator(".btn-primary")).toHaveCount(0)

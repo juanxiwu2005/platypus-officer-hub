@@ -1,7 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { useLocation } from "react-router-dom"
 import { useStore } from "../data/store"
-import { BUFFER_CHOICES, clubDraft, type ClubDraft, type FirstEvent } from "../data/settings"
+import { clubDraft, type ClubDraft, type FirstEvent } from "../data/settings"
+import { DEFAULT_CLUB_BUFFER_DAYS, validClubBuffer } from "../data/settingsDefaults"
 import type { DemoState, StepTemplate, WorkflowBranch, WorkflowTeam } from "../data/types"
 import { orgSteps } from "../engine/playbooks"
 import { withOwners } from "../engine/workflow"
@@ -71,7 +72,8 @@ export function freshDraft(state: DemoState): OnboardingDraft {
   return {
     club, doc: null, reading: { status: "idle" }, applied: false, structureTouched: false, missionTouched: false,
     steps: withOwners(orgSteps(state), club.roles), workflowBranches: state.org.eventWorkflow?.branches ? structuredClone(state.org.eventWorkflow.branches) : undefined, workflowTouched: false,
-    buffer: (BUFFER_CHOICES as readonly number[]).includes(state.org.settings.clubBufferBusinessDays) ? state.org.settings.clubBufferBusinessDays : 3,
+    // Any saved value Settings accepts (0 to 10) is kept, even one the setup buttons do not show; only a damaged value falls back to the default.
+    buffer: validClubBuffer(state.org.settings.clubBufferBusinessDays) ? state.org.settings.clubBufferBusinessDays : DEFAULT_CLUB_BUFFER_DAYS,
     sentence: "", event: null, date: "", source: "", confirmed: false,
     inviteCode: crypto.randomUUID(), skipped: [],
     start: null, teams: presetGroups(), roleTeams: {},

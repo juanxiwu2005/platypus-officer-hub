@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { useStore, useViewer } from "../data/store"
+import { useStore } from "../data/store"
 import { fmtShort, daysBetween } from "../lib/dates"
 import type { Funding } from "../data/types"
 import { PLAN_B } from "../engine/playbooks"
@@ -8,13 +8,14 @@ import { checkPreflight, EMPTY_PACKAGE, type ApplicationPackage } from "../lib/p
 import { callApi } from "../lib/api"
 import { sourceName, sourceNames } from "../lib/sourceNames"
 import { Chain, Empty } from "../components/ui"
+import { can } from "../data/capabilities"
 
 export const FUNDING_STAGES = ["Budget request", "Budget approved", "Purchase request", "Purchase approved", "Ordered or reimbursed", "Attendance submitted"]
 export const STAGE_IDS = ["budget_request", "budget_approved", "purchase_request", "purchase_approved", "ordered_or_reimbursed", "attendance_submitted"] as const
 
 const useEditable = () => {
-  const { state } = useStore(); const { canNudge, role } = useViewer()
-  return canNudge || (role?.fn === "finance" && role.holderId === state.viewerId)
+  const { state } = useStore()
+  return can(state, "funding.advance")
 }
 
 /** Details for one event's funding, shown in the right rail. */

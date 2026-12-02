@@ -63,6 +63,18 @@ async function waitingFixture() {
   return { ...await issued(state, request.id), requestId: request.id }
 }
 
+/** Juanxi (2026-12-02): no status menu; "Waiting on someone…" opens the waiting form, or Edit when it is already waiting. */
+function openWaiting() {
+  const edit = within(screen.getByTestId("single-task-status")).queryByRole("button", { name: "Edit waiting" })
+  fireEvent.click(edit ?? screen.getByRole("button", { name: "Waiting on someone…" }))
+}
+function waitOnOutside(text = "School room approval") {
+  openWaiting()
+  fireEvent.change(screen.getByRole("combobox", { name: "Waiting on" }), { target: { value: "other" } })
+  fireEvent.change(screen.getByRole("textbox", { name: /What help or input/ }), { target: { value: text } })
+  fireEvent.click(screen.getByRole("button", { name: "Save waiting" }))
+}
+
 describe("the standalone owner task", () => {
   it("saves the helper's promised input date and keeps the pending promise after a reload", async () => {
     const { state, token } = await waitingFixture()
@@ -103,12 +115,15 @@ describe("the standalone owner task", () => {
     await waitFor(() => expect(document.activeElement).toBe(within(page).getByRole("heading", { level: 1 })))
   })
 
-  it("saves Working on it then Done through the same reusable token and keeps the completed task readable", async () => {
+  it("saves a waiting update, clears it, then Done through the same reusable token and keeps the completed task readable", async () => {
     const { state, token } = await issued()
     await show(state, token)
-    fireEvent.change(screen.getByRole("combobox", { name: "Task status" }), { target: { value: "in_progress" } })
+    waitOnOutside()
+    await waitFor(() => expect(latest.nodes[0].status).toBe("waiting"))
+    expect(screen.getByTestId("task-waiting").textContent).toContain("School room approval")
+    fireEvent.click(screen.getByRole("button", { name: "No longer waiting" }))
     await waitFor(() => expect(latest.nodes[0].status).toBe("in_progress"))
-    expect((screen.getByRole("combobox", { name: "Task status" }) as HTMLSelectElement).value).toBe("in_progress")
+    expect(screen.queryByTestId("task-waiting")).toBeNull()
     expect(screen.getByText("Saved.")).toBeTruthy()
     expect(usableTaskAccessGrant(latest, token)).toBeTruthy()
     fireEvent.change(screen.getByLabelText("Details"), { target: { value: "Room confirmed; reference saved." } }); fireEvent.click(screen.getByRole("button", { name: "Submit & mark done" }))
@@ -118,23 +133,28 @@ describe("the standalone owner task", () => {
     const saved = latest
     cleanup()
     await show(saved, token)
-    expect((screen.getByRole("combobox", { name: "Task status" }) as HTMLSelectElement).value).toBe("done")
+    expect(screen.getByTestId("single-task-status").textContent).toContain("Done")
     expect(screen.getByRole("button", { name: "Update submission" })).toBeTruthy()
     expect(latest).toBe(saved)
   })
 
-  it("records Stuck without pretending to request an extension", async () => {
+  it("asks the president for help as a waiting request, without pretending to request an extension", async () => {
     const { state, token } = await issued()
     await show(state, token)
-    fireEvent.change(screen.getByRole("combobox", { name: "Task status" }), { target: { value: "blocked" } })
-    await waitFor(() => expect(latest.nodes[0].status).toBe("blocked"))
+    openWaiting()
+    const select = screen.getByRole("combobox", { name: "Waiting on" })
+    expect(within(select).getByRole("option", { name: "Alex Rivera (I need help)" })).toBeTruthy()
+    fireEvent.change(select, { target: { value: "alex" } })
+    fireEvent.change(screen.getByRole("textbox", { name: /What help or input/ }), { target: { value: "I can't get a room account" } })
+    fireEvent.click(screen.getByRole("button", { name: "Save waiting" }))
+    await waitFor(() => expect(latest.nodes[0]).toMatchObject({ status: "waiting", waitingOnPersonId: "alex" }))
     expect(latest.extensionRequests).toEqual([])
-    expect((screen.getByRole("combobox", { name: "Task status" }) as HTMLSelectElement).value).toBe("blocked")
+    expect(screen.getByTestId("task-waiting").textContent).toContain("Waiting on Alex Rivera")
   })
   it("directly updates a target and reopens completion as the granted owner rather than the browser's president", async () => {
     const { state, token } = await issued(reducer(fixture(), { type: "upgradeReminderPlan" }))
     await show(state, token)
-    fireEvent.change(screen.getByRole("combobox", { name: "Task status" }), { target: { value: "extension" } })
+    fireEvent.click(screen.getByRole("button", { name: "Change date" }))
     expect(screen.queryByLabelText("Current draft link")).toBeNull()
     fireEvent.change(screen.getByLabelText("New target date"), { target: { value: "2027-05-01" } })
     fireEvent.change(screen.getByLabelText("Message (optional)"), { target: { value: "Waiting for venue confirmation" } })
@@ -147,8 +167,8 @@ describe("the standalone owner task", () => {
     fireEvent.click(screen.getByRole("button", { name: "Submit & mark done" }))
     await waitFor(() => expect(latest.nodes[0].status).toBe("done"))
     expect(latest.extensionRequests).toHaveLength(0)
-    fireEvent.change(screen.getByRole("combobox", { name: "Task status" }), { target: { value: "in_progress" } })
-    expect(latest.nodes[0].status).toBe("in_progress")
+    fireEvent.click(screen.getByRole("button", { name: "Reopen" }))
+    expect(latest.nodes[0].status).toBe("accepted")
     expect(latest.reminderRuntime?.updates.at(-1)?.actorId).toBe("jordan")
     expect(latest.nodes[0].taskWork?.submissions[0].details).toBe("Draft location")
   })
@@ -158,9 +178,10 @@ describe("the standalone owner task", () => {
     const malformed: Record<string, unknown> = { ...enabled.reminderRuntime }
     if (shape === "missing") delete malformed.waitingRequests
     else malformed.waitingRequests = null
-    const { state, token } = await issued({ ...enabled, reminderRuntime: malformed as unknown as ReminderRuntime })
+    const waiting = { ...enabled, nodes: enabled.nodes.map(n => n.id === NODE ? { ...n, status: "waiting" as const, waitingOn: "School room approval", waitingOnPersonId: null } : n) }
+    const { state, token } = await issued({ ...waiting, reminderRuntime: malformed as unknown as ReminderRuntime })
     await show(state, token)
-    fireEvent.change(screen.getByRole("combobox", { name: "Task status" }), { target: { value: "in_progress" } })
+    fireEvent.click(screen.getByRole("button", { name: "No longer waiting" }))
     await waitFor(() => expect(latest.nodes[0].status).toBe("in_progress"))
     expect(screen.getByText("Saved.")).toBeTruthy()
     expect(within(screen.getByTestId("single-task-page")).queryByRole("alert")).toBeNull()
@@ -175,12 +196,10 @@ describe("the standalone owner task", () => {
     await show(state, token)
     expect(screen.queryByRole("button", { name: "Done" })).toBeNull()
     fireEvent.click(screen.getByRole("button", { name: "I've got it" }))
-    await screen.findByRole("combobox", { name: "Task status" })
+    await screen.findByRole("button", { name: "Waiting on someone…" })
     expect(latest.nodes[0].status).toBe("accepted")
     expect(latest.nodes[0].ownerId).toBe("jordan")
     expect(usableTaskAccessGrant(latest, token)).toBeTruthy()
-    fireEvent.change(screen.getByRole("combobox", { name: "Task status" }), { target: { value: "in_progress" } })
-    await waitFor(() => expect(latest.nodes[0].status).toBe("in_progress"))
     fireEvent.change(screen.getByLabelText("Details"), { target: { value: "Room confirmed; reference saved." } }); fireEvent.click(screen.getByRole("button", { name: "Submit & mark done" }))
     await waitFor(() => expect(latest.nodes[0].status).toBe("done"))
     expect(usableTaskAccessGrant(latest, token)).toBeTruthy()
@@ -191,13 +210,13 @@ describe("the standalone owner task", () => {
     const stateWithFormer = { ...base, people: base.people.map(p => p.id === "maya" ? { ...p, leftOn: base.today } : p) }
     const { state, token } = await issued(reducer(stateWithFormer, { type: "enableReminderPlan" }))
     await show(state, token)
-    fireEvent.change(screen.getByRole("combobox", { name: "Task status" }), { target: { value: latest.nodes[0].status === "waiting" ? "waiting-edit" : "waiting" } })
+    openWaiting()
     const select = screen.getByRole("combobox", { name: "Waiting on" })
     expect(within(select).queryByRole("option", { name: "Jordan Patel" })).toBeNull()
     expect(within(select).queryByRole("option", { name: "Maya Chen" })).toBeNull()
     fireEvent.change(select, { target: { value: "sam" } })
     fireEvent.change(screen.getByRole("textbox", { name: /What help or input/ }), { target: { value: "Please confirm the room requirements" } })
-    fireEvent.click(screen.getByRole("button", { name: "Save waiting status" }))
+    fireEvent.click(screen.getByRole("button", { name: "Save waiting" }))
     await waitFor(() => expect(latest.nodes[0].status).toBe("waiting"))
     expect(latest.nodes[0]).toMatchObject({ ownerId: "jordan", waitingOnPersonId: "sam", waitingOn: "Please confirm the room requirements" })
     expect(latest.reminderRuntime!.waitingRequests.find(r => !r.closedOn)?.recipientId).toBe("sam")
@@ -208,10 +227,10 @@ describe("the standalone owner task", () => {
   it("keeps an external dependency as text rather than guessing an email recipient", async () => {
     const { state, token } = await issued(reducer(fixture(), { type: "enableReminderPlan" }))
     await show(state, token)
-    fireEvent.change(screen.getByRole("combobox", { name: "Task status" }), { target: { value: latest.nodes[0].status === "waiting" ? "waiting-edit" : "waiting" } })
+    openWaiting()
     fireEvent.change(screen.getByRole("combobox", { name: "Waiting on" }), { target: { value: "other" } })
     fireEvent.change(screen.getByRole("textbox", { name: /What help or input/ }), { target: { value: "School room approval" } })
-    fireEvent.click(screen.getByRole("button", { name: "Save waiting status" }))
+    fireEvent.click(screen.getByRole("button", { name: "Save waiting" }))
     await waitFor(() => expect(latest.nodes[0].status).toBe("waiting"))
     expect(latest.nodes[0].waitingOnPersonId).toBeNull()
     expect(latest.reminderRuntime!.waitingRequests.find(r => !r.closedOn)?.recipientId).toBeNull()
@@ -231,10 +250,10 @@ describe("the standalone owner task", () => {
     const { state, token } = await issued(delivered)
     const originalRequest = state.reminderRuntime!.waitingRequests[0]
     await show(state, token)
-    fireEvent.change(screen.getByRole("combobox", { name: "Task status" }), { target: { value: latest.nodes[0].status === "waiting" ? "waiting-edit" : "waiting" } })
+    openWaiting()
     expect((screen.getByRole("combobox", { name: "Waiting on" }) as HTMLSelectElement).value).toBe("sam")
     expect((screen.getByRole("textbox", { name: /What help or input/ }) as HTMLTextAreaElement).value).toBe(detail)
-    fireEvent.click(screen.getByRole("button", { name: "Save waiting status" }))
+    fireEvent.click(screen.getByRole("button", { name: "Save waiting" }))
     await screen.findByText("Saved.")
     expect(latest.nodes[0].waitingOn).toBe(detail)
     expect(latest.reminderRuntime!.waitingRequests).toEqual([originalRequest])
@@ -246,14 +265,14 @@ describe("the standalone owner task", () => {
   it("reopens a cancelled waiting edit with the latest saved person and detail instead of the discarded draft", async () => {
     const { state, token } = await issued(waitingState())
     await show(state, token)
-    fireEvent.change(screen.getByRole("combobox", { name: "Task status" }), { target: { value: latest.nodes[0].status === "waiting" ? "waiting-edit" : "waiting" } })
+    openWaiting()
     fireEvent.change(screen.getByRole("textbox", { name: /What help or input/ }), { target: { value: "Discard this draft" } })
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }))
     act(() => dispatch({ type: "replyTask", nodeId: NODE, reply: "waiting", input: { waitingOn: "Please confirm the projector connection", waitingOnPersonId: "maya" } }))
-    fireEvent.change(screen.getByRole("combobox", { name: "Task status" }), { target: { value: latest.nodes[0].status === "waiting" ? "waiting-edit" : "waiting" } })
+    openWaiting()
     expect((screen.getByRole("combobox", { name: "Waiting on" }) as HTMLSelectElement).value).toBe("maya")
     expect((screen.getByRole("textbox", { name: /What help or input/ }) as HTMLTextAreaElement).value).toBe("Please confirm the projector connection")
-    fireEvent.click(screen.getByRole("button", { name: "Save waiting status" }))
+    fireEvent.click(screen.getByRole("button", { name: "Save waiting" }))
     await screen.findByText("Saved.")
     expect(latest.nodes[0]).toMatchObject({ waitingOn: "Please confirm the projector connection", waitingOnPersonId: "maya" })
   })
@@ -262,10 +281,10 @@ describe("the standalone owner task", () => {
     const detail = "School room approval"
     const { state, token } = await issued(waitingState(detail, null))
     await show(state, token)
-    fireEvent.change(screen.getByRole("combobox", { name: "Task status" }), { target: { value: latest.nodes[0].status === "waiting" ? "waiting-edit" : "waiting" } })
+    openWaiting()
     expect((screen.getByRole("combobox", { name: "Waiting on" }) as HTMLSelectElement).value).toBe("other")
     expect((screen.getByRole("textbox", { name: /What help or input/ }) as HTMLTextAreaElement).value).toBe(detail)
-    fireEvent.click(screen.getByRole("button", { name: "Save waiting status" }))
+    fireEvent.click(screen.getByRole("button", { name: "Save waiting" }))
     await screen.findByText("Saved.")
     expect(latest.nodes[0]).toMatchObject({ waitingOn: detail, waitingOnPersonId: null })
     expect(latest.reminderRuntime!.waitingRequests).toEqual(state.reminderRuntime!.waitingRequests)
@@ -306,7 +325,7 @@ describe("the standalone owner task", () => {
     const { state, token } = await issued()
     await show(state, token)
     localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...state, org: { ...state.org, name: "Updated in another tab" } }))
-    fireEvent.change(screen.getByRole("combobox", { name: "Task status" }), { target: { value: "in_progress" } })
+    waitOnOutside()
     expect((await within(screen.getByTestId("single-task-page")).findByRole("alert")).textContent).toBe("Changed in another tab. Reload.")
     expect(latest.nodes[0].status).toBe("accepted")
     expect(screen.queryByText("Saved.")).toBeNull()
@@ -315,7 +334,7 @@ describe("the standalone owner task", () => {
   it("keeps entered waiting details and the real task unchanged after a failed storage write, then saves on retry", async () => {
     const { state, token } = await issued(reducer(fixture(), { type: "enableReminderPlan" }))
     await show(state, token)
-    fireEvent.change(screen.getByRole("combobox", { name: "Task status" }), { target: { value: latest.nodes[0].status === "waiting" ? "waiting-edit" : "waiting" } })
+    openWaiting()
     fireEvent.change(screen.getByRole("combobox", { name: "Waiting on" }), { target: { value: "sam" } })
     fireEvent.change(screen.getByRole("textbox", { name: /What help or input/ }), { target: { value: "Confirm the accessible room entrance" } })
     const setItem = Storage.prototype.setItem
@@ -324,7 +343,7 @@ describe("the standalone owner task", () => {
       return setItem.call(this, key, value)
     })
     try {
-      fireEvent.click(screen.getByRole("button", { name: "Save waiting status" }))
+      fireEvent.click(screen.getByRole("button", { name: "Save waiting" }))
       const page = screen.getByTestId("single-task-page")
       expect((await within(page).findByRole("alert")).textContent).toBe("Can't save in this browser.")
       expect(latest.nodes[0].status).toBe("accepted")
@@ -332,7 +351,7 @@ describe("the standalone owner task", () => {
       expect((screen.getByRole("textbox", { name: /What help or input/ }) as HTMLTextAreaElement).value).toBe("Confirm the accessible room entrance")
       expect(screen.queryByText("Saved.")).toBeNull()
     } finally { failedWrite.mockRestore() }
-    fireEvent.click(screen.getByRole("button", { name: "Save waiting status" }))
+    fireEvent.click(screen.getByRole("button", { name: "Save waiting" }))
     await waitFor(() => expect(latest.nodes[0].status).toBe("waiting"))
     expect(screen.getByText("Saved.")).toBeTruthy()
     expect(JSON.parse(localStorage.getItem(STORAGE_KEY)!).nodes[0]).toMatchObject({ status: "waiting", waitingOnPersonId: "sam", waitingOn: "Confirm the accessible room entrance" })
@@ -413,7 +432,7 @@ describe("authorization changes do not reuse old verification", () => {
     expect(screen.queryByRole("group", { name: "Update task status" })).toBeNull()
     expect(screen.getByRole("heading", { name: "Opening your task…" })).toBeTruthy()
     await act(async () => resolve(true))
-    expect(screen.getByRole("combobox", { name: "Task status" })).toBeTruthy()
+    expect(screen.getByRole("button", { name: "Waiting on someone…" })).toBeTruthy()
   })
 
   it("removes an old owner's controls immediately after reassignment", async () => {

@@ -36,7 +36,7 @@ function ReadSubmission({ node, work }: { node: Node; work: TaskWork }) {
 type UndoOffer = { workspaceKey: string; status: NodeStatus; waitingOn: string | null; waitingOnPersonId: string | null; revision: number; ownerVersion: number; ownerId: string | null }
 /**
  * S3: the Undo mark done offer outlives closing Task Details, so the task can be reopened from the Tasks page's Done group.
- * It lives in memory only (a reload drops it; then the status menu reopens) and undoCompletion still checks every guard.
+ * It lives in memory only (a reload drops it; then Reopen in Task Details reopens it) and undoCompletion still checks every guard.
  */
 const undoOffers = new Map<string, UndoOffer>()
 function EditableSubmission({ node, actorId, authorization, work }: { node: Node; actorId: string; authorization?: TaskAuthorization; work: TaskWork }) {
@@ -92,7 +92,7 @@ function EditableSubmission({ node, actorId, authorization, work }: { node: Node
   function undoCompletion() {
     setError("")
     const current = getState().nodes.find(n => n.id === node.id)
-    if (!undo || getState().demoLinkKey !== undo.workspaceKey || !current || current.status !== "done" || taskWork(current)?.revision !== undo.revision || current.ownerId !== undo.ownerId || (current.ownerVersion ?? 0) !== undo.ownerVersion || taskWorkActor(getState(), node.id, authorization) !== actorId) { setError("This task has changed. Reopen it from its status menu."); return }
+    if (!undo || getState().demoLinkKey !== undo.workspaceKey || !current || current.status !== "done" || taskWork(current)?.revision !== undo.revision || current.ownerId !== undo.ownerId || (current.ownerVersion ?? 0) !== undo.ownerVersion || taskWorkActor(getState(), node.id, authorization) !== actorId) { setError("This task has changed. Press Reopen instead."); return }
     const reply: TaskReply = undo.status === "waiting" ? "waiting" : undo.status === "blocked" ? "help" : undo.status === "accepted" ? "todo" : "working"
     const input: ReplyInput = { waitingOn: undo.waitingOn ?? "", waitingOnPersonId: undo.waitingOnPersonId }
     const accepted = tryDispatch(authorization?.kind === "access" ? { type: "taskAccessAction", token: authorization.token, update: { kind: reply === "help" ? "stuck" : reply, ...input } } : { type: "replyTask", nodeId: node.id, reply, input })
