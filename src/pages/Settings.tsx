@@ -22,6 +22,7 @@ const PermissionsSettings = lazy(() => import("../components/settings/Permission
 const MySettings = lazy(() => import("../components/settings/MySettings"))
 const PlaybookSettings = lazy(() => import("../components/settings/PlaybookSettings"))
 const WorkflowLibrary = lazy(() => import("../components/workflowLibrary/WorkflowLibrary"))
+const WorkflowTeams = lazy(() => import("../components/settings/WorkflowTeams"))
 // Onboarding & handover (docs/feedback-fix/CHECKLIST_MATRIX_CONTRACT.md): the readings sit above the checklist, whose frozen-header
 // frame is sized by what is below it on the page.
 const HandoverReadings = lazy(() => import("../components/settings/HandoverReadings"))
@@ -64,7 +65,7 @@ function WorkflowTab() {
   const readOnly = useManagedBy("workflow.edit")
   return <SettingsSection title="Workflow" readOnly={readOnly} testId="workflow-tab">
     <Suspense fallback={<Loading text="Loading workflows…" />}><WorkflowLibrary /></Suspense>
-    {/* The teams editor (WorkflowTeams.tsx, from the role-views part) mounts here, below the templates. */}
+    <Suspense fallback={<Loading text="Loading teams…" />}><WorkflowTeams /></Suspense>
   </SettingsSection>
 }
 
