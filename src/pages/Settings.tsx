@@ -23,6 +23,8 @@ const OnboardingChecklist = lazy(() => import("../components/settings/Onboarding
 // Settings → Onboarding → Handover readings (2026-11-30): also its own chunk. It sits above the checklist, whose frozen-header
 // frame is sized by what is below it on the page.
 const HandoverReadings = lazy(() => import("../components/settings/HandoverReadings"))
+// Settings → My preferences → Calendar sync (calendar option C, 2026-12-02): its own chunk too.
+const CalendarSync = lazy(() => import("../components/settings/CalendarSync"))
 
 export function InviteLink({ code }: { code: string }) {
   const url = `${window.location.origin}${window.location.pathname}#/join?invite=${encodeURIComponent(code)}`
@@ -158,6 +160,9 @@ function MySettings() {
     <details className="more"><summary>My extra days</summary>
       <p className="small" data-testid="my-buffer">Private: {bufferDays} extra {bufferDays === 1 ? "day" : "days"}.</p>
       <label className="check-label"><input type="checkbox" checked={person.retainBufferAtHandoff ?? false} onChange={e => dispatch({ type: "handoffAction", action: { kind: "retainBuffer", keep: e.target.checked } })} />Keep my extra days when I hand off ({role?.displayName})</label>
+    </details>
+    <details className="more"><summary>Calendar sync</summary>
+      <Suspense fallback={<p>Loading calendar sync…</p>}><CalendarSync /></Suspense>
     </details>
     <div className="action-row"><button type="button" className="btn" data-testid="export-data" onClick={exportData}>Export my data</button></div>
   </section>
