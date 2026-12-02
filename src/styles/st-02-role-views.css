@@ -1,0 +1,24 @@
+/* Settings overhaul ②B/③B, the role views: Permissions, My preferences and Workflow › Teams. The section card, head, save line and
+   read-only line are st-01-settings.css (the shell's). Tokens only (docs/DESIGN_TOKENS.md, AGENTS.md §6); no motion. */
+
+/* ---- Permissions: "Who can do what" and the roles that may also create events ---- */
+.pm-wrap { margin-bottom: var(--s6); }
+/* Row headers read as the rule itself, not as column labels; they wrap rather than squeeze the Who column. */
+.pm-table tbody th { padding: var(--s4) var(--s5); color: var(--ink); font-size: var(--fs-md); white-space: normal; vertical-align: middle; }
+.pm-roles { display: grid; gap: var(--s4); margin: var(--s5) 0 0; padding: 0; border: 0; min-width: 0; }
+.pm-roles legend { padding: 0; margin-bottom: var(--s3); }
+.pm-roles label { display: flex; align-items: center; gap: var(--s4); min-height: 32px; overflow-wrap: anywhere; }
+
+/* ---- My preferences: one group per kind of setting, divided by a line ---- */
+.my-group { margin: var(--s6) 0 0; padding: var(--s6) 0 0; border: 0; border-top: 1px solid var(--line); min-width: 0; }
+.my-group:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
+.my-group h3, .my-group h4 { margin: 0; }
+.my-weeks { display: grid; gap: var(--s3); margin: 0; padding: 0; list-style: none; }
+.my-weeks li { display: flex; align-items: center; justify-content: space-between; gap: var(--s4); padding: var(--s3) var(--s5); border-radius: var(--r-sm); background: var(--surface-2); }
+
+/* ---- Workflow › Teams: one row per team in its canvas colour, then each role's team ---- */
+.wt-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); gap: var(--s5); margin: 0 0 var(--s7); padding: 0; list-style: none; }
+.wt-team { display: grid; gap: var(--s4); align-content: start; min-width: 0; padding: var(--s5); border: 1px solid color-mix(in srgb, var(--wfx-team) 22%, transparent); border-left: 4px solid var(--wfx-team); border-radius: var(--r-md); background: color-mix(in srgb, var(--wfx-team) 6%, var(--surface)); }
+.wt-team p { margin: 0; overflow-wrap: anywhere; }
+.wt-roles { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); gap: var(--s5); }
+.wt-role { display: grid; gap: var(--s2); min-width: 0; overflow-wrap: anywhere; }

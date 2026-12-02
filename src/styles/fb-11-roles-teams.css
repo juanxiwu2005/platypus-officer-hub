@@ -1,31 +1,49 @@
-/* Settings → Roles & teams (concept C): org chart with workflow teams as coloured areas, and an inspector beside it.
-   Team colours come from fb-10-team-tones.css (--wfx-team, same as the Workflow canvas). Positions and sizes of zones and cards are
-   data-driven inline styles (src/engine/teamOrgChart.ts). Tokens only: see docs/DESIGN_TOKENS.md and AGENTS.md 7.1. No motion here:
-   selecting a role is an everyday action (7.1 rule 5). */
+/* Settings › People & roles (concept C; Settings overhaul ②B/③B): org chart with workflow teams as coloured areas, and an inspector
+   beside it, inside the section's one card. Team colours come from fb-10-team-tones.css (--wfx-team, same as the Workflow canvas).
+   Positions and sizes of zones and cards are data-driven inline styles (src/engine/teamOrgChart.ts). Tokens only: see
+   docs/DESIGN_TOKENS.md and AGENTS.md §6. No motion here: selecting a role is an everyday action. */
 
-/* ---- Layout: chart card + sticky inspector; one column on tablets and phones (inspector below the chart). ---- */
+/* ---- Layout: chart + sticky inspector side by side; one column (inspector under the chart) when the section is narrow. ----
+   The width that counts is the section's, not the window's: with the side panel open at 1440px the section is about 720px wide and
+   a 300px inspector squeezed the chart to about 231px. `container-type` also keeps the wide chart from stretching the section. */
+/* The section body is a fieldset; a size container directly inside one lost its height in Chromium once Closed roles appeared. */
+.pp-body { display: grid; min-width: 0; }
+.rt-wrap { container-type: inline-size; display: grid; gap: var(--s5); min-width: 0; }
+.rt-toolbar { justify-content: flex-start; }
 .rt-layout { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: var(--s6); align-items: start; min-width: 0; }
 .rt-layout.is-list { grid-template-columns: minmax(0, 1fr); }
 .rt-main { min-width: 0; }
-/* The view switch and the add buttons sit right after the title, not at the card's right edge: the card is wider in
-   Contact list (no inspector column beside it), and right-aligned buttons jumped about 300px at each switch (DESIGN_TOKENS §15).
-   `.rt-main >` outranks the generic `.card > header` rule, which spreads a card head to both edges. */
-.rt-main > .rt-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: flex-start; gap: var(--s5) var(--s7); }
-.rt-head h2 { margin: 0; }
-.rt-head p { margin: var(--s2) 0 0; }
-.rt-inspector { position: sticky; top: calc(var(--topbar-h) + var(--s6)); max-height: calc(100vh - var(--topbar-h) - 2 * var(--s7)); overflow-y: auto; }
+.rt-inspector { position: sticky; top: calc(var(--topbar-h) + var(--s6)); max-height: calc(100vh - var(--topbar-h) - 2 * var(--s7)); overflow-y: auto; padding-left: var(--s6); border-left: 1px solid var(--line); }
 .rt-inspector-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--s4); }
-.rt-inspector-head h2 { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.rt-inspector-head h3 { margin: 0; min-width: 0; overflow-wrap: anywhere; }
 .rt-close { flex-shrink: 0; min-width: 32px; min-height: 32px; border: 0; background: transparent; color: var(--muted); font-size: var(--fs-xl); line-height: 1; cursor: pointer; }
 .rt-close:hover { color: var(--ink); background: var(--surface-2); }
 .rt-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s5); }
 .rt-team-roles { display: grid; gap: var(--s3); margin: 0; padding: 0; list-style: none; }
 .rt-inspector p { margin: 0; }
-/* Closed roles and Invite officers, in their own card under the chart: no divider above the first item. */
+/* A read-only field: the same label above its value as an input's label, so read-only looks like the form it stands for. */
+.rt-field { display: grid; gap: var(--s2); min-width: 0; }
+.rt-field > p { font-size: var(--fs-md); overflow-wrap: anywhere; }
+.rt-field-error { color: var(--late); }
+/* The one-line confirm when a saved role moves into or out of president, vice president or finance. */
+.rt-confirm { display: grid; gap: var(--s4); padding: var(--s5); border-radius: var(--r-sm); background: var(--warn-soft); color: var(--ink); }
+.rt-confirm p { margin: 0; }
+/* Closed roles: a sub-group under the chart. */
+.rt-closed h3 { margin: var(--s6) 0 var(--s3); }
+.rt-closed ul { margin: 0; padding-left: var(--s6); }
+/* Closed roles and Invite officers, in their own card under the chart (the pre-overhaul page): no divider above the first item. */
 .rt-after > details:first-child { border-top: 0; padding-top: 0; }
-@media (max-width: 1023px) {
+/* Invite officers, in the section head: a small panel under its button, over the content. */
+.rt-invite { position: relative; }
+.rt-invite > summary { list-style: none; }
+.rt-invite > summary::-webkit-details-marker { display: none; }
+.rt-invite-panel { position: absolute; top: calc(100% + var(--s3)); right: 0; z-index: var(--z-menu); box-sizing: border-box; width: min(420px, calc(100vw - 2 * var(--s6))); padding: var(--s6); border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); box-shadow: var(--shadow); }
+@container (max-width: 720px) {
   .rt-layout { grid-template-columns: minmax(0, 1fr); }
-  .rt-inspector { position: static; max-height: none; overflow: visible; }
+  .rt-inspector { position: static; max-height: none; overflow: visible; padding-left: 0; padding-top: var(--s6); border-left: 0; border-top: 1px solid var(--line); }
+}
+@container (max-width: 420px) {
+  .rt-pair { grid-template-columns: minmax(0, 1fr); }
 }
 
 /* ---- Chart ---- */
