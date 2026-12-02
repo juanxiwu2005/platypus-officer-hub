@@ -118,9 +118,12 @@ test("my availability: view-only until Edit, drag every week, Only this week in 
   await expect(mine.getByRole("gridcell")).toHaveCount(196)
   const cell = (label: string) => mine.getByRole("gridcell", { name: label, exact: true })
   const alex = () => page.evaluate(() => JSON.parse(localStorage.getItem("platypus.v1.demo")!).people.find((p: { id: string }) => p.id === "alex"))
-  await cell("Sat Oct 31 8:00 am · not available").click()
-  await expect(cell("Sat Oct 31 8:00 am · not available")).toHaveCount(1)
+  // Before Edit the grid only shows: every cell is marked disabled and Edit's controls are hidden.
+  await expect(mine).toHaveAttribute("aria-readonly", "true")
+  await expect(cell("Sat Oct 31 8:00 am · not available")).toHaveAttribute("aria-disabled", "true")
+  await expect(finder.getByRole("button", { name: "Weekday evenings", exact: true })).toHaveCount(0)
   await finder.getByRole("button", { name: "Edit", exact: true }).click()
+  await expect(cell("Sat Oct 31 8:00 am · not available")).toHaveAttribute("aria-disabled", "false")
   await expect(finder.getByRole("button", { name: "Every week", exact: true })).toHaveAttribute("aria-pressed", "true")
   // Drag across two half hours of today (Saturday): both become every-week time.
   await cell("Sat Oct 31 8:30 am · not available").scrollIntoViewIfNeeded()
