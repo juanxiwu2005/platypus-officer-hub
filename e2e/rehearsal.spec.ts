@@ -81,7 +81,7 @@ test("a refused setup save keeps the founder draft, organization and the Team pa
   await expect(page.getByLabel("Club name", { exact: true })).toHaveValue("Fictional unsaved club")
 })
 
-test("keyboard only: claim a task, change its status and finish it without a mouse", async ({ page }) => {
+test("keyboard only: claim a task, mark it waiting and finish it without a mouse", async ({ page }) => {
   const id = await createUnclaimedTask(page, "Prepare the keyboard rehearsal")
   await viewAs(page, "jordan")
   await closeRail(page)
@@ -93,21 +93,29 @@ test("keyboard only: claim a task, change its status and finish it without a mou
   const detail = page.getByTestId("task-detail")
   await detail.getByRole("button", { name: "I've got it", exact: true }).focus()
   await page.keyboard.press("Enter")
-  await expect(detail).toContainText("To do")
+  const status = detail.getByTestId("single-task-status")
+  await expect(status.getByRole("button", { name: "Waiting on someone…", exact: true })).toBeVisible()
   expect(await savedTask(page, id)).toMatchObject({ status: "accepted", ownerId: "jordan" })
-  // The universal task details: the status is one drop-down, changed from the keyboard by typing an option's first letter.
-  const status = detail.getByRole("combobox", { name: "Task status", exact: true })
-  await status.focus()
-  await page.keyboard.press("s")
-  await expect(status).toHaveValue("blocked")
+  // Juanxi (2026-12-02): no status menu; "Waiting on someone…" opens a small form, filled from the keyboard.
+  await status.getByRole("button", { name: "Waiting on someone…", exact: true }).focus()
+  await page.keyboard.press("Enter")
+  const who = detail.getByRole("combobox", { name: "Waiting on", exact: true })
+  await who.focus()
+  await page.keyboard.press("End")
+  await expect(who).toHaveValue("other")
+  await page.keyboard.press("Tab")
+  await page.keyboard.type("The room office has to confirm")
+  await page.keyboard.press("Tab")
+  await expect(detail.getByRole("button", { name: "Save waiting", exact: true })).toBeFocused()
+  await page.keyboard.press("Enter")
   await expect(detail.getByRole("status").filter({ hasText: "Saved." })).toBeVisible()
-  expect(await savedTask(page, id)).toMatchObject({ status: "blocked", ownerId: "jordan" })
+  expect(await savedTask(page, id)).toMatchObject({ status: "waiting", ownerId: "jordan" })
   // Finishing is a submission: a few words of result typed from the keyboard, then Submit & mark done.
   await detail.getByLabel("Details", { exact: true }).focus()
   await page.keyboard.type("Rehearsal room booked")
   await detail.getByRole("button", { name: "Submit & mark done", exact: true }).focus()
   await page.keyboard.press("Enter")
-  await expect(status).toHaveValue("done")
+  await expect(status).toContainText("Done")
   expect(await savedTask(page, id)).toMatchObject({ status: "done", ownerId: "jordan" })
   await page.reload()
   // The task was opened from the task table rather than a historic deep link; the table lists open work, so it has left it.

@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test"
 import { ask, closeRail, demoClock, noOverflow, resetDemo, viewAs } from "./helpers"
-import { createUnclaimedTask, savedTask } from "./taskHelpers"
+import { createUnclaimedTask, savedTask, waitOn } from "./taskHelpers"
 import { draftTaskLinks, enableUpdatedReminders, firstEmailRecipient, openEmail } from "./reminderHelpers"
 
 test.beforeEach(async ({ page }) => {
@@ -10,32 +10,30 @@ test.beforeEach(async ({ page }) => {
   await page.route("**/api/nudge/draft", r => r.fulfill({ status: 503, json: { message: "Local demo" } }))
 })
 
-test("claims an unassigned handover, then updates waiting, help and done without duplicates", async ({ page }) => {
+test("claims an unassigned handover, then waits on a teammate, asks the president for help and finishes without duplicates", async ({ page }) => {
   const id = await createUnclaimedTask(page, "Prepare the volunteer briefing")
   await viewAs(page, "jordan")
   await page.goto(`/#/tasks?node=${encodeURIComponent(id)}`)
   const detail = page.getByTestId("task-detail")
   await detail.getByRole("button", { name: "I've got it", exact: true }).click()
-  // The universal Task Details (docs/feedback-fix/TASK_DETAILS_UNIVERSAL_HANDOFF.md): one Task status menu, and Done comes from submitting the result.
-  const status = detail.getByRole("combobox", { name: "Task status", exact: true })
-  await expect(status).toHaveValue("accepted")
+  // Juanxi (2026-12-02): no status menu. Waiting on someone is the one state a person sets; Done comes from submitting the result.
+  const status = detail.getByTestId("single-task-status")
+  await expect(status.getByRole("button", { name: "Waiting on someone…", exact: true })).toBeVisible()
+  await expect(status.getByRole("combobox", { name: "Task status" })).toHaveCount(0)
   expect(await savedTask(page, id)).toMatchObject({ status: "accepted", ownerId: "jordan" })
-  await status.selectOption("waiting")
-  await detail.getByRole("combobox", { name: "Waiting on", exact: true }).selectOption({ label: "Sam Okafor" })
-  await detail.getByRole("textbox", { name: "What help or input is needed?" }).fill("Please confirm the volunteer briefing room")
-  await detail.getByRole("button", { name: "Save waiting status" }).click()
-  await expect(detail).toContainText("Waiting for: Please confirm the volunteer briefing room")
+  await waitOn(detail, "Sam Okafor", "Please confirm the volunteer briefing room")
+  await expect(detail.getByTestId("task-waiting")).toContainText("Waiting on Sam Okafor")
   expect(await savedTask(page, id)).toMatchObject({ status: "waiting", waitingOnPersonId: "sam" })
-  await status.selectOption("blocked")
-  await expect(status).toHaveValue("blocked")
-  expect(await savedTask(page, id)).toMatchObject({ status: "blocked" })
+  // Stuck folds into Waiting: pick the president.
+  await waitOn(detail, "Alex Rivera (I need help)", "I can't reach the room office")
+  expect(await savedTask(page, id)).toMatchObject({ status: "waiting", waitingOnPersonId: "alex" })
   await detail.getByRole("textbox", { name: "Details", exact: true }).fill("Sam confirmed the volunteer briefing room.")
   await detail.getByRole("button", { name: "Submit & mark done", exact: true }).click()
-  await expect(status).toHaveValue("done")
+  await expect(status).toContainText("Done")
   await expect(detail.getByRole("button", { name: "Submit & mark done", exact: true })).toHaveCount(0)
   expect(await savedTask(page, id)).toMatchObject({ status: "done", ownerId: "jordan" })
   await page.reload()
-  await expect(page.getByTestId("task-detail").getByRole("combobox", { name: "Task status", exact: true })).toHaveValue("done")
+  await expect(page.getByTestId("task-detail").getByTestId("single-task-status")).toContainText("Done")
   const result = await page.evaluate(nodeId => { const s = JSON.parse(localStorage.getItem("platypus.v1.demo")!); return s.contributions.filter((c: { nodeId: string }) => c.nodeId === nodeId).length }, id)
   expect(result).toBe(1)
 })
@@ -48,7 +46,7 @@ test("a financial task owner updates the club target directly while school dates
   const before = await savedTask(page, "e-night:purchaseRequest")
   expect(before.officialDeadline).not.toBeNull()
   const requestedDate = "2027-04-01", detail = page.getByTestId("task-detail")
-  await detail.getByRole("combobox", { name: "Task status", exact: true }).selectOption("extension")
+  await detail.getByRole("button", { name: "Change date", exact: true }).click()
   await detail.getByLabel("New target date", { exact: true }).fill(requestedDate)
   await detail.getByLabel("Message (optional)", { exact: true }).fill("We need the final vendor quote before sending the purchase request.")
   await detail.getByRole("button", { name: "Update date & notify", exact: true }).click()
@@ -72,7 +70,7 @@ test("finance completion stays in Event Budget instead of reporting an unsaved D
   // A finance step only accepts its evidence (Submit result); Done is never offered here.
   await expect(detail.getByRole("button", { name: "Submit result", exact: true })).toBeEnabled()
   await expect(detail.getByRole("button", { name: /mark done/i })).toHaveCount(0)
-  await expect(detail.getByRole("combobox", { name: "Task status", exact: true }).locator("option[value=done]")).toHaveCount(0)
+  await expect(detail.getByRole("combobox", { name: "Task status" })).toHaveCount(0)
   await expect(detail).toContainText("Completion is managed in Event Budget.")
   // The only status line is the draft autosave note: nothing reports a Done update.
   await expect(detail.getByRole("status")).toHaveText([""])
@@ -132,14 +130,12 @@ test("the task entry opens only its task, does not update on load, and supports 
   await expect(task.getByRole("heading", { name: before.title, exact: true })).toBeVisible()
   await expect(page.getByRole("navigation", { name: "Event task navigation" }).getByLabel("View task", { exact: true })).toHaveValue("t-silence")
   expect((await savedTask(page, "t-silence")).status).toBe(before.status)
-  const status = task.getByRole("combobox", { name: "Task status", exact: true })
-  await status.selectOption("blocked")
-  await expect(status).toHaveValue("blocked")
-  expect((await savedTask(page, "t-silence")).status).toBe("blocked")
+  await waitOn(task, "Someone outside the club", "The room office has not replied")
+  expect((await savedTask(page, "t-silence")).status).toBe("waiting")
   await page.reload()
-  await expect(status).toHaveValue("blocked")
-  await status.selectOption("in_progress")
-  await expect(status).toHaveValue("in_progress")
+  await expect(task.getByTestId("task-waiting")).toContainText("The room office has not replied")
+  await task.getByRole("button", { name: "No longer waiting", exact: true }).click()
+  await expect(task.getByTestId("task-waiting")).toHaveCount(0)
   expect((await savedTask(page, "t-silence")).status).toBe("in_progress")
 })
 
@@ -182,20 +178,20 @@ test("the table is the only task view and remains usable on a phone", async ({ p
   expect(await noOverflow(page)).toBeLessThanOrEqual(1)
 })
 
-test("table: a row opens Task Details to change status, a task can be added, and an officer cannot change someone else's task", async ({ page }) => {
+test("table: a row opens Task Details to set waiting, a task can be added, and an officer cannot change someone else's task", async ({ page }) => {
   await page.goto("/#/tasks")
   await closeRail(page)
   const table = page.getByTestId("my-tasks")
   const row = table.getByTestId("task-card").filter({ hasText: "Check the officer list in Sun Devil Central" })
   await row.getByRole("button", { name: "Check the officer list in Sun Devil Central" }).click()
-  await page.getByTestId("task-detail").getByRole("combobox", { name: "Task status", exact: true }).selectOption("in_progress")
+  await waitOn(page.getByTestId("task-detail"), "Someone outside the club", "The SDC office has to add the new officer")
   await closeRail(page)
-  await expect(row).toContainText("Working on it")
-  expect(await savedTask(page, "t-sdc")).toMatchObject({ status: "in_progress", ownerId: "alex" })
+  await expect(row.getByTestId("task-chip")).toHaveText("Waiting on someone")
+  expect(await savedTask(page, "t-sdc")).toMatchObject({ status: "waiting", ownerId: "alex" })
   await page.reload()
   await closeRail(page)
-  await expect(row).toContainText("Working on it")
-  expect(await savedTask(page, "t-sdc")).toMatchObject({ status: "in_progress" })
+  await expect(row.getByTestId("task-chip")).toHaveText("Waiting on someone")
+  expect(await savedTask(page, "t-sdc")).toMatchObject({ status: "waiting" })
   await page.getByTestId("new-task").click()
   await page.getByTestId("new-task-form").getByLabel("New task name").fill("Order name tags")
   await page.getByTestId("new-task-form").getByRole("button", { name: "Add", exact: true }).click()
@@ -206,8 +202,8 @@ test("table: a row opens Task Details to change status, a task can be added, and
   const beforeOther = await savedTask(page, "t-news")
   await table.getByTestId("task-card").filter({ hasText: "Send the October newsletter" }).getByRole("button", { name: "Send the October newsletter" }).click()
   const detail = page.getByTestId("task-detail")
-  // Someone else's task is read-only: the status is a label, with no status menu, form or submit button.
-  await expect(detail.locator(".task-status-label")).toHaveText("Waiting")
+  // Someone else's task is read-only: its waiting note shows, with no status menu, form, Edit or submit button.
+  await expect(detail.getByTestId("task-waiting")).toContainText("Event photos from the secretary")
   await expect(detail.getByRole("combobox", { name: "Task status" })).toHaveCount(0)
   await expect(detail.getByRole("textbox")).toHaveCount(0)
   await expect(detail.getByRole("button", { name: /Submit|mark done|Edit/i })).toHaveCount(0)
@@ -231,15 +227,23 @@ test("+ New task is on the page head for an officer as well as the president, an
   await expect(page.getByTestId("new-task")).toBeVisible()
 })
 
-// Moved from the removed DX-21 board-header spec: the table's status pill stays a solid colour block with white text.
-test("the status pill in the table is a solid colour block", async ({ page }) => {
+// Juanxi (2026-12-02): the table has no Status column; Event tasks come first, then Club tasks, and the columns do not move.
+test("the table has no Status column, splits event and club work, and keeps its columns still", async ({ page }) => {
   await page.goto("/#/tasks")
+  await viewAs(page, "jordan")
   await closeRail(page)
-  const pill = page.getByTestId("my-tasks").locator(".pill").first()
-  await expect(pill).toBeVisible()
-  const cs = await pill.evaluate(el => { const c = getComputedStyle(el); return { bg: c.backgroundColor, color: c.color } })
-  expect(cs.bg).not.toBe("rgba(0, 0, 0, 0)")
-  expect((cs.color.match(/[\d.]+/g) ?? []).slice(0, 3).map(Number)).toEqual([255, 255, 255])
+  const table = page.getByTestId("my-tasks")
+  await expect(table.getByRole("columnheader")).toHaveText(["Task", "Due"])
+  await expect(page.getByTestId("event-tasks").getByRole("rowheader", { name: "Event tasks" })).toBeVisible()
+  await expect(page.getByTestId("event-tasks")).toContainText("Moderator Lead Staffing")
+  await expect(page.getByTestId("club-tasks")).toContainText("Book the finals study night room")
+  const due = table.getByRole("columnheader", { name: "Due" })
+  const before = (await due.boundingBox())!.x
+  await page.getByTestId("club-tasks").getByRole("button", { name: "Book the spring weekly meeting room" }).click()
+  await waitOn(page.getByTestId("task-detail"), "Someone outside the club", "The room office has not opened spring bookings")
+  await closeRail(page)
+  await expect(page.getByTestId("club-tasks").getByTestId("task-card").filter({ hasText: "Book the spring weekly meeting room" }).getByTestId("task-chip")).toHaveText("Waiting on someone")
+  expect(Math.abs((await due.boundingBox())!.x - before)).toBeLessThanOrEqual(1)
 })
 
 // S3: with the Board gone, a finished task is found in the folded "Done (N)" group at the bottom of the table.

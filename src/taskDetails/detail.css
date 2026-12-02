@@ -9,7 +9,7 @@
 .task-identity { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s5) var(--s6); font-size: var(--fs-md); }
 .task-identity > .who { display: inline-flex; gap: var(--s3); align-items: center; min-width: 0; white-space: normal; }
 .task-compact-due { display: inline-flex; align-items: baseline; gap: var(--s3); white-space: nowrap; }
-.task-progress { min-width: 140px; flex: 1; }
+.task-progress { display: grid; min-width: 0; gap: var(--s4); }
 .task-progress:focus { outline: none; }
 .task-status-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--control-gap); }
 .task-status-row > label { display: block; flex: 1 1 140px; min-width: 0; }
@@ -21,7 +21,11 @@
 .task-progress-form input, .task-progress-form textarea { width: 100%; min-width: 0; }
 .task-progress-form textarea { min-height: 88px; }
 .task-inline-actions { display: flex; flex-wrap: wrap; gap: var(--s3); }
-.task-waiting-summary { margin: var(--s3) 0 0; overflow-wrap: anywhere; }
+/* Juanxi (2026-12-02): "Waiting on someone" is the one task state shown; it reuses the purple of Waiting (--once). */
+.task-waiting-box { display: grid; gap: var(--s2); padding: var(--s5) var(--s6); border-radius: var(--r-md); background: var(--once-soft); overflow-wrap: anywhere; }
+.task-waiting-box strong { color: var(--once); }
+.task-waiting-box.is-help { background: var(--late-soft); }
+.task-waiting-box.is-help strong { color: var(--late); }
 .task-extension-message { white-space: pre-wrap; overflow-wrap: anywhere; }
 .task-target-form h3, .task-target-form p { margin: 0; }
 .task-target-people { display: grid; min-width: 0; margin: 0; padding: var(--s5); gap: var(--s4); border: 1px solid var(--line); border-radius: var(--r-sm); }
@@ -31,9 +35,8 @@
 .task-target-form .task-target-person input { width: 18px; height: 18px; min-width: 18px; margin-top: var(--s2); accent-color: var(--accent); }
 .task-target-add { display: grid; gap: var(--s4); }
 .task-target-people > .btn { justify-self: start; }
-.task-detail-standalone .task-identity:has(.task-target-form) { flex-wrap: wrap; align-items: start; }
-.task-identity:has(.task-target-form) > .task-progress { flex-basis: 100%; }
-.task-detail-universal .task-requirement { margin: 0; padding: var(--s6) 0; border-block: 1px solid var(--line); white-space: pre-line; overflow-wrap: anywhere; }
+/* Plain text right under Due and owner: no tint and no rules (Juanxi, 2026-12-02). */
+.task-detail-universal .task-requirement { margin: 0; white-space: pre-line; overflow-wrap: anywhere; }
 .task-external-links { display: flex; flex-wrap: wrap; gap: var(--s3); padding-bottom: var(--s6); border-bottom: 1px solid var(--line); }
 .task-external-links .btn { flex: 1 1 130px; display: inline-flex; align-items: center; justify-content: space-between; gap: var(--s3); white-space: normal; text-align: left; overflow-wrap: anywhere; }
 .task-submission { display: grid; min-width: 0; gap: var(--s5); }
@@ -73,14 +76,13 @@
 @media (max-width: 600px) {
   .task-detail-standalone { padding: var(--s5); }
   .task-detail-standalone .task-identity { flex-wrap: wrap; }
-  .task-identity > .task-progress { flex-basis: 100%; }
   .task-edit-fields, .task-edit-panel footer, .task-edit-panel > header { padding-inline: var(--s5); }
   .task-link-row { grid-template-columns: minmax(0, 1fr) auto; }
   .task-link-row label:first-child { grid-column: 1; }
   .task-link-row label:nth-child(2) { grid-row: 2; grid-column: 1; }
   .task-link-row > button { grid-row: 1 / span 2; grid-column: 2; }
 }
-/* The lead's assign row under the status (Stuck or Not claimed): I've got it, or pick a teammate. */
+/* The lead's assign row (Not claimed, Needs help, or waiting on the lead): I've got it, or pick a teammate. */
 .task-assign-row { margin-top: var(--s4); }
 /* Not full width: the menu sits beside I've got it at the same control height (DESIGN_TOKENS §12). */
 .task-assign-row > label { flex: 0 1 240px; min-width: 0; }

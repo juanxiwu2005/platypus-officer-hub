@@ -722,6 +722,18 @@ div.hover { display: block; }
 /* Task page controls (the board itself was removed in S3) */
 .task-title { display: inline-flex; align-items: flex-start; gap: 7px; }
 .task-type-icon { flex: 0 0 auto; width: 1.25em; line-height: 1.25; text-align: center; }
+/* Tasks table (Juanxi, 2026-12-02): fixed columns so nothing shifts when a task changes; no Status column. */
+.task-tbl { table-layout: fixed; }
+.task-tbl .task-col-owner { width: 140px; }
+.task-tbl .task-col-due { width: 88px; }
+.task-tbl tr.task-section th { padding: var(--s7) 10px var(--s2); border-bottom: 0; font-family: var(--serif); font-size: var(--fs-lg); font-weight: 600; color: var(--ink); white-space: normal; }
+.task-tbl tr.group-section td { font-family: var(--serif); font-size: var(--fs-lg); color: var(--ink); padding-top: var(--s7); }
+.task-tbl tr.group-nested td, .task-tbl tr.task-row-nested > td:first-child { padding-left: 26px; }
+.task-chip { display: table; margin: var(--s2) 0 0 26px; padding: 1px var(--s4); border-radius: var(--r-pill); font-size: var(--fs-xs); font-weight: 600; }
+.task-chip-wait { background: var(--once-soft); color: var(--once); }
+.task-chip-you { background: var(--warn-soft); color: var(--ink); }
+.task-chip-help { background: var(--late-soft); color: var(--late); }
+.task-chip-open { background: var(--surface-2); color: var(--muted); }
 .event-copy { display: flex; align-items: center; gap: var(--s2); flex-wrap: wrap; margin: var(--s3) 0; }
 .event-detail textarea { min-height: 300px; resize: vertical; }
 .board-add-btn { border: 1px dashed var(--line); background: transparent; color: var(--muted); border-radius: var(--r-sm); padding: 6px; cursor: pointer; font-size: var(--fs-md); text-align: left; }

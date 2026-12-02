@@ -41,7 +41,7 @@ it("opens to the same rows, and a row opens Task Details", () => {
   expect(doneGroup().getAttribute("aria-expanded")).toBe("true")
   const rows = within(screen.getByTestId("done-tasks")).getAllByTestId("task-card")
   expect(rows).toHaveLength(1)
-  expect(within(rows[0]).getByText("Done")).toBeTruthy()
+  expect(within(rows[0]).queryByTestId("task-chip")).toBeNull()   // no Status column; the group says it is done (2026-12-02)
   fireEvent.click(within(rows[0]).getByRole("button", { name: /Book the photographer/ }))
   expect(screen.getByTestId("opened").textContent).toBe("done-mine")
   fireEvent.click(doneGroup())

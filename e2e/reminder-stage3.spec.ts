@@ -1,4 +1,5 @@
 import { expect, test, type Page, type TestInfo } from "@playwright/test"
+import { waitOn } from "./taskHelpers"
 import AxeBuilder from "@axe-core/playwright"
 import { savedDemo } from "./demo-contract"
 import { closeRail, noOverflow, viewAs } from "./helpers"
@@ -189,8 +190,7 @@ test("Send all persists complete unique-link snapshots, survives reload, and rec
   await page.goto(roomDelivery.message!.taskUrl)
   const task = page.getByTestId("task-detail")
   await expect(task).toBeVisible()
-  await task.getByRole("combobox", { name: "Task status", exact: true }).selectOption("in_progress")
-  await expect(task.getByRole("combobox", { name: "Task status", exact: true })).toHaveValue("in_progress")
+  await waitOn(task, "Someone outside the club", "The room office has to confirm")
   const replied = await read(page)
   expect(replied.extensionRequests).toEqual([])
   expect(replied.reminderRuntime!.updates.some(u => u.nodeId === ROOM && u.ownerReply && u.actorId === "jordan" && u.on === roomDelivery.sentOn && u.sequence > roomDelivery.sequence)).toBe(true)
@@ -198,7 +198,7 @@ test("Send all persists complete unique-link snapshots, survives reload, and rec
   await expect(page.getByTestId("reminder-centre")).toBeVisible()
   if ((page.viewportSize()?.width ?? 1280) < 1200) await expect(page.getByTestId("rail")).toBeHidden()
   await openHistory(page)
-  await expect(page.getByTestId("rq-replies").locator(`[data-node="${ROOM}"]`)).toContainText("Working on it")
+  await expect(page.getByTestId("rq-replies").locator(`[data-node="${ROOM}"]`)).toContainText("Waiting")
   await expect(page.getByTestId("rq-no-reply").locator(`[data-node="${ROOM}"]`)).toHaveCount(0)
   const panel = await detail(page)
   await panel.getByRole("button", { name: "Edit", exact: true }).click()
@@ -218,10 +218,10 @@ test("an ordinary owner's Waiting on automatically records Sam's email and grant
   await expect.poll(async () => (await read(page)).reminderRuntime!.deliveries.length).toBe(1)
   await viewAs(page, "jordan")
   const panel = await detail(page)
-  await panel.getByRole("combobox", { name: "Task status", exact: true }).selectOption("waiting")
+  await panel.getByRole("button", { name: "Waiting on someone…", exact: true }).click()
   await panel.getByRole("combobox", { name: "Waiting on", exact: true }).selectOption("sam")
   await panel.getByRole("textbox", { name: "What help or input is needed?" }).fill(DETAILS)
-  await panel.getByRole("button", { name: "Save waiting status" }).click()
+  await panel.getByRole("button", { name: "Save waiting", exact: true }).click()
   await expect.poll(async () => (await read(page)).reminderRuntime!.deliveries.filter(d => d.reason === "waiting_on" && d.recipientId === "sam").length).toBe(1)
   const saved = await read(page), followup = saved.reminderRuntime!.deliveries.find(d => d.reason === "waiting_on")!
   expect(saved.viewerId).toBe("jordan")
@@ -265,7 +265,7 @@ test("a real storage failure keeps the waiting draft and avoids Saved until the 
   await activate(page)
   await viewAs(page, "jordan")
   const panel = await detail(page)
-  await panel.getByRole("combobox", { name: "Task status", exact: true }).selectOption("waiting")
+  await panel.getByRole("button", { name: "Waiting on someone…", exact: true }).click()
   await panel.getByRole("combobox", { name: "Waiting on", exact: true }).selectOption("sam")
   const text = panel.getByRole("textbox", { name: "What help or input is needed?" })
   await text.fill(DETAILS)
@@ -275,7 +275,7 @@ test("a real storage failure keeps the waiting draft and avoids Saved until the 
     Storage.prototype.setItem = function (item, value) { if (item === key) throw new DOMException("Storage unavailable", "QuotaExceededError"); return write.call(this, item, value) }
   }, KEY)
   try {
-    await panel.getByRole("button", { name: "Save waiting status" }).click()
+    await panel.getByRole("button", { name: "Save waiting", exact: true }).click()
     await expect(panel.getByRole("alert")).toContainText("Can't save in this browser.")   // the store knows the cause
     await expect(text).toHaveValue(DETAILS)
     await expect(panel.getByText("Saved.", { exact: true })).toHaveCount(0)
@@ -283,7 +283,7 @@ test("a real storage failure keeps the waiting draft and avoids Saved until the 
   } finally {
     await page.evaluate(() => (window as Window & { restoreReminderStorage: () => void }).restoreReminderStorage())
   }
-  await panel.getByRole("button", { name: "Save waiting status" }).click()
+  await panel.getByRole("button", { name: "Save waiting", exact: true }).click()
   await expect(panel.getByRole("status").filter({ hasText: "Saved." })).toHaveText("Saved.")
   await expect.poll(async () => node(await read(page)).status).toBe("waiting")
   expect(node(await read(page))).toMatchObject({ waitingOn: DETAILS, waitingOnPersonId: "sam" })

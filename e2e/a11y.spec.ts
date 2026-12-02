@@ -274,10 +274,10 @@ test("right rail on a tablet width: a click on the page closes the panel", async
   await expect(page.getByTestId("rail")).toHaveCount(0)
 })
 
-test("keyboard: a table row changes status through Details", async ({ page }) => {
+test("keyboard: a table row is finished through Details", async ({ page }) => {
   await page.goto("/#/tasks")
   await closeRail(page)
-  const card = page.getByTestId("my-tasks").getByTestId("task-card").filter({ has: page.locator(".pill[data-status=accepted]") }).first().locator("button.task-title")
+  const card = page.getByTestId("my-tasks").getByTestId("task-card").filter({ hasNot: page.getByTestId("task-chip") }).first().locator("button.task-title")
   const title = await card.locator("span").last().innerText()
   await card.focus()
   await page.keyboard.press("Enter")
@@ -292,7 +292,7 @@ test("keyboard: a table row changes status through Details", async ({ page }) =>
   await page.keyboard.type("Done with the keyboard.")
   await tabTo(details.getByRole("button", { name: "Submit & mark done", exact: true }))
   await page.keyboard.press("Enter")
-  await expect(details.getByRole("combobox", { name: "Task status", exact: true })).toHaveValue("done")
+  await expect(details.getByTestId("single-task-status")).toContainText("Done")
   await page.keyboard.press("Escape")
   // The table lists open work, so the finished task leaves it.
   await expect(page.getByTestId("my-tasks")).toBeVisible()

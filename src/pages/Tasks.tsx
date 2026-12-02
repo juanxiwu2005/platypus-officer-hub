@@ -9,7 +9,7 @@ import { FollowupPanel } from "../components/FollowupPanel"
 import { addDays, daysBetween, fmtShort } from "../lib/dates"
 import { inMyTasks, isInTaskHorizon } from "../data/myWork"
 import { newTaskNotice } from "../data/board"
-import { Avatar, Empty, NodePill } from "../components/ui"
+import { Avatar, Empty } from "../components/ui"
 import { canLead } from "../data/changeReview"
 import { isOfficer, officers } from "../data/permissions"
 import { TaskTypeIcon } from "../components/TaskTypeIcon"
@@ -149,9 +149,10 @@ function NewTaskForm({ onClose, onCreated }: { onClose: () => void; onCreated: (
 }
 
 /**
- * monday-style table grouped by event. Owner and due are read-only here; a row opens Task Details, whose Edit changes them (S3).
- * With the Board gone (S3), the finished tasks in the current scope sit in one "Done (N)" group at the bottom, folded by
- * default, so a finished task (and its Undo mark done or reopen) can still be reached from this page.
+ * The task table (Juanxi, 2026-12-02): Event tasks, one subgroup per event, then Club tasks, then a folded "Done (N)".
+ * No Status column: an open task is in progress until it is submitted; a small chip marks the only states worth seeing
+ * (waiting on someone, waiting on you, needs help, no owner). Fixed column widths, so nothing moves when a task changes,
+ * and each group runs by due date. Owner and due are read-only here; a row opens Task Details, whose Edit changes them (S3).
  */
 function TaskTable({ nodes, showOwner }: { nodes: Node[]; showOwner: boolean }) {
   const { state } = useStore()
@@ -159,38 +160,58 @@ function TaskTable({ nodes, showOwner }: { nodes: Node[]; showOwner: boolean }) 
   const rail = useRail()
   const [toggled, setToggled] = useState<Record<string, boolean>>({})
   const [doneOpen, setDoneOpen] = useState(false)
-  const open = nodes.filter(n => n.status !== "done").sort((a, b) => (a.latestStart ?? "9999").localeCompare(b.latestStart ?? "9999"))
+  const byDue = (a: Node, b: Node) => (a.clubDeadline ?? "9999").localeCompare(b.clubDeadline ?? "9999") || (a.latestStart ?? "9999").localeCompare(b.latestStart ?? "9999") || a.id.localeCompare(b.id)
+  const open = nodes.filter(n => n.status !== "done").sort(byDue)
   const done = nodes.filter(n => n.status === "done").sort((a, b) => (b.completedOn ?? b.lastUpdate ?? "").localeCompare(a.completedOn ?? a.lastUpdate ?? "") || a.id.localeCompare(b.id))
-  const groups = [...state.events.map(e => ({ id: e.id, name: e.name })), { id: "", name: "Club tasks" }].map(g => ({ ...g, rows: open.filter(n => g.id ? n.eventId === g.id && !n.clubTask : isClubTask(n)) })).filter(g => g.rows.length)
+  const eventGroups = state.events.map(e => ({ id: e.id, name: e.name, rows: open.filter(n => n.eventId === e.id && !isClubTask(n)) })).filter(g => g.rows.length)
+  const clubGroup = { id: "", name: "Club tasks", rows: open.filter(n => isClubTask(n)) }
   // Groups whose work is all more than three weeks away start folded, like monday's collapsed groups.
-  const folded = (g: (typeof groups)[number]) => toggled[g.id] ?? g.rows.every(n => n.latestStart && daysBetween(state.today, n.latestStart) > 21)
-  const cols = showOwner ? 4 : 3
-  const row = (n: Node) => {
+  const folded = (g: { id: string; rows: Node[] }) => toggled[g.id] ?? g.rows.every(n => n.latestStart && daysBetween(state.today, n.latestStart) > 21)
+  const cols = showOwner ? 3 : 2
+  const row = (n: Node, nested = false) => {
     const late = n.status !== "done" && n.clubDeadline && n.clubDeadline < state.today
-    return [<tr key={n.id} data-testid="task-card">
-      <td><button type="button" className="row-btn task-title" onClick={() => rail.show({ kind: "task", id: n.id })}><TaskTypeIcon node={n} /><span>{n.title}</span></button>{n.clubTask && n.eventId && <span className="task-link-tag small muted">{state.events.find(e => e.id === n.eventId)?.name}</span>}</td>
+    const chip = taskChip(state, n)
+    return [<tr key={n.id} data-testid="task-card" className={nested ? "task-row-nested" : undefined}>
+      <td><button type="button" className="row-btn task-title" onClick={() => rail.show({ kind: "task", id: n.id })}><TaskTypeIcon node={n} /><span>{n.title}</span></button>{n.clubTask && n.eventId && <span className="task-link-tag small muted">{state.events.find(e => e.id === n.eventId)?.name}</span>}
+        {chip && <span className={`task-chip task-chip-${chip.tone}`} data-testid="task-chip">{chip.text}</span>}</td>
       {showOwner && <td><span className="who"><Avatar name={state.people.find(p => p.id === n.ownerId)?.name} size="sm" />{state.people.find(p => p.id === n.ownerId)?.name.split(" ")[0] ?? ""}</span></td>}
-      <td><NodePill node={n} small /></td>
-      <td className={late ? "late-text" : ""}><span className="small">{n.clubDeadline ? fmtShort(n.clubDeadline) : ""}</span></td>
+      <td className={late ? "late-text" : ""}><span className="small nowrap">{n.clubDeadline ? fmtShort(n.clubDeadline) : ""}</span></td>
     </tr>,
     <BtsTr key={`${n.id}-bts`} cols={cols}>
       <Bts label="Rule engine">{sched.nodes[n.id]?.explain.club}</Bts>
     </BtsTr>]
   }
+  const group = (g: { id: string; name: string; rows: Node[] }, nested: boolean) => [
+    <tr key={`g-${g.id}`} className={`group${nested ? " group-nested" : " group-section"}`}><td colSpan={cols}><button type="button" className="group-btn" aria-expanded={!folded(g)} onClick={() => setToggled({ ...toggled, [g.id]: folded(g) ? false : true })}><span className="caret" aria-hidden="true">{folded(g) ? "▸" : "▾"}</span>{g.name}<span className="count">{g.rows.length}</span></button></td></tr>,
+    ...(folded(g) ? [] : g.rows).flatMap(n => row(n, nested)),
+  ]
   return <section className="card tbl-wrap" data-testid="my-tasks">
-    <table className="tbl">
-      <thead><tr><th>Task</th>{showOwner && <th>Owner</th>}<th>Status</th><th>Due</th></tr></thead>
-      <tbody>{groups.map(g => [
-        <tr key={`g-${g.id}`} className="group"><td colSpan={cols}><button type="button" className="group-btn" aria-expanded={!folded(g)} onClick={() => setToggled({ ...toggled, [g.id]: folded(g) ? false : true })}><span className="caret" aria-hidden="true">{folded(g) ? "▸" : "▾"}</span>{g.name}<span className="count">{g.rows.length}</span></button></td></tr>,
-        ...(folded(g) ? [] : g.rows).map(row),
-      ])}</tbody>
+    <table className="tbl task-tbl">
+      <colgroup><col />{showOwner && <col className="task-col-owner" />}<col className="task-col-due" /></colgroup>
+      <thead><tr><th>Task</th>{showOwner && <th>Owner</th>}<th>Due</th></tr></thead>
+      {eventGroups.length > 0 && <tbody data-testid="event-tasks">
+        <tr className="task-section"><th scope="rowgroup" colSpan={cols}>Event tasks</th></tr>
+        {eventGroups.flatMap(g => group(g, true))}
+      </tbody>}
+      {clubGroup.rows.length > 0 && <tbody data-testid="club-tasks">{group(clubGroup, false)}</tbody>}
       {done.length > 0 && <tbody data-testid="done-tasks">
         <tr className="group"><td colSpan={cols}><button type="button" className="group-btn" data-testid="done-group" aria-expanded={doneOpen} onClick={() => setDoneOpen(!doneOpen)}><span className="caret" aria-hidden="true">{doneOpen ? "▾" : "▸"}</span>Done ({done.length})</button></td></tr>
-        {doneOpen && done.map(row)}
+        {doneOpen && done.flatMap(n => row(n))}
       </tbody>}
     </table>
     {!open.length && <Empty>Nothing open.</Empty>}
   </section>
+}
+
+/** The one chip a table row may carry (Juanxi, 2026-12-02). Stored statuses are unchanged; To do and Working on it show nothing. */
+export function taskChip(state: { people: { id: string; name: string }[]; viewerId: string }, n: Node): { text: string; tone: "wait" | "you" | "help" | "open" } | null {
+  const first = (id: string | null | undefined) => state.people.find(p => p.id === id)?.name.split(" ")[0]
+  if (n.status === "unclaimed") return { text: n.ownerId ? "Not claimed" : "No owner", tone: "open" }
+  if (n.status === "blocked") return { text: "Needs help", tone: "help" }
+  if (n.status !== "waiting") return null
+  if (n.waitingOnPersonId && n.waitingOnPersonId === state.viewerId && n.ownerId !== state.viewerId) return { text: `${first(n.ownerId) ?? "A teammate"} is waiting on you`, tone: "you" }
+  const on = first(n.waitingOnPersonId)
+  return { text: on ? `Waiting on ${on}` : "Waiting on someone", tone: "wait" }
 }
 
 /**

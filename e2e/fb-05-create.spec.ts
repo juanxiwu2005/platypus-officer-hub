@@ -172,7 +172,7 @@ test.describe("+ New task: assign a person, one Due (PLAN 8.2, 8.3)", () => {
     await form.getByRole("button", { name: "Add", exact: true }).click()
     await expect(page.locator(".board-notice")).toContainText("Added to your To do.")
     expect(await savedTask(page, "Reconcile the receipts")).toMatchObject({ ownerId: "maya", status: "accepted", clubDeadline: due })
-    await expect(page.getByTestId("my-tasks").getByTestId("task-card").filter({ hasText: "Reconcile the receipts" })).toContainText("To do")
+    await expect(page.getByTestId("my-tasks").getByTestId("task-card").filter({ hasText: "Reconcile the receipts" }).getByTestId("task-chip")).toHaveCount(0)   // open and mine: no chip (2026-12-02)
   })
 
   test("Anyone (open) has no owner; Undo takes it back; an empty name is refused", async ({ page }) => {

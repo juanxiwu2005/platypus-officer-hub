@@ -1,5 +1,6 @@
 import { draftTaskLinks, enableUpdatedReminders, openEmail } from "./reminderHelpers"
 import { expect, test, type Page } from "@playwright/test"
+import { waitOn } from "./taskHelpers"
 import AxeBuilder from "@axe-core/playwright"
 import { savedDemo } from "./demo-contract"
 import type { DemoState } from "../src/data/types"
@@ -76,19 +77,19 @@ test("one rule-written mail opens a reusable task entry in Plan: Working, reload
   expect(new URLSearchParams(link.hash.split("?")[1]).get("access")).toBeTruthy()
   await page.goto(saved.message!.taskUrl)
   const task = page.getByTestId("task-detail")
-  const status = task.getByRole("combobox", { name: "Task status", exact: true })
+  const status = task.getByTestId("single-task-status")
   await expect(task.getByRole("heading", { name: "Reserve a room", exact: true })).toBeVisible()
   await expect(page.getByTestId("flow-chart")).toBeAttached()
   await expect(task).toContainText("40 attendees")
   await expect(task.getByRole("link", { name: /Student Union requests/ })).toHaveAttribute("href", "https://eoss.asu.edu/student-unions/submit-a-space-request")
   expect((await demo(page)).nodes.find(n => n.id === nodeId)!.status).toBe("accepted")
-  await expect(status).toHaveValue("accepted")
-  await status.selectOption("in_progress")
-  await expect.poll(async () => (await demo(page)).nodes.find(n => n.id === nodeId)!.status).toBe("in_progress")
+  await expect(status.getByRole("button", { name: "Waiting on someone…", exact: true })).toBeVisible()
+  await waitOn(task, "Someone outside the club", "The Student Union has to confirm the room")
+  await expect.poll(async () => (await demo(page)).nodes.find(n => n.id === nodeId)!.status).toBe("waiting")
   expect((await demo(page)).extensionRequests).toEqual([])
   expect((await demo(page)).viewerId).toBe("alex")
   await page.reload()
-  await expect(status).toHaveValue("in_progress")
+  await expect(task.getByTestId("task-waiting")).toContainText("The Student Union has to confirm the room")
   expect(await noOverflow(page)).toBeLessThanOrEqual(1)
   const a11y = await new AxeBuilder({ page }).include('[data-testid="rail"]').withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze()
   expect(a11y.violations.map(v => ({ id: v.id, targets: v.nodes.map(n => n.target) }))).toEqual([])
@@ -96,9 +97,9 @@ test("one rule-written mail opens a reusable task entry in Plan: Working, reload
   await task.getByLabel("Details", { exact: true }).fill("Student Union Room 204, reservation SU-1042")
   await task.getByRole("button", { name: "Submit & mark done", exact: true }).click()
   await expect.poll(async () => (await demo(page)).nodes.find(n => n.id === nodeId)!.status).toBe("done")
-  await expect(status).toHaveValue("done")
+  await expect(status).toContainText("Done")
   await page.reload()
-  await expect(status).toHaveValue("done")
+  await expect(status).toContainText("Done")
   await expect(task.getByRole("button", { name: "Submit & mark done", exact: true })).toHaveCount(0)
   await expect(task.getByRole("button", { name: "Update submission", exact: true })).toBeVisible()
   await expect(task.getByLabel("Details", { exact: true })).toHaveValue(/SU-1042/)
@@ -108,25 +109,20 @@ test("one rule-written mail opens a reusable task entry in Plan: Working, reload
   expect(errors).toEqual([])
 })
 
-test("the same task entry can record Waiting on and Stuck without consuming it", async ({ page }) => {
+test("the same task entry can wait on a teammate and then ask the president for help without consuming it", async ({ page }) => {
   const { entry, nodeId } = await openMail(page)
   await page.goto(entry)
   const task = page.getByTestId("task-detail")
-  const status = task.getByRole("combobox", { name: "Task status", exact: true })
   await expect(task.getByRole("heading", { name: "Reserve a room", exact: true })).toBeVisible()
-  await status.selectOption("waiting")
-  await task.getByRole("combobox", { name: "Waiting on", exact: true }).selectOption("sam")
-  await task.getByRole("textbox", { name: "What help or input is needed?" }).fill("Please confirm the room layout")
-  await task.getByRole("button", { name: "Save waiting status", exact: true }).click()
-  await expect(status).toHaveValue("waiting")
+  await waitOn(task, "Sam Okafor", "Please confirm the room layout")
   expect((await demo(page)).nodes.find(n => n.id === nodeId)!).toMatchObject({ status: "waiting", waitingOnPersonId: "sam" })
   await page.reload()
-  await expect(status).toHaveValue("waiting")
-  await status.selectOption("blocked")
-  await expect.poll(async () => (await demo(page)).nodes.find(n => n.id === nodeId)!.status).toBe("blocked")
-  expect((await demo(page)).nodes.find(n => n.id === nodeId)!.waitingOnPersonId).toBeNull()
+  await expect(task.getByTestId("task-waiting")).toContainText("Waiting on Sam Okafor")
+  // Stuck folds into Waiting (2026-12-02): the president is the one to ask.
+  await waitOn(task, "Alex Rivera (I need help)", "I can't get a room account")
+  await expect.poll(async () => (await demo(page)).nodes.find(n => n.id === nodeId)!.waitingOnPersonId).toBe("alex")
   await page.reload()
-  await expect(status).toHaveValue("blocked")
+  await expect(task.getByTestId("task-waiting")).toContainText("Waiting on Alex Rivera")
 })
 
 test("altered entries and reassignment withdraw the old recipient's action rights", async ({ page }) => {

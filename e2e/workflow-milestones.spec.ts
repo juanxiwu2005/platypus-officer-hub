@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test"
+import { waitOn } from "./taskHelpers"
 import AxeBuilder from "@axe-core/playwright"
 import type { DemoState, StepTemplate, WorkflowMilestoneGraph, WorkflowTemplate } from "../src/data/types"
 import { getWorkflowTemplates } from "../src/data/workflowTemplates"
@@ -223,10 +224,10 @@ test("saved two-day workflows open actual Plan tasks while day stations remain f
   await page.getByTestId("flow-node-shared").click()
   const detail = page.getByTestId("task-detail")
   await expect(detail.getByRole("heading", { name: "Shared full check", exact: true })).toBeVisible()
-  await detail.getByRole("combobox", { name: "Task status", exact: true }).selectOption("in_progress")
+  await waitOn(detail, "Someone outside the club", "The venue has to confirm the full check")
   await closeRail(page)
   state = await read(page)
-  expect(state.nodes.find(node => node.id === shared.id)?.status).toBe("in_progress")
+  expect(state.nodes.find(node => node.id === shared.id)?.status).toBe("waiting")
   await expect(page.getByTestId("flow-event-day-2")).toContainText("Apr 17")
   await page.reload(); await closeRail(page)
   await page.getByTestId("flow-chart").scrollIntoViewIfNeeded()
