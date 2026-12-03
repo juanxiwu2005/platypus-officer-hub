@@ -150,7 +150,7 @@ function DetailView() {
     case "reminderHistory": body = <ReminderHistoryPanel />; break
     case "reminderItem": body = <BoardItemDetail id={d.id} />; break
     case "funding": body = <FundingDetail eventId={d.eventId} />; break
-    case "budgetLine": body = <BudgetLineDetail key={`${state.viewerId}:${key}`} eventId={d.eventId} lineId={d.lineId} />; break
+    case "budgetLine": body = <BudgetLineDetail key={`${state.demoLinkKey}:${state.viewerId}:${key}`} eventId={d.eventId} lineId={d.lineId} />; break
     case "event": body = <EventDetail key={`${d.eventId}:${d.action ?? ""}:${d.at ?? 0}`} eventId={d.eventId} created={d.created} action={d.action} />; break
     case "newEvent": body = <NewEventDetail n={d.n} />; break
     case "partner": body = <PartnerDetail id={d.id} />; break
