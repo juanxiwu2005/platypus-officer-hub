@@ -48,6 +48,39 @@ describe("Calendar sync in Settings", () => {
     for (const detail of ["Doctor visit", "Clinic", "x@y.z"]) expect(everywhere).not.toContain(detail)
   })
 
+  it.each([
+    ["an HTML response", "<h1>Service unavailable</h1>"],
+    ["a missing busy array", "{}"],
+    ["a malformed busy range", JSON.stringify({ busy: [{ start: 10, end: 5 }] })],
+    ["a null response", "null"],
+  ])("keeps existing availability after %s and distinguishes a successful empty read", async (_label, body) => {
+    const state = seedDemo(undefined, "v2")
+    const me = () => current.people.find(p => p.id === state.viewerId)!
+    const date = mondayOf(state.today)
+    state.people.find(p => p.id === state.viewerId)!.availabilityOverrides = { [`${date}:4`]: false }
+    vi.stubGlobal("fetch", vi.fn()
+      .mockResolvedValueOnce(new Response(body, { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ busy: [] }), { status: 200 })))
+    render(<StoreProvider initial={state}><Harness /></StoreProvider>)
+    fireEvent.change(screen.getByLabelText("Calendar link"), { target: { value: LINK } })
+    fireEvent.click(screen.getByRole("button", { name: "Mark busy times" }))
+    expect((await screen.findByText(/calendar service returned unreadable|calendar service returned an unreadable/)).classList.contains("err")).toBe(true)
+    expect(screen.queryByText(/No busy times/)).toBeNull()
+    expect(me().availabilityOverrides).toEqual({ [`${date}:4`]: false })
+    fireEvent.click(screen.getByRole("button", { name: "Mark busy times" }))
+    expect((await screen.findByText(/No busy times/)).classList.contains("ok")).toBe(true)
+    expect(me().availabilityOverrides).toEqual({ [`${date}:4`]: false })
+  })
+
+  it("gives actionable feedback when the service cannot be reached", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("Failed to fetch")))
+    render(<StoreProvider initial={seedDemo(undefined, "v2")}><Harness /></StoreProvider>)
+    fireEvent.change(screen.getByLabelText("Calendar link"), { target: { value: LINK } })
+    fireEvent.click(screen.getByRole("button", { name: "Mark busy times" }))
+    expect(await screen.findByText("Could not reach the calendar service. Check your connection and try again.")).toBeTruthy()
+    expect((screen.getByRole("button", { name: "Mark busy times" }) as HTMLButtonElement).disabled).toBe(false)
+  })
+
   it("does not send a link from another site", () => {
     const f = vi.fn()
     vi.stubGlobal("fetch", f)

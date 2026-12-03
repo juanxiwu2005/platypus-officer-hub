@@ -6,7 +6,7 @@
  * demo state: it is not exported, not shown to other officers and not sent to AI. /api/calendar-busy reads it once and
  * answers with start and end times only.
  */
-import { callApi } from "./api"
+import { ApiError, callApi } from "./api"
 import { addDays } from "./dates"
 import { GRID_FROM, GRID_STEP, GRID_TO, availabilityKey } from "../engine/team"
 
@@ -75,12 +75,19 @@ export function busyKeys(busy: BusyRange[], from: string, days: number): string[
   return keys
 }
 
-/** Ask the server for busy times; throws ApiError with a plain message when the calendar cannot be read. */
+/** Ask the server for busy times. An empty array is a successful read only when the response includes it. */
 export async function readBusyTimes(link: string, from: string, days = SYNC_DAYS): Promise<BusyRange[]> {
-  const data = await callApi<{ busy?: unknown }>("/calendar-busy", { url: link.trim(), from, days }, 15_000)
+  const data = await callApi<{ busy?: unknown } | null>("/calendar-busy", { url: link.trim(), from, days }, 15_000).catch(error => {
+    if (error instanceof ApiError) throw error
+    throw new Error("Could not reach the calendar service. Check your connection and try again.")
+  })
+  if (!Array.isArray(data?.busy)) throw new Error("The calendar service returned an unreadable response. Try again.")
   // Privacy rule (Juanxi, 2026-12-02): others may see only that a time is taken, never what it is. Keep start and end
   // only, even if a reply ever carried more.
-  return (Array.isArray(data.busy) ? data.busy : [])
-    .filter((r): r is BusyRange => !!r && typeof r === "object" && Number.isFinite((r as BusyRange).start) && Number.isFinite((r as BusyRange).end))
-    .map(r => ({ start: r.start, end: r.end }))
+  return data.busy.map((range: Partial<BusyRange> | null) => {
+    const { start, end } = range ?? {}
+    if (typeof start !== "number" || typeof end !== "number" || !Number.isFinite(start) || !Number.isFinite(end) || end <= start)
+      throw new Error("The calendar service returned unreadable busy times. Try again.")
+    return { start, end }
+  })
 }
