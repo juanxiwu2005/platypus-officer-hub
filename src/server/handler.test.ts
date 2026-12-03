@@ -14,14 +14,14 @@ const INVITE = "12345678-1234-1234-1234-123456789abc"
 const NOW = Date.UTC(2026, 11, 3, 18) // 2026-12-03, 11:00 in Arizona
 const TODAY = "2026-12-03"
 
-function draft(s: DemoState): ClubDraft {
+function draft(s: DemoState, prefix = "c"): ClubDraft {
   const rows: [string, string, RoleFunction, string | null][] = [
-    ["c-pres", "President", "president", "Avery Quinn"],
-    ["c-vpf", "Vice President of Finance", "finance", "Casey Ito"],
-    ["c-doe", "Director of Events", "programs", "Emery Shah"],
-    ["c-adv", "Faculty Advisor", "advisor", null],
+    [`${prefix}-pres`, "President", "president", "Avery Quinn"],
+    [`${prefix}-vpf`, "Vice President of Finance", "finance", "Casey Ito"],
+    [`${prefix}-doe`, "Director of Events", "programs", "Emery Shah"],
+    [`${prefix}-adv`, "Faculty Advisor", "advisor", null],
   ]
-  const roles: Role[] = rows.map(([id, displayName, fn, who], i) => ({ id, displayName, fn, holderId: who ? `p-${id}` : null, reportsToId: i ? "c-pres" : null, duties: DUTY_TEMPLATES[fn] }))
+  const roles: Role[] = rows.map(([id, displayName, fn, who], i) => ({ id, displayName, fn, holderId: who ? `p-${id}` : null, reportsToId: i ? `${prefix}-pres` : null, duties: DUTY_TEMPLATES[fn] }))
   const people = rows.filter(([, , , who]) => who).map(([id, , , who]) => ({ ...blankPerson(`p-${id}`, id, who!), email: demoEmail(who!) }))
   return { name: "Fictional Robotics Guild", mission: "Build and race small robots together.", goals: [], roles, people, workspace: s.org.workspace }
 }
@@ -65,8 +65,8 @@ class FakeDb implements ClubDb {
   async seatHolders(clubId: string) { return this.members.filter(m => m.club_id === clubId).map(m => m.person_id) }
 }
 
-const call = (db: ClubDb, op: ClubOp, token: string | null, body?: unknown, query?: Record<string, string>, now = NOW) =>
-  handleClub({ op, token, body, query: new URLSearchParams(query), now }, db)
+const call = (db: ClubDb, op: ClubOp, token: string | null, body?: unknown, query?: Record<string, string>, now = NOW, testViewAs?: boolean) =>
+  handleClub({ op, token, body, query: new URLSearchParams(query), now, testViewAs }, db)
 
 async function withClub() {
   const db = new FakeDb()
@@ -229,5 +229,82 @@ describe("club API", () => {
     const club = newClub({ action: setup() }, TODAY)
     expect(club.ok && club.invite).toBe(INVITE)
     expect(newClub(undefined, TODAY).ok).toBe(false)
+  })
+})
+
+describe("test-mode member switching", () => {
+  const FLAG_ON = true
+  const asTest = (db: ClubDb, op: ClubOp, token: string, body?: unknown, query?: Record<string, string>, flag = FLAG_ON) => call(db, op, token, body, query, NOW, flag)
+  const renameFor = (state: DemoState): Action => ({ type: "saveClubSettings", draft: { ...clubDraft(state), name: "Renamed Guild" }, defaults: state.org.settings })
+  const ownProfile = (state: DemoState, personId: string, name: string): Action => {
+    const me = state.people.find(p => p.id === personId)!
+    return { type: "saveProfile", personId, patch: { ...me, name } }
+  }
+
+  it("is off by default: an act-as request is refused for actions and ignored for load", async () => {
+    const { db, clubId } = await withClub()
+    const club = db.clubs.get(clubId)!.state
+    const r = await call(db, "actions", "t-pres", { clubId, actions: [{ type: "setAi", enabled: false }], actAs: "p-c-doe" })
+    expect(r).toMatchObject({ status: 400, body: { reason: "invalid" } })
+    expect(db.clubs.get(clubId)!.version).toBe(1)
+    expect(db.clubs.get(clubId)!.state.aiEnabled).toBe(club.aiEnabled)
+    const loaded = (await call(db, "load", "t-pres", undefined, { club: clubId, actAs: "p-c-doe" })).body as LoadResponse
+    expect("snapshot" in loaded && loaded.snapshot.state.viewerId).toBe("p-c-pres")
+    expect("snapshot" in loaded && loaded.snapshot).not.toHaveProperty("actingAs")
+    expect("snapshot" in loaded && loaded.snapshot).not.toHaveProperty("testViewAs")
+  })
+
+  it("tells the president it is allowed only when the server flag is on", async () => {
+    const { db, clubId } = await withClub()
+    const on = (await asTest(db, "load", "t-pres", undefined, { club: clubId })).body as LoadResponse
+    expect("snapshot" in on && on.snapshot.testViewAs).toBe(true)
+    const off = (await call(db, "load", "t-pres", undefined, { club: clubId })).body as LoadResponse
+    expect("snapshot" in off && off.snapshot.testViewAs).toBeUndefined()
+  })
+
+  it("with the flag on, lets the president act as a member, under that member's own permission rules", async () => {
+    const { db, clubId } = await withClub()
+    await call(db, "join", "t-emery", { invite: INVITE, person: "p-c-doe" })
+    const club = db.clubs.get(clubId)!.state
+    const loaded = (await asTest(db, "load", "t-pres", undefined, { club: clubId, actAs: "p-c-doe" })).body as LoadResponse
+    expect("snapshot" in loaded && loaded.snapshot).toMatchObject({ personId: "p-c-pres", actingAs: "p-c-doe", testViewAs: true, state: { viewerId: "p-c-doe" } })
+    // The president may rename the club, but the Director of Events may not, so acting as them the rename is refused.
+    const refused = (await asTest(db, "actions", "t-pres", { clubId, actions: [renameFor(club)], actAs: "p-c-doe" })).body as ActionsResponse
+    expect(refused.refused).toEqual([0])
+    expect(db.clubs.get(clubId)!.name).toBe("Fictional Robotics Guild")
+    // What the member may do (their own profile) runs as the member, and the audit row names both seats.
+    const allowed = (await asTest(db, "actions", "t-pres", { clubId, actions: [ownProfile(club, "p-c-doe", "Emery Shah-Test")], actAs: "p-c-doe" })).body as ActionsResponse
+    expect(allowed.refused).toEqual([])
+    expect(allowed.snapshot).toMatchObject({ personId: "p-c-pres", actingAs: "p-c-doe", state: { viewerId: "p-c-doe" } })
+    expect(db.clubs.get(clubId)!.state.people.find(p => p.id === "p-c-doe")!.name).toBe("Emery Shah-Test")
+    expect(db.audits.at(-1)!.note).toEqual({ userId: "pres", personId: "p-c-pres", actions: ["saveProfile"], actingAs: "p-c-doe" })
+    // Acting as yourself is the ordinary path: no acted-as seat in the audit row.
+    await asTest(db, "actions", "t-pres", { clubId, actions: [{ type: "setAi", enabled: false }], actAs: "p-c-pres" })
+    expect(db.audits.at(-1)!.note).toEqual({ userId: "pres", personId: "p-c-pres", actions: ["setAi"] })
+  })
+
+  it("with the flag on, refuses a member whose seat is not the president", async () => {
+    const { db, clubId } = await withClub()
+    await call(db, "join", "t-emery", { invite: INVITE, person: "p-c-doe" })
+    const r = await asTest(db, "actions", "t-emery", { clubId, actions: [{ type: "setAi", enabled: false }], actAs: "p-c-pres" })
+    expect(r).toMatchObject({ status: 400, body: { reason: "invalid" } })
+    expect(db.clubs.get(clubId)!.version).toBe(1)
+    const loaded = (await asTest(db, "load", "t-emery", undefined, { club: clubId, actAs: "p-c-pres" })).body as LoadResponse
+    expect("snapshot" in loaded && loaded.snapshot.state.viewerId).toBe("p-c-doe")
+    expect("snapshot" in loaded && loaded.snapshot).not.toHaveProperty("testViewAs")
+    expect("snapshot" in loaded && loaded.snapshot).not.toHaveProperty("actingAs")
+  })
+
+  it("with the flag on, refuses a person who is not in this club", async () => {
+    const { db, clubId } = await withClub()
+    const other = { ...setup(), draft: draft(seedDemo(undefined, "v2"), "o"), inviteCode: "87654321-4321-4321-4321-cba987654321" }
+    await call(db, "create", "t-other", { action: other })
+    expect([...db.clubs.values()].some(c => c.state.people.some(p => p.id === "p-o-doe"))).toBe(true)
+    for (const actAs of ["p-o-doe", "nobody", 42, "x".repeat(101)]) {
+      expect((await asTest(db, "actions", "t-pres", { clubId, actions: [{ type: "setAi", enabled: false }], actAs })).status).toBe(400)
+    }
+    expect(db.clubs.get(clubId)!.version).toBe(1)
+    const loaded = (await asTest(db, "load", "t-pres", undefined, { club: clubId, actAs: "p-o-doe" })).body as LoadResponse
+    expect("snapshot" in loaded && loaded.snapshot.state.viewerId).toBe("p-c-pres")
   })
 })
