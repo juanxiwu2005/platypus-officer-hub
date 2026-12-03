@@ -75,7 +75,7 @@ function LegacyMaterials({ workspace, showEmpty }: { workspace: WorkspaceConfig;
       <p className="st-line">Stored in this browser. Links open external sites.</p>
       {links.map(link => <div className="st-static" key={link.label}>
         <span className="st-label">{link.label}</span>
-        <a className="wrap-link" href={link.url} target="_blank" rel="noreferrer">{link.url}</a>
+        <a className="wrap-link" href={link.url} target="_blank" rel="noreferrer" data-log-name={link.label} data-log-href="omit">{link.url}</a>
       </div>)}
       {files.map(file => <a className="wrap-link" key={file.id} href={file.url} download={file.name}>{file.name}</a>)}
     </>}
