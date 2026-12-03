@@ -1,33 +1,18 @@
-import { Info } from "../../components/ui"
-import { useStore } from "../../data/store"
 import { onboardingCopy } from "../copy"
 import { useOnboardingDraft } from "../draft"
-import { useFlow } from "../engine/useFlow"
+import { SetupScreen } from "./setup/Screen"
 
 const text = onboardingCopy.founder.name
 const MAX_NAME = 80
 
-/** Screen 1 of the founder flow: the club's name (required). The school is fixed. The small preview shows the name as it will appear. */
+/** Founder screen 1 (ob-7): the club's name, alone on the screen. Continue (or Enter) needs a name. */
 export function Name() {
   const { draft, update } = useOnboardingDraft()
-  const { state } = useStore()
-  const flow = useFlow()
   const name = draft.club.name
-  const ready = name.trim().length > 0
-  const school = state.org.school
-  return <section className="ob-card ob-name-grid ob-name" aria-labelledby="ob-name-h">
-    <form className="ob-name-main" onSubmit={event => { event.preventDefault(); if (ready) flow?.next() }}>
-      <h1 id="ob-name-h">{text.title}</h1>
-      <label className="field">{text.field}
-        <input value={name} maxLength={MAX_NAME} required autoComplete="off" placeholder={text.example} onChange={event => update(d => ({ ...d, club: { ...d.club, name: event.target.value } }))} />
-      </label>
-      <p className="ob-name-school"><span className="sr-only">{text.schoolLabel}: </span><b>{school}</b><Info label={text.schoolLabel}>{text.schoolWhy}</Info></p>
-      <div className="ob-actions"><button type="submit" className="btn btn-primary" disabled={!ready}>{onboardingCopy.next}</button></div>
-    </form>
-    <aside className="ob-name-preview" aria-hidden="true" data-testid="name-preview">
-      <small>{text.preview}</small>
-      <strong className={ready ? "" : "is-empty"}>{ready ? name.trim() : text.placeholder}</strong>
-      <span>{school}</span>
-    </aside>
-  </section>
+  return <SetupScreen id="ob-name" title={text.title} canNext={name.trim().length > 0} enterHint>
+    <label className="ob7-field"><span className="sr-only">{text.field}</span>
+      <input className="ob7-big" value={name} maxLength={MAX_NAME} required autoComplete="off" autoFocus placeholder={text.example} aria-label={text.field}
+        onChange={event => update(d => ({ ...d, club: { ...d.club, name: event.target.value } }))} />
+    </label>
+  </SetupScreen>
 }

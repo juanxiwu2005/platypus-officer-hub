@@ -13,7 +13,6 @@ async function fresh(page: Page) {
 const ROWS = "main table button.row-btn.task-title"
 async function openTaskTable(page: Page) {
   await page.goto("/#/tasks")
-  await page.getByRole("button", { name: "Table", exact: true }).click()
   await expect(page.locator(ROWS).nth(1)).toBeVisible()
 }
 
@@ -21,27 +20,51 @@ test.describe("with motion", () => {
   test.use({ reducedMotion: "no-preference" })
   test("moving to another page fades its content in, with no slide", async ({ page }) => {
     await fresh(page)
-    expect(await page.locator("main").evaluate(el => el.className)).toBe("")          // not on the first load
-    const frames = await page.evaluate(async () => {
-      const out: { o: number; y: number; cls: string }[] = []
-      ;(document.querySelector(".sidenav a[href$='/handoff']") as HTMLElement).click()
-      const t0 = performance.now()
-      while (performance.now() - t0 < 500) {
-        const first = document.querySelector("main > *") as HTMLElement | null
-        if (first) { const cs = getComputedStyle(first); out.push({ o: Math.round(parseFloat(cs.opacity) * 100) / 100, y: Math.round(new DOMMatrix(cs.transform).m42), cls: document.querySelector("main")!.className }) }
-        await new Promise(requestAnimationFrame)
-      }
-      return out
-    })
-    expect(frames.some(f => f.o > 0.05 && f.o < 0.95 && f.cls === "route-enter")).toBe(true)
-    expect(frames.every(f => f.y === 0)).toBe(true)                                   // opacity only
-    expect(frames[frames.length - 1]).toMatchObject({ o: 1, cls: "" })                // done, and the class is gone again
+    const main = page.locator("main")
+    await expect(main).toHaveClass("") // not on first load
+    // Visit Team first so its lazy chunk is ready when we sample the page itself, rather than the loading screen.
+    const nav = page.getByRole("navigation", { name: "Sections" })
+    await nav.getByRole("link", { name: "Team", exact: true }).click()
+    await expect(main.getByRole("heading", { name: "Team", level: 1 })).toBeVisible()
+    await nav.getByRole("link", { name: "Reminders", exact: true }).click()
+    await expect(main.getByRole("heading", { name: "Reminders", level: 1 })).toBeVisible()
+    await expect(main).toHaveClass("")
+    const frames = await page.evaluate(() => new Promise<{ opacity: number; transform: string }[]>(resolve => {
+      const main = document.querySelector("main")!
+      const observer = new MutationObserver(() => {
+        const header = main.firstElementChild
+        if (!header || header.querySelector("h1")?.textContent !== "Team") return
+        observer.disconnect()
+        // Sample the actual CSS animation at known times. A slow renderer can skip every intermediate painted frame.
+        const fade = header.getAnimations().find(a => a instanceof CSSAnimation && a.animationName === "dx-fade-in")
+        const duration = fade?.effect?.getTiming().duration
+        if (!fade || typeof duration !== "number" || duration <= 0) { resolve([]); return }
+        fade.pause()
+        const frames = [0, duration / 2, duration].map(time => {
+          fade.currentTime = time
+          const { opacity, transform } = getComputedStyle(header)
+          return { opacity: Number(opacity), transform }
+        })
+        fade.play()
+        resolve(frames)
+      })
+      observer.observe(main, { attributes: true, childList: true })
+      document.querySelector<HTMLElement>(".sidenav a[href$='/team']")!.click()
+    }))
+    expect(frames).toHaveLength(3)
+    expect(frames[0].opacity).toBe(0)
+    expect(frames[1].opacity).toBeGreaterThan(0.05)
+    expect(frames[1].opacity).toBeLessThan(0.95)
+    expect(frames[2].opacity).toBe(1)
+    expect(frames.map(f => f.transform)).toEqual(["none", "none", "none"])
+    await expect(page.getByRole("heading", { name: "Team", level: 1 })).toBeVisible()
+    await expect(main).toHaveClass("")
   })
   test("things that appear inside a page later do not fade", async ({ page }) => {
     await fresh(page)
     await page.goto("/#/tasks")
     await page.waitForTimeout(500)
-    await page.getByRole("button", { name: "Table" }).click()
+    await page.getByLabel("Task scope").selectOption("team")
     expect(await page.locator("main").evaluate(el => el.className)).toBe("")
   })
   test("a different task in Details fades in; the same one does not replay", async ({ page }) => {
@@ -80,7 +103,8 @@ test.describe("Reduce Motion", () => {
   test.use({ reducedMotion: "reduce" })
   test("neither fades", async ({ page }) => {
     await fresh(page)
-    await page.locator(".sidenav a", { hasText: "Handoff" }).click()
+    await page.getByRole("navigation", { name: "Sections" }).getByRole("link", { name: "Team", exact: true }).click()
+    await expect(page.getByRole("heading", { name: "Team", level: 1 })).toBeVisible()
     expect(await page.locator("main > *").first().evaluate(el => getComputedStyle(el).animationName)).not.toContain("dx-fade-in")
     await openTaskTable(page)
     await page.locator(ROWS).first().click()

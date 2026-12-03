@@ -52,7 +52,7 @@ export function WorkflowBranchDialog({ roles, onAdd, onClose }: { roles: Role[];
         <label>When<select value={side} onChange={e => setSide(e.target.value as WorkflowBranch["side"])}><option value="before_event">Before event</option><option value="after_event">After event</option></select></label>
         <fieldset className="workflow-branch-conditions" aria-describedby="workflow-branch-conditions-description">
           <legend>Include this branch when</legend>
-          <p id="workflow-branch-conditions-description" className="small muted">This branch is included only when every selected item is checked for the event. Leave all unchecked for every event.</p>
+          <p id="workflow-branch-conditions-description" className="small muted">Leave all unchecked to include it always.</p>
           <div className="workflow-branch-conditions-list">
             {EVENT_CHECKLIST.map(item => <label key={item.key} className="check-label"><input type="checkbox" checked={conditions.includes(item.key)} onChange={event => toggleCondition(item.key, event.target.checked)} /><span>{item.label}</span></label>)}
           </div>

@@ -1,7 +1,9 @@
 import { addDays } from "../lib/dates"
 import type { ReminderCandidate, ReminderDelivery, WaitingRequest } from "./contracts"
+import { FOLLOWUP_DAYS } from "../data/settingsDefaults"
 
-export const FOLLOWUP_DAYS = 2
+/** Both numbers live with every other default (src/data/settingsDefaults.ts); re-exported for the reminder code that imports them from here. */
+export { FOLLOWUP_DAYS, PERSON_WEEKLY_EMAIL_LIMIT } from "../data/settingsDefaults"
 /**
  * Person digest (2026-11-19): one recipient's ready reminders on one day are ONE email.
  * At most this many tasks go into one email; the rest wait for the next email (listed in `upcoming` for tomorrow).

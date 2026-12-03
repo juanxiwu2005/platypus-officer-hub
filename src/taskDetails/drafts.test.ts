@@ -4,6 +4,8 @@ import { TaskDraftSession, type DraftScope } from "./drafts"
 import { readTaskDraft, writeTaskDraft, taskAttachmentBlob, draftNamespace } from "./fileStorage"
 import { taskWorkArchive, restoreTaskWorkArchive } from "./archive"
 import { seedDemo } from "../data/seed"
+import { deleteEvent, undoDeleteEvent } from "../data/eventLifecycle"
+import type { TaskWork } from "./contracts"
 
 vi.mock("./fileStorage", async original => ({ ...await original<typeof import("./fileStorage")>(), ...await import("../test/taskFileStorageMock") }))
 beforeAll(() => { vi.stubGlobal("crypto", webcrypto); vi.stubGlobal("indexedDB", {}) })
@@ -74,5 +76,36 @@ describe("durable automatic task drafts", () => {
     expect(restored.nodes[0].taskWork?.files[0].dataUrl).toBeUndefined()
     const draft = new TaskDraftSession({ ...context, workspaceKey: restored.demoLinkKey }); await ready(draft)
     expect(draft.getSnapshot().details).toBe("Private unsubmitted result")
+  })
+  it("preserves the attachment bytes of a deleted event through export, restore and Undo", async () => {
+    const state = seedDemo(undefined, "v2"), eventId = "e-night"
+    const node = state.nodes.find(n => n.eventId === eventId)!
+    const session = new TaskDraftSession({ ...scope(), workspaceKey: state.demoLinkKey, nodeId: node.id })
+    await ready(session)
+    session.addFiles([new File(["recoverable report"], "event-report.txt")]); await session.flush()
+    const files = session.getSnapshot().files
+    const taskWork: TaskWork = { version: 2, revision: 1, files, drafts: [], submissions: [{
+      id: "s1", authorId: "jordan", ownerVersion: 0, details: "Published event report", savedOn: state.today, attachmentIds: files.map(f => f.id),
+    }] }
+    node.taskWork = taskWork
+    state.nodes.push({ ...node, id: "linked-club-task", clubTask: true })
+    const deleted = deleteEvent(state, eventId)
+    const archived = await taskWorkArchive(deleted)
+    const archivedFile = { id: files[0].id, name: "event-report.txt", size: 18, dataUrl: `data:application/octet-stream;base64,${btoa("recoverable report")}` }
+    expect(archived.state.deletedEvent?.nodes.find(n => n.id === node.id)?.taskWork?.files).toEqual([archivedFile])
+    expect(archived.state.deletedEvent?.linkedTasks[0]?.taskWork?.files).toEqual([archivedFile])
+    const restored = await restoreTaskWorkArchive({ ...archived, state: { ...archived.state, demoLinkKey: crypto.randomUUID() } })
+    const restoredFile = restored.deletedEvent?.nodes.find(n => n.id === node.id)?.taskWork?.files[0]
+    expect(restoredFile?.blobKey).toBeTruthy()
+    expect(restoredFile?.blobKey).not.toBe(files[0].blobKey)
+    expect(restored.deletedEvent?.linkedTasks[0]?.taskWork?.files).toEqual([restoredFile])
+    const back = undoDeleteEvent(restored, eventId)
+    const reexported = await taskWorkArchive(back)
+    expect(reexported.state.nodes.find(n => n.id === node.id)?.taskWork?.files).toEqual([archivedFile])
+
+    // Old incomplete exports kept only the source browser's file reference in the Undo snapshot.
+    await expect(restoreTaskWorkArchive({ state: deleted })).rejects.toThrow("missing an attachment's bytes")
+    const missing = { ...deleted, deletedEvent: { ...deleted.deletedEvent!, nodes: deleted.deletedEvent!.nodes.map(n => n.id === node.id ? { ...n, taskWork: { ...taskWork, files: [{ ...files[0], blobKey: "missing-report" }] } } : n) } }
+    await expect(taskWorkArchive(missing)).rejects.toThrow("Missing saved attachment")
   })
 })

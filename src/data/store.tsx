@@ -1,10 +1,17 @@
-import { changeHandoff, repairLegacyHandoff, type HandoffAction } from "./handoff"
+import { changeHandoff, repairLegacyHandoff, withSanitizedChecklists, withSanitizedMeetings, type HandoffAction } from "./handoff"
+import { changePlaybook, playbookOf, type PlaybookAction } from "./playbook"
+import { changeCheers, withSanitizedCheers, type CheerAction } from "./cheers"
+import { changeLearning, withSanitizedLearning } from "./learning/progress"
+import { validHandoverReadings, withSanitizedReadings } from "./learning/readings"
+import type { LearningAction } from "./learning/types"
 import { validDate } from "../lib/commands"
 import type { ApplicationPackage } from "../lib/preflight"
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
-import type { BudgetLineItem, ChangeSet, DemoState, Event, LogEntry, Node, Phase, StepTemplate, WorkflowBranch, WorkflowTemplateDraft, WorkflowTeam } from "./types"
+import type { BudgetLineItem, ChangeSet, DemoState, Event, HandoverReading, LogEntry, Node, OnboardingChecklist, Phase, StepTemplate, WorkflowBranch, WorkflowTemplateDraft, WorkflowTeam } from "./types"
+import { countItems, sameChecklist, sanitizeChecklist } from "../lib/checklist"
 import { commandContext, isSmallOp, sanitizeOps } from "../lib/commands"
-import { assignedNotice, canApplyOp, canLead, createTasks, newObjects, validateReview, type HumanInputs, type NewTask } from "./changeReview"
+import { assignedNotice, canApplyOp, canChangeEvent, canLead, createTasks, newObjects, sendTaskEmail, undoCreatedEvent, validateReview, type HumanInputs, type NewTask } from "./changeReview"
+import { assignTeamTaskError } from "./teamLeads"
 import { nudgeBlocked } from "../lib/nudges"
 import type { Channel, NudgeVia } from "./types"
 import { SCHEMA_VERSION, seedDemo } from "./seed"
@@ -12,10 +19,12 @@ import { clearLocalDocs } from "../lib/localDocs"
 import { applySchedule, computeSchedule, topoOrder, type Schedule } from "../engine/schedule"
 import { buildEventNodes, CORE_EVENT_STEP_KEYS, EVENT_STEPS, orgSteps } from "../engine/playbooks"
 import { newWorkflowTemplate, saveWorkflowTemplateDraft, publishWorkflowTemplate, duplicateWorkflowTemplate, setDefaultWorkflowTemplate, discardWorkflowTemplateDraft, restoreWorkflowPreset } from "./workflowTemplates"
-import { ensureWorkflowPresetTeams } from "./workflowTeamDefaults"
+import { applySetupTeams, ensureWorkflowPresetTeams } from "./workflowTeamDefaults"
 import { saveWorkflowTeams } from "./workflowTeamSettings"
 import { nextCounter } from "../lib/ids"
 import { PHASES, ancestorsOf, cleanPatch, createsLoop, phaseOrderOf, type StepEdit } from "../lib/stepOrder"
+import type { RunFlowDefinition } from "./runFlow"
+import { lazyActions } from "./lazyActions"
 import { cannotDelete, insertFlowBranch, insertFlowStep, moveBetween, newStepNode, removalEdits, type FlowInsertionTarget } from "../lib/flowEdit"
 import { DEFAULT_WORKFLOW_BRANCHES, branchConditions, conditionsOf, placementOf, resolveBranches, scopeKey, validateBranchDefinitions } from "../engine/workflowBranches"
 import { isAsuStep, isCoreStep } from "../engine/workflowPolicy"
@@ -24,11 +33,12 @@ import { advanceClock } from "../engine/followup"
 import { addNotices, claimTask, closeSilence, replyToTask, reviewExtension, type ReplyInput, type TaskReply } from "./taskWorkflow"
 import { usableGrant } from "../lib/officerLinks"
 import type { OfficerGrant } from "./types"
-import { startWorkspace, resetWorkflow, saveClubSettings, saveProfile, saveWorkflow, type ClubDraft, type ProfilePatch } from "./settings"
-import type { BoardSettings, NodeStatus, OrgSettings, ReminderMode } from "./types"
-import { addBoardTask, canMoveTask, moveTask, saveBoard } from "./board"
+import { startWorkspace, resetWorkflow, saveClubSettings, saveProfile, saveWorkflow, applySectionSave, whyRefused, type ClubDraft, type ProfilePatch, type SaveAction, type SectionSaveAction } from "./settings"
+import { withSettingsDefaults } from "./settingsDefaults"
+import type { NodeStatus, OrgSettings, ReminderMode } from "./types"
+import { canMoveTask, moveTask } from "./board"
 import { addContact, addOrganization, deleteContact, deleteOrganization, logInteraction, updateContact, updateInteraction, updateOrganization, type ContactInput, type ContactPatch, type InteractionInput, type OrgPatch } from "./crm"
-import { syncBudgetFlow } from "../engine/eventBudget"
+import { NEW_BUDGET_LINE, syncBudgetFlow } from "../engine/eventBudget"
 import { attemptLastAt, firstEventChoice, loadOnboardingRecord, rearm, reminderModeChoice, type OnboardingAttempt, type OnboardingRecord } from "../lib/onboardingRecord"
 import { azTime, currentSession, keeper, loadBook, onSessionStart, SITTING_MS, type Book, type Keep, type StudySession } from "../lib/studySession"
 import { FLOW_VERSION } from "../onboarding/record"
@@ -36,13 +46,18 @@ import { onUi, type UiEvent } from "../lib/uiLog"
 import { buildTimeline } from "../lib/timeline"
 import { BUILD_INFO } from "../lib/buildInfo"
 import { normalizeTerms } from "./roleTerms"
+import { withActivity } from "./activity"
+import { withActivityBackfill } from "./activityBackfill"
 import { isOfficer } from "./permissions"
+import { can, withEventCreatorRoles } from "./capabilities"
+import { archiveEvent, cancelEvent, deleteEvent, forgetDeletedEvent, restoreEvent, unarchiveEvent, undoDeleteEvent } from "./eventLifecycle"
 import { changeRole, type RoleChange } from "./roleChanges"
 import { advancePlannedClock, afterReminderAction, confirmLegacyPlannedReminder, confirmPlannedReminder, enableReminderPlan, remindersEnabled, upgradeReminderPlan, reviewLegacyReminder } from "../reminders/adapter"
 import { recordReminderBatch } from "../reminders/batch"
 import type { ReminderBatch } from "../reminders/deliveryContracts"
-import { applyReminderDigests, type ReminderDigestBatch } from "../reminders/digest"
+import { applyReminderDigests, withoutEditedText, type ReminderDigestBatch } from "../reminders/digest"
 import { useAutomaticReminders } from "../reminders/useAutomaticReminders"
+import { draftsAfterAction } from "../reminders/draftLoader"
 import type { ReminderMailSnapshot, TaskAccessGrant, TaskAccessUpdate } from "../reminders/accessContracts"
 import { taskAccessIssueValid, usableTaskAccessGrant } from "../reminders/taskAccess"
 import { applyTaskAccessUpdate } from "../reminders/taskAccessActions"
@@ -112,10 +127,14 @@ function completeDemoSpeakerPlan(state: DemoState): DemoState {
 
 /** Fields a person may edit on a node. Dates are not here: only the club deadline override, which the engine then applies. */
 export type NodePatch = Partial<Pick<Node, "externalLinks" | "title" | "instructions" | "completionCriteria" | "tags" | "ownerId" | "clubDeadlineOverride" | "estDays" | "startPolicy" | "approverRoleId" | "consultedRoleIds" | "informedRoleIds" | "why" | "draftLink" | "tier" | "dependsOn" | "phase">>
-export type EventPatch = Partial<Pick<Event, "date" | "name" | "headcount" | "details">>
+export type EventPatch = Partial<Pick<Event, "date" | "name" | "headcount" | "food" | "details">>
+export const EVENT_FOODS: Event["food"][] = ["none", "dining", "offsite", "onsite", "tbd"]
 
 export type Action =
   | { type: "handoffAction"; action:HandoffAction }
+  | { type: "cheerAction"; action: CheerAction }
+  /** Learning path (option B): the viewer marks a required reading or a rule card. Changes only the viewer's own progress. */
+  | { type: "learnAction"; action: LearningAction }
   | { type: "roleChange"; change: RoleChange }
   | { type: "reportOutput"; outputId:string; text:string }
   | { type: "resolveReport"; id:string }
@@ -125,15 +144,13 @@ export type Action =
   | { type: "fundingSpend"; eventId:string; spent:number }
   | { type: "fundingSpendBy"; eventId:string; date:string }
   | { type: "fundingPackage"; eventId:string; application:ApplicationPackage }
-  | { type: "budgetLineAdd"; eventId: string }
+  | { type: "budgetLineAdd"; eventId: string; initial?: Omit<BudgetLineItem, "id"> }
   | { type: "budgetLineUpdate"; eventId: string; id: string; patch: Partial<Omit<BudgetLineItem, "id">> }
   | { type: "budgetLineDelete"; eventId: string; id: string }
   | { type: "contacted"; id:string }
   | { type: "contactCadence"; id:string; days:number }
   | { type: "reset" }
   | { type: "moveTask"; nodeId: string; status: NodeStatus; beforeId?: string | null }
-  | { type: "addTask"; title: string; status: NodeStatus }
-  | { type: "saveBoard"; board: BoardSettings }
   | ({ type: "addContact" } & ContactInput)
   | { type: "updateContact"; id: string; patch: ContactPatch }
   | { type: "deleteContact"; id: string }
@@ -153,12 +170,26 @@ export type Action =
   | { type: "addEventStep"; eventId: string; id: string; uId: string | null; vId: string | null; target?: FlowInsertionTarget }
   | { type: "addEventBranch"; eventId: string; id: string; branch: WorkflowBranch; title: string }
   | { type: "removeEventStep"; eventId: string; nodeId: string }
+  | { type: "editRunFlow"; eventId: string; definition: RunFlowDefinition }
+  /** An event's team lead hands one of the team's open tasks to someone on the team (option A, Juanxi 2026-11-28). */
+  | { type: "assignTeamTask"; nodeId: string; ownerId: string; expectedTask?: string }
   | { type: "restoreEventNodes"; eventId: string; nodes: Node[]; branches?: WorkflowBranch[] }
   | { type: "updateEvent"; id: string; patch: EventPatch }
+  /** Events design A v2 (Juanxi 2026-12-02): cancel, restore, archive, unarchive and delete an event (src/data/eventLifecycle.ts). */
+  | { type: "cancelEvent"; id: string }
+  | { type: "restoreEvent"; id: string }
+  | { type: "archiveEvent"; id: string }
+  | { type: "unarchiveEvent"; id: string }
+  | { type: "deleteEvent"; id: string }
+  | { type: "undoDeleteEvent"; id: string }
+  | { type: "forgetDeletedEvent" }
   | { type: "draftChanges"; changeSet: ChangeSet }
   | { type: "aiAutoApply"; changeSet: ChangeSet }
   | { type: "undoAuto"; id: string }
+  /** Undo on the "created" card of the New event form: removes the events this change set created, with their tasks and notices. */
+  | { type: "undoCreatedEvent"; id: string }
   | { type: "createTasks"; id: string; sentence: string; tasks: NewTask[]; date: string; buffered: boolean; source?: string }
+  | { type: "sendTaskEmail"; nodeId: string }
   | { type: "reviewChange"; id: string; index: number; decision: "applied" | "rejected"; op?: unknown; human?: HumanInputs }
   | { type: "confirmNudgeSent"; nodeId: string; channel: Channel; text: string; via?: NudgeVia; message?: ReminderMailSnapshot }
   | { type: "enableReminderPlan" }
@@ -181,7 +212,9 @@ export type Action =
   | { type: "officerAction"; token: string; reply: TaskReply | "claim"; input?: ReplyInput }
   | { type: "saveClubSettings"; draft: ClubDraft; defaults: OrgSettings }
   | { type: "saveProfile"; personId: string; patch: ProfilePatch; invite?: string }
-  | { type: "completeSetup"; draft: ClubDraft; event: unknown; date: string; inviteCode: string; taskDueDays?: number; clubBufferBusinessDays?: number; workflow?: StepTemplate[]; workflowBranches?: WorkflowBranch[]; reminderMode?: ReminderMode | null }
+  // Settings overhaul ④B: each part of Settings saves on its own (src/data/settings.ts).
+  | SectionSaveAction
+  | { type: "completeSetup"; draft: ClubDraft; event: unknown; date: string; inviteCode: string; taskDueDays?: number; clubBufferBusinessDays?: number; workflow?: StepTemplate[]; workflowBranches?: WorkflowBranch[]; reminderMode?: ReminderMode | null; teams?: { teams: WorkflowTeam[]; roleTeams: Record<string, string> } }
   | { type: "saveWorkflow"; steps: StepTemplate[]; branches?: WorkflowBranch[] }
   | { type: "resetWorkflow" }
   | { type: "newWorkflowTemplate"; id: string; name: string }
@@ -192,6 +225,11 @@ export type Action =
   | { type: "discardWorkflowTemplateDraft"; id: string }
   | { type: "restoreWorkflowPreset"; id: string }
   | { type: "saveWorkflowTeams"; teams: WorkflowTeam[]; roleTeams: Record<string, string> }
+  /** Settings → Onboarding: the whole checklist template, sanitized against the current roles. Null removes it (start over). */
+  | { type: "saveOnboardingChecklist"; checklist: OnboardingChecklist | null }
+  /** Settings → Onboarding: the handover's reading list (1–12 valid readings), saved whole. Null restores the six school documents. */
+  | { type: "saveHandoverReadings"; readings: HandoverReading[] | null }
+  | { type: "playbookAction"; action: PlaybookAction }
 
 const NODE_FIELDS: (keyof NodePatch)[] = ["externalLinks", "title", "instructions", "completionCriteria", "tags", "ownerId", "clubDeadlineOverride", "estDays", "startPolicy", "approverRoleId", "consultedRoleIds", "informedRoleIds", "why", "draftLink", "tier", "dependsOn", "phase"]
 const pick = <T extends object, K extends keyof T>(o: T, keys: K[]) => Object.fromEntries(keys.filter(k => k in o).map(k => [k, o[k]])) as unknown as Partial<T>
@@ -355,7 +393,7 @@ function updateNode(state: DemoState, id: string, raw: NodePatch): DemoState {
 
 function canEditBudget(state: DemoState) {
   // A budget is part of the event's shared operating record. Every current officer may maintain its line items.
-  return state.people.some(person => person.id === state.viewerId)
+  return can(state, "budget.edit")
 }
 
 function withBudgetItems(state: DemoState, eventId: string, items: BudgetLineItem[]): DemoState {
@@ -373,12 +411,33 @@ function cleanBudgetPatch(raw: Partial<Omit<BudgetLineItem, "id">>): Partial<Omi
   return patch
 }
 
-/** Every action, then keep role terms in step with who holds what (src/data/roleTerms.ts). Returns the same object when nothing changed. */
+/**
+ * Every action, then the activity record (R0, docs/feedback-fix/CHEERS_R0_CONTRACT.md): one place compares the state before and after,
+ * so every path that changes a task is recorded once. Reset, import and first-time setup start a new record from existing data instead.
+ * Internal calls use coreReducer so a nested action is not recorded twice. Returns the same object when nothing changed.
+ */
 export function reducer(state: DemoState, action: Action): DemoState {
+  const next = coreReducer(state, action)
+  if (next === state) return state
+  // First-time setup replaces the demo club with a new one, so its record starts again from the new club's data.
+  if (action.type === "completeSetup") { const { activity: _old, cheers: _oldCheers, learning: _oldLearning, ...fresh } = next; void _old; void _oldCheers; void _oldLearning; return withActivityBackfill(fresh) }
+  if (action.type === "reset" || action.type === "replace") return withEventCreatorRoles(withActivityBackfill(withSanitizedLearning(withSanitizedReadings(withSanitizedCheers(withSanitizedChecklists(withSanitizedMeetings(next)))))))
+  return withActivity(state, next, action, actorOf(state, action))
+}
+
+/** Who an action is done by: the task-link holder, Platypus for automatic reminders, otherwise the viewer. */
+export function actorOf(state: DemoState, action: Action): string {
+  const grant = action.type === "officerAction" ? usableGrant(state, action.token) : undefined
+  const access = action.type === "taskAccessAction" ? usableTaskAccessGrant(state, action.token) : undefined
+  return (action.type === "saveTaskWork" || action.type === "updateTaskTarget") ? taskWorkActor(state, action.nodeId, action.authorization) ?? state.viewerId : (action.type === "recordReminderBatch" || action.type === "recordReminderDigests") && action.via === "automatic" ? "system:reminders" : access?.recipientId ?? grant?.ownerId ?? state.viewerId
+}
+
+/** Every action, then keep role terms in step with who holds what (src/data/roleTerms.ts). Returns the same object when nothing changed. */
+function coreReducer(state: DemoState, action: Action): DemoState {
   if (!READ_ONLY_OK.has(action.type) && state.people.some(p => p.id === state.viewerId && !isOfficer(p))) return state
   const grant = action.type === "officerAction" ? usableGrant(state, action.token) : undefined
   const access = action.type === "taskAccessAction" ? usableTaskAccessGrant(state, action.token) : undefined
-  const actorId = (action.type === "saveTaskWork" || action.type === "updateTaskTarget") ? taskWorkActor(state, action.nodeId, action.authorization) ?? state.viewerId : (action.type === "recordReminderBatch" || action.type === "recordReminderDigests") && action.via === "automatic" ? "system:reminders" : access?.recipientId ?? grant?.ownerId ?? state.viewerId
+  const actorId = actorOf(state, action)
   let next = normalizeTerms(baseReducer(state, action))
   if (next === state) return state
   if (action.type === "completeSetup" && (next.reminderRuntime !== undefined || next.taskAccessGrants !== undefined)) {
@@ -387,6 +446,8 @@ export function reducer(state: DemoState, action: Action): DemoState {
     next = workspace
   }
   if (action.type === "completeSetup") return enableReminderPlan(next)
+  // A reset demo or an imported file starts on the current reminder plan, like a loaded save (withCurrentReminders).
+  if (action.type === "reset" || action.type === "replace") return withCurrentReminders(next)
   if (!remindersEnabled(state) || ["reset", "replace", "enableReminderPlan", "upgradeReminderPlan", "reviewLegacyReminder", "recordReminderBatch", "recordReminderDigests", "advanceClock"].includes(action.type)) return next
   const updated = action.type === "saveTaskWork" ? action.input.submit ? [action.nodeId] : [] : action.type === "claimTask" || action.type === "replyTask" || action.type === "updateTaskTarget" ? [action.nodeId]
     : action.type === "officerAction" && grant ? [grant.nodeId]
@@ -398,13 +459,17 @@ export function reducer(state: DemoState, action: Action): DemoState {
  * What someone who is not a current officer may do while viewed as (D-3a): a next officer who has not taken the role yet (or a former officer)
  * reads, works through their own handoff steps and switches view, but cannot claim, create or change tasks, contacts, events or settings.
  */
-const READ_ONLY_OK = new Set<Action["type"]>(["handoffAction", "setViewer", "setAi", "reset", "replace", "advanceClock", "markNoticeRead", "reportOutput", "taskAccessAction", "recordReminderBatch", "recordReminderDigests", "saveTaskWork", "updateTaskTarget"])
+const READ_ONLY_OK = new Set<Action["type"]>(["handoffAction", "cheerAction", "learnAction", "playbookAction", "setViewer", "setAi", "reset", "replace", "advanceClock", "markNoticeRead", "reportOutput", "taskAccessAction", "recordReminderBatch", "recordReminderDigests", "saveTaskWork", "updateTaskTarget"])
 function baseReducer(state: DemoState, action: Action): DemoState {
   switch (action.type) {
     case "handoffAction": return changeHandoff(state,action.action)
+    // Cheers (R1): who may send, withdraw or mark seen is checked in changeCheers (incoming officers may only mark their cards seen).
+    case "cheerAction": return changeCheers(state, action.action, state.viewerId)
+    // Learning path (option B): everyone studies, a next officer before they take the role included; only their own entry changes.
+    case "learnAction": return changeLearning(state, action.action, state.viewerId)
     case "roleChange": return changeRole(state,action.change)
     case "reportOutput": return state.feedback.some(f=>f.outputId===action.outputId&&f.reportedBy===state.viewerId)?state:{...state,feedback:[...state.feedback,{id:`report:${nextCounter(state.feedback.map(f=>f.id),/^report:(\d+)/)}`,outputId:action.outputId.slice(0,20000),text:action.text.slice(0,10000),reportedBy:state.viewerId,on:state.today,resolved:false}]}
-    case "resolveReport":return canLead(state)?{...state,feedback:state.feedback.map(f=>f.id===action.id?{...f,resolved:true}:f)}:state
+    case "resolveReport":return can(state,"reports.review")?{...state,feedback:state.feedback.map(f=>f.id===action.id?{...f,resolved:true}:f)}:state
     case "contacted":
     case "contactCadence": {
       const contact=state.contacts.find(c=>c.id===action.id),role=state.roles.find(r=>r.id===contact?.ownerRoleId)
@@ -413,8 +478,8 @@ function baseReducer(state: DemoState, action: Action): DemoState {
       return {...state,contacts:state.contacts.map(c=>c.id===contact.id?{...c,...(action.type==="contacted"?{lastContact:state.today}:{cadenceDays:action.days})}:c)}
     }
     case "startFunding": {
-      const role=state.roles.find(r=>r.holderId===state.viewerId),event=state.events.find(e=>e.id===action.eventId)
-      if((!canLead(state)&&role?.fn!=="finance")||!event||event.funding==="none"||state.funding.some(f=>f.eventId===event.id))return state
+      const event=state.events.find(e=>e.id===action.eventId)
+      if(!can(state,"funding.advance")||!event||event.funding==="none"||state.funding.some(f=>f.eventId===event.id))return state
       return {...state,funding:[...state.funding,{eventId:event.id,source:event.funding,amount:0,stage:"budget_request",spendBy:null,spent:0}]}
     }
     case "advanceFunding":
@@ -422,8 +487,8 @@ function baseReducer(state: DemoState, action: Action): DemoState {
     case "fundingSpend":
     case "fundingSpendBy":
     case "fundingPackage": {
-      const role=state.roles.find(r=>r.holderId===state.viewerId),funding=state.funding.find(f=>f.eventId===action.eventId)
-      if((!canLead(state)&&role?.fn!=="finance")||!funding)return state
+      const funding=state.funding.find(f=>f.eventId===action.eventId)
+      if(!can(state,"funding.advance")||!funding)return state
       const ids=["budget_request","budget_approved","purchase_request","purchase_approved","ordered_or_reimbursed","attendance_submitted"] as const
       let patch:Partial<typeof funding>={}
       if(action.type==="advanceFunding"){const next=ids[ids.indexOf(funding.stage)+1];if(!next)return state;patch={stage:next}}
@@ -437,7 +502,8 @@ function baseReducer(state: DemoState, action: Action): DemoState {
       const event = state.events.find(e => e.id === action.eventId)
       if (!event || !canEditBudget(state)) return state
       const number = nextCounter((event.budgetItems ?? []).map(item => item.id), /:budget:(\d+)$/)
-      return withBudgetItems(state, event.id, [...(event.budgetItems ?? []), { id: `${event.id}:budget:${number}`, item: "New line item", quantity: 1, pricePerUnit: 0, source: "none", status: "not_started", category: "general" }])
+      const fields = action.initial ? cleanBudgetPatch(action.initial) : {}
+      return withBudgetItems(state, event.id, [...(event.budgetItems ?? []), { ...NEW_BUDGET_LINE, ...fields, id: `${event.id}:budget:${number}` }])
     }
     case "budgetLineUpdate": {
       const event = state.events.find(e => e.id === action.eventId)
@@ -455,8 +521,6 @@ function baseReducer(state: DemoState, action: Action): DemoState {
     case "reset":
       return ensureWorkflowPresetTeams(seedDemo(undefined, "v2"))
     case "moveTask": return moveTask(state, action.nodeId, action.status, action.beforeId ?? null)
-    case "addTask": return addBoardTask(state, action.title, action.status)
-    case "saveBoard": return saveBoard(state, action.board)
     case "addContact": return addContact(state, action)
     case "updateContact": return updateContact(state, action.id, action.patch)
     case "deleteContact": return deleteContact(state, action.id)
@@ -471,23 +535,37 @@ function baseReducer(state: DemoState, action: Action): DemoState {
       return { ...state, aiEnabled: action.enabled }
     case "replace":
       return action.state && [22, 23].includes(action.state.schemaVersion) && Array.isArray(action.state.nodes) && Array.isArray(action.state.people) && Array.isArray(action.state.roles) && action.state.org
-        ? ensureWorkflowPresetTeams(applySchedule({ ...action.state, schemaVersion: SCHEMA_VERSION })) : state
+        ? ensureWorkflowPresetTeams(applySchedule(withOrgSettingsDefaults({ ...action.state, schemaVersion: SCHEMA_VERSION }))) : state
     case "updateNode": {
       const node = state.nodes.find(n => n.id === action.id)
       if (!canLead(state) || !node || (action.expectedTask !== undefined && action.expectedTask !== taskDefinitionKey(node))) return state
       const next = updateNode(state, action.id, action.patch)
       return next === state ? state : applySchedule(next)
     }
+    case "assignTeamTask": {
+      const node = state.nodes.find(n => n.id === action.nodeId)
+      if (!node || assignTeamTaskError(state, action.nodeId, action.ownerId) || (action.expectedTask !== undefined && action.expectedTask !== taskDefinitionKey(node))) return state
+      const next = updateNode(state, action.nodeId, { ownerId: action.ownerId })
+      return next === state ? state : applySchedule(next)
+    }
     case "applyStepEdits": return canLead(state) ? applyStepEdits(state, action.eventId, action.edits, action.phaseOrder) : state
     case "addEventStep": return canLead(state) ? addEventStep(state, action.eventId, action.id, action.uId, action.vId, action.target) : state
     case "addEventBranch": return canLead(state) ? addEventBranch(state, action.eventId, action.id, action.branch, action.title) : state
     case "removeEventStep": return canLead(state) ? removeEventStep(state, action.eventId, action.nodeId) : state
+    // Loaded with Plan's Edit flow editor (RunFlowEditor imports runFlow.ts), the only sender of this action.
+    case "editRunFlow": return canLead(state) && lazyActions.editRunFlow ? lazyActions.editRunFlow(state, action.eventId, action.definition) : state
     case "restoreEventNodes": return canLead(state) ? restoreEventNodes(state, action.eventId, action.nodes, action.branches) : state
     case "updateEvent": {
-      const patch = pick(action.patch, ["date", "name", "headcount", "details"])
+      // Event Details stay open to every officer; date, name and headcount follow who may create events.
+      const patch = pick(action.patch, canChangeEvent(state) ? ["date", "name", "headcount", "food", "details"] : ["details"])
+      if (!Object.keys(patch).length) return state
       if (patch.date !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(patch.date)) return state
+      if (patch.food !== undefined && !EVENT_FOODS.includes(patch.food)) return state
       if (patch.details !== undefined) patch.details = String(patch.details).slice(0, 5000) || undefined
-      return applySchedule({ ...state, events: state.events.map(e => (e.id === action.id ? { ...e, ...patch } : e)) })
+      // Food is editable in Details (Juanxi 2026-12-02); its three checklist ticks follow it so "This event has" stays true.
+      // Steps already planned are not added or removed.
+      const withFood = (e: Event): Event => patch.food === undefined ? e : { ...e, checks: { ...e.checks, food: patch.food !== "none", externalFood: patch.food === "offsite", onsiteFood: patch.food === "onsite" } }
+      return applySchedule({ ...state, events: state.events.map(e => (e.id === action.id ? withFood({ ...e, ...patch }) : e)) })
     }
     case "draftChanges": {
       if (state.changeSets.some(c => c.id === action.changeSet.id)) return state
@@ -501,7 +579,14 @@ function baseReducer(state: DemoState, action: Action): DemoState {
         const choice = action.changeSet.workflowChoices?.[originalIndex]
         return op.op === "create_event" && choice && typeof choice.templateId === "string" && Number.isInteger(choice.templateVersion) ? [[index, choice]] : []
       }))
-      return { ...state, changeSets: [...state.changeSets, { ...action.changeSet, workflowChoices, ops, status: "pending", reviews: ops.map(() => "pending") }] }
+      // Form inputs are kept only for a create_event, with a well-formed date and plain team → person ids.
+      const formInputs = Object.fromEntries(accepted.flatMap(({ op, originalIndex }, index) => {
+        const input = action.changeSet.formInputs?.[originalIndex]
+        if (op.op !== "create_event" || !input || typeof input.date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(input.date)) return []
+        const leads = input.teamLeads && typeof input.teamLeads === "object" ? Object.fromEntries(Object.entries(input.teamLeads).filter(([team, person]) => typeof team === "string" && typeof person === "string")) : undefined
+        return [[index, { date: input.date, ...(leads ? { teamLeads: leads } : {}) }]]
+      }))
+      return { ...state, changeSets: [...state.changeSets, { ...action.changeSet, workflowChoices, ...(Object.keys(formInputs).length ? { formInputs } : { formInputs: undefined }), ops, status: "pending", reviews: ops.map(() => "pending") }] }
     }
     case "aiAutoApply": return aiAutoApply(state, action.changeSet)
     case "undoAuto": {
@@ -513,7 +598,16 @@ function baseReducer(state: DemoState, action: Action): DemoState {
       const kept = state.nodes.filter(n => !created.has(n.id)).map(n => nodes.get(n.id) ?? n).map(n => n.dependsOn.some(d => created.has(d)) ? { ...n, dependsOn: n.dependsOn.filter(d => !created.has(d)) } : n)
       return applySchedule({ ...state, nodes: kept, notifications: state.notifications.filter(n => !created.has(n.nodeId ?? "")), contacts: state.contacts.map(c => contacts.get(c.id) ?? c), changeSets: state.changeSets.map(c => c.id === change.id ? { ...c, undone: true } : c) })
     }
+    case "undoCreatedEvent": return undoCreatedEvent(state, action.id)
+    case "cancelEvent": return cancelEvent(state, action.id)
+    case "restoreEvent": return restoreEvent(state, action.id)
+    case "archiveEvent": return archiveEvent(state, action.id)
+    case "unarchiveEvent": return unarchiveEvent(state, action.id)
+    case "deleteEvent": return deleteEvent(state, action.id)
+    case "undoDeleteEvent": return undoDeleteEvent(state, action.id)
+    case "forgetDeletedEvent": return forgetDeletedEvent(state)
     case "createTasks": return createTasks(state, action)
+    case "sendTaskEmail": return sendTaskEmail(state, action.nodeId)
     case "reviewChange": {
       const change = state.changeSets.find(c => c.id === action.id)
       if (!change || change.status !== "pending" || !change.ops[action.index] || !canApplyOp(state, change.ops[action.index]) || (change.reviews?.[action.index] ?? "pending") !== "pending") return state
@@ -528,9 +622,9 @@ function baseReducer(state: DemoState, action: Action): DemoState {
         const clean = sanitizeOps([raw], commandContext(state))[0]
         op = clean
         switch (clean.op) {
-          case "assign_owner": next = reducer(state, { type: "updateNode", id: clean.nodeId, patch: { ownerId: clean.ownerId } }); break
-          case "set_tier": next = reducer(state, { type: "updateNode", id: clean.nodeId, patch: { tier: clean.tier } }); break
-          case "link_dependency": next = reducer(state, { type: "updateNode", id: clean.nodeId, patch: { dependsOn: [...new Set([...state.nodes.find(n => n.id === clean.nodeId)!.dependsOn, clean.dependsOnId])] } }); break
+          case "assign_owner": next = coreReducer(state, { type: "updateNode", id: clean.nodeId, patch: { ownerId: clean.ownerId } }); break
+          case "set_tier": next = coreReducer(state, { type: "updateNode", id: clean.nodeId, patch: { tier: clean.tier } }); break
+          case "link_dependency": next = coreReducer(state, { type: "updateNode", id: clean.nodeId, patch: { dependsOn: [...new Set([...state.nodes.find(n => n.id === clean.nodeId)!.dependsOn, clean.dependsOnId])] } }); break
           case "create_event":
           case "add_node": {
             const id = `${change.id}:${action.index}`
@@ -542,9 +636,9 @@ function baseReducer(state: DemoState, action: Action): DemoState {
             break
           }
           case "update_event": next = applySchedule({ ...state, events: state.events.map(e => e.id === clean.eventId ? { ...e, ...(clean.name ? { name: clean.name } : {}), ...(clean.headcount ? { headcount: clean.headcount } : {}) } : e) }); break
-          case "add_contact": next = reducer(state, { type: "addContact", name: clean.name, organization: clean.organization, relation: clean.relation, ownerRoleId: clean.ownerRoleId, cadenceDays: clean.cadenceDays }); break
-          case "set_funding_amount": next = reducer(state, { type: "fundingAmount", eventId: clean.eventId, amount: clean.amount }); break
-          case "advance_funding": next = reducer(state, { type: "advanceFunding", eventId: clean.eventId }); break
+          case "add_contact": next = coreReducer(state, { type: "addContact", name: clean.name, organization: clean.organization, relation: clean.relation, ownerRoleId: clean.ownerRoleId, cadenceDays: clean.cadenceDays }); break
+          case "set_funding_amount": next = coreReducer(state, { type: "fundingAmount", eventId: clean.eventId, amount: clean.amount }); break
+          case "advance_funding": next = coreReducer(state, { type: "advanceFunding", eventId: clean.eventId }); break
         }
       }
       const reviews = change.ops.map((_, i) => i === action.index ? action.decision : change.reviews?.[i] ?? "pending")
@@ -603,7 +697,7 @@ function baseReducer(state: DemoState, action: Action): DemoState {
       const entry = state.protocolLog.find(e => e.id === action.entryId && e.kind === "suggest_owner")
       const c = state.silenceCases.find(c => c.id === entry?.caseId && !c.closedOn)
       if (!entry?.suggestedOwnerId || !c || c.temporaryOwnerId || !state.people.some(p => p.id === entry.suggestedOwnerId)) return state
-      const next = reducer(state, { type: "updateNode", id: entry.nodeId, patch: { ownerId: entry.suggestedOwnerId } })
+      const next = coreReducer(state, { type: "updateNode", id: entry.nodeId, patch: { ownerId: entry.suggestedOwnerId } })
       return { ...next, silenceCases: next.silenceCases.map(x => x.id === c.id ? { ...c, temporaryOwnerId: entry.suggestedOwnerId } : x) }
     }
     case "approveRecovery": {
@@ -629,9 +723,11 @@ function baseReducer(state: DemoState, action: Action): DemoState {
     }
     case "saveClubSettings": return saveClubSettings(state, action.draft, action.defaults)
     case "saveProfile": return saveProfile(state, action.personId, action.patch, action.invite)
+    case "saveClubProfile": case "saveRoles": case "saveDirectory": case "saveClubRules": case "saveAvailability": return applySectionSave(state, action)
     case "completeSetup": {
       const next = startWorkspace(state, action.draft, action.event, action.date, action.inviteCode, action.taskDueDays, action.clubBufferBusinessDays, action.workflow, action.reminderMode, action.workflowBranches)
-      return next === state ? state : ensureWorkflowPresetTeams(next)
+      // ob-7: the work groups named in setup are stored first; the preset check then only fills what is missing.
+      return next === state ? state : ensureWorkflowPresetTeams(action.teams ? applySetupTeams(next, action.teams.teams, action.teams.roleTeams) : next)
     }
     case "newWorkflowTemplate": return newWorkflowTemplate(state, action.id, action.name)
     case "saveWorkflowTemplateDraft": return saveWorkflowTemplateDraft(state, action.id, action.draft)
@@ -641,9 +737,51 @@ function baseReducer(state: DemoState, action: Action): DemoState {
     case "discardWorkflowTemplateDraft": return discardWorkflowTemplateDraft(state, action.id)
     case "restoreWorkflowPreset": return restoreWorkflowPreset(state, action.id)
     case "saveWorkflowTeams": return saveWorkflowTeams(state, action.teams, action.roleTeams)
+    case "saveOnboardingChecklist": return saveOnboardingChecklist(state, action.checklist)
+    case "saveHandoverReadings": return saveHandoverReadings(state, action.readings)
+    case "playbookAction": return changePlaybook(state, action.action)
     case "saveWorkflow": return saveWorkflow(state, action.steps, action.branches)
     case "resetWorkflow": return resetWorkflow(state)
   }
+}
+
+/**
+ * Leads only (not in READ_ONLY_OK). The checklist is sanitized with the current role ids, so unknown or archived roles are
+ * dropped. The same state comes back when the input is not a checklist, when nothing but `updatedOn` would change, or
+ * when there is nothing to remove, so Undo and the log never record an empty save.
+ */
+function saveOnboardingChecklist(state: DemoState, raw: unknown): DemoState {
+  if (!canLead(state)) return state
+  const current = state.org.onboardingChecklist
+  if (raw === null) {
+    if (!current) return state
+    const { onboardingChecklist: _removed, ...org } = state.org
+    void _removed
+    return { ...state, org }
+  }
+  const next = sanitizeChecklist(raw, state.roles.map(r => r.id), state.today)
+  if (!next || (current && sameChecklist(current, next))) return state
+  return { ...state, org: { ...state.org, onboardingChecklist: next } }
+}
+
+/**
+ * Leads only (the president or the VP, like the other club settings). The whole list is checked (validHandoverReadings: 1–12
+ * readings, https links, the length limits, unique ids, school ids as "school" and club ids as "club"); anything wrong refuses the
+ * save rather than dropping a row. Null removes the list, so the six school documents apply again. The same state comes back when
+ * nothing would change, so Undo and the log never record an empty save.
+ */
+function saveHandoverReadings(state: DemoState, raw: unknown): DemoState {
+  if (!canLead(state)) return state
+  const current = state.org.handoverReadings
+  if (raw === null) {
+    if (current === undefined) return state
+    const { handoverReadings: _removed, ...org } = state.org
+    void _removed
+    return { ...state, org }
+  }
+  const next = validHandoverReadings(raw)
+  if (!next || JSON.stringify(next) === JSON.stringify(current)) return state
+  return { ...state, org: { ...state.org, handoverReadings: next } }
 }
 
 /* ───────────── Storage: load, back up, save ───────────── */
@@ -688,7 +826,42 @@ function backUp(raw: string, tag: string): string | null {
  */
 export function loadStateWithNotice(): { state: DemoState; notice: StorageNotice | null } {
   const loaded = readStateWithNotice()
-  return { ...loaded, state: ensureWorkflowPresetTeams(loaded.state) }
+  // Data held back for download (migration_blocked) is kept exactly as it was read.
+  if (loaded.notice?.kind === "migration_blocked") return { ...loaded, state: ensureWorkflowPresetTeams(loaded.state) }
+  return { ...loaded, state: normalizeLoadedDemo(loaded.state) }
+}
+
+function normalizeLoadedDemo(state: DemoState): DemoState {
+  return withEventCreatorRoles(withActivityBackfill(withSanitizedLearning(withSanitizedReadings(withSanitizedCheers(withSanitizedChecklists(withSanitizedMeetings(withCurrentReminders(ensureWorkflowPresetTeams(withOrgSettingsDefaults(state))))))))))
+}
+
+/** Protect changes to the sample club as well as clubs already created in setup. */
+export function workspaceHasWork(state: DemoState): boolean {
+  if (state.org.setupCompletedOn !== null) return true
+  const snapshot = (value: DemoState) => JSON.stringify({
+    ...value, viewerId: "", aiEnabled: false, demoLinkKey: "", org: { ...value.org, inviteCode: "" },
+  })
+  return snapshot(state) !== snapshot(normalizeLoadedDemo(seedDemo(undefined, "v2")))
+}
+
+/**
+ * Settings overhaul ⑥B: a club rule missing from saved data (an older build) gets its default once, on load or import (src/data/settingsDefaults.ts).
+ * No schema change; a rule that is present is kept. Returns the same object when nothing is missing.
+ */
+export function withOrgSettingsDefaults(s: DemoState): DemoState {
+  if (!s?.org) return s
+  const settings = withSettingsDefaults(s.org.settings)
+  return settings === s.org.settings ? s : { ...s, org: { ...s.org, settings } }
+}
+
+/**
+ * S2 (Juanxi, 2026-11-22; supersedes the 2026-11-16 rule that an old save upgrades only when a lead presses "Enable updated reminders"):
+ * every loaded, reset or imported state runs on the current reminder plan. A legacy plan (none yet, or a valid version 1) is upgraded by
+ * the same pure logic as the upgradeReminderPlan action, keeping every setting and all history; an invalid runtime is kept for recovery.
+ * It is not a user action, so it is not logged, and it does not depend on the viewer. Returns the same object when nothing changes.
+ */
+export function withCurrentReminders(s: DemoState): DemoState {
+  return upgradeReminderPlan(s)
 }
 
 function readStateWithNotice(): { state: DemoState; notice: StorageNotice | null } {
@@ -800,6 +973,13 @@ function slim(v: unknown, depth = 0): unknown {
   return undefined
 }
 
+/** A reading list as the log records it: null for the default list, otherwise its ids and kinds (never titles or links). */
+function readingsLog(list: unknown) {
+  if (list === null) return { schoolDefault: true }
+  const items = Array.isArray(list) ? list : []
+  return { items: items.length, club: items.filter(r => r?.kind === "club").length, ids: items.map(r => typeof r?.id === "string" ? r.id.slice(0, 20) : null).slice(0, 12) }
+}
+
 /** The action's arguments as they go into the log. */
 function payloadOf(a: Action): unknown {
   switch (a.type) {
@@ -812,7 +992,24 @@ function payloadOf(a: Action): unknown {
     case "confirmPlannedReminder": return { candidateId: a.candidateId, via: a.via, ...(a.message ? { message: { source: a.message.source, wordCount: a.message.wordCount, accessId: a.message.accessId } } : {}) }
     case "confirmNudgeSent": return a.message ? { nodeId: a.nodeId, channel: a.channel, via: a.via, message: { source: a.message.source, wordCount: a.message.wordCount, accessId: a.message.accessId } } : slim(Object.fromEntries(Object.entries(a).filter(([k]) => k !== "type")))
     case "replace": return { nodes: a.state.nodes.length, events: a.state.events.length }
+    // IDs and numbers only: a cheer's note never enters the log, and of the people let know (R1.1) only how many. Every cheer is emailed since R1.1.
+    case "cheerAction": { const x = a.action; return x.kind === "send" ? { kind: x.kind, recipients: Array.isArray(x.toIds) ? x.toIds.length : 0, points: x.points, noteLength: typeof x.note === "string" ? x.note.trim().length : 0, nodeId: x.nodeId ?? null, card: x.card, email: true, cc: Array.isArray(x.ccIds) ? x.ccIds.length : 0 } : x.kind === "markSeen" ? { kind: x.kind, ids: Array.isArray(x.ids) ? x.ids.slice(0, 20) : [] } : x.kind === "withdraw" ? { kind: x.kind, id: x.id } : { kind: x.kind } }
+    // Learning path: ids only (a reading or a card), and for a chapter reset only how many cards.
+    case "learnAction": { const x = a.action as Partial<Record<string, unknown>> | null; const kind = x && typeof x === "object" ? x.kind : undefined; return slim(kind === "read" ? { kind, readingId: x!.readingId, read: x!.read } : kind === "open" ? { kind, readingId: x!.readingId } : kind === "card" ? { kind, cardId: x!.cardId, known: x!.known } : kind === "resetChapter" ? { kind, cards: Array.isArray(x!.cardIds) ? x!.cardIds.length : 0 } : { kind: null }) }
+    // The club checklist inside a handover: the role, the item's id and done only, never an item's title or module
+    // (HANDOVER_CHECKLIST_CONTRACT.md §3). Every other handover action keeps the default shape, `{ action }`.
+    // A new next officer's email (for the invitation, 2026-12-01) never enters the log: only whether one was given.
+    case "handoffAction": { const x = a.action; return x.kind === "checklistTick" ? slim({ action: { kind: x.kind, roleId: x.roleId, itemId: x.itemId, done: x.done } }) : x.kind === "checklistAdd" ? slim({ action: { kind: x.kind, roleId: x.roleId } })
+      : x.kind === "setIncoming" && x.successor?.kind === "new" ? slim({ action: { kind: x.kind, roleId: x.roleId, successor: { kind: "new", name: x.successor.name, emailGiven: !!x.successor.email } } }) : slim({ action: x }) }
+    // Counts only, like its "before" value: the default would copy (truncated) checklist titles on every debounced save.
+    // Counts and IDs only: question and answer text never enters the log.
+    case "playbookAction": { const x = a.action; return { kind: x.kind, ...("questionId" in x ? { questionId: x.questionId } : {}), ...("answerId" in x ? { answerId: x.answerId } : {}), ...("vote" in x ? { vote: x.vote } : {}), ...(x.kind === "addQuestion" ? { category: x.category } : {}), ...(x.kind === "addAnswer" ? { answerKind: x.answerKind } : {}) } }
+    // The reading list: ids, kinds and counts only. Titles, links and "why" lines are club text and never enter the log.
+    case "saveHandoverReadings": return readingsLog(a.readings)
+    case "saveOnboardingChecklist": { const modules = Array.isArray(a.checklist?.modules) ? a.checklist.modules : []; return { cleared: a.checklist === null, modules: modules.length, items: modules.reduce((n, m) => n + (Array.isArray(m?.items) ? m.items.length : 0), 0) } }
     case "officerAction": return { reply: a.reply, input: slim(a.input) }
+    // Calendar sync and Meeting time: how many half-hours are marked, not which (up to 2,000 keys).
+    case "saveAvailability": return { personId: a.personId, overrides: a.overrides && typeof a.overrides === "object" ? Object.keys(a.overrides).length : 0 }
     case "issueOfficerGrant": return { nodeId: a.grant.nodeId, ownerId: a.grant.ownerId, issuedOn: a.grant.issuedOn }
     case "fundingPackage": return { eventId: a.eventId, application: "[application package]" }
     case "draftChanges":
@@ -821,6 +1018,7 @@ function payloadOf(a: Action): unknown {
     case "addEventStep": return { eventId: a.eventId, id: a.id, uId: a.uId, vId: a.vId, target: a.target }
     case "addEventBranch": return { eventId: a.eventId, id: a.id, branch: a.branch, title: a.title }
     case "removeEventStep": return { eventId: a.eventId, nodeId: a.nodeId }
+    case "editRunFlow": return { eventId: a.eventId, steps: Array.isArray(a.definition?.steps) ? a.definition.steps.length : 0, branches: Array.isArray(a.definition?.graph?.teamBranches) ? a.definition.graph.teamBranches.length : 0 }
     case "restoreEventNodes": return { eventId: a.eventId, steps: Array.isArray(a.nodes) ? a.nodes.length : 0, branches: a.branches?.map(b => b.id) }
     case "applyStepEdits": return { eventId: a.eventId, edits: (Array.isArray(a.edits) ? a.edits : []).map(e => ({ id: e?.id, dependsOn: e?.patch?.dependsOn, estDays: e?.patch?.estDays, phase: e?.patch?.phase })), phaseOrder: a.phaseOrder }
     default: return slim(Object.fromEntries(Object.entries(a).filter(([k]) => k !== "type")))
@@ -841,8 +1039,9 @@ function beforeOf(s: DemoState, a: Action): unknown {
     case "recordReminderDigests": out = remindersEnabled(s) ? { reminderDeliveryCount: s.reminderRuntime!.deliveries.length, reminderDigestCount: s.reminderRuntime!.digests?.length ?? 0 } : undefined; break
     case "updateTaskTarget": out = fields(node(a.nodeId), ["clubDeadline", "clubDeadlineOverride", "targetDates"]); break
     case "updateNode": out = fields(node(a.id), Object.keys(a.patch).filter(k => (NODE_FIELDS as string[]).includes(k))); break
-    case "updateEvent": out = fields(s.events.find(e => e.id === a.id), Object.keys(a.patch).filter(k => ["date", "name", "headcount", "details"].includes(k))); break
-    case "moveTask": out = fields(node(a.nodeId), ["status", "ownerId"]); break
+    case "updateEvent": { const keys = Object.keys(a.patch).filter(k => ["date", "name", "headcount", "food", "details"].includes(k)); out = fields(s.events.find(e => e.id === a.id), keys.includes("food") ? [...keys, "checks"] : keys); break }
+    case "moveTask":
+    case "assignTeamTask": out = fields(node(a.nodeId), ["status", "ownerId"]); break
     case "claimTask":
     case "replyTask": out = fields(node(a.nodeId), ["status", "ownerId"]); break
     case "officerAction": { const g = usableGrant(s, a.token); out = g ? fields(node(g.nodeId), ["status", "ownerId"]) : undefined; break }
@@ -856,17 +1055,33 @@ function beforeOf(s: DemoState, a: Action): unknown {
     case "setViewer": out = { viewerId: s.viewerId }; break
     case "setAi": out = { aiEnabled: s.aiEnabled }; break
     case "advanceClock": out = { today: s.today }; break
-    case "saveBoard": out = { board: s.org.board }; break
     case "removeEventStep": out = fields(node(a.nodeId), ["title", "dependsOn", "status", "estDays", "ownerId"]); break
     case "newWorkflowTemplate": case "saveWorkflowTemplateDraft": case "publishWorkflowTemplate": case "duplicateWorkflowTemplate": case "setDefaultWorkflowTemplate": case "discardWorkflowTemplateDraft": case "restoreWorkflowPreset": out = { templateIds: s.org.workflowTemplates?.map(template => template.id), defaultWorkflowTemplateId: s.org.defaultWorkflowTemplateId }; break
     case "saveWorkflowTeams": out = { workflowTeams: s.org.workflowTeams, workflowRoleTeams: s.org.workflowRoleTeams }; break
+    // Counts only: checklist titles are club text the log does not need. Guarded: an imported state may hold a damaged checklist.
+    case "playbookAction": { const p = playbookOf(s); out = { playbookQuestions: p.questions.length, playbookAnswers: p.answers.length }; break }
+    case "saveHandoverReadings": out = { handoverReadings: readingsLog(s.org.handoverReadings ?? null) }; break
+    // A club checklist tick: whether the item was ticked before, nothing else (no title). Adding the checklist only creates one.
+    case "handoffAction": { const x = a.action; if (x?.kind !== "checklistTick") break; const list = s.handoffRoles.find(h => h.roleId === x.roleId)?.checklist, item = Array.isArray(list) ? list.find(i => i?.id === x.itemId) : undefined; out = item ? { done: !!item.doneOn } : undefined; break }
+    case "saveOnboardingChecklist": { const c = s.org.onboardingChecklist, ok = Array.isArray(c?.modules) && c!.modules.every(m => Array.isArray(m?.items)); out = { onboardingModules: ok ? c!.modules.length : 0, onboardingItems: ok ? countItems(c!) : 0 }; break }
     case "saveWorkflow": case "resetWorkflow": out = { eventWorkflow: s.org.eventWorkflow }; break
     case "saveClubSettings": out = { name: s.org.name, mission: s.org.mission, settings: s.org.settings }; break
     case "saveProfile": out = fields(s.people.find(p => p.id === a.personId), Object.keys(a.patch)); break
+    // The part saves: only the fields each one writes.
+    case "saveClubProfile": out = { name: s.org.name, mission: s.org.mission, goals: s.org.goals, planningNotes: s.org.workspace.planningNotes }; break
+    case "saveRoles": out = { roles: s.roles.map(r => ({ id: r.id, displayName: r.displayName, fn: r.fn, holderId: r.holderId, reportsToId: r.reportsToId })) }; break
+    case "saveDirectory": out = { people: (Array.isArray(a.entries) ? a.entries : []).map(e => ({ id: e?.id, ...fields(s.people.find(p => p.id === e?.id), ["name", "email", "phone", "asuId"]) })) }; break
+    case "saveClubRules": out = { settings: s.org.settings }; break
+    case "saveAvailability": { const p = s.people.find(x => x.id === a.personId); out = p ? { availabilityOverrides: Object.keys(p.availabilityOverrides ?? {}).length } : undefined; break }
     case "markNoticeRead": out = fields(s.notifications.find(n => n.id === a.id), ["read"]); break
     case "resolveReport": out = fields(s.feedback.find(f => f.id === a.id), ["resolved"]); break
     case "reviewExtension": out = fields(s.extensionRequests.find(r => r.id === a.id), ["status"]); break
-    case "undoAuto": out = fields(s.changeSets.find(c => c.id === a.id), ["undone"]); break
+    case "undoAuto":
+    case "undoCreatedEvent": out = fields(s.changeSets.find(c => c.id === a.id), ["undone"]); break
+    case "cancelEvent":
+    case "restoreEvent":
+    case "archiveEvent":
+    case "unarchiveEvent": out = fields(s.events.find(e => e.id === a.id), ["cancelledOn", "archived"]); break
     case "applyStepEdits": out = { steps: (Array.isArray(a.edits) ? a.edits : []).map(e => ({ id: e?.id, ...fields(node(e?.id), ["dependsOn", "estDays", "phase"]) })), ...(a.phaseOrder ? { phaseOrder: phaseOrderOf(s.events.find(e => e.id === a.eventId)) } : {}) }; break
     case "reviewChange": { const c = s.changeSets.find(x => x.id === a.id); out = c ? { review: c.reviews?.[a.index] ?? "pending", status: c.status } : undefined; break }
   }
@@ -960,6 +1175,15 @@ function sessionItem(session: StudySession, walk: OnboardingAttempt | undefined,
 }
 
 /**
+ * Settings overhaul ④B (2026-12-02): Settings now saves each part with its own action. The study export keeps the names earlier
+ * exports used, so analysis scripts keep counting the same thing: the four club parts are `saveClubSettings`, and one-off availability
+ * (Calendar sync, Meeting time) is `saveProfile`, as before. The entry's own name is kept in `actionName`. The browser's log keeps the new names.
+ */
+export const STUDY_ACTION_NAMES: Readonly<Record<string, string>> = { saveClubProfile: "saveClubSettings", saveRoles: "saveClubSettings", saveDirectory: "saveClubSettings", saveClubRules: "saveClubSettings", saveAvailability: "saveProfile" }
+export type ExportedLogEntry = LogEntry & { actionName?: string }
+export const studyEntries = (log: LogEntry[]): ExportedLogEntry[] => log.map(e => Object.hasOwn(STUDY_ACTION_NAMES, e.type) ? { ...e, type: STUDY_ACTION_NAMES[e.type], actionName: e.type } : e)
+
+/**
  * Everything the person has done and the state they ended up with, as one JSON-able object.
  * formatVersion 2 (Phase 3 logging) kept every version-1 field and added `build`, `demoToday`, `onboardingFlowVersion` and the merged `timeline`.
  * formatVersion 3 (study sessions) adds `sessions` (each study session in the file) and `session` (the latest, with counts of what is not in the
@@ -970,7 +1194,7 @@ export function buildExport(state: DemoState, log: LogEntry[], exportedAt: numbe
   const latest = book.sessions[book.sessions.length - 1] ?? null
   // The same rule the latest session start applied, so a stale tab's older entries cannot slip in.
   const keep = latest ? keeper(book.sessions, latest.startedAt) : () => true
-  const entries = keepSitting(log, keep).log
+  const entries = studyEntries(keepSitting(log, keep).log)
   const attempts = onboarding.attempts.filter(a => keep(attemptLastAt(a), a.sessionId))
   const record: OnboardingRecord = attempts.length === onboarding.attempts.length ? onboarding : { attempts }
   const listed = book.sessions.filter(s => s === latest || entries.some(e => e.session === s.id) || attempts.some(a => a.sessionId === s.id))
@@ -990,7 +1214,8 @@ export function buildExport(state: DemoState, log: LogEntry[], exportedAt: numbe
     onboardingFlowVersion: FLOW_VERSION,
     session: latest ? { ...sessions[sessions.length - 1], olderEntriesLeftOut: sum("previousEntriesCleared") + log.length - entries.length, olderAttemptsLeftOut: sum("previousAttemptsCleared") + onboarding.attempts.length - attempts.length } : null,
     sessions,
-    state: { ...state, demoLinkKey: "[omitted]" },
+    // R-S0: an edited reminder email is counted (`edited: true`), never exported with what the lead typed.
+    state: { ...withoutEditedText(state), demoLinkKey: "[omitted]" },
     onboarding: record,
     interactionLog: { limit: LOG_LIMIT, count: entries.length, firstSeq, lastSeq: entries[entries.length - 1]?.seq ?? null, droppedEarlier: capDropped, entries },
     timeline: buildTimeline(entries, record, listed),
@@ -1023,6 +1248,8 @@ export async function downloadExport(state: DemoState, log: LogEntry[]): Promise
 
 /* ───────────── Provider ───────────── */
 
+type PlanAction = Extract<Action, { type: "draftChanges" | "reviewChange" }>
+
 interface StoreValue {
   state: DemoState
   automaticReminders: { busy: boolean; error: string | null; retry: () => void }
@@ -1031,6 +1258,22 @@ interface StoreValue {
   dispatch: (a: Action) => void
   /** Configuration/AI prerequisites: persist before publishing the state; false leaves current business state intact. */
   tryDispatch: (a: Action) => boolean
+  /** Save a reviewed plan together with its tasks and change history before publication. */
+  tryCommitPlan: (actions: readonly PlanAction[]) => boolean
+  /**
+   * A Settings save that says why it did not happen: "denied" (the viewer may not change this) and "invalid" (a field needs another
+   * value; the message names it) never offer Retry; "storage" (this browser refused the write, or another tab changed the data) may.
+   * Persisted before it is shown, like tryDispatch. Saving the same values again is `{ ok: true }`.
+   */
+  trySave: (a: SaveAction) => SaveResult
+  /** Retry the mounted Settings forms before retrying the last saved snapshot. */
+  registerSettingsSave: (flush: () => boolean) => () => void
+  /**
+   * Why the last tryDispatch could not save, read at call time (so a handler can ask right after a refused tryDispatch):
+   * "other-tab" when another tab changed the saved data, "storage" when this browser refused or blocked the write
+   * (or saving is held back), null when nothing is known to be wrong.
+   */
+  saveProblem: () => SaveProblem
   getState: () => DemoState
   reset: () => void
   /** The interaction log as it is right now, oldest first (read at call time, so it is never stale). */
@@ -1041,6 +1284,12 @@ interface StoreValue {
   exportData: () => void
 }
 
+export type SaveProblem = "other-tab" | "storage" | null
+export type SaveResult = { ok: true } | { ok: false; reason: "denied" | "invalid" | "storage"; message: string }
+export const SAVE_MESSAGES = {
+  storage: "Saving failed: this browser could not store the change. Your changes are kept here.",
+  otherTab: "Saving is paused: this club changed in another tab. Reload to use the latest data.",
+} as const
 const StoreContext = createContext<StoreValue | null>(null)
 
 export function StoreProvider({ children, initial, initialLog }: { children: ReactNode; initial?: DemoState; initialLog?: LogEntry[] }) {
@@ -1055,6 +1304,11 @@ export function StoreProvider({ children, initial, initialLog }: { children: Rea
   const [held, setHeld] = useState(boot.notice?.kind === "migration_blocked" || (boot.notice?.kind === "restored_demo" && boot.notice.backupKey === null))
   const [notice, setNotice] = useState<StorageNotice | null>(boot.notice)
   const [saveFailed, setSaveFailed] = useState(false)
+  const settingsSave = useRef<(() => boolean) | null>(null)
+  const registerSettingsSave = useCallback((flush: () => boolean) => {
+    settingsSave.current = flush
+    return () => { if (settingsSave.current === flush) settingsSave.current = null }
+  }, [])
   const [exportError, setExportError] = useState(false)
   const [exportPartial, setExportPartial] = useState(false)
   // Data and log are saved separately: a click changes only the log, so the (larger) demo data is not rewritten for it.
@@ -1119,19 +1373,51 @@ export function StoreProvider({ children, initial, initialLog }: { children: Rea
     if ((held && boot.notice?.kind === "migration_blocked") || !storageUnchanged(true)) return
     const before = rootRef.current!
     if (["completeSetup", "replace"].includes(action.type) && before.app.matching && !backUp(JSON.stringify(before.app), `matching-${before.app.org.matchingWorkspaceId ?? "prior"}`)) { setSaveFailed(true); return }
-    const at = Date.now(); commit(loggedReducer(before, { action, at, session: sessionAt(at) }))
+    const at = Date.now(), next = loggedReducer(before, { action, at, session: sessionAt(at) })
+    commit(next)
+    // Unsent reminder drafts belong to this club, viewer and sending mode (R-S0): reset, import and View as clear them.
+    draftsAfterAction(action.type, before.app, next.app)
   }, [commit, sessionAt, held, boot.notice, storageUnchanged])
-  const tryDispatch = useCallback((action: Action) => {
-    if (held || !storageUnchanged()) return false
+  // Persist first, then publish. "unchanged": the reducer refused or there was nothing to change; "storage": the write was refused or held back.
+  const persistAction = useCallback((action: Action): "saved" | "unchanged" | "storage" => {
+    if (held || !storageUnchanged()) return "storage"
     const before = rootRef.current!, at = Date.now(), next = loggedReducer(before, { action, at, session: sessionAt(at) })
-    if (["completeSetup", "replace"].includes(action.type) && before.app.matching && !backUp(JSON.stringify(before.app), `matching-${before.app.org.matchingWorkspaceId ?? "prior"}`)) { setSaveFailed(true); return false }
-    if (next.app === before.app) return false
-    if (!persistApp(next.app)) { saved.current.app = false; setSaveFailed(true); return false }
+    if (["completeSetup", "replace"].includes(action.type) && before.app.matching && !backUp(JSON.stringify(before.app), `matching-${before.app.org.matchingWorkspaceId ?? "prior"}`)) { setSaveFailed(true); return "storage" }
+    if (next.app === before.app) return "unchanged"
+    if (!persistApp(next.app)) { saved.current.app = false; setSaveFailed(true); return "storage" }
     savedApp.current = next.app; saved.current.app = true
     commit(next); setSaveFailed(!saved.current.log)
-    return true
+    draftsAfterAction(action.type, before.app, next.app)
+    return "saved"
   }, [held, commit, sessionAt, storageUnchanged, persistApp])
+  const tryDispatch = useCallback((action: Action) => persistAction(action) === "saved", [persistAction])
+  const trySave = useCallback((action: SaveAction): SaveResult => {
+    const refused = whyRefused(rootRef.current!.app, action)
+    if (refused) return { ok: false, ...refused }
+    const result = persistAction(action)
+    // No refusal and nothing to change (the same values again) is a save that already holds.
+    if (result !== "storage") return { ok: true }
+    return { ok: false, reason: "storage", message: conflict.current ? SAVE_MESSAGES.otherTab : SAVE_MESSAGES.storage }
+  }, [persistAction])
+  const tryCommitPlan = useCallback((actions: readonly PlanAction[]) => {
+    if (held || !storageUnchanged()) return false
+    const before = rootRef.current!
+    const at = Date.now(), session = sessionAt(at)
+    let next = before
+    for (const action of actions) {
+      const reviewed = loggedReducer(next, { action, at, session })
+      if (reviewed.app === next.app) return false
+      next = reviewed
+    }
+    if (next === before || !persistApp(next.app)) return false
+    savedApp.current = next.app
+    saved.current.app = true
+    commit(next)
+    setSaveFailed(!saved.current.log)
+    return true
+  }, [held, storageUnchanged, sessionAt, persistApp, commit])
   const getState = useCallback(() => rootRef.current!.app, [])
+  const saveProblem = useCallback((): SaveProblem => conflict.current ? "other-tab" : held || !saved.current.app ? "storage" : null, [held])
   const logUi = useCallback((e: UiEvent) => {
     const r = rootRef.current!
     const at = Date.now()
@@ -1152,7 +1438,7 @@ export function StoreProvider({ children, initial, initialLog }: { children: Rea
   const persistenceFailed = saveFailed || held
   const automaticReminders = useAutomaticReminders(root.app, held, getState, tryDispatch)
   // The log is left out of the value on purpose: a click must not re-render every screen that reads the store.
-  const value = useMemo(() => ({ state: root.app, persistenceFailed, automaticReminders, dispatch, tryDispatch, getState, reset, getLog, logUi, exportData }), [root.app, persistenceFailed, automaticReminders, dispatch, tryDispatch, getState, reset, getLog, logUi, exportData])
+  const value = useMemo(() => ({ state: root.app, persistenceFailed, automaticReminders, dispatch, tryDispatch, tryCommitPlan, trySave, registerSettingsSave, saveProblem, getState, reset, getLog, logUi, exportData }), [root.app, persistenceFailed, automaticReminders, dispatch, tryDispatch, tryCommitPlan, trySave, registerSettingsSave, saveProblem, getState, reset, getLog, logUi, exportData])
   const shown: StorageNotice | null = notice?.kind === "storage_conflict" ? notice : saveFailed ? { kind: "save_failed" } : notice
   return <StoreContext.Provider value={value}>
     {exportPartial && <div role="status" className="save-status err">Exported without task files and private drafts; this browser could not read them. <button type="button" className="btn small" onClick={downloadCurrent}>Retry export</button></div>}
@@ -1161,6 +1447,7 @@ export function StoreProvider({ children, initial, initialLog }: { children: Rea
       if (shown.kind === "save_failed" || shown.kind === "storage_conflict") downloadCurrent()
       else { downloadText(`platypus-previous-data-${shown.fromVersion === null ? "unreadable" : `v${shown.fromVersion}`}.json`, shown.raw); if (shown.kind !== "migration_blocked") setHeld(false) }
     }} onRetry={shown.kind === "save_failed" && !held ? () => {
+      if (settingsSave.current?.() === false) return
       const current = rootRef.current!
       saved.current.app = persistApp(current.app)
       if (saved.current.app) { savedApp.current = current.app; saved.current.log = saveLog(current.log) }
@@ -1196,9 +1483,10 @@ export function useSchedule(): Schedule {
 /** Convenience selectors */
 export function useViewer() {
   const { state } = useStore()
+  // The fallback person only fills the display; rights come from the viewer id alone, so an unknown viewer has no lead rights.
   const person = state.people.find(p => p.id === state.viewerId) ?? state.people[0]
   const role = state.roles.find(r => r.id === person.roleId)
-  const canNudge = role?.holderId === person.id && (role?.fn === "president" || role?.fn === "vice_president")
+  const canNudge = canLead(state)
   return { person, role, canNudge }
 }
 
@@ -1230,11 +1518,11 @@ function aiAutoApply(state: DemoState, set: ChangeSet): DemoState {
       case "set_tags":
       case "set_tier":
         if (!lead) { note = "Only the president or VP can edit task details."; break }
-        next = reducer(next, { type: "updateNode", id: op.nodeId, patch: op.op === "rename_task" ? { title: op.title } : op.op === "set_tags" ? { tags: op.tags } : { tier: op.tier } })
+        next = coreReducer(next, { type: "updateNode", id: op.nodeId, patch: op.op === "rename_task" ? { title: op.title } : op.op === "set_tags" ? { tags: op.tags } : { tier: op.tier } })
         touchedNodes.add(op.nodeId)
         break
       case "mark_contacted":
-        next = reducer(next, { type: "contacted", id: op.contactId })
+        next = coreReducer(next, { type: "contacted", id: op.contactId })
         if (next === before) note = "Only the partner's owner or a lead can log contact."
         else touchedContacts.add(op.contactId)
         break

@@ -64,6 +64,6 @@ export function PartnerDetail({ id }: { id: string }) {
     {lead && (confirmDelete
       ? <div className="action-row"><button className="btn btn-primary" onClick={() => { dispatch({ type: "deleteContact", id: c.id }); rail.closeDetail() }}>Yes, delete {c.name}</button><button className="btn btn-quiet" onClick={() => setConfirmDelete(false)}>Cancel</button></div>
       : <button className="btn btn-quiet" onClick={() => setConfirmDelete(true)}>Delete contact</button>)}
-    <p className="small muted">Shared with the club. Nothing here sends a message. Contacts stay with the role at handoff.{!edit && " Only the owner or a lead can edit the profile."}</p>
+    <p className="small muted">Shared with the club. Stays with the role at handoff.</p>
   </section>
 }

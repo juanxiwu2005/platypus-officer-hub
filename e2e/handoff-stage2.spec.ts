@@ -1,73 +1,81 @@
-import { expect, test, type Page } from "@playwright/test"
-import { viewAs } from "./helpers"
+import { expect, test } from "@playwright/test"
+import { savedDemo } from "./demo-contract"
+import { confirmHandover, expectStep, incomingIdOf, meet, nameNext, openRolePage, openStep, rewriteDemo, setLearning } from "./handoffHelpers"
 
-// Handoff stage 2 (docs/HANDOFF_EXECUTION_PLAN.md §4). The sample club's handoff season is already open (P3-A).
+// Handoff stage 2 (docs/HANDOFF_EXECUTION_PLAN.md §4), on the five-step role page (2026-11-29,
+// docs/feedback-fix/HANDOFF_FIVE_STEP_CONTRACT.md §4). The sample club's roles are already in a handoff (P3-A).
 test.beforeEach(async ({ page }) => {
   await page.route("**/api/health", r => r.fulfill({ json: { ok: true, configured: true, provider: "mock", model: "mock" } }))
-  await page.route("**/api/handbook/draft", r => r.fulfill({ json: { entries: [{ sourceId: "interview:r-fin:1" }], model: "mock", provider: "mock", source: "ai" } }))
 })
 
-/** Draft, Maya confirms, Alex approves. Leaves the viewer on Alex with the Treasurer panel open. */
-async function readyToFinish(page: Page) {
-  await page.goto("/#/handoff")
-  await expect(page.getByRole("button", { name: "Save dates" })).toBeVisible()
-  await page.getByRole("button", { name: /^Treasurer handbook/ }).click()
-  const role = page.getByRole("region", { name: "Treasurer handbook" })
-  await role.getByRole("button", { name: "Draft role handbook" }).click()
-  await expect(role.getByTestId("handbook-draft")).toBeVisible()
-  await viewAs(page, "maya")
-  await role.getByRole("button", { name: "Confirm as outgoing officer", exact: true }).click()
-  await viewAs(page, "alex")
-  await role.getByRole("button", { name: "Approve as president", exact: true }).click()
-  return role
-}
+type Node = { id: string; title: string; ownerId: string | null; status: string }
 
-test("a club member takes the role over: the old role is flagged open, the person is not duplicated, tasks wait to be claimed", async ({ page }) => {
-  const role = await readyToFinish(page)
-  await role.getByLabel("Who takes over?").selectOption({ label: "Sam Okafor · Marketing lead" })
-  await expect(role).toContainText("Marketing lead will be open until someone takes it.")
-  await expect(role.getByLabel("Incoming fictional officer name")).toHaveCount(0)
-  await role.getByRole("button", { name: "Finish role handoff" }).click()
-  await expect(role).toContainText("Handed to Sam Okafor.")
+test("a club member takes the role over: the old role is open, the person is not duplicated, and tasks move without a claim", async ({ page }) => {
+  await openRolePage(page, "r-fin", "Treasurer")
+  const before = (await savedDemo(page)).nodes.filter((n: Node) => n.ownerId === "maya" && n.status !== "done") as Node[]
+  expect(before.length).toBeGreaterThan(0)
+  const step = await openStep(page, "name")
+  await step.getByLabel("Who takes over?").selectOption({ label: "Sam Okafor · Marketing lead" })
+  await expect(step).toContainText("Marketing lead will be open until someone takes it.")
+  await expect(step.getByLabel("Their name")).toHaveCount(0)
+  await step.getByRole("button", { name: "Name", exact: true }).click()
+  await expectStep(page, "name", "done")
+  expect(await incomingIdOf(page, "r-fin")).toBe("sam")
+  await setLearning(page, "sam")
+  await meet(page, "alex", "sam")
+  // Step 5 lists the tasks that will move.
+  await expect(await openStep(page, "handover")).toContainText(before[0].title)
+  await confirmHandover(page)
+  await expect(page.locator("main")).toContainText("Handed over to Sam Okafor")
 
-  // Sam is the Treasurer now and has the open tasks to claim; Maya left the View as list; Settings still save.
-  const state = await page.evaluate(() => JSON.parse(localStorage.getItem("platypus.v1.demo")!))
+  const state = await savedDemo(page)
   expect(state.people.filter((p: { name: string }) => p.name === "Sam Okafor")).toHaveLength(1)
-  expect(state.roles.find((r: { id: string }) => r.id === "r-fin").holderId).toBe("sam")
-  expect(state.roles.find((r: { id: string }) => r.id === "r-mkt").holderId).toBeNull()
-  expect(state.nodes.filter((n: { ownerId: string; status: string }) => n.ownerId === "sam" && n.status === "unclaimed").length).toBeGreaterThan(0)
+  expect(state.roles.find((r: { id: string }) => r.id === "r-fin")!.holderId).toBe("sam")
+  expect(state.roles.find((r: { id: string }) => r.id === "r-mkt")!.holderId).toBeNull()
+  // Decision 8 (supersedes D-2a): every open task is Sam's; Not claimed became To do, every other status stayed.
+  for (const old of before) {
+    const now = state.nodes.find((n: Node) => n.id === old.id)! as Node
+    expect(now.ownerId, old.id).toBe("sam")
+    expect(now.status, old.id).toBe(old.status === "unclaimed" ? "accepted" : old.status)
+  }
+  expect(state.nodes.filter((n: Node) => n.ownerId === "sam" && n.status === "unclaimed")).toHaveLength(0)
   await page.goto("/#/settings")
   const settings = page.getByTestId("club-settings")
   await settings.getByLabel("Club name", { exact: true }).fill("Desert Founders Stage Two")
   await expect(settings.getByRole("status")).toContainText("Saved")
 })
 
+// Leaving a role open is a separate lead action with no step gates (contract §4): "Leave the role open", then "Leave it open".
 test("a role can be left open, and then handed to someone later", async ({ page }) => {
-  const role = await readyToFinish(page)
-  await role.getByLabel("Who takes over?").selectOption({ label: "Nobody yet (leave it open)" })
-  await role.getByRole("button", { name: "Finish role handoff" }).click()
-  await expect(role).toContainText("Left open: Treasurer has no officer yet.")
-  await role.getByRole("button", { name: "Hand over to someone" }).click()
-  // The president answers for the open role; the work already done is kept.
-  await expect(role.getByLabel("Outgoing interview · fictional example only")).toBeEnabled()
-  await expect(role.getByTestId("handbook-draft")).toBeVisible()
-  await expect(role.getByLabel("Who takes over?")).toBeVisible()
-  await expect(role.getByRole("option", { name: "Nobody yet (leave it open)" })).toHaveCount(0)
+  await openRolePage(page, "r-fin", "Treasurer")
+  const step = await openStep(page, "name")
+  await step.getByRole("button", { name: "Leave the role open", exact: true }).click()
+  await expect(step).toContainText("Treasurer will have no officer, and its open tasks will have no owner.")
+  await step.getByRole("button", { name: "Leave it open", exact: true }).click()
+  await expect(page.getByTestId("handed-over")).toHaveText(/^Left open/)
+  expect((await savedDemo(page)).roles.find((r: { id: string }) => r.id === "r-fin")!.holderId).toBeNull()
+  // Later the president names someone on step 1; that opens a new round. A role nobody holds cannot be "left open" again.
+  const again = await openStep(page, "name")
+  await expect(again.getByLabel("Who takes over?")).toBeVisible()
+  await expect(again.getByRole("button", { name: "Leave the role open" })).toHaveCount(0)
+  await nameNext(page, { name: "Riley Example" })
+  await expectStep(page, "read", "waiting")
+  await expect(page.getByTestId("handed-over")).toHaveCount(0)
+  const record = (await savedDemo(page)).handoffRoles.find((r: { roleId: string }) => r.roleId === "r-fin")!
+  expect(record.completed).toBe(false)
 })
 
-test("one role can be handed over without a club-wide season", async ({ page }) => {
+test("one role can be handed over without a club-wide season: naming creates that role's record and no other", async ({ page }) => {
   await page.goto("/#/handoff")
-  await expect(page.getByRole("button", { name: "Save dates" })).toBeVisible()
-  await page.evaluate(() => { const s = JSON.parse(localStorage.getItem("platypus.v1.demo")!); s.handoff = null; s.handoffRoles = []; localStorage.setItem("platypus.v1.demo", JSON.stringify(s)) })
-  await page.reload()
-  await expect(page.getByRole("button", { name: "Start handoff season" })).toBeVisible()
-  await page.getByRole("button", { name: /^Treasurer handbook/ }).click()
-  await page.getByRole("button", { name: "Hand over this role" }).click()
-  const role = page.getByRole("region", { name: "Treasurer handbook" })
-  await expect(role.getByRole("button", { name: "Draft role handbook" })).toBeVisible()
-  // Only the Treasurer joined; the button now starts the full season, not "Save dates".
-  await expect(page.getByRole("button", { name: "Start handoff season" })).toBeVisible()
+  await rewriteDemo(page, s => ({ ...s, handoff: null, handoffRoles: [] }))
+  await expect(page.getByRole("button", { name: "Start handoff season" })).toHaveCount(0)
   await expect(page.getByRole("button", { name: "Save dates" })).toHaveCount(0)
-  const roles = await page.evaluate(() => JSON.parse(localStorage.getItem("platypus.v1.demo")!).handoffRoles.map((r: { roleId: string }) => r.roleId))
+  await openRolePage(page, "r-fin", "Treasurer")
+  await expectStep(page, "name", "mine")
+  await expect(page.getByRole("button", { name: "Start this role's handoff" })).toHaveCount(0)
+  await nameNext(page, { name: "Incoming Treasurer (example)" })
+  await expect(page.getByLabel("Role handoff starts")).toHaveCount(0)
+  const roles = (await savedDemo(page)).handoffRoles.map((r: { roleId: string }) => r.roleId)
   expect(roles).toEqual(["r-fin"])
+  await expectStep(page, "read", "waiting")
 })

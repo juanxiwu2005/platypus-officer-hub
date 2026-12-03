@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test"
-import { closeRail } from "./helpers"
+import { changeEventDate, closeRail } from "./helpers"
 
 // DX-22: when a step is moved, the dots glide to their new places with a transform (not left/top) while the lines dim, and a
 // window resize does not glide. Reduce Motion: it all happens at once.
@@ -87,8 +87,8 @@ test.describe("Reduce Motion", () => {
   test.use({ reducedMotion: "reduce" })
   test("the steps are simply at their new places when the date changes", async ({ page }) => {
     await openFlow(page)
-    await page.getByTestId("event-date").fill("2027-06-30")
-    await expect(page.getByTestId("event-date")).toHaveValue("2027-06-30")
+    await changeEventDate(page, "2027-06-30")
+    await expect(page.getByTestId("event-date-text")).toHaveAttribute("datetime", "2027-06-30")
     expect(await page.locator(".metro").evaluate(el => el.classList.contains("is-settling"))).toBe(false)
     expect(await nodeOf(page, "plan").evaluate(el => getComputedStyle(el).transitionDuration)).toMatch(/^0s/)
   })

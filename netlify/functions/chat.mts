@@ -7,6 +7,7 @@ import { RULES } from "../../src/data/rules.ts"
 import { SHARED_POOL } from "../../src/data/sharedPool.ts"
 import { formSnapshot, knownDates } from "../../src/lib/aiContext.ts"
 import { cleanData, contextFrom } from "../lib/clean.mts"
+import { cleanPlaybookAsk } from "../../src/lib/playbookAskWire.ts"
 
 /**
  * /api/chat — the single entry point behind the Ask panel (v1.1).
@@ -22,19 +23,24 @@ export default async (req: Request) => {
     const message = str(body.message, 1000)
     if (!message) throw new BadRequest("Please type a message.")
     const ctx = contextFrom(body.context)
+    // A background form read may fill this form or clarify it, never propose unrelated writes.
+    const formOnly = body.purpose === "form"
     // New tasks and events go to the model, which fills the form from the whole message (M2b).
     const local = parseCommand(message, ctx).filter(op => op.op !== "answer_question" && op.op !== "create_event" && op.op !== "add_node")
-    if (local.length) return json({ cards: [{ kind: "changes", ops: local }], source: "rules", model: null })
+    if (!formOnly && local.length) return json({ cards: [{ kind: "changes", ops: local }], source: "rules", model: null })
     const focus = body.focus && typeof body.focus === "object" ? { kind: str((body.focus as Record<string, unknown>).kind, 20), id: str((body.focus as Record<string, unknown>).id, 120), title: str((body.focus as Record<string, unknown>).title, 160) } : null
     // "form": the browser already shows the new event/task form and only wants it filled in from the message.
     // The model then needs the club, roles, people and events, not every task, the shared pool or the rule text.
-    const formOnly = body.purpose === "form"
     const data = formOnly ? formSnapshot(cleanData(body.data)) : cleanData(body.data)
     const allowedDates = knownDates(data)
     const history = (Array.isArray(body.history) ? body.history : []).slice(-6).map(h => ({ role: h?.role === "assistant" ? "assistant" : "user", text: str(h?.text, 400) })).filter(h => h.text)
+    // Ask AI on a Playbook question: its context (src/lib/playbookAsk.ts), checked and capped, passed to the model as data only.
+    // No new behaviour reads it here; a future AI harness consumes it at this point (docs/feedback-fix/PLAYBOOK_ASK_INTERFACE.md).
+    // Its dates are not added to allowedDates: the assistant may not write them as new facts.
+    const playbookQuestion = formOnly ? null : cleanPlaybookAsk(body.playbookQuestion)
     const user = formOnly
       ? { message, page: str(body.page, 40), focus, history, clubData: data }
-      : { message, page: str(body.page, 40), focus, history, clubData: data, sharedPool: SHARED_POOL, rules: RULES.map(({ id, short, text }) => ({ id, short, text })) }
+      : { message, page: str(body.page, 40), focus, history, clubData: data, sharedPool: SHARED_POOL, rules: RULES.map(({ id, short, text }) => ({ id, short, text })), ...(playbookQuestion ? { playbookQuestion } : {}) }
     const { data: reply, model, provider } = await chatJSON({ task: "chat",
       system: CHAT_SYSTEM,
       user: JSON.stringify(user),
@@ -46,7 +52,8 @@ export default async (req: Request) => {
       // line) and the browser waited for nothing. Stop in time and answer with a clean error; the browser falls back.
       timeoutMs: syncAiBudgetMs(),
     })
-    return json({ cards: sanitizeCards(reply, ctx, allowedDates), source: "ai", model, provider })
+    const cards = sanitizeCards(reply, ctx, allowedDates)
+    return json({ cards: formOnly ? cards.filter(card => card.kind === "form" || card.kind === "text") : cards, source: "ai", model, provider })
   } catch (e) { return fail(e) }
 }
 export const config: Config = { path: "/api/chat", method: "POST" }

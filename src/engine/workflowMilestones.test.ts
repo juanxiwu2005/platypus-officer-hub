@@ -158,4 +158,12 @@ describe("versioned one/two-day workflow graph", () => {
     expect(workflowMilestoneGraphError(withDetails("x".repeat(401)), steps(), ops)).toContain("400 characters")
     expect(workflowMilestoneGraphError(withDetails(42), steps(), ops)).toContain("400 characters")
   })
+  it("accepts a hand-set lane side and rank, and rejects anything else", () => {
+    const placed = (side: unknown, order: unknown) => { const value = graph(); Object.assign(value.teamBranches[0], { side, order }); return value }
+    const ops = new Set(["ops"])
+    expect(workflowMilestoneGraphError(placed("above", 0), steps(), ops)).toBeNull()
+    expect(workflowMilestoneGraphError(placed("below", 3), steps(), ops)).toBeNull()
+    expect(workflowMilestoneGraphError(placed("left", 0), steps(), ops)).toContain("above or below")
+    expect(workflowMilestoneGraphError(placed("above", 1.5), steps(), ops)).toContain("above or below")
+  })
 })

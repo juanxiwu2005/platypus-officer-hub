@@ -5,29 +5,20 @@ import { clubDraft, validateClub } from "../data/settings"
 import { officers } from "../data/permissions"
 import { aiSnapshot } from "../lib/aiContext"
 import { commandContext } from "../lib/commands"
-import { handbookSources, sourceFingerprint } from "../lib/handbook"
-import { roleProgress } from "../pages/Handoff"
+import { handoverSteps } from "../lib/handoverSteps"
+import { handOver, oldSeason } from "./handoverHelpers"
 import type { DemoState } from "../data/types"
-import type { HandoffAction } from "../data/handoff"
 
 /** Handoff stage 1 (docs/HANDOFF_EXECUTION_PLAN.md §3): bugs B1, B4 and B6 from docs/HANDOFF_REDESIGN_PLAN.md. */
-const act = (s: DemoState, action: HandoffAction) => reducer(s, { type: "handoffAction", action })
-const as = (s: DemoState, viewerId: string) => ({ ...s, viewerId })
 
-/** The seed club with a fresh season (the default seed has none), so the tests don't depend on the sample season. */
+/** The seed club with a fresh club-wide season (the saved shape of the removed season start), so the tests don't depend on the sample season. */
 function season(): DemoState {
-  const s = seedDemo()
-  return act({ ...s, handoff: null, handoffRoles: [] }, { kind: "start", from: s.today, to: "2026-11-21" })
+  return oldSeason({ ...seedDemo(), handoff: null, handoffRoles: [] })
 }
 
-/** Treasurer (Maya) handed to a new fictional officer. */
+/** Treasurer (Maya) handed to a new fictional officer through the five steps (the handbook is no longer part of it). */
 function handedOver(name = "Taylor Example", prep: (s: DemoState) => DemoState = s => s): DemoState {
-  let s = prep(season())
-  const sources = handbookSources(s, "r-fin")
-  s = act(s, { kind: "draft", roleId: "r-fin", raw: { entries: sources.slice(0, 3).map(x => ({ sourceId: x.id })) }, fingerprint: sourceFingerprint(sources), model: null, source: "test" })
-  s = act(as(s, "maya"), { kind: "confirm", roleId: "r-fin" })
-  s = act(as(s, "alex"), { kind: "approve", roleId: "r-fin" })
-  return act(s, { kind: "complete", roleId: "r-fin", incomingName: name })
+  return handOver(prep(season()), "r-fin", { kind: "new", name })
 }
 
 describe("B1: the club keeps working after a role handoff", () => {
@@ -92,14 +83,6 @@ describe("B4: a role added during an open season joins it", () => {
     expect(saved.handoff?.roleIds).toContain("r-new")
   })
 
-  it("Save dates also brings in roles that were missing (older saved data)", () => {
-    const s = season()
-    const missing = { ...s, roles: [...s.roles, { id: "r-new", displayName: "Events Chair", fn: "programs" as const, holderId: null, reportsToId: null }] }
-    const next = act(missing, { kind: "start", from: s.today, to: "2026-11-25" })
-    expect(next.handoff?.to).toBe("2026-11-25")
-    expect(next.handoffRoles.some(r => r.roleId === "r-new")).toBe(true)
-  })
-
   it("without a season, adding a role does not start one", () => {
     const s = seedDemo()
     const plain = { ...s, handoff: null, handoffRoles: [] }
@@ -111,16 +94,13 @@ describe("B4: a role added during an open season joins it", () => {
   })
 })
 
-describe("B6: the interview step is not done before anyone writes it", () => {
-  it("a new season starts with empty interviews, so step 1 is still to do", () => {
-    const s = season()
+describe("B6: no step is done before anyone acts", () => {
+  it("a fresh season shows the five steps with none done, so step 1 is still to do", () => {
+    const s = { ...season(), viewerId: "alex" }
     expect(s.handoffRoles.every(r => r.interview.length === 0)).toBe(true)
-    expect(roleProgress(s.handoffRoles.find(r => r.roleId === "r-fin"))).toEqual({ done: 0, stage: "Interview" })
-  })
-
-  it("saving the interview completes step 1", () => {
-    const s = act(as(season(), "maya"), { kind: "interview", roleId: "r-fin", lines: ["Reconcile after every event."] })
-    expect(roleProgress(s.handoffRoles.find(r => r.roleId === "r-fin")).done).toBe(1)
+    const steps = handoverSteps(s, "r-fin")
+    expect(steps.map(x => x.done)).toEqual([false, false, false, false, false])
+    expect(steps[0]).toMatchObject({ id: "name", mine: true, locked: false })
   })
 
   it("the sample club's season keeps its example interviews (Phase 3 sample data unchanged)", () => {

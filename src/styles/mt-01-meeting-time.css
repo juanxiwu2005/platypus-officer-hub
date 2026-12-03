@@ -1,0 +1,110 @@
+/* Meeting time v6 (Juanxi 2026-12-02): "Schedule a meeting" (attendees, When, three suggested times, one row per
+   attendee across the day) and "My availability" (the When2meet-style grid, view-only until Edit).
+   Colours: every-week time uses --accent, only-this-week time uses --once (purple); a usual half hour taken off one week
+   is an empty cell with a teal edge. Component: src/components/MeetingFinder.tsx and MyAvailability.tsx. */
+.mt-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s5); }
+.mt-grow { flex: 1; }
+
+/* Schedule a meeting: the form */
+.mt-form { display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: var(--s4) var(--s5); align-items: center; margin-bottom: var(--s6); }
+.mt-form > label, .mt-fl { font-size: var(--fs-sm); color: var(--muted); }
+.mt-title { width: 100%; max-width: 520px; }
+.mt-when { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s4); }
+.mt-date { display: inline-flex; align-items: center; gap: var(--s2); }
+.mt-date > span { min-width: 7.5em; text-align: center; font-weight: 600; white-space: nowrap; }
+.mt-lens { display: inline-flex; flex-wrap: wrap; gap: var(--s3); }
+.mt-lens .chip[aria-pressed="true"], .mt-it[aria-pressed="true"] .ck { color: var(--accent-ink); }
+.mt-lens .chip[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); font-weight: 600; }
+
+/* Attendees: chips and the picker */
+.mt-att { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3); min-height: var(--control-h); padding: var(--s2) var(--s4); border: 1px solid var(--control-line); border-radius: var(--r-md); background: var(--surface); }
+.mt-pc { display: inline-flex; align-items: center; gap: var(--s2); padding: var(--s1) var(--s2) var(--s1) var(--s1); border-radius: var(--r-pill); background: var(--surface-2); font-size: var(--fs-md); white-space: nowrap; }
+.mt-pc button { width: 24px; height: 24px; border: 0; border-radius: var(--r-circle); background: none; color: var(--muted); cursor: pointer; font-size: var(--fs-base); line-height: 1; }
+.mt-pc button:hover { background: var(--line); }
+.mt-add { min-height: var(--control-h-sm); padding: 0 var(--s5); border: 1px dashed var(--control-line); border-radius: var(--r-pill); background: none; color: var(--accent-ink); font-weight: 600; cursor: pointer; white-space: nowrap; }
+.mt-pop { position: absolute; left: 0; top: calc(100% + 6px); z-index: var(--z-dropdown); width: min(340px, 86vw); padding: var(--s4); border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); box-shadow: var(--shadow); }
+.mt-pop input { width: 100%; margin-bottom: var(--s3); }
+.mt-pop h4 { margin: var(--s4) var(--s3) var(--s2); font-size: var(--fs-xs); color: var(--muted); font-weight: 600; }
+.mt-it { display: flex; align-items: center; gap: var(--s4); width: 100%; min-height: 36px; padding: var(--s3) var(--s4); border: 0; border-radius: var(--r-sm); background: none; cursor: pointer; text-align: left; font-size: var(--fs-md); }
+.mt-it:hover { background: var(--surface-2); }
+.mt-it .ck { width: 18px; text-align: center; font-weight: 700; }
+.mt-it .r { margin-left: auto; font-size: var(--fs-xs); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* Suggested times: everyone free in teal, one person short in amber. */
+.mt-sugg { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s4); }
+.mt-sg { min-height: 32px; padding: 0 var(--s5); border: 1px solid var(--accent); border-radius: var(--r-pill); background: var(--accent-soft); color: var(--accent-ink); font-weight: 600; cursor: pointer; white-space: nowrap; }
+.mt-sg.near { border-color: var(--warn); background: var(--warn-soft); color: var(--warn); }
+.mt-sg[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
+.mt-sg.near[aria-pressed="true"] { background: var(--warn); color: var(--surface); }
+
+/* The day: one row per attendee. Free is one strong teal for everyone, so a light cell never reads as "only some people free". */
+.mt-dayhead { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s4) var(--s6); margin: var(--s2) 0 var(--s3); }
+.mt-dayhead h3 { margin: 0; font-size: var(--fs-base); }
+.mt-legend, .mt-keys { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3) var(--s6); font-size: var(--fs-sm); color: var(--muted); }
+.mt-legend { margin-left: auto; gap: var(--s3); }
+.mt-legend i, .mt-keys i { display: inline-block; width: 16px; height: 12px; border-radius: var(--r-xs); vertical-align: -1px; }
+.mt-legend i.f { background: color-mix(in srgb, var(--accent) 80%, var(--surface-2)); }
+.mt-legend i.x { background: repeating-linear-gradient(135deg, var(--surface-2) 0 4px, transparent 4px 8px); border: 1px solid var(--line); }
+.mt-scroll { overflow-x: auto; }
+.mt-board { position: relative; min-width: 600px; user-select: none; -webkit-user-select: none; touch-action: pan-y; }
+.mt-row { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 10px; align-items: center; height: 40px; }
+.mt-row + .mt-row { border-top: 1px solid var(--line); }
+.mt-row.axis { height: 24px; }
+.mt-who { display: flex; align-items: center; gap: var(--s3); overflow: hidden; font-size: var(--fs-md); white-space: nowrap; }
+.mt-mark { flex: none; width: 16px; text-align: center; font-weight: 700; }
+.mt-mark.ok { color: var(--accent-ink); }
+.mt-mark.no { color: var(--late); }
+.mt-track, .mt-ticks { display: grid; grid-template-columns: repeat(28, minmax(0, 1fr)); height: 100%; }
+.mt-track { cursor: pointer; }
+.mt-track i { margin: 7px 0; border-left: 1px solid var(--line); }
+.mt-track i.on { background: color-mix(in srgb, var(--accent) 80%, var(--surface-2)); }
+.mt-track i.off { background: repeating-linear-gradient(135deg, var(--surface-2) 0 4px, transparent 4px 8px); }
+.mt-ticks span { font-size: var(--fs-xs); color: var(--muted); white-space: nowrap; }
+.mt-ticks span::before, .mt-h::before { content: attr(data-h); }
+/* The meeting itself: drag to move, drag the right edge to change the length. */
+.mt-band { position: absolute; top: 24px; bottom: 0; left: calc(160px + (100% - 160px) * var(--k) / 28); width: calc((100% - 160px) * var(--n) / 28); border: 2px solid var(--accent); border-radius: var(--r-sm); background: color-mix(in srgb, var(--accent) 12%, transparent); cursor: grab; touch-action: none; }
+.mt-band.clash { border-color: var(--warn); background: color-mix(in srgb, var(--warn) 12%, transparent); }
+.mt-band:active { cursor: grabbing; }
+.mt-grip { position: absolute; right: -6px; top: 50%; width: 10px; height: 28px; margin-top: -14px; border-radius: var(--r-xs); background: var(--accent); cursor: ew-resize; }
+.mt-band.clash .mt-grip { background: var(--warn); }
+/* Room for a second calendar button beside Draft invite. */
+.mt-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--s4); margin-top: var(--s5); }
+
+/* My availability: narrower than the card and centred (Juanxi 2026-12-02). */
+.mt-mine { max-width: 880px; margin: 0 auto; }
+.mt-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s4) var(--s5); margin-bottom: var(--s5); }
+.mt-weeknav { display: inline-flex; align-items: center; gap: var(--s3); }
+.mt-weeknav > span { min-width: 9.5em; text-align: center; font-size: var(--fs-md); white-space: nowrap; }
+.mt-etools { display: inline-flex; flex-wrap: wrap; gap: var(--s4); }
+.mt-confirm { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s4) var(--s5); margin-bottom: var(--s5); padding: var(--s5); border-radius: var(--r-md); background: var(--late-soft); }
+.mt-frame { margin: 0 calc(-1 * var(--s4)); padding: var(--s4); border: 2px solid transparent; border-radius: var(--r-md); }
+.mt-frame.once { border: 2px dashed var(--once); background: color-mix(in srgb, var(--once-soft) 45%, transparent); }
+.mt-cap { margin: 0 0 var(--s4); font-size: var(--fs-md); font-weight: 600; color: var(--once); }
+.mt-cap span { padding: var(--s1) var(--s5); border-radius: var(--r-pill); background: var(--once-soft); }
+.mt-grid { display: grid; gap: 3px; user-select: none; -webkit-user-select: none; }
+.mt-gr { display: grid; grid-template-columns: 40px repeat(7, minmax(0, 1fr)); gap: 3px; align-items: center; }
+.mt-gr.head span { display: grid; padding-bottom: var(--s2); font-size: var(--fs-xs); line-height: 1.2; text-align: center; color: var(--muted); }
+.mt-gr.head span b { font-size: var(--fs-md); color: var(--ink); }
+.mt-gr.head span.today b { color: var(--accent-ink); }
+.mt-h { padding-right: var(--s3); font-size: var(--fs-xs); line-height: 1; text-align: right; color: var(--muted); transform: translateY(-5px); }
+.mt-c { height: 18px; padding: 0; border: 0; border-radius: var(--r-xs); background: var(--surface-2); cursor: pointer; touch-action: pan-y; }
+.mt-c.week { background: var(--accent); }
+.mt-c.once { background: var(--once); }
+.mt-c.off { box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--accent) 55%, transparent); }
+.mt-grid:not(.view) .mt-c:hover { filter: brightness(1.12); }
+.mt-grid.view .mt-c { cursor: default; }
+.mt-keys { margin-top: var(--s5); }
+.mt-keys i.w { background: var(--accent); }
+.mt-keys i.o { background: var(--once); }
+.mt-keys i.f { background: var(--surface-2); box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--accent) 55%, transparent); }
+
+/* Phones: the remove button on an attendee reaches 32px (DX-04). This file loads after dx-04, so the rule lives here. */
+@media (pointer: coarse) {
+  .mt-pc button { width: 32px; height: 32px; }
+}
+
+@media (max-width: 600px) {
+  .mt-form { grid-template-columns: minmax(0, 1fr); }
+  .mt-form > label, .mt-fl { margin-bottom: calc(-1 * var(--s3)); }
+  .mt-gr { grid-template-columns: 32px repeat(7, minmax(0, 1fr)); }
+}

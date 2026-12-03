@@ -1,8 +1,10 @@
+import { inactiveEventIds, onInactiveEvent } from "../data/eventLifecycle"
 import type { DemoState, Event, Node } from "../data/types"
-import { isOfficer } from "../data/permissions"
+import { canLead, isOfficer } from "../data/permissions"
+import { isLead } from "../data/capabilities"
 import { fmtShort, fromISO, toISO } from "../lib/dates"
 import { taskActionLink } from "./actionLinks"
-import type { ReminderInput, ReminderPerson, ReminderRuntime, ReminderTaskFacts } from "./contracts"
+import type { ReminderDelivery, ReminderInput, ReminderPerson, ReminderRuntime, ReminderTaskFacts } from "./contracts"
 
 const text = (value: string) => value.trim().replace(/\s+/g, " ")
 const sentence = (value: string) => /[.!?]$/.test(value) ? value : `${value}.`
@@ -11,6 +13,18 @@ const sentence = (value: string) => /[.!?]$/.test(value) ? value : `${value}.`
 function eventDay(value: string): string | null {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return null
   return toISO(fromISO(value)) === value ? fmtShort(value) : null
+}
+
+const STEP_REQUIREMENTS = new Set(["venue", "registry", "quotes", "quote", "budget", "budgetRequest", "usg", "purchaseRequest", "ritm", "sap", "speakerPacket", "usgspeaker", "headcount", "feedback"])
+/**
+ * What Task Details shows as the task's description. Typed instructions, or the specific line for a known ASU step;
+ * otherwise the task's own "why" (for a template step it says what to make), so the page does not just repeat the title.
+ * Reminder emails keep requirement() as it is.
+ */
+export function taskDescription(state: DemoState, node: Node): string {
+  const event = node.eventId ? state.events.find(e => e.id === node.eventId) : undefined
+  if (node.instructions?.trim() || (node.stepKey && STEP_REQUIREMENTS.has(node.stepKey)) || !text(node.why ?? "")) return requirement(node, event)
+  return sentence(text(node.why))
 }
 
 function requirement(node: Node, event: Event | undefined): string {
@@ -83,23 +97,34 @@ export function buildReminderFacts(state: DemoState, nodeId: string): ReminderTa
 export function reminderPeople(state: DemoState): ReminderPerson[] {
   return state.people.map(person => {
     const active = isOfficer(person)
-    const role = state.roles.find(r => r.id === person.roleId && r.holderId === person.id)
     return {
       id: person.id, name: person.name, email: person.email, active,
-      lead: active && (role?.fn === "president" || role?.fn === "vice_president"),
+      lead: isLead(state, person.id),
       channel: person.channels[0] ?? "email",
     }
   })
 }
 
+/**
+ * Who signs a reminder email (C2, 2026-11-27): the president or VP who is preparing it, by their saved name. An automatic
+ * email is prepared by nobody, so it has no sign-off; the app never signs one with a name it guessed.
+ */
+export function reminderSenderName(state: DemoState, via?: ReminderDelivery["via"]): string | null {
+  if (via === "automatic" || !canLead(state)) return null
+  return state.people.find(p => p.id === state.viewerId)?.name ?? null
+}
+
 /** Adapt facts without effects or runtime changes. */
 export function buildReminderInput(state: DemoState, runtime: ReminderRuntime): ReminderInput {
+  const inactive = inactiveEventIds(state)
   return {
     today: state.today,
     mode: state.org.settings.reminderMode ?? null,
     maxPerTask: state.org.settings.maxRemindersPerTask,
     people: reminderPeople(state),
+    // A cancelled or archived event's tasks get no reminders (Events design A v2, 2026-12-02); their history is kept.
     tasks: state.nodes.flatMap(node => {
+      if (onInactiveEvent(state, node, inactive)) return []
       const facts = buildReminderFacts(state, node.id)
       return facts ? [facts] : []
     }),

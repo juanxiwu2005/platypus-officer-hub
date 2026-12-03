@@ -1,42 +1,55 @@
 import { expect, type Page } from "@playwright/test"
-import { fillMission, passReminders } from "./ob-helpers"
 import { onboardingCopy as c } from "../src/onboarding/copy"
 
+// ob-7 (2026-12-02): name → mission → start → work groups → who does what (Continue creates the club) → invite → ready.
 export const continueSetup = (page: Page) => page.getByRole("button", { name: c.next, exact: true }).click()
-/** Every public setup entrance now uses Start's founder screens. Stops on Constitution. */
+export const h1 = (page: Page, name: string) => expect(page.getByRole("heading", { level: 1, name })).toBeVisible()
+/** Every public setup entrance uses Start's founder screens. Stops on screen 1 with the name typed. */
 export async function openSetup(page: Page, name = "Fictional Launch Club", path = "/#/setup") {
   await page.goto(path)
-  await page.getByLabel("Club name", { exact: true }).fill(name)
-  await continueSetup(page)
+  await page.getByLabel(c.founder.name.field, { exact: true }).fill(name)
 }
-export async function setupToTeam(page: Page, name?: string) {
-  await openSetup(page, name)
-  await page.getByRole("button", { name: c.founder.constitution.skip }).click()
-  await fillMission(page)
+/** Name → Mission: Continue, then the first mission idea (or `mission` typed). */
+export async function setupToStart(page: Page, name?: string, path?: string, mission?: string) {
+  await openSetup(page, name, path)
   await continueSetup(page)
-}
-export async function setupToConfirm(page: Page, name?: string, event = true) {
-  await setupToTeam(page, name)
+  await expect(page).toHaveURL(/#\/welcome\/founder\/mission$/)
+  if (mission) await page.getByLabel(c.founder.mission.field, { exact: true }).fill(mission)
+  else await page.getByRole("button", { name: c.founder.mission.presets[0] }).click()
   await continueSetup(page)
-  if (event) {
-    await page.getByRole("button", { name: "Spring dinner", exact: true }).click()
-    await page.getByRole("button", { name: c.founder.firstEvent.cta, exact: true }).click()
-    await continueSetup(page)
-  } else await page.getByRole("button", { name: c.skip, exact: true }).click()
-  await passReminders(page)
-  await expect(page).toHaveURL(/#\/welcome\/founder\/confirm$/)
+  await expect(page).toHaveURL(/#\/welcome\/founder\/start$/)
 }
+/** Start → Who does what with the standard officers (Standard officers moves on by itself), through Work groups. */
+export async function setupToTeam(page: Page, name?: string, path?: string) {
+  await setupToStart(page, name, path)
+  await page.getByRole("button", { name: new RegExp(c.founder.start.standard) }).click()
+  await expect(page).toHaveURL(/#\/welcome\/founder\/groups$/)
+  await continueSetup(page)
+  await expect(page).toHaveURL(/#\/welcome\/founder\/team$/)
+}
+/** Continue on Who does what creates the club, then Invite → Ready → Go to Reminders. */
 export async function finishSetup(page: Page) {
-  await page.getByRole("button", { name: c.founder.confirm.start, exact: true }).click()
+  await continueSetup(page)
   await expect(page).toHaveURL(/#\/welcome\/founder\/invite$/)
-  await page.getByRole("button", { name: c.founder.invite.today, exact: true }).click()
+  await continueSetup(page)
+  await expect(page).toHaveURL(/#\/welcome\/founder\/ready$/)
+  await page.getByRole("button", { name: c.founder.ready.today, exact: true }).click()
   await expect(page.locator("main h1")).toHaveText("Reminders")
 }
-export const setupRole = async (page: Page, title: string) => {
-  const index = await page.locator(".ob-role-title").evaluateAll((els, t) => els.findIndex(e => (e as HTMLTextAreaElement).value === t), title)
-  expect(index, `Role ${title} exists`).toBeGreaterThanOrEqual(0)
-  return page.locator(".ob-role").nth(index)
+/** Start: choose "Import your constitution", which opens the reading (on Team up to ob-6). */
+export async function openConstitution(page: Page) {
+  const open = page.getByRole("button", { name: new RegExp(c.founder.start.constitution) })
+  if (await open.getAttribute("aria-pressed") !== "true") await open.click()
+  await expect(page.getByTestId("constitution-import")).toBeVisible()
 }
+/** Who does what: press a role's card on the organization chart; its fields open in the editor. */
+export async function pickRole(page: Page, title: string) {
+  await page.locator(".ob7-card", { has: page.locator("b", { hasText: new RegExp(`^${title}$`) }) }).first().click()
+  await expect(page.getByRole("complementary", { name: c.founder.team.editing }).getByRole("heading", { level: 2 })).toHaveText(title)
+  return page.getByRole("complementary", { name: c.founder.team.editing })
+}
+/** The role titles on the chart, in the order of the role list. */
+export const chartTitles = (page: Page) => page.locator(".ob7-card b").allTextContents()
 
 export const savedSetupDraft = (page: Page) => page.evaluate(() => new Promise<{ club: { name: string; mission: string } } | null>(resolve => {
   const req = indexedDB.open("platypus.docs", 1)

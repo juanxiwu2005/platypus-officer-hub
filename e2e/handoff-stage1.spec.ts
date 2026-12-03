@@ -1,30 +1,20 @@
-import { expect, test, type Page } from "@playwright/test"
+import { expect, test } from "@playwright/test"
 import { openMore, viewAs } from "./helpers"
+import { expectStep, handOver, nameNext, openRoleFromBoard, openRolePage, setLearning, incomingIdOf, stepOf } from "./handoffHelpers"
 
-// Handoff stage 1 (docs/HANDOFF_EXECUTION_PLAN.md §3). The sample club's handoff season is already open (P3-A).
+// Handoff stage 1 (docs/HANDOFF_EXECUTION_PLAN.md §3), on the five-step role page (2026-11-29,
+// docs/feedback-fix/HANDOFF_FIVE_STEP_CONTRACT.md). The sample club's roles are already in a handoff (P3-A).
 test.beforeEach(async ({ page }) => {
   await page.route("**/api/health", r => r.fulfill({ json: { ok: true, configured: true, provider: "mock", model: "mock" } }))
-  await page.route("**/api/handbook/draft", r => r.fulfill({ json: { entries: [{ sourceId: "interview:r-fin:1" }], model: "mock", provider: "mock", source: "ai" } }))
+  // No step calls the AI; a handbook draft request would be a regression.
+  await page.route("**/api/handbook/draft", r => r.fulfill({ status: 500, json: { error: "not_expected" } }))
 })
 
-/** Treasurer: draft, Maya confirms, Alex approves, finish. Leaves the viewer on Alex (the president). */
-async function handOverTreasurer(page: Page) {
-  await page.goto("/#/handoff")
-  await expect(page.getByRole("button", { name: "Save dates" })).toBeVisible()
-  await page.getByRole("button", { name: /^Treasurer handbook/ }).click()
-  const role = page.getByRole("region", { name: "Treasurer handbook" })
-  await role.getByRole("button", { name: "Draft role handbook" }).click()
-  await expect(role.getByTestId("handbook-draft")).toBeVisible()
-  await viewAs(page, "maya")
-  await role.getByRole("button", { name: "Confirm as outgoing officer", exact: true }).click()
-  await viewAs(page, "alex")
-  await role.getByRole("button", { name: "Approve as president", exact: true }).click()
-  await role.getByRole("button", { name: "Finish role handoff" }).click()
-  await expect(role).toContainText("Handed to Incoming Treasurer (example)")
-}
-
-test("after a role handoff, Settings still save and the former officer leaves the View as list", async ({ page }) => {
-  await handOverTreasurer(page)
+test("after a role handover, Settings still save and the former officer leaves the View as list", async ({ page }) => {
+  const drafts: string[] = []
+  page.on("request", r => { if (r.url().includes("/api/handbook/draft")) drafts.push(r.url()) })
+  await handOver(page, "r-fin", { name: "Incoming Treasurer (example)" })
+  await expect(page.locator("main")).toContainText("Handed over to Incoming Treasurer (example)")
   await openMore(page)
   const options = await page.getByTestId("view-as").locator("option").allTextContents()
   expect(options.some(o => o.startsWith("Incoming Treasurer (example)"))).toBe(true)
@@ -37,33 +27,32 @@ test("after a role handoff, Settings still save and the former officer leaves th
   await expect(settings.getByRole("status")).toContainText("Saved")
   await page.reload()
   await expect(page.getByTestId("club-settings").getByLabel("Club name", { exact: true })).toHaveValue("Desert Founders Renamed")
+  expect(drafts).toEqual([])
 })
 
-test("a role added in Settings during the season gets its own handbook card", async ({ page }) => {
+test("a role added in Settings during the season is on the board, and its page opens on step 1 with the rest locked", async ({ page }) => {
   await page.goto("/#/settings")
-  await page.getByRole("button", { name: "Roles & teams", exact: true }).click()
-  const settings = page.getByTestId("club-settings")
+  await page.getByRole("button", { name: "People & roles", exact: true }).click()
+  const settings = page.getByTestId("people-settings")
   await settings.getByRole("button", { name: "Contact list", exact: true }).click()
   await settings.getByRole("button", { name: "Edit roles", exact: true }).click()
   await settings.getByRole("button", { name: "Add role", exact: true }).click()
   await settings.getByLabel("Role title", { exact: true }).last().fill("Events Chair")
   await expect(settings.getByRole("status")).toContainText("Saved")
-  await page.goto("/#/handoff")
-  await page.getByRole("button", { name: /^Events Chair handbook/ }).click()
-  const role = page.getByRole("region", { name: "Events Chair handbook" })
-  await expect(role).toBeVisible()
-  await expect(page.getByText("Start the handoff season to draft this handbook")).toHaveCount(0)
+  await openRoleFromBoard(page, "Events Chair")
+  await expectStep(page, "name", "mine")
+  for (const id of ["read", "cards", "meet", "handover"] as const) await expectStep(page, id, "locked")
 })
 
-test("a new interview box is empty with a hint, not prefilled", async ({ page }) => {
-  await page.goto("/#/handoff")
-  await page.getByRole("button", { name: "Save dates" }).waitFor()
-  // A season the president starts from scratch: clear the sample season first.
-  await page.evaluate(() => { const s = JSON.parse(localStorage.getItem("platypus.v1.demo")!); s.handoff = null; s.handoffRoles = []; localStorage.setItem("platypus.v1.demo", JSON.stringify(s)) })
-  await page.reload()
-  await page.getByRole("button", { name: "Start handoff season" }).click()
-  await page.getByRole("button", { name: /^Treasurer handbook/ }).click()
-  const box = page.getByRole("region", { name: "Treasurer handbook" }).getByLabel("Outgoing interview · fictional example only")
-  await expect(box).toHaveValue("")
-  await expect(box).toHaveAttribute("placeholder", "One point per line. Fictional examples only.")
+test("the outgoing officer sees one line, nothing to do, and a link to leave tips in Playbook", async ({ page }) => {
+  await openRolePage(page, "r-fin", "Treasurer")
+  await nameNext(page, { name: "Taylor Example" })
+  const taylor = await incomingIdOf(page, "r-fin")
+  await setLearning(page, taylor, { cards: 0 }) // read 6 of 6; on step 3
+  await viewAs(page, "maya")
+  await expect(page.locator("main")).toContainText("Taylor is on step 3 of 5.")
+  for (const id of ["name", "read", "cards", "meet", "handover"] as const) await expect(stepOf(page, id)).not.toHaveAttribute("data-tone", "mine")
+  await expect(page.getByRole("button", { name: "Confirm the handover", exact: true })).toHaveCount(0)
+  await page.getByRole("link", { name: "Leave tips in Playbook" }).click()
+  await expect(page).toHaveURL(/#\/playbook/)
 })

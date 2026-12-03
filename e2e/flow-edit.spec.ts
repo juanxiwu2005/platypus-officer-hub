@@ -111,12 +111,13 @@ test("steps ASU rules need, and required organization steps, cannot be deleted; 
   await page.getByTestId("flow-edit-toggle").click()
   await act(page, "purchaseRequest")
   const menu = page.getByTestId("flow-menu")
-  await expect(menu.getByRole("button", { name: "Delete this step" })).toBeDisabled()
-  await expect(menu).toContainText("Cannot delete: ASU rule")
+  const remove = menu.getByRole("button", { name: "Delete this step" })
+  await expect(remove).toBeDisabled()
+  await expect(remove).toHaveAccessibleDescription("Cannot delete: An ASU rule requires this step (USG Spending Guidelines).")
   await page.keyboard.press("Escape"); await expect(menu).toHaveCount(0)
   await act(page, "plan")
-  await expect(page.getByTestId("flow-menu").getByRole("button", { name: "Delete this step" })).toBeDisabled()
-  await expect(page.getByTestId("flow-menu")).toContainText("required organization event workflow")
+  await expect(remove).toBeDisabled()
+  await expect(remove).toHaveAccessibleDescription("Cannot delete: This step is part of the required organization event workflow.")
 })
 
 test("line double-clicks and double-taps leave the graph unchanged, with hover disabled", async ({ page }, info) => {

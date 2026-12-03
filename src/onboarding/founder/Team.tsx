@@ -1,117 +1,176 @@
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react"
-import { OrgChart } from "../../components/setup/OrgChart"
-import { MAX_DUTIES, MAX_ROLES } from "../../data/structure"
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react"
+import { useStore, workspaceHasWork } from "../../data/store"
+import type { Person, Role } from "../../data/types"
+import { TEAM_TONES } from "../../engine/teamOrgChart"
 import { onboardingCopy } from "../copy"
-import { useOnboardingDraft } from "../draft"
+import { useOnboardingDraft, type OnboardingDraft } from "../draft"
 import { useFlow } from "../engine/useFlow"
-import { addRole, applyReading, bossChoices, removeRole, renameRole, roleDepth, setDuties, setPersonName, setReportsTo, validateTeam } from "./team/rows"
+import { recordSetup } from "../record"
+import { nextRoleId } from "./setup/chart"
+import { addRoleUnder, groupOf, groupsError, sampleNames } from "./setup/groups"
+import { moveForward, SetupScreen } from "./setup/Screen"
+import { SetupChart } from "./setup/SetupChart"
+import { finishSetup } from "./team/finish"
+import { applyReading, bossChoices, removeRole, renameRole, setPersonName, setReportsTo, validateTeam } from "./team/rows"
 
 const c = onboardingCopy.founder.team
 
 /**
- * A role title that wraps instead of being cut off ("Executive Vice Pr…" on a phone): a one-line text box that grows to fit its words, follows the
- * width it is given, and never takes a line break (Enter does nothing, pasted line breaks become spaces).
- */
-function RoleTitle({ id, label, value, onChange }: { id: string; label: string; value: string; onChange: (title: string) => void }) {
-  const box = useRef<HTMLTextAreaElement>(null)
-  useLayoutEffect(() => {
-    const el = box.current
-    if (!el) return
-    const fit = () => { el.style.height = "auto"; el.style.height = `${el.scrollHeight + el.offsetHeight - el.clientHeight}px` }
-    fit()
-    if (typeof ResizeObserver === "undefined" || !el.parentElement) return
-    let width = el.parentElement.clientWidth
-    const watch = new ResizeObserver(() => { const w = el.parentElement?.clientWidth ?? width; if (w !== width) { width = w; fit() } })
-    watch.observe(el.parentElement)
-    return () => watch.disconnect()
-  }, [value])
-  return <textarea ref={box} rows={1} className="ob-role-title" data-role-input={id} aria-label={label} value={value} maxLength={60}
-    onKeyDown={e => { if (e.key === "Enter") e.preventDefault() }} onChange={e => onChange(e.target.value.replace(/[\r\n]+/g, " "))} />
-}
-
-/**
- * Screen 4 of the founder flow (skippable): a visibly indented reporting tree with Role, Person and Reports to always in view. Duties expand
- * independently, so changing hierarchy never unexpectedly opens a long text field. The organization chart under the list follows the rows.
+ * Founder screen 5 (ob-7, design A option 1, Juanxi 2026-12-02): who does what, edited on the organization chart itself. Pressing a card
+ * opens that one role beside the chart (below it on a phone): its title, the officer's name, who it reports to and its work group. Only
+ * that role's fields are on screen. "+ Role under …" adds a card below the chosen one in the same group, so reporting lines mostly set
+ * themselves; Enter or Next role walks the chart, so a president can type every name in a row. Emails, phones and ASU IDs are never
+ * asked: officers add their own. Continue creates the club with completeSetup, as Start workspace did, with its work groups and
+ * reminders sent automatically (Juanxi, 2026-12-02); the first event comes later, in the tour.
  */
 export function Team() {
-  const { draft, update } = useOnboardingDraft()
+  const { state, getState, tryDispatch, exportData } = useStore()
+  const { draft, update, clear } = useOnboardingDraft()
   const flow = useFlow()
   const { roles, people } = draft.club
-  // What the screen started with: Skip restores it if the rows were left in a state the rest of the app would refuse.
-  const start = useRef({ roles, people })
-  const [error, setError] = useState("")
-  const [focusId, setFocusId] = useState<string | null>(null)
-  const [dutiesId, setDutiesId] = useState<string | null>(null)
-  const addButton = useRef<HTMLButtonElement>(null)
+  const [picked, setPicked] = useState<string | null>(null)
+  const [focus, setFocus] = useState<{ id: string; field: "title" | "person" } | null>(null)
+  const [saveError, setSaveError] = useState("")
+  const [confirming, setConfirming] = useState(false)
+  const [draftsFound, setDraftsFound] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const started = useRef(false)
+  const mounted = useRef(false)
+  const confirmation = useRef<HTMLParagraphElement>(null)
+  const replaces = useMemo(() => workspaceHasWork(state) || draftsFound, [state, draftsFound])
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false } }, [])
+  useEffect(() => { if (confirming) confirmation.current?.focus() }, [confirming])
+  const editor = useRef<HTMLElement>(null)
+  const firstOpen = roles.find(r => r.fn !== "president" && !people.some(p => p.id === r.holderId && p.name.trim()))
+  const selectedId = roles.some(r => r.id === picked) ? picked! : (firstOpen ?? roles[0])?.id ?? null
+  const selected = roles.find(r => r.id === selectedId) ?? null
   useEffect(() => {
-    if (!focusId) return
-    document.querySelector<HTMLElement>(`[data-role-input="${focusId}"]`)?.focus()
-    setFocusId(null)
-  }, [focusId])
+    if (!focus) return
+    const el = document.querySelector<HTMLInputElement>(`[data-setup-field="${focus.field}"]`) ?? document.querySelector<HTMLInputElement>(`[data-setup-field="title"]`)
+    el?.focus({ preventScroll: true })
+    if (focus.field === "title") el?.select()
+    // On a phone the editor sits under the chart: bring it into view when a card is pressed.
+    if (editor.current && window.matchMedia?.("(max-width: 760px)").matches) editor.current.scrollIntoView({ block: "nearest" })
+    setFocus(null)
+  }, [focus])
   if (!flow) return null
 
-  const edit = (fn: (club: typeof draft.club) => typeof draft.club, structure = true) => { setError(""); update(d => ({ ...d, ...(structure ? { structureTouched: true } : {}), club: fn(d.club) })) }
-  const holderName = (holderId: string | null) => people.find(p => p.id === holderId)?.name ?? ""
-  const reading = draft.reading
-
-  const next = () => {
-    const checked = validateTeam(draft.club)
-    setError(checked.error ?? "")
-    if (checked.error) return
-    update(d => ({ ...d, club: { ...d.club, people: checked.people } })); flow.next()
-  }
-  // Back keeps valid rows (with their emails made); Skip keeps them too, or puts back what the screen started with if they are not valid.
-  const back = () => { const checked = validateTeam(draft.club); if (!checked.error) update(d => ({ ...d, club: { ...d.club, people: checked.people } })); flow.back() }
-  const skip = () => {
-    const checked = validateTeam(draft.club)
-    update(d => ({ ...d, club: checked.error ? { ...d.club, roles: start.current.roles, people: start.current.people } : { ...d.club, people: checked.people } }))
-    flow.skip()
-  }
-  const add = () => {
-    const made = addRole(roles)
+  const edit = (fn: (d: OnboardingDraft) => OnboardingDraft) => { if (started.current) return; setSaveError(""); update(d => ({ ...fn(d), structureTouched: true })) }
+  const editClub = (fn: (club: { roles: Role[]; people: Person[] }) => { roles: Role[]; people: Person[] }) => edit(d => ({ ...d, club: { ...d.club, ...fn(d.club) } }))
+  const pick = (id: string, field: "title" | "person" = "person") => { setPicked(id); setFocus({ id, field }) }
+  const nameOf = (role: Role) => people.find(p => p.id === role.holderId)?.name ?? ""
+  const next = () => { if (!selected) return; const id = nextRoleId(roles, selected.id); if (id) pick(id) }
+  const enterNext = (e: KeyboardEvent) => { if (e.key === "Enter") { e.preventDefault(); next() } }
+  const addUnder = (parent: Role | null) => {
+    const made = addRoleUnder(roles, parent?.id ?? null)
     if (!made) return
-    edit(club => ({ ...club, roles: made.roles })); setFocusId(made.id)
+    const group = parent ? groupOf(draft.teams, draft.roleTeams, parent) : ""
+    edit(d => ({ ...d, club: { ...d.club, roles: made.roles }, roleTeams: { ...d.roleTeams, [made.id]: group } }))
+    pick(made.id, "title")
   }
-  const remove = (id: string) => { edit(club => { const x = removeRole(club.roles, club.people, id); return { ...club, ...x } }); addButton.current?.focus() }
-  const useSuggestions = () => {
-    if (reading.status !== "ready") return
-    const read = reading.read
-    update(d => ({ ...d, applied: true, structureTouched: false, club: applyReading(d.club, read, d.missionTouched) })); setError("")
+  const remove = (role: Role) => {
+    edit(d => { const { [role.id]: _gone, ...rest } = d.roleTeams; void _gone; return { ...d, club: { ...d.club, ...removeRole(d.club.roles, d.club.people, role.id) }, roleTeams: rest } })
+    if (role.reportsToId) pick(role.reportsToId)
   }
 
-  return <section className="ob-card ob-team" aria-labelledby="ob-team-h">
-    <div className="ob-gt-head"><h1 id="ob-team-h">{c.title}</h1><p className="ob-lead">{c.invited}</p></div>
+  // A constitution reading that arrives after the president edited the chart is not applied on its own: offer it instead (as up to ob-6).
+  const reading = draft.reading
+  const useSuggestions = () => {
+    if (started.current || reading.status !== "ready") return
+    const read = reading.read
+    setSaveError(""); setPicked(null)
+    update(d => ({ ...d, applied: true, structureTouched: false, roleTeams: {}, club: applyReading(d.club, read, d.missionTouched) }))
+  }
+
+  const checked = validateTeam(draft.club)
+  const problem = checked.error ?? groupsError(draft.teams)
+  const start = async (confirmed: boolean) => {
+    if (started.current) return
+    if (checked.error) { setSaveError(checked.error); return }
+    if (replaces && !confirmed) { setSaveError(""); setConfirming(true); return }
+    const plan = finishSetup(draft, checked)
+    if (!plan.ok) { setSaveError(plan.problem); return }
+    const current = getState()
+    started.current = true
+    setSaving(true)
+    setSaveError("")
+    try {
+      const { archiveWorkspace, backUpWorkspace } = await import("../../data/workspaceRecovery")
+      const archive = await archiveWorkspace(current)
+      if (!mounted.current) return
+      if (!confirmed && archive.taskDrafts.length) {
+        setDraftsFound(true)
+        setConfirming(true)
+        return
+      }
+      if (confirmed) await backUpWorkspace(archive)
+      if (!mounted.current) return
+      if (current !== getState() || !tryDispatch({ type: "completeSetup", draft: plan.club, event: null, date: "", inviteCode: draft.inviteCode, reminderMode: "auto_email", teams: plan.teams })) {
+        setSaveError(c.saveFailed)
+        return
+      }
+      recordSetup("start-workspace")
+      moveForward(flow)
+      clear()
+    } catch {
+      if (mounted.current) setSaveError(c.backupFailed)
+    } finally {
+      started.current = false
+      if (mounted.current) setSaving(false)
+    }
+  }
+  const keep = replaces ? <button type="button" className="btn btn-quiet" onClick={() => { recordSetup("keep-demo"); flow.exit() }}>{c.keep}</button> : null
+
+  return <SetupScreen id="ob-team" title={c.title} wide canNext={!problem && !saving && !confirming} onNext={() => { void start(false) }} footer={keep}>
     {reading.status === "reading" && <p className="notice ai-note" role="status"><span className="spin" aria-hidden="true" />{onboardingCopy.founder.constitution.reading}</p>}
     {reading.status === "ready" && !draft.applied && <p className="notice ai-note" role="status">{c.suggested}<button type="button" className="btn small" onClick={useSuggestions}>{c.use}</button></p>}
-    <div className="ob-team-head" aria-hidden="true"><span>{c.role}</span><span>{c.person}</span><span>{c.reportsTo}</span><span /></div>
-    <ul className="ob-role-list" data-testid="team-rows">{roles.map((r, i) => {
-      const president = r.fn === "president"
-      const depth = roleDepth(roles, r.id)
-      return <li key={r.id} className="ob-role">
-        <div className="ob-role-title-wrap" style={{ "--ob-depth": depth } as CSSProperties}>
-          {depth > 0 && <span className="ob-role-branch" aria-hidden="true">↳</span>}
-          <RoleTitle id={r.id} label={`${c.role} ${i + 1}`} value={r.displayName} onChange={title => edit(club => ({ ...club, roles: renameRole(club.roles, r.id, title) }))} />
+    <div className="ob7-team">
+      <div className="ob7-panel">
+        <SetupChart roles={roles} people={people} teams={draft.teams} roleTeams={draft.roleTeams} selected={selectedId} onSelect={id => pick(id)} />
+        <div className="ob7-legend" aria-hidden="true">{draft.teams.map((t, i) => <span key={t.id} className={`wfx-tone-${i % TEAM_TONES}`}>{t.name} · {roles.filter(r => groupOf(draft.teams, draft.roleTeams, r) === t.id).length}</span>)}</div>
+        <div className="ob7-row">
+          <button type="button" className="btn small" onClick={() => addUnder(null)}>{c.add}</button>
+          <button type="button" className="btn btn-quiet small" onClick={() => editClub(club => sampleNames(club.roles, club.people))}>{c.sample}</button>
         </div>
-        <input type="text" className="ob-role-person" aria-label={`${c.person} ${i + 1}`} placeholder={c.open} value={holderName(r.holderId)} maxLength={80}
-          onChange={e => edit(club => ({ ...club, ...setPersonName(club.roles, club.people, r.id, e.target.value) }))} />
-        {president ? <span className="ob-role-top">{c.top}</span> : <select className="ob-role-boss" aria-label={`${c.reportsTo} ${i + 1}`} value={r.reportsToId ?? ""} onChange={e => edit(club => ({ ...club, roles: setReportsTo(club.roles, r.id, e.target.value || null) }))}>
-          <option value="">{c.nobody}</option>
-          {bossChoices(roles, r.id).map(x => <option key={x.id} value={x.id}>{x.displayName}</option>)}
-        </select>}
-        {!president && <button type="button" className="btn btn-quiet ob-role-x" aria-label={`${c.remove} ${r.displayName || c.role}`} onClick={() => remove(r.id)}>✕</button>}
-        <button type="button" className="btn btn-quiet ob-role-duties-toggle" aria-expanded={dutiesId === r.id} aria-controls={`ob-duties-${r.id}`} onClick={() => setDutiesId(current => current === r.id ? null : r.id)}>{c.editDuties}</button>
-        {dutiesId === r.id && <label id={`ob-duties-${r.id}`} className="ob-role-duties"><span className="cap">{c.duties}</span>
-          <textarea aria-label={`${c.duties} ${i + 1}`} rows={3} maxLength={MAX_DUTIES} value={r.duties ?? ""} onChange={e => edit(club => ({ ...club, roles: setDuties(club.roles, r.id, e.target.value) }), false)} />
+      </div>
+      {selected && <aside ref={editor} key={selected.id} className="ob7-editor" aria-label={c.editing}>
+        <h2>{selected.displayName.trim() || c.newRole}</h2>
+        <label className="ob7-label">{c.role}
+          <input data-setup-field="title" value={selected.displayName} maxLength={60} onKeyDown={enterNext}
+            onChange={e => editClub(club => ({ ...club, roles: renameRole(club.roles, selected.id, e.target.value) }))} />
+        </label>
+        <label className="ob7-label">{selected.fn === "president" ? c.you : c.officer}
+          <input data-setup-field="person" value={nameOf(selected)} maxLength={80} placeholder={c.example} autoComplete="off" onKeyDown={enterNext}
+            onChange={e => editClub(club => setPersonName(club.roles, club.people, selected.id, e.target.value))} />
+        </label>
+        {selected.fn !== "president" && <label className="ob7-label">{c.reportsTo}
+          <select value={selected.reportsToId ?? ""} onChange={e => editClub(club => ({ ...club, roles: setReportsTo(club.roles, selected.id, e.target.value || null) }))}>
+            <option value="">{c.nobody}</option>
+            {bossChoices(roles, selected.id).map(x => <option key={x.id} value={x.id}>{x.displayName}</option>)}
+          </select>
         </label>}
-      </li>
-    })}</ul>
-    <div><button type="button" ref={addButton} className="btn small" disabled={roles.length >= MAX_ROLES} onClick={add}>{c.add}</button></div>
-    <OrgChart roles={roles} />
-    {error && <p role="alert" className="ob-gt-error">{error}</p>}
-    <div className="ob-gt-nav">
-      <button type="button" className="btn" onClick={back}>{onboardingCopy.back}</button>
-      <button type="button" className="btn btn-primary" onClick={next}>{onboardingCopy.next}</button>
-      <div className="ob-gt-skip"><button type="button" className="btn btn-quiet" onClick={skip}>{onboardingCopy.skip}</button><p className="ob-gt-hint">{onboardingCopy.skipHint}</p></div>
+        {selected.fn !== "advisor" && <div className="ob7-label" role="group" aria-label={c.group}>{c.group}
+          <div className="ob7-chips">{draft.teams.map((t, i) => {
+            const on = groupOf(draft.teams, draft.roleTeams, selected) === t.id
+            return <button key={t.id} type="button" className={`ob7-chip wfx-tone-${i % TEAM_TONES}`} aria-pressed={on} onClick={() => edit(d => ({ ...d, roleTeams: { ...d.roleTeams, [selected.id]: t.id } }))}>{t.name}</button>
+          })}</div>
+        </div>}
+        <div className="ob7-editor-acts">
+          <button type="button" className="btn small" onClick={() => addUnder(selected)}>{c.addUnder.replace("{role}", selected.displayName.trim() || c.newRole)}</button>
+          {selected.fn !== "president" && <button type="button" className="btn btn-quiet small" onClick={() => remove(selected)}>{c.remove}</button>}
+          <button type="button" className="btn btn-primary small" onClick={next}>{c.nextRole} →</button>
+        </div>
+      </aside>}
     </div>
-  </section>
+    {replaces && <p className="ob7-warn" data-testid="replace-warning">{c.replaceWarning}</p>}
+    {confirming && <div className="stack">
+      <p ref={confirmation} tabIndex={-1}>{c.confirmReplace}</p>
+      <div className="action-row">
+        <button type="button" className="btn" onClick={exportData}>{c.exportData}</button>
+        <button type="button" className="btn btn-primary" disabled={saving || !!problem} onClick={() => { void start(true) }}>{c.replace}</button>
+      </div>
+    </div>}
+    {saving && <p className="small muted" role="status">{c.checkingBackup}</p>}
+    {(saveError || problem) && <p className="ob7-error" role="alert">{saveError || problem}</p>}
+  </SetupScreen>
 }

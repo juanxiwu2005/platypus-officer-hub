@@ -1,0 +1,104 @@
+/* LP-01: Rules → Study (src/pages/RulesStudy.tsx): card deck, reading list and chapter list.
+   Components: src/components/learn/. Tokens only (docs/DESIGN_TOKENS.md); motion moves transform and opacity only. */
+
+/* Thin progress bar: the fill scales, so it can ease without animating a layout property. */
+.lp-bar { display: block; width: 100%; height: 4px; overflow: hidden; border-radius: var(--r-pill); background: var(--line); }
+.lp-bar > span { display: block; height: 100%; border-radius: var(--r-pill); background: var(--accent); transform-origin: left center; transform: scaleX(var(--lp-p, 0)); transition: transform var(--dur-base) var(--ease-out); }
+.lp-bar.full > span { background: var(--good); }
+.lp-count { font-size: var(--fs-xs); color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* Card deck: a modal over everything but hover cards. */
+.lp-backdrop { position: fixed; inset: 0; z-index: var(--z-menu); display: grid; place-items: center; padding: var(--s6); background: color-mix(in srgb, var(--ink) 35%, transparent); }
+.lp-deck { display: grid; gap: var(--s5); width: min(100%, 520px); max-height: calc(100dvh - 32px); overflow-y: auto; box-shadow: var(--elev-3); }
+.lp-deck:focus { outline: none; }
+.lp-deck-head { display: flex; align-items: center; gap: var(--s4); }
+.lp-deck-head h2 { flex: 1; min-width: 0; margin: 0; font-size: var(--fs-lg); }
+.lp-deck-count { font-size: var(--fs-sm); color: var(--muted); white-space: nowrap; }
+.lp-deck-hint { margin: 0; font-size: var(--fs-sm); color: var(--muted); }
+.lp-deck-hint a { color: var(--accent-ink); }
+.lp-deck-foot { justify-content: space-between; }
+.lp-deck-actions { margin-inline: auto; }
+.lp-done { display: grid; gap: var(--s5); justify-items: start; }
+.lp-done p { margin: 0; }
+
+.lp-card { display: grid; align-content: center; gap: var(--s4); width: 100%; min-height: 220px; padding: var(--s7) var(--s6); border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface-2); color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.lp-card:hover { border-color: var(--accent); }
+.lp-card > span { display: block; }
+.lp-q { font-size: var(--fs-lg); font-weight: 600; line-height: 1.35; }
+.lp-flip-hint { font-size: var(--fs-sm); color: var(--muted); }
+.lp-answer { font-size: var(--fs-base); font-weight: 600; line-height: 1.45; }
+.lp-detail { font-size: var(--fs-md); color: var(--muted); }
+.lp-conflict { padding: var(--s3) var(--s4); border-radius: var(--r-sm); background: var(--warn-soft); color: var(--warn); font-size: var(--fs-sm); }
+.lp-sources { font-size: var(--fs-xs); color: var(--muted); }
+
+/* The flip: the side that comes up turns in about the vertical axis. Two names with the same frames, so each
+   change of side restarts the animation without remounting the focused card. Reduce Motion: a fade instead. */
+.lp-card[data-side="front"] { animation: lp-turn-front var(--dur-slow) var(--ease-out); }
+.lp-card[data-side="back"] { border-color: var(--accent); background: var(--surface); animation: lp-turn-back var(--dur-slow) var(--ease-out); }
+@keyframes lp-turn-front { from { transform: perspective(900px) rotateY(-90deg); } to { transform: perspective(900px) rotateY(0deg); } }
+@keyframes lp-turn-back { from { transform: perspective(900px) rotateY(-90deg); } to { transform: perspective(900px) rotateY(0deg); } }
+@keyframes lp-fade-front { from { opacity: 0; } to { opacity: 1; } }
+@keyframes lp-fade-back { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .lp-card[data-side="front"] { animation-name: lp-fade-front; }
+  .lp-card[data-side="back"] { animation-name: lp-fade-back; }
+  .lp-chapter:active { transform: none; }
+}
+
+/* Chapter list. */
+.lp-chapters { display: grid; gap: var(--s3); margin: 0; padding: 0; list-style: none; }
+.lp-chapter { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--s2) var(--s5); width: 100%; padding: var(--s4) var(--s5); border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); color: var(--ink); font: inherit; text-align: left; cursor: pointer; transition: transform var(--dur-press) var(--ease-out); }
+.lp-chapter:hover { border-color: var(--accent); }
+.lp-chapter:active { transform: scale(.99); }
+.lp-chapter-title { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3); min-width: 0; font-weight: 600; }
+.lp-chapter-hint { grid-column: 1; font-size: var(--fs-sm); color: var(--muted); }
+.lp-chapter-meter { grid-column: 2; grid-row: 1 / span 2; display: grid; grid-template-columns: 72px auto; align-items: center; gap: var(--s3); }
+.pill.lp-req { background: var(--accent-soft); color: var(--accent-ink); font-weight: 600; }
+
+/* Reading list. */
+.lp-reading { display: grid; margin: 0; padding: 0; list-style: none; }
+.lp-reading li { display: flex; align-items: center; gap: var(--s4); min-width: 0; padding: var(--s3) 0; border-bottom: 1px solid var(--line); }
+.lp-reading li:last-child { border-bottom: 0; }
+.lp-reading-title { flex: 1; min-width: 0; font-size: var(--fs-md); }
+.lp-reading-title a { color: var(--accent-ink); }
+.lp-read-btn svg, .lp-read-state svg { width: 16px; height: 16px; }
+.lp-read-btn[aria-pressed="true"] { border-color: var(--good); background: var(--good-soft); color: var(--good); }
+.lp-read-state { display: inline-flex; align-items: center; gap: var(--s2); font-size: var(--fs-sm); color: var(--good); }
+/* Open first (2026-11-30): the toggle with "Open it first" under it while the link has not been opened. */
+.lp-read-act { display: inline-flex; flex-direction: column; align-items: flex-end; gap: var(--s1); }
+.lp-read-hint { font-size: var(--fs-sm); color: var(--muted); white-space: nowrap; }
+
+/* H5, the next officer's handover (src/pages/handover/LearnSteps.tsx, HandoverHomeCard.tsx) and Rules → Study's line back to it. */
+.lp-step-count { font-size: var(--fs-sm); color: var(--muted); }
+.lp-reading-handover li { flex-wrap: wrap; align-items: flex-start; padding: var(--s4) 0; }
+.lp-reading-handover .lp-reading-title { display: grid; gap: var(--s1); flex: 1 1 14rem; }
+.lp-reading-why { font-size: var(--fs-sm); color: var(--muted); }
+.lp-reading-handover .lp-reading-title a { justify-self: start; }
+.lp-reading-handover .lp-read-btn { display: inline-flex; align-items: center; gap: var(--s2); white-space: nowrap; }
+.lp-home { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s4) var(--s5); }
+.lp-home-text { flex: 1 1 14rem; min-width: 0; font-size: var(--fs-md); }
+.lp-handover-link { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3); font-size: var(--fs-sm); color: var(--muted); }
+
+/* HP (W2): the lead's handover card on the Reminders home (src/pages/handover/HandoverHomeCard.tsx, HANDOFF_PLACEMENT_CONTRACT.md
+   §4). One row per role: the role, the board's line (not on a name row, where the button says it) and its single action, which
+   keeps the last column. The card follows its own width: below 520px the line moves under the role and the action stays on the
+   right. */
+.hp-home { container-type: inline-size; display: grid; gap: var(--s3); }
+.hp-home h2 { margin: 0; font-family: var(--sans); font-weight: 700; }
+.hp-home h2:focus { outline: none; }
+.hp-home h2:focus-visible { outline: 2px solid var(--accent); outline-offset: var(--s1); border-radius: var(--r-xs); }
+.hp-home-list { list-style: none; margin: 0; padding: 0; }
+.hp-home-row { display: grid; grid-template-columns: minmax(7rem, 12rem) minmax(0, 1fr) auto; align-items: center; gap: var(--s2) var(--s5); padding: var(--s4) 0; border-top: 1px solid var(--line); }
+.hp-home-row:first-child { border-top: 0; }
+.hp-home-role { font-weight: 600; overflow-wrap: anywhere; }
+.hp-home-line { min-width: 0; font-size: var(--fs-md); color: var(--muted); overflow-wrap: anywhere; }
+.hp-home-row > .btn { grid-column: 3; justify-self: end; }
+.hp-home-foot { display: flex; flex-wrap: wrap; gap: 0 var(--s6); margin: 0; padding-top: var(--s2); border-top: 1px solid var(--line); font-size: var(--fs-md); }
+.hp-home-foot a { display: inline-flex; align-items: center; min-height: var(--control-h); }
+@container (max-width: 520px) {
+  .hp-home-row { grid-template-columns: minmax(0, 1fr) auto; }
+  .hp-home-role { grid-column: 1; grid-row: 1; }
+  .hp-home-line { grid-column: 1; grid-row: 2; }
+  .hp-home-row > .btn { grid-column: 2; grid-row: 1 / span 2; }
+  .hp-home-row:not(:has(> .hp-home-line)) > .btn { grid-row: 1; }
+}

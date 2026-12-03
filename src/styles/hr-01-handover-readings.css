@@ -1,0 +1,26 @@
+/* Settings → Onboarding → Handover readings (2026-11-30; src/components/settings/HandoverReadings.tsx). Loaded by its lazy
+   component only. Tokens only (docs/DESIGN_TOKENS.md); no motion. One compact row per reading: title link, kind tag and the
+   optional why line, then Move up / Move down / Edit / Remove. On a phone the buttons wrap under the title. */
+
+.hr-root h3, .hr-root p { margin: 0; }
+/* Closed by default: the heading is the toggle, with the count beside it. The chevron turns without motion. */
+.hr-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s2) var(--s5); }
+.hr-toggle { display: inline-flex; align-items: center; gap: var(--s3); min-height: 32px; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+@media (pointer: coarse) { .hr-toggle { min-height: 44px; } }
+.hr-chev { width: 16px; height: 16px; color: var(--muted); }
+.hr-toggle[aria-expanded="true"] .hr-chev { transform: rotate(90deg); }
+.hr-list { display: grid; margin: 0; padding: 0; list-style: none; }
+.hr-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3) var(--s5); min-width: 0; padding: var(--s4) 0; border-bottom: 1px solid var(--line); }
+.hr-row:last-child { border-bottom: 0; }
+.hr-main { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s2) var(--s4); flex: 1 1 16rem; min-width: 0; font-size: var(--fs-md); }
+.hr-main a { color: var(--accent-ink); overflow-wrap: anywhere; }
+.hr-why { flex-basis: 100%; font-size: var(--fs-sm); color: var(--muted); overflow-wrap: anywhere; }
+.hr-actions { display: flex; flex-wrap: wrap; gap: var(--s2); }
+/* The arrow buttons are one character wide: give every action a target of at least 32px (44px for a finger). */
+.hr-actions .btn { min-width: 32px; justify-content: center; }
+@media (pointer: coarse) { .hr-actions .btn { min-width: 44px; } }
+.hr-form { display: grid; gap: var(--s4); flex: 1 1 100%; min-width: 0; }
+.hr-form .field { display: grid; gap: var(--s2); font-size: var(--fs-sm); }
+.hr-form input { width: 100%; min-width: 0; }
+.hr-error { font-size: var(--fs-sm); color: var(--late); }
+.hr-toolbar { flex-wrap: wrap; }

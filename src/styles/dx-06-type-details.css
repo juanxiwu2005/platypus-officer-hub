@@ -10,7 +10,7 @@ h3 { letter-spacing: 0; }
 .stat-row b, .dl-date { letter-spacing: -.01em; }
 
 /* Equal-width digits wherever numbers are compared or stacked. */
-:is(.num, .tbl td.nowrap, .stat-row b, .days, .timing, .count, .badge, .dl-date, .suggestion-day time, .event-row .small, .small.nowrap, .m-tick, .gantt-tick, .heat-row.head span) {
+:is(.num, .tbl td.nowrap, .stat-row b, .days, .timing, .count, .badge, .dl-date, .event-row .small, .small.nowrap, .m-tick, .gantt-tick, .mt-gr.head span, .mt-sg, .mt-ticks) {
   font-variant-numeric: tabular-nums;
 }
 
@@ -20,4 +20,6 @@ h3 { letter-spacing: 0; }
 /* Phone: the small labels on charts and progress chains go up one step so they can be read. */
 @media (max-width: 600px) {
   :is(.chain-label, .m-tick, .m-label span, .gantt-tick) { font-size: var(--fs-md); }
+  /* The funding stages draw their labels smaller on wider screens; on a phone they follow the rule above too. */
+  .funding-detail .chain-label { font-size: var(--fs-md); }
 }

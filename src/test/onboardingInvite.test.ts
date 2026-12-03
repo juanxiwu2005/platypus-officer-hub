@@ -1,32 +1,19 @@
-import { readFileSync } from "node:fs"
+import { existsSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 import { describe, expect, it } from "vitest"
 import { clubDraft } from "../data/settings"
 import { seedDemo } from "../data/seed"
-import { summaryLine } from "../onboarding/founder/confirm/summary"
 import { emailHref, inviteMessage, inviteUrl, officerRows, whatsappHref } from "../onboarding/founder/invite/links"
 
-// OB-09: the Confirm sentence, the invitation links and the officer list, plus a guard on the two screens' files.
+// OB-09: the invitation links and the officer list, plus a guard on the Team (Start workspace, since ob-6) and Invite screens' files.
 const state = seedDemo(undefined, "v2")
 const club = clubDraft(state)
-
-describe("OB-09 confirm sentence", () => {
-  it("names the club, the officers who have a name, the event and a readable date", () => {
-    const named = club.people.filter(p => p.name.trim()).length
-    const line = summaryLine({ ...club, name: "  Maple Club " }, "Welcome Mixer", "2027-03-05")
-    expect(line).toBe(`This creates Maple Club with ${named} officers and Welcome Mixer on Fri, Mar 5.`)
-  })
-  it("does not count open positions, and says 1 officer for one", () => {
-    const one = { ...club, people: club.people.map((p, i) => i === 0 ? p : { ...p, name: "" }) }
-    expect(summaryLine(one, "E", "2027-03-05")).toContain("with 1 officer and")
-  })
-})
 
 describe("OB-09 invitation links", () => {
   const link = inviteUrl("a b&c", "https://example.org", "/app/")
   it("is the Settings link: origin, path, #/join?invite=<encoded code>", () => expect(link).toBe("https://example.org/app/#/join?invite=a%20b%26c"))
   it("writes one English sentence with the club and the link, in both channels", () => {
-    expect(inviteMessage("Maple Club", link)).toBe(`Join Maple Club on Platypus as an officer: ${link}`)
+    expect(inviteMessage("Maple Club", link)).toBe(`Preview Maple Club officer setup in the browser profile where the club was set up: ${link}`)
     expect(whatsappHref("Maple Club", link)).toBe(`https://wa.me/?text=${encodeURIComponent(inviteMessage("Maple Club", link))}`)
     const mail = emailHref("Maple Club", link)
     expect(mail.startsWith("mailto:?subject=")).toBe(true)
@@ -74,17 +61,30 @@ const CSS_RULES: { name: string; pattern: RegExp }[] = [
 const scan = (text: string, rules: { name: string; pattern: RegExp }[]) => rules.filter(r => r.pattern.test(text)).map(r => r.name)
 
 describe("OB-09 guard", () => {
-  const files = ["onboarding/founder/Confirm.tsx", "onboarding/founder/Invite.tsx", "onboarding/founder/confirm/summary.ts", "onboarding/founder/invite/links.ts"]
-  it("keeps the screens off the server and storage, and off next()", () => { for (const f of files) expect(scan(read(f), SCREEN_RULES), f).toEqual([]) })
-  it("has Confirm create the workspace once, preserving workflow branches, behind a ref", () => {
-    const confirm = read("onboarding/founder/Confirm.tsx")
-    expect(confirm.match(/tryDispatch\(/g)).toHaveLength(1)
-    expect(confirm).toMatch(/tryDispatch\(\{ type: "completeSetup", draft: \{ \.\.\.draft\.club, people: fillEmails\(draft\.club\.people\) \}, event, date, inviteCode: draft\.inviteCode, clubBufferBusinessDays: draft\.buffer, workflow: draft\.steps, workflowBranches: draft\.workflowBranches, reminderMode \}\)/)
-    expect(confirm).toMatch(/if \(started\.current\) return/)
-    expect(confirm).toMatch(/started\.current = true/)
-    expect(confirm).toContain("Your club could not be saved.")
+  // ob-7 screens: Name, Mission, Start, Groups, Invite and Ready never move the flow themselves (SetupScreen does), and Team only through moveForward.
+  const files = ["onboarding/founder/Invite.tsx", "onboarding/founder/team/finish.ts", "onboarding/founder/invite/links.ts", "onboarding/founder/Name.tsx", "onboarding/founder/Mission.tsx",
+    "onboarding/founder/Start.tsx", "onboarding/founder/Groups.tsx", "onboarding/founder/Ready.tsx", "onboarding/founder/setup/groups.ts", "onboarding/founder/setup/chart.ts", "onboarding/founder/setup/SetupChart.tsx"]
+  it("keeps the screens off the server and storage, and off next()", () => {
+    for (const f of files) expect(scan(read(f), SCREEN_RULES), f).toEqual([])
+    // Team is not the last step: Continue goes on to Invite.
+    expect(scan(read("onboarding/founder/Team.tsx"), SCREEN_RULES.filter(r => !r.name.includes("next()")))).toEqual([])
   })
-  it("has Invite open links in a new tab with rel=noopener noreferrer", () => { expect(read("onboarding/founder/Invite.tsx").match(/target="_blank" rel="noopener noreferrer"/g)).toHaveLength(2) })
+  it("creates the workspace once with its work groups and initial reminders, after any confirmed backup (ob-7)", () => {
+    const team = read("onboarding/founder/Team.tsx")
+    expect(existsSync(join(root, "onboarding/founder/Confirm.tsx"))).toBe(false)
+    expect(team.match(/tryDispatch\(/g)).toHaveLength(1)
+    expect(team).toMatch(/tryDispatch\(\{ type: "completeSetup", draft: plan\.club, event: null, date: "", inviteCode: draft\.inviteCode, reminderMode: "auto_email", teams: plan\.teams \}\)/)
+    expect(team).toMatch(/if \(started\.current\) return/)
+    expect(team).toMatch(/started\.current = true/)
+    expect(team.indexOf("await backUpWorkspace(archive)")).toBeLessThan(team.indexOf('tryDispatch({ type: "completeSetup"'))
+    expect(team).toMatch(/recordSetup\("start-workspace"\)/)
+    expect(read("onboarding/founder/team/finish.ts")).toMatch(/fillEmails\(team\.people\)/)
+  })
+  it("has Invite send nothing and open nothing: the message and the link are only copied (ob-7)", () => {
+    const invite = read("onboarding/founder/Invite.tsx")
+    expect(invite).toMatch(/navigator\.clipboard\.writeText/)
+    expect(invite).not.toMatch(/href=|mailto:|wa\.me|window\.open/)
+  })
   it("catches each violation (these samples must be flagged)", () => {
     const bad: Record<string, string> = {
       "calls the org or workspace server": "fetch('/api/org/state')",
@@ -95,7 +95,7 @@ describe("OB-09 guard", () => {
     }
     for (const rule of SCREEN_RULES) expect(scan(bad[rule.name], SCREEN_RULES), rule.name).toContain(rule.name)
   })
-  it("keeps the stylesheet to tokens and no layout motion", () => { expect(scan(read("styles/ob-09-confirm-invite.css"), CSS_RULES)).toEqual([]) })
+  it("keeps the stylesheets to tokens and no layout motion", () => { for (const f of ["styles/ob-09-confirm-invite.css", "styles/ob-10-setup.css"]) expect(scan(read(f), CSS_RULES), f).toEqual([]) })
   it("catches each stylesheet violation (these samples must be flagged)", () => {
     const bad: Record<string, string> = {
       "!important": ".a { color: red !important; }",

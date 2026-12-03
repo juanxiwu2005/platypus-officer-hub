@@ -8,6 +8,12 @@
  *
  * What is never read: keystrokes, the value of text, number, date, password or file fields (not even their
  * length), scrolling, mouse movement, and the AI's reply text. Query strings are dropped from every address.
+ * Controls whose visible name or chosen option would name a person or a club's own text carry `data-log-name` (a fixed
+ * name for the log) or, on a drop-down, `data-log-value="omit"` (no chosen value): the Cheers screens use both. A link to an
+ * address the club typed carries `data-log-href="omit"` (the handover readings a club added in Settings, 2026-11-30). The club
+ * checklist inside a handover (HANDOVER_CHECKLIST_CONTRACT.md §3) gives each checkbox the fixed name `handover-checklist-item`
+ * and puts its items in no fieldset or role="group", so neither an item title nor a module name is read; the store logs that
+ * checklist's ticks by item id only.
  * Nothing here sends anything anywhere; events only go to the in-browser log.
  *
  * Four behaviour-only items approved by Juanxi on 2026-11-07 (docs/PHASE3_DATA_DICTIONARY.md section 11):
@@ -141,8 +147,18 @@ export function linkTarget(href: string, origin: string): { to: string } | { ext
   return { external: true, href: clip(`${url.host}${url.pathname}`, 120) }
 }
 
+/**
+ * The name the log records for a control: its `data-log-name` when it has one, otherwise its accessible name (nameOf).
+ * `data-log-name` is for controls whose visible name is text a club wrote (a Playbook question, say): the log gets a fixed
+ * label instead, and what a screen reader announces is unchanged. Only the control's own attribute counts, not a wrapper's.
+ */
+export function logNameOf(el: Element): string {
+  const fixed = el.getAttribute("data-log-name")
+  return fixed ? clip(fixed, 60) : nameOf(el)
+}
+
 const common = (el: Element, route: string): UiPayload => {
-  const payload: UiPayload = { route, role: roleOf(el), name: nameOf(el) }
+  const payload: UiPayload = { route, role: roleOf(el), name: logNameOf(el) }
   const testid = el.getAttribute("data-testid")
   if (testid) payload.testid = clip(testid, 60)
   const area = areaOf(el)
@@ -168,7 +184,8 @@ export function describeClick(target: EventTarget | null, route: string, origin:
   if (c.matches("a[download]")) return null                       // the export's own file link; "ui.export" records it
   if (c.closest("[data-ui-log='skip']")) return null              // a control that writes its own entry (the study task buttons: "ui.task")
   const payload = common(c, route)
-  if (c.matches("a[href]")) Object.assign(payload, linkTarget(c.getAttribute("href") ?? "", origin))
+  // A link to an address a club typed (a handover reading added in Settings) records that it was external, never where it went.
+  if (c.matches("a[href]")) Object.assign(payload, c.getAttribute("data-log-href") === "omit" ? { external: true, href: "omitted" } : linkTarget(c.getAttribute("href") ?? "", origin))
   if (c.matches("summary") && c.parentElement instanceof HTMLDetailsElement) payload.expanded = !c.parentElement.open
   else if (c.hasAttribute("aria-expanded")) payload.expanded = c.getAttribute("aria-expanded") !== "true"
   if (c.getAttribute("role") === "tab") payload.selected = true
@@ -176,7 +193,10 @@ export function describeClick(target: EventTarget | null, route: string, origin:
   return { type: "ui.click", payload, ...(off ? { applied: false } : {}) }
 }
 
-/** A choice made in a checkbox, radio button or drop-down. Text, date, number and file fields return null: what is typed is never read. */
+/**
+ * A choice made in a checkbox, radio button or drop-down. Text, date, number and file fields return null: what is typed is never read.
+ * A drop-down marked `data-log-value="omit"` records its name only, never the option chosen (nor, for a multiple choice, how many).
+ */
 export function describeChange(target: EventTarget | null, route: string): UiEvent | null {
   const el = target as Element | null
   if (!el || !el.tagName) return null
@@ -190,6 +210,8 @@ export function describeChange(target: EventTarget | null, route: string): UiEve
   }
   if (el instanceof HTMLSelectElement) {
     const payload = common(el, route)
+    // A drop-down whose options name people or club tasks (Cheers' To and task) records only that a choice was made.
+    if (el.getAttribute("data-log-value") === "omit") return { type: "ui.change", payload }
     if (el.multiple) payload.selected = [...el.selectedOptions].length
     else payload.value = clip(el.selectedOptions[0]?.text ?? "", 60)   // the option's own label (app text or a fictional name), not typing
     return { type: "ui.change", payload }
@@ -226,7 +248,7 @@ export function installUiCapture(doc: Document, emit: (e: UiEvent) => void, opts
 
 interface CardLike { kind: string; citations?: string[]; inScope?: boolean; risks?: { rules?: string[] }[] }
 const ANSWER_KIND: Record<string, string> = {
-  rule: "rule-answer", form: "plan-form", taskform: "task-form", changes: "change-card", applied: "change-applied",
+  rule: "rule-answer", form: "plan-form", taskform: "task-form", changes: "change-card", applied: "change-applied", created: "event-created",
   eventdate: "event-date-form", tasks: "task-list", nudge: "reminder-card", review: "plan-check", text: "text",
 }
 
@@ -444,7 +466,7 @@ const GENERIC_NAME = /^(more information|info|details)$/i
 export function describeHover(box: Element, ms: number, via: "mouse" | "focus" | "tap", route: string): UiEvent | null {
   if (ms < HOVER_MIN_MS) return null
   const trigger = [...box.querySelectorAll("button, a[href], input, select, textarea, [tabindex]")].find(el => !el.closest("[role='tooltip']")) ?? box
-  const name = nameOf(trigger)
+  const name = logNameOf(trigger)
   const payload: UiPayload = { route, name, ms: Math.round(ms), via }
   if (!name || GENERIC_NAME.test(name)) {
     const heading = box.closest("h1, h2, h3, h4") ?? box.closest("header")?.querySelector("h1, h2, h3, h4, b")

@@ -16,10 +16,7 @@ const BUILD_INFO = {
 // The app is a static site; Netlify serves dist/ and runs netlify/functions at /api/*.
 export default defineConfig({
   plugins: [react()],
-  // Server storage (Organization Setup, Activity workspace) is hidden unless ORG_SETUP_ENABLED=true.
-  // The functions read the variable at run time (netlify/lib/serverStorage.mts); the pages read it here,
-  // at build time, so a hidden build has no screen that calls those endpoints.
-  define: { __ORG_SETUP_ENABLED__: JSON.stringify(process.env.ORG_SETUP_ENABLED === "true"), __BUILD_INFO__: JSON.stringify(BUILD_INFO) },
+  define: { __BUILD_INFO__: JSON.stringify(BUILD_INFO) },
   build: {
     outDir: "dist",
     sourcemap: false,
@@ -36,6 +33,11 @@ export default defineConfig({
           // depend on the entry module. It remains an eager shared download: splitting improves cache
           // boundaries and entry artifact size, not the total JavaScript needed or parsed by Today.
           if (/\/src\/(?:data\/workflowTemplates|engine\/(?:playbooks|schedule|calendar|workflow(?:Branches|Policy)?)|lib\/(?:flowEdit|flowOrder|stepOrder|workflowEffort)|components\/flow\/metro)\.ts$/.test(id)) return "workflow-rules"
+          // The five-step handover's rules and the saved learning progress they count (ids only, no card content). Same reasoning:
+          // a closed set of pure modules that import only each other at runtime (types are erased), with no store or React import,
+          // so the entry imports the chunk and the chunk never imports the entry. Also an eager shared download, for cache
+          // boundaries and entry size, not less JavaScript on Today. src/test/learningBundle.test.ts guards the closure.
+          if (/\/src\/(?:lib\/handoverSteps|data\/learning\/(?:progress|readings))\.ts$/.test(id)) return "handover-rules"
         },
       },
     },

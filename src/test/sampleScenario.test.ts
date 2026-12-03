@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 import { DEMO_TODAY, seedDemo } from "../data/seed"
 import { clubDraft, completeSetup, startWorkspace, type ClubDraft } from "../data/settings"
+import { DEFAULT_ORG_SETTINGS } from "../data/settingsDefaults"
 import { sampleMaps, withSampleScenario } from "../data/sampleScenario"
 import { blankPerson, demoEmail, DUTY_TEMPLATES } from "../data/structure"
 import { parseCommand } from "../lib/commands"
@@ -72,6 +73,25 @@ function danglingRefs(s: DemoState): string[] {
 const datesOf = (s: DemoState) => s.nodes.map(n => [n.id, n.officialDeadline, n.clubDeadline, n.latestStart])
 
 describe("Start workspace keeps the sample scenario", () => {
+  it.each(["everyone", "chosen"] as const)("starts a new workspace with fresh defaults when the earlier event permission was %s", eventCreators => {
+    const s = base()
+    s.org.settings = { ...s.org.settings, eventCreators, eventCreatorIds: ["sam"], eventCreatorRoleIds: ["r-mkt"], taskDueDays: 7, clubBufferBusinessDays: 9, maxRemindersPerTask: 1 }
+    const before = structuredClone(s)
+    const next = reducer(s, { type: "completeSetup", draft: { ...clubDraft(s), name: "Fictional New Club" }, event: null, date: "", inviteCode: CODE })
+    expect(next.org.settings).toEqual({ ...DEFAULT_ORG_SETTINGS, reminderMode: "review_then_auto" })
+    expect(s).toEqual(before)
+  })
+
+  it("starts a fresh private task-draft namespace for every workspace", () => {
+    const s = base()
+    const first = startWorkspace(s, clubDraft(s), null, "", CODE)
+    const second = startWorkspace(first, clubDraft(first), null, "", "22345678-1234-1234-1234-123456789abc")
+    expect(first.demoLinkKey).toMatch(/^[0-9a-f]{64}$/)
+    expect(first.demoLinkKey).not.toBe(s.demoLinkKey)
+    expect(second.demoLinkKey).not.toBe(first.demoLinkKey)
+    expect(first.nodes.map(node => node.id)).toEqual(second.nodes.map(node => node.id))
+  })
+
   it("default roles: the sample club's own draft gets the three templates plus the planned event, with every owner unchanged", () => {
     const s = base(), d = clubDraft(s)
     const next = startWorkspace(s, d, mixer(s), "2026-11-19", CODE)

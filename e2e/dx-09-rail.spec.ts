@@ -94,6 +94,22 @@ test.describe("docked panel (wide)", () => {
   })
 })
 
+test.describe("the panel stays (wide)", () => {
+  test.use({ viewport: { width: 1440, height: 900 } })
+  // Juanxi 2026-12-02: beside the page the panel never has to come and go. Closing an item leaves a short empty Details.
+  test("closing an item's Details keeps the panel open with one empty line", async ({ page }) => {
+    await fresh(page)
+    await page.locator('[data-testid^="band-toggle-"]:not([disabled])').first().click()
+    await page.getByTestId("rq-tile").first().click()
+    await expect(page.getByTestId("tab-details")).toHaveAttribute("aria-selected", "true")
+    await page.getByRole("button", { name: "Close details" }).click()
+    await expect(page.getByTestId("rail")).toBeVisible()
+    await expect(page.getByTestId("detail-empty")).toHaveText("Pick an item to see details.")
+    await page.getByTestId("tab-ask").click()
+    await expect(page.locator("#ask-input")).toBeVisible()
+  })
+})
+
 test.describe("Reduce Motion", () => {
   test.use({ viewport: { width: 1000, height: 800 }, reducedMotion: "reduce" })
   test("the panel is there when opened and gone when closed, at once", async ({ page }) => {

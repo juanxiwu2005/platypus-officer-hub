@@ -8,7 +8,7 @@ import type { ConstitutionRead } from "../lib/constitution"
 import { OnboardingDraftProvider, useOnboardingDraft, type Reading } from "../onboarding/draft"
 import { Team } from "../onboarding/founder/Team"
 
-// OB-05: the "AI suggested" bar on the Team screen. OB-04 starts the AI reading; this screen only shows what is in the draft and applies it when asked.
+// OB-05 (kept in ob-7 on Who does what): the "AI suggested" bar on the Team screen. OB-04 starts the AI reading; this screen only shows what is in the draft and applies it when asked.
 afterEach(() => { cleanup(); vi.restoreAllMocks() })
 const read: ConstitutionRead = { mission: "Teach founders.", source: "ai", notes: [], roles: [
   { title: "Chair", reportsTo: null, duties: "Leads.", isAdvisor: false }, { title: "Treasurer", reportsTo: "Chair", duties: "Keeps the budget.", isAdvisor: false }] }
@@ -25,7 +25,8 @@ const show = (reading: Reading, applied = false) => {
   const routed = createElement(MemoryRouter, { initialEntries: ["/welcome/founder/team"], children: drafted })
   return render(createElement(StoreProvider, { initial: seedDemo("2026-10-22"), children: routed }))
 }
-const roleNames = () => screen.getAllByLabelText(/^Role \d+$/).map(el => (el as HTMLInputElement).value)
+// ob-7: the roles are the cards of the organization chart (each card's title is in <b>).
+const roleNames = () => Array.from(document.querySelectorAll(".ob7-card b")).map(el => el.textContent ?? "")
 
 describe("Team: AI suggested bar", () => {
   it("shows the bar and applies the reading when the president asks, without any request", async () => {
@@ -41,11 +42,11 @@ describe("Team: AI suggested bar", () => {
   })
   it("shows no bar when nothing was read, when it was already applied, or while it is still reading", async () => {
     show({ status: "idle" })
-    await screen.findByText("Who's on your team?")
+    await screen.findByText("Who does what?")
     expect(screen.queryByText("AI suggested roles.")).toBeNull()
     cleanup()
     show({ status: "ready", read, note: "x", retry: false, pending: 0 }, true)
-    await screen.findByText("Who's on your team?")
+    await screen.findByText("Who does what?")
     expect(screen.queryByText("AI suggested roles.")).toBeNull()
     cleanup()
     show({ status: "reading" })
@@ -53,7 +54,7 @@ describe("Team: AI suggested bar", () => {
   })
   it("does not offer to apply anything that is not there (negative sample: a reading with no bar must stay quiet)", async () => {
     show({ status: "reading" })
-    await screen.findByText("Who's on your team?")
+    await screen.findByText("Who does what?")
     expect(screen.queryByRole("button", { name: "Use these suggestions" })).toBeNull()
   })
 })

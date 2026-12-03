@@ -12,14 +12,16 @@ import { trapTabKey } from "../../lib/focus"
 // Ask, task details and reminders stay eager for Today. Auxiliary editors load when opened.
 const PlanTaskPanel = lazy(() => import("../../reminders/PlanTaskPanel"))
 const FundingDetail = lazy(() => import("../../pages/Funding").then(module => ({ default: module.FundingDetail })))
+const BudgetLineDetail = lazy(() => import("./BudgetLineDetail"))
 const TaskDetail = lazy(() => import("../TaskDetail").then(module => ({ default: module.TaskDetail })))
 const PartnerDetail = lazy(() => import("../crm/ContactDetail").then(module => ({ default: module.PartnerDetail })))
 const OrgDetail = lazy(() => import("../crm/OrgDetail").then(module => ({ default: module.OrgDetail })))
-const HandoffRoleDetail = lazy(() => import("../../pages/Handoff").then(module => ({ default: module.HandoffRoleDetail })))
-const BoardSettingsPanel = lazy(() => import("../BoardSettings").then(module => ({ default: module.BoardSettingsPanel })))
-const DigestPanel = lazy(() => import("../../reminders/DigestPanel"))
 const ReminderHistoryPanel = lazy(() => import("../../reminders/DigestPanel").then(module => ({ default: module.ReminderHistoryPanel })))
 const EventDetail = lazy(() => import("../EventDetail").then(module => ({ default: module.EventDetail })))
+const NewEventDetail = lazy(() => import("./NewEventDetail"))
+const GiveCheer = lazy(() => import("../cheers/GiveCheer"))
+const BoardItemDetail = lazy(() => import("../../reminders/BoardItemDetail"))
+const PlaybookDetail = lazy(() => import("../playbook/PlaybookDetail"))
 
 /** Right rail: Ask (the only AI box) and Details (whatever was clicked). */
 /**
@@ -77,7 +79,7 @@ export function Rail({ closing = false, shown = true }: { closing?: boolean; sho
     <div className="rail-tabs">
       <div role="tablist" aria-label="Side panel" className="tab-group">
         <button type="button" role="tab" aria-selected={tab === "ask"} onClick={() => setTab("ask")} data-testid="tab-ask">Ask</button>
-        <button type="button" role="tab" aria-selected={tab === "details"} disabled={!detail} onClick={() => setTab("details")} data-testid="tab-details">Details</button>
+        <button type="button" role="tab" aria-selected={tab === "details"} onClick={() => setTab("details")} data-testid="tab-details">Details</button>
       </div>
       <span className="spacer" />
       <button type="button" className="btn btn-quiet icon-btn" aria-label="Hide side panel" title="Hide side panel" onClick={() => rail.setOpen(false)}>
@@ -85,7 +87,8 @@ export function Rail({ closing = false, shown = true }: { closing?: boolean; sho
       </button>
     </div>
     <div className="rail-body" hidden={tab !== "ask"}><AskPanel /></div>
-    {detail && <div className="rail-body" hidden={tab !== "details"}><DetailView /></div>}
+    {/* Details is always there (2026-12-02): with nothing picked it says so in one line, so the panel never has to leave. */}
+    <div className="rail-body" hidden={tab !== "details"}>{detail ? <DetailView /> : <p className="detail-empty muted" data-testid="detail-empty">Pick an item to see details.</p>}</div>
   </aside>
 }
 
@@ -98,7 +101,9 @@ function DetailView() {
   const d = rail.detail!
   const box = useRef<HTMLDivElement>(null)
   // Every kind of detail takes focus when it opens or changes (unless it already put focus inside itself).
-  const key = d.kind === "reminderDigest" ? `${d.kind}:${d.recipientId}` : d.kind === "node" || d.kind === "task" || d.kind === "nudge" || d.kind === "partner" || d.kind === "handoff" ? `${d.kind}:${"id" in d ? d.id : d.roleId}` : d.kind === "funding" || d.kind === "event" ? `${d.kind}:${d.eventId}` : d.kind
+  const key = d.kind === "budgetLine"
+    ? `budgetLine:${d.eventId}:${d.lineId ?? "new"}`
+    : d.kind === "node" || d.kind === "task" || d.kind === "nudge" || d.kind === "partner" || d.kind === "reminderItem" || d.kind === "roles" ? `${d.kind}:${d.id}` : d.kind === "event" ? `${d.kind}:${d.eventId}${d.action ? `:${d.action}:${d.at ?? 0}` : ""}` : d.kind === "funding" ? `${d.kind}:${d.eventId}` : d.kind === "cheer" ? `${d.kind}:${(d.toIds ?? []).join(",")}:${d.nodeId ?? ""}` : d.kind === "newEvent" || d.kind === "playbookNew" ? `${d.kind}:${d.n}` : d.kind === "playbookAnswer" ? `${d.kind}:${d.questionId}:${d.answerId}:${d.compose}` : d.kind
   useEffect(() => {
     box.current?.scrollTo?.({ top: 0 })
     if (box.current && !box.current.contains(document.activeElement)) box.current.focus()
@@ -113,8 +118,9 @@ function DetailView() {
     rail.closeDetail()
   }
   useEffect(() => {
-    if (d.kind === "nudge" || d.kind === "reminderDigest") return // the reminder panels handle Escape themselves
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape" && !e.defaultPrevented) close() }
+    if (d.kind === "nudge") return // the reminder composer handles Escape itself
+    // A reminder composer open inside a board item's Details closes itself first.
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape" && !e.defaultPrevented && !box.current?.querySelector("[data-testid=nudge-panel]")) close() }
     window.addEventListener("keydown", onKey)
     return () => window.removeEventListener("keydown", onKey)
   })
@@ -133,21 +139,25 @@ function DetailView() {
       body = node ? <TaskDetail key={`${node.id}:${state.viewerId}`} node={node} actorId={person.id} /> : <Empty>This task no longer exists.</Empty>
       break
     }
-    case "workflow": body = rail.workflowDetail ?? <Empty>Select a workflow step.</Empty>; break
+    case "workflow": body = rail.workflowDetail ?? <Empty>No step open.</Empty>; break
+    case "roles": body = rail.workflowDetail ?? <Empty>No role open.</Empty>; break
     case "nudge": return <div ref={box} className="detail-scroll" {...region}><NudgeComposer key={d.id} nodeId={d.id} onClose={close} /></div>
     case "task": {
       const node = state.nodes.find(n => n.id === d.id)
       body = (location.pathname === "/events" || (location.pathname === "/tasks" && new URLSearchParams(location.search).has("access"))) ? <PlanTaskPanel nodeId={d.id} /> : node ? <TaskDetail key={`${node.id}:${state.viewerId}`} node={node} actorId={person.id} initialReply={d.reply} /> : <Empty>This task no longer exists.</Empty>
       break
     }
-    case "reminderDigest": return <div ref={box} className="detail-scroll" {...region}><Suspense fallback={<RouteLoading label="Preparing the email…" />}><DigestPanel recipientId={d.recipientId} onClose={close} /></Suspense></div>
     case "reminderHistory": body = <ReminderHistoryPanel />; break
+    case "reminderItem": body = <BoardItemDetail id={d.id} />; break
     case "funding": body = <FundingDetail eventId={d.eventId} />; break
-    case "event": body = <EventDetail eventId={d.eventId} />; break
+    case "budgetLine": body = <BudgetLineDetail key={`${state.demoLinkKey}:${state.viewerId}:${key}`} eventId={d.eventId} lineId={d.lineId} />; break
+    case "event": body = <EventDetail key={`${d.eventId}:${d.action ?? ""}:${d.at ?? 0}`} eventId={d.eventId} created={d.created} action={d.action} />; break
+    case "newEvent": body = <NewEventDetail n={d.n} />; break
     case "partner": body = <PartnerDetail id={d.id} />; break
     case "org": body = <OrgDetail id={d.id} />; break
-    case "handoff": body = <HandoffRoleDetail roleId={d.roleId} />; break
-    case "board": body = <BoardSettingsPanel />; break
+    // Cheers (R1): Give points. A new prefill (another person or task) starts a fresh form.
+    case "playbookAnswer": case "playbookNew": body = <PlaybookDetail key={`${state.viewerId}:${key}`} d={d} />; break
+    case "cheer": body = <GiveCheer key={`${state.viewerId}:${(d.toIds ?? []).join(",")}:${d.nodeId ?? ""}`} toIds={d.toIds} nodeId={d.nodeId} />; break
   }
   return <div ref={box} className="detail-scroll" {...region}>{closer}<Suspense fallback={<RouteLoading label="Loading details…" />}>{body}</Suspense></div>
 }

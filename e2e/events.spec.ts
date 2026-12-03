@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test"
-import { closeRail, noOverflow, resetDemo } from "./helpers"
+import { changeEventDate, closeRail, noOverflow, resetDemo, viewAs } from "./helpers"
 import { savedTask } from "./taskHelpers"
-import { fmtShort } from "../src/lib/dates"
+import { fmtLong, fmtShort } from "../src/lib/dates"
 
 test.beforeEach(async ({ page }) => {
   await page.route("**/api/health", r => r.fulfill({ json: { ok: true, configured: false, provider: null, model: null } }))
@@ -71,13 +71,16 @@ test("a pointer hovers a step; touch opens its details with the same Due", async
 })
 
 test("moving an upstream due date later reschedules its dependants and flags the rule break in red", async ({ page }) => {
-  await page.getByLabel("Event date", { exact: true }).fill("2026-11-19")
+  await changeEventDate(page, "2026-11-19")
   await page.goto("/#/tasks")
-  await page.getByRole("button", { name: "Table", exact: true }).click()
   await page.getByLabel("Task scope").selectOption("team")
   // FB-6: a link between calibrated steps means finish order, so Purchase Request moves to Budget Approval's new date. Thu Nov 5 is
-  // after the R09 deadline (Wed Nov 4), so the rule break is red. FB-4: the label is "Due for …" and the one date shown is Due.
-  await page.getByLabel("Due for Budget Approval", { exact: true }).fill("2026-11-05")
+  // after the R09 deadline (Wed Nov 4), so the rule break is red. S3: the table is read-only; Task Details' Edit changes Due.
+  await page.getByTestId("my-tasks").getByRole("button", { name: /Budget Approval$/ }).click()
+  await page.getByTestId("task-detail").getByRole("button", { name: "Edit", exact: true }).click()
+  await page.getByRole("dialog", { name: "Edit task" }).getByTestId("due-input").fill("2026-11-05")
+  await page.getByRole("dialog", { name: "Edit task" }).getByRole("button", { name: "Save changes", exact: true }).click()
+  await expect(page.getByRole("dialog", { name: "Edit task" })).toHaveCount(0)
   await page.goto("/#/events?event=e-night")
   await page.getByTestId("flow-node-purchaseRequest").click()
   const panel = page.getByTestId("task-detail")
@@ -91,30 +94,53 @@ test("moving an upstream due date later reschedules its dependants and flags the
   await expect(page.getByTestId("flow-node-purchaseRequest")).not.toHaveClass(/has-error/)
 })
 
-test("changing the event date recomputes the plan and warnings in Flow and List", async ({ page }) => {
-  await page.getByTestId("event-date").fill("2026-12-09")
-  await expect(page.getByTestId("event-issues")).toContainText("R13")
-  await page.getByTestId("event-date").fill("2026-12-03")
+test("only officers who may create events can change the event date, in Details with Edit", async ({ page }) => {
+  const head = page.locator("section.event-head")
+  const savedDate = () => page.evaluate(() => JSON.parse(localStorage.getItem("platypus.v1.demo")!).events.find((e: { id: string }) => e.id === "e-night").date)
+  // The date at the top is plain text for everyone, so a stray tap cannot move the event (Juanxi 2026-12-02).
+  await expect(head.locator("input[type=date]")).toHaveCount(0)
+  // The president moves the event with Edit in its Details.
+  await changeEventDate(page, "2026-12-03")
+  expect(await savedDate()).toBe("2026-12-03")
+  await expect(head.getByTestId("event-date-text")).toHaveText(fmtLong("2026-12-03"))
+  await expect(head.getByTestId("event-date-text")).toHaveAttribute("datetime", "2026-12-03")
+  // A treasurer (not a lead, default "leads" setting) can edit the Event Details but not the date.
+  await viewAs(page, "maya")
+  await closeRail(page)
+  await page.getByTestId("event-details-open").click()
+  const details = page.getByTestId("event-detail")
+  await details.getByTestId("event-edit").click()
+  await expect(details.getByTestId("event-edit-date")).toBeDisabled()
+  await expect(details.getByTestId("event-edit-details")).toBeEnabled()
+  await details.getByTestId("event-discard").click()
+  expect(await savedDate()).toBe("2026-12-03")
+})
+
+test("changing the event date recomputes the plan and warnings in the Flow", async ({ page }) => {
+  await changeEventDate(page, "2026-12-09")
+  await expect(page.getByTestId("event-issues")).toContainText("Student Organization Handbook 2025–26")
+  await expect(page.getByTestId("event-issues")).not.toContainText("R13")
+  await changeEventDate(page, "2026-12-03")
   await page.getByTestId("flow-node-purchaseRequest").click()
   const replanned = await savedTask(page, "e-night:purchaseRequest")
   const detail = page.getByTestId("task-detail")
   await expect(detail.getByTestId("task-due").locator("strong")).toHaveText(fmtShort(replanned.clubDeadline!))
   expect(replanned.officialDeadline).not.toBeNull()
   await closeRail(page)
-  await page.getByTestId("view-list").click()
-  const row = page.getByTestId("event-step-e-night:purchaseRequest").locator("xpath=ancestor::tr")
-  await expect(row).toContainText(fmtShort(replanned.clubDeadline!))
-  await row.getByTestId("event-step-e-night:purchaseRequest").click()
+  // The List view is gone (S3): the flow dot carries the same rule-engine Due and opens the same details.
+  const dot = page.getByTestId("flow-node-purchaseRequest")
+  await expect(dot).toHaveAttribute("aria-label", new RegExp(`Due ${fmtShort(replanned.clubDeadline!)}\\.`))
+  await dot.click()
   await expect(page.getByTestId("task-detail").getByTestId("task-due").locator("strong")).toHaveText(fmtShort(replanned.clubDeadline!))
 })
 
-test("the list view opens every step from the same event as the Flow", async ({ page }) => {
-  const count = await page.getByTestId("flow-chart").locator("button.m-dot").count()
-  await page.getByTestId("view-list").click()
-  const steps = page.getByTestId("event-list").getByRole("button")
-  await expect(steps).toHaveCount(count)
+test("the flow opens every step of the event", async ({ page }) => {
+  await closeRail(page)
+  const steps = page.getByTestId("flow-chart").locator("button.m-dot")
+  const count = await steps.count()
+  expect(count).toBeGreaterThan(5)
   for (let index = 0; index < count; index++) {
-    const title = (await steps.nth(index).locator("span").last().innerText()).trim()
+    const title = (await steps.nth(index).getAttribute("aria-label"))!.split(". ")[0]
     await steps.nth(index).click()
     // The details take focus once they are ready for keys; pressing Escape before that would race their first render.
     const heading = page.getByTestId("task-detail").getByRole("heading", { name: title, exact: true })
@@ -125,54 +151,149 @@ test("the list view opens every step from the same event as the Flow", async ({ 
   }
 })
 
+test("on phones a flow tooltip keeps the next task in place", async ({ page, isMobile }) => {
+  test.skip(!isMobile, "Checks touch input in the vertical flow.")
+  const chart = page.getByTestId("flow-chart")
+  const invoice = chart.getByTestId("flow-node-invoice")
+  await expect(invoice).toBeVisible()
+  const scrollWidth = await chart.evaluate(el => el.scrollWidth)
+  const tooltip = chart.getByRole("tooltip")
+
+  await invoice.hover()
+  await expect(tooltip).toContainText("Invoice")
+  expect(await chart.evaluate(el => el.scrollWidth)).toBe(scrollWidth)
+
+  await invoice.focus()
+  await page.mouse.move(0, 0)
+  await expect(tooltip).toBeVisible()
+  expect(await chart.evaluate(el => el.scrollWidth)).toBe(scrollWidth)
+
+  await chart.getByTestId("flow-node-attendance").tap()
+  await expect(page.getByTestId("task-detail").getByRole("heading", { name: "Attendance Submit", exact: true })).toBeFocused()
+})
+
 test("the budget keeps its item column visible while scrolling and uses an accounting double rule", async ({ page }) => {
   await page.getByTestId("view-budget").click()
-  const wrap = page.getByTestId("event-budget")
+  const budget = page.getByTestId("event-budget")
+  const wrap = budget.getByTestId("event-budget-scroll")
   const table = wrap.locator("table")
   await expect(table).toHaveClass(/event-budget-table/)
+  await expect(budget.locator("input, select, textarea")).toHaveCount(0)
   const item = table.locator("tbody td").first()
   await expect(item).toHaveCSS("position", "sticky")
   await expect(table.locator("tfoot th").first()).toHaveCSS("border-top-style", "double")
   await wrap.evaluate(el => { el.scrollLeft = el.scrollWidth })
-  const editor = item.getByRole("textbox", { name: "Catering item", exact: true })
-  const [cell, frame] = await Promise.all([editor.boundingBox(), wrap.boundingBox()])
+  const edit = item.getByRole("button", { name: "Edit Catering", exact: true })
+  const [cell, frame] = await Promise.all([edit.boundingBox(), wrap.boundingBox()])
   expect(cell!.x).toBeGreaterThanOrEqual(frame!.x)
   expect(cell!.x + cell!.width).toBeLessThanOrEqual(frame!.x + frame!.width)
-  await editor.fill("Catering delivery")
-  await expect(item.getByRole("textbox", { name: "Catering delivery item", exact: true })).toHaveValue("Catering delivery")
+  await edit.press("Enter")
+  const editor = page.getByTestId("budget-line-detail")
+  await expect(editor.getByLabel("Item", { exact: true })).toBeFocused()
+  await editor.getByLabel("Item", { exact: true }).fill("Catering delivery")
+  await expect(item).toHaveText("Catering")
+  await editor.getByRole("button", { name: "Save changes" }).click()
+  await expect(editor).toHaveCount(0)
+  await expect(item.getByRole("button", { name: "Edit Catering delivery", exact: true })).toBeFocused()
   expect(await noOverflow(page)).toBeLessThanOrEqual(1)
 })
 
 test("event and budget edits persist after reload and Reset demo restores both", async ({ page }) => {
-  await page.getByLabel("Event date", { exact: true }).fill("2026-12-03")
+  await changeEventDate(page, "2026-12-03")
   await page.getByTestId("view-budget").click()
-  await page.getByLabel("Catering quantity", { exact: true }).fill("35")
-  await page.getByLabel("Catering status", { exact: true }).selectOption("purchase_approval")
-  await page.getByLabel("Event supplies status", { exact: true }).selectOption("purchase_approval")
-  await expect(page.getByTestId("event-budget").locator("tfoot")).toContainText("$2,200.00")
+  const budget = page.getByTestId("event-budget")
+  const editor = page.getByTestId("budget-line-detail")
+  await budget.getByRole("button", { name: "Edit Catering", exact: true }).click()
+  await editor.getByLabel("Quantity", { exact: true }).fill("35")
+  await editor.getByRole("combobox", { name: "Status", exact: true }).selectOption("purchase_approval")
+  await editor.getByRole("button", { name: "Save changes" }).click()
+  await budget.getByRole("button", { name: "Edit Event supplies", exact: true }).click()
+  await editor.getByRole("combobox", { name: "Status", exact: true }).selectOption("purchase_approval")
+  await editor.getByRole("button", { name: "Save changes" }).click()
+  await expect(budget.locator("tfoot")).toContainText("$2,200.00")
   await page.getByTestId("view-flow").click()
   await expect(page.getByTestId("flow-node-purchaseRequest")).toHaveClass(/done/)
   await page.reload()
-  await expect(page.getByLabel("Event date", { exact: true })).toHaveValue("2026-12-03")
+  await expect(page.getByTestId("event-date-text")).toHaveAttribute("datetime", "2026-12-03")
   await expect(page.getByTestId("flow-node-purchaseRequest")).toHaveClass(/done/)
   await page.getByTestId("view-budget").click()
-  await expect(page.getByLabel("Catering quantity", { exact: true })).toHaveValue("35")
-  await expect(page.getByLabel("Catering status", { exact: true })).toHaveValue("purchase_approval")
+  await budget.getByRole("button", { name: "Edit Catering", exact: true }).click()
+  await expect(editor.getByLabel("Quantity", { exact: true })).toHaveValue("35")
+  await expect(editor.getByRole("combobox", { name: "Status", exact: true })).toHaveValue("purchase_approval")
+  await editor.getByRole("button", { name: "Cancel", exact: true }).click()
   await resetDemo(page)
-  await expect(page.getByLabel("Event date", { exact: true })).toHaveValue("2027-03-25")
-  await expect(page.getByLabel("Catering quantity", { exact: true })).toHaveValue("30")
-  await expect(page.getByLabel("Catering status", { exact: true })).toHaveValue("food_exception_permit")
+  await expect(page.getByTestId("event-date-text")).toHaveAttribute("datetime", "2027-03-25")
+  await budget.getByRole("button", { name: "Edit Catering", exact: true }).click()
+  await expect(editor.getByLabel("Quantity", { exact: true })).toHaveValue("30")
+  await expect(editor.getByRole("combobox", { name: "Status", exact: true })).toHaveValue("food_exception_permit")
+})
+
+test("budget inputs stay in Details, where a refused line item can be retried and deleted", async ({ page }) => {
+  await page.getByTestId("view-budget").click()
+  const budget = page.getByTestId("event-budget")
+  const editor = page.getByTestId("budget-line-detail")
+  const add = budget.getByTestId("budget-line-add")
+  const rows = budget.locator("tbody tr")
+  await expect(rows).toHaveCount(2)
+
+  await add.click()
+  await editor.getByLabel("Item", { exact: true }).fill("Discard this draft")
+  await editor.getByRole("button", { name: "Cancel", exact: true }).click()
+  await expect(rows).toHaveCount(2)
+  await expect(add).toBeFocused()
+
+  await add.click()
+  await editor.getByLabel("Item", { exact: true }).fill("Fictional printing")
+  await editor.getByRole("combobox", { name: "Category", exact: true }).selectOption("speaker")
+  await editor.getByLabel("Quantity", { exact: true }).fill("12")
+  await editor.getByLabel("Unit price ($)", { exact: true }).fill("3.25")
+  for (const label of ["Quantity", "Unit price ($)"]) {
+    const field = await editor.getByLabel(label, { exact: true }).boundingBox()
+    expect(field!.width).toBeGreaterThanOrEqual(100)
+  }
+  await editor.getByRole("combobox", { name: "Funding source", exact: true }).selectOption("sponsor")
+  await editor.getByRole("combobox", { name: "Status", exact: true }).selectOption("quote_gather")
+  await expect(editor).toContainText("$39.00")
+  await expect(budget.locator("input, select, textarea")).toHaveCount(0)
+  await page.evaluate(() => {
+    const original = Storage.prototype.setItem
+    const fail = function (this: Storage, key: string, value: string) {
+      if (key !== "platypus.v1.demo") { original.call(this, key, value); return }
+      throw new DOMException("Fictional audit storage refusal", "QuotaExceededError")
+    }
+    Storage.prototype.setItem = fail
+    window.addEventListener("restore-audit-storage", () => { Storage.prototype.setItem = original }, { once: true })
+  })
+  const save = editor.getByRole("button", { name: "Add item", exact: true })
+  await save.click()
+  await expect(editor.getByRole("alert")).toContainText("Saving failed")
+  await expect(rows).toHaveCount(2)
+  await expect(editor.getByLabel("Quantity", { exact: true })).toHaveValue("12")
+  await page.evaluate(() => window.dispatchEvent(new Event("restore-audit-storage")))
+  await save.click()
+  await expect(editor).toHaveCount(0)
+  await expect(rows).toHaveCount(3)
+  const row = rows.filter({ hasText: "Fictional printing" })
+  await expect(row.getByRole("cell")).toHaveText(["Fictional printing", "Speaker", "12", "$3.25", "$39.00", "Sponsor", "Quote Gather"])
+  await page.reload()
+  await row.getByRole("button", { name: "Edit Fictional printing" }).click()
+  await editor.getByRole("button", { name: "Delete line item", exact: true }).click()
+  await editor.getByRole("button", { name: "Keep item", exact: true }).click()
+  await expect(rows).toHaveCount(3)
+  await editor.getByRole("button", { name: "Delete line item", exact: true }).click()
+  await editor.getByRole("button", { name: "Delete", exact: true }).click()
+  await expect(rows).toHaveCount(2)
+  await expect(add).toBeFocused()
 })
 
 test("every step in the second event opens", async ({ page }, info) => {
   if (info.project.name === "mobile") await page.getByLabel("Choose an event", { exact: true }).selectOption("e-speaker")
   else await page.getByRole("navigation", { name: "Events", exact: true }).getByRole("button", { name: "Spring Speaker Night", exact: true }).click()
   await closeRail(page)
-  await page.getByTestId("view-list").click()
-  const steps = page.getByTestId("event-list").getByRole("button")
-  await expect(page.getByTestId("event-list")).toContainText("Speaker SAP Headshot")
+  const steps = page.getByTestId("flow-chart").locator('[data-testid^="flow-node-"]')
+  await expect(page.getByTestId("flow-chart").locator('[aria-label^="Speaker SAP Headshot."]')).toHaveCount(1)
   for (let index = 0; index < await steps.count(); index++) {
-    const title = (await steps.nth(index).locator("span").last().innerText()).trim()
+    const title = (await steps.nth(index).getAttribute("aria-label"))!.split(". ")[0]
     await steps.nth(index).click()
     // The details take focus once they are ready for keys; pressing Escape before that would race their first render.
     const heading = page.getByTestId("task-detail").getByRole("heading", { name: title, exact: true })

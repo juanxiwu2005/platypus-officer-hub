@@ -1,4 +1,6 @@
+import { draftTaskLinks, enableUpdatedReminders, openEmail } from "./reminderHelpers"
 import { expect, test, type Page } from "@playwright/test"
+import { waitOn } from "./taskHelpers"
 import AxeBuilder from "@axe-core/playwright"
 import { savedDemo } from "./demo-contract"
 import type { DemoState } from "../src/data/types"
@@ -29,17 +31,15 @@ async function openMail(page: Page, waiting = false) {
   await page.goto("/#/")
   await page.reload()
   await closeRail(page)
-  await page.getByRole("button", { name: "Enable updated reminders", exact: true }).click()
+  await enableUpdatedReminders(page)   // S2: already on the current reminder plan; this only checks it (no "Enable updated reminders" card)
   await expect.poll(async () => (await demo(page)).reminderRuntime?.version).toBe(2)
-  // Concept F: the reminder is part of the recipient's email for today, opened from the Reminders page.
+  // Concept F: the reminder is part of the recipient's email for today (traffic-light board: opened in Details from its tile).
   const recipientId = waiting ? "sam" : node.ownerId!
-  await page.locator(`[data-testid="rq-person"][data-recipient="${recipientId}"] .dg-person-head`).click()
-  const panel = page.getByTestId("digest-panel")
-  await expect(panel.getByTestId("digest-send-next")).toBeEnabled()
-  await expect(panel.getByTestId("digest-body").getByRole("link", { name: "Open task" }).first()).toBeVisible()
+  const panel = await openEmail(page, recipientId)
+  await expect(panel.getByTestId("rq-person-send")).toBeEnabled()
+  // R-S0: the email opens as an editable draft (links as tokens); its links are the task entries saved for it.
   // The combined email has one "Open task" link per task; pick this task's link by its node.
-  const entry = await panel.getByTestId("digest-body").getByRole("link", { name: "Open task" }).evaluateAll((links, id) => links.map(a => (a as HTMLAnchorElement).href)
-    .filter(href => new URLSearchParams(new URL(href).hash.split("?")[1] ?? "").get("node") === id), node.id)
+  const entry = (await draftTaskLinks(page, recipientId)).filter(href => new URLSearchParams(new URL(href).hash.split("?")[1] ?? "").get("node") === node.id)
   expect(entry).toHaveLength(1)
   return { ...selected, panel, entry: entry[0], recipientId }
 }
@@ -54,15 +54,15 @@ test("one rule-written mail opens a reusable task entry in Plan: Working, reload
   page.on("request", r => { if (/\/api\/(?:nudge|chat|command|ask)/.test(r.url())) ai.push(r.url()) })
   page.on("pageerror", e => errors.push(e.message))
   const { panel, nodeId, eventName, ownerId } = await openMail(page)
-  await expect(panel.getByTestId("digest-mail")).toContainText("Reserve a room")
-  await expect(panel.getByTestId("digest-mail")).toContainText(eventName)
-  await expect(panel.getByTestId("digest-body")).toContainText("Task due:")
-  await expect(panel.getByTestId("digest-body")).toContainText("Thank you")
+  await expect(panel.getByTestId("rq-draft-subject")).toHaveValue(/Reserve a room/)
+  expect(await panel.getByTestId("rq-draft-subject").inputValue()).toContain(eventName)
+  await expect(panel.getByTestId("rq-draft-body")).toHaveValue(/Task due:/)
+  await expect(panel.getByTestId("rq-draft-body")).toHaveValue(/Thank you/)
   await expect(panel.getByTestId("ai-wait")).toHaveCount(0)
   await expect(panel.getByRole("link", { name: /^(Done|Working on it|Stuck|Waiting on)$/ })).toHaveCount(0)
   await page.screenshot({ path: info.outputPath(`mail-${isMobile ? "phone" : "desktop"}.png`), fullPage: true })
-  await panel.getByTestId("digest-send-next").click()
-  await expect(panel).toContainText("recorded. Demo: nothing is sent.")
+  await panel.getByTestId("rq-person-send").click()
+  await expect(panel).toHaveAttribute("data-state", "sent")
   const saved = (await demo(page)).reminderRuntime!.deliveries.find(d => d.nodeId === nodeId)!
   expect(saved.message!.body).toContain("40 attendees")
   expect((await demo(page)).nudges).toEqual([])
@@ -77,19 +77,19 @@ test("one rule-written mail opens a reusable task entry in Plan: Working, reload
   expect(new URLSearchParams(link.hash.split("?")[1]).get("access")).toBeTruthy()
   await page.goto(saved.message!.taskUrl)
   const task = page.getByTestId("task-detail")
-  const status = task.getByRole("combobox", { name: "Task status", exact: true })
+  const status = task.getByTestId("single-task-status")
   await expect(task.getByRole("heading", { name: "Reserve a room", exact: true })).toBeVisible()
   await expect(page.getByTestId("flow-chart")).toBeAttached()
   await expect(task).toContainText("40 attendees")
   await expect(task.getByRole("link", { name: /Student Union requests/ })).toHaveAttribute("href", "https://eoss.asu.edu/student-unions/submit-a-space-request")
   expect((await demo(page)).nodes.find(n => n.id === nodeId)!.status).toBe("accepted")
-  await expect(status).toHaveValue("accepted")
-  await status.selectOption("in_progress")
-  await expect.poll(async () => (await demo(page)).nodes.find(n => n.id === nodeId)!.status).toBe("in_progress")
+  await expect(status.getByRole("button", { name: "Waiting on someone…", exact: true })).toBeVisible()
+  await waitOn(task, "Someone outside the club", "The Student Union has to confirm the room")
+  await expect.poll(async () => (await demo(page)).nodes.find(n => n.id === nodeId)!.status).toBe("waiting")
   expect((await demo(page)).extensionRequests).toEqual([])
   expect((await demo(page)).viewerId).toBe("alex")
   await page.reload()
-  await expect(status).toHaveValue("in_progress")
+  await expect(task.getByTestId("task-waiting")).toContainText("The Student Union has to confirm the room")
   expect(await noOverflow(page)).toBeLessThanOrEqual(1)
   const a11y = await new AxeBuilder({ page }).include('[data-testid="rail"]').withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze()
   expect(a11y.violations.map(v => ({ id: v.id, targets: v.nodes.map(n => n.target) }))).toEqual([])
@@ -97,9 +97,9 @@ test("one rule-written mail opens a reusable task entry in Plan: Working, reload
   await task.getByLabel("Details", { exact: true }).fill("Student Union Room 204, reservation SU-1042")
   await task.getByRole("button", { name: "Submit & mark done", exact: true }).click()
   await expect.poll(async () => (await demo(page)).nodes.find(n => n.id === nodeId)!.status).toBe("done")
-  await expect(status).toHaveValue("done")
+  await expect(status).toContainText("Done")
   await page.reload()
-  await expect(status).toHaveValue("done")
+  await expect(status).toContainText("Done")
   await expect(task.getByRole("button", { name: "Submit & mark done", exact: true })).toHaveCount(0)
   await expect(task.getByRole("button", { name: "Update submission", exact: true })).toBeVisible()
   await expect(task.getByLabel("Details", { exact: true })).toHaveValue(/SU-1042/)
@@ -109,25 +109,20 @@ test("one rule-written mail opens a reusable task entry in Plan: Working, reload
   expect(errors).toEqual([])
 })
 
-test("the same task entry can record Waiting on and Stuck without consuming it", async ({ page }) => {
+test("the same task entry can wait on a teammate and then ask the president for help without consuming it", async ({ page }) => {
   const { entry, nodeId } = await openMail(page)
   await page.goto(entry)
   const task = page.getByTestId("task-detail")
-  const status = task.getByRole("combobox", { name: "Task status", exact: true })
   await expect(task.getByRole("heading", { name: "Reserve a room", exact: true })).toBeVisible()
-  await status.selectOption("waiting")
-  await task.getByRole("combobox", { name: "Waiting on", exact: true }).selectOption("sam")
-  await task.getByRole("textbox", { name: "What help or input is needed?" }).fill("Please confirm the room layout")
-  await task.getByRole("button", { name: "Save waiting status", exact: true }).click()
-  await expect(status).toHaveValue("waiting")
+  await waitOn(task, "Sam Okafor", "Please confirm the room layout")
   expect((await demo(page)).nodes.find(n => n.id === nodeId)!).toMatchObject({ status: "waiting", waitingOnPersonId: "sam" })
   await page.reload()
-  await expect(status).toHaveValue("waiting")
-  await status.selectOption("blocked")
-  await expect.poll(async () => (await demo(page)).nodes.find(n => n.id === nodeId)!.status).toBe("blocked")
-  expect((await demo(page)).nodes.find(n => n.id === nodeId)!.waitingOnPersonId).toBeNull()
+  await expect(task.getByTestId("task-waiting")).toContainText("Waiting on Sam Okafor")
+  // Stuck folds into Waiting (2026-12-02): the president is the one to ask.
+  await waitOn(task, "Alex Rivera (I need help)", "I can't get a room account")
+  await expect.poll(async () => (await demo(page)).nodes.find(n => n.id === nodeId)!.waitingOnPersonId).toBe("alex")
   await page.reload()
-  await expect(status).toHaveValue("blocked")
+  await expect(task.getByTestId("task-waiting")).toContainText("Waiting on Alex Rivera")
 })
 
 test("altered entries and reassignment withdraw the old recipient's action rights", async ({ page }) => {
@@ -148,10 +143,10 @@ test("altered entries and reassignment withdraw the old recipient's action right
 
 test("a waiting follow-up goes to Sam and its task entry only responds to the help request", async ({ page }) => {
   const { panel, nodeId, ownerId } = await openMail(page, true)
-  await expect(panel.getByRole("heading", { level: 2 })).toHaveText("Sam Okafor")
-  await expect(panel.getByTestId("digest-body")).toContainText("Reserve a room")
-  await panel.getByTestId("digest-send-next").click()
-  await expect(panel).toContainText("recorded. Demo: nothing is sent.")
+  await expect(page.getByTestId("board-detail").getByRole("heading", { level: 2 })).toHaveText("Email to Sam Okafor")
+  await expect(panel.getByTestId("rq-draft-body")).toHaveValue(/Reserve a room/)
+  await panel.getByTestId("rq-person-send").click()
+  await expect(panel).toHaveAttribute("data-state", "sent")
   const saved = (await demo(page)).reminderRuntime!.deliveries.find(d => d.nodeId === nodeId)!
   expect(saved.message!.body).toContain("Please confirm our room requirements")
   expect(saved.recipientId).toBe("sam")
@@ -159,7 +154,7 @@ test("a waiting follow-up goes to Sam and its task entry only responds to the he
   await page.goto(saved.message!.taskUrl)
   const task = page.getByTestId("single-task-page")
   await expect(task).toBeVisible()
-  for (const name of ["Done", "Working on it", "Stuck", "Waiting on"]) await expect(task.getByRole("button", { name, exact: true })).toHaveCount(0)
+  for (const name of ["Done", "Working on it", "Stuck", "Waiting", "Waiting on"]) await expect(task.getByRole("button", { name, exact: true })).toHaveCount(0)
   await task.getByRole("button", { name: "Acknowledge" }).click()
   await expect(task.getByRole("button", { name: "Acknowledge" })).toBeDisabled()
   await page.reload()

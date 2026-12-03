@@ -1,7 +1,9 @@
 import { expect, test, type Page, type TestInfo } from "@playwright/test"
+import { waitOn } from "./taskHelpers"
 import AxeBuilder from "@axe-core/playwright"
 import { savedDemo } from "./demo-contract"
 import { closeRail, noOverflow, viewAs } from "./helpers"
+import { openBand, openTaskTile } from "./reminderHelpers"
 import { applySchedule } from "../src/engine/schedule"
 import { fmtShort } from "../src/lib/dates"
 import type { DemoState, ReminderMode } from "../src/data/types"
@@ -20,7 +22,7 @@ async function openHistory(page: Page) {
 const closeHistory = async (page: Page) => { await page.getByRole("button", { name: "Close details" }).click(); await closeRail(page) }
 const node = (state: DemoState, id = ROOM) => state.nodes.find(n => n.id === id)!
 
-/** Only saved input fixtures are installed. Enabling, confirming, assigning and sending use the real UI. */
+/** Only saved input fixtures are installed (an old save without a plan); loading upgrades it (S2). Confirming, assigning and sending use the real UI. */
 async function openLegacy(page: Page, mode: ReminderMode, options: { history?: boolean; count?: number } = {}) {
   await page.goto("/#/tasks")
   await savedDemo(page)
@@ -49,17 +51,24 @@ async function openLegacy(page: Page, mode: ReminderMode, options: { history?: b
   await page.evaluate(({ key, state }) => localStorage.setItem(key, JSON.stringify(state)), { key: KEY, state: scheduled })
   await page.goto("/#/")
   await page.reload()
-  await expect(page.getByTestId("reminder-plan-status")).toBeVisible()
+  // S2: loading an older plan shows no Enable card on the home page; the save is upgraded on load.
+  await expect(page.getByTestId("reminder-centre")).toBeAttached()
+  await expect(page.getByTestId("reminder-plan-status")).toHaveCount(0)
   await closeRail(page)
+  await expect.poll(async () => (await read(page)).reminderRuntime?.version).toBe(2)
   const loaded = await read(page)
   expect(node(loaded).clubDeadline).toBe(TODAY)
+  // The automatic upgrade keeps every setting and all earlier history.
+  expect(loaded.org.settings).toEqual(scheduled.org.settings)
+  expect(loaded.nudges).toEqual(scheduled.nudges)
   return loaded
 }
 
+/** S2: a loaded old save is already on the current plan; the "Enable updated reminders" card never shows. */
 async function activate(page: Page) {
-  await page.getByRole("button", { name: "Enable updated reminders", exact: true }).click()
   await expect.poll(async () => (await read(page)).reminderRuntime?.version).toBe(2)
   await expect(page.getByTestId("reminder-plan-status")).toHaveCount(0)
+  await expect(page.getByRole("button", { name: "Enable updated reminders", exact: true })).toHaveCount(0)
 }
 async function detail(page: Page, id = ROOM) {
   await page.goto(`/#/tasks?node=${encodeURIComponent(id)}`)
@@ -106,9 +115,9 @@ test.afterEach(async ({ page }) => {
   expect(observations.get(page)!.errors, "the task and reminder pages have no uncaught browser errors").toEqual([])
 })
 
-test("an old save explicitly enables the plan without changing custom settings or history, and Details uses the approved universal submission layout", async ({ page }, info) => {
+test("an old save is upgraded on load without changing custom settings or history, and Details uses the approved universal submission layout", async ({ page }, info) => {
   const before = await openLegacy(page, "review_then_auto", { history: true })
-  expect(before.reminderRuntime).toBeUndefined()
+  expect(before.reminderRuntime).toMatchObject({ version: 2, mailRequiredAfter: 0 })
   await openHistory(page)
   await expect(page.getByTestId("rq-sent")).toContainText("Recipient not recorded")
   await closeHistory(page)
@@ -117,8 +126,10 @@ test("an old save explicitly enables the plan without changing custom settings o
   expect(enabled.org.settings).toEqual(before.org.settings)
   expect(enabled.nudges).toEqual(before.nudges)
   expect(enabled.reminderRuntime!.legacyUnresolvedNodeIds).toContain(ROOM)
-  const review = page.getByTestId("rq-fix").locator(`[data-node="${ROOM}"]`)
-  await expect(review).toContainText("Check earlier reminders")
+  // Traffic-light board (2026-12-02): the task waits in the red light as one to fix; its Details hold the review.
+  await openBand(page, "red")
+  await expect(page.locator(`[data-testid="rq-tile"][data-node="${ROOM}"]`)).toContainText("Check earlier reminders")
+  const review = await openTaskTile(page, ROOM)
   await review.getByRole("button", { name: "I checked · allow future reminders" }).click()
   await expect.poll(async () => (await read(page)).reminderRuntime!.legacyUnresolvedNodeIds?.includes(ROOM) ?? false).toBe(false)
   expect((await read(page)).nudges).toEqual(before.nudges)
@@ -145,21 +156,24 @@ test("an old save explicitly enables the plan without changing custom settings o
   await screenshot(page, info, "details-universal-submission")
   await page.goto("/#/settings?reminders=1")
   await expect(page.getByRole("heading", { level: 1, name: "Settings", exact: true })).toBeVisible()
-  await expect(page.getByTestId("reminder-plan-settings")).toContainText("3 days overdue")
-  await page.getByText("Deadline and follow-up defaults", { exact: true }).click()
-  await expect(page.getByRole("spinbutton", { name: "Legacy reminder 1 day", exact: true })).toHaveValue("4")
-  await expect(page.getByRole("spinbutton", { name: "Legacy reminder 1 day", exact: true })).toBeDisabled()
+  await expect(page.getByTestId("reminder-plan-settings")).toHaveText("At most 6 reminders per person a week. Review plan")
+  // Reminders & deadlines shows every number at once (Settings overhaul ⑥B removed the More disclosure).
+  await expect(page.getByRole("navigation", { name: "Settings sections" }).getByRole("button", { name: "Reminders & deadlines", exact: true })).toHaveAttribute("aria-current", "page")
+  await expect(page.getByRole("spinbutton", { name: "Private check day", exact: true })).toHaveValue("11")
+  await expect(page.getByRole("spinbutton", { name: /Legacy reminder/ })).toHaveCount(0)
   expect((await read(page)).org.settings).toEqual(before.org.settings)
+  expect((await read(page)).org.settings.silenceProtocol.nudgeDays).toEqual([4, 8])
 })
 
 test("Send all persists complete unique-link snapshots, survives reload, and recognizes a same-day owner reply before reassignment", async ({ page }, info) => {
   await openLegacy(page, "review_then_auto")
   await activate(page)
   // Two people, so two emails.
-  await expect(page.getByTestId("send-all-digests")).toHaveText("Send all 2 emails")
+  await expect(page.getByTestId("rq-summary-line")).toContainText("2 simulations to approve")
+  await expect(page.getByTestId("send-all-digests")).toHaveText("Simulate 2 emails")
   await page.getByTestId("send-all-digests").click()
   await expect.poll(async () => (await read(page)).reminderRuntime!.deliveries.length).toBe(2)
-  await expect(page.getByTestId("reminder-centre")).toContainText("2 emails recorded. Demo: nothing is sent.")
+  await expect(page.getByTestId("rq-feedback")).toHaveText("Simulated for all 2 today.")
   const saved = await read(page), deliveries = saved.reminderRuntime!.deliveries
   for (const delivery of deliveries) completeMail(delivery, saved)
   expect(new Set(deliveries.map(d => d.candidateId)).size).toBe(2)
@@ -177,8 +191,7 @@ test("Send all persists complete unique-link snapshots, survives reload, and rec
   await page.goto(roomDelivery.message!.taskUrl)
   const task = page.getByTestId("task-detail")
   await expect(task).toBeVisible()
-  await task.getByRole("combobox", { name: "Task status", exact: true }).selectOption("in_progress")
-  await expect(task.getByRole("combobox", { name: "Task status", exact: true })).toHaveValue("in_progress")
+  await waitOn(task, "Someone outside the club", "The room office has to confirm")
   const replied = await read(page)
   expect(replied.extensionRequests).toEqual([])
   expect(replied.reminderRuntime!.updates.some(u => u.nodeId === ROOM && u.ownerReply && u.actorId === "jordan" && u.on === roomDelivery.sentOn && u.sequence > roomDelivery.sequence)).toBe(true)
@@ -186,7 +199,7 @@ test("Send all persists complete unique-link snapshots, survives reload, and rec
   await expect(page.getByTestId("reminder-centre")).toBeVisible()
   if ((page.viewportSize()?.width ?? 1280) < 1200) await expect(page.getByTestId("rail")).toBeHidden()
   await openHistory(page)
-  await expect(page.getByTestId("rq-replies").locator(`[data-node="${ROOM}"]`)).toContainText("Working on it")
+  await expect(page.getByTestId("rq-replies").locator(`[data-node="${ROOM}"]`)).toContainText("Waiting")
   await expect(page.getByTestId("rq-no-reply").locator(`[data-node="${ROOM}"]`)).toHaveCount(0)
   const panel = await detail(page)
   await panel.getByRole("button", { name: "Edit", exact: true }).click()
@@ -206,10 +219,10 @@ test("an ordinary owner's Waiting on automatically records Sam's email and grant
   await expect.poll(async () => (await read(page)).reminderRuntime!.deliveries.length).toBe(1)
   await viewAs(page, "jordan")
   const panel = await detail(page)
-  await panel.getByRole("combobox", { name: "Task status", exact: true }).selectOption("waiting")
+  await panel.getByRole("button", { name: "Waiting on someone…", exact: true }).click()
   await panel.getByRole("combobox", { name: "Waiting on", exact: true }).selectOption("sam")
   await panel.getByRole("textbox", { name: "What help or input is needed?" }).fill(DETAILS)
-  await panel.getByRole("button", { name: "Save waiting status" }).click()
+  await panel.getByRole("button", { name: "Save waiting", exact: true }).click()
   await expect.poll(async () => (await read(page)).reminderRuntime!.deliveries.filter(d => d.reason === "waiting_on" && d.recipientId === "sam").length).toBe(1)
   const saved = await read(page), followup = saved.reminderRuntime!.deliveries.find(d => d.reason === "waiting_on")!
   expect(saved.viewerId).toBe("jordan")
@@ -233,7 +246,7 @@ test("an ordinary owner's Waiting on automatically records Sam's email and grant
   await page.goto(followup.message!.taskUrl)
   const request = page.getByTestId("single-task-page")
   await expect(request).toContainText(DETAILS)
-  for (const name of ["Done", "Working on it", "Stuck", "Waiting on"]) await expect(request.getByRole("button", { name, exact: true })).toHaveCount(0)
+  for (const name of ["Done", "Working on it", "Stuck", "Waiting", "Waiting on"]) await expect(request.getByRole("button", { name, exact: true })).toHaveCount(0)
   await request.getByRole("button", { name: "Acknowledge", exact: true }).click()
   await expect(request.getByRole("button", { name: "Acknowledge", exact: true })).toBeDisabled()
   await page.reload()
@@ -253,7 +266,7 @@ test("a real storage failure keeps the waiting draft and avoids Saved until the 
   await activate(page)
   await viewAs(page, "jordan")
   const panel = await detail(page)
-  await panel.getByRole("combobox", { name: "Task status", exact: true }).selectOption("waiting")
+  await panel.getByRole("button", { name: "Waiting on someone…", exact: true }).click()
   await panel.getByRole("combobox", { name: "Waiting on", exact: true }).selectOption("sam")
   const text = panel.getByRole("textbox", { name: "What help or input is needed?" })
   await text.fill(DETAILS)
@@ -263,16 +276,16 @@ test("a real storage failure keeps the waiting draft and avoids Saved until the 
     Storage.prototype.setItem = function (item, value) { if (item === key) throw new DOMException("Storage unavailable", "QuotaExceededError"); return write.call(this, item, value) }
   }, KEY)
   try {
-    await panel.getByRole("button", { name: "Save waiting status" }).click()
-    await expect(panel.getByRole("alert")).toContainText("not saved")
+    await panel.getByRole("button", { name: "Save waiting", exact: true }).click()
+    await expect(panel.getByRole("alert")).toContainText("Can't save in this browser.")   // the store knows the cause
     await expect(text).toHaveValue(DETAILS)
-    await expect(panel.getByText("Your update is saved. Thank you.", { exact: true })).toHaveCount(0)
+    await expect(panel.getByText("Saved.", { exact: true })).toHaveCount(0)
     expect(node(await read(page)).status).toBe("accepted")
   } finally {
     await page.evaluate(() => (window as Window & { restoreReminderStorage: () => void }).restoreReminderStorage())
   }
-  await panel.getByRole("button", { name: "Save waiting status" }).click()
-  await expect(panel.getByRole("status").filter({ hasText: "Your update is saved. Thank you." })).toHaveText("Your update is saved. Thank you.")
+  await panel.getByRole("button", { name: "Save waiting", exact: true }).click()
+  await expect(panel.getByRole("status").filter({ hasText: "Saved." })).toHaveText("Saved.")
   await expect.poll(async () => node(await read(page)).status).toBe("waiting")
   expect(node(await read(page))).toMatchObject({ waitingOn: DETAILS, waitingOnPersonId: "sam" })
   expect((await read(page)).reminderRuntime!.waitingRequests).toHaveLength(1)

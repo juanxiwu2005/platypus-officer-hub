@@ -5,6 +5,7 @@ import type { Forecast } from "../../engine/forecast"
 import { fmtShort } from "../../lib/dates"
 import { firstName, worstIssue } from "../../pages/helpers"
 import { nodeStop } from "../../lib/phases"
+import { isAtRisk } from "../../lib/nextUp"
 import { useStatusStyles, useTouch } from "../ui"
 import { EVENT_KEY, END_KEY, START_KEY, metroLayout } from "./metro"
 import { useStore } from "../../data/store"
@@ -16,9 +17,9 @@ import { isolateDialog, trapTabKey } from "../../lib/focus"
 import { branchConditionLabel, conditionLabel, conditionsOf, placementOf, resolveBranches, scopeKey } from "../../engine/workflowBranches"
 import { workflowStepKind } from "../../engine/workflowStepKind"
 import { WorkflowBranchDialog, type BranchDraft } from "../setup/WorkflowBranchDialog"
-import { hasTeamExecutionTracks } from "./teamMetro"
+import { flowChartKind } from "./milestoneExecution"
 
-const TeamMetroChart = lazy(() => import("./TeamMetroChart").then(module => ({ default: module.TeamMetroChart })))
+const MilestoneExecutionChart = lazy(() => import("./MilestoneExecutionChart").then(module => ({ default: module.MilestoneExecutionChart })))
 
 const SHORT: Record<string, string> = {
   plan: "Event plan", backup: "Back-up plan", venuechoice: "Candidate venue", registry: "Event Registry", venue: "Book room",
@@ -57,9 +58,9 @@ const ENABLE_LINK_HOVER = false
 /** One main line; parallel work forks off and merges back. Look → hover → click. */
 export function MetroChart(props: Props) {
   const event = props.state.events.find(item => item.id === props.eventId)
-  // Authoring belongs to Settings. New saved-template runs use the same task
-  // records as details/reminders, rendered as points on unique team tracks.
-  if (!props.port && hasTeamExecutionTracks(event, props.state.nodes.filter(node => node.eventId === props.eventId))) return <Suspense fallback={<p className="small muted" role="status">Loading task tracks…</p>}><TeamMetroChart {...props} /></Suspense>
+  // Authoring belongs to Settings. A saved-template run draws its template's Settings
+  // graph (main line, team branches, joins) with its real task records as the dots.
+  if (!props.port && flowChartKind(event, props.state.nodes.filter(node => node.eventId === props.eventId)) === "template-graph") return <Suspense fallback={<p className="small muted" role="status">Loading workflow…</p>}><MilestoneExecutionChart {...props} /></Suspense>
   return <LegacyMetroChart {...props} />
 }
 
@@ -300,9 +301,7 @@ function LegacyMetroChart({ state, sched, forecast, eventId, selectedId, onSelec
 
   const stateOf = (n: Node) => {
     if (tpl) return "todo" as const
-    const issue = worstIssue(sched.nodes[n.id]?.issues)
-    const late = n.status !== "done" && (sched.nodes[n.id]?.club ?? "9999") < state.today
-    return nodeStop(n, state.today, issue?.severity === "error" || late || forecast.nodes[n.id]?.color === "red" || n.status === "blocked")
+    return nodeStop(n, state.today, isAtRisk(state, sched, forecast, n))
   }
   const lastDoneMain = L.stations.reduce((k, s, i) => (s.node?.status === "done" ? i : k), -1)
   const mainPts = L.stations.map(s => pos(s.col, 0))
@@ -339,7 +338,9 @@ function LegacyMetroChart({ state, sched, forecast, eventId, selectedId, onSelec
 
   const evStation = L.stations.find(s => s.key === EVENT_KEY)!
 
-  const dot = (n: Node, col: number, row: number, labelSide: "below" | "above" | "right") => {
+  // S3: a lane names its owner once, and again only where the owner changes; every dot's hover card and label still name them.
+  const dot = (n: Node, col: number, row: number, labelSide: "below" | "above" | "right", prev?: Node | null) => {
+    const showOwner = !prev || prev.ownerId !== n.ownerId
     const p = pos(col, row)
     const st = stateOf(n)
     const plan = sched.nodes[n.id]
@@ -355,7 +356,7 @@ function LegacyMetroChart({ state, sched, forecast, eventId, selectedId, onSelec
       onFocus={() => setFocusedId(n.id)} onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) setFocusedId(null) }}>
       <button type="button" className={`m-dot ${kind} ${st} ${issue ? `has-${issue.severity}` : ""}${mark ? ` mark-${mark}` : ""}`} onClick={e => { if (justDragged.current) { justDragged.current = false; return } if (on && touch && e.detail > 0) openNode(n.id, e); else onSelect(n.id) }} aria-label={`${label}. ${kind === "baseline" ? "Core event step." : "Situation-based step."}${on ? " Drag to move it, double-click for more, or press Alt and an arrow key to move it." : ""}`} data-testid={`flow-node-${n.stepKey ?? n.id}`}
         aria-describedby={showCard ? cardId : undefined} onPointerDown={e => onDown(e, n.id)} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onCancel} onDoubleClick={e => openNode(n.id, e)} onContextMenu={e => { if (on) { e.preventDefault(); openNode(n.id, e) } }} onKeyDown={e => onKey(e, n.id)} />
-      <span className="m-label" aria-hidden="true"><b>{shortTitle(n)}</b><span>{tpl ? tpl.sublabel(n) : firstName(state, n.ownerId)}</span></span>
+      <span className="m-label" aria-hidden="true"><b>{shortTitle(n)}</b><span>{tpl ? tpl.sublabel(n) : showOwner ? firstName(state, n.ownerId) : null}</span></span>
       {showCard && <span id={cardId} className="m-card" role="tooltip">
         <b>{n.title}</b>
         {tpl ? tpl.lines(n).slice(1).map((t, i) => <span key={i}>{t}</span>) : <>
@@ -377,11 +378,11 @@ function LegacyMetroChart({ state, sched, forecast, eventId, selectedId, onSelec
       {!alwaysEdit && requestedEditing === undefined && <button type="button" className="btn small" aria-pressed={editing} onClick={() => { setEditing(!editing); setMenu(null); setDragBoth(null) }} data-testid="flow-edit-toggle">{editing ? "Done editing" : "Edit flow"}</button>}
       {on && <button type="button" className="btn small" onClick={undo} disabled={!history.current.length} data-testid="flow-undo">Undo{history.current.length ? `: ${history.current[history.current.length - 1].label}` : ""}</button>}
       {on && port.addBranch && <button type="button" className="btn small" onClick={() => { setMenu(null); setAddingBranch(true) }} data-testid="flow-add-branch">Add branch</button>}
-      {on && <span className="small muted">{touch ? "Tap a step for add, delete and details · Drag it onto a ◆ to move it" : "Drag a step onto a ◆ between two steps · Double-click a step to add or delete"}</span>}
+      {on && <span className="small muted">{touch ? "Tap a step to edit · Drag onto a ◆ to move" : "Drag onto a ◆ to move · Double-click to edit"}</span>}
       <span role="status" aria-live="polite" className={`small ${msg?.error ? "late-text" : ""}`} data-testid="flow-edit-msg">{on ? msg?.text : ""}</span>
     </div>}
   <div className={`metro ${vertical ? "vertical" : ""}${on ? " editing" : ""}${drag ? " dragging" : ""}${settling ? " is-settling" : ""}${ENABLE_LINK_HOVER ? " link-hover-enabled" : ""}`} ref={wrap} data-testid="flow-chart" style={{ "--label-w": `${vertical ? 140 : COL - 8}px` } as CSSProperties}>
-    <div className="metro-canvas" ref={canvasRef} style={{ width: W, height: H }}>
+    <div className="metro-canvas" ref={canvasRef} style={{ "--metro-width": `${W}px`, height: H } as CSSProperties}>
       <svg width={W} height={H} aria-hidden="true">
         {!vertical && !tpl && <text x={pos(evStation.col, 0).x} y={18} className="m-tick strong" textAnchor="middle">{fmtShort(ev.date)}</text>}
         {L.branches.map(b => <path key={b.id} d={branchPath(b.from, b.to, b.row)} className={`m-line branch ${b.nodes.every(x => x.node.status === "done") ? "done" : ""}`} />)}
@@ -389,8 +390,8 @@ function LegacyMetroChart({ state, sched, forecast, eventId, selectedId, onSelec
         {donePath && <path d={donePath} className="m-line main done" />}
         {on && gaps.map(g => { const d = gapPath(g); return <g key={g.id}><path d={d} className={`m-hit ${g.track === "main" ? "m-hit-main" : ""}`} data-testid={`flow-line-${g.u.key}-${g.v.key}`} /><path d={d} className="m-hit-line" /></g> })}
       </svg>
-      {L.stations.map(s => s.node ? dot(s.node, s.col, 0, vertical ? "right" : "below") : null)}
-      {L.branches.flatMap(b => b.nodes.map(x => dot(x.node, x.col, b.row, vertical ? "right" : b.row < 0 ? "above" : "below")))}
+      {L.stations.map((s, i) => s.node ? dot(s.node, s.col, 0, vertical ? "right" : "below", L.stations.slice(0, i).reverse().find(x => x.node)?.node) : null)}
+      {L.branches.flatMap(b => b.nodes.map((x, i) => dot(x.node, x.col, b.row, vertical ? "right" : b.row < 0 ? "above" : "below", b.nodes[i - 1]?.node)))}
       {L.stations.filter(s => s.key === EVENT_KEY || s.key === START_KEY || s.key === END_KEY).map(s => {
         const p = pos(s.col, 0)
         return <div key={s.key} className={`m-node ${vertical ? "right" : "below"} m-${s.key.replaceAll("_", "")}`} style={{ "--x": `${p.x}px`, "--y": `${p.y}px` } as CSSProperties}>
@@ -455,7 +456,7 @@ function LegacyMetroChart({ state, sched, forecast, eventId, selectedId, onSelec
       })()}
     </div>
     {tpl ? <div className="m-legend small" aria-label="Legend"><span><i className="m-dot baseline todo" />Core event step</span><span><i className="m-dot situation todo" />Situation-based step</span></div> : <div className="m-legend small" aria-label="Legend">
-      <span><i className="m-dot done" />Done</span><span><i className="m-dot now" />In progress</span><span><i className="m-dot todo" />Not started</span><span><i className="m-dot risk" />At risk</span>
+      <span><i className="m-dot done" />Done</span><span><i className="m-dot now" />Started or due</span><span><i className="m-dot todo" />Not started</span><span><i className="m-dot risk" />At risk</span>
     </div>}
   </div>
   {addingBranch && <WorkflowBranchDialog roles={state.roles} onAdd={createBranch} onClose={() => setAddingBranch(false)} />}

@@ -44,6 +44,6 @@ export function OrgDetail({ id }: { id: string }) {
     <h3>Timeline</h3>
     <Timeline items={items} contacts={state.contacts} />
     {canLead(state) && <button className="btn btn-quiet" disabled={people.length + hidden > 0} title={people.length + hidden > 0 ? "Move or delete its contacts first" : undefined} onClick={() => { dispatch({ type: "deleteOrganization", id: o.id }); rail.closeDetail() }}>Delete organization</button>}
-    <p className="small muted">Shared with the club. Only the owner of one of its contacts or a lead can edit it.</p>
+    <p className="small muted">Shared with the club.</p>
   </section>
 }

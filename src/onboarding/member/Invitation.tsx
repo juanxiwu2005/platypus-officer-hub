@@ -1,43 +1,81 @@
+import { useState } from "react"
 import { Link, useSearchParams } from "react-router-dom"
+import { useStore } from "../../data/store"
 import { dutiesOf } from "../../data/structure"
+import type { Person } from "../../data/types"
 import { onboardingCopy } from "../copy"
 import { useFlow } from "../engine/useFlow"
 import { fill, inviteProblem } from "./invitation/choice"
 import { MemberStrip } from "./invitation/MemberStrip"
+import { previewPatch, previewProblem } from "./invitation/profile"
 import { StepFooter } from "./invitation/StepFooter"
-import { usePreview } from "./invitation/usePreview"
+import { usePreview, type Preview } from "./invitation/usePreview"
 
 const c = onboardingCopy.member.invitation
 
-/** Member screen 0: the landing page of an invitation. Who invited you, to be what, and what you get. A preview: the officer shown is chosen in the Demo strip. */
+/**
+ * The first screen of the local officer setup preview, including existing /join links.
+ * The Demo strip can choose an existing officer in this browser's club.
+ */
 export function Invitation() {
   const [params] = useSearchParams()
-  const flow = useFlow()
-  const preview = usePreview(params.get("person"))
-  const { state, person, role, boss, president } = preview
-  const problem = inviteProblem(state.people, state.org.inviteCode, params.get("invite"), params.get("person"))
-  if (problem || !person || !role) return <section className="ob-card ob-m-card" data-testid="invalid-invite">
+  const { state } = useStore()
+  const personId = params.get("person")
+  if (inviteProblem(state.people, state.org.inviteCode, params.get("invite"), personId)) return <UnavailablePreview />
+  return <LocalPreview personId={personId} />
+}
+
+function UnavailablePreview() {
+  return <section className="ob-card ob-m-card" data-testid="invalid-invite">
     <h1>{onboardingCopy.invalidInvite}</h1>
     <p className="muted">{c.invalidTip}</p>
     <div className="ob-actions">
-      <Link className="btn btn-primary" to="/welcome/member/invitation">{c.invalidRetry}</Link>
-      <Link className="btn" to="/">{c.invalidHome}</Link>
+      <Link className="btn btn-primary" to="/">{c.invalidHome}</Link>
     </div>
   </section>
-  const [before, after = ""] = c.lead.split("{role}").map(part => fill(part, { president: president?.name ?? c.president }))
-  return <div className="ob-m-page">
+}
+
+function LocalPreview({ personId }: { personId: string | null }) {
+  const preview = usePreview(personId)
+  const { person, role } = preview
+  if (!person || !role) return <UnavailablePreview />
+  return <InvitationForm key={person.id} preview={preview} person={person} />
+}
+
+function InvitationForm({ preview, person }: { preview: Preview; person: Person }) {
+  const flow = useFlow()
+  const { state, role, boss, stored, save } = preview
+  const [name, setName] = useState(stored?.name ?? person.name)
+  const [email, setEmail] = useState(stored?.email ?? person.email)
+  const [error, setError] = useState("")
+  const edit = (next: { name?: string; email?: string }) => {
+    const n = next.name ?? name, e = next.email ?? email
+    setName(n); setEmail(e); setError("")
+    save({ name: n, email: e === person.email ? undefined : e })
+  }
+  return <form noValidate className="ob-m-page" onSubmit={event => {
+    event.preventDefault()
+    const problem = previewProblem(state.people, person, previewPatch(person, stored, { name, email }))
+    if (problem) { setError(problem); return }
+    save({ name: name.trim(), email: email.trim() === person.email ? undefined : email.trim() }); flow?.next()
+  }}>
     <section className="ob-card ob-m-card">
       <MemberStrip preview={preview} />
       <h1>{state.org.name}</h1>
-      <p className="ob-lead" data-testid="invite-line">{before}<b>{role.displayName}</b>{after}</p>
-      <section className="ob-m-role" aria-label="Your role" data-testid="role-card">
+      <p className="ob-lead" data-testid="invite-line">{c.lead} <b>{role?.displayName}</b></p>
+      {role && <section className="ob-m-role" aria-label="Your role" data-testid="role-card">
         <p className="ob-m-role-name">{role.displayName}</p>
         {boss && <p className="muted">{fill(c.boss, { boss: boss.displayName })}</p>}
         <p className="ob-m-duties">{dutiesOf(role)}</p>
-      </section>
+      </section>}
       <ul className="ob-m-gets">{c.gets.map(line => <li key={line}>{line}</li>)}</ul>
+      <div className="ob-m-fields">
+        <label className="field">{c.name}<input value={name} maxLength={80} autoComplete="off" aria-invalid={Boolean(error) || undefined} aria-describedby={error ? "ob-m-you-error" : undefined} onChange={e => edit({ name: e.target.value })} /></label>
+        <label className="field">{c.email}<input type="email" value={email} autoComplete="off" aria-invalid={Boolean(error) || undefined} aria-describedby={error ? "ob-m-you-error" : undefined} onChange={e => edit({ email: e.target.value })} /></label>
+      </div>
+      {error && <p id="ob-m-you-error" role="alert" className="ob-m-error">{error}</p>}
       <p className="muted">{c.trust}</p>
     </section>
-    <StepFooter label={c.cta} onNext={() => { preview.save(); flow?.next() }} />
-  </div>
+    <StepFooter label={c.cta} />
+  </form>
 }

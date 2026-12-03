@@ -1,5 +1,5 @@
 import type { DemoState, WorkflowTeam } from "./types"
-import { canLead } from "./permissions"
+import { can } from "./capabilities"
 import { getWorkflowTemplates, STANDARD_WORKFLOW_TEMPLATE_ID } from "./workflowTemplates"
 import { presetWorkflowStepTeams } from "./workflowTeamDefaults"
 
@@ -70,7 +70,7 @@ export function teamDeleteBlock(state: DemoState, teamId: string): string | null
 
 /** The organization owns these IDs; maps are explicit, separate from roles and people. */
 export function saveWorkflowTeams(state: DemoState, teams: WorkflowTeam[], roleTeams: Record<string, string>): DemoState {
-  if (!canLead(state) || !Array.isArray(teams) || !teams.length || teams.length > MAX_WORKFLOW_TEAMS || !roleTeams || typeof roleTeams !== "object" || Array.isArray(roleTeams)) return state
+  if (!can(state, "workflow.edit") || !Array.isArray(teams) || !teams.length || teams.length > MAX_WORKFLOW_TEAMS || !roleTeams || typeof roleTeams !== "object" || Array.isArray(roleTeams)) return state
   if (teams.some(team => !team || typeof team.id !== "string" || !team.id || team.id.length > 100 || typeof team.name !== "string" || !team.name.trim() || team.name.length > 80)) return state
   const ids = new Set(teams.map(team => team.id))
   if (ids.size !== teams.length || new Set(teams.map(team => team.name.trim().toLowerCase())).size !== teams.length) return state

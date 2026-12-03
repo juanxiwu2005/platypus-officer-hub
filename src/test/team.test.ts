@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { seedDemo } from "../data/seed"
-import { availabilityGrid, availabilityKey, availableAt, calendarDraftUrl, cellKey, cellsToSlots, commonMeetingSlots, contributionBoard, mondayOf, slotsToCells, sundayOf, weeklySlotsOn, whoIsFree, workload } from "../engine/team"
+import { availabilityGrid, availabilityKey, availableAt, calendarDraftUrl, cellKey, cellsToSlots, commonMeetingSlots, contributionBoard, mondayOf, suggestMeetingTimes, teamMemberIds, slotsToCells, sundayOf, weeklySlotsOn, whoIsFree, workload } from "../engine/team"
 import { validateProfile, profilePatch } from "../data/settings"
 const base = () => seedDemo("2026-10-22")
 describe("team workload and recognition", () => {
@@ -43,7 +43,7 @@ describe("self-reported meeting intersection", () => {
   it("rejects invalid dates, attendees and durations", () => {
     const s = base(); for (const [ids, date, duration] of [[[], s.today, 30], [["alex", "alex"], s.today, 30], [["missing"], s.today, 30], [["alex"], "2026-02-30", 30], [["alex"], "2026-10-21", 30], [["alex"], s.today, 45]] as [string[], string, number][]) expect(commonMeetingSlots(s, ids, date, duration).slots).toHaveLength(0)
   })
-  it("makes an Arizona Calendar draft with no guests and normalizes busy weeks to Mondays", () => {
+  it("makes an Arizona Calendar draft with no guests unless given, and normalizes busy weeks to Mondays", () => {
     const u = new URL(calendarDraftUrl("2026-10-22", "18:30", "19:00")); expect(u.searchParams.get("ctz")).toBe("America/Phoenix"); expect(u.searchParams.get("dates")).toBe("20261022T183000/20261022T190000"); expect(u.searchParams.has("add")).toBe(false)
     expect(mondayOf("2026-10-22")).toBe("2026-10-19"); expect(mondayOf("2026-10-25")).toBe("2026-10-19")
     expect(sundayOf("2026-10-22")).toBe("2026-10-18"); expect(sundayOf("2026-10-18")).toBe("2026-10-18")
@@ -94,5 +94,46 @@ describe("When2meet-style meeting grid", () => {
     expect(again).toEqual([{ day: 1, from: "18:00", to: "20:00" }, { day: 4, from: "18:00", to: "20:00" }])
     const alternating = new Set(Array.from({ length: 7 }, (_, d) => Array.from({ length: 14 }, (_, j) => cellKey(d, j * 2))).flat())
     expect(validateProfile({ ...profilePatch(me), freeSlots: cellsToSlots(alternating, []) })).toBeNull()
+  })
+})
+
+describe("Meeting time v6 suggestions", () => {
+  const officers = ["alex", "maya", "jordan", "sam", "priya"]
+  it("gives at most three times, one per day, everyone free first", () => {
+    const s = base(), r = suggestMeetingTimes(s, officers, 60)
+    expect(r).toHaveLength(3); expect(new Set(r.map(x => x.date)).size).toBe(3)
+    expect(r.every(x => x.busy.length === 0 && x.to - x.from === 60)).toBe(true)
+    expect(r.map(x => x.date)).toEqual([...r.map(x => x.date)].sort())
+  })
+  it("stays the same for the same people and length, so picking one never reshuffles them", () => {
+    const s = base(); expect(suggestMeetingTimes(s, officers, 60)).toEqual(suggestMeetingTimes(s, [...officers], 60))
+  })
+  it("skips closures and each attendee's busy weeks", () => {
+    const s = base(), r = suggestMeetingTimes(s, officers, 30, 60, 60)
+    expect(r.filter(x => x.date >= "2026-11-09" && x.date <= "2026-11-15").every(x => x.busy.includes("maya"))).toBe(true)
+    expect(r.some(x => x.date === "2026-11-26")).toBe(false)
+  })
+  it("offers a one-short time only with three or more people, and only after every everyone-free day", () => {
+    const s = base(); s.people.forEach(p => { if (p.id !== "maya") p.freeSlots = [{ day: 4, from: "18:00", to: "19:00" }] })
+    const solo = suggestMeetingTimes(s, ["alex", "jordan", "maya"], 60, 28, 10)
+    expect(solo.length).toBeGreaterThan(0)
+    const firstNear = solo.findIndex(x => x.busy.length); if (firstNear >= 0) expect(solo.slice(firstNear).every(x => x.busy.length === 1)).toBe(true)
+    expect(suggestMeetingTimes(s, ["alex", "maya"], 60, 28, 10).every(x => x.busy.length === 0)).toBe(true)
+  })
+  it("returns nothing for one person or a length off the half hour", () => {
+    const s = base(); expect(suggestMeetingTimes(s, ["alex"], 60)).toEqual([]); expect(suggestMeetingTimes(s, officers, 45)).toEqual([])
+  })
+  it("finds a Settings team's members through their roles", () => {
+    const s = base(); s.org.workflowRoleTeams = { "r-fin": "t-money", "r-sec": "t-money", "r-pres": "t-lead" }
+    expect(teamMemberIds(s, "t-money")).toEqual(["maya", "priya"]); expect(teamMemberIds(s, "nope")).toEqual([])
+  })
+  it("fills the Calendar draft's guest list with valid, unique addresses only", () => {
+    const u = new URL(calendarDraftUrl("2026-10-22", "18:30", "19:30", "Sync", ["maya.chen@example.org", " jordan.patel@example.org ", "maya.chen@example.org", "not an email", ""]))
+    expect(u.searchParams.get("add")).toBe("maya.chen@example.org,jordan.patel@example.org")
+    expect(new URL(calendarDraftUrl("2026-10-22", "18:30", "19:30", "Sync", [])).searchParams.has("add")).toBe(false)
+  })
+  it("puts the meeting title on the Calendar draft", () => {
+    expect(new URL(calendarDraftUrl("2026-10-22", "18:30", "19:30", "Budget review")).searchParams.get("text")).toBe("Budget review")
+    expect(new URL(calendarDraftUrl("2026-10-22", "18:30", "19:30", "  ")).searchParams.get("text")).toBe("Fictional club planning meeting")
   })
 })

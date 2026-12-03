@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import type { Phase, StepTemplate, WorkflowMilestoneGraph } from "../../data/types"
-import { buildLaneLayout, laneDropSlots, laneDropTarget, nearestDropSlot, LANE_DOT_Y, LANE_HEIGHT, LANE_MAX, MAIN_LINE } from "./laneLayout"
+import { buildLaneLayout, clearLaneOrder, hasLaneOrder, laneDropSlots, laneDropTarget, laneOrder, moveLane, nearestDropSlot, LANE_DOT_Y, LANE_HEIGHT, LANE_MAX, MAIN_LINE } from "./laneLayout"
 
 const task = (key: string, phase: Phase = "prepare"): StepTemplate => ({ key, title: `Task ${key}`, fn: "programs", phase, estDays: 1, tier: "light", dependsOn: [], why: "Saved details", source: "Fictional test" })
 
@@ -24,6 +24,22 @@ function standardLike(pre = [7, 5, 6, 6, 8, 8], post = [3, 2, 4]) {
 }
 
 describe("one-row lane layout", () => {
+  it("compact spacing tightens the gaps but still spreads each branch's dots evenly to its lane edges", () => {
+    const { steps, graph } = standardLike(), standard = buildLaneLayout(steps, graph), compact = buildLaneLayout(steps, graph, { spacing: "compact" })
+    expect(compact.height).toBeLessThan(standard.height * 0.85)
+    expect(compact.width).toBeLessThan(standard.width)
+    expect(compact.dotY).toBeLessThan(LANE_DOT_Y)
+    for (const lane of compact.lanes) {
+      expect(lane.points.every(point => point.y === lane.y + compact.dotY)).toBe(true)
+      if (lane.points.length < 2) continue
+      const xs = lane.points.map(point => point.x), steps = xs.slice(1).map((x, index) => x - xs[index])
+      expect(Math.max(...steps) - Math.min(...steps)).toBeLessThan(0.05)
+      expect(xs[0] - lane.x).toBeCloseTo(lane.x + lane.width - xs.at(-1)!, 1)
+    }
+    const short = compact.lanes.find(lane => lane.points.length === 5)!, long = compact.lanes.find(lane => lane.points.length === 8)!
+    expect(short.width).toBe(long.width)
+  })
+
   it("keeps every standard branch on one row, balanced above and below a centred main line", () => {
     const { steps, graph } = standardLike(), layout = buildLaneLayout(steps, graph)
     expect(layout.lanes).toHaveLength(9)
@@ -71,30 +87,10 @@ describe("one-row lane layout", () => {
     expect(buildLaneLayout(steps, graph, { availableWidth: 300 }).width).toBe(natural.width)
   })
 
-  it("labels Plan, Prepare, Event day and Close in order across the canvas", () => {
+  it("has no phase strip: the main line starts just under the top padding (Juanxi 2026-11-28 removed Plan · Prepare · Event day · Close)", () => {
     const { steps, graph } = standardLike(), layout = buildLaneLayout(steps, graph)
-    expect(layout.phases.map(phase => phase.id)).toEqual(["plan", "prepare", "event", "close"])
-    expect(layout.phases.map(phase => phase.label)).toEqual(["Plan", "Prepare", "Event day", "Close"])
-    for (const [index, phase] of layout.phases.entries()) {
-      expect(phase.x1).toBeGreaterThan(phase.x0)
-      if (index) expect(phase.x0).toBe(layout.phases[index - 1].x1)
-    }
-    const day = layout.stations.find(station => station.id === "__event__")!, event = layout.phases[2]
-    expect(event.x0).toBeLessThan(day.x)
-    expect(event.x1).toBeGreaterThan(day.x)
-    const plan = layout.points.find(point => point.step.key === "p0-2")!
-    expect(layout.phases[0].x1).toBe(plan.x + 54)
-  })
-
-  it("omits Plan without leading planning steps and names two event days", () => {
-    const { steps, graph } = standardLike()
-    graph.eventDays.push({ id: "__event2__", title: "Day 2", offsetDays: 1, details: "" })
-    graph.spine.splice(4, 0, "__event2__")
-    const layout = buildLaneLayout(steps.map(step => ({ ...step, phase: step.phase === "plan" ? "prepare" : step.phase })), graph)
-    expect(layout.phases.map(phase => phase.id)).toEqual(["prepare", "event", "close"])
-    expect(layout.phases[1].label).toBe("Event days")
-    const second = layout.stations.find(station => station.id === "__event2__")!
-    expect(layout.phases[1].x1).toBeGreaterThan(second.x)
+    expect("phases" in layout).toBe(false)
+    expect(Math.min(...layout.lanes.map(lane => lane.y))).toBeLessThan(40)
   })
 
   it("wraps only a branch longer than the row limit, onto a second row under the first", () => {
@@ -193,5 +189,59 @@ describe("diamond drop slots", () => {
     expect(nearestDropSlot(slots, 20, 0, 48)?.id).toBe("b")
     expect(nearestDropSlot(slots, 4, 3, 48)?.id).toBe("a")
     expect(nearestDropSlot(slots, 200, 0, 48)).toBeNull()
+  })
+})
+
+describe("hand-set lane order", () => {
+  const options = { spacing: "compact" as const }
+  const visual = (steps: StepTemplate[], graph: WorkflowMilestoneGraph) => laneOrder(buildLaneLayout(steps, graph, options))
+
+  it("leaves the automatic layout unchanged until a lane is moved", () => {
+    const { steps, graph } = standardLike()
+    expect(hasLaneOrder(graph)).toBe(false)
+    expect(buildLaneLayout(steps, clearLaneOrder(graph), options)).toEqual(buildLaneLayout(steps, graph, options))
+  })
+
+  // Lanes before the event all overlap, so their top-to-bottom order is what the reader compares.
+  const preOrder = (steps: StepTemplate[], graph: WorkflowMilestoneGraph) => visual(steps, graph).filter(item => item.id.startsWith("pre-"))
+
+  it("moves a lane one visible step at a time, crossing the main line next to it, and keeps the rest in order", () => {
+    const { steps, graph } = standardLike()
+    const start = preOrder(steps, graph), above = start.filter(item => item.side === "above").map(item => item.id), below = start.filter(item => item.side === "below").map(item => item.id)
+    const crossing = above.at(-1)!
+    const down = moveLane(steps, graph, crossing, 1, options)!
+    expect(hasLaneOrder(down)).toBe(true)
+    const afterDown = preOrder(steps, down)
+    expect(afterDown.map(item => item.id)).toEqual(start.map(item => item.id))
+    expect(afterDown.filter(item => item.side === "below").map(item => item.id)).toEqual([crossing, ...below])
+    // Moving it back up returns it above the main line; the topmost lane cannot go higher.
+    expect(preOrder(steps, moveLane(steps, down, crossing, -1, options)!).find(item => item.id === crossing)?.side).toBe("above")
+    expect(moveLane(steps, graph, start[0].id, -1, options)).toBeNull()
+  })
+
+  it("puts an important lane on top and keeps that order after more tasks are added", () => {
+    const { steps, graph } = standardLike()
+    const target = preOrder(steps, graph).at(-1)!.id
+    let next = graph
+    for (let tries = 0; tries < 20; tries++) { const moved = moveLane(steps, next, target, -1, options); if (!moved) break; next = moved }
+    const placed = buildLaneLayout(steps, next, options)
+    expect(placed.lanes.find(lane => lane.branch.id === target)!.y).toBe(Math.min(...placed.lanes.map(lane => lane.y)))
+    expect(preOrder(steps, next)[0].id).toBe(target)
+    // A new task in another lane changes sizes, not the hand-set order.
+    const other = preOrder(steps, next)[1].id
+    const grown: WorkflowMilestoneGraph = { ...next, teamBranches: next.teamBranches.map(branch => branch.id === other ? { ...branch, stepIds: [...branch.stepIds, "extra"] } : branch) }
+    expect(preOrder([...steps, task("extra")], grown)).toEqual(preOrder(steps, next))
+    // Auto-arrange forgets the hand-set positions.
+    expect(hasLaneOrder(clearLaneOrder(next))).toBe(false)
+  })
+
+  it("adds a branch without a position on the outer edge instead of reshuffling the set lanes", () => {
+    const { steps, graph } = standardLike()
+    const set = moveLane(steps, graph, visual(steps, graph)[0].id, 1, options)!
+    const before = preOrder(steps, set).map(item => item.id)
+    const extra: WorkflowMilestoneGraph = { ...set, teamBranches: [...set.teamBranches, { id: "pre-new", teamId: "team-9", fromId: "__start__", toId: "finalcheck", stepIds: [] }] }
+    const after = preOrder(steps, extra).map(item => item.id)
+    expect(after.filter(id => id !== "pre-new")).toEqual(before)
+    expect([after[0], after.at(-1)]).toContain("pre-new")
   })
 })

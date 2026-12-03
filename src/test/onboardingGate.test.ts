@@ -25,12 +25,19 @@ describe("walkthrough flows", () => {
     expect(stepAt("/welcome")).toBeNull()
     expect(stepAt("/welcome/classic")).toBeNull()
   })
-  it("never lets a required step be optional: Name, Confirm, Invite and the member Invitation, You, Reminders, Done are required", () => {
-    const required = ["founder.name", "founder.confirm", "founder.invite", "member.invitation", "member.you", "member.reminders", "member.done"]
+  it("ob-7: seven founder screens and four member screens, in this order", () => {
+    expect(FLOWS.founder.map(s => s.id)).toEqual(["founder.name", "founder.mission", "founder.start", "founder.groups", "founder.team", "founder.invite", "founder.ready"])
+    // The progress chain groups the founder screens into Club, Team and Invite; Ready shows the three stages done.
+    expect(FLOWS.founder.map(s => s.section ?? "-")).toEqual(["club", "club", "team", "team", "team", "invite", "-"])
+    expect(FLOWS.member.map(s => s.id)).toEqual(["member.invitation", "member.reminders", "member.busy-weeks", "member.done"])
+    for (const old of ["founder/constitution", "founder/goals", "founder/first-event", "founder/confirm", "member/you", "member/about"]) expect(stepAt(`/welcome/${old}`), old).toBeNull()
+  })
+  it("never lets a required step be optional: Team (it finishes setup), Invite and the member Invitation, Reminders, Done are required", () => {
+    const required = ["founder.team", "founder.invite", "member.invitation", "member.reminders", "member.done"]
     for (const id of required) expect(Object.values(FLOWS).flat().find(s => s.id === id)?.optional).toBe(false)
   })
-  it("lets the president skip the first event and the Reminders question, like Constitution, Goals and Team (Phase 3: the study watches plan vs skip)", () => {
-    const optional = ["founder.constitution", "founder.goals", "founder.team", "founder.first-event", "founder.reminders"]
-    for (const id of optional) expect(Object.values(FLOWS).flat().find(s => s.id === id)?.optional).toBe(true)
+  it("lets an officer skip Busy weeks; since ob-7 no founder screen can be skipped (the first event, which could, moved to the phase 2 tour)", () => {
+    expect(FLOWS.member.find(s => s.id === "member.busy-weeks")?.optional).toBe(true)
+    expect(FLOWS.founder.filter(s => s.optional)).toEqual([])
   })
 })

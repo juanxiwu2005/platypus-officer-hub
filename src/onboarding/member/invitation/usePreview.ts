@@ -16,7 +16,6 @@ export function usePreview(personParam: string | null = null) {
   const person = state.people.find(p => p.id === choice?.personId) ?? state.people.find(p => p.id === defaultPersonId(state.people, state.roles)) ?? null
   const role = state.roles.find(r => r.id === person?.roleId) ?? null
   const boss = state.roles.find(r => r.id === role?.reportsToId) ?? null
-  const president = state.people.find(p => p.id === state.roles.find(r => r.fn === "president")?.holderId) ?? null
   // Choices only count for the officer they were made for.
   const stored = person && choice?.personId === person.id ? choice : null
   // A link that names an officer (?person=) wins when it is opened, also when only the address changes (a hash change does not remount this page).
@@ -37,6 +36,6 @@ export function usePreview(personParam: string | null = null) {
     const next: MemberChoice = { v: 1, personId }
     writeChoice(next); setChoice(next); setPicking(false)
   }, [])
-  return { state, person, role, boss, president, stored, save, choose, picking, setPicking }
+  return { state, person, role, boss, stored, save, choose, picking, setPicking }
 }
 export type Preview = ReturnType<typeof usePreview>

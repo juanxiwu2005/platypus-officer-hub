@@ -53,7 +53,7 @@ describe("member preview: the profile rules are Settings' rules", () => {
     expect(previewProblem(state.people, maya, previewPatch(maya, null, { name: "  " }))).toBeTruthy()
     expect(previewProblem(state.people, maya, previewPatch(maya, null, { phone: "480-123-4567" }))).toMatch(/555-01xx/)
     expect(previewProblem(state.people, maya, previewPatch(maya, null, { phone: "480-555-0142" }))).toBeNull()
-    expect(previewProblem(state.people, maya, previewPatch(maya, null, { name: "alex rivera" }))).toBe(onboardingCopy.member.you.duplicate)
+    expect(previewProblem(state.people, maya, previewPatch(maya, null, { name: "alex rivera" }))).toBe(onboardingCopy.member.invitation.duplicate)
   })
   it("uses the stored choices over the officer's record", () => {
     const patch = previewPatch(maya, { v: 1, personId: "maya", channel: "email", remindAt: "morning", name: "Maya C." })
@@ -63,7 +63,7 @@ describe("member preview: the profile rules are Settings' rules", () => {
 
 describe("member preview: copy", () => {
   it("fills templates and counts only readable words", () => {
-    expect(fill(onboardingCopy.member.invitation.lead, { president: "Alex Rivera", role: "Treasurer" })).toBe("Alex Rivera invited you to be Treasurer")
+    expect(fill(onboardingCopy.member.invitation.boss, { boss: "President" })).toBe("Reports to President")
     expect(fill("Hi {name}", {})).toBe("Hi ")
     expect(wordCount("Previewing as Maya Chen · Change — now")).toBe(6)
   })

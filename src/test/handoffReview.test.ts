@@ -2,29 +2,26 @@ import { beforeEach, describe, expect, it } from "vitest"
 import { seedDemo, SCHEMA_VERSION } from "../data/seed"
 import { loadStateWithNotice, reducer, STORAGE_KEY } from "../data/store"
 import { clubDraft, validateClub } from "../data/settings"
-import { handbookFresh, handbookSources, sourceFingerprint } from "../lib/handbook"
+import { handbookFresh, handbookSources, sanitizeHandbook, sourceFingerprint } from "../lib/handbook"
 import { roleDossier } from "../lib/roleDossier"
-import { handoffRisk } from "../lib/handoffRisk"
 import { leaders } from "../data/taskWorkflow"
 import { runFollowupDay, suggestedOwner } from "../engine/followup"
 import { reviewPayload } from "../lib/eventReview"
-import { draftPayload } from "../pages/Handoff"
 import { addDays } from "../lib/dates"
-import type { DemoState, HandbookSource } from "../data/types"
-import type { HandoffAction } from "../data/handoff"
+import { REQUIRED_READING } from "../data/learning/content"
+import type { DemoState } from "../data/types"
+import { act, as, handOver, oldSeason, withRecord } from "./handoverHelpers"
 
 /** Fixes from the Claude review of the Handoff redesign (2026-11-09, docs/PROGRESS.md). One block per finding. */
-const act = (s: DemoState, action: HandoffAction) => reducer(s, { type: "handoffAction", action })
-const as = (s: DemoState, viewerId: string) => ({ ...s, viewerId })
 const rec = (s: DemoState, roleId = "r-fin") => s.handoffRoles.find(r => r.roleId === roleId)!
-function season(): DemoState { const s = seedDemo(); return act({ ...s, handoff: null, handoffRoles: [] }, { kind: "start", from: s.today, to: "2026-11-21" }) }
-function approved(s0 = season(), roleId = "r-fin", out = "maya"): DemoState {
+function season(): DemoState { return as(oldSeason({ ...seedDemo(), handoff: null, handoffRoles: [] }), "alex") }
+/** An approved six-step handbook as old saves hold it (no action drafts, confirms or approves one since 2026-11-29). */
+function approved(s0 = season(), roleId = "r-fin"): DemoState {
   const sources = handbookSources(s0, roleId)
-  let s = act(as(s0, "alex"), { kind: "draft", roleId, raw: { entries: sources.slice(0, 3).map(x => ({ sourceId: x.id })) }, fingerprint: sourceFingerprint(sources), model: null, source: "test" })
-  s = act(as(s, out), { kind: "confirm", roleId })
-  return act(as(s, "alex"), { kind: "approve", roleId })
+  return withRecord(s0, roleId, { entries: sanitizeHandbook({ entries: sources.slice(0, 3).map(x => ({ sourceId: x.id })) }, sources), sources, fingerprint: sourceFingerprint(sources), source: "test", confirmed: true, approved: true })
 }
-const finish = (s: DemoState, name = "Taylor Example", roleId = "r-fin") => act(as(s, "alex"), { kind: "complete", roleId, successor: { kind: "new", name } })
+/** Hand the role to a new person through the five steps (docs/feedback-fix/HANDOFF_FIVE_STEP_CONTRACT.md); the handbook is not needed. */
+const finish = (s: DemoState, name = "Taylor Example", roleId = "r-fin") => handOver(as(s, "alex"), roleId, { kind: "new", name })
 
 describe("1: a second handoff of a role keeps the first one", () => {
   it("the finished round moves to handoffHistory instead of being overwritten", () => {
@@ -40,7 +37,8 @@ describe("1: a second handoff of a role keeps the first one", () => {
 
 describe("2: only current officers lead or stand in", () => {
   it("a president who handed the role over no longer counts as a leader", () => {
-    const s = finish(approved(season(), "r-pres", "alex"), "New President", "r-pres")
+    // The President role is handed over on its own here (naming it opens a one-role round).
+    const s = finish({ ...seedDemo(), handoff: null, handoffRoles: [] }, "New President", "r-pres")
     expect(s.people.find(p => p.id === "alex")!.leftOn).toBeTruthy()
     expect(leaders(s)).not.toContain("alex")
     expect(leaders(s)).toContain(s.roles.find(r => r.id === "r-pres")!.holderId)
@@ -62,10 +60,13 @@ describe("3: a next officer reads but does not change tasks before the handover 
     const free = s.nodes.find(n => !n.ownerId && n.status === "unclaimed")!
     const viewer = as(s, inc)
     expect(reducer(viewer, { type: "claimTask", nodeId: free.id })).toBe(viewer)
-    expect(reducer(viewer, { type: "addTask", title: "Mine", status: "accepted" } as never)).toBe(viewer)
+    expect(reducer(viewer, { type: "createTasks", id: "mine", sentence: "Mine", tasks: [{ title: "Mine", ownerId: inc, eventId: null }], date: "2026-11-10", buffered: false })).toBe(viewer)
     expect(reducer(viewer, { type: "updateNode", id: free.id, patch: { title: "Renamed" } })).toBe(viewer)
-    const read = act(viewer, { kind: "readSection", roleId: "r-fin", section: "In flight", mark: "got" })
-    expect(rec(read).reading).toEqual({ "In flight": "got" })
+    const reading = REQUIRED_READING[0].id
+    // Open first (2026-11-30): the link, then "I read this".
+    const opened = reducer(viewer, { type: "learnAction", action: { kind: "open", readingId: reading } })
+    const read = reducer(opened, { type: "learnAction", action: { kind: "read", readingId: reading, read: true } })
+    expect(read.learning?.[inc]?.read).toEqual([reading])
     expect(reducer(viewer, { type: "setViewer", viewerId: "alex" }).viewerId).toBe("alex")
   })
 })
@@ -105,14 +106,14 @@ describe("4: saves from before the redesign", () => {
   })
 })
 
-describe("5: after the handover the dossier and risk describe the new holder's work", () => {
-  it("open tasks moved to the new officer still show in the dossier and the risk", () => {
+describe("5: after the handover the dossier describes the new holder's work", () => {
+  // The handoff risk mark left with the six-step board (2026-11-29); src/lib/handoffRisk.ts was removed in the H5 review fixes.
+  it("open tasks moved to the new officer still show in the dossier", () => {
     const before = approved()
     const open = roleDossier(before, "r-fin").blocks.inFlight.length
     const s = finish(before)
     expect(open).toBeGreaterThan(0)
     expect(roleDossier(s, "r-fin").blocks.inFlight.length).toBe(open)
-    expect(handoffRisk(s, "r-fin").reasons.join(" ")).not.toMatch(/^0 open tasks/)
   })
 })
 
@@ -132,17 +133,19 @@ describe("7: changing the next officer", () => {
   it("the next one starts clean and never gets the dropped person's id", () => {
     let s = approved()
     s = act(s, { kind: "setIncoming", roleId: "r-fin", successor: { kind: "new", name: "First Pick" } })
-    s = act(s, { kind: "startShadow", roleId: "r-fin" })
     const first = rec(s).incomingId!
-    s = act(as(s, first), { kind: "readSection", roleId: "r-fin", section: "In flight", mark: "unclear" })
+    // Old six-step data of the first pick's (a shadow task, a reading mark and its question) and a planned one-on-one.
+    s = withRecord(s, "r-fin", { shadowNodeId: s.nodes.find(n => n.ownerId === "maya" && n.status !== "done")!.id, reading: { "In flight": "unclear" }, questions: [{ id: "q:unclear:In flight", text: "Unclear", kind: "unclear", status: "open", answer: "" }] })
+    s = act(s, { kind: "meetPlan", roleId: "r-fin", on: s.today })
     s = act(as(s, "alex"), { kind: "clearIncoming", roleId: "r-fin" })
     s = act(s, { kind: "setIncoming", roleId: "r-fin", successor: { kind: "new", name: "Second Pick" } })
     const r = rec(s)
     expect(r.incomingId).not.toBe(first)
     expect(r).toMatchObject({ shadowNodeId: null, reading: {}, readBack: null })
+    expect(r.meeting).toBeUndefined()
     expect(r.questions?.some(q => q.kind === "unclear")).toBe(true) // the question stays for the outgoing officer
-    expect(s.notifications.some(n => n.recipientId === r.incomingId)).toBe(false)
-    expect(act(s, { kind: "startShadow", roleId: "r-fin" })).not.toBe(s)
+    // Nothing of the first pick's reaches the second: only their own naming notice.
+    expect(s.notifications.filter(n => n.recipientId === r.incomingId).map(n => n.text)).toEqual(["You are taking over Treasurer. Your handover has five steps."])
   })
 })
 
@@ -153,22 +156,18 @@ describe("8: a handbook goes stale only when a line it quotes changes", () => {
     expect(handbookFresh(rec(s), handbookSources(s, "r-fin"))).toBe(true)
     expect(rec(finish(s)).completed).toBe(true)
   })
-  it("changing a quoted task makes it stale", () => {
+  it("changing a quoted task makes it stale, which no longer blocks the handover (five steps, contract §4)", () => {
     const s = approved()
     const quoted = rec(s).entries.find(e => e.sourceId.startsWith("task:"))!
     const t = reducer(as(s, "alex"), { type: "updateNode", id: quoted.sourceId.slice(5), patch: { why: "A brand new purpose" } })
     expect(handbookFresh(rec(t), handbookSources(t, "r-fin"))).toBe(false)
-    expect(rec(finish(t)).completed).toBe(false)
+    expect(rec(finish(t)).completed).toBe(true)
   })
+
 })
 
-describe("9: the draft request keeps the interview and does not grow every day", () => {
-  it("interview lines go first and the request holds at most 100 records", () => {
-    const many: HandbookSource[] = [...Array.from({ length: 120 }, (_, i) => ({ id: `task:t${i}`, kind: "task" as const, text: `Task ${i}` })), { id: "interview:r-fin:1", kind: "interview", text: "Keep receipts" }]
-    const sent = draftPayload(many)
-    expect(sent).toHaveLength(100)
-    expect(sent[0].id).toBe("interview:r-fin:1")
-  })
+describe("9: the handbook sources do not grow every day", () => {
+  // The browser no longer drafts a handbook (five steps, 2026-11-29), so the old request-order helper and its test are gone.
   it("a task that goes quiet many times is one lesson, not one per day", () => {
     let s = approved()
     for (let i = 0; i < 10; i++) s = runFollowupDay(s, addDays(s.today, 1))
@@ -182,11 +181,5 @@ describe("10 and 12: lists and section names", () => {
     const s = finish(approved())
     const ids = reviewPayload(s, s.events[0].id)!.people.map(p => p.id)
     expect(ids).not.toContain("maya")
-  })
-  it("a section that is not in the handbook cannot be marked", () => {
-    let s = approved()
-    s = act(s, { kind: "setIncoming", roleId: "r-fin", successor: { kind: "new", name: "Pat Waiting" } })
-    const v = as(s, rec(s).incomingId!)
-    expect(act(v, { kind: "readSection", roleId: "r-fin", section: "Made up", mark: "unclear" })).toBe(v)
   })
 })

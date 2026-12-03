@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test"
 import { readFileSync } from "node:fs"
-import { finishSetup, savedSetupDraft, setupToConfirm } from "./setupHelpers"
+import { finishSetup, savedSetupDraft, setupToTeam } from "./setupHelpers"
 import { ask, closeRail, viewAs } from "./helpers"
 import { createUnclaimedTask, savedTask } from "./taskHelpers"
 
@@ -22,7 +22,7 @@ test("participant path: clean browser → shared setup → task → event → ru
       sessionStorage.setItem("rehearsal-clean-browser", "1")
     }
   })
-  await setupToConfirm(page, "Fictional Rehearsal Club")
+  await setupToTeam(page, "Fictional Rehearsal Club")
   await finishSetup(page)
   await closeRail(page)
   // a task
@@ -31,11 +31,13 @@ test("participant path: clean browser → shared setup → task → event → ru
   await expect(page.getByTestId("applied-set").last()).toBeVisible()
   // an event
   await ask(page, "Plan Spring Mixer on Dec 3, 20 people, outside caterer, USG funding")
-  await page.getByTestId("plan-form").getByRole("button", { name: "Continue" }).click()
-  await page.getByTestId("change-item").getByRole("button", { name: "Apply this change" }).click()
+  await page.getByTestId("plan-form").getByRole("button", { name: "Review event" }).click()
+  // Review option B: the form drafts; Create event in the change list is the approval.
+  await page.getByTestId("change-set").last().getByRole("button", { name: "Create event" }).click()
+  await expect(page.getByTestId("event-created")).toContainText("Spring Mixer created")
   // a rule question (the answer is built from the rule book, so it works with the AI off)
   await ask(page, "What do outside caterers need?")
-  await expect(page.getByTestId("rule-answer").last()).toContainText("R06")
+  await expect(page.getByTestId("rule-answer").last()).toContainText("Student Organization Handbook 2025–26")
   // a few more small actions, so the log has plenty of lines
   for (const path of ["/tasks", "/team", "/funding", "/rules", "/settings"]) { await page.goto(`/#${path}`); await expect(page.getByRole("heading", { level: 1 })).toBeVisible() }
   await closeRail(page)
@@ -56,8 +58,8 @@ test("participant path: clean browser → shared setup → task → event → ru
   expect(errors).toEqual([])
 })
 
-test("a refused setup save keeps the founder draft, organization and confirmation page", async ({ page }) => {
-  await setupToConfirm(page, "Fictional unsaved club")
+test("a refused setup save keeps the founder draft, organization and Who does what (whose Continue creates the club since ob-7)", async ({ page }) => {
+  await setupToTeam(page, "Fictional unsaved club")
   const original = await page.evaluate(() => localStorage.getItem("platypus.v1.demo"))
   await page.evaluate(() => {
     const write = Storage.prototype.setItem
@@ -66,47 +68,59 @@ test("a refused setup save keeps the founder draft, organization and confirmatio
       return write.call(this, key, value)
     }
   })
-  await page.getByRole("button", { name: "Start workspace", exact: true }).click()
+  await page.getByRole("button", { name: "Continue", exact: true }).click()
   await expect(page.locator("main").getByRole("alert")).toContainText("Your club could not be saved")
-  await expect(page).toHaveURL(/#\/welcome\/founder\/confirm$/)
-  await expect(page.getByTestId("confirm-summary")).toContainText("Fictional unsaved club")
+  await expect(page).toHaveURL(/#\/welcome\/founder\/team$/)
   expect(await page.evaluate(() => localStorage.getItem("platypus.v1.demo"))).toBe(original)
   // The founder draft is written to the browser database a moment after the last change (draft.tsx, SAVE_DELAY), and this test reaches
-  // Confirm faster than a person can: reload only once the draft with this club is stored, as it is for anyone working at a human pace.
+  // Team faster than a person can: reload only once the draft with this club is stored, as it is for anyone working at a human pace.
   await expect.poll(async () => (await savedSetupDraft(page))?.club.name).toBe("Fictional unsaved club")
   await page.reload()
-  await expect(page.getByTestId("confirm-summary")).toContainText("Fictional unsaved club")
+  await expect(page).toHaveURL(/#\/welcome\/founder\/team$/)
+  for (let i = 0; i < 4; i++) await page.getByRole("button", { name: "Back", exact: true }).click()   // Work groups, Start, Mission, Name
+  await expect(page.getByLabel("Club name", { exact: true })).toHaveValue("Fictional unsaved club")
 })
 
-test("keyboard only: claim a task, change its status and finish it without a mouse", async ({ page }) => {
+test("keyboard only: claim a task, mark it waiting and finish it without a mouse", async ({ page }) => {
   const id = await createUnclaimedTask(page, "Prepare the keyboard rehearsal")
   await viewAs(page, "jordan")
   await closeRail(page)
-  const card = page.getByTestId("task-board").getByRole("button", { name: "Prepare the keyboard rehearsal" })
+  // Open work with no owner is in Team tasks for an officer; only the president and VP carry it in My tasks (audit D1).
+  await page.getByRole("combobox", { name: "Task scope" }).selectOption("team")
+  const card = page.getByTestId("my-tasks").getByRole("button", { name: "Prepare the keyboard rehearsal" })
   await card.focus()
   await page.keyboard.press("Enter")
   const detail = page.getByTestId("task-detail")
   await detail.getByRole("button", { name: "I've got it", exact: true }).focus()
   await page.keyboard.press("Enter")
-  await expect(detail).toContainText("To do")
+  const status = detail.getByTestId("single-task-status")
+  await expect(status.getByRole("button", { name: "Waiting on someone…", exact: true })).toBeVisible()
   expect(await savedTask(page, id)).toMatchObject({ status: "accepted", ownerId: "jordan" })
-  // The universal task details: the status is one drop-down, changed from the keyboard by typing an option's first letter.
-  const status = detail.getByRole("combobox", { name: "Task status", exact: true })
-  await status.focus()
-  await page.keyboard.press("s")
-  await expect(status).toHaveValue("blocked")
-  await expect(detail.getByRole("status").filter({ hasText: "Your update is saved." })).toBeVisible()
-  expect(await savedTask(page, id)).toMatchObject({ status: "blocked", ownerId: "jordan" })
+  // Juanxi (2026-12-02): no status menu; "Waiting on someone…" opens a small form, filled from the keyboard.
+  await status.getByRole("button", { name: "Waiting on someone…", exact: true }).focus()
+  await page.keyboard.press("Enter")
+  const who = detail.getByRole("combobox", { name: "Waiting on", exact: true })
+  await who.focus()
+  await page.keyboard.press("End")
+  await expect(who).toHaveValue("other")
+  await page.keyboard.press("Tab")
+  await page.keyboard.type("The room office has to confirm")
+  await page.keyboard.press("Tab")
+  await expect(detail.getByRole("button", { name: "Save waiting", exact: true })).toBeFocused()
+  await page.keyboard.press("Enter")
+  await expect(detail.getByRole("status").filter({ hasText: "Saved." })).toBeVisible()
+  expect(await savedTask(page, id)).toMatchObject({ status: "waiting", ownerId: "jordan" })
   // Finishing is a submission: a few words of result typed from the keyboard, then Submit & mark done.
   await detail.getByLabel("Details", { exact: true }).focus()
   await page.keyboard.type("Rehearsal room booked")
   await detail.getByRole("button", { name: "Submit & mark done", exact: true }).focus()
   await page.keyboard.press("Enter")
-  await expect(status).toHaveValue("done")
+  await expect(status).toContainText("Done")
   expect(await savedTask(page, id)).toMatchObject({ status: "done", ownerId: "jordan" })
   await page.reload()
-  // The task was opened from the board rather than a historic deep link.
+  // The task was opened from the task table rather than a historic deep link; the table lists open work, so it has left it.
   expect(await savedTask(page, id)).toMatchObject({ status: "done", ownerId: "jordan" })
   await closeRail(page)
-  await expect(page.getByRole("region", { name: "Done", exact: true })).toContainText("Prepare the keyboard rehearsal")
+  await expect(page.getByTestId("my-tasks")).toBeVisible()
+  await expect(page.getByTestId("my-tasks").getByRole("button", { name: "Prepare the keyboard rehearsal" })).toHaveCount(0)
 })

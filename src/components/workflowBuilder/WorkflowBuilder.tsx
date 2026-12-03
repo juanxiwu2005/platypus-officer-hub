@@ -22,17 +22,19 @@ export interface WorkflowBuilderProps {
   graph?: WorkflowMilestoneGraph
   teams: BuilderTeam[]
   policy: BuilderPolicy
+  /** The date the canvas previews milestone dates from; Settings uses a date 90 days out, an event its own date. */
+  eventDate?: string
   onChange: (steps: StepTemplate[], branches: WorkflowBranch[] | undefined, stepTeams: Record<string, string>, graph?: WorkflowMilestoneGraph) => void
 }
 
 /** Definitions are edited here; the preview never creates executable activity tasks. */
-export function WorkflowBuilder({ state, steps, branches, stepTeams, graph: inputGraph, teams, policy, onChange }: WorkflowBuilderProps) {
+export function WorkflowBuilder({ state, steps, branches, stepTeams, graph: inputGraph, teams, policy, eventDate: initialEventDate, onChange }: WorkflowBuilderProps) {
   const [view, setView] = useState<"flow" | "quick">("flow")
   const [selected, setSelected] = useState<string | null>(null)
   const [history, setHistory] = useState<BuilderSnapshot[]>([])
   const [error, setError] = useState<string | null>(null)
   const [connectFrom, setConnectFrom] = useState<string | null>(null)
-  const [eventDate, setEventDate] = useState(() => addDays(state.today, 90))
+  const [eventDate, setEventDate] = useState(() => initialEventDate ?? addDays(state.today, 90))
   // Bulk assignment: while selectMode is on, canvas task clicks toggle `checked` instead of opening Details.
   const [selectMode, setSelectMode] = useState(false)
   const [checked, setChecked] = useState<Set<string>>(() => new Set())
@@ -166,7 +168,7 @@ export function WorkflowBuilder({ state, steps, branches, stepTeams, graph: inpu
     {selectMode && <p className="small wfb-select-hint" role="status">Selecting steps. Press Escape to stop.</p>}
     {connectFrom && <p className="small" role="status">Choose the task that waits for “{steps.find(candidate => candidate.key === connectFrom)?.title}”. <button type="button" className="link" onClick={() => setConnectFrom(null)}>Cancel connection</button></p>}
     {unmapped.length > 0 && <div className="wfb-unassigned" role="status"><span>{unmapped.length} task{unmapped.length === 1 ? " needs" : "s need"} a team:</span>{unmapped.map(candidate => <button type="button" className="link" key={candidate.key} onClick={() => select(candidate.key)}>{candidate.title || "Untitled task"}</button>)}</div>}
-    {view === "quick" ? <QuickEntry state={state} snapshot={snapshot} teams={teams} onChange={commit} onSelect={select} selected={selected} /> : <MilestoneWorkflowCanvas steps={steps} graph={graph} teams={teams} eventDate={eventDate} selected={selected} selectMode={selectMode} checked={checked} onSelect={select} onToggleCheck={toggleCheck} onAddTask={addTask} onMove={(key, branchId, targetId, before) => commit(moveMilestoneTask(snapshot, key, branchId, targetId, before))} />}
+    {view === "quick" ? <QuickEntry state={state} snapshot={snapshot} teams={teams} onChange={commit} onSelect={select} selected={selected} /> : <MilestoneWorkflowCanvas steps={steps} graph={graph} teams={teams} eventDate={eventDate} selected={selected} selectMode={selectMode} checked={checked} onSelect={select} onToggleCheck={toggleCheck} onAddTask={addTask} onMove={(key, branchId, targetId, before) => commit(moveMilestoneTask(snapshot, key, branchId, targetId, before))} onLaneOrder={milestoneGraph => commit({ ...snapshot, milestoneGraph })} />}
     </div>
   </section>
 }
@@ -204,7 +206,7 @@ function QuickEntry({ state, snapshot, teams, onChange, onSelect, selected }: { 
         <label>Assign team<select value={team} onChange={event => setTeam(event.target.value)}><option value="">Choose later</option>{teams.map(item => <option value={item.id} key={item.id}>{item.name}</option>)}</select></label>
         <label>Assign role<select value={role} onChange={event => setRole(event.target.value)}><option value="">{selected ? "Use selected task's role" : "Choose later"}</option>{state.roles.filter(item => item.fn !== "advisor").map(item => <option value={item.id} key={item.id}>{labels.get(item.id)}</option>)}</select></label>
       </div>
-      <p className="small muted">One task per line, in order. Existing tasks keep their prerequisites.</p>
+      <p className="small muted">One task per line.</p>
       {error && <p className="small late-text" role="alert">{error}</p>}
       <div><button type="submit" className="btn primary">Add tasks</button></div>
     </form>

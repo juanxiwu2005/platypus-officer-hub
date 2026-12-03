@@ -6,6 +6,7 @@ import { handbookSources } from "../lib/handbook"
 import { ROLE_START_PROMPTS, roleDossier } from "../lib/roleDossier"
 import type { RoleChange } from "../data/roleChanges"
 import type { DemoState, Role } from "../data/types"
+import { oldSeason } from "./handoverHelpers"
 
 /** Handoff stage 6 (docs/HANDOFF_EXECUTION_PLAN.md §8): role renames, new-role starter notes, moving work, closing a role (kept, never deleted: D-6a). */
 const change = (s: DemoState, c: RoleChange) => reducer(s, { type: "roleChange", change: c })
@@ -149,6 +150,14 @@ describe("closing a role keeps its history (D-6a)", () => {
     expect(taken.roles.some(r => r.id === "r-out2")).toBe(true) // the title can be used again
   })
 
+  it("a settings draft from before the close cannot bring the role back (autosave or Undo in Roles & teams)", () => {
+    const before = withNewRole()
+    const stale = clubDraft(before)
+    const s = close(before)
+    expect(reducer(s, { type: "saveClubSettings", draft: stale, defaults: s.org.settings })).toBe(s)
+    expect(reducer(s, { type: "saveClubSettings", draft: clubDraft(s), defaults: s.org.settings }).roles.some(r => r.id === "r-out")).toBe(false)
+  })
+
   it("is refused for: a role someone holds, the president role, the same role, an unknown role, anyone but the president", () => {
     const s = withNewRole()
     expect(close(s, { roleId: "r-fin", intoRoleId: "r-pres" })).toEqual(as(s, "alex")) // Maya still holds it
@@ -161,7 +170,7 @@ describe("closing a role keeps its history (D-6a)", () => {
 
   it("a handed-over role can be closed after it was left open", () => {
     let s = as(sample(), "alex")
-    s = reducer(s, { type: "handoffAction", action: { kind: "start", from: s.today, to: "2026-11-21" } })
+    s = oldSeason(s)
     s = { ...s, roles: s.roles.map(r => r.id === "r-sec" ? { ...r, holderId: null } : r) }
     s = change(s, { kind: "closeRole", roleId: "r-sec", intoRoleId: "r-pres" })
     expect(s.archivedRoles.map(r => r.id)).toEqual(["r-sec"])

@@ -1,9 +1,11 @@
-import { readFileSync } from "node:fs"
+import { existsSync, readdirSync, readFileSync } from "node:fs"
+import { join } from "node:path"
 import { describe, expect, it } from "vitest"
 import { seedDemo } from "../data/seed"
-import { appendUiLog, loggedReducer, reducer } from "../data/store"
+import { appendUiLog, loggedReducer } from "../data/store"
 import { firstQuestions, MAX_FIRST_QUESTIONS } from "../lib/firstQuestions"
-import { handbookSources, sourceFingerprint } from "../lib/handbook"
+import { handbookSources, sanitizeHandbook, sourceFingerprint } from "../lib/handbook"
+import { oldSeason, withRecord } from "./handoverHelpers"
 import type { Action } from "../data/store"
 import type { DemoState, LogEntry } from "../data/types"
 
@@ -12,27 +14,29 @@ import type { DemoState, LogEntry } from "../data/types"
  * recorded. So this reads the log that is already kept, and these tests use the REAL logging functions, so the shape read here is the shape written.
  */
 type Root = Parameters<typeof loggedReducer>[0]
+/** Every source file under a folder (none while it does not exist yet). */
+const filesIn = (dir: string): string[] => existsSync(dir) ? readdirSync(dir, { recursive: true }).map(String).filter(f => /\.(ts|tsx|mts)$/.test(f)).map(f => join(dir, f)).sort() : []
 const T = 1_800_000_000_000
 const handoff = (action: object): Action => ({ type: "handoffAction", action } as unknown as Action)
 
-/** A log with real entries: the president drafts and approves the Treasurer handbook and names Taylor, then people ask Ask questions. */
+/**
+ * A log with real entries: a club-wide season whose Treasurer record holds an old saved handbook (no action drafts one since the
+ * five-step handover), then the president names Taylor and people ask Ask questions.
+ */
 function story() {
-  let s: DemoState = seedDemo()
-  s = reducer({ ...s, handoff: null, handoffRoles: [] }, handoff({ kind: "start", from: s.today, to: "2026-11-21" }))
+  let s: DemoState = oldSeason({ ...seedDemo(), handoff: null, handoffRoles: [] })
   const src = handbookSources(s, "r-fin")
+  s = withRecord(s, "r-fin", { entries: sanitizeHandbook({ entries: src.slice(0, 8).map(x => ({ sourceId: x.id })) }, src), sources: src, fingerprint: sourceFingerprint(src), confirmed: true, approved: true })
   let root: Root = { app: s, log: [] }
   let t = T
   const run = (action: Action, viewer?: string) => { root = loggedReducer({ ...root, app: viewer ? { ...root.app, viewerId: viewer } : root.app }, { action, at: (t += 1000) }) }
   const ask = (actor: string, question: string) => { root = { ...root, log: appendUiLog(root.log, actor, { type: "ui.ask", payload: { question, via: "typed", route: "/" } }, (t += 1000)) } }
-  return { root: () => root, log: () => root.log, run, ask, src }
+  return { root: () => root, log: () => root.log, run, ask }
 }
 
 function named() {
   const h = story()
-  const { src, run, ask } = h
-  run(handoff({ kind: "draft", roleId: "r-fin", raw: { entries: src.slice(0, 8).map(x => ({ sourceId: x.id })) }, fingerprint: sourceFingerprint(src), model: null, source: "t" }), "alex")
-  run(handoff({ kind: "confirm", roleId: "r-fin" }), "maya")
-  run(handoff({ kind: "approve", roleId: "r-fin" }), "alex")
+  const { run, ask } = h
   ask("alex", "An old question before anyone was named")
   run(handoff({ kind: "setIncoming", roleId: "r-fin", successor: { kind: "new", name: "Taylor Example" } }), "alex")
   const taylor = h.root().app.handoffRoles.find(r => r.roleId === "r-fin")!.incomingId!
@@ -101,16 +105,32 @@ describe("the log stays out of the handoff data and the AI (hard rule: no resear
   // These files build what is stored, shown in a handbook or dossier, or sent to the AI. None may read the log.
   const FILES = [
     "src/data/handoff.ts", "src/data/roleChanges.ts", "src/data/roleTerms.ts", "src/data/permissions.ts",
-    "src/lib/handbook.ts", "src/lib/handbookDraft.ts", "src/lib/roleDossier.ts", "src/lib/handoffQuestions.ts", "src/lib/handoffRisk.ts",
+    "src/lib/handbook.ts", "src/lib/handbookDraft.ts", "src/lib/roleDossier.ts", "src/lib/handoffQuestions.ts",
     "netlify/functions/handbook-draft.mts",
+    // The five-step handover (2026-11-29): its step model decides what the page shows and what the reducer allows; the role
+    // page and the next officer's steps show it. Every other file under src/pages/handover joins as it is added.
+    "src/lib/handoverSteps.ts", "src/pages/handover/RolePage.tsx", "src/pages/handover/LearnSteps.tsx",
+    ...filesIn("src/pages/handover").filter(f => !/[\\/](RolePage|LearnSteps)\.tsx$/.test(f)),
+    // The club checklist inside the handover (2026-11-30): copied into the record and stored there, so it never reads the log.
+    "src/lib/handoverChecklist.ts",
+    // Playbook (phase 1): the library is stored club data and later feeds Ask, so it never reads the log either.
+    "src/data/playbook.ts", "src/data/playbookStarter.ts", "src/lib/playbookMatch.ts", "src/data/playbookSeed.ts", "src/pages/Playbook.tsx",
+    // The Ask AI context (2026-11-26) is sent to the AI as `playbookQuestion`.
+    "src/lib/playbookAsk.ts", "src/lib/playbookAskWire.ts",
+    ...filesIn("src/components/playbook"),
   ]
   it.each(FILES)("%s does not use the log", file => {
     const text = readFileSync(file, "utf8")
     expect(text).not.toMatch(/\bgetLog\b|interactionLog|firstQuestions|\buiLog\b|LogEntry|loadLog|"ui\.ask"/)
   })
 
-  it("the only file that reads the log for this is firstQuestions.ts, and only the Handoff screens use it", () => {
-    const users = ["src/pages/HandoffNewOfficer.tsx", "src/pages/Handoff.tsx", "src/pages/HandoffRoleChanges.tsx"].filter(f => /firstQuestions/.test(readFileSync(f, "utf8")))
-    expect(users).toEqual(["src/pages/HandoffNewOfficer.tsx"])
+  it("nothing in src imports firstQuestions since the five-step handover (2026-11-29) but its own tests", () => {
+    // Static imports, re-exports and lazy imports of the module, anywhere under src/ (not only the handoff screens).
+    const importsIt = /(?:from\s*|import\s*\(\s*|import\s+)["'][^"']*firstQuestions(?:\.tsx?)?["']/
+    const users = filesIn("src").filter(f => importsIt.test(readFileSync(f, "utf8")))
+    const tests = users.filter(f => /^src[\\/]test[\\/]|\.test\.tsx?$/.test(f))
+    expect(users.filter(f => !tests.includes(f))).toEqual([])
+    expect(tests).toContain(join("src", "test", "handoffStage7.test.ts"))
+    expect(existsSync("src/lib/firstQuestions.ts")).toBe(true)
   })
 })

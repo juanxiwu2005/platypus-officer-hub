@@ -1,43 +1,68 @@
-import { useEffect, useMemo, useRef, useState } from "react"
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useLocation } from "react-router-dom"
 import { useStore, useViewer } from "../../data/store"
-import type { Event, EventCheck, EventChecks } from "../../data/types"
-import { newEventForm, respond, reviewEvent, STOPPED_FORM_SOURCE, SUGGESTIONS, ruleById, type ChatCard, type ChatMsg, type Focus, type Reply } from "../../lib/assistant"
+import { respond, reviewEvent, STOPPED_FORM_SOURCE, suggestionsFor, ruleById, type ChatCard, type ChatMsg, type Focus, type Reply } from "../../lib/assistant"
 import { PAGES } from "../../routes"
 import { fmtLong, fmtShort } from "../../lib/dates"
 import { FINALS, findPeriod } from "../../engine/calendar"
-import { sanitizeOps } from "../../lib/commands"
 import { NodePill } from "../ui"
 import { Feedback } from "../Feedback"
 import { useRail } from "./RailContext"
 import { AppliedCard, ChangeCard } from "./ChangeCard"
 import { Bts, BtsRow } from "../Bts"
 import { OwnerPicker, ownersToPeople, TaskDueFields } from "./TaskFields"
-import { canCreateEvent, canLead } from "../../data/changeReview"
+import { canChangeEvent, eventBlocked } from "../../data/changeReview"
 import { policySourceById } from "../../data/policyCatalog"
+import { distinctSources, sourceName, withSourceNames } from "../../lib/sourceNames"
 import { answerSummary, emitUi } from "../../lib/uiLog"
 import { readAiBudget } from "../../lib/api"
 import { AiWait } from "../AiWait"
-import { EVENT_CHECKLIST } from "../../data/eventChecklist"
-import { findWorkflowTemplateVersion } from "../../data/workflowTemplates"
-import { initialWorkflowChoice, WorkflowTemplatePicker, type WorkflowChoice } from "./WorkflowTemplatePicker"
+import { playbookAskContext } from "../../lib/playbookAsk"
+import type { ChangeSet, DemoState } from "../../data/types"
+import type { PlanResult } from "./PlanForm"
+
+// The New event form and its "created" card load on demand (Option A): the startup bundle has no room for them.
+const PlanFormCard = lazy(() => import("./PlanForm"))
+const CreatedCard = lazy(() => import("./PlanForm").then(module => ({ default: module.CreatedCard })))
+const loadingForm = <p className="small muted" data-testid="form-loading">Opening the form…</p>
 
 const CHAT_KEY = "platypus.v1.chat"
 const load = (): ChatMsg[] => {
-  try { const v = JSON.parse(window.localStorage.getItem(CHAT_KEY) ?? "[]"); return Array.isArray(v) ? v.slice(-60) : [] } catch { return [] }
+  try { const v = JSON.parse(window.localStorage.getItem(CHAT_KEY) ?? "[]"); return Array.isArray(v) ? settlePendingForms(v.slice(-60)) : [] } catch { return [] }
 }
 const save = (m: ChatMsg[]) => { try { window.localStorage.setItem(CHAT_KEY, JSON.stringify(m.slice(-60))) } catch { /* storage unavailable */ } }
 const uid = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
 
+const isForm = (card: ChatCard) => card.kind === "form" || card.kind === "taskform"
+function settlePendingForms(messages: ChatMsg[]): ChatMsg[] {
+  return messages.map(message => message?.cards?.some(card => isForm(card) && card.thinking) ? {
+    ...message, source: STOPPED_FORM_SOURCE,
+    cards: message.cards.map(card => isForm(card) ? { ...card, thinking: false } : card),
+  } : message)
+}
+
+/** Store edits replace their target records, so an AI change must still refer to the records it read. */
+function unchangedTargets(change: ChangeSet, before: DemoState, now: DemoState): boolean {
+  return change.ops.every(op => {
+    if ("nodeId" in op) {
+      const node = before.nodes.find(n => n.id === op.nodeId)
+      return !!node && now.nodes.find(n => n.id === op.nodeId) === node
+    }
+    if ("contactId" in op) {
+      const contact = before.contacts.find(c => c.id === op.contactId)
+      return !!contact && now.contacts.find(c => c.id === op.contactId) === contact
+    }
+    return false
+  })
+}
+
 /** The Ask tab: the one AI conversation, available from every page (v1.1 decision 1). */
 export function AskPanel() {
-  const { state, dispatch } = useStore()
+  const { state, dispatch, getState } = useStore()
   const { person } = useViewer()
   const rail = useRail()
   const location = useLocation()
   const [messages, setMessages] = useState<ChatMsg[]>(load)
-  const messagesRef = useRef(messages)
-  messagesRef.current = messages
   // Messages that were already there when the panel opened do not animate; only ones added afterwards do (DX-17).
   const alreadyThere = useRef<ReadonlySet<string>>(new Set(messages.map(m => m.id)))
   const [text, setText] = useState("")
@@ -51,6 +76,11 @@ export function AskPanel() {
   const [waiting, setWaiting] = useState(0)
   const [waitKey, setWaitKey] = useState(0)
   const owner = useRef<AbortController | null>(null)
+  const mounted = useRef(true)
+  const scopeVersion = useRef(0)
+  const latestSend = useRef(0)
+  const routeKey = useRef(location.key)
+  routeKey.current = location.key
   const track = () => {
     const c = new AbortController()
     setWaitKey(k => k + 1) // the count starts again for the newest request
@@ -58,54 +88,90 @@ export function AskPanel() {
     return c
   }
   const untrack = (c: AbortController) => { if (controllers.current.delete(c)) setWaiting(controllers.current.size) }
-  /** Stop: end every request now and free the input. Each request then answers from this browser (assistant.ts). */
-  function stopAll() {
+  const abortRequests = useCallback(() => {
     const all = [...controllers.current]
     controllers.current.clear(); setWaiting(0)
     owner.current = null; setBusy(false)
     all.forEach(c => c.abort())
-    input.current?.focus()
+  }, [])
+  /** Stop leaves the local fallback available for this request. Leaving the view or resetting discards its result. */
+  const invalidateRequests = useCallback(() => {
+    scopeVersion.current += 1
+    if (!controllers.current.size) return
+    abortRequests()
+    setMessages(settlePendingForms)
+  }, [abortRequests])
+  function stopAll() { abortRequests(); input.current?.focus() }
+  function checkRequestScope(basis: DemoState) {
+    const version = scopeVersion.current, route = routeKey.current
+    return () => {
+      const now = getState()
+      return mounted.current && version === scopeVersion.current && route === routeKey.current
+        && now.viewerId === basis.viewerId && now.org.id === basis.org.id && now.aiEnabled === basis.aiEnabled
+        && now.org.inviteCode === basis.org.inviteCode && now.demoLinkKey === basis.demoLinkKey
+    }
   }
 
+  useEffect(invalidateRequests, [location.key, state.viewerId, state.org.id, state.org.inviteCode, state.demoLinkKey, state.aiEnabled, invalidateRequests])
   useEffect(() => save(messages), [messages])
   // FB-1: learn the server's AI time budget once, so the wait (and "can take up to N s") follows it.
   useEffect(() => { void readAiBudget() }, [])
   useEffect(() => {
-    const clear = () => setMessages([])
+    const clear = () => { invalidateRequests(); setMessages([]) }
     window.addEventListener("platypus:reset", clear)
     return () => window.removeEventListener("platypus:reset", clear)
-  }, [])
+  }, [invalidateRequests])
   useEffect(() => { list.current?.scrollTo?.({ top: list.current.scrollHeight, behavior: "smooth" }) }, [messages.length, busy, waiting > 0])
 
-  // M2b: once a new event is approved, review its plan with the organizer's own details. The request stays in the
-  // rail until the result is in this panel, so a panel that closes mid-review (on a phone) runs it again on reopen.
-  const toReview = rail.reviewEventId
-  const reviewing = useRef<string | null>(null)
-  const mounted = useRef(true)
-  useEffect(() => () => { mounted.current = false }, [])
+  // A creation review belongs to the new event's route. Starting before that navigation commits would make
+  // the route change cancel its own plan check. An in-place review, such as after moving an event, can start now.
+  const review = rail.review
+  const onReviewPage = location.pathname === "/events" && new URLSearchParams(location.search).get("event") === review?.eventId
+  const toReview = review && (!review.waitForEventPage || onReviewPage) ? review.eventId : null
+  const reviewing = useRef<{ eventId: string; controller: AbortController } | null>(null)
   useEffect(() => {
-    if (!toReview || reviewing.current === toReview || !state.events.some(e => e.id === toReview)) return
-    reviewing.current = toReview
+    mounted.current = true
+    return () => {
+      mounted.current = false
+      reviewing.current = null
+      for (const controller of controllers.current) controller.abort()
+      controllers.current.clear()
+    }
+  }, [])
+  useEffect(() => {
+    if (!toReview || reviewing.current?.eventId === toReview || !state.events.some(e => e.id === toReview)) return
     setBusy(true)
     const ctrl = track()
+    reviewing.current = { eventId: toReview, controller: ctrl }
     owner.current = ctrl
     const started = Date.now()
+    const currentScope = checkRequestScope(state)
     reviewEvent(state, toReview, ctrl.signal).then(reply => {
+      if (!currentScope() || reviewing.current?.controller !== ctrl) return
       // After Stop the reply is the rule engine's own check (FB-1): logged as "stopped".
       emitUi("ui.answer", { ...answerSummary(reply, Date.now() - started), trigger: "plan-check", ...(ctrl.signal.aborted ? { answer: "stopped", fallback: true } : {}) })
-      if (!mounted.current) return
       if (reply.changeSet) dispatch({ type: "draftChanges", changeSet: reply.changeSet })
       setMessages(m => [...m, { id: uid(), role: "assistant", cards: reply.cards, source: reply.source }])
-      rail.takeReview()
-    }).catch(() => { emitUi("ui.answer", { answer: "error", trigger: "plan-check", ms: Date.now() - started }, false); if (mounted.current) rail.takeReview() }).finally(() => {
+    }).catch(() => {
+      if (currentScope()) emitUi("ui.answer", { answer: "error", trigger: "plan-check", ms: Date.now() - started }, false)
+    }).finally(() => {
       untrack(ctrl)
       if (!mounted.current) return
-      reviewing.current = null
+      if (reviewing.current?.controller === ctrl) { reviewing.current = null; rail.takeReview(toReview) }
       if (owner.current === ctrl) { owner.current = null; setBusy(false) }
     })
   }, [toReview, state])
 
+  // A Playbook question's context lasts while its page is shown (Ask stays open across pages on a computer).
+  const askContext = rail.askContext
+  useEffect(() => { if (askContext && location.pathname !== "/playbook") rail.clearAskContext() }, [location.pathname, askContext])
   const focus: Focus | null = useMemo(() => {
+    // Ask AI on a Playbook question: recomputed from the current state, so votes and edits since the click count; a question
+    // deleted since then has no context.
+    if (askContext && location.pathname === "/playbook") {
+      const now = playbookAskContext(state, askContext.questionId)
+      if (now) return { kind: "playbook-question", id: now.questionId, title: now.question, playbookQuestion: now }
+    }
     const d = rail.detail
     if (d && (d.kind === "node" || d.kind === "task" || d.kind === "nudge")) { const n = state.nodes.find(x => x.id === d.id); if (n) return { kind: "node", id: n.id, title: n.title } }
     if (d?.kind === "funding") { const e = state.events.find(x => x.id === d.eventId); if (e) return { kind: "event", id: e.id, title: `${e.name} funding` } }
@@ -113,44 +179,59 @@ export function AskPanel() {
       const e = state.events.find(x => x.id === new URLSearchParams(location.search).get("event")) ?? state.events[0]
       if (e) return { kind: "event", id: e.id, title: e.name }
     }
-    const page = PAGES.find(p => p.path === location.pathname)
+    // A sub-page (a role's handover at /handoff/<roleId>) is its parent page.
+    const page = PAGES.find(p => p.path === location.pathname) ?? PAGES.find(p => p.path !== "/" && location.pathname.startsWith(`${p.path}/`))
     return page ? { kind: "page", id: page.path, title: page.label } : null
-  }, [rail.detail, location.pathname, location.search, state.nodes, state.events])
+  }, [askContext, rail.detail, location.pathname, location.search, state.nodes, state.events, state.playbook, state.people])
   const activeFocus = focus && focusOff !== `${focus.kind}:${focus.id}` ? focus : null
 
   /** `via`: typed in the box, a suggestion chip, or a question sent from elsewhere ("Ask about this rule"). */
-  async function send(raw: string, via: "typed" | "suggestion" | "handoff" = "typed") {
+  async function send(raw: string, via: "typed" | "suggestion" | "handoff" = "typed", source?: Focus) {
     const t = raw.trim()
-    if (!t || busy) return
+    if (!t || owner.current) return
+    const basis = getState(), currentScope = checkRequestScope(basis)
+    const turn = ++latestSend.current
+    const lookingAt = source ?? activeFocus
     const user: ChatMsg = { id: uid(), role: "user", text: t }
     setMessages(m => [...m, user]); setText(""); setBusy(true)
     // Research log: the question (cut to 200 characters by the log) and, below, the KIND of answer — never the answer text.
-    emitUi("ui.ask", { question: t, via, route: location.pathname, focus: activeFocus ? activeFocus.kind : null })
+    emitUi("ui.ask", { question: t, via, route: location.pathname, focus: lookingAt ? lookingAt.kind : null })
     const started = Date.now()
     const ctrl = track()
     owner.current = ctrl
     let refining = false
     try {
-      const reply = await respond(t, state, person.id, activeFocus, location.pathname, messages, ctrl.signal)
+      const reply = await respond(t, basis, basis.viewerId, lookingAt, location.pathname, messages, ctrl.signal)
+      if (!currentScope() || turn !== latestSend.current) return
       // After Stop the reply is the local answer (FB-1). Same kind of record, with answer "stopped".
       emitUi("ui.answer", ctrl.signal.aborted ? { ...answerSummary(reply, Date.now() - started), answer: "stopped", fallback: true } : answerSummary(reply, Date.now() - started))
-      if (reply.autoSet) dispatch({ type: "aiAutoApply", changeSet: reply.autoSet })
+      const staleChange = reply.autoSet && (ctrl.signal.aborted || !unchangedTargets(reply.autoSet, basis, getState()))
+      if (reply.autoSet && !staleChange) dispatch({ type: "aiAutoApply", changeSet: reply.autoSet })
       if (reply.changeSet) dispatch({ type: "draftChanges", changeSet: reply.changeSet })
       const msgId = uid()
-      setMessages(m => [...m, { id: msgId, role: "assistant", cards: reply.cards, source: reply.source }])
+      const cards: ChatCard[] = staleChange
+        ? [{ kind: "text", text: "This item changed while Ask was working. Check its current values and try again." }, ...reply.cards.filter(card => card.kind === "changes")]
+        : reply.cards
+      setMessages(m => [...m, { id: msgId, role: "assistant", cards, source: reply.source }])
       if (reply.refine) {
         // The form is showing; the AI's second look is still on its way and Stop can end it (the form stays as it is).
         refining = true
         // Why the AI had nothing: ran out of time, unavailable, stopped, or answered without a usable card ("empty").
         const miss = () => ctrl.signal.aborted ? "stopped" : reply.refineMiss?.why ?? "empty"
         void reply.refine.then(r => {
+          if (!currentScope()) return
           if (ctrl.signal.aborted) r = null // never fill the form after Stop
           emitUi("ui.answer", r ? { ...answerSummary(r, Date.now() - started), refine: true } : { answer: miss(), refine: true, fallback: true, ms: Date.now() - started }); applyRefine(msgId, r, miss())
-        }, () => { emitUi("ui.answer", { answer: ctrl.signal.aborted ? "stopped" : "unavailable", refine: true, fallback: true, ms: Date.now() - started }); applyRefine(msgId, null, ctrl.signal.aborted ? "stopped" : "unavailable") }).finally(() => untrack(ctrl))
+        }, () => {
+          if (!currentScope()) return
+          emitUi("ui.answer", { answer: ctrl.signal.aborted ? "stopped" : "unavailable", refine: true, fallback: true, ms: Date.now() - started })
+          applyRefine(msgId, null, ctrl.signal.aborted ? "stopped" : "unavailable")
+        }).finally(() => untrack(ctrl))
       }
     } catch {
+      if (!currentScope() || turn !== latestSend.current) return
       emitUi("ui.answer", { answer: "error", ms: Date.now() - started }, false)
-      setMessages(m => [...m, { id: uid(), role: "assistant", cards: [{ kind: "text", text: "Something went wrong. Please try again." }], source: "Platypus" }])
+      setMessages(m => [...m, { id: uid(), role: "assistant", cards: [{ kind: "text", text: "Something went wrong. Try again." }], source: "Platypus" }])
     } finally {
       if (!refining) untrack(ctrl)
       if (owner.current === ctrl) { owner.current = null; setBusy(false) }
@@ -162,68 +243,46 @@ export function AskPanel() {
     const p = rail.pending
     if (!p) return
     rail.takePending()
-    if (p.send) void send(p.text, "handoff")
+    if (p.send) {
+      const policy = p.policySourceId ? policySourceById(p.policySourceId) : null
+      if (policy) invalidateRequests()
+      void send(p.text, "handoff", policy ? { kind: "policy-source", id: policy.recordId, title: policy.officialName } : undefined)
+    }
     else { setText(p.text); setTimeout(() => input.current?.focus(), 30) }
   }, [rail.pending?.n])
 
-  // "+ New event" (FB-5): the empty event form, shown at once without AI, with focus on its first field. A second
-  // click while that form is still the last message and untouched only moves focus back to it.
-  const blankForm = useRef<string | null>(null)
-  const focusFirst = (formId: string) => setTimeout(() => list.current?.querySelector<HTMLElement>(`[data-form-id="${formId}"] input`)?.focus(), 30)
-  useEffect(() => {
-    const r = rail.formRequest
-    if (!r) return
-    rail.takeFormRequest()
-    const last = messagesRef.current.at(-1)
-    const open = last?.cards?.find(c => c.kind === "form" && c.id === blankForm.current && !c.done)
-    if (open && open.kind === "form") { focusFirst(open.id); return }
-    const card = newEventForm()
-    blankForm.current = card.id
-    setMessages(m => [...m, { id: uid(), role: "assistant", cards: [{ kind: "text", text: "Choose a saved workflow and tell me about the event." }, card], source: "Platypus" }])
-    focusFirst(card.id)
-  }, [rail.formRequest?.n])
 
   /**
-   * The assistant's answer to a message whose form is already showing (M2b): it fills the form's untouched fields.
-   * If it read the message as something else (a task, not an event, or a question), its reply follows as a new
-   * message, unless the person already used the form.
+   * A background answer can fill untouched fields on the form belonging to this message.
+   * A different card, or a form the person already submitted, cannot apply changes.
    */
   function applyRefine(msgId: string, refined: Reply | null, miss: "timeout" | "unavailable" | "stopped" | "empty" = "empty") {
-    const isForm = (c: ChatCard) => c.kind === "form" || c.kind === "taskform"
-    const msg = messagesRef.current.find(x => x.id === msgId)
-    const local = msg?.cards?.find(isForm) as { kind: string; done?: boolean } | undefined
-    const aiCard = refined?.cards.find(isForm)
-    const aiText = refined?.cards.find(c => c.kind === "text")
-    const same = !!local && !!aiCard && local.kind === aiCard.kind
-    const update = (fn: (x: ChatMsg) => ChatMsg) => setMessages(m => m.map(x => x.id === msgId ? fn(x) : x))
-    const settle = (x: ChatMsg, source = x.source) => ({ ...x, source, cards: x.cards?.map(c => isForm(c) ? { ...c, thinking: false } as ChatCard : c) })
-    if (!refined) return update(x => settle(x, miss === "timeout" ? "Platypus · AI didn't answer in time, filled from your words" : miss === "unavailable" ? "Platypus · AI unavailable, filled from your words" : miss === "stopped" ? STOPPED_FORM_SOURCE : "Platypus · AI had nothing to add, filled from your words"))
-    if (same) return update(x => ({
-      ...x, source: refined.source,
-      cards: x.cards?.map(c => {
-        if (c.kind === "text" && aiText?.kind === "text") return aiText
-        if (c.kind === "form" && aiCard!.kind === "form") return { ...c, thinking: false, ...(c.done ? {} : { ai: aiCard!.prefill }) }
-        if (c.kind === "taskform" && aiCard!.kind === "taskform") return { ...c, thinking: false, ...(c.done ? {} : { ai: { title: aiCard!.title, owners: aiCard!.owners, eventId: aiCard!.eventId } }) }
+    setMessages(messages => messages.map(message => {
+      if (message.id !== msgId) return message
+      const form = message.cards?.find(isForm)
+      const aiCard = refined?.cards.find(card => card.kind === form?.kind)
+      const source = !form?.done && aiCard ? refined?.source
+        : miss === "timeout" ? "Platypus · AI didn't answer in time, filled from your words"
+        : miss === "unavailable" ? "Platypus · AI unavailable, filled from your words"
+        : miss === "stopped" ? STOPPED_FORM_SOURCE : "Platypus · AI had nothing to add, filled from your words"
+      const cards = message.cards?.map(c => {
+        if (c.kind === "form") return { ...c, thinking: false, ...(!c.done && aiCard?.kind === "form" ? { ai: aiCard.prefill } : {}) }
+        if (c.kind === "taskform") return { ...c, thinking: false, ...(!c.done && aiCard?.kind === "taskform" ? { ai: { title: aiCard.title, owners: aiCard.owners, eventId: aiCard.eventId } } : {}) }
         return c
-      }),
+      })
+      return { ...message, source, cards }
     }))
-    update(x => settle(x))
-    if (!local || local.done) return
-    if (refined.autoSet) dispatch({ type: "aiAutoApply", changeSet: refined.autoSet })
-    if (refined.changeSet) dispatch({ type: "draftChanges", changeSet: refined.changeSet })
-    setMessages(m => [...m, { id: uid(), role: "assistant", cards: refined.cards, source: `${refined.source} · second look` }])
   }
   const patchCard = (msgId: string, cardIndex: number, card: ChatCard) => setMessages(m => m.map(x => x.id === msgId ? { ...x, cards: x.cards?.map((c, i) => i === cardIndex ? card : c) } : x))
-  /** The filled form becomes a change set straight away; the date is the one the person picked. */
-  function submitPlan(msgId: string, index: number, c: Extract<ChatCard, { kind: "form" }>, workflowChoice?: WorkflowChoice) {
+  /**
+   * New event (review option B, Juanxi 2026-11-28): Review event drafts the event, and the chat shows it in the change list,
+   * where Create event makes it (with Open event and Undo). Nothing is saved before that press.
+   */
+  function planCreated(msgId: string, index: number, c: Extract<ChatCard, { kind: "form" }>, r: PlanResult) {
     patchCard(msgId, index, c)
-    const op = sanitizeOps([{ ...c.prefill, op: "create_event" }], state)[0]
-    if (!op) return
-    const id = `change-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`
-    dispatch({ type: "draftChanges", changeSet: { id, sentence: `Plan ${c.prefill.name} on ${c.date}`, ops: [op], status: "pending", source: "Your details + the saved workflow", ...(workflowChoice ? { workflowChoices: { 0: workflowChoice } } : {}) } })
     setMessages(m => [...m,
-      { id: uid(), role: "user", text: [c.prefill.name, c.date, `${c.prefill.headcount} people`, `food: ${c.prefill.food && c.prefill.food !== "none" ? FOOD[c.prefill.food] : "no"}`, c.prefill.speaker ? "guest speaker or performer" : null].filter(Boolean).join(" · ") },
-      { id: uid(), role: "assistant", cards: [{ kind: "text", text: "Review the details, then apply them to open the plan." }, { kind: "changes", changeSetId: id }], source: "Saved workflow" },
+      { id: uid(), role: "user", text: r.summary },
+      { id: uid(), role: "assistant", cards: [{ kind: "changes", changeSetId: r.changeSetId }], source: "Saved workflow" },
     ])
   }
   /** The task form creates at once, as the viewer, with Undo: one task per owner. Its one date is Due (FB-5): no buffer. */
@@ -234,39 +293,39 @@ export function AskPanel() {
     dispatch({ type: "createTasks", id, sentence: c.title, tasks, date: c.due, buffered: false, source: "Your task form" })
     patchCard(msgId, index, { ...c, done: true, changeSetId: id })
   }
-  const suggestions = SUGGESTIONS[location.pathname] ?? SUGGESTIONS["/"]
+  const suggestions = suggestionsFor(location.pathname, state)
   // The same row sits with the greeting before the first message, and at the foot of the panel afterwards (never both).
   const suggestionRow = <div className="chips" aria-label="Suggestions">{suggestions.map(s => <button key={s} type="button" className="chip" onClick={() => send(s, "suggestion")} disabled={busy}>{s}</button>)}</div>
 
   return <section className="ask" aria-label="Ask Platypus" data-testid="ask-panel">
     <header className="ask-head">
       <b>Ask Platypus</b>
-      {messages.length > 0 && <button type="button" className="btn btn-quiet small" onClick={() => setMessages([])}>New chat</button>}
+      {messages.length > 0 && <button type="button" className="btn btn-quiet small" onClick={() => { invalidateRequests(); setMessages([]) }}>New chat</button>}
     </header>
-    {activeFocus && <div className="focus-chip" data-testid="focus-chip"><span>Looking at: {activeFocus.title}</span><button type="button" aria-label="Stop using this context" onClick={() => setFocusOff(`${activeFocus.kind}:${activeFocus.id}`)}>×</button></div>}
+    {activeFocus && <div className="focus-chip" data-testid="focus-chip"><span>Looking at: {activeFocus.title}</span><button type="button" aria-label="Stop using this context" onClick={() => { if (activeFocus.kind === "playbook-question") rail.clearAskContext(); else setFocusOff(`${activeFocus.kind}:${activeFocus.id}`) }}>×</button></div>}
     {!messages.length && <div className="ask-welcome" data-testid="ask-welcome">
-      <p className="ask-hello">Hi {person.name.split(" ")[0]}. What do you need?</p>
+      <p className="ask-hello">Hi {person.name.split(" ")[0]}. Ask about this page or your tasks.</p>
       {suggestionRow}
     </div>}
     <div className={`ask-list${messages.length ? "" : " is-empty"}`} ref={list} aria-live="polite">
       {messages.map(m => m.role === "user"
         ? <div key={m.id} className={`bubble user${alreadyThere.current.has(m.id) ? "" : " is-new"}`}>{m.text}</div>
         : <div key={m.id} className={`bubble bot${alreadyThere.current.has(m.id) ? "" : " is-new"}`} data-testid="bot-reply">
-          {m.cards?.map((c, i) => <CardView key={i} card={c} onPlan={(card, workflowChoice) => submitPlan(m.id, i, card, workflowChoice)} onTask={card => submitTask(m.id, i, card)} onMoved={card => patchCard(m.id, i, card)} />)}
+          {m.cards?.map((c, i) => <CardView key={i} card={c} onPlan={(card, result) => planCreated(m.id, i, card, result)} onTask={card => submitTask(m.id, i, card)} onMoved={card => patchCard(m.id, i, card)} />)}
           {m.source && <span className="ask-source">{m.source}</span>}
         </div>)}
       {waiting > 0 && <AiWait key={waitKey} onStop={stopAll} stopTestId="ask-stop" />}
     </div>
     {messages.length > 0 && suggestionRow}
     <form className="ask-form" onSubmit={e => { e.preventDefault(); void send(text) }}>
-      <textarea id="ask-input" ref={input} rows={2} maxLength={1000} value={text} placeholder="Ask or tell Platypus…" aria-label="Message Platypus"
+      <textarea id="ask-input" ref={input} rows={2} maxLength={1000} value={text} placeholder="Ask a question or describe a task…" aria-label="Message Platypus"
         onChange={e => setText(e.target.value)} onKeyDown={e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void send(text) } }} />
       <button className="btn btn-primary" type="submit" disabled={busy || !text.trim()} aria-label="Send">Send</button>
     </form>
   </section>
 }
 
-function CardView({ card, onPlan, onTask, onMoved }: { card: ChatCard; onPlan: (c: Extract<ChatCard, { kind: "form" }>, workflowChoice?: WorkflowChoice) => void; onTask: (c: Extract<ChatCard, { kind: "taskform" }>) => void; onMoved: (c: Extract<ChatCard, { kind: "eventdate" }>) => void }) {
+function CardView({ card, onPlan, onTask, onMoved }: { card: ChatCard; onPlan: (c: Extract<ChatCard, { kind: "form" }>, result: PlanResult) => void; onTask: (c: Extract<ChatCard, { kind: "taskform" }>) => void; onMoved: (c: Extract<ChatCard, { kind: "eventdate" }>) => void }) {
   const { state } = useStore()
   const rail = useRail()
   switch (card.kind) {
@@ -290,97 +349,37 @@ function CardView({ card, onPlan, onTask, onMoved }: { card: ChatCard; onPlan: (
       if (!n || !owner) return <p className="small muted">That task is no longer open.</p>
       return <div className="mini-card"><b>Reminder for {owner.name.split(" ")[0]}</b><span className="small">{n.title}</span><button type="button" className="btn btn-primary small" onClick={() => rail.show({ kind: "nudge", id: n.id })}>Open the draft</button></div>
     }
-    case "rule": return <div className="mini-card" data-testid="rule-answer">
-      <p className="pre-line">{card.answer}</p>
-      {card.citations.length > 0 && <div className="action-row">{card.citations.map(id => {
-        const policy = policySourceById(id), rule = ruleById(id), url = policy?.sourceUrl ?? rule?.sources[0].url
-        return url ? <a key={id} className="btn small" href={url} target="_blank" rel="noreferrer">{id} source ↗</a> : <span key={id} className="small muted">{id} source saved</span>
-      })}</div>}
-      <span className="ask-source">{card.label}{card.citations.length ? ` · checked ${policySourceById(card.citations[0])?.extractedAt ?? ruleById(card.citations[0])?.checkedOn}` : ""}</span>
-      <Feedback id={`ask:${card.question}:${card.answer}`} text={card.answer} />
-    </div>
+    case "rule": {
+      // Rule-book answers are written by the app, so their "[R06]" tags become names; AI-written archive answers stay as written.
+      const sources = distinctSources(card.citations), ruleBook = card.citations.every(id => ruleById(id))
+      return <div className="mini-card" data-testid="rule-answer">
+        <p className="pre-line">{ruleBook ? withSourceNames(card.answer) : card.answer}</p>
+        {sources.length > 0 && <div className="action-row">{sources.map(({ id, name }) => {
+          const policy = policySourceById(id), rule = ruleById(id), url = policy?.sourceUrl ?? rule?.sources[0].url
+          return url ? <a key={id} className="btn small" data-source-id={id} href={url} target="_blank" rel="noreferrer">{name} ↗</a> : <span key={id} className="small muted" data-source-id={id}>{name} · source saved</span>
+        })}</div>}
+        <span className="ask-source">{card.label}{sources.length ? ` · ${sources[0].name} checked ${policySourceById(sources[0].id)?.extractedAt ?? ruleById(sources[0].id)?.checkedOn}` : ""}</span>
+        <Feedback id={`ask:${card.question}:${card.answer}`} text={card.answer} />
+      </div>
+    }
     case "changes": return <ChangeCard id={card.changeSetId} />
     case "applied": return <AppliedCard id={card.changeSetId} />
-    case "form": return <PlanForm card={card} onDone={onPlan} />
+    case "form": return <Suspense fallback={loadingForm}><PlanFormCard card={card} onCreated={onPlan} /></Suspense>
+    case "created": return <Suspense fallback={null}><CreatedCard card={card} /></Suspense>
     case "review": {
       const ev = state.events.find(e => e.id === card.eventId)
       return <div className="mini-card" data-testid="event-review">
         <b>Plan check{ev ? `: ${ev.name}` : ""}</b>
-        {card.risks.length ? <ul className="review-risks">{card.risks.map((r, i) => <li key={i}>{r.text}{r.rules.map(id => { const rule = ruleById(id); return rule && <a key={id} className="small" href={rule.sources[0].url} target="_blank" rel="noreferrer"> {id} ↗</a> })}</li>)}</ul> : <p className="small">Nothing stands out beyond the playbook's steps.</p>}
+        {card.risks.length ? <ul className="review-risks">{card.risks.map((r, i) => <li key={i}>{r.text}{distinctSources(r.rules).map(({ id, name }) => { const rule = ruleById(id); return rule && <a key={id} className="small" data-source-id={id} href={rule.sources[0].url} target="_blank" rel="noreferrer"> {name} ↗</a> })}</li>)}</ul> : <p className="small">Nothing stands out beyond the playbook's steps.</p>}
         <BtsRow>
-          {card.label.startsWith("AI") ? <Bts kind="ai" label={card.label}>The AI suggested these risks and extra steps from the playbook plus what you wrote. The browser keeps only rule IDs the rule book has and dates the app already knows. POST /api/event/review</Bts> : <Bts label={card.label}>No AI wrote this list. These are the schedule engine's own warnings for the event, each tied to its rule where there is one.</Bts>}
-          <Bts label="Rule engine">Every step date is computed by the schedule engine; the AI never sets a date.</Bts>
+          {card.label.startsWith("AI") ? <Bts kind="ai" label={card.label}>The AI suggested these risks from the playbook plus what you wrote. Only rules in the rule book and dates the app already knows are kept.</Bts> : <Bts label={card.label}>No AI wrote this list. These are the rule engine's own warnings for the event, each tied to its rule where there is one.</Bts>}
+          <Bts label="Rule engine">Every step date is computed by the rule engine; the AI never sets a date.</Bts>
         </BtsRow>
       </div>
     }
     case "eventdate": return <EventDateCard card={card} onDone={onMoved} />
     case "taskform": return card.done && card.changeSetId ? <AppliedCard id={card.changeSetId} /> : <TaskForm card={card} onDone={onTask} />
   }
-}
-
-const FOOD: Record<Event["food"], string> = { none: "none", dining: "Sun Devil Dining", offsite: "outside caterer", onsite: "made on site", tbd: "yes" }
-
-/**
- * The event form: choose a saved workflow, then provide the event facts — name, date, people, food and a
- * guest speaker or performer — plus Details in the person's own words. Place, catering and funding are decided
- * later in the event and finance steps; anything the person already said is kept as it was understood.
- */
-export function PlanForm({ card, onDone }: { card: Extract<ChatCard, { kind: "form" }>; onDone: (c: Extract<ChatCard, { kind: "form" }>, workflowChoice?: WorkflowChoice) => void }) {
-  const { state } = useStore()
-  const allowed = canCreateEvent(state)
-  const [f, setF] = useState({ name: card.prefill.name ?? "", type: card.prefill.type ?? (card.prefill.speaker ? "speaker" : "social"), headcount: card.prefill.headcount ?? 30, venue: card.prefill.venue ?? "campus", food: card.prefill.food ?? "none", funding: card.prefill.funding ?? "none", speaker: card.prefill.speaker ?? false, checks: card.prefill.checks ?? {} as EventChecks, details: card.prefill.details ?? "" })
-  const [date, setDate] = useState(card.date)
-  const [workflowChoice, setWorkflowChoice] = useState(() => initialWorkflowChoice(state))
-  const [error, setError] = useState("")
-  // Fields the person changed are theirs; the assistant's later reading only fills the others.
-  const touched = useRef(new Set<string>())
-  const edit = (patch: Partial<typeof f>) => { Object.keys(patch).forEach(k => touched.current.add(k)); setF(prev => ({ ...prev, ...patch })) }
-  const [filled, setFilled] = useState(false)
-  useEffect(() => {
-    const ai = card.ai
-    if (!ai) return
-    setF(prev => {
-      const next = { ...prev }
-      for (const k of ["name", "headcount", "food", "speaker", "venue", "funding", "type", "checks"] as const) {
-        const v = ai[k]
-        if (v !== undefined && v !== "" && !touched.current.has(k)) (next as Record<string, unknown>)[k] = v
-      }
-      if (ai.details && !touched.current.has("details")) next.details = prev.details && !ai.details.includes(prev.details) ? `${ai.details} ${prev.details}` : ai.details
-      return next
-    })
-    setFilled(true)
-  }, [card.ai])
-  if (card.done) return <div className="mini-card done"><b>{card.prefill.name}</b><span className="small muted">Details sent · {card.date}</span></div>
-  const hasFood = f.food !== "none"
-  const toggleCheck = (key: EventCheck, checked: boolean) => edit({ checks: { ...f.checks, [key]: checked } })
-  const finals = /^\d{4}-\d{2}-\d{2}$/.test(date) ? findPeriod(date, FINALS) : null
-  return <form className="mini-card plan-form" data-testid="plan-form" data-form-id={card.id} autoComplete="off" onSubmit={e => {
-    e.preventDefault()
-    if (!allowed) return setError("The president chooses who can create events (Settings).")
-    if (!f.name.trim()) return setError("Give the event a name.")
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date < state.today) return setError("Pick a date from today on.")
-    if (!workflowChoice || !findWorkflowTemplateVersion(state, workflowChoice.templateId, workflowChoice.templateVersion)) return setError("Choose a saved workflow version.")
-    const details = f.details.trim()
-    onDone({ ...card, done: true, date, prefill: { ...f, name: f.name.trim(), details: details || undefined } }, workflowChoice)
-  }}>
-    <b>I need these details</b>
-    {card.thinking && <p className="small muted" data-testid="ai-reading">AI is reading your message and will fill in what it can…</p>}
-    {filled && <p className="small muted" data-testid="ai-filled">AI filled in what you told it. Check and change anything.</p>}
-    <label>Event name<input name="platypus-event-title" autoComplete="off" value={f.name} maxLength={80} onChange={e => edit({ name: e.target.value })} placeholder="e.g. Founder Dinner" /></label>
-    <WorkflowTemplatePicker state={state} value={workflowChoice} onChange={setWorkflowChoice} />
-    <div className="form-2">
-      <label>Date<input type="date" aria-label="Date" value={date} min={state.today} onChange={e => setDate(e.target.value)} /></label>
-      <label>People<input type="number" min={1} max={5000} value={f.headcount} onChange={e => edit({ headcount: Number(e.target.value) })} /></label>
-      <label>Food<select aria-label="Food" value={hasFood ? "yes" : "no"} onChange={e => { const yes = e.target.value === "yes"; edit({ food: yes ? (card.prefill.food && card.prefill.food !== "none" ? card.prefill.food : "tbd") : "none", checks: { ...f.checks, food: yes } }) }}><option value="no">No</option><option value="yes">Yes</option></select></label>
-    </div>
-    {finals && <p className="small late-text" role="alert" data-testid="finals-warning">{fmtLong(date)} is during {finals.label}. ASU does not allow events then (R13).</p>}
-    <label className="check-label"><input type="checkbox" checked={f.speaker} onChange={e => edit({ speaker: e.target.checked, checks: { ...f.checks, speaker: e.target.checked } })} />Guest speaker or performer</label>
-    <fieldset className="checklist"><legend>Situation-based checklist</legend>{EVENT_CHECKLIST.filter(x => x.key !== "food" && x.key !== "speaker").map(item => <label key={item.key} className="check-label"><input type="checkbox" checked={f.checks[item.key] === true} onChange={e => toggleCheck(item.key, e.target.checked)} />{item.label}</label>)}</fieldset>
-    <label>Details<textarea rows={3} maxLength={500} autoComplete="off" value={f.details} onChange={e => edit({ details: e.target.value })} placeholder="Anything unusual: a stage build, a company visit, flying out of state, a competition…" /></label>
-    {!allowed && <p className="small muted">The president chooses who can create events.</p>}
-    {error && <p className="small late-text" role="alert">{error}</p>}
-    <button className="btn btn-primary" type="submit" disabled={!allowed}>Continue</button>
-  </form>
 }
 
 /** The task form (M2b): name, owners as tags, and one date, Due (FB-5). */
@@ -390,7 +389,6 @@ function TaskForm({ card, onDone }: { card: Extract<ChatCard, { kind: "taskform"
   const [error, setError] = useState("")
   const touched = useRef(new Set<string>())
   const edit = (patch: Partial<typeof c>) => { Object.keys(patch).forEach(k => touched.current.add(k)); setC(prev => ({ ...prev, ...patch })) }
-  const [filled, setFilled] = useState(false)
   useEffect(() => {
     const ai = card.ai
     if (!ai) return
@@ -399,7 +397,6 @@ function TaskForm({ card, onDone }: { card: Extract<ChatCard, { kind: "taskform"
       ...(ai.title && !touched.current.has("title") ? { title: ai.title } : {}),
       ...(ai.owners.length && !touched.current.has("owners") ? { owners: ai.owners } : {}),
     }))
-    setFilled(true)
   }, [card.ai])
   const people = ownersToPeople(c.owners, state.people, state.roles).filter(Boolean).length
   return <form className="mini-card plan-form" data-testid="task-form" autoComplete="off" onSubmit={e => {
@@ -409,12 +406,10 @@ function TaskForm({ card, onDone }: { card: Extract<ChatCard, { kind: "taskform"
     onDone({ ...c, title: c.title.trim(), thinking: false })
   }}>
     <b>New task</b>
-    {card.thinking && <p className="small muted" data-testid="ai-reading">AI is reading your message and will fill in what it can…</p>}
-    {filled && <p className="small muted" data-testid="ai-filled">AI filled in what you told it. Check and change anything.</p>}
+    {card.thinking && <p className="small muted" data-testid="ai-reading">Reading…</p>}
     <label>Task name<input aria-label="Task name" name="platypus-task-title" autoComplete="off" value={c.title} maxLength={100} onChange={e => edit({ title: e.target.value })} placeholder="e.g. Order name tags" /></label>
     <OwnerPicker value={c.owners} onChange={owners => edit({ owners })} />
-    {people > 1 && <p className="small muted">Makes {people} tasks, one for each person, so everyone has their own deadline.</p>}
-    {!c.owners.length && <p className="small muted">{canLead(state) ? "No owner yet: anyone can claim it." : "No owner: it will be yours."}</p>}
+    {people > 1 && <p className="small muted">Makes {people} tasks, one per person.</p>}
     <TaskDueFields due={c.due} onDue={due => edit({ due })} />
     {error && <p className="small late-text" role="alert">{error}</p>}
     <button className="btn btn-primary" type="submit">{people > 1 ? `Create ${people} tasks` : "Create task"}</button>
@@ -432,7 +427,7 @@ function EventDateCard({ card, onDone }: { card: Extract<ChatCard, { kind: "even
   const [date, setDate] = useState(card.date)
   const [error, setError] = useState("")
   const ev = state.events.find(e => e.id === eventId)
-  const allowed = canCreateEvent(state)
+  const allowed = canChangeEvent(state)
   if (card.done) return <div className="mini-card done"><b>{ev?.name ?? "Event"}</b><span className="small muted">Moved to {fmtLong(card.date)} · steps rescheduled</span></div>
   const finals = /^\d{4}-\d{2}-\d{2}$/.test(date) ? findPeriod(date, FINALS) : null
   return <form className="mini-card plan-form" data-testid="event-date" onSubmit={e => {
@@ -447,9 +442,8 @@ function EventDateCard({ card, onDone }: { card: Extract<ChatCard, { kind: "even
     <label>Event<select aria-label="Event" value={eventId} onChange={e => setEventId(e.target.value)}>{state.events.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
     {ev && <p className="small muted">Now {fmtLong(ev.date)}.</p>}
     <label>New date<input type="date" aria-label="New date" value={date} min={state.today} onChange={e => setDate(e.target.value)} /></label>
-    {finals && <p className="small late-text" role="alert">{fmtLong(date)} is during {finals.label}. ASU does not allow events then (R13).</p>}
-    <p className="small muted">The rule engine reschedules every step, then I check the plan again.</p>
-    {!allowed && <p className="small muted">The president chooses who can change events.</p>}
+    {finals && <p className="small late-text" role="alert">{fmtLong(date)} is during {finals.label}. ASU does not allow events then ({sourceName("R13")}).</p>}
+    {!allowed && <p className="small muted">{eventBlocked(state, "change")}</p>}
     {error && <p className="small late-text" role="alert">{error}</p>}
     <button className="btn btn-primary" type="submit" disabled={!allowed}>Move event</button>
   </form>

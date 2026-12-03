@@ -1,16 +1,12 @@
 import { describe, expect, it } from "vitest"
 import { seedDemo } from "../data/seed"
-import { reducer } from "../data/store"
-import { handbookSources, sanitizeHandbook, sourceFingerprint } from "../lib/handbook"
+import { handbookFresh, handbookSources, sanitizeHandbook, sourceFingerprint } from "../lib/handbook"
 import { HANDBOOK_MAX, HANDBOOK_SECTIONS, localHandbook, sectionOf } from "../lib/handbookDraft"
 import { roleDossier } from "../lib/roleDossier"
-import { handoffRisk } from "../lib/handoffRisk"
 import type { Contact, DemoState } from "../data/types"
-import type { HandoffAction } from "../data/handoff"
 
-/** Handoff stage 4 (docs/HANDOFF_EXECUTION_PLAN.md §6): the role dossier, handbook sections and the handover risk. */
+/** Handoff stage 4 (docs/HANDOFF_EXECUTION_PLAN.md §6): the role dossier and handbook sections (the handover risk mark was removed with the six-step board). */
 const as = (s: DemoState, viewerId: string) => ({ ...s, viewerId })
-const act = (s: DemoState, action: HandoffAction) => reducer(s, { type: "handoffAction", action })
 const sample = () => seedDemo(undefined, "v2")
 const contact = (over: Partial<Contact>): Contact => ({ id: "c-test", name: "Riley Test (fictional)", title: "Advisor", organizationId: null, relation: "Campus office", email: "riley@example.org", phone: "555-0100", social: "@riley", preferredChannel: "email", tags: [], stage: "warm", source: "", introducedById: null, visibility: "all", lastContact: "2026-10-20", cadenceDays: 30, ownerRoleId: "r-fin", eventIds: [], createdBy: "maya", ...over })
 
@@ -84,13 +80,12 @@ describe("leads-only contacts stay private, in the dossier and in the handbook",
     expect(sourceFingerprint(handbookSources(as(s, "alex"), "r-fin"))).toBe(sourceFingerprint(handbookSources(as(s, "jordan"), "r-fin")))
   })
 
-  it("a handbook drafted by one person is not stale for the next (draft by Alex, confirm by Maya, approve by Alex)", () => {
-    let s = act({ ...as(withSecret(), "alex"), handoff: null, handoffRoles: [] }, { kind: "start", from: "2026-10-31", to: "2026-11-21" })
-    const src = handbookSources(s, "r-fin")
-    s = act(s, { kind: "draft", roleId: "r-fin", raw: { entries: src.slice(0, 5).map(x => ({ sourceId: x.id })) }, fingerprint: sourceFingerprint(src), model: null, source: "t" })
-    s = act(as(s, "maya"), { kind: "confirm", roleId: "r-fin" })
-    s = act(as(s, "alex"), { kind: "approve", roleId: "r-fin" })
-    expect(s.handoffRoles.find(r => r.roleId === "r-fin")).toMatchObject({ confirmed: true, approved: true })
+  it("an old saved handbook drafted by one person is still current for every other viewer", () => {
+    const s = withSecret()
+    const src = handbookSources(as(s, "alex"), "r-fin")
+    const entries = sanitizeHandbook({ entries: src.slice(0, 5).map(x => ({ sourceId: x.id })) }, src)
+    expect(entries).toHaveLength(5)
+    for (const viewer of ["maya", "jordan"]) expect(handbookFresh({ entries }, handbookSources(as(s, viewer), "r-fin"))).toBe(true)
   })
 })
 
@@ -123,32 +118,5 @@ describe("handbook sources and sections", () => {
     const entries = sanitizeHandbook({ entries: [{ sourceId: "deadline:t-usg", text: "INVENTED 2099-01-01" }, { sourceId: "contact:c-caterer" }, { sourceId: "contact:nope" }] }, src)
     expect(entries.map(e => e.sourceId)).toEqual(["deadline:t-usg", "contact:c-caterer"])
     expect(JSON.stringify(entries)).not.toMatch(/INVENTED|2099/)
-  })
-})
-
-describe("handover risk", () => {
-  it("orders roles by simple counts and explains in at most three reasons", () => {
-    const s = sample()
-    const risks = Object.fromEntries(s.roles.map(r => [r.id, handoffRisk(s, r.id)]))
-    expect(risks["r-mkt"].score).toBeGreaterThan(risks["r-sec"].score)
-    expect(new Set(Object.values(risks).map(r => r.level)).size).toBeGreaterThan(1) // not everything is "high"
-    for (const r of Object.values(risks)) { expect(r.reasons.length).toBeLessThanOrEqual(3); expect(r.reasons[0]).toMatch(/open task/) }
-  })
-
-  it("two ASU deadlines in the next 30 days make a role high risk on their own", () => {
-    const s = sample()
-    expect(handoffRisk(s, "r-sec").level).not.toBe("high")
-    const secretary = s.nodes.filter(n => n.ownerId === "priya" && n.status !== "done").slice(0, 2).map(n => n.id)
-    expect(secretary).toHaveLength(2)
-    const nodes = s.nodes.map(n => secretary.includes(n.id) ? { ...n, officialDeadline: "2026-11-10" } : n)
-    const r = handoffRisk({ ...s, nodes }, "r-sec")
-    expect(r.level).toBe("high")
-    expect(r.reasons).toContain("2 ASU deadlines within 30 days")
-  })
-
-  it("a role with nothing open is low risk", () => {
-    const s = sample()
-    const r = handoffRisk({ ...s, roles: [...s.roles, { id: "r-new", displayName: "Events Chair", fn: "outreach", holderId: null, reportsToId: null }] }, "r-new")
-    expect(r.level).toBe("low")
   })
 })

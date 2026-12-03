@@ -1,3 +1,4 @@
+import { enableUpdatedReminders, openBand } from "./reminderHelpers"
 import { expect, test } from "@playwright/test"
 
 // DX-03: pressing a button shrinks it at once and it springs back on release. Reduce Motion keeps the colour change only.
@@ -7,16 +8,18 @@ async function pressedTransform(page: import("@playwright/test").Page) {
   await page.goto("/#/")
   await page.evaluate(() => window.localStorage.clear())
   await page.reload()
-  // Concept F: in "I review, then I send" the reminder centre's primary button opens the first person's email draft.
   await page.evaluate(() => {
     const s = JSON.parse(localStorage.getItem("platypus.v1.demo")!)
     s.org.settings.reminderMode = "review_then_self"
     localStorage.setItem("platypus.v1.demo", JSON.stringify(s))
   })
   await page.reload()
-  await page.getByRole("button", { name: "Enable updated reminders", exact: true }).click()
+  await enableUpdatedReminders(page)   // S2: a loaded or fresh demo is already on the current reminder plan; this only checks it
   await expect(page.getByTestId("reminder-plan-status")).toHaveCount(0)
-  const button = page.getByTestId("open-first-draft")
+  // Traffic-light board (2026-12-02): a task's Details in the rail; its Next button stays in place while it is pressed.
+  await openBand(page, "red")
+  await page.getByTestId("band-red").getByTestId("rq-tile").first().click()
+  const button = page.getByTestId("board-next")
   await expect(button).toBeVisible()
   await button.hover()
   const idle = await button.evaluate(el => getComputedStyle(el).transform)
@@ -39,7 +42,7 @@ test.describe("with motion", () => {
   })
   test("the side navigation changes background only, it does not move", async ({ page }) => {
     await page.goto("/#/")
-    const link = page.locator(".sidenav a", { hasText: "Handoff" })   // FB-8: Team is folded into More
+    const link = page.getByRole("navigation", { name: "Sections" }).getByRole("link", { name: "Team", exact: true })
     await link.hover()
     await page.mouse.down()
     await page.waitForTimeout(250)

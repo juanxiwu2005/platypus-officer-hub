@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test"
+import { closeRail } from "./helpers"
 
 // DX-25: the one celebration. A stop that becomes done grows its line and pops its dot; a ring moves instead of jumping; the Tasks
 // number pops when it changes; an at-risk chain dot carries a "!". Reduce Motion: none of the movement.
@@ -9,16 +10,23 @@ async function fresh(page: Page, path = "/") {
   await page.goto(`/#${path}`)
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible()
 }
+/** A labelled progress chain: an event's funding stages (the Handoff season chain left on 2026-11-29). */
+async function withChain(page: Page) {
+  await fresh(page, "/events?event=e-night&view=budget")
+  await closeRail(page)
+  await page.getByRole("button", { name: "Funding application", exact: true }).click()
+  await expect(page.locator(".funding-detail .chain li").nth(1)).toBeAttached()
+}
 
 test.describe("with motion", () => {
   test.use({ reducedMotion: "no-preference" })
 
   test("style: a stop marked just-done grows its line and pops its dot (and a plain stop does neither)", async ({ page }) => {
-    await fresh(page, "/handoff")   // FB-8: the Events strip with its chains left the home page; the Handoff page has a chain
+    await withChain(page)
     const r = await page.evaluate(async () => {
       // Any finished stop that has a line leading to it (the first stop of a chain has none).
-      const li = [...document.querySelectorAll("main .chain li")].find(x => !x.matches(":first-child"))!
-      // The sample season has no finished stop yet: make this one look exactly as Chain draws a finished stop.
+      const li = [...document.querySelectorAll(".funding-detail .chain li")].find(x => !x.matches(":first-child"))!
+      // Make this stop look exactly as Chain draws a finished stop.
       li.className = "past done"; li.querySelector(".dot")!.className = "dot done"
       const plain = { line: getComputedStyle(li, "::before").animationName, dot: getComputedStyle(li.querySelector(".dot")!).animationName }
       li.classList.add("just-done")
@@ -37,11 +45,15 @@ test.describe("with motion", () => {
   })
 
   test("a ring moves to its new value instead of jumping", async ({ page }) => {
-    await fresh(page, "/handoff")   // FB-8: the goal rings left the home page; the Handoff relay cards have rings
+    // FB-8: the goal rings left the home page, and the Handoff role cards' rings left with the six-step board (2026-11-29). No page
+    // draws a Ring now, so one is placed on the page with the markup of Ring (src/components/ui/index.tsx) to check the app's CSS.
+    await fresh(page, "/")
     const r = await page.evaluate(async () => {
-      const arc = document.querySelector("main .ring .ring-arc") as SVGCircleElement
+      document.body.insertAdjacentHTML("beforeend", '<svg class="ring" width="44" height="44" viewBox="0 0 44 44"><circle cx="22" cy="22" r="18" fill="none" stroke="var(--line)" stroke-width="5"></circle><circle class="ring-arc" cx="22" cy="22" r="18" fill="none" stroke="var(--accent)" stroke-width="5" stroke-dasharray="0 113.1"></circle></svg>')
+      await new Promise(requestAnimationFrame)
+      const arc = document.querySelector("body > .ring .ring-arc") as SVGCircleElement
       let [a, b] = arc.getAttribute("stroke-dasharray")!.split(" ").map(Number)
-      // A relay card at 0 of 7 has an empty arc: fill most of it first and let that settle, so there is a distance to move.
+      // A role card at 0 of 6 has an empty arc: fill most of it first and let that settle, so there is a distance to move.
       if (a < 4) { a = Math.round(b * 0.8); arc.setAttribute("stroke-dasharray", `${a} ${b}`); await new Promise(r => setTimeout(r, 900)) }
       arc.setAttribute("stroke-dasharray", `${a / 2} ${b}`)
       const seen: number[] = []
@@ -59,13 +71,14 @@ test.describe("with motion", () => {
     await expect(badge).toBeVisible()
     expect(await badge.evaluate(el => el.classList.contains("is-pop"))).toBe(false)     // first draw: quiet
     const before = await badge.innerText()
-    // The president's own To do card (the sample club's Not claimed cards come first and need claiming before Done, P3-A).
-    await page.getByRole("region", { name: "To do", exact: true }).getByTestId("board-card").first().getByRole("button").first().click()
+    // The president's own To do row (the sample club's Not claimed tasks need claiming before Done, P3-A).
+    await page.getByTestId("my-tasks").getByTestId("task-card").filter({ hasNot: page.getByTestId("task-chip") }).first().getByRole("button").first().click()
     // The universal Task Details complete a task by submitting its result (docs/feedback-fix/TASK_DETAILS_UNIVERSAL_HANDOFF.md).
     await page.getByTestId("task-detail").getByRole("textbox", { name: "Details", exact: true }).fill("Finished.")
     await page.getByTestId("task-detail").getByRole("button", { name: "Submit & mark done", exact: true }).click()
     await expect.poll(async () => (await page.getByTestId("nav-open-tasks").innerText().catch(() => "")) !== before).toBe(true)
-    await expect(page.getByTestId("nav-open-tasks").or(page.locator(".sidenav a .count"))).toBeVisible()
+    // Plan's own count: the Playbook item carries a count of handover steps too (HANDOFF_PLACEMENT_CONTRACT.md §3).
+    await expect(page.getByTestId("nav-open-tasks").or(page.locator('.sidenav a[href="#/tasks"] .count'))).toBeVisible()
   })
 })
 
@@ -83,10 +96,10 @@ test("an at-risk dot on a progress chain carries an exclamation mark (the small 
 test.describe("Reduce Motion", () => {
   test.use({ reducedMotion: "reduce" })
   test("no movement: no animation on the line, dot or number", async ({ page }) => {
-    await fresh(page, "/handoff")
+    await withChain(page)
     const r = await page.evaluate(() => {
-      const li = [...document.querySelectorAll("main .chain li")].find(x => !x.matches(":first-child"))!
-      // The sample season has no finished stop yet: make this one look exactly as Chain draws a finished stop.
+      const li = [...document.querySelectorAll(".funding-detail .chain li")].find(x => !x.matches(":first-child"))!
+      // Make this stop look exactly as Chain draws a finished stop.
       li.className = "past done"; li.querySelector(".dot")!.className = "dot done"
       li.classList.add("just-done")
       return { line: getComputedStyle(li, "::before").animationName, dot: getComputedStyle(li.querySelector(".dot")!).animationName }

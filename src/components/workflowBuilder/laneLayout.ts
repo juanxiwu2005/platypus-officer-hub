@@ -3,21 +3,18 @@ import { WORKFLOW_DONE, WORKFLOW_START } from "../../engine/workflowMilestones"
 
 export type LaneBranch = WorkflowMilestoneGraph["teamBranches"][number]
 export type LaneSide = "above" | "below"
-export type LanePhaseId = "plan" | "prepare" | "event" | "close"
 export interface LaneStation { id: string; title: string; kind: "endpoint" | "day" | "task"; x: number; y: number; step?: StepTemplate; dayIndex?: number }
 /** `row` is the wrapped dot row inside its lane (0 unless the branch has more than LANE_MAX steps). */
 export interface LanePoint { step: StepTemplate; branchId: string; x: number; y: number; row: number; col: number; index: number }
 export interface Lane { branch: LaneBranch; side: LaneSide; stack: number; x: number; y: number; width: number; height: number; rows: number; points: LanePoint[]; path: string }
-export interface LanePhase { id: LanePhaseId; label: string; x0: number; x1: number }
-export interface LaneLayout { width: number; height: number; mainY: number; stations: LaneStation[]; lanes: Lane[]; points: LanePoint[]; phases: LanePhase[]; unplaced: StepTemplate[] }
+/** `dotY` is the distance from a lane card's top to its first dot row for this layout's spacing. */
+export interface LaneLayout { width: number; height: number; mainY: number; dotY: number; stations: LaneStation[]; lanes: Lane[]; points: LanePoint[]; unplaced: StepTemplate[] }
 export interface LaneDropTarget { branchId: string; targetId?: string; before?: boolean }
 
 /** A branch stays on one horizontal row up to this many steps; only longer branches wrap. */
 export const LANE_MAX = 10
 export const COL = 108
 export const EDGE = 44
-/** Height reserved at the top of the layout for the sticky phase header. */
-export const PHASE_HEADER = 40
 export const LANE_HEIGHT = 112
 export const LANE_GAP = 16
 /** Distance from a lane card's top to its first dot centre, and between wrapped dot rows. */
@@ -26,11 +23,20 @@ export const LANE_DOT_Y = 57
 const ROW_STEP = 84, RETURN_EXTRA = 16, CURVE_IN = 10
 const MARGIN_X = 64, TOP_PAD = 16, BOTTOM_PAD = 24, ABOVE_CLEARANCE = 56, BELOW_CLEARANCE = 72, LANE_INSET = 24
 
-const laneHeight = (rows: number) => LANE_HEIGHT + (rows - 1) * ROW_STEP + (rows > 1 && rows % 2 === 0 ? RETURN_EXTRA : 0)
+/** Gaps between dots, lane cards and the main line. "compact" is the Settings workflow canvas (Juanxi 2026-12-02: option A,
+    tighter gaps with dots still spread evenly along each branch); Plan's execution chart keeps "standard" for its taller date-carrying dots. */
+export type LaneSpacing = "standard" | "compact"
+/** `minSpan` keeps a short Settings lane wide enough for its team pill, move arrows and + button. */
+const SPACING: Record<LaneSpacing, { col: number; laneHeight: number; laneGap: number; dotY: number; above: number; below: number; minSpan: number }> = {
+  standard: { col: COL, laneHeight: LANE_HEIGHT, laneGap: LANE_GAP, dotY: LANE_DOT_Y, above: ABOVE_CLEARANCE, below: BELOW_CLEARANCE, minSpan: 0 },
+  compact: { col: 96, laneHeight: 100, laneGap: 8, dotY: 46, above: 36, below: 48, minSpan: 300 },
+}
 const round = (value: number) => Math.round(value * 100) / 100
 
 /** Spacing depends only on readable dot spacing per branch, never on a duration or task status. */
-export function buildLaneLayout(steps: readonly StepTemplate[], graph: WorkflowMilestoneGraph, options: { availableWidth?: number } = {}): LaneLayout {
+export function buildLaneLayout(steps: readonly StepTemplate[], graph: WorkflowMilestoneGraph, options: { availableWidth?: number; spacing?: LaneSpacing } = {}): LaneLayout {
+  const gap = SPACING[options.spacing ?? "standard"]
+  const laneHeight = (rows: number) => gap.laneHeight + (rows - 1) * ROW_STEP + (rows > 1 && rows % 2 === 0 ? RETURN_EXTRA : 0)
   const byKey = new Map(steps.map(step => [step.key, step])), indices = new Map(graph.spine.map((id, index) => [id, index]))
   const intervals = graph.teamBranches.flatMap(branch => {
     const start = indices.get(branch.fromId), end = indices.get(branch.toId)
@@ -45,10 +51,10 @@ export function buildLaneLayout(steps: readonly StepTemplate[], graph: WorkflowM
     return [step]
   })]))
 
-  const widths = Array.from({ length: Math.max(0, graph.spine.length - 1) }, () => COL)
+  const widths = Array.from({ length: Math.max(0, graph.spine.length - 1) }, () => gap.col)
   for (const { branch, start, end } of intervals) {
     const count = branchSteps.get(branch.id)!.length
-    const desired = Math.min(LANE_MAX, Math.max(1, count)) * COL + 2 * EDGE
+    const desired = Math.max(gap.minSpan, Math.min(LANE_MAX, Math.max(1, count)) * gap.col + 2 * EDGE)
     const extra = desired - widths.slice(start, end).reduce((total, width) => total + width, 0)
     if (extra > 0) for (let index = start; index < end; index++) widths[index] += extra / (end - start)
   }
@@ -63,29 +69,48 @@ export function buildLaneLayout(steps: readonly StepTemplate[], graph: WorkflowM
   const width = stretched ? options.availableWidth! : round(cursor + MARGIN_X)
   const xOf = (id: string) => positions.get(id) ?? MARGIN_X
 
-  // Each branch goes to the shorter side; a row on that side is reused when its intervals do not overlap.
+  // Automatic: each branch goes to the shorter side; a row on that side is reused when its intervals do not overlap.
+  // Hand-set (any branch has `side`): lanes keep their side and top-to-bottom `order`, still sharing a row with the
+  // previous lane when they do not overlap; branches without a side yet are added on the outer edge of the shorter side.
   type Row = { spans: { start: number; end: number }[]; height: number }
   const sides: Record<LaneSide, Row[]> = { above: [], below: [] }
-  const stackHeight = (rows: Row[]) => rows.reduce((total, row) => total + row.height, 0) + Math.max(0, rows.length - 1) * LANE_GAP
-  const assigned = intervals.map(item => {
-    const rows = Math.max(1, Math.ceil(branchSteps.get(item.branch.id)!.length / LANE_MAX)), height = laneHeight(rows)
-    // Pick the side whose total height grows least; reusing a free row costs nothing. Ties prefer reuse, then the shorter side, then above.
-    const free = (side: LaneSide) => sides[side].findIndex(row => row.spans.every(span => item.end <= span.start || item.start >= span.end))
-    const grown = (side: LaneSide) => {
-      const at = free(side), rowsOf = sides[side]
-      return at < 0 ? stackHeight(rowsOf) + (rowsOf.length ? LANE_GAP : 0) + height : stackHeight(rowsOf) + Math.max(0, height - rowsOf[at].height)
-    }
-    const above = grown("above"), below = grown("below"), reuses = (side: LaneSide) => free(side) >= 0
-    const side: LaneSide = below < above || (below === above && (reuses("below") !== reuses("above") ? reuses("below") : stackHeight(sides.below) < stackHeight(sides.above))) ? "below" : "above"
-    const stack = free(side)
-    const index = stack < 0 ? sides[side].length : stack
+  const stackHeight = (rows: Row[]) => rows.reduce((total, row) => total + row.height, 0) + Math.max(0, rows.length - 1) * gap.laneGap
+  const sized = intervals.map(item => { const rows = Math.max(1, Math.ceil(branchSteps.get(item.branch.id)!.length / LANE_MAX)); return { ...item, rows, height: laneHeight(rows) } })
+  type Sized = typeof sized[number]
+  const manual = sized.some(item => item.branch.side)
+  const floor: Record<LaneSide, number> = { above: 0, below: 0 }
+  const free = (side: LaneSide, item: Sized) => {
+    for (let at = floor[side]; at < sides[side].length; at++) if (sides[side][at].spans.every(span => item.end <= span.start || item.start >= span.end)) return at
+    return -1
+  }
+  const put = (item: Sized, side: LaneSide) => {
+    const at = free(side, item), index = at < 0 ? sides[side].length : at
     const row = sides[side][index] ?? (sides[side][index] = { spans: [], height: 0 })
-    row.spans.push({ start: item.start, end: item.end }); row.height = Math.max(row.height, height)
-    return { ...item, rows, height, side, stack: index }
-  })
+    row.spans.push({ start: item.start, end: item.end }); row.height = Math.max(row.height, item.height)
+    if (manual) floor[side] = index
+    return { side, stack: index }
+  }
+  // Pick the side whose total height grows least; reusing a free row costs nothing. Ties prefer reuse, then the shorter side, then above.
+  const shorter = (item: Sized): LaneSide => {
+    const grown = (side: LaneSide) => {
+      const at = free(side, item), rowsOf = sides[side]
+      return at < 0 ? stackHeight(rowsOf) + (rowsOf.length ? gap.laneGap : 0) + item.height : stackHeight(rowsOf) + Math.max(0, item.height - rowsOf[at].height)
+    }
+    const above = grown("above"), below = grown("below"), reuses = (side: LaneSide) => free(side, item) >= 0
+    return below < above || (below === above && (reuses("below") !== reuses("above") ? reuses("below") : stackHeight(sides.below) < stackHeight(sides.above))) ? "below" : "above"
+  }
+  const placedAt = new Map<string, { side: LaneSide; stack: number }>()
+  if (manual) {
+    const rank = (item: Sized) => item.branch.order ?? Number.MAX_SAFE_INTEGER
+    const fixed = sized.filter(item => item.branch.side).sort((a, b) => rank(a) - rank(b))
+    // Rows are filled from the main line outwards: above lanes bottom-up, below lanes top-down.
+    for (const item of [...fixed.filter(entry => entry.branch.side === "above").reverse(), ...fixed.filter(entry => entry.branch.side === "below")]) placedAt.set(item.branch.id, put(item, item.branch.side!))
+    for (const item of sized) if (!item.branch.side) placedAt.set(item.branch.id, put(item, shorter(item)))
+  } else for (const item of sized) placedAt.set(item.branch.id, put(item, shorter(item)))
+  const assigned = sized.map(item => ({ ...item, ...placedAt.get(item.branch.id)! }))
   const aboveHeight = stackHeight(sides.above), belowHeight = stackHeight(sides.below)
-  const mainY = PHASE_HEADER + TOP_PAD + aboveHeight + ABOVE_CLEARANCE
-  const height = mainY + BELOW_CLEARANCE + belowHeight + BOTTOM_PAD
+  const mainY = TOP_PAD + aboveHeight + gap.above
+  const height = mainY + gap.below + belowHeight + BOTTOM_PAD
 
   const stations: LaneStation[] = graph.spine.flatMap(id => {
     const step = byKey.get(id), dayIndex = graph.eventDays.findIndex(day => day.id === id)
@@ -95,19 +120,19 @@ export function buildLaneLayout(steps: readonly StepTemplate[], graph: WorkflowM
   })
 
   const lanes: Lane[] = assigned.map(({ branch, rows, height: own, side, stack }) => {
-    const from = xOf(branch.fromId), to = xOf(branch.toId), prior = sides[side].slice(0, stack).reduce((total, row) => total + row.height + LANE_GAP, 0)
-    const y = side === "above" ? mainY - ABOVE_CLEARANCE - prior - own : mainY + BELOW_CLEARANCE + prior
+    const from = xOf(branch.fromId), to = xOf(branch.toId), prior = sides[side].slice(0, stack).reduce((total, row) => total + row.height + gap.laneGap, 0)
+    const y = side === "above" ? mainY - gap.above - prior - own : mainY + gap.below + prior
     const x = from + LANE_INSET, laneWidth = to - from - 2 * LANE_INSET
     const items = branchSteps.get(branch.id)!, perRow = Math.min(LANE_MAX, Math.max(1, items.length))
     const left = x + EDGE, right = x + laneWidth - EDGE
     const points = items.map((step, index): LanePoint => {
       const row = Math.floor(index / LANE_MAX), slot = index % LANE_MAX, col = row % 2 ? perRow - 1 - slot : slot
-      return { step, branchId: branch.id, x: round(perRow === 1 ? x + laneWidth / 2 : left + (right - left) * col / (perRow - 1)), y: y + LANE_DOT_Y + row * ROW_STEP, row, col, index }
+      return { step, branchId: branch.id, x: round(perRow === 1 ? x + laneWidth / 2 : left + (right - left) * col / (perRow - 1)), y: y + gap.dotY + row * ROW_STEP, row, col, index }
     })
-    return { branch, side, stack, x: round(x), y, width: round(laneWidth), height: own, rows, points, path: lanePath(from, to, mainY, y + LANE_DOT_Y, rows, round(x + CURVE_IN), round(x + laneWidth - CURVE_IN)) }
+    return { branch, side, stack, x: round(x), y, width: round(laneWidth), height: own, rows, points, path: lanePath(from, to, mainY, y + gap.dotY, rows, round(x + CURVE_IN), round(x + laneWidth - CURVE_IN)) }
   })
   const points = lanes.flatMap(lane => lane.points)
-  return { width, height, mainY, stations, lanes, points, phases: lanePhases(graph, positions, lanes, width), unplaced: steps.filter(step => !placed.has(step.key)) }
+  return { width, height, mainY, dotY: gap.dotY, stations, lanes, points, unplaced: steps.filter(step => !placed.has(step.key)) }
 }
 
 /** Horizontal tangents at both ends make each branch leave and rejoin the main line smoothly. */
@@ -128,30 +153,6 @@ function lanePath(from: number, to: number, mainY: number, rowY: number, rows: n
   return `${path} C${round(right + bend)} ${exitY} ${round(to - bend)} ${mainY} ${to} ${mainY}`
 }
 
-function lanePhases(graph: WorkflowMilestoneGraph, positions: Map<string, number>, lanes: Lane[], width: number): LanePhase[] {
-  const spine = graph.spine, x = (index: number) => positions.get(spine[index]) ?? 0
-  const startX = x(0), doneX = x(spine.length - 1)
-  const dayIndices = graph.eventDays.map(day => spine.indexOf(day.id)).filter(index => index >= 0).sort((a, b) => a - b)
-  if (!dayIndices.length) return [{ id: "prepare", label: "Prepare", x0: startX, x1: doneX || width }]
-  const first = dayIndices[0], last = dayIndices.at(-1)!
-  const eventX0 = round((x(first) + x(Math.max(0, first - 1))) / 2), eventX1 = round((x(last) + x(Math.min(spine.length - 1, last + 1))) / 2)
-  const phases: LanePhase[] = []
-  let planEnd = -Infinity
-  for (const lane of lanes) {
-    if (spine.indexOf(lane.branch.toId) > first) continue
-    const leading = lane.points.filter(point => point.row === 0)
-    let lastPlan: LanePoint | undefined
-    for (const point of leading) { if (point.step.phase !== "plan") break; lastPlan = point }
-    if (lastPlan) planEnd = Math.max(planEnd, lastPlan.x + COL / 2)
-  }
-  if (planEnd > startX && planEnd < eventX0) phases.push({ id: "plan", label: "Plan", x0: startX, x1: round(planEnd) })
-  const prepareStart = phases.length ? phases[0].x1 : startX
-  if (eventX0 > prepareStart) phases.push({ id: "prepare", label: "Prepare", x0: prepareStart, x1: eventX0 })
-  phases.push({ id: "event", label: dayIndices.length > 1 ? "Event days" : "Event day", x0: eventX0, x1: eventX1 })
-  if (doneX > eventX1) phases.push({ id: "close", label: "Close", x0: eventX1, x1: doneX })
-  return phases
-}
-
 /** Accept an empty lane as well as a populated one; shared spine nodes stay on the main line. */
 export function laneDropTarget(layout: LaneLayout, stepId: string, x: number, y: number): LaneDropTarget | null {
   const lane = layout.lanes.find(item => x >= item.x && x <= item.x + item.width && y >= item.y && y <= item.y + item.height)
@@ -170,7 +171,7 @@ export function laneDropSlots(layout: LaneLayout, stepId: string): LaneDropSlot[
   const slots: LaneDropSlot[] = []
   for (const lane of layout.lanes) {
     const points = lane.points, branchId = lane.branch.id
-    if (!points.length) { slots.push({ id: `${branchId}:0`, branchId, x: round(lane.x + lane.width / 2), y: lane.y + LANE_DOT_Y }); continue }
+    if (!points.length) { slots.push({ id: `${branchId}:0`, branchId, x: round(lane.x + lane.width / 2), y: lane.y + layout.dotY }); continue }
     const own = points.findIndex(point => point.step.key === stepId)
     // Rows run alternately left-to-right and right-to-left, so "before" and "after" follow the row direction.
     const direction = (point: LanePoint) => point.row % 2 ? -1 : 1
@@ -202,4 +203,42 @@ export function nearestDropSlot(slots: readonly LaneDropSlot[], x: number, y: nu
     if (d <= distance) { best = slot; distance = d }
   }
   return best
+}
+
+/** Lanes as the reader sees them, top to bottom (left to right within a shared row). */
+export function laneOrder(layout: LaneLayout): { id: string; side: LaneSide }[] {
+  return [...layout.lanes].sort((a, b) => a.y - b.y || a.x - b.x).map(lane => ({ id: lane.branch.id, side: lane.side }))
+}
+
+/**
+ * Move one lane a visible step up (-1) or down (1). The lane next to the main line crosses to the other side;
+ * otherwise it trades places with its neighbour, skipping trades that leave it where it was (a shared row).
+ * Every lane is then written down with its side and rank, so the order stays as set. Null when it cannot move further.
+ */
+export function moveLane(steps: readonly StepTemplate[], graph: WorkflowMilestoneGraph, branchId: string, direction: -1 | 1, options: { availableWidth?: number; spacing?: LaneSpacing } = {}): WorkflowMilestoneGraph | null {
+  const before = buildLaneLayout(steps, graph, options), lane = before.lanes.find(item => item.branch.id === branchId)
+  if (!lane) return null
+  const list = laneOrder(before)
+  const apply = () => ({ ...graph, teamBranches: graph.teamBranches.map(branch => {
+    const at = list.findIndex(item => item.id === branch.id)
+    return at < 0 ? branch : { ...branch, side: list[at].side, order: at }
+  }) })
+  for (let tries = 0; tries <= list.length; tries++) {
+    const index = list.findIndex(item => item.id === branchId), item = list[index], neighbour = list[index + direction]
+    if (direction < 0 && item.side === "below" && neighbour?.side !== "below") item.side = "above"
+    else if (direction > 0 && item.side === "above" && neighbour?.side !== "above") item.side = "below"
+    else if (!neighbour) return null
+    else [list[index], list[index + direction]] = [neighbour, item]
+    const next = apply(), moved = buildLaneLayout(steps, next, options).lanes.find(entry => entry.branch.id === branchId)
+    if (moved && (moved.side !== lane.side || moved.y !== lane.y)) return next
+  }
+  return null
+}
+
+/** True when some lane has a hand-set position. */
+export const hasLaneOrder = (graph: WorkflowMilestoneGraph) => graph.teamBranches.some(branch => branch.side !== undefined || branch.order !== undefined)
+
+/** Drop every hand-set lane position so the layout arranges lanes automatically again. */
+export function clearLaneOrder(graph: WorkflowMilestoneGraph): WorkflowMilestoneGraph {
+  return { ...graph, teamBranches: graph.teamBranches.map(({ side: _side, order: _order, ...branch }) => branch) }
 }

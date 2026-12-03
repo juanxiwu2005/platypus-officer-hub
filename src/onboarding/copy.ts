@@ -1,27 +1,49 @@
 /**
  * Every English string the walkthrough shows, in one place (strategy sections 3, 4 and 6). Screens import from here instead of writing text in
  * components. A package may add keys inside its own block; it must not change another block.
+ * S6 (2026-11-23, ob-6): the copy pass for the shorter setup. "Demo / fictional / nothing sent" is said once, hints show only on an error,
+ * and the "later in Settings" lines are gone. The S5-S7 review put a short fictional-data line on the welcome page; it went again once the research study ended (Juanxi, 2026-12-02). The Goals, Confirm, You and About blocks went with their screens (see docs/PHASE3_DATA_DICTIONARY.md).
  */
 export const onboardingCopy = {
   // shell
-  exit: "Exit", back: "Back", next: "Continue", skip: "Skip for now", skipHint: "You can add this later in Settings.", progress: "Walkthrough progress",
+  exit: "Exit", back: "Back", next: "Continue", skip: "Skip for now", progress: "Walkthrough progress", enterHint: "to continue",
+  sections: { club: "Club", team: "Team", invite: "Preview" },
   demo: "Demo", demoNote: "Fictional data. It stays in this browser.",
   // welcome gate (OB-03)
   welcomeTitle: "Welcome to Platypus", welcomeLead: "Your club's chief of staff.",
-  welcomeBody: "Set up a fictional club and see what your officers will see. About 5 minutes.",
-  welcomePrivacy: "Everything here is fictional and stays in this browser.",
+  welcomeBody: "Set up your club in about 3 minutes.",
   start: "Start walkthrough", explore: "Explore the sample club",
-  // founder flow (OB-04 … OB-06, OB-09)
+  // founder flow (ob-7): name, mission, start, work groups, who does what, invite, ready. firstEvent is kept for the phase 2 tour (not shown in setup).
   founder: {
+    // ob-7 (2026-12-02): one question per screen. Club: name, then mission.
     name: {
-      title: "Name your club", field: "Club name", school: "ASU Tempe", preview: "Preview", placeholder: "Your club", example: "e.g. Sun Devil Robotics Club",
-      schoolWhy: "Platypus is set up for ASU clubs in this version, so the school is fixed.", schoolLabel: "School",
+      title: "What's your club called?", field: "Club name", example: "e.g. Sun Devil Robotics Club",
+    },
+    mission: {
+      title: "In one sentence, what does {club} do?", titleFallback: "your club", field: "Mission", example: "Write one sentence",
+      presetsLabel: "Mission ideas",
+      presets: [
+        "Turn curious students into leaders who build things that last.",
+        "Take on projects none of us could pull off alone.",
+        "Give every member a team, a stage and a reason to stay.",
+        "Leave this campus better than we found it, one event at a time.",
+        "Make this the club people call the best part of college.",
+      ],
+    },
+    start: {
+      title: "How should we start your team?",
+      standard: "Standard officers", standardNote: "6 roles, 4 work groups",
+      constitution: "Import your constitution", constitutionNote: "AI reads the officer titles",
+      solo: "Just me for now", soloNote: "Add roles later",
+    },
+    groups: {
+      title: "Name your work groups.", name: "Work group name", add: "+ Work group", remove: "Remove", newGroup: "New group",
     },
     constitution: {
-      title: "Start from your constitution", sample: "Use sample", upload: "Upload a file", paste: "Paste text", skip: "Skip — use standard roles",
-      reading: "Reading officer titles…", aiFailed: "We couldn't use AI just now, so we read it here in your browser instead. Check each line.",
-      lead: "Read in your browser. AI finds roles; the text is not stored.",
-      leadMore: "The text is read in your browser, then sent to AI to find roles and duties. AI does not store it. A copy stays in this browser so you can come back. PDF, Word (.docx), .txt or .md.",
+      open: "Import roles from your constitution", sample: "Use sample", upload: "Upload a file", paste: "Paste text",
+      reading: "Reading officer titles…", aiFailed: "AI is unavailable, so this was read in your browser. Check each line.",
+      lead: "AI suggests roles from it and does not keep the text.",
+      leadMore: "A copy stays in this browser. PDF, Word (.docx), .txt or .md.", leadLabel: "How your text is used",
       recommended: "Recommended", fictional: "Fictional example only",
       pasteLabel: "Constitution text", pasteUse: "Use this text", pasteFictional: "Fictional text only. Never paste a real constitution or member details.",
       words: "words ready", remove: "Remove", fileLabel: "Constitution file", reading2: "Reading duties…", retry: "Try AI again",
@@ -30,22 +52,27 @@ export const onboardingCopy = {
       sampleName: "Sample constitution (fictional).txt", pastedName: "Pasted constitution.txt", tooShort: "Add a little more text: at least a sentence or two.",
       tooLong: "This document is very long. Paste the sections about officers and departments.", unreadable: "This file could not be read.",
     },
-    goals: {
-      title: "Set goals for your club", lead: "Goals are optional. Progress starts at zero.", mission: "Mission", missionField: "Mission", missionExample: "e.g. Build robots together and compete every spring.", missionRequired: "Add a mission to continue.",
-      decrease: "Decrease", increase: "Increase", target: "target", goalName: "Goal name", unit: "Unit", missionLong: "Keep the mission under 300 characters.",
-      items: { events: { label: "Weekly events", unit: "per week" }, members: { label: "Active members", unit: "members" }, income: { label: "External income", unit: "USD" } },
-    },
     team: {
-      title: "Who's on your team?", role: "Role", person: "Person", open: "Open position", invited: "Officers add their own phone and details when they join.",
-      add: "Add role", remove: "Remove", newRole: "New role", top: "Top", reportsTo: "Reports to", duties: "Duties", editDuties: "Edit duties", nobody: "Nobody (top)",
-      suggested: "AI suggested roles.", use: "Use these suggestions", sameName: "Each officer needs a different name.",
+      title: "Who does what?", role: "Role", officer: "Officer name", you: "Your name", example: "e.g. Alexander", noName: "No name yet", youTag: "you",
+      reportsTo: "Reports to", nobody: "Nobody (top)", group: "Work group", addUnder: "+ Role under {role}", add: "+ Role", remove: "Remove",
+      nextRole: "Next role", sample: "Use sample names", chart: "Your club's organization chart", editing: "Selected role",
+      newRole: "New role", sameName: "Each officer needs a different name.",
+      suggested: "AI suggested roles.", use: "Use these suggestions",
+      // Continue on this screen creates the club (ob-7; Start workspace up to ob-6). Stored values stay "start-workspace" / "keep-demo".
+      keep: "Keep current demo", replaceWarning: "This replaces the current demo workspace.",
+      confirmReplace: "Your current workspace will be backed up. Find it under Demo → Restore a workspace.",
+      replace: "Replace workspace", exportData: "Export my data", checkingBackup: "Checking workspace data…",
+      backupFailed: "We could not back up this workspace. Your current workspace is still open. Try again.",
+      saveFailed: "Your club could not be saved. Export your current data and retry before leaving this page.",
+      // completeSetup needs a mission. The Mission screen asks for one; an address typed past it gets this line, editable in Settings.
+      mission: "Plan events together and follow through.",
     },
     firstEvent: {
-      title: "Your first event", cta: "Plan it", buffer: "Club buffer", bufferHint: "Your club finishes this many working days before each official deadline.", bufferExample: "ASU {official} → club {club}.", details: "Event details",
+      title: "Your first event", cta: "Plan it", buffer: "Days early", bufferExample: "Example: ASU {official} → {club}.", details: "Event details",
       sentenceLabel: "Your first event, in one sentence", examplesLabel: "Examples", planning: "Planning…", chainLabel: "First steps and dates",
       stale: "Press Plan it to update the steps.", notEvent: "Describe one event starting with Plan, then review its details.",
       dateError: "Choose a date that is today or later in Event details.", day: "day", days: "days",
-      skipHint: "You can plan one later from Ask.", sentenceExample: "e.g. Plan Welcome Mixer on Mar 5, 40 people, on campus",
+      sentenceExample: "e.g. Plan Welcome Mixer on Mar 5, 40 people, on campus",
       examples: [
         { label: "Welcome mixer", sentence: "Plan Welcome Mixer on Mar 5, 40 people, on campus, no food" },
         { label: "Study workshop", sentence: "Plan Study Skills Workshop on Mar 26, 25 people, on campus" },
@@ -53,32 +80,29 @@ export const onboardingCopy = {
       ],
       fields: { name: "Event name", date: "Event date", type: "Event type", headcount: "Headcount", venue: "Venue", food: "Food", funding: "Funding", speaker: "Includes a guest speaker", source: "Planned with" },
     },
-    // P3-H: how reminders should reach officers. A study question only: nothing is ever sent (IRB). Keep the options in this order.
-    reminders: {
-      title: "How should reminders go out?", lead: "Platypus knows each task's latest start date.", demo: "Demo: no email is ever sent.",
-      options: {
-        auto_email: { title: "Send automatically", body: "Platypus emails the officer on that date." },
-        review_then_self: { title: "I review, then I send", body: "Platypus drafts it. You check and send it." },
-        review_then_auto: { title: "I review, Platypus sends", body: "You check the draft. Platypus sends it." },
-      },
+    invite: {
+      title: "Preview officer setup", localOnly: "Works only in this browser profile.",
+      email: "Email", chat: "Group chat", style: "Message style", text: "Preview message",
+      linkLabel: "Officer preview link", copyLink: "Copy link", copyMessage: "Copy message", copied: "Copied", copyFailed: "Copy the selected text manually.", open: "Open officer preview", reset: "Reset text",
+      subject: "Preview officer setup for {club}", message: "Preview {club} officer setup in the browser profile where the club was set up: {link}",
+      emailBody: "Subject: Preview officer setup for {club}\n\nHi everyone,\n\nThis link previews {club} officer setup in the browser profile where the club was set up. Open it there to try the steps.\n{link}\n\n{name}",
+      chatBody: "Preview {club} officer setup in the browser profile where the club was set up: {link}",
     },
-    confirm: { title: "Ready to start?", summary: "This creates {club} with {officers} and {event} on {date}.", officers: { one: "1 officer", many: "{n} officers" }, start: "Start workspace", keep: "Keep current demo", replaceWarning: "This replaces the current demo workspace.", missing: "Plan your first event before you start.", backToEvent: "Back to first event",
-      summaryNoEvent: "This creates {club} with {officers}.", noEvent: "No first event yet. You can plan one later from Ask.", reminders: "Reminders: {mode}." },
-    invite: { title: "Your club is ready.", lead: "Invite your officers.", copy: "Copy link", copied: "Copied", copyFailed: "Press Ctrl+C to copy.", whatsapp: "WhatsApp", email: "Email", link: "Officer invitation link", permission: "Only people with this link can join.", notSent: "Nothing sends automatically. We open a message for you.", preview: "See what your officers will see", today: "Go to Today", invited: "Invited", joined: "Joined", open: "Open position", officers: "Officers", joinedNote: "Demo only: Joined appears when an officer finishes setup in this browser.", subject: "Join {club} on Platypus", message: "Join {club} on Platypus as an officer: {link}" },
+    ready: { title: "{club} is ready.", roles: "roles", groups: "work groups", named: "officers named", today: "Go to Reminders", preview: "See what your officers will see" },
   },
-  // member preview (OB-07, OB-08)
+  // member preview (OB-07, OB-08): Invitation (with name and email since ob-6), Reminders, Busy weeks, Done
   member: {
     invitation: {
-      cta: "Continue", lead: "{president} invited you to be {role}", boss: "Reports to {boss}", president: "Your president",
+      cta: "Continue", lead: "Preview setup for", boss: "Reports to {boss}",
       gets: ["One thing at a time.", "Reminders where you choose.", "Never called out in public."],
-      trust: "We keep your name and reminder choices. Nothing is sent automatically.",
-      previewing: "Previewing as", change: "Change", changeLabel: "Preview as", demoNote: "Fictional demo. Choosing a name does not verify an identity.",
-      invalidTip: "Demo tip: open the link in the browser where the club was set up.", invalidRetry: "Use this browser's invitation", invalidHome: "Go to Today",
+      trust: "Changes stay in this browser.",
+      previewing: "Previewing as", change: "Change", changeLabel: "Preview as",
+      name: "Name", email: "Email", duplicate: "Choose a distinct fictional name.",
+      invalidTip: "Open the link in the browser profile where the club was set up.", invalidHome: "Return to Platypus",
     },
-    you: { title: "Is this you?", notYou: "Not you?", name: "Name", email: "Email", duplicate: "Choose a distinct fictional name." },
     reminders: {
       title: "Where should reminders go?", whatsapp: "WhatsApp", sms: "SMS", email: "Email", morning: "Morning", evening: "Evening", timeLabel: "Reminder time",
-      quiet: "Quiet hours: 10 pm–8 am.", phone: "Phone (optional)", phoneWhy: "So your president can open a prewritten message. Nothing is sent automatically.",
+      quiet: "Quiet hours: 10 pm–8 am.", phone: "Phone (optional)", phoneWhy: "So your president can open a prewritten message.",
       example: "Example", whenMorning: "this morning", whenEvening: "this evening",
       bubble: "Hi {name} — {when}: book the Founder Dinner venue. Reply “got it” when done.",
     },
@@ -87,17 +111,13 @@ export const onboardingCopy = {
       group: "Weeks, starting this week", legend: "Striped: finals · Dashed: break", count: "{n} busy", limit: "Up to 20 weeks.",
       weekOf: "Week of {date}", finals: "finals week", brk: "break", between: "between semesters", holiday: "holiday", busy: "busy", autoAvoided: "already avoided",
     },
-    about: {
-      title: "What would make this role worthwhile?", why: "Helps match you with tasks you'll care about.",
-      goal: "Career goal", interests: "Interests", expectations: "Expectations", tooLong: "Keep each answer under 500 characters.",
-      goalTags: ["Leadership", "Marketing", "Finance"], interestTags: ["Events", "Design", "Networking"], expectationTags: ["Mentoring", "Experience", "Friends"],
-    },
     done: {
-      title: "You're in.", cta: "Open my tasks", empty: "You'll see tasks here when your president assigns one.",
+      title: "Preview complete.", cta: "Open my tasks", empty: "You'll see tasks here when your president assigns one.",
       emptyPreview: "Tasks lists what's yours, with the club date.", first: "Your first task", due: "Club date",
       saveFailed: "We couldn't save your choices: {problem}", back: "Go back and fix it",
+      storageFailed: "Saving failed. Keep this tab open and try again.", retry: "Try again",
     },
   },
   // errors
-  invalidInvite: "This invitation link isn't working. Ask your president to send a new one.",
+  invalidInvite: "This officer preview is unavailable here.",
 } as const

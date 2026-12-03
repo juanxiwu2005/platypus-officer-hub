@@ -1,7 +1,7 @@
 import { expect, test, type Page, type Route } from "@playwright/test"
 import AxeBuilder from "@axe-core/playwright"
 import { ask } from "./helpers"
-import { enableUpdatedReminders } from "./reminderHelpers"
+import { enableUpdatedReminders, firstEmailRecipient, openEmail } from "./reminderHelpers"
 
 /**
  * FB-1 3.3 (docs/feedback-fix/PLAN.md): an AI wait you can see and stop. The AI endpoints are mocked to answer very late;
@@ -73,14 +73,14 @@ test("Reminder: a stalled AI endpoint does not delay the rule-written draft", as
   await page.route("**/api/nudge/draft", route => { calls++; return route.abort() })
   const ai: string[] = []
   page.on("request", r => { if (/\/api\/(?:nudge|chat|command|ask)/.test(r.url())) ai.push(r.url()) })
-  await enableUpdatedReminders(page)
-  // Concept F: today's reminder is the person's combined email, opened in the rail from the Reminders page.
-  await page.getByTestId("rq-person").first().locator(".dg-person-head").click()
-  const panel = page.getByTestId("digest-panel")
-  await expect(panel.getByRole("link", { name: "Open Gmail draft" })).toBeVisible()
+  await enableUpdatedReminders(page, "review_then_self")   // the Gmail draft path; the sample club starts on review_then_auto
+  // Concept F: today's reminder is the person's combined email.
+  const panel = await openEmail(page, await firstEmailRecipient(page))   // traffic-light board: the email opens in Details
+  await expect(panel.getByRole("link", { name: "Open in Gmail" })).toBeVisible()
   await expect(panel.getByTestId("ai-wait")).toHaveCount(0)
-  await expect(panel.getByTestId("digest-body")).toContainText("Task due:")
-  await expect(panel.getByTestId("digest-body")).toContainText("Thank you")
+  // R-S0: the email opens as an editable draft.
+  await expect(panel.getByTestId("rq-draft-body")).toHaveValue(/Task due:/)
+  await expect(panel.getByTestId("rq-draft-body")).toHaveValue(/Thank you/)
   expect(await scan(page)).toEqual([])
   expect(calls).toBe(0)
   expect(ai).toEqual([])
@@ -90,12 +90,12 @@ test("Reminder: available AI text is not requested or substituted into the rule 
   await health(page)
   let calls = 0
   await page.route("**/api/nudge/draft", route => { calls++; return route.fulfill({ json: { whyItMatters: "UNREQUESTED AI LINE" } }) })
-  await enableUpdatedReminders(page)
-  await page.getByTestId("rq-person").first().locator(".dg-person-head").click()
-  const panel = page.getByTestId("digest-panel")
-  await expect(panel.getByTestId("digest-body").getByRole("link", { name: "Open task", exact: true }).first()).toBeVisible()
-  await expect(panel.getByTestId("digest-mail")).not.toContainText("UNREQUESTED AI LINE")
-  expect(decodeURIComponent((await panel.getByRole("link", { name: "Open Gmail draft" }).getAttribute("href"))!)).not.toContain("UNREQUESTED AI LINE")
+  await enableUpdatedReminders(page, "review_then_self")   // the Gmail draft path; the sample club starts on review_then_auto
+  const panel = await openEmail(page, await firstEmailRecipient(page))   // traffic-light board: the email opens in Details
+  await expect(panel.getByTestId("rq-draft-body")).toHaveValue(/^\[Open task: [^\]]+\]$/m)
+  await expect(panel.getByTestId("rq-draft-body")).not.toHaveValue(/UNREQUESTED AI LINE/)
+  await expect(panel.getByTestId("rq-draft-subject")).not.toHaveValue(/UNREQUESTED AI LINE/)
+  expect(decodeURIComponent((await panel.getByRole("link", { name: "Open in Gmail" }).getAttribute("href"))!)).not.toContain("UNREQUESTED AI LINE")
   await expect(panel.getByTestId("ai-wait")).toHaveCount(0)
   expect(calls).toBe(0)
 })

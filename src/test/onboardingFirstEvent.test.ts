@@ -87,9 +87,12 @@ describe("the chain", () => {
     expect(previewFor(state, club, null, "2026-11-20", CODE, steps, 3)).toBeNull()
     expect(chainDots(null)).toEqual([])
   })
-  it("a buffer outside the five choices is refused", async () => {
+  // Settings overhaul ⑥B (2026-12-02): setup accepts the same 0 to 10 days as Settings; the five buttons are only quick picks.
+  it("a buffer Settings accepts is accepted, and one outside 0 to 10 days is refused", async () => {
     const { event, date } = await eventOf(c.examples[0].sentence)
-    expect(previewFor(state, club, event, date, CODE, steps, 4)).toBeNull()
+    expect(previewFor(state, club, event, date, CODE, steps, 4)).not.toBeNull()
+    expect(previewFor(state, club, event, date, CODE, steps, 0)).not.toBeNull()
+    for (const bad of [-1, 11, 2.5]) expect(previewFor(state, club, event, date, CODE, steps, bad), String(bad)).toBeNull()
   })
 })
 
@@ -103,7 +106,7 @@ describe("words and copy", () => {
     const { event, date } = await eventOf(c.examples[0].sentence)
     const dots = chainDots(previewFor(state, club, event, date, CODE, steps, 3))
     const chain = dots.map(d => `${d.title} Nov 20`).join(" ")
-    const glance = [c.title, ...c.examples.map(x => x.label), c.cta, chain, `${c.buffer} · ${c.days}`, "1 2 3 5 7", c.bufferExample, c.details, onboardingCopy.back, onboardingCopy.next].join(" ")
+    const glance = [c.title, c.cta, chain, onboardingCopy.founder.name.title, onboardingCopy.founder.name.field, c.buffer, "1 2 3 5 7", c.bufferExample, c.details, onboardingCopy.next, onboardingCopy.skip].join(" ")
     expect(wordCount(glance)).toBeLessThanOrEqual(60)
   })
 })

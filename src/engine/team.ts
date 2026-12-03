@@ -2,15 +2,11 @@ import type { DemoState, FreeSlot, Node, Person } from "../data/types"
 import { addDays, fromISO } from "../lib/dates"
 import { minutes } from "../data/settings"
 import { validDate } from "../lib/commands"
-import { personalWorkDay } from "./calendar"
+import { HOLIDAYS, busyDays, personalWorkDay, studentOffReason } from "./calendar"
+import { isInActionHorizon, myOpenWork } from "../data/myWork"
 
-/** Shared with Tasks: a two-week action horizon includes overdue work and
- * undated administrative tasks, but not the rest of the semester's plan. */
-export function isInActionHorizon(n: Node, today: string) {
-  const through = addDays(today, 14)
-  const dates = [n.latestStart, n.clubDeadline].filter((date): date is string => !!date)
-  return !dates.length || dates.some(date => date <= through)
-}
+/** Shared with Tasks and the Plan badge (src/data/myWork.ts): a two-week action horizon. */
+export { isInActionHorizon }
 
 /** Relative effort is deliberately based on the step's own estimate first; the tier only calibrates that estimate. */
 export const tierWeight = (n: Node) => ({ light: 1, medium: 1.35, heavy: 1.75 }[n.tier])
@@ -29,7 +25,8 @@ const urgency = (s: DemoState, n: Node) => {
 
 export function workload(s: DemoState, personId: string) {
   const through = addDays(s.today, 14)
-  const nodes = s.nodes.filter(n => n.ownerId === personId && n.status !== "done" && isInActionHorizon(n, s.today))
+  // The same open work as the person's Plan badge and "My tasks" view, without unowned work (it is nobody's load yet).
+  const nodes = myOpenWork(s, personId)
   const person = s.people.find(p => p.id === personId)
   const busySoon = !!person?.busyWeeks.some(w => w <= through && addDays(w, 6) >= s.today)
   const load = nodes.reduce((sum, n) => sum + effort(n) * impact(s, n) * urgency(s, n), 0) * (busySoon ? 1.2 : 1)
@@ -84,9 +81,16 @@ export function commonMeetingSlots(s: DemoState, ids: string[], date: string, du
   }
   return { slots, reason: slots.length ? null : "No shared time in the availability entered for this date. Try another date or fewer attendees." }
 }
-export function calendarDraftUrl(date: string, from: string, to: string): string {
+/** Shared by the Google Calendar draft link and the .ics download (src/lib/ics.ts). */
+export const MEETING_DRAFT_TITLE = "Fictional club planning meeting"
+export const MEETING_DRAFT_DETAILS = "Draft from self-reported availability in the Platypus local demo. Check before saving; no invitations have been sent."
+
+/** A Google Calendar draft (nothing is sent until the organizer saves it there). `guests` fills the guest list. */
+export function calendarDraftUrl(date: string, from: string, to: string, title = "", guests: string[] = []): string {
   const stamp = (time: string) => date.replaceAll("-", "") + "T" + time.replace(":", "") + "00"
-  const params = new URLSearchParams({ action: "TEMPLATE", text: "Fictional club planning meeting", dates: `${stamp(from)}/${stamp(to)}`, ctz: "America/Phoenix", details: "Draft from self-reported availability in the Platypus local demo. Check before saving; no invitations have been sent." })
+  const params = new URLSearchParams({ action: "TEMPLATE", text: title.trim() || MEETING_DRAFT_TITLE, dates: `${stamp(from)}/${stamp(to)}`, ctz: "America/Phoenix", details: MEETING_DRAFT_DETAILS })
+  const add = [...new Set(guests.map(g => g.trim()).filter(g => /^[^\s@,]+@[^\s@,]+\.[^\s@,]+$/.test(g)))]
+  if (add.length) params.set("add", add.join(","))
   return `https://calendar.google.com/calendar/render?${params}`
 }
 
@@ -153,3 +157,32 @@ export function cellsToSlots(cells: Set<string>, old: FreeSlot[]): FreeSlot[] {
   }
   return out.sort((a, b) => a.day - b.day || minutes(a.from) - minutes(b.from))
 }
+
+/** One suggested meeting time. `busy` lists the attendees who are not free (empty when everyone is). */
+export interface MeetingSuggestion { date: string; from: number; to: number; busy: string[] }
+
+/** Meeting time v6 (Juanxi, 2026-12-02): at most three suggested times, one per day, from today on.
+ * Days where everyone is free come first, then days where exactly one attendee is not (only with three or more attendees).
+ * The list depends only on the attendees, the length and saved availability, so picking one never reshuffles the others.
+ * A person counts as not free on ASU closure, finals or break days and in their own busy weeks. */
+export function suggestMeetingTimes(s: DemoState, ids: string[], duration: number, days = 28, limit = 3): MeetingSuggestion[] {
+  const people = ids.map(id => s.people.find(p => p.id === id)).filter((p): p is Person => !!p)
+  if (people.length < 2 || duration < GRID_STEP || duration % GRID_STEP) return []
+  const off = new Map(people.map(p => [p.id, busyDays(p.busyWeeks)]))
+  const everyone: MeetingSuggestion[] = [], oneShort: MeetingSuggestion[] = []
+  for (let i = 0; i < days; i++) {
+    const date = addDays(s.today, i)
+    if (date in HOLIDAYS || studentOffReason(date) !== null) continue
+    let all: MeetingSuggestion | null = null, near: MeetingSuggestion | null = null
+    for (let from = GRID_FROM; from + duration <= GRID_TO && !all; from += GRID_STEP) {
+      const busy = people.filter(p => off.get(p.id)!.has(date) || !availableFor(p, date, from, from + duration)).map(p => p.id)
+      if (!busy.length) all = { date, from, to: from + duration, busy }
+      else if (!near && busy.length === 1 && people.length > 2) near = { date, from, to: from + duration, busy }
+    }
+    if (all) everyone.push(all); else if (near) oneShort.push(near)
+  }
+  return [...everyone, ...oneShort].slice(0, limit)
+}
+
+/** Officers who belong to one Settings team (Settings > Roles & teams), through their role. */
+export const teamMemberIds = (s: DemoState, teamId: string) => s.people.filter(p => p.roleId && s.org.workflowRoleTeams?.[p.roleId] === teamId).map(p => p.id)

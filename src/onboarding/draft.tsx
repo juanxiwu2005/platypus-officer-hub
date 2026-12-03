@@ -1,14 +1,15 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { useLocation } from "react-router-dom"
 import { useStore } from "../data/store"
-import { stepAt } from "./engine/flows"
-import { BUFFER_CHOICES, clubDraft, type ClubDraft, type FirstEvent } from "../data/settings"
-import type { DemoState, ReminderMode, StepTemplate, WorkflowBranch } from "../data/types"
-import { orgSteps } from "../engine/playbooks"
+import { clubDraft, type ClubDraft, type FirstEvent } from "../data/settings"
+import { DEFAULT_CLUB_BUFFER_DAYS } from "../data/settingsDefaults"
+import type { DemoState, StepTemplate, WorkflowBranch, WorkflowTeam } from "../data/types"
+import { EVENT_STEPS } from "../engine/playbooks"
 import { withOwners } from "../engine/workflow"
 import type { ConstitutionDoc } from "../components/setup/ConstitutionStep"
 import type { ConstitutionRead } from "../lib/constitution"
-import { deleteJson, loadJson, saveJson, saveJsonWithBackup } from "../lib/localDocs"
+import { deleteJson, loadJson, saveJson } from "../lib/localDocs"
+import { presetGroups, type SetupStart } from "./founder/setup/groups"
 
 /** The AI's reading of the constitution while the president keeps going. Shared by every setup entry. */
 export type Reading = { status: "idle" } | { status: "reading" } | { status: "ready"; read: ConstitutionRead; note: string; retry: boolean; pending: number }
@@ -17,7 +18,7 @@ export type Reading = { status: "idle" } | { status: "reading" } | { status: "re
  * Everything the founder flow collects, in one place. Screens read and write this same draft regardless of which entry opened setup.
  */
 export interface OnboardingDraft {
-  club: ClubDraft                 // name, mission, goals, roles, people, workspace links
+  club: ClubDraft                 // name, mission, goals (no longer asked since ob-6), roles, people, workspace links
   doc: ConstitutionDoc | null     // the constitution text (read in this browser)
   reading: Reading                // the AI reading it (saved only once it has finished)
   applied: boolean                // the reading has been applied to roles
@@ -32,9 +33,12 @@ export interface OnboardingDraft {
   date: string                    // the confirmed event date
   source: string                  // where the prepared event came from (shown to the president)
   confirmed: boolean
-  reminderMode: ReminderMode | null   // the Reminders screen's answer (P3-H); null until one is chosen, and after Skip for now
   inviteCode: string
   skipped: string[]               // optional steps the president skipped (shown as hollow dots, never nagged)
+  // ob-7 (2026-12-02): how the team started, the work groups (the organization's workflow teams) and each role's group ("" = none).
+  start: SetupStart | null
+  teams: WorkflowTeam[]
+  roleTeams: Record<string, string>
 }
 /** Saved copy: everything except a reading still in progress, tagged with the tab's walkthrough it belongs to. */
 type Saved = Omit<OnboardingDraft, "reading"> & { tab: string; reading?: Reading }
@@ -44,12 +48,10 @@ interface DraftValue {
   update: (fn: (d: OnboardingDraft) => OnboardingDraft) => void
   /** A new attempt (study link, Start walkthrough, Replay, a Test button): a fresh draft, and the saved copy of the last one is gone. */
   reset: () => void
-  /** Preserve the previous saved draft before explicitly continuing a legacy setup. */
-  restore: (next: OnboardingDraft) => Promise<boolean>
   /** The walkthrough is over (Start workspace, Keep current demo, Exit): delete the saved copy and save nothing more until the next reset. */
   clear: () => void
 }
-const DRAFT_ID = "onboarding-draft"                   // legacy setup-draft remains intact after an explicit import
+const DRAFT_ID = "onboarding-draft"                   // an older "setup-draft" record is left as it is (its importer was removed in ob-6)
 const TAB_KEY = "platypus.v1.onboarding.draft"        // sessionStorage: which saved draft belongs to this tab's current walkthrough
 const WEEK = 7 * 86_400_000
 const SAVE_DELAY = 250
@@ -61,18 +63,18 @@ const writeTab = (id: string | null) => { try { if (id) window.sessionStorage.se
 const newTab = () => { const id = crypto.randomUUID(); writeTab(id); return id }
 
 /**
- * A new walkthrough's draft. It keeps what a real tool would start with (the standard officer roles with fictional sample officers, the club's
- * workflow and buffer) and leaves empty what only the president can say: the club name, the mission, the goals and the first event.
+ * A new walkthrough starts with the standard rules and an empty workspace. The current president can keep their fictional profile.
  */
 export function freshDraft(state: DemoState): OnboardingDraft {
   const base = clubDraft(state)
-  const club: ClubDraft = { ...base, name: "", mission: "", goals: [], workspace: { ...base.workspace, planningNotes: "", files: [] } }
+  const club: ClubDraft = { ...base, name: "", mission: "", goals: [], workspace: { calendarUrl: "", messaging: "email", driveLink: "", planningNotes: "", files: [] } }
   return {
     club, doc: null, reading: { status: "idle" }, applied: false, structureTouched: false, missionTouched: false,
-    steps: withOwners(orgSteps(state), club.roles), workflowBranches: state.org.eventWorkflow?.branches ? structuredClone(state.org.eventWorkflow.branches) : undefined, workflowTouched: false,
-    buffer: (BUFFER_CHOICES as readonly number[]).includes(state.org.settings.clubBufferBusinessDays) ? state.org.settings.clubBufferBusinessDays : 3,
-    sentence: "", event: null, date: "", source: "", confirmed: false, reminderMode: null,
+    steps: withOwners(EVENT_STEPS, club.roles), workflowTouched: false,
+    buffer: DEFAULT_CLUB_BUFFER_DAYS,
+    sentence: "", event: null, date: "", source: "", confirmed: false,
     inviteCode: crypto.randomUUID(), skipped: [],
+    start: null, teams: presetGroups(), roleTeams: {},
   }
 }
 
@@ -87,10 +89,10 @@ export function OnboardingDraftProvider({ children }: { children: ReactNode }) {
   const stateRef = useRef(state)
   useEffect(() => { stateRef.current = state }, [state])
   const [draft, setDraft] = useState<OnboardingDraft>(() => freshDraft(state))
-  // Only a flow screen waits for the saved copy. The welcome page and the doors that begin an attempt (start, test) show at once: they start fresh anyway.
+  // The welcome page and the doors that begin an attempt (start, test) show at once: they start fresh anyway. Every other address waits for the
+  // saved copy: the flow screens, and the old addresses that only forward to one of them (src/App.tsx).
   const { pathname } = useLocation()
-  const [ready, setReady] = useState(() => !stepAt(pathname) && !["/welcome/setup", "/welcome/classic"].includes(pathname))
-  const revision = useRef(0)
+  const [ready, setReady] = useState(() => /^\/welcome\/?$/.test(pathname) || /^\/welcome\/(start|test\/)/.test(pathname))
   const wasReset = useRef(false)
   const latest = useRef(draft)
   const dirty = useRef(false)
@@ -138,7 +140,6 @@ export function OnboardingDraftProvider({ children }: { children: ReactNode }) {
   const update = useCallback((fn: (d: OnboardingDraft) => OnboardingDraft) => { dirty.current = true; setDraft(fn) }, [])
   const patch = useCallback((next: Partial<OnboardingDraft>) => update(d => ({ ...d, ...next })), [update])
   const clear = useCallback(() => {
-    revision.current++
     closed.current = true; dirty.current = false
     if (pending.current) { clearTimeout(pending.current); pending.current = null }
     // Forget the tab's walkthrough first: a save already on its way can then never be restored, whatever order the browser database runs in (OB-09 race).
@@ -146,28 +147,13 @@ export function OnboardingDraftProvider({ children }: { children: ReactNode }) {
     void deleteJson(DRAFT_ID)
   }, [])
   const reset = useCallback(() => {
-    revision.current++
     if (pending.current) { clearTimeout(pending.current); pending.current = null }
     closed.current = false; dirty.current = false; wasReset.current = true
     newTab()
     void deleteJson(DRAFT_ID)
     setDraft(freshDraft(stateRef.current))
   }, [])
-  const restore = useCallback(async (next: OnboardingDraft) => {
-    const version = ++revision.current
-    if (pending.current) { clearTimeout(pending.current); pending.current = null }
-    closed.current = true; wasReset.current = true
-    const tab = crypto.randomUUID()
-    const { reading, ...rest } = next; void reading
-    const saved = await saveJsonWithBackup(DRAFT_ID, { ...rest, tab } satisfies Saved)
-    if (version !== revision.current) return false
-    if (!saved) { closed.current = false; return false }
-    writeTab(tab)
-    latest.current = next; dirty.current = false; closed.current = false
-    setDraft(next)
-    return true
-  }, [])
-  const value = useMemo(() => ({ draft, patch, update, reset, clear, restore }), [draft, patch, update, reset, clear, restore])
+  const value = useMemo(() => ({ draft, patch, update, reset, clear }), [draft, patch, update, reset, clear])
   return <DraftContext.Provider value={value}>{ready ? children : null}</DraftContext.Provider>
 }
 export function useOnboardingDraft() { const value = useContext(DraftContext); if (!value) throw new Error("OnboardingDraftProvider is required"); return value }

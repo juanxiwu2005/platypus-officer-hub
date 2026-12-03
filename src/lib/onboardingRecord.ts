@@ -5,7 +5,7 @@ import { isReminderMode, REMINDER_MODES, reminderModeTestId } from "../data/remi
 export type OnboardingEvent = "enter" | "leave" | "back" | "skip" | "complete" | "exit"
 
 export interface OnboardingStepRecord { step: string; event: OnboardingEvent; at: number }
-/** What the president chose on the Confirm screen. Either one ends setup; the attempt may still go on to the officer preview. */
+/** What the president chose on the Confirm screen (on Team since ob-6). Either one ends setup; the attempt may still go on to the officer preview. */
 export type SetupChoice = "start-workspace" | "keep-demo"
 export interface OnboardingAttempt {
   id: string
@@ -108,11 +108,22 @@ export function markSetup(attemptId: string, choice: SetupChoice): void {
 }
 
 /**
+ * The screen that holds the first event: its own screen up to ob-5; in ob-6 (S6, 2026-11-23) the first screen, together with the club name.
+ * From ob-7 (2026-12-02) setup has no first event (it moved to the phase 2 tour), so there is no such screen: null.
+ */
+export const firstEventStep = (flowVersion: string | undefined): string | null => {
+  const v = flowVersion ?? "ob-1"
+  if (/^ob-[1-5]$/.test(v)) return "founder.first-event"
+  return v === "ob-6" ? "founder.name" : null
+}
+
+/**
  * Whether the president planned a first event or pressed Skip for now, read from the step events only (nothing typed):
  * the last time the First event screen was left forward (before setup ended, when it did), was that a Skip? null when it never was.
+ * The screen follows the attempt's own flowVersion (firstEventStep), so files with older attempts export the same answer as before.
  */
-export function firstEventChoice(attempt: OnboardingAttempt | undefined, step = "founder.first-event"): "planned" | "skipped" | null {
-  if (!attempt) return null
+export function firstEventChoice(attempt: OnboardingAttempt | undefined, step = firstEventStep(attempt?.flowVersion)): "planned" | "skipped" | null {
+  if (!attempt || !step) return null
   const until = attempt.setupCompletedAt ?? Infinity
   const own = attempt.steps.filter(s => s.step === step && s.at <= until)
   for (let i = own.length - 1; i >= 0; i--) if (own[i].event === "leave") return own[i - 1]?.event === "skip" ? "skipped" : "planned"
@@ -128,6 +139,9 @@ export const REMINDERS_ROUTE = "/welcome/founder/reminders"
  * forward with Skip for now ("skipped") or Continue; for Continue, the last option ticked on that screen before leaving it is read from the
  * interaction log (`ui.change` with the radio's data-testid, in the attempt's session). `stored` (org.settings.reminderMode, when this attempt
  * pressed Start workspace) is used only if the log no longer has that tick. null: the screen was never left forward (or the answer cannot be read).
+ * The screen exists only in ob-4 attempts. ob-5 (S2, 2026-11-22) removed it, so an ob-5 attempt has no founder.reminders step and this is
+ * always null for it, even though its club now stores the default reminderMode: that default was never the president's answer.
+ * This reader stays so files with older attempts still export their answer.
  */
 export function reminderModeChoice(attempt: OnboardingAttempt | undefined, log: readonly LogEntry[], stored?: unknown): ReminderModeChoice | null {
   if (!attempt) return null

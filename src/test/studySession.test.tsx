@@ -167,6 +167,10 @@ describe("setup is recorded on its own, apart from how the attempt ends", () => 
     // The timeline's setup row says it in plain words.
     const done = at([[R, "enter", 0], [R, "leave", 30]], { setupCompletedAt: T + 40, setupChoice: "start-workspace" })
     expect(buildTimeline(log, { attempts: [done] }).find(r => r.type === "onboarding.setup")?.desc).toBe("Setup finished: Start workspace; reminders: review_then_auto")
+    // ob-5 (S2) has no Reminders screen: its attempts have no answer, even with the club's stored default and old ticks in the log.
+    const ob5 = { ...at([[C, "enter", 0]], { setupCompletedAt: T + 40, setupChoice: "start-workspace" }), flowVersion: "ob-5" }
+    expect(reminderModeChoice(ob5, log, "review_then_auto")).toBeNull()
+    expect(buildTimeline(log, { attempts: [ob5] }).find(r => r.type === "onboarding.setup")?.desc).toBe("Setup finished: Start workspace")
   })
 })
 
@@ -179,8 +183,8 @@ describe("the export", () => {
     act(() => { beginWalkthrough() })
     const session = currentSession()!
     const attempt = loadOnboardingRecord().attempts.at(-1)!
-    recordStep(attempt.id, "founder.first-event", "enter")
-    now = T + 1000; recordStep(attempt.id, "founder.first-event", "skip"); recordStep(attempt.id, "founder.first-event", "leave")
+    recordStep(attempt.id, "founder.name", "enter")   // ob-7: setup has no first event, so a Skip here is not a first-event answer
+    now = T + 1000; recordStep(attempt.id, "founder.name", "skip"); recordStep(attempt.id, "founder.name", "leave")
     now = T + 2000; recordSetup("start-workspace")
     now = T + 3000; endWalkthrough("exited")
     click("Now")
@@ -195,7 +199,7 @@ describe("the export", () => {
       id: session.id, startedAt: "2026-11-07T17:46:40.337Z", startedAtMs: T, startedAtAz: "2026-11-07 10:46:40.337",
       attempt: attempt.id, outcome: "exited",
       setupCompletedAt: new Date(T + 2000).toISOString(), setupCompletedAtMs: T + 2000, setupCompletedAtAz: "2026-11-07 10:46:42.337", setupChoice: "start-workspace",
-      firstEventChoice: "skipped", reminderModeChoice: null, entries: 1, previousEntriesCleared: 49, previousAttemptsCleared: 1,
+      firstEventChoice: null, reminderModeChoice: null, entries: 1, previousEntriesCleared: 49, previousAttemptsCleared: 1,
     }
     expect(out.sessions).toEqual([item])
     expect(out.session).toEqual({ ...item, olderEntriesLeftOut: 50, olderAttemptsLeftOut: 1 })

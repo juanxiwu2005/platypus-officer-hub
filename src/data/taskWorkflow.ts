@@ -1,6 +1,7 @@
 import type { DemoState, ExtensionRequest, Node, Notice } from "./types"
 import { nextCounter } from "../lib/ids"
 import { isOfficer, isPresident } from "./permissions"
+import { LEAD_FUNCTIONS } from "./capabilities"
 import { validDate } from "../lib/commands"
 import { applySchedule, computeSchedule } from "../engine/schedule"
 import { isBudgetControlledNode } from "../engine/eventBudget"
@@ -9,7 +10,7 @@ export type TaskReply = "done" | "todo" | "working" | "waiting" | "help" | "exte
 export interface ReplyInput { waitingOn?: string; waitingOnPersonId?: string | null; draftLink?: string; requestedDate?: string; reason?: string }
 export const safeLink = (s: string) => { try { return ["https:", "http:"].includes(new URL(s).protocol) } catch { return false } }
 /** Whoever holds the president or vice-president role now. A former president keeps that role id for history, so the role's holder decides. */
-export const leaders = (s: DemoState) => s.roles.filter(r => (r.fn === "president" || r.fn === "vice_president") && r.holderId && s.people.some(p => p.id === r.holderId)).map(r => r.holderId!)
+export const leaders = (s: DemoState) => s.roles.filter(r => LEAD_FUNCTIONS.includes(r.fn) && r.holderId && s.people.some(p => p.id === r.holderId)).map(r => r.holderId!)
 const rolePeople = (s: DemoState, ids: string[]) => s.roles.filter(r => ids.includes(r.id) && r.holderId).map(r => r.holderId!)
 export const extensionReviewers = (s: DemoState, n: Node) => [...new Set([...leaders(s), ...rolePeople(s, n.approverRoleId ? [n.approverRoleId] : [])])].filter(id => s.people.some(p => p.id === id && isOfficer(p)))
 export function canReviewExtension(s: DemoState, r: ExtensionRequest): boolean {

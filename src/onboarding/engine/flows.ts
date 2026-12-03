@@ -1,28 +1,33 @@
-/** The two walkthrough flows, in order. A step's `path` is its route under /welcome; `optional` steps can be skipped. */
-export interface FlowStep { id: string; path: string; label: string; optional: boolean }
+/**
+ * The two walkthrough flows, in order. A step's `path` is its route under /welcome; `optional` steps can be skipped.
+ * `section` groups founder steps under the three labels of the progress chain (Club, Team, Invite); a step without one shows no chain.
+ */
+export type FlowSection = "club" | "team" | "invite"
+export interface FlowStep { id: string; path: string; label: string; optional: boolean; section?: FlowSection }
 export type FlowName = "founder" | "member"
 
+// ob-7 (Juanxi, 2026-12-02, design A with "click the organization chart"): one question per screen. Club: name, then one-sentence mission.
+// Team: how to start (standard officers, constitution or just me), the work groups, then who does what on the organization chart; Continue on
+// that screen creates the club. Invite: one message to copy. Ready closes setup. The first event and how reminders go out moved to phase 2
+// (the guided tour, not built yet); new clubs start with reminders sent automatically. The member preview is unchanged. Old addresses redirect.
 export const FOUNDER_STEPS: FlowStep[] = [
-  { id: "founder.name", path: "founder/name", label: "Name", optional: false },
-  { id: "founder.constitution", path: "founder/constitution", label: "Constitution", optional: true },
-  { id: "founder.goals", path: "founder/goals", label: "Goals", optional: true },
-  { id: "founder.team", path: "founder/team", label: "Team", optional: true },
-  { id: "founder.first-event", path: "founder/first-event", label: "First event", optional: true },
-  { id: "founder.reminders", path: "founder/reminders", label: "Reminders", optional: true },
-  { id: "founder.confirm", path: "founder/confirm", label: "Confirm", optional: false },
-  { id: "founder.invite", path: "founder/invite", label: "Invite", optional: false },
+  { id: "founder.name", path: "founder/name", label: "Club name", optional: false, section: "club" },
+  { id: "founder.mission", path: "founder/mission", label: "Mission", optional: false, section: "club" },
+  { id: "founder.start", path: "founder/start", label: "How to start", optional: false, section: "team" },
+  { id: "founder.groups", path: "founder/groups", label: "Work groups", optional: false, section: "team" },
+  { id: "founder.team", path: "founder/team", label: "Who does what", optional: false, section: "team" },
+  { id: "founder.invite", path: "founder/invite", label: "Officer preview", optional: false, section: "invite" },
+  { id: "founder.ready", path: "founder/ready", label: "Ready", optional: false },
 ]
 export const MEMBER_STEPS: FlowStep[] = [
   { id: "member.invitation", path: "member/invitation", label: "Invitation", optional: false },
-  { id: "member.you", path: "member/you", label: "You", optional: false },
   { id: "member.reminders", path: "member/reminders", label: "Reminders", optional: false },
   { id: "member.busy-weeks", path: "member/busy-weeks", label: "Busy weeks", optional: true },
-  { id: "member.about", path: "member/about", label: "About you", optional: true },
   { id: "member.done", path: "member/done", label: "Done", optional: false },
 ]
 export const FLOWS: Record<FlowName, FlowStep[]> = { founder: FOUNDER_STEPS, member: MEMBER_STEPS }
 
-/** Which flow and step a /welcome sub-path belongs to, or null (welcome page, entry bridges or classic join). */
+/** Which flow and step a /welcome sub-path belongs to, or null (welcome page, entry bridges or an old address that redirects). */
 export function stepAt(pathname: string): { flow: FlowName; index: number } | null {
   const sub = pathname.replace(/^\/welcome\/?/, "")
   for (const flow of ["founder", "member"] as const) {
