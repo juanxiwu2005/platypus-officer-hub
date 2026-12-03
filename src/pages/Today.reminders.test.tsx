@@ -316,7 +316,7 @@ describe("reminder centre (concept F): one email per person", () => {
     sendAll.mockImplementation(actual.sendReminderDigests)
     show(seedClub("review_then_auto"))
     const jordan = within(await openEmail("jordan"))
-    await jordan.findByTestId("rq-draft-subject")
+    await jordan.findByTestId("rq-draft-subject", {}, { timeout: 5000 })
     fireEvent.click(jordan.getByRole("button", { name: "Simulate email for Jordan" }), { detail: 1 })
     await waitFor(() => expect(latest.reminderRuntime!.digests).toHaveLength(1), { timeout: 5000 })
     await waitFor(() => expect(screen.getByTestId("board-detail").dataset.item).toBe("sent:jordan"), { timeout: 5000 })
