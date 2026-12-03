@@ -1,6 +1,6 @@
 import type { DemoState } from "../data/types"
 import type { ActionsResponse, ClubError, ClubErrorReason, ClubSnapshot, LoadResponse, MeResponse, SeatsResponse } from "./contract"
-import { applyForPerson, catchUpToday, claimableSeat, dateIn, DEFAULT_TIME_ZONE, newClub, personalize, validActions } from "./core"
+import { actorFor, applyForPerson, catchUpToday, claimableSeat, dateIn, DEFAULT_TIME_ZONE, mayTestViewAs, newClub, personalize, validActions, type Actor } from "./core"
 
 /**
  * /api/club/* without the network (server migration step 1). netlify/functions/club.mts reads the request and passes the
@@ -23,8 +23,11 @@ export interface MemberRow {
   is_admin: boolean
 }
 
-/** Who made a change and which kinds of action it held. Action type names only, never their content. */
-export interface AuditNote { userId: string; personId: string; actions: string[] }
+/**
+ * Who made a change and which kinds of action it held. Action type names only, never their content. `personId` is always the
+ * account's own seat; `actingAs` is the member the change ran as during test-mode member switching.
+ */
+export interface AuditNote { userId: string; personId: string; actions: string[]; actingAs?: string }
 
 export interface ClubDb {
   /** The account an access token belongs to, or null when the token is missing, expired or not valid. */
@@ -74,11 +77,16 @@ export interface ClubRequest {
   /** Query parameters for GET requests. */
   query?: URLSearchParams
   now: number
+  /** Test-mode member switching is switched on for this server (PLATYPUS_TEST_VIEW_AS=on). Off when absent. */
+  testViewAs?: boolean
 }
 
 export async function handleClub(req: ClubRequest, db: ClubDb): Promise<Reply> {
   const user = req.token ? await db.userFromToken(req.token) : null
   if (!user) return fail("signin")
+  const flag = req.testViewAs === true
+  const note = (personId: string, actions: string[], actor: Actor): AuditNote =>
+    ({ userId: user.id, personId, actions, ...(actor.ok && actor.actingAs ? { actingAs: actor.actingAs } : {}) })
   switch (req.op) {
     case "me": {
       const rows = await db.memberships(user.id)
@@ -89,29 +97,45 @@ export async function handleClub(req: ClubRequest, db: ClubDb): Promise<Reply> {
       if (!UUID.test(clubId)) return fail("invalid")
       const member = await db.membership(user.id, clubId)
       if (!member) return fail("not_member")
-      const saved = await saveWith(db, clubId, state => state, req.now, { userId: user.id, personId: member.person_id, actions: [] })
-      if (!saved) return fail("busy")
+      // A test-mode actAs the server does not allow is ignored here: the club loads as the account's own seat.
+      const own: Actor = { ok: true, personId: member.person_id }
+      const seen: { actor: Actor } = { actor: own }
+      const saved = await saveWith(db, clubId, state => {
+        const actor = actorFor(state, member.person_id, req.query?.get("actAs") ?? undefined, flag)
+        seen.actor = actor.ok ? actor : own
+        return state
+      }, req.now, () => note(member.person_id, [], seen.actor))
+      if (!saved || saved === "refused") return fail("busy")
       const since = Number(req.query?.get("since"))
       if (Number.isInteger(since) && since === saved.row.version) return ok({ ok: true, unchanged: true, version: since } satisfies LoadResponse)
-      return ok({ ok: true, snapshot: snapshot(saved.row, member.person_id) } satisfies LoadResponse)
+      return ok({ ok: true, snapshot: snapshot(saved.row, member.person_id, flag, seen.actor) } satisfies LoadResponse)
     }
     case "actions": {
-      const body = req.body as { clubId?: unknown; actions?: unknown } | undefined
+      const body = req.body as { clubId?: unknown; actions?: unknown; actAs?: unknown } | undefined
       const clubId = typeof body?.clubId === "string" ? body.clubId : ""
       if (!UUID.test(clubId) || !validActions(body?.actions)) return fail("invalid")
       const actions = body.actions
       const member = await db.membership(user.id, clubId)
       if (!member) return fail("not_member")
       let refused: number[] = []
-      const saved = await saveWith(db, clubId, state => { const r = applyForPerson(state, member.person_id, actions); refused = r.refused; return r.state }, req.now, { userId: user.id, personId: member.person_id, actions: actions.map(a => a.type) })
+      const seen: { actor: Actor } = { actor: { ok: false } }
+      const saved = await saveWith(db, clubId, state => {
+        // Test-mode member switching: an actAs the server does not allow refuses the whole request rather than running as the seat.
+        seen.actor = actorFor(state, member.person_id, body.actAs, flag)
+        if (!seen.actor.ok) return null
+        const r = applyForPerson(state, seen.actor.personId, actions)
+        refused = r.refused
+        return r.state
+      }, req.now, () => note(member.person_id, actions.map(a => a.type), seen.actor))
+      if (saved === "refused") return fail("invalid")
       if (!saved) return fail("busy")
-      return ok({ ok: true, snapshot: snapshot(saved.row, member.person_id), refused } satisfies ActionsResponse)
+      return ok({ ok: true, snapshot: snapshot(saved.row, member.person_id, flag, seen.actor), refused } satisfies ActionsResponse)
     }
     case "create": {
       const club = newClub(req.body as never, dateIn(DEFAULT_TIME_ZONE, req.now))
       if (!club.ok) return fail("invalid")
       const clubId = await db.createClub(user.id, club.name, club.invite, club.personId, club.state)
-      return ok({ ok: true, snapshot: { clubId, version: 1, personId: club.personId, state: personalize(club.state, club.personId) } satisfies ClubSnapshot })
+      return ok({ ok: true, snapshot: snapshot({ id: clubId, version: 1, state: club.state }, club.personId, flag, { ok: true, personId: club.personId }) })
     }
     case "seats": {
       const invite = req.query?.get("invite") ?? ""
@@ -131,26 +155,36 @@ export async function handleClub(req: ClubRequest, db: ClubDb): Promise<Reply> {
       if (!club || !claimableSeat(club.state, person)) return fail("invalid")
       const outcome = await db.joinClub(user.id, invite, person)
       if (outcome !== "joined") return fail(outcome)
-      return ok({ ok: true, snapshot: snapshot(club, person) })
+      return ok({ ok: true, snapshot: snapshot(club, person, flag, { ok: true, personId: person }) })
     }
   }
 }
 
-const snapshot = (row: ClubRow, personId: string): ClubSnapshot => ({ clubId: row.id, version: row.version, personId, state: personalize(row.state, personId) })
+/** The club for one member. With an actor acting as someone else, the state is that person's view and `actingAs` names them. */
+function snapshot(row: Pick<ClubRow, "id" | "version" | "state">, personId: string, flag: boolean, actor: Actor): ClubSnapshot {
+  const actingAs = actor.ok ? actor.actingAs : undefined
+  return {
+    clubId: row.id, version: row.version, personId, state: personalize(row.state, actingAs ?? personId),
+    ...(actingAs ? { actingAs } : {}),
+    ...(mayTestViewAs(row.state, personId, flag) ? { testViewAs: true } : {}),
+  }
+}
 
 /**
  * Load the club, bring its date up to today, apply `change`, and save with compare and swap. When another officer saved first,
  * start again from their copy: actions are intentions ("tick this step"), so they apply to the newest club. Returns null after
- * SAVE_ATTEMPTS lost races. An unchanged club is not written.
+ * SAVE_ATTEMPTS lost races, and "refused" (nothing written) when `change` returns null. An unchanged club is not written.
+ * `audit` is read after `change`, so it can name who the change ran as.
  */
-async function saveWith(db: ClubDb, clubId: string, change: (state: DemoState) => DemoState, now: number, audit: AuditNote): Promise<{ row: ClubRow } | null> {
+async function saveWith(db: ClubDb, clubId: string, change: (state: DemoState) => DemoState | null, now: number, audit: () => AuditNote): Promise<{ row: ClubRow } | "refused" | null> {
   for (let attempt = 0; attempt < SAVE_ATTEMPTS; attempt++) {
     const row = await db.loadClub(clubId)
     if (!row) return null
     const dated = catchUpToday(row.state, dateIn(row.timezone, now))
     const next = change(dated)
+    if (next === null) return "refused"
     if (next === row.state || (dated === row.state && sameClub(next, row.state))) return { row }
-    if (await db.saveClub(clubId, row.version, next, next.org.name.trim() || row.name, audit)) return { row: { ...row, state: next, name: next.org.name.trim() || row.name, version: row.version + 1 } }
+    if (await db.saveClub(clubId, row.version, next, next.org.name.trim() || row.name, audit())) return { row: { ...row, state: next, name: next.org.name.trim() || row.name, version: row.version + 1 } }
   }
   return null
 }

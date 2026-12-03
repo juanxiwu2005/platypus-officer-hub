@@ -10,8 +10,14 @@ import type { DemoState } from "../data/types"
 export interface ClubSnapshot {
   clubId: string
   version: number
+  /** The signed-in account's own seat. */
   personId: string
+  /** The club with viewerId set to the person the request ran as: `actingAs` when testing as another member, else personId. */
   state: DemoState
+  /** Test-mode member switching: present when the request ran as another member of the club. */
+  actingAs?: string
+  /** Test-mode member switching is allowed for this account in this club (server flag on and its seat is the president). */
+  testViewAs?: boolean
 }
 
 export interface Membership {
@@ -29,13 +35,18 @@ export interface MeResponse {
   clubs: Membership[]
 }
 
-/** GET /api/club/load?club=<id>&since=<version>: `unchanged` when the server's version equals `since`. */
+/**
+ * GET /api/club/load?club=<id>&since=<version>[&actAs=<person>]: `unchanged` when the server's version equals `since`.
+ * An `actAs` the server does not allow is ignored: the club loads as the account's own seat.
+ */
 export type LoadResponse = { ok: true; snapshot: ClubSnapshot } | { ok: true; unchanged: true; version: number }
 
 /** POST /api/club/actions */
 export interface ActionsRequest {
   clubId: string
   actions: Action[]
+  /** Test-mode member switching: run the actions as this person of the same club. Refused (400) when not allowed. */
+  actAs?: string
 }
 
 /** `refused` lists the indexes of actions that changed nothing for this person (the app's rules or the server's list refused them). */
@@ -76,6 +87,12 @@ export interface ClubError {
  * clock, creating a club through the action path (use /create), and the same-browser link actions that act for another person.
  */
 export const SERVER_REFUSED_ACTIONS: ReadonlySet<Action["type"]> = new Set<Action["type"]>(["setViewer", "reset", "replace", "advanceClock", "completeSetup", "officerAction", "taskAccessAction"])
+
+/**
+ * Test-mode member switching (docs/server-migration/PLAN.md): the server environment variable that allows a club's president to
+ * run load and actions as another member. Off unless set to exactly "on"; meant for Deploy previews only.
+ */
+export const TEST_VIEW_AS_ENV = "PLATYPUS_TEST_VIEW_AS"
 
 /** Most actions sent in one request. */
 export const MAX_ACTIONS_PER_REQUEST = 20

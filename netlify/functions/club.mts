@@ -1,7 +1,7 @@
 import type { Config } from "@netlify/functions"
 import { BadRequest, fail as failure, json, rateLimit, readJSON, TooManyRequests } from "../lib/http.mts"
 import { SupabaseError, supabaseClubDb, supabaseConfig } from "../lib/supabase.mts"
-import { MAX_REQUEST_BYTES } from "../../src/server/contract.ts"
+import { MAX_REQUEST_BYTES, TEST_VIEW_AS_ENV } from "../../src/server/contract.ts"
 import { fail, handleClub, type ClubOp } from "../../src/server/handler.ts"
 
 /**
@@ -31,7 +31,9 @@ export default async (req: Request) => {
     let body: unknown
     if (route.method === "POST") body = await readJSON(req, MAX_REQUEST_BYTES)
     else rateLimit(req)
-    const reply = await handleClub({ op: route.op, token, body, query: url.searchParams, now: Date.now() }, supabaseClubDb(config))
+    // Test-mode member switching: off unless this deploy context sets PLATYPUS_TEST_VIEW_AS=on (Deploy previews only).
+    const testViewAs = process.env[TEST_VIEW_AS_ENV] === "on"
+    const reply = await handleClub({ op: route.op, token, body, query: url.searchParams, now: Date.now(), testViewAs }, supabaseClubDb(config))
     return json(reply.body, reply.status)
   } catch (e) {
     if (e instanceof BadRequest || e instanceof TooManyRequests) return failure(e)

@@ -61,6 +61,14 @@ describe("Supabase club adapter", () => {
     expect(await db.saveClub("c1", 4, state, "Guild", audit)).toBe(false)
   })
 
+  it("sends the acted-as seat to save_club only during test-mode member switching", async () => {
+    const calls = recordFetch([6])
+    const db = supabaseClubDb({ url: URL_, key: "sb_secret_x" })
+    const state = { org: { name: "Guild" } } as DemoState
+    expect(await db.saveClub("c1", 5, state, "Guild", { userId: "u1", personId: "p1", actions: ["setAi"], actingAs: "p2" })).toBe(true)
+    expect(JSON.parse(String(calls[0].init.body))).toMatchObject({ p_actor: "u1", p_person: "p1", p_acting_as: "p2" })
+  })
+
   it("reads memberships with the club name, and runs create and join through the database functions", async () => {
     const calls = recordFetch([[{ club_id: "c1", person_id: "p1", is_admin: true, clubs: { name: "Guild" } }], [{ club_id: "c9", club_version: 1 }], [{ club_id: "c9", outcome: "seat_taken" }]])
     const db = supabaseClubDb({ url: URL_, key: "sb_secret_x" })
