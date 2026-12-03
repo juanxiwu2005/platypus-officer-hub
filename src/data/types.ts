@@ -144,6 +144,13 @@ export interface WorkflowMilestoneGraph {
       optional hand-set lane position (Juanxi 2026-12-02): which side of the main line and the top-to-bottom rank. */
   teamBranches: { id: string; teamId: string; fromId: string; toId: string; stepIds: string[]; details?: string; side?: "above" | "below"; order?: number }[]
   taskAnchors: Record<string, { eventDayId: string; offsetDays: number; unit?: "calendar" | "business" }>
+  /** Adaptive milestone workflow (Juanxi 2026-12-03): up to 8 named deadlines, in calendar days from Day 1 (negative is
+      before the event, 0 is the event day). Every task that is not ASU-required is anchored exactly on one of them; an
+      ASU task keeps its rule date and is shown in the group at or before it. Absent: the older free-form T± deadlines. */
+  deadlineGroups?: { id: string; offsetDays: number }[]
+  /** `false`: team routes and the main line are display only and never add prerequisites; every dependency is an explicit
+      Waits for. Absent: the older behavior, where each route's order also chained its tasks. */
+  routeDependencies?: false
 }
 
 export interface WorkflowTemplateContent {

@@ -4,6 +4,7 @@ import { isAsuStep } from "../../engine/workflowPolicy"
 import { createBuilderStep, newBuilderStepId, type BuilderSnapshot } from "./model"
 import { MAIN_LINE } from "./laneLayout"
 import { sameJson } from "../../lib/sameJson"
+import { snapAnchorsToGroups } from "../../engine/deadlineGroups"
 
 type TeamBranch = WorkflowMilestoneGraph["teamBranches"][number]
 type TaskAnchor = WorkflowMilestoneGraph["taskAnchors"][string]
@@ -50,6 +51,14 @@ function anchorForStep(graph: WorkflowMilestoneGraph, step: StepTemplate, branch
 
 /** Reconcile real task additions/deletions only; unrelated invalid references remain visible for validation. */
 export function syncMilestoneSnapshot(before: BuilderSnapshot, next: BuilderSnapshot): BuilderSnapshot {
+  const synced = syncMilestoneGraph(before, next), graph = synced.milestoneGraph
+  // With deadline groups, a task placed by a route command lands on the latest group at or before its inferred date.
+  if (!graph?.deadlineGroups) return synced
+  const snapped = snapAnchorsToGroups(synced.steps, graph)
+  return snapped === graph ? synced : { ...synced, milestoneGraph: snapped }
+}
+
+function syncMilestoneGraph(before: BuilderSnapshot, next: BuilderSnapshot): BuilderSnapshot {
   const original = next.milestoneGraph ?? before.milestoneGraph
   if (!original) return ensureMilestoneSnapshot(next)
   const previousKeys = new Set(before.steps.map(step => step.key)), keys = new Set(next.steps.map(step => step.key))
@@ -114,7 +123,8 @@ export function setMilestoneDayCount(snapshot: BuilderSnapshot, count: 1 | 2): B
     graph.spine.splice(dayIndex + 1, 0, WORKFLOW_DAY_TWO)
     const postKeys = new Set(old.teamBranches.filter(branch => old.spine.indexOf(branch.fromId) >= dayIndex).flatMap(branch => branch.stepIds))
     graph.teamBranches = graph.teamBranches.map(branch => branch.fromId === WORKFLOW_DAY_ONE ? { ...branch, fromId: WORKFLOW_DAY_TWO } : branch)
-    for (const step of current.steps) if (!isAsuStep(step) && (step.phase === "close" || postKeys.has(step.key))) {
+    // Deadline groups are counted from Day 1, so adding Day 2 leaves every deadline where it is.
+    if (!old.deadlineGroups) for (const step of current.steps) if (!isAsuStep(step) && (step.phase === "close" || postKeys.has(step.key))) {
       const anchor = graph.taskAnchors[step.key]
       if (anchor?.eventDayId === WORKFLOW_DAY_ONE) graph.taskAnchors[step.key] = { ...anchor, eventDayId: WORKFLOW_DAY_TWO }
     }
@@ -127,7 +137,8 @@ export function setMilestoneDayCount(snapshot: BuilderSnapshot, count: 1 | 2): B
       if (graph.spine.includes(fromId) && graph.spine.includes(toId) && graph.spine.indexOf(fromId) >= graph.spine.indexOf(toId)) toId = WORKFLOW_DONE
       return { ...branch, fromId, toId }
     })
-    for (const [key, anchor] of Object.entries(graph.taskAnchors)) if (anchor.eventDayId === WORKFLOW_DAY_TWO) graph.taskAnchors[key] = { ...anchor, eventDayId: WORKFLOW_DAY_ONE }
+    const day2 = old.eventDays.find(day => day.id === WORKFLOW_DAY_TWO)?.offsetDays ?? 1
+    for (const [key, anchor] of Object.entries(graph.taskAnchors)) if (anchor.eventDayId === WORKFLOW_DAY_TWO) graph.taskAnchors[key] = { ...anchor, eventDayId: WORKFLOW_DAY_ONE, ...(old.deadlineGroups ? { offsetDays: anchor.offsetDays + day2 } : {}) }
   }
   return { ...current, milestoneGraph: graph }
 }
@@ -225,10 +236,11 @@ export function moveMilestoneTask(snapshot: BuilderSnapshot, key: string, branch
     ...(inSpine && branch.toId === key ? { toId: oldSpine[spineAt + 1] } : {}),
     stepIds: branch.id === branchId ? reordered : branch.stepIds.filter(id => id !== key),
   }))
-  const steps = detachOldPath(current.steps, oldPath, key)
+  // Routes that are display only never authored a prerequisite, so leaving one removes none.
+  const steps = original.routeDependencies === false ? current.steps : detachOldPath(current.steps, oldPath, key)
   const changedInterval = target && (!source || source.fromId !== target.fromId || source.toId !== target.toId)
   const anchor = graph.taskAnchors[key]
-  if (anchor && (changedInterval || toMain)) {
+  if (anchor && (changedInterval || toMain) && !graph.deadlineGroups) {
     // On the main line a task dates from the next event day at or after it, else the last one.
     const position = graph.spine.indexOf(key)
     const mainDay = graph.eventDays.find(day => graph.spine.indexOf(day.id) > position)?.id ?? graph.eventDays.at(-1)?.id ?? WORKFLOW_DAY_ONE

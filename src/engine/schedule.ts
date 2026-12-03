@@ -459,7 +459,8 @@ function planMilestoneEvent(ctx: Ctx, ev: Event, out: Schedule) {
     const candidates = graph.spine.filter((_, position) => side === "from" ? position <= index : position >= index)
     return (side === "from" ? candidates.reverse() : candidates).map(key => dayDates[key]).find(Boolean)
   }
-  for (const branch of graph.teamBranches) {
+  // Display-only routes (deadline groups) are not windows: each task's own group target and Waits for govern it.
+  for (const branch of graph.routeDependencies === false ? [] : graph.teamBranches) {
     const floor = branch.fromId === "__start__" ? undefined : boundaryDate(branch.fromId, "from")
     const ceiling = branch.toId === "__end__" ? undefined : boundaryDate(branch.toId, "to")
     for (const key of branch.stepIds) {
