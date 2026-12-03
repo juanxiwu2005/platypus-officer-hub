@@ -100,7 +100,14 @@ export function undoDeleteEvent(s: DemoState, id: string): DemoState {
   if (!r || r.event.id !== id || !canChangeEvent(s) || s.events.some(e => e.id === id)) return s
   const back = new Set(r.nodes.map(n => n.id))
   const linked = new Map(r.linkedTasks.map(n => [n.id, n]))
-  const nodes = [...s.nodes.filter(n => !back.has(n.id)).map(n => linked.has(n.id) && !n.eventId ? linked.get(n.id)! : n), ...r.nodes]
+  const surviving = s.nodes.filter(n => !back.has(n.id)).map(n => {
+    const previous = linked.get(n.id)
+    if (!previous || !n.clubTask || n.eventId) return n
+    // The club task stayed active after Delete. Only restore the event relationship and its removed edges.
+    const restoredEdges = previous.dependsOn.filter(nodeId => back.has(nodeId) && !n.dependsOn.includes(nodeId))
+    return { ...n, eventId: id, placement: previous.placement, dependsOn: [...n.dependsOn, ...restoredEdges] }
+  })
+  const nodes = [...surviving, ...r.nodes]
   const events = [...s.events]
   events.splice(Math.min(r.index, events.length), 0, r.event)
   const notices = new Set(s.notifications.map(n => n.id))

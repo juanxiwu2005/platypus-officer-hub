@@ -96,6 +96,36 @@ describe("Delete", () => {
     const back = reducer(gone, { type: "undoDeleteEvent", id: "e-night" })
     expect(back.nodes.find(n => n.id === club.id)?.eventId).toBe("e-night")
   })
+  it("restores only the event association after the club task is reassigned, rescheduled and submitted", () => {
+    const id = "club-linked", placement = { branchId: "event-lead", order: 12 }
+    const upstream = own(base)[0], other = base.nodes.find(n => !n.eventId)!
+    const club = { ...other, id, eventId: "e-night", clubTask: true, placement, ownerId: "alex", ownerVersion: 0, status: "accepted" as const, dependsOn: [upstream.id] }
+    const gone = reducer({ ...base, nodes: [...base.nodes, club] }, { type: "deleteEvent", id: "e-night" })
+    const retargeted = reducer(gone, { type: "updateNode", id, patch: { ownerId: "sam", clubDeadlineOverride: "2026-11-20", dependsOn: [other.id] } })
+    const file = { id: "proof", name: "report.txt", size: 3, dataUrl: "data:application/octet-stream;base64,cmVk" }
+    const submitted = reducer(as("sam", retargeted), { type: "saveTaskWork", nodeId: id, input: {
+      expectedRevision: 0, expectedOwnerId: "sam", expectedOwnerVersion: 1, details: "Updated club report", attachments: [file], submit: true,
+    } })
+    const newest = submitted.nodes.find(n => n.id === id)!
+    expect(newest).toMatchObject({ eventId: null, ownerId: "sam", ownerVersion: 1, status: "done", clubDeadlineOverride: "2026-11-20" })
+    expect(newest.taskWork?.files).toEqual([file])
+    expect(newest.taskWork?.submissions[0]).toMatchObject({ details: "Updated club report", authorId: "sam" })
+
+    let restored = reducer(as("alex", JSON.parse(JSON.stringify(submitted))), { type: "undoDeleteEvent", id: "e-night" })
+    expect(restored.nodes.find(n => n.id === id)).toMatchObject({ eventId: "e-night", placement, dependsOn: [other.id, upstream.id],
+      ownerId: newest.ownerId, ownerVersion: newest.ownerVersion, status: newest.status,
+      clubDeadlineOverride: newest.clubDeadlineOverride, taskWork: newest.taskWork,
+    })
+    restored = reducer(reducer(restored, { type: "deleteEvent", id: "e-night" }), { type: "undoDeleteEvent", id: "e-night" })
+    expect(restored.nodes.find(n => n.id === id)?.taskWork).toEqual(newest.taskWork)
+  })
+  it("leaves a club task attached to its newer event when undoing an older event deletion", () => {
+    const club = { ...own(base)[0], id: "club-linked", clubTask: true, dependsOn: [] }
+    const gone = reducer({ ...base, nodes: [...base.nodes, club] }, { type: "deleteEvent", id: "e-night" })
+    const newer = { ...gone, nodes: gone.nodes.map(n => n.id === club.id ? { ...n, eventId: "e-speaker", placement: { branchId: "event-lead", order: 17 } } : n) }
+    const restored = reducer(newer, { type: "undoDeleteEvent", id: "e-night" })
+    expect(restored.nodes.find(n => n.id === club.id)).toMatchObject({ eventId: "e-speaker", placement: { branchId: "event-lead", order: 17 } })
+  })
   it("dismissing the Undo bar makes the delete final", () => {
     const gone = reducer(base, { type: "deleteEvent", id: "e-night" })
     const final = reducer(gone, { type: "forgetDeletedEvent" })
