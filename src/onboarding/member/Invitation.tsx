@@ -1,5 +1,6 @@
 import { useState } from "react"
 import { Link, useSearchParams } from "react-router-dom"
+import { useStore } from "../../data/store"
 import { dutiesOf } from "../../data/structure"
 import type { Person } from "../../data/types"
 import { onboardingCopy } from "../copy"
@@ -13,29 +14,37 @@ import { usePreview, type Preview } from "./invitation/usePreview"
 const c = onboardingCopy.member.invitation
 
 /**
- * Member screen 1 of 4: the landing page of an invitation, also for a shared link (/join?invite=… comes here). Who invited you, to be what,
- * and what you get; then the name and email, filled in from the officer's record, to confirm or edit (the You screen up to ob-5).
- * A preview: the officer shown is chosen in the Demo strip.
+ * The first screen of the local officer setup preview, including existing /join links.
+ * The Demo strip can choose an existing officer in this browser's club.
  */
 export function Invitation() {
   const [params] = useSearchParams()
-  const preview = usePreview(params.get("person"))
-  const { state, person, role } = preview
-  const problem = inviteProblem(state.people, state.org.inviteCode, params.get("invite"), params.get("person"))
-  if (problem || !person || !role) return <section className="ob-card ob-m-card" data-testid="invalid-invite">
+  const { state } = useStore()
+  const personId = params.get("person")
+  if (inviteProblem(state.people, state.org.inviteCode, params.get("invite"), personId)) return <UnavailablePreview />
+  return <LocalPreview personId={personId} />
+}
+
+function UnavailablePreview() {
+  return <section className="ob-card ob-m-card" data-testid="invalid-invite">
     <h1>{onboardingCopy.invalidInvite}</h1>
     <p className="muted">{c.invalidTip}</p>
     <div className="ob-actions">
-      <Link className="btn btn-primary" to="/welcome/member/invitation">{c.invalidRetry}</Link>
-      <Link className="btn" to="/">{c.invalidHome}</Link>
+      <Link className="btn btn-primary" to="/">{c.invalidHome}</Link>
     </div>
   </section>
+}
+
+function LocalPreview({ personId }: { personId: string | null }) {
+  const preview = usePreview(personId)
+  const { person, role } = preview
+  if (!person || !role) return <UnavailablePreview />
   return <InvitationForm key={person.id} preview={preview} person={person} />
 }
 
 function InvitationForm({ preview, person }: { preview: Preview; person: Person }) {
   const flow = useFlow()
-  const { state, role, boss, president, stored, save } = preview
+  const { state, role, boss, stored, save } = preview
   const [name, setName] = useState(stored?.name ?? person.name)
   const [email, setEmail] = useState(stored?.email ?? person.email)
   const [error, setError] = useState("")
@@ -44,7 +53,6 @@ function InvitationForm({ preview, person }: { preview: Preview; person: Person 
     setName(n); setEmail(e); setError("")
     save({ name: n, email: e === person.email ? undefined : e })
   }
-  const [before, after = ""] = c.lead.split("{role}").map(part => fill(part, { president: president?.name ?? c.president }))
   return <form noValidate className="ob-m-page" onSubmit={event => {
     event.preventDefault()
     const problem = previewProblem(state.people, person, previewPatch(person, stored, { name, email }))
@@ -54,7 +62,7 @@ function InvitationForm({ preview, person }: { preview: Preview; person: Person 
     <section className="ob-card ob-m-card">
       <MemberStrip preview={preview} />
       <h1>{state.org.name}</h1>
-      <p className="ob-lead" data-testid="invite-line">{before}<b>{role?.displayName}</b>{after}</p>
+      <p className="ob-lead" data-testid="invite-line">{c.lead} <b>{role?.displayName}</b></p>
       {role && <section className="ob-m-role" aria-label="Your role" data-testid="role-card">
         <p className="ob-m-role-name">{role.displayName}</p>
         {boss && <p className="muted">{fill(c.boss, { boss: boss.displayName })}</p>}

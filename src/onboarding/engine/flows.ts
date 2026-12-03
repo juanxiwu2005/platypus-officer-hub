@@ -16,7 +16,7 @@ export const FOUNDER_STEPS: FlowStep[] = [
   { id: "founder.start", path: "founder/start", label: "How to start", optional: false, section: "team" },
   { id: "founder.groups", path: "founder/groups", label: "Work groups", optional: false, section: "team" },
   { id: "founder.team", path: "founder/team", label: "Who does what", optional: false, section: "team" },
-  { id: "founder.invite", path: "founder/invite", label: "Invite", optional: false, section: "invite" },
+  { id: "founder.invite", path: "founder/invite", label: "Officer preview", optional: false, section: "invite" },
   { id: "founder.ready", path: "founder/ready", label: "Ready", optional: false },
 ]
 export const MEMBER_STEPS: FlowStep[] = [

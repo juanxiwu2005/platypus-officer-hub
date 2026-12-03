@@ -8,15 +8,14 @@ import { SetupScreen } from "./setup/Screen"
 const c = onboardingCopy.founder.invite
 type Kind = "email" | "chat"
 
-/** The written invitation for a club: the email (with its subject line) or the short group-chat line, both with the club's own link. */
+/** Editable email and group chat examples for the club's local preview. */
 export function inviteText(kind: Kind, club: string, link: string, president: string): string {
   return (kind === "email" ? c.emailBody : c.chatBody).replaceAll("{club}", club).replaceAll("{link}", link).replaceAll("{name}", president)
 }
 
 /**
- * Founder screen 6 (ob-7): the invitation, as one message the president copies and sends from their own email or group chat. Nothing is
- * sent from here and nothing about the officers is listed: in a club made a minute ago nobody has been invited yet. The text can be edited
- * before copying (Reset text brings the original back). The club already exists, so there is no Back.
+ * Founder screen 6 offers editable email and group chat examples that describe the original browser profile required for the preview.
+ * The club already exists and the screen only copies text.
  */
 export function Invite() {
   const { state } = useStore()
@@ -33,6 +32,7 @@ export function Invite() {
   }
   return <SetupScreen id="ob-invite" title={c.title} back={false}>
     <div className="ob7-invite">
+      <p className="small muted">{c.localOnly}</p>
       <div className="ob7-row is-spread">
         <div className="seg" role="group" aria-label={c.style}>
           <button type="button" aria-pressed={kind === "email"} onClick={() => { setKind("email"); setCopied(null) }}>{c.email}</button>

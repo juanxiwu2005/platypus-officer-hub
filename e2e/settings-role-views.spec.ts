@@ -21,17 +21,20 @@ test.beforeEach(async ({ page }) => {
   await page.route("**/api/**", route => route.fulfill({ status: 503, json: { configured: false, message: "Offline role views" } }))
 })
 
-test("a regular officer reads People & roles with who manages it, and cannot change it", async ({ page }) => {
-  await page.goto("/#/settings")
+test("switching from the president to a regular officer keeps the mounted chart interactive and read-only", async ({ page }) => {
+  await page.goto("/#/settings?tab=people")
+  await closeRail(page)
+  const people = page.getByTestId("people-settings")
+  const treasurer = people.getByRole("button", { name: "Treasurer, Maya Chen", exact: true })
+  await expect(treasurer).toBeVisible()
+  await expect(people.getByTestId("invite-officers")).toBeVisible()
   await viewAs(page, "sam")
   await closeRail(page)
-  await nav(page).getByRole("button", { name: "People & roles", exact: true }).click()
-  const people = page.getByTestId("people-settings")
   await expect(people.getByTestId("settings-read-only")).toHaveText("Managed by Alex Rivera (President).")
   await expect(people.getByRole("button", { name: "+ Role" })).toHaveCount(0)
   await expect(people.getByTestId("invite-officers")).toHaveCount(0)
   // The chart can still be explored: the role opens in Details as text, with no field to change.
-  await people.getByRole("button", { name: "Treasurer, Maya Chen", exact: true }).click()
+  await treasurer.click()
   const inspector = page.getByTestId("rail").getByTestId("roles-inspector")
   await expect(inspector.getByRole("heading", { level: 3 })).toHaveText("Treasurer")
   await expect(inspector).toContainText("maya.chen@example.org")
@@ -51,6 +54,13 @@ test("a regular officer reads People & roles with who manages it, and cannot cha
   await expect(permissions.getByTestId("settings-read-only")).toHaveText("Managed by Alex Rivera (President).")
   await expect(permissions.getByRole("radio", { name: "Every officer" })).toBeDisabled()
   await expect(permissions.getByTestId("capability-roles.edit")).toContainText("President")
+  await nav(page).getByRole("button", { name: "People & roles", exact: true }).click()
+  await viewAs(page, "alex")
+  await closeRail(page)
+  await expect(people.getByTestId("settings-read-only")).toHaveCount(0)
+  await expect(people.getByTestId("invite-officers")).toBeVisible()
+  await treasurer.click()
+  await expect(inspector.getByRole("textbox", { name: "Title" })).toBeEditable()
 })
 
 test("an incoming officer's My preferences is read-only with one note and never says Saved", async ({ page }) => {

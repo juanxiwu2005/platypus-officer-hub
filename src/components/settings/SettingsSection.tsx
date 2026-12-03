@@ -16,7 +16,7 @@ export function SaveLine({ status, testId }: { status: SaveState; testId?: strin
   return <p role="status" className="save-line err" data-testid={testId}>{status.message}<button type="button" className="link" onClick={status.retry}>Retry</button></p>
 }
 
-export function SettingsSection({ title, intro, actions, status, readOnly, children, openGroups, testId }: {
+export function SettingsSection({ title, intro, actions, status, readOnly, keepBodyInteractive = false, children, openGroups, testId }: {
   title: string
   /** At most one short line. Longer explanations belong in an Info bubble beside the field. */
   intro?: ReactNode
@@ -24,6 +24,8 @@ export function SettingsSection({ title, intro, actions, status, readOnly, child
   status?: SaveState
   /** Why this viewer cannot change the section (e.g. from `ManagedBy`); null or absent when they can. */
   readOnly?: ReactNode
+  /** Interactive groups that hide their own edit controls remain available in read-only view. */
+  keepBodyInteractive?: boolean
   children: ReactNode
   /**
    * Sub-groups after the body that `readOnly` never disables, because someone who cannot change the section may still act there
@@ -39,7 +41,7 @@ export function SettingsSection({ title, intro, actions, status, readOnly, child
     </header>
     {intro && <p className="st-intro">{intro}</p>}
     {readOnly && <p className="st-readonly" data-testid="settings-read-only">{readOnly}</p>}
-    <fieldset className="st-body" disabled={!!readOnly}>{children}</fieldset>
+    <fieldset className="st-body" disabled={!!readOnly && !keepBodyInteractive}>{children}</fieldset>
     {openGroups}
   </section>
 }

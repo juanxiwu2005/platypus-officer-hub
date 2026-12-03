@@ -59,7 +59,7 @@ export default function App() {
       <Route path="start" element={<Navigate to="/welcome/start" replace />} />
       <Route path="setup" element={<Navigate to="/welcome/setup" replace />} />
       <Route path="officer" element={screen(<Officer />, "Opening your task…", true)} />
-      {/* Invitation links (Settings → Copy invite link / Try officer setup and Invite share /join?invite=…) open the member walkthrough; the query is kept.
+      {/* Local officer preview links and existing /join?invite=… addresses open the member walkthrough; the query is kept.
           Like the classic Join page they record nothing: they never write into, or complete, an attempt still open in this tab. */}
       <Route path="join" element={<Redirect to="/welcome/member/invitation" keepQuery outside />} />
       <Route element={<Layout />}>

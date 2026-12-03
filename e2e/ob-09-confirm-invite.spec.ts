@@ -3,7 +3,7 @@ import AxeBuilder from "@axe-core/playwright"
 import { onboardingRecord } from "./ob-helpers"
 import { onboardingCopy as c } from "../src/onboarding/copy"
 
-// OB-09, ob-7 (2026-12-02): finishing setup (Continue on Who does what creates the club), Invite (one message to copy) and Ready, then the
+// OB-09, ob-7 (2026-12-02): finishing setup (Continue on Who does what creates the club), the local officer preview link and Ready, then the
 // hand-over to the member preview. Run on desktop and phone. The server is not there (404). Nothing real is sent anywhere.
 const scan = async (page: Page) => (await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze()).violations.map(v => `${v.id}: ${v.nodes.map(n => n.target.join(" ")).join(" | ")}`)
 type Saved = { viewerId: string; today: string; org: { name: string; mission: string; goals: unknown[]; inviteCode: string; setupCompletedOn: string | null }; events: { name: string; date: string }[]; roles: { id: string; fn: string; holderId: string | null; displayName: string }[]; people: { id: string; name: string; email: string; phone: string; setupCompletedOn: string | null }[] }
@@ -56,7 +56,7 @@ const toTeam = async (page: Page, club = "Maple Club") => {
 }
 const toInvite = async (page: Page, club?: string) => { await toTeam(page, club); await cont(page); await expect(page).toHaveURL(/#\/welcome\/founder\/invite$/) }
 const toReady = async (page: Page, club?: string) => { await toInvite(page, club); await cont(page); await expect(page).toHaveURL(/#\/welcome\/founder\/ready$/) }
-const message = (page: Page) => page.getByRole("textbox", { name: t.invite.text })
+const previewMessage = (page: Page) => page.getByRole("textbox", { name: t.invite.text })
 
 test("Continue on Who does what creates the club once (a double click too): name, mission, work groups, automatic reminders, no first event", async ({ page }) => {
   await toTeam(page)
@@ -75,7 +75,7 @@ test("Continue on Who does what creates the club once (a double click too): name
   expect(s.org.settings.reminderMode).toBe("auto_email")
   expect(s.org.workflowTeams.map(x => x.name)).toEqual(["Club leadership", "Operations", "Marketing", "Finance"])
   expect(s.roles.map(r => r.displayName)).toEqual(expect.arrayContaining(["President", "Vice president", "Treasurer", "Events lead", "Marketing lead", "Secretary"]))
-  await expect(message(page)).toHaveValue(new RegExp(`#/join\\?invite=${s.org.inviteCode}`))
+  await expect(previewMessage(page)).toHaveValue(new RegExp(`#/join\\?invite=${s.org.inviteCode}`))
   const attempt = (await onboardingRecord(page)).attempts.at(-1)!
   expect(attempt.setupChoice).toBe("start-workspace")
   expect(attempt.steps.map(x => `${x.step}:${x.event}`)).toEqual(expect.arrayContaining(["founder.team:leave", "founder.invite:enter"]))
@@ -112,37 +112,60 @@ test("an old Confirm address lands on Who does what; Back walks the screens with
   expect((await demo(page))?.org.setupCompletedOn ?? null, "nothing was created").toBeNull()
 })
 
-test("Invite: one message to copy, as an email or for a group chat, with the club's link and no officer details; no list, no Back, nothing sent", async ({ page, context, browserName }) => {
-  if (browserName === "chromium") await context.grantPermissions(["clipboard-read", "clipboard-write"]).catch(() => undefined)
+test("the founder link opens this club in the same browser profile only", async ({ page, context, browser }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"])
   await toInvite(page)
   const s = await demo(page)
   const link = `${new globalThis.URL(page.url()).origin}/#/join?invite=${encodeURIComponent(s.org.inviteCode)}`
-  const president = s.people.find(p => p.id === s.roles.find(r => r.fn === "president")!.holderId)!.name
-  await expect(message(page)).toHaveValue(new RegExp(`^Subject: Join Maple Club on Platypus\n`))
-  for (const part of [link, president, "Maple Club"]) await expect(message(page)).toHaveValue(new RegExp(part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")))
-  for (const p of s.people.filter(x => x.name !== president)) { if (p.email) await expect(message(page)).not.toHaveValue(new RegExp(p.email.replace(/\./g, "\\."))) }
-  await expect(page.locator("main a[href]")).toHaveCount(0)                                  // nothing opens a mail or chat app
-  await expect(page.getByRole("list", { name: "Officers" })).toHaveCount(0)
-  await expect(page.locator("main")).not.toContainText("Open position")
+  await expect(page.getByText(t.invite.localOnly, { exact: true })).toBeVisible()
+  const email = await previewMessage(page).inputValue()
+  expect(email).toContain("Subject: Preview officer setup for Maple Club")
+  expect(email).toContain("in the browser profile where the club was set up")
+  expect(email).toContain(link)
+  for (const person of s.people) { if (person.email) expect(email).not.toContain(person.email) }
+  await expect(page.locator("main a[href]")).toHaveCount(0)
   await expect(page.getByRole("button", { name: "Back" })).toHaveCount(0)
-  await page.getByRole("button", { name: t.invite.chat }).click()
-  await expect(message(page)).toHaveValue(`Hey team! Maple Club is on Platypus now. Join here and pick your role (2 min): ${link}`)
-  await message(page).fill("Join us: " + link)
   await page.getByRole("button", { name: t.invite.copyMessage }).click()
   await expect(page.getByRole("button", { name: `✓ ${t.invite.copied}` })).toBeVisible()
-  expect(await page.evaluate(() => navigator.clipboard.readText()).catch(() => "Join us: " + link)).toBe("Join us: " + link)
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(email)
+
+  await page.getByRole("button", { name: t.invite.chat }).click()
+  const chat = `Preview Maple Club officer setup in the browser profile where the club was set up: ${link}`
+  await expect(previewMessage(page)).toHaveValue(chat)
+  await previewMessage(page).fill(`Fictional team preview. ${chat}`)
+  await page.getByRole("button", { name: t.invite.copyMessage }).click()
+  await expect(page.getByRole("button", { name: `✓ ${t.invite.copied}` })).toBeVisible()
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(`Fictional team preview. ${chat}`)
   await page.getByRole("button", { name: t.invite.reset }).click()
-  await expect(message(page)).toHaveValue(/^Hey team!/)
+  await expect(previewMessage(page)).toHaveValue(chat)
   await page.getByRole("button", { name: t.invite.copyLink }).click()
-  expect(await page.evaluate(() => navigator.clipboard.readText()).catch(() => link)).toBe(link)
+  await expect(page.getByRole("button", { name: `✓ ${t.invite.copied}` })).toBeVisible()
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(link)
+
+  const sameBrowser = await context.newPage()
+  await sameBrowser.goto(link)
+  await expect(sameBrowser.getByRole("heading", { name: "Maple Club" })).toBeVisible()
+  await expect(sameBrowser.getByTestId("member-strip")).toContainText("Previewing as")
+  await sameBrowser.close()
+
+  const other = await browser.newContext({ viewport: page.viewportSize() })
+  try {
+    const otherPage = await other.newPage()
+    await otherPage.goto(link)
+    await expect(otherPage.getByRole("heading", { name: c.invalidInvite })).toBeVisible()
+    await expect(otherPage.getByText(c.member.invitation.invalidTip)).toBeVisible()
+    await expect(otherPage.getByRole("button", { name: "Continue", exact: true })).toHaveCount(0)
+    await expect(otherPage.getByRole("link", { name: c.member.invitation.invalidHome })).toBeVisible()
+  } finally { await other.close() }
 })
 
-test("Copy without clipboard access selects the message and says what to do", async ({ page }) => {
+test("blocked clipboard access selects the preview message and explains manual copy", async ({ page }) => {
   await toInvite(page)
   await page.evaluate(() => { Object.defineProperty(navigator, "clipboard", { value: { writeText: () => Promise.reject(new Error("blocked")) }, configurable: true }) })
   await page.getByRole("button", { name: t.invite.copyMessage }).click()
   await expect(page.getByText(t.invite.copyFailed)).toBeVisible()
-  await expect(message(page)).toBeFocused()
+  await expect(previewMessage(page)).toBeFocused()
+  expect(await previewMessage(page).evaluate((input: HTMLTextAreaElement) => input.selectionStart === 0 && input.selectionEnd === input.value.length)).toBe(true)
 })
 
 test("Ready shows the club and its chart; See what your officers will see continues the same attempt into the member preview", async ({ page }) => {

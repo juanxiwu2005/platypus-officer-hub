@@ -771,7 +771,7 @@ export interface DemoState {
   silenceCases: SilenceCase[]
   protocolLog: ProtocolEntry[]
   officerGrants: OfficerGrant[]
-  /** Random per-browser demo signing key, generated at runtime; never an API/provider key. */
+  /** Random local workspace signing key and private task-draft namespace. */
   demoLinkKey: string
   /**
    * Activity record (R0, 2026-11-26; docs/feedback-fix/CHEERS_R0_CONTRACT.md): one event per meaningful action, IDs and small facts only,

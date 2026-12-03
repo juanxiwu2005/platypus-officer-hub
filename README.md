@@ -60,7 +60,7 @@ For the first browser-test run, install Chromium with `npx playwright install ch
 | `docs/` | Plans, operating guidance, acceptance evidence, and historical records |
 | `.github/` | CI, contribution templates, and Copilot entrypoint |
 
-The main prototype stores its organization state in browser storage. Optional server workspace storage is a separate feature, disabled by default; it does not establish production accounts or shared multi-user persistence. Demo officer links are not cross-device authentication.
+The main prototype stores organization state in the browser profile that ran setup. The officer preview link reopens that local club in the same profile. Earlier server workspace experiments are separate prototypes.
 
 ## Product boundaries
 

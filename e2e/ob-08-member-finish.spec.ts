@@ -102,7 +102,7 @@ test("the whole preview: Done saves the officer once, with no ASU ID, keeps the 
   const picked = ((await session(page, EXTRA_KEY))!.busyWeeks as string[]).slice()
   await cont(page)   // busy weeks -> done
   await expect(page).toHaveURL(/member\/done$/)
-  await expect(page.getByRole("heading", { name: "You're in." })).toBeVisible()
+  await expect(page.getByRole("heading", { name: "Preview complete." })).toBeVisible()
 
   const after = await club(page)
   const maya = after.people.find(p => p.id === "maya")!

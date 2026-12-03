@@ -2,9 +2,9 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { useLocation } from "react-router-dom"
 import { useStore } from "../data/store"
 import { clubDraft, type ClubDraft, type FirstEvent } from "../data/settings"
-import { DEFAULT_CLUB_BUFFER_DAYS, validClubBuffer } from "../data/settingsDefaults"
+import { DEFAULT_CLUB_BUFFER_DAYS } from "../data/settingsDefaults"
 import type { DemoState, StepTemplate, WorkflowBranch, WorkflowTeam } from "../data/types"
-import { orgSteps } from "../engine/playbooks"
+import { EVENT_STEPS } from "../engine/playbooks"
 import { withOwners } from "../engine/workflow"
 import type { ConstitutionDoc } from "../components/setup/ConstitutionStep"
 import type { ConstitutionRead } from "../lib/constitution"
@@ -63,17 +63,15 @@ const writeTab = (id: string | null) => { try { if (id) window.sessionStorage.se
 const newTab = () => { const id = crypto.randomUUID(); writeTab(id); return id }
 
 /**
- * A new walkthrough's draft. It keeps what a real tool would start with (the standard officer roles with fictional sample officers, the club's
- * workflow and buffer) and leaves empty what only the president can say: the club name, the mission, the goals and the first event.
+ * A new walkthrough starts with the standard rules and an empty workspace. The current president can keep their fictional profile.
  */
 export function freshDraft(state: DemoState): OnboardingDraft {
   const base = clubDraft(state)
-  const club: ClubDraft = { ...base, name: "", mission: "", goals: [], workspace: { ...base.workspace, planningNotes: "", files: [] } }
+  const club: ClubDraft = { ...base, name: "", mission: "", goals: [], workspace: { calendarUrl: "", messaging: "email", driveLink: "", planningNotes: "", files: [] } }
   return {
     club, doc: null, reading: { status: "idle" }, applied: false, structureTouched: false, missionTouched: false,
-    steps: withOwners(orgSteps(state), club.roles), workflowBranches: state.org.eventWorkflow?.branches ? structuredClone(state.org.eventWorkflow.branches) : undefined, workflowTouched: false,
-    // Any saved value Settings accepts (0 to 10) is kept, even one the setup buttons do not show; only a damaged value falls back to the default.
-    buffer: validClubBuffer(state.org.settings.clubBufferBusinessDays) ? state.org.settings.clubBufferBusinessDays : DEFAULT_CLUB_BUFFER_DAYS,
+    steps: withOwners(EVENT_STEPS, club.roles), workflowTouched: false,
+    buffer: DEFAULT_CLUB_BUFFER_DAYS,
     sentence: "", event: null, date: "", source: "", confirmed: false,
     inviteCode: crypto.randomUUID(), skipped: [],
     start: null, teams: presetGroups(), roleTeams: {},

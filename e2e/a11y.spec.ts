@@ -53,7 +53,7 @@ test("no accessibility violations on any setup step, with a constitution read", 
   await expect(page.getByRole("heading", { level: 1, name: "Who does what?" })).toBeVisible()
   expect(await scan(page)).toEqual([])
   await next()
-  await expect(page.getByRole("heading", { level: 1, name: "Invite your officers." })).toBeVisible()
+  await expect(page.getByRole("heading", { level: 1, name: "Preview officer setup" })).toBeVisible()
   expect(await scan(page)).toEqual([])
   await next()
   await expect(page.getByRole("heading", { level: 1, name: /is ready\.$/ })).toBeVisible()

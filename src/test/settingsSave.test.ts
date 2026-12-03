@@ -6,7 +6,7 @@ import {
   saveDirectory, saveProfile, saveRoles, validateDefaults, whyRefused, withPreferredChannel,
 } from "../data/settings"
 import {
-  CLUB_BUFFER_PRESETS, CLUB_BUFFER_RANGE, DEFAULT_EVENT_CREATORS, DEFAULT_ORG_SETTINGS, DEFAULT_TASK_DUE_DAYS, MISSING_REMINDER_MODE_MEANS,
+  CLUB_BUFFER_PRESETS, CLUB_BUFFER_RANGE, DEFAULT_CLUB_BUFFER_DAYS, DEFAULT_EVENT_CREATORS, DEFAULT_ORG_SETTINGS, DEFAULT_TASK_DUE_DAYS, MISSING_REMINDER_MODE_MEANS,
   PERSON_WEEKLY_EMAIL_LIMIT, effectiveReminderMode, reminderCap, withSettingsDefaults,
 } from "../data/settingsDefaults"
 import { PERSON_WEEKLY_EMAIL_LIMIT as POLICY_WEEKLY } from "../reminders/policy"
@@ -214,11 +214,11 @@ describe("one home for defaults", () => {
     expect(on(7)).toBe(7); expect(on(undefined)).toBe(DEFAULT_TASK_DUE_DAYS)
     expect(on(10)).toBe(DEFAULT_TASK_DUE_DAYS)   // formerly 1 to 30 were used though Settings refused them
   })
-  it("days early: setup keeps any saved value Settings accepts, and offers its presets inside that range", () => {
+  it("days early: a new club starts with the default, with all setup presets inside the allowed range", () => {
     const s = base(), withBuffer = (n: number) => ({ ...s, org: { ...s.org, settings: { ...s.org.settings, clubBufferBusinessDays: n } } })
-    expect(freshDraft(withBuffer(4)).buffer).toBe(4)
-    expect(freshDraft(withBuffer(0)).buffer).toBe(0)
-    expect(freshDraft(withBuffer(12)).buffer).toBe(3)
+    expect(freshDraft(withBuffer(4)).buffer).toBe(DEFAULT_CLUB_BUFFER_DAYS)
+    expect(freshDraft(withBuffer(0)).buffer).toBe(DEFAULT_CLUB_BUFFER_DAYS)
+    expect(freshDraft(withBuffer(12)).buffer).toBe(DEFAULT_CLUB_BUFFER_DAYS)
     expect(CLUB_BUFFER_PRESETS.every(n => n >= CLUB_BUFFER_RANGE.min && n <= CLUB_BUFFER_RANGE.max)).toBe(true)
   })
   it("a missing reminder mode means the lead sends; it is never filled in", () => {

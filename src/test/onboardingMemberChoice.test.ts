@@ -63,7 +63,7 @@ describe("member preview: the profile rules are Settings' rules", () => {
 
 describe("member preview: copy", () => {
   it("fills templates and counts only readable words", () => {
-    expect(fill(onboardingCopy.member.invitation.lead, { president: "Alex Rivera", role: "Treasurer" })).toBe("Alex Rivera invited you to be Treasurer")
+    expect(fill(onboardingCopy.member.invitation.boss, { boss: "President" })).toBe("Reports to President")
     expect(fill("Hi {name}", {})).toBe("Hi ")
     expect(wordCount("Previewing as Maya Chen · Change — now")).toBe(6)
   })

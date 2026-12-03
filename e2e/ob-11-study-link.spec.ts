@@ -69,7 +69,7 @@ test("the progress chain has three stages, Club, Team and Invite, and none of th
   await page.goto("/#/start")
   await nameScreen(page)
   await expect(page.getByRole("list", { name: c.progress }).getByRole("listitem")).toHaveCount(3)
-  for (const label of ["Club", "Team", "Invite"]) await expect(chainDot(page, label)).not.toContainText(/optional|skipped/)
+  for (const label of ["Club", "Team", "Preview"]) await expect(chainDot(page, label)).not.toContainText(/optional|skipped/)
   await expect(page.getByRole("button", { name: c.skip })).toHaveCount(0)
 })
 

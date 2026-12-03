@@ -7,7 +7,7 @@ import { canLead, isOfficer } from "./permissions"
 import { can, type Capability } from "./capabilities"
 import { roleChangeError } from "./roleEdits"
 import { seasonRecord, syncSeasonRoles } from "./handoff"
-import { CLUB_BUFFER_PRESETS, EVENT_CREATOR_CHOICES, FOLLOWUP_DAY_RANGE, MAX_EVENT_CREATORS, REMINDER_CAP_RANGE, TASK_DUE_CHOICES, validClubBuffer, validTaskDueDays } from "./settingsDefaults"
+import { CLUB_BUFFER_PRESETS, DEFAULT_ORG_SETTINGS, EVENT_CREATOR_CHOICES, FOLLOWUP_DAY_RANGE, MAX_EVENT_CREATORS, REMINDER_CAP_RANGE, TASK_DUE_CHOICES, validClubBuffer, validTaskDueDays } from "./settingsDefaults"
 import { applySchedule } from "../engine/schedule"
 import { buildEventNodes } from "../engine/playbooks"
 import { MAX_STEPS, PHASE_LIST, checkWorkflow, describeWorkflow, withOwners } from "../engine/workflow"
@@ -416,6 +416,8 @@ export function completeSetup(s: DemoState, d: ClubDraft, rawEvent: unknown, eve
   const cleanWorkspace = { ...s }, cleanOrg = { ...s.org }
   delete cleanWorkspace.matching
   delete cleanWorkspace.matchingContext
+  delete cleanWorkspace.deletedEvent
+  delete cleanWorkspace.taskEmails
   delete cleanWorkspace.activity // a new club starts a new activity record (R0); the prior club's events are not carried over
   delete cleanWorkspace.cheers // and no cheers from the prior club (R1)
   delete cleanWorkspace.learning // nor the prior club's people's learning progress (option B)
@@ -433,13 +435,14 @@ export function completeSetup(s: DemoState, d: ClubDraft, rawEvent: unknown, eve
   delete cleanOrg.workflowTeams
   delete cleanOrg.workflowPresetTeamIds
   delete cleanOrg.workflowRoleTeams
-  const { reminderMode: _earlier, matchingMode: _matchingMode, eventCreatorIds: earlierCreators, ...rest } = s.org.settings; void _earlier; void _matchingMode
-  // Chosen event creators are people: keep only those who are in the new club.
-  const creators = earlierCreators?.filter(id => people.some(p => p.id === id))
-  // Chosen roles carry over only when the new club still has them.
-  const creatorRoles = rest.eventCreatorRoleIds?.filter(id => roles.some(r => r.id === id))
-  const kept = { ...rest, ...(creators ? { eventCreatorIds: creators } : {}), ...(creatorRoles ? { eventCreatorRoleIds: creatorRoles } : {}) }
-  return applySchedule({ ...cleanWorkspace, viewerId: president.holderId!, org: { ...cleanOrg, name: d.name.trim(), mission: d.mission.trim(), goals: d.goals.map(g => ({ ...g, current: 0 })), workspace: d.workspace, setupCompletedOn: s.today, inviteCode, ...(steps ? { eventWorkflow: { steps, ...(branches ? { branches: structuredClone(branches) } : {}), updatedOn: s.today, summary: describeWorkflow(steps) } } : { eventWorkflow: undefined }), settings: { ...kept, reminderMode: reminderMode ?? DEFAULT_REMINDER_MODE, ...(taskDueDays ? { taskDueDays } : {}), ...(clubBufferBusinessDays !== undefined ? { clubBufferBusinessDays } : {}) } }, roles, people, events: event ? [event] : [], nodes, nudges: [], contributions: [], contacts: [], organizations: [], interactions: [], funding: [], handoff: null, handoffRoles: [], roleTerms: [], archivedRoles: [], feedback: [], changeSets: [], extensionRequests: [], notifications: [], silenceCases: [], protocolLog: [], officerGrants: [] })
+  delete cleanOrg.board
+  const settings: OrgSettings = {
+    ...structuredClone(DEFAULT_ORG_SETTINGS),
+    reminderMode: reminderMode ?? DEFAULT_REMINDER_MODE,
+    ...(taskDueDays !== undefined ? { taskDueDays } : {}),
+    ...(clubBufferBusinessDays !== undefined ? { clubBufferBusinessDays } : {}),
+  }
+  return applySchedule({ ...cleanWorkspace, viewerId: president.holderId!, org: { ...cleanOrg, name: d.name.trim(), mission: d.mission.trim(), goals: d.goals.map(g => ({ ...g, current: 0 })), workspace: d.workspace, setupCompletedOn: s.today, inviteCode, ...(steps ? { eventWorkflow: { steps, ...(branches ? { branches: structuredClone(branches) } : {}), updatedOn: s.today, summary: describeWorkflow(steps) } } : { eventWorkflow: undefined }), settings }, roles, people, events: event ? [event] : [], nodes, nudges: [], contributions: [], contacts: [], organizations: [], interactions: [], funding: [], handoff: null, handoffRoles: [], roleTerms: [], archivedRoles: [], feedback: [], changeSets: [], extensionRequests: [], notifications: [], silenceCases: [], protocolLog: [], officerGrants: [] })
 }
 
 /**
@@ -448,7 +451,10 @@ export function completeSetup(s: DemoState, d: ClubDraft, rawEvent: unknown, eve
  */
 export function startWorkspace(s: DemoState, d: ClubDraft, rawEvent: unknown, eventDate: string, inviteCode: string, taskDueDays?: number, clubBufferBusinessDays?: number, workflow?: StepTemplate[], reminderMode?: ReminderMode | null, branches?: WorkflowBranch[]): DemoState {
   const club = completeSetup(s, d, rawEvent, eventDate, inviteCode, taskDueDays, clubBufferBusinessDays, workflow, reminderMode, branches)
-  return club === s ? s : withSampleScenario(club, seedDemo(club.today, "v2"))
+  if (club === s) return s
+  const sample = seedDemo(club.today, "v2")
+  // Sample task IDs can repeat in a new club. Give its private drafts and signed task links a fresh key.
+  return withSampleScenario({ ...club, demoLinkKey: sample.demoLinkKey }, sample)
 }
 
 export const clubDraft = (s: DemoState): ClubDraft => structuredClone({ name: s.org.name, mission: s.org.mission, goals: s.org.goals, roles: s.roles, people: s.people, workspace: s.org.workspace })

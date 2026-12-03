@@ -13,7 +13,7 @@ describe("OB-09 invitation links", () => {
   const link = inviteUrl("a b&c", "https://example.org", "/app/")
   it("is the Settings link: origin, path, #/join?invite=<encoded code>", () => expect(link).toBe("https://example.org/app/#/join?invite=a%20b%26c"))
   it("writes one English sentence with the club and the link, in both channels", () => {
-    expect(inviteMessage("Maple Club", link)).toBe(`Join Maple Club on Platypus as an officer: ${link}`)
+    expect(inviteMessage("Maple Club", link)).toBe(`Preview Maple Club officer setup in the browser profile where the club was set up: ${link}`)
     expect(whatsappHref("Maple Club", link)).toBe(`https://wa.me/?text=${encodeURIComponent(inviteMessage("Maple Club", link))}`)
     const mail = emailHref("Maple Club", link)
     expect(mail.startsWith("mailto:?subject=")).toBe(true)

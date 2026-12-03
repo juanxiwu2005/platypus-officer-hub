@@ -22,8 +22,7 @@ export const combinedStatus = (last: SaveState, other: SaveState): SaveState => 
 /**
  * Settings › People & roles (Settings overhaul ②B/③B): the chart or contact list with its inspector, closed roles, and the invite link.
  * Roles save with saveRoles and officers' contact fields with saveDirectory, each through useSectionSave; the section shows one save line.
- * Everyone can explore it; only the president and VP change it. The read-only line is drawn here rather than through SettingsSection's
- * `readOnly`, whose disabled fieldset would also switch off the chart, the view switch and the inspector's Close.
+ * Everyone can explore it. The president and VP can change it.
  * "Change this role" (move work, close the role) saves at once, so a pending rename is saved first: closing a role just renamed closes it
  * under its new title.
  */
@@ -39,10 +38,9 @@ export default function PeopleSettings() {
   const problem = directoryProblem(state, directory.value)
   const onRoles = (next: Role[], now = false) => { setLast("roles"); roles.set(next, now) }
   const onPerson = (personId: string, patch: PersonPatch) => { setLast("directory"); directory.set(entries => entries.map(e => e.id === personId ? { ...e, ...patch } : e)) }
-  const invite = can(state, "invite") && <details className="rt-invite" data-testid="invite-officers"><summary className="btn small">Invite officers</summary><div className="rt-invite-panel"><InviteLink code={state.org.inviteCode} /></div></details>
+  const invite = can(state, "invite") && <details className="rt-invite" data-testid="invite-officers"><summary className="btn small">Officer setup preview</summary><div className="rt-invite-panel"><InviteLink code={state.org.inviteCode} /></div></details>
 
-  return <SettingsSection title="People & roles" testId="people-settings" status={readOnly ? undefined : status} actions={invite || undefined}>
-    {managedBy && <p className="st-readonly" data-testid="settings-read-only">{managedBy}</p>}
+  return <SettingsSection title="People & roles" testId="people-settings" status={readOnly ? undefined : status} actions={invite || undefined} readOnly={managedBy} keepBodyInteractive>
     <div className="pp-body">
       <PeopleChart roles={roles.value} people={people} onRoles={onRoles} onPerson={onPerson} readOnly={readOnly} fieldError={problem} roleTools={roleId => <div className="form-stack" onClickCapture={roles.flush}><RoleTools roleId={roleId} /></div>} />
       <ClosedRoles />

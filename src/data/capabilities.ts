@@ -142,7 +142,7 @@ const ROWS: { id: Capability; label: string; where: SettingsTabId }[] = [
   { id: "club.edit", label: "Change the club's name, mission and goals", where: "club" },
   { id: "roles.edit", label: "Edit roles and the officer directory", where: "people" },
   { id: "roles.setFunction", label: "Make a role president, vice president or finance", where: "people" },
-  { id: "invite", label: "Invite officers", where: "people" },
+  { id: "invite", label: "Open officer setup preview", where: "people" },
   { id: "events.create", label: "Create, change, cancel, archive and delete events", where: "permissions" },
   { id: "events.editSteps", label: "Edit an event's steps", where: "workflow" },
   { id: "workflow.edit", label: "Edit workflows and teams", where: "workflow" },

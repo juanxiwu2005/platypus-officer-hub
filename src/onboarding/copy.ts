@@ -7,7 +7,7 @@
 export const onboardingCopy = {
   // shell
   exit: "Exit", back: "Back", next: "Continue", skip: "Skip for now", progress: "Walkthrough progress", enterHint: "to continue",
-  sections: { club: "Club", team: "Team", invite: "Invite" },
+  sections: { club: "Club", team: "Team", invite: "Preview" },
   demo: "Demo", demoNote: "Fictional data. It stays in this browser.",
   // welcome gate (OB-03)
   welcomeTitle: "Welcome to Platypus", welcomeLead: "Your club's chief of staff.",
@@ -77,26 +77,25 @@ export const onboardingCopy = {
       ],
       fields: { name: "Event name", date: "Event date", type: "Event type", headcount: "Headcount", venue: "Venue", food: "Food", funding: "Funding", speaker: "Includes a guest speaker", source: "Planned with" },
     },
-    // Invite (ob-7): one message to copy, as an email or for a group chat. links.ts still builds the link and the short message.
     invite: {
-      title: "Invite your officers.", email: "Email", chat: "Group chat", style: "Message style", text: "Invitation message",
-      copyMessage: "Copy message", copyLink: "Copy link", copied: "Copied", copyFailed: "Press Ctrl+C to copy.", reset: "Reset text",
-      subject: "Join {club} on Platypus", message: "Join {club} on Platypus as an officer: {link}",
-      emailBody: "Subject: Join {club} on Platypus\n\nHi everyone,\n\nI set up {club} on Platypus so we can plan events, split the work and keep each other on track, all in one place.\n\nJoin here and pick your role. It takes about two minutes:\n{link}\n\nLet's make this our best year yet.\n{name}",
-      chatBody: "Hey team! {club} is on Platypus now. Join here and pick your role (2 min): {link}",
-      preview: "See what your officers will see", today: "Go to Reminders",
+      title: "Preview officer setup", localOnly: "Works only in this browser profile.",
+      email: "Email", chat: "Group chat", style: "Message style", text: "Preview message",
+      linkLabel: "Officer preview link", copyLink: "Copy link", copyMessage: "Copy message", copied: "Copied", copyFailed: "Copy the selected text manually.", open: "Open officer preview", reset: "Reset text",
+      subject: "Preview officer setup for {club}", message: "Preview {club} officer setup in the browser profile where the club was set up: {link}",
+      emailBody: "Subject: Preview officer setup for {club}\n\nHi everyone,\n\nThis link previews {club} officer setup in the browser profile where the club was set up. Open it there to try the steps.\n{link}\n\n{name}",
+      chatBody: "Preview {club} officer setup in the browser profile where the club was set up: {link}",
     },
     ready: { title: "{club} is ready.", roles: "roles", groups: "work groups", named: "officers named", today: "Go to Reminders", preview: "See what your officers will see" },
   },
   // member preview (OB-07, OB-08): Invitation (with name and email since ob-6), Reminders, Busy weeks, Done
   member: {
     invitation: {
-      cta: "Continue", lead: "{president} invited you to be {role}", boss: "Reports to {boss}", president: "Your president",
+      cta: "Continue", lead: "Preview setup for", boss: "Reports to {boss}",
       gets: ["One thing at a time.", "Reminders where you choose.", "Never called out in public."],
-      trust: "Nothing is sent automatically.",
+      trust: "Changes stay in this browser.",
       previewing: "Previewing as", change: "Change", changeLabel: "Preview as",
       name: "Name", email: "Email", duplicate: "Choose a distinct fictional name.",
-      invalidTip: "Open the link in the browser where the club was set up.", invalidRetry: "Use this browser's invitation", invalidHome: "Go to Reminders",
+      invalidTip: "Open the link in the browser profile where the club was set up.", invalidHome: "Return to Platypus",
     },
     reminders: {
       title: "Where should reminders go?", whatsapp: "WhatsApp", sms: "SMS", email: "Email", morning: "Morning", evening: "Evening", timeLabel: "Reminder time",
@@ -110,12 +109,12 @@ export const onboardingCopy = {
       weekOf: "Week of {date}", finals: "finals week", brk: "break", between: "between semesters", holiday: "holiday", busy: "busy", autoAvoided: "already avoided",
     },
     done: {
-      title: "You're in.", cta: "Open my tasks", empty: "You'll see tasks here when your president assigns one.",
+      title: "Preview complete.", cta: "Open my tasks", empty: "You'll see tasks here when your president assigns one.",
       emptyPreview: "Tasks lists what's yours, with the club date.", first: "Your first task", due: "Club date",
       saveFailed: "We couldn't save your choices: {problem}", back: "Go back and fix it",
       storageFailed: "Saving failed. Keep this tab open and try again.", retry: "Try again",
     },
   },
   // errors
-  invalidInvite: "This invitation link isn't working. Ask your president to send a new one.",
+  invalidInvite: "This officer preview is unavailable here.",
 } as const
