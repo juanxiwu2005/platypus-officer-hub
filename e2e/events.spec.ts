@@ -184,10 +184,10 @@ test("event and budget edits persist after reload and Reset demo restores both",
   const editor = page.getByTestId("budget-line-detail")
   await budget.getByRole("button", { name: "Edit Catering", exact: true }).click()
   await editor.getByLabel("Quantity", { exact: true }).fill("35")
-  await editor.getByLabel("Status", { exact: true }).selectOption("purchase_approval")
+  await editor.getByRole("combobox", { name: "Status", exact: true }).selectOption("purchase_approval")
   await editor.getByRole("button", { name: "Save changes" }).click()
   await budget.getByRole("button", { name: "Edit Event supplies", exact: true }).click()
-  await editor.getByLabel("Status", { exact: true }).selectOption("purchase_approval")
+  await editor.getByRole("combobox", { name: "Status", exact: true }).selectOption("purchase_approval")
   await editor.getByRole("button", { name: "Save changes" }).click()
   await expect(budget.locator("tfoot")).toContainText("$2,200.00")
   await page.getByTestId("view-flow").click()
@@ -198,13 +198,13 @@ test("event and budget edits persist after reload and Reset demo restores both",
   await page.getByTestId("view-budget").click()
   await budget.getByRole("button", { name: "Edit Catering", exact: true }).click()
   await expect(editor.getByLabel("Quantity", { exact: true })).toHaveValue("35")
-  await expect(editor.getByLabel("Status", { exact: true })).toHaveValue("purchase_approval")
+  await expect(editor.getByRole("combobox", { name: "Status", exact: true })).toHaveValue("purchase_approval")
   await editor.getByRole("button", { name: "Cancel", exact: true }).click()
   await resetDemo(page)
   await expect(page.getByTestId("event-date-text")).toHaveAttribute("datetime", "2027-03-25")
   await budget.getByRole("button", { name: "Edit Catering", exact: true }).click()
   await expect(editor.getByLabel("Quantity", { exact: true })).toHaveValue("30")
-  await expect(editor.getByLabel("Status", { exact: true })).toHaveValue("food_exception_permit")
+  await expect(editor.getByRole("combobox", { name: "Status", exact: true })).toHaveValue("food_exception_permit")
 })
 
 test("budget inputs stay in Details, where a refused line item can be retried and deleted", async ({ page }) => {
@@ -223,15 +223,15 @@ test("budget inputs stay in Details, where a refused line item can be retried an
 
   await add.click()
   await editor.getByLabel("Item", { exact: true }).fill("Fictional printing")
-  await editor.getByLabel("Category", { exact: true }).selectOption("speaker")
+  await editor.getByRole("combobox", { name: "Category", exact: true }).selectOption("speaker")
   await editor.getByLabel("Quantity", { exact: true }).fill("12")
   await editor.getByLabel("Unit price ($)", { exact: true }).fill("3.25")
   for (const label of ["Quantity", "Unit price ($)"]) {
     const field = await editor.getByLabel(label, { exact: true }).boundingBox()
     expect(field!.width).toBeGreaterThanOrEqual(100)
   }
-  await editor.getByLabel("Funding source", { exact: true }).selectOption("sponsor")
-  await editor.getByLabel("Status", { exact: true }).selectOption("quote_gather")
+  await editor.getByRole("combobox", { name: "Funding source", exact: true }).selectOption("sponsor")
+  await editor.getByRole("combobox", { name: "Status", exact: true }).selectOption("quote_gather")
   await expect(editor).toContainText("$39.00")
   await expect(budget.locator("input, select, textarea")).toHaveCount(0)
   await page.evaluate(() => {
