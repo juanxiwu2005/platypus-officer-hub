@@ -264,7 +264,7 @@ describe("reminder centre (concept F): one email per person", () => {
   it("review_then_self: each email opens in Gmail; I sent this appears only after the draft was opened, then records as manual", async () => {
     show(seedClub("review_then_self"))
     expect(screen.queryByTestId("send-all-digests")).toBeNull()
-    expect(summaryOf("red")).toContain("3 emails to send")
+    expect(summaryOf("red")).toContain("3 email drafts")
     const maya = within(await openEmail("maya"))
     expect(maya.queryByRole("button", { name: /^Simulate/ })).toBeNull()
     const draft = await maya.findByRole("link", { name: "Open in Gmail" })
