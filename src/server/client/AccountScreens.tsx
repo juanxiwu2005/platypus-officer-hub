@@ -270,6 +270,7 @@ export function JoinSeats({ seats, person, error, signedIn, email, onPick, onCon
       {missing && !person && <p id="server-seat-err" className="server-field-err">{c.join.pick}</p>}
       <Problem text={error} />
       <Submit busy={busy} label={signedIn ? c.join.join : c.join.continue} />
+      {signedIn && <div className="server-links"><Quiet onClick={onSkip} testId="join-back">{c.start.back}</Quiet></div>}
     </form>
   </AuthLayout>
 }
