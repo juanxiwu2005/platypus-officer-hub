@@ -91,13 +91,11 @@ permissions so I can test quickly." In server mode the server refuses `setViewer
   the demo's "Viewing as … Switch back" line is no longer shown (its button sent the refused `setViewer`).
 - **Audit.** `audit_events.person_id` and `actor_user_id` stay the real seat and account; the acted-as seat goes into
   `detail.acting_as`. Migration `supabase/migrations/20261203020000_audit_acting_as.sql` adds an optional `p_acting_as` to
-  `save_club` (no new column). It is **not applied** to any database yet.
+  `save_club` (no new column). **Applied to `wfdmptwilszjuzcvtkvu` on 2026-12-03** at Juanxi's request, after a rolled-back dry run there: a plain save and a save with `p_acting_as` both wrote the new version and one audit row (the second with `detail.acting_as`), a stale version returned null, and `anon`/`authenticated` cannot execute it. Calls without `p_acting_as` work unchanged, so the current previews keep saving.
 
 **Owner steps.**
 
-1. Apply migration `20261203020000_audit_acting_as` to `wfdmptwilszjuzcvtkvu` (Supabase SQL editor or migrations) **before**
-   switching the flag on. Without it, ordinary saves keep working, but any save made while testing as another member fails
-   with "The club could not be reached" (`Supabase REST 404` in the function log).
+1. ~~Apply migration `20261203020000_audit_acting_as` to `wfdmptwilszjuzcvtkvu`~~: done 2026-12-03.
 2. Netlify → Site configuration → Environment variables: set `PLATYPUS_TEST_VIEW_AS` = `on` for the **Deploy previews** context
    only. **Never set it for Production.** Remove it once testing ends.
 
