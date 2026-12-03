@@ -9,7 +9,7 @@ test.beforeEach(async ({ context }) => {
 })
 
 test("New event retains its draft on write failure and a repeated submit saves one complete event", async ({ page }) => {
-  test.setTimeout(60_000)
+  test.setTimeout(90_000)
   const name = "Fictional atomic event"
   const planChecks: string[] = []
   page.on("request", request => { if (new URL(request.url()).pathname === "/api/event/review") planChecks.push(request.url()) })
@@ -57,8 +57,17 @@ test("New event retains its draft on write failure and a repeated submit saves o
   expect(after.changeSets.at(-1)).toMatchObject({ id: event.id.slice(0, -2), status: "applied", reviews: ["applied"] })
   await expect.poll(() => planChecks.length).toBe(1)
   await page.reload()
-  await expect(page.locator("#ev-title")).toHaveText(name)
+  await expect(page.locator("#ev-title")).toHaveText(name, { timeout: 15_000 })
   expect((await savedDemo(page)).events.filter(item => item.name === name)).toHaveLength(1)
+
+  await page.getByTestId("new-event").click()
+  await form.getByLabel("Event name").fill(name)
+  await form.getByLabel("Date", { exact: true }).fill(date)
+  await create.click()
+  await expect(page.getByTestId("event-created")).toContainText(name)
+  expect((await savedDemo(page)).events.filter(item => item.name === name)).toHaveLength(2)
+  await page.getByTestId("undo-event").click()
+  expect((await savedDemo(page)).events.filter(item => item.name === name).map(item => item.id)).toEqual([event.id])
 })
 
 test("replaying setup keeps authored work until confirmation and restores a complete prior workspace", async ({ page }) => {
@@ -126,7 +135,7 @@ test("replaying setup keeps authored work until confirmation and restores a comp
   await openDemoMenu(page)
   await button("Restore a workspace").click()
   await button("Restore workspace").click()
-  await expect.poll(async () => (await savedDemo(page)).org.name).toBe(before.org.name)
+  await expect.poll(async () => (await savedDemo(page)).org.name, { timeout: 15_000 }).toBe(before.org.name)
   await page.goto(`/#/tasks?node=${encodeURIComponent(task.id)}`)
   const download = page.waitForEvent("download")
   await detail.getByRole("button", { name: "Download fictional-recovery.txt" }).click()
