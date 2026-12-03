@@ -1,7 +1,10 @@
 # Server migration, step 1: sign-in, shared club storage, server-side permissions
 
-**Decision (Juanxi, 2026-12-03):** move Platypus from browser-only storage to a server. Use the Supabase project `platypus`
-(ref `kvfekliclfnxfszgkspb`, organization Platypus, free plan, region us-west-1). On first sign-in nothing is imported from the
+**Decision (Juanxi, 2026-12-03):** move Platypus from browser-only storage to a server. Use Juanxi's existing Supabase project `Platypus`
+(ref `wfdmptwilszjuzcvtkvu`, organization juanxiwu2005, free plan, region us-east-2). A second project, `platypus`
+(ref `kvfekliclfnxfszgkspb`, organization Platypus), was created by mistake in this session because the Supabase connector could
+not see Juanxi's organization. The first preview test then failed because Netlify pointed at his project and the tables existed
+only in the other one. It is not used, and removing or pausing it is Juanxi's call. On first sign-in nothing is imported from the
 browser: every account starts fresh. Step 1 covers sign-in, shared storage for a club and server-side permissions. Automatic
 email sending is step 2. Work is built in separate git worktrees (database, server API, sign-in and sync) and integrated on
 `fix/batch1-pre-study-fixes`; `main` changes only through a reviewed PR that Juanxi approves.
@@ -41,7 +44,7 @@ Built and verified; server mode is **off** everywhere until the owner sets the v
 
 | Work package | Worktree branch | Result |
 | --- | --- | --- |
-| Database | `feat/server-db` | Migration `club_storage` applied to `platypus`. Checked in a rolled-back transaction and against the live API with the publishable key: anonymous and signed-in browsers cannot read `clubs`, cannot change memberships, cannot call `create_club`/`join_club`. |
+| Database | `feat/server-db` | Migration `club_storage` applied to the unused project `kvfekliclfnxfszgkspb` and verified there; **not yet applied to `wfdmptwilszjuzcvtkvu`**. Checked in a rolled-back transaction and against the live API with the publishable key: anonymous and signed-in browsers cannot read `clubs`, cannot change memberships, cannot call `create_club`/`join_club`. |
 | Server API | `feat/server-api` | `/api/club/{me,load,actions,create,join,seats}`; 20 unit tests (handler with an in-memory database, REST adapter with a recorded fetch); the function bundles and answers 503/401/404/405 correctly under Node. |
 | Sign-in and sync | `feat/server-auth` | Server-mode chunk, `StoreProvider` `remote`, `ClubSync` (5 unit tests). Browser check of the production build with the flag on, `/api/club/*` answered by the real handler: sign-in screen, founder setup creates the club once with no sample events, reload loads from the server, invite → seat picker → join → officer setup saved through `/actions`, view-as and reset refused, polling, sign-out. |
 
@@ -49,9 +52,9 @@ Built and verified; server mode is **off** everywhere until the owner sets the v
 
 1. **Netlify → Site configuration → Environment variables.** Start with the *Deploy previews* context only:
    - `VITE_PLATYPUS_SERVER` = `on`
-   - `VITE_SUPABASE_URL` = `https://kvfekliclfnxfszgkspb.supabase.co`
+   - `VITE_SUPABASE_URL` = `https://wfdmptwilszjuzcvtkvu.supabase.co`
    - `VITE_SUPABASE_PUBLISHABLE_KEY` = the `sb_publishable_...` key from Supabase → Project Settings → API Keys (public by design)
-   - `SUPABASE_URL` = `https://kvfekliclfnxfszgkspb.supabase.co`
+   - `SUPABASE_URL` = `https://wfdmptwilszjuzcvtkvu.supabase.co`
    - `SUPABASE_SECRET_KEY` = a secret key from the same page (`sb_secret_...`). Secret: paste it only into Netlify, never into
      chat, files or commits. Mark it as secret in Netlify.
 2. **Supabase → Authentication → URL Configuration.** Site URL: the production address. Redirect URLs: the production address and
@@ -62,8 +65,8 @@ Built and verified; server mode is **off** everywhere until the owner sets the v
 4. **Supabase → Authentication → Emails → Templates.** Supabase's default emails carry only the link, so the sign-in screen's
    6-digit code is missing until the templates show it. Add `Your code: {{ .Token }}` to both **Magic Link** (returning accounts)
    and **Confirm signup** (an address signing in for the first time). The link keeps working either way.
-   All four Netlify Supabase values must come from the same project (`kvfekliclfnxfszgkspb`): a URL or key from another project
-   signs in there and then fails with `Supabase REST 404` in the function log, because the tables exist only in `platypus`.
+   All four Netlify Supabase values must come from the same project (`wfdmptwilszjuzcvtkvu`): a URL or key from another project
+   signs in there and then fails with `Supabase REST 404` in the function log, because the tables exist only where the migration was applied.
 5. Production: set the same variables for the Production context only when Juanxi approves the switch. Until then production is the
    browser demo.
 
