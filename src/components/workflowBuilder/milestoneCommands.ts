@@ -272,6 +272,27 @@ export function assignMilestoneBranchTeam(snapshot: BuilderSnapshot, branchId: s
   } }
 }
 
+/**
+ * Task Details "Done by": give one task to a team. A task on a team branch moves into a branch of that team, preferring
+ * one with the same interval, then any branch of the team, else a new branch with the current interval. A main-line
+ * task only changes its team mapping. An invalid move leaves the snapshot unchanged.
+ */
+export function setMilestoneTaskTeam(snapshot: BuilderSnapshot, key: string, teamId: string, branchId = `route-${newBuilderStepId()}`): BuilderSnapshot {
+  const current = ensureMilestoneSnapshot(snapshot), graph = current.milestoneGraph!
+  if (!teamId || !current.steps.some(step => step.key === key)) return current
+  if (graph.spine.includes(key)) return current.stepTeams[key] === teamId ? current : { ...current, stepTeams: { ...current.stepTeams, [key]: teamId } }
+  const source = graph.teamBranches.find(branch => branch.stepIds.includes(key))
+  if (source?.teamId === teamId) return current.stepTeams[key] === teamId ? current : { ...current, stepTeams: { ...current.stepTeams, [key]: teamId } }
+  const interval = source ? { fromId: source.fromId, toId: source.toId } : defaultInterval(graph, current.steps.find(step => step.key === key)?.phase === "close")
+  const existing = graph.teamBranches.find(branch => branch.teamId === teamId && branch.fromId === interval.fromId && branch.toId === interval.toId)
+    ?? graph.teamBranches.find(branch => branch.teamId === teamId)
+  const base = existing ? current : addMilestoneBranch(current, { teamId, ...interval }, branchId)
+  const target = existing ?? base.milestoneGraph!.teamBranches.find(branch => branch.id === branchId)
+  if (!target) return current
+  const moved = source ? moveMilestoneTask(base, key, target.id) : placeUnplacedTask(base, key, target.id)
+  return moved === base ? current : moved
+}
+
 /** Put a task that has no graph position at the end of a branch; its definition is not touched. */
 function placeUnplacedTask(snapshot: BuilderSnapshot, key: string, branchId: string): BuilderSnapshot {
   const step = snapshot.steps.find(item => item.key === key)

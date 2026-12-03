@@ -7,10 +7,11 @@ import { EVENT_STEPS } from "../../engine/playbooks"
 import { branchConditions, conditionLabel, placementOf, resolveBranches } from "../../engine/workflowBranches"
 import { workflowStepKind } from "../../engine/workflowStepKind"
 import { workflowMilestoneDates, workflowMilestoneTaskDate, WORKFLOW_START, WORKFLOW_DONE } from "../../engine/workflowMilestones"
+import { deadlineGroupLabel, deadlineGroupOf, setTaskDeadlineGroup, sortedDeadlineGroups } from "../../engine/deadlineGroups"
 import { fmtLong } from "../../lib/dates"
 import { WorkflowEffortInput } from "../setup/WorkflowEffortInput"
 import { builderDeletionReason, deleteBuilderStep, graphError, type BuilderPolicy, type BuilderSnapshot } from "./model"
-import { addMilestoneBranch, assignMilestoneBranchTeam, moveMilestoneTask } from "./milestoneCommands"
+import { addMilestoneBranch, assignMilestoneBranchTeam, moveMilestoneTask, setMilestoneTaskTeam } from "./milestoneCommands"
 import type { BuilderTeam } from "./timeline"
 
 interface Props {
@@ -104,6 +105,7 @@ function BranchDetails({ selected, snapshot, graph, teams, onChange, onSelect, o
 
 function TaskDetails({ step, graph, snapshot, state, teams, policy, eventDate, onChange, onInsert, onClose, onConnect }: Props & { step: StepTemplate; graph: WorkflowMilestoneGraph }) {
   const { steps, branches } = snapshot
+  const [deadlineNote, setDeadlineNote] = useState<{ text: string; error: boolean } | null>(null)
   const patch = (value: Partial<StepTemplate>) => onChange({ ...snapshot, steps: steps.map(item => item.key === step.key ? { ...item, ...value } : item) })
   const labels = roleLabels(state.roles), locked = isAsuStep(step), cannotDelete = builderDeletionReason(step, policy, steps)
   // A step that came with the preset can be brought back by Versions → Restore Platypus preset.
@@ -115,32 +117,57 @@ function TaskDetails({ step, graph, snapshot, state, teams, policy, eventDate, o
   const route = graph.teamBranches.find(item => item.stepIds.includes(step.key)), anchor = graph.taskAnchors[step.key]
   const anchorPatch = (value: Partial<typeof anchor>) => onChange({ ...snapshot, milestoneGraph: { ...graph, taskAnchors: { ...graph.taskAnchors, [step.key]: { ...anchor, ...value } } } })
   const due = workflowMilestoneTaskDate(graph, step.key, eventDate)
+  const teamId = route?.teamId ?? snapshot.stepTeams[step.key] ?? ""
+  const groups = graph.deadlineGroups ? sortedDeadlineGroups(graph) : null, group = deadlineGroupOf(graph, step.key)
+  const chooseGroup = (groupId: string) => {
+    const result = setTaskDeadlineGroup(steps, graph, step.key, groupId)
+    if (result.error) { setDeadlineNote({ text: result.error, error: true }); return }
+    if (result.graph === graph || onChange({ ...snapshot, milestoneGraph: result.graph })) setDeadlineNote(result.warning ? { text: result.warning, error: false } : null)
+  }
   return <>
     <label>Task name<input value={step.title} maxLength={120} onChange={event => patch({ title: event.target.value })} /></label>
-    <label>Step type<select value={workflowStepKind(step, branches)} onChange={event => patch({ stepKind: event.target.value as "core" | "situation" })}><option value="core">Core event step</option><option value="situation">Situation-based step</option></select></label>
-    <label>Team branch<select value={route?.id ?? "__main__"} onChange={event => onChange(moveMilestoneTask(snapshot, step.key, event.target.value))}><option value="__main__">Main line</option>{graph.teamBranches.map(branch => <option key={branch.id} value={branch.id}>{teams.find(team => team.id === branch.teamId)?.name ?? "Choose team"} · {milestoneStationTitle(graph, steps, branch.fromId)} → {milestoneStationTitle(graph, steps, branch.toId)}</option>)}</select></label>
-    <label>Team<select value={route?.teamId ?? snapshot.stepTeams[step.key] ?? ""} onChange={event => { if (route) { onChange(assignMilestoneBranchTeam(snapshot, route.id, event.target.value)); return } const mapping = { ...snapshot.stepTeams }; if (event.target.value) mapping[step.key] = event.target.value; else delete mapping[step.key]; onChange({ ...snapshot, stepTeams: mapping }) }}><option value="">Choose team</option>{teams.map(team => <option value={team.id} key={team.id}>{team.name}</option>)}</select></label>
-    <label>Done by<select value={step.ownerRoleId ?? ""} onChange={event => { const role = state.roles.find(candidate => candidate.id === event.target.value); patch({ ownerRoleId: role?.id ?? null, ...(role ? { fn: role.fn } : {}) }) }}><option value="">Unassigned</option>{state.roles.filter(role => role.fn !== "advisor").map(role => <option value={role.id} key={role.id}>{labels.get(role.id)}</option>)}</select></label>
-    <WorkflowEffortInput value={step.estDays} onCommit={patch} />
-    <label>Event day<select disabled={locked} value={anchor.eventDayId} onChange={event => anchorPatch({ eventDayId: event.target.value })}>{graph.eventDays.map((day, index) => <option value={day.id} key={day.id}>Day {index + 1} · {day.title}</option>)}</select></label>
-    <WholeNumber label="Finish by (T±)" value={anchor.offsetDays} min={-365} max={365} disabled={locked} onCommit={offsetDays => anchorPatch({ offsetDays })} />
-    <label>Target unit<select disabled={locked} value={anchor.unit ?? "calendar"} onChange={event => anchorPatch({ unit: event.target.value as "calendar" | "business" })}><option value="calendar">Calendar days</option><option value="business">Business days</option></select></label>
-    {due && <p className="small muted">Preview target: {fmtLong(due)}.</p>}
-    <label>Details<textarea aria-label="Details" rows={4} maxLength={400} value={step.why} onChange={event => patch({ why: event.target.value })} /></label>
-    {!!definitions.length && <label>Include with<select disabled={locked || (policy === "standard" && ["finalcheck", "checkin", "headcount"].includes(step.key))} value={placementOf(step).branchId} onChange={event => {
-      const definition = definitions.find(item => item.id === event.target.value)
-      patch({ placement: { branchId: event.target.value, order: placementOf(step).order }, ...(definition ? { phase: definition.side === "after_event" ? "close" : "prepare" } : {}) })
-    }}><option value="main">Main</option>{definitions.filter(item => item.id !== "main").map(item => <option key={item.id} value={item.id}>{item.title}</option>)}</select></label>}
-    {business && branchConditions(business).length > 0 && <p className="small muted">Included when: {branchConditions(business).map(conditionLabel).join(", ")}.</p>}
-    {locked && <p className="small muted">Locked by a school rule.</p>}
+    <div className="form-stack tight">
+      <span className="small muted" aria-hidden="true">Done by</span>
+      {teams.length ? <div className="wfb-pills" role="group" aria-label="Done by">{teams.map(team => <button type="button" className="chip" key={team.id} aria-pressed={team.id === teamId} onClick={() => { if (team.id !== teamId) onChange(setMilestoneTaskTeam(snapshot, step.key, team.id)) }}>{team.name}</button>)}</div>
+        : <p className="small muted">Create your organization teams in Teams first.</p>}
+    </div>
+    <div className="form-stack tight">
+      <span className="small muted" aria-hidden="true">Deadline</span>
+      {groups ? <>
+        <div className="wfb-pills" role="group" aria-label="Deadline">{groups.map(item => <button type="button" className="chip" key={item.id} disabled={locked} aria-pressed={item.id === group?.id} onClick={() => { if (item.id !== group?.id) chooseGroup(item.id) }}>{deadlineGroupLabel(item.offsetDays)}</button>)}</div>
+        {locked && <p className="small muted">School deadline: the rule engine sets this date.</p>}
+        {deadlineNote && <p className={`small ${deadlineNote.error ? "late-text" : "wfb-note"}`} role={deadlineNote.error ? "alert" : "status"}>{deadlineNote.text}</p>}
+      </> : <>
+        <label>Event day<select disabled={locked} value={anchor.eventDayId} onChange={event => anchorPatch({ eventDayId: event.target.value })}>{graph.eventDays.map((day, index) => <option value={day.id} key={day.id}>Day {index + 1} · {day.title}</option>)}</select></label>
+        <WholeNumber label="Finish by (T±)" value={anchor.offsetDays} min={-365} max={365} disabled={locked} onCommit={offsetDays => anchorPatch({ offsetDays })} />
+        <label>Target unit<select disabled={locked} value={anchor.unit ?? "calendar"} onChange={event => anchorPatch({ unit: event.target.value as "calendar" | "business" })}><option value="calendar">Calendar days</option><option value="business">Business days</option></select></label>
+      </>}
+      {due && <p className="small muted">Preview target: {fmtLong(due)}.</p>}
+    </div>
     <div className="form-stack"><span className="small muted">Waits for · all must finish</span>{!waits.length && <span className="small">Nothing</span>}{waits.map(id => <div className="wfb-prerequisite small" key={id}><span>{steps.find(candidate => candidate.key === id)?.title ?? "Missing task"}</span><button type="button" className="link" aria-label={`Remove prerequisite ${steps.find(candidate => candidate.key === id)?.title ?? id}`} onClick={() => patch({ dependsOn: waits.filter(key => key !== id) })}>Remove</button></div>)}
       <label className="sr-only" htmlFor={`wfb-prerequisite-${step.key}`}>Add prerequisite</label><select id={`wfb-prerequisite-${step.key}`} aria-label="Add prerequisite" value="" onChange={event => { if (event.target.value) patch({ dependsOn: [...waits, event.target.value] }) }}><option value="">+ Prerequisite</option>{candidates.map(candidate => <option value={candidate.key} key={candidate.key}>{candidate.title}</option>)}</select>
     </div>
-    <div className="action-row"><button type="button" className="btn small" onClick={onConnect}>Connect on canvas</button></div>
-    <div className="action-row"><button type="button" className="btn small" onClick={() => onInsert("before")}>Add before</button><button type="button" className="btn small" onClick={() => onInsert("after")}>Add next</button></div>
-    <button type="button" className="btn small" disabled={!!cannotDelete} title={cannotDelete ?? undefined} onClick={() => { if (!cannotDelete && onChange(deleteBuilderStep(snapshot, step.key))) onClose() }}>Delete task</button>
-    {cannotDelete && <p className="small muted">{cannotDelete}</p>}
-    {restorable && <p className="small muted">Restore Platypus preset brings it back.</p>}
+    {!!definitions.length && <label>Required when<select disabled={locked || (policy === "standard" && ["finalcheck", "checkin", "headcount"].includes(step.key))} value={placementOf(step).branchId} onChange={event => {
+      const definition = definitions.find(item => item.id === event.target.value)
+      patch({ placement: { branchId: event.target.value, order: placementOf(step).order }, ...(definition ? { phase: definition.side === "after_event" ? "close" : "prepare" } : {}) })
+    }}><option value="main">Always</option>{definitions.filter(item => item.id !== "main").map(item => <option key={item.id} value={item.id}>{item.title}</option>)}</select></label>}
+    {business && branchConditions(business).length > 0 && <p className="small muted">Included when: {branchConditions(business).map(conditionLabel).join(", ")}.</p>}
+    <details className="wfb-advanced">
+      <summary>Advanced</summary>
+      <div className="form-stack">
+        <label>Step type<select value={workflowStepKind(step, branches)} onChange={event => patch({ stepKind: event.target.value as "core" | "situation" })}><option value="core">Core event step</option><option value="situation">Situation-based step</option></select></label>
+        <label>Team branch<select value={route?.id ?? "__main__"} onChange={event => onChange(moveMilestoneTask(snapshot, step.key, event.target.value))}><option value="__main__">Main line</option>{graph.teamBranches.map(branch => <option key={branch.id} value={branch.id}>{teams.find(team => team.id === branch.teamId)?.name ?? "Choose team"} · {milestoneStationTitle(graph, steps, branch.fromId)} → {milestoneStationTitle(graph, steps, branch.toId)}</option>)}</select></label>
+        <label>Owner role<select value={step.ownerRoleId ?? ""} onChange={event => { const role = state.roles.find(candidate => candidate.id === event.target.value); patch({ ownerRoleId: role?.id ?? null, ...(role ? { fn: role.fn } : {}) }) }}><option value="">Unassigned</option>{state.roles.filter(role => role.fn !== "advisor").map(role => <option value={role.id} key={role.id}>{labels.get(role.id)}</option>)}</select></label>
+        <WorkflowEffortInput value={step.estDays} onCommit={patch} />
+        <label>Details<textarea aria-label="Details" rows={4} maxLength={400} value={step.why} onChange={event => patch({ why: event.target.value })} /></label>
+        {locked && <p className="small muted">Locked by a school rule.</p>}
+        <div className="action-row"><button type="button" className="btn small" onClick={onConnect}>Connect on canvas</button></div>
+        <div className="action-row"><button type="button" className="btn small" onClick={() => onInsert("before")}>Add before</button><button type="button" className="btn small" onClick={() => onInsert("after")}>Add next</button></div>
+        <button type="button" className="btn small" disabled={!!cannotDelete} title={cannotDelete ?? undefined} onClick={() => { if (!cannotDelete && onChange(deleteBuilderStep(snapshot, step.key))) onClose() }}>Delete task</button>
+        {cannotDelete && <p className="small muted">{cannotDelete}</p>}
+        {restorable && <p className="small muted">Restore Platypus preset brings it back.</p>}
+      </div>
+    </details>
   </>
 }
 

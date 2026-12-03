@@ -3,6 +3,7 @@ import type { DemoState, StepTemplate, WorkflowBranch, WorkflowMilestoneGraph } 
 import { MAX_STEPS } from "../../engine/workflow"
 import { createWorkflowMilestoneGraph, workflowMilestoneGraphError, workflowMilestoneSteps, WORKFLOW_START, WORKFLOW_DAY_ONE } from "../../engine/workflowMilestones"
 import { orderedWorkflowSteps } from "../../engine/workflowSequence"
+import { adoptDeadlineGroups } from "../../engine/deadlineGroups"
 import { addDays } from "../../lib/dates"
 import { roleLabels } from "../../data/structure"
 import { useRail } from "../rail/RailContext"
@@ -136,6 +137,12 @@ export function WorkflowBuilder({ state, steps, branches, stepTeams, graph: inpu
     if (fresh && check && !next.stepTeams[fresh.key] && teams[0]) next = { ...next, stepTeams: { ...next.stepTeams, [fresh.key]: teams[0].id } }
     if (commit(next) && fresh) openNode(fresh.key)
   }
+  const adoptGroups = () => {
+    const adoption = adoptDeadlineGroups(steps, graph)
+    if (!commit({ ...snapshot, steps: adoption.steps, milestoneGraph: adoption.graph })) return
+    const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`
+    setNotice(`Moved ${plural(adoption.moved.length, "deadline", "deadlines")} earlier; ${plural(adoption.materialized, "route link is", "route links are")} now explicit Waits for.`)
+  }
   return <section className="wfb form-stack" data-testid="workflow-builder" aria-label="Workflow builder">
     <div className="wfb-card">
     <div className="wfb-toolbar">
@@ -169,6 +176,7 @@ export function WorkflowBuilder({ state, steps, branches, stepTeams, graph: inpu
     {selectMode && <p className="small wfb-select-hint" role="status">Selecting steps. Press Escape to stop.</p>}
     {connectFrom && <p className="small" role="status">Choose the task that waits for “{steps.find(candidate => candidate.key === connectFrom)?.title}”. <button type="button" className="link" onClick={() => setConnectFrom(null)}>Cancel connection</button></p>}
     {unmapped.length > 0 && <div className="wfb-unassigned" role="status"><span>{unmapped.length} task{unmapped.length === 1 ? " needs" : "s need"} a team:</span>{unmapped.map(candidate => <button type="button" className="link" key={candidate.key} onClick={() => select(candidate.key)}>{candidate.title || "Untitled task"}</button>)}</div>}
+    {!graph.deadlineGroups && <div className="wfb-adopt"><span>Deadline groups: merge this workflow's deadlines into up to 8 groups. Deadlines only move earlier; school dates stay.</span><button type="button" className="btn small" onClick={adoptGroups}>Use deadline groups</button></div>}
     {view === "quick" ? <QuickEntry state={state} snapshot={snapshot} teams={teams} onChange={commit} onSelect={select} selected={selected} /> : <MilestoneWorkflowCanvas steps={steps} graph={graph} teams={teams} eventDate={eventDate} selected={selected} selectMode={selectMode} checked={checked} onSelect={select} onToggleCheck={toggleCheck} onAddTask={addTask} onMove={(key, branchId, targetId, before) => commit(moveMilestoneTask(snapshot, key, branchId, targetId, before))} onLaneOrder={milestoneGraph => commit({ ...snapshot, milestoneGraph })} />}
     </div>
   </section>
