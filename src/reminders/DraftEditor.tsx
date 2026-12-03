@@ -95,7 +95,7 @@ export default function DraftEditor({ draft, name, gmail }: { draft: ReminderDra
           : <a className={gmailClass(gmail)} data-testid="rq-person-gmail" target="_blank" rel="noreferrer"
             href={composeUrl("email", draftEmail(draft).body, draft.subject, draft.base.intendedEmail ?? undefined)}
             onClick={() => changeDraft(groupId, d => d.gmailOpened ? d : { ...d, gmailOpened: true })}>Open in Gmail</a>}
-        {draft.gmailOpened && <button type="button" className="btn small" data-testid="rq-person-sent-self" disabled={gmail.sentDisabled || gmail.blocked}
+        {draft.gmailOpened && <button title="Records your confirmation. The app cannot verify delivery." type="button" className="btn small" data-testid="rq-person-sent-self" disabled={gmail.sentDisabled || gmail.blocked}
           onClick={event => gmail.onSent(event.detail)}>I sent this</button>}
       </span>}
     </div>

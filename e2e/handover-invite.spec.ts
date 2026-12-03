@@ -7,13 +7,13 @@ import { expectStep, openRolePage, openStep } from "./handoffHelpers"
 /**
  * Juanxi 2026-12-01: naming a new person takes their email, and the lead invites them with the club's join link for them. The link
  * opens the member welcome pages (the onboarding port) on their role, with their name and email filled in. Platypus sends no
- * email itself: "Send invitation" opens a Gmail draft.
+ * email itself: the Gmail draft and the lead's confirmation are separate actions.
  */
 test.beforeEach(async ({ page }) => {
   await page.route("**/api/health", r => r.fulfill({ json: { ok: true, configured: true, provider: "mock", model: "mock" } }))
 })
 
-test("name a new Treasurer with an email, send the invitation, and the link opens their welcome page on Treasurer", async ({ page }) => {
+test("request a Treasurer invitation draft, explicitly confirm it, and open its local join link", async ({ page }) => {
   await openRolePage(page, "r-fin", "Treasurer")
   await closeRail(page)
   const step = await openStep(page, "name")
@@ -28,18 +28,24 @@ test("name a new Treasurer with an email, send the invitation, and the link open
   expect(taylor.email).toBe("taylor@example.org")
 
   const panel = page.getByTestId("handover-invite")
-  await expect(panel.getByTestId("invite-status")).toHaveText("Invite Taylor to Platypus.")
-  const send = panel.getByRole("link", { name: "Send invitation" })
+  await expect(panel.getByTestId("invite-status")).toHaveText("Prepare an invitation for Taylor.")
+  await expect(panel).toContainText("Works only in the browser where the club was set up.")
+  const send = panel.getByRole("link", { name: "Open Gmail draft" })
   const href = new URL((await send.getAttribute("href"))!)
   expect(href.host).toBe("mail.google.com")
   expect(href.searchParams.get("to")).toBe("taylor@example.org")
   const link = href.searchParams.get("body")!.match(/https?:\/\/\S+#\/join\?\S+/)![0]
   expect(link).toContain(`person=${encodeURIComponent(taylor.id)}`)
-  // The draft opens in a new tab (Gmail): keep the test offline and only record the day.
+  // Opening a draft alone does not save a confirmation. This popup is fully mocked.
   await page.context().route("https://mail.google.com/**", r => r.fulfill({ body: "draft" }))
   const [draft] = await Promise.all([page.context().waitForEvent("page"), send.click()])
   await draft.close()
-  await expect(panel.getByTestId("invite-status")).toHaveText(/^Invitation sent on /)
+  await expect(panel.getByTestId("invite-status")).toHaveText("Gmail draft requested. Confirm here after you send it.")
+  expect((await savedDemo(page)).people.find(p => p.id === taylor.id)?.invitationConfirmedOn).toBeUndefined()
+  await panel.getByRole("button", { name: "I sent the invitation" }).click()
+  await expect(panel.getByTestId("invite-status")).toHaveText(/^You reported sending the invitation on /)
+  const updated = await savedDemo(page)
+  expect(updated.people.find(p => p.id === taylor.id)?.invitationConfirmedOn).toBe(updated.today)
   expect((await new AxeBuilder({ page }).analyze()).violations.filter(v => v.impact === "serious" || v.impact === "critical").map(v => v.id)).toEqual([])
   expect(await noOverflow(page)).toBeLessThanOrEqual(0)
 

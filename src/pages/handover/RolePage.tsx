@@ -249,8 +249,10 @@ function NameStep({ roleId, isLead }: { roleId: string; isLead: boolean }) {
  * In this demo everything lives in one browser, so the link opens their welcome page in this browser only.
  */
 function InvitePanel({ roleId }: { roleId: string }) {
-  const { state } = useStore(); const act = useAct()
+  const { state, tryDispatch } = useStore()
   const [copied, setCopied] = useState<"yes" | "no" | null>(null)
+  const [draftRecipient, setDraftRecipient] = useState<string | null>(null)
+  const [saveFailed, setSaveFailed] = useState(false)
   const r = state.handoffRoles.find(h => h.roleId === roleId)
   const p = state.people.find(x => x.id === r?.incomingId)
   if (!p || p.incomingFor !== roleId) return null
@@ -259,19 +261,28 @@ function InvitePanel({ roleId }: { roleId: string }) {
   const lead = firstName(state, handoverLeadId(state, roleId)) ?? ""
   const link = `${window.location.origin}${window.location.pathname}#/join?invite=${encodeURIComponent(state.org.inviteCode)}&person=${encodeURIComponent(p.id)}`
   const subject = `Join ${state.org.name} on Platypus`
-  const body = `Hi ${first},\n\nYou are taking over ${role} in ${state.org.name}. Open this link to confirm your details and set up your reminders:\n${link}\n\n${lead}`
-  const sentOn = p.invitedOn && validDate(p.invitedOn) ? p.invitedOn : null
+  const localLinkNote = "Works only in the browser where the club was set up."
+  const body = `Hi ${first},\n\nThis is a handover demo link for ${role} in ${state.org.name}. ${localLinkNote}\n${link}\n\n${lead}`
+  const confirmedOn = p.invitationConfirmedOn && validDate(p.invitationConfirmedOn) ? p.invitationConfirmedOn : null
+  const legacyOn = p.invitedOn && validDate(p.invitedOn) ? p.invitedOn : null
   const copy = () => {
     const done = (ok: boolean) => setCopied(ok ? "yes" : "no")
     try { navigator.clipboard.writeText(link).then(() => done(true), () => done(false)) } catch { done(false) }
   }
-  if (p.setupCompletedOn) return <p className="small good-text" data-testid="invite-status">{first} has joined Platypus.</p>
+  if (p.setupCompletedOn) return <p className="small good-text" data-testid="invite-status">{first} completed setup in this browser.</p>
   return <div className="hand-invite" data-testid="handover-invite">
-    <p className="small" data-testid="invite-status">{sentOn ? `Invitation sent on ${fmtShort(sentOn)}.` : `Invite ${first} to Platypus.`}</p>
+    <p className="small" role="status" data-testid="invite-status">{confirmedOn ? `You reported sending the invitation on ${fmtShort(confirmedOn)}.`
+      : draftRecipient === p.id ? "Gmail draft requested. Confirm here after you send it."
+      : legacyOn ? `Gmail draft requested on ${fmtShort(legacyOn)}. Delivery is unconfirmed.` : `Prepare an invitation for ${first}.`}</p>
+    <p className="small muted">{localLinkNote}</p>
     <div className="action-row">
-      <a className="btn small btn-primary" href={composeUrl("email", body, subject, p.email)} target="_blank" rel="noopener noreferrer" data-log-name="handover-invite-email" onClick={() => act({ kind: "invite", roleId })}>{sentOn ? "Send again" : "Send invitation"}</a>
+      <a className="btn small btn-primary" href={composeUrl("email", body, subject, p.email)} target="_blank" rel="noopener noreferrer" data-log-name="handover-invite-email" onClick={() => setDraftRecipient(p.id)}>Open Gmail draft</a>
       <button type="button" className="btn small" data-log-name="handover-invite-copy" onClick={copy}>{copied === "yes" ? "Copied" : "Copy link"}</button>
+      <button type="button" className="btn small" disabled={confirmedOn === state.today} onClick={() => {
+        setSaveFailed(!tryDispatch({ type: "handoffAction", action: { kind: "invite", roleId } }))
+      }}>I sent the invitation</button>
     </div>
+    {saveFailed && <p role="alert" className="small late-text">Could not record your confirmation. Try again.</p>}
     {copied === "no" && <p className="small" data-testid="invite-link">Copy this link: <span className="hand-invite-link">{link}</span></p>}
   </div>
 }

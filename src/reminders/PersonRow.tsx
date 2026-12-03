@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useRef, useState } from "react"
 import { useStore } from "../data/store"
 import type { ReminderMode } from "../data/types"
 import type { Forecast } from "../engine/forecast"
-import { firstName, type DigestPerson } from "./centre"
+import { firstName, reminderRecordLabel, type DigestPerson } from "./centre"
 import { prepareReminderDigest, recordReminderDigests } from "./digest"
 import type { ReminderDelivery } from "./contracts"
 import { Mail, digestVia, usePreparedDigest } from "./DigestMail"
@@ -65,7 +65,7 @@ export function PersonRow({ p, mode, forecast, sendingAll, reveal = 0, onAction,
     try {
       const ready = prepared ?? await prepareReminderDigest({ getState, tryDispatch }, p.group.id, window.location.origin, how)
       if ("error" in ready) { setNote(ready.error); return }
-      if (how !== "manual" && !ready.digest.intendedEmail) { setNote("Add a valid email address for this person before sending."); return }
+      if (how !== "manual" && !ready.digest.intendedEmail) { setNote("Add a valid email address for this person before recording the simulation."); return }
       // The person's current draft, checked against the email just prepared (the same stale rule as an open row, also for a
       // collapsed row); one that cannot go out stops here and says why. I sent this records only the text Gmail was given.
       const loadedDrafts = editable ? loadedDraftModule() : null
@@ -75,9 +75,9 @@ export function PersonRow({ p, mode, forecast, sendingAll, reveal = 0, onAction,
       const result = recordReminderDigests({ getState, tryDispatch }, [ready], how, edit ? { [ready.groupId]: edit } : undefined)
       if (!result.recordedGroupIds.includes(ready.groupId)) { setNote(result.error ?? "This email changed. Review the new version, then try again."); retry(); return }
       loadedDrafts?.dropDrafts([ready.groupId])
-      onSent?.(`Sent to ${first}.`)
+      onSent?.(how === "manual" ? `Confirmation recorded for ${first}.` : `Simulated reminder recorded for ${first}.`)
       toggle.current?.focus()
-    } catch { setNote("This email was not sent. Please try again.") }
+    } catch { setNote("This reminder was not recorded. Please try again.") }
     finally { setBusy(false) }
   }
   const shown = open ? [note, problem].filter(Boolean).join(" ") : note || (blocker ?? "")
@@ -97,8 +97,8 @@ export function PersonRow({ p, mode, forecast, sendingAll, reveal = 0, onAction,
         </button>}
       </h3>
       {p.held > 0 && <span className="dg-state" data-testid="rq-person-held">+{p.held} in the next email</span>}
-      {status === "sent" ? <span className="dg-state sent">{Icons.check}Sent</span>
-        : status === "next" && mode === "review_then_auto" ? <button type="button" className="btn small" data-testid="rq-person-send" aria-label={`Send to ${first}`} disabled={busy || sendingAll || persistenceFailed || !!blocker} onClick={event => record("platypus", event.detail)}>{busy ? "Sending…" : "Send"}</button>
+      {status === "sent" ? <span className="dg-state sent">{Icons.check}{reminderRecordLabel(p.sent?.via)}</span>
+        : status === "next" && mode === "review_then_auto" ? <button type="button" className="btn small" data-testid="rq-person-send" aria-label={`Simulate email for ${first}`} disabled={busy || sendingAll || persistenceFailed || !!blocker} onClick={event => record("platypus", event.detail)}>{busy ? "Recording…" : "Simulate email"}</button>
         : null}
     </div>
     {/* R-S0 W2: the full title wraps (never cut); "At risk" is plain text read after it, not a red mark or a tab stop. */}

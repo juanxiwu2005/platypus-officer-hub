@@ -1,7 +1,7 @@
 import { inactiveEventIds, onInactiveEvent } from "../data/eventLifecycle"
 import type { DemoState, Node } from "../data/types"
 import { fmtShort } from "../lib/dates"
-import { firstName, type DigestCentre, type DigestPerson, type ReminderCentre } from "./centre"
+import { firstName, reminderRecordLabel, type DigestCentre, type DigestPerson, type ReminderCentre } from "./centre"
 
 /**
  * Traffic-light board (Juanxi approved z1 v4 on 2026-12-02). Three bands, each a grid of small tiles:
@@ -59,7 +59,7 @@ export function boardItems(state: DemoState, q: ReminderCentre, dc: DigestCentre
   const mailMeta = (p: DigestPerson) => `${plural(p.tasks.length, "task")}: ${p.tasks[0]?.title ?? ""}${p.tasks.length > 1 ? " …" : ""}`
   const red: BoardItem[] = [], amber: BoardItem[] = [], green: BoardItem[] = []
   if (review) for (const p of dc.people) if (p.group) red.push({ id: `mail:${p.recipientId}`, band: "red", kind: "mail", recipientId: p.recipientId,
-    group: q.mode === "review_then_auto" ? "Emails to approve" : "Emails to send", title: p.name, meta: mailMeta(p),
+    group: q.mode === "review_then_auto" ? "Email simulations to approve" : "Email drafts", title: p.name, meta: mailMeta(p),
     tag: { label: plural(p.tasks.length, "task"), tone: "plain" } })
   const taken = new Set<string>()
   // Reminders the engine holds back for a task: no owner (red), a fix (red), waiting or stuck (amber, from the task's status below).
@@ -104,14 +104,14 @@ export function boardItems(state: DemoState, q: ReminderCentre, dc: DigestCentre
   const redAll = [...red, ...late].sort((a, b) => order[a.kind] - order[b.kind])
   const replied = new Set(q.replies.filter(r => r.sentOn === today).map(r => r.recipientId))
   for (const p of dc.people) {
-    if (p.sent) green.push({ id: `sent:${p.recipientId}`, band: "green", kind: "sent", recipientId: p.recipientId, group: "Sent today",
-      title: p.name, meta: `${plural(p.sent.nodeIds.length, "task")}`, tag: replied.has(p.recipientId) ? { label: "Replied", tone: "good" } : { label: "No reply yet", tone: "plain" } })
-    else if (p.group && !review) green.push({ id: `going:${p.recipientId}`, band: "green", kind: "going", recipientId: p.recipientId, group: "Going out today",
+    if (p.sent) green.push({ id: `sent:${p.recipientId}`, band: "green", kind: "sent", recipientId: p.recipientId, group: "Recorded today",
+      title: p.name, meta: `${plural(p.sent.nodeIds.length, "task")}`, tag: replied.has(p.recipientId) ? { label: "Replied", tone: "good" } : { label: reminderRecordLabel(p.sent.via), tone: "plain" } })
+    else if (p.group && !review) green.push({ id: `going:${p.recipientId}`, band: "green", kind: "going", recipientId: p.recipientId, group: "Queued to simulate",
       title: p.name, meta: mailMeta(p), tag: { label: "Automatic", tone: "plain" } })
     else if (!p.group && p.held > 0) green.push({ id: `held:${p.recipientId}`, band: "green", kind: "held", recipientId: p.recipientId, group: "Next email",
       title: p.name, meta: `${plural(p.held, "task")} in the next email`, tag: { label: "Next email", tone: "plain" } })
   }
-  const groupOrder = ["Sent today", "Going out today", "Next email"]
+  const groupOrder = ["Recorded today", "Queued to simulate", "Next email"]
   green.sort((a, b) => groupOrder.indexOf(a.group) - groupOrder.indexOf(b.group))
   return [...redAll, ...amber, ...green]
 }
@@ -127,18 +127,18 @@ export function bands(state: DemoState, q: ReminderCentre, dc: DigestCentre, ite
   const red = of("red"), amber = of("amber"), green = of("green")
   const count = (list: BoardItem[], ...kinds: BoardKind[]) => open(list).filter(x => kinds.includes(x.kind)).length
   const mails = count(red, "mail"), owners = count(red, "no_owner"), late = count(red, "overdue", "behind"), fixes = count(red, "fix")
-  const redSummary = [mails && plural(mails, q.mode === "review_then_auto" ? "email to approve" : "email to send", q.mode === "review_then_auto" ? "emails to approve" : "emails to send"),
+  const redSummary = [mails && plural(mails, q.mode === "review_then_auto" ? "simulation to approve" : "email draft", q.mode === "review_then_auto" ? "simulations to approve" : "email drafts"),
     owners && `${owners} without an owner`, late && `${late} behind schedule`, fixes && plural(fixes, "to fix", "to fix")].filter(Boolean).join(" · ")
   const waiting = count(amber, "waiting"), stuck = count(amber, "stuck")
   const amberSummary = [waiting && `${waiting} waiting on someone`, stuck && `${stuck} stuck`].filter(Boolean).join(" · ")
   const sent = dc.sentToday, replied = new Set(q.replies.filter(r => r.sentOn === state.today).map(r => r.recipientId)).size
   const onHold = q.mode !== "auto_email" && q.mode !== null && dc.groups.length > 0 && sent === 0
-  const greenSummary = q.mode === null ? "Choose how reminders go out in Settings."
-    : onHold ? `They go out when you ${q.mode === "review_then_auto" ? "press Send" : "send them"}.`
-    : [`${sent} sent today`, sent ? `${replied} replied` : null, dc.nextCheck ? `next check ${fmtShort(dc.nextCheck.on)}` : null].filter(Boolean).join(" · ")
+  const greenSummary = q.mode === null ? "Choose a reminder mode in Settings."
+    : onHold ? q.mode === "review_then_auto" ? "Review drafts before simulating." : "Open drafts to send them yourself."
+    : [`${sent} recorded today`, sent ? `${replied} replied` : null, dc.nextCheck ? `next check ${fmtShort(dc.nextCheck.on)}` : null].filter(Boolean).join(" · ")
   return [
     { band: "red", heading: "Needs you now", summary: redSummary || "Nothing needs you right now.", count: open(red).length, items: red },
     { band: "amber", heading: "Keep an eye on", summary: amberSummary || "Nothing is waiting or stuck.", count: open(amber).length, items: amber },
-    { band: "green", heading: q.mode === null ? "Reminders are off" : onHold ? "Emails are on hold" : "Platypus is on it", summary: greenSummary, count: green.length, items: green },
+    { band: "green", heading: q.mode === null ? "Reminders are off" : onHold ? "Drafts are ready" : "Reminder activity", summary: greenSummary, count: green.length, items: green },
   ]
 }

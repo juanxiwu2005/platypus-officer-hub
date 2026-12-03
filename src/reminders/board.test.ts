@@ -22,9 +22,9 @@ describe("traffic-light board (z1 v4)", () => {
       "task:t-recon", "task:t-silence", "task:e-founder:materials", "task:t-room", "task:t-agenda"])
     expect(items.filter(x => x.band === "amber").map(x => x.kind)).toEqual(["waiting", "waiting", "waiting", "waiting", "stuck", "stuck"])
     expect(lights.map(b => [b.heading, b.summary, b.count])).toEqual([
-      ["Needs you now", "3 emails to approve · 2 without an owner · 5 behind schedule", 10],
+      ["Needs you now", "3 simulations to approve · 2 without an owner · 5 behind schedule", 10],
       ["Keep an eye on", "4 waiting on someone · 2 stuck", 6],
-      ["Emails are on hold", "They go out when you press Send.", 0],
+      ["Drafts are ready", "Review drafts before simulating.", 0],
     ])
     // Every item is listed once.
     expect(new Set(items.map(x => x.id)).size).toBe(items.length)
@@ -34,7 +34,7 @@ describe("traffic-light board (z1 v4)", () => {
     const { items, lights } = board("auto_email")
     expect(items.some(x => x.kind === "mail")).toBe(false)
     expect(items.filter(x => x.band === "green").map(x => x.id)).toEqual(["going:maya", "going:jordan", "going:priya"])
-    expect(lights[2].heading).toBe("Platypus is on it")
+    expect(lights[2].heading).toBe("Reminder activity")
     expect(lights[0].summary).toBe("2 without an owner · 5 behind schedule")
   })
 

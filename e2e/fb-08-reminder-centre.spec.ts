@@ -62,10 +62,10 @@ const panel = (page: Page) => page.getByTestId("digest-panel")
 /** Traffic-light board (2026-12-02): open one person's combined email in Details and wait until the rule-written email is ready. */
 async function openEmail(page: Page, id = "jordan") {
   await openEmailTile(page, id)
-  // R-S0: the review modes open an editable draft; "Send automatically" keeps the read-only email.
+  // R-S0: the review modes open an editable draft; "Simulate automatically" keeps the read-only email.
   await expect(person(page, id).getByTestId("rq-draft").or(person(page, id).getByTestId("digest-body"))).toBeVisible()
 }
-/** S2: the row's own Send ("I review, Platypus sends") records that person's email. */
+/** S2: the row's own Send ("Review, then simulate") records that person's email. */
 async function sendRow(page: Page, id = "jordan") {
   if (!await person(page, id).isVisible()) await openEmail(page, id)
   await person(page, id).getByTestId("rq-person-send").click()
@@ -102,10 +102,10 @@ test("no mode: today's tasks are one email for Jordan, with a link to choose a m
   const choice = page.getByTestId("settings-reminder-mode")
   await expect(choice).toBeVisible()
   await expect(choice.getByRole("radio")).toHaveCount(3)
-  await choice.getByRole("radio", { name: "I review, Platypus sends" }).check()
+  await choice.getByRole("radio", { name: "Review, then simulate" }).check()
   await expect.poll(async () => (await demo(page)).org.settings.reminderMode).toBe("review_then_auto")
   await page.getByRole("navigation", { name: "Sections" }).getByRole("link", { name: "Reminders" }).click()
-  await expect(page.getByTestId("send-all-digests")).toHaveText("Send 1 email")
+  await expect(page.getByTestId("send-all-digests")).toHaveText("Simulate 1 email")
 })
 
 test("I review, then I send: the row opens in Gmail → I sent this records one email for three tasks, by the president", async ({ page, isMobile }) => {
@@ -136,7 +136,7 @@ test("I review, then I send: the row opens in Gmail → I sent this records one 
   await expect(page.getByTestId("rq-sent")).toContainText("To Jordan · 3 tasks")
 })
 
-test("I review, Platypus sends: the row's Send records the whole email; every task keeps its own checked mail and link", async ({ page, isMobile }) => {
+test("Review, then simulate: the row's Send records the whole email; every task keeps its own checked mail and link", async ({ page, isMobile }) => {
   await open(page, "review_then_auto")
   await shot(page, "president-review-then-auto", isMobile)
   await openEmail(page)
@@ -163,10 +163,10 @@ test("I review, Platypus sends: the row's Send records the whole email; every ta
   expect(await scan(page)).toEqual([])
 })
 
-test("I review, Platypus sends: Send all N emails records every email in one store action", async ({ page }) => {
+test("Review, then simulate: Send all N emails records every email in one store action", async ({ page }) => {
   await open(page, "review_then_auto")
   await page.getByTestId("send-all-digests").click()
-  await expect(page.getByTestId("rq-feedback")).toHaveText("Sent to 1 person today.")
+  await expect(page.getByTestId("rq-feedback")).toHaveText("Simulated for 1 person today.")
   await expect(page.getByTestId("band-toggle-red")).toBeFocused()
   await expect(page.getByTestId("send-all-digests")).toHaveCount(0)
   const saved = await demo(page)
@@ -177,7 +177,7 @@ test("I review, Platypus sends: Send all N emails records every email in one sto
   expect(log.filter(e => e.type === "recordReminderBatch")).toHaveLength(0)
 })
 
-test("Send automatically: the email is recorded without a button, survives reload, and the page only shows status", async ({ page, isMobile }) => {
+test("Simulate automatically: the email is recorded without a button, survives reload, and the page only shows status", async ({ page, isMobile }) => {
   await open(page, "auto_email")
   await expect(page.getByTestId("send-all-digests")).toHaveCount(0)
   await expect(page.getByTestId("open-first-draft")).toHaveCount(0)

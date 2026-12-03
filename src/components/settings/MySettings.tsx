@@ -58,7 +58,7 @@ function MyPreferences() {
       <ProfileFields {...props} />
     </fieldset>
     {view.notifications && <fieldset className="my-group form-stack" disabled={!editable} aria-label="Notifications">
-      <h3>Notifications <Info label="About quiet hours">Reminders never arrive between 10 pm and 8 am, Arizona time.</Info></h3>
+      <h3>Notifications <Info label="About quiet hours">Quiet hours are 10 pm to 8 am, Arizona time. This demo records reminders locally.</Info></h3>
       <NotificationFields {...props} />
       <p className="small muted" data-testid="my-club-reminders">Club reminders: {mode} · at most {PERSON_WEEKLY_EMAIL_LIMIT} a week per person.</p>
     </fieldset>}

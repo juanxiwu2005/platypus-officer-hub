@@ -52,7 +52,7 @@ describe("the editable email in a person's row", () => {
     type(body, body.value.replace(/^(Hi Maya,)/, `$1\n\n${LINE}`))
     expect(box.getByTestId("rq-draft-restore").getAttribute("aria-disabled")).toBe("false")
     type(body, body.value.replace(token, ""))
-    const send = row("maya").getByRole("button", { name: "Send to Maya" }) as HTMLButtonElement
+    const send = row("maya").getByRole("button", { name: "Simulate email for Maya" }) as HTMLButtonElement
     expect(box.getByTestId("rq-draft-missing").textContent).toContain("Missing link: ")
     expect(send.disabled).toBe(true)
     fireEvent.click(box.getByTestId("rq-draft-putback"))
@@ -198,8 +198,8 @@ describe("the editable email in a person's row", () => {
     await openRow("maya", "Maya Chen")
     expect(row("maya").getByTestId("rq-draft-changed")).toBeTruthy()
     expect(latest.reminderRuntime!.digests ?? []).toEqual([])
-    await waitFor(() => expect((row("maya").getByRole("button", { name: "Send to Maya" }) as HTMLButtonElement).disabled).toBe(false))
-    fireEvent.click(row("maya").getByRole("button", { name: "Send to Maya" }), { detail: 1 })
+    await waitFor(() => expect((row("maya").getByRole("button", { name: "Simulate email for Maya" }) as HTMLButtonElement).disabled).toBe(false))
+    fireEvent.click(row("maya").getByRole("button", { name: "Simulate email for Maya" }), { detail: 1 })
     await waitFor(() => expect(latest.reminderRuntime!.digests).toHaveLength(1), { timeout: 8000 })
     expect(latest.reminderRuntime!.digests![0]).toMatchObject({ edited: true, recipientId: "maya" })
   })

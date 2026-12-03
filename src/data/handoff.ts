@@ -16,7 +16,7 @@ export type HandoffAction =
  |{kind:"startRole";roleId:string}
  |{kind:"retainBuffer";keep:boolean}
  |{kind:"setIncoming";roleId:string;successor:{kind:"new";name:string;email?:string}|{kind:"existing";personId:string}}
- // The lead sent the new next officer their invitation (Juanxi 2026-12-01): records the day on the person (Person.invitedOn).
+ // The lead explicitly records that they sent the invitation themselves.
  |{kind:"invite";roleId:string}
  |{kind:"clearIncoming";roleId:string}
  |{kind:"complete";roleId:string;incomingName?:string;successor?:Successor}
@@ -62,11 +62,11 @@ export function changeHandoff(s:DemoState,a:HandoffAction):DemoState{
  if(!record||!s.handoff)return s
  // A handover named before the template had items for the role: the lead copies the role's items now.
  if(a.kind==="checklistAdd")return mayAddChecklist(s,record.roleId)?update({checklist:checklistSnapshot(s,record.roleId)}):s
- // The invitation goes to a new next officer only (someone already in the club is in it), by the lead, before the handover is done.
+ // Only the lead can record an invitation for a new next officer before the handover is done.
  if(a.kind==="invite"){
   const p=s.people.find(x=>x.id===record.incomingId)
-  if(!leads(record.roleId)||record.completed||!p||p.incomingFor!==record.roleId||p.invitedOn===s.today)return s
-  return {...s,people:s.people.map(x=>x===p?{...x,invitedOn:s.today}:x)}
+  if(!leads(record.roleId)||record.completed||!p||p.incomingFor!==record.roleId||p.invitationConfirmedOn===s.today)return s
+  return {...s,people:s.people.map(x=>x===p?{...x,invitationConfirmedOn:s.today}:x)}
  }
  // The reading, read-back, shadow task, one-on-one and club checklist belonged to the person no longer named; the next one starts
  // clean (naming copies the template again). Questions they raised stay for the outgoing officer.

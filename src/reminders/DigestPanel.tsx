@@ -3,7 +3,7 @@ import { useNavigate } from "react-router-dom"
 import { useStore } from "../data/store"
 import { railBesidePage, useRail } from "../components/rail/RailContext"
 import { fmtLong, fmtShort } from "../lib/dates"
-import { digestCentre, firstName, personRowPath, reminderCentre, type CentreRow } from "./centre"
+import { digestCentre, firstName, personRowPath, reminderCentre, reminderRecordLabel, type CentreRow } from "./centre"
 import type { ReminderDigestSnapshot } from "./digestContracts"
 import { isReminderRuntime } from "./runtime"
 import "./digest-centre.css"
@@ -40,14 +40,14 @@ export function ReminderHistoryPanel() {
       <h3 id="dg-sent-h">Recorded <span className="dg-n">{total}</span></h3>
       <ul className="dg-hist-list">
         {digests.map(d => <li key={d.id} className="dg-hist" data-testid="rq-row" data-digest={d.id}>
-          <span className="dg-hist-line">To <b>{firstName(d.recipientName)}</b> · {d.nodeIds.length} task{d.nodeIds.length === 1 ? "" : "s"} · {fmtLong(d.sentOn)}{d.edited && <> <span className="rq-tag" data-testid="rq-edited">Edited</span></>}</span>
+          <span className="dg-hist-line">To <b>{firstName(d.recipientName)}</b> · {d.nodeIds.length} task{d.nodeIds.length === 1 ? "" : "s"} · {fmtLong(d.sentOn)} · {reminderRecordLabel(d.via)}{d.edited && <> <span className="rq-tag" data-testid="rq-edited">Edited</span></>}</span>
           <details className="rc-snapshot"><summary>Recorded email</summary>
             <ul className="dg-hist-tasks">{d.nodeIds.map(id => <li key={id} data-node={id}>{titleOf(d.id, id)}</li>)}</ul>
             <pre>{d.text}</pre>
           </details>
         </li>)}
         {single.map(x => <li key={x.id} className="dg-hist" data-testid="rq-row" data-node={x.nodeId}>
-          <span className="dg-hist-line"><b>{x.taskTitle}</b> · {x.recipientName ? <>To {x.recipientName}</> : x.legacy ? "Recipient not recorded" : "Earlier reminder"} · {fmtShort(x.sentOn!)} <span className="rq-tag">Sent</span></span>
+          <span className="dg-hist-line"><b>{x.taskTitle}</b> · {x.recipientName ? <>To {x.recipientName}</> : x.legacy ? "Recipient not recorded" : "Earlier reminder"} · {fmtShort(x.sentOn!)} <span className="rq-tag">{reminderRecordLabel(x.via)}</span></span>
           <span className="dg-hist-note">{x.explanation}</span>
           {x.message && <details className="rc-snapshot"><summary>Recorded email</summary><pre>{x.message.text}</pre></details>}
         </li>)}
@@ -60,9 +60,9 @@ export function ReminderHistoryPanel() {
       </li>)}</ul>
     </section>}
     {q.noReply.length > 0 && <section aria-labelledby="dg-wait-h" data-testid="rq-no-reply">
-      <h3 id="dg-wait-h">No reply <span className="dg-n">{q.noReply.length}</span></h3>
+      <h3 id="dg-wait-h">No reply recorded <span className="dg-n">{q.noReply.length}</span></h3>
       <ul className="dg-hist-list">{q.noReply.map(x => <li key={x.id} className="dg-hist dg-hist-act" data-testid="rq-row" data-node={x.nodeId}>
-        <span className="dg-hist-line"><b>{x.taskTitle}</b> · {x.recipientName} · No reply · {x.days} days{!x.candidateId && x.blockedReason && <> · {x.blockedReason}</>}</span>
+        <span className="dg-hist-line"><b>{x.taskTitle}</b> · {x.recipientName} · No reply recorded · {x.days} days{!x.candidateId && x.blockedReason && <> · {x.blockedReason}</>}</span>
         <button type="button" className="btn small" disabled={persistenceFailed || !x.taskAvailable} onClick={() => followUp(x)}>{x.candidateId ? "Follow up" : "Review task"}</button>
       </li>)}</ul>
     </section>}

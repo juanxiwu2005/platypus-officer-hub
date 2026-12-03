@@ -8,7 +8,7 @@ import { Avatar } from "../components/ui"
 import { forecastFor } from "../engine/forecast"
 import { fmtShort } from "../lib/dates"
 import { TaskProgress } from "../taskDetails/TaskProgress"
-import { digestCentre, firstName, reminderCentre, taskReminderSummary, type TaskReminderSummary } from "./centre"
+import { digestCentre, firstName, reminderCentre, reminderRecordLabel, taskReminderSummary, type TaskReminderSummary } from "./centre"
 import type { DemoState, Node } from "../data/types"
 import { boardItems, isOpenItem, waitingPhrase, type BoardItem } from "./board"
 import { PersonRow } from "./PersonRow"
@@ -68,8 +68,10 @@ export default function BoardItemDetail({ id }: { id: string }) {
   const sentToday = !!ownerPerson?.sent?.nodeIds.includes(node?.id ?? "")
   const canRemind = q.mode !== "auto_email" && (inToday || !!summary?.canPrepare)
   const first = owner ? firstName(owner.name) : ""
-  const remindNote = sentToday ? `${first} was emailed about it today.`
-    : inToday && q.mode === "auto_email" ? `Platypus emails ${first} about it today.`
+  const recordedReminder = ownerPerson?.sent?.via === "manual"
+    ? `You reported sending a reminder to ${first} today.` : `A simulated reminder for ${first} was recorded today.`
+  const remindNote = sentToday ? recordedReminder
+    : inToday && q.mode === "auto_email" ? `A simulated reminder for ${first} is queued today.`
     : !canRemind ? summary?.explanation ?? "" : ""
   const canChooseWaiting = isPresident(state) || node?.ownerId === state.viewerId
   const reviewLegacy = () => {
@@ -85,7 +87,7 @@ export default function BoardItemDetail({ id }: { id: string }) {
   const planLink = planPath && <Link className="btn btn-quiet small" to={planPath}>Open in Plan</Link>
   const composer = composing && node && <div className="bd-nudge" data-testid="board-composer">
     {inToday && ownerPerson
-      ? <><p className="small muted">Added to {first}'s email today.</p>
+      ? <><p className="small muted">In {first}'s reminder draft today.</p>
         <ul className="dg-list"><PersonRow p={ownerPerson} mode={q.mode} forecast={forecast} sendingAll={false} standalone onSent={text => { setNote(text); setActed(true); setComposing(false) }} /></ul>
         <button type="button" className="btn btn-quiet small" onClick={() => setComposing(false)}>Cancel</button></>
       : <NudgeComposer nodeId={node.id} onClose={() => setComposing(false)} />}
@@ -154,9 +156,9 @@ interface HistoryLine { on: string; text: string; sent: boolean }
 function historyOf(state: DemoState, item: BoardItem, summary: TaskReminderSummary | null): HistoryLine[] {
   const lines: HistoryLine[] = []
   if (item.nodeId && summary) {
-    for (const r of summary.history) if (r.sentOn) lines.push({ on: r.sentOn, sent: true, text: `Reminder to ${r.recipientName ?? "an earlier recipient"}` })
+    for (const r of summary.history) if (r.sentOn) lines.push({ on: r.sentOn, sent: true, text: `${reminderRecordLabel(r.via)} reminder for ${r.recipientName ?? "an earlier recipient"}` })
   } else if (item.recipientId && isReminderRuntime(state.reminderRuntime)) {
-    for (const d of state.reminderRuntime.digests ?? []) if (d.recipientId === item.recipientId) lines.push({ on: d.sentOn, sent: true, text: `Email with ${d.nodeIds.length} task${d.nodeIds.length === 1 ? "" : "s"}` })
+    for (const d of state.reminderRuntime.digests ?? []) if (d.recipientId === item.recipientId) lines.push({ on: d.sentOn, sent: true, text: `${reminderRecordLabel(d.via)} reminder with ${d.nodeIds.length} task${d.nodeIds.length === 1 ? "" : "s"}` })
   }
   return lines.sort((a, b) => b.on.localeCompare(a.on)).slice(0, 12)
 }

@@ -4,7 +4,7 @@ import AxeBuilder from "@axe-core/playwright"
 import { closeRail, noOverflow } from "./helpers"
 import type { DemoState } from "../src/data/types"
 
-// Concept F (Juanxi 2026-11-19) on the shipped seed club (Sat Oct 31, "I review, Platypus sends"), drawn as the traffic-light board
+// Concept F (Juanxi 2026-11-19) on the shipped seed club (Sat Oct 31, "Review, then simulate"), drawn as the traffic-light board
 // (Juanxi approved z1 v4, 2026-12-02): one email per person; three lights, all collapsed until pressed; a tile opens its email or
 // task in Details. Nothing is sent.
 const read = (page: Page) => page.evaluate(() => JSON.parse(localStorage.getItem("platypus.v1.demo")!) as DemoState)
@@ -28,9 +28,9 @@ test.beforeEach(async ({ page, context }) => {
 })
 
 test("the seed fits in a short page: three collapsed lights; red holds 3 emails, 2 tasks with no owner and 5 behind schedule", async ({ page, isMobile }) => {
-  await expect(page.getByTestId("rq-summary-line")).toHaveText("3 emails to approve · 2 without an owner · 5 behind schedule")
+  await expect(page.getByTestId("rq-summary-line")).toHaveText("3 simulations to approve · 2 without an owner · 5 behind schedule")
   await expect(page.getByTestId("band-summary-amber")).toHaveText("4 waiting on someone · 2 stuck")
-  await expect(page.getByTestId("send-all-digests")).toHaveText("Send 3 emails")
+  await expect(page.getByTestId("send-all-digests")).toHaveText("Simulate 3 emails")
   for (const band of ["red", "amber", "green"]) await expect(page.getByTestId(`band-toggle-${band}`)).toHaveAttribute("aria-expanded", "false")
   await expect(page.getByTestId("rq-tile")).toHaveCount(0)
   for (const gone of ["reminder-mode-chip", "rq-held", "rq-next", "rq-fix", "rq-people", "reminder-plan-status"]) await expect(page.getByTestId(gone)).toHaveCount(0)
@@ -42,7 +42,7 @@ test("the seed fits in a short page: three collapsed lights; red holds 3 emails,
   expect(await red.locator('[data-testid="rq-tile"][data-kind="mail"]').evaluateAll(list => list.map(t => (t as HTMLElement).dataset.recipient))).toEqual(["maya", "jordan", "priya"])
   await expect(red.locator('[data-testid="rq-tile"][data-kind="no_owner"]')).toHaveCount(2)
   await expect(red.locator('[data-testid="rq-tile"][data-kind="overdue"], [data-testid="rq-tile"][data-kind="behind"]')).toHaveCount(5)
-  await expect(red.getByRole("heading", { level: 3 })).toHaveText(["Emails to approve", "No owner yet", "Behind schedule"])
+  await expect(red.getByRole("heading", { level: 3 })).toHaveText(["Email simulations to approve", "No owner yet", "Behind schedule"])
   await openBand(page, "amber")
   await expect(page.getByTestId("band-amber").getByTestId("rq-tile")).toHaveCount(6)
   // Only one light is open at a time: opening amber folded red.
@@ -68,21 +68,21 @@ test("an email tile opens the real email in Details; its Send records it once an
   await expect(page.getByTestId("digest-panel")).toHaveCount(0)
   expect(await serious(page)).toEqual([])
   expect(await noOverflow(page)).toBeLessThanOrEqual(0)
-  await maya.getByRole("button", { name: "Send to Maya" }).click()
+  await maya.getByRole("button", { name: "Simulate email for Maya" }).click()
   await expect(maya).toHaveAttribute("data-state", "sent")
   await expect(page.getByTestId("board-detail")).toHaveAttribute("data-item", "sent:maya")
-  await expect(page.getByTestId("board-detail").getByText("Sent to Maya.")).toHaveCount(1)
+  await expect(page.getByTestId("board-detail").getByText("Simulated reminder recorded for Maya.")).toHaveCount(1)
   expect((await read(page)).reminderRuntime!.digests).toHaveLength(1)
   await expect(page.getByTestId("band-red").locator('[data-testid="rq-tile"][data-recipient="maya"]')).toHaveCount(0)
   const priya = await openEmail(page, "priya")
-  await priya.getByRole("button", { name: "Send to Priya" }).click()
+  await priya.getByRole("button", { name: "Simulate email for Priya" }).click()
   await expect(priya).toHaveAttribute("data-state", "sent")
   const jordan = await openEmail(page, "jordan")
   await expect(jordan.getByTestId("rq-draft-body")).toBeVisible()
   expect((await jordan.getByTestId("rq-draft-body").inputValue()).match(/^\[Open task: [^\]]+\]$/gm)).toHaveLength(3)
   await closeRail(page)
-  await page.getByRole("button", { name: "Send 1 email" }).click()
-  await expect(page.getByTestId("rq-feedback")).toHaveText("Sent to 1 person. 2 were sent earlier today.")
+  await page.getByRole("button", { name: "Simulate 1 email" }).click()
+  await expect(page.getByTestId("rq-feedback")).toHaveText("Simulated for 1 person. 2 were recorded earlier today.")
   // Send all is gone; focus moved to the red light instead of falling to the page body.
   await expect(page.getByTestId("band-toggle-red")).toBeFocused()
   const saved = await read(page)
@@ -123,7 +123,7 @@ test("narrow screens wrap whole titles; reasons are neutral; risk is text; the e
   const field = maya.getByRole("textbox", { name: "Subject" })
   await expect(field).toHaveValue("Reconcile September receipts, due Oct 26")
   expect(await field.evaluate(el => getComputedStyle(el).fontFamily)).not.toMatch(/Georgia/)
-  await maya.getByRole("button", { name: "Send to Maya" }).click()
+  await maya.getByRole("button", { name: "Simulate email for Maya" }).click()
   await expect(maya).toHaveAttribute("data-state", "sent")
   const subject = page.getByTestId("board-detail").getByTestId("digest-subject")
   await expect(subject).toHaveText("Reconcile September receipts, due Oct 26")

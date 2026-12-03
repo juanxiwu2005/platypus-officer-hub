@@ -51,7 +51,7 @@ describe("slimmer Settings", () => {
     expect(within(rules).queryByText("Who can create events")).toBeNull()
     expect(within(rules).getByRole("button", { name: "About follow-up days" })).toBeTruthy()
     // Only the chosen sending mode shows its line, and the line is not part of the radio's name.
-    const chosen = within(rules).getByRole("radio", { name: "I review, Platypus sends" }) as HTMLInputElement
+    const chosen = within(rules).getByRole("radio", { name: "Review, then simulate" }) as HTMLInputElement
     expect(chosen.checked).toBe(true)
     expect(within(rules).getAllByRole("radio").map(r => (r as HTMLInputElement).getAttribute("aria-describedby") !== null)).toEqual([false, false, true])
   })

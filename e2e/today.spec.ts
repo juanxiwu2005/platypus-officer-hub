@@ -142,7 +142,7 @@ test("officers cannot prepare a reminder or approve a change", async ({ page }) 
 test("Reminders: three lights in place of the risk rows, event chains, goals and the weekly star", async ({ page }) => {
   await enableUpdatedReminders(page)
   for (const band of ["red", "amber", "green"]) await expect(page.getByTestId(`band-toggle-${band}`)).toHaveAttribute("aria-expanded", "false")
-  await expect(page.getByTestId("rq-summary-line")).toContainText("3 emails to approve")
+  await expect(page.getByTestId("rq-summary-line")).toContainText("3 simulations to approve")
   await openBand(page, "red")
   await expect(page.getByTestId("band-red").locator('[data-testid="rq-tile"][data-kind="mail"]')).toHaveCount(3)
   await expect(page.getByRole("heading", { level: 2, name: /^Fix first/ })).toHaveCount(0)

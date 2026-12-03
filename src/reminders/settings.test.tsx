@@ -43,7 +43,7 @@ describe("saved reminder settings and migration explanation", () => {
     expect(current.state.org.settings.silenceProtocol.nudgeDays).toEqual([4, 6])
   })
 
-  it("a new club starts on I review, Platypus sends; an old save without a choice shows none ticked", async () => {
+  it("a new club starts on Review, then simulate; an old save without a choice shows none ticked", async () => {
     show(reducer(seedDemo(undefined, "v2"), { type: "reset" }))
     expect((await screen.findByTestId("settings-reminder-mode-review_then_auto") as HTMLInputElement).checked).toBe(true)
     cleanup()

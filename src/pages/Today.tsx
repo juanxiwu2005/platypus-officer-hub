@@ -70,7 +70,7 @@ function ReminderCentre({ q }: { q: Centre }) {
       const result = await sendReminderDigests({ getState, tryDispatch }, dc.groups.map(g => g.id), window.location.origin, "platypus", () => alive.current, resolve)
       loadedDraftModule()?.dropDrafts(result.recordedGroupIds)
       if (alive.current) setFeedback(sendAllFeedback(result.recordedGroupIds.length, earlier, result.error))
-    } catch { if (alive.current) setFeedback("These emails were not sent. Please try again.") }
+    } catch { if (alive.current) setFeedback("These simulations were not recorded. Please try again.") }
     finally {
       if (alive.current) { setBusy(false); summary.current?.focus() }   // Send all may disappear: focus never falls to the page body
     }
@@ -87,7 +87,7 @@ function ReminderCentre({ q }: { q: Centre }) {
   // With no sending mode chosen, the next step is to choose one; it only navigates, so saving failures do not block it.
   const action = !ready ? null
     : q.mode === null ? <Link to="/settings?reminders=1" className="btn btn-primary small" data-testid="choose-mode">Choose how reminders go out</Link>
-    : q.mode === "review_then_auto" && n > 0 ? <button type="button" className="btn btn-primary small" data-testid="send-all-digests" disabled={busy || persistenceFailed || !!sendBlocker} aria-describedby={sendBlocker ? statusId : undefined} onClick={sendAll}>{busy ? "Sending…" : `Send ${n} email${n === 1 ? "" : "s"}`}</button>
+    : q.mode === "review_then_auto" && n > 0 ? <button type="button" className="btn btn-primary small" data-testid="send-all-digests" disabled={busy || persistenceFailed || !!sendBlocker} aria-describedby={sendBlocker ? statusId : undefined} onClick={sendAll}>{busy ? "Recording…" : `Simulate ${n} email${n === 1 ? "" : "s"}`}</button>
     : null
   const selected = rail.open && rail.tab === "details" && rail.detail?.kind === "reminderItem" ? rail.detail.id : null
   return <div className="rq dg tb" data-testid="reminder-centre" data-mode={q.mode ?? "none"} data-busy={busy || automaticReminders.busy}>
@@ -109,9 +109,9 @@ function ReminderCentre({ q }: { q: Centre }) {
     {/* Cheers (R1, F7): president and VP, Monday to Wednesday. */}
     <WeeklyLine />
     {ready && <>
-      <p className="tb-mode small muted" data-testid="rq-mode">{q.mode ? <>Emails: {REMINDER_MODE_COPY.options[q.mode].title}. </> : null}<Link to="/settings?reminders=1">{q.mode ? "Change" : "Choose how they go out"}</Link></p>
+      <p className="tb-mode small muted" data-testid="rq-mode">{q.mode ? <>Demo emails: {REMINDER_MODE_COPY.options[q.mode].title}. </> : null}<Link to="/settings?reminders=1">{q.mode ? "Change" : "Choose a reminder mode"}</Link></p>
       <TrafficBoard bands={lights} seen={seen} selected={selected} onPick={id => { setFeedback(""); rail.show({ kind: "reminderItem", id }) }} action={action} summaryRef={summary} />
-      {notSent.length > 0 && <p className="dg-top-note" data-testid="rq-auto-failed">Not sent: {notSent.join(", ")}</p>}
+      {notSent.length > 0 && <p className="dg-top-note" data-testid="rq-auto-failed">Simulation not recorded: {notSent.join(", ")}</p>}
       {status}
     </>}
     {history && <p className="dg-history-link" data-testid="rq-history">

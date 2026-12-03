@@ -43,7 +43,7 @@ test("edit Maya's email: add a line, lose the link, put it back, undo and redo, 
   await expect(body).toHaveValue(new RegExp(`^Hi Maya,\\n\\n${LINE.replace(/[.?]/g, "\\$&")}\\n`))
   // Losing the task link stops sending and says why.
   await body.fill((await body.inputValue()).replace(token, ""))
-  const send = person(page, "maya").getByRole("button", { name: "Send to Maya" })
+  const send = person(page, "maya").getByRole("button", { name: "Simulate email for Maya" })
   await expect(draft.getByTestId("rq-draft-missing")).toContainText("Missing link: ")
   await expect(send).toBeDisabled()
   expect(await serious(page)).toEqual([])

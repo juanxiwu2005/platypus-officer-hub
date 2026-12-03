@@ -218,11 +218,15 @@ const countPeople = (n: number) => n === 1 ? "1 person" : `${n} people`
  */
 export function sendAllFeedback(sent: number, earlier: number, error: string | null): string {
   const parts: string[] = []
-  if (sent && !earlier && !error) parts.push(sent === 1 ? "Sent to 1 person today." : `Sent to all ${sent} today.`)
-  else if (sent) parts.push(`Sent to ${countPeople(sent)}.`)
-  if (sent && earlier) parts.push(`${earlier} ${earlier === 1 ? "was" : "were"} sent earlier today.`)
+  if (sent && !earlier && !error) parts.push(sent === 1 ? "Simulated for 1 person today." : `Simulated for all ${sent} today.`)
+  else if (sent) parts.push(`Simulated for ${countPeople(sent)}.`)
+  if (sent && earlier) parts.push(`${earlier} ${earlier === 1 ? "was" : "were"} recorded earlier today.`)
   if (error) parts.push(error)
-  return parts.join(" ") || "These emails were not sent. Please try again."
+  return parts.join(" ") || "These simulations were not recorded. Please try again."
+}
+
+export function reminderRecordLabel(via: CentreRow["via"]): string {
+  return via === "manual" ? "Reported sent" : via === "automatic" || via === "platypus" ? "Simulated" : "Recorded"
 }
 
 /**

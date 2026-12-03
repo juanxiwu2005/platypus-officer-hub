@@ -13,15 +13,14 @@ export const REMINDER_MODES = ["auto_email", "review_then_self", "review_then_au
 export const DEFAULT_REMINDER_MODE: ReminderMode = "review_then_auto"
 export const isReminderMode = (v: unknown): v is ReminderMode => typeof v === "string" && (REMINDER_MODES as readonly string[]).includes(v)
 /**
- * The Settings wording of the choice (the same words the former walkthrough screen used, so the log's `ui.change` names are unchanged).
- * It lives here, not in the onboarding copy, because Settings is now the only place that offers the choice.
+ * Settings offers these reminder choices. The stored values and the test ids preserve the choice across wording changes.
  */
 export const REMINDER_MODE_COPY = {
   title: "How should reminders go out?",
   options: {
-    auto_email: { title: "Send automatically", body: "Platypus emails the officer on that date." },
-    review_then_self: { title: "I review, then I send", body: "Platypus drafts it. You check and send it." },
-    review_then_auto: { title: "I review, Platypus sends", body: "You check the draft. Platypus sends it." },
+    auto_email: { title: "Simulate automatically", body: "While this app is open, demo reminders are recorded here. No email is sent." },
+    review_then_self: { title: "I review, then I send", body: "Open a draft and send it yourself. This browser records your confirmation." },
+    review_then_auto: { title: "Review, then simulate", body: "Review the drafts and record simulated emails in this browser." },
   },
 } as const satisfies { title: string; options: Record<ReminderMode, { title: string; body: string }> }
 /** The radio button's data-testid, which the interaction log keeps (`payload.testid`): the export reads the choice back from it. */

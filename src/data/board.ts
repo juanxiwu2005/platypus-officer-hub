@@ -66,6 +66,6 @@ export function moveTask(s: DemoState, nodeId: string, to: NodeStatus, beforeId:
 export function newTaskNotice(s: DemoState, ownerId: string | null): string {
   if (ownerId === s.viewerId) return `Added to your ${label(s, "accepted")}.`
   const first = s.people.find(p => p.id === ownerId)?.name.split(" ")[0]
-  if (ownerId && first) return `Sent to ${first}.`
+  if (ownerId && first) return `Assigned to ${first}.`
   return `Posted in ${label(s, "unclaimed")}.`
 }

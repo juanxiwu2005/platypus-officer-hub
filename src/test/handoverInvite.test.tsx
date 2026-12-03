@@ -43,11 +43,12 @@ describe("naming a new person with an email", () => {
 })
 
 describe("the invite action", () => {
-  it("the lead records the day the invitation went out; nobody else may", () => {
+  it("only the lead can report the day they sent the invitation", () => {
     const s = name(fresh(), "taylor@example.org")
     expect(act(as(s, "maya"), { kind: "invite", roleId: "r-fin" })).toEqual(as(s, "maya"))
     const sent = act(s, { kind: "invite", roleId: "r-fin" })
-    expect(taylor(sent)?.invitedOn).toBe(s.today)
+    expect(taylor(sent)?.invitationConfirmedOn).toBe(s.today)
+    expect(taylor(sent)?.invitedOn).toBeUndefined()
     expect(act(sent, { kind: "invite", roleId: "r-fin" })).toBe(sent) // the same day again changes nothing
   })
   it("someone already in the club is not invited", () => {
@@ -68,20 +69,30 @@ describe("the role page", () => {
     fireEvent.change(email, { target: { value: "taylor@example.org" } })
     expect((within(step).getByRole("button", { name: "Name" }) as HTMLButtonElement).disabled).toBe(false)
   })
-  it("after naming, the lead gets Send invitation: a Gmail draft to the email with their join link, and the day is recorded", () => {
+  it("requesting a Gmail draft and reporting a sent invitation are separate actions", () => {
     rolePage(name(fresh(), "taylor@example.org"))
     const panel = screen.getByTestId("handover-invite")
-    expect(within(panel).getByTestId("invite-status").textContent).toBe("Invite Taylor to Platypus.")
-    const send = within(panel).getByRole("link", { name: "Send invitation" })
+    expect(within(panel).getByTestId("invite-status").textContent).toBe("Prepare an invitation for Taylor.")
+    const send = within(panel).getByRole("link", { name: "Open Gmail draft" })
     const href = new URL(send.getAttribute("href")!)
     expect(href.host).toBe("mail.google.com")
     expect(href.searchParams.get("to")).toBe("taylor@example.org")
     const body = href.searchParams.get("body")!
-    expect(body).toContain("You are taking over Treasurer")
+    expect(body).toContain("a handover demo link for Treasurer")
+    expect(body).toContain("Works only in the browser where the club was set up.")
     expect(body).toMatch(/#\/join\?invite=[^&\s]+&person=incoming%3A/)
     fireEvent.click(send)
-    expect(within(screen.getByTestId("handover-invite")).getByTestId("invite-status").textContent).toMatch(/^Invitation sent on /)
-    expect(within(screen.getByTestId("handover-invite")).getByRole("link", { name: "Send again" })).toBeTruthy()
+    expect(within(panel).getByTestId("invite-status").textContent).toBe("Gmail draft requested. Confirm here after you send it.")
+    fireEvent.click(within(panel).getByRole("button", { name: "I sent the invitation" }))
+    expect(within(panel).getByTestId("invite-status").textContent).toMatch(/^You reported sending the invitation on /)
+    expect(within(panel).getByRole("link", { name: "Open Gmail draft" })).toBeTruthy()
+  })
+  it("keeps a legacy Gmail draft date without treating it as confirmation", () => {
+    const s = name(fresh(), "taylor@example.org")
+    taylor(s)!.invitedOn = s.today
+    rolePage(s)
+    const panel = screen.getByTestId("handover-invite")
+    expect(within(panel).getByTestId("invite-status").textContent).toMatch(/^Gmail draft requested on .+\. Delivery is unconfirmed\./)
   })
   it("no invitation for someone already in the club, for the outgoing officer, or once they have joined", () => {
     const { unmount } = rolePage(act(fresh(), { kind: "setIncoming", roleId: "r-fin", successor: { kind: "existing", personId: "sam" } }))
@@ -94,6 +105,6 @@ describe("the role page", () => {
     const joined = { ...s, people: s.people.map(p => p.id === taylor(s)!.id ? { ...p, setupCompletedOn: s.today } : p) }
     rolePage(joined)
     expect(screen.queryByTestId("handover-invite")).toBeNull()
-    expect(screen.getByTestId("invite-status").textContent).toBe("Taylor has joined Platypus.")
+    expect(screen.getByTestId("invite-status").textContent).toBe("Taylor completed setup in this browser.")
   })
 })

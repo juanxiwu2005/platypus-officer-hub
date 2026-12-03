@@ -140,13 +140,13 @@ export default function ReminderComposer({ nodeId, onClose }: { nodeId: string; 
       {usable && <a className="btn rc-task-entry" href={mail.taskUrl} target="_blank" rel="noreferrer">Open task</a>}
     </section> : !blocked && !linkError ? <p className="small muted" role="status">Preparing your task link…</p> : null}
     {!recorded && <div className="rc-delivery">
-      {fixedEmail ? <p className="small muted">Delivery: Email</p> : <label className="composer-channel">Preferred channel<select aria-label="Preferred channel" value={channel} onChange={event => { setChannel(event.target.value as Channel); setOpenedText(null) }}>{[...new Set([recipient?.channel ?? "email", "email", "whatsapp", "sms"] as Channel[])].map(c => <option key={c} value={c}>{CHANNEL_LABEL[c]}{c === recipient?.channel ? " · preferred" : ""}</option>)}</select></label>}
-      {ready ? platypusSends ? <button type="button" className="btn btn-primary" data-testid="approve-send" onClick={confirm}>Send</button>
+      {fixedEmail ? <p className="small muted">{platypusSends ? "Email simulation. No message leaves this browser." : "Email draft"}</p> : <label className="composer-channel">Preferred channel<select aria-label="Preferred channel" value={channel} onChange={event => { setChannel(event.target.value as Channel); setOpenedText(null) }}>{[...new Set([recipient?.channel ?? "email", "email", "whatsapp", "sms"] as Channel[])].map(c => <option key={c} value={c}>{CHANNEL_LABEL[c]}{c === recipient?.channel ? " · preferred" : ""}</option>)}</select></label>}
+      {ready ? platypusSends ? <button type="button" className="btn btn-primary" data-testid="approve-send" onClick={confirm}>Simulate email</button>
         : <><a className="btn btn-primary" href={draftUrl} target={channel === "sms" ? undefined : "_blank"} rel="noreferrer" onClick={() => setOpenedText(mail!.text)}>Open {CHANNEL_LABEL[channel]} draft</a>
           {openedText === mail?.text && <button type="button" className="btn" onClick={confirm}>I sent this reminder</button>}</>
         : <button type="button" className="btn" disabled>Reminder unavailable</button>}
     </div>}
-    {recorded ? <p className="small good-text" role="status">{recordedByPerson ? "Recorded as sent by you. The app cannot verify delivery." : "Sent."}</p>
+    {recorded ? <p className="small good-text" role="status">{recordedByPerson ? "Recorded as sent by you. The app cannot verify delivery." : "Simulated reminder recorded in this browser."}</p>
       : <>{(blocked || emailProblem || linkError) && <p className="small warn-text" role="status">{blocked ?? emailProblem ?? linkError}</p>}
         {mail && !mail.checked && !blocked && <p className="small warn-text" role="status">Review the task wording or details before preparing this message.</p>}
         {attempted && <p className="small warn-text" role="status">This reminder was not recorded. Review the latest task details before trying again.</p>}</>}

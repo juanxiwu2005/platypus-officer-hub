@@ -33,7 +33,7 @@ describe("assigning a person when adding a task (PLAN 8.2)", () => {
     const next = create(as("maya"), "sam")
     expect(made(next)).toMatchObject({ ownerId: "sam", status: "unclaimed", acceptedOn: null })
     expect(next.notifications.find(n => n.nodeId === "fb5:0")).toMatchObject({ recipientId: "sam", text: expect.stringContaining("Maya gave you a new task") })
-    expect(newTaskNotice(as("maya"), "sam")).toBe("Sent to Sam.")
+    expect(newTaskNotice(as("maya"), "sam")).toBe("Assigned to Sam.")
     const accepted = reducer(as("sam", next), { type: "claimTask", nodeId: "fb5:0" })
     expect(made(accepted)).toMatchObject({ ownerId: "sam", status: "accepted" })
   })
@@ -45,7 +45,7 @@ describe("assigning a person when adding a task (PLAN 8.2)", () => {
   it("the notice uses the six fixed status names, even when an old save renamed them (S3)", () => {
     const renamed = { ...base, viewerId: "maya", org: { ...base.org, board: { labels: { unclaimed: "Up for grabs", accepted: "Ready" } } } }
     expect(newTaskNotice(renamed, "maya")).toBe("Added to your To do.")
-    expect(newTaskNotice(renamed, "jordan")).toBe("Sent to Jordan.")
+    expect(newTaskNotice(renamed, "jordan")).toBe("Assigned to Jordan.")
   })
   it("Undo takes the task and its notice away", () => {
     const next = create(as("maya"), "sam")

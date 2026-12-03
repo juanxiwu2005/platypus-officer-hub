@@ -215,14 +215,15 @@ export function taskChip(state: { people: { id: string; name: string }[]; viewer
 }
 
 /**
- * Right after a task is given to someone else (Juanxi, 2026-11-28): email them about it? One ask, nothing is sent without "Send
- * email". Demo: the email is recorded (src/data/changeReview.ts sendTaskEmail), nothing leaves the app, and it is not a reminder.
+ * Right after a task is given to someone else (Juanxi, 2026-11-28): offer a local simulation of an assignment email.
+ * The record stays in this browser and is separate from reminders.
  */
 function EmailAsk({ nodeId, onDone }: { nodeId: string; onDone: (sent: string | null) => void }) {
-  const { state, dispatch } = useStore()
+  const { state, tryDispatch } = useStore()
   const node = state.nodes.find(n => n.id === nodeId)
   const to = state.people.find(p => p.id === node?.ownerId)
   const send = useRef<HTMLButtonElement | null>(null)
+  const [error, setError] = useState(false)
   // After the form hands focus back to "+ New task" (its own timeout), so the question gets it.
   useEffect(() => { const t = setTimeout(() => send.current?.focus(), 0); return () => clearTimeout(t) }, [])
   if (!node || !to) return null
@@ -230,10 +231,14 @@ function EmailAsk({ nodeId, onDone }: { nodeId: string; onDone: (sent: string | 
   return <div className="email-ask-backdrop">
     <div className="card email-ask" role="alertdialog" aria-modal="true" aria-labelledby="email-ask-title" aria-describedby="email-ask-text" data-testid="email-ask"
       onKeyDown={e => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(null) } }}>
-      <h2 id="email-ask-title">Email {to.name.split(" ")[0]} about this task?</h2>
-      <p id="email-ask-text" className="small">“{node.title}” goes to {to.email || to.name} with a link to the task.</p>
+      <h2 id="email-ask-title">Simulate an email to {to.name.split(" ")[0]}?</h2>
+      <p id="email-ask-text" className="small">Records a demo email about “{node.title}” in this browser. No email is sent.</p>
+      {error && <p role="alert" className="small late-text">Could not record the simulation. Check browser saving and try again.</p>}
       <div className="email-ask-buttons ctl-row">
-        <button ref={send} type="button" className="btn btn-primary" data-log-name="new-task-email-send" onClick={() => { dispatch({ type: "sendTaskEmail", nodeId }); close(`Emailed ${to.name.split(" ")[0]}.`) }}>Send email</button>
+        <button ref={send} type="button" className="btn btn-primary" data-log-name="new-task-email-send" onClick={() => {
+          if (tryDispatch({ type: "sendTaskEmail", nodeId })) close(`Simulated email recorded for ${to.name.split(" ")[0]}.`)
+          else setError(true)
+        }}>Record simulation</button>
         <button type="button" className="btn" data-log-name="new-task-email-skip" onClick={() => close(null)}>Not now</button>
       </div>
     </div>

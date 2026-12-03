@@ -46,7 +46,7 @@ describe("the founder flow without the Reminders screen (since ob-5)", () => {
 describe("the three reminder choices (still used by Settings and Reminders)", () => {
   it("keep a fixed order, each a short title and one line", () => {
     expect(REMINDER_MODES).toEqual(["auto_email", "review_then_self", "review_then_auto"])
-    expect(REMINDER_MODES.map(m => c.options[m].title)).toEqual(["Send automatically", "I review, then I send", "I review, Platypus sends"])
+    expect(REMINDER_MODES.map(m => c.options[m].title)).toEqual(["Simulate automatically", "I review, then I send", "Review, then simulate"])
     for (const m of REMINDER_MODES) expect(c.options[m].body.length).toBeGreaterThan(0)
     expect(c.title).toBe("How should reminders go out?")
   })
