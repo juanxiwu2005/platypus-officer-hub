@@ -50,7 +50,7 @@ export interface CreateRequest {
   action: Extract<Action, { type: "completeSetup" }>
 }
 
-/** GET /api/club/seats?invite=<code>: before joining, the club's name and the officer seats nobody holds yet. Nothing else of the club. */
+/** GET /api/club/seats?invite=<code>: before joining (and before signing in), the club's name and the officer seats nobody holds yet. Nothing else of the club; no token needed. */
 export interface SeatsResponse {
   ok: true
   club: string
