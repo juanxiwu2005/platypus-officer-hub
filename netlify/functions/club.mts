@@ -6,7 +6,7 @@ import { fail, handleClub, type ClubOp } from "../../src/server/handler.ts"
 
 /**
  * Shared club storage (server migration step 1, docs/server-migration/PLAN.md): /api/club/me, /load, /actions, /create, /join, /seats.
- * Every request needs the Supabase access token of a signed-in account; src/server/handler.ts checks membership and runs
+ * Every request but /seats needs the Supabase access token of a signed-in account; src/server/handler.ts checks membership and runs
  * the app's rules as that person. Disabled (503) until SUPABASE_URL and SUPABASE_SECRET_KEY are set.
  */
 const OPS: Record<string, { op: ClubOp; method: "GET" | "POST" }> = {

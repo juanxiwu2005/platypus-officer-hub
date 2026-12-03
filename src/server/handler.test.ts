@@ -127,7 +127,23 @@ describe("club API", () => {
     const r = (await call(db, "seats", "t-new", undefined, { invite: INVITE })).body
     expect(r).toEqual({ ok: true, club: "Fictional Robotics Guild", seats: [{ personId: "p-c-doe", name: "Emery Shah", role: "Director of Events" }] })
     expect((await call(db, "seats", "t-new", undefined, { invite: "00000000-0000-4000-8000-000000000000" })).status).toBe(400)
-    expect((await call(db, "seats", null, undefined, { invite: INVITE })).status).toBe(401)
+  })
+
+  it("lists the open seats before sign-in, and nothing more", async () => {
+    const { db } = await withClub()
+    await call(db, "join", "t-casey", { invite: INVITE, person: "p-c-vpf" })
+    const signedOut = await call(db, "seats", null, undefined, { invite: INVITE })
+    expect(signedOut.status).toBe(200)
+    expect(signedOut.body).toEqual({ ok: true, club: "Fictional Robotics Guild", seats: [{ personId: "p-c-doe", name: "Emery Shah", role: "Director of Events" }] })
+    // No email, invite code, club id or other club content travels in the answer.
+    const text = JSON.stringify(signedOut.body)
+    for (const hidden of [INVITE, "@", "Build and race", "aaaaaaaa-"]) expect(text).not.toContain(hidden)
+    // A bad token is not needed and not checked; a wrong or malformed code is still refused.
+    expect((await call(db, "seats", "bad", undefined, { invite: INVITE })).status).toBe(200)
+    expect((await call(db, "seats", null, undefined, { invite: "00000000-0000-4000-8000-000000000000" })).status).toBe(400)
+    expect((await call(db, "seats", null, undefined, { invite: "not-a-code" })).status).toBe(400)
+    // Every other request still needs an account.
+    for (const op of ["me", "load", "actions", "create", "join"] as ClubOp[]) expect((await call(db, op, null)).status).toBe(401)
   })
 
   it("loads only for members, and says when nothing changed", async () => {

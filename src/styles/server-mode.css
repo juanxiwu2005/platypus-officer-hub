@@ -1,11 +1,78 @@
-/* Server mode (docs/server-migration/PLAN.md): sign-in, the seat picker, the account menu and the save line. Existing tokens only. */
-.server-card { max-width: 440px; margin: 10vh auto 0; display: grid; gap: 14px; }
-.server-card h1 { font-size: var(--fs-xl); margin: 0; }
-.server-problem { color: var(--late); margin: 0; }
-.server-seats { border: 0; padding: 0; margin: 0; display: grid; gap: 8px; }
-.server-seats legend { font-weight: 600; margin-bottom: 6px; }
-.server-seat { display: flex; gap: 10px; align-items: center; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r-md); cursor: pointer; }
+/* Server mode (docs/server-migration/PLAN.md): the account screens, the seat picker, the account menu and the save line. Existing tokens only.
+   The account screens follow the calm, centred sign-in panels of Apple Account and American Airlines' Jetnet: the mark, one large
+   title, large fields (the large control tier), one primary button and quiet links. */
+.server-auth {
+  min-height: 100vh; min-height: 100dvh; box-sizing: border-box; display: grid; align-content: center; justify-items: center;
+  gap: var(--s6); padding: calc(var(--s7) * 2) var(--s6) var(--s7); background: var(--bg); color: var(--ink);
+}
+.server-panel {
+  width: 100%; max-width: 420px; box-sizing: border-box; display: grid; gap: var(--s6); justify-self: center;
+  padding: calc(var(--s7) + var(--s6)) calc(var(--s7) + var(--s4)); background: var(--surface);
+  border: 1px solid var(--line); border-radius: var(--r-lg); box-shadow: var(--shadow);
+  animation: server-rise var(--dur-slow) var(--ease-out) both;
+}
+.server-panel-wide { max-width: 480px; }
+@keyframes server-rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .server-panel { animation: none; } }
+
+.server-mark { display: flex; flex-direction: column; align-items: center; gap: var(--s4); color: var(--muted); font-size: var(--fs-sm); font-weight: 600; letter-spacing: .02em; }
+.server-mark svg { width: 48px; height: 48px; }
+.server-title { text-align: center; font-size: var(--fs-2xl); outline: none; }
+.server-lead { text-align: center; color: var(--muted); font-size: var(--fs-base); line-height: 1.5; overflow-wrap: anywhere; }
+.server-context {
+  display: flex; flex-wrap: wrap; justify-content: center; align-items: baseline; gap: var(--s2) var(--s4);
+  padding: var(--s4) var(--s5); border-radius: var(--r-md); background: var(--accent-soft); color: var(--accent-ink); font-size: var(--fs-md); text-align: center;
+}
+
+.server-form { display: grid; gap: var(--s6); }
+.server-field { display: grid; gap: var(--s3); }
+.server-field label { font-size: var(--fs-sm); font-weight: 600; color: var(--ink); }
+.server-field input { width: 100%; font-size: var(--fs-base); }
+.server-field input[aria-invalid="true"] { border-color: var(--late); }
+.server-hint, .server-field-err { font-size: var(--fs-sm); color: var(--muted); }
+.server-field-err { color: var(--late); }
+.server-problem { color: var(--late); font-size: var(--fs-md); }
+.server-note { color: var(--good); font-size: var(--fs-md); text-align: center; }
+.server-submit { width: 100%; justify-content: center; font-size: var(--fs-base); font-weight: 600; }
+.server-actions { display: grid; gap: var(--s5); justify-items: center; }
+
+.server-links { display: grid; justify-items: center; gap: var(--s3); }
+.server-link {
+  border: 0; background: none; padding: var(--s2) var(--s1); margin: 0; font: inherit; font-size: var(--fs-md);
+  color: var(--accent-ink); cursor: pointer; border-radius: var(--r-xs);
+}
+.server-link:hover { text-decoration: underline; text-underline-offset: 3px; }
+.server-below { font-size: var(--fs-md); color: var(--muted); text-align: center; display: flex; flex-wrap: wrap; justify-content: center; align-items: baseline; gap: var(--s2) var(--s3); }
+.server-email { overflow-wrap: anywhere; }
+.server-footer { font-size: var(--fs-xs); color: var(--muted); text-align: center; }
+
+.server-choices { display: grid; gap: var(--s5); }
+.server-choice {
+  display: flex; align-items: center; gap: var(--s5); width: 100%; box-sizing: border-box; padding: var(--s6);
+  border: 1px solid var(--control-line); border-radius: var(--r-md); background: var(--surface); color: var(--ink);
+  font: inherit; font-size: var(--fs-base); font-weight: 600; text-align: left; cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out);
+}
+.server-choice:hover { background: var(--accent-soft); border-color: var(--accent); }
+.server-choice:active { transform: scale(.99); }
+.server-choice-icon { width: 32px; height: 32px; flex: none; padding: var(--s3); box-sizing: border-box; border-radius: var(--r-sm); background: var(--accent-soft); color: var(--accent-ink); }
+@media (prefers-reduced-motion: reduce) { .server-choice { transition: none; } .server-choice:active { transform: none; } }
+
+.server-seats { border: 0; padding: 0; margin: 0; display: grid; gap: var(--s4); min-width: 0; }
+.server-seats legend { font-weight: 600; font-size: var(--fs-sm); margin-bottom: var(--s4); padding: 0; }
+.server-seat { display: flex; gap: var(--s5); align-items: center; padding: var(--s5) var(--s6); border: 1px solid var(--control-line); border-radius: var(--r-md); cursor: pointer; }
 .server-seat:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); }
+.server-seat-text { display: grid; gap: var(--s1); min-width: 0; }
+.server-seat-text .muted { font-size: var(--fs-sm); }
+
+.server-panel .spin { justify-self: center; width: 24px; height: 24px; }
+
+@media (max-width: 600px) {
+  .server-auth { align-content: start; padding: var(--s7) var(--s5); background: var(--surface); }
+  .server-panel { padding: var(--s6) 0; border: 0; box-shadow: none; border-radius: 0; }
+}
+@media (pointer: coarse) { .server-link { min-height: var(--control-h-sm); } }
+
 .server-account { display: inline-flex; gap: 8px; align-items: center; min-width: 0; }
 .server-account-email { max-width: 22ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .server-sync { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: var(--z-toast); box-shadow: var(--shadow); }

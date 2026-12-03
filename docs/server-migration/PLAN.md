@@ -22,7 +22,7 @@ email sending is step 2. Work is built in separate git worktrees (database, serv
 | --- | --- | --- |
 | Database | `supabase/migrations/` | `clubs` (one row per club: the `DemoState` JSON, a version number, the invite code, an IANA time zone, an optional school), `club_members` (which account holds which person in which club), `schools` (tenancy root, not yet used by a screen) and `audit_events` (who changed which club and which kinds of action, written in the same transaction as the change). Row-level security is on for both; browsers cannot read or write `clubs` at all, and can read only their own `club_members` rows. Creating a club and joining one are database functions that only the server key may run. |
 | Server API | `netlify/functions/club.mts`, core in `src/server/core.ts` | `/api/club/me`, `/load`, `/actions`, `/create`, `/join`. Each request carries the Supabase access token; the function checks it with Supabase Auth, finds the membership and its person, then runs the **same reducer** the browser runs, with `viewerId` forced to that person. A change the app's rules refuse for that person is refused on the server too. Writes use the version number (compare and swap) and retry on the latest copy, so two officers never overwrite each other's whole club. |
-| Sign-in | `src/server/` (a separate chunk, loaded only when the server is on) | Email sign-in through Supabase Auth: a magic link, or the 6-digit code from the same email. The session gate decides: sign in → join (an invite link) → set up a new club (the existing onboarding) → the club. |
+| Sign-in | `src/server/` (a separate chunk, loaded only when the server is on) | Supabase Auth: email and password accounts confirmed by email (since `feat/server-signup`, see Accounts below), with the magic link or 6-digit code as a second way in. The session gate decides: sign in → join (an invite link; signed out, the seat is picked first) → create or join a club → the club. |
 | Sync | `src/server/sync.ts`, `StoreProvider` `remote` option | The browser applies an action at once (as today), sends it to `/api/club/actions`, then takes the server's copy as the truth and re-applies anything still waiting. It checks for other officers' changes on focus and every 15 seconds. A refused change rolls back with a notice. |
 
 ## Server-side permissions in step 1
@@ -104,6 +104,47 @@ permissions so I can test quickly." In server mode the server refuses `setViewer
 **Risk.** While the flag is on, the president's account can read every member's view and save changes as any member of the club;
 the audit row is the only record that the president, not the member, made the change. A leaked president session can therefore
 act for anyone in that club (no other club). This is acceptable only for test clubs on Deploy previews with fictional data.
+
+## Accounts: passwords, create or join, seat-first invites (2026-12-03, branch `feat/server-signup`)
+
+Juanxi asked for a calmer sign-in screen (modeled on Apple Account and American Airlines' Jetnet), email and password accounts,
+a choice between creating and joining a club, staying signed in, and invite links that ask for the seat before the account.
+
+- **Screens** (`src/server/client/AccountScreens.tsx`, words in `copy.ts`, styles in `src/styles/server-mode.css`): one centred
+  panel with the mark, one title, large fields, one primary button and quiet links. Sign in (email and password; "Forgot
+  password?" and "Email me a sign-in link instead", which keeps the link and 6-digit code), Create account (email, password,
+  confirm; at least 8 characters and a match, shown inline), Check your email (resend), Reset your password, Set a new password
+  (after a reset link: `type=recovery` in the address or the `PASSWORD_RECOVERY` event), and Get started (create a club, or paste
+  an invite link or code). Screenshots: `screens/sign-in.png`, `screens/sign-up-375.png`, `screens/join-seat.png`.
+- **Create or join.** A signed-in account with no club and no invite in the address now sees Get started instead of going
+  straight to founder setup. Reloading during founder setup (`#/welcome/founder…`) stays there.
+- **Seat first.** `GET /api/club/seats` no longer needs a token; it returns only the club's name and its unclaimed officer seats.
+  A signed-out person on `#/join?invite=…` picks a seat, then creates an account or signs in. The seat is kept in localStorage
+  (`platypus.server.pendingJoin`, beside `platypus.server.returnTo`) through the confirmation email and claimed at the next
+  signed-in start, then the member welcome opens. The first account to claim a seat still holds it; a taken seat returns to the
+  list with the server's message. A confirmation link opened on another device has neither key, so that person sees Get started
+  and pastes the invite again.
+- **Staying signed in.** The session stays in localStorage with automatic token refresh. A 401 from `/api/club/*` now refreshes
+  the token and retries once; only a 401 on the fresh token, or a session Supabase no longer has, signs the browser out. A
+  refresh that cannot reach Supabase is treated as a lost connection (the saved session is kept and the screen offers Try again).
+- **Checked** with the production build and the flag on, Supabase Auth and `/api/club/*` mocked with Playwright: 28 checks
+  (wrong password, unconfirmed account and resend, reset email, reload and a new tab stay signed in, a 401 refreshes instead of
+  signing out, pasted invite, founder start, inline sign-up errors at 375px without overflow, seat → sign-up → confirmation link
+  → joined → member welcome, taken seat, reset link → new password, dark mode, reduced motion). The live project was not called.
+
+**Owner steps in Supabase (project `wfdmptwilszjuzcvtkvu`) before this works on a preview:**
+
+1. **Authentication → Sign In / Providers → Email:** enabled, with email and password sign-in allowed, and **Confirm email** on.
+   Keep "Secure password change" off unless a recent sign-in is wanted before every password change. Minimum password length 8
+   (the screens check 8 too).
+2. **Authentication → URL Configuration → Redirect URLs:** the production address and
+   `https://deploy-preview-*--platypus-officer-hub.netlify.app/**` (as in step 2 above). Confirmation, reset and sign-in links
+   return to the page's root, so the root of each address must be allowed.
+3. **Authentication → Emails → Templates:** **Confirm signup** keeps `{{ .ConfirmationURL }}` (add `Your code: {{ .Token }}` only
+   if the code sign-in should also work from that email); **Reset Password** keeps `{{ .ConfirmationURL }}`; **Magic Link** keeps
+   `Your code: {{ .Token }}` from step 4 above. Short English subject lines, for example "Confirm your Platypus account" and
+   "Reset your Platypus password".
+4. **Custom SMTP** (step 3 above) is now needed before officers sign up: every new account sends a confirmation email.
 
 ## Architecture review of PR #21 against this build
 

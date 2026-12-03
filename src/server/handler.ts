@@ -82,6 +82,8 @@ export interface ClubRequest {
 }
 
 export async function handleClub(req: ClubRequest, db: ClubDb): Promise<Reply> {
+  // The seat list needs no account: a person opening an invite link picks their seat before they sign up.
+  if (req.op === "seats") return openSeats(req, db)
   const user = req.token ? await db.userFromToken(req.token) : null
   if (!user) return fail("signin")
   const flag = req.testViewAs === true
@@ -137,16 +139,6 @@ export async function handleClub(req: ClubRequest, db: ClubDb): Promise<Reply> {
       const clubId = await db.createClub(user.id, club.name, club.invite, club.personId, club.state)
       return ok({ ok: true, snapshot: snapshot({ id: clubId, version: 1, state: club.state }, club.personId, flag, { ok: true, personId: club.personId }) })
     }
-    case "seats": {
-      const invite = req.query?.get("invite") ?? ""
-      if (!UUID.test(invite)) return fail("invalid")
-      const club = await db.clubByInvite(invite)
-      if (!club) return fail("invalid")
-      const held = new Set(await db.seatHolders(club.id))
-      const seats = club.state.people.filter(p => !held.has(p.id) && claimableSeat(club.state, p.id))
-        .map(p => ({ personId: p.id, name: p.name, role: club.state.roles.find(r => r.id === p.roleId)?.displayName ?? "" }))
-      return ok({ ok: true, club: club.name, seats } satisfies SeatsResponse)
-    }
     case "join": {
       const body = req.body as { invite?: unknown; person?: unknown } | undefined
       const invite = typeof body?.invite === "string" ? body.invite : "", person = typeof body?.person === "string" ? body.person : ""
@@ -168,6 +160,22 @@ function snapshot(row: Pick<ClubRow, "id" | "version" | "state">, personId: stri
     ...(actingAs ? { actingAs } : {}),
     ...(mayTestViewAs(row.state, personId, flag) ? { testViewAs: true } : {}),
   }
+}
+
+/**
+ * GET /seats: the club's name and its unclaimed officer seats (person id, name, role), for whoever holds the invite code.
+ * It reveals only what the invite link already implies and works without a token. The invite code is a random UUID, and
+ * club.mts rate-limits every GET as before.
+ */
+async function openSeats(req: ClubRequest, db: ClubDb): Promise<Reply> {
+  const invite = req.query?.get("invite") ?? ""
+  if (!UUID.test(invite)) return fail("invalid")
+  const club = await db.clubByInvite(invite)
+  if (!club) return fail("invalid")
+  const held = new Set(await db.seatHolders(club.id))
+  const seats = club.state.people.filter(p => !held.has(p.id) && claimableSeat(club.state, p.id))
+    .map(p => ({ personId: p.id, name: p.name, role: club.state.roles.find(r => r.id === p.roleId)?.displayName ?? "" }))
+  return ok({ ok: true, club: club.name, seats } satisfies SeatsResponse)
 }
 
 /**
