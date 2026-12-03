@@ -1,0 +1,106 @@
+import { reducer, type Action } from "../data/store"
+import { seedDemo } from "../data/seed"
+import { isOfficer } from "../data/permissions"
+import type { DemoState } from "../data/types"
+import { daysBetween } from "../lib/dates"
+import { MAX_ACTIONS_PER_REQUEST, SERVER_REFUSED_ACTIONS, type CreateRequest } from "./contract"
+
+/**
+ * The server's club rules (server migration step 1, docs/server-migration/PLAN.md). Pure functions: no network, no storage.
+ * The server runs the app's own reducer as the signed-in person, so a change the app refuses for that person is refused here too.
+ */
+
+/** Today's date in Arizona (the club's time zone; Arizona keeps no daylight saving time), as YYYY-MM-DD. */
+export function arizonaToday(now: number): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Phoenix", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(now))
+}
+
+/**
+ * Move the club's date forward to `today`, running each day's follow-ups as the app's clock does. The clock may only be moved by
+ * a club lead, so the server runs it as the first person the app lets do it. A club without a lead just takes the new date.
+ */
+export function catchUpToday(state: DemoState, today: string): DemoState {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(today) || state.today >= today) return state
+  let next = state
+  let days = daysBetween(next.today, today)
+  while (days > 0) {
+    const step = Math.min(30, days)
+    const moved = asLead(next, step)
+    if (!moved) return { ...next, today }
+    next = moved
+    days -= step
+  }
+  return { ...next, viewerId: state.viewerId }
+}
+
+function asLead(state: DemoState, days: number): DemoState | null {
+  for (const person of state.people) {
+    const viewed = { ...state, viewerId: person.id }
+    const moved = reducer(viewed, { type: "advanceClock", days })
+    if (moved !== viewed) return moved
+  }
+  return null
+}
+
+/** What the server does to an action before running it: the invite code on saveProfile acts for another person, so it is dropped. */
+export function serverAction(action: Action): Action {
+  if (action.type === "saveProfile" && action.invite !== undefined) {
+    const { invite: _invite, ...own } = action
+    void _invite
+    return own
+  }
+  return action
+}
+
+export const isAction = (value: unknown): value is Action => typeof value === "object" && value !== null && typeof (value as { type?: unknown }).type === "string"
+
+/**
+ * Run `actions` on the club as `personId`. Each action the server's list refuses, or the app's rules leave unchanged, is skipped
+ * and its index reported in `refused`. The stored viewerId is not meaningful on the server; the result keeps the person's id.
+ */
+export function applyForPerson(state: DemoState, personId: string, actions: readonly Action[]): { state: DemoState; refused: number[] } {
+  let current: DemoState = { ...state, viewerId: personId }
+  const refused: number[] = []
+  actions.forEach((raw, index) => {
+    if (!isAction(raw) || SERVER_REFUSED_ACTIONS.has(raw.type)) { refused.push(index); return }
+    let next: DemoState
+    try { next = reducer(current, serverAction(raw)) } catch { refused.push(index); return }
+    if (next === current) { refused.push(index); return }
+    // A reducer path that changes who is viewing would act for someone else next time.
+    current = { ...next, viewerId: personId }
+  })
+  return { state: current, refused }
+}
+
+/** Check the actions list a browser sent: an array of 1 to MAX_ACTIONS_PER_REQUEST objects with a type. */
+export function validActions(value: unknown): value is Action[] {
+  return Array.isArray(value) && value.length >= 1 && value.length <= MAX_ACTIONS_PER_REQUEST && value.every(isAction)
+}
+
+/** The club as one member sees it: the same record with viewerId set to their person. */
+export const personalize = (state: DemoState, personId: string): DemoState => ({ ...state, viewerId: personId })
+
+/** Whether `personId` is a seat an invite may claim: a current officer in the club's record. */
+export function claimableSeat(state: DemoState, personId: string): boolean {
+  const person = state.people.find(p => p.id === personId)
+  return Boolean(person && isOfficer(person))
+}
+
+export type NewClub = { ok: true; state: DemoState; personId: string; name: string; invite: string } | { ok: false }
+
+/**
+ * Build a brand-new club from the founder onboarding's completeSetup action, on a fresh starting record dated today.
+ * Nothing from the browser's own saved club is used (Juanxi, 2026-12-03: every account starts fresh).
+ */
+export function newClub(request: CreateRequest | undefined, today: string): NewClub {
+  const action = request?.action
+  if (!isAction(action) || action.type !== "completeSetup") return { ok: false }
+  const start = seedDemo(today, "v2")
+  let state: DemoState
+  // A real club starts with its own data only: no fictional sample scenario.
+  try { state = reducer(start, { ...action, sample: false }) } catch { return { ok: false } }
+  if (state === start || !state.org.setupCompletedOn) return { ok: false }
+  const name = state.org.name.trim()
+  if (!name || !/^[a-f0-9-]{36}$/i.test(state.org.inviteCode ?? "")) return { ok: false }
+  return { ok: true, state, personId: state.viewerId, name, invite: state.org.inviteCode }
+}

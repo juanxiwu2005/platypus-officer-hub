@@ -1,0 +1,45 @@
+import type { Config } from "@netlify/functions"
+import { BadRequest, fail as failure, json, rateLimit, readJSON, TooManyRequests } from "../lib/http.mts"
+import { SupabaseError, supabaseClubDb, supabaseConfig } from "../lib/supabase.mts"
+import { MAX_REQUEST_BYTES } from "../../src/server/contract.ts"
+import { fail, handleClub, type ClubOp } from "../../src/server/handler.ts"
+
+/**
+ * Shared club storage (server migration step 1, docs/server-migration/PLAN.md): /api/club/me, /load, /actions, /create, /join.
+ * Every request needs the Supabase access token of a signed-in account; src/server/handler.ts checks membership and runs
+ * the app's rules as that person. Disabled (503) until SUPABASE_URL and SUPABASE_SECRET_KEY are set.
+ */
+const OPS: Record<string, { op: ClubOp; method: "GET" | "POST" }> = {
+  me: { op: "me", method: "GET" },
+  load: { op: "load", method: "GET" },
+  actions: { op: "actions", method: "POST" },
+  create: { op: "create", method: "POST" },
+  join: { op: "join", method: "POST" },
+}
+
+export default async (req: Request) => {
+  const config = supabaseConfig()
+  if (!config) { const r = fail("unavailable"); return json(r.body, r.status) }
+  const url = new URL(req.url)
+  const route = OPS[url.pathname.split("/").pop() ?? ""]
+  if (!route) return json({ ok: false, reason: "invalid", message: "Unknown club request." }, 404)
+  if (req.method !== route.method) return json({ ok: false, reason: "invalid", message: `Use ${route.method}.` }, 405)
+  const auth = req.headers.get("authorization") ?? ""
+  const token = /^Bearer [\w.-]{20,4096}$/.test(auth) ? auth.slice(7) : null
+  try {
+    let body: unknown
+    if (route.method === "POST") body = await readJSON(req, MAX_REQUEST_BYTES)
+    else rateLimit(req)
+    const reply = await handleClub({ op: route.op, token, body, query: url.searchParams, now: Date.now() }, supabaseClubDb(config))
+    return json(reply.body, reply.status)
+  } catch (e) {
+    if (e instanceof BadRequest || e instanceof TooManyRequests) return failure(e)
+    // Never pass Supabase's own error text on: it can name tables or keys.
+    if (e instanceof SupabaseError) console.error("club storage:", e.message)
+    else console.error("club request failed")
+    const r = fail("unavailable")
+    return json(r.body, r.status)
+  }
+}
+
+export const config: Config = { path: ["/api/club/me", "/api/club/load", "/api/club/actions", "/api/club/create", "/api/club/join"] }

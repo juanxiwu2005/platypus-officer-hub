@@ -1,0 +1,203 @@
+// @vitest-environment node
+import { describe, expect, it } from "vitest"
+import { seedDemo } from "../data/seed"
+import { clubDraft, type ClubDraft } from "../data/settings"
+import { blankPerson, demoEmail, DUTY_TEMPLATES } from "../data/structure"
+import type { Action } from "../data/store"
+import type { DemoState, Role, RoleFunction } from "../data/types"
+import type { ActionsResponse, ClubSnapshot, LoadResponse, MeResponse } from "./contract"
+import { arizonaToday, catchUpToday, newClub } from "./core"
+import { handleClub, SAVE_ATTEMPTS, type ClubDb, type ClubOp, type ClubRow, type MemberRow } from "./handler"
+
+// Server migration step 1 (docs/server-migration/PLAN.md): the club API with an in-memory database.
+const INVITE = "12345678-1234-1234-1234-123456789abc"
+const NOW = Date.UTC(2026, 11, 3, 18) // 2026-12-03, 11:00 in Arizona
+const TODAY = "2026-12-03"
+
+function draft(s: DemoState): ClubDraft {
+  const rows: [string, string, RoleFunction, string | null][] = [
+    ["c-pres", "President", "president", "Avery Quinn"],
+    ["c-vpf", "Vice President of Finance", "finance", "Casey Ito"],
+    ["c-doe", "Director of Events", "programs", "Emery Shah"],
+    ["c-adv", "Faculty Advisor", "advisor", null],
+  ]
+  const roles: Role[] = rows.map(([id, displayName, fn, who], i) => ({ id, displayName, fn, holderId: who ? `p-${id}` : null, reportsToId: i ? "c-pres" : null, duties: DUTY_TEMPLATES[fn] }))
+  const people = rows.filter(([, , , who]) => who).map(([id, , , who]) => ({ ...blankPerson(`p-${id}`, id, who!), email: demoEmail(who!) }))
+  return { name: "Fictional Robotics Guild", mission: "Build and race small robots together.", goals: [], roles, people, workspace: s.org.workspace }
+}
+const setup = (): Extract<Action, { type: "completeSetup" }> => ({ type: "completeSetup", draft: draft(seedDemo(undefined, "v2")), event: null, date: "", inviteCode: INVITE, reminderMode: "auto_email" })
+
+/** Supabase stand-in: clubs, memberships, tokens; `loseRaces` makes the next N compare-and-swap writes find a newer version. */
+class FakeDb implements ClubDb {
+  clubs = new Map<string, ClubRow>()
+  members: (MemberRow & { user_id: string })[] = []
+  loseRaces = 0
+  writes = 0
+  async userFromToken(token: string) { return token.startsWith("t-") ? { id: token.slice(2), email: `${token.slice(2)}@example.test` } : null }
+  async memberships(userId: string) { return this.members.filter(m => m.user_id === userId).map(m => ({ ...m, name: this.clubs.get(m.club_id)!.name })) }
+  async membership(userId: string, clubId: string) { return this.members.find(m => m.user_id === userId && m.club_id === clubId) ?? null }
+  async loadClub(clubId: string) { const row = this.clubs.get(clubId); return row ? structuredClone(row) : null }
+  async clubByInvite(invite: string) { return [...this.clubs.values()].find(c => c.invite_code === invite) ?? null }
+  async saveClub(clubId: string, fromVersion: number, state: DemoState, name: string) {
+    const row = this.clubs.get(clubId)!
+    if (this.loseRaces > 0) { this.loseRaces--; row.version++; return false }
+    if (row.version !== fromVersion) return false
+    this.writes++
+    this.clubs.set(clubId, { ...row, state: structuredClone(state), name, version: fromVersion + 1 })
+    return true
+  }
+  async createClub(userId: string, name: string, invite: string, personId: string, state: DemoState) {
+    const id = "aaaaaaaa-0000-4000-8000-00000000000" + (this.clubs.size + 1)
+    this.clubs.set(id, { id, name, invite_code: invite, state: structuredClone(state), version: 1 })
+    this.members.push({ club_id: id, user_id: userId, person_id: personId, is_admin: true })
+    return id
+  }
+  async joinClub(userId: string, invite: string, personId: string) {
+    const club = await this.clubByInvite(invite)
+    if (!club) return "invalid" as const
+    if (this.members.some(m => m.club_id === club.id && m.user_id === userId)) return "already_member" as const
+    if (this.members.some(m => m.club_id === club.id && m.person_id === personId)) return "seat_taken" as const
+    this.members.push({ club_id: club.id, user_id: userId, person_id: personId, is_admin: false })
+    return "joined" as const
+  }
+}
+
+const call = (db: ClubDb, op: ClubOp, token: string | null, body?: unknown, query?: Record<string, string>, now = NOW) =>
+  handleClub({ op, token, body, query: new URLSearchParams(query), now }, db)
+
+async function withClub() {
+  const db = new FakeDb()
+  const created = await call(db, "create", "t-pres", { action: setup() })
+  const clubId = (created.body as { snapshot: ClubSnapshot }).snapshot.clubId
+  return { db, clubId, created }
+}
+
+describe("club API", () => {
+  it("dates a new club in Arizona", () => {
+    expect(arizonaToday(Date.UTC(2026, 11, 4, 5))).toBe("2026-12-03") // 22:00 on Dec 3 in Arizona
+    expect(arizonaToday(NOW)).toBe(TODAY)
+  })
+
+  it("asks for sign-in without a valid token", async () => {
+    const db = new FakeDb()
+    expect((await call(db, "me", null)).status).toBe(401)
+    expect((await call(db, "me", "bad")).status).toBe(401)
+  })
+
+  it("creates a fresh club for the founder, dated today, and makes them its admin member", async () => {
+    const { db, clubId, created } = await withClub()
+    expect(created.status).toBe(200)
+    const snap = (created.body as { snapshot: ClubSnapshot }).snapshot
+    expect(snap.personId).toBe("p-c-pres")
+    expect(snap.state.viewerId).toBe("p-c-pres")
+    expect(snap.state.today).toBe(TODAY)
+    expect(snap.state.org.name).toBe("Fictional Robotics Guild")
+    // Nothing of the demo club travels into the new one.
+    expect(snap.state.events).toEqual([])
+    const me = (await call(db, "me", "t-pres")).body as MeResponse
+    expect(me.clubs).toEqual([{ clubId, name: "Fictional Robotics Guild", personId: "p-c-pres", isAdmin: true }])
+  })
+
+  it("refuses a create request that is not a completed setup", async () => {
+    const db = new FakeDb()
+    expect((await call(db, "create", "t-pres", { action: { type: "setAi", enabled: true } })).status).toBe(400)
+    expect((await call(db, "create", "t-pres", { action: { ...setup(), inviteCode: "short" } })).status).toBe(400)
+    expect(db.clubs.size).toBe(0)
+  })
+
+  it("lets an invited officer claim an open seat once", async () => {
+    const { db, clubId } = await withClub()
+    const joined = await call(db, "join", "t-casey", { invite: INVITE, person: "p-c-vpf" })
+    expect(joined.status).toBe(200)
+    expect((joined.body as { snapshot: ClubSnapshot }).snapshot.state.viewerId).toBe("p-c-vpf")
+    expect((await call(db, "join", "t-other", { invite: INVITE, person: "p-c-vpf" })).body).toMatchObject({ reason: "seat_taken" })
+    expect((await call(db, "join", "t-casey", { invite: INVITE, person: "p-c-doe" })).body).toMatchObject({ reason: "already_member" })
+    // A seat that is not an officer, or a code that names no club.
+    expect((await call(db, "join", "t-x", { invite: INVITE, person: "nobody" })).status).toBe(400)
+    expect((await call(db, "join", "t-x", { invite: "00000000-0000-4000-8000-000000000000", person: "p-c-doe" })).status).toBe(400)
+    expect((await call(db, "me", "t-casey")).body).toMatchObject({ clubs: [{ clubId, personId: "p-c-vpf", isAdmin: false }] })
+  })
+
+  it("loads only for members, and says when nothing changed", async () => {
+    const { db, clubId } = await withClub()
+    expect((await call(db, "load", "t-stranger", undefined, { club: clubId })).status).toBe(403)
+    expect((await call(db, "load", "t-pres", undefined, { club: "not-a-uuid" })).status).toBe(400)
+    const loaded = (await call(db, "load", "t-pres", undefined, { club: clubId })).body as LoadResponse
+    expect("snapshot" in loaded && loaded.snapshot.version).toBe(1)
+    expect((await call(db, "load", "t-pres", undefined, { club: clubId, since: "1" })).body).toEqual({ ok: true, unchanged: true, version: 1 })
+    expect(db.writes).toBe(0)
+  })
+
+  it("runs every change as the signed-in person and refuses what the app's rules refuse for them", async () => {
+    const { db, clubId } = await withClub()
+    await call(db, "join", "t-emery", { invite: INVITE, person: "p-c-doe" })
+    const club = db.clubs.get(clubId)!.state
+    const rename: Action = { type: "saveClubSettings", draft: { ...clubDraft(club), name: "Renamed Guild" }, defaults: club.org.settings }
+    // The Director of Events is not a club lead: Settings refuses the rename, and so does the server.
+    const asOfficer = (await call(db, "actions", "t-emery", { clubId, actions: [rename] })).body as ActionsResponse
+    expect(asOfficer.refused).toEqual([0])
+    expect(db.clubs.get(clubId)!.version).toBe(1)
+    // The president may.
+    const asPresident = (await call(db, "actions", "t-pres", { clubId, actions: [rename] })).body as ActionsResponse
+    expect(asPresident.refused).toEqual([])
+    expect(asPresident.snapshot.version).toBe(2)
+    expect(db.clubs.get(clubId)!.name).toBe("Renamed Guild")
+    expect((await call(db, "me", "t-emery")).body).toMatchObject({ clubs: [{ name: "Renamed Guild" }] })
+  })
+
+  it("refuses view-as, reset, import, the simulated clock and link actions", async () => {
+    const { db, clubId } = await withClub()
+    const blocked: Action[] = [
+      { type: "setViewer", viewerId: "p-c-vpf" }, { type: "reset" }, { type: "advanceClock", days: 2 },
+      { type: "replace", state: seedDemo(undefined, "v2") }, setup(),
+      { type: "officerAction", token: "x", reply: "claim" }, { type: "taskAccessAction", token: "x", update: {} as never },
+    ]
+    const r = (await call(db, "actions", "t-pres", { clubId, actions: [...blocked, { type: "setAi", enabled: false }] })).body as ActionsResponse
+    expect(r.refused).toEqual([0, 1, 2, 3, 4, 5, 6])
+    expect(r.snapshot.state.viewerId).toBe("p-c-pres")
+    expect(r.snapshot.state.aiEnabled).toBe(false)
+    expect(r.snapshot.state.today).toBe(TODAY)
+  })
+
+  it("does not let an invite code edit another officer's profile", async () => {
+    const { db, clubId } = await withClub()
+    await call(db, "join", "t-emery", { invite: INVITE, person: "p-c-doe" })
+    const other = db.clubs.get(clubId)!.state.people.find(p => p.id === "p-c-vpf")!
+    const r = (await call(db, "actions", "t-emery", { clubId, actions: [{ type: "saveProfile", personId: "p-c-vpf", patch: { ...other, name: "Changed" }, invite: INVITE }] })).body as ActionsResponse
+    expect(r.refused).toEqual([0])
+  })
+
+  it("rejects malformed action lists", async () => {
+    const { db, clubId } = await withClub()
+    for (const actions of [[], "x", [{}], Array.from({ length: 21 }, () => ({ type: "setAi", enabled: true }))]) {
+      expect((await call(db, "actions", "t-pres", { clubId, actions })).status).toBe(400)
+    }
+  })
+
+  it("applies the change to the newest copy when another officer saved first, and gives up after repeated races", async () => {
+    const { db, clubId } = await withClub()
+    db.loseRaces = 2
+    const won = (await call(db, "actions", "t-pres", { clubId, actions: [{ type: "setAi", enabled: false }] })).body as ActionsResponse
+    expect(won.refused).toEqual([])
+    expect(db.clubs.get(clubId)!.state.aiEnabled).toBe(false)
+    db.loseRaces = SAVE_ATTEMPTS
+    expect((await call(db, "actions", "t-pres", { clubId, actions: [{ type: "setAi", enabled: true }] })).body).toMatchObject({ reason: "busy" })
+  })
+
+  it("moves the club's date forward to today when a day has passed", async () => {
+    const { db, clubId } = await withClub()
+    const later = Date.UTC(2026, 11, 6, 18)
+    const r = (await call(db, "load", "t-pres", undefined, { club: clubId }, later)).body as LoadResponse
+    expect("snapshot" in r && r.snapshot.state.today).toBe("2026-12-06")
+    expect(db.clubs.get(clubId)!.state.today).toBe("2026-12-06")
+    // catchUpToday never moves a club back.
+    const s = db.clubs.get(clubId)!.state
+    expect(catchUpToday(s, TODAY)).toBe(s)
+  })
+
+  it("builds the new club from the action only", () => {
+    const club = newClub({ action: setup() }, TODAY)
+    expect(club.ok && club.invite).toBe(INVITE)
+    expect(newClub(undefined, TODAY).ok).toBe(false)
+  })
+})

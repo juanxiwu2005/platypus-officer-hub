@@ -214,7 +214,7 @@ export type Action =
   | { type: "saveProfile"; personId: string; patch: ProfilePatch; invite?: string }
   // Settings overhaul ④B: each part of Settings saves on its own (src/data/settings.ts).
   | SectionSaveAction
-  | { type: "completeSetup"; draft: ClubDraft; event: unknown; date: string; inviteCode: string; taskDueDays?: number; clubBufferBusinessDays?: number; workflow?: StepTemplate[]; workflowBranches?: WorkflowBranch[]; reminderMode?: ReminderMode | null; teams?: { teams: WorkflowTeam[]; roleTeams: Record<string, string> } }
+  | { type: "completeSetup"; draft: ClubDraft; event: unknown; date: string; inviteCode: string; taskDueDays?: number; clubBufferBusinessDays?: number; workflow?: StepTemplate[]; workflowBranches?: WorkflowBranch[]; reminderMode?: ReminderMode | null; teams?: { teams: WorkflowTeam[]; roleTeams: Record<string, string> }; /** false: no fictional sample scenario (a real club on the server, docs/server-migration/PLAN.md). */ sample?: boolean }
   | { type: "saveWorkflow"; steps: StepTemplate[]; branches?: WorkflowBranch[] }
   | { type: "resetWorkflow" }
   | { type: "newWorkflowTemplate"; id: string; name: string }
@@ -725,7 +725,7 @@ function baseReducer(state: DemoState, action: Action): DemoState {
     case "saveProfile": return saveProfile(state, action.personId, action.patch, action.invite)
     case "saveClubProfile": case "saveRoles": case "saveDirectory": case "saveClubRules": case "saveAvailability": return applySectionSave(state, action)
     case "completeSetup": {
-      const next = startWorkspace(state, action.draft, action.event, action.date, action.inviteCode, action.taskDueDays, action.clubBufferBusinessDays, action.workflow, action.reminderMode, action.workflowBranches)
+      const next = startWorkspace(state, action.draft, action.event, action.date, action.inviteCode, action.taskDueDays, action.clubBufferBusinessDays, action.workflow, action.reminderMode, action.workflowBranches, action.sample !== false)
       // ob-7: the work groups named in setup are stored first; the preset check then only fills what is missing.
       return next === state ? state : ensureWorkflowPresetTeams(action.teams ? applySetupTeams(next, action.teams.teams, action.teams.roleTeams) : next)
     }

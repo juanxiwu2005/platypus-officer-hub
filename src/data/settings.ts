@@ -449,9 +449,9 @@ export function completeSetup(s: DemoState, d: ClubDraft, rawEvent: unknown, eve
  * Start workspace (P3-A): the participant's club from setup, plus the sample scenario (three event templates, board tasks, risks, school-rule Playbook questions,
  * funding, contacts, handoff season) moved onto the participant's roles and officers. A refused setup changes nothing.
  */
-export function startWorkspace(s: DemoState, d: ClubDraft, rawEvent: unknown, eventDate: string, inviteCode: string, taskDueDays?: number, clubBufferBusinessDays?: number, workflow?: StepTemplate[], reminderMode?: ReminderMode | null, branches?: WorkflowBranch[]): DemoState {
+export function startWorkspace(s: DemoState, d: ClubDraft, rawEvent: unknown, eventDate: string, inviteCode: string, taskDueDays?: number, clubBufferBusinessDays?: number, workflow?: StepTemplate[], reminderMode?: ReminderMode | null, branches?: WorkflowBranch[], withSample = true): DemoState {
   const club = completeSetup(s, d, rawEvent, eventDate, inviteCode, taskDueDays, clubBufferBusinessDays, workflow, reminderMode, branches)
-  if (club === s) return s
+  if (club === s || !withSample) return club
   const sample = seedDemo(club.today, "v2")
   // Sample task IDs can repeat in a new club. Give its private drafts and signed task links a fresh key.
   return withSampleScenario({ ...club, demoLinkKey: sample.demoLinkKey }, sample)
