@@ -57,6 +57,7 @@ test("the old Links & files bookmark explains when there are no saved materials"
 })
 
 test("undoing an event deletion keeps work submitted on a detached club task", async ({ page }) => {
+  test.setTimeout(60_000) // The complete sequence visits several routes and reloads before and after Undo.
   const eventId = "e-night", title = "Fictional linked task"
   const details = "Submitted while Networking Night was deleted."
   const filename = "fictional-report.txt", contents = "A completed club task report.\n"
