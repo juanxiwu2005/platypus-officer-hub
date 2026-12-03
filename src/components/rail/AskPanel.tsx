@@ -107,12 +107,12 @@ export function AskPanel() {
     return () => {
       const now = getState()
       return mounted.current && version === scopeVersion.current && route === routeKey.current
-        && now.viewerId === basis.viewerId && now.org.id === basis.org.id
+        && now.viewerId === basis.viewerId && now.org.id === basis.org.id && now.aiEnabled === basis.aiEnabled
         && now.org.inviteCode === basis.org.inviteCode && now.demoLinkKey === basis.demoLinkKey
     }
   }
 
-  useEffect(invalidateRequests, [location.key, state.viewerId, state.org.id, state.org.inviteCode, state.demoLinkKey, invalidateRequests])
+  useEffect(invalidateRequests, [location.key, state.viewerId, state.org.id, state.org.inviteCode, state.demoLinkKey, state.aiEnabled, invalidateRequests])
   useEffect(() => save(messages), [messages])
   // FB-1: learn the server's AI time budget once, so the wait (and "can take up to N s") follows it.
   useEffect(() => { void readAiBudget() }, [])
