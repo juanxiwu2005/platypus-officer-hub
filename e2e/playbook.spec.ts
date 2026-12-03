@@ -583,8 +583,9 @@ test("a full Playbook stays within the word budget, shows seven categories plus 
   await expect(page.getByTestId("pb-question")).toHaveCount(8)
   await chips.getByRole("button", { name: "All", exact: true }).click()
   expect(await noOverflow(page)).toBeLessThanOrEqual(1)
+  await more.click()
 
-  // Answering an existing question near the top of a long category shows the list only down to that question (at least eight rows).
+  // An existing question outside the first All window opens in its own category.
   await page.getByTestId("pb-add-open").click()
   const form = page.getByTestId("pb-new-detail")
   await form.getByLabel("Question").fill(LARGE_Q(20))
@@ -599,6 +600,22 @@ test("a full Playbook stays within the word budget, shows seven categories plus 
   await expect(page.getByTestId("pb-question")).toHaveCount(8)
   await expect(page.getByRole("button", { name: /^Show \d+ more$/ })).toBeVisible()
   await expect(page.locator("#pb-q-pq-x20")).toHaveAttribute("aria-expanded", "true")
+
+  // Focusing a later question in the category still shows only one window.
+  await page.getByTestId("pb-add-open").click()
+  await form.getByLabel("Question").fill(LARGE_Q(236))
+  await expect(form.getByTestId("pb-similar")).toContainText(LARGE_Q(236))
+  await form.getByTestId("pb-similar").getByRole("button", { name: "Answer that one instead" }).click()
+  await composer.getByLabel("Your answer").fill("Use the club budget checklist.")
+  await composer.getByRole("button", { name: "Post" }).click()
+  await expect(composer).toHaveCount(0)
+  await closeRail(page)
+  await expect(page.locator("#pb-q-pq-x236")).toHaveAttribute("aria-expanded", "true")
+  await expect(page.getByTestId("pb-question")).toHaveCount(8)
+  expect((await words(page)).visible).toBeLessThanOrEqual(200)
+  await page.getByRole("button", { name: "Show previous 8" }).click()
+  await expect(page.locator("#pb-q-pq-x20")).toBeVisible()
+  await expect(page.locator("#pb-q-pq-x236")).toHaveCount(0)
 
   // The Playbook is full (500 questions): a new question is refused, and the form stays open with the text and a short reason.
   await page.getByTestId("pb-add-open").click()
