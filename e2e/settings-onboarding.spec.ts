@@ -37,14 +37,19 @@ async function startStarter(page: Page) {
   await expect.poll(async () => (await checklist(page))?.modules.length).toBe(5)
 }
 const centre = async (l: Locator) => { const b = (await l.boundingBox())!; return { x: b.x + b.width / 2, y: b.y + b.height / 2 } }
+const centreForMouse = (l: Locator) => l.evaluate(el => el.scrollIntoView({ block: "center", inline: "nearest", behavior: "instant" }))
+async function startMouseDrag(page: Page, { x, y }: { x: number; y: number }) {
+  await page.mouse.move(x, y)
+  await page.mouse.down()
+  // Start the drag without changing the chosen row position.
+  await page.mouse.move(x + 8, y, { steps: 2 })
+}
 /** A mouse drag from `from` to a point `dy` px into `to` (from its top), in small steps like a hand. */
 async function mouseDrag(page: Page, from: Locator, to: Locator, dy: number, opts: { escape?: boolean } = {}) {
-  await from.scrollIntoViewIfNeeded()
+  await centreForMouse(from)
   const a = await centre(from)
-  await page.mouse.move(a.x, a.y)
-  await page.mouse.down()
-  await page.mouse.move(a.x, a.y + 8, { steps: 2 })
-  await to.scrollIntoViewIfNeeded()
+  await startMouseDrag(page, a)
+  await centreForMouse(to)
   const b = (await to.boundingBox())!
   await page.mouse.move(a.x, b.y + dy, { steps: 8 })
   await expect(page.getByTestId("onboarding-drop-line")).toBeVisible()
@@ -799,10 +804,7 @@ test("a release outside the frame's visible box cancels the drag: beside the tab
     expect(outside.x, where).toBeLessThan(viewport.width)
     expect(outside.y, where).toBeGreaterThanOrEqual(0)
     expect(outside.y, where).toBeLessThan(viewport.height)
-    await page.mouse.move(a.x, a.y)
-    await page.mouse.down()
-    // Start the drag inside the visible frame before crossing the tested edge.
-    await page.mouse.move(a.x + 8, a.y, { steps: 2 })
+    await startMouseDrag(page, a)
     await expect(page.getByTestId("onboarding-drop-line"), where).toBeVisible()
     await page.mouse.move(outside.x, outside.y, { steps: 6 })
     // Outside: no drop line, so nothing suggests a place.
@@ -819,11 +821,19 @@ test("a drop on the row's own place says Not moved", async ({ page }, info) => {
   await open(page)
   await startStarter(page)
   const before = await modulesNow(page)
-  const g = grip(page, "Meet your buddy"), a = await centre(g)
-  await page.mouse.move(a.x, a.y)
-  await page.mouse.down()
-  await page.mouse.move(a.x, a.y + 10, { steps: 3 })
-  await page.mouse.move(a.x, a.y + 2, { steps: 2 })
+  const g = grip(page, "Meet your buddy")
+  await centreForMouse(g)
+  const a = await centre(g)
+  // Keep this stationary drop away from the frame and window's 48px autoscroll strips.
+  const clearance = await g.evaluate((el, y) => {
+    const frame = el.closest('[data-testid="onboarding-frame"]')!
+    const box = frame.getBoundingClientRect()
+    const header = frame.querySelector("thead")!.getBoundingClientRect()
+    const bar = document.querySelector(".topbar")!.getBoundingClientRect()
+    return Math.min(y - Math.max(box.top, header.bottom, bar.bottom), Math.min(box.bottom, innerHeight) - y)
+  }, a.y)
+  expect(clearance).toBeGreaterThan(48)
+  await startMouseDrag(page, a)
   await expect(page.getByTestId("onboarding-drop-line")).toBeVisible()
   await page.mouse.up()
   await expect(page.getByTestId("onboarding-announce")).toHaveText("Not moved.")
