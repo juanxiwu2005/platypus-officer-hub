@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react"
+import { useCallback, useEffect, useMemo, useState } from "react"
 import { HashRouter } from "react-router-dom"
 import App from "../../App"
 import { UiLogger } from "../../components/UiLogger"
@@ -9,37 +9,41 @@ import { FOUNDER_START } from "../../onboarding/target"
 import type { ClubSnapshot, SeatsResponse } from "../contract"
 import { arizonaToday } from "../core"
 import { ServerSessionContext } from "../session"
+import { AccountFlow, AuthLayout, JoinSeats, SetPassword, StartChoice, type AccountView } from "./AccountScreens"
 import { ClubApiError, clubApi } from "./api"
 import { createAuth, restorePage } from "./auth"
 import type { ServerConfig } from "./config"
 import { fill, serverCopy as c } from "./copy"
+import { clearPendingJoin, inviteInAddress, joinHash, readPendingJoin, savePendingJoin } from "./forms"
 import { ClubSync, POLL_MS, type SyncStatus } from "./sync"
 
 /**
- * Server mode (server migration step 1, docs/server-migration/PLAN.md): sign in, then join a club from an invite, set up a new club,
- * or open the club this account belongs to. The app itself is unchanged; its store talks to the server through ClubSync.
+ * Server mode (server migration step 1, docs/server-migration/PLAN.md): sign in or create an account, then join a club from an
+ * invite, choose between creating a club and joining one, or open the club this account belongs to. The app itself is unchanged;
+ * its store talks to the server through ClubSync.
+ *
+ * An invite link opened while signed out shows the club's open seats first; the chosen seat is kept (PENDING_JOIN_KEY) through
+ * sign-up and the email confirmation, and the join completes at the next signed-in start.
  */
+type JoinPhase = { kind: "join"; invite: string; seats: SeatsResponse; person: string | null; error: string | null; signedIn: boolean; email: string | null }
 type Phase =
   | { kind: "starting" }
-  | { kind: "signin"; error: string | null }
-  | { kind: "join"; invite: string; seats: SeatsResponse; person: string | null; error: string | null }
+  | { kind: "signin"; error: string | null; view?: AccountView; seat?: JoinPhase }
+  | { kind: "recovery" }
+  | { kind: "choose"; email: string | null }
+  | JoinPhase
   | { kind: "failed"; message: string }
   | { kind: "ready"; email: string | null; state: DemoState; sync: ClubSync }
 
 export const CLUB_KEY = "platypus.server.club"
 
-/** The invite in the address (#/join?invite=…&person=…), if the page was opened from one. */
-export function inviteInAddress(hash: string): { invite: string; person: string | null } | null {
-  const m = /^#\/join\?(.*)$/.exec(hash)
-  if (!m) return null
-  const params = new URLSearchParams(m[1])
-  const invite = params.get("invite")
-  return invite ? { invite, person: params.get("person") } : null
-}
+const welcomeHash = (invite: string, person: string) => `#/welcome/member/invitation?invite=${encodeURIComponent(invite)}&person=${encodeURIComponent(person)}`
+const openSeat = (seats: SeatsResponse, person: string | null | undefined) => person && seats.seats.some(s => s.personId === person) ? person : null
+const shown = (e: unknown) => e instanceof ClubApiError && e.status !== 0 && e.status < 500 ? e.message : c.failed
 
 export function ServerRoot({ config }: { config: ServerConfig }) {
   const auth = useMemo(() => createAuth(config), [config])
-  const api = useMemo(() => clubApi(() => auth.token()), [auth])
+  const api = useMemo(() => clubApi(() => auth.token(), "/api/club", () => auth.refresh()), [auth])
   const [phase, setPhase] = useState<Phase>({ kind: "starting" })
 
   const open = useCallback((email: string | null, snapshot: ClubSnapshot | null) => {
@@ -50,22 +54,59 @@ export function ServerRoot({ config }: { config: ServerConfig }) {
     setPhase({ kind: "ready", email, state, sync })
   }, [api])
 
-  const begin = useCallback(async () => {
+  /** Claim the seat, then open the member welcome. A taken seat goes back to the seat list with the server's message. */
+  const joinSeat = useCallback(async (invite: string, person: string, email: string | null, restart: () => void) => {
+    try {
+      const joined = await api.join(invite, person)
+      clearPendingJoin()
+      window.location.hash = welcomeHash(invite, person)
+      open(email, joined.snapshot)
+    } catch (e) {
+      if (!(e instanceof ClubApiError)) throw e
+      if (e.reason === "already_member") { clearPendingJoin(); window.location.hash = "#/"; restart(); return }
+      if (e.reason === "seat_taken") {
+        clearPendingJoin()
+        window.location.hash = joinHash({ invite, person: null })
+        const seats = await api.seats(invite)
+        setPhase({ kind: "join", invite, seats, person: null, error: e.message, signedIn: true, email })
+        return
+      }
+      if (e.reason === "invalid") { clearPendingJoin(); setPhase({ kind: "failed", message: c.join.invalid }); return }
+      throw e
+    }
+  }, [api, open])
+
+  const begin = useCallback(async (): Promise<void> => {
     setPhase({ kind: "starting" })
+    const restart = () => { void begin() }
     try {
       const session = await auth.start()
-      if (!session.signedIn) { setPhase({ kind: "signin", error: session.linkError }); return }
-      restorePage()
-      const invite = inviteInAddress(window.location.hash)
-      if (invite) {
-        const seats = await api.seats(invite.invite)
-        setPhase({ kind: "join", invite: invite.invite, seats, person: seats.seats.some(s => s.personId === invite.person) ? invite.person : null, error: null })
+      if (session.signedIn && session.recovery) { setPhase({ kind: "recovery" }); return }
+      if (session.signedIn) restorePage()
+      const address = inviteInAddress(window.location.hash)
+      const pending = readPendingJoin()
+      if (!session.signedIn) {
+        if (address) {
+          const seats = await api.seats(address.invite)
+          const person = openSeat(seats, pending?.invite === address.invite ? pending.person : address.person)
+          setPhase({ kind: "join", invite: address.invite, seats, person, error: session.linkError, signedIn: false, email: null })
+          return
+        }
+        setPhase({ kind: "signin", error: session.linkError })
+        return
+      }
+      // A seat chosen before signing up (it survives the email confirmation): claim it now.
+      if (pending && (!address || address.invite === pending.invite)) { await joinSeat(pending.invite, pending.person, session.email, restart); return }
+      if (address) {
+        const seats = await api.seats(address.invite)
+        setPhase({ kind: "join", invite: address.invite, seats, person: openSeat(seats, address.person), error: null, signedIn: true, email: session.email })
         return
       }
       const me = await api.me()
       if (!me.clubs.length) {
-        if (!window.location.hash.startsWith("#/welcome/founder")) window.location.hash = `#${FOUNDER_START}`
-        open(me.email, null)
+        // Reloading in the middle of the founder's setup keeps the founder there; otherwise ask what to do.
+        if (window.location.hash.startsWith("#/welcome/founder")) open(me.email, null)
+        else setPhase({ kind: "choose", email: me.email })
         return
       }
       const chosen = me.clubs.find(club => club.clubId === remembered()) ?? me.clubs[0]
@@ -74,36 +115,56 @@ export function ServerRoot({ config }: { config: ServerConfig }) {
       if (window.location.hash.startsWith("#/join")) window.location.hash = "#/"
       open(me.email, loaded.snapshot)
     } catch (e) {
+      // clubApi has already tried a token refresh: "signin" here is a genuine 401 or a session that is gone.
       if (e instanceof ClubApiError && e.reason === "signin") { await auth.signOut(); setPhase({ kind: "signin", error: null }); return }
       if (e instanceof ClubApiError && e.reason === "invalid" && inviteInAddress(window.location.hash)) { setPhase({ kind: "failed", message: c.join.invalid }); return }
-      setPhase({ kind: "failed", message: e instanceof ClubApiError && e.status !== 0 && e.status < 500 ? e.message : c.failed })
+      setPhase({ kind: "failed", message: shown(e) })
     }
-  }, [auth, api, open])
+  }, [auth, api, open, joinSeat])
 
   useEffect(() => { void begin() }, [begin])
   useEffect(() => auth.onSignedOut(() => setPhase({ kind: "signin", error: null })), [auth])
 
   const signOut = useCallback(async () => {
     if (phase.kind === "ready") phase.sync.stop()
+    clearPendingJoin()
     await auth.signOut()
     setPhase({ kind: "signin", error: null })
   }, [auth, phase])
 
-  if (phase.kind === "starting") return <Page><p className="small muted" role="status">{c.loading}</p></Page>
-  if (phase.kind === "failed") return <Page><p role="alert">{phase.message}</p><div className="action-row"><button type="button" className="btn btn-primary" onClick={() => void begin()}>{c.retry}</button></div></Page>
-  if (phase.kind === "signin") return <SignIn auth={auth} error={phase.error} onSignedIn={() => void begin()} />
-  if (phase.kind === "join") return <Join phase={phase} onPick={person => setPhase({ ...phase, person, error: null })} onJoin={async () => {
-    if (!phase.person) return
-    try {
-      const joined = await api.join(phase.invite, phase.person)
-      window.location.hash = `#/welcome/member/invitation?invite=${encodeURIComponent(phase.invite)}&person=${encodeURIComponent(phase.person)}`
-      const me = await api.me()
-      open(me.email, joined.snapshot)
-    } catch (e) {
-      if (e instanceof ClubApiError && e.reason === "already_member") { window.location.hash = "#/"; void begin(); return }
-      setPhase({ ...phase, error: e instanceof ClubApiError && e.status !== 0 && e.status < 500 ? e.message : c.failed })
-    }
-  }} onSkip={() => { window.location.hash = "#/"; void begin() }} />
+  if (phase.kind === "starting") return <AuthLayout title={c.loading}><span className="spin" role="status" aria-label={c.loading} /></AuthLayout>
+  if (phase.kind === "failed") return <AuthLayout title={c.failedTitle}>
+    <p role="alert" className="server-lead">{phase.message}</p>
+    <button type="button" className="btn btn-primary server-submit" onClick={() => void begin()}>{c.retry}</button>
+  </AuthLayout>
+  if (phase.kind === "recovery") return <SetPassword auth={auth} onDone={() => void begin()} />
+  if (phase.kind === "signin") {
+    const seat = phase.seat
+    const chosen = seat?.seats.seats.find(s => s.personId === seat.person)
+    const context = seat && chosen ? <>
+      <span>{fill(c.join.joining, { club: seat.seats.club, role: chosen.role || chosen.name })}</span>
+      <button type="button" className="server-link" onClick={() => setPhase(seat)} data-testid="change-seat">{c.join.change}</button>
+    </> : undefined
+    return <AccountFlow key={phase.view ?? "signin"} auth={auth} error={phase.error} initial={phase.view} context={context} onSignedIn={() => void begin()} />
+  }
+  if (phase.kind === "choose") return <StartChoice email={phase.email} onSignOut={() => void signOut()}
+    onCreate={() => { window.location.hash = `#${FOUNDER_START}`; open(phase.email, null) }}
+    onJoin={invite => { window.location.hash = joinHash(invite); void begin() }} />
+  if (phase.kind === "join") return <JoinSeats seats={phase.seats} person={phase.person} error={phase.error} signedIn={phase.signedIn} email={phase.email}
+    onPick={person => setPhase({ ...phase, person, error: null })}
+    onSkip={() => { window.location.hash = "#/"; void begin() }}
+    onSignOut={() => void signOut()}
+    onContinue={async () => {
+      if (!phase.person) return
+      if (!phase.signedIn) {
+        // Keep the seat through sign-up and the confirmation email; the address keeps it for the emailed link's return.
+        savePendingJoin({ invite: phase.invite, person: phase.person })
+        window.history.replaceState(window.history.state, "", `${window.location.pathname}${window.location.search}${joinHash({ invite: phase.invite, person: phase.person })}`)
+        setPhase({ kind: "signin", error: null, view: "signup", seat: { ...phase, error: null } })
+        return
+      }
+      try { await joinSeat(phase.invite, phase.person, phase.email, () => void begin()) } catch (e) { setPhase({ ...phase, error: shown(e) }) }
+    }} />
   return <Ready phase={phase} onSignOut={() => void signOut()} onSignInAgain={() => void signOut()} />
 }
 
@@ -151,69 +212,6 @@ function AccountMenu({ email, onSignOut }: { email: string | null; onSignOut: ()
     {email && <span className="small muted server-account-email" title={fill(c.account.label, { email })}>{email}</span>}
     <button type="button" className="btn small" onClick={onSignOut} data-testid="sign-out">{c.account.signOut}</button>
   </div>
-}
-
-function Page({ children }: { children: ReactNode }) {
-  return <div className="shell single"><main id="main"><section className="card server-card">{children}</section></main></div>
-}
-
-function SignIn({ auth, error, onSignedIn }: { auth: ReturnType<typeof createAuth>; error: string | null; onSignedIn: () => void }) {
-  const [email, setEmail] = useState("")
-  const [code, setCode] = useState("")
-  const [sent, setSent] = useState(false)
-  const [busy, setBusy] = useState(false)
-  const [problem, setProblem] = useState<string | null>(error)
-  const send = async (event: FormEvent) => {
-    event.preventDefault()
-    const address = email.trim()
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)) { setProblem(c.signIn.badEmail); return }
-    setBusy(true); setProblem(null)
-    const failed = await auth.sendEmail(address)
-    setBusy(false)
-    if (failed) setProblem(failed); else setSent(true)
-  }
-  const verify = async (event: FormEvent) => {
-    event.preventDefault()
-    setBusy(true); setProblem(null)
-    const failed = await auth.verifyCode(email.trim(), code.trim())
-    setBusy(false)
-    if (failed) setProblem(failed); else onSignedIn()
-  }
-  return <Page>
-    <header><h1>{c.signIn.title}</h1></header>
-    {!sent ? <form noValidate onSubmit={e => void send(e)} data-testid="sign-in">
-      <label className="field">{c.signIn.email}<input type="email" value={email} autoComplete="email" autoFocus required onChange={e => setEmail(e.target.value)} aria-invalid={Boolean(problem) || undefined} /></label>
-      {problem && <p role="alert" className="small server-problem">{problem}</p>}
-      <div className="action-row"><button type="submit" className="btn btn-primary" disabled={busy}>{busy ? c.signIn.sending : c.signIn.send}</button></div>
-    </form> : <form noValidate onSubmit={e => void verify(e)} data-testid="sign-in-code">
-      <p className="small" role="status">{c.signIn.sent}</p>
-      <label className="field">{c.signIn.code}<input inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]*" maxLength={10} value={code} onChange={e => setCode(e.target.value.replace(/\D/g, ""))} /></label>
-      {problem && <p role="alert" className="small server-problem">{problem}</p>}
-      <div className="action-row">
-        <button type="submit" className="btn btn-primary" disabled={busy || code.length < 6}>{c.signIn.verify}</button>
-        <button type="button" className="btn" onClick={() => { setSent(false); setCode(""); setProblem(null) }}>{c.signIn.other}</button>
-      </div>
-    </form>}
-  </Page>
-}
-
-function Join({ phase, onPick, onJoin, onSkip }: { phase: Extract<Phase, { kind: "join" }>; onPick: (person: string) => void; onJoin: () => Promise<void>; onSkip: () => void }) {
-  const [busy, setBusy] = useState(false)
-  const { seats } = phase
-  return <Page>
-    <header><h1>{fill(c.join.title, { club: seats.club })}</h1></header>
-    {!seats.seats.length ? <><p>{c.join.none}</p><div className="action-row"><button type="button" className="btn" onClick={onSkip}>{c.join.open}</button></div></> : <form noValidate data-testid="join" onSubmit={async e => { e.preventDefault(); setBusy(true); await onJoin(); setBusy(false) }}>
-      <fieldset className="server-seats">
-        <legend>{c.join.who}</legend>
-        {seats.seats.map(seat => <label key={seat.personId} className="server-seat">
-          <input type="radio" name="seat" value={seat.personId} checked={phase.person === seat.personId} onChange={() => onPick(seat.personId)} />
-          <span><b>{seat.name}</b> <span className="muted">· {seat.role}</span></span>
-        </label>)}
-      </fieldset>
-      {phase.error && <p role="alert" className="small server-problem">{phase.error}</p>}
-      <div className="action-row"><button type="submit" className="btn btn-primary" disabled={busy || !phase.person}>{c.join.join}</button></div>
-    </form>}
-  </Page>
 }
 
 /** What the founder's setup starts from before the club exists: the standard roles, with the president's name left for them to type. */

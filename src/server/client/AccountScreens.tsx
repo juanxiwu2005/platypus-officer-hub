@@ -1,0 +1,275 @@
+import { useEffect, useId, useRef, useState, type FormEvent, type InputHTMLAttributes, type ReactNode } from "react"
+import { Logo } from "../../components/icons"
+import type { SeatsResponse } from "../contract"
+import type { Auth } from "./auth"
+import { fill, serverCopy as c } from "./copy"
+import { parseInvite, passwordProblems, validEmail, type Invite } from "./forms"
+
+/**
+ * The server-mode account screens (server migration step 1): one calm, centred panel with the product mark, one title, large
+ * fields, one primary button and quiet secondary links. Every screen of this file uses AuthLayout.
+ */
+
+export function AuthLayout({ title, children, below, wide = false }: { title: string; children?: ReactNode; below?: ReactNode; wide?: boolean }) {
+  const heading = useRef<HTMLHeadingElement>(null)
+  const panel = useRef<HTMLElement>(null)
+  // A new screen without an autofocused field moves focus to its title, so keyboard and screen-reader users start at the top.
+  useEffect(() => {
+    if (!panel.current?.contains(document.activeElement)) heading.current?.focus({ preventScroll: true })
+  }, [title])
+  return <div className="server-auth">
+    <main id="main" ref={panel} className={`server-panel ctl-lg${wide ? " server-panel-wide" : ""}`} aria-labelledby="server-title">
+      <div className="server-mark"><Logo /><span>{c.brand}</span></div>
+      <h1 id="server-title" className="server-title" ref={heading} tabIndex={-1}>{title}</h1>
+      {children}
+    </main>
+    {below && <div className="server-below">{below}</div>}
+    <footer className="server-footer">{c.footer}</footer>
+  </div>
+}
+
+function Field({ label, error, hint, ...input }: { label: string; error?: string | null; hint?: string } & InputHTMLAttributes<HTMLInputElement>) {
+  const id = useId()
+  const note = error ? `${id}-err` : hint ? `${id}-hint` : undefined
+  return <div className="server-field">
+    <label htmlFor={id}>{label}</label>
+    <input id={id} aria-invalid={error ? true : undefined} aria-describedby={note} {...input} />
+    {error ? <p id={note} className="server-field-err">{error}</p> : hint ? <p id={note} className="server-hint">{hint}</p> : null}
+  </div>
+}
+
+const Problem = ({ text }: { text: string | null }) => text ? <p role="alert" className="server-problem">{text}</p> : null
+const Quiet = ({ children, onClick, testId }: { children: ReactNode; onClick: () => void; testId?: string }) =>
+  <button type="button" className="server-link" onClick={onClick} data-testid={testId}>{children}</button>
+const Submit = ({ busy, label, busyLabel, disabled = false }: { busy: boolean; label: string; busyLabel?: string; disabled?: boolean }) =>
+  <button type="submit" className="btn btn-primary server-submit" disabled={busy || disabled} aria-busy={busy || undefined}>{busy && busyLabel ? busyLabel : label}</button>
+
+export type AccountView = "signin" | "signup" | "confirm" | "forgot" | "forgot-sent" | "link"
+
+/**
+ * Signed out: sign in with a password (the default), create an account, confirm it by email, reset a forgotten password, or
+ * the older emailed sign-in link and code. `context` names the club and seat a person picked from an invite link.
+ */
+export function AccountFlow({ auth, error, initial = "signin", context, onSignedIn }: { auth: Auth; error: string | null; initial?: AccountView; context?: ReactNode; onSignedIn: () => void }) {
+  const [view, setView] = useState<AccountView>(initial)
+  const [email, setEmail] = useState("")
+  const [password, setPassword] = useState("")
+  const [confirm, setConfirm] = useState("")
+  const [code, setCode] = useState("")
+  const [codeSent, setCodeSent] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [problem, setProblem] = useState<string | null>(error)
+  const [note, setNote] = useState<string | null>(null)
+  const [unconfirmed, setUnconfirmed] = useState(false)
+  const [fieldErrors, setFieldErrors] = useState<{ email?: string; password?: string; confirm?: string }>({})
+  const go = (next: AccountView) => { setView(next); setProblem(null); setNote(null); setUnconfirmed(false); setFieldErrors({}); setPassword(""); setConfirm(""); setCodeSent(false); setCode("") }
+  const address = email.trim()
+  const run = async (work: () => Promise<void>) => { setBusy(true); setProblem(null); setNote(null); try { await work() } finally { setBusy(false) } }
+  const emailOk = () => { if (validEmail(address)) return true; setFieldErrors({ email: c.problems.badEmail }); return false }
+
+  const signIn = (e: FormEvent) => {
+    e.preventDefault()
+    const errors = { email: validEmail(address) ? undefined : c.problems.badEmail, password: password ? undefined : c.problems.noPassword }
+    setFieldErrors(errors)
+    if (errors.email || errors.password) return
+    void run(async () => {
+      const r = await auth.signIn(address, password)
+      if (r.ok) { onSignedIn(); return }
+      setUnconfirmed(Boolean(r.unconfirmed))
+      setProblem(r.problem)
+    })
+  }
+  const signUp = (e: FormEvent) => {
+    e.preventDefault()
+    const errors = { email: validEmail(address) ? undefined : c.problems.badEmail, ...passwordProblems(password, confirm) }
+    setFieldErrors(errors)
+    if (errors.email || errors.password || errors.confirm) return
+    void run(async () => {
+      const r = await auth.signUp(address, password)
+      if (!r.ok) { setProblem(r.problem); return }
+      if (r.confirm) go("confirm"); else onSignedIn()
+    })
+  }
+  const resend = () => void run(async () => {
+    const failed = await auth.resendConfirmation(address)
+    if (failed) setProblem(failed); else setNote(c.confirm.resent)
+  })
+  const forgot = (e: FormEvent) => {
+    e.preventDefault()
+    if (!emailOk()) return
+    setFieldErrors({})
+    void run(async () => { const failed = await auth.sendReset(address); if (failed) setProblem(failed); else go("forgot-sent") })
+  }
+  const sendLink = (e: FormEvent) => {
+    e.preventDefault()
+    if (!emailOk()) return
+    setFieldErrors({})
+    void run(async () => { const failed = await auth.sendEmail(address); if (failed) setProblem(failed); else setCodeSent(true) })
+  }
+  const verify = (e: FormEvent) => {
+    e.preventDefault()
+    void run(async () => { const failed = await auth.verifyCode(address, code.trim()); if (failed) setProblem(failed); else onSignedIn() })
+  }
+  const emailField = <Field label={c.email} type="email" value={email} autoComplete="username" autoFocus required error={fieldErrors.email} onChange={e => { setEmail(e.target.value); setFieldErrors(f => ({ ...f, email: undefined })) }} />
+  const ctx = context ? <div className="server-context">{context}</div> : null
+
+  if (view === "signup") return <AuthLayout title={c.signUp.title} below={<>{c.signUp.haveAccount} <Quiet onClick={() => go("signin")} testId="to-sign-in">{c.signUp.signIn}</Quiet></>}>
+    {ctx}
+    <form noValidate onSubmit={signUp} className="server-form" data-testid="sign-up">
+      {emailField}
+      <Field label={c.password} type="password" value={password} autoComplete="new-password" required minLength={8} hint={c.passwordHint} error={fieldErrors.password} onChange={e => { setPassword(e.target.value); setFieldErrors(f => ({ ...f, password: undefined })) }} />
+      <Field label={c.confirmPassword} type="password" value={confirm} autoComplete="new-password" required error={fieldErrors.confirm} onChange={e => { setConfirm(e.target.value); setFieldErrors(f => ({ ...f, confirm: undefined })) }} />
+      <Problem text={problem} />
+      <Submit busy={busy} label={c.signUp.submit} busyLabel={c.signUp.busy} />
+    </form>
+  </AuthLayout>
+
+  if (view === "confirm") return <AuthLayout title={c.confirm.title}>
+    {ctx}
+    <p className="server-lead" data-testid="confirm-sent">{fill(c.confirm.body, { email: address })}</p>
+    <Problem text={problem} />
+    {note && <p role="status" className="server-note">{note}</p>}
+    <div className="server-actions">
+      <button type="button" className="btn server-submit" onClick={resend} disabled={busy}>{c.confirm.resend}</button>
+      <Quiet onClick={() => go("signin")}>{c.confirm.back}</Quiet>
+    </div>
+  </AuthLayout>
+
+  if (view === "forgot") return <AuthLayout title={c.forgot.title}>
+    <form noValidate onSubmit={forgot} className="server-form" data-testid="forgot">
+      {emailField}
+      <Problem text={problem} />
+      <Submit busy={busy} label={c.forgot.submit} busyLabel={c.forgot.busy} />
+    </form>
+    <div className="server-links"><Quiet onClick={() => go("signin")}>{c.forgot.back}</Quiet></div>
+  </AuthLayout>
+
+  if (view === "forgot-sent") return <AuthLayout title={c.confirm.title}>
+    <p className="server-lead" role="status">{fill(c.forgot.sent, { email: address })}</p>
+    <div className="server-links"><Quiet onClick={() => go("signin")}>{c.forgot.back}</Quiet></div>
+  </AuthLayout>
+
+  if (view === "link") return <AuthLayout title={c.link.title}>
+    {ctx}
+    {!codeSent ? <form noValidate onSubmit={sendLink} className="server-form" data-testid="sign-in">
+      {emailField}
+      <Problem text={problem} />
+      <Submit busy={busy} label={c.link.send} busyLabel={c.link.sending} />
+    </form> : <form noValidate onSubmit={verify} className="server-form" data-testid="sign-in-code">
+      <p className="server-lead" role="status">{c.link.sent}</p>
+      <Field label={c.link.code} inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]*" maxLength={10} autoFocus value={code} onChange={e => setCode(e.target.value.replace(/\D/g, ""))} />
+      <Problem text={problem} />
+      <Submit busy={busy} label={c.link.verify} disabled={code.length < 6} />
+      <div className="server-links"><Quiet onClick={() => { setCodeSent(false); setCode(""); setProblem(null) }}>{c.link.other}</Quiet></div>
+    </form>}
+    <div className="server-links"><Quiet onClick={() => go("signin")}>{c.link.password}</Quiet></div>
+  </AuthLayout>
+
+  return <AuthLayout title={c.signIn.title} below={<>{c.signIn.noAccount} <Quiet onClick={() => go("signup")} testId="to-sign-up">{c.signIn.create}</Quiet></>}>
+    {ctx}
+    <form noValidate onSubmit={signIn} className="server-form" data-testid="sign-in-password">
+      {emailField}
+      <Field label={c.password} type="password" value={password} autoComplete="current-password" required error={fieldErrors.password} onChange={e => { setPassword(e.target.value); setFieldErrors(f => ({ ...f, password: undefined })) }} />
+      <Problem text={problem} />
+      {unconfirmed && <button type="button" className="btn server-submit" onClick={resend} disabled={busy}>{c.signIn.resend}</button>}
+      {note && <p role="status" className="server-note">{note}</p>}
+      <Submit busy={busy} label={c.signIn.submit} busyLabel={c.signIn.busy} />
+    </form>
+    <div className="server-links">
+      <Quiet onClick={() => go("forgot")} testId="to-forgot">{c.signIn.forgot}</Quiet>
+      <Quiet onClick={() => go("link")} testId="to-link">{c.signIn.withLink}</Quiet>
+    </div>
+  </AuthLayout>
+}
+
+/** After a reset link: choose the new password. */
+export function SetPassword({ auth, onDone }: { auth: Auth; onDone: () => void }) {
+  const [password, setPassword] = useState("")
+  const [confirm, setConfirm] = useState("")
+  const [errors, setErrors] = useState<{ password?: string; confirm?: string }>({})
+  const [problem, setProblem] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const save = async (e: FormEvent) => {
+    e.preventDefault()
+    const found = passwordProblems(password, confirm)
+    setErrors(found)
+    if (found.password || found.confirm) return
+    setBusy(true); setProblem(null)
+    const failed = await auth.setPassword(password)
+    setBusy(false)
+    if (failed) setProblem(failed); else onDone()
+  }
+  return <AuthLayout title={c.recovery.title}>
+    <form noValidate onSubmit={e => void save(e)} className="server-form" data-testid="set-password">
+      <Field label={c.newPassword} type="password" value={password} autoComplete="new-password" autoFocus required hint={c.passwordHint} error={errors.password} onChange={e => { setPassword(e.target.value); setErrors(f => ({ ...f, password: undefined })) }} />
+      <Field label={c.confirmPassword} type="password" value={confirm} autoComplete="new-password" required error={errors.confirm} onChange={e => { setConfirm(e.target.value); setErrors(f => ({ ...f, confirm: undefined })) }} />
+      <Problem text={problem} />
+      <Submit busy={busy} label={c.recovery.submit} busyLabel={c.recovery.busy} />
+    </form>
+  </AuthLayout>
+}
+
+/** Signed in, no club and no invite in the address: create a club or join one. */
+export function StartChoice({ email, onCreate, onJoin, onSignOut }: { email: string | null; onCreate: () => void; onJoin: (invite: Invite) => void; onSignOut: () => void }) {
+  const [joining, setJoining] = useState(false)
+  const [text, setText] = useState("")
+  const [error, setError] = useState<string | null>(null)
+  const submit = (e: FormEvent) => {
+    e.preventDefault()
+    const invite = parseInvite(text)
+    if (!invite) { setError(c.start.badInvite); return }
+    onJoin(invite)
+  }
+  return <AuthLayout title={c.start.title} below={<SignedInAs email={email} onSignOut={onSignOut} />}>
+    {!joining ? <div className="server-choices" data-testid="start-choice">
+      <button type="button" className="server-choice" onClick={onCreate} data-testid="choose-create"><ChoiceIcon kind="create" /><span>{c.start.create}</span></button>
+      <button type="button" className="server-choice" onClick={() => setJoining(true)} data-testid="choose-join"><ChoiceIcon kind="join" /><span>{c.start.join}</span></button>
+    </div> : <form noValidate onSubmit={submit} className="server-form" data-testid="join-code">
+      <Field label={c.start.invite} value={text} autoFocus autoComplete="off" spellCheck={false} error={error} onChange={e => { setText(e.target.value); setError(null) }} />
+      <Submit busy={false} label={c.start.continue} />
+      <div className="server-links"><Quiet onClick={() => { setJoining(false); setError(null) }}>{c.start.back}</Quiet></div>
+    </form>}
+  </AuthLayout>
+}
+
+function ChoiceIcon({ kind }: { kind: "create" | "join" }) {
+  return <svg viewBox="0 0 24 24" aria-hidden="true" className="server-choice-icon" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
+    {kind === "create" ? <path d="M12 5v14M5 12h14" /> : <path d="M8 7a4 4 0 108 0 4 4 0 00-8 0M4 21a8 8 0 0116 0" />}
+  </svg>
+}
+
+export function SignedInAs({ email, onSignOut }: { email: string | null; onSignOut: () => void }) {
+  return <>{email && <span className="server-email">{fill(c.account.label, { email })}</span>} <Quiet onClick={onSignOut} testId="sign-out">{c.account.signOut}</Quiet></>
+}
+
+/** An invite link: the club's name and its open officer seats. Signed out, Continue leads to the account screens. */
+export function JoinSeats({ seats, person, error, signedIn, email, onPick, onContinue, onSkip, onSignOut }: {
+  seats: SeatsResponse; person: string | null; error: string | null; signedIn: boolean; email: string | null
+  onPick: (person: string) => void; onContinue: () => Promise<void>; onSkip: () => void; onSignOut: () => void
+}) {
+  const [busy, setBusy] = useState(false)
+  const [missing, setMissing] = useState(false)
+  const below = signedIn ? <SignedInAs email={email} onSignOut={onSignOut} /> : undefined
+  if (!seats.seats.length) return <AuthLayout title={fill(c.join.title, { club: seats.club })} below={below}>
+    <p className="server-lead">{c.join.none}</p>
+    {signedIn && <button type="button" className="btn server-submit" onClick={onSkip}>{c.join.open}</button>}
+  </AuthLayout>
+  return <AuthLayout title={fill(c.join.title, { club: seats.club })} below={below} wide>
+    <form noValidate className="server-form" data-testid="join" onSubmit={async e => {
+      e.preventDefault()
+      if (!person) { setMissing(true); return }
+      setBusy(true); await onContinue(); setBusy(false)
+    }}>
+      <fieldset className="server-seats" aria-describedby={missing && !person ? "server-seat-err" : undefined}>
+        <legend>{c.join.who}</legend>
+        {seats.seats.map(seat => <label key={seat.personId} className="server-seat">
+          <input type="radio" name="seat" value={seat.personId} checked={person === seat.personId} onChange={() => { setMissing(false); onPick(seat.personId) }} />
+          <span className="server-seat-text"><b>{seat.role || seat.name}</b>{seat.role && seat.name && <span className="muted">{seat.name}</span>}</span>
+        </label>)}
+      </fieldset>
+      {missing && !person && <p id="server-seat-err" className="server-field-err">{c.join.pick}</p>}
+      <Problem text={error} />
+      <Submit busy={busy} label={signedIn ? c.join.join : c.join.continue} />
+    </form>
+  </AuthLayout>
+}

@@ -1,27 +1,57 @@
-import { AuthClient } from "@supabase/auth-js"
+import { AuthClient, isAuthRetryableFetchError, type AuthError } from "@supabase/auth-js"
 import type { ServerConfig } from "./config"
+import { serverCopy } from "./copy"
 
 /**
- * Email sign-in with Supabase Auth (server migration step 1). One email carries a sign-in link and, when the email template includes
- * it, a 6-digit code. The link uses the implicit flow: the tokens arrive in the address after `#`, so the link also works when it is
- * opened in another browser or on a phone. HashRouter also uses `#`, so the link returns to the page's root and the page the person
- * was on is restored from RETURN_KEY afterwards.
+ * Sign-in with Supabase Auth (server migration step 1). Accounts use an email and a password; a new account confirms its address
+ * through an emailed link before it can sign in, and a forgotten password is reset through an emailed link. The older email
+ * sign-in stays as a second way in: one email carries a sign-in link and, when the email template includes it, a 6-digit code.
+ *
+ * Every emailed link uses the implicit flow: the tokens arrive in the address after `#`, so a link also works when it is opened in
+ * another browser or on a phone. HashRouter also uses `#`, so a link returns to the page's root and the page the person was on is
+ * restored from RETURN_KEY afterwards. A reset link carries `type=recovery`; it is read before auth-js clears the address.
+ *
+ * The session is kept in localStorage (persistSession) and its access token is refreshed before it expires (autoRefreshToken),
+ * so a person stays signed in across reloads and new tabs until they sign out or Supabase revokes the refresh token.
  */
 export const RETURN_KEY = "platypus.server.returnTo"
 export const AUTH_STORAGE_KEY = "platypus.server.auth"
+/** Set for this tab while a reset link's session waits for its new password, so a reload still shows that screen. */
+export const RECOVERY_KEY = "platypus.server.recovery"
+
+export type SignInResult = { ok: true } | { ok: false; problem: string; unconfirmed?: boolean }
+export type SignUpResult = { ok: true; confirm: boolean } | { ok: false; problem: string }
+/** "ok": a fresh access token; "gone": no session left (sign in again); "offline": Supabase could not be reached, the session is kept. */
+export type Refresh = "ok" | "gone" | "offline"
 
 export interface Auth {
-  /** Read a sign-in link in the address, if any, and the saved session. Resolves to the signed-in email, or null. */
-  start(): Promise<{ email: string | null; signedIn: boolean; linkError: string | null }>
+  /** Read an emailed link in the address, if any, and the saved session. Throws when Supabase cannot be reached. */
+  start(): Promise<{ email: string | null; signedIn: boolean; linkError: string | null; recovery: boolean }>
+  signIn(email: string, password: string): Promise<SignInResult>
+  signUp(email: string, password: string): Promise<SignUpResult>
+  /** Send the confirmation email again. Resolves to a problem, or null when sent. */
+  resendConfirmation(email: string): Promise<string | null>
+  sendReset(email: string): Promise<string | null>
+  /** Save a new password for the signed-in account (after a reset link). */
+  setPassword(password: string): Promise<string | null>
   sendEmail(email: string): Promise<string | null>
   verifyCode(email: string, code: string): Promise<string | null>
-  /** The current access token, refreshed when needed; null when signed out. */
+  /** The current access token, refreshed when needed; null when signed out or when a refresh could not reach Supabase. */
   token(): Promise<string | null>
+  refresh(): Promise<Refresh>
   signOut(): Promise<void>
   onSignedOut(listener: () => void): () => void
 }
 
+const p = serverCopy.problems
+const backHere = () => `${window.location.origin}${window.location.pathname}`
+const limited = (error: AuthError) => error.status === 429 || /rate_limit/.test(error.code ?? "")
+
 export function createAuth(config: ServerConfig): Auth {
+  // Read before auth-js starts: it removes the tokens from the address once it has the session.
+  let recovery = isRecoveryLink(window.location.hash) || recoveryMarked()
+  const setRecovery = (on: boolean) => { recovery = on; markRecovery(on) }
+  if (recovery) setRecovery(true)
   const client = new AuthClient({
     url: `${config.url}/auth/v1`,
     headers: { apikey: config.publishableKey },
@@ -31,27 +61,75 @@ export function createAuth(config: ServerConfig): Auth {
     autoRefreshToken: true,
     persistSession: true,
   })
+  client.onAuthStateChange(event => { if (event === "PASSWORD_RECOVERY") setRecovery(true) })
   const linkError = readLinkError()
   return {
     async start() {
       const { data, error } = await client.getSession()
+      // A refresh that could not reach Supabase keeps the saved session: say so instead of showing the sign-in screen.
+      if (!data.session && error && isAuthRetryableFetchError(error)) throw new Error("offline")
       const email = data.session?.user.email ?? null
-      return { email, signedIn: Boolean(data.session), linkError: linkError ?? (error ? MESSAGE.link : null) }
+      if (!data.session) setRecovery(false)
+      return { email, signedIn: Boolean(data.session), linkError: linkError ?? (error ? p.link : null), recovery: Boolean(data.session) && recovery }
+    },
+    async signIn(email, password) {
+      const { error } = await client.signInWithPassword({ email, password })
+      if (!error) return { ok: true }
+      if (error.code === "email_not_confirmed") return { ok: false, problem: serverCopy.signIn.unconfirmed, unconfirmed: true }
+      if (limited(error)) return { ok: false, problem: p.tooMany }
+      if (isAuthRetryableFetchError(error)) return { ok: false, problem: p.offline }
+      return { ok: false, problem: error.code === "invalid_credentials" || error.status === 400 ? serverCopy.signIn.wrong : p.failed }
+    },
+    async signUp(email, password) {
+      rememberPage()
+      const { data, error } = await client.signUp({ email, password, options: { emailRedirectTo: backHere() } })
+      if (error) {
+        if (error.code === "user_already_exists") return { ok: false, problem: serverCopy.signUp.exists }
+        if (error.code === "weak_password") return { ok: false, problem: p.weak }
+        if (error.code === "email_address_invalid" || error.code === "validation_failed") return { ok: false, problem: p.badEmail }
+        if (limited(error)) return { ok: false, problem: p.tooMany }
+        return { ok: false, problem: isAuthRetryableFetchError(error) ? p.offline : p.failed }
+      }
+      // With "Confirm email" on, Supabase answers an address that already has an account with a user that has no identities.
+      if (data.user && !data.session && data.user.identities?.length === 0) return { ok: false, problem: serverCopy.signUp.exists }
+      return { ok: true, confirm: !data.session }
+    },
+    async resendConfirmation(email) {
+      rememberPage()
+      const { error } = await client.resend({ type: "signup", email, options: { emailRedirectTo: backHere() } })
+      return error ? (limited(error) ? p.tooMany : p.send) : null
+    },
+    async sendReset(email) {
+      const { error } = await client.resetPasswordForEmail(email, { redirectTo: backHere() })
+      return error ? (limited(error) ? p.tooMany : p.send) : null
+    },
+    async setPassword(password) {
+      const { error } = await client.updateUser({ password })
+      if (!error) { setRecovery(false); return null }
+      if (error.code === "same_password") return p.same
+      if (error.code === "weak_password") return p.weak
+      return isAuthRetryableFetchError(error) ? p.offline : p.failed
     },
     async sendEmail(email) {
       rememberPage()
-      const { error } = await client.signInWithOtp({ email, options: { emailRedirectTo: `${window.location.origin}${window.location.pathname}`, shouldCreateUser: true } })
-      return error ? (error.status === 429 ? MESSAGE.tooMany : MESSAGE.send) : null
+      const { error } = await client.signInWithOtp({ email, options: { emailRedirectTo: backHere(), shouldCreateUser: true } })
+      return error ? (limited(error) ? p.tooMany : p.send) : null
     },
     async verifyCode(email, code) {
       const { error } = await client.verifyOtp({ email, token: code, type: "email" })
-      return error ? MESSAGE.code : null
+      return error ? p.code : null
     },
     async token() {
       const { data } = await client.getSession()
       return data.session?.access_token ?? null
     },
+    async refresh() {
+      const { data, error } = await client.refreshSession()
+      if (data.session) return "ok"
+      return error && isAuthRetryableFetchError(error) ? "offline" : "gone"
+    },
     async signOut() {
+      setRecovery(false)
       await client.signOut({ scope: "local" })
     },
     onSignedOut(listener) {
@@ -61,22 +139,23 @@ export function createAuth(config: ServerConfig): Auth {
   }
 }
 
-export const MESSAGE = {
-  send: "The email could not be sent. Check the address and try again.",
-  tooMany: "Too many emails were sent. Wait a few minutes, then try again.",
-  code: "That code did not work. Check the newest email, or send a new one.",
-  link: "That sign-in link has expired or was already used. Send a new one.",
+/** A reset link's address: `#access_token=…&type=recovery…`. */
+export const isRecoveryLink = (hash: string): boolean => /(^#|&)access_token=/.test(hash) && /(^#|&)type=recovery(&|$)/.test(hash)
+
+function markRecovery(on: boolean) {
+  try { if (on) window.sessionStorage.setItem(RECOVERY_KEY, "1"); else window.sessionStorage.removeItem(RECOVERY_KEY) } catch { /* storage unavailable */ }
 }
+function recoveryMarked(): boolean { try { return window.sessionStorage.getItem(RECOVERY_KEY) === "1" } catch { return false } }
 
 /** Supabase reports an expired or used link in the address (#error=...). Read it before the router sees it. */
 function readLinkError(): string | null {
   const hash = window.location.hash
   if (!/^#error=|&error=/.test(hash)) return null
   window.history.replaceState(window.history.state, "", `${window.location.pathname}${window.location.search}`)
-  return MESSAGE.link
+  return p.link
 }
 
-/** The page to return to after the email link: the current hash route, unless it is the sign-in screen itself. */
+/** The page to return to after an emailed link: the current hash route, unless it is the sign-in screen itself. */
 function rememberPage() {
   try { if (window.location.hash.startsWith("#/")) window.localStorage.setItem(RETURN_KEY, window.location.hash) } catch { /* storage unavailable: the app opens at its root */ }
 }
