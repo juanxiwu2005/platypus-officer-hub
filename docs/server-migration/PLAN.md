@@ -44,7 +44,7 @@ Built and verified; server mode is **off** everywhere until the owner sets the v
 
 | Work package | Worktree branch | Result |
 | --- | --- | --- |
-| Database | `feat/server-db` | Migration `club_storage` applied to the unused project `kvfekliclfnxfszgkspb` and verified there; **not yet applied to `wfdmptwilszjuzcvtkvu`**. Checked in a rolled-back transaction and against the live API with the publishable key: anonymous and signed-in browsers cannot read `clubs`, cannot change memberships, cannot call `create_club`/`join_club`. |
+| Database | `feat/server-db` | Migration `club_storage` applied to `wfdmptwilszjuzcvtkvu` on 2026-12-03 (privileges and the live publishable-key probe checked there; the existing `connection_test_events` table was left alone). It was first applied to the unused project `kvfekliclfnxfszgkspb`. Checked in a rolled-back transaction and against the live API with the publishable key: anonymous and signed-in browsers cannot read `clubs`, cannot change memberships, cannot call `create_club`/`join_club`. |
 | Server API | `feat/server-api` | `/api/club/{me,load,actions,create,join,seats}`; 20 unit tests (handler with an in-memory database, REST adapter with a recorded fetch); the function bundles and answers 503/401/404/405 correctly under Node. |
 | Sign-in and sync | `feat/server-auth` | Server-mode chunk, `StoreProvider` `remote`, `ClubSync` (5 unit tests). Browser check of the production build with the flag on, `/api/club/*` answered by the real handler: sign-in screen, founder setup creates the club once with no sample events, reload loads from the server, invite → seat picker → join → officer setup saved through `/actions`, view-as and reset refused, polling, sign-out. |
 
