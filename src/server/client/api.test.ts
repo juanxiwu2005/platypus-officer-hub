@@ -1,0 +1,58 @@
+// @vitest-environment node
+import { afterEach, describe, expect, it, vi } from "vitest"
+import { ClubApiError, clubApi } from "./api"
+
+// Server mode stays signed in: an expired token is refreshed and the request sent again, so only a 401 on a fresh token, or a
+// session that is gone, reaches the screens as "sign in again". A refresh that cannot reach Supabase is a network error.
+const ok = (body: unknown) => new Response(JSON.stringify({ ok: true, ...body as object }), { status: 200 })
+const unauthorized = () => new Response(JSON.stringify({ ok: false, reason: "signin", message: "Sign in again to continue." }), { status: 401 })
+
+function stub(...answers: Response[]) {
+  const seen: { url: string; auth: string | null }[] = []
+  vi.stubGlobal("fetch", vi.fn(async (url: string, init: RequestInit) => {
+    seen.push({ url, auth: new Headers(init.headers).get("authorization") })
+    return answers.shift() ?? ok({})
+  }))
+  return seen
+}
+
+afterEach(() => { vi.unstubAllGlobals() })
+
+describe("clubApi", () => {
+  it("refreshes the token once after a 401 and sends the request again", async () => {
+    const seen = stub(unauthorized(), ok({ userId: "u", email: null, clubs: [] }))
+    let token = "old-token-aaaaaaaaaaaaaaaa"
+    const refresh = vi.fn(async () => { token = "new-token-bbbbbbbbbbbbbbbb"; return "ok" as const })
+    const me = await clubApi(async () => token, "/api/club", refresh).me()
+    expect(me.clubs).toEqual([])
+    expect(refresh).toHaveBeenCalledTimes(1)
+    expect(seen.map(s => s.auth)).toEqual(["Bearer old-token-aaaaaaaaaaaaaaaa", "Bearer new-token-bbbbbbbbbbbbbbbb"])
+  })
+
+  it("reports sign-in only when the fresh token is refused too, or the session is gone", async () => {
+    stub(unauthorized(), unauthorized())
+    const twice = clubApi(async () => "token-aaaaaaaaaaaaaaaaaaaa", "/api/club", async () => "ok")
+    await expect(twice.me()).rejects.toMatchObject({ reason: "signin", status: 401 })
+    stub(unauthorized())
+    const gone = clubApi(async () => "token-aaaaaaaaaaaaaaaaaaaa", "/api/club", async () => "gone")
+    await expect(gone.me()).rejects.toMatchObject({ reason: "signin" })
+  })
+
+  it("treats a refresh that cannot reach Supabase as a network error, not a sign-out", async () => {
+    const seen = stub()
+    const api = clubApi(async () => null, "/api/club", async () => "offline")
+    const e = await api.me().catch(err => err as ClubApiError)
+    expect(e).toBeInstanceOf(ClubApiError)
+    expect((e as ClubApiError).reason).toBe("network")
+    expect(seen).toEqual([])
+  })
+
+  it("reads the open seats without a token", async () => {
+    const seen = stub(ok({ club: "Fictional Guild", seats: [] }))
+    const refresh = vi.fn(async () => "gone" as const)
+    const seats = await clubApi(async () => null, "/api/club", refresh).seats("12345678-1234-4234-8234-123456789abc")
+    expect(seats.club).toBe("Fictional Guild")
+    expect(seen).toEqual([{ url: "/api/club/seats?invite=12345678-1234-4234-8234-123456789abc", auth: null }])
+    expect(refresh).not.toHaveBeenCalled()
+  })
+})

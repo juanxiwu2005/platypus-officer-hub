@@ -20,20 +20,36 @@ export interface ClubApi {
 
 const WAIT_MS = 20_000
 
-export function clubApi(token: () => Promise<string | null>, base = "/api/club"): ClubApi {
-  async function call<T>(path: string, body?: unknown): Promise<T> {
-    const t = await token()
-    if (!t) throw new ClubApiError(401, "signin", "Sign in again to continue.")
+/**
+ * `refresh` (optional) renews the access token. A request the server answers with 401 is sent once more after a successful
+ * refresh, so an expired token never signs anyone out; only a 401 on a freshly refreshed token, or a session that is gone,
+ * reaches the caller as "signin". A refresh that cannot reach Supabase is a network error, which callers retry.
+ */
+export function clubApi(token: () => Promise<string | null>, base = "/api/club", refresh?: () => Promise<"ok" | "gone" | "offline">): ClubApi {
+  const offline = () => new ClubApiError(0, "network", "Platypus could not reach the server.")
+  async function call<T>(path: string, body?: unknown, { anonymous = false, again = true } = {}): Promise<T> {
+    let t = await token()
+    if (!t && !anonymous && refresh) {
+      const r = await refresh()
+      if (r === "offline") throw offline()
+      if (r === "ok") t = await token()
+    }
+    if (!t && !anonymous) throw new ClubApiError(401, "signin", "Sign in again to continue.")
     let res: Response
     try {
       res = await fetch(`${base}/${path}`, {
         method: body === undefined ? "GET" : "POST",
-        headers: { authorization: `Bearer ${t}`, ...(body === undefined ? {} : { "content-type": "application/json" }) },
+        headers: { ...(t ? { authorization: `Bearer ${t}` } : {}), ...(body === undefined ? {} : { "content-type": "application/json" }) },
         body: body === undefined ? undefined : JSON.stringify(body),
         signal: AbortSignal.timeout(WAIT_MS),
       })
     } catch {
-      throw new ClubApiError(0, "network", "Platypus could not reach the server.")
+      throw offline()
+    }
+    if (res.status === 401 && t && again && refresh) {
+      const r = await refresh()
+      if (r === "offline") throw offline()
+      if (r === "ok") return call(path, body, { anonymous, again: false })
     }
     let data: unknown = null
     try { data = await res.json() } catch { /* not JSON: handled below */ }
@@ -46,7 +62,8 @@ export function clubApi(token: () => Promise<string | null>, base = "/api/club")
     load: (clubId, since) => call(`load?club=${encodeURIComponent(clubId)}${since === undefined ? "" : `&since=${since}`}`),
     actions: (clubId, actions) => call("actions", { clubId, actions }),
     create: action => call("create", { action }),
-    seats: invite => call(`seats?invite=${encodeURIComponent(invite)}`),
+    // Readable before sign-in: an invite link shows its club's name and open seats first.
+    seats: invite => call(`seats?invite=${encodeURIComponent(invite)}`, undefined, { anonymous: true }),
     join: (invite, person) => call("join", { invite, person }),
   }
 }
