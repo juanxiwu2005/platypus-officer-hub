@@ -1,5 +1,5 @@
 import type { DemoState } from "../data/types"
-import type { ActionsResponse, ClubError, ClubErrorReason, ClubSnapshot, LoadResponse, MeResponse } from "./contract"
+import type { ActionsResponse, ClubError, ClubErrorReason, ClubSnapshot, LoadResponse, MeResponse, SeatsResponse } from "./contract"
 import { applyForPerson, arizonaToday, catchUpToday, claimableSeat, newClub, personalize, validActions } from "./core"
 
 /**
@@ -32,11 +32,13 @@ export interface ClubDb {
   saveClub(clubId: string, fromVersion: number, state: DemoState, name: string): Promise<boolean>
   createClub(userId: string, name: string, invite: string, personId: string, state: DemoState): Promise<string>
   joinClub(userId: string, invite: string, personId: string): Promise<"joined" | "invalid" | "already_member" | "seat_taken">
+  /** The person ids already held by an account in this club. */
+  seatHolders(clubId: string): Promise<string[]>
 }
 
 export interface Reply { status: number; body: unknown }
 
-export type ClubOp = "me" | "load" | "actions" | "create" | "join"
+export type ClubOp = "me" | "load" | "actions" | "create" | "join" | "seats"
 
 const MESSAGES: Record<ClubErrorReason, string> = {
   signin: "Sign in again to continue.",
@@ -103,6 +105,16 @@ export async function handleClub(req: ClubRequest, db: ClubDb): Promise<Reply> {
       if (!club.ok) return fail("invalid")
       const clubId = await db.createClub(user.id, club.name, club.invite, club.personId, club.state)
       return ok({ ok: true, snapshot: { clubId, version: 1, personId: club.personId, state: personalize(club.state, club.personId) } satisfies ClubSnapshot })
+    }
+    case "seats": {
+      const invite = req.query?.get("invite") ?? ""
+      if (!UUID.test(invite)) return fail("invalid")
+      const club = await db.clubByInvite(invite)
+      if (!club) return fail("invalid")
+      const held = new Set(await db.seatHolders(club.id))
+      const seats = club.state.people.filter(p => !held.has(p.id) && claimableSeat(club.state, p.id))
+        .map(p => ({ personId: p.id, name: p.name, role: club.state.roles.find(r => r.id === p.roleId)?.displayName ?? "" }))
+      return ok({ ok: true, club: club.name, seats } satisfies SeatsResponse)
     }
     case "join": {
       const body = req.body as { invite?: unknown; person?: unknown } | undefined

@@ -60,6 +60,7 @@ class FakeDb implements ClubDb {
     this.members.push({ club_id: club.id, user_id: userId, person_id: personId, is_admin: false })
     return "joined" as const
   }
+  async seatHolders(clubId: string) { return this.members.filter(m => m.club_id === clubId).map(m => m.person_id) }
 }
 
 const call = (db: ClubDb, op: ClubOp, token: string | null, body?: unknown, query?: Record<string, string>, now = NOW) =>
@@ -116,6 +117,15 @@ describe("club API", () => {
     expect((await call(db, "join", "t-x", { invite: INVITE, person: "nobody" })).status).toBe(400)
     expect((await call(db, "join", "t-x", { invite: "00000000-0000-4000-8000-000000000000", person: "p-c-doe" })).status).toBe(400)
     expect((await call(db, "me", "t-casey")).body).toMatchObject({ clubs: [{ clubId, personId: "p-c-vpf", isAdmin: false }] })
+  })
+
+  it("shows only the club's name and its open officer seats before joining", async () => {
+    const { db } = await withClub()
+    await call(db, "join", "t-casey", { invite: INVITE, person: "p-c-vpf" })
+    const r = (await call(db, "seats", "t-new", undefined, { invite: INVITE })).body
+    expect(r).toEqual({ ok: true, club: "Fictional Robotics Guild", seats: [{ personId: "p-c-doe", name: "Emery Shah", role: "Director of Events" }] })
+    expect((await call(db, "seats", "t-new", undefined, { invite: "00000000-0000-4000-8000-000000000000" })).status).toBe(400)
+    expect((await call(db, "seats", null, undefined, { invite: INVITE })).status).toBe(401)
   })
 
   it("loads only for members, and says when nothing changed", async () => {

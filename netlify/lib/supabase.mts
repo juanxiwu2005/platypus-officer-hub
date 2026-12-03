@@ -80,5 +80,9 @@ export function supabaseClubDb(c: SupabaseConfig): ClubDb {
       if (outcome === "joined" || outcome === "invalid" || outcome === "already_member" || outcome === "seat_taken") return outcome
       throw new SupabaseError("join_club returned no outcome")
     },
+    async seatHolders(clubId) {
+      const rows = await rest<{ person_id: string }[]>(c, `club_members?select=person_id&club_id=${eq(clubId)}`)
+      return rows.map(r => r.person_id)
+    },
   }
 }

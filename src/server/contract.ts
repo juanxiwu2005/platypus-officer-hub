@@ -49,6 +49,13 @@ export interface CreateRequest {
   action: Extract<Action, { type: "completeSetup" }>
 }
 
+/** GET /api/club/seats?invite=<code>: before joining, the club's name and the officer seats nobody holds yet. Nothing else of the club. */
+export interface SeatsResponse {
+  ok: true
+  club: string
+  seats: { personId: string; name: string; role: string }[]
+}
+
 /** POST /api/club/join: the invite link's code and the officer seat it names. */
 export interface JoinRequest {
   invite: string

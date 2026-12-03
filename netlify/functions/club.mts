@@ -5,7 +5,7 @@ import { MAX_REQUEST_BYTES } from "../../src/server/contract.ts"
 import { fail, handleClub, type ClubOp } from "../../src/server/handler.ts"
 
 /**
- * Shared club storage (server migration step 1, docs/server-migration/PLAN.md): /api/club/me, /load, /actions, /create, /join.
+ * Shared club storage (server migration step 1, docs/server-migration/PLAN.md): /api/club/me, /load, /actions, /create, /join, /seats.
  * Every request needs the Supabase access token of a signed-in account; src/server/handler.ts checks membership and runs
  * the app's rules as that person. Disabled (503) until SUPABASE_URL and SUPABASE_SECRET_KEY are set.
  */
@@ -15,6 +15,7 @@ const OPS: Record<string, { op: ClubOp; method: "GET" | "POST" }> = {
   actions: { op: "actions", method: "POST" },
   create: { op: "create", method: "POST" },
   join: { op: "join", method: "POST" },
+  seats: { op: "seats", method: "GET" },
 }
 
 export default async (req: Request) => {
@@ -42,4 +43,4 @@ export default async (req: Request) => {
   }
 }
 
-export const config: Config = { path: ["/api/club/me", "/api/club/load", "/api/club/actions", "/api/club/create", "/api/club/join"] }
+export const config: Config = { path: ["/api/club/me", "/api/club/load", "/api/club/actions", "/api/club/create", "/api/club/join", "/api/club/seats"] }
