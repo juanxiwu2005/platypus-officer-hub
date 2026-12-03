@@ -38,7 +38,7 @@ export const minutes = (s: string): number => /^([01]\d|2[0-3]):[0-5]\d$/.test(s
 const validFreeSlots = (slots: unknown): slots is Person["freeSlots"] => Array.isArray(slots) && slots.length <= 120 && slots.every(f => !!f && Number.isInteger(f.day) && f.day >= 0 && f.day <= 6 && Number.isFinite(minutes(f.from)) && Number.isFinite(minutes(f.to)) && minutes(f.to) > minutes(f.from))
 
 /**
- * Withdrawn from saving: the calendar and folder links, the messaging choice and planning files are no longer edited, shown or validated
+ * Withdrawn from saving: the calendar and folder links, the messaging choice and planning files are no longer edited or validated
  * when the club is saved, and their stored values are kept. Only planning notes are still edited (validPlanningNotes). Kept for imports and tests.
  */
 export function validateWorkspace(w: WorkspaceConfig): string | null {
