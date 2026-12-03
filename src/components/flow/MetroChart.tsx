@@ -382,7 +382,7 @@ function LegacyMetroChart({ state, sched, forecast, eventId, selectedId, onSelec
       <span role="status" aria-live="polite" className={`small ${msg?.error ? "late-text" : ""}`} data-testid="flow-edit-msg">{on ? msg?.text : ""}</span>
     </div>}
   <div className={`metro ${vertical ? "vertical" : ""}${on ? " editing" : ""}${drag ? " dragging" : ""}${settling ? " is-settling" : ""}${ENABLE_LINK_HOVER ? " link-hover-enabled" : ""}`} ref={wrap} data-testid="flow-chart" style={{ "--label-w": `${vertical ? 140 : COL - 8}px` } as CSSProperties}>
-    <div className="metro-canvas" ref={canvasRef} style={{ width: W, height: H }}>
+    <div className="metro-canvas" ref={canvasRef} style={{ "--metro-width": `${W}px`, height: H } as CSSProperties}>
       <svg width={W} height={H} aria-hidden="true">
         {!vertical && !tpl && <text x={pos(evStation.col, 0).x} y={18} className="m-tick strong" textAnchor="middle">{fmtShort(ev.date)}</text>}
         {L.branches.map(b => <path key={b.id} d={branchPath(b.from, b.to, b.row)} className={`m-line branch ${b.nodes.every(x => x.node.status === "done") ? "done" : ""}`} />)}

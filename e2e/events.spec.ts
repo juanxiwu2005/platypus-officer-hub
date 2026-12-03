@@ -151,6 +151,27 @@ test("the flow opens every step of the event", async ({ page }) => {
   }
 })
 
+test("on phones a flow tooltip keeps the next task in place", async ({ page, isMobile }) => {
+  test.skip(!isMobile, "Checks touch input in the vertical flow.")
+  const chart = page.getByTestId("flow-chart")
+  const invoice = chart.getByTestId("flow-node-invoice")
+  await expect(invoice).toBeVisible()
+  const scrollWidth = await chart.evaluate(el => el.scrollWidth)
+  const tooltip = chart.getByRole("tooltip")
+
+  await invoice.hover()
+  await expect(tooltip).toContainText("Invoice")
+  expect(await chart.evaluate(el => el.scrollWidth)).toBe(scrollWidth)
+
+  await invoice.focus()
+  await page.mouse.move(0, 0)
+  await expect(tooltip).toBeVisible()
+  expect(await chart.evaluate(el => el.scrollWidth)).toBe(scrollWidth)
+
+  await chart.getByTestId("flow-node-attendance").tap()
+  await expect(page.getByTestId("task-detail").getByRole("heading", { name: "Attendance Submit", exact: true })).toBeFocused()
+})
+
 test("the budget keeps its item column visible while scrolling and uses an accounting double rule", async ({ page }) => {
   await page.getByTestId("view-budget").click()
   const budget = page.getByTestId("event-budget")

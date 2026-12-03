@@ -646,7 +646,7 @@ div.hover { display: block; }
 
 /* Metro flow chart (single main line) */
 .metro { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); overflow-x: auto; overflow-y: hidden; }
-.metro-canvas { position: relative; }
+.metro-canvas { position: relative; width: var(--metro-width); }
 .metro svg { position: absolute; inset: 0; overflow: visible; z-index: var(--z-base); }
 .m-edit-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s4) var(--s5); margin-bottom: var(--s4); }
 .m-edit-bar [role="status"] { flex: 1 1 100%; min-height: 1.2em; margin: 0; }
@@ -705,7 +705,8 @@ div.hover { display: block; }
 .m-card { position: absolute; z-index: var(--z-sticky-hi); left: 0; bottom: 18px; transform: translateX(-50%); width: 250px; display: grid; gap: 2px; padding: 8px 12px; border-radius: var(--r-md); background: var(--ink); color: var(--bg); font-size: var(--fs-sm); line-height: 1.4; box-shadow: 0 8px 24px rgba(0,0,0,.2); opacity: 0; visibility: hidden; pointer-events: none; transition: opacity .1s ease, visibility 0s linear .1s; }
 .m-node:hover .m-card, .m-node:focus-within .m-card { opacity: 1; visibility: visible; transition: opacity .15s ease, visibility 0s; }
 .m-card-warn { color: var(--on-dark-warn); }
-.vertical .m-card { left: 16px; transform: none; }
+/* Keep phone tooltips inside the canvas so changing hover or focus cannot scroll the dots under a pointer. */
+.vertical .m-card { --m-card-width: min(250px, var(--metro-width)); left: min(var(--s6), calc(var(--metro-width) - var(--x) - var(--m-card-width))); width: var(--m-card-width); transform: none; }
 .m-legend { display: flex; gap: 16px; flex-wrap: wrap; padding: 8px 14px 12px; color: var(--muted); position: sticky; left: 0; }
 .m-legend span { display: inline-flex; align-items: center; gap: 6px; }
 .m-legend .m-dot { position: static; transform: none; width: 12px; height: 12px; display: inline-block; cursor: default; box-shadow: none; }
