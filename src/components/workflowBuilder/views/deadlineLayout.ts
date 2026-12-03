@@ -3,7 +3,7 @@ import { deadlineGroupLabel, deadlineGroupOf, setTaskDeadlineGroup, sortedDeadli
 import { workflowMilestoneSteps } from "../../../engine/workflowMilestones"
 import { isAsuStep } from "../../../engine/workflowPolicy"
 import type { BuilderSnapshot } from "../model"
-import { moveMilestoneTask } from "../milestoneCommands"
+import { setMilestoneTaskTeam } from "../milestoneCommands"
 
 /**
  * Pure layout for the three deadline views (Compact, Detailed, Milestone) of one workflow draft. Every view reads the same
@@ -125,21 +125,12 @@ export const groupIdOf = (snapshot: BuilderSnapshot, key: string | null): string
 
 export interface MoveResult { snapshot: BuilderSnapshot; error: string | null; warning: string | null; changed: boolean }
 
-/**
- * Change one task's team. TODO: use setMilestoneTaskTeam from milestoneCommands once it exists. Until then a task joins an
- * existing route of the new team through moveMilestoneTask (routes are display only, so no prerequisite changes), and when
- * the team has no route yet only stepTeams changes.
- */
+/** Change one task's team. "No team" only clears the mapping; a real team goes through the route-aware command. */
 function setTaskTeam(snapshot: BuilderSnapshot, key: string, teamId: string): BuilderSnapshot {
   if ((snapshot.stepTeams[key] ?? NO_TEAM_ID) === teamId) return snapshot
-  const branch = teamId ? snapshot.milestoneGraph?.teamBranches.find(item => item.teamId === teamId) : undefined
-  if (branch) {
-    const moved = moveMilestoneTask(snapshot, key, branch.id)
-    if (moved.stepTeams[key] === teamId) return moved
-  }
+  if (teamId) return setMilestoneTaskTeam(snapshot, key, teamId)
   const stepTeams = { ...snapshot.stepTeams }
-  if (teamId) stepTeams[key] = teamId
-  else delete stepTeams[key]
+  delete stepTeams[key]
   return { ...snapshot, stepTeams }
 }
 

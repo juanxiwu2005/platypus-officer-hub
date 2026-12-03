@@ -7,8 +7,8 @@ import { EVENT_STEPS } from "../../engine/playbooks"
 import { branchConditions, conditionLabel, placementOf, resolveBranches } from "../../engine/workflowBranches"
 import { workflowStepKind } from "../../engine/workflowStepKind"
 import { workflowMilestoneDates, workflowMilestoneTaskDate, WORKFLOW_START, WORKFLOW_DONE } from "../../engine/workflowMilestones"
-import { deadlineGroupLabel, deadlineGroupOf, setTaskDeadlineGroup, sortedDeadlineGroups } from "../../engine/deadlineGroups"
-import { fmtLong } from "../../lib/dates"
+import { addDeadlineGroup, deadlineConflicts, deadlineGroupLabel, deadlineGroupOf, MAX_DEADLINE_GROUPS, moveDeadlineGroup, removeDeadlineGroup, setTaskDeadlineGroup, sortedDeadlineGroups } from "../../engine/deadlineGroups"
+import { addDays, fmtLong } from "../../lib/dates"
 import { WorkflowEffortInput } from "../setup/WorkflowEffortInput"
 import { builderDeletionReason, deleteBuilderStep, graphError, type BuilderPolicy, type BuilderSnapshot } from "./model"
 import { addMilestoneBranch, assignMilestoneBranchTeam, moveMilestoneTask, setMilestoneTaskTeam } from "./milestoneCommands"
@@ -38,7 +38,9 @@ export function MilestoneDetails(props: Props) {
   const endpoint = selected === WORKFLOW_START ? "start" : selected === WORKFLOW_DONE ? "done" : null
   const branch = graph.teamBranches.find(item => `branch:${item.id}` === selected)
   const branchTeam = branch && props.teams.find(team => team.id === branch.teamId)
-  const heading = step ? "Task details" : selected === "__new_branch__" ? "Add team branch" : branch ? branchTeam ? `${branchTeam.name} path` : "Team branch" : day ? "Event day" : "Workflow station"
+  const group = graph.deadlineGroups?.find(item => `group:${item.id}` === selected)
+  const newGroup = selected === "__new_group__" && !!graph.deadlineGroups
+  const heading = step ? "Task details" : newGroup ? "New deadline group" : group ? `Deadline ${deadlineGroupLabel(group.offsetDays)}` : selected === "__new_branch__" ? "Add team branch" : branch ? branchTeam ? `${branchTeam.name} path` : "Team branch" : day ? "Event day" : "Workflow station"
   return <section className="form-stack wfb-details" data-testid="workflow-builder-details" aria-label={`Details: ${milestoneStationTitle(graph, snapshot.steps, selected)}`}>
     <header className="wfb-detail-header"><div className="wfb-detail-title"><h3>{heading}</h3>{branch && <span className="tag">{stepCount(branch.stepIds.length)}</span>}</div><button type="button" className="btn small btn-quiet" onClick={onClose}>Close</button></header>
     {endpoint && <>
@@ -54,6 +56,7 @@ export function MilestoneDetails(props: Props) {
     </>}
     {(selected === "__new_branch__" || selected.startsWith("branch:")) && <BranchDetails {...props} graph={graph} />}
     {step && <TaskDetails {...props} step={step} graph={graph} />}
+    {(group || newGroup) && <GroupDetails {...props} graph={graph} groupId={group?.id ?? null} />}
   </section>
 }
 
@@ -181,3 +184,58 @@ function WholeNumber({ label, value, min, max, disabled, onCommit }: { label: st
     setInvalid(!onCommit(next))
   }} onBlur={() => { if (invalid) { setRaw(String(value)); setInvalid(false) } }} />{invalid && <span className="small late-text" role="alert">Enter a whole number from {min} to {max}.</span>}</label>
 }
+
+/**
+ * One deadline group (or a new one). Moving earlier needs no warning; later says how much time its tasks lose and how many
+ * Waits for links would then point the wrong way. ASU tasks keep their rule dates. At most 8 groups; the event day is fixed.
+ */
+function GroupDetails({ snapshot, graph, groupId, eventDate, onChange, onSelect, teams }: Props & { graph: WorkflowMilestoneGraph; groupId: string | null }) {
+  const group = graph.deadlineGroups!.find(item => item.id === groupId)
+  const [days, setDays] = useState(group ? String(Math.abs(group.offsetDays)) : "")
+  const [side, setSide] = useState<"before" | "after">(group && group.offsetDays > 0 ? "after" : "before")
+  const [message, setMessage] = useState<string | null>(null)
+  const amount = Number(days), valid = days !== "" && Number.isInteger(amount) && amount >= 1 && amount <= 365
+  const offset = side === "before" ? -amount : amount
+  const members = group ? snapshot.steps.filter(step => deadlineGroupOf(graph, step.key)?.id === group.id) : []
+  const preview = !valid ? null : group ? moveDeadlineGroup(snapshot.steps, graph, group.id, offset) : addDeadlineGroup(graph, offset)
+  const before = deadlineConflicts(snapshot.steps, graph).length
+  const after = preview && !preview.error ? deadlineConflicts(snapshot.steps, preview.graph).length : before
+  const earlier = !!group && valid && offset < group.offsetDays
+  const apply = () => {
+    if (!preview || preview.error) return
+    if (!onChange({ ...snapshot, milestoneGraph: preview.graph })) return
+    setMessage(preview.warning)
+    const added = !group && preview.graph.deadlineGroups!.find(item => item.offsetDays === offset)
+    if (added) onSelect(`group:${added.id}`)
+  }
+  const teamName = (key: string) => teams.find(team => team.id === snapshot.stepTeams[key])?.name ?? "No team"
+  return <>
+    {group?.offsetDays === 0 ? <p className="small muted">The event day is fixed. Every other group counts from it.</p> : <>
+      <div className="form-stack tight">
+        <span className="small muted" aria-hidden="true">When</span>
+        <div className="wfb-group-when">
+          <label className="sr-only" htmlFor="wfb-group-days">Days</label>
+          <input id="wfb-group-days" type="number" inputMode="numeric" min={1} max={365} step={1} value={days} aria-invalid={days !== "" && !valid || undefined} onChange={event => { setDays(event.target.value); setMessage(null) }} />
+          <span>days</span>
+          <div className="wfb-pills" role="group" aria-label="Before or after the event">
+            {(["before", "after"] as const).map(value => <button key={value} type="button" className="chip" aria-pressed={side === value} onClick={() => { setSide(value); setMessage(null) }}>{value}</button>)}
+          </div>
+        </div>
+      </div>
+      {!valid && days !== "" && <p className="small late-text" role="alert">Enter a whole number from 1 to 365.</p>}
+      {preview?.error && <p className="small late-text" role="alert">{preview.error}</p>}
+      {preview && !preview.error && preview.warning && <p className="small wfb-note warn-text" role="status">{preview.warning}</p>}
+      {earlier && !preview?.error && <p className="small muted">Earlier gives these tasks more time.</p>}
+      {after > before && <p className="small wfb-note warn-text">{after - before} more Waits for link{after - before === 1 ? "" : "s"} would point to a later deadline.</p>}
+      <div className="action-row">
+        <button type="button" className="btn small btn-primary" disabled={!preview || !!preview.error || (!!group && offset === group.offsetDays)} onClick={apply}>{group ? "Move group" : "Add group"}</button>
+        <span className="small muted">{graph.deadlineGroups!.length} of {MAX_DEADLINE_GROUPS} groups</span>
+      </div>
+      {message && <p className="small" role="status">{message}</p>}
+    </>}
+    {group && <p className="small muted">{fmtLong(addDays(workflowMilestoneDates(graph, eventDate)[graph.eventDays[0].id] ?? eventDate, group.offsetDays))} for the preview event date.</p>}
+    {group && !!members.length && <div className="form-stack tight"><span className="small muted">Tasks in this group</span><ul className="wfb-group-tasks">{members.map(step => <li key={step.key}><button type="button" className="link" onClick={() => onSelect(step.key)}>{step.title || "Untitled task"}</button> <span className="small muted">· {teamName(step.key)}{isAsuStep(step) ? " · school rule" : ""}</span></li>)}</ul></div>}
+    {group && group.offsetDays !== 0 && !members.length && <button type="button" className="btn small wfb-danger" onClick={() => { const result = removeDeadlineGroup(snapshot.steps, graph, group.id); if (!result.error && onChange({ ...snapshot, milestoneGraph: result.graph })) onSelect("__event__") }}>Remove empty group</button>}
+  </>
+}
+

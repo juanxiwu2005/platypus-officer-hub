@@ -66,3 +66,7 @@
 .wfb-advanced > summary { cursor: pointer; font-size: var(--fs-md); font-weight: 600; color: var(--ink); }
 .wfb-advanced[open] > summary { margin-bottom: var(--s5); }
 .wfb-adopt { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s4); padding: var(--s4) var(--s5); border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface-2); font-size: var(--fs-sm); }
+/* Deadline group editor (adaptive milestone workflow). */
+.wfb-group-when { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s4); }
+.wfb-group-when input { width: 6em; }
+.wfb-group-tasks { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s2); }
