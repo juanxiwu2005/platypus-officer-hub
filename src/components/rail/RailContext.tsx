@@ -70,9 +70,9 @@ interface RailValue {
   pending: { text: string; send: boolean; n: number; policySourceId?: string } | null
   takePending: () => void
   /** A new event waiting for its plan check (M2b). Kept here so it survives the Ask panel closing on a phone. */
-  reviewEventId: string | null
-  /** `stay` keeps the current tab (a new event's Details stays open while the plan check runs in Ask). */
-  requestReview: (eventId: string, stay?: boolean) => void
+  review: { eventId: string; waitForEventPage: boolean } | null
+  /** Keep Details open when requested and defer a post-creation review until navigation has selected the new event. */
+  requestReview: (eventId: string, options?: { keepTab?: boolean; waitForEventPage?: boolean }) => void
   takeReview: (eventId: string) => void
   /** "+ New event": open the empty event form in Details at once, without AI (Events design A v2, 2026-12-02). */
   newEvent: () => void
@@ -161,9 +161,13 @@ export function RailProvider({ children }: { children: ReactNode }) {
   }, [])
   const clearAskContext = useCallback(() => setAskContext(null), [])
   const takePending = useCallback(() => setPending(null), [])
-  const [reviewEventId, setReviewEventId] = useState<string | null>(null)
-  const requestReview = useCallback((eventId: string, stay = false) => { setReviewEventId(eventId); if (!stay) setTab("ask"); setOpenState(true) }, [])
-  const takeReview = useCallback((eventId: string) => setReviewEventId(current => current === eventId ? null : current), [])
+  const [review, setReview] = useState<RailValue["review"]>(null)
+  const requestReview = useCallback<RailValue["requestReview"]>((eventId, { keepTab = false, waitForEventPage = false } = {}) => {
+    setReview({ eventId, waitForEventPage })
+    if (!keepTab) setTab("ask")
+    setOpenState(true)
+  }, [])
+  const takeReview = useCallback((eventId: string) => setReview(current => current?.eventId === eventId ? null : current), [])
   const presses = useRef(0)
   const newEvent = useCallback(() => { presses.current += 1; show({ kind: "newEvent", n: presses.current }) }, [show])
 
@@ -180,7 +184,7 @@ export function RailProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener("keydown", onKey)
   }, [])
 
-  const value = useMemo(() => ({ open, setOpen, tab, setTab, detail, show, closeDetail, setWorkflowDetail, workflowDetail, ask, askAbout, askContext, clearAskContext, pending, takePending, reviewEventId, requestReview, takeReview, newEvent }), [open, setOpen, tab, detail, show, closeDetail, setWorkflowDetail, workflowDetail, ask, askAbout, askContext, clearAskContext, pending, takePending, reviewEventId, requestReview, takeReview, newEvent])
+  const value = useMemo(() => ({ open, setOpen, tab, setTab, detail, show, closeDetail, setWorkflowDetail, workflowDetail, ask, askAbout, askContext, clearAskContext, pending, takePending, review, requestReview, takeReview, newEvent }), [open, setOpen, tab, detail, show, closeDetail, setWorkflowDetail, workflowDetail, ask, askAbout, askContext, clearAskContext, pending, takePending, review, requestReview, takeReview, newEvent])
   return <RailCtx.Provider value={value}>{children}</RailCtx.Provider>
 }
 

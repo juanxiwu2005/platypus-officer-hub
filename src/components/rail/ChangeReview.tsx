@@ -109,7 +109,7 @@ export default function ChangeReview({ change, onNudge }: { change: ChangeSet; o
       navigate(`/events?event=${encodeURIComponent(eventId)}`)
       // Manual workflows are ready to execute directly; the plan check runs for the saved standard workflows.
       const version = workflow && findWorkflowTemplateVersion(now, workflow.templateId, workflow.templateVersion)
-      if (version?.kind !== "custom") rail.requestReview(eventId)
+      if (version?.kind !== "custom") rail.requestReview(eventId, { waitForEventPage: true })
     }, 0)
   }
   const discard = () => pendingRows.forEach(i => dispatch({ type: "reviewChange", id: change.id, index: i, decision: "rejected" }))

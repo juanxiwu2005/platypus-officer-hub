@@ -123,9 +123,11 @@ export function AskPanel() {
   }, [invalidateRequests])
   useEffect(() => { list.current?.scrollTo?.({ top: list.current.scrollHeight, behavior: "smooth" }) }, [messages.length, busy, waiting > 0])
 
-  // M2b: once a new event is approved, review its plan with the organizer's own details. The request stays in the
-  // rail until the result is in this panel, so a panel that closes mid-review (on a phone) runs it again on reopen.
-  const toReview = rail.reviewEventId
+  // A creation review belongs to the new event's route. Starting before that navigation commits would make
+  // the route change cancel its own plan check. An in-place review, such as after moving an event, can start now.
+  const review = rail.review
+  const onReviewPage = location.pathname === "/events" && new URLSearchParams(location.search).get("event") === review?.eventId
+  const toReview = review && (!review.waitForEventPage || onReviewPage) ? review.eventId : null
   const reviewing = useRef<{ eventId: string; controller: AbortController } | null>(null)
   useEffect(() => {
     mounted.current = true

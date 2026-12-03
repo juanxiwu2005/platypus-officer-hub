@@ -80,7 +80,7 @@ function Frame() {
       // On a phone or tablet the panel covers the page, so a new page starts with it closed — except right after a
       // new event, whose plan check is about to appear in Ask (M2b), and a link straight to a task (?node=), whose details
       // the Tasks page opens in this same render pass (rail.detail is still the old value here).
-      if (!window.matchMedia?.("(min-width: 1200px)").matches && !linkedTask && !rail.reviewEventId) rail.setOpen(false)
+      if (!window.matchMedia?.("(min-width: 1200px)").matches && !linkedTask && !rail.review) rail.setOpen(false)
     }
     lastPath.current = location.pathname
   }, [location.pathname])

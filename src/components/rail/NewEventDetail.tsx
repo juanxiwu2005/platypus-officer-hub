@@ -32,7 +32,7 @@ export default function NewEventDetail({ n }: { n: number }) {
       const now = getState()
       // The plan check runs in Ask as before, but Details stays in front with the new event.
       const version = workflowChoice && findWorkflowTemplateVersion(now, workflowChoice.templateId, workflowChoice.templateVersion)
-      if (version?.kind !== "custom") rail.requestReview(eventId, true)
+      if (version?.kind !== "custom") rail.requestReview(eventId, { keepTab: true, waitForEventPage: true })
       navigate(`/events?event=${encodeURIComponent(eventId)}`)
       setTimeout(() => rail.show({ kind: "event", eventId, created: id }), 0)
       return null

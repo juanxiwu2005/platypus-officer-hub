@@ -166,7 +166,7 @@ describe("a new event in the chat", () => {
     expect(store.state.events.find(e => e.id === eventId)).toMatchObject({ name: "Fictional mixer", date })
     expect(store.state.changeSets.find(c => c.id === result.changeSetId)).toMatchObject({ status: "applied" })
     await waitFor(() => expect(screen.getByTestId("where").textContent).toBe(`/events?event=${encodeURIComponent(eventId)}`))
-    expect(rail.requestReview).toHaveBeenCalledWith(eventId)
+    expect(rail.requestReview).toHaveBeenCalledWith(eventId, { waitForEventPage: true })
   })
   it("Discard in the change list saves nothing", async () => {
     const created = vi.fn()
