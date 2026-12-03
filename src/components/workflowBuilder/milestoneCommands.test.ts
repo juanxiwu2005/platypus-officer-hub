@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest"
 import type { StepTemplate, WorkflowMilestoneGraph } from "../../data/types"
 import { createWorkflowMilestoneGraph, workflowMilestoneGraphError, workflowMilestoneSteps, WORKFLOW_DAY_ONE, WORKFLOW_DAY_TWO, WORKFLOW_DONE, WORKFLOW_START } from "../../engine/workflowMilestones"
 import { graphError, insertTeamBuilderStep, type BuilderSnapshot } from "./model"
-import { addMilestoneBranch, addMilestoneCheck, addMilestoneTask, assignMilestoneBranchTeam, ensureMilestoneSnapshot, moveMilestoneTask, moveMilestoneTasks, setMilestoneDayCount, syncMilestoneSnapshot } from "./milestoneCommands"
+import { addMilestoneBranch, addMilestoneCheck, addMilestoneTask, assignMilestoneBranchTeam, ensureMilestoneSnapshot, moveMilestoneTask, moveMilestoneTasks, setMilestoneDayCount, setMilestoneTaskTeam, syncMilestoneSnapshot } from "./milestoneCommands"
 
 const step = (key: string, dependsOn: string[] = []): StepTemplate => ({ key, title: key, fn: "programs", ownerRoleId: "events-role", phase: "prepare", estDays: 2, tier: "medium", dependsOn, anchor: { kind: "target", days: 7, unit: "calendar", label: "Authored target" }, why: "Saved instructions", source: "Fictional fixture", custom: true })
 const graph = (steps: StepTemplate[], map: Record<string, string>): WorkflowMilestoneGraph => createWorkflowMilestoneGraph(steps, map)
@@ -378,5 +378,39 @@ describe("milestone authoring commands", () => {
     expect(branchFor(placed, "outside").stepIds).toEqual(["A", "B", "outside"])
     expect(placed.stepTeams.outside).toBe("ops")
     expect(errors(placed)).toBeNull()
+  })
+  it("gives a task to a team through a branch of that team, preferring the same interval", () => {
+    const value = fixture(), source = branchFor(value, "A")
+    const otherInterval = addMilestoneBranch(value, { teamId: "marketing", fromId: WORKFLOW_DAY_ONE, toId: WORKFLOW_DONE }, "marketing-other")
+    const preferred = setMilestoneTaskTeam(addMilestoneBranch(otherInterval, { teamId: "marketing", fromId: source.fromId, toId: source.toId }, "marketing-same"), "B", "marketing")
+    expect(branchFor(preferred, "B").id).toBe("marketing-same")
+    expect(preferred.stepTeams.B).toBe("marketing")
+    expect(workflowMilestoneGraphError(preferred.milestoneGraph, preferred.steps, new Set(["ops", "finance", "marketing"]))).toBeNull()
+    const finance = setMilestoneTaskTeam(value, "B", "finance")
+    expect(branchFor(finance, "B")).toBe(branchFor(finance, "outside"))
+    expect(errors(finance)).toBeNull()
+  })
+
+  it("uses any branch of the team, else creates one with the task's current interval", () => {
+    const value = fixture(), source = branchFor(value, "A")
+    const other = addMilestoneBranch(value, { teamId: "marketing", fromId: WORKFLOW_DAY_ONE, toId: WORKFLOW_DONE }, "marketing-late")
+    expect(branchFor(setMilestoneTaskTeam(other, "A", "marketing"), "A").id).toBe("marketing-late")
+    const fresh = setMilestoneTaskTeam(value, "A", "marketing", "fresh-route")
+    expect(branchFor(fresh, "A")).toMatchObject({ id: "fresh-route", teamId: "marketing", fromId: source.fromId, toId: source.toId, stepIds: ["A"] })
+    expect(fresh.stepTeams.A).toBe("marketing")
+    expect(fresh.milestoneGraph!.teamBranches).toHaveLength(value.milestoneGraph!.teamBranches.length + 1)
+    expect(workflowMilestoneGraphError(fresh.milestoneGraph, fresh.steps, new Set(["ops", "finance", "marketing"]))).toBeNull()
+  })
+
+  it("only remaps a main-line task, and ignores the same team, an empty team or an unknown task", () => {
+    const value = fixture()
+    const spine = moveMilestoneTask(value, "A", "__main__")
+    expect(spine.milestoneGraph!.spine).toContain("A")
+    const remapped = setMilestoneTaskTeam(spine, "A", "finance")
+    expect(remapped.stepTeams.A).toBe("finance")
+    expect(remapped.milestoneGraph).toBe(spine.milestoneGraph)
+    expect(setMilestoneTaskTeam(value, "A", "ops")).toBe(value)
+    expect(setMilestoneTaskTeam(value, "A", "")).toBe(value)
+    expect(setMilestoneTaskTeam(value, "missing", "finance")).toBe(value)
   })
 })
