@@ -16,7 +16,7 @@ export function MemberStrip({ preview }: { preview: Preview }) {
     else if (wasPicking.current) change.current?.focus()
     wasPicking.current = picking
   }, [picking])
-  if (!person) return null
+  if (!person || preview.server) return null
   return <div className="ob-m-strip" data-testid="member-strip">
     <DemoStrip>
       {c.previewing} <b>{person.name}</b>{" "}

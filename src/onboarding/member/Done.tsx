@@ -12,6 +12,7 @@ import { previewPatch, previewProblem } from "./invitation/profile"
 import { StepFooter } from "./invitation/StepFooter"
 import { usePreview } from "./invitation/usePreview"
 import { useStore } from "../../data/store"
+import { useServerSession } from "../../server/session"
 
 const c = onboardingCopy.member.done
 
@@ -26,6 +27,7 @@ const c = onboardingCopy.member.done
 export function Done() {
   const preview = usePreview()
   const { tryDispatch } = useStore()
+  const server = useServerSession() !== null
   const flow = useFlow()
   const navigate = useNavigate()
   const { state, person, role, stored } = preview
@@ -76,7 +78,7 @@ export function Done() {
   return <div className="ob-m-page">
     <section className="ob-card ob-m-card">
       <MemberStrip preview={preview} />
-      <h1>{c.title}</h1>
+      <h1>{server ? c.joinedTitle : c.title}</h1>
       {plan?.problem && <p role="alert" className="ob-m-error" data-testid="save-problem">{fill(c.saveFailed, { problem: plan.problem })}</p>}
       {failed && <p role="alert" className="ob-m-error" data-testid="save-refused">{c.storageFailed} <button type="button" className="btn small" onClick={save}>{c.retry}</button></p>}
       <div ref={chart} className="ob-m-chart" data-testid="join-chart"><OrgChart roles={state.roles} /></div>

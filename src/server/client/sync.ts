@@ -1,0 +1,148 @@
+import { reducer, type Action, type RemoteStore } from "../../data/store"
+import type { DemoState } from "../../data/types"
+import type { ClubSnapshot } from "../contract"
+import { MAX_ACTIONS_PER_REQUEST } from "../contract"
+import { ClubApiError, type ClubApi } from "./api"
+
+/**
+ * Keeps one browser's club in step with the server (server migration step 1, docs/server-migration/PLAN.md).
+ *
+ * The store applies an action at once, as it always has, and hands it here. Actions go to the server in order, one request at a
+ * time. Each answer is the server's whole club: it becomes the confirmed copy, and the actions still waiting are applied on top of
+ * it again, so the screen shows the server's truth plus this person's unsent changes. Other officers' changes arrive the same way,
+ * on focus and every POLL_MS. Before a club exists (the founder's setup), only completeSetup is sent: it creates the club.
+ */
+export type SyncStatus =
+  | { kind: "saved" }
+  | { kind: "saving" }
+  | { kind: "retrying" }
+  | { kind: "refused"; count: number }
+  | { kind: "signin" }
+  | { kind: "removed" }
+
+export const POLL_MS = 15_000
+const RETRY_MS = [1_000, 2_000, 5_000, 10_000, 30_000]
+
+export class ClubSync implements RemoteStore {
+  private confirmed: ClubSnapshot | null
+  private pending: Action[] = []
+  private inflight: Action[] = []
+  private apply: ((state: DemoState) => void) | null = null
+  private statusListeners = new Set<(s: SyncStatus) => void>()
+  private createdListeners = new Set<(s: ClubSnapshot) => void>()
+  private retries = 0
+  private timer: ReturnType<typeof setTimeout> | null = null
+  private stopped = false
+  status: SyncStatus = { kind: "saved" }
+
+  constructor(private api: ClubApi, snapshot: ClubSnapshot | null, private wait: (ms: number, run: () => void) => ReturnType<typeof setTimeout> = (ms, run) => setTimeout(run, ms)) {
+    this.confirmed = snapshot
+  }
+
+  get clubId(): string | null { return this.confirmed?.clubId ?? null }
+  get version(): number { return this.confirmed?.version ?? 0 }
+  get busy(): boolean { return this.inflight.length > 0 || this.pending.length > 0 }
+
+  attach(apply: (state: DemoState) => void): () => void {
+    this.apply = apply
+    return () => { if (this.apply === apply) this.apply = null }
+  }
+
+  onStatus(listener: (s: SyncStatus) => void): () => void { this.statusListeners.add(listener); return () => this.statusListeners.delete(listener) }
+  onCreated(listener: (s: ClubSnapshot) => void): () => void { this.createdListeners.add(listener); return () => this.createdListeners.delete(listener) }
+
+  send(actions: readonly Action[]): void {
+    if (this.stopped) return
+    if (!this.confirmed) {
+      // Before the club exists, the founder's other actions stay in this tab only; completeSetup creates the club.
+      const setup = actions.find((a): a is Extract<Action, { type: "completeSetup" }> => a.type === "completeSetup")
+      if (setup) this.pending = [{ ...setup, sample: false }]
+    } else {
+      this.pending.push(...actions)
+    }
+    this.flush()
+  }
+
+  /** Ask the server for a newer copy. Skipped while this browser's own changes are on their way. */
+  async refresh(): Promise<void> {
+    if (this.stopped || !this.confirmed || this.busy) return
+    try {
+      const r = await this.api.load(this.confirmed.clubId, this.confirmed.version)
+      if ("snapshot" in r && !this.busy && r.snapshot.version > (this.confirmed?.version ?? 0)) this.take(r.snapshot)
+    } catch (e) {
+      this.failed(e, false)
+    }
+  }
+
+  stop() { this.stopped = true; if (this.timer !== null) clearTimeout(this.timer) }
+
+  private flush() {
+    if (this.stopped || this.inflight.length || !this.pending.length || this.timer !== null) return
+    this.inflight = this.pending.splice(0, MAX_ACTIONS_PER_REQUEST)
+    this.setStatus({ kind: "saving" })
+    void this.push()
+  }
+
+  private async push() {
+    const batch = this.inflight
+    try {
+      if (!this.confirmed) {
+        const r = await this.api.create(batch[0] as Extract<Action, { type: "completeSetup" }>)
+        this.inflight = []
+        this.retries = 0
+        this.take(r.snapshot)
+        for (const listener of this.createdListeners) listener(r.snapshot)
+      } else {
+        const r = await this.api.actions(this.confirmed.clubId, batch)
+        this.inflight = []
+        this.retries = 0
+        this.take(r.snapshot)
+        if (r.refused.length) { this.setStatus({ kind: "refused", count: r.refused.length }); this.flush(); return }
+      }
+      if (!this.busy) this.setStatus({ kind: "saved" })
+      this.flush()
+    } catch (e) {
+      this.failed(e, true)
+    }
+  }
+
+  /** A refused request (400) is dropped and rolled back; a lost connection or a busy server is retried with growing waits. */
+  private failed(e: unknown, sending: boolean) {
+    const reason = e instanceof ClubApiError ? e.reason : "network"
+    if (reason === "signin") { this.setStatus({ kind: "signin" }); return }
+    if (reason === "not_member") { this.stop(); this.setStatus({ kind: "removed" }); return }
+    if (!sending) return
+    if (reason === "invalid") {
+      const dropped = this.inflight.length
+      this.inflight = []
+      this.show()
+      this.setStatus({ kind: "refused", count: dropped })
+      this.flush()
+      return
+    }
+    // Keep the batch in front of anything newer and send it again.
+    this.pending = [...this.inflight, ...this.pending]
+    this.inflight = []
+    this.setStatus({ kind: "retrying" })
+    const ms = RETRY_MS[Math.min(this.retries++, RETRY_MS.length - 1)]
+    this.timer = this.wait(ms, () => { this.timer = null; this.flush() })
+  }
+
+  private take(snapshot: ClubSnapshot) {
+    this.confirmed = snapshot
+    this.show()
+  }
+
+  /** The confirmed club with this browser's unsent actions applied on top. */
+  private show() {
+    if (!this.confirmed || !this.apply) return
+    let state = this.confirmed.state
+    for (const action of [...this.inflight, ...this.pending]) state = reducer(state, action)
+    this.apply(state)
+  }
+
+  private setStatus(s: SyncStatus) {
+    this.status = s
+    for (const listener of this.statusListeners) listener(s)
+  }
+}

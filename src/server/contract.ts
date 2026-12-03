@@ -23,6 +23,7 @@ export interface Membership {
 
 /** GET /api/club/me */
 export interface MeResponse {
+  ok: true
   userId: string
   email: string | null
   clubs: Membership[]

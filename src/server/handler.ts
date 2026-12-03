@@ -75,7 +75,7 @@ export async function handleClub(req: ClubRequest, db: ClubDb): Promise<Reply> {
   switch (req.op) {
     case "me": {
       const rows = await db.memberships(user.id)
-      return ok({ userId: user.id, email: user.email, clubs: rows.map(r => ({ clubId: r.club_id, name: r.name, personId: r.person_id, isAdmin: r.is_admin })) } satisfies MeResponse)
+      return ok({ ok: true, userId: user.id, email: user.email, clubs: rows.map(r => ({ clubId: r.club_id, name: r.name, personId: r.person_id, isAdmin: r.is_admin })) } satisfies MeResponse)
     }
     case "load": {
       const clubId = req.query?.get("club") ?? ""

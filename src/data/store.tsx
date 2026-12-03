@@ -1292,7 +1292,16 @@ export const SAVE_MESSAGES = {
 } as const
 const StoreContext = createContext<StoreValue | null>(null)
 
-export function StoreProvider({ children, initial, initialLog }: { children: ReactNode; initial?: DemoState; initialLog?: LogEntry[] }) {
+/**
+ * Server mode (docs/server-migration/PLAN.md): the club lives on the server, not in this browser. The store still applies each action
+ * at once; `send` hands accepted actions to the server, and `attach` lets the server's copy replace the state (src/server/client/sync.ts).
+ */
+export interface RemoteStore {
+  send(actions: readonly Action[]): void
+  attach(apply: (state: DemoState) => void): () => void
+}
+
+export function StoreProvider({ children, initial, initialLog, remote }: { children: ReactNode; initial?: DemoState; initialLog?: LogEntry[]; remote?: RemoteStore }) {
   const [boot] = useState(() => (initial ? { state: initial, notice: null } : loadStateWithNotice()))
   // The data and the log advance together, synchronously, in a ref: a screen event written in the click's capture phase
   // is already in the log when the button's own handler runs (Export reads it). React state follows for rendering.
@@ -1324,6 +1333,7 @@ export function StoreProvider({ children, initial, initialLog }: { children: Rea
   // When storage cannot even be read (blocked cookies/site data), there is no other tab to protect: ordinary actions
   // may continue in memory (allowUnavailable) while the save-failed notice stays visible. tryDispatch stays strict.
   const storageUnchanged = useCallback((allowUnavailable = false) => {
+    if (remote) return true
     if (conflict.current) return false
     try {
       const raw = store().getItem(STORAGE_KEY)
@@ -1333,12 +1343,14 @@ export function StoreProvider({ children, initial, initialLog }: { children: Rea
       persistedRaw.current = { raw }
       return true
     } catch { saved.current.app = false; setSaveFailed(true); return allowUnavailable }
-  }, [])
+  }, [remote])
   const persistApp = useCallback((app: DemoState) => {
+    if (remote) return true
     if (!storageUnchanged() || !saveState(app)) return false
     persistedRaw.current = { raw: JSON.stringify(app) }
     return true
-  }, [storageUnchanged])
+  }, [storageUnchanged, remote])
+  useEffect(() => remote?.attach(app => commit({ app, log: rootRef.current!.log })), [remote, commit])
   useEffect(() => {
     const changed = (event: StorageEvent) => { if (event.key === STORAGE_KEY || event.key === null) storageUnchanged() }
     window.addEventListener("storage", changed)
@@ -1375,9 +1387,10 @@ export function StoreProvider({ children, initial, initialLog }: { children: Rea
     if (["completeSetup", "replace"].includes(action.type) && before.app.matching && !backUp(JSON.stringify(before.app), `matching-${before.app.org.matchingWorkspaceId ?? "prior"}`)) { setSaveFailed(true); return }
     const at = Date.now(), next = loggedReducer(before, { action, at, session: sessionAt(at) })
     commit(next)
+    if (next.app !== before.app) remote?.send([action])
     // Unsent reminder drafts belong to this club, viewer and sending mode (R-S0): reset, import and View as clear them.
     draftsAfterAction(action.type, before.app, next.app)
-  }, [commit, sessionAt, held, boot.notice, storageUnchanged])
+  }, [commit, sessionAt, held, boot.notice, storageUnchanged, remote])
   // Persist first, then publish. "unchanged": the reducer refused or there was nothing to change; "storage": the write was refused or held back.
   const persistAction = useCallback((action: Action): "saved" | "unchanged" | "storage" => {
     if (held || !storageUnchanged()) return "storage"
@@ -1387,9 +1400,10 @@ export function StoreProvider({ children, initial, initialLog }: { children: Rea
     if (!persistApp(next.app)) { saved.current.app = false; setSaveFailed(true); return "storage" }
     savedApp.current = next.app; saved.current.app = true
     commit(next); setSaveFailed(!saved.current.log)
+    remote?.send([action])
     draftsAfterAction(action.type, before.app, next.app)
     return "saved"
-  }, [held, commit, sessionAt, storageUnchanged, persistApp])
+  }, [held, commit, sessionAt, storageUnchanged, persistApp, remote])
   const tryDispatch = useCallback((action: Action) => persistAction(action) === "saved", [persistAction])
   const trySave = useCallback((action: SaveAction): SaveResult => {
     const refused = whyRefused(rootRef.current!.app, action)
@@ -1414,8 +1428,9 @@ export function StoreProvider({ children, initial, initialLog }: { children: Rea
     saved.current.app = true
     commit(next)
     setSaveFailed(!saved.current.log)
+    remote?.send(actions)
     return true
-  }, [held, storageUnchanged, sessionAt, persistApp, commit])
+  }, [held, storageUnchanged, sessionAt, persistApp, commit, remote])
   const getState = useCallback(() => rootRef.current!.app, [])
   const saveProblem = useCallback((): SaveProblem => conflict.current ? "other-tab" : held || !saved.current.app ? "storage" : null, [held])
   const logUi = useCallback((e: UiEvent) => {
@@ -1434,7 +1449,7 @@ export function StoreProvider({ children, initial, initialLog }: { children: Rea
     logUi({ type: "ui.export", payload: { entries: rootRef.current!.log.length + 1 } })
     downloadCurrent()
   }, [logUi, downloadCurrent])
-  const reset = useCallback(() => { if (!held && storageUnchanged(true)) { void clearLocalDocs(); rearm(); dispatch({ type: "reset" }) } }, [dispatch, held, storageUnchanged])
+  const reset = useCallback(() => { if (!remote && !held && storageUnchanged(true)) { void clearLocalDocs(); rearm(); dispatch({ type: "reset" }) } }, [dispatch, held, storageUnchanged, remote])
   const persistenceFailed = saveFailed || held
   const automaticReminders = useAutomaticReminders(root.app, held, getState, tryDispatch)
   // The log is left out of the value on purpose: a click must not re-render every screen that reads the store.
