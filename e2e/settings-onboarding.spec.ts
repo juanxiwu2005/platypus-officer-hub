@@ -774,26 +774,37 @@ const modulesNow = async (page: Page) => JSON.stringify((await checklist(page))?
 
 test("a release outside the frame's visible box cancels the drag: beside the table, above it and below it", async ({ page }, info) => {
   test.skip(info.project.name !== "desktop", "a mouse")
-  await page.setViewportSize({ width: 1600, height: 900 })
+  const viewport = { width: 1600, height: 900 }
+  await page.setViewportSize(viewport)
   await open(page)
   await startStarter(page)
   const before = await modulesNow(page)
-  const frame = (await page.getByTestId("onboarding-frame").boundingBox())!
-  const heading = (await page.getByRole("heading", { name: "Onboarding checklist", exact: true }).boundingBox())!
-  const legend = (await page.getByRole("list", { name: "Legend" }).boundingBox())!
-  expect(frame.x + frame.width + 20).toBeLessThan(1600)
+  const frame = page.getByTestId("onboarding-frame")
+  const legend = page.getByRole("list", { name: "Legend" })
+  const source = grip(page, "Read the constitution")
   const announce = page.getByTestId("onboarding-announce")
-  for (const [where, x, y] of [
-    ["right", frame.x + frame.width + 20, frame.y + 200], ["left", frame.x - 12, frame.y + 200],
-    ["above", frame.x + 300, heading.y + heading.height / 2], ["below", legend.x + 20, legend.y + legend.height / 2],
-  ] as const) {
-    await page.evaluate(() => { scrollTo(0, 0); document.querySelector(".ck-wrap")!.scrollTop = 0 })
-    const a = await centre(grip(page, "Read the constitution"))
+  for (const where of ["right", "left", "above", "below"] as const) {
+    await legend.scrollIntoViewIfNeeded()
+    await frame.evaluate(el => { el.scrollTop = 0 })
+    await source.scrollIntoViewIfNeeded()
+    const a = await centre(source)
+    const box = (await frame.boundingBox())!
+    const outside = {
+      right: { x: box.x + box.width + 20, y: a.y },
+      left: { x: box.x - 12, y: a.y },
+      above: { x: a.x, y: box.y - 8 },
+      below: { x: a.x, y: box.y + box.height + 8 },
+    }[where]
+    expect(outside.x, where).toBeGreaterThanOrEqual(0)
+    expect(outside.x, where).toBeLessThan(viewport.width)
+    expect(outside.y, where).toBeGreaterThanOrEqual(0)
+    expect(outside.y, where).toBeLessThan(viewport.height)
     await page.mouse.move(a.x, a.y)
     await page.mouse.down()
-    await page.mouse.move(a.x, a.y + 30, { steps: 4 })
+    // Start the drag inside the visible frame before crossing the tested edge.
+    await page.mouse.move(a.x + 8, a.y, { steps: 2 })
     await expect(page.getByTestId("onboarding-drop-line"), where).toBeVisible()
-    await page.mouse.move(x, y, { steps: 6 })
+    await page.mouse.move(outside.x, outside.y, { steps: 6 })
     // Outside: no drop line, so nothing suggests a place.
     await expect(page.getByTestId("onboarding-drop-line"), where).toHaveCount(0)
     await page.mouse.up()
