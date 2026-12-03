@@ -3,7 +3,7 @@ import { useStore } from "../data/store"
 import { useRail } from "../components/rail/RailContext"
 import { Bts, BtsRow } from "../components/Bts"
 import { fmtLong, fmtShort } from "../lib/dates"
-import type { CentreRow, ReminderCentre as Centre } from "./centre"
+import { reminderRecordLabel, type CentreRow, type ReminderCentre as Centre } from "./centre"
 import { planReminderDigests } from "./digest"
 
 /** One reminder line. There is no mark column (R-S0 W2: no empty indent), and no "To <name>" when the viewer is the recipient. */
@@ -35,13 +35,13 @@ export function YourReminders({ q }: { q: Centre }) {
   }, [q.runtimeState, state, viewerId])
   return <section className="card rq-section rc-yours" aria-labelledby="rq-yours-h" data-testid="your-reminders">
     <header><h2 id="rq-yours-h">Your reminders</h2></header>
-    <BtsRow><Bts label="Rule engine">Reminders follow each task's dates and go to the person who must act.</Bts></BtsRow>
+    <BtsRow><Bts label="Rule engine">Reminders follow each task's dates and are planned for the person who must act.</Bts></BtsRow>
     {q.runtimeState === "invalid" && <p className="rq-note">The saved reminder plan needs review. No reminders will run.</p>}
     {automaticReminders.error && <p role="alert" className="rq-note">Automatic reminders could not be saved. Please let your president or VP know.</p>}
-    {today.length > 0 && <p className="rc-today" data-testid="your-today">Today you get 1 email about: {today.join(", ")}</p>}
+    {today.length > 0 && <p className="rc-today" data-testid="your-today">Today's reminder draft: {today.join(", ")}</p>}
     <h3 className="rq-sub">Coming up</h3>
     {upcoming.length ? <ul className="rq-list">{upcoming.slice(0, 5).map(x => <Row key={x.id} x={x} viewerId={viewerId} note={<>Planned reminder {fmtLong(x.scheduledOn!)}</>} />)}</ul> : <p className="rq-empty">Nothing this week.</p>}
     <h3 className="rq-sub">Recorded for you</h3>
-    {received.length ? <ul className="rq-list">{received.map(x => <Row key={x.id} x={x} viewerId={viewerId} action={<span className="rq-tag">Sent</span>} note={<>Recorded {fmtShort(x.sentOn!)}</>} />)}</ul> : <p className="rq-empty">No recorded reminders yet.</p>}
+    {received.length ? <ul className="rq-list">{received.map(x => <Row key={x.id} x={x} viewerId={viewerId} action={<span className="rq-tag">{reminderRecordLabel(x.via)}</span>} note={<>Recorded {fmtShort(x.sentOn!)}</>} />)}</ul> : <p className="rq-empty">No recorded reminders yet.</p>}
   </section>
 }

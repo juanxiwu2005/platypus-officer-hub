@@ -34,7 +34,7 @@ test("the seed fits in a short page: three collapsed lights; red holds 3 emails,
   for (const band of ["red", "amber", "green"]) await expect(page.getByTestId(`band-toggle-${band}`)).toHaveAttribute("aria-expanded", "false")
   await expect(page.getByTestId("rq-tile")).toHaveCount(0)
   for (const gone of ["reminder-mode-chip", "rq-held", "rq-next", "rq-fix", "rq-people", "reminder-plan-status"]) await expect(page.getByTestId(gone)).toHaveCount(0)
-  await expect(page.getByTestId("rq-mode")).toHaveText(/^Emails: .+\. Change$/)
+  await expect(page.getByTestId("rq-mode")).toHaveText(/^Demo emails: .+\. Change$/)
   // Closed, the whole board fits on one screen.
   if (!isMobile) expect(await page.locator("main").evaluate(m => m.scrollHeight)).toBeLessThan(1000)
   await openBand(page, "red")
@@ -90,7 +90,7 @@ test("an email tile opens the real email in Details; its Send records it once an
   expect(saved.reminderRuntime!.deliveries).toHaveLength(5)
   await expect(page.getByTestId("send-all-digests")).toHaveCount(0)
   await expect(page.getByTestId("rq-summary-line")).not.toContainText("email")
-  await expect(page.getByTestId("band-summary-green")).toHaveText(/^3 sent today · 0 replied · next check (Mon|Tue|Wed|Thu|Fri|Sat|Sun)?.*\d+$/)
+  await expect(page.getByTestId("band-summary-green")).toHaveText(/^3 recorded today · 0 replied · next check (Mon|Tue|Wed|Thu|Fri|Sat|Sun)?.*\d+$/)
   await openBand(page, "green")
   await expect(page.getByTestId("band-green").locator('[data-testid="rq-tile"][data-kind="sent"]')).toHaveCount(3)
   await expect(page.getByTestId("rq-history")).toHaveText("History")

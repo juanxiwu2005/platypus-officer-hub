@@ -40,8 +40,8 @@ describe("traffic-light board (z1 v4)", () => {
 
   it("no mode: emails are still listed to send by hand, and green says reminders are off", () => {
     const { items, lights } = board(null)
-    expect(items.filter(x => x.kind === "mail").map(x => x.group)).toEqual(["Emails to send", "Emails to send", "Emails to send"])
-    expect(lights[2]).toMatchObject({ heading: "Reminders are off", summary: "Choose how reminders go out in Settings." })
+    expect(items.filter(x => x.kind === "mail").map(x => x.group)).toEqual(["Email drafts", "Email drafts", "Email drafts"])
+    expect(lights[2]).toMatchObject({ heading: "Reminders are off", summary: "Choose a reminder mode in Settings." })
   })
 
   it("a seen item leaves the count; the seen key changes when the task's owner, status or dates change", () => {
