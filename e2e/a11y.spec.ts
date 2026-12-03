@@ -20,8 +20,7 @@ test("no accessibility violations in the Ask panel, a task's details and the boa
   await expect(page.getByTestId("plan-form")).toBeVisible()
   await ask(page, "What are my top 5 tasks?")
   expect(await scan(page)).toEqual([])
-  await page.getByTestId("other-checklists").locator("summary").click()
-  await expect(page.getByTestId("other-checklists").getByLabel("Alcohol", { exact: true })).toBeVisible()
+  await expect(page.getByTestId("school-questions").getByLabel("Alcohol", { exact: true })).toBeVisible()
   expect(await scan(page)).toEqual([])
   await closeRail(page) // on a phone the panel covers the page
   await page.goto("/#/tasks?node=e-night:purchaseRequest")
