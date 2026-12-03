@@ -13,6 +13,12 @@ test("New event retains its draft on write failure and a repeated submit saves o
   const name = "Fictional atomic event"
   const planChecks: string[] = []
   page.on("request", request => { if (new URL(request.url()).pathname === "/api/event/review") planChecks.push(request.url()) })
+  // Keep the cold plan-check module pending until the event route renders. A check started during the
+  // previous route must not be canceled by the navigation it belongs to.
+  await page.route(/\/assets\/eventReview-[^/]+\.js$/, async route => {
+    await page.locator("#ev-title").filter({ hasText: name }).waitFor({ state: "attached", timeout: 15_000 })
+    await route.continue()
+  })
   await page.goto("/#/events")
   await closeRail(page)
   const before = await savedDemo(page)
@@ -56,6 +62,10 @@ test("New event retains its draft on write failure and a repeated submit saves o
   expect(after.nodes.filter(item => item.eventId === event.id).length).toBeGreaterThan(0)
   expect(after.changeSets.at(-1)).toMatchObject({ id: event.id.slice(0, -2), status: "applied", reviews: ["applied"] })
   await expect.poll(() => planChecks.length).toBe(1)
+  await page.getByTestId("tab-ask").click()
+  const planCheck = page.getByTestId("event-review")
+  await expect(planCheck).toHaveText(/Plan check: Fictional atomic event/)
+  expect(planChecks).toHaveLength(1)
   await page.reload()
   await expect(page.locator("#ev-title")).toHaveText(name, { timeout: 15_000 })
   expect((await savedDemo(page)).events.filter(item => item.name === name)).toHaveLength(1)
