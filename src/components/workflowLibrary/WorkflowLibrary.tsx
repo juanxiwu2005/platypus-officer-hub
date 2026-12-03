@@ -51,9 +51,10 @@ export default function WorkflowLibrary() {
     setSelected(id); setError("")
   }
   const option = (item: WorkflowTemplate) => <option key={item.id} value={item.id}>{templateName(item)}{item.draft ? " · Draft" : ""}</option>
-  return <section className="form-stack wfl-root" data-testid="workflow-settings">
+  // Inside Settings › Workflow's SettingsSection: the template row is a sub-group, so its heading is an h3.
+  return <section className="form-stack wfl-root" data-testid="workflow-settings" aria-labelledby="wfl-heading">
     <header className="wfl-header">
-      <h2>Workflow templates</h2>
+      <h3 id="wfl-heading" className="st-subhead">Workflow templates</h3>
       <label className="wfl-picker"><span className="sr-only">Saved workflow</span><select aria-label="Saved workflow" value={template?.id ?? ""} onChange={e => { if (flush.current()) { setSelected(e.target.value); setError("") } }}>
         {preset && <optgroup label="Platypus preset">{option(preset)}</optgroup>}
         {!!own.length && <optgroup label="Your organization">{own.map(option)}</optgroup>}
@@ -177,7 +178,7 @@ function TemplateEditor({ template, onDuplicate, flush }: { template: WorkflowTe
   return <div className="form-stack wfl-editor" data-testid="workflow-template-editor">
     <div className="wfl-bar">
       <label className="wfl-name"><span className="sr-only">Workflow name</span><input value={draft.name} placeholder="Untitled workflow" maxLength={80} onChange={e => setDraft({ ...draft, name: e.target.value })} /></label>
-      <p className="small muted wfl-autosave" role="status">{persistenceFailed ? "Saving failed. Keep this page open and retry." : pending ? "Saving draft…" : status}</p>
+      <p className="save-line wfl-autosave" role="status">{persistenceFailed ? "Saving failed. Keep this page open and retry." : pending ? "Saving draft…" : status}</p>
       <div className="wfl-actions">
         <button type="button" className="btn small btn-primary" onClick={saveVersion}>Save version</button>
         {/* Version and template controls, behind one menu. Save version (publishing) stays a button. */}

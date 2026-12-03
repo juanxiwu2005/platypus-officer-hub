@@ -4,9 +4,11 @@ import { onboardingCopy as c } from "../src/onboarding/copy"
 import { toRows } from "../scripts/export-to-csv.mjs"
 import { onboardingRecord } from "./ob-helpers"
 import { closeRail } from "./helpers"
+import { finishSetup, setupToTeam } from "./setupHelpers"
 
 // S2 (Juanxi 2026-11-22), flow version ob-5: the founder walkthrough's Reminders screen (P3-H, ob-4) is removed, and the export has no answer
-// for the attempt (reminderModeChoice null). Since ob-6 (S6) Confirm folded into Team, so an old link to the screen lands on Team. New clubs get the default choice from completeSetup; nothing is ever sent.
+// for the attempt (reminderModeChoice null). An old link to the screen lands on Who does what. Since ob-7 (Juanxi, 2026-12-02) new clubs from
+// setup start with reminders sent automatically (auto_email); the president sees an example in the phase 2 tour. Nothing leaves the browser.
 // Runs on desktop and Pixel 7.
 type Saved = { org: { name: string; setupCompletedOn?: string | null; settings: { reminderMode?: string; sendMode: string } } }
 const demo = async (page: Page) => JSON.parse((await page.evaluate(() => localStorage.getItem("platypus.v1.demo"))) ?? "null") as Saved
@@ -34,75 +36,64 @@ test.afterEach(async ({ page }) => {
   expect(seen.filter(u => u.pathname.startsWith("/api/") && u.pathname !== "/api/command" && u.pathname !== "/api/health").map(u => u.pathname)).toEqual([])
 })
 
-/** The study link, then screen 1 (name, Skip for now on the first event) → Team, where Start workspace finishes setup since ob-6. */
-async function toTeam(page: Page, club = "Fictional Heron Club") {
-  await page.goto("/#/start")
-  await h1(page, c.founder.name.title)
-  await page.getByLabel(c.founder.name.field).fill(club)
-  await page.getByRole("button", { name: c.skip, exact: true }).click()
-  await h1(page, c.founder.team.title)
-  await expect(page).toHaveURL(/#\/welcome\/founder\/team$/)
-}
+/** The study link, then Name → Mission → Start → Work groups → Who does what (ob-7). */
+const toTeam = async (page: Page, club = "Fictional Heron Club") => { await setupToTeam(page, club, "/#/start"); await h1(page, c.founder.team.title) }
 
-test("the walkthrough asks nothing about reminders: three dots, none for Reminders, no reminder radios, and Start workspace keeps review-before-send", async ({ page }) => {
+test("the walkthrough asks nothing about reminders: three stages, none for Reminders, no reminder radios, and the new club sends automatically", async ({ page }) => {
   await toTeam(page)
   await expect(chain(page).getByRole("listitem")).toHaveCount(3)
   await expect(chain(page).getByRole("listitem").filter({ hasText: "Reminders" })).toHaveCount(0)
   await expect(chain(page).locator("[aria-current=step]")).toHaveText(/Team/)
   await expect(page.getByTestId("confirm-reminders")).toHaveCount(0)
   await expect(page.getByRole("radio")).toHaveCount(0)
-  await page.getByRole("button", { name: c.founder.team.start }).click()
+  await page.getByRole("button", { name: c.next, exact: true }).click()
   await h1(page, c.founder.invite.title)
   await expect.poll(async () => (await demo(page))?.org.name).toBe("Fictional Heron Club")
-  expect((await demo(page)).org.settings.sendMode).toBe("review")                  // sending is unchanged: a person reviews and sends
+  expect((await demo(page)).org.settings.reminderMode).toBe("auto_email")         // Juanxi, 2026-12-02
+  expect((await demo(page)).org.settings.sendMode).toBe("review")                  // the demo itself still sends nothing
   const steps = (await onboardingRecord(page)).attempts.at(-1)!.steps.map(s => s.step)
   expect(steps.some(s => s.startsWith("founder.reminders"))).toBe(false)
 })
 
-test("an old link to the Reminders screen lands on Team with the draft kept, after a reload too, and records no Reminders step", async ({ page }) => {
+test("an old link to the Reminders screen lands on Who does what with the draft kept, after a reload too, and records no Reminders step", async ({ page }) => {
   await toTeam(page)
-  // Within the open walkthrough.
   await page.evaluate(() => { location.hash = "#/welcome/founder/reminders" })
   await expect(page).toHaveURL(/#\/welcome\/founder\/team$/)
   await h1(page, c.founder.team.title)
-  // Opened afresh in the same tab, once the draft is saved (the save waits a quarter second): the saved draft comes back first, then Team shows it.
-  await expect.poll(async () => (await savedSkips(page))?.includes("founder.name") ?? false).toBe(true)
+  // Opened afresh in the same tab, once the draft is saved: the saved draft comes back first, then the screen shows it.
+  await expect.poll(async () => (await savedSkips(page)) !== null).toBe(true)
   await page.goto("about:blank")
   await page.goto("/#/welcome/founder/reminders")
   await expect(page).toHaveURL(/#\/welcome\/founder\/team$/)
-  // Back from Team still goes to screen 1, with the name kept.
   await page.getByRole("button", { name: c.back, exact: true }).click()
-  await expect(page).toHaveURL(/#\/welcome\/founder\/name$/)
+  await expect(page).toHaveURL(/#\/welcome\/founder\/groups$/)
+  for (let i = 0; i < 3; i++) await page.getByRole("button", { name: c.back, exact: true }).click()
   await expect(page.getByLabel(c.founder.name.field)).toHaveValue("Fictional Heron Club")
   const steps = (await onboardingRecord(page)).attempts.at(-1)!.steps.map(s => s.step)
   expect(steps.some(s => s.startsWith("founder.reminders"))).toBe(false)
 })
 
-test("an old link with no walkthrough open lands on Team, whose Start workspace asks for the first event and creates nothing", async ({ page }) => {
+test("an old link with no walkthrough open lands on Who does what, and there is no Coming soon page", async ({ page }) => {
   await page.goto("/#/welcome/founder/reminders")
   await expect(page).toHaveURL(/#\/welcome\/founder\/team$/)
-  await page.getByRole("button", { name: c.founder.team.start }).click()
-  await expect(page.getByRole("alert")).toHaveText(c.founder.team.missing)
+  await h1(page, c.founder.team.title)
   await expect(page.getByText("Coming soon")).toHaveCount(0)
-  expect((await demo(page))?.org.setupCompletedOn ?? null, "nothing was created").toBeNull()
+  expect((await demo(page))?.org.setupCompletedOn ?? null, "nothing is created by opening it").toBeNull()
 })
 
-test("the export says ob-6, has no Reminders answer, ticks or steps, and the setup row names none", async ({ page }) => {
+test("the export says ob-7, has no Reminders answer, ticks or steps, no first-event answer, and the setup row names none", async ({ page }) => {
   await toTeam(page)
-  await page.getByRole("button", { name: c.founder.team.start }).click()
-  await h1(page, c.founder.invite.title)
-  await page.getByRole("button", { name: c.founder.invite.today }).click()
-  await expect(page.locator("main h1")).toHaveText("Reminders")
+  await finishSetup(page)
   await closeRail(page)
   await page.getByRole("navigation", { name: "Sections" }).getByRole("link", { name: "Settings" }).click()
   await page.getByRole("button", { name: "My preferences" }).click()
   const [download] = await Promise.all([page.waitForEvent("download"), page.getByTestId("export-data").click()])
   const file = JSON.parse(readFileSync((await download.path())!, "utf8"))
 
-  expect(file.onboardingFlowVersion).toBe("ob-6")
-  expect(file.onboarding.attempts.at(-1).flowVersion).toBe("ob-6")
+  expect(file.onboardingFlowVersion).toBe("ob-7")
+  expect(file.onboarding.attempts.at(-1).flowVersion).toBe("ob-7")
   // The club's stored choice (absent, or the default once completeSetup sets one) was never the president's answer.
-  expect(file.session).toMatchObject({ setupChoice: "start-workspace", firstEventChoice: "skipped", reminderModeChoice: null })
+  expect(file.session).toMatchObject({ setupChoice: "start-workspace", firstEventChoice: null, reminderModeChoice: null })   // ob-7 asks neither
   type Entry = { type: string; payload: Record<string, unknown> }
   expect((file.interactionLog.entries as Entry[]).filter(e => e.payload?.route === "/welcome/founder/reminders")).toEqual([])
   expect((file.onboarding.attempts.at(-1).steps as { step: string }[]).filter(s => s.step === "founder.reminders")).toEqual([])

@@ -1,6 +1,7 @@
 import { inactiveEventIds, onInactiveEvent } from "../data/eventLifecycle"
 import type { DemoState, Event, Node } from "../data/types"
 import { canLead, isOfficer } from "../data/permissions"
+import { isLead } from "../data/capabilities"
 import { fmtShort, fromISO, toISO } from "../lib/dates"
 import { taskActionLink } from "./actionLinks"
 import type { ReminderDelivery, ReminderInput, ReminderPerson, ReminderRuntime, ReminderTaskFacts } from "./contracts"
@@ -96,10 +97,9 @@ export function buildReminderFacts(state: DemoState, nodeId: string): ReminderTa
 export function reminderPeople(state: DemoState): ReminderPerson[] {
   return state.people.map(person => {
     const active = isOfficer(person)
-    const role = state.roles.find(r => r.id === person.roleId && r.holderId === person.id)
     return {
       id: person.id, name: person.name, email: person.email, active,
-      lead: active && (role?.fn === "president" || role?.fn === "vice_president"),
+      lead: isLead(state, person.id),
       channel: person.channels[0] ?? "email",
     }
   })

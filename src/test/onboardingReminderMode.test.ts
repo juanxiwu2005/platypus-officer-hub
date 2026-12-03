@@ -21,19 +21,20 @@ const c = REMINDER_MODE_COPY
 const read = (f: string) => readFileSync(join(__dirname, "..", f), "utf8")
 
 describe("the founder flow without the Reminders screen (since ob-5)", () => {
-  it("has three steps since ob-6, none of them Reminders, and the flow version says so", () => {
-    expect(FLOW_VERSION).toBe("ob-6")
-    expect(FOUNDER_STEPS.map(s => s.id)).toEqual(["founder.name", "founder.team", "founder.invite"])
+  it("has seven steps since ob-7, none of them Reminders, and the flow version says so", () => {
+    expect(FLOW_VERSION).toBe("ob-7")
+    expect(FOUNDER_STEPS.map(s => s.id)).toEqual(["founder.name", "founder.mission", "founder.start", "founder.groups", "founder.team", "founder.invite", "founder.ready"])
     expect(FOUNDER_STEPS.some(s => /reminder/i.test(s.id) || /reminder/i.test(s.path) || /reminder/i.test(s.label))).toBe(false)
     expect(stepAt("/welcome/founder/reminders")).toBeNull()
   })
-  it("removes the screen, its stylesheet and its draft field; Start workspace (on Team) passes no reminder choice", () => {
+  it("removes the screen, its stylesheet and its draft field; Continue on Team starts new clubs on automatic reminders (Juanxi, 2026-12-02)", () => {
     expect(existsSync(join(__dirname, "../onboarding/founder/ReminderMode.tsx"))).toBe(false)
     expect(existsSync(join(__dirname, "../styles/ob-10-reminder-mode.css"))).toBe(false)
     expect(read("styles/index.css")).not.toMatch(/ob-10-reminder-mode/)
     expect(read("onboarding/draft.tsx")).not.toMatch(/reminderMode/)
     const team = read("onboarding/founder/Team.tsx")
-    expect(team).not.toMatch(/reminderMode|confirm-reminders/)
+    expect(team).not.toMatch(/confirm-reminders/)
+    expect(team).toMatch(/reminderMode: "auto_email"/)
     expect(team).toMatch(/type: "completeSetup"/)
     expect("reminders" in onboardingCopy.founder || "reminderMode" in onboardingCopy.founder.team).toBe(false)
   })

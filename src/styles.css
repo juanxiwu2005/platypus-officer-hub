@@ -33,6 +33,8 @@
   --r-pill: 999px;  --r-circle: 50%;
   --fs-xs: 12px;  --fs-sm: 13px;  --fs-md: 14px;  --fs-base: 15px;
   --fs-lg: 18px;  --fs-xl: 21px;  --fs-2xl: 26px;
+  /* The one large question on each setup screen (ob-7, design A approved by Juanxi 2026-12-02); 28px on phones (ob-10-setup.css). */
+  --fs-display: 36px;
   /* Text fields on touch screens only (see the pointer: coarse rule below): iPhone Safari zooms the page when it focuses a field under 16px. */
   --fs-input: 16px;
   /* Timeline/chart blue meaning "you are here". It is NOT a status colour:
@@ -124,7 +126,7 @@ button, select, input, textarea { font: inherit; color: inherit; }
 /* Touch screens: every text field, select and text area is at least 16px, so iPhone Safari does not zoom the page on focus.
    Desktop keeps the component sizes (14-15px). The :not(#…) argument only lifts specificity to one id, so this beats every
    component rule (all class-based, up to .tbl.ck-table textarea.ck-title) without !important; src/test/controlContrast.test.ts
-   checks that. The workflow name field is already larger (--fs-xl) and keeps its size. */
+   checks that. The workflow name field is already larger (--fs-lg, as large as the section heading) and keeps its size. */
 @media (pointer: coarse) {
   :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="button"], [type="submit"], [type="reset"], [type="image"]), select, textarea):not(#fs-input-guard, .wfl-name input) { font-size: var(--fs-input); }
 }
@@ -223,6 +225,8 @@ main { min-width: 0; display: grid; gap: 16px; max-width: 1180px; width: 100%; j
 .list li.block { display: block; }
 .list li.start { justify-content: flex-start; }
 progress { accent-color: var(--accent); height: 8px; }
+/* Checkboxes and radios everywhere in the brand teal, not the browser's blue (Settings overhaul ⑤B). */
+input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); }
 .avatar { box-sizing: border-box; width: 26px; height: 26px; border-radius: var(--r-circle); background: var(--accent-soft); color: var(--accent-ink); display: inline-grid; place-items: center; font-size: var(--fs-xs); font-weight: 700; line-height: 1; flex: none; }
 .command { display: grid; gap: 10px; }
 .command textarea { width: 100%; min-height: 64px; resize: vertical; padding: 12px 14px; border-radius: var(--r-md); border: 1px solid var(--control-line); background: var(--surface-2); }
@@ -343,6 +347,7 @@ progress { accent-color: var(--accent); height: 8px; }
 }
 
 
+/* The Settings frame and sections are styled in src/styles/st-01-settings.css, loaded with the Settings page. */
 /* Setup, personal preferences and shared team planning. */
 .form-stack { display: grid; gap: 16px; min-width: 0; }
 .form-stack.tight { gap: var(--s3); }
@@ -797,17 +802,9 @@ tr.clickable { cursor: pointer; }
 /* The link is an <a>, the other a <button>: make both the same box with the icon in the middle (on a phone the link used to be taller than the button, with its icon in the top-left corner). */
 .rule-actions .icon-btn svg { width: 16px; height: 16px; }
 @media (max-width: 600px) { .rule-row { grid-template-columns: 22px minmax(0, 1fr) auto; } .rule-actions { grid-column: 3; } }
-.settings { display: grid; grid-template-columns: 170px minmax(0, 1fr); gap: 16px; align-items: start; }
-.settings-nav { display: grid; gap: 2px; position: sticky; top: calc(var(--topbar-h) + 18px); }
-.settings-nav button { text-align: left; border: 0; background: transparent; padding: 8px 10px; border-radius: var(--r-sm); cursor: pointer; color: var(--ink); font: inherit; }
-.settings-nav button:hover { background: var(--surface-2); }
-.settings-nav button[aria-current="page"] { background: var(--accent-soft); color: var(--accent-ink); font-weight: 600; }
-.settings-body { min-width: 0; }
 .save-status { display: inline-flex; gap: 10px; align-items: center; font-size: var(--fs-md); padding: 6px 10px; border-radius: var(--r-sm); justify-self: start; }
 .save-status.ok { background: var(--good-soft); color: var(--good); }
 .save-status.err { background: var(--late-soft); color: var(--late); }
-/* On a phone the sections are one row: the current one is not bold there, so the buttons after it never move (§15). */
-@media (max-width: 700px) { .settings { grid-template-columns: 1fr; } .settings-nav { position: static; display: flex; overflow-x: auto; } .settings-nav button { white-space: nowrap; } .settings-nav button[aria-current="page"] { font-weight: inherit; } }
 .band { display: inline-flex; gap: 2px; padding: 4px 0; }
 .band i { width: 18px; height: 8px; border-radius: var(--r-xs); background: var(--line); }
 /* Built at runtime in Team.tsx: `band b${BAND[...]}` with BAND = { Light: 1, Balanced: 2,

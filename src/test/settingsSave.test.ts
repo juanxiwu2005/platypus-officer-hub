@@ -271,3 +271,25 @@ describe("study export names", () => {
     expect(Object.keys(STUDY_ACTION_NAMES)).toHaveLength(5)
   })
 })
+
+describe("saveRoles and the role function (②B, wired at integration)", () => {
+  it("refuses a second president and keeps the saved roles", () => {
+    const s = base()
+    const other = s.roles.find(r => r.fn !== "president")!
+    const roles = s.roles.map(r => r.id === other.id ? { ...r, fn: "president" as const } : r)
+    expect(whyRefused(s, { type: "saveRoles", roles })).toMatchObject({ reason: "invalid" })
+    expect(saveRoles(s, roles).roles).toEqual(s.roles)
+  })
+  it("lets the president move a role into finance, but not a lead who is not the president", () => {
+    const s = base()
+    const marketing = s.roles.find(r => r.fn === "marketing")!
+    const roles = s.roles.map(r => r.id === marketing.id ? { ...r, fn: "finance" as const } : r)
+    expect(whyRefused(s, { type: "saveRoles", roles })).toBeNull()
+    expect(saveRoles(s, roles).roles.find(r => r.id === marketing.id)?.fn).toBe("finance")
+    // Make the marketing officer a vice president first, then let them try the same move.
+    const vp = { ...s, roles: s.roles.map(r => r.id === marketing.id ? { ...r, fn: "vice_president" as const } : r), viewerId: marketing.holderId! }
+    const programs = vp.roles.find(r => r.fn === "programs")!
+    const moved = vp.roles.map(r => r.id === programs.id ? { ...r, fn: "finance" as const } : r)
+    expect(whyRefused(vp, { type: "saveRoles", roles: moved })).toMatchObject({ reason: "invalid" })
+  })
+})

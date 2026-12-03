@@ -24,7 +24,7 @@ async function fresh(page: Page, width: number, hash: string, panel: "open" | "c
   }
 }
 
-const SETTINGS_TABS = ["Club", "Roles & teams", "Workflow", "Onboarding", "My preferences", "Admin"]
+const SETTINGS_TABS = ["Club", "People & roles", "Reminders & deadlines", "Permissions", "Workflow", "Onboarding & handover", "Playbook", "My preferences"]
 async function openSettingsTab(page: Page, name: string) {
   const nav = page.getByRole("navigation", { name: "Settings sections" })
   await nav.getByRole("button", { name, exact: true }).click()
@@ -32,7 +32,7 @@ async function openSettingsTab(page: Page, name: string) {
   // Workflow and Onboarding load their own code: wait until the section itself is on screen.
   await expect(page.locator(".settings-body").getByText(/^Loading (workflows|checklist)…$/)).toHaveCount(0)
   if (name === "Workflow") await expect(page.getByTestId("workflow-settings")).toBeVisible()
-  if (name === "Roles & teams") await expect(page.getByTestId("org-chart")).toBeVisible()
+  if (name === "People & roles") await expect(page.getByTestId("org-chart")).toBeVisible()
 }
 
 const HEADINGS: Record<string, string> = { "/": "Reminders", "/events": "Events", "/tasks": "Tasks", "/team": "Team", "/playbook": "Playbook", "/handoff": "Handoff", "/rules": "Rules", "/settings": "Settings" }
@@ -148,9 +148,9 @@ test.describe("computer", () => {
     }
   })
 
-  test("Settings → Roles & teams: Chart and Contact list keep the card where it was", async ({ page }) => {
+  test("Settings → People & roles: Chart and Contact list keep the card where it was", async ({ page }) => {
     await fresh(page, 1780, "/settings", "closed")
-    await openSettingsTab(page, "Roles & teams")
+    await openSettingsTab(page, "People & roles")
     const views = page.getByRole("group", { name: "Roles view" })
     const card = page.locator(".rt-main")
     const start = { card: await x(card), list: await x(views.getByRole("button", { name: "Contact list", exact: true })) }

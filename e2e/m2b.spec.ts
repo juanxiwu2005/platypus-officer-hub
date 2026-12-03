@@ -78,12 +78,15 @@ test("an officer cannot start an event unless the president allows it", async ({
 })
 
 test("Settings: the usual task length sets the new task's due date, and the president can open events to everyone", async ({ page }) => {
-  await page.goto("/#/settings")
-  const settings = page.getByTestId("club-settings")
-  await settings.getByTestId("tasks-events-settings").locator("summary").click()   // Club → More
-  await settings.getByLabel("Usual task length").selectOption("7")
-  await settings.getByLabel("Every officer").check()
-  await expect(settings.getByRole("status")).toContainText("Saved")
+  // Since the Settings overhaul the task length is in Reminders & deadlines and who creates events is in Permissions.
+  await page.goto("/#/settings?tab=reminders")
+  const reminders = page.getByTestId("reminder-settings")
+  await reminders.getByLabel("Usual task length").selectOption("7")
+  await expect(reminders.getByRole("status")).toContainText("Saved")
+  await page.getByRole("button", { name: "Permissions", exact: true }).click()
+  const permissions = page.getByTestId("permissions-settings")
+  await permissions.getByLabel("Every officer").check()
+  await expect(permissions.getByRole("status")).toContainText("Saved")
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem("platypus.v1.demo")!).org.settings)).toMatchObject({ taskDueDays: 7, eventCreators: "everyone" })
   const configured = await savedDemo(page)
   await ask(page, "Add a task")

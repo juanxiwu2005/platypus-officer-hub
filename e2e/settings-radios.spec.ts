@@ -1,16 +1,15 @@
 import { expect, test } from "@playwright/test"
 import { closeRail } from "./helpers"
 
-// Settings → Club → More → "Who can create events": each radio sits next to its own label on one line.
-// A general rule once made every non-checkbox input in .form-stack full width, so the radios took the whole row and
-// their labels were squeezed to one letter per line at the far right.
+// Settings › Permissions › "Who can create, change, cancel and delete events" (Settings overhaul ①B; it lived in Club › More before):
+// each radio sits next to its own label. A general rule once made every non-checkbox input in .form-stack full width, so the radios
+// took the whole row and their labels were squeezed to one letter per line at the far right.
 test("Who can create events: small radios with their labels beside them, on one line", async ({ page }) => {
-  await page.goto("/#/settings")
+  await page.goto("/#/settings?tab=permissions")
   await closeRail(page)
-  const box = page.getByTestId("tasks-events-settings")
-  await box.locator("summary").click()
-  const group = box.locator("fieldset").filter({ hasText: "Who can create events" })
-  for (const name of ["President and VP", "President, VP and officers I choose", "Every officer"]) {
+  const group = page.getByTestId("event-creators")
+  await expect(group).toContainText("Who can create, change, cancel and delete events")
+  for (const name of ["President and VP", "President, VP and roles I choose", "Every officer"]) {
     const radio = group.getByRole("radio", { name })
     await expect(radio).toBeVisible()
     const r = (await radio.boundingBox())!

@@ -3,16 +3,16 @@ import { savedDemo } from "./demo-contract"
 import { openRolePage } from "./handoffHelpers"
 
 // Handoff stage 6 (docs/HANDOFF_EXECUTION_PLAN.md §8): former titles and a new role's starter answers, in the role dossier ("About
-// this role" on the role page since 2026-11-29). The starter questions, moving work and closing a role are in Settings → Roles &
-// teams; e2e/settings-role-changes.spec.ts tests them there.
+// this role" on the role page since 2026-11-29). The starter questions, moving work and closing a role are in Settings › People &
+// roles; e2e/settings-role-changes.spec.ts tests them there.
 test.beforeEach(async ({ page }) => {
   await page.route("**/api/health", r => r.fulfill({ json: { ok: true, configured: true, provider: "mock", model: "mock" } }))
 })
 
 async function editRoles(page: Page) {
   await page.goto("/#/settings")
-  await page.getByRole("button", { name: "Roles & teams", exact: true }).click()
-  const settings = page.getByTestId("club-settings")
+  await page.getByRole("button", { name: "People & roles", exact: true }).click()
+  const settings = page.getByTestId("people-settings")
   await settings.getByRole("button", { name: "Contact list", exact: true }).click()
   await settings.getByRole("button", { name: "Edit roles", exact: true }).click()
   return settings
@@ -38,6 +38,8 @@ test("a new role's starter answers become part of its dossier", async ({ page })
   await settings.getByRole("button", { name: "Add role", exact: true }).click()
   await settings.getByLabel("Role title", { exact: true }).last().fill("Outreach Chair")
   await expect(settings.getByRole("status")).toContainText("Saved")
+  // Adding saves the open role at once; its title follows after the typing pause.
+  await expect.poll(async () => (await savedDemo(page)).roles.some(r => r.displayName === "Outreach Chair")).toBe(true)
   const roleId = (await savedDemo(page)).roles.find(r => r.displayName === "Outreach Chair")!.id
   // The answers are saved the way Settings saves them (e2e/settings-role-changes.spec.ts drives that form).
   await page.evaluate(id => {

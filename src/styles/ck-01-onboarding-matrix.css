@@ -21,7 +21,7 @@
   --ck-mod-5: color-mix(in srgb, var(--warn) 50%, var(--muted));
   min-width: 0;
 }
-.ck-root h2 { margin: 0; }
+.ck-root h3 { margin: 0; }
 .ck-root p { margin: 0; }
 .ck-root.is-dragging { cursor: grabbing; user-select: none; }
 

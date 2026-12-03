@@ -1,5 +1,6 @@
 import type { DemoState, Person, Playbook, PlaybookAnswer, PlaybookAsked, PlaybookCategory, PlaybookQuestion, PlaybookReport, PlaybookReportReason, PlaybookSettings } from "./types"
-import { canLead, isOfficer, isPresident } from "./permissions"
+import { canLead, isOfficer } from "./permissions"
+import { can } from "./capabilities"
 
 /**
  * Playbook (phase 1; docs/feedback-fix/PLAYBOOK_P1_CONTRACT.md). Pure model: sanitized reading, permissions, ranking and the reducer.
@@ -321,8 +322,8 @@ export interface PlaybookRights {
 export function playbookRights(s: DemoState): PlaybookRights {
   const me = s.people.find(x => x.id === s.viewerId)
   const officer = !!me && isOfficer(me), incoming = !!me && !me.leftOn && !!me.incomingFor
-  const president = officer && isPresident(s), lead = officer && canLead(s), who = playbookSettings(s).managers
-  return { markRead: officer || incoming, vote: officer || incoming, write: officer, lead, manage: who === "president" ? president : who === "officers" ? officer : lead, president }
+  // Who manages and who changes Settings › Playbook come from the one capability table (capabilities.ts).
+  return { markRead: officer || incoming, vote: officer || incoming, write: officer, lead: officer && canLead(s), manage: can(s, "playbook.manage"), president: can(s, "playbook.settings") }
 }
 /** Settings › Playbook, with the defaults filled in. */
 export const playbookSettings = (s: DemoState): PlaybookSettings => playbookOf(s).settings ?? DEFAULT_PLAYBOOK_SETTINGS

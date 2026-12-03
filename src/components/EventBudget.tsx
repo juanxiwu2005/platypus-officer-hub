@@ -3,7 +3,7 @@ import { useStore } from "../data/store"
 import { BUDGET_STATUSES, budgetTotal, lineTotal } from "../engine/eventBudget"
 import { Bts, BtsRow } from "./Bts"
 import { useRail } from "./rail/RailContext"
-import { canLead } from "../data/permissions"
+import { can } from "../data/capabilities"
 
 const categories: { id: BudgetCategory; label: string }[] = [{ id: "general", label: "General" }, { id: "food", label: "Food" }, { id: "speaker", label: "Speaker" }, { id: "travel", label: "Travel" }]
 const sources: { id: BudgetSource; label: string }[] = [{ id: "usg", label: "USG" }, { id: "college", label: "College Funding" }, { id: "organization", label: "Organization Funding" }, { id: "sponsor", label: "Sponsor" }, { id: "none", label: "None" }]
@@ -13,7 +13,7 @@ export function EventBudget({ event }: { event: Event }) {
   const { state, dispatch } = useStore()
   const rail = useRail()
   const funding = state.funding.find(record => record.eventId === event.id)
-  const canStartFunding = canLead(state) || state.roles.some(role => role.fn === "finance" && role.holderId === state.viewerId)
+  const canStartFunding = can(state, "funding.advance")
   const lines = event.budgetItems ?? []
   const editable = state.people.some(person => person.id === state.viewerId)
   const change = (line: BudgetLineItem, patch: Partial<Omit<BudgetLineItem, "id">>) => dispatch({ type: "budgetLineUpdate", eventId: event.id, id: line.id, patch })

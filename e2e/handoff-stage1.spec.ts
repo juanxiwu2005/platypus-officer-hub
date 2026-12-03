@@ -32,8 +32,8 @@ test("after a role handover, Settings still save and the former officer leaves t
 
 test("a role added in Settings during the season is on the board, and its page opens on step 1 with the rest locked", async ({ page }) => {
   await page.goto("/#/settings")
-  await page.getByRole("button", { name: "Roles & teams", exact: true }).click()
-  const settings = page.getByTestId("club-settings")
+  await page.getByRole("button", { name: "People & roles", exact: true }).click()
+  const settings = page.getByTestId("people-settings")
   await settings.getByRole("button", { name: "Contact list", exact: true }).click()
   await settings.getByRole("button", { name: "Edit roles", exact: true }).click()
   await settings.getByRole("button", { name: "Add role", exact: true }).click()

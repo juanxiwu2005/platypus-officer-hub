@@ -194,13 +194,14 @@ describe("tasks are open to everyone (Juanxi, 2026-10-27)", () => {
 })
 
 describe("who can create events", () => {
-  const withMode = (mode: "leads" | "everyone" | "chosen", ids: string[] = []) => ({ ...base, org: { ...base.org, settings: { ...base.org.settings, eventCreators: mode, eventCreatorIds: ids } } })
+  // Chosen creators are roles (Settings overhaul, 2026-12-02): maya holds r-fin and sam holds r-mkt.
+  const withMode = (mode: "leads" | "everyone" | "chosen", roleIds: string[] = []) => ({ ...base, org: { ...base.org, settings: { ...base.org.settings, eventCreators: mode, eventCreatorRoleIds: roleIds } } })
   it("is the president and VP by default, and the president can open it up", () => {
     expect(canCreateEvent(base)).toBe(true)
     expect(canCreateEvent(as("maya"))).toBe(false)
     expect(canCreateEvent(as("maya", withMode("everyone")))).toBe(true)
-    expect(canCreateEvent(as("maya", withMode("chosen", ["maya"])))).toBe(true)
-    expect(canCreateEvent(as("sam", withMode("chosen", ["maya"])))).toBe(false)
+    expect(canCreateEvent(as("maya", withMode("chosen", ["r-fin"])))).toBe(true)
+    expect(canCreateEvent(as("sam", withMode("chosen", ["r-fin"])))).toBe(false)
   })
   it("settings accept only 3, 5 or 7 days and the three modes", () => {
     expect(validateDefaults({ ...base.org.settings, taskDueDays: 5, eventCreators: "chosen", eventCreatorIds: ["maya"] })).toBeNull()

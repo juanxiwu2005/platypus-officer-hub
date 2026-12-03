@@ -1,5 +1,6 @@
-import type { Person, Role } from "./types"
+import type { DemoState, Person, Role, RoleFunction } from "./types"
 import { MAX_ROLES, newRole, rederiveFn, withBelow } from "./structure"
+import { blockedReason, can, PRIVILEGED_FUNCTIONS } from "./capabilities"
 
 /**
  * The edits Settings → Roles & teams makes to the ClubSettings draft, shared by the contact list (RolesTable) and the chart's
@@ -7,9 +8,28 @@ import { MAX_ROLES, newRole, rederiveFn, withBelow } from "./structure"
  */
 export type PersonPatch = Partial<Pick<Person, "name" | "email" | "phone" | "asuId">>
 
-/** A renamed role works out its checklist function again (`reFn`); there is still only one president. */
+/**
+ * Change one role in the draft. A role's function is explicit (Settings overhaul ②B, 2026-12-02): a rename never changes it.
+ * Pass `reFn` only for a new role that is not saved yet, whose function is then suggested from its title (`fnForRole`; still only
+ * one president). A saved role changes function only through an explicit `fn` in the patch, which `roleChangeError` checks.
+ */
 export const patchRole = (roles: Role[], id: string, patch: Partial<Role>, reFn = false): Role[] =>
   roles.map(r => r.id === id ? (reFn ? rederiveFn(roles, { ...r, ...patch }) : { ...r, ...patch }) : r)
+
+const privileged = (fn: RoleFunction | undefined) => !!fn && PRIVILEGED_FUNCTIONS.includes(fn)
+/**
+ * Why the club cannot save these roles' functions, or null. There is exactly one president. Moving a role into or out of president,
+ * vice president or finance (a new role counts as moving in) is the president's (`roles.setFunction`). Removing roles is checked by
+ * the save itself, not here.
+ */
+export function roleChangeError(s: DemoState, nextRoles: readonly Role[]): string | null {
+  const presidents = nextRoles.filter(r => r.fn === "president").length
+  if (presidents > 1) return "The club has one president. Give the other role another function."
+  if (!presidents && s.roles.some(r => r.fn === "president")) return "Keep one role as president."
+  if (can(s, "roles.setFunction")) return null
+  const moved = nextRoles.some(r => { const before = s.roles.find(old => old.id === r.id)?.fn; return before !== r.fn && (privileged(before) || privileged(r.fn)) })
+  return moved ? blockedReason(s, "roles.setFunction") : null
+}
 export const patchPerson = (people: Person[], id: string, patch: PersonPatch): Person[] => people.map(p => p.id === id ? { ...p, ...patch } : p)
 /** ASU IDs are digits only (the input also caps them at 10). */
 export const asuDigits = (value: string) => value.replace(/\D/g, "")

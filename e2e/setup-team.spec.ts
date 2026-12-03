@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test"
-import { finishSetup, openSetup, setupToTeam } from "./setupHelpers"
+import { finishSetup, pickRole, setupToTeam } from "./setupHelpers"
 import { onboardingCopy as c } from "../src/onboarding/copy"
 import { closeRail, resetDemo } from "./helpers"
 
@@ -8,10 +8,12 @@ test.beforeEach(async ({ page }) => {
   await page.route("**/api/command", r => r.fulfill({ status: 503, json: { message: "Local demo" } }))
 })
 
-test("the shared setup creates the workspace only with Start workspace", async ({ page }) => {
+test("the shared setup creates the workspace only with Continue on Who does what (ob-7)", async ({ page }) => {
   await setupToTeam(page)
   const before = await page.evaluate(() => localStorage.getItem("platypus.v1.demo"))
-  await page.getByRole("textbox", { name: "Role 2", exact: true }).fill("VP of Finance")
+  const ed = await pickRole(page, "Treasurer")
+  await ed.getByLabel(c.founder.team.role, { exact: true }).fill("VP of Finance")
+  await ed.getByLabel(c.founder.team.officer, { exact: true }).fill("Dana Cole")   // the Team page lists named officers
   await page.getByRole("button", { name: c.back, exact: true }).click()
   await page.getByRole("button", { name: c.next, exact: true }).click()
   expect(await page.evaluate(() => localStorage.getItem("platypus.v1.demo"))).toBe(before)
@@ -23,29 +25,12 @@ test("the shared setup creates the workspace only with Start workspace", async (
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1)
 })
 
-test("first-event API dates are ignored and private profile/files stay out of the request", async ({ page }) => {
-  let requestBody: Record<string, unknown> | null = null
-  await page.unroute("**/api/command")
-  await page.route("**/api/command", r => {
-    requestBody = r.request().postDataJSON()
-    return r.fulfill({ json: { source: "ai", ops: [{ op: "create_event", name: "Fictional API Dinner", type: "social", headcount: 30, venue: "campus", food: "offsite", funding: "usg", speaker: false, date: "2099-01-01", officialDeadline: "2098-01-01" }] } })
-  })
-  await openSetup(page)
-  await page.getByRole("button", { name: "Spring dinner", exact: true }).click()
-  await page.getByRole("button", { name: "Plan it", exact: true }).click()
-  await page.locator("summary").filter({ hasText: "Event details" }).click()
-  await expect(page.getByLabel("Event name", { exact: true })).toHaveValue("Fictional API Dinner")
-  await expect(page.getByLabel("Event date", { exact: true })).not.toHaveValue("2099-01-01")
-  expect(requestBody).not.toBeNull()
-  expect(JSON.stringify(requestBody)).not.toMatch(/personalBuffer|busyWeeks|dataUrl|files|careerGoal|phone/)
-  await page.getByRole("button", { name: "Exit", exact: true }).click()
-  expect(await page.evaluate(() => JSON.parse(localStorage.getItem("platypus.v1.demo")!).events.length)).toBe(3)
-})
-
+// The first event's API-date test moved out with the first event (ob-7: it is part of the phase 2 tour, not setup); the date rules themselves
+// are covered by the unit tests of the planner (src/test/onboardingFirstEvent.test.ts).
 test("renaming a role saves itself, can be undone, and follows through team and handoff", async ({ page }) => {
   await page.goto("/#/settings")
-  await page.getByRole("button", { name: "Roles & teams", exact: true }).click()
-  const settings = page.getByTestId("club-settings")
+  await page.getByRole("button", { name: "People & roles", exact: true }).click()
+  const settings = page.getByTestId("people-settings")
   await settings.getByRole("button", { name: "Contact list", exact: true }).click()
   await settings.getByRole("button", { name: "Edit roles", exact: true }).click()
   await settings.getByLabel("Role title", { exact: true }).nth(1).fill("Finance Chair")
@@ -64,8 +49,8 @@ test("renaming a role saves itself, can be undone, and follows through team and 
 test("Settings → Try officer setup opens the member walkthrough (ob-6), which saves the officer's choices and leaves private buffers alone", async ({ page }) => {
   const started = Date.now()
   await page.goto("/#/settings")
-  await page.getByRole("button", { name: "Roles & teams", exact: true }).click()
-  const settings = page.getByTestId("club-settings")
+  await page.getByRole("button", { name: "People & roles", exact: true }).click()
+  const settings = page.getByTestId("people-settings")
   await settings.getByText("Invite officers", { exact: true }).click()
   await settings.getByRole("link", { name: "Try officer setup", exact: true }).click()
   await expect(page).toHaveURL(/#\/welcome\/member\/invitation\?invite=/)
@@ -156,15 +141,19 @@ test("my availability: view-only until Edit, drag every week, Only this week in 
 })
 
 test("invalid defaults and expired invitations cannot change the local demo", async ({ page }) => {
-  await page.goto("/#/settings")
-  const settings = page.getByTestId("club-settings")
-  await settings.getByTestId("tasks-events-settings").locator("summary").click()   // Club → More
-  await settings.getByLabel("Private check day", { exact: true }).fill("4")
-  await expect(settings.getByRole("status")).toContainText("must increase")
+  await page.goto("/#/settings?tab=reminders")
+  const rules = page.getByTestId("reminder-settings")
+  // Day 9 comes after the temporary owner day (8). The former "4" was refused only by the old pre-runtime nudge check, which
+  // validateDefaults(d, state) skips once the reminder runtime is on (Settings overhaul ⑥B checks with the state, as the store does).
+  await rules.getByLabel("Private check day", { exact: true }).fill("9")
+  await expect(rules.getByRole("status")).toContainText("must increase")
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem("platypus.v1.demo")!).org.settings.silenceProtocol.presidentDay)).toBe(7)
-  await page.getByRole("button", { name: "Roles & teams", exact: true }).click()
-  await settings.getByText("Invite officers", { exact: true }).click()
-  const href = await settings.getByRole("link", { name: "Try officer setup", exact: true }).getAttribute("href")
+  // The invitation now lives in People & roles; the steps below follow that tab's own test updates.
+  const settings = page.getByTestId("club-settings")
+  await page.getByRole("button", { name: "People & roles", exact: true }).click()
+  const people = page.getByTestId("people-settings")
+  await people.getByText("Invite officers", { exact: true }).click()
+  const href = await people.getByRole("link", { name: "Try officer setup", exact: true }).getAttribute("href")
   await resetDemo(page)
   const resetState = await page.evaluate(() => localStorage.getItem("platypus.v1.demo"))
   await page.goto(href!)
@@ -196,12 +185,12 @@ for (const width of [375, 390, 768]) {
     await page.goto("/#/settings")
     const activate = async (target: import("@playwright/test").Locator) => info.project.name === "mobile" ? target.tap() : target.click()
     const nav = page.getByRole("navigation", { name: "Settings sections" })
-    for (const name of ["Roles & teams", "Workflow", "My preferences", "Admin", "Club", "Roles & teams"]) {
+    for (const name of ["People & roles", "Workflow", "My preferences", "Permissions", "Club", "People & roles"]) {
       const button = nav.getByRole("button", { name, exact: true })
       await activate(button)
       await expect(button).toHaveAttribute("aria-current", "page")
     }
-    const settings = page.getByTestId("club-settings")
+    const settings = page.getByTestId("people-settings")
     await activate(settings.getByRole("button", { name: "Contact list", exact: true }))
     await activate(settings.getByRole("button", { name: "Edit roles", exact: true }))
     await settings.getByLabel("Role title", { exact: true }).nth(1).fill("Finance Chair")
@@ -246,9 +235,9 @@ test("Settings and officer setup keep drafts and report browser storage failure 
   await expect(page.getByTestId("storage-banner")).toContainText("could not be saved")
   expect(await page.evaluate(() => localStorage.getItem("platypus.v1.demo"))).toBe(before)
   await expect(settings.getByLabel("Club name", { exact: true })).toHaveValue("Fictional unsaved club")
-  await page.getByRole("button", { name: "Roles & teams", exact: true }).click()
-  await settings.getByText("Invite officers", { exact: true }).click()
-  await settings.getByRole("link", { name: "Try officer setup", exact: true }).click()
+  await page.getByRole("button", { name: "People & roles", exact: true }).click()
+  await page.getByTestId("people-settings").getByText("Invite officers", { exact: true }).click()
+  await page.getByTestId("people-settings").getByRole("link", { name: "Try officer setup", exact: true }).click()
   // The member walkthrough keeps its choices in this tab and saves only on Done, which says when the browser refuses the save.
   await page.getByRole("button", { name: c.next, exact: true }).click()
   await page.getByRole("radio", { name: "Email" }).check()

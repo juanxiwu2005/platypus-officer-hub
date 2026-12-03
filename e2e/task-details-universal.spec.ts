@@ -243,7 +243,7 @@ test("enforces the per-file limit and exports unfinished automatic drafts with c
   await panel.getByLabel("Details", { exact: true }).fill("Unsubmitted location: room 204")
   await attach(page)
   await expect(panel.getByTestId("task-autosave-status")).toHaveText("Draft saved")
-  await closeRail(page); await page.goto("/#/settings")
+  await closeRail(page); await page.goto("/#/settings?tab=me") // every officer now opens Settings on Club
   const downloading = page.waitForEvent("download")
   await page.getByTestId("export-data").click()
   const archive = JSON.parse(await readFile((await (await downloading).path())!, "utf8"))
