@@ -16,9 +16,9 @@ const seeded = seedDemo(undefined, "v2")
 function App({ initial, state = seeded }: { initial: BuilderSnapshot; state?: DemoState }) {
   const [snapshot, setSnapshot] = useState(initial)
   latest = snapshot
-  return <RailProvider><WorkflowBuilder state={state} steps={snapshot.steps} branches={snapshot.branches} stepTeams={snapshot.stepTeams} graph={snapshot.milestoneGraph} teams={teams} policy="custom" onChange={(steps, branches, stepTeams, milestoneGraph) => setSnapshot({ steps, branches, stepTeams, milestoneGraph })} /><Details /></RailProvider>
+  return <RailProvider><WorkflowBuilder state={state} steps={snapshot.steps} branches={snapshot.branches} stepTeams={snapshot.stepTeams} graph={snapshot.milestoneGraph} teams={teams} policy="custom" customConditions={snapshot.customConditions} onChange={(steps, branches, stepTeams, milestoneGraph, customConditions) => setSnapshot({ steps, branches, stepTeams, milestoneGraph, ...(customConditions ? { customConditions } : {}) })} /><Details /></RailProvider>
 }
-const show = (steps = [task("A"), task("B", ["A"])], state?: DemoState) => render(<App state={state} initial={{ steps, branches: [{ id: "speaker", title: "Speaker", side: "before_event", order: 1, conditions: ["speaker"] }], stepTeams: Object.fromEntries(steps.map(step => [step.key, "events"])) }} />)
+const show = (steps = [task("A"), task("B", ["A"])], state?: DemoState, extra: Partial<BuilderSnapshot> = {}) => render(<App state={state} initial={{ steps, branches: [{ id: "speaker", title: "Speaker", side: "before_event", order: 1, conditions: ["speaker"] }], stepTeams: Object.fromEntries(steps.map(step => [step.key, "events"])), ...extra }} />)
 /** Opens the Task Details "Advanced" section, where the less common task fields live. */
 const advanced = () => {
   const section = screen.getByText("Advanced").closest("details")!
@@ -334,5 +334,28 @@ describe("manual workflow builder", () => {
     const fresh = latest.steps.find(item => !["A", "B"].includes(item.key))!
     expect(latest.stepTeams[fresh.key]).toBe("marketing")
     expect(latest.milestoneGraph?.taskAnchors[fresh.key]).toMatchObject({ offsetDays: -90, unit: "calendar" })
+  })
+  it("adds a custom condition from Task Details, uses it, and deletes it once no task needs it", () => {
+    show(undefined, undefined, { customConditions: [] })
+    fireEvent.click(screen.getByRole("button", { name: "Edit A" }))
+    fireEvent.change(screen.getByLabelText("Only if the event has"), { target: { value: "__new_condition__" } })
+    fireEvent.change(screen.getByLabelText("New condition name"), { target: { value: "Livestream" } })
+    fireEvent.click(screen.getByRole("button", { name: "Add condition" }))
+    expect(latest.customConditions).toEqual([{ id: "cc-1", label: "Livestream" }])
+    expect(latest.steps.find(step => step.key === "A")!.customCond).toBe("cc-1")
+    expect(screen.getByText("New event asks “Livestream?” and creates this task only on yes.")).toBeTruthy()
+    fireEvent.change(screen.getByLabelText("Only if the event has"), { target: { value: "__new_condition__" } })
+    fireEvent.change(screen.getByLabelText("New condition name"), { target: { value: "livestream" } })
+    fireEvent.click(screen.getByRole("button", { name: "Add condition" }))
+    expect(screen.getByRole("alert").textContent).toMatch(/different name/)
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }))
+    fireEvent.click(screen.getByRole("button", { name: "Delete condition “Livestream”" }))
+    expect(latest.customConditions).toEqual([])
+    expect(latest.steps.find(step => step.key === "A")!.customCond).toBeUndefined()
+  })
+  it("hides custom conditions where the editor cannot author them", () => {
+    show()
+    fireEvent.click(screen.getByRole("button", { name: "Edit A" }))
+    expect(screen.queryByLabelText("Only if the event has")).toBeNull()
   })
 })

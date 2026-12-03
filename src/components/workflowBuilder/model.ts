@@ -6,7 +6,9 @@ import { orderedWorkflowSteps } from "../../engine/workflowSequence"
 import { workflowStepKind } from "../../engine/workflowStepKind"
 import type { Role } from "../../data/types"
 
-export interface BuilderSnapshot { steps: StepTemplate[]; branches?: WorkflowBranch[]; stepTeams: Record<string, string>; milestoneGraph?: WorkflowMilestoneGraph }
+/** `customConditions` is present only where the editor may author them (template library); a run flow never carries it. */
+export interface BuilderSnapshot { steps: StepTemplate[]; branches?: WorkflowBranch[]; stepTeams: Record<string, string>; milestoneGraph?: WorkflowMilestoneGraph; customConditions?: CustomCondition[] }
+export interface CustomCondition { id: string; label: string }
 export type BuilderPolicy = "standard" | "custom"
 export type InsertPosition = "before" | "after" | "parallel"
 

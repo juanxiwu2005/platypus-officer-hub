@@ -7,7 +7,8 @@ import { adoptDeadlineGroups } from "../../engine/deadlineGroups"
 import { addDays } from "../../lib/dates"
 import { roleLabels } from "../../data/structure"
 import { useRail } from "../rail/RailContext"
-import { createBuilderStep, editError, graphError, insertTeamBuilderStep, type BuilderPolicy, type BuilderSnapshot } from "./model"
+import { customConditionsError } from "../../engine/eventQuestions"
+import { createBuilderStep, editError, graphError, insertTeamBuilderStep, type BuilderPolicy, type BuilderSnapshot, type CustomCondition } from "./model"
 import { addMilestoneBranch, addMilestoneCheck, addMilestoneTask, moveMilestoneTask, moveMilestoneTasks, setMilestoneDayCount, syncMilestoneSnapshot } from "./milestoneCommands"
 import type { BuilderTeam } from "./timeline"
 import { MilestoneWorkflowCanvas } from "./MilestoneWorkflowCanvas"
@@ -30,11 +31,13 @@ export interface WorkflowBuilderProps {
   eventDate?: string
   /** Shown as the deadline views' subtitle, e.g. "Speaker series". */
   templateName?: string
-  onChange: (steps: StepTemplate[], branches: WorkflowBranch[] | undefined, stepTeams: Record<string, string>, graph?: WorkflowMilestoneGraph) => void
+  /** The template's own conditions. Omit to hide custom-condition editing (run flows). */
+  customConditions?: CustomCondition[]
+  onChange: (steps: StepTemplate[], branches: WorkflowBranch[] | undefined, stepTeams: Record<string, string>, graph?: WorkflowMilestoneGraph, customConditions?: CustomCondition[]) => void
 }
 
 /** Definitions are edited here; the preview never creates executable activity tasks. */
-export function WorkflowBuilder({ state, steps, branches, stepTeams, graph: inputGraph, teams, policy, eventDate: initialEventDate, templateName, onChange }: WorkflowBuilderProps) {
+export function WorkflowBuilder({ state, steps, branches, stepTeams, graph: inputGraph, teams, policy, eventDate: initialEventDate, templateName, customConditions, onChange }: WorkflowBuilderProps) {
   const [view, setView] = useState<"flow" | "quick">("flow")
   const [selected, setSelected] = useState<string | null>(null)
   const [history, setHistory] = useState<BuilderSnapshot[]>([])
@@ -47,20 +50,20 @@ export function WorkflowBuilder({ state, steps, branches, stepTeams, graph: inpu
   const [notice, setNotice] = useState<string | null>(null)
   const rail = useRail()
   const graph = useMemo(() => inputGraph ?? createWorkflowMilestoneGraph(steps, stepTeams), [inputGraph, steps, stepTeams])
-  const snapshot = useMemo(() => ({ steps, branches, stepTeams, milestoneGraph: graph }), [steps, branches, stepTeams, graph])
+  const snapshot = useMemo<BuilderSnapshot>(() => ({ steps, branches, stepTeams, milestoneGraph: graph, ...(customConditions ? { customConditions } : {}) }), [steps, branches, stepTeams, graph, customConditions])
   const teamIds = new Set(teams.map(team => team.id))
   const unmapped = steps.filter(step => !teamIds.has(stepTeams[step.key]))
   const step = steps.find(candidate => candidate.key === selected)
   const commit = (value: BuilderSnapshot): boolean => {
     const next = syncMilestoneSnapshot(snapshot, value)
-    const invalid = graphError(next.steps) ?? (next.milestoneGraph ? workflowMilestoneGraphError(next.milestoneGraph, next.steps) ?? graphError(workflowMilestoneSteps(next.steps, next.milestoneGraph)) : "Keep the workflow stations and team branches.")
+    const invalid = graphError(next.steps) ?? customConditionsError(next.customConditions) ?? (next.milestoneGraph ? workflowMilestoneGraphError(next.milestoneGraph, next.steps) ?? graphError(workflowMilestoneSteps(next.steps, next.milestoneGraph)) : "Keep the workflow stations and team branches.")
     if (invalid) { setError(invalid); return false }
     const problem = editError(snapshot, next, policy, state.roles)
     if (problem) { setError(problem); return false }
     if (sameJson(snapshot, next)) return true
     setHistory(previous => [...previous.slice(-29), structuredClone(snapshot)])
     setError(null); setNotice(null)
-    onChange(next.steps, next.branches, next.stepTeams, next.milestoneGraph)
+    onChange(next.steps, next.branches, next.stepTeams, next.milestoneGraph, next.customConditions)
     return true
   }
   const stopSelect = () => { setSelectMode(false); setChecked(new Set()) }
@@ -171,7 +174,7 @@ export function WorkflowBuilder({ state, steps, branches, stepTeams, graph: inpu
           const previous = history[history.length - 1]
           if (!previous) return
           setHistory(items => items.slice(0, -1)); setError(null); setNotice(null); setConnectFrom(null); stopSelect()
-          onChange(previous.steps, previous.branches, previous.stepTeams, previous.milestoneGraph)
+          onChange(previous.steps, previous.branches, previous.stepTeams, previous.milestoneGraph, previous.customConditions)
         }}><span aria-hidden="true">↶</span> Undo</button>
         <div className="seg" role="group" aria-label="Editor view">
           <button type="button" aria-pressed={view === "flow"} onClick={() => setView("flow")}>Flow</button>

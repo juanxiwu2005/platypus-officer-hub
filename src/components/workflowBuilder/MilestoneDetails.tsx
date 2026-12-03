@@ -8,9 +8,10 @@ import { branchConditions, conditionLabel, placementOf, resolveBranches } from "
 import { workflowStepKind } from "../../engine/workflowStepKind"
 import { workflowMilestoneDates, workflowMilestoneTaskDate, WORKFLOW_START, WORKFLOW_DONE } from "../../engine/workflowMilestones"
 import { addDeadlineGroup, deadlineConflicts, deadlineGroupLabel, deadlineGroupOf, MAX_DEADLINE_GROUPS, moveDeadlineGroup, removeDeadlineGroup, setTaskDeadlineGroup, sortedDeadlineGroups } from "../../engine/deadlineGroups"
+import { customConditionsError } from "../../engine/eventQuestions"
 import { addDays, fmtLong } from "../../lib/dates"
 import { WorkflowEffortInput } from "../setup/WorkflowEffortInput"
-import { builderDeletionReason, deleteBuilderStep, graphError, type BuilderPolicy, type BuilderSnapshot } from "./model"
+import { builderDeletionReason, deleteBuilderStep, graphError, type BuilderPolicy, type BuilderSnapshot, type CustomCondition } from "./model"
 import { addMilestoneBranch, assignMilestoneBranchTeam, moveMilestoneTask, setMilestoneTaskTeam } from "./milestoneCommands"
 import type { BuilderTeam } from "./timeline"
 
@@ -155,6 +156,7 @@ function TaskDetails({ step, graph, snapshot, state, teams, policy, eventDate, o
       patch({ placement: { branchId: event.target.value, order: placementOf(step).order }, ...(definition ? { phase: definition.side === "after_event" ? "close" : "prepare" } : {}) })
     }}><option value="main">Always</option>{definitions.filter(item => item.id !== "main").map(item => <option key={item.id} value={item.id}>{item.title}</option>)}</select></label>}
     {business && branchConditions(business).length > 0 && <p className="small muted">Included when: {branchConditions(business).map(conditionLabel).join(", ")}.</p>}
+    {snapshot.customConditions && <CustomConditionField step={step} snapshot={snapshot} locked={locked} onChange={onChange} />}
     <details className="wfb-advanced">
       <summary>Advanced</summary>
       <div className="form-stack">
@@ -172,6 +174,50 @@ function TaskDetails({ step, graph, snapshot, state, teams, policy, eventDate, o
       </div>
     </details>
   </>
+}
+
+const NEW_CONDITION = "__new_condition__"
+/**
+ * A template's own yes/no question (e.g. "Livestream"). New event asks it; the task is created only on yes.
+ * School tasks keep their rule conditions, so the field is locked for them.
+ */
+function CustomConditionField({ step, snapshot, locked, onChange }: { step: StepTemplate; snapshot: BuilderSnapshot; locked: boolean; onChange: (next: BuilderSnapshot) => boolean }) {
+  const list = snapshot.customConditions ?? []
+  const [adding, setAdding] = useState(false), [label, setLabel] = useState(""), [error, setError] = useState<string | null>(null)
+  const withCondition = (id: string | undefined, conditions: CustomCondition[]): BuilderSnapshot => ({
+    ...snapshot, customConditions: conditions,
+    steps: snapshot.steps.map(item => {
+      if (item.key !== step.key) return item
+      const { customCond: _drop, ...rest } = item
+      void _drop
+      return id ? { ...rest, customCond: id } : rest
+    }),
+  })
+  const add = () => {
+    let n = list.length + 1
+    while (list.some(item => item.id === `cc-${n}`)) n++
+    const next = [...list, { id: `cc-${n}`, label: label.trim() }], problem = customConditionsError(next)
+    if (problem) { setError(problem); return }
+    if (onChange(withCondition(`cc-${n}`, next))) { setAdding(false); setLabel(""); setError(null) }
+  }
+  const current = list.find(item => item.id === step.customCond)
+  const unused = current && !snapshot.steps.some(item => item.key !== step.key && item.customCond === current.id)
+  return <div className="form-stack tight">
+    <label>Only if the event has<select disabled={locked} value={adding ? NEW_CONDITION : step.customCond ?? ""} onChange={event => {
+      const value = event.target.value
+      if (value === NEW_CONDITION) { setAdding(true); setError(null); return }
+      setAdding(false); onChange(withCondition(value || undefined, list))
+    }}><option value="">No extra condition</option>{list.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}<option value={NEW_CONDITION}>+ New condition…</option></select></label>
+    {adding && <div className="action-row">
+      <label className="sr-only" htmlFor={`wfb-condition-${step.key}`}>New condition name</label>
+      <input id={`wfb-condition-${step.key}`} aria-label="New condition name" maxLength={60} placeholder="e.g. Livestream" value={label} onChange={event => setLabel(event.target.value)} onKeyDown={event => { if (event.key === "Enter") { event.preventDefault(); add() } }} />
+      <button type="button" className="btn small btn-primary" disabled={!label.trim()} onClick={add}>Add condition</button>
+      <button type="button" className="btn small" onClick={() => { setAdding(false); setLabel(""); setError(null) }}>Cancel</button>
+    </div>}
+    {error && <p className="small late-text" role="alert">{error}</p>}
+    {current && <p className="small muted">New event asks “{current.label}?” and creates this task only on yes.</p>}
+    {unused && <button type="button" className="link small" onClick={() => onChange(withCondition(undefined, list.filter(item => item.id !== current.id)))}>Delete condition “{current.label}”</button>}
+  </div>
 }
 
 function WholeNumber({ label, value, min, max, disabled, onCommit }: { label: string; value: number; min: number; max: number; disabled?: boolean; onCommit: (value: number) => boolean }) {
