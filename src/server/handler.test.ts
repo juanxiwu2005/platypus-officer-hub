@@ -6,8 +6,8 @@ import { blankPerson, demoEmail, DUTY_TEMPLATES } from "../data/structure"
 import type { Action } from "../data/store"
 import type { DemoState, Role, RoleFunction } from "../data/types"
 import type { ActionsResponse, ClubSnapshot, LoadResponse, MeResponse } from "./contract"
-import { arizonaToday, catchUpToday, newClub } from "./core"
-import { handleClub, SAVE_ATTEMPTS, type ClubDb, type ClubOp, type ClubRow, type MemberRow } from "./handler"
+import { arizonaToday, catchUpToday, dateIn, newClub } from "./core"
+import { handleClub, SAVE_ATTEMPTS, type AuditNote, type ClubDb, type ClubOp, type ClubRow, type MemberRow } from "./handler"
 
 // Server migration step 1 (docs/server-migration/PLAN.md): the club API with an in-memory database.
 const INVITE = "12345678-1234-1234-1234-123456789abc"
@@ -30,6 +30,7 @@ const setup = (): Extract<Action, { type: "completeSetup" }> => ({ type: "comple
 /** Supabase stand-in: clubs, memberships, tokens; `loseRaces` makes the next N compare-and-swap writes find a newer version. */
 class FakeDb implements ClubDb {
   clubs = new Map<string, ClubRow>()
+  audits: { clubId: string; note: AuditNote }[] = []
   members: (MemberRow & { user_id: string })[] = []
   loseRaces = 0
   writes = 0
@@ -38,17 +39,18 @@ class FakeDb implements ClubDb {
   async membership(userId: string, clubId: string) { return this.members.find(m => m.user_id === userId && m.club_id === clubId) ?? null }
   async loadClub(clubId: string) { const row = this.clubs.get(clubId); return row ? structuredClone(row) : null }
   async clubByInvite(invite: string) { return [...this.clubs.values()].find(c => c.invite_code === invite) ?? null }
-  async saveClub(clubId: string, fromVersion: number, state: DemoState, name: string) {
+  async saveClub(clubId: string, fromVersion: number, state: DemoState, name: string, audit: AuditNote) {
     const row = this.clubs.get(clubId)!
     if (this.loseRaces > 0) { this.loseRaces--; row.version++; return false }
     if (row.version !== fromVersion) return false
     this.writes++
+    this.audits.push({ clubId, note: audit })
     this.clubs.set(clubId, { ...row, state: structuredClone(state), name, version: fromVersion + 1 })
     return true
   }
   async createClub(userId: string, name: string, invite: string, personId: string, state: DemoState) {
     const id = "aaaaaaaa-0000-4000-8000-00000000000" + (this.clubs.size + 1)
-    this.clubs.set(id, { id, name, invite_code: invite, state: structuredClone(state), version: 1 })
+    this.clubs.set(id, { id, name, invite_code: invite, state: structuredClone(state), version: 1, timezone: "America/Phoenix" })
     this.members.push({ club_id: id, user_id: userId, person_id: personId, is_admin: true })
     return id
   }
@@ -203,6 +205,24 @@ describe("club API", () => {
     // catchUpToday never moves a club back.
     const s = db.clubs.get(clubId)!.state
     expect(catchUpToday(s, TODAY)).toBe(s)
+  })
+
+  it("dates each club in its own time zone", async () => {
+    const { db, clubId } = await withClub()
+    db.clubs.get(clubId)!.timezone = "Pacific/Auckland"
+    const r = (await call(db, "load", "t-pres", undefined, { club: clubId })).body as LoadResponse
+    // 18:00 UTC on 2026-12-03 is already the morning of 2026-12-04 in Auckland, and still 11:00 on the 3rd in Arizona.
+    expect("snapshot" in r && r.snapshot.state.today).toBe("2026-12-04")
+    expect(dateIn("Pacific/Auckland", NOW)).toBe("2026-12-04")
+    expect(dateIn("Not/AZone", NOW)).toBe(TODAY)
+  })
+
+  it("records who saved and which kinds of action, never what they held", async () => {
+    const { db, clubId } = await withClub()
+    await call(db, "actions", "t-pres", { clubId, actions: [{ type: "setAi", enabled: false }] })
+    expect(db.audits.at(-1)).toEqual({ clubId, note: { userId: "pres", personId: expect.any(String), actions: ["setAi"] } })
+    await call(db, "load", "t-pres", undefined, { club: clubId }, Date.UTC(2026, 11, 6, 18))
+    expect(db.audits.at(-1)!.note.actions).toEqual([])
   })
 
   it("builds the new club from the action only", () => {

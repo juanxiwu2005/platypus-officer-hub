@@ -53,21 +53,21 @@ export function supabaseClubDb(c: SupabaseConfig): ClubDb {
       return rows[0] ?? null
     },
     async loadClub(clubId) {
-      const rows = await rest<ClubRow[]>(c, `clubs?select=id,name,invite_code,state,version&id=${eq(clubId)}`)
+      const rows = await rest<ClubRow[]>(c, `clubs?select=id,name,invite_code,state,version,timezone&id=${eq(clubId)}`)
       return rows[0] ?? null
     },
     async clubByInvite(invite) {
-      const rows = await rest<ClubRow[]>(c, `clubs?select=id,name,invite_code,state,version&invite_code=${eq(invite)}`)
+      const rows = await rest<ClubRow[]>(c, `clubs?select=id,name,invite_code,state,version,timezone&invite_code=${eq(invite)}`)
       return rows[0] ?? null
     },
-    async saveClub(clubId, fromVersion, state: DemoState, name) {
-      // One UPDATE with the version in its filter: it writes only if nobody saved in between (compare and swap).
-      const rows = await rest<{ id: string }[]>(c, `clubs?id=${eq(clubId)}&version=${eq(String(fromVersion))}&select=id`, {
-        method: "PATCH",
-        headers: { prefer: "return=representation" },
-        body: JSON.stringify({ state, name: name.slice(0, 200), version: fromVersion + 1, updated_at: new Date().toISOString() }),
+    async saveClub(clubId, fromVersion, state: DemoState, name, audit) {
+      // The database function writes only while the version is still fromVersion (compare and swap) and stores the audit row in
+      // the same transaction. It returns the new version, or null when somebody saved first.
+      const version = await rest<number | null>(c, "rpc/save_club", {
+        method: "POST",
+        body: JSON.stringify({ p_club: clubId, p_from: fromVersion, p_state: state, p_name: name.slice(0, 200), p_actor: audit.userId, p_person: audit.personId, p_actions: audit.actions.slice(0, 20) }),
       })
-      return rows.length === 1
+      return typeof version === "number"
     },
     async createClub(userId, name, invite, personId, state) {
       const rows = await rest<{ club_id: string }[]>(c, "rpc/create_club", { method: "POST", body: JSON.stringify({ p_user: userId, p_name: name.slice(0, 200), p_invite: invite, p_person: personId, p_state: state }) })

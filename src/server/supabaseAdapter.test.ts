@@ -4,7 +4,7 @@ import { supabaseClubDb, supabaseConfig } from "../../netlify/lib/supabase.mts"
 import type { DemoState } from "../data/types"
 
 // The Supabase REST adapter behind /api/club/* (server migration step 1), against a recorded fetch.
-const URL_ = "https://kvfekliclfnxfszgkspb.supabase.co"
+const URL_ = "https://abcdefghijklmnopqrst.supabase.co"
 type Call = { url: string; init: RequestInit }
 
 function recordFetch(responses: unknown[]) {
@@ -49,15 +49,16 @@ describe("Supabase club adapter", () => {
     expect(await db.userFromToken("expired")).toBeNull()
   })
 
-  it("saves with the version in the filter (compare and swap)", async () => {
-    const calls = recordFetch([[{ id: "c1" }], []])
+  it("saves through the database function with the version and an audit note (compare and swap)", async () => {
+    const calls = recordFetch([5, null])
     const db = supabaseClubDb({ url: URL_, key: "sb_secret_x" })
     const state = { org: { name: "Guild" } } as DemoState
-    expect(await db.saveClub("c1", 4, state, "Guild")).toBe(true)
-    expect(calls[0].url).toBe(`${URL_}/rest/v1/clubs?id=eq.c1&version=eq.4&select=id`)
-    expect(calls[0].init.method).toBe("PATCH")
-    expect(JSON.parse(String(calls[0].init.body))).toMatchObject({ version: 5, name: "Guild", state })
-    expect(await db.saveClub("c1", 4, state, "Guild")).toBe(false)
+    const audit = { userId: "u1", personId: "p1", actions: ["saveProfile", "toggleStep"] }
+    expect(await db.saveClub("c1", 4, state, "Guild", audit)).toBe(true)
+    expect(calls[0].url).toBe(`${URL_}/rest/v1/rpc/save_club`)
+    expect(calls[0].init.method).toBe("POST")
+    expect(JSON.parse(String(calls[0].init.body))).toEqual({ p_club: "c1", p_from: 4, p_state: state, p_name: "Guild", p_actor: "u1", p_person: "p1", p_actions: ["saveProfile", "toggleStep"] })
+    expect(await db.saveClub("c1", 4, state, "Guild", audit)).toBe(false)
   })
 
   it("reads memberships with the club name, and runs create and join through the database functions", async () => {

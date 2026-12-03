@@ -1,6 +1,6 @@
 import type { DemoState } from "../data/types"
 import type { ActionsResponse, ClubError, ClubErrorReason, ClubSnapshot, LoadResponse, MeResponse, SeatsResponse } from "./contract"
-import { applyForPerson, arizonaToday, catchUpToday, claimableSeat, newClub, personalize, validActions } from "./core"
+import { applyForPerson, catchUpToday, claimableSeat, dateIn, DEFAULT_TIME_ZONE, newClub, personalize, validActions } from "./core"
 
 /**
  * /api/club/* without the network (server migration step 1). netlify/functions/club.mts reads the request and passes the
@@ -13,6 +13,8 @@ export interface ClubRow {
   invite_code: string
   state: DemoState
   version: number
+  /** IANA time zone of the club: its date moves forward by this zone's calendar day. */
+  timezone: string
 }
 
 export interface MemberRow {
@@ -21,6 +23,9 @@ export interface MemberRow {
   is_admin: boolean
 }
 
+/** Who made a change and which kinds of action it held. Action type names only, never their content. */
+export interface AuditNote { userId: string; personId: string; actions: string[] }
+
 export interface ClubDb {
   /** The account an access token belongs to, or null when the token is missing, expired or not valid. */
   userFromToken(token: string): Promise<{ id: string; email: string | null } | null>
@@ -28,8 +33,11 @@ export interface ClubDb {
   membership(userId: string, clubId: string): Promise<MemberRow | null>
   loadClub(clubId: string): Promise<ClubRow | null>
   clubByInvite(invite: string): Promise<ClubRow | null>
-  /** Compare and swap: writes only while the stored version is still `fromVersion`, then the version becomes fromVersion + 1. */
-  saveClub(clubId: string, fromVersion: number, state: DemoState, name: string): Promise<boolean>
+  /**
+   * Compare and swap: writes only while the stored version is still `fromVersion`, then the version becomes fromVersion + 1.
+   * The audit row for the change is stored in the same transaction.
+   */
+  saveClub(clubId: string, fromVersion: number, state: DemoState, name: string, audit: AuditNote): Promise<boolean>
   createClub(userId: string, name: string, invite: string, personId: string, state: DemoState): Promise<string>
   joinClub(userId: string, invite: string, personId: string): Promise<"joined" | "invalid" | "already_member" | "seat_taken">
   /** The person ids already held by an account in this club. */
@@ -71,7 +79,6 @@ export interface ClubRequest {
 export async function handleClub(req: ClubRequest, db: ClubDb): Promise<Reply> {
   const user = req.token ? await db.userFromToken(req.token) : null
   if (!user) return fail("signin")
-  const today = arizonaToday(req.now)
   switch (req.op) {
     case "me": {
       const rows = await db.memberships(user.id)
@@ -82,7 +89,7 @@ export async function handleClub(req: ClubRequest, db: ClubDb): Promise<Reply> {
       if (!UUID.test(clubId)) return fail("invalid")
       const member = await db.membership(user.id, clubId)
       if (!member) return fail("not_member")
-      const saved = await saveWith(db, clubId, state => state, today)
+      const saved = await saveWith(db, clubId, state => state, req.now, { userId: user.id, personId: member.person_id, actions: [] })
       if (!saved) return fail("busy")
       const since = Number(req.query?.get("since"))
       if (Number.isInteger(since) && since === saved.row.version) return ok({ ok: true, unchanged: true, version: since } satisfies LoadResponse)
@@ -96,12 +103,12 @@ export async function handleClub(req: ClubRequest, db: ClubDb): Promise<Reply> {
       const member = await db.membership(user.id, clubId)
       if (!member) return fail("not_member")
       let refused: number[] = []
-      const saved = await saveWith(db, clubId, state => { const r = applyForPerson(state, member.person_id, actions); refused = r.refused; return r.state }, today)
+      const saved = await saveWith(db, clubId, state => { const r = applyForPerson(state, member.person_id, actions); refused = r.refused; return r.state }, req.now, { userId: user.id, personId: member.person_id, actions: actions.map(a => a.type) })
       if (!saved) return fail("busy")
       return ok({ ok: true, snapshot: snapshot(saved.row, member.person_id), refused } satisfies ActionsResponse)
     }
     case "create": {
-      const club = newClub(req.body as never, today)
+      const club = newClub(req.body as never, dateIn(DEFAULT_TIME_ZONE, req.now))
       if (!club.ok) return fail("invalid")
       const clubId = await db.createClub(user.id, club.name, club.invite, club.personId, club.state)
       return ok({ ok: true, snapshot: { clubId, version: 1, personId: club.personId, state: personalize(club.state, club.personId) } satisfies ClubSnapshot })
@@ -136,14 +143,14 @@ const snapshot = (row: ClubRow, personId: string): ClubSnapshot => ({ clubId: ro
  * start again from their copy: actions are intentions ("tick this step"), so they apply to the newest club. Returns null after
  * SAVE_ATTEMPTS lost races. An unchanged club is not written.
  */
-async function saveWith(db: ClubDb, clubId: string, change: (state: DemoState) => DemoState, today: string): Promise<{ row: ClubRow } | null> {
+async function saveWith(db: ClubDb, clubId: string, change: (state: DemoState) => DemoState, now: number, audit: AuditNote): Promise<{ row: ClubRow } | null> {
   for (let attempt = 0; attempt < SAVE_ATTEMPTS; attempt++) {
     const row = await db.loadClub(clubId)
     if (!row) return null
-    const dated = catchUpToday(row.state, today)
+    const dated = catchUpToday(row.state, dateIn(row.timezone, now))
     const next = change(dated)
     if (next === row.state || (dated === row.state && sameClub(next, row.state))) return { row }
-    if (await db.saveClub(clubId, row.version, next, next.org.name.trim() || row.name)) return { row: { ...row, state: next, name: next.org.name.trim() || row.name, version: row.version + 1 } }
+    if (await db.saveClub(clubId, row.version, next, next.org.name.trim() || row.name, audit)) return { row: { ...row, state: next, name: next.org.name.trim() || row.name, version: row.version + 1 } }
   }
   return null
 }

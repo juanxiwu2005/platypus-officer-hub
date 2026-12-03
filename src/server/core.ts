@@ -10,10 +10,17 @@ import { MAX_ACTIONS_PER_REQUEST, SERVER_REFUSED_ACTIONS, type CreateRequest } f
  * The server runs the app's own reducer as the signed-in person, so a change the app refuses for that person is refused here too.
  */
 
-/** Today's date in Arizona (the club's time zone; Arizona keeps no daylight saving time), as YYYY-MM-DD. */
-export function arizonaToday(now: number): string {
-  return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Phoenix", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(now))
+/** The time zone a club has until it names its own (Arizona keeps no daylight saving time). */
+export const DEFAULT_TIME_ZONE = "America/Phoenix"
+
+/** The calendar date at `now` in an IANA time zone, as YYYY-MM-DD. An unknown zone name falls back to the default zone. */
+export function dateIn(timeZone: string, now: number): string {
+  const format = (zone: string) => new Intl.DateTimeFormat("en-CA", { timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(now))
+  try { return format(timeZone) } catch { return format(DEFAULT_TIME_ZONE) }
 }
+
+/** Today's date in Arizona, as YYYY-MM-DD. */
+export const arizonaToday = (now: number): string => dateIn(DEFAULT_TIME_ZONE, now)
 
 /**
  * Move the club's date forward to `today`, running each day's follow-ups as the app's clock does. The clock may only be moved by
