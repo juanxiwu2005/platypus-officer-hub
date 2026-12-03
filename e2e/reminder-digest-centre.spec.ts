@@ -80,6 +80,7 @@ test("an email tile opens the real email in Details; its Send records it once an
   const jordan = await openEmail(page, "jordan")
   await expect(jordan.getByTestId("rq-draft-body")).toBeVisible()
   expect((await jordan.getByTestId("rq-draft-body").inputValue()).match(/^\[Open task: [^\]]+\]$/gm)).toHaveLength(3)
+  await closeRail(page)
   await page.getByRole("button", { name: "Send 1 email" }).click()
   await expect(page.getByTestId("rq-feedback")).toHaveText("Sent to 1 person. 2 were sent earlier today.")
   // Send all is gone; focus moved to the red light instead of falling to the page body.

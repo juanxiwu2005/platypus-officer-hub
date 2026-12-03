@@ -19,9 +19,18 @@ const args = process.argv.slice(2)
 const enforce = !args.includes("--report-only")
 const out = args.find(a => !a.startsWith("--"))
 // /funding redirects to /events; its content is counted once under /events.
-const LIMITS = { "/": [200, 500], "/events": [180, 420], "/rules": [340, 1700], "/tasks": [130, 130], "/team": [160, 290], "/handoff": [120, 120], "/playbook": [200, 600], "/settings": [150, 150] }
+const PAGES = {
+  "/": ["Reminders", 200, 500],
+  "/events": ["Events", 180, 420],
+  "/rules": ["Rules", 340, 1700],
+  "/tasks": ["Tasks", 130, 130],
+  "/team": ["Team", 160, 290],
+  "/handoff": ["Handoff", 120, 120],
+  "/playbook": ["Playbook", 200, 600],
+  "/settings": ["Settings", 150, 150],
+}
 /** Measured and printed, never enforced: the Events lead's handover page, opened by the president (the demo's default viewer). */
-const REPORT_ONLY = ["/handoff/r-events"]
+const REPORT_ONLY = { "/handoff/r-events": "Events lead handover" }
 const PORT = Number(process.env.WORDS_PORT) || 4177
 const base = `http://localhost:${PORT}`
 
@@ -64,7 +73,6 @@ async function openReminderCentre(page) {
   // The home row must measure the real reminder centre; if it never appears, this throws and the check fails loudly.
   await page.getByTestId("rq-summary").waitFor({ state: "visible", timeout: 10_000 })
   await page.locator('[data-testid="reminder-centre"][data-busy="false"]').waitFor({ timeout: 10_000 })   // step 0: aria-busy is on the people list only
-  await page.waitForTimeout(900)
 }
 
 /** Every Settings tab after the first (Club), opened the way a user does: with the section buttons. Report only. */
@@ -75,8 +83,8 @@ async function reportSettingsTabs(page) {
     // Report only: a tab that fails to open is reported, never a reason for the check to fail.
     try {
       await nav.getByRole("button", { name: label, exact: true }).click()
-      await page.getByText("Loading workflows…").waitFor({ state: "hidden", timeout: 10_000 })
-      await page.waitForTimeout(900)
+      await page.getByRole("heading", { name: label, level: 2, exact: true }).waitFor({ timeout: 10_000 })
+      await page.locator("main .st-loading").first().waitFor({ state: "detached", timeout: 10_000 })
       const r = await measure(page)
       console.log(`info /settings · ${label.padEnd(15)} visible ${String(r.visible).padStart(4)} · all ${String(r.all).padStart(4)} · ${screens(r)} (not enforced)`)
       await shot(page, `settings-${slug(label)}`)
@@ -87,12 +95,13 @@ async function reportSettingsTabs(page) {
 }
 
 let over = 0
-for (const [path, [vLimit, aLimit]] of Object.entries(LIMITS)) {
+for (const [path, [heading, vLimit, aLimit]] of Object.entries(PAGES)) {
   // A fresh context per page, so pressing a button on one page cannot change what another page shows.
-  const context = await browser.newContext({ viewport: { width: 1440, height: 900 } })
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: "reduce" })
   const page = await context.newPage()
   await page.goto(`${base}/#${path}`)
-  await page.waitForTimeout(900)
+  // A loading screen can pass every word budget. Require the intended page's heading before counting.
+  await page.getByRole("main").getByRole("heading", { name: heading, level: 1, exact: true }).waitFor({ timeout: 10_000 })
   if (path === "/") await openReminderCentre(page)
   const r = await measure(page)
   const isOver = r.visible > vLimit || r.all > aLimit
@@ -104,13 +113,12 @@ for (const [path, [vLimit, aLimit]] of Object.entries(LIMITS)) {
 }
 // One role's five-step handover page (2026-11-29), as the president sees it on a fresh demo. Report only: its budget is not set
 // yet, and a page that fails to open is reported, never a reason for the check to fail.
-for (const path of REPORT_ONLY) {
-  const context = await browser.newContext({ viewport: { width: 1440, height: 900 } })
+for (const [path, heading] of Object.entries(REPORT_ONLY)) {
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: "reduce" })
   const page = await context.newPage()
   try {
     await page.goto(`${base}/#${path}`)
-    await page.getByRole("heading", { level: 1 }).waitFor({ timeout: 10_000 })
-    await page.waitForTimeout(900)
+    await page.getByRole("main").getByRole("heading", { name: heading, level: 1, exact: true }).waitFor({ timeout: 10_000 })
     const r = await measure(page)
     console.log(`info ${path.padEnd(18)} visible ${String(r.visible).padStart(4)} · all ${String(r.all).padStart(4)} · ${screens(r)} (not enforced)`)
     await shot(page, slug(path))

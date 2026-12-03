@@ -133,11 +133,11 @@ test.describe("+ New task: assign a person, one Due (PLAN 8.2, 8.3)", () => {
     expect(await noOverflow(page)).toBeLessThanOrEqual(0)
     expect((await new AxeBuilder({ page }).include("[data-testid=new-task-form]").analyze()).violations).toEqual([])
     await form.getByRole("button", { name: "Add", exact: true }).click()
-    await expect(page.locator(".board-notice")).toContainText("Sent to Sam.")
+    await expect(page.locator(".board-notice")).toContainText("Assigned to Sam.")
     await expect(page.getByTestId("new-task-form")).toHaveCount(0)
-    // 2026-11-28: a task for someone else asks once whether to email them; Not now sends nothing.
+    // A task for someone else offers one local email simulation, which can be dismissed.
     const ask = page.getByTestId("email-ask")
-    await expect(ask.getByRole("button", { name: "Send email", exact: true })).toBeFocused()
+    await expect(ask.getByRole("button", { name: "Record simulation", exact: true })).toBeFocused()
     await ask.getByRole("button", { name: "Not now", exact: true }).click()
     await expect(ask).toHaveCount(0)
     await expect(page.getByTestId("new-task")).toBeFocused()
@@ -191,7 +191,7 @@ test.describe("+ New task: assign a person, one Due (PLAN 8.2, 8.3)", () => {
     await expect.poll(() => savedTask(page, "Book a bigger room")).toBeUndefined()
   })
 
-  test("a club task links to an event, takes a quick due date and can email its owner (2026-11-28)", async ({ page }) => {
+  test("a club task links to an event, takes a quick due date and can record an email simulation", async ({ page }) => {
     await page.goto("/#/tasks")
     await closeRail(page)
     const s = await savedDemo(page)
@@ -202,27 +202,32 @@ test.describe("+ New task: assign a person, one Due (PLAN 8.2, 8.3)", () => {
     await form.getByRole("button", { name: "In 3 days", exact: true }).click()
     await expect(form.getByLabel("Due", { exact: true })).toHaveValue(addDays(s.today, 3))
     await expect(form.getByRole("button", { name: "In 3 days", exact: true })).toHaveAttribute("aria-pressed", "true")
-    await expect(form.getByTestId("new-task-link-note")).toContainText("A club task.")
-    await form.getByLabel("Link to an event").selectOption("e-night")
-    await expect(form.getByTestId("new-task-link-note")).toContainText("goes last in Sam's Marketing branch before Networking Night")
+    const event = form.getByLabel("Link to an event")
+    await expect(event).toHaveValue("")
+    await expect(form.getByTestId("new-task-link-note")).toHaveCount(0)
+    await event.selectOption("e-night")
+    await expect(form.getByTestId("new-task-link-note")).toHaveText("Also added to Sam's Marketing branch.")
     expect((await new AxeBuilder({ page }).include("[data-testid=new-task-form]").analyze()).violations).toEqual([])
     await form.getByRole("button", { name: "Add", exact: true }).click()
     const ask = page.getByTestId("email-ask")
-    await expect(ask).toContainText("Email Sam about this task?")
+    await expect(ask).toContainText("Simulate an email to Sam?")
     expect((await new AxeBuilder({ page }).include("[data-testid=email-ask]").analyze()).violations).toEqual([])
-    await ask.getByRole("button", { name: "Send email", exact: true }).click()
-    await expect(page.locator(".board-notice")).toContainText("Emailed Sam.")
+    await ask.getByRole("button", { name: "Record simulation", exact: true }).click()
+    await expect(page.locator(".board-notice")).toContainText("Simulated email recorded for Sam.")
     const task = await savedTask(page, "Print name badges")
     expect(task).toMatchObject({ eventId: "e-night", clubTask: true, ownerId: "sam", clubDeadline: addDays(s.today, 3), placement: { branchId: "marketing" } })
     expect((await savedDemo(page)).taskEmails).toEqual([expect.objectContaining({ nodeId: task.id, toId: "sam" })])
-    // It stays under Club tasks, tagged with its event, and the type filter keeps it with the club tasks.
+    // It stays in the Club tasks group, tagged with its event, after refresh.
+    await page.reload()
+    await closeRail(page)
     await page.getByLabel("Task scope").selectOption("team")
-    const row = page.getByTestId("my-tasks").getByTestId("task-card").filter({ hasText: "Print name badges" })
-    await expect(row).toContainText("Networking Night")
-    await page.getByLabel("Task type").selectOption("event")
-    await expect(row).toHaveCount(0)
-    await page.getByLabel("Task type").selectOption("club")
+    const title = "Print name badges"
+    const tasks = page.getByTestId("my-tasks")
+    const row = tasks.getByTestId("club-tasks").getByTestId("task-card").filter({ hasText: title })
     await expect(row).toHaveCount(1)
+    await expect(row).toContainText("Networking Night")
+    await expect(tasks.getByTestId("event-tasks").getByTestId("task-card").filter({ hasText: title })).toHaveCount(0)
+    expect((await savedDemo(page)).taskEmails).toEqual([expect.objectContaining({ nodeId: task.id, toId: "sam" })])
   })
 
   test("Escape closes the form and gives focus back", async ({ page }) => {

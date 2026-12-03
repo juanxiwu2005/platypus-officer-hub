@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test"
-import { ask, closeRail, demoClock, noOverflow, resetDemo, viewAs } from "./helpers"
+import { ask, changeEventDate, closeRail, demoClock, noOverflow, resetDemo, viewAs } from "./helpers"
 import { firstEmailRecipient, openEmail } from "./reminderHelpers"
 import { confirmHandover, incomingIdOf, meet, nameNext, openRolePage, openStep, setLearning } from "./handoffHelpers"
 
@@ -120,7 +120,7 @@ test("a new event funding application starts in Events and remains available aft
 test("Plan B appears when the funding decision date is reached without approval", async ({ page }) => {
   await page.goto("/#/events?event=e-night")
   await closeRail(page)
-  await page.getByLabel("Event date", { exact: true }).fill("2026-11-19")
+  await changeEventDate(page, "2026-11-19")
   await page.getByTestId("view-budget").click()
   await demoClock(page, 10)
   await demoClock(page, 3)

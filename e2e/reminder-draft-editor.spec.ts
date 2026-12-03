@@ -117,6 +117,7 @@ test("Send all is disabled while one draft has a missing link, names the person,
   const fix = await openDraft(page, "jordan")
   await fix.getByTestId("rq-draft-putback").click()
   await expect(page.getByTestId("rq-feedback")).toHaveText("")
+  await closeRail(page)
   await page.getByTestId("send-all-digests").click()
   await expect.poll(async () => (await read(page)).reminderRuntime!.digests?.length ?? 0).toBe(3)
   const snaps = (await read(page)).reminderRuntime!.digests!

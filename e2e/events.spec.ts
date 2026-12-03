@@ -71,7 +71,7 @@ test("a pointer hovers a step; touch opens its details with the same Due", async
 })
 
 test("moving an upstream due date later reschedules its dependants and flags the rule break in red", async ({ page }) => {
-  await page.getByLabel("Event date", { exact: true }).fill("2026-11-19")
+  await changeEventDate(page, "2026-11-19")
   await page.goto("/#/tasks")
   await page.getByLabel("Task scope").selectOption("team")
   // FB-6: a link between calibrated steps means finish order, so Purchase Request moves to Budget Approval's new date. Thu Nov 5 is

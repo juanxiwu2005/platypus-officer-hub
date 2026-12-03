@@ -42,7 +42,7 @@ test.describe("with motion", () => {
   })
   test("the side navigation changes background only, it does not move", async ({ page }) => {
     await page.goto("/#/")
-    const link = page.locator(".sidenav a", { hasText: "Handoff" })   // FB-8: Team is folded into More
+    const link = page.getByRole("navigation", { name: "Sections" }).getByRole("link", { name: "Team", exact: true })
     await link.hover()
     await page.mouse.down()
     await page.waitForTimeout(250)

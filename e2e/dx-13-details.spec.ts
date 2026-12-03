@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test"
+import { changeEventDate } from "./helpers"
 
 // DX-13: a <details> opens and closes by growing and shrinking, not by jumping. Reduce Motion: it jumps, as before.
 async function plant(page: Page) {
@@ -50,7 +51,7 @@ test("a real disclosure in the app still opens and shows its content", async ({ 
   await page.getByTestId("view-flow").click()
   // The shared task details keep one disclosure, Schedule notes, for a step with a real schedule problem. Moving the
   // event this close to the demo day leaves Purchase Request with one (the dates still come from the rule engine).
-  await page.getByLabel("Event date", { exact: true }).fill("2026-11-10")
+  await changeEventDate(page, "2026-11-10")
   await page.getByTestId("flow-node-purchaseRequest").click()
   const notes = page.getByTestId("task-detail").locator("details.task-schedule-notes")
   const summary = notes.locator("> summary")
