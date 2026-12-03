@@ -39,7 +39,7 @@ test("constitution roles and duties flow through the shared setup into saved rol
   await page.getByLabel("Constitution file", { exact: true }).setInputFiles({ name: "constitution.txt", mimeType: "text/plain", buffer: Buffer.from("The President leads the club. The Director of Marketing leads promotion. Contact boss@example.org.") })
   await expect(page.getByTestId("reading-note")).toContainText("Suggested by AI")
   await toTeam(page)
-  expect(await chartTitles(page)).toHaveLength(6)
+  await expect.poll(() => chartTitles(page)).toHaveLength(6)
   const marketing = await pickRole(page, "Director of Marketing")
   await marketing.getByLabel("Officer name", { exact: true }).fill("Sam Okafor")
   await expect(marketing.getByRole("combobox", { name: "Reports to" }).locator("option:checked")).toHaveText("Executive Vice President")
@@ -51,7 +51,7 @@ test("constitution roles and duties flow through the shared setup into saved rol
   const role = saved.roles.find((r: { displayName: string }) => r.displayName === "Director of Marketing")
   expect(role.duties).toBe("Leads promotion.")
   expect(saved.people.find((p: { id: string }) => p.id === role.holderId).name).toBe("Sam Okafor")
-  // The shared invitation link opens the member walkthrough (ob-6; the classic Join page is gone); ?person= picks the officer to preview.
+  // The local preview link opens that officer's setup in the same browser profile.
   await page.goto(`/#/join?invite=${saved.org.inviteCode}&person=${role.holderId}`)
   await expect(page).toHaveURL(/#\/welcome\/member\/invitation\?/)
   await expect(page.getByTestId("role-card")).toContainText("Leads promotion.")

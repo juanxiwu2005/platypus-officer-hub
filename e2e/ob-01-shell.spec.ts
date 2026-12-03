@@ -7,15 +7,18 @@ import { onboardingCopy as c } from "../src/onboarding/copy"
 // four member screens and redirects for every older address.
 const scan = async (page: import("@playwright/test").Page) => (await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze()).violations.map(v => v.id)
 
-test("the founder flow shows three stages, Club, Team and Invite, and the chain follows the route (ob-7)", async ({ page }) => {
+test("the founder flow shows three stages, Club, Team and Preview, and the chain follows the route (ob-7)", async ({ page }) => {
   await page.goto("/#/welcome/founder/name")
   const chain = page.getByRole("list", { name: "Walkthrough progress" })
   await expect(chain.getByRole("listitem")).toHaveCount(3)
-  await expect(chain.getByRole("listitem")).toHaveText([/Club/, /Team/, /Invite/])
+  await expect(chain.getByRole("listitem")).toHaveText([/Club/, /Team/, /Preview/])
   await expect(chain.locator("[aria-current=step]")).toHaveText(/Club/)
   await page.goto("/#/welcome/founder/groups")
   await expect(chain.locator("[aria-current=step]")).toHaveText(/Team/)
   await expect(chain.locator(".is-done")).toHaveCount(1)
+  await page.goto("/#/welcome/founder/invite")
+  await expect(chain.locator("[aria-current=step]")).toHaveText(/Preview/)
+  await expect(chain.locator(".is-done")).toHaveCount(2)
 })
 test("the member flow has its own four steps", async ({ page }) => {
   await page.goto("/#/welcome/member/reminders")
