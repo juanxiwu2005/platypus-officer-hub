@@ -193,9 +193,11 @@ test("both screens have no accessibility problems, in light and dark", async ({ 
 })
 test("each screen stays within 40 words you see at once, and nothing overflows the phone", async ({ page }) => {
   await page.goto("/#/welcome/member/invitation"); await cont(page)
-  for (const path of ["busy-weeks", "done"]) {
+  await expect(page).toHaveURL(/member\/reminders$/)
+  // Wait for the screen itself: the previous screen's heading is also a visible h1, so counting after `main h1` alone can read Reminders.
+  for (const [path, mark] of [["busy-weeks", "week-strip"], ["done", "join-chart"]]) {
     await page.evaluate(p => { location.hash = `#/welcome/member/${p}` }, path)
-    await expect(page.locator("main h1")).toBeVisible()
+    await expect(page.getByTestId(mark)).toBeVisible()
     expect(await words(page), path).toBeLessThanOrEqual(40)
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), path).toBe(true)
     const next = page.getByRole("button", { name: path === "done" ? "Open my tasks" : "Continue" })
