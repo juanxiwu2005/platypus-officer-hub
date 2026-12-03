@@ -1,0 +1,75 @@
+import type { Action } from "../data/store"
+import type { DemoState } from "../data/types"
+
+/**
+ * The contract between the browser and /api/club/* (server migration step 1, docs/server-migration/PLAN.md).
+ * Types only, plus the list of actions the server refuses, so both sides share one definition.
+ */
+
+/** One club as the server returns it to one member: the state with viewerId set to that member's person. */
+export interface ClubSnapshot {
+  clubId: string
+  version: number
+  personId: string
+  state: DemoState
+}
+
+export interface Membership {
+  clubId: string
+  name: string
+  personId: string
+  isAdmin: boolean
+}
+
+/** GET /api/club/me */
+export interface MeResponse {
+  userId: string
+  email: string | null
+  clubs: Membership[]
+}
+
+/** GET /api/club/load?club=<id>&since=<version>: `unchanged` when the server's version equals `since`. */
+export type LoadResponse = { ok: true; snapshot: ClubSnapshot } | { ok: true; unchanged: true; version: number }
+
+/** POST /api/club/actions */
+export interface ActionsRequest {
+  clubId: string
+  actions: Action[]
+}
+
+/** `refused` lists the indexes of actions that changed nothing for this person (the app's rules or the server's list refused them). */
+export interface ActionsResponse {
+  ok: true
+  snapshot: ClubSnapshot
+  refused: number[]
+}
+
+/** POST /api/club/create: the completeSetup action the founder onboarding built. */
+export interface CreateRequest {
+  action: Extract<Action, { type: "completeSetup" }>
+}
+
+/** POST /api/club/join: the invite link's code and the officer seat it names. */
+export interface JoinRequest {
+  invite: string
+  person: string
+}
+
+export type ClubErrorReason = "signin" | "not_member" | "invalid" | "seat_taken" | "already_member" | "busy" | "unavailable"
+
+export interface ClubError {
+  ok: false
+  reason: ClubErrorReason
+  message: string
+}
+
+/**
+ * Actions a signed-in member may never send to the server: switching who you are, resetting or importing the club, the simulated
+ * clock, creating a club through the action path (use /create), and the same-browser link actions that act for another person.
+ */
+export const SERVER_REFUSED_ACTIONS: ReadonlySet<Action["type"]> = new Set<Action["type"]>(["setViewer", "reset", "replace", "advanceClock", "completeSetup", "officerAction", "taskAccessAction"])
+
+/** Most actions sent in one request. */
+export const MAX_ACTIONS_PER_REQUEST = 20
+/** Largest request body the server reads, in bytes (a whole club can travel in `replace`, which is refused, so ordinary actions are small). */
+export const MAX_REQUEST_BYTES = 256_000
