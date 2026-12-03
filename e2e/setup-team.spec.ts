@@ -218,35 +218,47 @@ for (const width of [375, 390, 768]) {
 
 test("Settings and officer setup keep drafts and report browser storage failure without claiming success", async ({ page }) => {
   await page.goto("/#/settings")
+  const settings = page.getByTestId("club-settings")
+  await expect(settings).toBeVisible()
   const before = await page.evaluate(() => localStorage.getItem("platypus.v1.demo"))
   // Fail the real persistence boundary after the app has loaded a valid workspace.
   await page.evaluate(() => {
     const original = Storage.prototype.setItem
-    Object.defineProperty(window, "restoreDemoStorage", { value: () => { Storage.prototype.setItem = original } })
+    let blocked = true
+    Object.defineProperty(window, "blockDemoStorage", { value: (next: boolean) => { blocked = next } })
     Storage.prototype.setItem = function(key, value) {
-      if (key === "platypus.v1.demo") throw new DOMException("Simulated full browser storage", "QuotaExceededError")
+      if (blocked && key === "platypus.v1.demo") throw new DOMException("Simulated full browser storage", "QuotaExceededError")
       original.call(this, key, value)
     }
   })
-  const settings = page.getByTestId("club-settings")
+  const blockWrites = (blocked: boolean) => page.evaluate(next => (window as Window & { blockDemoStorage: (blocked: boolean) => void }).blockDemoStorage(next), blocked)
   await settings.getByLabel("Club name", { exact: true }).fill("Fictional unsaved club")
   await expect(settings.getByRole("status")).toContainText("Saving failed")
   await expect(settings.getByRole("status")).not.toContainText("Saved")
   await expect(page.getByTestId("storage-banner")).toContainText("could not be saved")
   expect(await page.evaluate(() => localStorage.getItem("platypus.v1.demo"))).toBe(before)
   await expect(settings.getByLabel("Club name", { exact: true })).toHaveValue("Fictional unsaved club")
-  await page.getByRole("button", { name: "People & roles", exact: true }).click()
+  const peopleTab = page.getByRole("button", { name: "People & roles", exact: true })
+  await peopleTab.click()
+  await expect(settings.getByLabel("Club name", { exact: true })).toHaveValue("Fictional unsaved club")
+  await blockWrites(false)
+  await page.getByTestId("storage-banner").getByRole("button", { name: "Retry browser saving" }).click()
+  await expect(page.getByTestId("storage-banner")).toHaveCount(0)
+  const savedClub = await page.evaluate(() => localStorage.getItem("platypus.v1.demo"))
+  expect(JSON.parse(savedClub!).org.name).toBe("Fictional unsaved club")
+  await peopleTab.click()
   await page.getByTestId("people-settings").getByText("Invite officers", { exact: true }).click()
   await page.getByTestId("people-settings").getByRole("link", { name: "Try officer setup", exact: true }).click()
+  await blockWrites(true)
   // The member walkthrough keeps its choices in this tab and saves only on Done, which says when the browser refuses the save.
   await page.getByRole("button", { name: c.next, exact: true }).click()
   await page.getByRole("radio", { name: "Email" }).check()
   await page.getByRole("button", { name: c.next, exact: true }).click()
   await page.getByRole("button", { name: c.next, exact: true }).click()
   await expect(page.getByTestId("save-refused")).toContainText(c.member.done.storageFailed)
-  expect(await page.evaluate(() => localStorage.getItem("platypus.v1.demo"))).toBe(before)
+  expect(await page.evaluate(() => localStorage.getItem("platypus.v1.demo"))).toBe(savedClub)
   expect(await page.evaluate(() => sessionStorage.getItem("platypus.v1.onboarding.member"))).not.toBeNull()   // kept for Try again
-  await page.evaluate(() => (window as Window & { restoreDemoStorage: () => void }).restoreDemoStorage())
+  await blockWrites(false)
   await page.getByTestId("save-refused").getByRole("button", { name: c.member.done.retry }).click()
   await expect(page.getByTestId("save-refused")).toHaveCount(0)
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem("platypus.v1.demo")!).people.find((p: { id: string }) => p.id === "maya").channels)).toEqual(["email"])
