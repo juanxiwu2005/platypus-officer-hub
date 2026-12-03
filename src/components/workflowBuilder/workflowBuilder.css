@@ -57,3 +57,12 @@
   .wfb-toolbar { align-items: flex-start; }
   .wfb-scroll { max-height: 65vh; }
 }
+/* Task Details (adaptive milestone workflow): team and deadline pills, the Advanced section, and deadline notes. */
+.wfb-pills { display: flex; flex-wrap: wrap; gap: var(--s3); }
+.wfb-pills .chip[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-ink); font-weight: 600; }
+.wfb-pills .chip:disabled { cursor: not-allowed; opacity: .6; }
+.wfb-note { color: var(--warn); }
+.wfb-advanced { border-top: 1px solid var(--line); padding-top: var(--s4); }
+.wfb-advanced > summary { cursor: pointer; font-size: var(--fs-md); font-weight: 600; color: var(--ink); }
+.wfb-advanced[open] > summary { margin-bottom: var(--s5); }
+.wfb-adopt { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s4); padding: var(--s4) var(--s5); border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface-2); font-size: var(--fs-sm); }
