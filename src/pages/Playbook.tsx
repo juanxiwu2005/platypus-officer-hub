@@ -22,6 +22,7 @@ export default function Playbook() {
   const { state, dispatch, getState } = useStore()
   const viewer = playbookViewer(state)
   const [category, setCategory] = useState<string>("all")
+  const [start, setStart] = useState(0)
   const [limit, setLimit] = useState(QUESTIONS_PER_VIEW)
   const [openIds, setOpenIds] = useState<string[]>([])
   /** Rows whose other answers ("N more") are shown. */
@@ -38,25 +39,31 @@ export default function Playbook() {
   useEffect(() => {
     if (lastViewer.current === viewer.id) return
     lastViewer.current = viewer.id
-    setOpenIds([]); setAllIds([]); setLimit(QUESTIONS_PER_VIEW)
+    setOpenIds([]); setAllIds([]); setStart(0); setLimit(QUESTIONS_PER_VIEW)
   }, [viewer.id])
 
-  // Details posted a question or an answer, or picked a similar question: show that row open, down to it in the list.
+  // Details posted or picked a question. Show its bounded page with that row open.
   const latest = useRef({ category, viewer })
   latest.current = { category, viewer }
   useEffect(() => {
     const onShow = (e: Event) => {
       const { questionId, answerId } = (e as CustomEvent<PlaybookShowDetail>).detail ?? {}
+      const { category: cat, viewer: who } = latest.current
       // The event comes right after a dispatch: read the store as it is now, not as this page last rendered it.
       requestAnimationFrame(() => {
-        const now = getState(), { category: cat, viewer: who } = latest.current
-        const q = liveQuestion(playbookOf(now), questionId) ?? { id: questionId, category: cat }
-        const nextCat = cat === "all" || cat === q.category ? cat : q.category
+        const now = getState()
+        const q = liveQuestion(playbookOf(now), questionId)
+        if (!q || playbookViewer(now).id !== who.id) return
+        const all = questionsFor(now)
+        const allIndex = all.findIndex(x => x.id === q.id)
+        if (allIndex < 0) return
+        const nextCat = cat === "all" && allIndex < QUESTIONS_PER_VIEW ? cat : q.category
+        const index = (nextCat === "all" ? all : questionsFor(now, { category: nextCat })).findIndex(x => x.id === q.id)
         setCategory(nextCat)
-        setOpenIds(ids => ids.includes(q.id) ? ids : [...ids, q.id])
-        if (answerId && answerSet(now, q.id).alternates.some(a => a.id === answerId)) setAllIds(ids => ids.includes(q.id) ? ids : [...ids, q.id])
-        const index = questionsFor(now, { category: nextCat === "all" ? null : nextCat }).findIndex(x => x.id === q.id)
-        setLimit(l => nextCat === cat ? Math.max(l, index + 1) : Math.max(QUESTIONS_PER_VIEW, index + 1))
+        setStart(Math.floor(index / QUESTIONS_PER_VIEW) * QUESTIONS_PER_VIEW)
+        setLimit(QUESTIONS_PER_VIEW)
+        setOpenIds([q.id])
+        setAllIds(answerId && answerSet(now, q.id).alternates.some(a => a.id === answerId) ? [q.id] : [])
         if (who.canMarkRead) dispatch(playbookDispatch({ kind: "markRead", questionId: q.id }))
       })
     }
@@ -66,13 +73,15 @@ export default function Playbook() {
 
   const total = questionsFor(state).length
   const questions = questionsFor(state, { category: category === "all" ? null : category })
-  const shown = questions.slice(0, limit)
-  const more = Math.min(questions.length - shown.length, QUESTIONS_PER_VIEW)
+  const lastStart = Math.floor(Math.max(0, questions.length - 1) / QUESTIONS_PER_VIEW) * QUESTIONS_PER_VIEW
+  const offset = Math.min(start, lastStart)
+  const shown = questions.slice(offset, offset + limit)
+  const more = Math.min(questions.length - offset - shown.length, QUESTIONS_PER_VIEW)
   const clubCategories = playbookOf(state).categories ?? []
   const clubSelected = clubCategories.some(c => c.id === category)
   const showClub = moreCategories || clubSelected
 
-  const filter = (cat: string) => { setCategory(cat); setLimit(QUESTIONS_PER_VIEW) }
+  const filter = (cat: string) => { setCategory(cat); setStart(0); setLimit(QUESTIONS_PER_VIEW) }
   const toggle = (id: string) => {
     if (openIds.includes(id)) {
       setOpenIds(openIds.filter(x => x !== id))
@@ -86,7 +95,7 @@ export default function Playbook() {
   }
   const deleteQuestion = (id: string) => {
     // The focus moves to the next row, else the previous one, else "Add experience".
-    const i = questions.findIndex(q => q.id === id), next = questions[i + 1] ?? questions[i - 1]
+    const i = shown.findIndex(q => q.id === id), next = shown[i + 1] ?? questions[offset + i - 1]
     dispatch(playbookDispatch({ kind: "deleteQuestion", questionId: id }))
     setOpenIds(ids => ids.filter(x => x !== id))
     if (detail && liveQuestion(playbookOf(state), detail.questionId)?.id === id) rail.closeDetail()
@@ -125,6 +134,7 @@ export default function Playbook() {
           }}>More</button>}
           {showClub && clubCategories.map(chip)}
         </div>
+        {offset > 0 && <button type="button" className="btn small pb-show-more" onClick={() => { setStart(offset - QUESTIONS_PER_VIEW); setLimit(QUESTIONS_PER_VIEW) }}>Show previous {QUESTIONS_PER_VIEW}</button>}
         {shown.length
           ? <ul className="pb-questions">
             {shown.map(q => <QuestionRow key={q.id} q={q} viewer={viewer} read={isRead(state, viewer.id, q.id)} open={openIds.includes(q.id)} onToggle={() => toggle(q.id)} onDelete={() => deleteQuestion(q.id)}
