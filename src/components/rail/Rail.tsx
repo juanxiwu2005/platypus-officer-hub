@@ -12,6 +12,7 @@ import { trapTabKey } from "../../lib/focus"
 // Ask, task details and reminders stay eager for Today. Auxiliary editors load when opened.
 const PlanTaskPanel = lazy(() => import("../../reminders/PlanTaskPanel"))
 const FundingDetail = lazy(() => import("../../pages/Funding").then(module => ({ default: module.FundingDetail })))
+const BudgetLineDetail = lazy(() => import("./BudgetLineDetail"))
 const TaskDetail = lazy(() => import("../TaskDetail").then(module => ({ default: module.TaskDetail })))
 const PartnerDetail = lazy(() => import("../crm/ContactDetail").then(module => ({ default: module.PartnerDetail })))
 const OrgDetail = lazy(() => import("../crm/OrgDetail").then(module => ({ default: module.OrgDetail })))
@@ -100,7 +101,9 @@ function DetailView() {
   const d = rail.detail!
   const box = useRef<HTMLDivElement>(null)
   // Every kind of detail takes focus when it opens or changes (unless it already put focus inside itself).
-  const key = d.kind === "node" || d.kind === "task" || d.kind === "nudge" || d.kind === "partner" || d.kind === "reminderItem" || d.kind === "roles" ? `${d.kind}:${d.id}` : d.kind === "event" ? `${d.kind}:${d.eventId}${d.action ? `:${d.action}:${d.at ?? 0}` : ""}` : d.kind === "funding" ? `${d.kind}:${d.eventId}` : d.kind === "cheer" ? `${d.kind}:${(d.toIds ?? []).join(",")}:${d.nodeId ?? ""}` : d.kind === "newEvent" || d.kind === "playbookNew" ? `${d.kind}:${d.n}` : d.kind === "playbookAnswer" ? `${d.kind}:${d.questionId}:${d.answerId}:${d.compose}` : d.kind
+  const key = d.kind === "budgetLine"
+    ? `budgetLine:${d.eventId}:${d.lineId ?? "new"}`
+    : d.kind === "node" || d.kind === "task" || d.kind === "nudge" || d.kind === "partner" || d.kind === "reminderItem" || d.kind === "roles" ? `${d.kind}:${d.id}` : d.kind === "event" ? `${d.kind}:${d.eventId}${d.action ? `:${d.action}:${d.at ?? 0}` : ""}` : d.kind === "funding" ? `${d.kind}:${d.eventId}` : d.kind === "cheer" ? `${d.kind}:${(d.toIds ?? []).join(",")}:${d.nodeId ?? ""}` : d.kind === "newEvent" || d.kind === "playbookNew" ? `${d.kind}:${d.n}` : d.kind === "playbookAnswer" ? `${d.kind}:${d.questionId}:${d.answerId}:${d.compose}` : d.kind
   useEffect(() => {
     box.current?.scrollTo?.({ top: 0 })
     if (box.current && !box.current.contains(document.activeElement)) box.current.focus()
@@ -147,6 +150,7 @@ function DetailView() {
     case "reminderHistory": body = <ReminderHistoryPanel />; break
     case "reminderItem": body = <BoardItemDetail id={d.id} />; break
     case "funding": body = <FundingDetail eventId={d.eventId} />; break
+    case "budgetLine": body = <BudgetLineDetail key={`${state.viewerId}:${key}`} eventId={d.eventId} lineId={d.lineId} />; break
     case "event": body = <EventDetail key={`${d.eventId}:${d.action ?? ""}:${d.at ?? 0}`} eventId={d.eventId} created={d.created} action={d.action} />; break
     case "newEvent": body = <NewEventDetail n={d.n} />; break
     case "partner": body = <PartnerDetail id={d.id} />; break

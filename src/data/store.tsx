@@ -38,7 +38,7 @@ import { withSettingsDefaults } from "./settingsDefaults"
 import type { NodeStatus, OrgSettings, ReminderMode } from "./types"
 import { canMoveTask, moveTask } from "./board"
 import { addContact, addOrganization, deleteContact, deleteOrganization, logInteraction, updateContact, updateInteraction, updateOrganization, type ContactInput, type ContactPatch, type InteractionInput, type OrgPatch } from "./crm"
-import { syncBudgetFlow } from "../engine/eventBudget"
+import { NEW_BUDGET_LINE, syncBudgetFlow } from "../engine/eventBudget"
 import { attemptLastAt, firstEventChoice, loadOnboardingRecord, rearm, reminderModeChoice, type OnboardingAttempt, type OnboardingRecord } from "../lib/onboardingRecord"
 import { azTime, currentSession, keeper, loadBook, onSessionStart, SITTING_MS, type Book, type Keep, type StudySession } from "../lib/studySession"
 import { FLOW_VERSION } from "../onboarding/record"
@@ -144,7 +144,7 @@ export type Action =
   | { type: "fundingSpend"; eventId:string; spent:number }
   | { type: "fundingSpendBy"; eventId:string; date:string }
   | { type: "fundingPackage"; eventId:string; application:ApplicationPackage }
-  | { type: "budgetLineAdd"; eventId: string }
+  | { type: "budgetLineAdd"; eventId: string; initial?: Omit<BudgetLineItem, "id"> }
   | { type: "budgetLineUpdate"; eventId: string; id: string; patch: Partial<Omit<BudgetLineItem, "id">> }
   | { type: "budgetLineDelete"; eventId: string; id: string }
   | { type: "contacted"; id:string }
@@ -502,7 +502,8 @@ function baseReducer(state: DemoState, action: Action): DemoState {
       const event = state.events.find(e => e.id === action.eventId)
       if (!event || !canEditBudget(state)) return state
       const number = nextCounter((event.budgetItems ?? []).map(item => item.id), /:budget:(\d+)$/)
-      return withBudgetItems(state, event.id, [...(event.budgetItems ?? []), { id: `${event.id}:budget:${number}`, item: "New line item", quantity: 1, pricePerUnit: 0, source: "none", status: "not_started", category: "general" }])
+      const fields = action.initial ? cleanBudgetPatch(action.initial) : {}
+      return withBudgetItems(state, event.id, [...(event.budgetItems ?? []), { ...NEW_BUDGET_LINE, ...fields, id: `${event.id}:budget:${number}` }])
     }
     case "budgetLineUpdate": {
       const event = state.events.find(e => e.id === action.eventId)

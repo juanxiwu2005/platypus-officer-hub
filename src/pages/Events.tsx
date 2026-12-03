@@ -57,6 +57,9 @@ export default function Events() {
   const ev = entry.linked ? entry.event : state.events.find(e => e.id === params.get("event")) ?? state.events.find(e => !e.archived) ?? state.events[0]
   // Editing belongs to one event: choosing another event closes it.
   useEffect(() => { setEditingFlow(false) }, [ev?.id])
+  useEffect(() => {
+    if (rail.detail?.kind === "budgetLine" && (view !== "budget" || rail.detail.eventId !== ev?.id)) rail.closeDetail()
+  }, [rail.detail, rail.closeDetail, view, ev?.id])
   const eventsByDate = useMemo(() => [...state.events].sort((a, b) => a.date.localeCompare(b.date) || a.name.localeCompare(b.name)), [state.events])
   const listed = useMemo(() => eventsByDate.filter(e => !e.archived), [eventsByDate])
   const archived = useMemo(() => eventsByDate.filter(e => e.archived), [eventsByDate])

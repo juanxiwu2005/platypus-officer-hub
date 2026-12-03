@@ -31,6 +31,18 @@ describe("Event Budget", () => {
     expect(reducer(edited, { type: "budgetLineDelete", eventId: "e-speaker", id: line.id }).events.find(event => event.id === "e-speaker")!.budgetItems).toHaveLength(1)
   })
 
+  it("adds all edited values in one action and still rejects writes from an incoming officer", () => {
+    const eventId = "e-speaker"
+    const state = { ...seedDemo(undefined, "v2"), viewerId: "sam" }
+    const action = { type: "budgetLineAdd", eventId, initial: { item: "  Fictional signs  ", quantity: 3, pricePerUnit: 12.5, category: "general", source: "sponsor", status: "quote_gather" } } as const
+    const added = reducer(state, action)
+    const lines = added.events.find(event => event.id === eventId)!.budgetItems!
+    expect(lines).toHaveLength(2)
+    expect(lines.at(-1)).toMatchObject({ ...action.initial, item: "Fictional signs", id: "e-speaker:budget:2" })
+    const incoming = { ...state, people: state.people.map(p => p.id === "sam" ? { ...p, incomingFor: "r-marketing" } : p) }
+    expect(reducer(incoming, action)).toBe(incoming)
+  })
+
   it("requires Food Exception Permit only for food lines", () => {
     const general = { id: "general", item: "Signs", quantity: 1, pricePerUnit: 20, source: "none" as const, category: "general" as const, status: "not_started" as const }
     const food = { ...general, id: "food", category: "food" as const }

@@ -18,6 +18,7 @@ export type Detail =
   /** One tile of the home page's traffic-light board (2026-12-02): `mail:`, `sent:`, `going:`, `held:` + person, `task:` or `fix:` + task. */
   | { kind: "reminderItem"; id: string }
   | { kind: "funding"; eventId: string }
+  | { kind: "budgetLine"; eventId: string; lineId?: string }
   /** One event's Details: read-only facts with Edit, and Cancel, Archive or Delete. `created` names the change set that just created it. */
   | { kind: "event"; eventId: string; created?: string; action?: EventAction; at?: number }
   /** The New event form (Events design A v2, 2026-12-02): it opens in Details, and the same panel shows the event once created. `n` counts presses. */
