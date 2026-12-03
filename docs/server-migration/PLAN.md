@@ -59,7 +59,11 @@ Built and verified; server mode is **off** everywhere until the owner sets the v
 3. **Supabase → Authentication → Emails → SMTP.** The built-in sender only reaches the project's own team members and only a few
    emails an hour: enough for Juanxi to test, not for officers. Add a custom SMTP sender before inviting anyone; it is also step 2's
    email sender.
-4. Optional: add `{{ .Token }}` to the Magic Link email template so the 6-digit code also appears in the email.
+4. **Supabase → Authentication → Emails → Templates.** Supabase's default emails carry only the link, so the sign-in screen's
+   6-digit code is missing until the templates show it. Add `Your code: {{ .Token }}` to both **Magic Link** (returning accounts)
+   and **Confirm signup** (an address signing in for the first time). The link keeps working either way.
+   All four Netlify Supabase values must come from the same project (`kvfekliclfnxfszgkspb`): a URL or key from another project
+   signs in there and then fails with `Supabase REST 404` in the function log, because the tables exist only in `platypus`.
 5. Production: set the same variables for the Production context only when Juanxi approves the switch. Until then production is the
    browser demo.
 
