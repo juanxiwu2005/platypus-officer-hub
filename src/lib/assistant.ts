@@ -40,7 +40,7 @@ export interface ChatMsg { id: string; role: "user" | "assistant"; text?: string
  * sent to /api/chat as `playbookQuestion` (docs/feedback-fix/PLAYBOOK_ASK_INTERFACE.md); `focus` itself stays kind, id and title.
  */
 export type Focus =
-  | { kind: "node" | "event" | "page"; id: string; title: string }
+  | { kind: "node" | "event" | "page" | "policy-source"; id: string; title: string }
   | { kind: "playbook-question"; id: string; title: string; playbookQuestion: PlaybookAskContext }
 /**
  * `refine`: the assistant's reading of the same message, still on its way. The panel shows the reply at once and
@@ -204,10 +204,10 @@ const tasksCard = (s: DemoState, viewerId: string, scope: TaskScope, limit: numb
 /** The local answers that load with their first question (assistantLocal.ts), outside the startup bundle. */
 const local = () => import("./assistantLocal")
 
-async function ruleReply(question: string, s: DemoState, signal?: AbortSignal): Promise<Reply> {
+async function ruleReply(question: string, s: DemoState, signal?: AbortSignal, alreadyAsked = false): Promise<Reply> {
   let answer: Pick<RuleAnswer, "inScope" | "answer" | "citations" | "model" | "provider">, label: string
   try {
-    if (!s.aiEnabled) throw new Error("AI off")
+    if (!s.aiEnabled || alreadyAsked) throw new Error("Use the local rule book")
     // Legacy R01–R16 questions retain their deterministic renderer. Everything else is searched in the
     // 64-record policy archive on the server; detailed text never enters the browser bundle.
     if (/\bR\d{2}\b/i.test(question) || keywordRules(question).length) {
@@ -279,7 +279,8 @@ async function aiReply(t: string, s: DemoState, viewerId: string, focus: Focus |
       ...(focus?.kind === "playbook-question" && opts.purpose !== "form" ? { playbookQuestion: focus.playbookQuestion } : {}),
       history: history.slice(-6).map(m => ({ role: m.role, text: m.text ?? m.cards?.map(c => c.kind === "text" ? c.text : c.kind).join(" ") ?? "" })),
     }, aiWaitMs(), opts.signal)
-    const cards = sanitizeCards(r.cards, commandContext(s), knownDates(data))
+    const checked = sanitizeCards(r.cards, commandContext(s), knownDates(data))
+    const cards = opts.purpose === "form" ? checked.filter(card => card.kind === "form" || card.kind === "text") : checked
     const label = r.source === "ai" ? `AI draft${r.model ? ` · ${r.model}` : ""}` : "Platypus"
     return cards.length ? fromWire(cards, t, s, viewerId, label, focus ?? null) : null
   } catch (e) {
@@ -306,6 +307,7 @@ function localPlanReply(t: string, s: DemoState, why: AiMiss | "off" | "stopped"
  */
 export async function respond(text: string, s: DemoState, viewerId: string, focus: Focus | null, page: string, history: ChatMsg[], signal?: AbortSignal): Promise<Reply> {
   const t = text.trim()
+  if (focus?.kind === "policy-source") return (await local()).selectedPolicyReply(t, focus.id, s.aiEnabled, signal)
   const focusNode = focus?.kind === "node" ? s.nodes.find(n => n.id === focus.id) : undefined
   const focusEvent = focus?.kind === "event" ? s.events.find(e => e.id === focus.id) : focusNode?.eventId ? s.events.find(e => e.id === focusNode.eventId) : undefined
   const limit = Math.max(1, Math.min(10, Number(t.match(/\b(\d{1,2})\b/)?.[1] ?? 5)))
@@ -343,17 +345,20 @@ export async function respond(text: string, s: DemoState, viewerId: string, focu
   // Asked from a Playbook question (Ask AI on its row): the message goes to /api/chat first, with the question's context as
   // `playbookQuestion`, so the assistant sees the club's answers. With AI off, or when the AI has nothing, the usual answers below
   // apply unchanged (a rule question still gets the rule book's keyword answer).
-  if (focus?.kind === "playbook-question" && s.aiEnabled) {
+  const askedPlaybook = focus?.kind === "playbook-question" && s.aiEnabled
+  let miss: AiMiss | undefined
+  if (askedPlaybook) {
     try {
       const ai = await aiReply(t, s, viewerId, focus, page, history, { rethrow: true, signal })
       if (ai?.cards.length) return ai
     } catch (e) {
       if (wasStopped(e)) return { cards: [textCard(`Stopped. ${HELP}`)], source: STOPPED_SOURCE }
+      miss = aiMiss(e)
     }
   }
   // A policy/source question has precedence over shortcuts. This prevents "top three rules" from
   // incorrectly becoming the user's top-five task table.
-  if (POLICY_REFERENCE_RE.test(t)) return ruleReply(t, s, signal)
+  if (POLICY_REFERENCE_RE.test(t)) return ruleReply(t, s, signal, askedPlaybook)
   if (TOP_TASK_RE.test(t)) return { cards: [tasksCard(s, viewerId, /team|club|everyone/i.test(t) ? "team" : "mine", limit)], source: "Ranked by risk, then start date" }
   if (STUCK_RE.test(t)) return { cards: [tasksCard(s, viewerId, "stuck", limit)], source: "Platypus" }
   if (NUDGE_RE.test(t)) return { cards: [tasksCard(s, viewerId, "risk", 3, focusEvent?.id)], source: "Forecast" }
@@ -381,26 +386,26 @@ export async function respond(text: string, s: DemoState, viewerId: string, focu
     if (pick) return { cards: [{ kind: "nudge", nodeId: pick.id }], source: "Platypus" }
   }
   const ops = parseCommand(t, commandContext(s))
-  if (ops.length && ops.every(o => o.op === "answer_question") || RULE_Q_RE.test(t)) return ruleReply(t, s, signal)
+  if (ops.length && ops.every(o => o.op === "answer_question") || RULE_Q_RE.test(t)) return ruleReply(t, s, signal, askedPlaybook)
   if (ops.length && !ops.some(o => o.op === "answer_question")) {
     const source = s.aiEnabled ? "Platypus" : "Platypus · AI off"
     return { ...splitChanges(t, ops, source), source }
   }
-  if (s.aiEnabled) {
+  if (s.aiEnabled && !askedPlaybook) {
     try {
       const ai = await aiReply(t, s, viewerId, focus, page, history, { rethrow: true, signal })
       if (ai?.cards.length) return ai
     } catch (e) {
       // FB-1: the person pressed Stop. Answer from this browser at once; the AI's answer can no longer arrive.
       if (wasStopped(e)) return looksLikePlan(t, s) ? localPlanReply(t, s, "stopped") : { cards: [textCard(`Stopped. ${HELP}`)], source: STOPPED_SOURCE }
-      if (RULE_Q_RE.test(t)) return ruleReply(t, s)
-      // Planning something must never end in a dead end: the form from the person's own words (dates from their text only).
-      if (looksLikePlan(t, s)) return localPlanReply(t, s, aiMiss(e))
-      return aiMiss(e) === "timeout"
-        ? { cards: [textCard(`The AI didn't answer in time. ${HELP}`)], source: "Local fallback · AI didn't answer in time" }
-        : { cards: [textCard(`The AI service is unavailable right now. ${HELP}`)], source: "Local fallback · server unavailable" }
+      miss = aiMiss(e)
     }
-  } else if (looksLikePlan(t, s)) return localPlanReply(t, s, "off")
+  }
+  // Planning something must never end in a dead end. Dates in the fallback form come only from the person's words.
+  if ((miss || !s.aiEnabled) && looksLikePlan(t, s)) return localPlanReply(t, s, miss ?? "off")
+  if (miss) return miss === "timeout"
+    ? { cards: [textCard(`The AI didn't answer in time. ${HELP}`)], source: "Local fallback · AI didn't answer in time" }
+    : { cards: [textCard(`The AI service is unavailable right now. ${HELP}`)], source: "Local fallback · server unavailable" }
   if (RULE_Q_RE.test(t)) return { cards: [{ kind: "rule", question: t, answer: RULE_REFUSAL, citations: [], inScope: false, label: "Matched by keywords · AI off" }], source: "Rule book" }
   return { cards: [textCard(s.aiEnabled ? `I couldn't safely match that. ${HELP}` : `AI is off, so I can only handle set requests. ${HELP}`)], source: "Platypus" }
 }

@@ -57,7 +57,7 @@ interface RailValue {
   setWorkflowDetail: (content: ReactNode | null) => void
   workflowDetail: ReactNode | null
   /** Put a question into the Ask box (and send it if `send`). Ends any Playbook question context. */
-  ask: (text: string, send?: boolean) => void
+  ask: (text: string, send?: boolean, policySourceId?: string) => void
   /**
    * Ask AI on a Playbook question: the question goes into the Ask box (not sent) and Ask looks at it ("Looking at: …"), so a
    * message sent while the chip shows carries the context as `playbookQuestion` (docs/feedback-fix/PLAYBOOK_ASK_INTERFACE.md).
@@ -66,13 +66,13 @@ interface RailValue {
   /** The Playbook question Ask is looking at, until the chip is closed, another question is asked from elsewhere, or the page changes. */
   askContext: PlaybookAskContext | null
   clearAskContext: () => void
-  pending: { text: string; send: boolean; n: number } | null
+  pending: { text: string; send: boolean; n: number; policySourceId?: string } | null
   takePending: () => void
   /** A new event waiting for its plan check (M2b). Kept here so it survives the Ask panel closing on a phone. */
   reviewEventId: string | null
   /** `stay` keeps the current tab (a new event's Details stays open while the plan check runs in Ask). */
   requestReview: (eventId: string, stay?: boolean) => void
-  takeReview: () => void
+  takeReview: (eventId: string) => void
   /** "+ New event": open the empty event form in Details at once, without AI (Events design A v2, 2026-12-02). */
   newEvent: () => void
 }
@@ -146,9 +146,9 @@ export function RailProvider({ children }: { children: ReactNode }) {
     setWorkflowDetailState(content)
   }, [])
   const [askContext, setAskContext] = useState<PlaybookAskContext | null>(null)
-  const ask = useCallback((text: string, send = false) => {
+  const ask = useCallback((text: string, send = false, policySourceId?: string) => {
     setAskContext(null)
-    setPending(p => ({ text, send, n: (p?.n ?? 0) + 1 }))
+    setPending(p => ({ text, send, n: (p?.n ?? 0) + 1, policySourceId }))
     setTab("ask")
     setOpenState(true)
   }, [])
@@ -162,7 +162,7 @@ export function RailProvider({ children }: { children: ReactNode }) {
   const takePending = useCallback(() => setPending(null), [])
   const [reviewEventId, setReviewEventId] = useState<string | null>(null)
   const requestReview = useCallback((eventId: string, stay = false) => { setReviewEventId(eventId); if (!stay) setTab("ask"); setOpenState(true) }, [])
-  const takeReview = useCallback(() => setReviewEventId(null), [])
+  const takeReview = useCallback((eventId: string) => setReviewEventId(current => current === eventId ? null : current), [])
   const presses = useRef(0)
   const newEvent = useCallback(() => { presses.current += 1; show({ kind: "newEvent", n: presses.current }) }, [show])
 

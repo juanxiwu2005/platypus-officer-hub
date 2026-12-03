@@ -1,5 +1,5 @@
 import type { DemoState } from "../data/types"
-import type { ChatCard } from "./assistant"
+import type { ChatCard, Reply } from "./assistant"
 import { addDays, daysBetween } from "./dates"
 import { answerSet, PLAYBOOK_CATEGORIES, playbookOf, questionsFor } from "../data/playbook"
 import { officers } from "../data/permissions"
@@ -7,9 +7,36 @@ import { workload } from "../engine/team"
 import { visibleContacts } from "../data/crm"
 import { checkPreflight, EMPTY_PACKAGE } from "./preflight"
 import { HANDOVER_STEP_IDS, HANDOVER_STEP_TITLES } from "./handoverSteps"
+import { policySourceById } from "../data/policyCatalog"
+import { RULES } from "../data/rules"
+import { aiWaitMs, callApi } from "./api"
+import { stripDates } from "./chatCards"
 
 /** Local Ask answers that respond (assistant.ts) imports on first use, so they stay out of the startup bundle. */
 const textCard = (text: string): ChatCard => ({ kind: "text", text })
+
+/** A catalog button supplies the selected record, independently of the wording in the Ask box. */
+export async function selectedPolicyReply(question: string, sourceId: string, aiEnabled: boolean, signal?: AbortSignal): Promise<Reply> {
+  const source = policySourceById(sourceId)
+  if (!source) return { cards: [textCard("This policy source is no longer available. Choose a source from Rules.")], source: "Platypus" }
+  let answer = source.whatItCovers
+  let label = "Checked policy source"
+  if (aiEnabled) {
+    try {
+      const result = await callApi<{ inScope: boolean; answer: string; citations: string[] }>("/policy-answer", { question, sourceId }, aiWaitMs(), signal)
+      if (result?.inScope && typeof result.answer === "string" && result.answer.trim()
+        && Array.isArray(result.citations) && result.citations.length === 1 && result.citations[0] === sourceId) {
+        answer = stripDates(result.answer.trim())
+        label = "AI checked this policy source"
+      }
+    } catch { /* The selected catalog summary and its source link are still available offline. */ }
+  }
+  if (sourceId === "ASU-R-010" || sourceId === "ASU-R-011") {
+    const registryRule = RULES.find(rule => rule.id === "R01")!
+    answer = `${answer}\nPlanning: ${registryRule.limit}. ${registryRule.note}`
+  }
+  return { cards: [{ kind: "rule", question, answer, citations: [sourceId], inScope: true, label }], source: label }
+}
 
 /** The viewer's open tasks whose Due date (the rule engine's club deadline) falls within the next 7 days, late ones included. */
 export function dueThisWeek(s: DemoState, viewerId: string): ChatCard {
