@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { MemoryRouter, useLocation } from "react-router-dom"
 import Settings from "./Settings"
@@ -82,6 +82,37 @@ describe("slimmer Settings", () => {
     await screen.findByTestId("permissions-settings")
     // Well inside the 500 ms wait: the save came from leaving the tab, not from its timer.
     expect(current.state.org.name).toBe("Fictional Quick Club")
+  })
+
+  it("keeps a pending edit on the current tab when storage fails and retries that edit from the banner", async () => {
+    const initial = seedDemo(undefined, "v2")
+    show(initial)
+    const write = Storage.prototype.setItem
+    let block = true
+    const mock = vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (this: Storage, key, value) {
+      if (block && key === "platypus.v1.demo") throw new DOMException("Fictional storage limit", "QuotaExceededError")
+      return write.call(this, key, value)
+    })
+    try {
+      fireEvent.change(screen.getByLabelText("Club name"), { target: { value: "Fictional Retry Club" } })
+      fireEvent.click(tab("Permissions"))
+      expect(open()).toBe("Club")
+      expect(current.getState().org.name).toBe(initial.org.name)
+      expect((screen.getByLabelText("Club name") as HTMLInputElement).value).toBe("Fictional Retry Club")
+
+      const retry = within(screen.getByTestId("storage-banner")).getByRole("button", { name: "Retry browser saving" })
+      fireEvent.click(retry)
+      expect(screen.getByTestId("storage-banner")).toBeTruthy()
+      block = false
+      fireEvent.click(retry)
+      expect(screen.queryByTestId("storage-banner")).toBeNull()
+      fireEvent.click(tab("Permissions"))
+      await screen.findByTestId("permissions-settings")
+      expect(current.getState().org.name).toBe("Fictional Retry Club")
+      expect(JSON.parse(localStorage.getItem("platypus.v1.demo")!).org.name).toBe("Fictional Retry Club")
+    } finally {
+      mock.mockRestore()
+    }
   })
 
   it("edits up to three goals, and Undo puts the last change back", async () => {

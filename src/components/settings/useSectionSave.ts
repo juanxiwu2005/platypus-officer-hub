@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react"
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react"
 import type { SaveResult } from "../../data/store"
 
 /*
@@ -16,6 +16,8 @@ export type SaveState =
   | { kind: "refused"; message: string }
   | { kind: "failed"; message: string; retry: () => void }
 
+export const SettingsSaves = createContext<Set<() => boolean> | null>(null)
+
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v)
 /** The value with every string trimmed: what the store's tidying (a trimmed name) cannot tell apart. */
@@ -30,6 +32,7 @@ export function rebaseDraft<T>(draft: T, base: T, saved: T): T {
 }
 
 export function useSectionSave<T>({ saved, save, delay = 500 }: { saved: T; save: (value: T) => SaveResult; delay?: number }) {
+  const saves = useContext(SettingsSaves)
   const [value, setValue] = useState<T>(() => structuredClone(saved))
   const [status, setStatus] = useState<SaveState>({ kind: "idle" })
   const latest = useRef({ value, saved, save })
@@ -37,6 +40,7 @@ export function useSectionSave<T>({ saved, save, delay = 500 }: { saved: T; save
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
   /** A save is waiting for its timer. */
   const pending = useRef(false)
+  const retryStorage = useRef<(() => boolean) | null>(null)
   /** The draft holds something the store does not have: typed and not yet saved, refused, or not stored. */
   const dirty = useRef(false)
   /** The saved value the draft was made from, for the field-by-field rebase. */
@@ -47,32 +51,42 @@ export function useSectionSave<T>({ saved, save, delay = 500 }: { saved: T; save
 
   const put = useCallback((next: T) => { latest.current.value = next; setValue(next) }, [])
 
-  const commit = useCallback((next: T) => {
+  const commit = useCallback(function commit(next: T): boolean {
     if (timer.current) { clearTimeout(timer.current); timer.current = null }
     pending.current = false
+    retryStorage.current = null
     const before = latest.current.saved
-    if (same(next, before)) { dirty.current = false; setStatus({ kind: "idle" }); return }
+    if (same(next, before)) { dirty.current = false; setStatus({ kind: "idle" }); return true }
     const result = latest.current.save(next)
     if (result.ok) {
       dirty.current = false
       own.current = { sent: next }
-      const undo = () => {
+      const undo = (): boolean => {
+        retryStorage.current = null
         const back = latest.current.save(before)
         if (back.ok) { own.current = null; dirty.current = false; put(structuredClone(before)); setStatus({ kind: "idle" }) }
-        else if (back.reason === "storage") setStatus({ kind: "failed", message: back.message, retry: undo })
+        else if (back.reason === "storage") { retryStorage.current = undo; setStatus({ kind: "failed", message: back.message, retry: undo }); return false }
         else setStatus({ kind: "refused", message: back.message })
+        return true
       }
       setStatus({ kind: "saved", undo })
     } else if (result.reason === "storage") {
       dirty.current = true
-      setStatus({ kind: "failed", message: result.message, retry: () => commit(latest.current.value) })
+      const retry = () => commit(latest.current.value)
+      retryStorage.current = retry
+      setStatus({ kind: "failed", message: result.message, retry })
+      return false
     } else {
       dirty.current = true
       setStatus({ kind: "refused", message: result.message })
     }
+    return true
   }, [put])
 
-  const flush = useCallback(() => { if (pending.current) commit(latest.current.value) }, [commit])
+  const flush = useCallback(() => {
+    if (pending.current) return commit(latest.current.value)
+    return retryStorage.current?.() ?? true
+  }, [commit])
 
   /** Change the draft. Text: `set(v)`; a choice that should save at once: `set(v, true)`. */
   const set = useCallback((next: T | ((current: T) => T), now = false) => {
@@ -101,9 +115,14 @@ export function useSectionSave<T>({ saved, save, delay = 500 }: { saved: T; save
   }, [savedKey])
   // Never drop a pending save: flush on unmount and when the page is hidden.
   useEffect(() => {
+    saves?.add(flush)
     window.addEventListener("pagehide", flush)
-    return () => { window.removeEventListener("pagehide", flush); flush() }
-  }, [flush])
+    return () => {
+      saves?.delete(flush)
+      window.removeEventListener("pagehide", flush)
+      if (pending.current) flush()
+    }
+  }, [flush, saves])
 
   return { value, set, status, flush }
 }

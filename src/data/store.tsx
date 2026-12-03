@@ -1248,6 +1248,8 @@ interface StoreValue {
    * Persisted before it is shown, like tryDispatch. Saving the same values again is `{ ok: true }`.
    */
   trySave: (a: SaveAction) => SaveResult
+  /** Retry the mounted Settings forms before retrying the last saved snapshot. */
+  registerSettingsSave: (flush: () => boolean) => () => void
   /**
    * Why the last tryDispatch could not save, read at call time (so a handler can ask right after a refused tryDispatch):
    * "other-tab" when another tab changed the saved data, "storage" when this browser refused or blocked the write
@@ -1284,6 +1286,11 @@ export function StoreProvider({ children, initial, initialLog }: { children: Rea
   const [held, setHeld] = useState(boot.notice?.kind === "migration_blocked" || (boot.notice?.kind === "restored_demo" && boot.notice.backupKey === null))
   const [notice, setNotice] = useState<StorageNotice | null>(boot.notice)
   const [saveFailed, setSaveFailed] = useState(false)
+  const settingsSave = useRef<(() => boolean) | null>(null)
+  const registerSettingsSave = useCallback((flush: () => boolean) => {
+    settingsSave.current = flush
+    return () => { if (settingsSave.current === flush) settingsSave.current = null }
+  }, [])
   const [exportError, setExportError] = useState(false)
   const [exportPartial, setExportPartial] = useState(false)
   // Data and log are saved separately: a click changes only the log, so the (larger) demo data is not rewritten for it.
@@ -1396,7 +1403,7 @@ export function StoreProvider({ children, initial, initialLog }: { children: Rea
   const persistenceFailed = saveFailed || held
   const automaticReminders = useAutomaticReminders(root.app, held, getState, tryDispatch)
   // The log is left out of the value on purpose: a click must not re-render every screen that reads the store.
-  const value = useMemo(() => ({ state: root.app, persistenceFailed, automaticReminders, dispatch, tryDispatch, trySave, saveProblem, getState, reset, getLog, logUi, exportData }), [root.app, persistenceFailed, automaticReminders, dispatch, tryDispatch, trySave, saveProblem, getState, reset, getLog, logUi, exportData])
+  const value = useMemo(() => ({ state: root.app, persistenceFailed, automaticReminders, dispatch, tryDispatch, trySave, registerSettingsSave, saveProblem, getState, reset, getLog, logUi, exportData }), [root.app, persistenceFailed, automaticReminders, dispatch, tryDispatch, trySave, registerSettingsSave, saveProblem, getState, reset, getLog, logUi, exportData])
   const shown: StorageNotice | null = notice?.kind === "storage_conflict" ? notice : saveFailed ? { kind: "save_failed" } : notice
   return <StoreContext.Provider value={value}>
     {exportPartial && <div role="status" className="save-status err">Exported without task files and private drafts; this browser could not read them. <button type="button" className="btn small" onClick={downloadCurrent}>Retry export</button></div>}
@@ -1405,6 +1412,7 @@ export function StoreProvider({ children, initial, initialLog }: { children: Rea
       if (shown.kind === "save_failed" || shown.kind === "storage_conflict") downloadCurrent()
       else { downloadText(`platypus-previous-data-${shown.fromVersion === null ? "unreadable" : `v${shown.fromVersion}`}.json`, shown.raw); if (shown.kind !== "migration_blocked") setHeld(false) }
     }} onRetry={shown.kind === "save_failed" && !held ? () => {
+      if (settingsSave.current?.() === false) return
       const current = rootRef.current!
       saved.current.app = persistApp(current.app)
       if (saved.current.app) { savedApp.current = current.app; saved.current.log = saveLog(current.log) }

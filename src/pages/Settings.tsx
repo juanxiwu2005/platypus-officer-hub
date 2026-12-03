@@ -7,6 +7,7 @@ import { SETTINGS_TAB_LIST, SettingsNavContext, linkedSettingsTab, type Settings
 import { SettingsSection } from "../components/settings/SettingsSection"
 import { useManagedBy } from "../components/settings/ManagedBy"
 import ClubSettings from "../components/settings/ClubSettings"
+import { SettingsSaves } from "../components/settings/useSectionSave"
 import "../styles/st-01-settings.css"
 
 /*
@@ -31,19 +32,48 @@ const OnboardingChecklist = lazy(() => import("../components/settings/Onboarding
 const Loading = ({ text = "Loading…" }: { text?: string }) => <p className="st-loading">{text}</p>
 
 export default function Settings() {
-  const { state } = useStore()
+  const { state, registerSettingsSave } = useStore()
+  const [saves] = useState(() => new Set<() => boolean>())
   const tabs = SETTINGS_TAB_LIST.filter(t => !t.lead || can(state, "workflow.edit"))
   const [params, setParams] = useSearchParams()
   const linked = linkedSettingsTab(params.get("tab"), params.has("reminders"))
   const active: SettingsTab = linked && tabs.some(t => t.id === linked) ? linked : tabs[0].id
+  const flush = useCallback(() => {
+    let saved = true
+    for (const save of saves) if (!save()) saved = false
+    return saved
+  }, [saves])
+  useEffect(() => registerSettingsSave(flush), [registerSettingsSave, flush])
+  useEffect(() => {
+    const beforeUnload = (event: BeforeUnloadEvent) => {
+      if (flush()) return
+      event.preventDefault()
+      event.returnValue = true
+    }
+    // The shell's in-app links use the same guard as the Settings buttons. Modified clicks can still open a separate tab.
+    const followLink = (event: MouseEvent) => {
+      if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+      const link = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>("a[href]") : null
+      if (!link || link.target || link.hasAttribute("download")) return
+      const url = new URL(link.href)
+      if (url.origin === window.location.origin && url.hash.startsWith("#/") && url.href !== window.location.href && !flush()) event.preventDefault()
+    }
+    window.addEventListener("beforeunload", beforeUnload)
+    document.addEventListener("click", followLink, true)
+    return () => {
+      window.removeEventListener("beforeunload", beforeUnload)
+      document.removeEventListener("click", followLink, true)
+    }
+  }, [flush])
   const go = useCallback((next: SettingsTab) => {
+    if (!flush()) return
     setParams(current => { const copy = new URLSearchParams(current); copy.set("tab", next); copy.delete("reminders"); return copy }, { replace: true })
-  }, [setParams])
+  }, [flush, setParams])
   return <SettingsNavContext.Provider value={go}>
     <PageHead path="/settings" />
     <div className="settings">
       <SettingsNav tabs={tabs} active={active} onChoose={go} />
-      <div className="settings-body"><Suspense fallback={<Loading />}><TabBody tab={active} /></Suspense></div>
+      <div className="settings-body"><SettingsSaves.Provider value={saves}><Suspense fallback={<Loading />}><TabBody tab={active} /></Suspense></SettingsSaves.Provider></div>
     </div>
   </SettingsNavContext.Provider>
 }
