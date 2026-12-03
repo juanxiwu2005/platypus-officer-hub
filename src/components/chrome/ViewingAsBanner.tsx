@@ -1,5 +1,6 @@
 import { useState } from "react"
 import { useStore } from "../../data/store"
+import { useServerSession } from "../../server/session"
 import { defaultViewerId, viewerRole } from "./viewAs"
 
 const KEY = "platypus.viewingAs.hidden"
@@ -13,6 +14,13 @@ function readHidden(): string[] {
  * The live region is always on the page, so a screen reader hears the line when it appears.
  */
 export function ViewingAsBanner() {
+  const server = useServerSession()
+  // Server mode: the server refuses setViewer, so the demo's line and its "Switch back" are replaced by the session's own line.
+  if (server) return <div className="viewing-as-slot" role="status" data-testid="viewing-as-slot">{server.banner}</div>
+  return <DemoViewingAsBanner />
+}
+
+function DemoViewingAsBanner() {
   const { state, dispatch } = useStore()
   const [hidden, setHidden] = useState(readHidden)
   const home = defaultViewerId(state)

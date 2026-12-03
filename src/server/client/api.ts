@@ -11,8 +11,10 @@ export class ClubApiError extends Error {
 
 export interface ClubApi {
   me(): Promise<MeResponse>
-  load(clubId: string, since?: number): Promise<LoadResponse>
-  actions(clubId: string, actions: Action[]): Promise<ActionsResponse>
+  /** `actAs`: test-mode member switching, the person to load the club as (the server ignores it unless it allows it). */
+  load(clubId: string, since?: number, actAs?: string): Promise<LoadResponse>
+  /** `actAs`: test-mode member switching, the person to run the actions as (the server refuses it unless it allows it). */
+  actions(clubId: string, actions: Action[], actAs?: string): Promise<ActionsResponse>
   create(action: CreateRequest["action"]): Promise<{ ok: true; snapshot: ClubSnapshot }>
   seats(invite: string): Promise<SeatsResponse>
   join(invite: string, person: string): Promise<{ ok: true; snapshot: ClubSnapshot }>
@@ -43,8 +45,8 @@ export function clubApi(token: () => Promise<string | null>, base = "/api/club")
   }
   return {
     me: () => call("me"),
-    load: (clubId, since) => call(`load?club=${encodeURIComponent(clubId)}${since === undefined ? "" : `&since=${since}`}`),
-    actions: (clubId, actions) => call("actions", { clubId, actions }),
+    load: (clubId, since, actAs) => call(`load?club=${encodeURIComponent(clubId)}${since === undefined ? "" : `&since=${since}`}${actAs ? `&actAs=${encodeURIComponent(actAs)}` : ""}`),
+    actions: (clubId, actions, actAs) => call("actions", actAs ? { clubId, actions, actAs } : { clubId, actions }),
     create: action => call("create", { action }),
     seats: invite => call(`seats?invite=${encodeURIComponent(invite)}`),
     join: (invite, person) => call("join", { invite, person }),

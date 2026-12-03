@@ -1,6 +1,6 @@
 import { reducer, type Action } from "../data/store"
 import { seedDemo } from "../data/seed"
-import { isOfficer } from "../data/permissions"
+import { isOfficer, isPresident } from "../data/permissions"
 import type { DemoState } from "../data/types"
 import { daysBetween } from "../lib/dates"
 import { MAX_ACTIONS_PER_REQUEST, SERVER_REFUSED_ACTIONS, type CreateRequest } from "./contract"
@@ -77,6 +77,25 @@ export function applyForPerson(state: DemoState, personId: string, actions: read
     current = { ...next, viewerId: personId }
   })
   return { state: current, refused }
+}
+
+/**
+ * Test-mode member switching (docs/server-migration/PLAN.md): whether this seat may run requests as another member. Only with the
+ * server flag on, and only for the seat that holds the club's president role in the club's current record.
+ */
+export const mayTestViewAs = (state: DemoState, ownPersonId: string, flag: boolean): boolean => flag && isPresident(state, ownPersonId)
+
+export type Actor = { ok: true; personId: string; actingAs?: string } | { ok: false }
+
+/**
+ * The person a request runs as. No `actAs`, or the account's own seat: the seat. Otherwise the named person, only when
+ * mayTestViewAs allows it and the person is in this club's record; anything else is `{ ok: false }`.
+ */
+export function actorFor(state: DemoState, ownPersonId: string, actAs: unknown, flag: boolean): Actor {
+  if (actAs === undefined || actAs === null || actAs === "" || actAs === ownPersonId) return { ok: true, personId: ownPersonId }
+  if (typeof actAs !== "string" || actAs.length > 100 || !mayTestViewAs(state, ownPersonId, flag)) return { ok: false }
+  if (!state.people.some(p => p.id === actAs)) return { ok: false }
+  return { ok: true, personId: actAs, actingAs: actAs }
 }
 
 /** Check the actions list a browser sent: an array of 1 to MAX_ACTIONS_PER_REQUEST objects with a type. */

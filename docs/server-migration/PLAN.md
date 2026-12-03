@@ -72,6 +72,39 @@ Built and verified; server mode is **off** everywhere until the owner sets the v
 5. Production: set the same variables for the Production context only when Juanxi approves the switch. Until then production is the
    browser demo.
 
+## Test-mode member switching
+
+**Request (Juanxi, 2026-12-03):** "We are still in the testing phase. Keep my ability to switch between different members'
+permissions so I can test quickly." In server mode the server refuses `setViewer`, so this is a separate, server-checked switch.
+
+- **Off by default.** It works only when the Netlify function environment has `PLATYPUS_TEST_VIEW_AS` = `on`. The browser learns
+  that it is allowed from the server (`testViewAs` on the club snapshot from `/load`, `/actions`, `/create` and `/join`), never
+  from a build flag, so editing the page cannot switch it on.
+- **Who.** Only an account whose seat holds the club's president role in the current club record. Everyone else is refused.
+- **How.** The browser sends `actAs` (a person id) with `/load` (query) and `/actions` (body). The server checks the flag, the
+  president seat and that the person is in the same club, then runs the reducer with `viewerId` forced to that person, so the
+  app's own permission rules apply as that member. A refused `actAs` on `/actions` fails the whole request (400, nothing saved,
+  never run as the president instead); on `/load` it is ignored and the club loads as the account's own seat.
+- **Screen.** A "Test · View as" pill next to the account menu, using the demo's "View as" list, and a "Testing as <name>" line
+  under the top bar with a "Back to me" button. Switching changes only the local viewer; it never sends `setViewer`. Each waiting
+  action keeps the person it was made as. With the flag off nothing of this is shown; the demo build is unchanged. In server mode
+  the demo's "Viewing as … Switch back" line is no longer shown (its button sent the refused `setViewer`).
+- **Audit.** `audit_events.person_id` and `actor_user_id` stay the real seat and account; the acted-as seat goes into
+  `detail.acting_as`. Migration `supabase/migrations/20261203020000_audit_acting_as.sql` adds an optional `p_acting_as` to
+  `save_club` (no new column). It is **not applied** to any database yet.
+
+**Owner steps.**
+
+1. Apply migration `20261203020000_audit_acting_as` to `wfdmptwilszjuzcvtkvu` (Supabase SQL editor or migrations) **before**
+   switching the flag on. Without it, ordinary saves keep working, but any save made while testing as another member fails
+   with "The club could not be reached" (`Supabase REST 404` in the function log).
+2. Netlify → Site configuration → Environment variables: set `PLATYPUS_TEST_VIEW_AS` = `on` for the **Deploy previews** context
+   only. **Never set it for Production.** Remove it once testing ends.
+
+**Risk.** While the flag is on, the president's account can read every member's view and save changes as any member of the club;
+the audit row is the only record that the president, not the member, made the change. A leaked president session can therefore
+act for anyone in that club (no other club). This is acceptable only for test clubs on Deploy previews with fictional data.
+
 ## Architecture review of PR #21 against this build
 
 Juanxi supplied the PDF "Platypus Officer Hub: from a single-club prototype to a multi-school product" (review of
