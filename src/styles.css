@@ -706,7 +706,7 @@ div.hover { display: block; }
 .m-node:hover .m-card, .m-node:focus-within .m-card { opacity: 1; visibility: visible; transition: opacity .15s ease, visibility 0s; }
 .m-card-warn { color: var(--on-dark-warn); }
 /* Keep phone tooltips inside the canvas so changing hover or focus cannot scroll the dots under a pointer. */
-.vertical .m-card { --m-card-width: min(250px, var(--metro-width)); left: min(var(--s6), calc(var(--metro-width) - var(--x) - var(--m-card-width))); width: var(--m-card-width); transform: none; }
+.vertical .m-card { --m-card-width: min(250px, var(--metro-width)); left: min(var(--s6), calc(var(--metro-width) - var(--x) - var(--m-card-width))); width: var(--m-card-width); transform: none; overflow-wrap: anywhere; }
 .m-legend { display: flex; gap: 16px; flex-wrap: wrap; padding: 8px 14px 12px; color: var(--muted); position: sticky; left: 0; }
 .m-legend span { display: inline-flex; align-items: center; gap: 6px; }
 .m-legend .m-dot { position: static; transform: none; width: 12px; height: 12px; display: inline-block; cursor: default; box-shadow: none; }
