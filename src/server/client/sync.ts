@@ -11,6 +11,10 @@ import { ClubApiError, type ClubApi } from "./api"
  * time. Each answer is the server's whole club: it becomes the confirmed copy, and the actions still waiting are applied on top of
  * it again, so the screen shows the server's truth plus this person's unsent changes. Other officers' changes arrive the same way,
  * on focus and every POLL_MS. Before a club exists (the founder's setup), only completeSetup is sent: it creates the club.
+ *
+ * Test-mode member switching (docs/server-migration/PLAN.md): when the server says it is allowed (`testViewAs` on the snapshot),
+ * `actAs` changes whose view this browser shows, locally, without sending setViewer. Each action remembers who it was made as,
+ * and is sent with that person as `actAs`, so the server runs it under that member's own permission rules.
  */
 export type SyncStatus =
   | { kind: "saved" }
@@ -20,13 +24,18 @@ export type SyncStatus =
   | { kind: "signin" }
   | { kind: "removed" }
 
+/** An action waiting to be sent, and the member it was made as (null: the account's own seat). */
+interface Queued { action: Action; actAs: string | null }
+
 export const POLL_MS = 15_000
 const RETRY_MS = [1_000, 2_000, 5_000, 10_000, 30_000]
 
 export class ClubSync implements RemoteStore {
   private confirmed: ClubSnapshot | null
-  private pending: Action[] = []
-  private inflight: Action[] = []
+  private pending: Queued[] = []
+  private inflight: Queued[] = []
+  private acting: string | null = null
+  private actingListeners = new Set<(personId: string | null) => void>()
   private apply: ((state: DemoState) => void) | null = null
   private statusListeners = new Set<(s: SyncStatus) => void>()
   private createdListeners = new Set<(s: ClubSnapshot) => void>()
@@ -42,6 +51,30 @@ export class ClubSync implements RemoteStore {
   get clubId(): string | null { return this.confirmed?.clubId ?? null }
   get version(): number { return this.confirmed?.version ?? 0 }
   get busy(): boolean { return this.inflight.length > 0 || this.pending.length > 0 }
+  /** The signed-in account's own seat in the club. */
+  get ownPersonId(): string | null { return this.confirmed?.personId ?? null }
+  /** Whether the server allows test-mode member switching for this account in this club. */
+  get testViewAs(): boolean { return this.confirmed?.testViewAs === true }
+  /** The member this browser is testing as, or null for the account's own seat. */
+  get actingAs(): string | null { return this.acting }
+
+  onActing(listener: (personId: string | null) => void): () => void { this.actingListeners.add(listener); return () => this.actingListeners.delete(listener) }
+
+  /**
+   * Test-mode member switching: show the club as `personId` (null or the own seat: back to yourself) and send later actions as
+   * them. Only while the server allows it; returns whether the switch happened. Never sends setViewer.
+   */
+  actAs(personId: string | null): boolean {
+    const own = this.ownPersonId
+    if (this.stopped || !this.confirmed || !own) return false
+    const next = personId === own ? null : personId
+    if (next !== null && (!this.testViewAs || !this.confirmed.state.people.some(p => p.id === next))) return false
+    if (next === this.acting) return true
+    this.setActing(next)
+    this.show()
+    void this.reload()
+    return true
+  }
 
   attach(apply: (state: DemoState) => void): () => void {
     this.apply = apply
@@ -56,9 +89,9 @@ export class ClubSync implements RemoteStore {
     if (!this.confirmed) {
       // Before the club exists, the founder's other actions stay in this tab only; completeSetup creates the club.
       const setup = actions.find((a): a is Extract<Action, { type: "completeSetup" }> => a.type === "completeSetup")
-      if (setup) this.pending = [{ ...setup, sample: false }]
+      if (setup) this.pending = [{ action: { ...setup, sample: false }, actAs: null }]
     } else {
-      this.pending.push(...actions)
+      this.pending.push(...actions.map(action => ({ action, actAs: this.acting })))
     }
     this.flush()
   }
@@ -67,8 +100,19 @@ export class ClubSync implements RemoteStore {
   async refresh(): Promise<void> {
     if (this.stopped || !this.confirmed || this.busy) return
     try {
-      const r = await this.api.load(this.confirmed.clubId, this.confirmed.version)
+      const r = await this.api.load(this.confirmed.clubId, this.confirmed.version, this.acting ?? undefined)
       if ("snapshot" in r && !this.busy && r.snapshot.version > (this.confirmed?.version ?? 0)) this.take(r.snapshot)
+    } catch (e) {
+      this.failed(e, false)
+    }
+  }
+
+  /** Load the whole club again (no `since`), to learn whether the server still allows test-mode member switching. */
+  private async reload(): Promise<void> {
+    if (this.stopped || !this.confirmed || this.busy) return
+    try {
+      const r = await this.api.load(this.confirmed.clubId, undefined, this.acting ?? undefined)
+      if ("snapshot" in r && !this.busy && r.snapshot.version >= (this.confirmed?.version ?? 0)) this.take(r.snapshot)
     } catch (e) {
       this.failed(e, false)
     }
@@ -78,7 +122,10 @@ export class ClubSync implements RemoteStore {
 
   private flush() {
     if (this.stopped || this.inflight.length || !this.pending.length || this.timer !== null) return
-    this.inflight = this.pending.splice(0, MAX_ACTIONS_PER_REQUEST)
+    // One request carries actions made as one person only.
+    const as = this.pending[0].actAs
+    const run = this.pending.findIndex(q => q.actAs !== as)
+    this.inflight = this.pending.splice(0, Math.min(run === -1 ? this.pending.length : run, MAX_ACTIONS_PER_REQUEST))
     this.setStatus({ kind: "saving" })
     void this.push()
   }
@@ -87,13 +134,13 @@ export class ClubSync implements RemoteStore {
     const batch = this.inflight
     try {
       if (!this.confirmed) {
-        const r = await this.api.create(batch[0] as Extract<Action, { type: "completeSetup" }>)
+        const r = await this.api.create(batch[0].action as Extract<Action, { type: "completeSetup" }>)
         this.inflight = []
         this.retries = 0
         this.take(r.snapshot)
         for (const listener of this.createdListeners) listener(r.snapshot)
       } else {
-        const r = await this.api.actions(this.confirmed.clubId, batch)
+        const r = await this.api.actions(this.confirmed.clubId, batch.map(q => q.action), batch[0].actAs ?? undefined)
         this.inflight = []
         this.retries = 0
         this.take(r.snapshot)
@@ -114,10 +161,13 @@ export class ClubSync implements RemoteStore {
     if (!sending) return
     if (reason === "invalid") {
       const dropped = this.inflight.length
+      const tested = this.inflight.some(q => q.actAs !== null)
       this.inflight = []
       this.show()
       this.setStatus({ kind: "refused", count: dropped })
       this.flush()
+      // A refused test-mode request may mean the server stopped allowing it: ask again, and follow its answer.
+      if (tested) void this.reload()
       return
     }
     // Keep the batch in front of anything newer and send it again.
@@ -130,15 +180,27 @@ export class ClubSync implements RemoteStore {
 
   private take(snapshot: ClubSnapshot) {
     this.confirmed = snapshot
+    // The server no longer allows test-mode member switching, or the member left the club: back to the own seat.
+    if (this.acting !== null && (!snapshot.testViewAs || !snapshot.state.people.some(p => p.id === this.acting))) this.setActing(null)
     this.show()
   }
 
-  /** The confirmed club with this browser's unsent actions applied on top. */
+  /**
+   * The confirmed club with this browser's unsent actions applied on top, each as the person it was made as, shown as the
+   * person this browser is testing as (or the own seat).
+   */
   private show() {
     if (!this.confirmed || !this.apply) return
+    const own = this.confirmed.personId
+    const as = (person: string, state: DemoState) => state.viewerId === person ? state : { ...state, viewerId: person }
     let state = this.confirmed.state
-    for (const action of [...this.inflight, ...this.pending]) state = reducer(state, action)
-    this.apply(state)
+    for (const q of [...this.inflight, ...this.pending]) state = reducer(as(q.actAs ?? own, state), q.action)
+    this.apply(as(this.acting ?? own, state))
+  }
+
+  private setActing(personId: string | null) {
+    this.acting = personId
+    for (const listener of this.actingListeners) listener(personId)
   }
 
   private setStatus(s: SyncStatus) {
