@@ -8,6 +8,7 @@ import { presetWorkflowStepTeams } from "../../data/workflowTeamDefaults"
 import { MenuButton } from "./MenuButton"
 import { ConfirmDialog } from "./ConfirmDialog"
 import "./workflowLibrary.css"
+import { sameJson } from "../../lib/sameJson"
 
 const rawDraftOf = (template: WorkflowTemplate): WorkflowTemplateDraft => {
   if (template.draft) return structuredClone(template.draft)
@@ -89,7 +90,7 @@ function TemplateEditor({ template, onDuplicate, flush }: { template: WorkflowTe
   const pending = draftJson !== JSON.stringify(saved) && draftJson !== reloaded.current
   const save = (value = draft) => {
     const fresh = getWorkflowTemplates(getState()).find(item => item.id === template.id)
-    if (fresh && JSON.stringify(value) === JSON.stringify(rawDraftOf(fresh))) return true
+    if (fresh && sameJson(value, rawDraftOf(fresh))) return true
     if (reloaded.current !== null && JSON.stringify(value) === reloaded.current) return true
     if (!tryDispatch({ type: "saveWorkflowTemplateDraft", id: template.id, draft: value })) { setError("Could not save. Your draft is kept here."); setSaveFailed(true); return false }
     reloaded.current = null
@@ -169,7 +170,7 @@ function TemplateEditor({ template, onDuplicate, flush }: { template: WorkflowTe
     setConfirming(null)
     const fresh = getWorkflowTemplates(getState()).find(item => item.id === template.id)
     const base = fresh?.versions[fresh.versions.length - 1]?.version ?? 0
-    const already = JSON.stringify(fresh?.draft) === JSON.stringify(originalWorkflowPreset(getState(), base))
+    const already = sameJson(fresh?.draft, originalWorkflowPreset(getState(), base))
     if (!already && !tryDispatch({ type: "restoreWorkflowPreset", id: template.id })) { setError("Could not restore the preset. Try again."); return }
     reload("Original preset restored")
   }

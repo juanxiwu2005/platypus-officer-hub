@@ -359,6 +359,8 @@
 
 ## Decision log
 
+- **2026-12-03 · Juanxi:** the Playbook's "Start from your handoff notes" idea is good and becomes a focus of the later AI harness work (drafting Playbook questions and answers from a role's handoff notes). No change to the current button now; it still appears only in an empty Playbook for the president or VP.
+
 - **2026-11-18 (America/Phoenix) · Juanxi chose 1B/2B/4A, delegated item 3 to Codex:** preserve sent stages, notify separately on rescheduling; distinguish assistance promised from assistance provided; prioritize reminders with reserved capacity. Item 3 adds one follow-up after two calendar days without response, combining any due critical checks. Of six default emails, at most four ordinary; of two daily, at most one ordinary; retain lower existing task caps. Full rules/scope: [delivery](feedback-fix/REMINDER_FOLLOW_THROUGH.md).
 
 - **2026-11-17 · Juanxi:** defer links/Details usability; check both effort and dates; plan fixes first, then implement every stage continuously with worktrees/multiple agents, without repeated stage approvals. Cover moves, same-branch insertion, Full Check, condition isolation, before, new branches; excludes main merge.

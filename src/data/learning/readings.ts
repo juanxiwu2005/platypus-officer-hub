@@ -1,5 +1,6 @@
 import type { DemoState, HandoverReading } from "../types"
 import type { ReadingId, SchoolReadingId } from "./types"
+import { sameJson } from "../../lib/sameJson"
 
 /**
  * The club's handover reading list (Juanxi 2026-11-30): ids and limits only, so the store, the step model and the loader can check a
@@ -69,7 +70,7 @@ export function withSanitizedReadings(s: DemoState): DemoState {
   const raw: unknown = s.org?.handoverReadings
   if (raw === undefined) return s
   const clean = sanitizeHandoverReadings(raw)
-  if (clean && JSON.stringify(clean) === JSON.stringify(raw)) return s
+  if (clean && sameJson(clean, raw)) return s
   const { handoverReadings: _drop, ...org } = s.org
   void _drop
   return { ...s, org: clean ? { ...org, handoverReadings: clean } : org }

@@ -3,6 +3,7 @@ import { isOfficer, isPresident } from "../data/permissions"
 import { validDate } from "../lib/commands"
 import { applySchedule, computeSchedule } from "../engine/schedule"
 import { closeSilence } from "../data/taskWorkflow"
+import { sameJson } from "../lib/sameJson"
 
 export interface TaskTargetInput { date: string; message: string; notifyPersonIds: string[]; expectedTask: string }
 export interface TaskTargetChange { id: string; actorId: string; ownerId: string | null; ownerVersion: number; on: string; previousDate: string | null; date: string; message: string; notifiedPersonIds: string[]; affectedNodeIds: string[] }
@@ -22,7 +23,7 @@ export function targetImpact(s: DemoState, nodeId: string, date: string) {
   const affected = s.nodes.filter(n => {
     if (n.status === "done" || !descendants.has(n.id)) return false
     const a = before.nodes[n.id], b = after.nodes[n.id]
-    return n.dependsOn.includes(nodeId) || (a && b && (a.club !== b.club || a.latestStart !== b.latestStart || JSON.stringify(a.issues) !== JSON.stringify(b.issues)))
+    return n.dependsOn.includes(nodeId) || (a && b && (a.club !== b.club || a.latestStart !== b.latestStart || !sameJson(a.issues, b.issues)))
   })
   return { before, after, affected, state: changed }
 }

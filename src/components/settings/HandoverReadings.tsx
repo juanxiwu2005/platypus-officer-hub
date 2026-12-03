@@ -5,6 +5,7 @@ import type { HandoverReading } from "../../data/types"
 import { handoverReadingList, nextClubReadingId } from "../../data/learning/readingList"
 import { isHttpsUrl, READING_TITLE_MAX, READING_URL_MAX, READING_WHY_MAX, READINGS_MAX } from "../../data/learning/readings"
 import "../../styles/hr-01-handover-readings.css"
+import { sameJson } from "../../lib/sameJson"
 
 /**
  * Settings → Onboarding → Handover readings (Juanxi 2026-11-30): the list the next officer opens and reads in the handover's step 2
@@ -113,7 +114,7 @@ export default function HandoverReadings() {
     const item: HandoverReading = { id: e.id, title, url, ...(why ? { why } : {}), kind }
     const next = e.isNew ? [...list, item] : list.map(r => r.id === e.id ? item : r)
     // Nothing changed: just close the form.
-    if (JSON.stringify(next) === JSON.stringify(list) && raw) { setEditing(null); focusLater(rowId(e.id, "edit")); return }
+    if (sameJson(next, list) && raw) { setEditing(null); focusLater(rowId(e.id, "edit")); return }
     if (save(next, rowId(e.id, "edit"))) setEditing(null)
   }
   const restore = () => { setEditing(null); save(null, "hr-add") }

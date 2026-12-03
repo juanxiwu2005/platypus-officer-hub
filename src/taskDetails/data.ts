@@ -4,6 +4,7 @@ import { replyToTask } from "../data/taskWorkflow"
 import { isBudgetControlledNode } from "../engine/eventBudget"
 import type { TaskAttachment, TaskExternalLink, TaskWork, TaskWorkInput } from "./contracts"
 import type { SaveProblem } from "../data/store"
+import { sameJson } from "../lib/sameJson"
 
 export const MAX_FILE_BYTES = 2 * 1024 * 1024, MAX_FILES = 3, MAX_TOTAL_BYTES = 5 * 1024 * 1024
 /** A refused save says its cause when the store knows it (another tab, or this browser's storage); otherwise the screen's own "Try again" line. */
@@ -46,7 +47,7 @@ export function saveTaskWork(s: DemoState, id: string, actorId: string, input: T
   const files = [...work.files]
   for (const f of input.attachments) {
     const old = files.find(x => x.id === f.id)
-    if (old && JSON.stringify(old) !== JSON.stringify(f)) return s
+    if (old && !sameJson(old, f)) return s
     if (!old) files.push({ ...f })
   }
   const record = { authorId: actorId, details, attachmentIds: input.attachments.map(f => f.id), savedOn: s.today }

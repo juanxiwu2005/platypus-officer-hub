@@ -1,6 +1,7 @@
 import type { DemoState } from "../types"
 import type { LearningAction, LearningBook, LearningProgress, ReadingId } from "./types"
 import { handoverReadingIds, isReadingId, isSchoolReadingId, READING_IDS } from "./readings"
+import { sameJson } from "../../lib/sameJson"
 
 /**
  * Saved learning-path progress (option B, Juanxi 2026-11-28): which readings and which rule cards each person has marked, and
@@ -40,7 +41,7 @@ const cleanEntry = (raw: unknown): LearningProgress => {
   const x = isRecord(raw) ? raw : {}
   return entryOf(uniqueOf(x.read, isReadingId, READ_MAX), uniqueOf(x.known, isCardId, KNOWN_MAX), uniqueOf(x.opened, isReadingId, READ_MAX))
 }
-const same = (a: LearningProgress, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b)
+const same = (a: LearningProgress, b: unknown): boolean => sameJson(a, b)
 /** The saved book, or an empty one when it is absent or not an object. */
 const bookOf = (s: DemoState): LearningBook => isRecord(s.learning) ? s.learning as LearningBook : {}
 
@@ -132,5 +133,5 @@ export function withSanitizedLearning(s: DemoState): DemoState {
     void _gone
     return without
   }
-  return JSON.stringify(book) === JSON.stringify(raw) ? s : { ...s, learning: book }
+  return sameJson(book, raw) ? s : { ...s, learning: book }
 }

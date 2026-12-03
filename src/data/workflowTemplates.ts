@@ -8,6 +8,7 @@ import { presetWorkflowStepTeams } from "./workflowTeamDefaults"
 import { sequenceTeamSteps, sequenceTeamStepsForDraft } from "../engine/workflowSequence"
 import { RULES } from "./rules"
 import { createWorkflowMilestoneGraph, workflowMilestoneGraphError, workflowMilestoneSteps } from "../engine/workflowMilestones"
+import { sameJson } from "../lib/sameJson"
 
 /** This built-in identity is scoped by Org.id; user-created templates use generated IDs. */
 export const STANDARD_WORKFLOW_TEMPLATE_ID = "standard-event"
@@ -71,7 +72,7 @@ export function workflowTemplateDraftError(draft: WorkflowTemplateContent, roles
     if (step.anchor && (step.anchor.kind !== "target" && step.anchor.kind !== "rule")) return "Template dates must be relative to the activity date."
     if (step.anchor && (!Number.isInteger(step.anchor.days) || Math.abs(step.anchor.days) > 365 || !["calendar", "business"].includes(step.anchor.unit))) return "Keep relative timing within one year."
     if (step.ruleIds !== undefined && (!Array.isArray(step.ruleIds) || step.ruleIds.some(id => !knownRuleIds.has(id)))) return "Use existing school rules."
-    if (step.anchor?.kind === "rule" && !EVENT_STEPS.some(standard => JSON.stringify(standard.anchor) === JSON.stringify(step.anchor))) return "School deadlines come from the rule engine."
+    if (step.anchor?.kind === "rule" && !EVENT_STEPS.some(standard => sameJson(standard.anchor, step.anchor))) return "School deadlines come from the rule engine."
     if (step.timing && (!Number.isInteger(step.timing.startDays) || !Number.isInteger(step.timing.dueDays) || Math.abs(step.timing.startDays) > 365 || Math.abs(step.timing.dueDays) > 365 || step.timing.startDays < step.timing.dueDays || (step.timing.unit !== undefined && !["calendar", "business"].includes(step.timing.unit)))) return "The task window must start before its deadline."
   }
   const branchError = validateBranchDefinitions(draft.branches)
@@ -119,7 +120,7 @@ function retainedRuleError(before: WorkflowTemplateContent | undefined, after: W
   }
   for (const step of before?.steps.filter(isAsuStep) ?? []) {
     const next = after.steps.find(candidate => candidate.key === step.key)
-    if (!next || JSON.stringify(next.anchor ?? null) !== JSON.stringify(step.anchor ?? null) || JSON.stringify(next.ruleIds ?? []) !== JSON.stringify(step.ruleIds ?? []) || next.cond !== step.cond || scopeKey(next, afterBranches) !== scopeKey(step, beforeBranches)) return "Keep school-required tasks, their conditions and their official deadlines."
+    if (!next || !sameJson(next.anchor ?? null, step.anchor ?? null) || !sameJson(next.ruleIds ?? [], step.ruleIds ?? []) || next.cond !== step.cond || scopeKey(next, afterBranches) !== scopeKey(step, beforeBranches)) return "Keep school-required tasks, their conditions and their official deadlines."
     if ((step.dependsOn ?? []).some(id => !ancestors(next.key).has(id))) return "Keep the predecessors required by a school task."
   }
   return null
@@ -144,7 +145,7 @@ export function saveWorkflowTemplateDraft(s: DemoState, id: string, draft: Workf
   // Draft-only inserts must remain undoable; required ancestry comes from the
   // immutable saved definition, never from the immediately preceding edit.
   if (retainedRuleError(latestVersion(template), draft)) return s
-  if (JSON.stringify(template.draft) === JSON.stringify(draft)) return s
+  if (sameJson(template.draft, draft)) return s
   return replaceTemplate(s, { ...template, draft: copy(draft), updatedOn: s.today })
 }
 
@@ -157,7 +158,7 @@ export function workflowTemplatePublishError(s: DemoState, id: string): string |
   if (draft.baseVersion !== (latestVersion(template)?.version ?? 0)) return "This workflow has a newer saved version. Reopen it before saving."
   const problem = workflowTemplateDraftError(draft, s.roles, true) ?? retainedRuleError(latestVersion(template), draft)
   if (problem) return problem
-  if (draft.teamExecution === "sequential" && JSON.stringify(sequenceTeamSteps(draft.steps, draft.teamMap?.stepTeams ?? {})) !== JSON.stringify(draft.steps)) return "Save the sequential team draft before publishing."
+  if (draft.teamExecution === "sequential" && !sameJson(sequenceTeamSteps(draft.steps, draft.teamMap?.stepTeams ?? {}), draft.steps)) return "Save the sequential team draft before publishing."
   const teams = new Set((s.org.workflowTeams ?? []).map(team => team.id))
   if (draft.milestoneGraph) {
     const graphError = workflowMilestoneGraphError(draft.milestoneGraph, draft.steps, teams)
@@ -174,7 +175,7 @@ export function publishWorkflowTemplate(s: DemoState, id: string): DemoState {
   const content = contentOf(template.draft), latest = latestVersion(template)
   const { draft: _draft, ...rest } = template
   // A repeated Save is idempotent: do not manufacture a new version for unchanged definitions.
-  const versions = latest && JSON.stringify(contentOf(latest)) === JSON.stringify(content) ? template.versions : [...template.versions, { ...content, version: (latest?.version ?? 0) + 1, savedOn: s.today }]
+  const versions = latest && sameJson(contentOf(latest), content) ? template.versions : [...template.versions, { ...content, version: (latest?.version ?? 0) + 1, savedOn: s.today }]
   const saved = replaceTemplate(s, { ...rest, versions, updatedOn: s.today })
   if (id !== STANDARD_WORKFLOW_TEMPLATE_ID) return saved
   // The classic onboarding and older integrations still read the standard singleton.
@@ -224,7 +225,7 @@ export function restoreWorkflowPreset(s: DemoState, id: string): DemoState {
   if (!template) return s
   const draft = originalWorkflowPreset(s, latestVersion(template)?.version ?? 0)
   if (workflowTemplateDraftError(draft, s.roles) || retainedRuleError(latestVersion(template), draft)) return s
-  if (JSON.stringify(template.draft) === JSON.stringify(draft)) return s
+  if (sameJson(template.draft, draft)) return s
   return replaceTemplate(s, { ...template, draft, updatedOn: s.today })
 }
 

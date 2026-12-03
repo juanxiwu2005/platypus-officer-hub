@@ -4,6 +4,7 @@ import { isOfficer } from "./permissions"
 import { isLead as holdsLead } from "./capabilities"
 import { addDays, fromISO } from "../lib/dates"
 import { nextCounter } from "../lib/ids"
+import { sameJson } from "../lib/sameJson"
 
 /**
  * Cheers model (R1, docs/feedback-fix/CHEERS_R1_CONTRACT.md §2, amended by §8 for R1.1). Dates come only from the demo clock
@@ -230,5 +231,5 @@ export function withSanitizedCheers(s: DemoState): DemoState {
     ? Object.fromEntries(Object.entries(raw.weeklyLineDismissed as Record<string, unknown>).filter(([id, on]) => people.has(id) && typeof on === "string" && ISO_DATE.test(on)))
     : undefined
   const book: CheerBook = { cheers, ...(dismissed && Object.keys(dismissed).length ? { weeklyLineDismissed: dismissed as Record<string, string> } : {}) }
-  return JSON.stringify(book) === JSON.stringify(s.cheers) ? s : { ...s, cheers: book }
+  return sameJson(book, s.cheers) ? s : { ...s, cheers: book }
 }

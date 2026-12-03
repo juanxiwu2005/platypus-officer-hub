@@ -13,6 +13,7 @@ import { MilestoneWorkflowCanvas } from "./MilestoneWorkflowCanvas"
 import { MilestoneDetails } from "./MilestoneDetails"
 import { MenuButton } from "../workflowLibrary/MenuButton"
 import "./workflowBuilder.css"
+import { sameJson } from "../../lib/sameJson"
 
 export interface WorkflowBuilderProps {
   state: DemoState
@@ -51,7 +52,7 @@ export function WorkflowBuilder({ state, steps, branches, stepTeams, graph: inpu
     if (invalid) { setError(invalid); return false }
     const problem = editError(snapshot, next, policy, state.roles)
     if (problem) { setError(problem); return false }
-    if (JSON.stringify(snapshot) === JSON.stringify(next)) return true
+    if (sameJson(snapshot, next)) return true
     setHistory(previous => [...previous.slice(-29), structuredClone(snapshot)])
     setError(null); setNotice(null)
     onChange(next.steps, next.branches, next.stepTeams, next.milestoneGraph)

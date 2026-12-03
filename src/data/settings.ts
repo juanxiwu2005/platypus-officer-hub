@@ -13,6 +13,7 @@ import { buildEventNodes } from "../engine/playbooks"
 import { MAX_STEPS, PHASE_LIST, checkWorkflow, describeWorkflow, withOwners } from "../engine/workflow"
 import { seedDemo } from "./seed"
 import { withSampleScenario } from "./sampleScenario"
+import { sameJson } from "../lib/sameJson"
 
 export const ROLE_FUNCTIONS: { value: RoleFunction; label: string }[] = [
   { value: "president", label: "President" }, { value: "vice_president", label: "Vice president" },
@@ -198,7 +199,7 @@ export function roleInUse(s: DemoState, role: Role, remaining: Role[]): string |
   const id = role.id
   if (role.holderId || s.people.some(p => p.roleId === id || p.incomingFor === id)) return "an officer"
   const orphaned = s.nodes.some(n => n.status !== "done" && !n.ownerId && n.fn === role.fn) && !remaining.some(r => r.fn === role.fn)
-  const season = s.handoffRoles.filter(h => h.roleId === id && JSON.stringify(h) !== JSON.stringify(seasonRecord(role)))
+  const season = s.handoffRoles.filter(h => h.roleId === id && !sameJson(h, seasonRecord(role)))
   const uses: [string, boolean][] = [
     ["tasks", orphaned || mentions(s.nodes, id)],
     ["contacts", mentions(s.contacts, id)],

@@ -1,4 +1,5 @@
 import type { DemoState, RoleFunction, StepTemplate, WorkflowPresetTeam, WorkflowTeam } from "./types"
+import { sameJson } from "../lib/sameJson"
 
 /** Production defaults restored from the approved 46-task v3 work-group layout.
  * Names are editable labels. These semantic slots and stable team IDs carry the links.
@@ -46,7 +47,7 @@ export function ensureWorkflowPresetTeams(state: DemoState): DemoState {
       if (!Object.hasOwn(roleTeams, role.id)) roleTeams[role.id] = presetIds[preset.key]!
     }
   }
-  if (JSON.stringify(teams) === JSON.stringify(state.org.workflowTeams) && JSON.stringify(roleTeams) === JSON.stringify(state.org.workflowRoleTeams) && JSON.stringify(presetIds) === JSON.stringify(state.org.workflowPresetTeamIds)) return state
+  if (sameJson(teams, state.org.workflowTeams) && sameJson(roleTeams, state.org.workflowRoleTeams) && sameJson(presetIds, state.org.workflowPresetTeamIds)) return state
   return { ...state, org: { ...state.org, workflowTeams: teams, workflowRoleTeams: roleTeams, workflowPresetTeamIds: presetIds } }
 }
 

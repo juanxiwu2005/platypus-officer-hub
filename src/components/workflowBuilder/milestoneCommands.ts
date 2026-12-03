@@ -3,6 +3,7 @@ import { createWorkflowMilestoneGraph, workflowMilestoneGraphError, WORKFLOW_DAY
 import { isAsuStep } from "../../engine/workflowPolicy"
 import { createBuilderStep, newBuilderStepId, type BuilderSnapshot } from "./model"
 import { MAIN_LINE } from "./laneLayout"
+import { sameJson } from "../../lib/sameJson"
 
 type TeamBranch = WorkflowMilestoneGraph["teamBranches"][number]
 type TaskAnchor = WorkflowMilestoneGraph["taskAnchors"][string]
@@ -215,7 +216,7 @@ export function moveMilestoneTask(snapshot: BuilderSnapshot, key: string, branch
   // The main line always opens with Start and closes with Done.
   if (at < 0 || (toMain && (at < 1 || at > reordered.length - 1))) return current
   reordered.splice(at, 0, key)
-  if (((source && source.id === branchId) || (inSpine && toMain)) && JSON.stringify(targetPath) === JSON.stringify(reordered)) return current
+  if (((source && source.id === branchId) || (inSpine && toMain)) && sameJson(targetPath, reordered)) return current
   const graph = copy(original)
   graph.spine = toMain ? reordered : graph.spine.filter(id => id !== key)
   const oldSpine = original.spine, spineAt = oldSpine.indexOf(key)

@@ -5,6 +5,7 @@ import { EVENT_STEPS, buildEventNodes, roleFor } from "./playbooks"
 import { computeSchedule } from "./schedule"
 import { DEFAULT_WORKFLOW_BRANCHES, branchOf, conditionsOf, isWorkflowCondition, placementOf, resolveBranches, scopeKey, validateBranchDefinitions } from "./workflowBranches"
 import { CORE_EVENT_STEP_KEYS, deletionReason, isAsuStep, isCoreStep } from "./workflowPolicy"
+import { sameJson } from "../lib/sameJson"
 
 /**
  * The club's own event workflow (setup). Everything here is pure and has no dates in it: a step has an anchor and links, and the
@@ -216,7 +217,7 @@ export function checkWorkflow(steps: StepTemplate[], roles: Role[], state?: Demo
   for (const p of EVENT_STEPS.filter(isLocked)) {
     const s = by.get(p.key)
     if (!s) { out.push({ level: "blocked", text: `“${p.title}” is missing. An ASU rule requires it${ruleList(p)}.`, key: p.key, rules: p.ruleIds }); continue }
-    if (JSON.stringify(s.anchor ?? null) !== JSON.stringify(p.anchor ?? null)) out.push({ level: "blocked", text: `“${s.title}” has a deadline set by an ASU rule${ruleList(p)}. The club cannot change it; use days early instead.`, key: p.key, rules: p.ruleIds })
+    if (!sameJson(s.anchor ?? null, p.anchor ?? null)) out.push({ level: "blocked", text: `“${s.title}” has a deadline set by an ASU rule${ruleList(p)}. The club cannot change it; use days early instead.`, key: p.key, rules: p.ruleIds })
     if (s.cond !== p.cond) out.push({ level: "blocked", text: `“${s.title}” only applies to some events, as an ASU rule says${ruleList(p)}. That cannot change.`, key: p.key, rules: p.ruleIds })
     if (scopeKey(s, definitions) !== scopeKey(p, DEFAULT_WORKFLOW_BRANCHES)) out.push({ level: "blocked", text: `The branch cannot change when ASU step “${s.title}” is required.`, key: p.key, rules: p.ruleIds })
     // A step ASU rules depend on must still come after the steps it needs (for example the speaker request waits for the signed agreement).

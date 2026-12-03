@@ -14,6 +14,7 @@ import { buildReminderDigestMail, buildReminderMail } from "./mail"
 import { validatedReminderMessage } from "./message"
 import { checkDigestEdit, draftTitleOf } from "./draftLinks"
 import { makeTaskAccessGrant, taskAccessIssueValid, taskAccessToken, taskAccessUrl, usableTaskAccessGrant, verifyTaskAccessGrant } from "./taskAccess"
+import { sameJson } from "../lib/sameJson"
 
 type Store = { getState: () => DemoState; tryDispatch: (a: Action) => boolean }
 export type DigestVia = ReminderDelivery["via"]
@@ -190,7 +191,7 @@ export async function sendReminderDigests(store: Store, groupIds: string[], orig
  */
 export function applyReminderDigests(s: DemoState, batch: ReminderDigestBatch): DemoState {
   if (!v2(s) || !batch || !Array.isArray(batch.digests)) return s
-  if (JSON.stringify(batch.context) !== JSON.stringify(reminderBatchContext(s))) return s
+  if (!sameJson(batch.context, reminderBatchContext(s))) return s
   if (!allowedReminderVia(s.org.settings.reminderMode).includes(batch.via) || (batch.via !== "automatic" && !canLead(s))) return s
   if (s.taskAccessGrants !== undefined && !Array.isArray(s.taskAccessGrants)) return s
   let next: DemoState = s

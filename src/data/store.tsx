@@ -66,6 +66,7 @@ import { saveTaskWork, taskDefinitionKey, validTaskLinks } from "../taskDetails/
 import { taskWorkActor } from "../taskDetails/authorization"
 import type { TaskAuthorization, TaskWorkInput } from "../taskDetails/contracts"
 import { updateTaskTarget, type TaskTargetInput } from "../taskDetails/targetDates"
+import { sameJson } from "../lib/sameJson"
 
 /**
  * Demo store (v1.0): all data lives in this browser only (plan §11, decision 3).
@@ -254,7 +255,7 @@ function applyStepEdits(state: DemoState, eventId: string, edits: StepEdit[], ph
     const p = by.get(n.id)
     if (!p) return n
     const next: Node = { ...n, ...(p.dependsOn ? { dependsOn: p.dependsOn } : {}), ...(p.estDays !== undefined ? { estDays: p.estDays, startPolicy: "effort" as const } : {}), ...(p.startPolicy ? { startPolicy: p.startPolicy } : {}), ...(p.phase ? { phase: p.phase } : {}), ...(p.placement ? { placement: p.placement } : {}), ...(p.stepKind !== undefined ? { stepKind: p.stepKind ?? undefined } : {}), ...(p.cond !== undefined ? { cond: p.cond ?? undefined } : {}) }
-    if (JSON.stringify(next) !== JSON.stringify(n)) changed = true
+    if (!sameJson(next, n)) changed = true
     return next
   })
   if (nodes.some(n => {
@@ -780,7 +781,7 @@ function saveHandoverReadings(state: DemoState, raw: unknown): DemoState {
     return { ...state, org }
   }
   const next = validHandoverReadings(raw)
-  if (!next || JSON.stringify(next) === JSON.stringify(current)) return state
+  if (!next || sameJson(next, current)) return state
   return { ...state, org: { ...state.org, handoverReadings: next } }
 }
 
@@ -1130,7 +1131,7 @@ export function appendUiLog(log: LogEntry[], actor: string, ev: UiEvent, at: num
   const last = log[log.length - 1]
   if (last && last.type === ev.type && at - last.at <= UI_REPEAT_MS && last.applied === (ev.applied ?? true)) {
     const { repeat, ...rest } = (last.payload ?? {}) as Record<string, unknown>
-    if (JSON.stringify(rest) === JSON.stringify(payload)) {
+    if (sameJson(rest, payload)) {
       if (ev.type !== "ui.click") return log
       return [...log.slice(0, -1), { ...last, payload: { ...rest, repeat: (typeof repeat === "number" ? repeat : 1) + 1 } }]
     }
