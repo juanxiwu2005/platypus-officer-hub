@@ -44,6 +44,9 @@ export function branchMatchesEvent(event: Event, branch?: WorkflowBranch): boole
   })
 }
 
+/** A template's own condition is met only by an explicit yes on the event. */
+export const customCondMet = (step: Pick<StepTemplate, "customCond">, event: Pick<Event, "customChecks">): boolean => step.customCond === undefined || event.customChecks?.[step.customCond] === true
+
 /** The steps new events are built from: the club's own workflow if setup made one, else the standard one. */
 export const orgSteps = (s: { org: { eventWorkflow?: { steps: StepTemplate[] } } }): StepTemplate[] => s.org.eventWorkflow?.steps ?? EVENT_STEPS
 
@@ -253,11 +256,11 @@ export function stepsFor(e: Event, steps?: StepTemplate[], branches?: readonly W
   // A saved template version is the source of truth: a core step its author removed stays removed (restoreMissingCore: false).
   if (requiresCore) for (const key of CORE_EVENT_STEP_KEYS) {
     const step = selected.get(key) ?? (options.restoreMissingCore === false ? undefined : standard.get(key))
-    if (step) selected.set(key, { ...step, cond: undefined })
+    if (step) selected.set(key, { ...step, cond: undefined, customCond: undefined })
   }
   const normalizedSteps = [...selected.values()]
   const definitions = resolveBranches(normalizedSteps, branches)
-  const included = new Map(normalizedSteps.filter(s => (requiresCore && isCoreStep(s)) || (branchMatchesEvent(e, branchOf(s, definitions)) && (s.cond === undefined || (isWorkflowCondition(s.cond) && CONDITIONS[s.cond](e))))).map(s => [s.key, s]))
+  const included = new Map(normalizedSteps.filter(s => (requiresCore && isCoreStep(s)) || (branchMatchesEvent(e, branchOf(s, definitions)) && (s.cond === undefined || (isWorkflowCondition(s.cond) && CONDITIONS[s.cond](e))) && customCondMet(s, e))).map(s => [s.key, s]))
   const all = new Map(normalizedSteps.map(s => [s.key, s]))
   const resolve = (key: string, seen = new Set<string>()): string[] => {
     if (included.has(key)) return [key]

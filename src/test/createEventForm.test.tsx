@@ -3,9 +3,9 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { MemoryRouter, useLocation } from "react-router-dom"
 import { seedDemo } from "../data/seed"
 import { reducer, type Action } from "../data/store"
-import { COMMON_EVENT_CHECKS, EVENT_CHECKLIST, OTHER_EVENT_CHECKLIST } from "../data/eventChecklist"
+import { newWorkflowTemplate, publishWorkflowTemplate, saveWorkflowTemplateDraft } from "../data/workflowTemplates"
 import { addDays } from "../lib/dates"
-import type { DemoState } from "../data/types"
+import type { DemoState, StepTemplate, WorkflowTemplateDraft } from "../data/types"
 import type { ChatCard } from "../lib/assistant"
 
 /**
@@ -35,8 +35,8 @@ const date = addDays(base.today, 60)
 const form = (prefill: Extract<ChatCard, { kind: "form" }>["prefill"] = { name: "Fictional mixer" }): Extract<ChatCard, { kind: "form" }> => ({ kind: "form", id: "f1", date, prefill })
 const everyone = (s: DemoState): DemoState => ({ ...s, org: { ...s.org, settings: { ...s.org.settings, eventCreators: "everyone" } } })
 /** What Review event and then Create event dispatch, run through the real reducer. */
-function create(s: DemoState, id = "made", prefill?: Extract<ChatCard, { kind: "form" }>["prefill"]): DemoState {
-  const plan = eventFromForm(s, form(prefill), choice, id)
+function create(s: DemoState, id = "made", prefill?: Extract<ChatCard, { kind: "form" }>["prefill"], workflowChoice = choice): DemoState {
+  const plan = eventFromForm(s, form(prefill), workflowChoice, id)
   if ("error" in plan) throw new Error(plan.error)
   const drafted = reducer(s, { type: "draftChanges", changeSet: plan.changeSet })
   return reducer(drafted, { type: "reviewChange", id, index: 0, decision: "applied", op: plan.op, human: plan.human })
@@ -45,13 +45,20 @@ function create(s: DemoState, id = "made", prefill?: Extract<ChatCard, { kind: "
 beforeEach(() => { vi.clearAllMocks(); store.state = base })
 afterEach(cleanup)
 
-describe("the common checklist chips", () => {
-  it("are six items defined once, and the other checklists are the remaining eleven (food has its own select)", () => {
-    expect(COMMON_EVENT_CHECKS).toEqual(["speaker", "funding", "externalFood", "partner", "advisor", "rsvp"])
-    expect(OTHER_EVENT_CHECKLIST).toHaveLength(11)
-    expect(new Set([...COMMON_EVENT_CHECKS, ...OTHER_EVENT_CHECKLIST.map(item => item.key), "food"])).toEqual(new Set(EVENT_CHECKLIST.map(item => item.key)))
-  })
-})
+/** A fictional custom workflow with the template's own "Livestreamed" condition and a school-rule task (owner decision, Dec 3 2026). */
+function withStargazing(s: DemoState): DemoState {
+  const ownerRoleId = s.roles.find(role => role.fn === "programs")!.id
+  const step = (key: string, title: string, extra: Partial<StepTemplate> = {}): StepTemplate => ({ key, title, fn: "programs", ownerRoleId, phase: "prepare", estDays: 1, tier: "light", why: "Fictional step.", source: "Created by the club", custom: true, ...extra })
+  const steps = [
+    step("t-plan", "Sketch the night"), step("t-foodex", "Cocoa cart food exception", { cond: "externalFood", ruleIds: ["R06"], dependsOn: ["t-plan"] }), step("t-cocoa", "Order cocoa", { dependsOn: ["t-foodex"] }),
+    step("t-stream", "Set up the telescope stream", { customCond: "cc-1", dependsOn: ["t-plan"] }), step("t-test", "Test the stream link", { dependsOn: ["t-stream"] }),
+  ]
+  let next: DemoState = { ...s, org: { ...s.org, workflowTeams: [...(s.org.workflowTeams ?? []), { id: "sky", name: "Sky team" }] } }
+  next = newWorkflowTemplate(next, "stargazing", "Stargazing night")
+  const draft: WorkflowTemplateDraft = { name: "Stargazing night", kind: "custom", baseVersion: 0, steps, customConditions: [{ id: "cc-1", label: "Livestreamed" }], teamMap: { version: 1, workflowId: "stargazing", stepTeams: Object.fromEntries(steps.map(item => [item.key, "sky"])) } }
+  return publishWorkflowTemplate(saveWorkflowTemplateDraft(next, "stargazing", draft), "stargazing")
+}
+const labels = (group: HTMLElement) => within(group).getAllByRole("checkbox").map(box => box.closest("label")?.textContent)
 
 describe("the form's draft", () => {
   it("keeps the person's date for the change list, and creates the event with the same approval inputs, leaving nothing pending", () => {
@@ -107,25 +114,53 @@ describe("undoCreatedEvent", () => {
 })
 
 describe("the compact New event card", () => {
-  it("shows Date, People and Food, the six chips by their labels, and the other checklists folded with a count", () => {
+  it("asks the chosen version's questions once, keeps ASU requirements in their own section, and previews what it makes", () => {
     render(<PlanForm card={form()} onDone={vi.fn()} />)
-    const chips = screen.getByRole("group", { name: "This event has…" })
-    expect(within(chips).getAllByRole("checkbox").map(box => box.closest("label")?.textContent)).toEqual(["Guest speaker or performer", "Need funding or reimbursement", "External food provider", "Partner, sponsor, or vendor", "Advisor involvement required", "RSVP registration needed"])
+    const workflow = screen.getByRole("group", { name: "This event has…" })
+    expect(labels(workflow)).toEqual(["Guest speaker or performer", "Partner, sponsor, or vendor", "Advisor involvement required", "Accessibility accommodation or access support", "RSVP registration needed"])
+    // The standard version uses food only through its outside-caterer task: one Food question that asks the provider.
+    expect(within(workflow).getAllByRole("combobox").map(select => select.getAttribute("aria-label"))).toEqual(["Food"])
+    expect([...(screen.getByLabelText("Food") as HTMLSelectElement).options].map(option => option.textContent)).toEqual(["No", "Yes, provider not decided", "Sun Devil Dining", "Outside caterer", "Made on site"])
+    expect(screen.queryByLabelText("Need funding or reimbursement")).toBeNull()
+    const school = screen.getByRole("group", { name: "ASU requirements" })
+    expect(within(school).getByLabelText("Venue")).toBeTruthy()
+    expect(labels(school)).toEqual(["Security, EMS, VIP, or elevated safety risk", "Alcohol", "Drone or model aircraft", "School or college-specific approval"])
     expect(screen.getByLabelText("Date")).toBeTruthy()
     expect(screen.getByLabelText("People")).toBeTruthy()
-    expect(screen.getByLabelText("Food")).toBeTruthy()
-    const more = screen.getByTestId("other-checklists") as HTMLDetailsElement
-    expect(more.open).toBe(false)
-    expect(more.querySelector("summary")?.textContent).toBe("Other checklists · 11 more")
+    expect(screen.queryByTestId("other-checklists")).toBeNull()
+    const before = screen.getByTestId("question-preview-count").textContent!
+    expect(before).toMatch(/^Creates \d+ tasks · \d+ not needed$/)
+    fireEvent.change(screen.getByLabelText("Food"), { target: { value: "offsite" } })
+    const count = (text: string) => Number(text.match(/Creates (\d+)/)![1])
+    expect(count(screen.getByTestId("question-preview-count").textContent!)).toBe(count(before) + 1)
     expect(screen.getByRole("button", { name: "Review event" })).toBeTruthy()
   })
-  it("opens Other checklists when one of its items is ticked, including by the AI reading", () => {
-    const { rerender } = render(<PlanForm card={form()} onDone={vi.fn()} />)
-    const more = screen.getByTestId("other-checklists") as HTMLDetailsElement
-    rerender(<PlanForm card={{ ...form(), ai: { checks: { alcohol: true, media: true } } }} onDone={vi.fn()} />)
-    expect(more.open).toBe(true)
-    expect(more.querySelector("summary")?.textContent).toBe("Other checklists · 11 more, 2 ticked")
-    expect((screen.getByLabelText("Alcohol") as HTMLInputElement).checked).toBe(true)
+  it("shows AI-filled answers in their question, and does not save a tick the version never asks about", () => {
+    const done = vi.fn()
+    const { rerender } = render(<PlanForm card={form()} onDone={done} />)
+    rerender(<PlanForm card={{ ...form(), ai: { checks: { alcohol: true, media: true } } }} onDone={done} />)
+    expect((within(screen.getByRole("group", { name: "ASU requirements" })).getByLabelText("Alcohol") as HTMLInputElement).checked).toBe(true)
+    fireEvent.click(screen.getByRole("button", { name: "Review event" }))
+    expect(done.mock.calls[0][0].prefill.checks).toEqual({ alcohol: true })
+  })
+  it("asks a template's own condition, shows the waits a skipped task changes, and creates the event with the answer", () => {
+    store.state = withStargazing(base)
+    const done = vi.fn()
+    render(<PlanForm card={form()} onDone={done} />)
+    fireEvent.change(screen.getByLabelText("Workflow template"), { target: { value: "stargazing@1" } })
+    expect(labels(screen.getByRole("group", { name: "This event has…" }))).toEqual(["Livestreamed"])
+    expect(screen.getByTestId("question-preview-count").textContent).toBe("Creates 3 tasks · 2 not needed")
+    expect(screen.getByTestId("flagged-waits").textContent).toBe("Order cocoa waited for Cocoa cart food exception, a school-required task this event skips. Check before you create.")
+    expect(screen.getByTestId("rewired-waits").textContent).toBe("Test the stream link waits for Sketch the night instead of Set up the telescope stream.")
+    fireEvent.click(screen.getByLabelText("Livestreamed"))
+    expect(screen.getByTestId("question-preview-count").textContent).toBe("Creates 4 tasks · 1 not needed")
+    expect(screen.queryByTestId("rewired-waits")).toBeNull()
+    fireEvent.click(screen.getByRole("button", { name: "Review event" }))
+    const [card, workflowChoice] = done.mock.calls[0]
+    expect(card.prefill.customChecks).toEqual({ "cc-1": true })
+    const made = create(store.state, "sky", card.prefill, workflowChoice)
+    expect(made.events.find(e => e.id === "sky:0")?.customChecks).toEqual({ "cc-1": true })
+    expect(made.nodes.filter(n => n.eventId === "sky:0").map(n => n.stepKey)).toEqual(["t-plan", "t-cocoa", "t-stream", "t-test"])
   })
   it("the speaker chip sets the speaker field and its checklist item", () => {
     const done = vi.fn()

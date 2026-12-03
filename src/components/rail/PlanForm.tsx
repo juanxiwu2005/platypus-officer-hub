@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type Ref } from "react"
 import { useLocation, useNavigate } from "react-router-dom"
 import { useStore } from "../../data/store"
-import type { ChangeSet, DemoState, Event, EventCheck, EventChecks } from "../../data/types"
+import type { ChangeSet, DemoState, Event, EventChecks } from "../../data/types"
 import type { ChatCard } from "../../lib/assistant"
 import { fmtLong, fmtShort } from "../../lib/dates"
 import { FINALS, findPeriod } from "../../engine/calendar"
@@ -9,8 +9,8 @@ import { sanitizeOps, type CommandOp } from "../../lib/commands"
 import { canLead, draftEventNodes, eventBlocked, previewNewEvent, validateReview, type HumanInputs } from "../../data/changeReview"
 import { teamLeadChoices } from "../../data/teamLeads"
 import { sourceName } from "../../lib/sourceNames"
-import { COMMON_EVENT_CHECKS, EVENT_CHECKLIST, OTHER_EVENT_CHECKLIST } from "../../data/eventChecklist"
 import { findWorkflowTemplateVersion } from "../../data/workflowTemplates"
+import { answerQuestion, eventTaskPlan, normalizeAnswers, questionValue, templateQuestions, type EventTaskPlan, type Question } from "../../engine/eventQuestions"
 import { initialWorkflowChoice, WorkflowTemplatePicker, type WorkflowChoice } from "./WorkflowTemplatePicker"
 
 /*
@@ -26,8 +26,6 @@ type FormCard = Extract<ChatCard, { kind: "form" }>
 export type PlanDone = (c: FormCard, workflowChoice?: WorkflowChoice, teamLeads?: Record<string, string>) => string | null | void
 
 const FOOD: Record<Event["food"], string> = { none: "none", dining: "Sun Devil Dining", offsite: "outside caterer", onsite: "made on site", tbd: "yes" }
-const CHIP_LABEL: Partial<Record<EventCheck, string>> = { speaker: "Guest speaker or performer" }
-const COMMON = COMMON_EVENT_CHECKS.map(key => ({ key, label: CHIP_LABEL[key] ?? EVENT_CHECKLIST.find(item => item.key === key)!.label }))
 
 /** The chat line that records what the person sent, as before Option A. */
 export const planSummary = (c: FormCard) => [c.prefill.name, c.date, `${c.prefill.headcount} people`, `food: ${c.prefill.food && c.prefill.food !== "none" ? FOOD[c.prefill.food] : "no"}`, c.prefill.speaker ? "guest speaker or performer" : null].filter(Boolean).join(" · ")
@@ -63,8 +61,9 @@ export default function PlanFormCard({ card, onCreated }: { card: FormCard; onCr
 }
 
 /**
- * The event form: Event name, the saved workflow, Date / People / Food in one row, the six common "This event has…" chips,
- * the other checklist items folded under "Other checklists", and Details in the person's own words.
+ * The event form: Event name, the saved workflow, Date and People, then the questions the chosen workflow version needs
+ * ("This event has…", each fact asked once, owner decision Dec 3 2026), the fixed "ASU requirements", a preview of what the
+ * answers make, and Details in the person's own words.
  */
 /**
  * In Details (Events design A v2, 2026-12-02) the form creates the event itself: its button is Create event, a line under it
@@ -75,7 +74,7 @@ export interface PlanFormMode { submitLabel: string; onDiscard: () => void; name
 export function PlanForm({ card, onDone, mode }: { card: FormCard; onDone: PlanDone; mode?: PlanFormMode }) {
   const { state } = useStore()
   const blocked = eventBlocked(state, "create"), allowed = !blocked
-  const [f, setF] = useState({ name: card.prefill.name ?? "", type: card.prefill.type ?? (card.prefill.speaker ? "speaker" : "social"), headcount: card.prefill.headcount ?? 30, venue: card.prefill.venue ?? "campus", food: card.prefill.food ?? "none", funding: card.prefill.funding ?? "none", speaker: card.prefill.speaker ?? false, checks: card.prefill.checks ?? {} as EventChecks, details: card.prefill.details ?? "" })
+  const [f, setF] = useState({ name: card.prefill.name ?? "", type: card.prefill.type ?? (card.prefill.speaker ? "speaker" : "social"), headcount: card.prefill.headcount ?? 30, venue: card.prefill.venue ?? "campus", food: card.prefill.food ?? "none", funding: card.prefill.funding ?? "none", speaker: card.prefill.speaker ?? false, checks: card.prefill.checks ?? {} as EventChecks, customChecks: card.prefill.customChecks ?? {} as Record<string, boolean>, details: card.prefill.details ?? "" })
   const [date, setDate] = useState(card.date)
   const [workflowChoice, setWorkflowChoice] = useState(() => initialWorkflowChoice(state))
   const [error, setError] = useState("")
@@ -103,30 +102,44 @@ export function PlanForm({ card, onDone, mode }: { card: FormCard; onDone: PlanD
     })
     setFilled(true)
   }, [card.ai])
-  // "Other checklists" opens by itself whenever one of its items is ticked (for example by the AI reading), so nothing ticked is hidden.
-  const otherTicked = OTHER_EVENT_CHECKLIST.filter(item => f.checks[item.key] === true).length
-  const anyOther = otherTicked > 0
-  const [moreOpen, setMoreOpen] = useState(anyOther)
-  useEffect(() => { if (anyOther) setMoreOpen(true) }, [anyOther])
+  // The chosen version decides the questions; a fact it never uses is not asked and cannot add a task.
+  const version = useMemo(() => workflowChoice ? findWorkflowTemplateVersion(state, workflowChoice.templateId, workflowChoice.templateVersion) : undefined, [state, workflowChoice])
+  const questions = useMemo(() => templateQuestions(version ?? { kind: "custom", steps: [] }), [version])
+  const answers = useMemo(() => normalizeAnswers(f, questions, version ?? {}), [f, questions, version])
+  const fields = { ...f, ...answers }
   // The teams this event's tasks fall into, from the chosen workflow and the ticked checklists, with their members.
   const teams = useMemo(() => {
     if (!workflowChoice) return []
-    const op = sanitizeOps([{ ...f, name: f.name.trim() || "New event", details: undefined, op: "create_event" }], state)[0]
+    const op = sanitizeOps([{ ...f, ...answers, name: f.name.trim() || "New event", details: undefined, op: "create_event" }], state)[0]
     if (!op) return []
     const human: HumanInputs = { date: /^\d{4}-\d{2}-\d{2}$/.test(date) && date >= state.today ? date : state.today, workflowTemplateId: workflowChoice.templateId, workflowTemplateVersion: workflowChoice.templateVersion }
     return teamLeadChoices(state, draftEventNodes(state, op, human))
-  }, [state, f, date, workflowChoice])
+  }, [state, f, answers, date, workflowChoice])
+  // What these answers make from the chosen version: tasks, tasks not needed, and the waits that skip a task (skip-through).
+  const plan = useMemo<EventTaskPlan | null>(() => version ? eventTaskPlan(version, { ...f, ...answers, id: "draft-event", name: f.name, date, goalId: null, playbookId: "seo-event" }) : null, [version, f, answers, date])
   // What Create event would make, for the form in Details: the same preview the change list shows.
   const preview = useMemo(() => {
     if (!mode || !workflowChoice || !f.name.trim() || !/^\d{4}-\d{2}-\d{2}$/.test(date) || date < state.today) return null
-    const op = sanitizeOps([{ ...f, name: f.name.trim(), details: undefined, op: "create_event" }], state)[0]
+    const op = sanitizeOps([{ ...f, ...answers, name: f.name.trim(), details: undefined, op: "create_event" }], state)[0]
     const human: HumanInputs = { date, workflowTemplateId: workflowChoice.templateId, workflowTemplateVersion: workflowChoice.templateVersion }
     return op && !validateReview(state, op, human) ? previewNewEvent(state, op, human) : null
-  }, [mode, state, f, date, workflowChoice])
+  }, [mode, state, f, answers, date, workflowChoice])
   if (card.done) return <div className="mini-card done"><b>{card.prefill.name}</b><span className="small muted">Sent for review · {fmtLong(card.date)}</span></div>
-  const hasFood = f.food !== "none"
-  const checked = (key: EventCheck) => key === "speaker" ? f.speaker : f.checks[key] === true
-  const toggle = (key: EventCheck, on: boolean) => edit(key === "speaker" ? { speaker: on, checks: { ...f.checks, speaker: on } } : { checks: { ...f.checks, [key]: on } })
+  const answer = (question: Question, value: string | boolean) => {
+    const next = answerQuestion(f, question, value)
+    edit(Object.fromEntries((["venue", "food", "funding", "speaker", "checks", "customChecks"] as const).filter(key => next[key] !== f[key]).map(key => [key, next[key]])))
+  }
+  const control = (question: Question) => question.kind === "select"
+    ? <label key={question.id}>{question.label}<select aria-label={question.label} value={String(questionValue(question, fields))} onChange={e => answer(question, e.target.value)}>{question.options!.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</select></label>
+    : <label key={question.id} className="check-chip"><input type="checkbox" checked={questionValue(question, fields) === true} onChange={e => answer(question, e.target.checked)} />{question.label}</label>
+  const group = (list: Question[]) => <>
+    {list.some(question => question.kind === "select") && <div className="form-3">{list.filter(question => question.kind === "select").map(control)}</div>}
+    {list.some(question => question.kind === "boolean") && <div className="check-chips">{list.filter(question => question.kind === "boolean").map(control)}</div>}
+  </>
+  const titles = (refs: { title: string }[]) => refs.map(ref => ref.title).join(", ")
+  const waitKey = (item: { task: { key: string }; skipped: { key: string } }) => `${item.task.key}>${item.skipped.key}`
+  const flaggedKeys = new Set(plan?.flagged.map(waitKey))
+  const rewired = plan?.rewired.filter(item => !flaggedKeys.has(waitKey(item))) ?? []
   const finals = /^\d{4}-\d{2}-\d{2}$/.test(date) ? findPeriod(date, FINALS) : null
   const teamChoices = teams
   const leadOf = (teamId: string, fallback: string | null) => { const t = teamChoices.find(item => item.teamId === teamId); return leads[teamId] && t && (t.members.includes(leads[teamId]) || t.others.includes(leads[teamId])) ? leads[teamId] : fallback }
@@ -141,7 +154,8 @@ export function PlanForm({ card, onDone, mode }: { card: FormCard; onDone: PlanD
     if (!workflowChoice || !findWorkflowTemplateVersion(state, workflowChoice.templateId, workflowChoice.templateVersion)) return setError("Choose a saved workflow version.")
     const details = f.details.trim()
     completed.current = true
-    const problem = onDone({ ...card, done: true, date, prefill: { ...f, name: f.name.trim(), details: details || undefined } }, workflowChoice, Object.keys(chosenLeads).length ? chosenLeads : undefined)
+    const { customChecks, ...facts } = { ...f, ...answers }
+    const problem = onDone({ ...card, done: true, date, prefill: { ...facts, ...(Object.keys(customChecks).length ? { customChecks } : {}), name: f.name.trim(), details: details || undefined } }, workflowChoice, Object.keys(chosenLeads).length ? chosenLeads : undefined)
     if (problem) {
       completed.current = false
       setError(problem)
@@ -159,20 +173,21 @@ export function PlanForm({ card, onDone, mode }: { card: FormCard; onDone: PlanD
     <div className="form-3">
       <label>Date<input type="date" aria-label="Date" value={date} min={state.today} onChange={e => setDate(e.target.value)} /></label>
       <label>People<input type="number" min={1} max={5000} value={f.headcount} onChange={e => edit({ headcount: Number(e.target.value) })} /></label>
-      <label>Food<select aria-label="Food" value={hasFood ? "yes" : "no"} onChange={e => { const yes = e.target.value === "yes"; edit({ food: yes ? (card.prefill.food && card.prefill.food !== "none" ? card.prefill.food : "tbd") : "none", checks: { ...f.checks, food: yes } }) }}><option value="no">No</option><option value="yes">Yes</option></select></label>
     </div>
     {finals && <p className="small late-text" role="alert" data-testid="finals-warning">{fmtLong(date)} is during {finals.label}. ASU does not allow events then ({sourceName("R13")}).</p>}
-    <fieldset className="event-has">
+    {questions.workflow.length > 0 && <fieldset className="event-has" data-testid="workflow-questions">
       <legend>This event has…</legend>
-      <div className="check-chips">{COMMON.map(item => <label key={item.key} className="check-chip"><input type="checkbox" checked={checked(item.key)} onChange={e => toggle(item.key, e.target.checked)} />{item.label}</label>)}</div>
+      {group(questions.workflow)}
+    </fieldset>}
+    <fieldset className="event-has" data-testid="school-questions">
+      <legend>ASU requirements</legend>
+      {group(questions.school)}
     </fieldset>
-    <details className="more-checks" data-testid="other-checklists" open={moreOpen} onToggle={e => setMoreOpen(e.currentTarget.open)}>
-      <summary>Other checklists <span className="muted">· {OTHER_EVENT_CHECKLIST.length} more{otherTicked ? `, ${otherTicked} ticked` : ""}</span></summary>
-      <fieldset className="checklist">
-        <legend className="sr-only">Other checklists</legend>
-        {OTHER_EVENT_CHECKLIST.map(item => <label key={item.key} className="check-label"><input type="checkbox" checked={checked(item.key)} onChange={e => toggle(item.key, e.target.checked)} />{item.label}</label>)}
-      </fieldset>
-    </details>
+    {plan && <div className="question-preview small" data-testid="question-preview" aria-live="polite">
+      <p className="muted" data-testid="question-preview-count">{`Creates ${plan.tasks.length} ${plan.tasks.length === 1 ? "task" : "tasks"}${plan.notNeeded.length ? ` · ${plan.notNeeded.length} not needed` : ""}`}</p>
+      {plan.flagged.length > 0 && <ul className="warn-text" data-testid="flagged-waits">{plan.flagged.map(item => <li key={waitKey(item)}>{`${item.task.title} waited for ${item.skipped.title}, ${item.reason === "asu" ? "a school-required task" : "an approval"} this event skips. Check before you create.`}</li>)}</ul>}
+      {rewired.length > 0 && <ul className="muted" data-testid="rewired-waits">{rewired.map(item => <li key={waitKey(item)}>{item.waitsFor.length ? `${item.task.title} waits for ${titles(item.waitsFor)} instead of ${item.skipped.title}.` : `${item.task.title} no longer waits for ${item.skipped.title}.`}</li>)}</ul>}
+    </div>}
     {teamChoices.length > 0 && <fieldset className="team-leads" data-testid="team-leads">
       <legend>Team leads</legend>
       {teamChoices.map(t => <div key={t.teamId} className="team-lead-row">

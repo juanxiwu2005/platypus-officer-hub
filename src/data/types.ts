@@ -100,6 +100,8 @@ export interface StepTemplate {
   dependsOn?: string[]
   ruleIds?: string[]
   cond?: StepCond
+  /** A template's own condition id (WorkflowTemplateContent.customConditions). The step is required only when the event answered yes, in addition to `cond`. */
+  customCond?: string
   why: string
   source: string
   consulted?: RoleFunction[]
@@ -165,6 +167,8 @@ export interface WorkflowTemplateContent {
   branches?: WorkflowBranch[]
   /** Kept in each version so regrouping the next draft cannot change an existing run. */
   teamMap?: { version: 1; workflowId: string; stepTeams: Record<string, string> }
+  /** The template's own yes/no conditions (e.g. "Livestreamed"), versioned with it: at most 12, labels 1 to 60 characters, unique. */
+  customConditions?: { id: string; label: string }[]
 }
 export interface WorkflowTemplateDraft extends WorkflowTemplateContent { baseVersion: number }
 export interface WorkflowTemplateVersion extends WorkflowTemplateContent { version: number; savedOn: string }
@@ -380,6 +384,8 @@ export interface Event {
   speaker: boolean
   /** Situation-based answers from the event intake. They decide which yellow workflow nodes exist. */
   checks?: EventChecks
+  /** Answers to the workflow version's custom conditions, by condition id. Absent or false means no. */
+  customChecks?: Record<string, boolean>
   goalId: string | null
   playbookId: string
   /** What the organizer wrote about the event in their own words (form "Details"); the event review reads it. */

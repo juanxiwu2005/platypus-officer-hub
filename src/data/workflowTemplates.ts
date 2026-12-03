@@ -9,6 +9,7 @@ import { sequenceTeamSteps, sequenceTeamStepsForDraft } from "../engine/workflow
 import { RULES } from "./rules"
 import { createWorkflowMilestoneGraph, workflowMilestoneGraphError, workflowMilestoneSteps } from "../engine/workflowMilestones"
 import { sameJson } from "../lib/sameJson"
+import { customConditionsError } from "../engine/eventQuestions"
 
 /** This built-in identity is scoped by Org.id; user-created templates use generated IDs. */
 export const STANDARD_WORKFLOW_TEMPLATE_ID = "standard-event"
@@ -16,7 +17,7 @@ export const MAX_WORKFLOW_TEMPLATES = 100
 
 const copy = <T,>(value: T): T => structuredClone(value)
 const text = (value: unknown, max: number, empty = false): value is string => typeof value === "string" && (empty || !!value.trim()) && value.length <= max
-const contentOf = (value: WorkflowTemplateContent): WorkflowTemplateContent => copy({ name: value.name, ...(value.description !== undefined ? { description: value.description } : {}), kind: value.kind, ...(value.teamExecution ? { teamExecution: value.teamExecution } : {}), steps: value.steps, ...(value.branches ? { branches: value.branches } : {}), ...(value.teamMap ? { teamMap: value.teamMap } : {}), ...(value.milestoneGraph ? { milestoneGraph: value.milestoneGraph } : {}) })
+const contentOf = (value: WorkflowTemplateContent): WorkflowTemplateContent => copy({ name: value.name, ...(value.description !== undefined ? { description: value.description } : {}), kind: value.kind, ...(value.teamExecution ? { teamExecution: value.teamExecution } : {}), steps: value.steps, ...(value.branches ? { branches: value.branches } : {}), ...(value.teamMap ? { teamMap: value.teamMap } : {}), ...(value.milestoneGraph ? { milestoneGraph: value.milestoneGraph } : {}), ...(value.customConditions ? { customConditions: value.customConditions } : {}) })
 const latestVersion = (template: WorkflowTemplate) => template.versions[template.versions.length - 1]
 const knownRuleIds = new Set([...RULES.map(rule => rule.id), ...EVENT_STEPS.flatMap(step => step.ruleIds ?? [])])
 
@@ -59,6 +60,9 @@ export function workflowTemplateDraftError(draft: WorkflowTemplateContent, roles
   if (!draft || !text(draft.name, 100, !publishing) || (draft.description !== undefined && !text(draft.description, 1000, true))) return "Give the workflow a name of up to 100 characters."
   if (!["standard", "custom"].includes(draft.kind) || !Array.isArray(draft.steps) || draft.steps.length > MAX_STEPS || (publishing && !draft.steps.length)) return `A saved workflow needs 1 to ${MAX_STEPS} tasks.`
   if (draft.teamExecution !== undefined && !["sequential", "dependencies"].includes(draft.teamExecution)) return "Choose a supported workflow execution mode."
+  const customError = customConditionsError(draft.customConditions)
+  if (customError) return customError
+  const customIds = new Set((draft.customConditions ?? []).map(item => item.id))
   const keys = new Set<string>()
   for (const step of draft.steps) {
     if (!step || !text(step.key, 40) || !/^[a-zA-Z0-9_-]+$/.test(step.key) || keys.has(step.key)) return "Every task needs a different stable ID."
@@ -66,6 +70,7 @@ export function workflowTemplateDraftError(draft: WorkflowTemplateContent, roles
     if (!text(step.title, 120, !publishing) || !text(step.why, 400, true) || !text(step.source, 400, true) || !PHASE_LIST.includes(step.phase) || !["president", "vice_president", "finance", "programs", "marketing", "outreach", "secretary", "membership", "advisor"].includes(step.fn) || !Number.isInteger(step.estDays) || step.estDays < 0 || step.estDays > 30 || !["light", "medium", "heavy"].includes(step.tier)) return "Use a task name and 0 to 30 whole workdays."
     if (step.ownerRoleId && !roles.some(role => role.id === step.ownerRoleId && role.fn !== "advisor")) return `Choose an existing owner role for “${step.title || "this task"}”.`
     if (step.cond !== undefined && !isWorkflowCondition(step.cond)) return "Choose an existing situation for each conditional task."
+    if (step.customCond !== undefined && (typeof step.customCond !== "string" || !customIds.has(step.customCond))) return "Choose an existing custom condition for each conditional task."
     if (step.stepKind !== undefined && !["core", "situation"].includes(step.stepKind)) return "Choose a valid task type."
     if (step.startPolicy !== undefined && !["effort", "window"].includes(step.startPolicy)) return "Choose a valid task start policy."
     if (step.dependsOn !== undefined && (!Array.isArray(step.dependsOn) || step.dependsOn.some(id => typeof id !== "string"))) return "Select existing predecessor tasks."
@@ -120,7 +125,7 @@ function retainedRuleError(before: WorkflowTemplateContent | undefined, after: W
   }
   for (const step of before?.steps.filter(isAsuStep) ?? []) {
     const next = after.steps.find(candidate => candidate.key === step.key)
-    if (!next || !sameJson(next.anchor ?? null, step.anchor ?? null) || !sameJson(next.ruleIds ?? [], step.ruleIds ?? []) || next.cond !== step.cond || scopeKey(next, afterBranches) !== scopeKey(step, beforeBranches)) return "Keep school-required tasks, their conditions and their official deadlines."
+    if (!next || !sameJson(next.anchor ?? null, step.anchor ?? null) || !sameJson(next.ruleIds ?? [], step.ruleIds ?? []) || next.cond !== step.cond || next.customCond !== step.customCond || scopeKey(next, afterBranches) !== scopeKey(step, beforeBranches)) return "Keep school-required tasks, their conditions and their official deadlines."
     if ((step.dependsOn ?? []).some(id => !ancestors(next.key).has(id))) return "Keep the predecessors required by a school task."
   }
   return null
@@ -280,7 +285,12 @@ export function instantiateWorkflowTemplate(s: DemoState, event: Event, selectio
   if (problem) return fail(problem)
   const { teams, teamIds, stepTeams } = executionTeamSnapshot(s, version)
   const snapshot = { ...copy(version), teams, teamMap: { version: 1 as const, workflowId: selection.templateId, stepTeams } }
-  const withRun: Event = { ...event, ...(snapshot.branches ? { workflowBranches: copy(snapshot.branches) } : {}), workflowRun: { id: runId, templateId: selection.templateId, templateVersion: version.version, templateName: version.name, snapshot } }
+  // Only this version's own conditions are kept on the event; any other answer could never apply to its tasks.
+  const customIds = new Set((version.customConditions ?? []).map(item => item.id))
+  const customChecks = Object.fromEntries(Object.entries(event.customChecks ?? {}).filter(([id, on]) => on === true && customIds.has(id)))
+  const { customChecks: _answers, ...facts } = event
+  void _answers
+  const withRun: Event = { ...facts, ...(Object.keys(customChecks).length ? { customChecks } : {}), ...(snapshot.branches ? { workflowBranches: copy(snapshot.branches) } : {}), workflowRun: { id: runId, templateId: selection.templateId, templateVersion: version.version, templateName: version.name, snapshot } }
   const generated = buildEventNodes(withRun, s.roles, { steps: snapshot.milestoneGraph ? workflowMilestoneSteps(snapshot.steps, snapshot.milestoneGraph) : snapshot.steps, branches: snapshot.branches, mode: snapshot.kind, explicitOwnersOnly: true, restoreMissingCore: false })
   const ids = new Map(generated.map(node => [node.id, `${runId}:${node.stepKey}`]))
   const nodes = generated.map(node => ({ ...node, id: ids.get(node.id)!, dependsOn: node.dependsOn.map(id => ids.get(id)!).filter(Boolean), workflowSource: { runId, templateId: selection.templateId, templateVersion: version.version, templateStepId: node.stepKey! }, ...(stepTeams[node.stepKey!] && teamIds.has(stepTeams[node.stepKey!]) ? { teamId: stepTeams[node.stepKey!] } : {}), assignedOn: s.today, ownerVersion: 0, acceptedOn: node.ownerId ? s.today : null }))
