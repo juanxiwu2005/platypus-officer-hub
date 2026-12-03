@@ -20,6 +20,7 @@
   --ck-mod-4: color-mix(in srgb, var(--good) 38%, var(--muted));
   --ck-mod-5: color-mix(in srgb, var(--warn) 50%, var(--muted));
   min-width: 0;
+  container-type: inline-size;
 }
 .ck-root h3 { margin: 0; }
 .ck-root p { margin: 0; }
@@ -52,6 +53,7 @@
   scroll-padding-left: var(--ck-item-w); scroll-padding-top: calc(var(--ck-head-h, 88px) + var(--s4)); scroll-snap-type: x proximity;
   border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface);
 }
+.ck-wrap:focus-visible { outline: 2px solid var(--accent); outline-offset: var(--s1); }
 .tbl.ck-table { width: max-content; min-width: 100%; margin: 0; font-size: var(--fs-md); }
 .tbl.ck-table th { font-size: var(--fs-md); padding: var(--s4) var(--s3); white-space: nowrap; }
 .tbl.ck-table td { height: 40px; padding: var(--s2); white-space: nowrap; }
@@ -103,6 +105,7 @@
 /* "+ Add item" at the row's right end (item 4); on a phone it stays at the visible right edge while the columns scroll. */
 .ck-add-item { position: sticky; right: var(--s2); flex: none; }
 .ck-confirm { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--s4); color: var(--late); font-weight: 600; }
+.ck-confirm .btn { flex: none; }
 
 /* Totals row. */
 .tbl.ck-table tfoot tr > :is(th, td, :first-child) { background: var(--surface-2); font-weight: 600; color: var(--ink); border-bottom: 0; height: 40px; padding: var(--s4) var(--s3); }
@@ -187,6 +190,17 @@
 .ck-legend li { display: inline-flex; align-items: center; gap: var(--s3); }
 .ck-chip-swatch { box-sizing: border-box; width: 28px; height: 16px; border: 1px dashed var(--edge); border-radius: var(--r-pill); }
 
+/* The five starter roles fit when Settings and the desktop side panel share the screen. Keep the usual columns when the
+   panel is closed or there is more room. Additional roles still scroll within the matrix. */
+@media (min-width: 1200px) {
+  @container (max-width: 900px) {
+    .ck-wrap { --ck-item-w: 144px; --ck-col-w: 46px; }
+    .tbl.ck-table thead .ck-col { overflow-wrap: anywhere; }
+    .tbl.ck-table :is(.ck-team, .ck-col) { padding-inline: var(--s1); }
+    .ck-chip { padding-inline: var(--s2); }
+  }
+}
+
 /* Below 1200px the floating Ask button (.ask-fab, 52px at 18px from the corner) can sit over the frame's lower edge: room at the
    end of the frame lets its last rows scroll clear of it. */
 @media (max-width: 1199px) {
@@ -197,6 +211,7 @@
   .ck-toolbar-end { margin-left: 0; }
   /* A clear edge on the sticky Item column (--edge has 3:1 contrast): the columns scrolling under it stop at a visible line. */
   .ck-root { --ck-item-w: 164px; --ck-col-w: 64px; --ck-edge: var(--edge); }
+  .ck-chip { min-height: var(--control-h-sm); }
   /* The sticky "+ Add item" sits where the item count would be: the count stays for screen readers only. */
   .ck-module-count { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   /* The narrow Item column keeps a source name to one line so rows stay drag-sized; the full name stays in the text and title. */

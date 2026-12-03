@@ -394,7 +394,7 @@ export default function OnboardingChecklist() {
       </div>
     </div>}
     {hasModules && draft && <>
-      <div className="ck-wrap" ref={wrapRef} data-testid="onboarding-frame">
+      <div className="ck-wrap" ref={wrapRef} role="region" aria-label="Checklist matrix" tabIndex={0} data-testid="onboarding-frame">
         <table className="tbl ck-table" data-testid="onboarding-matrix">
           <colgroup><col /><col /><col /></colgroup>
           {groups.map(g => <colgroup key={g.teamId ?? "none"} span={g.roleIds.length} />)}

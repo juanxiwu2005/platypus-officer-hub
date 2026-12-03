@@ -12,12 +12,14 @@ test("headings get tighter as they get bigger", async ({ page }) => {
   await enableUpdatedReminders(page)   // S2: the home page's h2 headings belong to the updated reminder plan
   const t = await page.evaluate(() => {
     const read = (sel: string) => { const e = document.querySelector(sel)!; const c = getComputedStyle(e); return { ls: c.letterSpacing, fs: c.fontSize } }
-    return { h1: read("h1"), h2: read("h2") }
+    return { h1: read("h1"), h2: read("h2.tb-h"), title: read(".tb-title") }
   })
   const em = (v: { ls: string; fs: string }) => (v.ls === "normal" ? 0 : px(v.ls) / px(v.fs))
   expect(em(t.h1)).toBeCloseTo(-0.02, 2)
   expect(em(t.h2)).toBeCloseTo(-0.015, 2)
+  expect(em(t.title)).toBeCloseTo(-0.015, 2)
   expect(px(t.h1.fs)).toBeGreaterThan(px(t.h2.fs)) // the bigger heading is the tighter one
+  expect(px(t.h1.fs)).toBeGreaterThan(px(t.title.fs))
   expect(em(t.h1)).toBeLessThan(em(t.h2))
 })
 

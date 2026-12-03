@@ -140,6 +140,7 @@ test("there is no Who column, select or legend entry", async ({ page }) => {
 })
 
 test("every module has + Add item at its right end; the toolbar has none", async ({ page }) => {
+  if (test.info().project.name === "desktop") await page.setViewportSize({ width: 1440, height: 900 })
   await open(page)
   await startStarter(page)
   await expect(page.locator(".ck-toolbar").getByRole("button", { name: /Add item/ })).toHaveCount(0)
@@ -147,9 +148,14 @@ test("every module has + Add item at its right end; the toolbar has none", async
   const learn = moduleRow(page, "Learn the club")
   const add = learn.getByRole("button", { name: "+ Add item to Learn the club", exact: true })
   await expect(add).toHaveText("+ Add item")
-  // At the right end of the module row: to the right of every role cell header.
+  // At the right end on desktop, or pinned inside the scrolling frame on a phone.
   const [b, last] = [(await add.boundingBox())!, (await matrix(page).getByRole("columnheader", { name: "Treasurer", exact: true }).boundingBox())!]
   if (test.info().project.name === "desktop") expect(b.x + b.width).toBeGreaterThan(last.x)
+  else {
+    const frame = (await page.getByTestId("onboarding-frame").boundingBox())!
+    expect(b.x + b.width).toBeLessThanOrEqual(frame.x + frame.width)
+    expect(b.x + b.width).toBeGreaterThan(frame.x + frame.width - 40)
+  }
   await add.click()
   await expect(page.locator("textarea.ck-title:focus")).toHaveValue("")
   await page.keyboard.type("Shadow a meeting")
@@ -292,6 +298,7 @@ test("at 1440px every column of the seed club fits without scrolling, and long t
   await page.setViewportSize({ width: 1440, height: 900 })
   await open(page)
   await startStarter(page)
+  await expect(page.getByTestId("rail")).toBeVisible()
   await row(page, "Join the officer group chat").getByRole("button", { name: "Treasurer: gets Join the officer group chat", exact: true }).click()
   const { roles } = await read(page)
   expect(roles).toHaveLength(5)
@@ -313,6 +320,8 @@ test("at 1440px every column of the seed club fits without scrolling, and long t
   const tagged = row(page, "Complete USG-T appropriations training")
   const [title, tag] = [(await tagged.getByRole("textbox", { name: "Item title", exact: true }).boundingBox())!, (await tagged.locator(".rule-id").boundingBox())!]
   expect(tag.y).toBeGreaterThanOrEqual(title.y + title.height - 1)
+  await page.getByRole("button", { name: "Hide side panel", exact: true }).click()
+  await expect.poll(() => page.getByTestId("onboarding-frame").evaluate(wrap => wrap.scrollWidth - wrap.clientWidth)).toBe(0)
   expect(await noOverflow(page)).toBeLessThanOrEqual(0)
 })
 
@@ -338,11 +347,24 @@ test("on a phone the sticky Item column is opaque, no header hides under it, Whe
     })
     expect(seen, `${seen.name}`).toEqual({ name: seen.name, clear: true, inside: true, onTop: true, overflow: 0 })
   }
-  // At the start When sits right next to the Item column.
-  await page.getByTestId("onboarding-frame").evaluate(el => { el.scrollLeft = 0 })
-  await expect(row(page, "Read the constitution").getByRole("combobox", { name: "When for Read the constitution: follows module, Week 1", exact: true })).toBeInViewport()
+  // Return horizontally to the start and scroll down to the item. Its When control is beside the sticky Item column.
+  const frame = page.getByRole("region", { name: "Checklist matrix", exact: true })
+  await frame.focus()
+  await expect(frame).toBeFocused()
+  await frame.evaluate(el => { el.scrollLeft = 0 })
+  const when = row(page, "Read the constitution").getByRole("combobox", { name: "When for Read the constitution: follows module, Week 1", exact: true })
+  await when.scrollIntoViewIfNeeded()
+  await expect(when).toBeInViewport()
+  expect(await when.evaluate(el => {
+    const { x, y, width, height } = el.getBoundingClientRect()
+    return document.elementFromPoint(x + width / 2, y + height / 2) === el
+  })).toBe(true)
+  await when.selectOption("day1")
+  expect(itemOf(await checklist(page), "Read the constitution")?.when).toBe("day1")
   // Each module's + Add item stays reachable on the right of the visible frame.
-  await expect(page.getByRole("button", { name: "+ Add item to Learn the club", exact: true })).toBeInViewport()
+  const add = page.getByRole("button", { name: "+ Add item to Learn the club", exact: true })
+  await add.scrollIntoViewIfNeeded()
+  await expect(add).toBeInViewport()
   expect(await noOverflow(page)).toBeLessThanOrEqual(0)
 })
 
