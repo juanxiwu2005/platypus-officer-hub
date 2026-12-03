@@ -1,6 +1,6 @@
 /* WF-01: the three deadline views of one workflow (Compact, Detailed, Milestone; Juanxi 2026-12-03).
    Team colour comes from fb-10-team-tones.css (--wfx-team on .wfx-tone-*). Tokens only; motion is opacity alone. */
-.wfdv { --wfdv-team-w: 8.5rem; --wfdv-col-min: 4.5rem; display: grid; gap: var(--s5); padding: var(--s6); border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); min-width: 0; }
+.wfdv { --wfdv-team-w: 8.5rem; --wfdv-col-min: 8.5rem; display: grid; gap: var(--s5); padding: var(--s6); border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); min-width: 0; }
 .wfdv-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--s5); }
 .wfdv-heading { display: grid; gap: var(--s1); min-width: 0; }
 .wfdv-title { font-size: var(--fs-xl); }
@@ -51,7 +51,7 @@
 .wfdv-cell { position: relative; vertical-align: top; padding: var(--s2); border-radius: var(--r-md); min-height: 48px; }
 .wfdv-cell.is-drop, .wfdv-stop.is-drop, .wfdv-ms-group.is-drop, .wfdv-block.is-drop { background: var(--accent-soft); }
 .wfdv-cards, .wfdv-block-tasks { display: grid; gap: var(--s2); margin: 0; padding: 0; list-style: none; }
-.wfdv-card { width: 100%; display: block; text-align: left; border: 1px solid transparent; background: var(--surface-2); color: var(--ink); border-radius: var(--r-md); padding: var(--s3) var(--s4); font-size: var(--fs-sm); line-height: 1.3; cursor: grab; }
+.wfdv-card { width: 100%; display: block; text-align: left; border: 1px solid transparent; background: var(--surface-2); color: var(--ink); border-radius: var(--r-md); padding: var(--s3) var(--s4); font-size: var(--fs-sm); line-height: 1.3; cursor: grab; min-width: 0; overflow: hidden; overflow-wrap: anywhere; }
 .wfdv-card.is-conditional { border-style: dashed; border-color: var(--edge); }
 .wfdv-card[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--accent); }
 .wfdv-more { display: block; margin: var(--s2) auto 0; border: 0; background: transparent; color: var(--muted); font-size: var(--fs-xs); cursor: pointer; padding: var(--s1) var(--s3); border-radius: var(--r-sm); min-height: 24px; }
