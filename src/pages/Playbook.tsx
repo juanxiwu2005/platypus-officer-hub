@@ -46,11 +46,13 @@ export default function Playbook() {
   const latest = useRef({ category, viewer })
   latest.current = { category, viewer }
   useEffect(() => {
+    let frame = 0
     const onShow = (e: Event) => {
       const { questionId, answerId } = (e as CustomEvent<PlaybookShowDetail>).detail ?? {}
       const { category: cat, viewer: who } = latest.current
       // The event comes right after a dispatch: read the store as it is now, not as this page last rendered it.
-      requestAnimationFrame(() => {
+      cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(() => {
         const now = getState()
         const q = liveQuestion(playbookOf(now), questionId)
         if (!q || playbookViewer(now).id !== who.id) return
@@ -68,7 +70,10 @@ export default function Playbook() {
       })
     }
     window.addEventListener(PLAYBOOK_SHOW, onShow)
-    return () => window.removeEventListener(PLAYBOOK_SHOW, onShow)
+    return () => {
+      cancelAnimationFrame(frame)
+      window.removeEventListener(PLAYBOOK_SHOW, onShow)
+    }
   }, [dispatch, getState])
 
   const total = questionsFor(state).length
