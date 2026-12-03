@@ -83,7 +83,7 @@ test("Continue on Who does what creates the club once (a double click too): name
   expect(await draftSaved(page), "the saved draft is deleted").toBe(false)
 })
 
-test("the replace warning and Keep current demo show only after a club was already set up", async ({ page }) => {
+test("the replace warning and Keep current demo appear after a club was already set up", async ({ page }) => {
   await toInvite(page)
   await page.reload()                                                   // a fresh draft; the club made above stays
   await toTeam(page, "Second Club")
@@ -206,6 +206,7 @@ test("Who does what, Invite and Ready have no accessibility problems, in light a
     await toTeam(page)
     expect(await scan(page), `team ${scheme}`).toEqual([])
     await cont(page)
+    if (scheme === "dark") await page.getByRole("button", { name: t.team.replace, exact: true }).click()
     await expect(page).toHaveURL(/founder\/invite$/)
     expect(await scan(page), `invite ${scheme}`).toEqual([])
     expect(await words(page), "invite words").toBeLessThanOrEqual(20)

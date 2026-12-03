@@ -827,7 +827,20 @@ export function loadStateWithNotice(): { state: DemoState; notice: StorageNotice
   const loaded = readStateWithNotice()
   // Data held back for download (migration_blocked) is kept exactly as it was read.
   if (loaded.notice?.kind === "migration_blocked") return { ...loaded, state: ensureWorkflowPresetTeams(loaded.state) }
-  return { ...loaded, state: withEventCreatorRoles(withActivityBackfill(withSanitizedLearning(withSanitizedReadings(withSanitizedCheers(withSanitizedChecklists(withSanitizedMeetings(withCurrentReminders(ensureWorkflowPresetTeams(withOrgSettingsDefaults(loaded.state)))))))))) }
+  return { ...loaded, state: normalizeLoadedDemo(loaded.state) }
+}
+
+function normalizeLoadedDemo(state: DemoState): DemoState {
+  return withEventCreatorRoles(withActivityBackfill(withSanitizedLearning(withSanitizedReadings(withSanitizedCheers(withSanitizedChecklists(withSanitizedMeetings(withCurrentReminders(ensureWorkflowPresetTeams(withOrgSettingsDefaults(state))))))))))
+}
+
+/** Protect changes to the sample club as well as clubs already created in setup. */
+export function workspaceHasWork(state: DemoState): boolean {
+  if (state.org.setupCompletedOn !== null) return true
+  const snapshot = (value: DemoState) => JSON.stringify({
+    ...value, viewerId: "", aiEnabled: false, demoLinkKey: "", org: { ...value.org, inviteCode: "" },
+  })
+  return snapshot(state) !== snapshot(normalizeLoadedDemo(seedDemo(undefined, "v2")))
 }
 
 /**
@@ -1234,6 +1247,8 @@ export async function downloadExport(state: DemoState, log: LogEntry[]): Promise
 
 /* ───────────── Provider ───────────── */
 
+type PlanAction = Extract<Action, { type: "draftChanges" | "reviewChange" }>
+
 interface StoreValue {
   state: DemoState
   automaticReminders: { busy: boolean; error: string | null; retry: () => void }
@@ -1242,6 +1257,8 @@ interface StoreValue {
   dispatch: (a: Action) => void
   /** Configuration/AI prerequisites: persist before publishing the state; false leaves current business state intact. */
   tryDispatch: (a: Action) => boolean
+  /** Save a reviewed plan together with its tasks and change history before publication. */
+  tryCommitPlan: (actions: readonly PlanAction[]) => boolean
   /**
    * A Settings save that says why it did not happen: "denied" (the viewer may not change this) and "invalid" (a field needs another
    * value; the message names it) never offer Retry; "storage" (this browser refused the write, or another tab changed the data) may.
@@ -1381,6 +1398,23 @@ export function StoreProvider({ children, initial, initialLog }: { children: Rea
     if (result !== "storage") return { ok: true }
     return { ok: false, reason: "storage", message: conflict.current ? SAVE_MESSAGES.otherTab : SAVE_MESSAGES.storage }
   }, [persistAction])
+  const tryCommitPlan = useCallback((actions: readonly PlanAction[]) => {
+    if (held || !storageUnchanged()) return false
+    const before = rootRef.current!
+    const at = Date.now(), session = sessionAt(at)
+    let next = before
+    for (const action of actions) {
+      const reviewed = loggedReducer(next, { action, at, session })
+      if (reviewed.app === next.app) return false
+      next = reviewed
+    }
+    if (next === before || !persistApp(next.app)) return false
+    savedApp.current = next.app
+    saved.current.app = true
+    commit(next)
+    setSaveFailed(!saved.current.log)
+    return true
+  }, [held, storageUnchanged, sessionAt, persistApp, commit])
   const getState = useCallback(() => rootRef.current!.app, [])
   const saveProblem = useCallback((): SaveProblem => conflict.current ? "other-tab" : held || !saved.current.app ? "storage" : null, [held])
   const logUi = useCallback((e: UiEvent) => {
@@ -1403,7 +1437,7 @@ export function StoreProvider({ children, initial, initialLog }: { children: Rea
   const persistenceFailed = saveFailed || held
   const automaticReminders = useAutomaticReminders(root.app, held, getState, tryDispatch)
   // The log is left out of the value on purpose: a click must not re-render every screen that reads the store.
-  const value = useMemo(() => ({ state: root.app, persistenceFailed, automaticReminders, dispatch, tryDispatch, trySave, registerSettingsSave, saveProblem, getState, reset, getLog, logUi, exportData }), [root.app, persistenceFailed, automaticReminders, dispatch, tryDispatch, trySave, registerSettingsSave, saveProblem, getState, reset, getLog, logUi, exportData])
+  const value = useMemo(() => ({ state: root.app, persistenceFailed, automaticReminders, dispatch, tryDispatch, tryCommitPlan, trySave, registerSettingsSave, saveProblem, getState, reset, getLog, logUi, exportData }), [root.app, persistenceFailed, automaticReminders, dispatch, tryDispatch, tryCommitPlan, trySave, registerSettingsSave, saveProblem, getState, reset, getLog, logUi, exportData])
   const shown: StorageNotice | null = notice?.kind === "storage_conflict" ? notice : saveFailed ? { kind: "save_failed" } : notice
   return <StoreContext.Provider value={value}>
     {exportPartial && <div role="status" className="save-status err">Exported without task files and private drafts; this browser could not read them. <button type="button" className="btn small" onClick={downloadCurrent}>Retry export</button></div>}

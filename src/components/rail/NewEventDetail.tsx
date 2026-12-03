@@ -12,7 +12,7 @@ import { eventFromForm, PlanForm } from "./PlanForm"
  * panel then shows the new event's Details with Undo. Discard closes the form; nothing was saved. Loaded on demand.
  */
 export default function NewEventDetail({ n }: { n: number }) {
-  const { dispatch, getState } = useStore()
+  const { tryCommitPlan, getState } = useStore()
   const rail = useRail()
   const navigate = useNavigate()
   const name = useRef<HTMLInputElement>(null)
@@ -21,14 +21,15 @@ export default function NewEventDetail({ n }: { n: number }) {
   useEffect(() => { name.current?.focus() }, [n])
   return <section className="new-event-detail" aria-label="New event" data-testid="new-event-detail">
     <PlanForm key={card.id} card={card} mode={{ submitLabel: "Create event", onDiscard: rail.closeDetail, nameRef: name }} onDone={(c, workflowChoice, teamLeads) => {
-      const id = `change-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`
+      const id = `change-${c.id}`
       const plan = eventFromForm(getState(), c, workflowChoice, id, teamLeads)
       if ("error" in plan) return plan.error
-      dispatch({ type: "draftChanges", changeSet: plan.changeSet })
-      dispatch({ type: "reviewChange", id, index: 0, decision: "applied", op: plan.op, human: plan.human })
+      if (!tryCommitPlan([
+        { type: "draftChanges", changeSet: plan.changeSet },
+        { type: "reviewChange", id, index: 0, decision: "applied", op: plan.op, human: plan.human },
+      ])) return "This event could not be saved in this browser. Try again."
       const eventId = `${id}:0`
       const now = getState()
-      if (!now.events.some(e => e.id === eventId)) return "This event could not be saved in this browser. Try again."
       // The plan check runs in Ask as before, but Details stays in front with the new event.
       const version = workflowChoice && findWorkflowTemplateVersion(now, workflowChoice.templateId, workflowChoice.templateVersion)
       if (version?.kind !== "custom") rail.requestReview(eventId, true)

@@ -69,13 +69,14 @@ describe("OB-09 guard", () => {
     // Team is not the last step: Continue goes on to Invite.
     expect(scan(read("onboarding/founder/Team.tsx"), SCREEN_RULES.filter(r => !r.name.includes("next()")))).toEqual([])
   })
-  it("has Team's Continue create the workspace once, with its work groups, workflow branches and automatic reminders, behind a ref (ob-7)", () => {
+  it("creates the workspace once with its work groups and initial reminders, after any confirmed backup (ob-7)", () => {
     const team = read("onboarding/founder/Team.tsx")
     expect(existsSync(join(root, "onboarding/founder/Confirm.tsx"))).toBe(false)
     expect(team.match(/tryDispatch\(/g)).toHaveLength(1)
-    expect(team).toMatch(/tryDispatch\(\{ type: "completeSetup", draft: plan\.club, event: null, date: "", inviteCode: draft\.inviteCode, clubBufferBusinessDays: draft\.buffer, workflow: draft\.steps, workflowBranches: draft\.workflowBranches, reminderMode: "auto_email", teams: plan\.teams \}\)/)
+    expect(team).toMatch(/tryDispatch\(\{ type: "completeSetup", draft: plan\.club, event: null, date: "", inviteCode: draft\.inviteCode, reminderMode: "auto_email", teams: plan\.teams \}\)/)
     expect(team).toMatch(/if \(started\.current\) return/)
     expect(team).toMatch(/started\.current = true/)
+    expect(team.indexOf("await backUpWorkspace(archive)")).toBeLessThan(team.indexOf('tryDispatch({ type: "completeSetup"'))
     expect(team).toMatch(/recordSetup\("start-workspace"\)/)
     expect(read("onboarding/founder/team/finish.ts")).toMatch(/fillEmails\(team\.people\)/)
   })

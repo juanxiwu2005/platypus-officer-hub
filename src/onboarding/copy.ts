@@ -60,6 +60,9 @@ export const onboardingCopy = {
       suggested: "AI suggested roles.", use: "Use these suggestions",
       // Continue on this screen creates the club (ob-7; Start workspace up to ob-6). Stored values stay "start-workspace" / "keep-demo".
       keep: "Keep current demo", replaceWarning: "This replaces the current demo workspace.",
+      confirmReplace: "Your current workspace will be backed up. Find it under Demo → Restore a workspace.",
+      replace: "Replace workspace", exportData: "Export my data", checkingBackup: "Checking workspace data…",
+      backupFailed: "We could not back up this workspace. Your current workspace is still open. Try again.",
       saveFailed: "Your club could not be saved. Export your current data and retry before leaving this page.",
       // completeSetup needs a mission. The Mission screen asks for one; an address typed past it gets this line, editable in Settings.
       mission: "Plan events together and follow through.",

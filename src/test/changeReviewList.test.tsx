@@ -9,11 +9,17 @@ import type { DemoState } from "../data/types"
 import { seedDemo } from "../data/seed"
 import { ChangeCard } from "../components/rail/ChangeCard"
 
-const store = vi.hoisted(() => { const s = { state: undefined as unknown as DemoState, dispatch: vi.fn(), getState: () => s.state }; return s })
+const store = vi.hoisted(() => { const s = { state: undefined as unknown as DemoState, dispatch: vi.fn(), tryCommitPlan: vi.fn(), getState: () => s.state }; return s })
 const rail = vi.hoisted(() => ({ requestReview: vi.fn(), show: vi.fn() }))
 vi.mock("../data/store", async () => {
   const actual = await vi.importActual<typeof import("../data/store")>("../data/store")
   store.dispatch.mockImplementation(a => { store.state = actual.reducer(store.state, a) })
+  store.tryCommitPlan.mockImplementation((actions: import("../data/store").Action[]) => {
+    const next = actions.reduce(actual.reducer, store.state)
+    if (next === store.state) return false
+    store.state = next
+    return true
+  })
   return { ...actual, useStore: () => store, useViewer: () => ({ person: { id: "alex", name: "Alex Example" } }) }
 })
 vi.mock("../components/rail/RailContext", () => ({ useRail: () => rail }))

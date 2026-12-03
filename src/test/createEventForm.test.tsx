@@ -16,7 +16,13 @@ import type { ChatCard } from "../lib/assistant"
 const store = vi.hoisted(() => ({ state: undefined as unknown as DemoState }))
 const rail = vi.hoisted(() => ({ requestReview: vi.fn(), show: vi.fn() }))
 const dispatch = (action: Action) => { store.state = reducer(store.state, action) }
-vi.mock("../data/store", async importOriginal => ({ ...(await importOriginal<typeof import("../data/store")>()), useStore: () => ({ state: store.state, dispatch, getState: () => store.state }) }))
+const tryCommitPlan = (actions: Action[]) => {
+  const next = actions.reduce(reducer, store.state)
+  if (next === store.state) return false
+  store.state = next
+  return true
+}
+vi.mock("../data/store", async importOriginal => ({ ...(await importOriginal<typeof import("../data/store")>()), useStore: () => ({ state: store.state, dispatch, tryCommitPlan, getState: () => store.state }) }))
 vi.mock("../components/rail/RailContext", () => ({ useRail: () => rail }))
 
 import PlanFormCard, { CreatedCard, eventFromForm, PlanForm } from "../components/rail/PlanForm"

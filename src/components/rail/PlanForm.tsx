@@ -51,13 +51,12 @@ export interface PlanResult { changeSetId: string; name: string; summary: string
 
 /** The form as it sits in the chat: Review event drafts the event, and the change list below it creates it. */
 export default function PlanFormCard({ card, onCreated }: { card: FormCard; onCreated: (c: FormCard, result: PlanResult) => void }) {
-  const { dispatch, getState } = useStore()
-  return <PlanForm card={card} onDone={(c, workflowChoice, teamLeads) => {
-    const id = `change-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`
+  const { tryCommitPlan, getState } = useStore()
+  return <PlanForm key={card.id} card={card} onDone={(c, workflowChoice, teamLeads) => {
+    const id = `change-${c.id}`
     const plan = eventFromForm(getState(), c, workflowChoice, id, teamLeads)
     if ("error" in plan) return plan.error
-    dispatch({ type: "draftChanges", changeSet: plan.changeSet })
-    if (!getState().changeSets.some(x => x.id === id)) return "This event could not be saved in this browser. Try again."
+    if (!tryCommitPlan([{ type: "draftChanges", changeSet: plan.changeSet }])) return "This event draft could not be saved. Try again."
     onCreated(c, { changeSetId: id, name: c.prefill.name ?? "", summary: planSummary(c) })
     return null
   }} />
@@ -80,6 +79,10 @@ export function PlanForm({ card, onDone, mode }: { card: FormCard; onDone: PlanD
   const [date, setDate] = useState(card.date)
   const [workflowChoice, setWorkflowChoice] = useState(() => initialWorkflowChoice(state))
   const [error, setError] = useState("")
+  const [submitted, setSubmitted] = useState(false)
+  const completed = useRef(false)
+  const errorBox = useRef<HTMLParagraphElement>(null)
+  useEffect(() => { if (error) errorBox.current?.focus() }, [error])
   // Who leads each team this time (option A, Juanxi 2026-11-28): the lead gets the team's tasks and hands them out to teammates.
   const [leads, setLeads] = useState<Record<string, string>>({})
   // Fields the person changed are theirs; the assistant's later reading only fills the others.
@@ -131,13 +134,22 @@ export function PlanForm({ card, onDone, mode }: { card: FormCard; onDone: PlanD
   const nameOf = (id: string) => state.people.find(p => p.id === id)?.name ?? "Unknown"
   return <form className="mini-card plan-form" data-testid="plan-form" data-form-id={card.id} autoComplete="off" onSubmit={e => {
     e.preventDefault()
+    if (completed.current) return
     if (blocked) return setError(blocked)
     if (!f.name.trim()) return setError("Give the event a name.")
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date < state.today) return setError("Pick a date from today on.")
     if (!workflowChoice || !findWorkflowTemplateVersion(state, workflowChoice.templateId, workflowChoice.templateVersion)) return setError("Choose a saved workflow version.")
     const details = f.details.trim()
+    completed.current = true
     const problem = onDone({ ...card, done: true, date, prefill: { ...f, name: f.name.trim(), details: details || undefined } }, workflowChoice, Object.keys(chosenLeads).length ? chosenLeads : undefined)
-    setError(problem || "")
+    if (problem) {
+      completed.current = false
+      setError(problem)
+      errorBox.current?.focus()
+    } else {
+      setSubmitted(true)
+      setError("")
+    }
   }}>
     <b>New event</b>
     {card.thinking && <p className="small muted" data-testid="ai-reading">Reading…</p>}
@@ -176,11 +188,11 @@ export function PlanForm({ card, onDone, mode }: { card: FormCard; onDone: PlanD
     </fieldset>}
     <label>Details<textarea rows={3} maxLength={500} autoComplete="off" value={f.details} onChange={e => edit({ details: e.target.value })} placeholder="Describe the event, agenda, audience, venue needs, partners, supplies, accessibility needs, and anything a form or assistant should know." /></label>
     {blocked && <p className="small muted">{blocked}</p>}
-    {error && <p className="small late-text" role="alert">{error}</p>}
+    {error && <p ref={errorBox} className="small late-text" role="alert" tabIndex={-1}>{error}</p>}
     {mode && preview && <p className="small muted" data-testid="new-event-preview">{`Makes ${preview.tasks} ${preview.tasks === 1 ? "task" : "tasks"} for ${preview.people} ${preview.people === 1 ? "person" : "people"}${preview.firstDue ? `, first due ${fmtShort(preview.firstDue)}` : ""}.`}</p>}
     {mode
-      ? <div className="action-row"><button className="btn btn-primary" type="submit" disabled={!allowed}>{mode.submitLabel}</button><button type="button" className="btn" onClick={mode.onDiscard}>Discard</button></div>
-      : <button className="btn btn-primary" type="submit" disabled={!allowed}>Review event</button>}
+      ? <div className="action-row"><button className="btn btn-primary" type="submit" disabled={!allowed || submitted}>{mode.submitLabel}</button><button type="button" className="btn" onClick={mode.onDiscard}>Discard</button></div>
+      : <button className="btn btn-primary" type="submit" disabled={!allowed || submitted}>Review event</button>}
   </form>
 }
 

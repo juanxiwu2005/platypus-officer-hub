@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react"
+import { lazy, Suspense, useEffect, useRef, useState } from "react"
 import { NavLink } from "react-router-dom"
 import { useStore, useViewer } from "../../data/store"
 import { getHealth, type Health } from "../../lib/api"
@@ -6,6 +6,8 @@ import { fmtLong } from "../../lib/dates"
 import { currentTask, routeOf, STUDY_TASKS, taskMarks } from "../../lib/uiLog"
 import { useBts } from "../Bts"
 import { viewAsPeople, viewerRole } from "./viewAs"
+
+const WorkspaceRecovery = lazy(() => import("./WorkspaceRecovery"))
 
 /** Everything about the demo itself lives behind one small pill: whose view this is, the AI switch, the clock and the study tasks (I12). */
 export function DemoMenu({ onReset }: { onReset: () => void }) {
@@ -73,6 +75,7 @@ export function DemoMenu({ onReset }: { onReset: () => void }) {
         <NavLink className="btn small" to="/welcome/test/president" data-testid="test-onboarding-president" onClick={() => setOpen(false)}>Test Onboarding Page President</NavLink>
         <NavLink className="btn small" to="/welcome/test/invite" data-testid="test-onboarding-invite" onClick={() => setOpen(false)}>Test Onboarding Page Invite</NavLink>
       </div>}
+      {open && canNudge && <Suspense fallback={null}><WorkspaceRecovery done={done} /></Suspense>}
       <div className="menu-row">
         <label className="switch"><input type="checkbox" checked={bts.on} onChange={e => bts.setOn(e.target.checked)} data-testid="bts-toggle" />Behind the scenes</label>
       </div>

@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from "react"
-import { useStore } from "../../data/store"
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react"
+import { useStore, workspaceHasWork } from "../../data/store"
 import type { Person, Role } from "../../data/types"
 import { TEAM_TONES } from "../../engine/teamOrgChart"
 import { onboardingCopy } from "../copy"
@@ -24,14 +24,22 @@ const c = onboardingCopy.founder.team
  * reminders sent automatically (Juanxi, 2026-12-02); the first event comes later, in the tour.
  */
 export function Team() {
-  const { state, tryDispatch } = useStore()
+  const { state, getState, tryDispatch, exportData } = useStore()
   const { draft, update, clear } = useOnboardingDraft()
   const flow = useFlow()
   const { roles, people } = draft.club
   const [picked, setPicked] = useState<string | null>(null)
   const [focus, setFocus] = useState<{ id: string; field: "title" | "person" } | null>(null)
   const [saveError, setSaveError] = useState("")
+  const [confirming, setConfirming] = useState(false)
+  const [draftsFound, setDraftsFound] = useState(false)
+  const [saving, setSaving] = useState(false)
   const started = useRef(false)
+  const mounted = useRef(false)
+  const confirmation = useRef<HTMLParagraphElement>(null)
+  const replaces = useMemo(() => workspaceHasWork(state) || draftsFound, [state, draftsFound])
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false } }, [])
+  useEffect(() => { if (confirming) confirmation.current?.focus() }, [confirming])
   const editor = useRef<HTMLElement>(null)
   const firstOpen = roles.find(r => r.fn !== "president" && !people.some(p => p.id === r.holderId && p.name.trim()))
   const selectedId = roles.some(r => r.id === picked) ? picked! : (firstOpen ?? roles[0])?.id ?? null
@@ -47,7 +55,7 @@ export function Team() {
   }, [focus])
   if (!flow) return null
 
-  const edit = (fn: (d: OnboardingDraft) => OnboardingDraft) => { setSaveError(""); update(d => ({ ...fn(d), structureTouched: true })) }
+  const edit = (fn: (d: OnboardingDraft) => OnboardingDraft) => { if (started.current) return; setSaveError(""); update(d => ({ ...fn(d), structureTouched: true })) }
   const editClub = (fn: (club: { roles: Role[]; people: Person[] }) => { roles: Role[]; people: Person[] }) => edit(d => ({ ...d, club: { ...d.club, ...fn(d.club) } }))
   const pick = (id: string, field: "title" | "person" = "person") => { setPicked(id); setFocus({ id, field }) }
   const nameOf = (role: Role) => people.find(p => p.id === role.holderId)?.name ?? ""
@@ -68,7 +76,7 @@ export function Team() {
   // A constitution reading that arrives after the president edited the chart is not applied on its own: offer it instead (as up to ob-6).
   const reading = draft.reading
   const useSuggestions = () => {
-    if (reading.status !== "ready") return
+    if (started.current || reading.status !== "ready") return
     const read = reading.read
     setSaveError(""); setPicked(null)
     update(d => ({ ...d, applied: true, structureTouched: false, roleTeams: {}, club: applyReading(d.club, read, d.missionTouched) }))
@@ -76,23 +84,44 @@ export function Team() {
 
   const checked = validateTeam(draft.club)
   const problem = checked.error ?? groupsError(draft.teams)
-  const replaces = state.org.setupCompletedOn !== null
-  const start = () => {
+  const start = async (confirmed: boolean) => {
     if (started.current) return
     if (checked.error) { setSaveError(checked.error); return }
+    if (replaces && !confirmed) { setSaveError(""); setConfirming(true); return }
     const plan = finishSetup(draft, checked)
     if (!plan.ok) { setSaveError(plan.problem); return }
+    const current = getState()
     started.current = true
-    if (!tryDispatch({ type: "completeSetup", draft: plan.club, event: null, date: "", inviteCode: draft.inviteCode, clubBufferBusinessDays: draft.buffer, workflow: draft.steps, workflowBranches: draft.workflowBranches, reminderMode: "auto_email", teams: plan.teams })) {
-      started.current = false; setSaveError(c.saveFailed); return
+    setSaving(true)
+    setSaveError("")
+    try {
+      const { archiveWorkspace, backUpWorkspace } = await import("../../data/workspaceRecovery")
+      const archive = await archiveWorkspace(current)
+      if (!mounted.current) return
+      if (!confirmed && archive.taskDrafts.length) {
+        setDraftsFound(true)
+        setConfirming(true)
+        return
+      }
+      if (confirmed) await backUpWorkspace(archive)
+      if (!mounted.current) return
+      if (current !== getState() || !tryDispatch({ type: "completeSetup", draft: plan.club, event: null, date: "", inviteCode: draft.inviteCode, reminderMode: "auto_email", teams: plan.teams })) {
+        setSaveError(c.saveFailed)
+        return
+      }
+      recordSetup("start-workspace")
+      moveForward(flow)
+      clear()
+    } catch {
+      if (mounted.current) setSaveError(c.backupFailed)
+    } finally {
+      started.current = false
+      if (mounted.current) setSaving(false)
     }
-    recordSetup("start-workspace")
-    moveForward(flow)
-    clear()
   }
   const keep = replaces ? <button type="button" className="btn btn-quiet" onClick={() => { recordSetup("keep-demo"); flow.exit() }}>{c.keep}</button> : null
 
-  return <SetupScreen id="ob-team" title={c.title} wide canNext={!problem} onNext={start} footer={keep}>
+  return <SetupScreen id="ob-team" title={c.title} wide canNext={!problem && !saving && !confirming} onNext={() => { void start(false) }} footer={keep}>
     {reading.status === "reading" && <p className="notice ai-note" role="status"><span className="spin" aria-hidden="true" />{onboardingCopy.founder.constitution.reading}</p>}
     {reading.status === "ready" && !draft.applied && <p className="notice ai-note" role="status">{c.suggested}<button type="button" className="btn small" onClick={useSuggestions}>{c.use}</button></p>}
     <div className="ob7-team">
@@ -134,6 +163,14 @@ export function Team() {
       </aside>}
     </div>
     {replaces && <p className="ob7-warn" data-testid="replace-warning">{c.replaceWarning}</p>}
+    {confirming && <div className="stack">
+      <p ref={confirmation} tabIndex={-1}>{c.confirmReplace}</p>
+      <div className="action-row">
+        <button type="button" className="btn" onClick={exportData}>{c.exportData}</button>
+        <button type="button" className="btn btn-primary" disabled={saving || !!problem} onClick={() => { void start(true) }}>{c.replace}</button>
+      </div>
+    </div>}
+    {saving && <p className="small muted" role="status">{c.checkingBackup}</p>}
     {(saveError || problem) && <p className="ob7-error" role="alert">{saveError || problem}</p>}
   </SetupScreen>
 }

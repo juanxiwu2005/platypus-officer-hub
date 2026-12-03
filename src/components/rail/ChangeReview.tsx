@@ -1,6 +1,6 @@
-import { lazy, Suspense, useState } from "react"
+import { lazy, Suspense, useEffect, useRef, useState } from "react"
 import { useNavigate } from "react-router-dom"
-import { useStore } from "../../data/store"
+import { useStore, type Action } from "../../data/store"
 import type { ChangeSet, DemoState, Tier } from "../../data/types"
 import { commandContext, humanEventDate, opLabel, TIERS, type CommandOp } from "../../lib/commands"
 import { canApplyOp, notAllowedText, previewNewEvent, validateReview, type HumanInputs } from "../../data/changeReview"
@@ -66,12 +66,15 @@ function consequence(state: DemoState, op: CommandOp, row: Row): string {
 }
 
 export default function ChangeReview({ change, onNudge }: { change: ChangeSet; onNudge: (id: string) => void }) {
-  const { state, dispatch, getState } = useStore()
+  const { state, dispatch, tryCommitPlan, getState } = useStore()
   const navigate = useNavigate()
   const rail = useRail()
   const ops = change.ops as CommandOp[]
   const listed = ops.flatMap((op, index) => ownCard(op) ? [] : [index])
   const [rows, setRows] = useState<Record<number, Row>>(() => Object.fromEntries(listed.map(i => [i, startRow(state, change, ops[i], i)])))
+  const [applyError, setApplyError] = useState("")
+  const applyErrorBox = useRef<HTMLParagraphElement>(null)
+  useEffect(() => { if (applyError) applyErrorBox.current?.focus() }, [applyError])
   const patch = (i: number, p: Partial<Row>) => setRows(prev => ({ ...prev, [i]: { ...prev[i], ...p } }))
   const pendingRows = listed.filter(i => (change.reviews?.[i] ?? "pending") === "pending")
   const ticked = pendingRows.filter(i => rows[i]?.ticked)
@@ -85,11 +88,21 @@ export default function ChangeReview({ change, onNudge }: { change: ChangeSet; o
       const problem = validateReview(now, rows[i].op, humanFor(change, i, rows[i]))
       if (problem) { patch(i, { error: problem, editing: true }); return }
     }
-    for (const i of pendingRows) {
-      if (rows[i].ticked) dispatch({ type: "reviewChange", id: change.id, index: i, decision: "applied", op: rows[i].op, human: humanFor(change, i, rows[i]) })
-      else dispatch({ type: "reviewChange", id: change.id, index: i, decision: "rejected" })
+    const current = now.changeSets.find(item => item.id === change.id)
+    if (current?.status !== "pending") return
+    const actions: Extract<Action, { type: "reviewChange" }>[] = pendingRows
+      .filter(i => current.ops[i] && canApplyOp(now, current.ops[i]) && (current.reviews?.[i] ?? "pending") === "pending")
+      .map(i => rows[i].ticked
+        ? { type: "reviewChange", id: change.id, index: i, decision: "applied", op: rows[i].op, human: humanFor(change, i, rows[i]) }
+        : { type: "reviewChange", id: change.id, index: i, decision: "rejected" })
+    if (!actions.length) return
+    if (!tryCommitPlan(actions)) {
+      setApplyError("These changes could not be saved in this browser. Try again.")
+      applyErrorBox.current?.focus()
+      return
     }
-    const made = ticked.find(i => ops[i].op === "create_event" && getState().events.some(e => e.id === `${change.id}:${i}`))
+    setApplyError("")
+    const made = actions.find(a => a.decision === "applied" && ops[a.index].op === "create_event")?.index
     if (made === undefined) return
     const eventId = `${change.id}:${made}`, workflow = rows[made].workflow
     setTimeout(() => {
@@ -134,6 +147,7 @@ export default function ChangeReview({ change, onNudge }: { change: ChangeSet; o
           {!pending && review === "applied" && op.op === "create_event" && <Suspense fallback={null}><CreatedCard card={{ kind: "created", changeSetId: change.id, eventId: `${change.id}:${i}`, name: op.name }} /></Suspense>}
         </li>
       })}</ul>
+      {applyError && <p ref={applyErrorBox} className="small late-text" role="alert" tabIndex={-1}>{applyError}</p>}
       {pendingRows.length > 0 && <div className="action-row review-actions">
         <button type="button" className="btn" onClick={discard}>Discard</button>
         <button type="button" className="btn btn-primary" disabled={!ticked.length} onClick={apply}>{onlyEvent ? "Create event" : `Apply ${ticked.length} ${ticked.length === 1 ? "change" : "changes"}`}</button>
