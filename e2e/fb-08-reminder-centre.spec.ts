@@ -77,9 +77,9 @@ async function openHistory(page: Page) {
 }
 const closeHistory = async (page: Page) => { await page.getByRole("button", { name: "Close details" }).click(); await closeRail(page) }
 
-test("no mode: today's tasks are one email for Jordan, with a link to choose a mode and no repeated week list", async ({ page, isMobile }) => {
+test("no mode: today's tasks are one email draft for Jordan, with a link to choose a mode and no repeated week list", async ({ page, isMobile }) => {
   await open(page)
-  await expect(page.getByTestId("rq-summary-line")).toContainText("1 email to send")
+  await expect(page.getByTestId("rq-summary-line")).toContainText("1 email draft")
   // The old Today cards and the old five lists are gone.
   for (const gone of ["Needs a nudge", "Semester goals", "Superstar of the week", "This week", "Needs your OK"]) await expect(page.getByRole("heading", { name: gone })).toHaveCount(0)
   await expect(page.getByTestId("event-strip")).toHaveCount(0)
