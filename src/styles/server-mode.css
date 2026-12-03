@@ -9,4 +9,6 @@
 .server-account { display: inline-flex; gap: 8px; align-items: center; min-width: 0; }
 .server-account-email { max-width: 22ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .server-sync { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: var(--z-toast); box-shadow: var(--shadow); }
+/* Test-mode member switching: the "Testing as" line reuses the demo's "Viewing as" line, with a stronger edge so it is not missed. */
+.testing-as { border-bottom: 2px solid var(--accent); }
 @media (max-width: 640px) { .server-account-email { display: none; } }

@@ -7,6 +7,8 @@ import { createContext, useContext, type ReactNode } from "react"
 export interface ServerSession {
   email: string | null
   menu: ReactNode
+  /** Shown in the "Viewing as" slot under the top bar instead of the demo's line (test-mode member switching). */
+  banner?: ReactNode
 }
 
 export const ServerSessionContext = createContext<ServerSession | null>(null)

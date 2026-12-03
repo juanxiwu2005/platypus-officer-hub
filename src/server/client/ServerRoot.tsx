@@ -14,6 +14,7 @@ import { createAuth, restorePage } from "./auth"
 import type { ServerConfig } from "./config"
 import { fill, serverCopy as c } from "./copy"
 import { ClubSync, POLL_MS, type SyncStatus } from "./sync"
+import { TestingAsBanner, TestViewAsMenu } from "./TestViewAs"
 
 /**
  * Server mode (server migration step 1, docs/server-migration/PLAN.md): sign in, then join a club from an invite, set up a new club,
@@ -126,7 +127,8 @@ function Ready({ phase, onSignOut, onSignInAgain }: { phase: Extract<Phase, { ki
     return () => window.removeEventListener("hashchange", keep)
   }, [sync])
   const [dismissed, setDismissed] = useState<SyncStatus | null>(null)
-  const session = useMemo(() => ({ email: phase.email, menu: <AccountMenu email={phase.email} onSignOut={onSignOut} /> }), [phase.email, onSignOut])
+  // Test-mode member switching (TestViewAs.tsx) renders nothing unless the server allows it.
+  const session = useMemo(() => ({ email: phase.email, menu: <><TestViewAsMenu sync={sync} /><AccountMenu email={phase.email} onSignOut={onSignOut} /></>, banner: <TestingAsBanner sync={sync} /> }), [phase.email, onSignOut, sync])
   return <ServerSessionContext.Provider value={session}>
     <StoreProvider initial={phase.state} initialLog={[]} remote={sync}>
       <HashRouter>
