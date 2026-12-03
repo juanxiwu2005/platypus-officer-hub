@@ -1,0 +1,12 @@
+/* Server mode (docs/server-migration/PLAN.md): sign-in, the seat picker, the account menu and the save line. Existing tokens only. */
+.server-card { max-width: 440px; margin: 10vh auto 0; display: grid; gap: 14px; }
+.server-card h1 { font-size: var(--fs-xl); margin: 0; }
+.server-problem { color: var(--late); margin: 0; }
+.server-seats { border: 0; padding: 0; margin: 0; display: grid; gap: 8px; }
+.server-seats legend { font-weight: 600; margin-bottom: 6px; }
+.server-seat { display: flex; gap: 10px; align-items: center; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r-md); cursor: pointer; }
+.server-seat:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); }
+.server-account { display: inline-flex; gap: 8px; align-items: center; min-width: 0; }
+.server-account-email { max-width: 22ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.server-sync { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: var(--z-toast); box-shadow: var(--shadow); }
+@media (max-width: 640px) { .server-account-email { display: none; } }
