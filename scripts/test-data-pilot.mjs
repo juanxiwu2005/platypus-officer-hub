@@ -2,8 +2,10 @@ import assert from "node:assert/strict"
 import { readFile } from "node:fs/promises"
 import { test } from "node:test"
 import { PGlite } from "@electric-sql/pglite"
+import { DEFAULT_CLUB_BUFFER_DAYS, DEFAULT_REMINDERS_PER_TASK, DEFAULT_SILENCE_PROTOCOL, DEFAULT_TASK_DUE_DAYS } from "../src/data/settingsDefaults.ts"
 
 const migration = new URL("../supabase/migrations/20261202000100_platypus_data_pilot.sql", import.meta.url)
+const clubRulesMigration = new URL("../supabase/migrations/20261203000100_platypus_club_rules.sql", import.meta.url)
 const issuer = "https://auth.example.test/auth/v1"
 const uuid = n => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`
 const schools = [
@@ -39,6 +41,15 @@ const memberships = [
   { id: caseyCycling, club: cycling, user: casey, roleIds: [cyclingPresident] },
 ]
 const defaultPreferences = { locale: "en", theme: "system", timeZone: "UTC", version: 0 }
+const { presidentDay, reassignDay, retroDay } = DEFAULT_SILENCE_PROTOCOL
+const defaultRules = {
+  clubBufferBusinessDays: DEFAULT_CLUB_BUFFER_DAYS,
+  taskDueDays: DEFAULT_TASK_DUE_DAYS,
+  maxRemindersPerTask: DEFAULT_REMINDERS_PER_TASK,
+  reminderMode: null,
+  silenceProtocol: { presidentDay, reassignDay, retroDay },
+  version: 0,
+}
 const denied = { code: "42501" }
 const invalid = { code: "22023" }
 
@@ -56,6 +67,7 @@ async function prepare(db) {
     grant usage on schema auth to anon, authenticated, service_role;
   `)
   await db.exec(await readFile(migration, "utf8"))
+  await db.exec(await readFile(clubRulesMigration, "utf8"))
   for (const school of schools) {
     await db.query("insert into platypus_private.schools (id, name, slug) values ($1, $2, $3)", [school.id, school.name, school.slug])
   }
@@ -116,6 +128,37 @@ test("pilot migration enforces access and data integrity in PostgreSQL", async t
     "select public.platypus_pilot_save_preferences($1::text, $2::text, $3::text, $4::integer) as value",
     [locale, theme, timeZone, version],
   )
+  const getRules = clubId => value("select public.platypus_pilot_get_club_rules($1::uuid) as value", [clubId])
+  const saveRules = (clubId, version, buffer = 6, privateDay = presidentDay) => value(
+    "select public.platypus_pilot_save_club_rules($1::uuid,$2::int,$3::int,$4::int,$5::int,$6::text,$7::int,$8::int,$9::int) as value",
+    [clubId, version, buffer, defaultRules.taskDueDays, defaultRules.maxRemindersPerTask, "auto_email", privateDay, reassignDay, retroDay],
+  )
+
+  await t.test("club rules share Preview 21 defaults, keep clubs separate and reject stale or unauthorized saves", async () => {
+    await runAs(db, "anon", {}, () => assert.rejects(() => getRules(robotics), denied))
+    await asUser(arden, async () => {
+      assert.deepEqual(await getRules(robotics), { canEdit: true, rules: defaultRules })
+      await assert.rejects(() => getRules(arts), denied)
+      await assert.rejects(() => saveRules(arts, 0), denied)
+      await assert.rejects(() => db.query("select * from platypus_private.club_settings"), denied)
+      await assert.rejects(() => saveRules(robotics, 0, 6, reassignDay), invalid)
+      const first = await saveRules(robotics, 0)
+      assert.deepEqual(first, { canEdit: true, rules: { ...defaultRules, clubBufferBusinessDays: 6, reminderMode: "auto_email", version: 1 } })
+      await assert.rejects(() => saveRules(robotics, 0, 9), { code: "40001" })
+      const second = await saveRules(robotics, 1, 8)
+      assert.equal(second.rules.version, 2)
+      await assert.rejects(() => saveRules(robotics, 1, 9), { code: "40001" })
+    })
+    await asUser(belen, async () => {
+      assert.deepEqual(await getRules(robotics), { canEdit: false, rules: { ...defaultRules, clubBufferBusinessDays: 8, reminderMode: "auto_email", version: 2 } })
+      assert.deepEqual(await getRules(chess), { canEdit: false, rules: defaultRules })
+      await assert.rejects(() => saveRules(robotics, 2), denied)
+    })
+    await asUser(casey, async () => {
+      assert.deepEqual(await getRules(arts), { canEdit: true, rules: defaultRules })
+      await assert.rejects(() => getRules(robotics), denied)
+    })
+  })
 
   await t.test("anonymous and unmapped identities cannot read, and private tables require privileged access", async () => {
     for (const role of ["anon", "service_role"]) {

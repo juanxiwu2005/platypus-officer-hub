@@ -11,6 +11,8 @@ const taskId = "00000000-0000-4000-8000-000000000003"
 const requestId = "00000000-0000-4000-8000-000000000004"
 const task = { id: taskId, title: "Plan the welcome meeting", assigneeId: memberId, dueOn: "2028-02-29", status: "todo", version: 1 }
 const preferences = { locale: "en", timeZone: "UTC", theme: "system", version: 0 }
+const rules = { clubBufferBusinessDays: 6, taskDueDays: 5, maxRemindersPerTask: 3, reminderMode: null, silenceProtocol: { presidentDay: 7, reassignDay: 8, retroDay: 10 } }
+const rulesQuery = `?clubId=${clubId}&section=rules`
 const taskBody = { clubId, title: task.title, assigneeId: memberId, dueOn: task.dueOn, requestId }
 const fetchRpc = vi.fn<typeof fetch>()
 
@@ -84,6 +86,34 @@ describe("data pilot API", () => {
     const reply = await handler(request({ query: `?clubId=${clubId}` }))
     expect(await reply.json()).toEqual({ members: [member], tasks: [task] })
     forwarded("platypus_pilot_get_club", { p_club_id: clubId })
+  })
+
+  it("reads club rules through their own scoped RPC and keeps public fields only", async () => {
+    upstream({ canEdit: false, rules: { ...rules, version: 1, internal: "private" } })
+    const reply = await handler(request({ query: rulesQuery }))
+    expect(await reply.json()).toEqual({ canEdit: false, rules: { ...rules, version: 1 } })
+    forwarded("platypus_pilot_get_club_rules", { p_club_id: clubId })
+  })
+
+  it("writes only supported rules with the selected club and loaded version", async () => {
+    upstream({ canEdit: true, rules: { ...rules, version: 1 } })
+    const reply = await handler(request({ method: "PATCH", query: rulesQuery, body: JSON.stringify({ rules, expectedVersion: 0 }) }))
+    expect(reply.status).toBe(200)
+    forwarded("platypus_pilot_save_club_rules", {
+      p_club_id: clubId, p_expected_version: 0, p_club_buffer_business_days: 6, p_task_due_days: 5,
+      p_max_reminders_per_task: 3, p_reminder_mode: null, p_president_day: 7, p_reassign_day: 8, p_retro_day: 10,
+    })
+  })
+
+  it("rejects invalid follow-up order and distinguishes a stale club rule save", async () => {
+    const invalid = { ...rules, silenceProtocol: { presidentDay: 9, reassignDay: 8, retroDay: 10 } }
+    const rejected = await handler(request({ method: "PATCH", query: rulesQuery, body: JSON.stringify({ rules: invalid, expectedVersion: 0 }) }))
+    expect(rejected.status).toBe(400)
+    expect(fetchRpc).not.toHaveBeenCalled()
+    upstream({ code: "40001" }, 400)
+    const stale = await handler(request({ method: "PATCH", query: rulesQuery, body: JSON.stringify({ rules, expectedVersion: 0 }) }))
+    expect(stale.status).toBe(409)
+    expect(await stale.json()).toMatchObject({ message: "Club rules changed. Reload them before saving again." })
   })
 
   it("creates only the validated task fields and forwards the idempotency key unchanged", async () => {

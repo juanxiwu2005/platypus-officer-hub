@@ -1,5 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
+import { PilotReminderSettings } from "../components/settings/PilotReminderSettings"
 
 const project = "https://pilot-auth.example.org"
 const email = "officer@example.org"
@@ -9,6 +10,7 @@ const member = { id: "10000000-0000-4000-8000-000000000003", displayName: "Alex 
 const signedInUser = { id: "10000000-0000-4000-8000-000000000004", email }
 const clubs = [{ id: alpha, name: "Astronomy Club", schoolName: "North College", canCreateTask: true }, { id: beta, name: "Robotics Club", schoolName: "South College", canCreateTask: false }]
 const startingPreferences = { locale: "en", theme: "system", timeZone: "UTC", version: 0 }
+const startingRules = { clubBufferBusinessDays: 3, taskDueDays: 5, maxRemindersPerTask: 3, reminderMode: null, silenceProtocol: { presidentDay: 7, reassignDay: 8, retroDay: 10 }, version: 0 }
 
 beforeEach(() => {
   vi.resetModules()
@@ -57,6 +59,9 @@ it("isolates club reads and retries the exact task after an uncertain response",
     if (url.pathname === "/api/data-pilot") {
       expect(request.headers.get("authorization")).toBe("Bearer pilot-access-token")
       const clubId = url.searchParams.get("clubId")
+      if (request.method === "GET" && url.searchParams.get("section") === "rules") {
+        return Response.json({ canEdit: clubId === alpha, rules: startingRules })
+      }
       if (request.method === "GET" && clubId === alpha) {
         if (!seenAlpha) {
           seenAlpha = true
@@ -139,4 +144,22 @@ it("isolates club reads and retries the exact task after an uncertain response",
   expect(screen.queryByText(task.title)).toBeNull()
   expect(screen.queryByLabelText("Time zone")).toBeNull()
   expect(localStorage.getItem("sb-pilot-auth.example.org-platypus-data-pilot-auth-token")).toBeNull()
+})
+
+it("reloads conflicted club rules and shows the new read-only settings after a role change", async () => {
+  const load = vi.fn()
+    .mockResolvedValueOnce({ canEdit: true, rules: startingRules })
+    .mockResolvedValueOnce({ canEdit: false, rules: { ...startingRules, clubBufferBusinessDays: 8, version: 1 } })
+  const save = vi.fn().mockRejectedValueOnce(Object.assign(new Error("Club rules changed."), { status: 409 }))
+  render(<PilotReminderSettings load={load} save={save} />)
+  fireEvent.change(await screen.findByLabelText("Days early"), { target: { value: "6" } })
+  fireEvent.click(screen.getByRole("button", { name: "Save club rules" }))
+  expect((await screen.findByRole("alert")).textContent).toBe("Club rules changed.")
+  expect(save).toHaveBeenCalledWith(expect.objectContaining({ clubBufferBusinessDays: 6 }), 0, expect.any(AbortSignal))
+  expect(save.mock.calls[0][0]).not.toHaveProperty("version")
+  expect((screen.getByRole("button", { name: "Save club rules" }) as HTMLButtonElement).disabled).toBe(true)
+  fireEvent.click(screen.getByRole("button", { name: "Load latest club rules" }))
+  expect(await screen.findByText("Managed by the club president or vice president.")).toBeTruthy()
+  expect((screen.getByLabelText("Days early") as HTMLInputElement).value).toBe("8")
+  expect(screen.queryByRole("button", { name: "Save club rules" })).toBeNull()
 })

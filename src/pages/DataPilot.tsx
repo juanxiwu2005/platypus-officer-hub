@@ -2,6 +2,8 @@
 
 import { createClient, type Session, type SupabaseClient } from "@supabase/supabase-js"
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react"
+import { PilotReminderSettings } from "../components/settings/PilotReminderSettings"
+import type { LoadedClubRules, PilotClubRules } from "../data/pilotClubRules"
 import { APPEARANCES, APPEARANCE_LABELS, applyAppearance, type Appearance } from "../lib/appearance"
 
 type Club = { id: string; name: string; schoolName: string; canCreateTask: boolean }
@@ -12,7 +14,7 @@ type Task = { id: string; title: string; assigneeId: string | null; dueOn: strin
 type ClubData = { members: Member[]; tasks: Task[] }
 type TaskDraft = { title: string; assigneeId: string | null; dueOn: string | null }
 type TaskAttempt = TaskDraft & { requestId: string }
-type RequestOptions = { clubId?: string; method?: "POST" | "PATCH"; body?: object; signal: AbortSignal }
+type RequestOptions = { clubId?: string; section?: "rules"; method?: "POST" | "PATCH"; body?: object; signal: AbortSignal }
 type Api = <T>(options: RequestOptions) => Promise<T>
 
 const TASK_TITLE_LIMIT = 120
@@ -36,9 +38,11 @@ class PilotError extends Error {
   constructor(readonly status: number, message: string) { super(message) }
 }
 
-async function requestPilot<T>(token: string, { clubId, method, body, signal }: RequestOptions): Promise<T> {
-  const query = clubId ? `?${new URLSearchParams({ clubId })}` : ""
-  const response = await fetch(`/api/data-pilot${query}`, {
+async function requestPilot<T>(token: string, { clubId, section, method, body, signal }: RequestOptions): Promise<T> {
+  const query = new URLSearchParams()
+  if (clubId) query.set("clubId", clubId)
+  if (section) query.set("section", section)
+  const response = await fetch(`/api/data-pilot${query.size ? `?${query}` : ""}`, {
     method, signal, cache: "no-store",
     headers: { authorization: `Bearer ${token}`, ...(body ? { "content-type": "application/json" } : {}) },
     body: body ? JSON.stringify(body) : undefined,
@@ -118,6 +122,10 @@ function SignIn({ auth }: { auth: SupabaseClient["auth"] }) {
 }
 
 function ClubWorkspace({ club, api, attempts }: { club: Club; api: Api; attempts: Map<string, TaskAttempt> }) {
+  const loadRules = useCallback((signal: AbortSignal) => api<LoadedClubRules>({ clubId: club.id, section: "rules", signal }), [api, club.id])
+  const saveRules = useCallback((rules: PilotClubRules, expectedVersion: number, signal: AbortSignal) => api<LoadedClubRules>({
+    clubId: club.id, section: "rules", method: "PATCH", body: { rules, expectedVersion }, signal,
+  }), [api, club.id])
   const load = useCallback(async (signal: AbortSignal) => {
     const result = await api<ClubData>({ clubId: club.id, signal })
     if (!Array.isArray(result.members) || !Array.isArray(result.tasks)) throw new PilotError(0, "The data pilot API returned incomplete club data.")
@@ -209,6 +217,7 @@ function ClubWorkspace({ club, api, attempts }: { club: Club; api: Api; attempts
       {data.members.length ? <ul className="list" aria-label="Club members">{data.members.map(member => <li className="wrap-link" key={member.id}>{member.displayName}</li>)}</ul>
         : <p className="muted">No active members.</p>}
     </section>}
+    <PilotReminderSettings load={loadRules} save={saveRules} />
   </>
 }
 
