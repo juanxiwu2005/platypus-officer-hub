@@ -18,7 +18,7 @@ afterEach(() => model.mockReset())
 
 describe("policy answers scoped to the selected catalog record", () => {
   it("checks only the chosen record and rejects model citations outside it", async () => {
-    model.mockResolvedValue({ data: { inScope: true, answer: "Fictional archive answer.", citations: ["ASU-R-011"] }, model: "mock", provider: "mock" })
+    model.mockResolvedValue({ data: { inScope: true, answer: "Fictional archive answer.", citations: ["ASU-R-011"] }, model: "mock", provider: "mock", ms: 0 })
     const reaction = await policyAnswer(post("policy-answer", { question: "What does the Event Registry cover?", sourceId: "ASU-R-010" }))
     expect(JSON.parse(model.mock.calls[0][0].user).sources.map((source: { recordId: string }) => source.recordId)).toEqual(["ASU-R-010"])
     expect(await reaction.json()).toMatchObject({ inScope: false, citations: [] })
@@ -36,7 +36,7 @@ describe("background form requests", () => {
     model.mockResolvedValue({ data: { cards: [
       { kind: "changes", ops: [{ op: "rename_task", nodeId: "t-one", title: "Fictional changed title" }] },
       { kind: "form", intent: "plan_event", prefill: { name: "Fictional workshop", headcount: 20 } },
-    ] }, model: "mock", provider: "mock" })
+    ] }, model: "mock", provider: "mock", ms: 0 })
     const request = { message: "Plan a fictional workshop.", context: { events: [], people: [], nodes: [{ id: "t-one", title: "Fictional task" }] } }
     const form = await chat(post("chat", { ...request, purpose: "form" }))
     expect((await form.json()).cards).toEqual([expect.objectContaining({ kind: "form", intent: "plan_event" })])

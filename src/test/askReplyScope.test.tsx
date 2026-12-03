@@ -24,7 +24,7 @@ it("does not apply a delayed ordinary Ask reply over a newer edit to its target"
   vi.stubGlobal("fetch", request)
   render(<MemoryRouter><StoreProvider initial={seedDemo(undefined, "v2")}><RailProvider><Workspace /></RailProvider></StoreProvider></MemoryRouter>)
   fireEvent.change(screen.getByRole("textbox", { name: "Message Platypus" }), { target: { value: "Please give the checklist entry a different label." } })
-  fireEvent.click(screen.getByRole("button", { name: "Send", exact: true }))
+  fireEvent.click(screen.getByRole("button", { name: /^Send$/ }))
   await waitFor(() => expect(request).toHaveBeenCalledWith("/api/chat", expect.anything()))
   fireEvent.click(screen.getByRole("button", { name: "Save task edit" }))
   expect(store.getState().nodes.find(node => node.id === target)?.title).toBe(manualTitle)
