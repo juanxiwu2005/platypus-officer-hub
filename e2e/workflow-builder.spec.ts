@@ -5,7 +5,7 @@ import type { DemoState, Event, Node, StepTemplate, WorkflowMilestoneGraph } fro
 import { addDays } from "../src/lib/dates"
 import { computeSchedule } from "../src/engine/schedule"
 import { noOverflow } from "./helpers"
-import { openMenu, waitForDraftSave } from "./workflowLegacyHelpers"
+import { openAdvanced, openMenu, waitForDraftSave } from "./workflowLegacyHelpers"
 
 type Version = { name: string; version: number; steps: StepTemplate[]; milestoneGraph?: WorkflowMilestoneGraph; teamMap?: { stepTeams: Record<string, string> } }
 type Template = { id: string; draft?: Omit<Version, "version">; versions: Version[] }
@@ -197,6 +197,7 @@ test("before and next insertion keep the selected task's team and type; Undo res
   const builder = page.getByTestId("workflow-builder")
   await builder.getByRole("button", { name: "Flow", exact: true }).click()
   await builder.getByRole("button", { name: `Edit ${names[1]}`, exact: true }).click()
+  await openAdvanced(page.getByTestId("workflow-builder-details"))
   await page.getByRole("combobox", { name: "Step type", exact: true }).selectOption("situation")
   await page.getByRole("button", { name: "Add before", exact: true }).click()
   await closeRail(page)
@@ -213,6 +214,7 @@ test("before and next insertion keep the selected task's team and type; Undo res
   await waitForDraftSave(page)
   expect((await templateByName(page, "Insertion trial")).draft?.steps).toHaveLength(2)
   await builder.getByRole("button", { name: `Edit ${names[1]}`, exact: true }).click()
+  await openAdvanced(page.getByTestId("workflow-builder-details"))
   await expect(page.getByRole("button", { name: "Add parallel", exact: true })).toHaveCount(0)
   await page.getByRole("button", { name: "Add next", exact: true }).click()
   await closeRail(page)
@@ -230,6 +232,7 @@ test("dependency connections reject loops and double-clicking an arrow leaves th
   const builder = page.getByTestId("workflow-builder")
   await builder.getByRole("button", { name: "Flow", exact: true }).click()
   await builder.getByRole("button", { name: `Edit ${names[1]}`, exact: true }).click()
+  await openAdvanced(page.getByTestId("workflow-builder-details"))
   await page.getByTestId("workflow-builder-details").getByRole("button", { name: "Connect on canvas", exact: true }).click()
   await closeRail(page)
   await builder.getByRole("button", { name: `Edit ${names[0]}`, exact: true }).click()

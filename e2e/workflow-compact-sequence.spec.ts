@@ -4,7 +4,7 @@ import type { DemoState, WorkflowTemplate, WorkflowTemplateContent } from "../sr
 import { getWorkflowTemplates } from "../src/data/workflowTemplates"
 import { addDays } from "../src/lib/dates"
 import { noOverflow } from "./helpers"
-import { openMenu, waitForDraftSave } from "./workflowLegacyHelpers"
+import { openAdvanced, openMenu, waitForDraftSave } from "./workflowLegacyHelpers"
 import { dragToSlot } from "./workflowDrag"
 
 type Content = WorkflowTemplateContent
@@ -127,6 +127,7 @@ test("the default 46 tasks use four compact team containers without rewriting de
   const full = oldVersion.steps.find(step => step.title.split(/\s+/).length > 2)!
   await builder.getByRole("button", { name: `Edit ${full.title}`, exact: true }).click()
   await expect(page.getByLabel("Task name", { exact: true })).toHaveValue(full.title)
+  await openAdvanced(page.getByTestId("workflow-builder-details"))
   await expect(page.getByTestId("workflow-builder-details").getByRole("textbox", { name: "Details", exact: true })).toHaveValue(full.why)
   await closeRail(page)
   const savedVersion = await publish(page, "standard-event", oldVersion.version + 1)
@@ -249,6 +250,7 @@ test("editing work effort keeps compact dot positions while preserving the engin
   const last = original.steps[1]
   const position = await builder.getByTestId(`workflow-task-${last.key}`).evaluate(element => (element as HTMLElement).style.left)
   await builder.getByRole("button", { name: `Edit ${last.title}`, exact: true }).click()
+  await openAdvanced(page.getByTestId("workflow-builder-details"))
   await page.getByRole("spinbutton", { name: "Days of work", exact: true }).fill("12")
   await closeRail(page)
   await waitForDraftSave(page)

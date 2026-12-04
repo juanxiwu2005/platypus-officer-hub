@@ -4,7 +4,7 @@ import type { DemoState, WorkflowTemplate } from "../src/data/types"
 import { getWorkflowTemplates } from "../src/data/workflowTemplates"
 import { addDays } from "../src/lib/dates"
 import { noOverflow } from "./helpers"
-import { branchPill, branchTeamValue, menuTrigger, openMenu, setBranchTeam, waitForDraftSave } from "./workflowLegacyHelpers"
+import { branchPill, openAdvanced, branchTeamValue, menuTrigger, openMenu, setBranchTeam, waitForDraftSave } from "./workflowLegacyHelpers"
 import { dragToSlot } from "./workflowDrag"
 
 const read = (page: Page): Promise<DemoState> => page.evaluate(() => JSON.parse(localStorage.getItem("platypus.v1.demo")!))
@@ -168,6 +168,7 @@ test("mouse and touch can move a node to an empty branch without changing task f
   changed = await save(page)
   expect(changed).toEqual(original)
   await builder.getByRole("button", { name: `Edit ${moved.title}`, exact: true }).click()
+  await openAdvanced(page.getByTestId("workflow-builder-details"))
   await page.getByRole("combobox", { name: "Team branch", exact: true }).selectOption(branch.id)
   changed = await save(page)
   expect(facts(changed.steps)).toEqual(facts(original.steps))

@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test"
 import AxeBuilder from "@axe-core/playwright"
 import { closeRail } from "./helpers"
-import { openMenu, menuTrigger, readWorkflowState, savedWorkflow } from "./workflowLegacyHelpers"
+import { openAdvanced, openMenu, menuTrigger, readWorkflowState, savedWorkflow } from "./workflowLegacyHelpers"
 import { dropSlots, moveToSlot, startDrag, type DropSlot } from "./workflowDrag"
 import { getWorkflowTemplates } from "../src/data/workflowTemplates"
 
@@ -80,6 +80,7 @@ test("the preset can lose Check-in, save a version, restore the original preset 
   const settings = page.getByTestId("workflow-settings")
   await builder.getByTestId("workflow-task-checkin").click()
   const details = page.getByTestId("workflow-builder-details")
+  await openAdvanced(details)
   await expect(details).toContainText("Restore Platypus preset brings it back.")
   await details.getByRole("button", { name: "Delete task", exact: true }).click()
   await expect(builder.getByTestId("workflow-task-checkin")).toHaveCount(0)
