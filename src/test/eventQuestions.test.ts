@@ -32,7 +32,7 @@ describe("templateQuestions", () => {
     expect(questions.workflow.find(question => question.id === "food")).toMatchObject({ kind: "select", options: expect.arrayContaining([{ value: "offsite", label: "Outside caterer" }]) })
     expect(questions.workflow.find(question => question.id === "funding")).toMatchObject({ kind: "boolean", label: "Need funding or reimbursement" })
     expect(questions.workflow.at(-1)).toMatchObject({ label: "Livestreamed", kind: "boolean" })
-    expect(ids(questions.school)).toEqual(["venue", "safety", "alcohol", "drone", "schoolApproval"])
+    expect(ids(questions.school)).toEqual(["venue", "advisor", "prize", "safety", "alcohol", "drone", "schoolApproval"])
   })
   it("maps derived conditions to their facts and never repeats a school question in the workflow section", () => {
     const derived = templateQuestions({ ...content, steps: [
@@ -44,7 +44,7 @@ describe("templateQuestions", () => {
     // usgFood needs whether there is food, not who provides it, and the funding source.
     expect(derived.workflow[0].options?.map(option => option.value)).toEqual(["no", "yes"])
     expect(derived.workflow[1]).toMatchObject({ kind: "select", label: "Funding" })
-    expect(ids(derived.school)).toEqual(["venue", "safety", "alcohol", "drone", "schoolApproval"])
+    expect(ids(derived.school)).toEqual(["venue", "advisor", "prize", "safety", "alcohol", "drone", "schoolApproval"])
   })
   it("counts branch conditions but not unused custom conditions, and ignores conditions on a standard template's core tasks", () => {
     const branched = templateQuestions({ ...content, customConditions: [...content.customConditions!, { id: "cc-2", label: "Rain plan" }], steps: [step("a", "Branch task", { placement: { branchId: "glow", order: 0 } })], branches: [{ id: "glow", title: "Glow sticks", order: 0, side: "before_event", conditions: ["rsvp"] }] })
@@ -54,7 +54,7 @@ describe("templateQuestions", () => {
   })
   it("asks the standard preset's questions without a separate Food dropdown on top of the food question", () => {
     const questions = templateQuestions({ kind: "standard", steps: EVENT_STEPS })
-    expect(ids(questions.workflow)).toEqual(["food", "speaker", "partner", "advisor", "access", "rsvp"])
+    expect(ids(questions.workflow)).toEqual(["food", "speaker", "partner", "access", "rsvp"])
     expect(questions.workflow.filter(question => question.label === "Food")).toHaveLength(1)
   })
 })

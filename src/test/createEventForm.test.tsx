@@ -117,14 +117,17 @@ describe("the compact New event card", () => {
   it("asks the chosen version's questions once, keeps ASU requirements in their own section, and previews what it makes", () => {
     render(<PlanForm card={form()} onDone={vi.fn()} />)
     const workflow = screen.getByRole("group", { name: "This event has…" })
-    expect(labels(workflow)).toEqual(["Guest speaker or performer", "Partner, sponsor, or vendor", "Advisor involvement required", "Accessibility accommodation or access support", "RSVP registration needed"])
+    expect(labels(workflow)).toEqual(["Guest speaker or performer", "Partner, sponsor, or vendor", "Accessibility accommodation or access support", "RSVP registration needed"])
     // The standard version uses food only through its outside-caterer task: one Food question that asks the provider.
     expect(within(workflow).getAllByRole("combobox").map(select => select.getAttribute("aria-label"))).toEqual(["Food"])
     expect([...(screen.getByLabelText("Food") as HTMLSelectElement).options].map(option => option.textContent)).toEqual(["No", "Yes, provider not decided", "Sun Devil Dining", "Outside caterer", "Made on site"])
     expect(screen.queryByLabelText("Need funding or reimbursement")).toBeNull()
     const school = screen.getByRole("group", { name: "ASU requirements" })
     expect(within(school).getByLabelText("Venue")).toBeTruthy()
-    expect(labels(school)).toEqual(["Security, EMS, VIP, or elevated safety risk", "Alcohol", "Drone or model aircraft", "School or college-specific approval"])
+    // Juanxi, 2026-12-04: advisor and prize are ASU questions, asked for every event.
+    expect(within(school).getByLabelText("Advisor involvement required")).toBeTruthy()
+    expect(within(school).getByLabelText("Prize, raffle, fundraising, ticket, or donation activity")).toBeTruthy()
+    expect(labels(school)).toEqual(["Advisor involvement required", "Prize, raffle, fundraising, ticket, or donation activity", "Security, EMS, VIP, or elevated safety risk", "Alcohol", "Drone or model aircraft", "School or college-specific approval"])
     expect(screen.getByLabelText("Date")).toBeTruthy()
     expect(screen.getByLabelText("People")).toBeTruthy()
     expect(screen.queryByTestId("other-checklists")).toBeNull()

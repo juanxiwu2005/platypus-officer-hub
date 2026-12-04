@@ -40,8 +40,8 @@ export const MAX_CUSTOM_CONDITION_LABEL = 60
 export const CUSTOM_QUESTION_PREFIX = "custom:"
 const customIdPattern = /^[a-z][a-z0-9-]{0,39}$/
 
-/** The ASU compliance questions, always asked in this order. Venue covers R01/R03/R04/R14; the others gate school-rule tasks. */
-const SCHOOL_IDS = ["venue", "safety", "alcohol", "drone", "schoolApproval"] as const
+/** The ASU questions, always asked in this order. Venue covers R01/R03/R04/R14; the others gate school-rule tasks. Advisor and prize moved here (Juanxi, 2026-12-04). */
+const SCHOOL_IDS = ["venue", "advisor", "prize", "safety", "alcohol", "drone", "schoolApproval"] as const
 const SCHOOL = new Set<string>(SCHOOL_IDS)
 /** Facts a condition is derived from. Headcount is always asked by the form, so it is not listed. */
 const FACTS: Record<StepCond, readonly string[]> = {
