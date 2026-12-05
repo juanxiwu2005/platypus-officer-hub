@@ -3,7 +3,7 @@ import { useSearchParams } from "react-router-dom"
 import { useStore } from "../data/store"
 import { can } from "../data/capabilities"
 import { PageHead } from "../components/Page"
-import { SETTINGS_TAB_LIST, SettingsNavContext, linkedSettingsTab, type SettingsTab } from "../components/settings/settingsNav"
+import { SETTINGS_TAB_LIST, SettingsNavContext, linkedSettingsTab, useSettingsNav, type SettingsTab } from "../components/settings/settingsNav"
 import { SettingsSection } from "../components/settings/SettingsSection"
 import { useManagedBy } from "../components/settings/ManagedBy"
 import ClubSettings from "../components/settings/ClubSettings"
@@ -23,7 +23,6 @@ const PermissionsSettings = lazy(() => import("../components/settings/Permission
 const MySettings = lazy(() => import("../components/settings/MySettings"))
 const PlaybookSettings = lazy(() => import("../components/settings/PlaybookSettings"))
 const WorkflowLibrary = lazy(() => import("../components/workflowLibrary/WorkflowLibrary"))
-const WorkflowTeams = lazy(() => import("../components/settings/WorkflowTeams"))
 // Onboarding & handover (docs/feedback-fix/CHECKLIST_MATRIX_CONTRACT.md): the readings sit above the checklist, whose frozen-header
 // frame is sized by what is below it on the page.
 const HandoverReadings = lazy(() => import("../components/settings/HandoverReadings"))
@@ -95,8 +94,14 @@ function WorkflowTab() {
   const readOnly = useManagedBy("workflow.edit")
   return <SettingsSection title="Workflow" readOnly={readOnly} testId="workflow-tab">
     <Suspense fallback={<Loading text="Loading workflows…" />}><WorkflowLibrary /></Suspense>
-    <Suspense fallback={<Loading text="Loading teams…" />}><WorkflowTeams /></Suspense>
+    <TeamsNote />
   </SettingsSection>
+}
+
+/** Workflows use the club's teams for "Done by"; teams are edited in People & teams (DECISIONS §4), so this tab only points there. */
+function TeamsNote() {
+  const go = useSettingsNav()
+  return <p className="small muted" data-testid="workflow-teams-note">Teams are edited in People &amp; teams. <button type="button" className="link" onClick={() => go("people")}>Edit teams</button></p>
 }
 
 function OnboardingTab() {

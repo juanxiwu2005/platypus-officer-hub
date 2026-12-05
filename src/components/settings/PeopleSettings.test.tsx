@@ -79,12 +79,20 @@ describe("Settings › People & roles: remove, team and directory", () => {
     expect(within(inspector()).getByTestId("remove-role-note").textContent).toBe("To remove it, use Close role under Change this role.")
   })
 
-  it("shows the team as text with a link to Workflow, where teams are changed", () => {
+  it("chooses a role's team in its details, also for a new role before it is saved (DECISIONS §4)", () => {
     show(base(), <PeopleSettings />)
     pick("Secretary, Priya Nair")
-    expect(within(inspector()).queryByLabelText("Team")).toBeNull()
-    expect(within(inspector()).getByTestId("role-team").textContent).toContain("Operations · owns 25 steps in")
-    expect(within(inspector()).getByRole("button", { name: "Change in Workflow" })).toBeTruthy()
+    const team = within(inspector()).getByLabelText("Team") as HTMLSelectElement
+    expect(team.selectedOptions[0].textContent).toBe("Operations")
+    expect(within(inspector()).getByTestId("role-team").textContent).toContain("Operations owns 25 steps in")
+    expect(within(inspector()).queryByRole("button", { name: "Change in Workflow" })).toBeNull()
+    fireEvent.change(team, { target: { value: "workflow-finance" } })
+    expect(current.org.workflowRoleTeams!["r-sec"]).toBe("workflow-finance")
+    pick("+ Role")
+    const added = current.roles.at(-1)!
+    expect(current.org.workflowRoleTeams![added.id]).toBeDefined()
+    fireEvent.change(within(inspector()).getByLabelText("Team"), { target: { value: "workflow-marketing" } })
+    expect(current.org.workflowRoleTeams![added.id]).toBe("workflow-marketing")
   })
 
   it("a bad email is refused for that officer only, named and marked next to the field", async () => {

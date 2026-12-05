@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import type { Role, WorkflowTeam } from "../data/types"
-import { TEAM_CHART, teamOrgChart, zoneLabel } from "./teamOrgChart"
+import { TEAM_CHART, teamOrgChart, teamTone, zoneLabel } from "./teamOrgChart"
 
 const role = (id: string, reportsToId: string | null, fn: Role["fn"] = "programs"): Role => ({ id, displayName: id, fn, holderId: null, reportsToId })
 const teams: WorkflowTeam[] = [{ id: "lead", name: "Club leadership" }, { id: "ops", name: "Operations" }, { id: "mkt", name: "Marketing" }, { id: "fin", name: "Finance" }]
@@ -75,5 +75,15 @@ describe("Roles & teams chart layout", () => {
   it("survives loops in the reporting lines", () => {
     const chart = teamOrgChart([role("a", "b"), role("b", "a")], teams, {}, {})
     expect(chart.nodes.map(n => n.id).sort()).toEqual(["a", "b"])
+  })
+
+  it("colours a team with its chosen tone, else by its position (DECISIONS §4: teams can be recoloured)", () => {
+    const list = [{ id: "a", name: "A" }, { id: "b", name: "B", tone: 5 }, { id: "c", name: "C", tone: 9 }, { id: "d", name: "D" }, { id: "e", name: "E" }, { id: "f", name: "F" }, { id: "g", name: "G" }]
+    expect(list.map(t => teamTone(list, t.id))).toEqual([0, 5, 2, 3, 4, 5, 0])
+    expect(teamTone(list, "missing")).toBeNull()
+    expect(teamTone(list, null)).toBeNull()
+    const chart = teamOrgChart(club, teams.map(t => t.id === "fin" ? { ...t, tone: 4 } : t), map, {})
+    expect(chart.zones.find(z => z.teamId === "fin")!.tone).toBe(4)
+    expect(chart.nodes.find(n => n.teamId === "fin")!.tone).toBe(4)
   })
 })

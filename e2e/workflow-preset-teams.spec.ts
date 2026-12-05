@@ -53,15 +53,17 @@ test("the original 46-step template opens fully grouped with four preset teams",
 })
 
 test("arbitrary team names survive reload and the preset still creates grouped Plan tasks", async ({ page }) => {
-  // Teams are renamed in Workflow › Teams (Settings overhaul, 2026-12-02: People & roles only shows them).
-  await page.goto("/#/settings?tab=workflow")
+  // Teams are renamed in People & roles, in each team's editor in Details (DECISIONS §4, 2026-12-05).
+  await page.goto("/#/settings?tab=people")
   await closeRail(page)
-  const panel = page.getByTestId("workflow-teams")
-  await expect(panel).toBeVisible()
+  await expect(page.getByTestId("org-chart")).toBeVisible()
   const before = await read(page)
   const renamed = ["Board", "Event crew", "Storytelling", "Resources"]
   for (let i = 0; i < before.org.workflowTeams!.length; i++) {
-    await panel.locator(`[data-testid="workflow-team"][data-team-id="${before.org.workflowTeams![i].id}"]`).getByLabel("Team name", { exact: true }).fill(renamed[i])
+    await page.locator(`[data-testid="team-chip"][data-team-id="${before.org.workflowTeams![i].id}"]`).click()
+    await page.getByTestId("roles-inspector").getByLabel("Name", { exact: true }).fill(renamed[i])
+    await expect.poll(async () => (await read(page)).org.workflowTeams![i].name).toBe(renamed[i])
+    if (test.info().project.name === "mobile") await page.keyboard.press("Escape") // Details is a sheet over the chart on a phone
   }
   await expect.poll(async () => (await read(page)).org.workflowTeams?.map(team => team.name)).toEqual(renamed)
   await page.reload()

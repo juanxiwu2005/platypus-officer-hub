@@ -270,16 +270,25 @@ export function setDefaultWorkflowTemplate(s: DemoState, id: string): DemoState 
 export interface WorkflowTemplateSelection { templateId: string; templateVersion?: number; runId?: string }
 export interface WorkflowInstantiation { event: Event; nodes: Node[]; error?: string }
 
-function executionTeamSnapshot(s: DemoState, version: WorkflowTemplateVersion) {
-  const teams = copy(s.org.workflowTeams ?? [])
-  const teamIds = new Set(teams.map(team => team.id))
+/**
+ * The team of each task of a workflow version or draft, as an event made from it would get them: its explicit team, else (the
+ * standard workflow) its preset team, else its owner role's team. Teams that no longer exist are left out.
+ */
+export function effectiveStepTeams(s: DemoState, version: Pick<WorkflowTemplateContent, "kind" | "steps" | "teamMap">): Record<string, string> {
+  const teamIds = new Set((s.org.workflowTeams ?? []).map(team => team.id))
   const stepTeams = version.kind === "standard" ? presetWorkflowStepTeams(s, version.steps, version.teamMap?.stepTeams) : { ...version.teamMap?.stepTeams }
   // Only explicit organization metadata supplies grouping. No role-name/function guessing.
   for (const step of version.steps) if (!stepTeams[step.key] && step.ownerRoleId) {
     const team = s.org.workflowRoleTeams?.[step.ownerRoleId]
     if (team && teamIds.has(team)) stepTeams[step.key] = team
   }
-  return { teams, teamIds, stepTeams }
+  return stepTeams
+}
+
+function executionTeamSnapshot(s: DemoState, version: WorkflowTemplateVersion) {
+  const teams = copy(s.org.workflowTeams ?? [])
+  const teamIds = new Set(teams.map(team => team.id))
+  return { teams, teamIds, stepTeams: effectiveStepTeams(s, version) }
 }
 
 /** Approval and execution share the same fresh-state checks, including teams changed since publication. */

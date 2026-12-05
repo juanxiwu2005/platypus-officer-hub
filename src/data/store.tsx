@@ -20,9 +20,9 @@ import { clearLocalDocs } from "../lib/localDocs"
 import { applySchedule, computeSchedule, topoOrder, type Schedule } from "../engine/schedule"
 import { buildEventNodes, CORE_EVENT_STEP_KEYS, EVENT_STEPS, orgSteps } from "../engine/playbooks"
 import { newWorkflowTemplate, saveWorkflowTemplateDraft, publishWorkflowTemplate, duplicateWorkflowTemplate, setDefaultWorkflowTemplate, discardWorkflowTemplateDraft, restoreWorkflowPreset, withStandardTemplateName } from "./workflowTemplates"
-import { applySetupTeams, ensureWorkflowPresetTeams } from "./workflowTeamDefaults"
+import { applySetupTeams, ensureWorkflowPresetTeams, withWorkflowTeams } from "./workflowTeamDefaults"
 import { withoutRouteDerivedDependencies } from "./routeDependencyCleanup"
-import { saveWorkflowTeams } from "./workflowTeamSettings"
+import { deleteTeam, undoDeleteTeam } from "./workflowTeamSettings"
 import { nextCounter } from "../lib/ids"
 import { PHASES, ancestorsOf, cleanPatch, createsLoop, phaseOrderOf, type StepEdit } from "../lib/stepOrder"
 import type { RunFlowDefinition } from "./runFlow"
@@ -227,7 +227,10 @@ export type Action =
   | { type: "setDefaultWorkflowTemplate"; id: string }
   | { type: "discardWorkflowTemplateDraft"; id: string }
   | { type: "restoreWorkflowPreset"; id: string }
-  | { type: "saveWorkflowTeams"; teams: WorkflowTeam[]; roleTeams: Record<string, string> }
+  /** Settings › People & roles: delete a team, moving its roles to `rolesTo` ("" = no team) and its workflow tasks to `tasksTo` (§4, §11.6). */
+  | { type: "deleteTeam"; teamId: string; rolesTo: string; tasksTo: string }
+  /** Undo the last deleteTeam (§11.17). */
+  | { type: "undoDeleteTeam"; teamId: string }
   /** Settings → Onboarding: the whole checklist template, sanitized against the current roles. Null removes it (start over). */
   | { type: "saveOnboardingChecklist"; checklist: OnboardingChecklist | null }
   /** Settings → Onboarding: the handover's reading list (1–12 valid readings), saved whole. Null restores the six school documents. */
@@ -542,7 +545,7 @@ function baseReducer(state: DemoState, action: Action): DemoState {
       return { ...state, aiEnabled: action.enabled }
     case "replace":
       return action.state && [22, 23].includes(action.state.schemaVersion) && Array.isArray(action.state.nodes) && Array.isArray(action.state.people) && Array.isArray(action.state.roles) && action.state.org
-        ? ensureWorkflowPresetTeams(applySchedule(withOrgSettingsDefaults({ ...action.state, schemaVersion: SCHEMA_VERSION }))) : state
+        ? withWorkflowTeams(applySchedule(withOrgSettingsDefaults({ ...action.state, schemaVersion: SCHEMA_VERSION }))) : state
     case "updateNode": {
       const node = state.nodes.find(n => n.id === action.id)
       if (!canLead(state) || !node || (action.expectedTask !== undefined && action.expectedTask !== taskDefinitionKey(node))) return state
@@ -743,7 +746,8 @@ function baseReducer(state: DemoState, action: Action): DemoState {
     case "setDefaultWorkflowTemplate": return setDefaultWorkflowTemplate(state, action.id)
     case "discardWorkflowTemplateDraft": return discardWorkflowTemplateDraft(state, action.id)
     case "restoreWorkflowPreset": return restoreWorkflowPreset(state, action.id)
-    case "saveWorkflowTeams": return saveWorkflowTeams(state, action.teams, action.roleTeams)
+    case "deleteTeam": return deleteTeam(state, action.teamId, action.rolesTo, action.tasksTo)
+    case "undoDeleteTeam": return undoDeleteTeam(state, action.teamId)
     case "saveOnboardingChecklist": return saveOnboardingChecklist(state, action.checklist)
     case "saveHandoverReadings": return saveHandoverReadings(state, action.readings)
     case "playbookAction": return changePlaybook(state, action.action)
@@ -834,12 +838,12 @@ function backUp(raw: string, tag: string): string | null {
 export function loadStateWithNotice(): { state: DemoState; notice: StorageNotice | null } {
   const loaded = readStateWithNotice()
   // Data held back for download (migration_blocked) is kept exactly as it was read.
-  if (loaded.notice?.kind === "migration_blocked") return { ...loaded, state: ensureWorkflowPresetTeams(loaded.state) }
+  if (loaded.notice?.kind === "migration_blocked") return { ...loaded, state: withWorkflowTeams(loaded.state) }
   return { ...loaded, state: normalizeLoadedDemo(loaded.state) }
 }
 
 function normalizeLoadedDemo(state: DemoState): DemoState {
-  return withoutRouteDerivedDependencies(withPermissionMap(withStandardTemplateName(withEventCreatorRoles(withActivityBackfill(withSanitizedLearning(withSanitizedReadings(withSanitizedCheers(withSanitizedChecklists(withSanitizedMeetings(withCurrentReminders(ensureWorkflowPresetTeams(withOrgSettingsDefaults(state)))))))))))))
+  return withoutRouteDerivedDependencies(withPermissionMap(withStandardTemplateName(withEventCreatorRoles(withActivityBackfill(withSanitizedLearning(withSanitizedReadings(withSanitizedCheers(withSanitizedChecklists(withSanitizedMeetings(withCurrentReminders(withWorkflowTeams(withOrgSettingsDefaults(state)))))))))))))
 }
 
 /** Protect changes to the sample club as well as clubs already created in setup. */
@@ -1064,7 +1068,7 @@ function beforeOf(s: DemoState, a: Action): unknown {
     case "advanceClock": out = { today: s.today }; break
     case "removeEventStep": out = fields(node(a.nodeId), ["title", "dependsOn", "status", "estDays", "ownerId"]); break
     case "newWorkflowTemplate": case "saveWorkflowTemplateDraft": case "publishWorkflowTemplate": case "duplicateWorkflowTemplate": case "setDefaultWorkflowTemplate": case "discardWorkflowTemplateDraft": case "restoreWorkflowPreset": out = { templateIds: s.org.workflowTemplates?.map(template => template.id), defaultWorkflowTemplateId: s.org.defaultWorkflowTemplateId }; break
-    case "saveWorkflowTeams": out = { workflowTeams: s.org.workflowTeams, workflowRoleTeams: s.org.workflowRoleTeams }; break
+    case "deleteTeam": case "undoDeleteTeam": out = { workflowTeams: s.org.workflowTeams, workflowRoleTeams: s.org.workflowRoleTeams, templateIds: s.org.workflowTemplates?.map(template => template.id) }; break
     // Counts only: checklist titles are club text the log does not need. Guarded: an imported state may hold a damaged checklist.
     case "playbookAction": { const p = playbookOf(s); out = { playbookQuestions: p.questions.length, playbookAnswers: p.answers.length }; break }
     case "saveHandoverReadings": out = { handoverReadings: readingsLog(s.org.handoverReadings ?? null) }; break
@@ -1076,7 +1080,7 @@ function beforeOf(s: DemoState, a: Action): unknown {
     case "saveProfile": out = fields(s.people.find(p => p.id === a.personId), Object.keys(a.patch)); break
     // The part saves: only the fields each one writes.
     case "saveClubProfile": out = { name: s.org.name, mission: s.org.mission, goals: s.org.goals, planningNotes: s.org.workspace.planningNotes }; break
-    case "saveRoles": out = { roles: s.roles.map(r => ({ id: r.id, displayName: r.displayName, fn: r.fn, holderId: r.holderId, reportsToId: r.reportsToId })) }; break
+    case "saveRoles": out = { roles: s.roles.map(r => ({ id: r.id, displayName: r.displayName, fn: r.fn, holderId: r.holderId, reportsToId: r.reportsToId })), workflowTeams: s.org.workflowTeams, workflowRoleTeams: s.org.workflowRoleTeams }; break
     case "saveDirectory": out = { people: (Array.isArray(a.entries) ? a.entries : []).map(e => ({ id: e?.id, ...fields(s.people.find(p => p.id === e?.id), ["name", "email", "phone", "asuId"]) })) }; break
     case "saveClubRules": out = { settings: s.org.settings }; break
     case "savePermissions": out = { permissions: s.org.settings.permissions }; break

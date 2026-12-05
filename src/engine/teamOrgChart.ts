@@ -2,27 +2,40 @@ import type { Role, WorkflowTeam } from "../data/types"
 import { reportingStructure } from "./orgChart"
 
 /**
- * Settings → Roles & teams (concept C): the organization chart with the organization's workflow teams drawn as coloured areas
+ * Settings → Roles & teams (concept C): the organization chart with the organization's teams drawn as coloured areas
  * around their roles. Pure layout, in CSS pixels. Reporting lines are the same as `orgChart.ts` (levels from "reports to", a boss
  * centred over the roles that report to them, advisors who report to nobody beside the president, loops shown at the top).
  *
  * - Siblings are ordered so roles of the same team stand next to each other: team order is the order of `workflowTeams`, roles
  *   without a team last; otherwise the roles keep their order.
  * - A zone wraps each run of neighbouring roles on one level that share a team. A team on two levels gets two zones (same tone).
- *   Roles without a team (and advisors, who never join workflow teams) sit in a dashed "Not in a team" zone.
+ *   Roles without a team (and advisors, who never join a team) sit in a dashed "Not in a team" zone.
  * - Zones are opaque and drawn above the lines, so a line shows only in the gaps between levels and zones.
  * No dates, no duties, no people: the caller adds officer names.
  */
 export const TEAM_CHART = {
-  cardW: 120, cardH: 52,
+  cardW: 148, cardH: 52,
+  /** The team menu button at the right end of a card (the 32px target of AGENTS.md §6). */
+  menuW: 32,
   /** Space inside a zone: above the label pill, the pill itself and the gap under it, then around the cards. */
-  head: 42, pad: 8,
+  head: 46, pad: 8,
   /** Between two cards of one zone, between two zones, and between two levels (where the lines run). */
   gapIn: 8, gapZone: 10, gapY: 34,
   /** Width of a pill: per character at --fs-sm semibold (measured ≈ 6.0–6.4px), plus its padding and colour dot. Long names truncate. */
   pillChar: 6.4, pillExtra: 28, pillInset: 8,
 } as const
 export const TEAM_TONES = 6
+
+/**
+ * A team's colour (`wfx-tone-N`): the colour chosen for it in People & roles, else its position in the list (% TEAM_TONES), the way
+ * every team was coloured before colours could be chosen. Null for no team or a team that is not in the list.
+ */
+export function teamTone(teams: readonly { id: string; tone?: number }[], teamId: string | null | undefined): number | null {
+  const index = teamId ? teams.findIndex(team => team.id === teamId) : -1
+  if (index < 0) return null
+  const tone = teams[index].tone
+  return typeof tone === "number" && Number.isInteger(tone) && tone >= 0 && tone < TEAM_TONES ? tone : index % TEAM_TONES
+}
 export const NOT_IN_TEAM = "Not in a team"
 
 export interface TeamChartNode { id: string; title: string; holderId: string | null; level: number; x: number; y: number; teamId: string | null; tone: number | null; advisor: boolean }
@@ -104,13 +117,13 @@ export function teamOrgChart(roles: Role[], teams: readonly WorkflowTeam[], role
   const zones: TeamChartZone[] = runs.map((run, i) => {
     const x0 = x.get(run.members[0].id)!, x1 = x.get(run.members[run.members.length - 1].id)! + C.cardW
     const width = Math.max(x1 - x0 + 2 * C.pad, minZone(run))
-    return { key: `${run.level}-${i}`, teamId: run.teamId, name: nameOf(run.teamId), steps: stepsOf(run.teamId), tone: run.teamId ? teamIndex.get(run.teamId)! % TEAM_TONES : null, level: run.level, x: (x0 + x1) / 2 - width / 2, y: run.level * pitch, width, height: rowH, roleIds: run.members.map(r => r.id) }
+    return { key: `${run.level}-${i}`, teamId: run.teamId, name: nameOf(run.teamId), steps: stepsOf(run.teamId), tone: teamTone(teams, run.teamId), level: run.level, x: (x0 + x1) / 2 - width / 2, y: run.level * pitch, width, height: rowH, roleIds: run.members.map(r => r.id) }
   })
   const shift = -Math.min(0, ...zones.map(z => z.x))
   for (const z of zones) z.x += shift
   const nodes: TeamChartNode[] = roles.filter(r => level.has(r.id)).map(r => {
     const teamId = teamOf(r)
-    return { id: r.id, title: r.displayName, holderId: r.holderId, level: level.get(r.id)!, x: x.get(r.id)! + shift, y: level.get(r.id)! * pitch + C.head, teamId, tone: teamId ? teamIndex.get(teamId)! % TEAM_TONES : null, advisor: r.fn === "advisor" }
+    return { id: r.id, title: r.displayName, holderId: r.holderId, level: level.get(r.id)!, x: x.get(r.id)! + shift, y: level.get(r.id)! * pitch + C.head, teamId, tone: teamTone(teams, teamId), advisor: r.fn === "advisor" }
   })
   const at = new Map(nodes.map(n => [n.id, n]))
   const edges: TeamChartEdge[] = []

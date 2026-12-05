@@ -1,4 +1,4 @@
-import type { DemoState, RoleFunction, StepTemplate, WorkflowPresetTeam, WorkflowTeam } from "./types"
+import type { DemoState, Role, RoleFunction, StepTemplate, WorkflowPresetTeam, WorkflowTeam } from "./types"
 import { sameJson } from "../lib/sameJson"
 
 /** Production defaults restored from the approved 46-task v3 work-group layout.
@@ -16,6 +16,35 @@ const PRESET_STEPS: Record<WorkflowPresetTeam, readonly string[]> = {
   operations: ["plan", "backup", "venuechoice", "registry", "venue", "moderator", "materials", "checkin", "headcount", "thankyou", "feedback", "documentation", "partner", "speakerPacket", "travel", "partnerReview", "parking", "advisor", "access", "security", "eams", "permit", "alcohol", "drone", "schoolApproval"],
   marketing: ["marketingNeeds", "contentCreation", "promotionItems", "rsvp", "content", "reminder", "postmarketing", "photoBackup"],
   finance: ["budget", "foodCompliance", "quotes", "budgetRequest", "budgetApproval", "purchaseRequest", "purchaseApproval", "orderPlaced", "invoice", "attendance", "spending", "financeRecord"],
+}
+
+/** Functions with no preset team of their own that still start in one (the setup's choice, ob-7, now shared with Settings). */
+const EXTRA_PRESET: Partial<Record<RoleFunction, WorkflowPresetTeam>> = { outreach: "marketing", membership: "operations" }
+/** The preset team slot a role function starts in, if any. Advisors are never in a team. */
+export function presetKeyFor(fn: RoleFunction): WorkflowPresetTeam | undefined {
+  if (fn === "advisor") return undefined
+  return WORKFLOW_PRESET_TEAMS.find(p => p.functions.includes(fn))?.key ?? EXTRA_PRESET[fn]
+}
+
+/**
+ * The team a role starts in when nobody chose one (REVIEW §3: one default for setup and Settings): the preset team for its
+ * function, if that team still exists, else no team (""). Setup (src/onboarding/founder/setup/groups.ts) and saveRoles both use it.
+ */
+export function defaultTeamFor(role: Pick<Role, "fn">, teams: readonly Pick<WorkflowTeam, "id">[], presetIds: Partial<Record<WorkflowPresetTeam, string>> = {}): string {
+  const key = presetKeyFor(role.fn)
+  if (!key) return ""
+  const id = presetIds[key] ?? WORKFLOW_PRESET_TEAMS.find(p => p.key === key)!.id
+  return teams.some(team => team.id === id) ? id : ""
+}
+
+/**
+ * The one-time team migration for a club saved before teams existed: only a club with no team list, or with teams but no preset
+ * binding yet, gets the preset teams (ensureWorkflowPresetTeams). A club that has teams is left exactly as it is, so a role is never moved on load and a deleted
+ * preset team never comes back (REVIEW §3 finding 1). Run on browser load (store.tsx) and before the server applies actions
+ * (server/core.ts applyForPerson), so both modes agree. The same object when nothing changes.
+ */
+export function withWorkflowTeams(state: DemoState): DemoState {
+  return state?.org && (state.org.workflowTeams === undefined || state.org.workflowPresetTeamIds === undefined) ? ensureWorkflowPresetTeams(state) : state
 }
 
 /** Additive and idempotent. Preserve custom team names, IDs, explicit mappings and
@@ -42,7 +71,7 @@ export function ensureWorkflowPresetTeams(state: DemoState): DemoState {
         teams.push({ id: preset.id, name }); existing.add(preset.id); presetIds[preset.key] = preset.id
       }
     }
-    for (const role of state.roles.filter(role => preset.functions.includes(role.fn))) {
+    for (const role of state.roles.filter(role => presetKeyFor(role.fn) === preset.key)) {
       // Explicitly ungrouped or custom assignments remain the organizer's choice.
       if (!Object.hasOwn(roleTeams, role.id)) roleTeams[role.id] = presetIds[preset.key]!
     }

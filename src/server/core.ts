@@ -3,6 +3,7 @@ import { seedDemo } from "../data/seed"
 import { clubDraft } from "../data/settings"
 import { isOfficer, isPresident } from "../data/permissions"
 import { withPermissionMap } from "../data/capabilities"
+import { withWorkflowTeams } from "../data/workflowTeamDefaults"
 import type { DemoState } from "../data/types"
 import { withStandardTemplateName } from "../data/workflowTemplates"
 import { validDate } from "../lib/commands"
@@ -73,7 +74,8 @@ export const isAction = (value: unknown): value is Action => typeof value === "o
 export function applyForPerson(state: DemoState, personId: string, actions: readonly Action[]): { state: DemoState; refused: number[] } {
   // A club saved before the permissions map gets it first, from its older fields, as the browser does on load (capabilities.ts).
   // Stored data from an older build: the browser's load path runs the same migrations (store.tsx normalizeLoadedDemo).
-  let current: DemoState = { ...withPermissionMap(withStandardTemplateName(state)), viewerId: personId }
+  // Teams: the same one-time migration as the browser's load (withWorkflowTeams), so both modes place roles alike (REVIEW §3).
+  let current: DemoState = { ...withWorkflowTeams(withPermissionMap(withStandardTemplateName(state))), viewerId: personId }
   const refused: number[] = []
   actions.forEach((raw, index) => {
     if (!isAction(raw) || SERVER_REFUSED_ACTIONS.has(raw.type)) { refused.push(index); return }
