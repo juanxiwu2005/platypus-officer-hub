@@ -4,7 +4,7 @@
 > - **B2 reminders** (`feat/settings-reminders`, §1.3, §7, §11.1, §11.12, §11.13, REVIEW §2): two sending modes (old values migrate on load, reset/import and in `applyForPerson`); timeline editor (`ReminderTimelineEditor.tsx`, `reminderTimeline.ts`); check-in from the club deadline; Overdue setting; "Suggest a cover" in recovery; sending and reassignment use `can(…, "reminders.edit")`.
 > - **B3 navigation, Start here, Club profile, My preferences** (`feat/settings-start-me`, §2, §3, §9, §11.4, §11.11, §11.19, REVIEW §7): grouped tabs with new labels (ids kept), Start here first; Goals and "Start a new club" hidden; channel, Busy weeks and Reminder time removed from the page (values kept); calendar link stored on the person (`saveCalendarLink`, migrated from localStorage, never in logs or exports); busy weeks off in scheduling. Lead merge: labels "People & roles" → "People & teams" and "Reminders & deadlines" → "Reminders" across code and e2e.
 >
-> Decision records added to `docs/PRODUCT_PLAN.md` (December 5). **Verification (merged head):** see the next line once the run finishes. e2e and `npm run words` run only in CI. `main` untouched. Thesis backup sync pending (no access to Juanxi's computer).
+> Decision records added to `docs/PRODUCT_PLAN.md` (December 5). **Verification (merged head `8160e3c` plus docs):** `npm run lint`, `npm run build` and `npm run typecheck:netlify` pass; `CI=1 npx vitest run` 236 files, 2,979/2,979. e2e and `npm run words` run only in CI. `main` untouched. Thesis backup sync pending (no access to Juanxi's computer).
 >
 # Current work: server migration step 1 (sign-in, shared club storage, server-side permissions)
 
