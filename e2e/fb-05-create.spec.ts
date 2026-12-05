@@ -96,7 +96,7 @@ test.describe("+ New event (PLAN 8.1)", () => {
 
   test("the reason follows Settings when the president opens events to chosen officers", async ({ page }) => {
     await page.goto("/#/events")
-    await rewrite(page, s => ({ ...s, org: { ...s.org, settings: { ...s.org.settings, eventCreators: "chosen", eventCreatorIds: ["maya"] } } }))
+    await rewrite(page, s => ({ ...s, org: { ...s.org, settings: { ...s.org.settings, permissions: { ...s.org.settings.permissions, "events.create": ["r-fin"] } } } }))
     await viewAs(page, "sam")
     await closeRail(page)
     await expect(page.getByTestId("new-event-why")).toHaveText("Only the president, VP and officers they choose can create events.")

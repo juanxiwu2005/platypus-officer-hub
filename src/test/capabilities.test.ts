@@ -19,7 +19,7 @@ const withCreators = (mode: "leads" | "everyone" | "chosen", roleIds?: string[],
 const former = (s: DemoState, id: string): DemoState => ({ ...s, people: s.people.map(p => p.id === id ? { ...p, leftOn: "2026-10-01" } : p) })
 const incoming = (s: DemoState): DemoState => ({ ...s, people: [...s.people, { ...s.people.find(p => p.id === "maya")!, id: "riley", name: "Riley Example", email: "riley.example@example.org", incomingFor: "r-fin" }] })
 
-const LEAD_ONLY: Capability[] = ["club.edit", "roles.edit", "workflow.edit", "onboarding.edit", "events.editSteps", "reports.review", "invite"]
+const LEAD_ONLY: Capability[] = ["club.edit", "roles.edit", "workflow.edit", "reminders.edit", "onboarding.edit", "events.editSteps", "changes.approve", "reports.review", "invite"]
 
 describe("can: today's rules in one table", () => {
   it("the president and VP lead; plain officers do not", () => {
@@ -96,25 +96,31 @@ describe("blockedReason names who can", () => {
     expect(blockedReason(as("riley", incoming(vp)), "budget.edit")).toBe("Only current officers can change budgets.")
   })
 
-  it("the AI and review copy say the president or vice president choose, and that it covers changing events", () => {
-    expect(notAllowedText({ op: "create_event" })).toBe("The president or vice president choose who can create, change, cancel and delete events (Settings).")
+  // Settings redesign (DECISIONS §1.1): only the president changes permissions, so only the president chooses.
+  it("the AI and review copy say the president chooses, and that it covers changing events", () => {
+    expect(notAllowedText({ op: "create_event" })).toBe("The president chooses who can create, change, cancel and delete events (Settings › Permissions).")
   })
 })
 
-describe("capabilityRows: the generated Who can do what card", () => {
-  it("has one row per rule, with the club's own role titles", () => {
+describe("capabilityRows: the rows of the Permissions matrix", () => {
+  it("has one row per grantable right, with the club's own role titles; president-only rights are not rows", () => {
     const rows = capabilityRows(vp)
-    expect(rows.map(r => r.id)).toEqual(["club.edit", "roles.edit", "roles.setFunction", "invite", "events.create", "events.editSteps", "workflow.edit", "onboarding.edit", "funding.advance", "budget.edit", "playbook.manage", "playbook.settings", "reports.review", "profile.editOwn"])
+    expect(rows.map(r => r.id)).toEqual(["events.create", "events.editSteps", "budget.edit", "funding.advance", "changes.approve", "club.edit", "roles.edit", "invite", "workflow.edit", "reminders.edit", "onboarding.edit", "playbook.manage", "reports.review"])
     const row = (id: Capability, s = vp) => capabilityRows(s).find(r => r.id === id)!
-    expect(row("club.edit")).toEqual({ id: "club.edit", label: "Change the club's name, mission and goals", who: ["President", "Vice President"], where: "club" })
-    expect(row("roles.setFunction").who).toEqual(["President"])
+    expect(row("club.edit")).toEqual({ id: "club.edit", label: "Edit the club profile", group: "Club setup", who: ["President", "Vice President"], where: "club" })
     expect(row("funding.advance").who).toEqual(["President", "Vice President", "Treasurer"])
     expect(row("events.create").who).toEqual(["President", "Vice President"])
     expect(row("events.create", withCreators("chosen", ["r-mkt"])).who).toEqual(["President", "Vice President", "Marketing lead"])
     expect(row("events.create", withCreators("everyone")).who).toEqual(["Every current officer"])
-    expect(row("events.create").where).toBe("permissions")
-    // Without a VP role the function's own name stands in.
-    expect(row("club.edit", base).who).toEqual(["President", "Vice president"])
+    expect(row("budget.edit").who).toEqual(["Every current officer"])
+    // REVIEW §1: budgets are edited on the event, not in People & roles, so the row links nowhere.
+    expect(row("budget.edit").where).toBeUndefined()
+    expect(row("events.create").where).toBeUndefined()
+    // DECISIONS §11.11: reported AI answers stay on the Playbook tab.
+    expect(row("reports.review")).toMatchObject({ label: "Review reported AI answers", group: "Playbook", where: "playbook" })
+    expect(rows.some(r => (r.id as string) === "roles.setFunction" || (r.id as string) === "playbook.settings")).toBe(false)
+    // Without a VP role, only the president holds a leads-only right.
+    expect(row("club.edit", base).who).toEqual(["President"])
   })
 })
 

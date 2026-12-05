@@ -23,7 +23,7 @@ const shown = (n: number | undefined) => typeof n === "number" && Number.isFinit
 
 export default function ReminderSettings() {
   const { state, trySave, getState } = useStore()
-  const readOnly = useManagedBy("club.edit")
+  const readOnly = useManagedBy("reminders.edit")
   const s = state.org.settings, p = s.silenceProtocol
   const saved: Rules = { reminderMode: s.reminderMode, clubBufferBusinessDays: s.clubBufferBusinessDays, taskDueDays: s.taskDueDays, maxRemindersPerTask: s.maxRemindersPerTask, silenceProtocol: { presidentDay: p.presidentDay, reassignDay: p.reassignDay, retroDay: p.retroDay } }
   const { value, set, status } = useSectionSave<Rules>({

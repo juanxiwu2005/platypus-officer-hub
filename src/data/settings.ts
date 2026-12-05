@@ -1,10 +1,10 @@
-import type { Channel, DemoState, Event, StepTemplate, Goal, OrgSettings, Person, ReminderMode, Role, RoleFunction, WorkflowBranch, WorkspaceConfig } from "./types"
+import type { Channel, DemoState, Event, StepTemplate, Goal, OrgSettings, PermissionMap, Person, ReminderMode, Role, RoleFunction, WorkflowBranch, WorkspaceConfig } from "./types"
 import { DEFAULT_REMINDER_MODE, isReminderMode } from "./reminderMode"
 import { MAX_DUTIES, MAX_ROLES, hasReportingLoop, orderRoles } from "./structure"
 import type { CommandOp } from "../lib/commands"
 import { sanitizeOps, validDate } from "../lib/commands"
 import { canLead, isOfficer } from "./permissions"
-import { can, type Capability } from "./capabilities"
+import { can, cleanPermissionMap, isPresidentAs, type Capability } from "./capabilities"
 import { roleChangeError } from "./roleEdits"
 import { seasonRecord, syncSeasonRoles } from "./handoff"
 import { CLUB_BUFFER_PRESETS, DEFAULT_ORG_SETTINGS, EVENT_CREATOR_CHOICES, FOLLOWUP_DAY_RANGE, MAX_EVENT_CREATORS, REMINDER_CAP_RANGE, TASK_DUE_CHOICES, validClubBuffer, validTaskDueDays } from "./settingsDefaults"
@@ -128,25 +128,34 @@ export function validateDefaults(d: OrgSettings, s?: Pick<DemoState, "reminderRu
 export type ClubProfile = { name: string; mission: string; goals: Goal[]; planningNotes: string }
 /** Settings → People & roles → directory: one officer's contact fields. Only the fields given change. */
 export type DirectoryEntry = { id: string } & Partial<Pick<Person, "name" | "email" | "phone" | "asuId">>
-/** Settings → Reminders & deadlines and Permissions: the club rules. Only the fields given change; `silenceProtocol` merges field by field. */
-export type ClubRules = Pick<OrgSettings, "clubBufferBusinessDays" | "maxRemindersPerTask" | "taskDueDays" | "reminderMode" | "eventCreators" | "eventCreatorIds" | "eventCreatorRoleIds"> & { silenceProtocol: Partial<OrgSettings["silenceProtocol"]> }
-export const CLUB_RULE_KEYS = ["clubBufferBusinessDays", "maxRemindersPerTask", "taskDueDays", "reminderMode", "eventCreators", "eventCreatorIds", "eventCreatorRoleIds"] as const satisfies readonly (keyof ClubRules)[]
+/**
+ * Settings → Reminders & deadlines: the club rules. Only the fields given change; `silenceProtocol` merges field by field. Who can create
+ * events is no longer a club rule: it is a right in the permissions map, which only the president changes (savePermissions).
+ */
+export type ClubRules = Pick<OrgSettings, "clubBufferBusinessDays" | "maxRemindersPerTask" | "taskDueDays" | "reminderMode"> & { silenceProtocol: Partial<OrgSettings["silenceProtocol"]> }
+export const CLUB_RULE_KEYS = ["clubBufferBusinessDays", "maxRemindersPerTask", "taskDueDays", "reminderMode"] as const satisfies readonly (keyof ClubRules)[]
+/** Fields a club-rules save must not carry: who can do what is set only in Permissions, by the president. */
+const PERMISSION_KEYS = ["eventCreators", "eventCreatorIds", "eventCreatorRoleIds", "permissions"] as const
 
-/** The five part saves. Each changes only its own fields and checks only its own fields. */
+/** The part saves. Each changes only its own fields and checks only its own fields. */
 export type SectionSaveAction =
   | { type: "saveClubProfile"; profile: Partial<ClubProfile> }
   | { type: "saveRoles"; roles: Role[] }
   | { type: "saveDirectory"; entries: DirectoryEntry[] }
   | { type: "saveClubRules"; rules: Partial<ClubRules> }
   | { type: "saveAvailability"; personId: string; overrides: Record<string, boolean> }
+  /** Settings › Permissions: the whole map, or null for the recommended seats. The president only (DECISIONS §1.1). */
+  | { type: "savePermissions"; permissions: PermissionMap | null }
 export type ProfileSaveAction = { type: "saveProfile"; personId: string; patch: ProfilePatch; invite?: string }
 /** What trySave accepts: the five part saves and a person's own preferences. */
 export type SaveAction = SectionSaveAction | ProfileSaveAction
-export const SECTION_SAVE_TYPES = ["saveClubProfile", "saveRoles", "saveDirectory", "saveClubRules", "saveAvailability"] as const satisfies readonly SectionSaveAction["type"][]
+export const SECTION_SAVE_TYPES = ["saveClubProfile", "saveRoles", "saveDirectory", "saveClubRules", "saveAvailability", "savePermissions"] as const satisfies readonly SectionSaveAction["type"][]
 
 /** Why a save was refused. "denied": the viewer may not change this. "invalid": a field needs another value (the message says which). */
 export type SaveRefusal = { reason: "denied" | "invalid"; message: string }
 export const LEADS_ONLY_MESSAGE = "Only the president and vice president can change this."
+/** Changing permissions belongs to the president's seat and cannot be given to anyone else (DECISIONS §1.1, §11.10). */
+export const PRESIDENT_ONLY_PERMISSIONS_MESSAGE = "Only the president can change permissions."
 const defined = <T extends object>(patch: T): Partial<T> => Object.fromEntries(Object.entries(patch ?? {}).filter(([, v]) => v !== undefined)) as Partial<T>
 
 const mergedProfile = (s: DemoState, patch: Partial<ClubProfile>): ClubProfile => {
@@ -169,7 +178,9 @@ export function mergeRules(stored: OrgSettings, patch: Partial<ClubRules>): OrgS
   return { ...stored, ...picked, silenceProtocol: protocol }
 }
 export const clubRulesProblem = (s: DemoState, patch: Partial<ClubRules>): string | null =>
-  !patch || typeof patch !== "object" ? "Nothing to save." : validateDefaults(mergeRules(s.org.settings, patch), s)
+  !patch || typeof patch !== "object" ? "Nothing to save."
+    : PERMISSION_KEYS.some(k => k in patch) ? "Who can create events is set in Permissions."
+    : validateDefaults(mergeRules(s.org.settings, patch), s)
 
 /** Settings → directory: the first problem, naming the person and the field, so one officer's bad email says whose it is. */
 export function directoryProblem(s: DemoState, entries: DirectoryEntry[]): { personId: string | null; field: "name" | "email" | "phone" | "asuId" | null; message: string } | null {
@@ -207,7 +218,6 @@ export function roleInUse(s: DemoState, role: Role, remaining: Role[]): string |
     ["events", mentions(s.events, id)],
     ["the onboarding checklist", mentions(s.org.onboardingChecklist, id)],
     ["Playbook questions", mentions(s.playbook, id)],
-    ["who can create events", mentions(s.org.settings.eventCreatorRoleIds, id)],
     ["its handoff and history", season.length > 0 || mentions(s.roleTerms, id) || mentions(s.handoffHistory, id) || s.archivedRoles.some(a => a.closedInto === id)],
     ["roles that report to it", remaining.some(r => r.reportsToId === id)],
   ]
@@ -252,7 +262,12 @@ export function whyRefused(s: DemoState, a: SaveAction): SaveRefusal | null {
     if (a.personId !== s.viewerId || !s.people.some(p => p.id === a.personId)) return { reason: "denied", message: "You can change only your own free times." }
     return invalid(validateAvailability(a.overrides))
   }
-  const capability: Capability = a.type === "saveRoles" || a.type === "saveDirectory" ? "roles.edit" : "club.edit"
+  // The president's seat, read directly and never through `can`, so no change to the map can give this away (DECISIONS §1.1).
+  if (a.type === "savePermissions") {
+    if (!isPresidentAs(s)) return { reason: "denied", message: PRESIDENT_ONLY_PERMISSIONS_MESSAGE }
+    return invalid(a.permissions === null || cleanPermissionMap(s, a.permissions) ? null : "Choose roles from the list.")
+  }
+  const capability: Capability = a.type === "saveRoles" || a.type === "saveDirectory" ? "roles.edit" : a.type === "saveClubRules" ? "reminders.edit" : "club.edit"
   if (!can(s, capability)) return { reason: "denied", message: LEADS_ONLY_MESSAGE }
   switch (a.type) {
     case "saveClubProfile": return invalid(clubProfileProblem(s, a.profile))
@@ -325,7 +340,17 @@ export function saveDirectory(s: DemoState, entries: DirectoryEntry[]): DemoStat
   })
   return { ...s, people }
 }
-/** Settings → Reminders & deadlines and Permissions: the OrgSettings numbers, the reminder mode and who can create events. */
+/**
+ * Settings › Permissions: who holds each grantable right, as a map of right → roles (DECISIONS §5). The president only; null goes back to
+ * the recommended seats. The map is stored cleaned (cleanPermissionMap): a right set to its recommended seats is left out.
+ */
+export function savePermissions(s: DemoState, permissions: PermissionMap | null): DemoState {
+  if (whyRefused(s, { type: "savePermissions", permissions })) return s
+  const next = permissions === null ? {} : cleanPermissionMap(s, permissions)!
+  if (sameJson(next, s.org.settings.permissions)) return s
+  return { ...s, org: { ...s.org, settings: { ...s.org.settings, permissions: next } } }
+}
+/** Settings → Reminders & deadlines: the OrgSettings numbers and the reminder mode. */
 export function saveClubRules(s: DemoState, rules: Partial<ClubRules>): DemoState {
   if (whyRefused(s, { type: "saveClubRules", rules })) return s
   return applySchedule({ ...s, org: { ...s.org, settings: cleanRules(s, mergeRules(s.org.settings, rules)) } })
@@ -335,7 +360,7 @@ export function saveAvailability(s: DemoState, personId: string, overrides: Reco
   if (whyRefused(s, { type: "saveAvailability", personId, overrides })) return s
   return { ...s, people: s.people.map(p => p.id === personId ? { ...p, availabilityOverrides: { ...overrides } } : p) }
 }
-/** The store's reducer for the five part saves. */
+/** The store's reducer for the part saves. */
 export function applySectionSave(s: DemoState, a: SectionSaveAction): DemoState {
   switch (a.type) {
     case "saveClubProfile": return saveClubProfile(s, a.profile)
@@ -343,6 +368,7 @@ export function applySectionSave(s: DemoState, a: SectionSaveAction): DemoState 
     case "saveDirectory": return saveDirectory(s, a.entries)
     case "saveClubRules": return saveClubRules(s, a.rules)
     case "saveAvailability": return saveAvailability(s, a.personId, a.overrides)
+    case "savePermissions": return savePermissions(s, a.permissions)
     default: return s
   }
 }
@@ -353,7 +379,7 @@ export function applySectionSave(s: DemoState, a: SectionSaveAction): DemoState 
  * withdrawn workspace and settings fields as stored.
  */
 export function saveClubSettings(s: DemoState, d: ClubDraft, defaults: OrgSettings): DemoState {
-  if (!canLead(s) || validateClub(d) || validateDefaults(defaults, s)) return s
+  if (!can(s, "club.edit") || !can(s, "roles.edit") || !can(s, "reminders.edit") || validateClub(d) || validateDefaults(defaults, s)) return s
   // Leads may add vacant roles and update the shared officer directory, but cannot move officers or change private profile fields.
   if (rolesProblem(s, d.roles) || d.people.some(p => !s.people.some(old => old.id === p.id && old.roleId === p.roleId))) return s
   const people = s.people.map(p => {
@@ -368,13 +394,13 @@ export function saveClubSettings(s: DemoState, d: ClubDraft, defaults: OrgSettin
 
 /** The president edits the club's event workflow. It applies to events made from now on; events already made keep their steps. */
 export function saveWorkflow(s: DemoState, steps: StepTemplate[], branches = s.org.eventWorkflow?.branches): DemoState {
-  if (!canLead(s) || validateWorkflow(steps, s.roles, branches)) return s
+  if (!can(s, "workflow.edit") || validateWorkflow(steps, s.roles, branches)) return s
   const owned = withOwners(steps, s.roles)
   return { ...s, org: { ...s.org, eventWorkflow: { steps: owned, ...(branches ? { branches: structuredClone(branches) } : {}), updatedOn: s.today, summary: describeWorkflow(owned) } } }
 }
 /** Back to the standard event workflow. */
 export function resetWorkflow(s: DemoState): DemoState {
-  if (!canLead(s)) return s
+  if (!can(s, "workflow.edit")) return s
   const { eventWorkflow: _gone, ...org } = s.org
   return { ...s, org }
 }

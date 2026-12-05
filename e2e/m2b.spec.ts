@@ -87,9 +87,10 @@ test("Settings: the usual task length sets the new task's due date, and the pres
   await expect(reminders.getByRole("status")).toContainText("Saved")
   await page.getByRole("button", { name: "Permissions", exact: true }).click()
   const permissions = page.getByTestId("permissions-settings")
-  await permissions.getByLabel("Every officer").check()
+  // Settings redesign (DECISIONS §5): one checkbox per role in the matrix; every role besides the president's is saved as "everyone".
+  for (const role of ["Treasurer", "Events lead", "Marketing lead", "Secretary"]) await permissions.getByLabel(`${role}: Create, change, cancel and delete events`).check()
   await expect(permissions.getByRole("status")).toContainText("Saved")
-  expect(await page.evaluate(() => JSON.parse(localStorage.getItem("platypus.v1.demo")!).org.settings)).toMatchObject({ taskDueDays: 7, eventCreators: "everyone" })
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem("platypus.v1.demo")!).org.settings)).toMatchObject({ taskDueDays: 7, permissions: { "events.create": "everyone" } })
   const configured = await savedDemo(page)
   await ask(page, "Add a task")
   await expect(page.getByTestId("task-form").getByLabel("Due", { exact: true })).toHaveValue(addDays(configured.today, 7))

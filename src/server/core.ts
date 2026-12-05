@@ -1,6 +1,7 @@
 import { reducer, type Action } from "../data/store"
 import { seedDemo } from "../data/seed"
 import { isOfficer, isPresident } from "../data/permissions"
+import { withPermissionMap } from "../data/capabilities"
 import type { DemoState } from "../data/types"
 import { daysBetween } from "../lib/dates"
 import { MAX_ACTIONS_PER_REQUEST, SERVER_REFUSED_ACTIONS, type CreateRequest } from "./contract"
@@ -63,10 +64,12 @@ export const isAction = (value: unknown): value is Action => typeof value === "o
 
 /**
  * Run `actions` on the club as `personId`. Each action the server's list refuses, or the app's rules leave unchanged, is skipped
- * and its index reported in `refused`. The stored viewerId is not meaningful on the server; the result keeps the person's id.
+ * and its index reported in `refused`. A club stored before the permissions map is migrated first (withPermissionMap), so the
+ * rights it runs with are exactly the ones it had. The stored viewerId is not meaningful on the server; the result keeps the person's id.
  */
 export function applyForPerson(state: DemoState, personId: string, actions: readonly Action[]): { state: DemoState; refused: number[] } {
-  let current: DemoState = { ...state, viewerId: personId }
+  // A club saved before the permissions map gets it first, from its older fields, as the browser does on load (capabilities.ts).
+  let current: DemoState = { ...withPermissionMap(state), viewerId: personId }
   const refused: number[] = []
   actions.forEach((raw, index) => {
     if (!isAction(raw) || SERVER_REFUSED_ACTIONS.has(raw.type)) { refused.push(index); return }
@@ -76,7 +79,8 @@ export function applyForPerson(state: DemoState, personId: string, actions: read
     // A reducer path that changes who is viewing would act for someone else next time.
     current = { ...next, viewerId: personId }
   })
-  return { state: current, refused }
+  // Nothing applied: the stored club is not rewritten just for the migration (its older fields still give the same rights).
+  return { state: refused.length === actions.length ? { ...state, viewerId: personId } : current, refused }
 }
 
 /**

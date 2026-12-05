@@ -1,5 +1,5 @@
 import type { DemoState, Event, Node, Role, WorkflowTemplate, WorkflowTemplateContent, WorkflowTemplateDraft, WorkflowTemplateVersion } from "./types"
-import { canLead } from "./permissions"
+import { blockedReason, can } from "./capabilities"
 import { EVENT_STEPS, buildEventNodes, orgSteps } from "../engine/playbooks"
 import { MAX_STEPS, PHASE_LIST, checkWorkflow, withOwners } from "../engine/workflow"
 import { DEFAULT_WORKFLOW_BRANCHES, branchOf, isWorkflowCondition, resolveBranches, scopeKey, validateBranchDefinitions } from "../engine/workflowBranches"
@@ -136,13 +136,13 @@ function replaceTemplate(s: DemoState, template: WorkflowTemplate): DemoState {
 }
 
 export function newWorkflowTemplate(s: DemoState, id: string, name = "Untitled workflow"): DemoState {
-  if (!canLead(s) || !text(id, 100) || !text(name, 100) || getWorkflowTemplate(s, id) || getWorkflowTemplates(s).length >= MAX_WORKFLOW_TEMPLATES) return s
+  if (!can(s, "workflow.edit") || !text(id, 100) || !text(name, 100) || getWorkflowTemplate(s, id) || getWorkflowTemplates(s).length >= MAX_WORKFLOW_TEMPLATES) return s
   const template: WorkflowTemplate = { id, versions: [], draft: { name: name.trim(), kind: "custom", teamExecution: "dependencies", steps: [], baseVersion: 0, teamMap: { version: 1, workflowId: id, stepTeams: {} }, milestoneGraph: createWorkflowMilestoneGraph([], {}) }, updatedOn: s.today }
   return { ...s, org: { ...s.org, workflowTemplates: [...getWorkflowTemplates(s), template] } }
 }
 
 export function saveWorkflowTemplateDraft(s: DemoState, id: string, draft: WorkflowTemplateDraft): DemoState {
-  if (!canLead(s)) return s
+  if (!can(s, "workflow.edit")) return s
   if (workflowTemplateDraftError(draft, s.roles)) return s
   if (draft.teamExecution === "sequential") draft = { ...draft, steps: sequenceTeamStepsForDraft(s, draft.steps, draft.teamMap?.stepTeams ?? {}, draft.branches, draft.kind) }
   const template = getWorkflowTemplate(s, id)
@@ -155,7 +155,7 @@ export function saveWorkflowTemplateDraft(s: DemoState, id: string, draft: Workf
 }
 
 export function workflowTemplatePublishError(s: DemoState, id: string): string | null {
-  if (!canLead(s)) return "Only the president or vice president can save workflow templates."
+  if (!can(s, "workflow.edit")) return blockedReason(s, "workflow.edit")
   const template = getWorkflowTemplate(s, id)
   if (!template) return "This workflow no longer exists."
   const draft = template.draft
@@ -189,7 +189,7 @@ export function publishWorkflowTemplate(s: DemoState, id: string): DemoState {
 }
 
 export function duplicateWorkflowTemplate(s: DemoState, sourceId: string, id: string, name: string, keyFactory: () => string = newWorkflowStepId): DemoState {
-  if (!canLead(s) || !text(id, 100) || !text(name, 100) || getWorkflowTemplate(s, id) || getWorkflowTemplates(s).length >= MAX_WORKFLOW_TEMPLATES) return s
+  if (!can(s, "workflow.edit") || !text(id, 100) || !text(name, 100) || getWorkflowTemplate(s, id) || getWorkflowTemplates(s).length >= MAX_WORKFLOW_TEMPLATES) return s
   const source = getWorkflowTemplate(s, sourceId)
   const original = source?.draft ?? (source ? latestVersion(source) : undefined)
   if (!source || !original) return s
@@ -209,7 +209,7 @@ export function duplicateWorkflowTemplate(s: DemoState, sourceId: string, id: st
 
 /** Drop the unsaved draft so the editor shows the latest saved version again. Saved versions and activities are not touched. */
 export function discardWorkflowTemplateDraft(s: DemoState, id: string): DemoState {
-  if (!canLead(s)) return s
+  if (!can(s, "workflow.edit")) return s
   const template = getWorkflowTemplate(s, id)
   if (!template?.draft || !latestVersion(template)) return s
   const { draft: _draft, ...rest } = template
@@ -225,7 +225,7 @@ export function originalWorkflowPreset(s: DemoState, baseVersion: number): Workf
 
 /** Replace the preset's draft with the original Platypus preset. It becomes a new version only when saved; saved versions and activities are not touched. */
 export function restoreWorkflowPreset(s: DemoState, id: string): DemoState {
-  if (!canLead(s) || id !== STANDARD_WORKFLOW_TEMPLATE_ID) return s
+  if (!can(s, "workflow.edit") || id !== STANDARD_WORKFLOW_TEMPLATE_ID) return s
   const template = getWorkflowTemplate(s, id)
   if (!template) return s
   const draft = originalWorkflowPreset(s, latestVersion(template)?.version ?? 0)
@@ -235,7 +235,7 @@ export function restoreWorkflowPreset(s: DemoState, id: string): DemoState {
 }
 
 export function setDefaultWorkflowTemplate(s: DemoState, id: string): DemoState {
-  if (!canLead(s) || !findWorkflowTemplateVersion(s, id) || s.org.defaultWorkflowTemplateId === id) return s
+  if (!can(s, "workflow.edit") || !findWorkflowTemplateVersion(s, id) || s.org.defaultWorkflowTemplateId === id) return s
   return { ...s, org: { ...s.org, defaultWorkflowTemplateId: id } }
 }
 

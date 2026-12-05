@@ -6,7 +6,8 @@ import type { ChatCard } from "../../lib/assistant"
 import { fmtLong, fmtShort } from "../../lib/dates"
 import { FINALS, findPeriod } from "../../engine/calendar"
 import { sanitizeOps, type CommandOp } from "../../lib/commands"
-import { canLead, draftEventNodes, eventBlocked, previewNewEvent, validateReview, type HumanInputs } from "../../data/changeReview"
+import { draftEventNodes, eventBlocked, previewNewEvent, validateReview, type HumanInputs } from "../../data/changeReview"
+import { can } from "../../data/capabilities"
 import { teamLeadChoices } from "../../data/teamLeads"
 import { sourceName } from "../../lib/sourceNames"
 import { findWorkflowTemplateVersion } from "../../data/workflowTemplates"
@@ -220,7 +221,7 @@ export function CreatedCard({ card }: { card: Extract<ChatCard, { kind: "created
   if (!change) return <p className="small muted">This event was cleared by Reset demo.</p>
   const ev = state.events.find(e => e.id === card.eventId)
   const steps = state.nodes.filter(n => n.eventId === card.eventId && !n.clubTask).length
-  const mayUndo = !change.undone && !!ev && (change.by === state.viewerId || canLead(state))
+  const mayUndo = !change.undone && !!ev && (change.by === state.viewerId || can(state, "changes.approve"))
   const open = `/events?event=${encodeURIComponent(card.eventId)}`
   return <section className="mini-card created-card" aria-label="Event created" data-testid="event-created">
     <b>{change.undone ? `${card.name} removed` : `${ev?.name ?? card.name} created`}</b>
