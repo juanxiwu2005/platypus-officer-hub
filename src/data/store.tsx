@@ -37,7 +37,7 @@ import { usableGrant } from "../lib/officerLinks"
 import type { OfficerGrant } from "./types"
 import { clubDraft, startWorkspace, resetWorkflow, saveClubSettings, saveProfile, saveWorkflow, applySectionSave, whyRefused, type ClubDraft, type ProfilePatch, type SaveAction, type SectionSaveAction } from "./settings"
 import { withSettingsDefaults } from "./settingsDefaults"
-import type { NodeStatus, OrgSettings, ReminderMode } from "./types"
+import type { LegacyReminderMode, NodeStatus, OrgSettings, ReminderMode } from "./types"
 import { canMoveTask, moveTask } from "./board"
 import { addContact, addOrganization, deleteContact, deleteOrganization, logInteraction, updateContact, updateInteraction, updateOrganization, type ContactInput, type ContactPatch, type InteractionInput, type OrgPatch } from "./crm"
 import { NEW_BUDGET_LINE, syncBudgetFlow } from "../engine/eventBudget"
@@ -217,7 +217,7 @@ export type Action =
   | { type: "saveProfile"; personId: string; patch: ProfilePatch; invite?: string }
   // Settings overhaul ④B: each part of Settings saves on its own (src/data/settings.ts).
   | SectionSaveAction
-  | { type: "completeSetup"; draft: ClubDraft; event: unknown; date: string; inviteCode: string; taskDueDays?: number; clubBufferBusinessDays?: number; workflow?: StepTemplate[]; workflowBranches?: WorkflowBranch[]; reminderMode?: ReminderMode | null; teams?: { teams: WorkflowTeam[]; roleTeams: Record<string, string> }; /** false: no fictional sample scenario (a real club on the server, docs/server-migration/PLAN.md). */ sample?: boolean }
+  | { type: "completeSetup"; draft: ClubDraft; event: unknown; date: string; inviteCode: string; taskDueDays?: number; clubBufferBusinessDays?: number; workflow?: StepTemplate[]; workflowBranches?: WorkflowBranch[]; /** The withdrawn "review_then_self" is accepted and stored as "review_then_auto" (DECISIONS §7a). */ reminderMode?: ReminderMode | LegacyReminderMode | null; teams?: { teams: WorkflowTeam[]; roleTeams: Record<string, string> }; /** false: no fictional sample scenario (a real club on the server, docs/server-migration/PLAN.md). */ sample?: boolean }
   | { type: "saveWorkflow"; steps: StepTemplate[]; branches?: WorkflowBranch[] }
   | { type: "resetWorkflow" }
   | { type: "newWorkflowTemplate"; id: string; name: string }
@@ -428,7 +428,7 @@ export function reducer(state: DemoState, action: Action): DemoState {
   if (next === base) return state
   // First-time setup replaces the demo club with a new one, so its record starts again from the new club's data.
   if (action.type === "completeSetup") { const { activity: _old, cheers: _oldCheers, learning: _oldLearning, ...fresh } = next; void _old; void _oldCheers; void _oldLearning; return withActivityBackfill(fresh) }
-  if (action.type === "reset" || action.type === "replace") return withoutRouteDerivedDependencies(withPermissionMap(withEventCreatorRoles(withActivityBackfill(withSanitizedLearning(withSanitizedReadings(withSanitizedCheers(withSanitizedChecklists(withSanitizedMeetings(next)))))))))
+  if (action.type === "reset" || action.type === "replace") return withoutRouteDerivedDependencies(withPermissionMap(withOrgSettingsDefaults(withEventCreatorRoles(withActivityBackfill(withSanitizedLearning(withSanitizedReadings(withSanitizedCheers(withSanitizedChecklists(withSanitizedMeetings(next))))))))))
   return withActivity(base, next, action, actorOf(base, action))
 }
 
@@ -655,7 +655,7 @@ function baseReducer(state: DemoState, action: Action): DemoState {
     }
     case "enableReminderPlan": return can(state, "reminders.edit") ? enableReminderPlan(state) : state
     case "upgradeReminderPlan": return can(state, "reminders.edit") ? upgradeReminderPlan(state) : state
-    case "reviewLegacyReminder": return canLead(state) ? reviewLegacyReminder(state, action.nodeId) : state
+    case "reviewLegacyReminder": return can(state, "reminders.edit") ? reviewLegacyReminder(state, action.nodeId) : state
     case "recordReminderBatch": return recordReminderBatch(state, action)
     case "recordReminderDigests": return applyReminderDigests(state, action)
     case "issueTaskAccessGrant": {
@@ -684,14 +684,16 @@ function baseReducer(state: DemoState, action: Action): DemoState {
       }
       return next
     }
-    case "confirmPlannedReminder": return canLead(state) ? confirmPlannedReminder(state, action.candidateId, action.via, action.message) : state
+    // Sending reminders, and the follow-up steps below (a temporary owner, the recovery plan, task links), are the reminders right
+    // (Settings › Permissions), checked here so the server follows through applyForPerson.
+    case "confirmPlannedReminder": return can(state, "reminders.edit") ? confirmPlannedReminder(state, action.candidateId, action.via, action.message) : state
     case "confirmNudgeSent": {
-      if (state.reminderRuntime !== undefined) return canLead(state) ? confirmLegacyPlannedReminder(state, action.nodeId, action.via, action.message) : state
+      if (state.reminderRuntime !== undefined) return can(state, "reminders.edit") ? confirmLegacyPlannedReminder(state, action.nodeId, action.via, action.message) : state
       const n = state.nodes.find(n => n.id === action.nodeId)
-      if (!canLead(state) || !n || nudgeBlocked(state, n)) return state
+      if (!can(state, "reminders.edit") || !n || nudgeBlocked(state, n)) return state
       const message = action.message ? validatedReminderMessage(state, action.message, n.id) : null
       if (action.message && (!message || message.channel !== action.channel)) return state
-      if (message && (action.via ?? "president") !== (["auto_email", "review_then_auto"].includes(state.org.settings.reminderMode ?? "") ? "platypus" : "president")) return state
+      if (message && (action.via ?? "president") !== "platypus") return state
       return { ...state, nudges: [...state.nudges, { id: `nudge-${nextCounter(state.nudges.map(x => x.id), /^nudge-(\d+)-/)}-${n.id}`, nodeId: n.id, channel: action.channel, text: message?.text ?? action.text, sentBy: state.viewerId, sentOn: state.today, response: null, ...(message ? { message } : {}), ...(action.via === "president" || action.via === "platypus" ? { via: action.via } : {}) }] }
     }
     case "claimTask": return claimTask(state, action.nodeId, state.viewerId)
@@ -700,15 +702,18 @@ function baseReducer(state: DemoState, action: Action): DemoState {
     case "advanceClock": return canLead(state) ? state.reminderRuntime !== undefined ? advancePlannedClock(state, action.days) : advanceClock(state, action.days) : state
     case "markNoticeRead": return { ...state, notifications: state.notifications.map(n => n.id === action.id && n.recipientId === state.viewerId ? { ...n, read: true } : n) }
     case "temporaryOwner": {
-      if (!canLead(state)) return state
+      if (!can(state, "reminders.edit")) return state
       const entry = state.protocolLog.find(e => e.id === action.entryId && e.kind === "suggest_owner")
       const c = state.silenceCases.find(c => c.id === entry?.caseId && !c.closedOn)
       if (!entry?.suggestedOwnerId || !c || c.temporaryOwnerId || !state.people.some(p => p.id === entry.suggestedOwnerId)) return state
-      const next = coreReducer(state, { type: "updateNode", id: entry.nodeId, patch: { ownerId: entry.suggestedOwnerId } })
+      // Not through the updateNode action, whose own check is for editing tasks: the reminders right covers this reassignment.
+      const moved = updateNode(state, entry.nodeId, { ownerId: entry.suggestedOwnerId })
+      if (moved === state) return state
+      const next = applySchedule(moved)
       return { ...next, silenceCases: next.silenceCases.map(x => x.id === c.id ? { ...c, temporaryOwnerId: entry.suggestedOwnerId } : x) }
     }
     case "approveRecovery": {
-      if (!canLead(state)) return state
+      if (!can(state, "reminders.edit")) return state
       const entry = state.protocolLog.find(e => e.id === action.entryId && e.kind === "recovery")
       const c = state.silenceCases.find(c => c.id === entry?.caseId && !c.closedOn)
       const n = state.nodes.find(n => n.id === entry?.nodeId)
@@ -718,7 +723,7 @@ function baseReducer(state: DemoState, action: Action): DemoState {
     case "issueOfficerGrant": {
       const g = action.grant
       const n = state.nodes.find(n => n.id === g.nodeId)
-      if (!canLead(state) || !n || !n.ownerId || n.status === "done" || g.ownerId !== n.ownerId || g.ownerVersion !== (n.ownerVersion ?? 0) || g.issuedOn !== state.today || g.usedOn || !/^[a-f0-9]{64}$/.test(g.signature) || state.officerGrants.some(x => x.id === g.id)) return state
+      if (!can(state, "reminders.edit") || !n || !n.ownerId || n.status === "done" || g.ownerId !== n.ownerId || g.ownerVersion !== (n.ownerVersion ?? 0) || g.issuedOn !== state.today || g.usedOn || !/^[a-f0-9]{64}$/.test(g.signature) || state.officerGrants.some(x => x.id === g.id)) return state
       return { ...state, officerGrants: [...state.officerGrants, g] }
     }
     case "officerAction": {
@@ -852,8 +857,10 @@ export function workspaceHasWork(state: DemoState): boolean {
 }
 
 /**
- * Settings overhaul ⑥B: a club rule missing from saved data (an older build) gets its default once, on load or import (src/data/settingsDefaults.ts).
- * No schema change; a rule that is present is kept. Returns the same object when nothing is missing.
+ * Settings overhaul ⑥B: a club rule missing from saved data (an older build) gets its default once, on load, reset or import, and before
+ * the server runs actions (src/server/core.ts applyForPerson) (src/data/settingsDefaults.ts). No schema change; a rule that is present is
+ * kept. The withdrawn "I review, then I send" becomes "I review, then Platypus sends", and the reminder timeline is filled from the
+ * reminder limit (DECISIONS §7). Returns the same object when nothing is missing.
  */
 export function withOrgSettingsDefaults(s: DemoState): DemoState {
   if (!s?.org) return s
@@ -1555,7 +1562,7 @@ export function useViewer() {
   // The fallback person only fills the display; rights come from the viewer id alone, so an unknown viewer has no lead rights.
   const person = state.people.find(p => p.id === state.viewerId) ?? state.people[0]
   const role = state.roles.find(r => r.id === person.roleId)
-  const canNudge = canLead(state)
+  const canNudge = can(state, "reminders.edit")
   return { person, role, canNudge }
 }
 

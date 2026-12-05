@@ -261,32 +261,19 @@ describe("reminder centre (concept F): one email per person", () => {
     expect(screen.getByTestId("reminder-centre").hasAttribute("aria-busy")).toBe(false)
   })
 
-  it("review_then_self: each email opens in Gmail; I sent this appears only after the draft was opened, then records as manual", async () => {
-    show(seedClub("review_then_self"))
-    expect(screen.queryByTestId("send-all-digests")).toBeNull()
-    expect(summaryOf("red")).toContain("3 email drafts")
+  // DECISIONS §7a: "I review, then I send" is withdrawn. An old stored manual choice, and no choice, both review through Platypus.
+  it.each(["review_then_self", null] as const)("an old reminder mode %s reviews like review_then_auto: Simulate, never Open in Gmail", async mode => {
+    show(seedClub(mode as ReminderMode | null))
+    expect(screen.getByTestId("send-all-digests").textContent).toBe("Simulate 3 emails")
+    expect(summaryOf("red")).toContain("3 simulations to approve")
+    expect(screen.queryByTestId("choose-mode")).toBeNull()
     const maya = within(await openEmail("maya"))
-    expect(maya.queryByRole("button", { name: /^Simulate/ })).toBeNull()
-    const draft = await maya.findByRole("link", { name: "Open in Gmail" })
-    expect(draft.getAttribute("href")).toMatch(/^https:\/\/mail\.google\.com\/mail\/\?view=cm/)
-    expect(draft.getAttribute("target")).toBe("_blank")
+    expect(await maya.findByRole("button", { name: "Simulate email for Maya" })).toBeTruthy()
+    expect(maya.queryByRole("link", { name: "Open in Gmail" })).toBeNull()
     expect(maya.queryByRole("button", { name: "I sent this" })).toBeNull()
-    expect(prepare.mock.calls[0][3]).toBe("manual")
-    fireEvent.click(draft)
-    fireEvent.click(maya.getByRole("button", { name: "I sent this" }))
-    await waitFor(() => expect(record).toHaveBeenCalledTimes(1))
-    expect(record.mock.calls[0][2]).toBe("manual")
-    expect(record.mock.calls[0][1].map(p => p.recipientId)).toEqual(["maya"])
-    await waitFor(() => expect(detail().getAllByText("Confirmation recorded for Maya.")).toHaveLength(1))
-    cleanup()
-    // With no mode chosen yet, the lead sends it themselves.
-    show(seedClub(null))
-    const first = within(await openEmail("maya"))
-    expect(await first.findByRole("link", { name: "Open in Gmail" })).toBeTruthy()
-    expect(first.queryByRole("button", { name: /^Simulate/ })).toBeNull()
   })
 
-  it("auto_email shows no send button; today's emails are in the green light; no mode links to the choice", async () => {
+  it("auto_email shows no send button; today's emails are in the green light", async () => {
     show(seedClub("auto_email"))
     expect(screen.queryByTestId("send-all-digests")).toBeNull()
     expect(screen.queryByTestId("open-first-draft")).toBeNull()
@@ -298,16 +285,6 @@ describe("reminder centre (concept F): one email per person", () => {
     await waitFor(() => expect(summaryOf("green")).toMatch(/^3 recorded today · 0 replied/), { timeout: 5000 })
     expect(tiles("green").map(t => t.dataset.kind)).toEqual(["sent", "sent", "sent"])
     expect(screen.queryByTestId("rq-auto-failed")).toBeNull()
-    cleanup()
-    show(seedClub(null))
-    // With no sending mode, the red light's action is the one link to the choice.
-    const choose = within(screen.getByTestId("rq-summary")).getAllByRole("link", { name: "Choose how reminders go out" })
-    expect(choose).toHaveLength(1)
-    expect(screen.getAllByTestId("choose-mode")).toEqual(choose)
-    expect(choose[0].getAttribute("href")).toBe("/settings?reminders=1")
-    expect(choose[0].className.split(" ")).toEqual(expect.arrayContaining(["btn", "btn-primary", "small"]))
-    expect(screen.getByTestId("band-toggle-green").querySelector(".tb-title")!.textContent).toMatch(/^Reminders are off/)
-    expect(screen.queryByTestId("send-all-digests")).toBeNull()
   })
 
   it("a sent email moves from red to green and its Details follow it; Send all counts today", { timeout: 20000 }, async () => {
@@ -418,7 +395,7 @@ describe("reminder centre (concept F): one email per person", () => {
 
   it("a task tile's Details hold its actions: the legacy review, a no-owner task, and choosing who a task waits on", async () => {
     // Explicit upgrade (S2): until saves upgrade automatically on load, the test puts the plan into the updated state itself.
-    const s = fixture("review_then_self", false)
+    const s = fixture("review_then_auto", false)
     const old = { id: "old", nodeId: "room", channel: "email" as const, text: "Earlier mail", sentBy: "alex", sentOn: s.today, response: null }
     const legacy = { ...s, reminderRuntime: { ...createReminderRuntime(s.today), legacyUnresolvedNodeIds: ["room"] }, nudges: [old] }
     show(reducer(legacy, { type: "upgradeReminderPlan" }))
@@ -476,7 +453,7 @@ describe("reminder centre (concept F): one email per person", () => {
   })
 
   it("an older plan is not a blank page: a short reason and one way to update it, without enabling anything here", () => {
-    const s = fixture("review_then_self", false)
+    const s = fixture("review_then_auto", false)
     show(s)
     expect(screen.queryByRole("button", { name: "Enable updated reminders" })).toBeNull()
     expect(screen.queryByRole("heading", { name: "Enable updated reminders" })).toBeNull()
@@ -518,7 +495,7 @@ describe("reminder centre (concept F): one email per person", () => {
   })
 
   it("a failed legacy review keeps its prior saved state, and a save failure is one short line", async () => {
-    const active = fixture("review_then_self")
+    const active = fixture("review_then_auto")
     show({ ...active, reminderRuntime: { ...active.reminderRuntime!, legacyUnresolvedNodeIds: ["room"] } })
     await openTask("room")
     const block = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new Error("No storage") })

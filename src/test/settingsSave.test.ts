@@ -157,7 +157,7 @@ describe("saveClubRules", () => {
   })
   it("refuses values outside the shared ranges and choices", () => {
     const s = base()
-    for (const rules of [{ clubBufferBusinessDays: 11 }, { maxRemindersPerTask: 4 }, { taskDueDays: 4 }, { reminderMode: "loud" }, { eventCreators: "anyone" }] as const)
+    for (const rules of [{ clubBufferBusinessDays: 11 }, { maxRemindersPerTask: 4 }, { taskDueDays: 1 }, { taskDueDays: 22 }, { reminderMode: "loud" }, { reminderMode: "review_then_self" }, { eventCreators: "anyone" }] as const)
       expect(whyRefused(s, { type: "saveClubRules", rules: rules as never })?.reason, JSON.stringify(rules)).toBe("invalid")
   })
   // Settings redesign (DECISIONS §1.1, §5): who can create events is a right in the permissions map, changed by the president only.
@@ -215,7 +215,9 @@ describe("one home for defaults", () => {
   it("task length: the engine accepts exactly the choices Settings offers", () => {
     const s = base(), on = (taskDue?: number) => taskDueDays({ ...s, org: { ...s.org, settings: { ...s.org.settings, taskDueDays: taskDue } } })
     expect(on(7)).toBe(7); expect(on(undefined)).toBe(DEFAULT_TASK_DUE_DAYS)
-    expect(on(10)).toBe(DEFAULT_TASK_DUE_DAYS)   // formerly 1 to 30 were used though Settings refused them
+    // The reminder timeline's start handle (DECISIONS §7b) offers 2 to 21 days; anything else falls back to the default.
+    expect(on(10)).toBe(10); expect(on(21)).toBe(21)
+    expect(on(1)).toBe(DEFAULT_TASK_DUE_DAYS); expect(on(22)).toBe(DEFAULT_TASK_DUE_DAYS)
   })
   it("days early: a new club starts with the default, with all setup presets inside the allowed range", () => {
     const s = base(), withBuffer = (n: number) => ({ ...s, org: { ...s.org, settings: { ...s.org.settings, clubBufferBusinessDays: n } } })

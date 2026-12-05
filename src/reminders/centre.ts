@@ -1,6 +1,7 @@
 import type { DemoState, NodeStatus, ReminderMode } from "../data/types"
 import { STATUS_DEFAULTS } from "../components/ui/statusDefaults"
-import { canLead } from "../data/permissions"
+import { can } from "../data/capabilities"
+import { effectiveReminderMode } from "../data/settingsDefaults"
 import { forecastFor } from "../engine/forecast"
 import { addDays, daysBetween, fmtLong } from "../lib/dates"
 import { buildReminderFacts, buildReminderInput } from "./facts"
@@ -23,7 +24,7 @@ export interface CentreRow {
   reply?: string; days?: number; legacy?: boolean; sequence?: number
 }
 export interface ReminderCentre {
-  runtimeState: CentreRuntimeState; mode: ReminderMode | null
+  runtimeState: CentreRuntimeState; mode: ReminderMode
   needsOk: CentreRow[]; thisWeek: CentreRow[]; sent: CentreRow[]
   replies: CentreRow[]; noReply: CentreRow[]; blocked: CentreRow[]
   approvableCandidateIds: string[]
@@ -57,7 +58,7 @@ const newest = (a: CentreRow, b: CentreRow) => (b.sentOn ?? "").localeCompare(a.
 
 /** Presentation only: an upcoming plan never becomes a sent fact. */
 export function reminderCentre(state: DemoState): ReminderCentre {
-  const status = runtimeState(state), mode = state.org.settings.reminderMode ?? null
+  const status = runtimeState(state), mode: ReminderMode = effectiveReminderMode(state.org.settings)
   const forecast = forecastFor(state)
   const base = (nodeId: string): CentreRow => {
     const facts = buildReminderFacts(state, nodeId)
@@ -135,7 +136,7 @@ export function reminderCentre(state: DemoState): ReminderCentre {
   }
   return { runtimeState: status, mode, needsOk, thisWeek: [...future.values()].sort(riskFirst), sent: sent.sort(newest),
     replies: replies.sort(newest), noReply: noReply.sort(riskFirst), blocked,
-    approvableCandidateIds: mode === "review_then_auto" && canLead(state) ? needsOk.map(x => x.candidateId!) : [] }
+    approvableCandidateIds: mode === "review_then_auto" && can(state, "reminders.edit") ? needsOk.map(x => x.candidateId!) : [] }
 }
 
 export function taskReminderSummary(state: DemoState, nodeId: string): TaskReminderSummary {
@@ -156,7 +157,7 @@ export function taskReminderSummary(state: DemoState, nodeId: string): TaskRemin
     : !node ? "This task is unavailable." : blocked?.explanation ?? (!candidate ? explanation : null)
   if (centre.runtimeState !== "active") explanation = blockedReason!
   return { runtimeState: centre.runtimeState, recipientId, recipientName: name(state, recipientId), explanation,
-    blockedReason, canPrepare: centre.runtimeState === "active" && !!candidate && canLead(state),
+    blockedReason, canPrepare: centre.runtimeState === "active" && !!candidate && can(state, "reminders.edit"),
     candidateId: candidate?.candidateId, history: centre.sent.filter(x => x.nodeId === nodeId) }
 }
 

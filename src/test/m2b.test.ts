@@ -203,9 +203,12 @@ describe("who can create events", () => {
     expect(canCreateEvent(as("maya", withMode("chosen", ["r-fin"])))).toBe(true)
     expect(canCreateEvent(as("sam", withMode("chosen", ["r-fin"])))).toBe(false)
   })
-  it("settings accept only 3, 5 or 7 days and the three modes", () => {
+  // The start reminder is a handle on the reminder timeline now (DECISIONS §7b), so any whole number of days from 2 to 21.
+  it("settings accept 2 to 21 days for a task and the event-creator choices", () => {
     expect(validateDefaults({ ...base.org.settings, taskDueDays: 5, eventCreators: "chosen", eventCreatorIds: ["maya"] })).toBeNull()
-    expect(validateDefaults({ ...base.org.settings, taskDueDays: 4 })).toMatch(/3, 5 or 7/)
+    expect(validateDefaults({ ...base.org.settings, taskDueDays: 4 })).toBeNull()
+    expect(validateDefaults({ ...base.org.settings, taskDueDays: 1 })).toMatch(/2 to 21/)
+    expect(validateDefaults({ ...base.org.settings, taskDueDays: 22 })).toMatch(/2 to 21/)
     expect(validateDefaults({ ...base.org.settings, eventCreators: "anyone" as never })).toMatch(/who can create/)
   })
 })

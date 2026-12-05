@@ -38,10 +38,11 @@ describe("traffic-light board (z1 v4)", () => {
     expect(lights[0].summary).toBe("2 without an owner · 5 behind schedule")
   })
 
-  it("no mode: emails are still listed to send by hand, and green says reminders are off", () => {
+  // DECISIONS §7a: a club without a saved choice reviews its reminders; they are never off and never sent by hand.
+  it("no mode: the same as review, with emails to approve and drafts ready", () => {
     const { items, lights } = board(null)
-    expect(items.filter(x => x.kind === "mail").map(x => x.group)).toEqual(["Email drafts", "Email drafts", "Email drafts"])
-    expect(lights[2]).toMatchObject({ heading: "Reminders are off", summary: "Choose a reminder mode in Settings." })
+    expect(items.filter(x => x.kind === "mail").map(x => x.group)).toEqual(["Email simulations to approve", "Email simulations to approve", "Email simulations to approve"])
+    expect(lights[2]).toMatchObject({ heading: "Drafts are ready", summary: "Review drafts before simulating." })
   })
 
   it("a seen item leaves the count; the seen key changes when the task's owner, status or dates change", () => {

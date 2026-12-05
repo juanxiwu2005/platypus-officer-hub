@@ -21,11 +21,8 @@
 .dg-draft-limits { color: var(--late); font-weight: 600; }
 .dg-draft-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s4); padding: var(--s4) var(--s5); border-top: 1px solid var(--line); margin-top: var(--s5); }
 .dg-draft-bar > .btn[aria-disabled="true"] { opacity: .5; cursor: default; }
-.dg-draft-actions { display: flex; flex-wrap: wrap; gap: var(--s4); margin-left: auto; }
 @keyframes dg-draft-in { from { opacity: 0; } to { opacity: 1; } }
 @media (max-width: 600px) {
   .dg-draft-row, .dg-draft-problems { padding-inline: var(--s5); }
   .dg-draft-body { padding-inline: var(--s5); }
-  .dg-draft-actions { margin-left: 0; flex: 1 1 100%; }
-  .dg-draft-actions .btn { flex: 1 1 8rem; justify-content: center; }
 }

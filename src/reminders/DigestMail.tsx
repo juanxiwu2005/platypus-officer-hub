@@ -1,11 +1,10 @@
 import { Fragment, useEffect, useMemo, useState } from "react"
 import { useStore } from "../data/store"
-import { canLead } from "../data/permissions"
+import { can } from "../data/capabilities"
 import { prepareReminderDigest } from "./digest"
 import type { PreparedDigest, ReminderDigestGroup } from "./digestContracts"
 import type { ReminderDelivery } from "./contracts"
 import { isReminderRuntime } from "./runtime"
-import type { ReminderMode } from "../data/types"
 
 /** Shared by the home page's inline preview and the right rail (S2, 2026-11-22). No AI request: rules write the text. */
 
@@ -30,8 +29,8 @@ export function Mail({ to, subject, body, label = "Email preview" }: { to: strin
 }
 
 /** How a lead's action records an email in each sending mode. */
-export const digestVia = (mode: ReminderMode | null | undefined): ReminderDelivery["via"] =>
-  mode === "review_then_auto" ? "platypus" : mode === "auto_email" ? "automatic" : "manual"
+export const digestVia = (mode: string | null | undefined): ReminderDelivery["via"] =>
+  mode === "auto_email" ? "automatic" : "platypus"
 
 /**
  * Prepare one person's email for review while `group` is given. Preparing saves each task's link first,
@@ -39,7 +38,7 @@ export const digestVia = (mode: ReminderMode | null | undefined): ReminderDelive
  */
 export function usePreparedDigest(group: ReminderDigestGroup | null, recipientId: string, via: ReminderDelivery["via"]) {
   const { state, getState, tryDispatch, persistenceFailed } = useStore()
-  const allowed = canLead(state)
+  const allowed = can(state, "reminders.edit")
   const active = isReminderRuntime(state.reminderRuntime) && state.reminderRuntime.version === 2
   const [prepared, setPrepared] = useState<PreparedDigest | null>(null)
   const [problem, setProblem] = useState("")

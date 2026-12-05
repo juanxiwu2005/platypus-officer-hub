@@ -28,12 +28,13 @@ beforeEach(() => { localStorage.clear(); vi.stubGlobal("crypto", webcrypto) })
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); localStorage.clear() })
 
 describe("stage three complete-mail delivery", () => {
+  // Every mode sends through Platypus by email now, an old stored manual choice included (DECISIONS §7a).
   it.each(["auto_email", "review_then_auto", "review_then_self"] as const)("validates email for platform sending in %s even when the recipient prefers another channel", mode => {
-    const s = active(mode)
+    const s = active(mode as ReminderMode)
     const missingEmail = {...s, people: s.people.map(p => p.id === "jordan" ? {...p, email: "", channels: ["whatsapp" as const]} : p)}
     const plan = planReminders(buildReminderInput(missingEmail, missingEmail.reminderRuntime!))
-    expect(plan.ready.length).toBe(mode === "review_then_self" ? 1 : 0)
-    expect(plan.blocked.some(b => b.reason === "unavailable_recipient")).toBe(mode !== "review_then_self")
+    expect(plan.ready.length).toBe(0)
+    expect(plan.blocked.some(b => b.reason === "unavailable_recipient")).toBe(true)
     expect(missingEmail.reminderRuntime!.deliveries).toEqual([])
   })
   it("upgrades existing history without changing settings or inventing messages", () => {

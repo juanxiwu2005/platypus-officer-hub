@@ -35,7 +35,7 @@ export function PersonRow({ p, mode, forecast, sendingAll, reveal = 0, onAction,
   const [busy, setBusy] = useState(false)
   const [note, setNote] = useState("")
   const toggle = useRef<HTMLButtonElement>(null)
-  // With no mode chosen yet, a lead sends the email themselves.
+  // "I review, then Platypus sends" (and no mode yet, DECISIONS §7a): the lead records the email Platypus sends.
   const via = digestVia(mode)
   const editable = mode !== "auto_email"
   const { prepared, problem, retry } = usePreparedDigest(open ? p.group : null, p.recipientId, via)
@@ -65,17 +65,17 @@ export function PersonRow({ p, mode, forecast, sendingAll, reveal = 0, onAction,
     try {
       const ready = prepared ?? await prepareReminderDigest({ getState, tryDispatch }, p.group.id, window.location.origin, how)
       if ("error" in ready) { setNote(ready.error); return }
-      if (how !== "manual" && !ready.digest.intendedEmail) { setNote("Add a valid email address for this person before recording the simulation."); return }
+      if (!ready.digest.intendedEmail) { setNote("Add a valid email address for this person before recording the simulation."); return }
       // The person's current draft, checked against the email just prepared (the same stale rule as an open row, also for a
-      // collapsed row); one that cannot go out stops here and says why. I sent this records only the text Gmail was given.
+      // collapsed row); one that cannot go out stops here and says why.
       const loadedDrafts = editable ? loadedDraftModule() : null
-      const resolved = loadedDrafts?.resolveDraft(ready, loadedDrafts.draftTitleOf(getState()), { gmail: how === "manual" })
+      const resolved = loadedDrafts?.resolveDraft(ready, loadedDrafts.draftTitleOf(getState()))
       if (resolved?.blocker) { setNote(resolved.blocker); return }
       const edit = resolved?.edit
       const result = recordReminderDigests({ getState, tryDispatch }, [ready], how, edit ? { [ready.groupId]: edit } : undefined)
       if (!result.recordedGroupIds.includes(ready.groupId)) { setNote(result.error ?? "This email changed. Review the new version, then try again."); retry(); return }
       loadedDrafts?.dropDrafts([ready.groupId])
-      onSent?.(how === "manual" ? `Confirmation recorded for ${first}.` : `Simulated reminder recorded for ${first}.`)
+      onSent?.(`Simulated reminder recorded for ${first}.`)
       toggle.current?.focus()
     } catch { setNote("This reminder was not recorded. Please try again.") }
     finally { setBusy(false) }
@@ -83,9 +83,6 @@ export function PersonRow({ p, mode, forecast, sendingAll, reveal = 0, onAction,
   const shown = open ? [note, problem].filter(Boolean).join(" ") : note || (blocker ?? "")
   const editing = editable && !!prepared && !!drafts && draft?.base.groupId === prepared.groupId ? draft : null
   const preparing = !problem && !persistenceFailed && <p className="small muted" role="status">Preparing the email…</p>
-  // "I review, then I send" (and no mode yet): Open in Gmail with the draft, then I sent this. Drawn by the editor.
-  const gmail = via === "manual" ? { primary: mode === "review_then_self", blocked: !!blocker, sentDisabled: busy || sendingAll || persistenceFailed,
-    onSent: (clicks: number) => record("manual", clicks) } : undefined
   return <li className={`dg-person${standalone ? " dg-person-standalone" : ""}`} data-testid="rq-person" data-recipient={p.recipientId} data-state={status} data-open={open || undefined}>
     <div className="dg-person-head">
       <h3 className="dg-person-h">{status === "held" || standalone
@@ -108,7 +105,7 @@ export function PersonRow({ p, mode, forecast, sendingAll, reveal = 0, onAction,
     </li>)}</ul>
     <div id={region} className="dg-inline" data-testid="rq-person-email" hidden={!open}>
       {open && (p.group ? editable
-        ? editing ? <Suspense fallback={preparing}><DraftEditor draft={editing} name={p.name} gmail={gmail} /></Suspense> : preparing
+        ? editing ? <Suspense fallback={preparing}><DraftEditor draft={editing} name={p.name} /></Suspense> : preparing
         : <>
           {prepared ? <Mail label={`Email to ${p.name}`} to={prepared.digest.intendedEmail} subject={prepared.digest.subject} body={prepared.digest.body} /> : preparing}
         </> : p.sent && <Mail label={`Email to ${p.name}`} to={p.sent.intendedEmail} subject={p.sent.subject} body={p.sent.body} />)}
