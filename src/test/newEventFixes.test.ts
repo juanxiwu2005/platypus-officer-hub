@@ -67,7 +67,7 @@ describe("§11.5 fix 1: a blank club starts with only its founding member", () =
     expect(s.people.some(p => sample.people.some(x => x.name === p.name && p.name !== ""))).toBe(false)
     expect([s.events, s.nodes, s.contacts, s.funding]).toEqual([[], [], [], []])
   })
-  it("freshDraft lists only the founder", () => {
+  it("the server founder draft (blankStart) lists only the founder", () => {
     const d = freshDraft(blankStart(TODAY))
     expect(d.club.people).toHaveLength(1)
     expect(d.club.roles.filter(r => r.holderId).map(r => r.holderId)).toEqual([d.club.people[0].id])
