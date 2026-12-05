@@ -172,8 +172,10 @@ describe("§11.5 fix 5: the standard template is a General event with plain titl
   })
   it("the server renames a stored old default before it applies actions, and keeps a chosen name", () => {
     const s = foundedClub()
-    expect(standardName(applyForPerson(stored(s, OLD_STANDARD_WORKFLOW_TEMPLATE_NAME), s.viewerId, []).state)).toBe(STANDARD_WORKFLOW_TEMPLATE_NAME)
-    expect(standardName(applyForPerson(stored(s, "Fictional robot night"), s.viewerId, []).state)).toBe("Fictional robot night")
+    // An applied action saves the migrated club; with nothing applied the stored club is left as it was (core.ts applyForPerson).
+    const toggle = [{ type: "setAi" as const, enabled: !s.aiEnabled }]
+    expect(standardName(applyForPerson(stored(s, OLD_STANDARD_WORKFLOW_TEMPLATE_NAME), s.viewerId, toggle).state)).toBe(STANDARD_WORKFLOW_TEMPLATE_NAME)
+    expect(standardName(applyForPerson(stored(s, "Fictional robot night"), s.viewerId, toggle).state)).toBe("Fictional robot night")
   })
 })
 
