@@ -1,438 +1,373 @@
 <!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Settings · New officers</title><link rel="stylesheet" href="../kit.css">
 <style>
-.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
-.roles{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
-.roles .chip{min-height:36px}
-.cnt{display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 6px;border-radius:999px;background:var(--surface-2);color:var(--muted);font-size:11px;font-weight:600}
-.chip[aria-pressed=true] .cnt{background:var(--surface);color:var(--accent-ink)}
-.chip .pill{padding:1px 8px;font-size:11px;font-weight:500}
-.nwrap{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:20px;align-items:start}
-.pv-col{position:sticky;top:12px;display:grid;gap:10px}
-.pv-col>details>summary{display:none}
-@media (max-width:1100px){.nwrap{grid-template-columns:minmax(0,1fr)}.pv-col{position:static}
-  .pv-col>details>summary{display:flex;align-items:center;gap:8px;cursor:pointer;padding:12px 14px;border:1px solid var(--line);border-radius:var(--r-md);background:var(--surface);font-weight:600;min-height:44px}
-  .pv-col>details[open]>summary{margin-bottom:12px}}
-.card-h{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin-bottom:12px}
-.card-h h3{font-size:18px;margin-right:auto}
-.card-h .muted{flex-basis:100%;font-size:13px;margin-top:-2px}
-.list{display:grid;border:1px solid var(--line);border-radius:var(--r-md)}
-.list>*+*{border-top:1px solid var(--line)}
-.doc{position:relative;display:flex;align-items:center;gap:10px;padding:8px 8px 8px 14px;min-height:52px}
-.doc .tx{flex:1;display:grid;gap:1px}
-.doc .tx a{font-weight:600;text-decoration:none}
-.doc .tx a:hover{text-decoration:underline}
-.doc .tx small{color:var(--muted);font-size:13px}
-.ib{display:inline-grid;place-items:center;width:36px;height:36px;border:0;border-radius:var(--r-sm);background:transparent;color:var(--muted);cursor:pointer;flex:none}
-.ib:hover{background:var(--surface-2);color:var(--ink)}
-.dots3{font:700 18px/1 var(--sans);letter-spacing:1px}
-.menu{position:absolute;right:8px;top:calc(100% - 6px);z-index:20;display:grid;min-width:160px;padding:4px;background:var(--surface);border:1px solid var(--line);border-radius:var(--r-md);box-shadow:var(--shadow)}
-.menu button{display:flex;align-items:center;gap:8px;border:0;background:none;padding:8px 10px;border-radius:6px;text-align:left;cursor:pointer;min-height:36px}
-.menu button:hover{background:var(--surface-2)}
-.menu button[disabled]{opacity:.45;cursor:default}
-.menu .rm{color:var(--late)}
-.dform{display:grid;gap:10px;padding:14px;background:var(--surface-2)}
-.dform .two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-@media (max-width:560px){.dform .two{grid-template-columns:1fr}}
-.dform input{width:100%}
-.note{display:flex;gap:6px;align-items:center;font-size:13px;color:var(--muted)}
-.foot{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;margin-top:12px}
-.grp-h{font:600 12px/1.3 var(--sans);color:var(--muted);padding:12px 2px 6px;display:flex;align-items:center;gap:8px}
-.grp-h:first-child{padding-top:0}
-.it{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;padding:6px 6px 6px 8px;background:var(--surface)}
-.it:first-child{border-radius:var(--r-md) var(--r-md) 0 0}.it:last-child{border-radius:0 0 var(--r-md) var(--r-md)}
-.it-title{flex:1 1 220px;text-align:left;border:0;background:none;padding:6px;border-radius:6px;cursor:text;min-height:34px}
-.it-title:hover{background:var(--surface-2)}
-.it input.ed{flex:1 1 220px;min-height:34px}
-.it .tags{display:flex;gap:6px;align-items:center;margin-left:auto}
-.pb{display:inline-flex;align-items:center;gap:4px;min-height:30px;padding:0 10px;border-radius:999px;border:1px solid var(--line);background:var(--surface-2);color:var(--ink);font-size:12px;cursor:pointer;white-space:nowrap}
-.pb:hover{border-color:var(--control-line)}
-.pb.none{background:transparent;border-style:dashed;color:var(--muted)}
-.pb.all{background:var(--info-soft);color:var(--info);border-color:transparent}
-.pb.only{background:var(--accent-soft);color:var(--accent-ink);border-color:transparent}
-.empty{display:grid;gap:12px;justify-items:start;padding:18px;border:1px dashed var(--control-line);border-radius:var(--r-md);color:var(--muted)}
-.handnote{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;font-size:13px;color:var(--muted);padding:12px 2px 0}
-/* Preview */
-.pv-title{display:flex;align-items:center;gap:6px;font:600 15px/1.3 var(--sans)}
-.phone{max-width:360px;border:1px solid var(--control-line);border-radius:28px;padding:10px;background:var(--surface);box-shadow:var(--shadow)}
-.screen{border-radius:20px;background:var(--bg);padding:14px 14px 18px;display:grid;gap:14px;max-height:calc(100vh - 140px);overflow:auto}
-@media (max-width:1100px){.screen{max-height:none}}
-.notch{width:70px;height:5px;border-radius:9px;background:var(--line);margin:0 auto}
-.scr-h{display:grid;gap:2px}
-.scr-h b{font-family:var(--serif);font-size:18px}
-.scr-h span{font-size:12px;color:var(--muted)}
-.step{display:grid;gap:8px;padding:12px;border-radius:var(--r-md);background:var(--surface);border:1px solid var(--line)}
-.step h4{margin:0;font:600 14px/1.3 var(--sans);display:flex;gap:8px;align-items:center}
-.step h4 .pill{margin-left:auto}
-.bar{height:6px;border-radius:9px;background:var(--surface-2);overflow:hidden}
-.bar i{display:block;height:100%;background:var(--accent);transition:width var(--dur) var(--ease)}
-.ck{display:flex;gap:10px;align-items:flex-start;font-size:14px;padding:4px 0;cursor:pointer}
-.ck input{width:18px;height:18px;margin:2px 0 0;accent-color:var(--accent);flex:none}
-.ck span{flex:1}
-.ck input:checked+span{color:var(--muted);text-decoration:line-through}
-.ck em{font-style:normal;font-size:11px;color:var(--muted);white-space:nowrap;padding-top:2px}
-.pv-g{font-size:11px;font-weight:600;color:var(--muted);margin-top:4px}
-.locked{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted)}
-/* Modals */
-.modal .box.wide{width:min(920px,100%);max-height:calc(100vh - 32px);overflow:auto}
-.modal .box header{display:flex;align-items:center;gap:8px}
-.modal .box header h3{flex:1;font-size:19px}
-.pp{border:1px solid var(--line);border-radius:var(--r-md);padding:10px 12px;max-height:200px;overflow:auto;font-size:14px;display:grid;gap:4px}
-.pp .s{font-weight:600;font-size:12px;color:var(--muted);margin-top:4px}
-.mx{min-width:640px}
-.mx th.c,.mx td.c{text-align:center;width:88px;padding:8px 4px}
-.mx th.team{text-align:center;font-weight:500;border-left:1px solid var(--line)}
-.mx tr.g td{background:var(--surface-2);font-weight:600;font-size:12px;color:var(--muted)}
-.mdot{display:inline-block;width:12px;height:12px;border-radius:50%;border:1.5px solid var(--control-line)}
-.mdot.on{background:var(--accent);border-color:var(--accent)}
-.proto-demo{font-size:12px;color:var(--muted);border-top:1px dashed var(--line);padding-top:10px}
+/* officers-view: start */
+#officers-view{display:grid;gap:18px;align-content:start}
+#officers-view .card-h{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin-bottom:12px}
+#officers-view .card-h h3{font-size:18px;margin-right:auto}
+#officers-view .card-h .muted{flex-basis:100%;font-size:13px;margin-top:-2px}
+/* Handover readings */
+#officers-view .list{display:grid;border:1px solid var(--line);border-radius:var(--r-md)}
+#officers-view .list>*+*{border-top:1px solid var(--line)}
+#officers-view .doc{position:relative;display:flex;align-items:center;gap:10px;padding:8px 8px 8px 14px;min-height:52px}
+#officers-view .doc .tx{flex:1;display:grid;gap:1px}
+#officers-view .doc .tx a{font-weight:600;text-decoration:none}
+#officers-view .doc .tx a:hover{text-decoration:underline}
+#officers-view .doc .tx small{color:var(--muted);font-size:13px}
+#officers-view .ib{display:inline-grid;place-items:center;width:36px;height:36px;border:0;border-radius:var(--r-sm);background:transparent;color:var(--muted);cursor:pointer;flex:none}
+#officers-view .ib:hover{background:var(--surface-2);color:var(--ink)}
+#officers-view .dots3{font:700 18px/1 var(--sans);letter-spacing:1px}
+#officers-view .menu{position:absolute;right:8px;top:calc(100% - 6px);z-index:20;display:grid;min-width:160px;padding:4px;background:var(--surface);border:1px solid var(--line);border-radius:var(--r-md);box-shadow:var(--shadow)}
+#officers-view .menu button{display:flex;align-items:center;gap:8px;border:0;background:none;padding:8px 10px;border-radius:6px;text-align:left;cursor:pointer;min-height:36px}
+#officers-view .menu button:hover{background:var(--surface-2)}
+#officers-view .menu button[disabled]{opacity:.45;cursor:default}
+#officers-view .menu .rm{color:var(--late)}
+#officers-view .dform{display:grid;gap:10px;padding:14px;background:var(--surface-2)}
+#officers-view .dform .two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+#officers-view .dform input{width:100%}
+#officers-view .note{display:flex;gap:6px;align-items:center;font-size:13px;color:var(--muted)}
+#officers-view .foot{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;margin-top:12px}
+/* Checklist matrix */
+#officers-view .ov-frame{--zebra:color-mix(in srgb,var(--surface-2) 55%,var(--surface));--grid:color-mix(in srgb,var(--line) 65%,transparent);
+  overflow:auto;max-height:min(72vh,680px);border:1px solid var(--line);border-radius:var(--r-md);background:var(--surface)}
+#officers-view .ov-mx{border-collapse:separate;border-spacing:0;width:100%;font-size:14px}
+#officers-view .ov-mx th,#officers-view .ov-mx td{padding:0;border-bottom:1px solid var(--grid);background:var(--surface);vertical-align:middle;font-weight:400}
+#officers-view .ov-mx thead th{position:sticky;top:0;z-index:2;background:var(--surface-2);border-bottom:1px solid var(--line);font-size:12px;font-weight:600;color:var(--muted)}
+#officers-view .ov-mx .it-c{position:sticky;left:0;z-index:1;min-width:200px;border-right:1px solid var(--line);text-align:left}
+#officers-view .ov-mx thead .it-c{z-index:3;padding:8px 12px}
+#officers-view .ov-mx td.c,#officers-view .ov-mx th.c{width:1%;text-align:center;border-left:1px solid var(--grid)}
+#officers-view .ov-mx tr.z>*{background:var(--zebra)}
+#officers-view .ov-mx tr.it:hover>*{background:color-mix(in srgb,var(--accent-soft) 45%,var(--surface))}
+#officers-view .rh{display:grid;justify-items:center;align-content:center;gap:3px;width:100%;min-width:64px;min-height:56px;padding:6px 8px;border:0;background:transparent;font:600 13px/1.2 var(--sans);color:var(--ink);text-align:center;text-wrap:balance;border-radius:0}
+#officers-view button.rh{cursor:pointer}
+#officers-view button.rh:hover{background:color-mix(in srgb,var(--accent-soft) 60%,transparent)}
+#officers-view .rh small{display:inline-flex;align-items:center;gap:5px;font-weight:500;font-size:11px;color:var(--muted);white-space:nowrap}
+#officers-view .tdot{width:9px;height:9px;border-radius:50%;background:var(--c,var(--accent));flex:none}
+#officers-view .cb{display:grid;place-items:center;width:100%;min-width:44px;min-height:40px;cursor:pointer}
+#officers-view .cb input{width:18px;height:18px;margin:0;accent-color:var(--accent);cursor:pointer}
+#officers-view .cb:has(input:focus-visible){box-shadow:inset 0 0 0 2px var(--accent)}
+#officers-view .cell{display:flex;align-items:center;gap:4px;padding:2px 4px 2px 8px;min-height:40px}
+#officers-view .ttl{flex:1;text-align:left;border:0;background:none;padding:6px 4px;border-radius:6px;cursor:text;min-height:32px;line-height:1.35}
+#officers-view .ttl:hover{background:var(--surface-2)}
+#officers-view .cell .ib{width:32px;height:32px;opacity:.65}
+#officers-view .cell .ib:hover,#officers-view .cell .ib:focus-visible{opacity:1}
+#officers-view .cell input[type=text]{flex:1;width:100%;min-height:32px;font-size:15px}
+#officers-view .cell select{min-height:32px;font-size:13px;padding:2px 6px}
+#officers-view .ov-mx tr.g th{background:var(--surface);border-bottom:1px solid var(--line);padding:14px 0 6px;text-align:left}
+#officers-view .ov-mx tbody+tbody tr.g th{border-top:1px solid var(--line)}
+#officers-view .gh{position:sticky;left:12px;display:inline-flex;align-items:center;gap:8px;font:600 13px/1.3 var(--sans);color:var(--ink)}
+#officers-view .gh small{font-weight:500;color:var(--muted)}
+#officers-view .ov-mx tr.add>*{border-bottom:0}
+#officers-view .addb{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:0 10px;margin:2px 4px;border:0;border-radius:var(--r-sm);background:transparent;color:var(--accent-ink);cursor:pointer;font-size:14px}
+#officers-view .addb:hover{background:var(--accent-soft)}
+#officers-view .ov-pick{display:none;align-items:center;gap:8px;font-size:13px;color:var(--muted)}
+#officers-view .ov-pick select{flex:1}
+#officers-view .handnote{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;font-size:13px;color:var(--muted);padding:12px 2px 0}
+#officers-view .empty{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;padding:12px 14px;margin-bottom:12px;border:1px dashed var(--control-line);border-radius:var(--r-md);color:var(--muted);font-size:14px}
+@media (max-width:600px){
+  #officers-view .dform .two{grid-template-columns:1fr}
+  #officers-view .ov-pick{display:flex;margin-bottom:10px}
+  #officers-view .ov-frame{overflow-x:hidden}
+  #officers-view .ov-mx .off,#officers-view .ov-mx .all-c{display:none}
+  #officers-view .ov-mx .it-c{min-width:0;width:auto}
+  #officers-view .ov-mx thead .it-c{padding:8px}
+}
+/* officers-view: end */
 </style></head>
 <body data-active="onboarding" data-proto="New officers">
 <template id="notes"><div class="cols">
 <div><h3>Problems today</h3><ul>
-<li class="bad">"Handover readings" is collapsed by default, but it is required reading: until it is read, handover step 2 is blocked and "We talked" in step 4 cannot be unlocked.</li>
-<li class="bad">The checklist is a matrix of about 21 rows × 9 columns; to see "what will the new treasurer see" you have to scan a whole column top to bottom.</li>
-<li class="bad">The page does not say where these two things appear; they also behave in opposite ways (readings apply live and are required, the checklist is copied when a successor is named and is optional), with no explanation.</li>
-<li class="bad">"When: Day 1" is only a label, with no date and no reminder; the "ASU rule" tag disappears in the handover.</li>
-<li class="bad">Too many hidden actions: typing "day 3" sets the timing, Enter adds a row, pasting splits into rows.</li>
+<li class="bad">Handover readings are collapsed by default, but they are required: until they are read, handover step 2 is blocked and "We talked" in step 4 stays locked.</li>
+<li class="bad">The first redesign replaced the role × item matrix with per-role lists and "All roles / Only this role" tags. The matrix was clearer; it only needed to look better.</li>
+<li class="bad">The old matrix has heavy grid lines and no fixed item column, so on a wide or long list you lose track of which row and column you are in.</li>
+<li class="bad">The page did not say where the checklist appears.</li>
 </ul></div>
 <div><h3>What this design changes</h3><ul>
-<li class="ok">① Pick a role first and see only what that role will get; the number next to each role is its item count.</li>
-<li class="ok">② Each block says where it appears (handover step 2 / step 4 / Handoffs board) and whether it is required reading.</li>
-<li class="ok">③ A live preview on the right shows what the new officer sees, and items can be checked; "We talked" in step 4 stays locked until the reading is done.</li>
-<li class="ok">④ A small tag switches between "All roles / Only this role", replacing the dots in the matrix.</li>
-<li class="ok">⑤ Explains that the handover in progress (Jordan Lee) already has its own copy and will not update automatically; "Update Jordan's copy too" is a new proposal.</li>
-<li class="ok">⑥ Open the read-only matrix only when you need the full view.</li>
-<li>At the very bottom of the page is a prototype-only button that clears the checklist to show the empty state.</li>
+<li class="ok">① Handover readings sit on top, open, with a "Required before handover step 2" marker. Same for every role.</li>
+<li class="ok">② The checklist is a role × item matrix again, with zebra rows and light lines. Rows are grouped by When (Week 1, Week 2, Month 1, Any time). The item column and the role header stay in place while you scroll.</li>
+<li class="ok">③ Click a role header to tick or clear its whole column. Undo in the toast.</li>
+<li class="ok">④ The "All roles" box on each row ticks or clears the whole row. Undo in the toast.</li>
+<li class="ok">⑤ "Add item" at the bottom of each group (Enter adds the next one). Click an item to rename it or change its When; × deletes it with Undo.</li>
+<li class="ok">⑥ Jordan Lee's handover already has its own copy; the note says how many changes it is missing and offers to update it.</li>
+<li class="ok">⑦ On phones (600 px or less) the matrix shows one role at a time, picked from a list, with no sideways scroll.</li>
+<li>Where it appears is said once: "Shows on Handover step 4 · Handoffs board". The "What new presidents see" preview is gone.</li>
 </ul></div>
-<div><h3>Decisions for Juanxi</h3><ul>
-<li class="ask">Should the tab be called "New officers" or "Handover" (to avoid confusion with the club-setup Onboarding)?</li>
-<li class="ask">Keep the timing tags (Aim for: Week 1)? They still have no date and no reminder.</li>
-<li class="ask">Add "Sync to handovers in progress"? This would reverse the earlier decision to "copy when a successor is named".</li>
-<li class="ask">Should readings differ by role? (Suggestion: keep them the same for the whole club.)</li>
+<div><h3>Decided</h3><ul>
+<li>The matrix is the main editor again; the per-role lists and scope tags are gone (§8a).</li>
+<li>No live preview here; it comes back later in Onboarding (§8b).</li>
+<li>New officers leaves the Settings navigation and becomes a view tab of People &amp; teams: Chart · Contact list · New officers (§2d, §4). This whole view is one block (<code>#officers-view</code>) so it can move there as is.</li>
+<li>"When" stays a label and is how the rows are grouped.</li>
+</ul>
+<h3>Still open</h3><ul>
+<li class="ask">Add "Update Jordan's copy too" for handovers in progress? It reverses "copy when a successor is named".</li>
 </ul></div>
 <div><h3>Engineering impact</h3><ul>
-<li>Data structure is unchanged: the per-role view is just a <code>getsItem</code> filter; "All roles" = the Everyone column.</li>
-<li>Split <code>ClubChecklist</code> into a stateless component, reused by the preview and handover step 4.</li>
-<li>Rewrite unit tests such as <code>checklistEditor</code> / <code>handoverReadingsEditor</code> and 3 e2e tests.</li>
+<li>Restyle <code>OnboardingChecklist.tsx</code> (sticky item column, zebra rows, lighter lines); columns stay team by team from <code>columns.ts</code>, with the team colour as a dot in the role header.</li>
+<li>The app groups rows by module; grouping by When needs either one module per When or a derived grouping. Decide before the app PR.</li>
+<li>Row control = existing <code>toggleEveryone</code>; the column toggle is a new helper; the phone picker uses <code>countForRole</code>.</li>
+<li>Drop the per-role list and preview code of the first redesign; mount this view under People &amp; teams.</li>
 </ul></div>
 </div></template>
 
 <main id="content" class="sec">
-  <div class="sec-head"><h2>New officer handover</h2>
-    <div class="side"><button type="button" class="link" id="open-all">See all roles at once</button><span class="hint-dot" aria-hidden="true">6</span></div></div>
-  <div class="roles" id="roles" role="group" aria-label="Choose a role"></div>
-  <div class="nwrap">
-    <div class="stack">
-      <section class="card" aria-labelledby="docs-h">
-        <div class="card-h"><h3 id="docs-h">Documents to read</h3>
-          <span class="row" style="gap:4px;flex-wrap:nowrap"><span class="affects"><b>Shows on</b><span>Handover step 2</span><span>Required</span></span><span class="hint-dot" aria-hidden="true">2</span></span>
-          <span class="muted">Same for every role.</span></div>
-        <div class="list" id="docs"></div>
-        <div class="foot"><button type="button" class="btn sm" id="add-doc">Add a link</button>
-          <button type="button" class="link small" id="reset-docs">Reset to school documents</button></div>
-      </section>
-      <section class="card" aria-labelledby="items-h">
-        <div class="card-h"><h3 id="items-h">Talk through in the one-on-one</h3>
-          <span class="affects"><b>Shows on</b><span>Handover step 4</span><span>Handoffs board</span><span>Optional</span></span></div>
-        <div id="items"></div>
-        <div class="foot" id="item-actions"><button type="button" class="btn sm" id="add-item"></button>
-          <button type="button" class="btn sm ghost" id="paste">Paste a list</button></div>
-        <div id="handnote"></div>
-      </section>
-      <p class="proto-demo">Prototype demo: <button type="button" class="link" id="demo-empty">Clear the checklist to see the empty state</button></p>
-    </div>
-    <aside class="pv-col" aria-label="Preview">
-      <details id="pv-d" open><summary>Preview</summary>
-        <div class="stack"><div class="pv-title" id="pv-title"></div><div class="phone"><div class="screen" id="pv"></div></div></div>
-      </details>
-    </aside>
-  </div>
-
-  <div class="modal" id="m-paste" role="dialog" aria-modal="true" aria-labelledby="mp-h"><div class="box">
-    <header><h3 id="mp-h">Paste a list</h3><button type="button" class="ib" data-close aria-label="Close"></button></header>
-    <label class="f"><span>One item per line. End a line with ":" to start a section.</span>
-      <textarea id="mp-text" rows="6" placeholder="Money:&#10;Get the card reader&#10;Learn the budget sheet"></textarea></label>
-    <div class="pp" id="mp-prev" aria-live="polite"></div>
-    <div class="row" style="justify-content:flex-end"><button type="button" class="btn" data-close>Cancel</button><button type="button" class="btn primary" id="mp-add"></button></div>
-  </div></div>
-
-  <div class="modal" id="m-all" role="dialog" aria-modal="true" aria-labelledby="ma-h"><div class="box wide">
-    <header><h3 id="ma-h">All roles at once</h3><button type="button" class="ib" data-close aria-label="Close"></button></header>
-    <div class="row small muted"><span><i class="mdot on"></i> Gets it</span><span><i class="mdot"></i> Does not get it</span><span>Read only. Edit by choosing a role.</span></div>
-    <div class="tbl-wrap"><table class="tbl mx" id="mx"></table></div>
-  </div></div>
+  <div class="sec-head"><h2>New officers</h2></div>
+  <section id="officers-view" aria-label="New officers">
+    <section class="card" aria-labelledby="ov-docs-h">
+      <div class="card-h"><h3 id="ov-docs-h">Handover readings</h3>
+        <span><span class="pill warn" data-req>Required before handover step 2</span><span class="hint-dot" aria-hidden="true">1</span></span>
+        <span class="muted">Same for every role.</span></div>
+      <div class="list" data-docs></div>
+      <div class="foot"><button type="button" class="btn sm" data-add-doc>Add a link</button>
+        <button type="button" class="link small" data-reset-docs>Reset to school documents</button></div>
+    </section>
+    <section class="card" aria-labelledby="ov-ck-h">
+      <div class="card-h"><h3 id="ov-ck-h">Checklist for the one-on-one<span class="hint-dot" aria-hidden="true">2</span></h3>
+        <span class="affects"><b>Shows on</b><span>Handover step 4 · Handoffs board</span></span></div>
+      <label class="ov-pick"><span>Role</span><select data-pick></select><span class="hint-dot" aria-hidden="true">7</span></label>
+      <div data-empty></div>
+      <div class="ov-frame" role="region" aria-label="Checklist matrix" tabindex="0"><table class="ov-mx" data-mx></table></div>
+      <div data-handnote></div>
+    </section>
+  </section>
 </main>
 <script src="../kit.js"></script>
-<script>{
-const { icon, esc, $, $$, toast } = window.K
-const clone = o => JSON.parse(JSON.stringify(o))
-let uid = 100; const nid = p => p + (++uid)
+<script>
+function initOfficersView(root) {
+  const { icon, esc, toast } = window.K
+  const $ = s => root.querySelector(s)
+  const clone = o => JSON.parse(JSON.stringify(o))
+  let uid = 100
+  const nid = p => p + (++uid)
 
-const ROLES = [
-  { id: 'president', name: 'President', team: 'Club leadership', holder: 'Alex Rivera' },
-  { id: 'vp', name: 'Vice president', team: 'Club leadership', holder: null },
-  { id: 'treasurer', name: 'Treasurer', team: 'Finance', holder: 'Maya Chen' },
-  { id: 'events', name: 'Events lead', team: 'Operations', holder: 'Jordan Patel' },
-  { id: 'secretary', name: 'Secretary', team: 'Operations', holder: 'Priya Nair' },
-  { id: 'marketing', name: 'Marketing lead', team: 'Marketing', holder: 'Sam Okafor' },
-]
-const roleOf = id => ROLES.find(r => r.id === id)
-const HANDOVER = { role: 'treasurer', next: 'Jordan Lee', first: 'Jordan' }
-const TIMES = [null, 'Week 1', 'Week 2', 'Month 1']
-const BASE_SECS = ['First week', 'Money', 'Events', 'Tools']
+  const TEAMS = { lead: { name: 'Club leadership', c: '--accent' }, ops: { name: 'Operations', c: '--info' }, mkt: { name: 'Marketing', c: '--once' }, fin: { name: 'Finance', c: '--warn' } }
+  // Columns go team by team, as in the app's columns.ts; colours match the People & teams Chart.
+  const ROLES = [
+    { id: 'president', name: 'President', team: 'lead' },
+    { id: 'vp', name: 'Vice president', team: 'lead' },
+    { id: 'events', name: 'Events lead', team: 'ops' },
+    { id: 'secretary', name: 'Secretary', team: 'ops' },
+    { id: 'marketing', name: 'Marketing lead', team: 'mkt' },
+    { id: 'treasurer', name: 'Treasurer', team: 'fin' },
+  ]
+  const ALL = ROLES.map(r => r.id)
+  const roleOf = id => ROLES.find(r => r.id === id)
+  const HANDOVER = { role: 'treasurer', next: 'Jordan Lee', first: 'Jordan' }
+  const WHENS = ['Week 1', 'Week 2', 'Month 1', 'Any time']
 
-const SCHOOL_DOCS = [
-  { id: 'd1', title: 'Student organization handbook', url: 'https://example.edu/orgs/handbook', note: 'Rules every officer agrees to.' },
-  { id: 'd2', title: 'Event planning checklist', url: 'https://example.edu/orgs/event-checklist', note: '' },
-  { id: 'd3', title: 'Funding and reimbursement guide', url: 'https://example.edu/orgs/funding', note: 'Read before spending club money.' },
-  { id: 'd4', title: 'Food and catering rules', url: 'https://example.edu/orgs/food-rules', note: '' },
-  { id: 'd5', title: 'Room booking guide', url: 'https://example.edu/orgs/rooms', note: '' },
-  { id: 'd6', title: 'Club constitution', url: 'https://example.edu/orgs/desert-founders/constitution', note: 'Our own rules and officer duties.' },
-]
-const it = (id, title, section, timing, scope) => ({ id, title, section, timing, scope })
-const START_ITEMS = [
-  it('i1', 'Get added to the club Google Drive', 'First week', 'Week 1', 'all'),
-  it('i2', 'Join the officer group chat', 'First week', 'Week 1', 'all'),
-  it('i3', 'Meet the advisor', 'First week', 'Week 2', 'all'),
-  it('i4', 'Read last semester’s event recaps', 'Events', 'Month 1', 'all'),
-  it('i5', 'Update the officer list in Sun Devil Central', 'First week', 'Week 1', 'president'),
-  it('i6', 'Plan the first officer meeting', 'Events', 'Week 2', 'president'),
-  it('i7', 'Get access to the club bank account', 'Money', 'Week 1', 'treasurer'),
-  it('i8', 'Learn the reimbursement form', 'Money', 'Week 1', 'treasurer'),
-  it('i9', 'Review last semester’s spending', 'Money', 'Week 2', 'treasurer'),
-  it('i10', 'Check the funding request deadlines', 'Money', 'Month 1', 'treasurer'),
-  it('i11', 'Find the receipts folder', 'Tools', null, 'treasurer'),
-  it('i12', 'Learn how to book a room', 'Events', 'Week 1', 'events'),
-  it('i13', 'Walk through the Founder Dinner recap', 'Events', 'Week 2', 'events'),
-  it('i14', 'Find the meeting minutes folder', 'Tools', 'Week 1', 'secretary'),
-  it('i15', 'Get edit access to the club calendar', 'Tools', 'Week 1', 'secretary'),
-  it('i16', 'Get the Instagram login', 'Tools', 'Week 1', 'marketing'),
-  it('i17', 'Find the brand kit', 'Tools', null, 'marketing'),
-]
-const STARTER = {
-  president: [['Update the officer list in Sun Devil Central', 'First week', 'Week 1'], ['Plan the first officer meeting', 'Events', 'Week 2']],
-  vp: [['Sit in on one officer meeting', 'First week', 'Week 1'], ['Learn who covers what when the president is away', 'First week', 'Week 2']],
-  treasurer: [['Get access to the club bank account', 'Money', 'Week 1'], ['Learn the reimbursement form', 'Money', 'Week 1'], ['Review last semester’s spending', 'Money', 'Week 2']],
-  events: [['Learn how to book a room', 'Events', 'Week 1'], ['Walk through the event planning checklist', 'Events', 'Week 2']],
-  secretary: [['Find the meeting minutes folder', 'Tools', 'Week 1'], ['Get edit access to the club calendar', 'Tools', 'Week 1']],
-  marketing: [['Get the Instagram login', 'Tools', 'Week 1'], ['Find the brand kit', 'Tools', null]],
-}
+  const SCHOOL_DOCS = [
+    { id: 'd1', title: 'Student organization handbook', url: 'https://example.edu/orgs/handbook', note: 'Rules every officer agrees to.' },
+    { id: 'd2', title: 'Event planning checklist', url: 'https://example.edu/orgs/event-checklist', note: '' },
+    { id: 'd3', title: 'Funding and reimbursement guide', url: 'https://example.edu/orgs/funding', note: 'Read before spending club money.' },
+    { id: 'd4', title: 'Food and catering rules', url: 'https://example.edu/orgs/food-rules', note: '' },
+    { id: 'd5', title: 'Room booking guide', url: 'https://example.edu/orgs/rooms', note: '' },
+    { id: 'd6', title: 'Club constitution', url: 'https://example.edu/orgs/desert-founders/constitution', note: 'Our own rules and officer duties.' },
+  ]
+  const it = (id, title, when, roles) => ({ id, title, when, roles: roles === 'all' ? [...ALL] : roles })
+  const START_ITEMS = [
+    it('i1', 'Get added to the club Google Drive', 'Week 1', 'all'),
+    it('i2', 'Join the officer group chat', 'Week 1', 'all'),
+    it('i5', 'Update the officer list in Sun Devil Central', 'Week 1', ['president', 'secretary']),
+    it('i7', 'Get access to the club bank account', 'Week 1', ['president', 'treasurer']),
+    it('i8', 'Learn the reimbursement form', 'Week 1', ['events', 'treasurer']),
+    it('i12', 'Learn how to book a room', 'Week 1', ['events', 'secretary']),
+    it('i14', 'Find the meeting minutes folder', 'Week 1', ['vp', 'secretary']),
+    it('i16', 'Get the Instagram login', 'Week 1', ['marketing']),
+    it('i3', 'Meet the advisor', 'Week 2', 'all'),
+    it('i6', 'Plan the first officer meeting', 'Week 2', ['president', 'vp']),
+    it('i9', 'Review last semester’s spending', 'Week 2', ['president', 'treasurer']),
+    it('i13', 'Walk through the Founder Dinner recap', 'Week 2', ['events', 'marketing']),
+    it('i4', 'Read last semester’s event recaps', 'Month 1', 'all'),
+    it('i10', 'Check the funding request deadlines', 'Month 1', ['treasurer']),
+    it('i11', 'Find the receipts folder', 'Any time', ['treasurer']),
+    it('i17', 'Find the brand kit', 'Any time', ['marketing']),
+  ]
 
-const S = {
-  role: 'treasurer', docs: clone(SCHOOL_DOCS), items: clone(START_ITEMS),
-  read: new Set(['d1']), done: new Set(), editDoc: null, addingDoc: false, editItem: null, newItem: null, menu: null,
-}
-const gets = (item, role) => item.scope === 'all' || item.scope === role
-const forRole = role => S.items.filter(i => gets(i, role))
-const sig = list => list.map(i => [i.id, i.title, i.timing, i.section].join('|'))
-S.copy = sig(forRole(HANDOVER.role)) // Jordan Lee's handover got its own copy when he was named
-const sections = () => { const out = [...BASE_SECS]; S.items.forEach(i => { if (i.section && !out.includes(i.section)) out.push(i.section) }); return out }
-function grouped(list) {
-  const g = sections().map(s => ({ s, list: list.filter(i => i.section === s) })).filter(x => x.list.length)
-  const rest = list.filter(i => !i.section); if (rest.length) g.push({ s: g.length ? 'Other' : null, list: rest })
-  return g
-}
-const copyDiff = () => { const a = S.copy, b = sig(forRole(HANDOVER.role)); return b.filter(x => !a.includes(x)).length + a.filter(x => !b.includes(x) && !b.some(y => y.split('|')[0] === x.split('|')[0])).length }
+  const S = { docs: clone(SCHOOL_DOCS), items: clone(START_ITEMS), pick: 'president', focus: null, editDoc: null, addingDoc: false, menu: null, edit: null, editOrig: null, adding: null }
+  const gets = (i, r) => i.roles.includes(r)
+  const countFor = r => S.items.filter(i => gets(i, r)).length
+  const sig = () => S.items.filter(i => gets(i, HANDOVER.role)).map(i => i.id + '|' + i.title + '|' + i.when)
+  S.copy = sig() // Jordan Lee's handover got its own copy when the successor was named
+  const copyDiff = () => { const a = S.copy, b = sig(); return b.filter(x => !a.includes(x)).length + a.filter(x => !b.includes(x) && !b.some(y => y.split('|')[0] === x.split('|')[0])).length }
+  const snapshot = () => ({ docs: clone(S.docs), items: clone(S.items), copy: [...S.copy] })
+  const restore = s => { S.docs = s.docs; S.items = s.items; S.copy = s.copy; S.edit = S.editDoc = S.menu = S.adding = null; render() }
+  const refocus = sel => { const el = $(sel); el && el.focus() }
 
-/* ---------- Render ---------- */
-function renderRoles() {
-  $('#roles').innerHTML = ROLES.map((r, k) => `<button type="button" class="chip" data-role="${r.id}" aria-pressed="${S.role === r.id}">
-    ${esc(r.name)}<span class="cnt" aria-label="${forRole(r.id).length} items">${forRole(r.id).length}</span>
-    ${r.id === HANDOVER.role ? '<span class="pill warn">Handover in progress</span>' : ''}</button>`).join('') + '<span class="hint-dot" aria-hidden="true">1</span>'
-}
-function docForm(d) {
-  return `<form class="dform" data-docform="${d ? d.id : 'new'}">
-    <div class="two"><label class="f"><span>Title</span><input type="text" name="title" required value="${esc(d?.title)}"></label>
-    <label class="f"><span>Link</span><input type="text" name="url" inputmode="url" value="${esc(d?.url)}" placeholder="https://"></label></div>
-    <label class="f"><span>Why read it</span><input type="text" name="note" value="${esc(d?.note)}" placeholder="Optional"></label>
-    ${d ? '' : `<span class="note">${icon('info')}Adds one more document for 1 handover in progress.</span>`}
-    <div class="row"><button class="btn primary sm" type="submit">${d ? 'Save' : 'Add'}</button><button class="btn sm" type="button" data-act="doc-cancel">Cancel</button></div></form>`
-}
-function renderDocs() {
-  const n = S.docs.length
-  $('#docs').innerHTML = S.docs.map((d, k) => S.editDoc === d.id ? docForm(d) : `<div class="doc">
-    <div class="tx"><a href="${esc(d.url)}" target="_blank" rel="noopener">${esc(d.title)}</a>${d.note ? `<small>${esc(d.note)}</small>` : ''}</div>
-    <button type="button" class="ib" data-act="menu" data-id="${d.id}" aria-haspopup="menu" aria-expanded="${S.menu === d.id}" aria-label="Options for ${esc(d.title)}"><span class="dots3" aria-hidden="true">&middot;&middot;&middot;</span></button>
-    ${S.menu === d.id ? `<div class="menu" role="menu">
-      <button type="button" role="menuitem" data-act="doc-edit" data-id="${d.id}">${icon('edit')}Edit</button>
-      <button type="button" role="menuitem" data-act="doc-up" data-id="${d.id}" ${k === 0 ? 'disabled' : ''}>${icon('chevron').replace('<svg', '<svg style="transform:rotate(-90deg)"')}Move up</button>
-      <button type="button" role="menuitem" data-act="doc-down" data-id="${d.id}" ${k === n - 1 ? 'disabled' : ''}>${icon('down')}Move down</button>
-      <button type="button" role="menuitem" class="rm" data-act="doc-rm" data-id="${d.id}">${icon('trash')}Remove</button></div>` : ''}
-  </div>`).join('') + (S.addingDoc ? docForm(null) : '') + (!n && !S.addingDoc ? '<div class="doc muted">No documents. Step 2 will be skipped.</div>' : '')
-  $('#add-doc').hidden = S.addingDoc
-}
-function itemRow(i, k) {
-  const role = roleOf(S.role)
-  const title = S.editItem === i.id
-    ? `<input type="text" class="ed" data-edit="${i.id}" value="${esc(i.title)}" aria-label="Item title" placeholder="What should you two cover?">`
-    : `<button type="button" class="it-title" data-act="it-edit" data-id="${i.id}" title="Click to edit">${esc(i.title)}</button>`
-  return `<div class="it">${title}<span class="tags">
-    <button type="button" class="pb ${i.timing ? '' : 'none'}" data-act="it-time" data-id="${i.id}" aria-label="Timing: ${i.timing || 'none'}. Change">${icon('clock')}${i.timing ? 'Aim for: ' + i.timing : 'No timing'}</button>
-    <button type="button" class="pb ${i.scope === 'all' ? 'all' : 'only'}" data-act="it-scope" data-id="${i.id}" aria-label="${i.scope === 'all' ? 'Given to all roles' : 'Only ' + esc(role.name)}. Change">${i.scope === 'all' ? icon('users') + 'All roles' : icon('user') + 'Only ' + esc(role.name)}</button>${k === 0 ? '<span class="hint-dot" aria-hidden="true">4</span>' : ''}
-    <button type="button" class="ib" data-act="it-rm" data-id="${i.id}" aria-label="Delete ${esc(i.title)}">${icon('x')}</button></span></div>`
-}
-function renderItems() {
-  const role = roleOf(S.role), list = forRole(S.role)
-  let k = 0
-  $('#items').innerHTML = list.length ? grouped(list).map(g => `${g.s ? `<div class="grp-h">${esc(g.s)}</div>` : ''}<div class="list">${g.list.map(i => itemRow(i, k++)).join('')}</div>`).join('')
-    : `<div class="empty"><span>No checklist for this role yet. The new officer will only see the five handover steps.</span>
-       <button type="button" class="btn sm primary" data-act="starter">${icon('sparkle')}Use the Platypus starter</button></div>`
-  $('#add-item').innerHTML = `${icon('plus')}Add item`
-  $('#add-item').setAttribute('aria-label', 'Add item for ' + role.name)
-  const hn = $('#handnote')
-  if (S.role !== HANDOVER.role) { hn.innerHTML = ''; return }
-  const diff = copyDiff()
-  hn.innerHTML = `<div class="handnote">${icon('info')}<span>${esc(HANDOVER.next)}’s handover already has its own copy. Changes here apply to the next person you name.${diff ? ` <b>${diff} ${diff === 1 ? 'change' : 'changes'} not in his copy.</b>` : ''}</span>
-    <button type="button" class="link" data-act="sync">Update ${esc(HANDOVER.first)}’s copy too</button><span class="hint-dot" aria-hidden="true">5</span></div>`
-}
-function renderPreview() {
-  const role = roleOf(S.role), list = forRole(S.role)
-  $('#pv-title').innerHTML = `${icon('phone')}What the new ${esc(role.name)} sees<span class="hint-dot" aria-hidden="true">3</span>`
-  const n = S.docs.length, r = S.docs.filter(d => S.read.has(d.id)).length, all = r === n
-  const docs = n ? S.docs.map(d => `<label class="ck"><input type="checkbox" data-pv-doc="${d.id}" ${S.read.has(d.id) ? 'checked' : ''}><span>${esc(d.title)}</span></label>`).join('')
-    : '<span class="small muted">No documents to read.</span>'
-  const items = list.length ? grouped(list).map(g => `${g.s ? `<div class="pv-g">${esc(g.s)}</div>` : ''}${g.list.map(i =>
-    `<label class="ck"><input type="checkbox" data-pv-item="${i.id}" ${S.done.has(i.id) ? 'checked' : ''}><span>${esc(i.title)}</span>${i.timing ? `<em>${esc(i.timing)}</em>` : ''}</label>`).join('')}`).join('')
-    : '<span class="small muted">Nothing extra to cover.</span>'
-  const dn = list.filter(i => S.done.has(i.id)).length
-  $('#pv').innerHTML = `<div class="notch" aria-hidden="true"></div>
-    <div class="scr-h"><b>Your handover</b><span>${esc(role.name)} · with ${esc(role.holder || 'Alex Rivera')}</span></div>
-    <div class="step"><h4>Step 2 · Read the documents<span class="pill ${all ? 'good' : ''}">${r} of ${n} read</span></h4>
-      <div class="bar" aria-hidden="true"><i style="width:${n ? r / n * 100 : 100}%"></i></div>${docs}</div>
-    <div class="step"><h4>Step 4 · Go through these together${list.length ? `<span class="pill">${dn}/${list.length}</span>` : ''}</h4>${items}
-      <button type="button" class="btn sm ${all ? 'primary' : ''}" data-act="talked" ${all ? '' : 'disabled'}>${icon(all ? 'check' : 'lock')}We talked</button>
-      ${all ? '' : '<span class="locked">Unlocks when every document is read.</span>'}</div>`
-}
-function render() {
-  renderRoles(); renderDocs(); renderItems(); renderPreview()
-  const ed = $('[data-edit]'); if (ed) { ed.focus(); if (S.newItem !== S.editItem) ed.select() }
-  const df = $('[data-docform] input[name=title]'); if (df && !df.dataset.f) { df.dataset.f = 1; df.focus() }
-}
+  /* ---------- Handover readings ---------- */
+  function docForm(d) {
+    return `<form class="dform" data-docform="${d ? d.id : 'new'}">
+      <div class="two"><label class="f"><span>Title</span><input type="text" name="title" required value="${esc(d?.title)}"></label>
+      <label class="f"><span>Link</span><input type="text" name="url" inputmode="url" value="${esc(d?.url)}" placeholder="https://"></label></div>
+      <label class="f"><span>Why read it</span><input type="text" name="note" value="${esc(d?.note)}" placeholder="Optional"></label>
+      ${d ? '' : `<span class="note">${icon('info')}Adds one more document for 1 handover in progress.</span>`}
+      <div class="row"><button class="btn primary sm" type="submit">${d ? 'Save' : 'Add'}</button><button class="btn sm" type="button" data-act="doc-cancel">Cancel</button></div></form>`
+  }
+  function renderDocs() {
+    const n = S.docs.length
+    $('[data-docs]').innerHTML = S.docs.map((d, k) => S.editDoc === d.id ? docForm(d) : `<div class="doc">
+      <div class="tx"><a href="${esc(d.url)}" target="_blank" rel="noopener">${esc(d.title)}</a>${d.note ? `<small>${esc(d.note)}</small>` : ''}</div>
+      <button type="button" class="ib" data-act="menu" data-id="${d.id}" aria-haspopup="menu" aria-expanded="${S.menu === d.id}" aria-label="Options for ${esc(d.title)}"><span class="dots3" aria-hidden="true">&middot;&middot;&middot;</span></button>
+      ${S.menu === d.id ? `<div class="menu" role="menu" data-ovmenu>
+        <button type="button" role="menuitem" data-act="doc-edit" data-id="${d.id}">${icon('edit')}Edit</button>
+        <button type="button" role="menuitem" data-act="doc-up" data-id="${d.id}" ${k === 0 ? 'disabled' : ''}>${icon('chevron').replace('<svg', '<svg style="transform:rotate(-90deg)"')}Move up</button>
+        <button type="button" role="menuitem" data-act="doc-down" data-id="${d.id}" ${k === n - 1 ? 'disabled' : ''}>${icon('down')}Move down</button>
+        <button type="button" role="menuitem" class="rm" data-act="doc-rm" data-id="${d.id}">${icon('trash')}Remove</button></div>` : ''}
+    </div>`).join('') + (S.addingDoc ? docForm(null) : '') + (!n && !S.addingDoc ? '<div class="doc muted">No documents. Step 2 will be skipped.</div>' : '')
+    $('[data-add-doc]').hidden = S.addingDoc
+    const df = $('[data-docform] input[name=title]'); if (df && !df.dataset.f) { df.dataset.f = 1; df.focus() }
+  }
+  const moveDoc = (id, d) => { const k = S.docs.findIndex(x => x.id === id), j = k + d; if (j < 0 || j >= S.docs.length) return; [S.docs[k], S.docs[j]] = [S.docs[j], S.docs[k]] }
 
-/* ---------- Actions ---------- */
-function snapshot() { return { docs: clone(S.docs), items: clone(S.items), copy: [...S.copy] } }
-function restore(s) { S.docs = s.docs; S.items = s.items; S.copy = s.copy; S.editItem = S.editDoc = S.menu = null; render() }
-function moveDoc(id, d) { const k = S.docs.findIndex(x => x.id === id), j = k + d; if (j < 0 || j >= S.docs.length) return; [S.docs[k], S.docs[j]] = [S.docs[j], S.docs[k]] }
-function commitItem(id, cancel) {
-  if (S.editItem !== id) return
-  const inp = $(`[data-edit="${id}"]`), item = S.items.find(i => i.id === id)
-  const v = (inp?.value || '').trim(), isNew = S.newItem === id
-  S.editItem = null; S.newItem = null
-  if (!item) return render()
-  if ((cancel && isNew) || (!v && isNew)) S.items = S.items.filter(i => i.id !== id)
-  else if (!cancel && v) item.title = v
-  else if (S.editOrig != null) item.title = S.editOrig
-  S.editOrig = null
+  /* ---------- Checklist matrix ---------- */
+  const cls = r => r === S.pick ? 'c' : 'c off'
+  function roleHead(r, k) {
+    const n = countFor(r.id), full = n === S.items.length && n > 0, verb = full ? 'Clear' : 'Tick'
+    return `<th scope="col" class="${cls(r.id)}"><button type="button" class="rh" data-col="${r.id}" style="--c:var(${TEAMS[r.team].c})"
+      title="${verb} every item for ${esc(r.name)}" aria-label="${esc(r.name)}, ${TEAMS[r.team].name}, ${n} of ${S.items.length} items. ${verb} the whole column">
+      <span>${esc(r.name)}</span><small aria-hidden="true"><i class="tdot"></i>${n} items${k === 0 ? '<span class="hint-dot">3</span>' : ''}</small></button></th>`
+  }
+  function itemRow(i, z) {
+    const editing = S.edit === i.id
+    const title = editing
+      ? `<input type="text" data-edit="${i.id}" value="${esc(i.title)}" aria-label="Item title">
+         <select data-when="${i.id}" aria-label="When">${WHENS.map(w => `<option ${w === i.when ? 'selected' : ''}>${w}</option>`).join('')}</select>`
+      : `<button type="button" class="ttl" data-act="it-edit" data-id="${i.id}" title="Rename or change When">${esc(i.title)}</button>`
+    return `<tr class="it${z ? ' z' : ''}"><th scope="row" class="it-c"><div class="cell"${editing ? ` data-editrow="${i.id}"` : ''}>${title}
+        <button type="button" class="ib" data-act="it-rm" data-id="${i.id}" aria-label="Delete ${esc(i.title)}">${icon('x')}</button></div></th>
+      <td class="c all-c"><label class="cb"><input type="checkbox" data-all="${i.id}" aria-label="All roles get ${esc(i.title)}"></label></td>
+      ${ROLES.map(r => `<td class="${cls(r.id)}"><label class="cb"><input type="checkbox" data-cell="${i.id}" data-role="${r.id}" ${gets(i, r.id) ? 'checked' : ''} aria-label="${esc(r.name)} gets ${esc(i.title)}"></label></td>`).join('')}</tr>`
+  }
+  function renderMatrix() {
+    const cols = ROLES.length + 2
+    const body = WHENS.map((w, wk) => {
+      const list = S.items.filter(i => i.when === w)
+      const add = S.adding === w
+        ? `<div class="cell"><input type="text" data-new="${w}" placeholder="New item" aria-label="New item for ${w}"></div>`
+        : `<button type="button" class="addb" data-act="add" data-when="${w}">${icon('plus')}Add item</button>${wk === 0 ? '<span class="hint-dot" aria-hidden="true">5</span>' : ''}`
+      return `<tbody><tr class="g"><th scope="rowgroup" colspan="${cols}"><span class="gh">${w}<small>${list.length} ${list.length === 1 ? 'item' : 'items'}</small></span></th></tr>
+        ${list.map((i, k) => itemRow(i, k % 2 === 1)).join('')}
+        <tr class="add"><td class="it-c">${add}</td><td class="c all-c"></td>${ROLES.map(r => `<td class="${cls(r.id)}"></td>`).join('')}</tr></tbody>`
+    }).join('')
+    $('[data-mx]').innerHTML = `<thead><tr><th scope="col" class="it-c">Item</th>
+      <th scope="col" class="c all-c"><span class="rh"><span>All roles</span><small><span class="hint-dot" aria-hidden="true">4</span></small></span></th>${ROLES.map(roleHead).join('')}</tr></thead>${body}`
+    S.items.forEach(i => { const b = $(`[data-all="${i.id}"]`), n = i.roles.length; b.checked = n === ROLES.length; b.indeterminate = n > 0 && n < ROLES.length })
+    $('[data-pick]').innerHTML = ROLES.map(r => `<option value="${r.id}" ${r.id === S.pick ? 'selected' : ''}>${esc(r.name)} (${countFor(r.id)} items)</option>`).join('')
+    $('[data-empty]').innerHTML = S.items.length ? '' : `<div class="empty"><span>No checklist yet. New officers will only see the five handover steps.</span>
+      <button type="button" class="btn sm primary" data-act="starter">${icon('sparkle')}Use the Platypus starter</button></div>`
+    const diff = copyDiff()
+    $('[data-handnote]').innerHTML = `<div class="handnote">${icon('info')}<span>${esc(HANDOVER.next)}’s handover (${esc(roleOf(HANDOVER.role).name)}) already has its own copy. Changes here apply to the next person you name.${diff ? ` <b>${diff} ${diff === 1 ? 'change' : 'changes'} not in that copy.</b>` : ''}</span>
+      <button type="button" class="link" data-act="sync">Update ${esc(HANDOVER.first)}’s copy too</button><span class="hint-dot" aria-hidden="true">6</span></div>`
+    if (S.focus) { const f = $(S.focus); S.focus = null; if (f) { f.focus(); f.select && f.select() } }
+  }
+  function render() { renderDocs(); renderMatrix() }
+
+  /* ---------- Matrix actions ---------- */
+  function commitEdit(cancel, back) {
+    const id = S.edit; if (!id) return
+    const inp = $(`[data-edit="${id}"]`), item = S.items.find(i => i.id === id), v = (inp?.value || '').trim()
+    S.edit = null
+    if (item) item.title = cancel || !v ? S.editOrig : v
+    S.editOrig = null; renderMatrix(); if (back) refocus(`[data-act=it-edit][data-id="${id}"]`)
+  }
+  function commitNew(keepOpen, back) {
+    const w = S.adding; if (!w) return
+    const v = ($('[data-new]')?.value || '').trim()
+    if (v) {
+      const snap = snapshot(); S.items.push(it(nid('i'), v, w, 'all'))
+      toast(`Added “${v}” for every role`, () => restore(snap))
+    }
+    S.adding = v && keepOpen ? w : null
+    if (S.adding) S.focus = '[data-new]'
+    renderMatrix()
+    if (!S.adding && back) refocus(`[data-act=add][data-when="${w}"]`)
+  }
+  function toggleColumn(roleId) {
+    const r = roleOf(roleId), full = countFor(roleId) === S.items.length, snap = snapshot()
+    S.items.forEach(i => { i.roles = full ? i.roles.filter(x => x !== roleId) : [...new Set([...i.roles, roleId])] })
+    renderMatrix(); refocus(`[data-col="${roleId}"]`)
+    toast(full ? `${r.name} gets no items now` : `${r.name} gets every item now`, () => restore(snap))
+  }
+  function toggleRow(id) {
+    const i = S.items.find(x => x.id === id), full = i.roles.length === ROLES.length, snap = snapshot()
+    i.roles = full ? [] : [...ALL]
+    renderMatrix(); refocus(`[data-all="${id}"]`)
+    toast(full ? `No role gets “${i.title}” now` : `Every role gets “${i.title}” now`, () => restore(snap))
+  }
+
+  /* ---------- Events ---------- */
+  root.addEventListener('click', e => {
+    const b = e.target.closest('[data-act],[data-col],[data-add-doc],[data-reset-docs]'); if (!b) return
+    if (b.dataset.col) return toggleColumn(b.dataset.col)
+    if (b.hasAttribute('data-add-doc')) { S.addingDoc = true; S.editDoc = null; return renderDocs() }
+    if (b.hasAttribute('data-reset-docs')) { const snap = snapshot(); S.docs = clone(SCHOOL_DOCS); S.editDoc = null; S.addingDoc = false; renderDocs(); return toast('Back to the 6 school documents', () => restore(snap)) }
+    const id = b.dataset.id, a = b.dataset.act, item = S.items.find(i => i.id === id)
+    if (a === 'menu') { S.menu = S.menu === id ? null : id; renderDocs(); const m = $('.menu button:not([disabled])'); m && m.focus(); return }
+    if (a === 'doc-edit') { S.editDoc = id; S.menu = null; S.addingDoc = false; return renderDocs() }
+    if (a === 'doc-up' || a === 'doc-down') { moveDoc(id, a === 'doc-up' ? -1 : 1); S.menu = null; renderDocs(); return refocus(`[data-act=menu][data-id="${id}"]`) }
+    if (a === 'doc-rm') {
+      const snap = snapshot(), d = S.docs.find(x => x.id === id); S.docs = S.docs.filter(x => x.id !== id); S.menu = null; renderDocs()
+      return toast(`Removed “${d.title}”`, () => restore(snap))
+    }
+    if (a === 'doc-cancel') { S.editDoc = null; S.addingDoc = false; return renderDocs() }
+    if (a === 'it-edit') { if (S.edit) commitEdit(); S.edit = id; S.editOrig = item.title; S.focus = '[data-edit]'; return renderMatrix() }
+    if (a === 'it-rm') {
+      const snap = snapshot(), group = S.items.filter(i => i.when === item.when), k = group.indexOf(item)
+      S.items = S.items.filter(i => i !== item); if (S.edit === id) S.edit = null
+      renderMatrix()
+      const next = group[k + 1] || group[k - 1]
+      refocus(next ? `[data-act=it-rm][data-id="${next.id}"]` : `[data-act=add][data-when="${item.when}"]`)
+      return toast(`Deleted “${item.title}”`, () => restore(snap))
+    }
+    if (a === 'add') { if (S.edit) commitEdit(); S.adding = b.dataset.when; S.focus = '[data-new]'; return renderMatrix() }
+    if (a === 'starter') { const snap = snapshot(); S.items = clone(START_ITEMS); renderMatrix(); return toast(`Added ${S.items.length} starter items`, () => restore(snap)) }
+    if (a === 'sync') {
+      if (!copyDiff()) return toast(`${HANDOVER.first}’s copy already matches`)
+      const old = S.copy; S.copy = sig(); renderMatrix()
+      return toast(`${HANDOVER.next}’s handover now has ${countFor(HANDOVER.role)} items`, () => { S.copy = old; renderMatrix() })
+    }
+  })
+  root.addEventListener('change', e => {
+    const t = e.target
+    if (t.dataset.cell) {
+      const i = S.items.find(x => x.id === t.dataset.cell), r = t.dataset.role
+      i.roles = t.checked ? [...new Set([...i.roles, r])] : i.roles.filter(x => x !== r)
+      renderMatrix(); return refocus(`[data-cell="${i.id}"][data-role="${r}"]`)
+    }
+    if (t.dataset.all) return toggleRow(t.dataset.all)
+    if (t.dataset.when) {
+      const i = S.items.find(x => x.id === t.dataset.when), v = $(`[data-edit="${i.id}"]`)
+      if (v && v.value.trim()) i.title = v.value.trim()
+      i.when = t.value; renderMatrix(); return refocus(`[data-when="${i.id}"]`)
+    }
+    if (t.matches('[data-pick]')) { S.pick = t.value; renderMatrix(); refocus('[data-pick]') }
+  })
+  root.addEventListener('keydown', e => {
+    const t = e.target
+    if (t.dataset.edit || t.dataset.when) { if (e.key === 'Enter' && t.dataset.edit) { e.preventDefault(); commitEdit(false, true) } if (e.key === 'Escape') { e.preventDefault(); commitEdit(true, true) } }
+    if (t.dataset.new) { if (e.key === 'Enter') { e.preventDefault(); commitNew(true, true) } if (e.key === 'Escape') { e.preventDefault(); t.value = ''; commitNew(false, true) } }
+    if (e.key === 'Escape' && S.menu) { const id = S.menu; S.menu = null; renderDocs(); refocus(`[data-act=menu][data-id="${id}"]`) }
+    if (e.key === 'Escape' && t.closest('[data-docform]')) { S.editDoc = null; S.addingDoc = false; renderDocs() }
+  })
+  root.addEventListener('focusout', e => {
+    const t = e.target
+    if (t.dataset.edit || t.dataset.when) setTimeout(() => { if (S.edit && !document.activeElement?.closest(`[data-editrow="${S.edit}"]`)) commitEdit() }, 0)
+    if (t.dataset.new) setTimeout(() => { if (S.adding && !document.activeElement?.dataset?.new) commitNew() }, 0)
+  })
+  root.addEventListener('submit', e => {
+    const f = e.target.closest('[data-docform]'); if (!f) return
+    e.preventDefault()
+    const v = Object.fromEntries(new FormData(f)); v.title = v.title.trim(); if (!v.title) return
+    v.url = v.url.trim() || 'https://example.edu/'
+    if (f.dataset.docform === 'new') {
+      const snap = snapshot(); S.docs.push({ id: nid('d'), ...v }); S.addingDoc = false; renderDocs()
+      toast('Added. Jordan Lee has one more document to read.', () => restore(snap))
+    } else { Object.assign(S.docs.find(x => x.id === f.dataset.docform), v); S.editDoc = null; renderDocs(); toast('Document saved') }
+  })
+  document.addEventListener('click', e => { if (S.menu && !e.target.closest('[data-ovmenu],[data-act=menu]')) { S.menu = null; renderDocs() } })
+
+  $('[data-add-doc]').innerHTML = `${icon('plus')}Add a link`
+  $('[data-req]').innerHTML = `${icon('lock')}Required before handover step 2`
   render()
 }
-
-$('#content').addEventListener('click', e => {
-  const b = e.target.closest('[data-act],[data-role]'); if (!b) return
-  if (b.dataset.role) { S.role = b.dataset.role; S.menu = null; S.editItem = null; return render() }
-  const id = b.dataset.id, a = b.dataset.act, item = S.items.find(i => i.id === id)
-  if (a === 'menu') { S.menu = S.menu === id ? null : id; renderDocs(); const m = $('.menu button:not([disabled])'); m && m.focus(); return }
-  if (a === 'doc-edit') { S.editDoc = id; S.menu = null; S.addingDoc = false; return render() }
-  if (a === 'doc-up' || a === 'doc-down') { moveDoc(id, a === 'doc-up' ? -1 : 1); render(); const mb = $(`[data-act=menu][data-id="${id}"]`); mb && mb.focus(); return }
-  if (a === 'doc-rm') {
-    const snap = snapshot(), d = S.docs.find(x => x.id === id); S.docs = S.docs.filter(x => x.id !== id); S.menu = null; render()
-    return toast(`Removed “${d.title}”`, () => restore(snap))
-  }
-  if (a === 'doc-cancel') { S.editDoc = null; S.addingDoc = false; return render() }
-  if (a === 'it-edit') { S.editItem = id; S.editOrig = item.title; return render() }
-  if (a === 'it-time') { item.timing = TIMES[(TIMES.indexOf(item.timing) + 1) % TIMES.length]; render(); $(`[data-act=it-time][data-id="${id}"]`).focus(); return }
-  if (a === 'it-scope') {
-    item.scope = item.scope === 'all' ? S.role : 'all'; render(); $(`[data-act=it-scope][data-id="${id}"]`).focus()
-    return toast(item.scope === 'all' ? `Every role gets “${item.title}” now` : `Only ${roleOf(S.role).name} gets “${item.title}” now`)
-  }
-  if (a === 'it-rm') { const snap = snapshot(); S.items = S.items.filter(i => i.id !== id); render(); return toast(`Deleted “${item.title}”`, () => restore(snap)) }
-  if (a === 'starter') {
-    const role = roleOf(S.role)
-    STARTER[S.role].forEach(([t, s, tm]) => S.items.push(it(nid('i'), t, s, tm, S.role)))
-    render(); return toast(`Added ${STARTER[S.role].length} starter items for ${role.name}`, () => { S.items = S.items.filter(i => !(i.scope === S.role && STARTER[S.role].some(x => x[0] === i.title))); render() })
-  }
-  if (a === 'sync') {
-    if (!copyDiff()) return toast(`${HANDOVER.first}’s copy already matches`)
-    const old = S.copy; S.copy = sig(forRole(HANDOVER.role)); render()
-    return toast(`${HANDOVER.next}’s handover now has ${forRole(HANDOVER.role).length} items`, () => { S.copy = old; render() })
-  }
-  if (a === 'talked') toast('In the real handover this finishes step 4')
-})
-$('#content').addEventListener('change', e => {
-  const t = e.target
-  if (t.dataset.pvDoc) { t.checked ? S.read.add(t.dataset.pvDoc) : S.read.delete(t.dataset.pvDoc); renderPreview() }
-  if (t.dataset.pvItem) { t.checked ? S.done.add(t.dataset.pvItem) : S.done.delete(t.dataset.pvItem); renderPreview() }
-})
-$('#content').addEventListener('keydown', e => {
-  const t = e.target
-  if (t.dataset.edit) { if (e.key === 'Enter') { e.preventDefault(); commitItem(t.dataset.edit) } if (e.key === 'Escape') commitItem(t.dataset.edit, true) }
-  if (e.key === 'Escape' && S.menu) { const id = S.menu; S.menu = null; renderDocs(); $(`[data-act=menu][data-id="${id}"]`).focus() }
-  if (e.key === 'Escape' && t.closest('[data-docform]')) { S.editDoc = null; S.addingDoc = false; render() }
-})
-$('#content').addEventListener('focusout', e => { const t = e.target; if (t.dataset && t.dataset.edit) setTimeout(() => commitItem(t.dataset.edit), 0) })
-$('#content').addEventListener('input', e => { if (e.target.dataset.edit) { const i = S.items.find(x => x.id === e.target.dataset.edit); /* live preview while typing */
-  if (i && e.target.value.trim()) { i.title = e.target.value.trim(); renderPreview() } } })
-$('#content').addEventListener('submit', e => {
-  const f = e.target.closest('[data-docform]'); if (!f) return
-  e.preventDefault()
-  const v = Object.fromEntries(new FormData(f)); v.title = v.title.trim(); if (!v.title) return
-  v.url = v.url.trim() || 'https://example.edu/'
-  if (f.dataset.docform === 'new') {
-    const snap = snapshot(), d = { id: nid('d'), ...v }; S.docs.push(d); S.addingDoc = false; render()
-    toast('Added. Jordan Lee has one more document to read.', () => restore(snap))
-  } else { Object.assign(S.docs.find(x => x.id === f.dataset.docform), v); S.editDoc = null; render(); toast('Document saved') }
-})
-document.addEventListener('click', e => { if (S.menu && !e.target.closest('.menu,[data-act=menu]')) { S.menu = null; renderDocs() } })
-
-$('#add-doc').onclick = () => { S.addingDoc = true; S.editDoc = null; render() }
-$('#reset-docs').onclick = () => { const snap = snapshot(); S.docs = clone(SCHOOL_DOCS); S.editDoc = null; S.addingDoc = false; render(); toast('Back to the 6 school documents', () => restore(snap)) }
-$('#add-item').onclick = () => {
-  if (S.editItem) commitItem(S.editItem)
-  const n = it(nid('i'), '', null, null, S.role); S.items.push(n); S.editItem = n.id; S.newItem = n.id; render()
-}
-$('#demo-empty').onclick = () => { const snap = snapshot(); S.items = []; render(); toast('Checklist cleared (prototype only)', () => restore(snap)) }
-
-/* ---------- Paste modal ---------- */
-const parse = txt => { let sec = null; const out = []; txt.split(/\r?\n/).forEach(l => {
-  l = l.trim().replace(/^([-*•]|\d+[.)])\s+/, ''); if (!l) return
-  if (l.endsWith(':')) sec = l.slice(0, -1).trim() || null; else out.push({ title: l, section: sec }) }); return out }
-function renderPaste() {
-  const p = parse($('#mp-text').value); let last
-  $('#mp-prev').innerHTML = p.length ? p.map(x => `${x.section !== last ? `<div class="s">${esc((last = x.section) || 'No section')}</div>` : ''}<div>${esc(x.title)}</div>`).join('')
-    : '<span class="muted small">The preview shows up here.</span>'
-  $('#mp-add').textContent = p.length ? `Add ${p.length} for ${roleOf(S.role).name}` : 'Add'
-  $('#mp-add').disabled = !p.length
-}
-let lastFocus
-function openModal(id) { lastFocus = document.activeElement; const m = $(id); m.classList.add('open'); ($('textarea', m) || $('[data-close]', m)).focus() }
-function closeModal(m) { m.classList.remove('open'); lastFocus && lastFocus.focus() }
-$$('.modal [data-close]').forEach(b => { if (b.classList.contains('ib')) b.innerHTML = icon('x'); b.onclick = () => closeModal(b.closest('.modal')) })
-$$('.modal').forEach(m => { m.addEventListener('click', e => { if (e.target === m) closeModal(m) }); m.addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); closeModal(m) } }) })
-$('#paste').onclick = () => { $('#mp-text').value = ''; renderPaste(); openModal('#m-paste') }
-$('#mp-text').oninput = renderPaste
-$('#mp-add').onclick = () => {
-  const p = parse($('#mp-text').value), snap = snapshot()
-  p.forEach(x => S.items.push(it(nid('i'), x.title, x.section, null, S.role))); closeModal($('#m-paste')); render()
-  toast(`Added ${p.length} items for ${roleOf(S.role).name}`, () => restore(snap))
-}
-
-/* ---------- All roles (read only) ---------- */
-$('#open-all').onclick = () => {
-  const teams = []; ROLES.forEach(r => { const t = teams.find(x => x.t === r.team); t ? t.n++ : teams.push({ t: r.team, n: 1 }) })
-  const rows = grouped(S.items).map(g => `${g.s ? `<tr class="g"><td colspan="${ROLES.length + 1}">${esc(g.s)}</td></tr>` : ''}${g.list.map(i =>
-    `<tr><td>${esc(i.title)}${i.timing ? ` <span class="small muted">· ${esc(i.timing)}</span>` : ''}</td>${ROLES.map(r =>
-      `<td class="c"><i class="mdot ${gets(i, r.id) ? 'on' : ''}"></i><span class="sr">${gets(i, r.id) ? 'Gets it' : 'Does not get it'}</span></td>`).join('')}</tr>`).join('')}`).join('')
-  $('#mx').innerHTML = `<thead><tr><th></th>${teams.map(t => `<th class="team" colspan="${t.n}">${esc(t.t)}</th>`).join('')}</tr>
-    <tr><th>Item</th>${ROLES.map(r => `<th class="c">${esc(r.name)}</th>`).join('')}</tr></thead>
-    <tbody>${rows || `<tr><td colspan="${ROLES.length + 1}" class="muted">No checklist items yet.</td></tr>`}</tbody>`
-  openModal('#m-all')
-}
-
-/* ---------- Preview placement ---------- */
-const mq = matchMedia('(min-width:1101px)')
-const place = () => { $('#pv-d').open = mq.matches }
-mq.addEventListener('change', place); place()
-$('#add-doc').innerHTML = `${icon('plus')}Add a link`
-render()
-}</script>
+initOfficersView(document.getElementById('officers-view'))
+</script>
 </body></html>
