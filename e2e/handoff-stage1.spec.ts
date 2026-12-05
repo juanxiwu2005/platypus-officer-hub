@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test"
-import { openMore, viewAs } from "./helpers"
+import { openMore, viewAs, viewAsNames } from "./helpers"
 import { expectStep, handOver, nameNext, openRoleFromBoard, openRolePage, setLearning, incomingIdOf, stepOf } from "./handoffHelpers"
 
 // Handoff stage 1 (docs/HANDOFF_EXECUTION_PLAN.md §3), on the five-step role page (2026-11-29,
@@ -16,7 +16,7 @@ test("after a role handover, Settings still save and the former officer leaves t
   await handOver(page, "r-fin", { name: "Incoming Treasurer (example)" })
   await expect(page.locator("main")).toContainText("Handed over to Incoming Treasurer (example)")
   await openMore(page)
-  const options = await page.getByTestId("view-as").locator("option").allTextContents()
+  const options = await viewAsNames(page)
   expect(options.some(o => o.startsWith("Incoming Treasurer (example)"))).toBe(true)
   expect(options.some(o => o.startsWith("Maya"))).toBe(false)
   await page.keyboard.press("Escape")

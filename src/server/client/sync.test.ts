@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest"
 import { seedDemo } from "../../data/seed"
 import { reducer, type Action } from "../../data/store"
 import type { DemoState } from "../../data/types"
-import type { ActionsResponse, ClubSnapshot } from "../contract"
+import type { ActionsResponse, ClubSnapshot, TestToolResponse } from "../contract"
 import { ClubApiError, type ClubApi } from "./api"
 import { ClubSync, type SyncStatus } from "./sync"
 
@@ -13,18 +13,22 @@ const base = () => seedDemo(undefined, "v2")
 const snap = (state: DemoState, version: number): ClubSnapshot => ({ clubId: CLUB, version, personId: state.viewerId, state })
 
 type Pending = { actions: Action[]; actAs?: string; resolve: (r: ActionsResponse) => void; reject: (e: unknown) => void }
+type PendingTest = { kind: string; date?: string; resolve: (r: TestToolResponse) => void; reject: (e: unknown) => void }
 
 function scriptedApi() {
   const calls: Pending[] = []
+  const tests: PendingTest[] = []
+  const loads: string[] = []
   const api: ClubApi = {
     me: async () => { throw new Error("unused") },
-    load: async () => ({ ok: true, unchanged: true, version: 0 }),
+    load: async club => { loads.push(club); return { ok: true, unchanged: true, version: 0 } },
     actions: (_club, actions, actAs) => new Promise((resolve, reject) => calls.push({ actions, actAs, resolve, reject })),
     create: async action => ({ ok: true, snapshot: snap(reducer(base(), action), 1) }),
     seats: async () => { throw new Error("unused") },
     join: async () => { throw new Error("unused") },
+    test: (kind, _club, date) => new Promise((resolve, reject) => tests.push({ kind, date, resolve, reject })),
   }
-  return { api, calls }
+  return { api, calls, tests, loads }
 }
 const tick = () => new Promise(r => setTimeout(r, 0))
 
@@ -200,6 +204,53 @@ describe("ClubSync", () => {
       expect(sync.actingAs).toBeNull()
       expect(sync.testViewAs).toBe(false)
       expect(shown.at(-1)!.viewerId).toBe(own)
+    })
+  })
+
+  describe("test tools (DECISIONS.md §10)", () => {
+    const allowed = (state: DemoState, version: number): ClubSnapshot => ({ ...snap(state, version), testTools: true, testViewAs: true })
+
+    it("says whether the server allows them", () => {
+      const { api } = scriptedApi()
+      expect(new ClubSync(api, snap(base(), 1)).testTools).toBe(false)
+      expect(new ClubSync(api, allowed(base(), 1)).testTools).toBe(true)
+    })
+
+    it("runs a tool on the server and shows the club it answers with, keeping the member being tested as", async () => {
+      const { api, tests } = scriptedApi()
+      const start = base()
+      const member = start.people.find(p => p.id !== start.viewerId && start.roles.some(r => r.holderId === p.id))!.id
+      const sync = new ClubSync(api, allowed(start, 4))
+      const shown: DemoState[] = []
+      sync.attach(s => shown.push(s))
+      sync.actAs(member)
+      const running = sync.testTool({ kind: "clock", date: "2026-12-10" })
+      expect(tests).toEqual([expect.objectContaining({ kind: "clock", date: "2026-12-10" })])
+      tests[0].resolve({ ok: true, snapshot: allowed({ ...start, today: "2026-12-10" }, 5) })
+      expect(await running).toEqual({ ok: true })
+      expect(sync.version).toBe(5)
+      expect(shown.at(-1)).toMatchObject({ today: "2026-12-10", viewerId: member })
+    })
+
+    it("waits for this browser's own changes to be saved first", async () => {
+      const { api, calls, tests } = scriptedApi()
+      const sync = new ClubSync(api, allowed(base(), 1))
+      sync.send([{ type: "setAi", enabled: false }])
+      expect(calls).toHaveLength(1)
+      const r = await sync.testTool({ kind: "reset" })
+      expect(r.ok).toBe(false)
+      expect(tests).toEqual([])
+    })
+
+    it("passes the server's refusal on and loads the club again", async () => {
+      const { api, tests, loads } = scriptedApi()
+      const sync = new ClubSync(api, allowed(base(), 1))
+      const running = sync.testTool({ kind: "fresh" })
+      tests[0].reject(new ClubApiError(403, "not_allowed", "Test tools are not switched on for this club."))
+      expect(await running).toEqual({ ok: false, message: "Test tools are not switched on for this club." })
+      await tick()
+      expect(loads).toEqual([CLUB])
+      expect(sync.status).toEqual({ kind: "saved" })
     })
   })
 })

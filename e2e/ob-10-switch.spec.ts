@@ -45,7 +45,7 @@ test("a first visit runs welcome → founder flow → invite → officer preview
   expect(forbidden).toEqual([])
 })
 
-test("Replay walkthrough from the Demo menu starts the same flow and records a second attempt", async ({ page }) => {
+test("Replay walkthrough from the Test dialog starts the same flow and records a second attempt", async ({ page }) => {
   await page.goto(WELCOME_ON)
   await page.getByRole("button", { name: c.explore }).click()
   await page.goto("/#/welcome/start")
@@ -60,7 +60,7 @@ test("the old classic link enters the same founder setup", async ({ page }) => {
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(c.founder.name.title)
 })
 
-test("the Demo menu has two test buttons that open the onboarding pages without recording anything and without any URL flag", async ({ page }) => {
+test("the Test dialog has two test buttons that open the onboarding pages without recording anything and without any URL flag", async ({ page }) => {
   await page.goto("/#/")                                    // no ?walkthrough=1, no private window
   await openDemoMenu(page)
   await page.getByTestId("test-onboarding-president").click()

@@ -7,9 +7,8 @@ async function reset(page: Page) {
   await page.evaluate(() => window.localStorage.clear())
   await page.reload()
   await openDemoMenu(page)
-  const button = page.getByTestId("reset-demo")
-  await button.click()
-  await button.click()   // asks twice before it wipes anything
+  await page.getByTestId("reset-demo").click()          // asks once before it wipes anything (DECISIONS.md §10)
+  await page.getByTestId("reset-demo-confirm").click()
 }
 const toast = (page: Page) => page.locator(".toast")
 
@@ -22,10 +21,10 @@ test.describe("with motion", () => {
     await openDemoMenu(page)
     const frames = await page.evaluate(async () => {
       const out: { o: number; y: number; state: string | null }[] = []
-      const button = document.querySelector("[data-testid=reset-demo]") as HTMLElement
       const frame = () => new Promise(requestAnimationFrame)
-      button.click(); await frame(); await frame()   // the first click only arms the button; React needs a frame to show that
-      button.click()
+      ;(document.querySelector("[data-testid=reset-demo]") as HTMLElement).click()
+      await frame(); await frame()   // Reset only opens the confirm step; React needs a frame to show it
+      ;(document.querySelector("[data-testid=reset-demo-confirm]") as HTMLElement).click()
       const t0 = performance.now()
       while (performance.now() - t0 < 3100) {
         const el = document.querySelector(".toast")
@@ -46,8 +45,7 @@ test.describe("with motion", () => {
     await reset(page)
     await expect(toast(page)).toHaveCount(1)
     await openDemoMenu(page)
-    const button = page.getByTestId("reset-demo")
-    await button.click(); await button.click()
+    await page.getByTestId("reset-demo").click(); await page.getByTestId("reset-demo-confirm").click()
     expect(await toast(page).count()).toBe(1)
   })
   test("on a phone it is narrower than the screen and clears the Ask button", async ({ page }) => {

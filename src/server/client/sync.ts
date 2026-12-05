@@ -1,4 +1,4 @@
-import { reducer, type Action, type RemoteStore } from "../../data/store"
+import { reducer, TEST_TOOL_MESSAGES, type Action, type RemoteStore, type TestToolRequest, type TestToolResult } from "../../data/store"
 import type { DemoState } from "../../data/types"
 import type { ClubSnapshot } from "../contract"
 import { MAX_ACTIONS_PER_REQUEST } from "../contract"
@@ -15,6 +15,9 @@ import { ClubApiError, type ClubApi } from "./api"
  * Test-mode member switching (docs/server-migration/PLAN.md): when the server says it is allowed (`testViewAs` on the snapshot),
  * `actAs` changes whose view this browser shows, locally, without sending setViewer. Each action remembers who it was made as,
  * and is sent with that person as `actAs`, so the server runs it under that member's own permission rules.
+ *
+ * The test tools (DECISIONS.md §10): when the server says they are allowed (`testTools`), `testTool` runs reset, start fresh or
+ * move clock on the server, once this browser's own changes have been saved, and shows the club the server answers with.
  */
 export type SyncStatus =
   | { kind: "saved" }
@@ -28,6 +31,7 @@ export type SyncStatus =
 interface Queued { action: Action; actAs: string | null }
 
 export const POLL_MS = 15_000
+export const TEST_TOOL_WAIT = "Your last changes are still saving. Try again in a moment."
 const RETRY_MS = [1_000, 2_000, 5_000, 10_000, 30_000]
 
 export class ClubSync implements RemoteStore {
@@ -57,6 +61,27 @@ export class ClubSync implements RemoteStore {
   get testViewAs(): boolean { return this.confirmed?.testViewAs === true }
   /** The member this browser is testing as, or null for the account's own seat. */
   get actingAs(): string | null { return this.acting }
+  /** Whether the server allows the test tools (reset, start fresh, move clock) for this account in this club. */
+  get testTools(): boolean { return this.confirmed?.testTools === true }
+
+  /**
+   * Run a test tool on the server. Refused while changes are still being saved (their club would be replaced underneath them).
+   * The answer's club replaces this browser's copy; the member being tested as stays when they are still in the club.
+   */
+  async testTool(request: TestToolRequest): Promise<TestToolResult> {
+    if (this.stopped || !this.confirmed) return { ok: false, message: TEST_TOOL_MESSAGES.refused }
+    if (this.busy || this.timer !== null) return { ok: false, message: TEST_TOOL_WAIT }
+    try {
+      const r = await this.api.test(request.kind, this.confirmed.clubId, request.kind === "clock" ? request.date : undefined)
+      this.take(r.snapshot)
+      return { ok: true }
+    } catch (e) {
+      if (e instanceof ClubApiError && (e.reason === "signin" || e.reason === "not_member")) this.failed(e, false)
+      // A refusal may mean the server stopped allowing the tools: load again and follow its answer.
+      void this.reload()
+      return { ok: false, message: e instanceof ClubApiError ? e.message : TEST_TOOL_MESSAGES.refused }
+    }
+  }
 
   onActing(listener: (personId: string | null) => void): () => void { this.actingListeners.add(listener); return () => this.actingListeners.delete(listener) }
 

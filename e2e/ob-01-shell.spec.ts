@@ -28,7 +28,7 @@ test("the welcome page has no progress chain or app frame", async ({ page }) => 
   for (const path of ["/#/welcome"]) {
     await page.goto(path)
     await expect(page.getByRole("list", { name: "Walkthrough progress" })).toHaveCount(0)
-    await expect(page.getByRole("combobox", { name: "View as" })).toHaveCount(0)
+    await expect(page.getByTestId("test-tools")).toHaveCount(0)
   }
 })
 

@@ -1,6 +1,7 @@
 import type { DemoState } from "../data/types"
-import type { ActionsResponse, ClubError, ClubErrorReason, ClubSnapshot, LoadResponse, MeResponse, SeatsResponse } from "./contract"
-import { actorFor, applyForPerson, catchUpToday, claimableSeat, dateIn, DEFAULT_TIME_ZONE, mayTestViewAs, newClub, personalize, validActions, type Actor } from "./core"
+import type { TestToolKind } from "../data/store"
+import type { ActionsResponse, ClubError, ClubErrorReason, ClubSnapshot, LoadResponse, MeResponse, SeatsResponse, TestToolResponse } from "./contract"
+import { actorFor, applyForPerson, catchUpToday, claimableSeat, dateIn, DEFAULT_TIME_ZONE, mayTestViewAs, mayUseTestTools, moveClubClock, newClub, personalize, rebuildClub, validActions, type Actor, type TestGate } from "./core"
 
 /**
  * /api/club/* without the network (server migration step 1). netlify/functions/club.mts reads the request and passes the
@@ -15,6 +16,11 @@ export interface ClubRow {
   version: number
   /** IANA time zone of the club: its date moves forward by this zone's calendar day. */
   timezone: string
+  /**
+   * A test club (migration 20261205000000): the only kind the test tools may change. Read only while PLATYPUS_TEST_TOOLS is on;
+   * absent counts as false.
+   */
+  is_test?: boolean
 }
 
 export interface MemberRow {
@@ -28,6 +34,9 @@ export interface MemberRow {
  * account's own seat; `actingAs` is the member the change ran as during test-mode member switching.
  */
 export interface AuditNote { userId: string; personId: string; actions: string[]; actingAs?: string }
+
+/** Who used which test tool, and for the clock the date it moved to. Never any club content. */
+export interface TestAuditNote { userId: string; personId: string; tool: TestToolKind; date?: string }
 
 export interface ClubDb {
   /** The account an access token belongs to, or null when the token is missing, expired or not valid. */
@@ -45,11 +54,16 @@ export interface ClubDb {
   joinClub(userId: string, invite: string, personId: string): Promise<"joined" | "invalid" | "already_member" | "seat_taken">
   /** The person ids already held by an account in this club. */
   seatHolders(clubId: string): Promise<string[]>
+  /**
+   * A test tool's change (DECISIONS.md §10): compare and swap as saveClub, but only for a test club, and in the same transaction
+   * the stored club (at `fromVersion`) is copied to a backup and the audit row names the tool. False when somebody saved first.
+   */
+  saveTestChange(clubId: string, fromVersion: number, state: DemoState, name: string, audit: TestAuditNote): Promise<boolean>
 }
 
 export interface Reply { status: number; body: unknown }
 
-export type ClubOp = "me" | "load" | "actions" | "create" | "join" | "seats"
+export type ClubOp = "me" | "load" | "actions" | "create" | "join" | "seats" | "test_reset" | "test_fresh" | "test_clock"
 
 const MESSAGES: Record<ClubErrorReason, string> = {
   signin: "Sign in again to continue.",
@@ -59,8 +73,9 @@ const MESSAGES: Record<ClubErrorReason, string> = {
   already_member: "You are already a member of this club.",
   busy: "The club changed while saving. Try again.",
   unavailable: "The club could not be reached. Try again in a moment.",
+  not_allowed: "Test tools are not switched on for this club.",
 }
-const STATUS: Record<ClubErrorReason, number> = { signin: 401, not_member: 403, invalid: 400, seat_taken: 409, already_member: 409, busy: 409, unavailable: 503 }
+const STATUS: Record<ClubErrorReason, number> = { signin: 401, not_member: 403, invalid: 400, seat_taken: 409, already_member: 409, busy: 409, unavailable: 503, not_allowed: 403 }
 
 export const fail = (reason: ClubErrorReason): Reply => ({ status: STATUS[reason], body: { ok: false, reason, message: MESSAGES[reason] } satisfies ClubError })
 const ok = (body: unknown): Reply => ({ status: 200, body })
@@ -77,16 +92,20 @@ export interface ClubRequest {
   /** Query parameters for GET requests. */
   query?: URLSearchParams
   now: number
-  /** Test-mode member switching is switched on for this server (PLATYPUS_TEST_VIEW_AS=on). Off when absent. */
+  /** Test-mode member switching is switched on for this server (legacy PLATYPUS_TEST_VIEW_AS=on). Off when absent. */
   testViewAs?: boolean
+  /** The test tools are switched on for this server (PLATYPUS_TEST_TOOLS=on): they also allow member switching, in test clubs. */
+  testTools?: boolean
 }
+
+const gateFor = (req: ClubRequest, row: Pick<ClubRow, "is_test"> | null): TestGate =>
+  ({ viewAs: req.testViewAs === true, tools: req.testTools === true, isTest: row?.is_test === true })
 
 export async function handleClub(req: ClubRequest, db: ClubDb): Promise<Reply> {
   // The seat list needs no account: a person opening an invite link picks their seat before they sign up.
   if (req.op === "seats") return openSeats(req, db)
   const user = req.token ? await db.userFromToken(req.token) : null
   if (!user) return fail("signin")
-  const flag = req.testViewAs === true
   const note = (personId: string, actions: string[], actor: Actor): AuditNote =>
     ({ userId: user.id, personId, actions, ...(actor.ok && actor.actingAs ? { actingAs: actor.actingAs } : {}) })
   switch (req.op) {
@@ -102,15 +121,15 @@ export async function handleClub(req: ClubRequest, db: ClubDb): Promise<Reply> {
       // A test-mode actAs the server does not allow is ignored here: the club loads as the account's own seat.
       const own: Actor = { ok: true, personId: member.person_id }
       const seen: { actor: Actor } = { actor: own }
-      const saved = await saveWith(db, clubId, state => {
-        const actor = actorFor(state, member.person_id, req.query?.get("actAs") ?? undefined, flag)
+      const saved = await saveWith(db, clubId, (state, row) => {
+        const actor = actorFor(state, member.person_id, req.query?.get("actAs") ?? undefined, gateFor(req, row))
         seen.actor = actor.ok ? actor : own
         return state
       }, req.now, () => note(member.person_id, [], seen.actor))
       if (!saved || saved === "refused") return fail("busy")
       const since = Number(req.query?.get("since"))
       if (Number.isInteger(since) && since === saved.row.version) return ok({ ok: true, unchanged: true, version: since } satisfies LoadResponse)
-      return ok({ ok: true, snapshot: snapshot(saved.row, member.person_id, flag, seen.actor) } satisfies LoadResponse)
+      return ok({ ok: true, snapshot: snapshot(saved.row, member.person_id, gateFor(req, saved.row), seen.actor) } satisfies LoadResponse)
     }
     case "actions": {
       const body = req.body as { clubId?: unknown; actions?: unknown; actAs?: unknown } | undefined
@@ -121,9 +140,9 @@ export async function handleClub(req: ClubRequest, db: ClubDb): Promise<Reply> {
       if (!member) return fail("not_member")
       let refused: number[] = []
       const seen: { actor: Actor } = { actor: { ok: false } }
-      const saved = await saveWith(db, clubId, state => {
+      const saved = await saveWith(db, clubId, (state, row) => {
         // Test-mode member switching: an actAs the server does not allow refuses the whole request rather than running as the seat.
-        seen.actor = actorFor(state, member.person_id, body.actAs, flag)
+        seen.actor = actorFor(state, member.person_id, body.actAs, gateFor(req, row))
         if (!seen.actor.ok) return null
         const r = applyForPerson(state, seen.actor.personId, actions)
         refused = r.refused
@@ -131,13 +150,14 @@ export async function handleClub(req: ClubRequest, db: ClubDb): Promise<Reply> {
       }, req.now, () => note(member.person_id, actions.map(a => a.type), seen.actor))
       if (saved === "refused") return fail("invalid")
       if (!saved) return fail("busy")
-      return ok({ ok: true, snapshot: snapshot(saved.row, member.person_id, flag, seen.actor), refused } satisfies ActionsResponse)
+      return ok({ ok: true, snapshot: snapshot(saved.row, member.person_id, gateFor(req, saved.row), seen.actor), refused } satisfies ActionsResponse)
     }
     case "create": {
       const club = newClub(req.body as never, dateIn(DEFAULT_TIME_ZONE, req.now))
       if (!club.ok) return fail("invalid")
       const clubId = await db.createClub(user.id, club.name, club.invite, club.personId, club.state)
-      return ok({ ok: true, snapshot: snapshot({ id: clubId, version: 1, state: club.state }, club.personId, flag, { ok: true, personId: club.personId }) })
+      // A new club is never a test club: the owner marks one in the database.
+      return ok({ ok: true, snapshot: snapshot({ id: clubId, version: 1, state: club.state }, club.personId, gateFor(req, null), { ok: true, personId: club.personId }) })
     }
     case "join": {
       const body = req.body as { invite?: unknown; person?: unknown } | undefined
@@ -147,18 +167,54 @@ export async function handleClub(req: ClubRequest, db: ClubDb): Promise<Reply> {
       if (!club || !claimableSeat(club.state, person)) return fail("invalid")
       const outcome = await db.joinClub(user.id, invite, person)
       if (outcome !== "joined") return fail(outcome)
-      return ok({ ok: true, snapshot: snapshot(club, person, flag, { ok: true, personId: person }) })
+      return ok({ ok: true, snapshot: snapshot(club, person, gateFor(req, club), { ok: true, personId: person }) })
     }
+    case "test_reset": case "test_fresh": case "test_clock":
+      return testTool(req, db, user.id)
   }
 }
 
+const TOOL_OF: Record<"test_reset" | "test_fresh" | "test_clock", TestToolKind> = { test_reset: "reset", test_fresh: "fresh", test_clock: "clock" }
+
+/**
+ * POST /test/reset, /test/fresh, /test/clock (DECISIONS.md §10, REVIEW.md §5). Allowed only with PLATYPUS_TEST_TOOLS on, in a club
+ * marked `is_test`, for the account whose seat is the club's president; anything else is `not_allowed`. The change runs as that
+ * seat on the club brought up to today, and saveTestChange backs the stored club up and writes the audit row with it.
+ */
+async function testTool(req: ClubRequest, db: ClubDb, userId: string): Promise<Reply> {
+  if (req.testTools !== true) return fail("not_allowed")
+  const tool = TOOL_OF[req.op as keyof typeof TOOL_OF]
+  const body = req.body as { clubId?: unknown; date?: unknown } | undefined
+  const clubId = typeof body?.clubId === "string" ? body.clubId : ""
+  if (!UUID.test(clubId)) return fail("invalid")
+  const member = await db.membership(userId, clubId)
+  if (!member) return fail("not_member")
+  for (let attempt = 0; attempt < SAVE_ATTEMPTS; attempt++) {
+    const row = await db.loadClub(clubId)
+    if (!row) return fail("busy")
+    const gate = gateFor(req, row)
+    if (!mayUseTestTools(row.state, member.person_id, gate)) return fail("not_allowed")
+    const dated = catchUpToday(row.state, dateIn(row.timezone, req.now))
+    const next = tool === "clock" ? moveClubClock(dated, body?.date) : rebuildClub(dated, member.person_id, tool === "reset")
+    if (!next) return fail("invalid")
+    const name = next.org.name.trim() || row.name
+    const audit: TestAuditNote = { userId, personId: member.person_id, tool, ...(tool === "clock" ? { date: next.today } : {}) }
+    if (await db.saveTestChange(clubId, row.version, next, name, audit)) {
+      const saved: ClubRow = { ...row, state: next, name, version: row.version + 1 }
+      return ok({ ok: true, snapshot: snapshot(saved, member.person_id, gate, { ok: true, personId: member.person_id }) } satisfies TestToolResponse)
+    }
+  }
+  return fail("busy")
+}
+
 /** The club for one member. With an actor acting as someone else, the state is that person's view and `actingAs` names them. */
-function snapshot(row: Pick<ClubRow, "id" | "version" | "state">, personId: string, flag: boolean, actor: Actor): ClubSnapshot {
+function snapshot(row: Pick<ClubRow, "id" | "version" | "state">, personId: string, gate: TestGate, actor: Actor): ClubSnapshot {
   const actingAs = actor.ok ? actor.actingAs : undefined
   return {
     clubId: row.id, version: row.version, personId, state: personalize(row.state, actingAs ?? personId),
     ...(actingAs ? { actingAs } : {}),
-    ...(mayTestViewAs(row.state, personId, flag) ? { testViewAs: true } : {}),
+    ...(mayTestViewAs(row.state, personId, gate) ? { testViewAs: true } : {}),
+    ...(mayUseTestTools(row.state, personId, gate) ? { testTools: true } : {}),
   }
 }
 
@@ -184,12 +240,12 @@ async function openSeats(req: ClubRequest, db: ClubDb): Promise<Reply> {
  * SAVE_ATTEMPTS lost races, and "refused" (nothing written) when `change` returns null. An unchanged club is not written.
  * `audit` is read after `change`, so it can name who the change ran as.
  */
-async function saveWith(db: ClubDb, clubId: string, change: (state: DemoState) => DemoState | null, now: number, audit: () => AuditNote): Promise<{ row: ClubRow } | "refused" | null> {
+async function saveWith(db: ClubDb, clubId: string, change: (state: DemoState, row: ClubRow) => DemoState | null, now: number, audit: () => AuditNote): Promise<{ row: ClubRow } | "refused" | null> {
   for (let attempt = 0; attempt < SAVE_ATTEMPTS; attempt++) {
     const row = await db.loadClub(clubId)
     if (!row) return null
     const dated = catchUpToday(row.state, dateIn(row.timezone, now))
-    const next = change(dated)
+    const next = change(dated, row)
     if (next === null) return "refused"
     if (next === row.state || (dated === row.state && sameClub(next, row.state))) return { row }
     if (await db.saveClub(clubId, row.version, next, next.org.name.trim() || row.name, audit())) return { row: { ...row, state: next, name: next.org.name.trim() || row.name, version: row.version + 1 } }

@@ -61,7 +61,7 @@ async function session(page: Page) {
   // combines each person's tasks into one email in its own panel; a single-task reminder (ui.reminder, data dictionary §5.1) opens from Ask.
   // ob-7: a new club starts on automatic sending (Juanxi, 2026-12-02), so everything due on the day it was made was already sent. Two days
   // on (the board's "next check"), the next reminder is due and is reviewed by hand in the mode chosen above.
-  await page.getByTestId("demo-menu").click()
+  await page.getByTestId("test-tools").click()
   await page.getByTestId("clock-1").click(); await page.getByTestId("clock-1").click()
   await page.keyboard.press("Escape")
   await ask(page, "Remind Riley about the workshop checklist")
@@ -83,7 +83,7 @@ async function session(page: Page) {
   await page.getByRole("navigation", { name: "Plan" }).getByRole("link", { name: "Tasks" }).click()
   await expect(page.locator("main h1")).toHaveText("Tasks")
   await page.getByRole("combobox", { name: "Task scope" }).selectOption({ label: "Team tasks" })
-  await page.getByTestId("demo-menu").click()
+  await page.getByTestId("test-tools").click()
   await page.getByTestId("clock-1").click()
   await page.keyboard.press("Escape")
   // 4. A rule question, then its cited source (stopped too)

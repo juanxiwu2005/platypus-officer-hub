@@ -1,6 +1,6 @@
 import { expect, test, type TestInfo } from "@playwright/test"
 import { writeFile } from "node:fs/promises"
-import { viewAs } from "./helpers"
+import { expectViewer, viewAs } from "./helpers"
 
 async function attachJson(info: TestInfo, name: string, value: unknown) {
   const path = info.outputPath(name)
@@ -30,7 +30,7 @@ test("Today ships a small entry and requests no PDF or Word implementation", asy
   const totalInitialJsBytes = initialScripts.reduce((total, script) => total + script.bytes, 0)
   // Home interactions remain immediately available without a route download.
   await viewAs(page, "maya")
-  await expect(page.getByTestId("view-as")).toHaveValue("maya")
+  await expectViewer(page, "maya")
   await attachJson(info, "initial-network.json", { entryUrl, entryBytes: bytes, totalInitialJsBytes, initialScripts })
 })
 

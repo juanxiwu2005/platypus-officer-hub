@@ -16,7 +16,6 @@ import type { ServerConfig } from "./config"
 import { fill, serverCopy as c } from "./copy"
 import { clearPendingJoin, inviteInAddress, joinHash, readPendingJoin, savePendingJoin } from "./forms"
 import { ClubSync, POLL_MS, type SyncStatus } from "./sync"
-import { TestingAsBanner, TestViewAsMenu } from "./TestViewAs"
 
 /**
  * Server mode (server migration step 1, docs/server-migration/PLAN.md): sign in or create an account, then join a club from an
@@ -188,8 +187,8 @@ function Ready({ phase, onSignOut, onSignInAgain }: { phase: Extract<Phase, { ki
     return () => window.removeEventListener("hashchange", keep)
   }, [sync])
   const [dismissed, setDismissed] = useState<SyncStatus | null>(null)
-  // Test-mode member switching (TestViewAs.tsx) renders nothing unless the server allows it.
-  const session = useMemo(() => ({ email: phase.email, menu: <><TestViewAsMenu sync={sync} /><AccountMenu email={phase.email} onSignOut={onSignOut} /></>, banner: <TestingAsBanner sync={sync} /> }), [phase.email, onSignOut, sync])
+  // The top bar's Test pill (components/chrome/TestTools.tsx) reads ClubSync and shows only what the server allows.
+  const session = useMemo(() => ({ email: phase.email, menu: <AccountMenu email={phase.email} onSignOut={onSignOut} />, test: sync }), [phase.email, onSignOut, sync])
   return <ServerSessionContext.Provider value={session}>
     <StoreProvider initial={phase.state} initialLog={[]} remote={sync}>
       <HashRouter>

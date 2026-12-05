@@ -135,9 +135,9 @@ test("Reset demo clears an unsent edit: Maya's row opens with the rule-written e
   await page.keyboard.type(`\n${LINE}`)
   await expect(body).toHaveValue(new RegExp(`${LINE.replace(/[.?]/g, "\\$&")}$`))
   await closeRail(page)
-  await page.getByTestId("demo-menu").click()
+  await page.getByTestId("test-tools").click()
   await page.getByTestId("reset-demo").click()
-  await page.getByTestId("reset-demo").click()
+  await page.getByTestId("reset-demo-confirm").click()
   // Same tab, no reload: only the store's reset can clear the in-memory draft.
   await expect(page.getByText("Demo data reset")).toBeVisible()
   const again = await openDraft(page, "maya")

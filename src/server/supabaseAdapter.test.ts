@@ -82,4 +82,29 @@ describe("Supabase club adapter", () => {
     recordFetch([new Response("relation secret_table does not exist", { status: 500 })])
     await expect(supabaseClubDb({ url: URL_, key: "sb_secret_x" }).loadClub("c1")).rejects.toThrow("Supabase REST 500")
   })
+
+  it("reads is_test only while the test tools are on, so a database without the test migration keeps working", async () => {
+    let calls = recordFetch([[]])
+    await supabaseClubDb({ url: URL_, key: "sb_secret_x" }).loadClub("c1")
+    expect(calls[0].url).toBe(`${URL_}/rest/v1/clubs?select=id,name,invite_code,state,version,timezone&id=eq.c1`)
+    calls = recordFetch([[], []])
+    const db = supabaseClubDb({ url: URL_, key: "sb_secret_x" }, { testTools: true })
+    await db.loadClub("c1")
+    await db.clubByInvite("inv")
+    expect(calls.map(c => c.url)).toEqual([
+      `${URL_}/rest/v1/clubs?select=id,name,invite_code,state,version,timezone,is_test&id=eq.c1`,
+      `${URL_}/rest/v1/clubs?select=id,name,invite_code,state,version,timezone,is_test&invite_code=eq.inv`,
+    ])
+  })
+
+  it("saves a test tool's change through save_club_test_change, which backs up and audits in one transaction", async () => {
+    const calls = recordFetch([7, null])
+    const db = supabaseClubDb({ url: URL_, key: "sb_secret_x" }, { testTools: true })
+    const state = { org: { name: "Guild" } } as DemoState
+    expect(await db.saveTestChange("c1", 6, state, "Guild", { userId: "u1", personId: "p1", tool: "clock", date: "2026-12-10" })).toBe(true)
+    expect(calls[0].url).toBe(`${URL_}/rest/v1/rpc/save_club_test_change`)
+    expect(JSON.parse(String(calls[0].init.body))).toEqual({ p_club: "c1", p_from: 6, p_state: state, p_name: "Guild", p_actor: "u1", p_person: "p1", p_tool: "clock", p_date: "2026-12-10" })
+    expect(await db.saveTestChange("c1", 6, state, "Guild", { userId: "u1", personId: "p1", tool: "reset" })).toBe(false)
+    expect(JSON.parse(String(calls[1].init.body))).toMatchObject({ p_tool: "reset", p_date: null })
+  })
 })

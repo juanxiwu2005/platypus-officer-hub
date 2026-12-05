@@ -1,9 +1,11 @@
 import { reducer, type Action } from "../data/store"
 import { seedDemo } from "../data/seed"
+import { clubDraft } from "../data/settings"
 import { isOfficer, isPresident } from "../data/permissions"
 import type { DemoState } from "../data/types"
+import { validDate } from "../lib/commands"
 import { daysBetween } from "../lib/dates"
-import { MAX_ACTIONS_PER_REQUEST, SERVER_REFUSED_ACTIONS, type CreateRequest } from "./contract"
+import { MAX_ACTIONS_PER_REQUEST, MAX_CLOCK_DAYS, SERVER_REFUSED_ACTIONS, type CreateRequest } from "./contract"
 
 /**
  * The server's club rules (server migration step 1, docs/server-migration/PLAN.md). Pure functions: no network, no storage.
@@ -80,10 +82,55 @@ export function applyForPerson(state: DemoState, personId: string, actions: read
 }
 
 /**
- * Test-mode member switching (docs/server-migration/PLAN.md): whether this seat may run requests as another member. Only with the
- * server flag on, and only for the seat that holds the club's president role in the club's current record.
+ * What the server's test switches allow for one club (DECISIONS.md §10). `viewAs`: the legacy PLATYPUS_TEST_VIEW_AS, member
+ * switching only. `tools`: PLATYPUS_TEST_TOOLS, member switching and the test tools, both only in a club marked `is_test`.
  */
-export const mayTestViewAs = (state: DemoState, ownPersonId: string, flag: boolean): boolean => flag && isPresident(state, ownPersonId)
+export interface TestGate { viewAs: boolean; tools: boolean; isTest: boolean }
+
+export const NO_TEST_GATE: TestGate = { viewAs: false, tools: false, isTest: false }
+
+/**
+ * Test-mode member switching (docs/server-migration/PLAN.md): whether this seat may run requests as another member. Only with a
+ * test switch on (the legacy view-as switch, or the test tools in a test club), and only for the seat that holds the club's
+ * president role in the club's current record.
+ */
+export const mayTestViewAs = (state: DemoState, ownPersonId: string, gate: TestGate): boolean =>
+  (gate.viewAs || (gate.tools && gate.isTest)) && isPresident(state, ownPersonId)
+
+/** The test tools (reset, start fresh, move clock): only with PLATYPUS_TEST_TOOLS on, in a test club, for its president's seat. */
+export const mayUseTestTools = (state: DemoState, ownPersonId: string, gate: TestGate): boolean =>
+  gate.tools && gate.isTest && isPresident(state, ownPersonId)
+
+/**
+ * The test tools "Reset demo data" (`withSample`) and "Start fresh club": the club's own first-time setup run again on its current
+ * name, roles and people, with or without the fictional sample scenario (startWorkspace). Events, tasks and contacts are replaced;
+ * people, seats and the invite code stay, so every account keeps its seat. Runs as `presidentId`. Null when the setup refuses.
+ */
+export function rebuildClub(state: DemoState, presidentId: string, withSample: boolean): DemoState | null {
+  const invite = state.org.inviteCode
+  if (!/^[a-f0-9-]{36}$/i.test(invite ?? "")) return null
+  const settings = state.org.settings
+  const asPresident: DemoState = { ...state, viewerId: presidentId }
+  let next: DemoState
+  try {
+    next = reducer(asPresident, {
+      type: "completeSetup", draft: clubDraft(state), event: null, date: "", inviteCode: invite, sample: withSample,
+      taskDueDays: settings.taskDueDays, clubBufferBusinessDays: settings.clubBufferBusinessDays, reminderMode: settings.reminderMode ?? null,
+    })
+  } catch { return null }
+  return next === asPresident ? null : { ...next, viewerId: presidentId }
+}
+
+/**
+ * The test tool "Move clock": the club's date moves forward to `date` (YYYY-MM-DD), running each day's follow-ups as the app's
+ * clock does (catchUpToday). Only forward, and at most MAX_CLOCK_DAYS. Null for any other date.
+ */
+export function moveClubClock(state: DemoState, date: unknown): DemoState | null {
+  if (typeof date !== "string" || !validDate(date)) return null
+  const days = daysBetween(state.today, date)
+  if (days < 1 || days > MAX_CLOCK_DAYS) return null
+  return catchUpToday(state, date)
+}
 
 export type Actor = { ok: true; personId: string; actingAs?: string } | { ok: false }
 
@@ -91,9 +138,9 @@ export type Actor = { ok: true; personId: string; actingAs?: string } | { ok: fa
  * The person a request runs as. No `actAs`, or the account's own seat: the seat. Otherwise the named person, only when
  * mayTestViewAs allows it and the person is in this club's record; anything else is `{ ok: false }`.
  */
-export function actorFor(state: DemoState, ownPersonId: string, actAs: unknown, flag: boolean): Actor {
+export function actorFor(state: DemoState, ownPersonId: string, actAs: unknown, gate: TestGate): Actor {
   if (actAs === undefined || actAs === null || actAs === "" || actAs === ownPersonId) return { ok: true, personId: ownPersonId }
-  if (typeof actAs !== "string" || actAs.length > 100 || !mayTestViewAs(state, ownPersonId, flag)) return { ok: false }
+  if (typeof actAs !== "string" || actAs.length > 100 || !mayTestViewAs(state, ownPersonId, gate)) return { ok: false }
   if (!state.people.some(p => p.id === actAs)) return { ok: false }
   return { ok: true, personId: actAs, actingAs: actAs }
 }

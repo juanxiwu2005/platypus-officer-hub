@@ -35,7 +35,12 @@ async function rest<T>(c: SupabaseConfig, path: string, init: RequestInit = {}):
 
 const eq = (value: string) => `eq.${encodeURIComponent(value)}`
 
-export function supabaseClubDb(c: SupabaseConfig): ClubDb {
+/**
+ * `testTools`: PLATYPUS_TEST_TOOLS is on, so clubs are read with their `is_test` mark. Off, the column is not asked for, so the
+ * club API keeps working on a database without migration 20261205000000.
+ */
+export function supabaseClubDb(c: SupabaseConfig, options: { testTools?: boolean } = {}): ClubDb {
+  const columns = `id,name,invite_code,state,version,timezone${options.testTools ? ",is_test" : ""}`
   return {
     async userFromToken(token) {
       const res = await fetch(`${c.url}/auth/v1/user`, { headers: { apikey: c.key, authorization: `Bearer ${token}` } })
@@ -53,11 +58,11 @@ export function supabaseClubDb(c: SupabaseConfig): ClubDb {
       return rows[0] ?? null
     },
     async loadClub(clubId) {
-      const rows = await rest<ClubRow[]>(c, `clubs?select=id,name,invite_code,state,version,timezone&id=${eq(clubId)}`)
+      const rows = await rest<ClubRow[]>(c, `clubs?select=${columns}&id=${eq(clubId)}`)
       return rows[0] ?? null
     },
     async clubByInvite(invite) {
-      const rows = await rest<ClubRow[]>(c, `clubs?select=id,name,invite_code,state,version,timezone&invite_code=${eq(invite)}`)
+      const rows = await rest<ClubRow[]>(c, `clubs?select=${columns}&invite_code=${eq(invite)}`)
       return rows[0] ?? null
     },
     async saveClub(clubId, fromVersion, state: DemoState, name, audit) {
@@ -84,6 +89,15 @@ export function supabaseClubDb(c: SupabaseConfig): ClubDb {
     async seatHolders(clubId) {
       const rows = await rest<{ person_id: string }[]>(c, `club_members?select=person_id&club_id=${eq(clubId)}`)
       return rows.map(r => r.person_id)
+    },
+    async saveTestChange(clubId, fromVersion, state: DemoState, name, audit) {
+      // The database function (migration 20261205000000) checks is_test and the version, copies the stored club to club_backups,
+      // writes the new club and its audit row, all in one transaction. It returns the new version, or null when somebody saved first.
+      const version = await rest<number | null>(c, "rpc/save_club_test_change", {
+        method: "POST",
+        body: JSON.stringify({ p_club: clubId, p_from: fromVersion, p_state: state, p_name: name.slice(0, 200), p_actor: audit.userId, p_person: audit.personId, p_tool: audit.tool, p_date: audit.date ?? null }),
+      })
+      return typeof version === "number"
     },
   }
 }

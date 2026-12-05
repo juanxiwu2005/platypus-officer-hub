@@ -1,5 +1,5 @@
-import type { Action } from "../../data/store"
-import type { ActionsResponse, ClubError, ClubSnapshot, CreateRequest, LoadResponse, MeResponse, SeatsResponse } from "../contract"
+import type { Action, TestToolKind } from "../../data/store"
+import type { ActionsResponse, ClubError, ClubSnapshot, CreateRequest, LoadResponse, MeResponse, SeatsResponse, TestToolResponse } from "../contract"
 
 /** The browser's calls to /api/club/* (server migration step 1). Each carries the signed-in account's access token. */
 
@@ -18,6 +18,8 @@ export interface ClubApi {
   create(action: CreateRequest["action"]): Promise<{ ok: true; snapshot: ClubSnapshot }>
   seats(invite: string): Promise<SeatsResponse>
   join(invite: string, person: string): Promise<{ ok: true; snapshot: ClubSnapshot }>
+  /** The test tools (POST /test/reset, /test/fresh, /test/clock); `date` is the club date for the clock. */
+  test(kind: TestToolKind, clubId: string, date?: string): Promise<TestToolResponse>
 }
 
 const WAIT_MS = 20_000
@@ -67,5 +69,6 @@ export function clubApi(token: () => Promise<string | null>, base = "/api/club",
     // Readable before sign-in: an invite link shows its club's name and open seats first.
     seats: invite => call(`seats?invite=${encodeURIComponent(invite)}`, undefined, { anonymous: true }),
     join: (invite, person) => call("join", { invite, person }),
+    test: (kind, clubId, date) => call(`test/${kind}`, date === undefined ? { clubId } : { clubId, date }),
   }
 }
