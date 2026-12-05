@@ -1,0 +1,119 @@
+# Settings redesign: handoff and progress
+
+This file lets any new AI session (or person) pick the Settings redesign up without the original conversation. Keep it current: update it after every wave. Last updated: **2026-12-05, after app wave 2 was merged into `claude/bold-mendel-5muso7`.**
+
+Read first, in this order: `AGENTS.md`, `CLAUDE.md`, this file, `docs/settings-redesign/DECISIONS.md` (it overrides everything else, including `REVIEW.md` and the prototypes), then the `REVIEW.md` sections named below.
+
+## Where things are
+
+| Thing | Value |
+|---|---|
+| Repository | `juanxiwu2005/platypus-officer-hub` |
+| Work branch | `claude/bold-mendel-5muso7` (all waves merge here with `--no-ff`) |
+| Preview branch | `fix/batch1-pre-study-fixes` = Preview 24, draft PR #24. Fast-forward it to the work branch **only after Juanxi says yes** to that push. |
+| `main` | Never change, push to, merge or deploy without Juanxi's explicit approval. |
+| Supabase project | `wfdmptwilszjuzcvtkvu` |
+| Netlify site id | `3b5c991b-bb7c-417e-bb54-76379fc3f596` |
+| Prototypes | `docs/settings-redesign/prototypes/<area>/index.html` (links in `README.md`) |
+| Decisions | `docs/settings-redesign/DECISIONS.md` (§11 = Juanxi's answers, all binding) |
+| Main progress log | `docs/PROGRESS.md` (newest entry on top) |
+
+## The six-stage plan (approved by Juanxi on 2026-12-04)
+
+| Stage | What | Status |
+|---|---|---|
+| 1 | Prototypes updated to `DECISIONS.md` (kit, me, start, permissions, reminders, workflow, onboarding, people) | **Done** |
+| 2 | New officers matrix prototype inside People & teams; Juanxi reviews; 10 new questions answered (§11 items 10–19) | **Done** |
+| 3 | App wave 1: A1 test tools, A2 permissions, A3 one club per account, A4 route-dependency cleanup, A5 new-event bug batch | **Done**, on Preview 24, CI green at `d673f9e` |
+| 4 | App wave 2: B1 teams into People & teams, B2 reminders timeline, B3 navigation + Start here + Club profile + My preferences | **Merged into the work branch, not yet on Preview 24** (needs Juanxi's yes) |
+| 5 | App wave 3: C1 New officers matrix, C2 event workflows | Not started |
+| 6 | Full checks, CI on Preview 24, Juanxi's acceptance, then ask him about `main` | Not started |
+
+## What is done
+
+### Wave 1 (Preview 24, accepted by CI)
+- **A1 test tools** (DECISIONS §10): Test pill in the top bar (View as, Reset demo data, Start fresh club, Move clock). Server endpoints `POST /api/club/test/{reset,fresh,clock}` gated by env `PLATYPUS_TEST_TOOLS=on`, `clubs.is_test` and the president seat.
+- **A2 permissions** (§1.1, §5): `org.settings.permissions` map read by `can()`; only the president seat can save permissions; no presets; "Reset to recommended".
+- **A3 one club per account** (§3d): server refuses a second club; ADR `docs/adr/0001-one-club-per-account.md`.
+- **A4 route dependencies** (§1.4): `src/data/routeDependencyCleanup.ts`.
+- **A5 new-event batch** (§11.5): no copied sample officers, unclaimed seats not accepted, funding question on the money chain, no past dates, "General event" template.
+- CI fixes after the first Preview 24 run (e2e helpers, test tools seat labels, phone widths).
+
+### Outside the code (done on 2026-12-05)
+- Supabase: rolled-back dry run, then applied migrations `test_tools` (`supabase/migrations/20261205000000_test_tools.sql`) and `one_club_per_account` (`20261205010000_one_club_per_account.sql`).
+- Netlify: `PLATYPUS_TEST_TOOLS=on` for **Deploy Previews only** was added by Juanxi himself (the tool got a 403; do not route around it). It takes effect on the next preview build.
+- Juanxi's club "Student Entrepreneurship Organization" (`b63d4f56-bc8d-4543-ad53-6a49af1a2f14`) is marked `is_test = true`, as he asked.
+
+### Wave 2 (merged into the work branch)
+- **B1 teams** (§1.2, §4, §11.6, §11.17, REVIEW §3), branch `feat/settings-teams`: the Chart is the main People & teams view; teams are edited there (rename, colour, lead, roles, delete with a move dialog and Undo). `WorkflowTeams.tsx` deleted; the Event workflows tab links to People & teams. `deleteTeam` checks only current versions and saves a version first. One `defaultTeamFor`; browser and server migrate teams alike (`withWorkflowTeams`). Events show teams' current names. Stored keys `org.workflowTeams` / `org.workflowRoleTeams` unchanged.
+- **B2 reminders** (§1.3, §7, §11.1, §11.12, §11.13, REVIEW §2), branch `feat/settings-reminders`: two sending modes only (old values migrate to "I review, then Platypus sends"); `ReminderTimelineEditor.tsx` with draggable, keyboard and number-field handles; check-in counts from the club deadline; Overdue is a setting; "Suggest a cover" in recovery; reminder sending and reassignment use `can(…, "reminders.edit")`.
+- **B3 navigation, Start here, Club profile, My preferences** (§2, §3, §9, §11.4, §11.11, §11.19, REVIEW §7), branch `feat/settings-start-me`: three tab groups with new labels (ids unchanged, old links still work); Start here is the first tab; Goals and "Start a new club" hidden (data kept); My preferences without officer-message channel, Busy weeks and Reminder time (data kept); Calendar sync open at the top; the calendar link is stored on the person (`Person.calendarLink`, action `saveCalendarLink`) so it follows the account in server mode; busy weeks no longer used in scheduling (`BUSY_WEEKS_IN_SCHEDULING=false`).
+- Decision records added to the top of `docs/PRODUCT_PLAN.md` (December 5 block).
+
+## Juanxi's decisions so far
+
+All recorded in `DECISIONS.md` §1–§11. In short:
+- §11 items 1–9 (approved 2026-12-05): silence days count from the deadline; remove all permission presets; no third workflow point; hide Busy weeks and stop using them, keep data; fix the new-event bugs as one batch; preset teams deletable after moving; Supabase changes allowed after a rolled-back dry run; `PLATYPUS_TEST_TOOLS` for deploy previews only; each accepted wave is fast-forwarded into Preview 24, no per-area PRs, never `main` without approval.
+- §11 items 10–19: permissions stay president-only; "Review reported AI answers" stays in Playbook; hand-made tasks get no club deadline; "Suggest a cover" in recovery; ask event length at creation; task conditions are "Always" / "Only if …"; Plan-page task board deferred; deleting a team saves a workflow version first; "Update Jordan's copy too" is a button, never silent; Reminder time removed from My preferences, value kept.
+- Working rules from the conversation: reply to Juanxi in plain Chinese (he is not a programmer); repository text in English; ask before every push to Preview 24; save Netlify credits (no extra PRs or previews).
+
+## What is left
+
+### Stage 4 finish (wave 2)
+1. Ask Juanxi before fast-forwarding `fix/batch1-pre-study-fixes` to the work branch.
+2. Watch PR #24 CI (6 e2e shards + checks). e2e and `npm run words` only run in CI here (Playwright browsers cannot be downloaded in this environment; do not route around that). Read failing job logs with `gh api repos/juanxiwu2005/platypus-officer-hub/actions/jobs/<id>/logs`.
+3. Fix failures on the work branch, push, repeat.
+
+### Stage 5: wave 3 (two parallel worktrees)
+- **C1 New officers matrix** (DECISIONS §2d, §8, REVIEW §8). Make the role × item matrix the main editor again (`src/components/settings/OnboardingChecklist.tsx`, columns in `src/components/settings/onboarding/columns.ts`), restyled: sticky first column and header, rows grouped by "When", 32 px checkbox cells, column and row toggles with Undo, inline add/rename/delete with Undo, phone view one role at a time. Handover readings above it, unfolded. One "Shows on: Handover step 4 · Handoffs board" line. No live preview. It becomes a third view of People & teams ("Chart · Contact list · New officers"); then remove the "Onboarding & handover" tab from `src/components/settings/settingsNav.ts` and map its old `?tab=onboarding` link to People & teams. Reference: `prototypes/people/index.html` (New officers view).
+- **C2 Event workflows** (DECISIONS §6, REVIEW §4). New task in a team's row gets that team's lead role as owner (§6a); "Waits for" becomes a type-to-filter combobox that disables cycles and later-due tasks (§6b). REVIEW §4 plan: one deadline × team board, one selection at a time, ordered side panel, "Paste tasks" replaces Quick entry (no dependencies), "Usually lasts" in the template header, save hint, remove dead code (`timeline.ts`, most of `routing.ts`, `milestoneLayout.ts`, `taskLabel.ts`, parts of `model.ts`). Also §11.14 (ask event length at creation), §11.15 (conditions "Always" / "Only if …"), §11.18 ("Update Jordan's copy too" button). Reference: `prototypes/workflow/index.html`.
+- After both: merge, run all checks, update this file and `docs/PROGRESS.md`, ask Juanxi before pushing to Preview 24.
+
+### Stage 6
+Full CI on Preview 24, Juanxi's acceptance walk-through, then ask him whether to merge to `main`. Thesis backup sync is pending (no access to Juanxi's computer).
+
+### Known follow-ups (not yet decided or not yet done)
+- Funding question on new events is unticked by default (ask Juanxi if that is right).
+- `club_backups` rows are never pruned.
+- Old events keep the old step titles (events keep their snapshot).
+- Member onboarding's Reminders screen still asks for a channel and a time.
+- `src/reminders/draft.ts` still holds unused Gmail draft code; `silenceProtocol` day values are unused; `completeSetup` resets the reminder timeline.
+- "Team lead overrides the owner role" kept as decided on Nov 28; a team's lead now sets the default event lead.
+- Onboarding setup still says "work groups" (should say "Team", §1.2).
+- Old localStorage calendar-link keys stay until the officer saves the link again.
+
+## How to verify
+
+In the main checkout (`/home/claude/platypus-officer-hub` in the original session; any clone works):
+
+```
+npm run lint
+npm run build
+npm run typecheck:netlify
+CI=1 npx vitest run
+```
+
+e2e (`npx playwright test`) and `npm run words` need Playwright browsers; in the original environment they run only in GitHub CI on PR #24.
+
+Commit format: `[Settings][Claude] <summary>`, a blank line, then the co-author line. Sub-agents work in git worktrees (`git worktree add -b feat/settings-<area> /path <base>`) with a `node_modules` symlink, and never edit `docs/PROGRESS.md`, `docs/PRODUCT_PLAN.md`, Supabase or Netlify; the lead merges and writes the records. The shared sub-agent brief used so far is copied below.
+
+## Ready-to-paste prompt for a new AI session
+
+```
+You are continuing the Platypus Settings redesign for Juanxi (not a programmer; reply to him in plain Chinese; all repository text in English).
+Repository: juanxiwu2005/platypus-officer-hub, work branch claude/bold-mendel-5muso7.
+First read AGENTS.md, CLAUDE.md, docs/settings-redesign/PROGRESS.md (this handoff file), and docs/settings-redesign/DECISIONS.md (it overrides everything else).
+Continue from the first unfinished step under "What is left" in PROGRESS.md.
+Rules: never change, push to, merge or deploy main without Juanxi's explicit yes. Ask him before every push to fix/batch1-pre-study-fixes (Preview 24, PR #24). No extra PRs (Netlify credits). Fictional data only, deterministic dates. Do not route around blocked downloads or platform refusals. Run lint, build, typecheck:netlify and vitest before every push. After each wave, update docs/settings-redesign/PROGRESS.md and docs/PROGRESS.md.
+```
+
+## Sub-agent brief used for the app waves
+
+Each sub-agent got this common brief plus an area-specific task (area, sources, what to do, files not to touch):
+
+- Work only in your own worktree and branch; `node_modules` is a symlink, never install.
+- Read `AGENTS.md`, `DECISIONS.md` (overrides all), the named `REVIEW.md` sections, `docs/DESIGN_TOKENS.md`, the named prototype, and the code before editing.
+- English only; "Team" for groups of roles; fictional data; deterministic dates; preserve stored data with migrations in both the browser load path and the server path (`applyForPerson` in `src/server/core.ts`), with tests.
+- Interface rules from `AGENTS.md` §6: tokens only, reduced motion, no `transition: all`, no `!important`, keyboard access, 32 px targets.
+- Checks: lint, build, typecheck:netlify, vitest (full once at the end). Update e2e specs for changed flows and say they were not run.
+- Report under 300 words: changes by section, migrations and tests, check totals, e2e specs touched, files outside the area, risks, final commit.

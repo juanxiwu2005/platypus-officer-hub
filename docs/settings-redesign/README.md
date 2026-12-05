@@ -1,6 +1,6 @@
 # Settings redesign (Preview 24): handoff
 
-**Status (2026-12-05):** design stage. Review done, prototypes built, Juanxi's decisions recorded, and the open questions answered (`DECISIONS.md` §11). **Stage 1–2 of the approved plan are done: every prototype now follows `DECISIONS.md`.** No product code has been changed yet. Next: Juanxi reviews the updated prototypes, then the app is implemented in three waves.
+**Status (2026-12-05):** prototypes done and accepted; app waves 1 and 2 implemented (wave 1 on Preview 24). **For what is done, what is left and a prompt for a new session, read `PROGRESS.md` in this folder first.**
 
 Baseline reviewed: `fix/batch1-pre-study-fixes` (Preview 24, draft PR #24) at `f7da768`, which is identical to `claude/bold-mendel-5muso7` at that commit.
 
