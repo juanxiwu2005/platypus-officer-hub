@@ -80,8 +80,10 @@ test("task markers, a field edit, a hover card and time away are exported in ord
   await expect(page.getByTestId("demo-task")).toHaveText("· Task 2")
   await pill.focus()
   await page.keyboard.press("Enter")
-  for (let i = 0; i < 9; i++) await page.keyboard.press("Tab")        // View as, AI features, 1 … 6, then Done
-  await expect(tasks.getByRole("button", { name: "Task done" })).toBeFocused()
+  // Tab through the dialog (View as seats, AI features, Club data, Clock, tasks 1 … 6) until Done has focus: it is reachable by keyboard.
+  const taskDone = tasks.getByRole("button", { name: "Task done" })
+  for (let i = 0; i < 80 && !(await taskDone.evaluate(el => el === document.activeElement)); i++) await page.keyboard.press("Tab")
+  await expect(taskDone).toBeFocused()
   await page.keyboard.press("Enter")
   await expect(pill).toBeFocused()
   await expect(page.getByTestId("demo-task")).toHaveCount(0)

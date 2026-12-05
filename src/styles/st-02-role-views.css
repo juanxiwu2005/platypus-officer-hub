@@ -30,7 +30,8 @@
 .pm-fixed ul { display: flex; flex-wrap: wrap; gap: var(--s2) var(--s6); margin: 0; padding-left: var(--s6); color: var(--ink); font-size: var(--fs-sm); }
 @media (max-width: 560px) {
   .st-section:has(.pm-table) { padding: var(--s5); }
-  .pm-table .pm-right { min-width: 168px; padding-left: var(--s4); }
+  /* A fixed width, so a long rule name wraps instead of widening the sticky column past the screen and covering the role columns. */
+  .pm-table .pm-right { width: 168px; min-width: 168px; padding-left: var(--s4); }
   .pm-table .pm-col { width: 64px; min-width: 56px; }
   .pm-fixed ul { display: grid; }
 }

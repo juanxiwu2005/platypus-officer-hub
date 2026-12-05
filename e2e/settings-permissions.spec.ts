@@ -9,7 +9,9 @@ test("Permissions: compact rows, 32 px targets, and one line for changes from re
   const permissions = page.getByTestId("permissions-settings")
   await expect(permissions.getByTestId("permissions-diff")).toHaveText("Matches recommended")
   const row = permissions.getByTestId("capability-events.create")
-  expect((await row.boundingBox())!.height).toBeLessThanOrEqual(44)
+  // On a phone the rule column has a fixed width, so a long rule name wraps onto a second or third line.
+  const phone = (page.viewportSize()?.width ?? 1280) <= 560
+  expect((await row.boundingBox())!.height).toBeLessThanOrEqual(phone ? 80 : 44)
   for (const role of ["Treasurer", "Events lead", "Marketing lead", "Secretary"]) {
     const target = (await row.locator("label.pm-cell").filter({ has: page.getByLabel(`${role}: Create, change, cancel and delete events`) }).boundingBox())!
     expect(target.width).toBeGreaterThanOrEqual(32)

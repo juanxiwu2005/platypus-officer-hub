@@ -168,11 +168,11 @@ export function TestTools({ onNotice }: { onNotice: (message: string) => void })
         <div className="test-seats" role="group" aria-labelledby="test-view-as-h" data-testid="view-as">
           {viewAsPeople(state).map(p => {
             const role = viewerRole(state, p)
-            const label = `${p.name || p.id}${role ? ` · ${role}` : ""}${p.id === viewAs.me ? ` (${words.you.toLowerCase()})` : ""}`
-            return <button key={p.id} type="button" className="test-seat" aria-pressed={p.id === viewAs.current} aria-label={label} data-testid={`view-as-${p.id}`}
+            // The seat's name comes from what it shows (name, "You", role), so the spoken name always matches the visible text.
+            return <button key={p.id} type="button" className="test-seat" aria-pressed={p.id === viewAs.current} data-seat={`${p.name || p.id}${role ? ` · ${role}` : ""}`} data-testid={`view-as-${p.id}`}
               onClick={() => { viewAs.switchTo(p.id === viewAs.me ? null : p.id); done() }}>
               <span aria-hidden="true"><Avatar name={p.name || p.id} size="sm" /></span>
-              <span className="test-seat-text"><span className="test-seat-name">{p.name || p.id}{p.id === viewAs.me && <span className="pill sm test-you">{words.you}</span>}</span><span className="small muted">{role}</span></span>
+              <span className="test-seat-text"><span className="test-seat-name">{p.name || p.id}{p.id === viewAs.me && <>{" "}<span className="pill sm test-you">{words.you}</span></>}</span>{" "}<span className="small muted">{role}</span></span>
             </button>
           })}
           {openSeats.map(r => <div key={r.id} className="test-seat open" data-testid={`open-seat-${r.id}`}>

@@ -41,10 +41,9 @@ export async function viewAs(page: Page, person: string) {
   else await seat.click()
   await expect(page.getByTestId("test-tools")).toHaveAttribute("aria-expanded", "false")
 }
-/** The seats View as offers, as "Name · Role" ("(you)" dropped), read from each seat's accessible name. */
+/** The seats View as offers, as "Name · Role", read from each seat's data-seat. */
 export async function viewAsNames(page: Page): Promise<string[]> {
-  const labels = await page.getByTestId("view-as").locator("button").evaluateAll(seats => seats.map(seat => seat.getAttribute("aria-label") ?? ""))
-  return labels.map(label => label.replace(/ \(you\)$/, ""))
+  return page.getByTestId("view-as").locator("button").evaluateAll(seats => seats.map(seat => seat.getAttribute("data-seat") ?? ""))
 }
 /** Whose view the app shows: the seat pressed under View as (the dialog may be closed). */
 export async function expectViewer(page: Page, person: string) {
@@ -63,9 +62,12 @@ export async function resetDemo(page: Page) {
   await page.getByTestId("reset-demo").click()
   await page.getByTestId("reset-demo-confirm").click()
 }
+/** Move the demo clock, then close the Test dialog again: on a phone it is tall enough to cover the page the test reads next. */
 export async function demoClock(page: Page, days: 1 | 3 | 10) {
   await openDemoMenu(page)
   await page.getByTestId(`clock-${days}`).click()
+  await page.keyboard.press("Escape")
+  await expect(page.getByTestId("test-tools")).toHaveAttribute("aria-expanded", "false")
 }
 export async function openAsk(page: Page) {
   const input = page.locator("#ask-input")
