@@ -1,9 +1,12 @@
 import { beforeEach, describe, expect, it } from "vitest"
 import { seedDemo } from "../data/seed"
 import { loadStateWithNotice, reducer, STORAGE_KEY } from "../data/store"
-import { saveWorkflowTeams } from "../data/workflowTeamSettings"
 import { getWorkflowTemplate, STANDARD_WORKFLOW_TEMPLATE_ID } from "../data/workflowTemplates"
 import { ensureWorkflowPresetTeams } from "../data/workflowTeamDefaults"
+import type { DemoState, WorkflowTeam } from "../data/types"
+
+/** Teams are saved with the roles now (saveRoles, DECISIONS §4); this saves them with the roles unchanged. */
+const saveWorkflowTeams = (s: DemoState, teams: WorkflowTeam[], roleTeams: Record<string, string>) => reducer(s, { type: "saveRoles", roles: s.roles, teams, roleTeams })
 
 const base = () => seedDemo(undefined, "v2")
 

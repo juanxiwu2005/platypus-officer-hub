@@ -4,6 +4,7 @@ import { workflowMilestoneSteps } from "../../../engine/workflowMilestones"
 import { isAsuStep } from "../../../engine/workflowPolicy"
 import type { BuilderSnapshot } from "../model"
 import { setMilestoneTaskTeam } from "../milestoneCommands"
+import { teamTone } from "../../../engine/teamOrgChart"
 
 /**
  * Pure layout for the three deadline views (Compact, Detailed, Milestone) of one workflow draft. Every view reads the same
@@ -11,9 +12,9 @@ import { setMilestoneTaskTeam } from "../milestoneCommands"
  * from workflowMilestoneSteps, which with `routeDependencies: false` is the explicit Waits for list only.
  */
 export type DeadlineViewMode = "compact" | "detailed" | "milestone"
-export interface ViewTeam { id: string; name: string }
-/** A team row; `tone` is the `wfx-tone-*` suffix by the team's position in the organization's list ("none" without a team). */
-export interface ViewRow extends ViewTeam { tone: string }
+export interface ViewTeam { id: string; name: string; tone?: number }
+/** A team row; `tone` is the `wfx-tone-*` suffix of the team's colour (teamTone; "none" without a team). */
+export interface ViewRow extends Omit<ViewTeam, "tone"> { tone: string }
 export interface ViewColumn { group: DeadlineGroup; label: string; eventDay: boolean }
 
 /** Tasks whose team is not in the list are shown in one muted row, so no task disappears from a view. */
@@ -21,7 +22,8 @@ export const NO_TEAM_ID = ""
 export const MAX_CELL_CARDS = 2
 
 export const cellId = (teamId: string, groupId: string) => `${teamId}\u0000${groupId}`
-const toneOf = (teams: readonly ViewTeam[], teamId: string) => { const at = teams.findIndex(team => team.id === teamId); return at < 0 ? "none" : String(at % 6) }
+/** The team's chosen colour, else its position (teamTone), the same colour as People & roles. */
+const toneOf = (teams: readonly ViewTeam[], teamId: string) => String(teamTone(teams, teamId) ?? "none")
 
 /** Team rows in organization order, filtered by the team filter (`null` is All). */
 export function viewRows(snapshot: BuilderSnapshot, teams: readonly ViewTeam[], filter: string | null): ViewRow[] {

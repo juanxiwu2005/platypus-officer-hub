@@ -24,8 +24,8 @@ export interface TeamLeadChoice { teamId: string; name: string; steps: number; m
 const canLeadTeam = (choice: TeamLeadChoice, personId: string) => choice.members.includes(personId) || choice.others.includes(personId)
 
 /**
- * The teams of a new event's tasks, with their members and the default lead: the member the workflow gives most of the
- * team's tasks, else the first member. A team with no current member has no lead and keeps the workflow's owners.
+ * The teams of a new event's tasks, with their members and the default lead: the officer of the team's lead role (People & roles),
+ * else the member the workflow gives most of the team's tasks, else the first member. A team with no current member has no lead and keeps the workflow's owners.
  * Only a member who holds their seat is a default lead (§11.5, src/data/seats.ts); one who has not joined yet can still be chosen.
  */
 export function teamLeadChoices(s: DemoState, nodes: Node[]): TeamLeadChoice[] {
@@ -36,7 +36,10 @@ export function teamLeadChoices(s: DemoState, nodes: Node[]): TeamLeadChoice[] {
     if (!work.length) return []
     const members = teamMembers(s, team.id)
     const counts = new Map(members.map(id => [id, work.filter(node => node.ownerId === id).length]))
-    const defaultLeadId = members.filter(id => holdsSeat(s, id)).reduce<string | null>((best, id) => best === null || counts.get(id)! > counts.get(best)! ? id : best, null)
+    // The team's lead role, set in Settings › People & roles (DECISIONS §4), names the default when its officer holds their seat.
+    const named = s.roles.find(role => role.id === team.leadRoleId)?.holderId
+    const defaultLeadId = named && members.includes(named) && holdsSeat(s, named) ? named
+      : members.filter(id => holdsSeat(s, id)).reduce<string | null>((best, id) => best === null || counts.get(id)! > counts.get(best)! ? id : best, null)
     return [{ teamId: team.id, name: team.name, steps: work.length, members, others: current.filter(id => !members.includes(id)), defaultLeadId }]
   })
 }

@@ -43,9 +43,3 @@
 .my-weeks { display: grid; gap: var(--s3); margin: 0; padding: 0; list-style: none; }
 .my-weeks li { display: flex; align-items: center; justify-content: space-between; gap: var(--s4); padding: var(--s3) var(--s5); border-radius: var(--r-sm); background: var(--surface-2); }
 
-/* ---- Workflow › Teams: one row per team in its canvas colour, then each role's team ---- */
-.wt-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); gap: var(--s5); margin: 0 0 var(--s7); padding: 0; list-style: none; }
-.wt-team { display: grid; gap: var(--s4); align-content: start; min-width: 0; padding: var(--s5); border: 1px solid color-mix(in srgb, var(--wfx-team) 22%, transparent); border-left: 4px solid var(--wfx-team); border-radius: var(--r-md); background: color-mix(in srgb, var(--wfx-team) 6%, var(--surface)); }
-.wt-team p { margin: 0; overflow-wrap: anywhere; }
-.wt-roles { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); gap: var(--s5); }
-.wt-role { display: grid; gap: var(--s2); min-width: 0; overflow-wrap: anywhere; }

@@ -1,4 +1,4 @@
-import type { Channel, DemoState, Event, StepTemplate, Goal, OrgSettings, PermissionMap, Person, ReminderMode, Role, RoleFunction, WorkflowBranch, WorkspaceConfig } from "./types"
+import type { Channel, DemoState, Event, StepTemplate, Goal, OrgSettings, PermissionMap, Person, ReminderMode, Role, RoleFunction, WorkflowBranch, WorkflowTeam, WorkspaceConfig } from "./types"
 import { DEFAULT_REMINDER_MODE, isReminderMode } from "./reminderMode"
 import { MAX_DUTIES, MAX_ROLES, hasReportingLoop, orderRoles } from "./structure"
 import type { CommandOp } from "../lib/commands"
@@ -14,6 +14,7 @@ import { MAX_STEPS, PHASE_LIST, checkWorkflow, describeWorkflow, withOwners } fr
 import { seedDemo } from "./seed"
 import { withSampleScenario } from "./sampleScenario"
 import { sameJson } from "../lib/sameJson"
+import { teamsProblem, withDefaultTeams, withTeams } from "./workflowTeamSettings"
 
 export const ROLE_FUNCTIONS: { value: RoleFunction; label: string }[] = [
   { value: "president", label: "President" }, { value: "vice_president", label: "Vice president" },
@@ -140,7 +141,11 @@ const PERMISSION_KEYS = ["eventCreators", "eventCreatorIds", "eventCreatorRoleId
 /** The part saves. Each changes only its own fields and checks only its own fields. */
 export type SectionSaveAction =
   | { type: "saveClubProfile"; profile: Partial<ClubProfile> }
-  | { type: "saveRoles"; roles: Role[] }
+  /**
+   * Settings › People & roles: the roles, and with them the teams (DECISIONS §4, REVIEW §3). `teams` and `roleTeams` are optional;
+   * when one is given, the other defaults to what is stored. Without them, a role new to the club starts in its default team.
+   */
+  | { type: "saveRoles"; roles: Role[]; teams?: WorkflowTeam[]; roleTeams?: Record<string, string> }
   | { type: "saveDirectory"; entries: DirectoryEntry[] }
   | { type: "saveClubRules"; rules: Partial<ClubRules> }
   | { type: "saveAvailability"; personId: string; overrides: Record<string, boolean> }
@@ -271,7 +276,7 @@ export function whyRefused(s: DemoState, a: SaveAction): SaveRefusal | null {
   if (!can(s, capability)) return { reason: "denied", message: LEADS_ONLY_MESSAGE }
   switch (a.type) {
     case "saveClubProfile": return invalid(clubProfileProblem(s, a.profile))
-    case "saveRoles": return invalid(rolesProblem(s, a.roles))
+    case "saveRoles": return invalid(rolesProblem(s, a.roles) ?? (a.teams !== undefined || a.roleTeams !== undefined ? teamsProblem(s, a.roles, a.teams ?? s.org.workflowTeams, a.roleTeams ?? s.org.workflowRoleTeams ?? {}) : null))
     case "saveDirectory": return invalid(directoryProblem(s, a.entries)?.message ?? null)
     case "saveClubRules": return invalid(clubRulesProblem(s, a.rules))
     default: return invalid("Nothing to save.")
@@ -323,11 +328,19 @@ export function saveClubProfile(s: DemoState, profile: Partial<ClubProfile>): De
   const m = mergedProfile(s, profile)
   return { ...s, org: { ...s.org, name: m.name.trim(), mission: m.mission.trim(), goals: structuredClone(m.goals), workspace: { ...s.org.workspace, planningNotes: m.planningNotes } } }
 }
-/** Settings → People & roles: the roles only (titles, functions, reporting lines, duties; adding open roles and removing unused open ones). */
-export function saveRoles(s: DemoState, roles: Role[]): DemoState {
-  if (whyRefused(s, { type: "saveRoles", roles })) return s
+/** Settings → People & roles: the roles (titles, functions, reporting lines, duties; adding open roles and removing unused open ones) and the teams. */
+export function saveRoles(s: DemoState, roles: Role[], teams?: WorkflowTeam[], roleTeams?: Record<string, string>): DemoState {
+  if (whyRefused(s, { type: "saveRoles", roles, teams, roleTeams })) return s
+  const changed = withRoles(s, roles)
+  // Teams alone change no role, task or event: nothing to schedule again (the old Workflow › Teams save never touched them either).
+  const rolesSame = sameJson(changed.roles, s.roles)
+  const next = rolesSame ? s : changed
+  const placed = teams !== undefined || roleTeams !== undefined
+    ? withTeams(next, teams ?? s.org.workflowTeams ?? [], roleTeams ?? s.org.workflowRoleTeams ?? {}, s.roles)
+    : withDefaultTeams(next, s.roles)
+  if (rolesSame) return placed
   // A role added while a handoff season is open joins the season.
-  return syncSeasonRoles(applySchedule(withRoles(s, roles)))
+  return syncSeasonRoles(applySchedule(placed))
 }
 /** Settings → People & roles → directory: officers' name, email, phone and ASU ID. Nothing else about a person changes here. */
 export function saveDirectory(s: DemoState, entries: DirectoryEntry[]): DemoState {
@@ -364,7 +377,7 @@ export function saveAvailability(s: DemoState, personId: string, overrides: Reco
 export function applySectionSave(s: DemoState, a: SectionSaveAction): DemoState {
   switch (a.type) {
     case "saveClubProfile": return saveClubProfile(s, a.profile)
-    case "saveRoles": return saveRoles(s, a.roles)
+    case "saveRoles": return saveRoles(s, a.roles, a.teams, a.roleTeams)
     case "saveDirectory": return saveDirectory(s, a.entries)
     case "saveClubRules": return saveClubRules(s, a.rules)
     case "saveAvailability": return saveAvailability(s, a.personId, a.overrides)
@@ -463,6 +476,7 @@ export function completeSetup(s: DemoState, d: ClubDraft, rawEvent: unknown, eve
   delete cleanOrg.workflowTeams
   delete cleanOrg.workflowPresetTeamIds
   delete cleanOrg.workflowRoleTeams
+  delete cleanOrg.lastTeamDeletion
   delete cleanOrg.board
   const settings: OrgSettings = {
     ...structuredClone(DEFAULT_ORG_SETTINGS),

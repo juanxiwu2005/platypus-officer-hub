@@ -390,15 +390,17 @@ test("a team row sits above the role names in the Roles & teams order and tones,
   expect(await serious(page)).toEqual([])
 })
 
-// Teams are edited in Settings › Workflow › Teams since the Settings overhaul (People & roles shows them read-only).
-test("renaming a team or moving a role in Workflow › Teams changes the matrix's team row", async ({ page }) => {
+// Teams are edited in Settings › People & roles, on the Chart (DECISIONS §4, 2026-12-05).
+test("renaming a team or moving a role in People & roles changes the matrix's team row", async ({ page }) => {
   await open(page)
   await startStarter(page)
-  await nav(page).getByRole("button", { name: "Workflow", exact: true }).click()
-  const editor = page.getByTestId("workflow-teams")
-  await editor.locator('[data-team-id="workflow-finance"]').getByLabel("Team name", { exact: true }).fill("Money")
+  await nav(page).getByRole("button", { name: "People & roles", exact: true }).click()
+  await page.locator('[data-testid="team-chip"][data-team-id="workflow-finance"]').click()
+  await page.getByTestId("roles-inspector").getByLabel("Name", { exact: true }).fill("Money")
   await expect.poll(async () => (await read(page)).org.workflowTeams!.find(t => t.id === "workflow-finance")!.name).toBe("Money")
-  await editor.getByLabel("Team for Secretary", { exact: true }).selectOption({ label: "Marketing" })
+  if (test.info().project.name === "mobile") await page.keyboard.press("Escape") // Details is a sheet over the chart on a phone
+  await page.getByRole("button", { name: "Team for Secretary: Operations", exact: true }).click()
+  await page.getByRole("menu", { name: "Team for Secretary" }).getByRole("menuitemradio", { name: "Marketing" }).click()
   await expect.poll(async () => (await read(page)).org.workflowRoleTeams!["r-sec"]).toBe("workflow-marketing")
   await nav(page).getByRole("button", { name: "Onboarding & handover", exact: true }).click()
   const teams = matrix(page).getByTestId("onboarding-team")

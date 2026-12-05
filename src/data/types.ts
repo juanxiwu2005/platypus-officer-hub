@@ -200,7 +200,21 @@ export interface WorkflowTemplate {
   copiedFrom?: { templateId: string; templateVersion: number }
 }
 export type WorkflowPresetTeam = "leadership" | "operations" | "marketing" | "finance"
-export interface WorkflowTeam { id: string; name: string }
+/**
+ * A team: a group of roles that owns work (DECISIONS §1.2; edited in Settings › People & roles, §4). `tone` is its colour
+ * (`wfx-tone-N`, 0–5); absent, the colour follows its position in the list (teamTone). `leadRoleId` is the role that leads it;
+ * absent, the team has no lead. Both are optional, so clubs saved before them load unchanged.
+ */
+export interface WorkflowTeam { id: string; name: string; tone?: number; leadRoleId?: string }
+/**
+ * The last team deleted in People & roles (deleteTeam), kept so Undo can put it back (§11.17): the team as it was, where it stood,
+ * the roles and preset slot it had, where its roles and tasks went, and for each workflow the version saved before its tasks moved
+ * (`savedVersion`), the version made with the tasks moved (`movedVersion`), and the unsaved draft's tasks and branches that moved.
+ */
+export interface TeamDeletion {
+  team: WorkflowTeam; index: number; presetKeys: WorkflowPresetTeam[]; roleIds: string[]; rolesTo: string; tasksTo: string; on: string
+  templates: { id: string; savedVersion?: number; movedVersion?: number; draftSteps: string[]; draftBranches: string[] }[]
+}
 export interface WorkflowRun {
   id: string
   templateId: string
@@ -232,6 +246,8 @@ export interface Org {
   workflowRoleTeams?: Record<string, string>
   /** Stable defaults bind semantic work groups to editable organization team names. */
   workflowPresetTeamIds?: Partial<Record<WorkflowPresetTeam, string>>
+  /** Undo for the last team deleted (deleteTeam). Absent: nothing to undo. */
+  lastTeamDeletion?: TeamDeletion
   /** Task board look (v1.1): renamed statuses, colours, custom tags and card fields. Kept in old saves but no longer applied or editable: the six statuses are fixed (S3, 2026-11-23); tags still show on tasks. */
   board?: BoardSettings
   /** The new-officer onboarding template (Settings → Onboarding, option C matrix). Absent: not set up yet; no schema change. */
