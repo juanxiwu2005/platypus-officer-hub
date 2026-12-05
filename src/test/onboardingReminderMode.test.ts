@@ -43,16 +43,17 @@ describe("the founder flow without the Reminders screen (since ob-5)", () => {
   })
 })
 
-describe("the three reminder choices (still used by Settings and Reminders)", () => {
+// DECISIONS §7a: two choices only; "I review, then I send" (review_then_self) is withdrawn and reads as review_then_auto.
+describe("the two reminder choices (used by Settings and Reminders)", () => {
   it("keep a fixed order, each a short title and one line", () => {
-    expect(REMINDER_MODES).toEqual(["auto_email", "review_then_self", "review_then_auto"])
-    expect(REMINDER_MODES.map(m => c.options[m].title)).toEqual(["Simulate automatically", "I review, then I send", "Review, then simulate"])
+    expect(REMINDER_MODES).toEqual(["auto_email", "review_then_auto"])
+    expect(REMINDER_MODES.map(m => c.options[m].title)).toEqual(["Send automatically", "I review, then Platypus sends"])
     for (const m of REMINDER_MODES) expect(c.options[m].body.length).toBeGreaterThan(0)
-    expect(c.title).toBe("How should reminders go out?")
+    expect(c.title).toBe("How reminders go out")
   })
-  it("isReminderMode accepts only the three values", () => {
+  it("isReminderMode accepts only the two values", () => {
     for (const m of REMINDER_MODES) expect(isReminderMode(m)).toBe(true)
-    for (const v of ["auto", "review", "", null, undefined, 1, "AUTO_EMAIL"]) expect(isReminderMode(v)).toBe(false)
+    for (const v of ["review_then_self", "auto", "review", "", null, undefined, 1, "AUTO_EMAIL"]) expect(isReminderMode(v)).toBe(false)
   })
 })
 
@@ -91,8 +92,10 @@ describe("completeSetup with an explicit reminder choice", () => {
   })
   it("survives saving the club's settings page", () => {
     const s = base()
+    // The withdrawn manual answer is stored as review (DECISIONS §7a).
     const club = completeSetup(s, clubDraft(s), null, "", code, undefined, undefined, undefined, "review_then_self")
-    expect(saveClubSettings(club, clubDraft(club), structuredClone(club.org.settings)).org.settings.reminderMode).toBe("review_then_self")
+    expect(club.org.settings.reminderMode).toBe("review_then_auto")
+    expect(saveClubSettings(club, clubDraft(club), structuredClone(club.org.settings)).org.settings.reminderMode).toBe("review_then_auto")
     const { reminderMode: _none, ...oldSettings } = s.org.settings; void _none
     const old = { ...s, org: { ...s.org, settings: oldSettings } }
     expect(saveClubSettings(old, clubDraft(old), { ...oldSettings, clubBufferBusinessDays: 4 }).org.settings.reminderMode).toBeUndefined()

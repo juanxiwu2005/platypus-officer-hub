@@ -5,7 +5,7 @@ import { enableUpdatedReminders, openEmail } from "./reminderHelpers"
 import type { DemoState } from "../src/data/types"
 
 // R-S0 §4 (Juanxi 2026-11-27): a lead edits a person's email in a plain compose box before it goes out. Seed club,
-// Sat Oct 31: Maya 1 task, Jordan 3, Priya 1. Nothing is really sent; Gmail is intercepted.
+// Sat Oct 31: Maya 1 task, Jordan 3, Priya 1. Nothing is really sent; Gmail is intercepted in case a link ever opens it.
 const LINE = "Thanks for taking this on, Maya. Ping me if the room is gone."
 const read = (page: Page) => page.evaluate(() => JSON.parse(localStorage.getItem("platypus.v1.demo")!) as DemoState)
 const person = (page: Page, id: string) => page.locator(`[data-testid="rq-person"][data-recipient="${id}"]`)
@@ -77,31 +77,24 @@ test("edit Maya's email: add a line, lose the link, put it back, undo and redo, 
   await expect(row.locator("pre")).toContainText(snap.taskUrls[0])
 })
 
-test("I review, then I send: Open in Gmail carries the edited draft and To; closing the email keeps I sent this", async ({ page }) => {
-  await enableUpdatedReminders(page, "review_then_self")
+test("an edited draft stays while another email is open, has no Gmail draft or I sent this (§7a), and Send records it", async ({ page }) => {
+  await enableUpdatedReminders(page, "review_then_auto")
   const draft = await openDraft(page, "jordan")
   const body = draft.getByRole("textbox", { name: "Message" })
   await body.fill(`${await body.inputValue()}\n\nP.S. ${LINE}`)
-  const [gmail] = await Promise.all([page.waitForEvent("popup"), draft.getByRole("link", { name: "Open in Gmail" }).click()])
-  const url = new URL(gmail.url())
-  await gmail.close()
-  expect(url.host).toBe("mail.google.com")
-  expect(url.searchParams.get("to")).toBe("jordan.patel@example.org")
-  expect(url.searchParams.get("su")).toBe("3 club tasks for today")
-  const mailed = url.searchParams.get("body")!
-  expect(mailed).toContain(`P.S. ${LINE}`)
-  expect(mailed).not.toContain("[Open task:")
-  expect(mailed.match(/^Open task: http:\/\/(?:localhost|127\.0\.0\.1):\d+\/#\/events\?\S*access=\S+$/gm)).toHaveLength(3)
-  await expect(draft.getByTestId("rq-person-sent-self")).toBeVisible()
-  // Open another email in between, then reopen: the draft and "I sent this" stay.
+  await expect(draft.getByRole("link", { name: "Open in Gmail" })).toHaveCount(0)
+  await expect(draft.getByTestId("rq-person-sent-self")).toHaveCount(0)
+  // Open another email in between, then reopen: the draft stays.
   await openDraft(page, "maya")
   const again = await openDraft(page, "jordan")
   await expect(again.getByRole("textbox", { name: "Message" })).toHaveValue(new RegExp(`P\\.S\\. ${LINE.replace(/[.?]/g, "\\$&")}$`))
-  await again.getByTestId("rq-person-sent-self").click()
+  await person(page, "jordan").getByTestId("rq-person-send").click()
   await expect(person(page, "jordan")).toHaveAttribute("data-state", "sent")
   const snap = (await read(page)).reminderRuntime!.digests![0]
-  expect(snap).toMatchObject({ edited: true, via: "manual", recipientId: "jordan" })
-  expect(snap.body).toBe(mailed)
+  expect(snap).toMatchObject({ edited: true, via: "platypus", recipientId: "jordan" })
+  expect(snap.body).toContain(`P.S. ${LINE}`)
+  expect(snap.body).not.toContain("[Open task:")
+  expect(snap.body.match(/^Open task: http:\/\/(?:localhost|127\.0\.0\.1):\d+\/#\/events\?\S*access=\S+$/gm)).toHaveLength(3)
 })
 
 test("Send all is disabled while one draft has a missing link, names the person, and sends every current draft once fixed", async ({ page }) => {

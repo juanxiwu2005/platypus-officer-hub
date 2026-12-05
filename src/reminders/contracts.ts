@@ -94,10 +94,25 @@ export interface ReminderRuntime {
   /** Person digests actually recorded (additive, optional: older v2 ledgers have none). */
   digests?: import("./digestContracts").ReminderDigestSnapshot[]
 }
+/**
+ * The club's reminder timeline as the engine reads it (DECISIONS §7b): the start reminder `startDays` before a task's club deadline
+ * (the task length), the no-reply nudge `nudgeDays` before it, the due-day reminder on it, the overdue reminder `overdueDays` after it.
+ * A stage that is off is not planned. Without `startDays` the start reminder keeps the task's planned start (older callers).
+ * The private check-in and the recovery plan are the follow-up protocol's (engine/followup.ts).
+ */
+export interface ReminderStagePlan {
+  startDays?: number
+  nudgeDays: number
+  overdueDays: number
+  on: { start: boolean; nudge: boolean; club: boolean; over: boolean }
+}
 export interface ReminderInput {
   today: string
   mode: ReminderMode | null
-  maxPerTask: number
+  /** The older "Reminders per task" limit. Read only when `stages` is absent, to choose the stages it meant (settingsDefaults.ts stagesFromCap). */
+  maxPerTask?: number
+  /** The club's timeline. Absent: the recommended offsets, with the stages `maxPerTask` meant. */
+  stages?: ReminderStagePlan
   people: ReminderPerson[]
   tasks: ReminderTaskFacts[]
   runtime: ReminderRuntime

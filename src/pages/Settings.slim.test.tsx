@@ -35,7 +35,7 @@ describe("slimmer Settings", () => {
     expect(current.state.org.goals).toEqual(s.org.goals)
   })
 
-  it("Club holds identity only; Reminders & deadlines shows every reminder number at once, with no More and no event creators", async () => {
+  it("Club holds identity only; Reminders & deadlines shows every reminder stage at once, with no More and no event creators", async () => {
     show(seedDemo(undefined, "v2"))
     const club = screen.getByTestId("club-settings")
     expect(within(club).queryByTestId("settings-reminder-mode")).toBeNull()
@@ -46,14 +46,16 @@ describe("slimmer Settings", () => {
     fireEvent.click(tab("Reminders & deadlines"))
     const rules = await screen.findByTestId("reminder-settings")
     expect(rules.querySelector("details")).toBeNull()
-    for (const label of ["Days early before ASU deadlines", "Usual task length", "Reminder limit per task", "Private check day", "Temporary owner day", "Recovery day"]) expect(within(rules).getByLabelText(label)).toBeTruthy()
+    // DECISIONS §7b: the reminder numbers are the timeline's handles and the list's number fields, all shown at once.
+    expect(within(rules).getAllByRole("slider").map(h => h.getAttribute("aria-label"))).toEqual(["Start reminder", "Nudge", "Club deadline", "Check-in", "Overdue"])
+    expect(within(rules).getAllByRole("spinbutton")).toHaveLength(5)
+    for (const label of ["Reminder limit per task", "Private check day", "Temporary owner day", "Recovery day"]) expect(within(rules).queryByLabelText(label)).toBeNull()
     expect(within(rules).getByTestId("settings-reminder-mode")).toBeTruthy()
     expect(within(rules).queryByText("Who can create events")).toBeNull()
-    expect(within(rules).getByRole("button", { name: "About follow-up days" })).toBeTruthy()
-    // Only the chosen sending mode shows its line, and the line is not part of the radio's name.
-    const chosen = within(rules).getByRole("radio", { name: "Review, then simulate" }) as HTMLInputElement
+    // Only the chosen sending mode shows its line, and the line is not part of the radio's name (DECISIONS §7a: two modes).
+    const chosen = within(rules).getByRole("radio", { name: "I review, then Platypus sends" }) as HTMLInputElement
     expect(chosen.checked).toBe(true)
-    expect(within(rules).getAllByRole("radio").map(r => (r as HTMLInputElement).getAttribute("aria-describedby") !== null)).toEqual([false, false, true])
+    expect(within(rules).getAllByRole("radio").map(r => (r as HTMLInputElement).getAttribute("aria-describedby") !== null)).toEqual([false, true])
   })
 
   it("keeps the open tab in ?tab= and maps old links to the tab that now holds their content", async () => {

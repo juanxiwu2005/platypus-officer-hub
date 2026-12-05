@@ -73,10 +73,10 @@ test("Reminder: a stalled AI endpoint does not delay the rule-written draft", as
   await page.route("**/api/nudge/draft", route => { calls++; return route.abort() })
   const ai: string[] = []
   page.on("request", r => { if (/\/api\/(?:nudge|chat|command|ask)/.test(r.url())) ai.push(r.url()) })
-  await enableUpdatedReminders(page, "review_then_self")   // the Gmail draft path; the sample club starts on review_then_auto
+  await enableUpdatedReminders(page)   // the sample club starts on review_then_auto: the email is a draft to review
   // Concept F: today's reminder is the person's combined email.
   const panel = await openEmail(page, await firstEmailRecipient(page))   // traffic-light board: the email opens in Details
-  await expect(panel.getByRole("link", { name: "Open in Gmail" })).toBeVisible()
+  await expect(panel.getByTestId("rq-person-send")).toBeVisible()
   await expect(panel.getByTestId("ai-wait")).toHaveCount(0)
   // R-S0: the email opens as an editable draft.
   await expect(panel.getByTestId("rq-draft-body")).toHaveValue(/Task due:/)
@@ -90,12 +90,11 @@ test("Reminder: available AI text is not requested or substituted into the rule 
   await health(page)
   let calls = 0
   await page.route("**/api/nudge/draft", route => { calls++; return route.fulfill({ json: { whyItMatters: "UNREQUESTED AI LINE" } }) })
-  await enableUpdatedReminders(page, "review_then_self")   // the Gmail draft path; the sample club starts on review_then_auto
+  await enableUpdatedReminders(page)   // the sample club starts on review_then_auto: the email is a draft to review
   const panel = await openEmail(page, await firstEmailRecipient(page))   // traffic-light board: the email opens in Details
   await expect(panel.getByTestId("rq-draft-body")).toHaveValue(/^\[Open task: [^\]]+\]$/m)
   await expect(panel.getByTestId("rq-draft-body")).not.toHaveValue(/UNREQUESTED AI LINE/)
   await expect(panel.getByTestId("rq-draft-subject")).not.toHaveValue(/UNREQUESTED AI LINE/)
-  expect(decodeURIComponent((await panel.getByRole("link", { name: "Open in Gmail" }).getAttribute("href"))!)).not.toContain("UNREQUESTED AI LINE")
   await expect(panel.getByTestId("ai-wait")).toHaveCount(0)
   expect(calls).toBe(0)
 })

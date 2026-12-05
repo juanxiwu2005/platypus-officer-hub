@@ -1,34 +1,43 @@
-import { useEffect, useRef } from "react"
+import { useEffect, useRef, useState } from "react"
 import { Link, useSearchParams } from "react-router-dom"
 import { useStore } from "../../data/store"
 import { mergeRules, validateDefaults, type ClubRules } from "../../data/settings"
-import { CLUB_BUFFER_RANGE, DEFAULT_TASK_DUE_DAYS, FOLLOWUP_DAY_RANGE, PERSON_WEEKLY_EMAIL_LIMIT, REMINDER_CAP_RANGE, TASK_DUE_CHOICES } from "../../data/settingsDefaults"
+import { MISSING_REMINDER_MODE_MEANS, PERSON_WEEKLY_EMAIL_LIMIT, RECOVERY_AFTER_OVERDUE_DAYS, currentReminderMode } from "../../data/settingsDefaults"
 import { REMINDER_MODE_COPY, REMINDER_MODES, reminderModeTestId } from "../../data/reminderMode"
-import type { OrgSettings, ReminderMode } from "../../data/types"
-import { Info } from "../ui"
+import type { ReminderMode } from "../../data/types"
+import { fmtLong } from "../../lib/dates"
 import { useManagedBy } from "./ManagedBy"
 import { OptionCards, SettingsGroup, SettingsSection } from "./SettingsSection"
 import { useSectionSave } from "./useSectionSave"
+import { ReminderTimelineEditor, stageLabel, stageSwitchLabel, stageUnit } from "./ReminderTimelineEditor"
+import {
+  TIMELINE_EXAMPLE, TIMELINE_KEYS, recommendedTimeline, setTimeline, timelineChanges, timelineDates, timelineFromSettings, timelineLimits,
+  timelineRules, timelineValue, toggleStage, type TimelineKey, type TimelineValues,
+} from "./reminderTimeline"
 
 /*
- * Settings › Reminders & deadlines (Settings overhaul ⑥B): how reminders go out, the weekly cap, days early, task length, the
- * reminder limit per task and the three follow-up days, saved as club rules (`saveClubRules`). A choice saves at once; a number
- * saves 500 ms after the last change. The reminder centre's "Choose how reminders go out" links here with ?reminders=1.
- * Who can create events moved to Permissions.
+ * Settings › Reminders (Settings redesign, DECISIONS §7): how reminders go out (two modes, §7a) and one task's timeline, which is
+ * the editor (§7b). The diagram and the list below it are one state: the list has each stage's switch and number, the diagram its
+ * handle. A choice, a drag, an arrow key or a switch saves at once; a typed number saves 500 ms after the last change. Saved as club
+ * rules (`saveClubRules`): the club deadline (`clubBufferBusinessDays`), the start reminder (`taskDueDays`) and `reminderTimeline`;
+ * the store keeps `maxRemindersPerTask` in step with the switches. `remindAt` and `quietHours` keep their stored values but have no
+ * control, because nothing reads them yet (REVIEW §2). Each officer's own extra days are in My preferences. The reminder centre's
+ * "Choose how reminders go out" links here with ?reminders=1.
  */
-type Rules = Pick<ClubRules, "reminderMode" | "clubBufferBusinessDays" | "taskDueDays" | "maxRemindersPerTask"> & { silenceProtocol: Pick<OrgSettings["silenceProtocol"], "presidentDay" | "reassignDay" | "retroDay"> }
-const FOLLOW_UPS = [["presidentDay", "Private check day"], ["reassignDay", "Temporary owner day"], ["retroDay", "Recovery day"]] as const
-const num = (raw: string) => raw === "" ? Number.NaN : Number(raw)
-const shown = (n: number | undefined) => typeof n === "number" && Number.isFinite(n) ? n : ""
+type Draft = { reminderMode: ClubRules["reminderMode"]; timeline: TimelineValues }
+
+const pl = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`
 
 export default function ReminderSettings() {
   const { state, trySave, getState } = useStore()
   const readOnly = useManagedBy("reminders.edit")
-  const s = state.org.settings, p = s.silenceProtocol
-  const saved: Rules = { reminderMode: s.reminderMode, clubBufferBusinessDays: s.clubBufferBusinessDays, taskDueDays: s.taskDueDays, maxRemindersPerTask: s.maxRemindersPerTask, silenceProtocol: { presidentDay: p.presidentDay, reassignDay: p.reassignDay, retroDay: p.retroDay } }
-  const { value, set, status } = useSectionSave<Rules>({
+  const s = state.org.settings
+  // An old save without a mode keeps none stored (the study export reads that), and reads as "I review, then Platypus sends".
+  const saved: Draft = { reminderMode: s.reminderMode === undefined ? undefined : currentReminderMode(s.reminderMode), timeline: timelineFromSettings(s) }
+  const { value, set, status } = useSectionSave<Draft>({
     saved,
-    save: rules => {
+    save: draft => {
+      const rules: Partial<ClubRules> = { ...(draft.reminderMode ? { reminderMode: draft.reminderMode } : {}), ...timelineRules(draft.timeline) }
       const now = getState(), problem = validateDefaults(mergeRules(now.org.settings, rules), now)
       return problem ? { ok: false, reason: "invalid", message: problem } : trySave({ type: "saveClubRules", rules })
     },
@@ -36,28 +45,73 @@ export default function ReminderSettings() {
   const [params] = useSearchParams()
   const choice = useRef<HTMLDivElement>(null)
   useEffect(() => { if (params.has("reminders")) choice.current?.scrollIntoView?.({ block: "center" }) }, [])  // once, on arrival
-  const followUp = (key: (typeof FOLLOW_UPS)[number][0], raw: string) => set(v => ({ ...v, silenceProtocol: { ...v.silenceProtocol, [key]: num(raw) } }))
 
-  return <SettingsSection title="Reminders & deadlines" status={status} readOnly={readOnly} testId="reminder-settings">
+  const mode: ReminderMode = value.reminderMode ? currentReminderMode(value.reminderMode) ?? MISSING_REMINDER_MODE_MEANS : MISSING_REMINDER_MODE_MEANS
+  const v = value.timeline, d = timelineDates(v)
+  const setTimelineValue = (next: TimelineValues, now: boolean) => set(x => ({ ...x, timeline: next }), now)
+  const changes = timelineChanges(v), on = TIMELINE_KEYS.filter(k => v.on[k]).length
+  const to = mode === "auto_email" ? `Email to ${TIMELINE_EXAMPLE.owner}` : `Draft for you, then email to ${TIMELINE_EXAMPLE.owner}`
+  const what: Record<TimelineKey, string> = {
+    start: to, nudge: "Only if there is no reply", club: `Reminder on the day. ${to}`,
+    check: `You check in privately if ${TIMELINE_EXAMPLE.owner} is quiet`, over: to,
+  }
+  const late = (day: string) => day > TIMELINE_EXAMPLE.asu
+
+  return <SettingsSection title="Reminders" status={status} readOnly={readOnly} testId="reminder-settings">
     <div ref={choice} className="st-group">
-      {/* FB-8: the three sending choices. The demo never sends anything. An old save without a choice shows none ticked. Only the
-          chosen option shows its line, to stay inside the page's word budget. */}
-      <OptionCards<ReminderMode> legend={REMINDER_MODE_COPY.title} name="reminder-mode" testId="settings-reminder-mode" value={value.reminderMode}
-        options={REMINDER_MODES.map(m => ({ value: m, label: REMINDER_MODE_COPY.options[m].title, hint: value.reminderMode === m ? REMINDER_MODE_COPY.options[m].body : undefined, testId: `settings-${reminderModeTestId(m)}` }))}
-        onChange={m => set(v => ({ ...v, reminderMode: m }), true)} />
+      {/* §7a: two sending choices. The demo never sends anything. Only the chosen option shows its line, for the word budget. */}
+      <OptionCards<ReminderMode> legend={REMINDER_MODE_COPY.title} name="reminder-mode" testId="settings-reminder-mode" value={mode}
+        options={REMINDER_MODES.map(m => ({ value: m, label: REMINDER_MODE_COPY.options[m].title, hint: mode === m ? REMINDER_MODE_COPY.options[m].body : undefined, testId: `settings-${reminderModeTestId(m)}` }))}
+        onChange={m => set(x => ({ ...x, reminderMode: m }), true)} />
       <p className="st-line" data-testid="reminder-plan-settings">At most {PERSON_WEEKLY_EMAIL_LIMIT} reminders per person a week. <Link to="/">Review plan</Link></p>
     </div>
-    <SettingsGroup title="Deadlines">
-      <div className="st-fields">
-        <label className="st-field">Days early before ASU deadlines<input type="number" className="st-num" min={CLUB_BUFFER_RANGE.min} max={CLUB_BUFFER_RANGE.max} value={shown(value.clubBufferBusinessDays)} onChange={e => set(v => ({ ...v, clubBufferBusinessDays: num(e.target.value) }))} /></label>
-        <label className="st-field">Task length<select className="st-num" aria-label="Usual task length" value={value.taskDueDays ?? DEFAULT_TASK_DUE_DAYS} onChange={e => set(v => ({ ...v, taskDueDays: Number(e.target.value) }), true)}>{TASK_DUE_CHOICES.map(d => <option key={d} value={d}>{d} days</option>)}</select></label>
+    <SettingsGroup title="One task, start to finish" testId="reminder-timeline-group">
+      <div className="rt-head">
+        <p className="st-note">Example: {TIMELINE_EXAMPLE.task}, {TIMELINE_EXAMPLE.event}, {TIMELINE_EXAMPLE.owner} ({TIMELINE_EXAMPLE.seat}). ASU deadline {fmtLong(TIMELINE_EXAMPLE.asu)}.</p>
+        <p className="rt-reset" data-testid="reminder-timeline-reset-line">
+          {changes ? <><span>{pl(changes, "change")} from recommended</span><span aria-hidden="true">·</span>
+            <button type="button" className="link" data-testid="reminder-timeline-reset" onClick={() => setTimelineValue(recommendedTimeline(), true)}>Reset to recommended</button></>
+            : <span>Recommended settings</span>}
+        </p>
       </div>
-    </SettingsGroup>
-    <SettingsGroup title="Follow-ups" info={<Info label="About follow-up days">Days after a task goes quiet (no update). Private check: the president checks in with the owner. Temporary owner: Platypus suggests someone to cover it. Recovery: a revised timeline and a review task. Each day comes after the one before.</Info>}>
-      <div className="st-fields">
-        <label className="st-field">Reminder limit per task<input type="number" className="st-num" min={REMINDER_CAP_RANGE.min} max={REMINDER_CAP_RANGE.max} value={shown(value.maxRemindersPerTask)} onChange={e => set(v => ({ ...v, maxRemindersPerTask: num(e.target.value) }))} /></label>
-        {FOLLOW_UPS.map(([key, label]) => <label key={key} className="st-field">{label}<input type="number" className="st-num" min={FOLLOWUP_DAY_RANGE.min} max={FOLLOWUP_DAY_RANGE.max} value={shown(value.silenceProtocol[key])} onChange={e => followUp(key, e.target.value)} /></label>)}
+      <ReminderTimelineEditor value={v} mode={mode} readOnly={!!readOnly} onChange={setTimelineValue} />
+      {v.on.check && d.check >= TIMELINE_EXAMPLE.asu && <p className="rt-warn" role="note">Check-in falls on or after the ASU deadline.</p>}
+      <div className="rt-rows" role="group" aria-label="Reminder stages">
+        {TIMELINE_KEYS.map(k => <div key={k} className={`rt-row${v.on[k] ? "" : " off"}`} data-testid={`reminder-stage-${k}`}>
+          <div className="rt-row-text">
+            <span className="rt-row-name">{stageLabel(k)}{k === "club" && <small> Event steps only</small>}</span>
+            <span className="rt-row-when"><b className={late(d[k]) ? "late" : undefined}>{fmtLong(d[k])}</b> · {v.on[k] ? what[k] : "Off"}</span>
+          </div>
+          <div className="rt-row-controls">
+            <label className="switch rt-switch"><input type="checkbox" checked={v.on[k]} aria-label={stageSwitchLabel(k)} data-testid={`reminder-stage-switch-${k}`}
+              onChange={() => setTimelineValue(toggleStage(v, k), true)} /></label>
+            <StageNumber k={k} value={v} onChange={n => setTimelineValue(setTimeline(v, k, n), false)} />
+            <span className="rt-unit">{stageUnit(k, timelineValue(v, k))}</span>
+          </div>
+        </div>)}
+        <div className={`rt-row${v.on.check ? "" : " off"}`} data-testid="reminder-stage-recovery">
+          <div className="rt-row-text">
+            <span className="rt-row-name">Recovery plan</span>
+            <span className="rt-row-when"><b className={late(d.recovery) ? "late" : undefined}>{fmtLong(d.recovery)}</b> · {v.on.check ? "Suggest a cover and plan the rest" : "Off with Check-in"}</span>
+          </div>
+          <div className="rt-row-controls"><span className="rt-unit">{pl(RECOVERY_AFTER_OVERDUE_DAYS, "day")} after Overdue. Fixed.</span></div>
+        </div>
       </div>
+      <p className="st-note" data-testid="reminder-stage-count">{on} of {TIMELINE_KEYS.length} stages on. Each officer's own extra days are in My preferences.</p>
     </SettingsGroup>
   </SettingsSection>
+}
+
+/** A stage's number. The text is kept while typing; a value inside the stage's limits goes to the shared state (and the diagram). */
+function StageNumber({ k, value, onChange }: { k: TimelineKey; value: TimelineValues; onChange: (n: number) => void }) {
+  const n = timelineValue(value, k), [min, max] = timelineLimits(value, k)
+  const [text, setText] = useState<string | null>(null)
+  return <input type="number" className="st-num rt-num" inputMode="numeric" min={min} max={max} value={text ?? String(n)} aria-label={`${stageLabel(k)}: ${stageUnit(k, n)}`}
+    data-testid={`reminder-stage-days-${k}`}
+    onChange={e => {
+      setText(e.target.value)
+      const x = Number(e.target.value)
+      if (e.target.value !== "" && Number.isInteger(x) && x >= min && x <= max && x !== n) onChange(x)
+    }}
+    onBlur={() => setText(null)} />
 }

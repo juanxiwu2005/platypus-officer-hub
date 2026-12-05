@@ -216,19 +216,18 @@ describe("recording person digests", () => {
     expect(api.getState().reminderRuntime!.deliveries).toEqual([])
     expect(recordReminderDigests(api, [group], "platypus").recordedGroupIds).toEqual([group.groupId])
   })
-  it("manual is only for review_then_self, needs a lead, and saves links before any draft is opened", async () => {
-    const api = memory(seed("review_then_self"))
-    const group = await prepared(api, "jordan", "manual")
-    expect(api.getState().taskAccessGrants).toHaveLength(3)
-    expect(api.getState().reminderRuntime!.deliveries).toEqual([])
-    expect(await prepareReminderDigest(api, group.groupId, ORIGIN, "platypus")).toHaveProperty("error")
-    expect(recordReminderDigests(api, [group], "platypus").recordedGroupIds).toEqual([])
-    const member = memory({ ...api.getState(), viewerId: "jordan" })
-    expect(await prepareReminderDigest(member, group.groupId, ORIGIN, "manual")).toHaveProperty("error")
-    expect(recordReminderDigests(member, [group], "manual").recordedGroupIds).toEqual([])
-    expect(recordReminderDigests(api, [group], "manual").recordedGroupIds).toEqual([group.groupId])
-    expect(api.getState().reminderRuntime!.deliveries.every(d => d.via === "manual" && d.outcome === "recorded_by_sender")).toBe(true)
-    expect(await prepareReminderDigest(memory(seed("review_then_auto")), groupOf(seed("review_then_auto"), "jordan").id, ORIGIN, "manual")).toHaveProperty("error")
+  // DECISIONS §7a: "I review, then I send" is withdrawn. No mode accepts a manual send; an old stored manual choice reads as review.
+  it("manual sending is refused in every mode, and an old manual choice reviews through Platypus", async () => {
+    for (const mode of ["review_then_auto", "auto_email"] as const) {
+      const api = memory(seed(mode))
+      expect(await prepareReminderDigest(api, groupOf(api.getState(), "jordan").id, ORIGIN, "manual")).toHaveProperty("error")
+      expect(api.getState().reminderRuntime!.deliveries).toEqual([])
+    }
+    const old = memory(seed("review_then_self" as ReminderMode))
+    expect(await prepareReminderDigest(old, groupOf(old.getState(), "jordan").id, ORIGIN, "manual")).toHaveProperty("error")
+    const group = await prepared(old, "jordan", "platypus")
+    expect(recordReminderDigests(old, [group], "platypus").recordedGroupIds).toEqual([group.groupId])
+    expect(old.getState().reminderRuntime!.deliveries.every(d => d.via === "platypus" && d.outcome === "simulated")).toBe(true)
   })
   it("automatic is only for auto_email and needs no lead; platypus also works there for a lead", async () => {
     const review = memory(seed("review_then_auto"))

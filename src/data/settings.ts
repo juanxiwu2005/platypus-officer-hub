@@ -1,4 +1,4 @@
-import type { Channel, DemoState, Event, StepTemplate, Goal, OrgSettings, PermissionMap, Person, ReminderMode, Role, RoleFunction, WorkflowBranch, WorkflowTeam, WorkspaceConfig } from "./types"
+import type { Channel, DemoState, Event, StepTemplate, Goal, LegacyReminderMode, OrgSettings, PermissionMap, Person, ReminderMode, Role, RoleFunction, WorkflowBranch, WorkflowTeam, WorkspaceConfig } from "./types"
 import { DEFAULT_REMINDER_MODE, isReminderMode } from "./reminderMode"
 import { MAX_DUTIES, MAX_ROLES, hasReportingLoop, orderRoles } from "./structure"
 import type { CommandOp } from "../lib/commands"
@@ -7,7 +7,7 @@ import { canLead, isOfficer } from "./permissions"
 import { can, cleanPermissionMap, isPresidentAs, type Capability } from "./capabilities"
 import { roleChangeError } from "./roleEdits"
 import { seasonRecord, syncSeasonRoles } from "./handoff"
-import { CLUB_BUFFER_PRESETS, DEFAULT_ORG_SETTINGS, EVENT_CREATOR_CHOICES, FOLLOWUP_DAY_RANGE, MAX_EVENT_CREATORS, REMINDER_CAP_RANGE, TASK_DUE_CHOICES, validClubBuffer, validTaskDueDays } from "./settingsDefaults"
+import { CLUB_BUFFER_PRESETS, DEFAULT_ORG_SETTINGS, EVENT_CREATOR_CHOICES, FOLLOWUP_DAY_RANGE, MAX_EVENT_CREATORS, REMINDER_CAP_RANGE, TASK_DUE_RANGE, capFromStages, clubTaskDueDays, currentReminderMode, reminderTimelineOf, reminderTimelineProblem, stagesFromCap, validClubBuffer, validTaskDueDays } from "./settingsDefaults"
 import { applySchedule } from "../engine/schedule"
 import { buildEventNodes } from "../engine/playbooks"
 import { MAX_STEPS, PHASE_LIST, checkWorkflow, describeWorkflow, withOwners } from "../engine/workflow"
@@ -115,7 +115,8 @@ export function validateDefaults(d: OrgSettings, s?: Pick<DemoState, "reminderRu
   if (!p || ![p.presidentDay, p.reassignDay, p.retroDay].every(day) || !(p.presidentDay < p.reassignDay && p.reassignDay < p.retroDay)) return "Follow-up days must increase: private check, temporary owner, recovery (each 1 to 30)."
   if (!s?.reminderRuntime && (!Array.isArray(p.nudgeDays) || p.nudgeDays.length !== 2 || !p.nudgeDays.every(day) || !(p.nudgeDays[0] < p.nudgeDays[1] && p.nudgeDays[1] < p.presidentDay))) return `Follow-up days must increase: private check (after day ${Array.isArray(p.nudgeDays) ? p.nudgeDays[1] : "5"}), temporary owner, recovery.`
   if (!Number.isInteger(d.maxRemindersPerTask) || d.maxRemindersPerTask < REMINDER_CAP_RANGE.min || d.maxRemindersPerTask > REMINDER_CAP_RANGE.max) return "Keep the reminder limit between one and three."
-  if (d.taskDueDays !== undefined && !validTaskDueDays(d.taskDueDays)) return `Choose ${TASK_DUE_CHOICES.slice(0, -1).join(", ")} or ${TASK_DUE_CHOICES.at(-1)} days for a usual task.`
+  if (d.taskDueDays !== undefined && !validTaskDueDays(d.taskDueDays)) return `Choose ${TASK_DUE_RANGE.min} to ${TASK_DUE_RANGE.max} days for a usual task (the start reminder).`
+  if (d.reminderTimeline !== undefined) { const problem = reminderTimelineProblem(d.reminderTimeline, clubTaskDueDays(d)); if (problem) return problem }
   if (d.reminderMode !== undefined && !isReminderMode(d.reminderMode)) return "Choose how reminders go out."
   if (d.eventCreators !== undefined && !(EVENT_CREATOR_CHOICES as readonly string[]).includes(d.eventCreators)) return "Choose who can create events."
   if (d.eventCreatorIds !== undefined && (!Array.isArray(d.eventCreatorIds) || d.eventCreatorIds.length > MAX_EVENT_CREATORS || d.eventCreatorIds.some(id => typeof id !== "string"))) return "Choose officers from the list."
@@ -133,8 +134,8 @@ export type DirectoryEntry = { id: string } & Partial<Pick<Person, "name" | "ema
  * Settings → Reminders & deadlines: the club rules. Only the fields given change; `silenceProtocol` merges field by field. Who can create
  * events is no longer a club rule: it is a right in the permissions map, which only the president changes (savePermissions).
  */
-export type ClubRules = Pick<OrgSettings, "clubBufferBusinessDays" | "maxRemindersPerTask" | "taskDueDays" | "reminderMode"> & { silenceProtocol: Partial<OrgSettings["silenceProtocol"]> }
-export const CLUB_RULE_KEYS = ["clubBufferBusinessDays", "maxRemindersPerTask", "taskDueDays", "reminderMode"] as const satisfies readonly (keyof ClubRules)[]
+export type ClubRules = Pick<OrgSettings, "clubBufferBusinessDays" | "maxRemindersPerTask" | "taskDueDays" | "reminderMode" | "reminderTimeline"> & { silenceProtocol: Partial<OrgSettings["silenceProtocol"]> }
+export const CLUB_RULE_KEYS = ["clubBufferBusinessDays", "maxRemindersPerTask", "taskDueDays", "reminderMode", "reminderTimeline"] as const satisfies readonly (keyof ClubRules)[]
 /** Fields a club-rules save must not carry: who can do what is set only in Permissions, by the president. */
 const PERMISSION_KEYS = ["eventCreators", "eventCreatorIds", "eventCreatorRoleIds", "permissions"] as const
 
@@ -175,11 +176,21 @@ export function clubProfileProblem(s: DemoState, patch: Partial<ClubProfile>): s
   return validateGoals(m.goals) ?? (validPlanningNotes(m.planningNotes) ? null : PLANNING_NOTES_ERROR)
 }
 
-/** The stored rules with the given ones on top. Withdrawn fields and anything not a rule keep their stored values. */
+/**
+ * The stored rules with the given ones on top. Withdrawn fields and anything not a rule keep their stored values. The reminder limit
+ * and the timeline's stage switches stay in step (DECISIONS §7b): a saved timeline sets the limit to the owner reminders it has on, and
+ * a limit saved alone (an older caller) sets the owner switches it meant, keeping the check-in switch.
+ */
 export function mergeRules(stored: OrgSettings, patch: Partial<ClubRules>): OrgSettings {
   const p = defined(patch ?? {})
-  const picked = Object.fromEntries(CLUB_RULE_KEYS.filter(k => k in p).map(k => [k, Array.isArray(p[k]) ? [...(p[k] as string[])] : p[k]]))
+  const picked: Partial<OrgSettings> = Object.fromEntries(CLUB_RULE_KEYS.filter(k => k in p).map(k => [k, p[k] !== null && typeof p[k] === "object" ? structuredClone(p[k]) : p[k]]))
   const protocol = p.silenceProtocol && typeof p.silenceProtocol === "object" ? { ...stored.silenceProtocol, ...defined(p.silenceProtocol) } : stored.silenceProtocol
+  const timeline = picked.reminderTimeline
+  if (timeline && typeof timeline === "object" && timeline.stages && typeof timeline.stages === "object") picked.maxRemindersPerTask = capFromStages(timeline.stages)
+  else if (picked.maxRemindersPerTask !== undefined && picked.maxRemindersPerTask !== stored.maxRemindersPerTask && Number.isInteger(picked.maxRemindersPerTask)) {
+    const current = reminderTimelineOf(stored)
+    picked.reminderTimeline = { ...structuredClone(current), stages: { ...stagesFromCap(picked.maxRemindersPerTask), check: current.stages.check } }
+  }
   return { ...stored, ...picked, silenceProtocol: protocol }
 }
 export const clubRulesProblem = (s: DemoState, patch: Partial<ClubRules>): string | null =>
@@ -431,10 +442,12 @@ export function saveProfile(s: DemoState, personId: string, patch: ProfilePatch,
  * `reminderMode` is stored as org.settings.reminderMode. Without one (null or undefined) the new club gets DEFAULT_REMINDER_MODE,
  * "I review, Platypus sends" (S2, Juanxi 2026-11-22); a club set up again never keeps an older answer. Any other value refuses the setup.
  */
-export function completeSetup(s: DemoState, d: ClubDraft, rawEvent: unknown, eventDate: string, inviteCode: string, taskDueDays?: number, clubBufferBusinessDays?: number, workflow?: StepTemplate[], reminderMode?: ReminderMode | null, branches?: WorkflowBranch[]): DemoState {
+export function completeSetup(s: DemoState, d: ClubDraft, rawEvent: unknown, eventDate: string, inviteCode: string, taskDueDays?: number, clubBufferBusinessDays?: number, workflow?: StepTemplate[], requestedMode?: ReminderMode | LegacyReminderMode | null, branches?: WorkflowBranch[]): DemoState {
   const planned = rawEvent !== null && rawEvent !== undefined
   if (!canLead(s) || validateClub(d) || (planned && (!validDate(eventDate) || eventDate < s.today)) || !/^[a-f0-9-]{36}$/i.test(inviteCode)) return s
-  if (reminderMode !== undefined && reminderMode !== null && !isReminderMode(reminderMode)) return s
+  // The withdrawn "I review, then I send" (an older client, or a club set up again) becomes "I review, then Platypus sends" (DECISIONS §7a).
+  const reminderMode = requestedMode === undefined || requestedMode === null ? requestedMode : currentReminderMode(requestedMode)
+  if (requestedMode !== undefined && requestedMode !== null && !reminderMode) return s
   if (taskDueDays !== undefined && !validTaskDueDays(taskDueDays)) return s
   // The same days early Settings accepts (0 to 10); the walkthrough's buttons are only quick picks.
   if (clubBufferBusinessDays !== undefined && !validClubBuffer(clubBufferBusinessDays)) return s
@@ -491,7 +504,7 @@ export function completeSetup(s: DemoState, d: ClubDraft, rawEvent: unknown, eve
  * Start workspace (P3-A): the participant's club from setup, plus the sample scenario (three event templates, board tasks, risks, school-rule Playbook questions,
  * funding, contacts, handoff season) moved onto the participant's roles and officers. A refused setup changes nothing.
  */
-export function startWorkspace(s: DemoState, d: ClubDraft, rawEvent: unknown, eventDate: string, inviteCode: string, taskDueDays?: number, clubBufferBusinessDays?: number, workflow?: StepTemplate[], reminderMode?: ReminderMode | null, branches?: WorkflowBranch[], withSample = true): DemoState {
+export function startWorkspace(s: DemoState, d: ClubDraft, rawEvent: unknown, eventDate: string, inviteCode: string, taskDueDays?: number, clubBufferBusinessDays?: number, workflow?: StepTemplate[], reminderMode?: ReminderMode | LegacyReminderMode | null, branches?: WorkflowBranch[], withSample = true): DemoState {
   const club = completeSetup(s, d, rawEvent, eventDate, inviteCode, taskDueDays, clubBufferBusinessDays, workflow, reminderMode, branches)
   if (club === s || !withSample) return club
   const sample = seedDemo(club.today, "v2")

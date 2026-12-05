@@ -15,7 +15,7 @@ import { makeTaskAccessGrant, taskAccessToken, taskAccessUrl, usableTaskAccessGr
 beforeAll(() => vi.stubGlobal("crypto", webcrypto))
 afterAll(() => vi.unstubAllGlobals())
 const id = "t-room"
-function fixture(mode: ReminderMode = "review_then_self") {
+function fixture(mode: ReminderMode = "review_then_auto") {
   const s = seedDemo(undefined, "v2")
   const node = s.nodes.find(n => n.id === id)!
   const fixed = applySchedule({ ...s, org: { ...s.org, settings: { ...s.org.settings, reminderMode: mode } }, nodes: [{ ...node, anchor: { kind: "fixed", official: null, club: "2026-11-05" }, clubDeadlineOverride: null, ownerVersion: 0, dependsOn: [], status: "accepted", waitingOn: null, waitingOnPersonId: null }], events: [], funding: [], nudges: [], protocolLog: [], silenceCases: [], notifications: [] })
@@ -172,10 +172,11 @@ describe("reviewed message snapshots", () => {
   it("revalidates current facts and intended address, without trusting stale prepared prose", async () => {
     const { state, grant } = await issue()
     const mail = snapshot(state, grant)
-    const action = { type: "confirmNudgeSent", nodeId: id, channel: "email", text: mail.text, via: "president", message: mail } as const
+    // A reviewed message always goes out through Platypus (DECISIONS §7a); one recorded as sent by hand is refused.
+    const action = { type: "confirmNudgeSent", nodeId: id, channel: "email", text: mail.text, via: "platypus", message: mail } as const
     const saved = reducer(state, action)
     expect(saved.nudges[0].message).toEqual(mail)
-    expect(reducer(state, { ...action, via: "platypus" }).nudges).toEqual([])
+    expect(reducer(state, { ...action, via: "president" }).nudges).toEqual([])
     const edited = reducer(state, { type: "updateNode", id, patch: { instructions: "Reserve a room for 40 attendees and save its confirmation." } })
     expect(reducer(edited, action).nudges).toEqual([])
     const changedAddress = { ...state, people: state.people.map(p => p.id === "jordan" ? { ...p, email: "new-address@example.org" } : p) }

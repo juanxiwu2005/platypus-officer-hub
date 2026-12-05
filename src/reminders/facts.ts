@@ -1,10 +1,11 @@
 import { inactiveEventIds, onInactiveEvent } from "../data/eventLifecycle"
 import type { DemoState, Event, Node } from "../data/types"
-import { canLead, isOfficer } from "../data/permissions"
-import { isLead } from "../data/capabilities"
+import { isOfficer } from "../data/permissions"
+import { can, isLead } from "../data/capabilities"
+import { clubTaskDueDays, effectiveReminderMode, reminderTimelineOf } from "../data/settingsDefaults"
 import { fmtShort, fromISO, toISO } from "../lib/dates"
 import { taskActionLink } from "./actionLinks"
-import type { ReminderDelivery, ReminderInput, ReminderPerson, ReminderRuntime, ReminderTaskFacts } from "./contracts"
+import type { ReminderDelivery, ReminderInput, ReminderPerson, ReminderRuntime, ReminderStagePlan, ReminderTaskFacts } from "./contracts"
 
 const text = (value: string) => value.trim().replace(/\s+/g, " ")
 const sentence = (value: string) => /[.!?]$/.test(value) ? value : `${value}.`
@@ -110,8 +111,15 @@ export function reminderPeople(state: DemoState): ReminderPerson[] {
  * email is prepared by nobody, so it has no sign-off; the app never signs one with a name it guessed.
  */
 export function reminderSenderName(state: DemoState, via?: ReminderDelivery["via"]): string | null {
-  if (via === "automatic" || !canLead(state)) return null
+  if (via === "automatic" || !can(state, "reminders.edit")) return null
   return state.people.find(p => p.id === state.viewerId)?.name ?? null
+}
+
+/** The club's reminder timeline as the engine reads it (DECISIONS §7b): the start reminder's offset is the task length. */
+export function reminderStagePlan(state: Pick<DemoState, "org">): ReminderStagePlan {
+  const t = reminderTimelineOf(state.org.settings)
+  return { startDays: clubTaskDueDays(state.org.settings), nudgeDays: t.nudgeDays, overdueDays: t.overdueDays,
+    on: { start: t.stages.start, nudge: t.stages.nudge, club: t.stages.club, over: t.stages.over } }
 }
 
 /** Adapt facts without effects or runtime changes. */
@@ -119,7 +127,9 @@ export function buildReminderInput(state: DemoState, runtime: ReminderRuntime): 
   const inactive = inactiveEventIds(state)
   return {
     today: state.today,
-    mode: state.org.settings.reminderMode ?? null,
+    mode: effectiveReminderMode(state.org.settings),
+    stages: reminderStagePlan(state),
+    // Kept in step with the stage switches; it still limits the reminders about one waiting request.
     maxPerTask: state.org.settings.maxRemindersPerTask,
     people: reminderPeople(state),
     // A cancelled or archived event's tasks get no reminders (Events design A v2, 2026-12-02); their history is kept.

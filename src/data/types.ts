@@ -34,7 +34,11 @@ export interface OrgSettings {
   clubBufferBusinessDays: number
   /** Silence protocol days (SEO Ghost Owner Protocol defaults). */
   silenceProtocol: { nudgeDays: number[]; presidentDay: number; reassignDay: number; retroDay: number }
-  /** Max reminders per task (quick answer 1). */
+  /**
+   * Max reminders per task (quick answer 1). Since the reminder timeline (Settings redesign §7b) the stage switches in
+   * `reminderTimeline.stages` decide which reminders go out; this number is kept in step with them. The engine still reads it as the
+   * limit on reminders about one waiting request, and it fills the switches once for saved data from before the timeline.
+   */
   maxRemindersPerTask: number
   /** "review": AI drafts, a person sends. "auto": v1.5+, email only, internal only. */
   sendMode: "review" | "auto"
@@ -51,7 +55,13 @@ export interface OrgSettings {
    * How reminders reach officers (P3-H, Juanxi 2026-11-08; chosen in Settings). Nothing in the app ever sends email (sendMode stays "review").
    * New clubs start with "review_then_auto" (S2, 2026-11-22). Old saved data without it stays valid and is never given a choice.
    */
-  reminderMode?: ReminderMode
+  reminderMode?: ReminderMode | LegacyReminderMode
+  /**
+   * The reminder timeline (Settings redesign, DECISIONS §7b and §1.3): day offsets around a task's club deadline and which stages are
+   * on. The start reminder's offset is `taskDueDays`, and the club deadline is `clubBufferBusinessDays`. Filled once on load for saved
+   * data from before the timeline (settingsDefaults.ts, withSettingsDefaults); readers use reminderTimelineOf, which fills it the same way.
+   */
+  reminderTimeline?: ReminderTimeline
   /**
    * Who holds each grantable right (Settings › Permissions; DECISIONS §5, REVIEW §1): the role ids that hold it, or "everyone" for
    * every current officer. A right follows the seat, so it passes to whoever holds the role next. The president's role always holds
@@ -69,8 +79,25 @@ export type PermissionRight =
 /** The role ids that hold a right, or "everyone" (every current officer). */
 export type PermissionSeats = string[] | "everyone"
 export type PermissionMap = Partial<Record<PermissionRight, PermissionSeats>>
-/** The three answers on the walkthrough's Reminders screen, in the order shown (fixed). */
-export type ReminderMode = "auto_email" | "review_then_self" | "review_then_auto"
+/**
+ * How reminders go out (DECISIONS §7a, 2026-12-05): Platypus sends them automatically, or the president reviews them and Platypus sends.
+ * The walkthrough's Reminders screen offered a third answer, "I review, then I send" (`review_then_self`); it is no longer offered.
+ */
+export type ReminderMode = "auto_email" | "review_then_auto"
+/** The withdrawn "I review, then I send" answer. Saved data and study logs may still hold it; it is read as "review_then_auto". */
+export type LegacyReminderMode = "review_then_self"
+/** The stages of the reminder timeline, in order (DECISIONS §7b). The recovery plan follows the check-in switch. */
+export type ReminderStage = "start" | "nudge" | "club" | "check" | "over"
+/**
+ * The club's reminder timeline. Offsets are calendar days around a task's club deadline: the nudge goes out `nudgeDays` before it, the
+ * private check-in comes `checkDays` after it, and the overdue reminder `overdueDays` after it. A stage that is off is not sent.
+ */
+export interface ReminderTimeline {
+  nudgeDays: number
+  checkDays: number
+  overdueDays: number
+  stages: Record<ReminderStage, boolean>
+}
 
 /** Which events a workflow step applies to. Names, not functions, so a workflow can be saved with the club. */
 export type EventCheck = "funding" | "food" | "externalFood" | "onsiteFood" | "speaker" | "partner" | "travel" | "parking" | "advisor" | "access" | "safety" | "outdoor" | "alcohol" | "drone" | "media" | "prize" | "schoolApproval" | "content" | "rsvp"

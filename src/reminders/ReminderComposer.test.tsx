@@ -21,7 +21,7 @@ function Controls() {
     <button type="button" onClick={() => dispatch({ type: "setViewer", viewerId: "sam" })}>View as Sam</button>
   </>
 }
-function fixture(mode: ReminderMode = "review_then_self", enable = true): DemoState {
+function fixture(mode: ReminderMode = "review_then_auto", enable = true): DemoState {
   const s = seedDemo(undefined, "v2")
   const event = { ...s.events[0], id: "mail-speaker", name: "Speaker Night", date: "2026-11-19", headcount: 40, venue: "campus" as const, budgetItems: [] }
   const node = { ...s.nodes.find(n => n.id === "t-room")!, id: NODE, eventId: event.id, stepKey: "venue", title: "Reserve a room", ownerVersion: 0, dependsOn: [], status: "accepted" as const,
@@ -32,7 +32,7 @@ function fixture(mode: ReminderMode = "review_then_self", enable = true): DemoSt
 }
 const show = (state = fixture(), onClose = vi.fn()) => render(<MemoryRouter><StoreProvider initial={state}><Controls /><ReminderComposer nodeId={NODE} onClose={onClose} /></StoreProvider></MemoryRouter>)
 const preview = () => within(screen.getByRole("region", { name: "Reminder email" }))
-const emailDraft = () => screen.getByRole("link", { name: "Open Gmail draft" })
+const simulate = () => screen.getByRole("button", { name: "Simulate email" })
 
 beforeEach(() => { localStorage.clear(); vi.stubGlobal("crypto", webcrypto) })
 afterEach(() => { cleanup(); localStorage.clear(); vi.unstubAllGlobals() })
@@ -55,17 +55,17 @@ describe("real reminder composer state integration", () => {
     expect(latest.nudges).toEqual([])
   })
 
-  it("opening the task or email draft does not record a send; explicit confirmation saves the exact checked snapshot", async () => {
+  // DECISIONS §7a: there is no hand-sent draft (no channel choice, no "Open Gmail draft", no "I sent this reminder").
+  it("opening the task does not record a send; Simulate email saves the exact checked snapshot", async () => {
     show()
     await waitFor(() => expect(preview().getByRole("link", { name: "Open task" })).toBeTruthy())
-    expect(screen.queryByRole("button", { name: "I sent this reminder" })).toBeNull()
+    expect(screen.queryByLabelText("Preferred channel")).toBeNull()
+    expect(screen.queryByRole("link", { name: /Open .* draft/ })).toBeNull()
     fireEvent.click(preview().getByRole("link", { name: "Open task" }))
     expect(latest.nudges).toEqual([])
-    fireEvent.change(screen.getByLabelText("Preferred channel"), { target: { value: "email" } })
-    fireEvent.click(emailDraft())
-    expect(latest.nudges).toEqual([])
-    fireEvent.click(screen.getByRole("button", { name: "I sent this reminder" }))
-    await waitFor(() => expect(screen.getByRole("status").textContent).toContain("Recorded as sent by you"))
+    expect(latest.reminderRuntime!.deliveries).toEqual([])
+    fireEvent.click(simulate())
+    await waitFor(() => expect(screen.getByRole("status").textContent).toBe("Simulated reminder recorded in this browser."))
     expect(latest.nudges).toEqual([])
     expect(latest.reminderRuntime!.deliveries).toHaveLength(1)
     const recorded = latest.reminderRuntime!.deliveries[0].message!
@@ -91,35 +91,28 @@ describe("real reminder composer state integration", () => {
   })
 
   it("waiting follow-up goes to the helper with its own scope and keeps that recipient after recording", async () => {
-    const enabled = fixture("review_then_self", true)
+    const enabled = fixture("review_then_auto", true)
     const waiting = reducer({ ...enabled, viewerId: "jordan" }, { type: "replyTask", nodeId: NODE, reply: "waiting", input: { waitingOn: "Please confirm which room layout is needed", waitingOnPersonId: "sam" } })
     show({ ...waiting, viewerId: "alex" })
-    await screen.findByRole("link", { name: "Open Gmail draft" })
+    await screen.findByRole("button", { name: "Simulate email" })
     expect(screen.getByRole("heading", { level: 2 }).textContent).toBe("Sam Okafor")
     expect(screen.getByTestId("nudge-body").textContent).toContain("Jordan is waiting on your input.")
     expect(screen.getByTestId("nudge-body").textContent).not.toContain("Reserve a room for 40 attendees")
     expect(latest.taskAccessGrants!.at(-1)).toMatchObject({ scope: "waiting", ownerId: "jordan", recipientId: "sam" })
-    fireEvent.click(emailDraft())
-    fireEvent.click(screen.getByRole("button", { name: "I sent this reminder" }))
-    await waitFor(() => expect(screen.getByRole("status").textContent).toContain("Recorded as sent by you"))
+    fireEvent.click(simulate())
+    await waitFor(() => expect(screen.getByRole("status").textContent).toBe("Simulated reminder recorded in this browser."))
     expect(screen.getByRole("heading", { level: 2 }).textContent).toBe("Sam Okafor")
     expect(latest.reminderRuntime!.deliveries[0].message).toMatchObject({ recipientId: "sam", channel: "email", intendedEmail: "sam.okafor@example.org" })
     expect(latest.nodes[0].ownerId).toBe("jordan")
   })
 
-  it("changing channels or assignment invalidates an opened draft before it can be confirmed", async () => {
+  it("reassignment replaces the prepared email before it can be confirmed", async () => {
     show()
-    await waitFor(() => expect(preview().getByRole("link", { name: "Open task" })).toBeTruthy())
-    fireEvent.change(screen.getByLabelText("Preferred channel"), { target: { value: "email" } })
-    fireEvent.click(emailDraft())
-    expect(screen.getByRole("button", { name: "I sent this reminder" })).toBeTruthy()
-    fireEvent.change(screen.getByLabelText("Preferred channel"), { target: { value: "whatsapp" } })
-    expect(screen.queryByRole("button", { name: "I sent this reminder" })).toBeNull()
-    fireEvent.click(screen.getByRole("link", { name: "Open WhatsApp draft" }))
+    await screen.findByRole("button", { name: "Simulate email" })
     fireEvent.click(screen.getByRole("button", { name: "Reassign to Sam" }))
     await waitFor(() => expect(screen.getByRole("heading", { level: 2 }).textContent).toBe("Sam Okafor"))
-    expect(screen.queryByRole("button", { name: "I sent this reminder" })).toBeNull()
     expect(latest.nudges).toEqual([])
+    expect(latest.reminderRuntime!.deliveries).toEqual([])
   })
 
   it("respects recipient limits, unavailable waiting targets and sender permissions", async () => {
@@ -130,7 +123,7 @@ describe("real reminder composer state integration", () => {
     expect(screen.queryByRole("button", { name: "Simulate email" })).toBeNull()
     cleanup()
     show({ ...fixture(), viewerId: "sam" })
-    expect(screen.getByRole("status").textContent).toContain("Only the president or vice president")
+    expect(screen.getByRole("status").textContent).toMatch(/^Only the president.* can change reminder rules or send reminders\.$/)
     expect(latest.taskAccessGrants).toBeUndefined()
   })
 
@@ -193,16 +186,14 @@ describe("real reminder composer state integration", () => {
   it("a failed confirmation write cannot publish an in-memory send or display success", async () => {
     show()
     await waitFor(() => expect(preview().getByRole("link", { name: "Open task" })).toBeTruthy())
-    fireEvent.change(screen.getByLabelText("Preferred channel"), { target: { value: "email" } })
-    fireEvent.click(emailDraft())
-    const confirm = screen.getByRole("button", { name: "I sent this reminder" })
+    const confirm = await screen.findByRole("button", { name: "Simulate email" })
     const write = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new Error("Storage unavailable") })
     try {
       fireEvent.click(confirm)
       await screen.findByText(/This browser could not save your changes/)
       expect(latest.nudges).toEqual([])
-      expect(screen.queryByText(/Recorded as sent by you/)).toBeNull()
-      expect(screen.queryByRole("button", { name: "I sent this reminder" })).toBeNull()
+      expect(screen.queryByText("Simulated reminder recorded in this browser.")).toBeNull()
+      expect(latest.reminderRuntime!.deliveries).toEqual([])
     } finally { write.mockRestore() }
   })
 
@@ -231,7 +222,7 @@ describe("real reminder composer state integration", () => {
 
   it("prepares nothing for absent and v1 plans and says only that the plan is unavailable", async () => {
     // S2: loads upgrade the plan themselves, so a legacy plan here can only be data held back for download; there is no setup link.
-    const old = fixture("review_then_self", false)
+    const old = fixture("review_then_auto", false)
     for (const state of [old, {...fixture(), reminderRuntime: {...fixture().reminderRuntime!, version: 1 as const}}]) {
       show(state)
       await screen.findByText("Reminder plan unavailable.")

@@ -33,7 +33,7 @@ test("old links open the tab that now holds their content", async ({ page }) => 
     await expect(current(page), link).toHaveText(tab)
     if (shown) await expect(page.getByTestId(shown)).toBeVisible()
   }
-  // The reminder centre's "Choose how reminders go out" opens Reminders & deadlines with the choice in view.
+  // An old ?reminders=1 link opens Reminders & deadlines with the sending choice in view.
   await page.goto("/#/settings?reminders=1")
   await expect(current(page)).toHaveText("Reminders & deadlines")
   await expect(page.getByTestId("settings-reminder-mode")).toBeInViewport()

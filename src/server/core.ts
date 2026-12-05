@@ -1,4 +1,4 @@
-import { reducer, type Action } from "../data/store"
+import { reducer, withOrgSettingsDefaults, type Action } from "../data/store"
 import { seedDemo } from "../data/seed"
 import { clubDraft } from "../data/settings"
 import { isOfficer, isPresident } from "../data/permissions"
@@ -75,7 +75,9 @@ export function applyForPerson(state: DemoState, personId: string, actions: read
   // A club saved before the permissions map gets it first, from its older fields, as the browser does on load (capabilities.ts).
   // Stored data from an older build: the browser's load path runs the same migrations (store.tsx normalizeLoadedDemo).
   // Teams: the same one-time migration as the browser's load (withWorkflowTeams), so both modes place roles alike (REVIEW §3).
-  let current: DemoState = { ...withWorkflowTeams(withPermissionMap(withStandardTemplateName(state))), viewerId: personId }
+  // The club rules too: a missing rule gets its default, the withdrawn "I review, then I send" becomes "I review, then Platypus sends",
+  // and the reminder timeline is filled from the reminder limit (DECISIONS §7a, §7b).
+  let current: DemoState = { ...withWorkflowTeams(withPermissionMap(withStandardTemplateName(withOrgSettingsDefaults(state)))), viewerId: personId }
   const refused: number[] = []
   actions.forEach((raw, index) => {
     if (!isAction(raw) || SERVER_REFUSED_ACTIONS.has(raw.type)) { refused.push(index); return }
