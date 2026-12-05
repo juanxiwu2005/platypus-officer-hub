@@ -88,11 +88,14 @@ describe("personal preferences and invitations", () => {
     expect(saveProfile(s, "maya", p, s.org.inviteCode).people[1].remindAt).toBe("morning")
     const reset = reducer(s, { type: "reset" }); expect(saveProfile(reset, "maya", p, s.org.inviteCode)).toBe(reset)
   })
-  it("reschedules busy weeks and keeps official deadlines fixed", () => {
+  // DECISIONS §9 / §11.4: busy weeks are kept but no longer move dates.
+  it("stores busy weeks without rescheduling, and keeps official deadlines fixed", () => {
     const s = { ...base(), viewerId: "maya" }; const patch = { ...profilePatch(s.people[1]), busyWeeks: ["2026-10-26"] }
     const next = saveProfile(s, "maya", patch)
-    expect(next.nodes.find(n => n.id === "e-night:usg")!.latestStart! < "2026-10-26").toBe(true)
-    expect(next.nodes.find(n => n.id === "e-night:usg")?.officialDeadline).toBe("2026-11-04")
+    expect(next.people[1].busyWeeks).toEqual(["2026-10-26"])
+    const usg = (st: typeof s) => st.nodes.find(n => n.id === "e-night:usg")!
+    expect(usg(next).latestStart).toBe(usg(s).latestStart)
+    expect(usg(next).officialDeadline).toBe("2026-11-04")
   })
   it("uses the default buffer when customization is disabled", () => {
     const s = { ...base(), viewerId: "maya" }, p = profilePatch(s.people[1])

@@ -171,7 +171,7 @@ Shown for review first:
 const CHAT_HELP = `How to help:
 1. Give the next step, not a lecture. Prefer a card the user can act on over a paragraph.
 2. Recommend in this order: overdue or red-risk tasks, then unclaimed ones, then what starts soonest.
-3. Workload: suggest moving work toward people whose workload is Light, never toward someone in a busy week.
+3. Workload: suggest moving work toward people whose workload is Light.
 4. For "what should I focus on" use a tasks card plus one sentence of why.`
 
 /** The original five rules (chatCards.ts before M2b) are kept word for word; the four after them only add limits. */

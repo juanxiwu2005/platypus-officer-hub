@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest"
 import { seedDemo } from "../data/seed"
 import { reducer } from "../data/store"
 import type { DemoState, Event } from "../data/types"
-import { isBusinessDay, onOrBefore, personalWorkDay, shiftWork, studentOffReason } from "../engine/calendar"
+import { BUSY_WEEKS_IN_SCHEDULING, isBusinessDay, onOrBefore, personalWorkDay, scheduledBusyWeeks, shiftWork, studentOffReason } from "../engine/calendar"
 import { buildEventNodes, stepsFor } from "../engine/playbooks"
 import { applySchedule, computeSchedule } from "../engine/schedule"
 
@@ -30,13 +30,22 @@ describe("ASU calendar", () => {
     expect(onOrBefore("2026-11-15")).toBe("2026-11-13")
   })
 
-  it("keeps club work out of busy weeks, finals week and the break between semesters", () => {
+  it("keeps club work out of finals week and the break between semesters", () => {
     const sam = personalWorkDay(["2026-11-02"])
     expect(sam("2026-11-04")).toBe(false)
     expect(sam("2026-11-09")).toBe(true)
     expect(studentOffReason("2026-12-08")).toBe("finals week")
     expect(studentOffReason("2026-12-21")).toBe("break between semesters")
     expect(studentOffReason("2026-11-18")).toBe(null)
+  })
+
+  // DECISIONS §9 / §11.4: busy weeks no longer shape scheduling; the stored weeks stay.
+  it("ignores stored busy weeks when scheduling", () => {
+    expect(BUSY_WEEKS_IN_SCHEDULING).toBe(false)
+    const sam = base().people.find(p => p.id === "sam")!
+    expect(sam.busyWeeks?.length).toBeGreaterThan(0)
+    expect(scheduledBusyWeeks(sam)).toEqual([])
+    expect(scheduledBusyWeeks(null)).toEqual([])
   })
 })
 
@@ -61,11 +70,11 @@ describe("every date of the example event", () => {
     budget: ["2026-10-02", "2026-10-07", null],
     approve: ["2026-10-08", "2026-10-12", null],
     registry: ["2026-10-13", "2026-10-15", "2026-10-20"],
-    flyer: ["2026-10-16", "2026-10-21", null],
+    flyer: ["2026-10-21", "2026-10-26", null],
     venue: ["2026-10-22", "2026-10-27", "2026-11-03"],
-    rsvp: ["2026-10-22", "2026-10-26", null],
+    rsvp: ["2026-10-27", "2026-10-29", null],
     quote: ["2026-10-23", "2026-10-27", null],
-    promo: ["2026-10-27", "2026-11-05", null],
+    promo: ["2026-10-30", "2026-11-05", null],
     ritm: ["2026-10-28", "2026-11-02", "2026-11-05"],
     usg: ["2026-10-28", "2026-10-30", "2026-11-04"],
     foodex: ["2026-10-29", "2026-11-02", "2026-11-05"],
@@ -100,8 +109,8 @@ describe("every date of the example event", () => {
     }
   })
 
-  it("explains a busy week and the day-of-event rules", () => {
-    expect(plan(base(), "promo").explain.latestStart).toContain("Sam's busy week")
+  it("explains the day-of-event rules and no longer mentions busy weeks", () => {
+    expect(plan(base(), "promo").explain.latestStart).not.toMatch(/busy week/i)
     expect(plan(base(), "registry").explain.official).toContain("stricter 30 days")
     expect(plan(base(), "headcount").explain.club).toContain("3–4 days ahead")
   })
@@ -127,7 +136,7 @@ describe("changing a date moves later steps and flags rule breaks", () => {
     // and the steps after it move too
     expect(plan(s, "review").latestStart).toBe("2026-11-06")
     expect(codes(s, "review")).toContain("pushed")
-    expect(plan(s, "promo").latestStart).toBe("2026-11-09") // after Sam's busy week
+    expect(plan(s, "promo").latestStart).toBe("2026-11-06") // busy weeks no longer push it
     expect(computeSchedule(s).events["e-night"].issues.map(i => i.code)).toContain("plan_misses")
   })
 
@@ -217,7 +226,9 @@ describe("event checks", () => {
 
 describe("warnings on the demo date", () => {
   it("amber for a passed club deadline and for a step without an owner; nothing red", () => {
-    const s = base()
+    // Without busy weeks the flyer's recommended club deadline is after the demo date, so pin it to the day before.
+    const s = setClub(base(), "flyer", "2026-10-21")
+    expect(codes(base(), "flyer")).not.toContain("club_passed")
     expect(codes(s, "flyer")).toContain("club_passed")
     expect(codes(s, "rsvp")).toContain("no_owner")
     const sched = computeSchedule(s)

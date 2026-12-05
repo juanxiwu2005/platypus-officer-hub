@@ -37,8 +37,16 @@ describe("self-reported meeting intersection", () => {
     const s = base(); s.people[0].freeSlots = []; expect(commonMeetingSlots(s, ["alex"], s.today, 30).reason).toContain("has not shared")
     s.people[0].freeSlots = [{ day: 4, from: "08:00", to: "09:00" }]; expect(commonMeetingSlots(s, ["alex", "maya"], s.today, 30).reason).toContain("No shared time")
   })
-  it.each(["2026-11-05", "2026-11-26", "2026-12-08", "2026-12-21"])("blocks busy weeks, holidays, finals or winter break: %s", date => {
+  it.each(["2026-11-26", "2026-12-08", "2026-12-21"])("blocks holidays, finals or winter break: %s", date => {
     const s = base(); const r = commonMeetingSlots(s, s.people.map(p => p.id), date, 30); expect(r.slots).toHaveLength(0); expect(r.reason).toContain("No club meeting"); expect(r.reason).not.toContain("Sam")
+  })
+  // DECISIONS §9 / §11.4: a stored busy week no longer blocks a meeting day.
+  it("does not block a meeting in an officer's stored busy week", () => {
+    const s = base(), ids = s.people.map(p => p.id)
+    expect(s.people.find(p => p.id === "sam")?.busyWeeks).toEqual(["2026-11-02"])
+    const cleared = { ...s, people: s.people.map(p => ({ ...p, busyWeeks: [] })) }
+    expect(commonMeetingSlots(s, ids, "2026-11-05", 30)).toEqual(commonMeetingSlots(cleared, ids, "2026-11-05", 30))
+    expect(commonMeetingSlots(s, ids, "2026-11-05", 30).reason ?? "").not.toMatch(/busy/i)
   })
   it("rejects invalid dates, attendees and durations", () => {
     const s = base(); for (const [ids, date, duration] of [[[], s.today, 30], [["alex", "alex"], s.today, 30], [["missing"], s.today, 30], [["alex"], "2026-02-30", 30], [["alex"], "2026-10-21", 30], [["alex"], s.today, 45]] as [string[], string, number][]) expect(commonMeetingSlots(s, ids, date, duration).slots).toHaveLength(0)
@@ -108,9 +116,10 @@ describe("Meeting time v6 suggestions", () => {
   it("stays the same for the same people and length, so picking one never reshuffles them", () => {
     const s = base(); expect(suggestMeetingTimes(s, officers, 60)).toEqual(suggestMeetingTimes(s, [...officers], 60))
   })
-  it("skips closures and each attendee's busy weeks", () => {
+  it("skips closures and ignores stored busy weeks", () => {
     const s = base(), r = suggestMeetingTimes(s, officers, 30, 60, 60)
-    expect(r.filter(x => x.date >= "2026-11-09" && x.date <= "2026-11-15").every(x => x.busy.includes("maya"))).toBe(true)
+    const cleared = { ...s, people: s.people.map(p => ({ ...p, busyWeeks: [] })) }
+    expect(r).toEqual(suggestMeetingTimes(cleared, officers, 30, 60, 60))
     expect(r.some(x => x.date === "2026-11-26")).toBe(false)
   })
   it("offers a one-short time only with three or more people, and only after every everyone-free day", () => {

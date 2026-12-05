@@ -38,10 +38,11 @@ describe("explicit work estimates and calibrated windows", () => {
     expect(plan([node("work", { ...effortEditPatch(10)! })], "work", { personalBufferDays: buffer }).latestStart).toBe(start)
   })
 
-  it("skips the owner's busy week", () => {
+  // DECISIONS §9 / §11.4: stored busy weeks no longer move dates.
+  it("ignores the owner's stored busy week", () => {
     const result = plan([node("work", effortEditPatch(10)!)], "work", { busyWeeks: ["2027-02-08"] })
-    expect(result.latestStart).toBe("2027-01-26")
-    expect(result.explain.latestStart).toContain("Alex's busy week")
+    expect(result.latestStart).toBe(plan([node("work", effortEditPatch(10)!)], "work").latestStart)
+    expect(result.explain.latestStart).not.toMatch(/busy week/i)
   })
 
   it("skips an ASU holiday when counting effort before a person's target", () => {

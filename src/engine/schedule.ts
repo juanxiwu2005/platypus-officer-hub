@@ -4,7 +4,7 @@ import { addDays, daysBetween, fmtLong } from "../lib/dates"
 import { workflowMilestoneDates, workflowMilestoneGraphError, workflowMilestoneTaskDate } from "./workflowMilestones"
 import {
   BREAKS, CALENDAR_END, CALENDAR_START, FINALS, HOLIDAYS, TERMS, findPeriod, isWeekend, onOrAfter, onOrBefore, outsideCalendar,
-  busyDays, isBusinessDay, personalWorkDay, shiftWork, skippedReasons, studentOffReason, type WorkDay,
+  busyDays, isBusinessDay, scheduledBusyWeeks, personalWorkDay, shiftWork, skippedReasons, studentOffReason, type WorkDay,
 } from "./calendar"
 
 /**
@@ -17,7 +17,7 @@ import {
  *     - the club timing from the playbook (e.g. SEO T-14 checklist),
  *     - the business day before any step that depends on it must start.
  *     Latest start = club deadline minus effort days and the owner's personal buffer, on the owner's
- *     working days (business days outside their busy weeks).
+ *     working days (business days; busy weeks are no longer used, DECISIONS §9b).
  *  2. Forward pass (what people decided). A club deadline set by a person replaces the recommended one;
  *     if an unfinished upstream step ends later than a step could start, that step moves later.
  *  3. Issues. Red (error) = an ASU deadline is missed or the plan runs past the event. Amber (warn) =
@@ -108,14 +108,14 @@ export function personalBuffer(state: DemoState, person?: Person) {
 function effortOf(ctx: Ctx, n: Node) {
   const p = ownerOf(ctx, n)
   const buffer = personalBuffer(ctx.state, p).days
-  const work: WorkDay = personalWorkDay(p?.busyWeeks)
+  const work: WorkDay = personalWorkDay(scheduledBusyWeeks(p))
   return { days: Math.max(0, n.estDays) + buffer, buffer, work, person: p }
 }
 
 function startWhy(club: string, n: Node, e: ReturnType<typeof effortOf>, start: string) {
   const first = e.person?.name.split(" ")[0]
   let s = `${fmtLong(club)} minus ${plural(n.estDays, "day")} of work and ${plural(e.buffer, "day")} of ${first ? `${first}'s` : "default"} extra days`
-  const skipped = skippedReasons(start, club, e.person?.busyWeeks).map(r => (r === "busy week" && first ? `${first}'s busy week` : r))
+  const skipped = skippedReasons(start, club, scheduledBusyWeeks(e.person)).map(r => (r === "busy week" && first ? `${first}'s busy week` : r))
   if (skipped.length) s += `, skipping ${skipped.join(" and ")}`
   return s
 }
@@ -197,7 +197,7 @@ function timingStart(ctx: Ctx, n: Node, ev: Event, t: StepTiming, club: string):
   let date = onOrBefore(raw, e.work)
   let why = `Club timing: starts ${t.startDays === 0 ? "on " : ""}${offsetWords(t.startDays, t.unit)}`
   if (date !== raw) {
-    const off = isBusinessDay(raw) ? studentOffReason(raw, busyDays(e.person?.busyWeeks)) ?? "closed day" : closedReason(raw)
+    const off = isBusinessDay(raw) ? studentOffReason(raw, busyDays(scheduledBusyWeeks(e.person))) ?? "closed day" : closedReason(raw)
     why += `; ${fmtLong(raw)} is ${off === "busy week" && first ? `in ${first}'s busy week` : `a ${off}`}, so the working day before`
   }
   // The default personal buffer (1 day) is already part of the owner's timing table; only a larger buffer starts earlier.
@@ -786,7 +786,7 @@ export function forecastClock(state: DemoState) {
     const key = `${node.ownerId}:${start}:${effort}:${calendarWait}`
     if (cache.has(key)) return cache.get(key)!
     const person = state.people.find(p => p.id === node.ownerId)
-    const work = node.ownerId === null ? isBusinessDay : personalWorkDay(person?.busyWeeks)
+    const work = node.ownerId === null ? isBusinessDay : personalWorkDay(scheduledBusyWeeks(person))
     const date = calendarWait > 0 ? onOrAfter(addDays(start, calendarWait)) : shiftWork(onOrAfter(start, work), effort, work)
     cache.set(key, date)
     return date
