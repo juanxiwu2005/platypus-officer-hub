@@ -113,8 +113,15 @@ function TeamMenu({ anchor, title, teams, current, onPick, onEdit, onClose }: {
   }, [anchor])
   useEffect(() => {
     const outside = (event: PointerEvent) => { if (!box.current?.contains(event.target as Node) && !anchor.contains(event.target as Node)) close.current(false) }
-    // Scrolling the page moves the button away from the menu, so the menu closes; scrolling the menu's own list does not.
-    const away = (event: Event) => { if (!(event.target instanceof Node && box.current?.contains(event.target))) close.current(false) }
+    // When the page scrolls or resizes, the menu follows its button, and closes only once the button has left the window. A scroll
+    // that lands just after the tap (a phone still settling, or a scroll into view before the tap) no longer shuts the menu it opened.
+    // Scrolling the menu's own list changes nothing.
+    const away = (event: Event) => {
+      if (event.target instanceof Node && box.current?.contains(event.target)) return
+      const r = anchor.getBoundingClientRect()
+      if (r.bottom < 0 || r.top > window.innerHeight) close.current(false)
+      else setAt(place(anchor, box.current?.offsetHeight ?? 0))
+    }
     document.addEventListener("pointerdown", outside, true)
     window.addEventListener("resize", away)
     window.addEventListener("scroll", away, true)
