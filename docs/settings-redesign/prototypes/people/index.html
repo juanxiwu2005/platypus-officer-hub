@@ -5,67 +5,67 @@
 .callout .x{margin-left:auto;border:0;background:transparent;cursor:pointer;border-radius:var(--r-sm);min-width:32px;min-height:32px;display:grid;place-items:center;color:var(--muted)}
 .callout .x:hover{background:color-mix(in srgb,var(--info) 12%,transparent)}
 .callout>svg{color:var(--info);margin-top:2px}
-/* Teams board */
-.board{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px;align-items:start}
-.tcard{--c:var(--accent);background:var(--surface);border:1px solid var(--line);border-top:4px solid var(--c);border-radius:var(--r-lg);box-shadow:var(--shadow);display:grid;grid-template-rows:auto 1fr auto;min-height:170px;transition:background var(--dur),border-color var(--dur)}
-.tcard.none{border:2px dashed var(--line);background:transparent;box-shadow:none}
-.tcard.over{background:color-mix(in srgb,var(--c) 9%,var(--surface));border-color:var(--c)}
-.tcard.none.over{border-color:var(--control-line);background:var(--surface-2)}
-.thead{display:flex;align-items:center;gap:6px;padding:10px 8px 6px 14px;position:relative}
-.tname{flex:1;border:0;background:transparent;text-align:left;font:600 16px/1.3 var(--serif);padding:6px 4px;margin-left:-4px;border-radius:var(--r-sm);cursor:text;min-height:36px}
-.tname:hover{background:var(--surface-2)}
-.thead input{flex:1;font:600 15px/1.3 var(--sans)}
-.tcount{font-size:12px;color:var(--muted)}
-.more{border:0;background:transparent;min-width:36px;min-height:36px;border-radius:var(--r-sm);cursor:pointer;font-size:20px;line-height:1;color:var(--muted)}
-.more:hover{background:var(--surface-2)}
-.menu{position:absolute;right:8px;top:46px;z-index:20;background:var(--surface);border:1px solid var(--line);border-radius:var(--r-md);box-shadow:var(--shadow);padding:4px;display:grid;min-width:140px}
-.menu button{display:flex;align-items:center;gap:8px;border:0;background:transparent;text-align:left;padding:8px 10px;border-radius:var(--r-sm);cursor:pointer;min-height:36px}
-.menu button:hover{background:var(--surface-2)}
-.menu .del{color:var(--late)}
-.tbody{display:grid;gap:6px;padding:4px 10px 10px;align-content:start}
-.rrow{display:flex;align-items:center;gap:6px;padding:4px 4px 4px 2px;border:1px solid var(--line);border-radius:var(--r-md);background:var(--surface);cursor:grab}
-.rrow.dragging{opacity:.45}
-.rrow .grip{color:var(--muted);display:grid;place-items:center;width:18px}
-.rrow .grip svg{width:16px;height:16px}
-.rmain{flex:1;display:flex;align-items:center;gap:8px;border:0;background:transparent;text-align:left;padding:4px;border-radius:var(--r-sm);cursor:pointer;min-height:40px}
-.rmain:hover{background:var(--surface-2)}
-.rmain .t{font-size:14px;line-height:1.3;overflow:hidden;text-overflow:ellipsis}
-.rmain .t b{font-weight:600}
 .avatar.open{background:transparent;border:1.5px dashed var(--control-line);color:var(--muted)}
 .avatar.open svg{width:15px;height:15px}
-.mv{font-size:13px;min-height:32px;padding:2px 6px;max-width:92px;color:var(--muted)}
-.empty{color:var(--muted);font-size:14px;padding:18px 8px;text-align:center;border:1px dashed var(--line);border-radius:var(--r-md)}
-.tfoot{padding:9px 14px 11px;border-top:1px solid var(--line);font-size:13px;color:var(--muted)}
-.tcard.none .tfoot{border-top-style:dashed}
-/* Team pill */
-.tpill{--c:var(--accent);display:inline-flex;align-items:center;gap:6px;border:1px solid color-mix(in srgb,var(--c) 35%,transparent);background:color-mix(in srgb,var(--c) 12%,var(--surface));color:var(--c);border-radius:999px;padding:2px 10px;font-size:12px;font-weight:600;cursor:pointer;min-height:28px;white-space:nowrap}
-.tpill::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--c)}
-.tpill.none{--c:var(--muted);border-style:dashed}
-/* Chart */
-.chart-wrap{overflow-x:auto;padding:4px 2px 12px}
-.tree,.tree ul{list-style:none;margin:0;padding:0}
-.tree{display:flex;width:max-content;margin:0 auto}
-.tree li{display:flex;flex-direction:column;align-items:center;position:relative;padding:0 6px}
-.tree ul{display:flex;justify-content:center;padding-top:22px;position:relative}
-.tree ul::before{content:"";position:absolute;top:0;left:50%;height:11px;border-left:1.5px solid var(--line)}
-.tree ul>li{padding-top:11px}
-.tree ul>li::before{content:"";position:absolute;top:0;left:0;right:0;border-top:1.5px solid var(--line)}
-.tree ul>li:first-child::before{left:50%}
-.tree ul>li:last-child::before{right:50%}
-.tree ul>li:only-child::before{display:none}
-.tree ul>li::after{content:"";position:absolute;top:0;left:50%;height:11px;border-left:1.5px solid var(--line)}
-.node{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-md);box-shadow:var(--shadow);padding:8px 10px;display:grid;gap:6px;justify-items:start;width:160px}
-.node .rmain{padding:2px;min-height:36px;width:100%}
+/* Team headers above the chart */
+.tlegend{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:14px}
+.tchip{--c:var(--accent);display:inline-flex;align-items:center;gap:8px;min-height:36px;padding:0 12px;border-radius:var(--r-sm);border:1px solid color-mix(in srgb,var(--c) 40%,var(--line));background:color-mix(in srgb,var(--c) 10%,var(--surface));cursor:pointer;font-size:14px;font-weight:600;white-space:nowrap}
+.tchip:hover,.tchip.over{background:color-mix(in srgb,var(--c) 20%,var(--surface))}
+.tchip.sel{box-shadow:0 0 0 2px var(--c)}
+.tchip .cnt{font-weight:500;color:var(--muted);font-size:12px}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--c);flex:none}
+/* Chart: reporting lines, each team a coloured area around its roles (as TeamOrgChart.tsx) */
+.chart-wrap{overflow-x:auto;padding:2px 2px 8px}
+.oc{position:relative;margin:0 auto}
+.oc svg.lines{position:absolute;inset:0;overflow:visible}
+.oc svg.lines path{fill:none;stroke:var(--control-line);stroke-width:1.5}
+.oc-zone{--c:var(--accent);position:absolute;border-radius:var(--r-md);border:1.5px solid color-mix(in srgb,var(--c) 45%,var(--line));background:color-mix(in srgb,var(--c) 9%,var(--surface));transition:background var(--dur)}
+.oc-zone.none{--c:var(--muted);border-style:dashed;background:var(--surface)}
+.oc-zone.over{background:color-mix(in srgb,var(--c) 22%,var(--surface))}
+.oc-zone.sel{box-shadow:0 0 0 2px var(--c)}
+.oc-zhead{position:absolute;left:8px;top:6px;max-width:calc(100% - 16px);display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:0 10px;border-radius:999px;border:1px solid color-mix(in srgb,var(--c) 40%,transparent);background:var(--surface);color:var(--ink);font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap}
+.oc-zhead:hover{background:color-mix(in srgb,var(--c) 14%,var(--surface))}
+.oc-zhead .lb{overflow:hidden;text-overflow:ellipsis}
+.oc-zhead .cnt{font-weight:500;color:var(--muted)}
+span.oc-zhead{cursor:default;color:var(--muted);border-style:dashed}
+.oc-card{--c:var(--muted);position:absolute;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:stretch;background:var(--surface);border:1px solid color-mix(in srgb,var(--c) 50%,var(--line));border-left:4px solid var(--c);border-radius:var(--r-sm);box-shadow:var(--shadow);cursor:grab}
+.oc-card.open{border-style:dashed;border-left-style:solid}
+.oc-card.dragging{opacity:.45}
+.oc-main{border:0;background:transparent;text-align:left;padding:6px 4px 6px 8px;border-radius:var(--r-sm) 0 0 var(--r-sm);cursor:pointer;display:grid;align-content:center;gap:2px;font-size:13px;line-height:1.25}
+.oc-main:hover{background:var(--surface-2)}
+.oc-main b{font-weight:600;font-size:14px;display:flex;align-items:center;gap:4px;overflow:hidden;white-space:nowrap}
+.oc-main b .tt{overflow:hidden;text-overflow:ellipsis}
+.oc-main b svg{width:14px;height:14px;color:var(--warn);flex:none}
+.oc-main .who{color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.oc-main .pill{justify-self:start;padding:0 8px}
+.oc-tm{border:0;border-left:1px solid var(--line);background:transparent;width:34px;min-height:32px;display:grid;place-items:center;cursor:pointer;color:var(--muted);border-radius:0 var(--r-sm) var(--r-sm) 0}
+.oc-tm:hover,.oc-tm[aria-expanded=true]{background:var(--surface-2);color:var(--ink)}
+.oc-card>.hint-dot{position:absolute;top:-9px;right:-9px;margin:0}
+/* Team menu on a role card */
+.menu{position:fixed;z-index:45;background:var(--surface);border:1px solid var(--line);border-radius:var(--r-md);box-shadow:var(--shadow);padding:4px;display:grid;width:220px}
+.menu[hidden]{display:none}
+.menu .mh{font-size:12px;color:var(--muted);padding:6px 10px 2px}
+.menu button{display:flex;align-items:center;gap:8px;border:0;background:transparent;text-align:left;padding:6px 10px;border-radius:var(--r-sm);cursor:pointer;min-height:36px}
+.menu button:hover,.menu button:focus-visible{background:var(--surface-2)}
+.menu button .ck{margin-left:auto;color:var(--accent);visibility:hidden}
+.menu button[aria-checked=true] .ck{visibility:visible}
+.menu button[aria-checked=true]{font-weight:600}
+.menu hr{border:0;border-top:1px solid var(--line);margin:4px 0}
 /* Contact list */
 .tbl select{font-size:14px;min-height:32px}
 .tbl .who{display:flex;align-items:center;gap:8px}
 /* Drawer content */
 .chips{display:flex;flex-wrap:wrap;gap:6px}
-.chip .dot{width:8px;height:8px;border-radius:50%;background:var(--c)}
+.chip .dot{width:8px;height:8px}
 .follow{font-size:12px;color:var(--muted);display:flex;align-items:center;gap:6px}
 .follow svg{width:14px;height:14px}
 label.f input,label.f select{width:100%}
 .fl{font-size:13px;color:var(--muted);display:flex;align-items:center;gap:4px;margin-bottom:6px}
+.swatches{display:flex;flex-wrap:wrap;gap:8px}
+.sw-c{width:32px;height:32px;border-radius:50%;border:2px solid var(--surface);background:var(--c);box-shadow:0 0 0 1px var(--line);cursor:pointer;display:grid;place-items:center;color:var(--surface)}
+.sw-c svg{width:16px;height:16px;opacity:0}
+.sw-c[aria-pressed=true]{box-shadow:0 0 0 2px var(--c)}
+.sw-c[aria-pressed=true] svg{opacity:1}
 .tlist{display:grid;border:1px solid var(--line);border-radius:var(--r-md)}
 .tlist>div{display:flex;align-items:center;gap:8px;padding:6px 8px 6px 12px}
 .tlist>div+div{border-top:1px solid var(--line)}
@@ -75,35 +75,44 @@ label.f input,label.f select{width:100%}
 .mline{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;font-size:15px}
 .mline select{font-size:15px}
 .invite input{width:100%}
-@media (max-width:560px){.sec-head .side{margin-left:0;width:100%}.board{grid-template-columns:minmax(0,1fr)}.mv{max-width:110px}}
+@media (max-width:560px){
+  .sec-head .side{margin-left:0;width:100%}
+  .seg.views{width:100%}.seg.views button{flex:1;justify-content:center;padding:6px}.seg.views button svg{display:none}
+}
 </style></head>
 <body data-active="people" data-proto="People &amp; teams">
 <template id="notes"><div class="cols">
 <div><h3>Problems today</h3><ul>
-<li class="bad">There is really only one copy of team data, but it is edited in the small "Teams" box inside Workflow; People &amp; roles is view-only (Details says "Change in Workflow").</li>
-<li class="bad">A new role must be saved first, then you have to go to another tab to set its team; after a refresh, new roles are silently put into a preset team (and browser mode and server mode behave differently).</li>
+<li class="bad">Team data lives in one store, but it is edited in the small "Teams" box inside Workflow; People &amp; roles is view-only (Details says "Change in Workflow").</li>
+<li class="bad">A new role must be saved first, then you go to another tab to set its team; after a refresh, new roles are silently put into a preset team (browser and server modes differ).</li>
 <li class="bad">Teams used by old workflow versions can never be deleted; preset teams cannot be deleted either, with no explanation.</li>
-<li class="bad">One concept has four names: work group / team / team branch / lane; it is unclear who a task actually goes to (Done by, Owner role, team lead).</li>
-<li class="bad">"Officer setup preview" is really just the invite link.</li>
+<li class="bad">One idea has four names (work group, team, team branch, lane), and it is unclear who a task goes to (Done by, Owner role, team lead).</li>
+<li class="bad">New officers sits in its own Settings page, away from the roles it is about.</li>
 </ul></div>
 <div><h3>What this design changes</h3><ul>
-<li class="ok">① Team board: teams = columns, roles = cards; the last column is "No team". Click a team name to rename it; delete from the ⋯ menu.</li>
-<li class="ok">② Drag, or use "Move to" on each row, to change teams (works with keyboard and on mobile); can be undone.</li>
-<li class="ok">③ Pick the team directly in role details and it saves immediately; new roles default to the team of their Reports to.</li>
-<li class="ok">④ Deleting a team asks where its roles and tasks should move; old events keep their own copy; can be undone.</li>
-<li class="ok">⑤ Workflow no longer edits teams, it only references them (one-time notice).</li>
-<li>Also: Chart (org chart; click a team color block to edit the team) and Contact list (directory; change teams directly, copy all emails). "Invite officers" replaces the old Officer setup preview.</li>
+<li class="ok">① The Chart is the main view: reporting lines, each team a coloured area around its roles. Click a team header above the chart or a team's colour area to edit it.</li>
+<li class="ok">② The team editor renames, recolours and sets the team lead (new workflow tasks go to the lead), and adds or removes roles.</li>
+<li class="ok">③ Each role card has a team menu: pick a team and the role moves at once, with Undo. Dragging a card onto a team also works.</li>
+<li class="ok">④ Deleting a team asks where its roles and its tasks go. Old events keep their own copy. Undo is available.</li>
+<li class="ok">⑤ Role details also pick the team directly; new roles start in the team of their Reports to.</li>
+<li class="ok">⑥ Event workflows no longer edit teams; they only use them (one-time notice).</li>
+<li class="ok">⑦ View tabs: Chart · Contact list · New officers. Contact list is the directory (change team, copy all emails). New officers will hold the role × item checklist.</li>
 </ul></div>
-<div><h3>Decisions for Juanxi</h3><ul>
-<li class="ask">Call it "Team" or "Work group" everywhere? (The main navigation already has a Team page.)</li>
-<li class="ask">Can a preset team be deleted once its tasks are moved elsewhere? (The prototype allows it.)</li>
+<div><h3>Decided</h3><ul>
+<li>The word is "Team" everywhere (§1.2).</li>
+<li>The Teams board is removed; the Chart is the default view and the place to edit teams (§4).</li>
+<li>A preset team can be deleted once its roles and tasks move to another team (§11.6). Tasks always move to another team.</li>
+<li>New officers moves into People &amp; teams as a view tab (§2d, §8).</li>
+</ul>
+<h3>Still open</h3><ul>
 <li class="ask">When a team is deleted, should a new version of the latest workflow be saved automatically?</li>
 </ul></div>
 <div><h3>Engineering impact</h3><ul>
-<li>Storage is unchanged (org.workflowTeams / workflowRoleTeams).</li>
-<li>Team editing permission changes from workflow.edit to roles.edit; delete WorkflowTeams.tsx.</li>
-<li>Add deleteTeam(teamId, rolesTo, tasksTo).</li>
-<li>Fix the bug that auto-assigns teams on load; after a team is renamed, old events show the new name.</li>
+<li>Base the Chart on TeamOrgChart.tsx and teamOrgChart.ts; make the zone label and role cards open the team editor and the team menu.</li>
+<li>Team editing is gated by roles.edit, not workflow.edit; saveRoles carries teams; delete WorkflowTeams.tsx.</li>
+<li>Recolouring needs a stored tone on each team (today the tone comes from the team's position).</li>
+<li>Add deleteTeam(teamId, rolesTo, tasksTo), checking only the current workflow version; one defaultTeamFor(role) for setup and Settings.</li>
+<li>Stop auto-assigning teams on load; renamed teams show the new name in old events.</li>
 </ul></div>
 </div></template>
 
@@ -111,11 +120,7 @@ label.f input,label.f select{width:100%}
   <div class="sec-head">
     <h2 id="pt-h">People &amp; teams</h2>
     <div class="side">
-      <div class="seg" role="group" aria-label="View">
-        <button type="button" data-view="teams" aria-pressed="true">Teams</button>
-        <button type="button" data-view="chart" aria-pressed="false">Chart</button>
-        <button type="button" data-view="list" aria-pressed="false">Contact list</button>
-      </div>
+      <div class="seg views" role="group" aria-label="View" id="view-tabs"></div>
       <button type="button" class="btn" id="add-team"></button>
       <button type="button" class="btn" id="add-role"></button>
       <button type="button" class="btn primary" id="invite"></button>
@@ -125,6 +130,7 @@ label.f input,label.f select{width:100%}
   <div id="view"></div>
 </section></main>
 
+<div class="menu" id="tmenu" role="menu" hidden></div>
 <div class="scrim" id="scrim"></div>
 <aside class="drawer" id="drawer" role="dialog" aria-modal="true" aria-labelledby="dr-h" aria-hidden="true"></aside>
 <div class="modal" id="modal" role="dialog" aria-modal="true" aria-labelledby="md-h"><div class="box" id="modal-box"></div></div>
@@ -132,13 +138,13 @@ label.f input,label.f select{width:100%}
 <script src="../kit.js"></script>
 <script>{
 const { icon, esc, $, $$, toast } = window.K
-const COLORS = ['--accent', '--info', '--once', '--warn', '--good', '--late']
+const COLORS = [['--accent', 'Teal'], ['--info', 'Blue'], ['--once', 'Purple'], ['--warn', 'Amber'], ['--good', 'Green'], ['--late', 'Red']]
 const S = {
   teams: [
-    { id: 'lead', name: 'Club leadership', c: '--accent', tasks: 6, wfs: ['Speaker series'] },
-    { id: 'ops', name: 'Operations', c: '--info', tasks: 12, wfs: ['Speaker series'] },
-    { id: 'mkt', name: 'Marketing', c: '--once', tasks: 8, wfs: ['Speaker series', 'Social night'] },
-    { id: 'fin', name: 'Finance', c: '--warn', tasks: 4, wfs: ['Speaker series'] },
+    { id: 'lead', name: 'Club leadership', c: '--accent', lead: 'pres', preset: true, tasks: 6, wfs: ['Speaker series'] },
+    { id: 'ops', name: 'Operations', c: '--info', lead: 'evt', preset: true, tasks: 12, wfs: ['Speaker series'] },
+    { id: 'mkt', name: 'Marketing', c: '--once', lead: 'mkl', preset: true, tasks: 8, wfs: ['Speaker series', 'Social night'] },
+    { id: 'fin', name: 'Finance', c: '--warn', lead: 'tre', preset: true, tasks: 4, wfs: ['Speaker series'] },
   ],
   roles: [
     { id: 'pres', title: 'President', name: 'Alex Rivera', email: 'alex.rivera@example.org', phone: '(480) 555-0101', reports: '', team: 'lead', duties: 'Runs officer meetings and signs off event plans.' },
@@ -149,7 +155,7 @@ const S = {
     { id: 'mkl', title: 'Marketing lead', name: 'Sam Okafor', email: 'sam.okafor@example.org', phone: '(480) 555-0105', reports: 'vp', team: 'mkt', duties: 'Flyers, social posts and the newsletter.' },
   ],
 }
-let view = 'teams', calloutOpen = true, renaming = null, menuFor = null, drawer = null, draft = null, seq = 1
+let view = 'chart', calloutOpen = true, drawer = null, draft = null, seq = 1, menuRole = null
 const team = id => S.teams.find(t => t.id === id)
 const role = id => S.roles.find(r => r.id === id)
 const tName = id => team(id)?.name || 'No team'
@@ -160,60 +166,135 @@ const avatar = r => r.name ? `<span class="avatar" aria-hidden="true">${esc(init
 const who = r => r.name ? `<b>${esc(r.title)}</b> · ${esc(r.name)}` : `<b>${esc(r.title)}</b> <span class="pill warn">Open seat</span>`
 const teamOpts = (sel, withNone = true, skip) => S.teams.filter(t => t.id !== skip).map(t => `<option value="${t.id}" ${t.id === sel ? 'selected' : ''}>${esc(t.name)}</option>`).join('') + (withNone ? `<option value="" ${!sel ? 'selected' : ''}>No team</option>` : '')
 const tasksLine = t => t.tasks ? `${t.tasks} tasks in ${t.wfs.length > 1 ? t.wfs.length + ' workflows' : esc(t.wfs[0])}` : 'No tasks yet'
-const pill = id => { const t = team(id); return `<button type="button" class="tpill ${t ? '' : 'none'}" style="${t ? `--c:var(${t.c})` : ''}" data-tpill="${id}" aria-label="Team: ${esc(tName(id))}. Edit team">${esc(tName(id))}</button>` }
+const isLead = r => !!r.team && team(r.team)?.lead === r.id
+const hint = n => `<span class="hint-dot" aria-hidden="true">${n}</span>`
+
+// ---------- Views (data-driven: another renderer can be plugged in with window.PeopleViews.register) ----------
+// A view is { id, label, icon, render(): html, after?(el), callout?: boolean }.
+const VIEWS = [
+  { id: 'chart', label: 'Chart', icon: 'flow', render: renderChart, after: afterChart, callout: true },
+  { id: 'list', label: 'Contact list', icon: 'list', render: renderList, after: afterList, callout: true },
+  { id: 'officers', label: 'New officers', icon: 'book', hint: 7,
+    render: () => `<p class="muted small" id="officers-note" style="margin:0 0 12px">Each role's checklist for a new officer goes here.</p><div id="officers-mount"></div>` },
+]
+const curView = () => VIEWS.find(v => v.id === view) || VIEWS[0]
+function renderTabs() {
+  $('#view-tabs').innerHTML = VIEWS.map(v => `<button type="button" data-view="${esc(v.id)}" aria-pressed="${v.id === view}">${icon(v.icon || 'list')}${esc(v.label)}${v.hint ? hint(v.hint) : ''}</button>`).join('')
+}
+function showView(id) { if (!VIEWS.some(v => v.id === id)) return; closeMenu(); view = id; renderTabs(); renderCallout(); renderView() }
+$('#view-tabs').addEventListener('click', e => { const b = e.target.closest('[data-view]'); if (b) { showView(b.dataset.view); $(`[data-view="${b.dataset.view}"]`)?.focus() } })
+window.PeopleViews = {
+  register(v) { const i = VIEWS.findIndex(x => x.id === v.id); if (i >= 0) VIEWS[i] = { ...VIEWS[i], ...v }; else VIEWS.push(v); renderTabs(); if (view === v.id) renderView() },
+  show: showView,
+  get current() { return view },
+}
 
 // Header buttons
-$('[data-view=teams]').innerHTML = icon('board') + 'Teams <span class="hint-dot" aria-hidden="true">1</span>'
-$('[data-view=chart]').innerHTML = icon('flow') + 'Chart'
-$('[data-view=list]').innerHTML = icon('list') + 'Contact list'
 $('#add-team').innerHTML = icon('plus') + 'Team'; $('#add-team').setAttribute('aria-label', 'Add team')
 $('#add-role').innerHTML = icon('plus') + 'Role'; $('#add-role').setAttribute('aria-label', 'Add role')
 $('#invite').innerHTML = icon('mail') + 'Invite officers'
-$$('[data-view]').forEach(b => b.onclick = () => { view = b.dataset.view; $$('[data-view]').forEach(x => x.setAttribute('aria-pressed', x === b)); renderView() })
 
 function renderCallout() {
-  $('#callout-slot').innerHTML = calloutOpen ? `<div class="callout info" role="note">${icon('info')}<span>Workflows use these teams for "Done by". Teams are no longer edited in Event workflows. <span class="hint-dot" aria-hidden="true">5</span></span><button type="button" class="x" id="callout-x" aria-label="Dismiss">${icon('x')}</button></div>` : ''
-  if (calloutOpen) $('#callout-x').onclick = () => { calloutOpen = false; renderCallout(); toast('Tip hidden', () => { calloutOpen = true; renderCallout() }) }
+  const show = calloutOpen && curView().callout
+  $('#callout-slot').innerHTML = show ? `<div class="callout info" role="note">${icon('info')}<span>Workflows use these teams for "Done by". Teams are no longer edited in Event workflows. ${hint(6)}</span><button type="button" class="x" id="callout-x" aria-label="Dismiss">${icon('x')}</button></div>` : ''
+  if (show) $('#callout-x').onclick = () => { calloutOpen = false; renderCallout(); toast('Tip hidden', () => { calloutOpen = true; renderCallout() }) }
 }
 
-// ---------- Teams board ----------
-function roleRow(r, first) {
-  return `<div class="rrow" draggable="true" data-role="${r.id}">
-    <span class="grip" aria-hidden="true">${icon('grip')}</span>
-    <div class="rmain" role="button" tabindex="0" data-open="${r.id}" aria-label="${esc(r.title)} details">${avatar(r)}<span class="t">${who(r)}</span></div>
-    <select class="mv" data-move="${r.id}" aria-label="Move ${esc(r.title)} to"><option value="__" selected disabled>Move to</option>${S.teams.filter(t => t.id !== r.team).map(t => `<option value="${t.id}">${esc(t.name)}</option>`).join('')}${r.team ? '<option value="">No team</option>' : ''}</select>${first ? '<span class="hint-dot" aria-hidden="true">2</span>' : ''}
-  </div>`
-}
-function teamCard(t) {
-  const rs = S.roles.filter(r => r.team === t.id)
-  const nameEl = renaming === t.id
-    ? `<label class="vh" for="rn-${t.id}">Team name</label><input type="text" id="rn-${t.id}" value="${esc(t.name)}" data-rename="${t.id}">`
-    : `<button type="button" class="tname" data-startrename="${t.id}" aria-label="${esc(t.name)}, rename">${esc(t.name)}</button>`
-  return `<section class="tcard" style="--c:var(${t.c})" data-drop="${t.id}" aria-label="${esc(t.name)}">
-    <div class="thead">${nameEl}<span class="tcount">${rs.length}</span>
-      <button type="button" class="more" data-menu="${t.id}" aria-haspopup="true" aria-expanded="${menuFor === t.id}" aria-label="More for ${esc(t.name)}">&#8943;</button>
-      ${menuFor === t.id ? `<div class="menu" role="menu"><button type="button" role="menuitem" data-startrename="${t.id}">${icon('edit')}Rename</button><button type="button" role="menuitem" class="del" data-delteam="${t.id}">${icon('trash')}Delete</button></div>` : ''}
-    </div>
-    <div class="tbody">${rs.length ? rs.map(r => roleRow(r, r.id === 'tre')).join('') : '<div class="empty">Move a role here.</div>'}</div>
-    <div class="tfoot">Done by this team: ${tasksLine(t)}</div>
-  </section>`
-}
-function renderTeams() {
-  const none = S.roles.filter(r => !r.team)
-  return `<div class="board">${S.teams.map(teamCard).join('')}
-    <section class="tcard none" data-drop="" aria-label="No team">
-      <div class="thead"><span class="tname" style="cursor:default">No team</span><span class="tcount">${none.length}</span></div>
-      <div class="tbody">${none.length ? none.map(r => roleRow(r)).join('') : '<div class="empty">Drop a role here to take it off every team.</div>'}</div>
-      <div class="tfoot">Roles here get no team tasks.</div>
-    </section></div>`
+// ---------- Chart layout (a small port of src/engine/teamOrgChart.ts) ----------
+const C = { cardW: 172, cardH: 60, head: 44, pad: 8, gapIn: 8, gapZone: 12, gapY: 36 }
+const zoneLabel = t => t ? `${t.name} · ${t.tasks} ${t.tasks === 1 ? 'task' : 'tasks'}` : 'No team'
+function layout() {
+  const tIdx = new Map(S.teams.map((t, i) => [t.id, i]))
+  const teamOf = r => tIdx.has(r.team) ? r.team : ''
+  const rank = r => teamOf(r) ? tIdx.get(r.team) : S.teams.length
+  const byTeam = list => list.map((r, i) => ({ r, i })).sort((a, b) => rank(a.r) - rank(b.r) || a.i - b.i).map(x => x.r)
+  const level = new Map(), below = new Map(), rows = [], tops = []
+  const visit = (r, l) => {
+    level.set(r.id, l); (rows[l] ||= []).push(r)
+    const mine = byTeam(S.roles.filter(k => k.reports === r.id && k.id !== r.id && !level.has(k.id)))
+    below.set(r.id, mine)
+    mine.forEach(k => { if (!level.has(k.id)) visit(k, l + 1) })
+  }
+  const top = r => { if (!level.has(r.id)) { tops.push(r); visit(r, 0) } }
+  byTeam(S.roles.filter(r => !r.reports || !role(r.reports))).forEach(top)
+  S.roles.forEach(top) // loops in "Reports to" show at the top, so nothing disappears
+  // Runs: neighbours on one level that share a team get one coloured area.
+  const runs = [], runOf = new Map()
+  rows.forEach((row, l) => row.forEach(r => {
+    const last = runs[runs.length - 1], t = teamOf(r)
+    const run = last && last.level === l && last.team === t ? last : (runs.push({ team: t, level: l, members: [], side: 0 }), runs[runs.length - 1])
+    run.members.push(r); runOf.set(r.id, run)
+  }))
+  const maxZone = 2 * C.cardW + C.gapIn + 2 * C.pad
+  const minZone = run => Math.min(maxZone, zoneLabel(team(run.team)).length * 7 + 44)
+  runs.forEach(run => { const cards = run.members.length * C.cardW + (run.members.length - 1) * C.gapIn; run.side = C.pad + Math.max(0, (minZone(run) - cards - 2 * C.pad) / 2) })
+  const first = r => runOf.get(r.id).members[0] === r
+  const lastIn = r => { const m = runOf.get(r.id).members; return m[m.length - 1] === r }
+  const gap = (a, b) => runOf.get(a.id) === runOf.get(b.id) ? C.gapIn : (lastIn(a) ? runOf.get(a.id).side : C.pad) + C.gapZone + (first(b) ? runOf.get(b.id).side : C.pad)
+  const x = new Map(), lastAt = []
+  const subtree = r => [r, ...(below.get(r.id) || []).flatMap(subtree)]
+  const place = r => {
+    const l = level.get(r.id), mine = below.get(r.id) || []
+    mine.forEach(place)
+    const prev = lastAt[l], min = prev ? x.get(prev.id) + C.cardW + gap(prev, r) : runOf.get(r.id).side
+    let at = min
+    if (mine.length) {
+      const want = (x.get(mine[0].id) + x.get(mine[mine.length - 1].id)) / 2
+      if (want >= min) at = want
+      else mine.flatMap(subtree).forEach(k => x.set(k.id, x.get(k.id) + (min - want)))
+    }
+    x.set(r.id, at); lastAt[l] = r
+  }
+  tops.forEach(place)
+  const rowH = C.head + C.cardH + C.pad, pitch = rowH + C.gapY
+  const zones = runs.map(run => {
+    const x0 = x.get(run.members[0].id), x1 = x.get(run.members[run.members.length - 1].id) + C.cardW
+    const width = Math.max(x1 - x0 + 2 * C.pad, minZone(run))
+    return { team: run.team, x: (x0 + x1) / 2 - width / 2, y: run.level * pitch, width, height: rowH }
+  })
+  const shift = -Math.min(0, ...zones.map(z => z.x))
+  zones.forEach(z => z.x += shift)
+  const nodes = S.roles.map(r => ({ r, x: x.get(r.id) + shift, y: level.get(r.id) * pitch + C.head }))
+  const at = new Map(nodes.map(n => [n.r.id, n])), edges = []
+  for (const [boss, list] of below) for (const k of list) {
+    const a = at.get(boss), b = at.get(k.id), mid = a.y - C.head + rowH + C.gapY / 2
+    edges.push(`M${a.x + C.cardW / 2} ${a.y + C.cardH} V${mid} H${b.x + C.cardW / 2} V${b.y}`)
+  }
+  return { zones, nodes, edges, width: Math.max(0, ...zones.map(z => z.x + z.width)), height: rows.length * pitch - C.gapY }
 }
 
 // ---------- Chart ----------
 function renderChart() {
-  const kids = id => S.roles.filter(r => (r.reports || '') === id && r.id !== id)
-  const node = r => `<li><div class="node"><button type="button" class="rmain" data-open="${r.id}">${avatar(r)}<span class="t">${r.name ? `<b>${esc(r.title)}</b><br><span class="muted">${esc(r.name)}</span>` : `<b>${esc(r.title)}</b><br><span class="pill warn">Open seat</span>`}</span></button>${pill(r.team)}</div>${kids(r.id).length ? `<ul>${kids(r.id).map(node).join('')}</ul>` : ''}</li>`
-  const roots = S.roles.filter(r => !r.reports || !role(r.reports))
-  return `<div class="card chart-wrap"><ul class="tree">${roots.map(node).join('')}</ul></div>`
+  const L = layout(), selTeam = drawer?.kind === 'team' ? drawer.id : null
+  const count = id => S.roles.filter(r => r.team === id).length
+  const legend = S.teams.map((t, i) => `<button type="button" class="tchip ${t.id === selTeam ? 'sel' : ''}" style="--c:var(${t.c})" data-team="${t.id}" data-drop="${t.id}" aria-label="${esc(t.name)}, ${count(t.id)} ${count(t.id) === 1 ? 'role' : 'roles'}. Edit team"><span class="dot"></span>${esc(t.name)}<span class="cnt">${count(t.id)}</span>${i === 0 ? hint(1) : ''}</button>`).join('')
+  const zones = L.zones.map(z => { const t = team(z.team)
+    return `<div class="oc-zone ${t ? '' : 'none'} ${t && t.id === selTeam ? 'sel' : ''}" style="left:${z.x}px;top:${z.y}px;width:${z.width}px;height:${z.height}px;${t ? `--c:var(${t.c})` : ''}" data-drop="${z.team}">
+      ${t ? `<button type="button" class="oc-zhead" data-team="${t.id}" aria-label="${esc(t.name)}, edit team" title="${esc(zoneLabel(t))}"><span class="dot"></span><span class="lb">${esc(t.name)} <span class="cnt">· ${t.tasks} ${t.tasks === 1 ? 'task' : 'tasks'}</span></span></button>` : '<span class="oc-zhead">No team</span>'}
+    </div>` }).join('')
+  const cards = L.nodes.map(({ r, x, y }) => { const t = team(r.team)
+    return `<div class="oc-card ${r.name ? '' : 'open'}" draggable="true" data-role="${r.id}" style="left:${x}px;top:${y}px;width:${C.cardW}px;height:${C.cardH}px;${t ? `--c:var(${t.c})` : ''}">
+      <button type="button" class="oc-main" data-open="${r.id}" aria-label="${esc(r.title)}, ${r.name ? esc(r.name) : 'open seat'}${isLead(r) ? ', team lead' : ''}. Details">
+        <b>${isLead(r) ? icon('star') : ''}<span class="tt">${esc(r.title)}</span></b>${r.name ? `<span class="who">${esc(r.name)}</span>` : '<span class="pill warn">Open seat</span>'}</button>
+      <button type="button" class="oc-tm" data-tmenu="${r.id}" aria-haspopup="menu" aria-expanded="${menuRole === r.id}" aria-label="Team for ${esc(r.title)}: ${esc(tName(r.team))}" title="Team: ${esc(tName(r.team))}">${icon('down')}</button>
+      ${r.id === 'tre' ? hint(3) : ''}
+    </div>` }).join('')
+  const sr = S.roles.map(r => `<li>${esc(r.title)}, ${role(r.reports) ? 'reports to ' + esc(role(r.reports).title) : 'top of the chart'}, ${esc(tName(r.team))}${isLead(r) ? ', team lead' : ''}</li>`).join('')
+  return `<div class="card">
+    <div class="tlegend" role="group" aria-label="Teams">${legend}</div>
+    <div class="chart-wrap" tabindex="0" role="group" aria-label="Organization chart, scrolls sideways">
+      <div class="oc" style="width:${L.width}px;height:${L.height}px"><svg class="lines" width="${L.width}" height="${L.height}" aria-hidden="true">${L.edges.map(d => `<path d="${d}"/>`).join('')}</svg>${zones}${cards}</div>
+    </div>
+    <ul class="vh">${sr}</ul>
+  </div>`
+}
+let chartScroll = null
+function afterChart(v) {
+  const w = $('.chart-wrap', v); if (!w) return
+  if (chartScroll != null) { w.scrollLeft = chartScroll; return }
+  // On a narrow screen the chart opens with the top role in the middle.
+  const top = $('.oc-card', v)
+  if (top && w.scrollWidth > w.clientWidth) w.scrollLeft = Math.max(0, parseFloat(top.style.left) + C.cardW / 2 - w.clientWidth / 2)
 }
 
 // ---------- Contact list ----------
@@ -227,24 +308,28 @@ function renderList() {
     <td>${r.phone ? esc(r.phone) : '<span class="muted">—</span>'}</td></tr>`).join('')}
   </tbody></table></div></div>`
 }
-
-function renderView() {
-  const v = $('#view')
-  v.innerHTML = view === 'teams' ? renderTeams() : view === 'chart' ? renderChart() : renderList()
-  const rn = $('[data-rename]', v)
-  if (rn) { rn.focus(); rn.select() }
-  if ($('#copy-emails')) $('#copy-emails').onclick = () => {
+function afterList(v) {
+  $('#copy-emails', v).onclick = () => {
     const list = S.roles.filter(r => r.email).map(r => r.email).join(', ')
     try { navigator.clipboard?.writeText(list).catch(() => {}) } catch (e) {}
     toast(`${S.roles.filter(r => r.email).length} emails copied`)
   }
+}
+
+function renderView() {
+  const v = $('#view'), cv = curView()
+  const w = $('.chart-wrap', v); chartScroll = w ? w.scrollLeft : null
+  v.innerHTML = cv.render()
+  cv.after?.(v)
 }
 function renderAll() { renderView(); if (drawer) renderDrawer() }
 
 // ---------- Moving roles ----------
 function moveRole(id, to, quiet) {
   const r = role(id); if (!r || r.team === to) return
-  const before = snap(); r.team = to
+  const before = snap(), old = team(r.team)
+  if (old && old.lead === r.id) old.lead = ''
+  r.team = to
   renderAll()
   if (!quiet) toast(`${r.title} moved to ${tName(to)}`, () => restore(before))
 }
@@ -253,45 +338,78 @@ view$.addEventListener('change', e => {
   const m = e.target.closest('[data-move]')
   if (m) { const id = m.dataset.move; moveRole(id, m.value); $(`[data-move="${id}"]`)?.focus() }
 })
-view$.addEventListener('keydown', e => {
-  if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('div[data-open]')) { e.preventDefault(); openRole(e.target.dataset.open, e.target); return }
-  const rn = e.target.closest('[data-rename]')
-  if (!rn) return
-  if (e.key === 'Enter') { e.preventDefault(); commitRename(rn) }
-  if (e.key === 'Escape') { renaming = null; renderView(); $(`[data-startrename="${rn.dataset.rename}"]`)?.focus() }
-})
-view$.addEventListener('focusout', e => { const rn = e.target.closest('[data-rename]'); if (rn && renaming) commitRename(rn) })
-function commitRename(input) {
-  const t = team(input.dataset.rename), v = input.value.trim()
-  renaming = null
-  if (t && v && v !== t.name) { const before = snap(); const old = t.name; t.name = v; renderAll(); toast(`Renamed ${old} to ${v}`, () => restore(before)) } else renderView()
-  $(`[data-startrename="${input.dataset.rename}"]`)?.focus()
-}
 view$.addEventListener('click', e => {
-  const sr = e.target.closest('[data-startrename]'); if (sr) { menuFor = null; renaming = sr.dataset.startrename; renderView(); return }
-  const mn = e.target.closest('[data-menu]'); if (mn) { menuFor = menuFor === mn.dataset.menu ? null : mn.dataset.menu; renderView(); $('.menu button')?.focus(); return }
-  const dt = e.target.closest('[data-delteam]'); if (dt) { menuFor = null; renderView(); openDelete(dt.dataset.delteam); return }
+  const tm = e.target.closest('[data-tmenu]'); if (tm) { menuRole === tm.dataset.tmenu ? closeMenu(true) : openMenu(tm.dataset.tmenu, tm); return }
   const op = e.target.closest('[data-open]'); if (op) { openRole(op.dataset.open, op); return }
-  const tp = e.target.closest('[data-tpill]'); if (tp) { if (tp.dataset.tpill) openTeam(tp.dataset.tpill, tp); else toast('Pick a team in Role details'); return }
+  const tp = e.target.closest('[data-team]'); if (tp) { openTeam(tp.dataset.team, tp); return }
 })
-document.addEventListener('click', e => { if (menuFor && !e.target.closest('.menu,[data-menu]')) { menuFor = null; renderView() } })
-// Drag and drop
+// Drag a role card onto a team header or a team's colour area (optional; the team menu does the same).
 let dragId = null
-view$.addEventListener('dragstart', e => { const r = e.target.closest?.('[data-role]'); if (!r) return; dragId = r.dataset.role; e.dataTransfer.setData('text/plain', dragId); e.dataTransfer.effectAllowed = 'move'; r.classList.add('dragging') })
+view$.addEventListener('dragstart', e => { const r = e.target.closest?.('[data-role]'); if (!r) return; dragId = r.dataset.role; e.dataTransfer.setData('text/plain', dragId); e.dataTransfer.effectAllowed = 'move'; r.classList.add('dragging'); closeMenu() })
 view$.addEventListener('dragend', () => { dragId = null; $$('.dragging,.over').forEach(x => x.classList.remove('dragging', 'over')) })
-view$.addEventListener('dragover', e => { const c = e.target.closest('[data-drop]'); if (!c) return; e.preventDefault(); e.dataTransfer.dropEffect = 'move'; $$('.over').forEach(x => x !== c && x.classList.remove('over')); c.classList.add('over') })
+view$.addEventListener('dragover', e => { const c = e.target.closest('[data-drop]'); if (!c || !dragId) return; e.preventDefault(); e.dataTransfer.dropEffect = 'move'; $$('.over').forEach(x => x !== c && x.classList.remove('over')); c.classList.add('over') })
 view$.addEventListener('dragleave', e => { const c = e.target.closest('[data-drop]'); if (c && !c.contains(e.relatedTarget)) c.classList.remove('over') })
 view$.addEventListener('drop', e => { const c = e.target.closest('[data-drop]'); if (!c) return; e.preventDefault(); const id = e.dataTransfer.getData('text/plain') || dragId; if (id) moveRole(id, c.dataset.drop) })
 
+// ---------- Team menu on a role card ----------
+const menu$ = $('#tmenu')
+function openMenu(id, btn) {
+  const r = role(id); if (!r) return
+  menuRole = id
+  const item = (tid, name, c) => `<button type="button" role="menuitemradio" aria-checked="${(r.team || '') === tid}" data-pick="${tid}"><span class="dot" style="--c:var(${c || '--muted'})"></span>${esc(name)}<span class="ck">${icon('check')}</span></button>`
+  menu$.setAttribute('aria-label', `Team for ${r.title}`)
+  menu$.innerHTML = `<div class="mh" aria-hidden="true">Team for ${esc(r.title)}</div>${S.teams.map(t => item(t.id, t.name, t.c)).join('')}${item('', 'No team')}${r.team ? `<hr><button type="button" role="menuitem" data-editteam="${r.team}">${icon('edit')}Edit ${esc(tName(r.team))}</button>` : ''}`
+  menu$.hidden = false
+  const b = btn.getBoundingClientRect()
+  menu$.style.left = Math.max(8, Math.min(b.right - 220, innerWidth - 228)) + 'px'
+  const h = menu$.offsetHeight || 300
+  menu$.style.top = (b.bottom + 4 + h > innerHeight && b.top - h - 4 > 0 ? b.top - h - 4 : b.bottom + 4) + 'px'
+  btn.setAttribute('aria-expanded', 'true')
+  ;($('[aria-checked=true]', menu$) || $('button', menu$)).focus()
+}
+function closeMenu(refocus) {
+  if (!menuRole) return
+  const id = menuRole; menuRole = null; menu$.hidden = true; menu$.innerHTML = ''
+  const b = $(`[data-tmenu="${id}"]`); b?.setAttribute('aria-expanded', 'false'); if (refocus) b?.focus()
+}
+menu$.addEventListener('click', e => {
+  const p = e.target.closest('[data-pick]'), ed = e.target.closest('[data-editteam]'), id = menuRole
+  if (p) { closeMenu(); moveRole(id, p.dataset.pick); $(`[data-tmenu="${id}"]`)?.focus() }
+  else if (ed) { const from = $(`[data-tmenu="${id}"]`); closeMenu(); openTeam(ed.dataset.editteam, from) }
+})
+menu$.addEventListener('keydown', e => {
+  const items = $$('button', menu$), i = items.indexOf(document.activeElement)
+  if (e.key === 'ArrowDown') { e.preventDefault(); items[(i + 1) % items.length].focus() }
+  else if (e.key === 'ArrowUp') { e.preventDefault(); items[(i - 1 + items.length) % items.length].focus() }
+  else if (e.key === 'Home') { e.preventDefault(); items[0].focus() }
+  else if (e.key === 'End') { e.preventDefault(); items[items.length - 1].focus() }
+  else if (e.key === 'Tab') closeMenu()
+})
+document.addEventListener('click', e => { if (menuRole && !e.target.closest('#tmenu,[data-tmenu]')) closeMenu() })
+addEventListener('resize', () => closeMenu())
+view$.addEventListener('scroll', () => closeMenu(), true)
+
 // ---------- Drawer ----------
-let lastFocus = null
-function openDrawer(state, from) { drawer = state; lastFocus = from || document.activeElement; renderDrawer(); $('#drawer').classList.add('open'); $('#scrim').classList.add('open'); $('#drawer').setAttribute('aria-hidden', 'false'); setTimeout(() => $('#drawer input')?.focus(), 60) }
-function closeDrawer() { drawer = null; draft = null; $('#drawer').classList.remove('open'); $('#scrim').classList.remove('open'); $('#drawer').setAttribute('aria-hidden', 'true'); if (lastFocus && document.contains(lastFocus)) lastFocus.focus() }
+let lastFocus = null, lastFocusSel = null
+function openDrawer(state, from) {
+  drawer = state; lastFocus = from || document.activeElement
+  lastFocusSel = lastFocus?.dataset?.tmenu ? `[data-tmenu="${lastFocus.dataset.tmenu}"]` : lastFocus?.dataset?.open ? `[data-open="${lastFocus.dataset.open}"]` : lastFocus?.dataset?.team ? `[data-team="${lastFocus.dataset.team}"]` : null
+  renderDrawer(); if (state.kind === 'team') renderView()
+  $('#drawer').classList.add('open'); $('#scrim').classList.add('open'); $('#drawer').setAttribute('aria-hidden', 'false')
+  setTimeout(() => { const i = $('#drawer input'); i?.focus(); if (state.isNew) i?.select() }, 60)
+}
+function closeDrawer() {
+  const wasTeam = drawer?.kind === 'team'
+  drawer = null; draft = null; $('#drawer').classList.remove('open'); $('#scrim').classList.remove('open'); $('#drawer').setAttribute('aria-hidden', 'true')
+  if (wasTeam) renderView()
+  const back = lastFocus && document.contains(lastFocus) ? lastFocus : lastFocusSel && $(lastFocusSel)
+  ;(back || $('#add-team')).focus()
+}
 $('#scrim').onclick = closeDrawer
-function openRole(id, from) { openDrawer({ kind: 'role', id }, from) }
-function openTeam(id, from) { openDrawer({ kind: 'team', id }, from) }
+function openRole(id, from) { closeMenu(); openDrawer({ kind: 'role', id }, from) }
+function openTeam(id, from, isNew) { closeMenu(); openDrawer({ kind: 'team', id, isNew }, from) }
 $('#add-role').onclick = e => {
-  draft = { id: 'r' + seq++, title: '', name: '', email: '', phone: '', reports: 'pres', team: role('pres').team, duties: '', follow: true }
+  draft = { id: 'r' + seq++, title: '', name: '', email: '', phone: '', reports: 'pres', team: role('pres')?.team || '', duties: '', follow: true }
   openDrawer({ kind: 'role', id: null }, e.currentTarget)
 }
 function renderDrawer() {
@@ -307,7 +425,7 @@ function renderDrawer() {
     <label class="f"><span>Officer name</span><input type="text" data-f="name" value="${esc(r.name)}" placeholder="Leave empty for an open seat"></label>
     <label class="f"><span>Email</span><input type="email" data-f="email" value="${esc(r.email)}" placeholder="name@example.org"></label>
     <label class="f"><span>Reports to</span><select data-f="reports">${repOpts}</select></label>
-    <div role="group" aria-labelledby="chips-l"><div class="fl" id="chips-l">Team <span class="hint-dot" aria-hidden="true">3</span></div>
+    <div role="group" aria-labelledby="chips-l"><div class="fl" id="chips-l">Team ${hint(5)}</div>
       <div class="chips">${S.teams.map(t => chip(t.id, t.name, t.c)).join('')}${chip('', 'No team')}</div>
       ${isNew && r.follow ? `<p class="follow" style="margin:8px 0 0">${icon('link')}Team follows Reports to</p>` : ''}
     </div>
@@ -339,18 +457,25 @@ function renderDrawer() {
     $('#rm-role').onclick = () => {
       const before = snap()
       S.roles.forEach(x => { if (x.reports === r.id) x.reports = r.reports })
+      S.teams.forEach(t => { if (t.lead === r.id) t.lead = '' })
       S.roles = S.roles.filter(x => x.id !== r.id); closeDrawer(); renderView()
       toast(`${r.title} removed`, () => restore(before))
     }
     $('#handover').onclick = () => toast(r.name ? `Handover started for ${r.title}. ${r.name} gets a checklist.` : `${r.title} is an open seat. Invite someone first.`)
   }
 }
+
+// ---------- Team editor ----------
 function renderTeamDrawer(d) {
   const t = team(drawer.id); if (!t) return closeDrawer()
   const rs = S.roles.filter(r => r.team === t.id), others = S.roles.filter(r => r.team !== t.id)
   d.innerHTML = `<header><h3 id="dr-h">Team</h3><button type="button" class="btn ghost sm" data-close aria-label="Close">${icon('x')}</button></header>
   <div class="body">
     <label class="f"><span>Name</span><input type="text" id="td-name" value="${esc(t.name)}"></label>
+    <div role="group" aria-labelledby="td-col-l"><div class="fl" id="td-col-l">Colour</div>
+      <div class="swatches">${COLORS.map(([c, n]) => `<button type="button" class="sw-c" style="--c:var(${c})" data-colour="${c}" aria-pressed="${t.c === c}" aria-label="${n}">${icon('check')}</button>`).join('')}</div></div>
+    <div><label class="f"><span>Team lead ${hint(2)}</span><select id="td-lead" ${rs.length ? '' : 'disabled'}>${rs.length ? rs.map(r => `<option value="${r.id}" ${t.lead === r.id ? 'selected' : ''}>${esc(r.title)}${r.name ? ' · ' + esc(r.name) : ' (open seat)'}</option>`).join('') + `<option value="" ${!t.lead ? 'selected' : ''}>No lead</option>` : '<option>Add a role first</option>'}</select></label>
+      <span class="affects" style="margin-top:6px"><b>Shows on</b><span>Event workflows: new task owner</span></span></div>
     <div><div class="fl">Roles</div><div class="tlist">${rs.length ? rs.map(r => `<div>${avatar(r)}<span class="nm">${who(r)}</span><button type="button" class="btn ghost sm" data-rmfrom="${r.id}" aria-label="Remove ${esc(r.title)} from ${esc(t.name)}">${icon('x')}</button></div>`).join('') : '<div class="muted small">No roles yet.</div>'}</div></div>
     ${others.length ? `<label class="f"><span>Add a role</span><select id="td-add"><option value="">Choose a role</option>${others.map(r => `<option value="${r.id}">${esc(r.title)} (now ${esc(tName(r.team))})</option>`).join('')}</select></label>` : ''}
     <p class="small muted" style="margin:0">Done by this team: ${tasksLine(t)}</p>
@@ -358,9 +483,18 @@ function renderTeamDrawer(d) {
   <footer><button type="button" class="btn danger" id="td-del">${icon('trash')}Delete team</button><span class="sp"></span><button type="button" class="btn" data-close>Done</button></footer>`
   $$('[data-close]', d).forEach(b => b.onclick = closeDrawer)
   $('#td-name').onchange = e => { const v = e.target.value.trim(); if (!v) { e.target.value = t.name; return } const before = snap(), old = t.name; t.name = v; renderView(); toast(`Renamed ${old} to ${v}`, () => restore(before)) }
-  $$('[data-rmfrom]', d).forEach(b => b.onclick = () => moveRole(b.dataset.rmfrom, ''))
-  if ($('#td-add')) $('#td-add').onchange = e => e.target.value && moveRole(e.target.value, t.id)
-  $('#td-del').onclick = () => { const id = t.id; closeDrawer(); openDelete(id) }
+  $$('[data-colour]', d).forEach(b => b.onclick = () => {
+    if (t.c === b.dataset.colour) return
+    const before = snap(); t.c = b.dataset.colour; renderAll(); $(`[data-colour="${t.c}"]`, d)?.focus()
+    toast(`${t.name} recoloured`, () => restore(before))
+  })
+  $('#td-lead').onchange = e => {
+    const before = snap(); t.lead = e.target.value; renderView(); $('#td-lead', d).focus()
+    toast(t.lead ? `${role(t.lead).title} leads ${t.name}` : `${t.name} has no lead`, () => restore(before))
+  }
+  $$('[data-rmfrom]', d).forEach(b => b.onclick = () => { moveRole(b.dataset.rmfrom, ''); ($('[data-rmfrom]', d) || $('#td-add', d) || $('#td-name', d))?.focus() })
+  if ($('#td-add')) $('#td-add').onchange = e => { if (e.target.value) { moveRole(e.target.value, t.id); $('#td-add', d)?.focus() } }
+  $('#td-del').onclick = () => openDelete(t.id)
 }
 
 // ---------- Delete team ----------
@@ -368,31 +502,35 @@ function openDelete(id) {
   const t = team(id), rs = S.roles.filter(r => r.team === id), others = S.teams.filter(x => x.id !== id)
   const box = $('#modal-box')
   box.innerHTML = `<h3 id="md-h">Delete ${esc(t.name)}?</h3>
-    ${rs.length ? `<label class="mline">${rs.length} ${rs.length === 1 ? 'role moves' : 'roles move'} to <select id="dl-roles">${teamOpts('', true, id)}</select><span class="hint-dot" aria-hidden="true">4</span></label>` : ''}
-    ${t.tasks ? `<label class="mline">${t.tasks} tasks in ${t.wfs.length} ${t.wfs.length === 1 ? 'workflow' : 'workflows'} move to <select id="dl-tasks">${others.length ? teamOpts(others[0].id, false, id) : ''}<option value="">Nobody (unassigned)</option></select></label>` : ''}
-    <p class="muted small" style="margin:0">Old events keep their own copy.</p>
-    <div class="row"><span class="sp"></span><button type="button" class="btn" id="dl-cancel">Cancel</button><button type="button" class="btn primary" id="dl-ok" style="background:var(--late);border-color:var(--late)">Delete team</button></div>`
+    ${!others.length ? '<p class="muted" style="margin:0">Add another team first. Its tasks need a team to move to.</p>' : `
+    ${rs.length ? `<label class="mline">${rs.length} ${rs.length === 1 ? 'role moves' : 'roles move'} to <select id="dl-roles">${teamOpts(others[0].id, true, id)}</select>${hint(4)}</label>` : ''}
+    ${t.tasks ? `<label class="mline">${t.tasks} tasks in ${t.wfs.length} ${t.wfs.length === 1 ? 'workflow' : 'workflows'} move to <select id="dl-tasks">${teamOpts(others[0].id, false, id)}</select></label>` : ''}
+    <p class="muted small" style="margin:0">Old events keep their own copy.</p>`}
+    <div class="row"><span class="sp"></span><button type="button" class="btn" id="dl-cancel">Cancel</button><button type="button" class="btn primary" id="dl-ok" style="background:var(--late);border-color:var(--late)" ${others.length ? '' : 'disabled'}>Delete team</button></div>`
   const m = $('#modal'), from = document.activeElement
   const close = () => { m.classList.remove('open'); if (from && document.contains(from)) from.focus() }
   m.classList.add('open'); m.onkeydown = e => { if (e.key === 'Escape') { e.stopPropagation(); close() } }; m.onclick = e => e.target === m && close()
   $('#dl-cancel').onclick = close
   $('#dl-ok').onclick = () => {
+    if (!others.length) return
     const before = snap(), rTo = $('#dl-roles')?.value ?? '', kTo = $('#dl-tasks')?.value ?? ''
     rs.forEach(r => r.team = rTo)
     const k = team(kTo); if (k && t.tasks) { k.tasks += t.tasks; k.wfs = [...new Set([...k.wfs, ...t.wfs])] }
     S.teams = S.teams.filter(x => x.id !== id)
-    m.classList.remove('open'); renderAll(); $('#add-team').focus()
+    m.classList.remove('open'); if (drawer?.kind === 'team' && drawer.id === id) { lastFocus = $('#add-team'); closeDrawer() } else renderAll()
+    $('#add-team').focus()
     toast(`${t.name} deleted`, () => restore(before))
   }
   setTimeout(() => ($('#dl-roles') || $('#dl-tasks') || $('#dl-cancel')).focus(), 30)
 }
 
 // ---------- + Team, Invite ----------
-$('#add-team').onclick = () => {
+$('#add-team').onclick = e => {
   const before = snap(), id = 't' + seq++
-  S.teams.push({ id, name: 'New team', c: COLORS[S.teams.length % COLORS.length], tasks: 0, wfs: [] })
-  if (view !== 'teams') $('[data-view=teams]').click()
-  renaming = id; renderView(); toast('Team added. Type a name.', () => { renaming = null; restore(before) })
+  S.teams.push({ id, name: 'New team', c: COLORS[S.teams.length % COLORS.length][0], lead: '', preset: false, tasks: 0, wfs: [] })
+  if (view !== 'chart') showView('chart'); else renderView()
+  openTeam(id, e.currentTarget, true)
+  toast('Team added. Type a name.', () => { if (drawer?.id === id) closeDrawer(); restore(before) })
 }
 $('#invite').onclick = () => {
   const link = 'https://platypus.example.org/join/dfs-7Q4K'
@@ -409,10 +547,10 @@ $('#invite').onclick = () => {
 }
 document.addEventListener('keydown', e => {
   if (e.key !== 'Escape') return
-  if (menuFor) { const id = menuFor; menuFor = null; renderView(); $(`[data-menu="${id}"]`)?.focus() }
+  if (menuRole) closeMenu(true)
   else if (drawer && !$('#modal').classList.contains('open')) closeDrawer()
 })
 
-renderCallout(); renderView()
+renderTabs(); renderCallout(); renderView()
 }</script>
 </body></html>
