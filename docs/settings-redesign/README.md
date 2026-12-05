@@ -1,6 +1,6 @@
 # Settings redesign (Preview 24): handoff
 
-**Status (2026-12-05):** design stage. Review done, 9 interactive prototypes built, Juanxi's first round of decisions recorded. **No product code has been changed yet.** The next assistant updates the prototypes to the decisions, gets Juanxi's sign-off, then implements in the app.
+**Status (2026-12-05):** design stage. Review done, prototypes built, Juanxi's decisions recorded, and the open questions answered (`DECISIONS.md` §11). **Stage 1–2 of the approved plan are done: every prototype now follows `DECISIONS.md`.** No product code has been changed yet. Next: Juanxi reviews the updated prototypes, then the app is implemented in three waves.
 
 Baseline reviewed: `fix/batch1-pre-study-fixes` (Preview 24, draft PR #24) at `f7da768`, which is identical to `claude/bold-mendel-5muso7` at that commit.
 
@@ -14,16 +14,16 @@ Baseline reviewed: `fix/batch1-pre-study-fixes` (Preview 24, draft PR #24) at `f
 
 Each prototype is a single static page that works offline. It uses fictional data only (`prototypes/SAMPLE.md`). Every page links the shared kit as `../kit.css` and `../kit.js`.
 
-| Folder | Settings area | Published artifact (Chinese notes) | Needs changes from `DECISIONS.md` |
+| Folder | Settings area | Published artifact (Chinese notes) | State |
 |---|---|---|---|
-| `start/` | Start here + Club profile | https://claude.ai/artifact/MsEWYiAcQTzjpx1y18xVwG | Yes (§2, §3) |
-| `permissions/` | Permissions (includes Playbook rights) | https://claude.ai/artifact/QQW1WcTNekJKwhmjLnELGv | Yes (§5) |
-| `people/` | People & teams | https://claude.ai/artifact/GLJbHecFaXXZ1owigFqLaZ | Yes (§4, and New officers moves in here, §8) |
-| `workflow/` | Event workflows (deadline × team board, Paste tasks) | https://claude.ai/artifact/BFFChGr1N3159dLMfAzM8k | Yes (§6) |
-| `reminders/` | Reminders (timeline) | https://claude.ai/artifact/NbiwSpGgJVeSC4Dt4BbR4E | Yes (§7) |
-| `onboarding/` | New officers (handover readings + checklist) | https://claude.ai/artifact/RBVdprWszBVxcDbGFWkGhT | Yes, a major change (§8) |
-| `me/` | My preferences | https://claude.ai/artifact/JAe3FBsgi7D9RVkxeykme3 | Yes (§9) |
-| `testing/` | Testing tools (preview builds only) | https://claude.ai/artifact/EpW8TFYy32KFcHzGEadEYE | Yes, it moves to the top bar (§10) |
+| `start/` | Start here + Club profile | https://claude.ai/artifact/MsEWYiAcQTzjpx1y18xVwG | Updated (§2, §3) |
+| `permissions/` | Permissions (includes Playbook rights) | https://claude.ai/artifact/QQW1WcTNekJKwhmjLnELGv | Updated (§1.1, §5) |
+| `people/` | People & teams, including the New officers view | https://claude.ai/artifact/GLJbHecFaXXZ1owigFqLaZ | Updated (§4, §8, §11.6) |
+| `workflow/` | Event workflows (deadline × team board, Paste tasks) | https://claude.ai/artifact/BFFChGr1N3159dLMfAzM8k | Updated (§6) |
+| `reminders/` | Reminders (timeline) | https://claude.ai/artifact/NbiwSpGgJVeSC4Dt4BbR4E | Updated (§7, §1.3) |
+| `onboarding/` | Pointer only: New officers moved into `people/` | https://claude.ai/artifact/RBVdprWszBVxcDbGFWkGhT | Moved (§2d, §8) |
+| `me/` | My preferences | https://claude.ai/artifact/JAe3FBsgi7D9RVkxeykme3 | Updated (§9) |
+| `testing/` | Pointer to the top-bar Test popover (now in `kit.js`, on every page) | https://claude.ai/artifact/EpW8TFYy32KFcHzGEadEYE | Updated (§10) |
 | `new-event/` | New event form and preview (Plan page, not Settings) | https://claude.ai/artifact/5seQgyQcvFaYnh2fnVP8VN | Open decisions only (§11) |
 
 - **Overall plan:** the overall plan for Juanxi is written in Chinese and is published at https://claude.ai/artifact/K4BtF91W6TAjc8qvHw1voh. Its content is covered in English by this folder.
@@ -31,7 +31,7 @@ Each prototype is a single static page that works offline. It uses fictional dat
 
 ### Working on a prototype
 
-- **Run locally:** open `prototypes/<folder>/index.html` in a browser, or with Playwright through a `file://` URL. Nothing else is needed.
+- **Run locally:** open `prototypes/<folder>/index.html` in a browser, or with Playwright through a `file://` URL. Nothing else is needed. Where no browser can be installed, a jsdom smoke check (load the page with its scripts, click the main controls, require no script errors) is the fallback; it does not check layout.
 - **How a page is built:** `kit.js` wraps the page's `<main id="content">` in the app frame: the top bar, app navigation, the Settings navigation (`NAV` in `kit.js`) and a dark prototype bar.
   - The prototype bar has a "Design notes" button that opens the page's `<template id="notes">`, and a "Markers" toggle for the numbered `.hint-dot` markers.
   - `window.K` provides `icon`, `esc`, `$`, `$$` and `toast(message, undo)`.
