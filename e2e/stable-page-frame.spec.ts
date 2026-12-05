@@ -24,12 +24,12 @@ async function fresh(page: Page, width: number, hash: string, panel: "open" | "c
   }
 }
 
-const SETTINGS_TABS = ["Start here", "Club profile", "People & teams", "Permissions", "Event workflows", "Reminders", "Playbook", "Onboarding & handover", "My preferences"]
+const SETTINGS_TABS = ["Start here", "Club profile", "People & teams", "Permissions", "Event workflows", "Reminders", "Playbook", "My preferences"]
 async function openSettingsTab(page: Page, name: string) {
   const nav = page.getByRole("navigation", { name: "Settings sections" })
   await nav.getByRole("button", { name, exact: true }).click()
   await expect(nav.getByRole("button", { name, exact: true })).toHaveAttribute("aria-current", "page")
-  // Workflow and Onboarding load their own code: wait until the section itself is on screen.
+  // Workflow loads its own code (New officers too, inside People & teams): wait until the section itself is on screen.
   await expect(page.locator(".settings-body").getByText(/^Loading (workflows|checklist)…$/)).toHaveCount(0)
   if (name === "Event workflows") await expect(page.getByTestId("workflow-settings")).toBeVisible()
   if (name === "People & teams") await expect(page.getByTestId("org-chart")).toBeVisible()

@@ -35,7 +35,18 @@ export function accessChange(title: string, from: RoleFunction, to: RoleFunction
 /** The team colours in `wfx-tone-N` order (src/styles/fb-10-team-tones.css), named for the colour buttons. */
 export const TEAM_TONE_NAMES: readonly string[] = ["Teal", "Blue", "Amber", "Green", "Purple", "Red"]
 
+/** The views of People & teams (DECISIONS §4, §8): the Chart (main), the Contact list, and New officers (onboarding). */
+export type PeopleView = "chart" | "list" | "officers"
+export const PEOPLE_VIEWS: readonly { id: PeopleView; label: string }[] = [
+  { id: "chart", label: "Chart" }, { id: "list", label: "Contact list" }, { id: "officers", label: "New officers" },
+]
+
 export interface RolesTeamsProps {
+  /** The open view, when the caller keeps it (Settings keeps it in `?view=`); otherwise the Chart, kept here. */
+  view?: PeopleView
+  onView?: (view: PeopleView) => void
+  /** What the New officers view shows. Absent: that view is not offered. */
+  officers?: ReactNode
   roles: Role[]; people: Person[]
   /** The teams and role → team map being edited (saved with the roles); the stored ones when not given. */
   teams?: WorkflowTeam[]; roleTeams?: Record<string, string>
@@ -60,10 +71,13 @@ export interface RolesTeamsProps {
  * teams here: "+ Team", a team's name, colour, lead and roles, the team menu on each role card, and Delete team, which asks where
  * the team's roles and tasks go. Roles, teams and officer contact fields are drafts saved by PeopleSettings.
  */
-export function PeopleChart({ roles, people, teams: teamsIn, roleTeams: roleTeamsIn, onRoles, onPerson, onTeams, onDeleteTeam, deleteBlocked = null, readOnly, fieldError = null, roleTools }: RolesTeamsProps) {
+export function PeopleChart({ view: viewIn, onView, officers, roles, people, teams: teamsIn, roleTeams: roleTeamsIn, onRoles, onPerson, onTeams, onDeleteTeam, deleteBlocked = null, readOnly, fieldError = null, roleTools }: RolesTeamsProps) {
   const { state } = useStore()
   const rail = useRail()
-  const [view, setView] = useState<"chart" | "list">("chart")
+  const [ownView, setOwnView] = useState<PeopleView>("chart")
+  const asked = viewIn ?? ownView
+  const view: PeopleView = asked === "officers" && !officers ? "chart" : asked
+  const setView = (next: PeopleView) => { if (onView) onView(next); else setOwnView(next) }
   const [picked, setPicked] = useState<RolesSelection | null>(null)
   const stored = teamSnapshot(state)
   const teams = teamsIn ?? stored.teams, roleTeams = roleTeamsIn ?? stored.roleTeams
@@ -83,7 +97,7 @@ export function PeopleChart({ roles, people, teams: teamsIn, roleTeams: roleTeam
     setPicked(next); setView("chart"); rail.show({ kind: "roles", id: detailId(next) })
   }
   const close = () => { setPicked(null); rail.closeDetail() }
-  const showView = (next: "chart" | "list") => { setView(next); if (next === "list" && ours) close() }
+  const showView = (next: PeopleView) => { setView(next); if (next !== "chart" && ours) close() }
   const teamTag = (roleId: string) => { const id = placed[roleId], team = teams.find(t => t.id === id); return team ? { name: team.name, tone: teamTone(teams, team.id)! } : null }
   const plusRole = () => { const next = addRole(roles); onRoles(next.roles, true); select({ kind: "role", id: next.role.id }) }
   const addTeam = useRef<HTMLButtonElement>(null)
@@ -123,12 +137,13 @@ export function PeopleChart({ roles, people, teams: teamsIn, roleTeams: roleTeam
 
   return <div className="rt-wrap">
     <div className="rt-toolbar action-row">
-      <div className="seg" role="group" aria-label="Roles view"><button type="button" aria-pressed={view === "chart"} onClick={() => showView("chart")}>Chart</button><button type="button" aria-pressed={view === "list"} onClick={() => showView("list")}>Contact list</button></div>
-      {!readOnly && <button type="button" className="btn small" disabled={!canAddRole(roles)} onClick={plusRole}>+ Role</button>}
-      {editTeams && <button type="button" ref={addTeam} className="btn small" disabled={teams.length >= MAX_WORKFLOW_TEAMS} onClick={plusTeam}>+ Team</button>}
+      <div className="seg" role="group" aria-label="Roles view">{PEOPLE_VIEWS.filter(v => v.id !== "officers" || officers).map(v =>
+        <button key={v.id} type="button" aria-pressed={view === v.id} onClick={() => showView(v.id)}>{v.label}</button>)}</div>
+      {!readOnly && view !== "officers" && <button type="button" className="btn small" disabled={!canAddRole(roles)} onClick={plusRole}>+ Role</button>}
+      {editTeams && view !== "officers" && <button type="button" ref={addTeam} className="btn small" disabled={teams.length >= MAX_WORKFLOW_TEAMS} onClick={plusTeam}>+ Team</button>}
     </div>
     <div className="rt-main">
-      {view === "chart"
+      {view === "officers" ? officers : view === "chart"
         ? <TeamOrgChart roles={roles} people={people} teams={teams} roleTeams={placed} stepCounts={counts} selected={selected} onSelect={select} onRoleTeam={editTeams && moveRole} />
         : <RolesTable roles={roles} people={people} teamOf={teamTag} teamChoice={editTeams && { teams, teamIdOf: id => placed[id] ?? "", onTeam: moveRole }} onRoles={onRoles} onPerson={onPerson} readOnly={readOnly} fieldError={fieldError} />}
     </div>

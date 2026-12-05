@@ -8,7 +8,7 @@ import type { DemoState } from "../src/data/types"
 
 /**
  * H5 readings (Juanxi 2026-11-30): in the handover's step 2 a document's "I read this" opens only after its link was opened, and a
- * lead edits the reading list in Settings → Onboarding → Handover readings (add the club's own link, edit, reorder, remove,
+ * lead edits the reading list in Settings → People & teams → New officers → Handover readings (add the club's own link, edit, reorder, remove,
  * restore the school documents, Undo). Links open new tabs that are closed at once; outside hosts are aborted, so the run stays
  * offline. Fictional seed club only; desktop and phone.
  */
@@ -19,10 +19,12 @@ test.beforeEach(async ({ page }) => {
 
 const readings = (page: Page) => page.getByTestId("handover-readings")
 const savedList = async (page: Page) => (await savedDemo(page) as DemoState).org.handoverReadings?.map(r => r.id)
-const openEditor = async (page: Page) => {
-  const toggle = readings(page).getByRole("button", { name: "Handover readings" })
-  if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click()
-  await expect(toggle).toHaveAttribute("aria-expanded", "true")
+/** New officers (DECISIONS §8b, 2026-12-05): the readings sit unfolded above the checklist, marked as required before step 2. */
+const openOfficers = async (page: Page) => {
+  await page.goto("/#/settings?tab=people&view=officers")
+  await closeRail(page)
+  await expect(readings(page).getByRole("heading", { name: "Handover readings" })).toBeVisible()
+  await expect(readings(page).getByTestId("handover-readings-required")).toHaveText("Required before handover step 2")
 }
 /** Serious issues in the editor, scanned from the top of the page (a row scrolled under the sticky top bar would count as hidden). */
 async function serious(page: Page) {
@@ -64,13 +66,14 @@ test("I read this is disabled with 'Open it first' until the link is opened, and
 
 test("a lead edits the handover readings in Settings, and the next officer's step 2 follows the club's list", async ({ page }, info) => {
   test.setTimeout(90_000)
+  // The old ?tab=onboarding link still lands here.
   await page.goto("/#/settings?tab=onboarding")
   await closeRail(page)
-  await expect(readings(page).getByRole("heading", { name: "Handover readings" })).toBeVisible()
-  // Closed by default (one line), so the onboarding checklist below keeps its place; the heading opens it.
-  await expect(readings(page).getByTestId("handover-readings-summary")).toHaveText("6 documents from the school")
-  await expect(readings(page).getByTestId("handover-reading-row")).toHaveCount(0)
-  await openEditor(page)
+  await expect(page.getByRole("navigation", { name: "Settings sections" }).getByRole("button", { name: "People & teams", exact: true })).toHaveAttribute("aria-current", "page")
+  await expect(page.getByRole("group", { name: "Roles view" }).getByRole("button", { name: "New officers" })).toHaveAttribute("aria-pressed", "true")
+  await openOfficers(page)
+  // Open from the start, with no toggle: every school document shows.
+  await expect(readings(page).getByRole("button", { name: "Handover readings" })).toHaveCount(0)
   await expect(readings(page).getByTestId("handover-reading-row")).toHaveCount(READING_IDS.length)
   expect(await serious(page)).toEqual([])
 
@@ -126,10 +129,9 @@ test("a lead edits the handover readings in Settings, and the next officer's ste
 
   // Restore the school documents as the president: six readings again, and the handover's step 2 is open again for Taylor.
   await viewAs(page, "alex")
-  await page.goto("/#/settings?tab=onboarding")
-  await closeRail(page)
-  await expect(readings(page).getByTestId("handover-readings-summary")).toHaveText("6 documents, 1 from the club")
-  await openEditor(page)
+  await openOfficers(page)
+  await expect(readings(page).getByTestId("handover-reading-row")).toHaveCount(READING_IDS.length)
+  await expect(readings(page).getByTestId("handover-reading-row").filter({ hasText: "Platypus Club handoff document" })).toHaveCount(1)
   await readings(page).getByRole("button", { name: "Restore the school documents" }).click()
   await expect.poll(() => savedList(page)).toBeUndefined()
   await expect(readings(page).getByTestId("handover-reading-row")).toHaveCount(READING_IDS.length)

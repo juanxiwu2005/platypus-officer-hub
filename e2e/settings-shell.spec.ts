@@ -73,7 +73,7 @@ test("on a 390px phone the section row scrolls, keeps the open tab in view and w
   await expect(row).toHaveClass(/fade-start/)
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0)
   // Each tab, chosen from the keyboard, becomes the open one and scrolls into view.
-  for (const label of ["Club profile", "Onboarding & handover", "Reminders"]) {
+  for (const label of ["Club profile", "People & teams", "Reminders"]) {
     const button = row.getByRole("button", { name: label, exact: true })
     await button.focus()
     await page.keyboard.press("Enter")

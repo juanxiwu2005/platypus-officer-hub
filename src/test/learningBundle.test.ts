@@ -35,7 +35,10 @@ describe("Learning path in the entry chunk", () => {
     for (const file of ["src/data/store.tsx", "src/data/handoff.ts", "src/lib/handoverSteps.ts", "src/data/learning/readings.ts", "src/data/learning/progress.ts", "src/pages/Settings.tsx"]) {
       expect(staticImports(file).filter(i => /readingList|policyCatalog|HandoverReadings/.test(i)), file).toEqual([])
     }
-    expect(src("src/pages/Settings.tsx")).toMatch(/lazy\(\(\) => import\("\.\.\/components\/settings\/HandoverReadings"\)\)/)
+    // New officers (DECISIONS §2d, 2026-12-05): the editor moved from its own tab into People & teams, which loads it lazily.
+    expect(staticImports("src/components/settings/PeopleSettings.tsx").filter(i => /readingList|policyCatalog|HandoverReadings|NewOfficers/.test(i))).toEqual([])
+    expect(src("src/components/settings/PeopleSettings.tsx")).toMatch(/lazy\(\(\) => import\("\.\/NewOfficers"\)\)/)
+    expect(staticImports("src/components/settings/NewOfficers.tsx")).toContain("./HandoverReadings")
   })
 
   it("the store and the data model load the card content", () => {

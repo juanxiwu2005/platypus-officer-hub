@@ -14,7 +14,7 @@ import { DEFAULT_EVENT_CREATORS } from "./settingsDefaults"
 export type Capability = PermissionRight | "events.change" | "roles.setFunction" | "playbook.settings" | "profile.editOwn"
 
 /** The Settings tabs of the overhaul (plan, "Tabs"). A capability row links to the tab where it is done or decided. */
-export type SettingsTabId = "start" | "club" | "people" | "reminders" | "permissions" | "workflow" | "onboarding" | "playbook" | "me"
+export type SettingsTabId = "start" | "club" | "people" | "reminders" | "permissions" | "workflow" | "playbook" | "me"
 
 type View = Pick<DemoState, "people" | "roles">
 
@@ -258,9 +258,14 @@ export function managingRoles(s: DemoState, capability: Capability): Role[] {
 
 /** The sections of the Permissions matrix. */
 export type PermissionGroup = "Events" | "Money" | "Ask" | "Club setup" | "Playbook"
-export interface CapabilityRow { id: PermissionRight; label: string; group: PermissionGroup; who: string[]; where?: SettingsTabId }
-/** One row per grantable right. `where` is the Settings tab the right changes, when there is one (budgets and funding are changed on the event). */
-const ROWS: { id: PermissionRight; label: string; group: PermissionGroup; where?: SettingsTabId }[] = [
+/** A view inside a Settings tab that a Permissions row can open: People & teams › New officers (DECISIONS §8). */
+export type SettingsViewId = "officers"
+export interface CapabilityRow { id: PermissionRight; label: string; group: PermissionGroup; who: string[]; where?: SettingsTabId; view?: SettingsViewId }
+/**
+ * One row per grantable right. `where` is the Settings tab the right changes, when there is one (budgets and funding are changed on
+ * the event), and `view` the view inside it.
+ */
+const ROWS: { id: PermissionRight; label: string; group: PermissionGroup; where?: SettingsTabId; view?: SettingsViewId }[] = [
   { id: "events.create", label: "Create, change, cancel and delete events", group: "Events" },
   { id: "events.editSteps", label: "Edit an event's steps", group: "Events" },
   { id: "budget.edit", label: "Edit event budgets", group: "Events" },
@@ -271,7 +276,7 @@ const ROWS: { id: PermissionRight; label: string; group: PermissionGroup; where?
   { id: "invite", label: "See the officer invite link", group: "Club setup", where: "people" },
   { id: "workflow.edit", label: "Edit event workflows and teams", group: "Club setup", where: "workflow" },
   { id: "reminders.edit", label: "Edit reminder rules and send reminders", group: "Club setup", where: "reminders" },
-  { id: "onboarding.edit", label: "Edit new-officer onboarding", group: "Club setup", where: "onboarding" },
+  { id: "onboarding.edit", label: "Edit new-officer onboarding", group: "Club setup", where: "people", view: "officers" },
   { id: "playbook.manage", label: "Manage club rules in the Playbook", group: "Playbook", where: "playbook" },
   { id: "reports.review", label: "Review reported AI answers", group: "Playbook", where: "playbook" },
 ]

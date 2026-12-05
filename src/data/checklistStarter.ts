@@ -2,7 +2,7 @@ import type { ChecklistItem, ChecklistWhen, DemoState, OnboardingChecklist, Role
 import { checklistIdMaker } from "../lib/checklist"
 
 /**
- * The Platypus starter for Settings → Onboarding (contract Section 4). Items that only some roles need name role
+ * The Platypus starter for Settings › People & teams › New officers (contract Section 4). Items that only some roles need name role
  * functions, which are mapped to the club's current role ids, so renamed roles still line up; a function no current role
  * has simply gives no column a dot. Each `source` is a record in src/data/policyCatalog.ts (checked by a test). Template v2: no "who does it".
  * Since the club checklist joined the handover (HANDOVER_CHECKLIST_CONTRACT.md decision 2d, 2026-11-30) the starter leaves out what the

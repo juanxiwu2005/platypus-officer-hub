@@ -3,7 +3,8 @@ import { useSearchParams } from "react-router-dom"
 import { useStore } from "../data/store"
 import { can } from "../data/capabilities"
 import { PageHead } from "../components/Page"
-import { SETTINGS_GROUPS, SETTINGS_TAB_LIST, SettingsNavContext, linkedSettingsTab, useSettingsNav, type SettingsGroup, type SettingsTab } from "../components/settings/settingsNav"
+import { SETTINGS_GROUPS, SETTINGS_TAB_LIST, SettingsNavContext, linkedPeopleView, linkedSettingsTab, useSettingsNav, type SettingsGroup, type SettingsTab } from "../components/settings/settingsNav"
+import type { PeopleView } from "../components/settings/RolesTeams"
 import { SettingsSection } from "../components/settings/SettingsSection"
 import { useManagedBy } from "../components/settings/ManagedBy"
 import StartHere from "../components/settings/StartHere"
@@ -14,7 +15,7 @@ import "../styles/st-01-settings.css"
  * Settings (Settings overhaul ⑥B, docs/feedback-fix/SETTINGS_OVERHAUL_PLAN.md, "Tabs"; grouped by the Settings redesign, DECISIONS.md §2):
  * the shell only. The section list comes from SETTINGS_TAB_LIST, in its three groups (Event workflows only for those who may change it);
  * every other tab shows to every officer, read-only where they cannot change it. Start here opens first. The open tab lives in `?tab=` (replaced on each change, so Back leaves Settings and a reload stays put); old
- * ids open the tab that now holds their content. Each tab is its own component and, apart from the first, its own chunk, loaded
+ * ids open the tab that now holds their content (`?tab=onboarding` opens People & teams › New officers). People & teams keeps its view in `?view=`. Each tab is its own component and, apart from the first, its own chunk, loaded
  * when opened. Leaving a tab unmounts it, which saves anything still waiting to be saved (useSectionSave).
  */
 const ClubSettings = lazy(() => import("../components/settings/ClubSettings"))
@@ -24,10 +25,6 @@ const PermissionsSettings = lazy(() => import("../components/settings/Permission
 const MySettings = lazy(() => import("../components/settings/MySettings"))
 const PlaybookSettings = lazy(() => import("../components/settings/PlaybookSettings"))
 const WorkflowLibrary = lazy(() => import("../components/workflowLibrary/WorkflowLibrary"))
-// Onboarding & handover (docs/feedback-fix/CHECKLIST_MATRIX_CONTRACT.md): the readings sit above the checklist, whose frozen-header
-// frame is sized by what is below it on the page.
-const HandoverReadings = lazy(() => import("../components/settings/HandoverReadings"))
-const OnboardingChecklist = lazy(() => import("../components/settings/OnboardingChecklist"))
 
 const Loading = ({ text = "Loading…" }: { text?: string }) => <p className="st-loading">{text}</p>
 
@@ -67,26 +64,29 @@ export default function Settings() {
   }, [flush])
   const go = useCallback((next: SettingsTab) => {
     if (!flush()) return
-    setParams(current => { const copy = new URLSearchParams(current); copy.set("tab", next); copy.delete("reminders"); return copy }, { replace: true })
+    setParams(current => { const copy = new URLSearchParams(current); copy.set("tab", next); copy.delete("reminders"); copy.delete("view"); return copy }, { replace: true })
   }, [flush, setParams])
+  const peopleView = linkedPeopleView(params.get("tab"), params.get("view"))
+  const showPeopleView = useCallback((view: PeopleView) => {
+    setParams(current => { const copy = new URLSearchParams(current); copy.set("tab", "people"); if (view === "chart") copy.delete("view"); else copy.set("view", view); return copy }, { replace: true })
+  }, [setParams])
   return <SettingsNavContext.Provider value={go}>
     <PageHead path="/settings" />
     <div className="settings">
       <SettingsNav tabs={tabs} active={active} onChoose={go} />
-      <div className="settings-body"><SettingsSaves.Provider value={saves}><Suspense fallback={<Loading />}><TabBody tab={active} /></Suspense></SettingsSaves.Provider></div>
+      <div className="settings-body"><SettingsSaves.Provider value={saves}><Suspense fallback={<Loading />}><TabBody tab={active} peopleView={peopleView} onPeopleView={showPeopleView} /></Suspense></SettingsSaves.Provider></div>
     </div>
   </SettingsNavContext.Provider>
 }
 
-function TabBody({ tab }: { tab: SettingsTab }) {
+function TabBody({ tab, peopleView, onPeopleView }: { tab: SettingsTab; peopleView: PeopleView; onPeopleView: (view: PeopleView) => void }) {
   switch (tab) {
     case "start": return <StartHere />
     case "club": return <ClubSettings />
-    case "people": return <PeopleSettings />
+    case "people": return <PeopleSettings view={peopleView} onView={onPeopleView} />
     case "reminders": return <ReminderSettings />
     case "permissions": return <PermissionsSettings />
     case "workflow": return <WorkflowTab />
-    case "onboarding": return <OnboardingTab />
     case "playbook": return <PlaybookSettings />
     case "me": return <MySettings />
   }
@@ -104,14 +104,6 @@ function WorkflowTab() {
 function TeamsNote() {
   const go = useSettingsNav()
   return <p className="small muted" data-testid="workflow-teams-note">Teams are edited in People &amp; teams. <button type="button" className="link" onClick={() => go("people")}>Edit teams</button></p>
-}
-
-function OnboardingTab() {
-  const readOnly = useManagedBy("onboarding.edit")
-  return <SettingsSection title="Onboarding & handover" readOnly={readOnly} testId="onboarding-tab">
-    <Suspense fallback={<Loading text="Loading readings…" />}><HandoverReadings /></Suspense>
-    <Suspense fallback={<Loading text="Loading checklist…" />}><OnboardingChecklist /></Suspense>
-  </SettingsSection>
 }
 
 /**
