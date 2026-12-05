@@ -178,9 +178,7 @@ test("Ready shows the club and its chart; See what your officers will see contin
   await expect(page).toHaveURL(/#\/welcome\/member\/invitation$/)
   expect((await onboardingRecord(page)).attempts.at(-1)!.outcome, "the attempt is still open").toBeUndefined()
   await cont(page); await cont(page)                                                           // Invitation, Reminders
-  await expect(page).toHaveURL(/member\/busy-weeks$/)
-  await cont(page)                                                                             // Busy weeks
-  await expect(page).toHaveURL(/member\/done$/)
+  await expect(page).toHaveURL(/member\/done$/)                                                // no Busy weeks (DECISIONS §9b)
   await page.getByRole("button", { name: "Open my tasks" }).click()
   await expect(page).toHaveURL(/#\/tasks$/)
   const record = await onboardingRecord(page)
@@ -189,8 +187,8 @@ test("Ready shows the club and its chart; See what your officers will see contin
   expect(attempt.outcome).toBe("completed")
   expect(attempt.flowVersion).toBe("ob-7")
   const steps = attempt.steps.map(x => x.step)
-  for (const gone of ["founder.reminders", "founder.constitution", "founder.goals", "founder.first-event", "founder.confirm", "member.you", "member.about"]) expect(steps, gone).not.toContain(gone)
-  for (const id of ["founder.name", "founder.mission", "founder.start", "founder.groups", "founder.team", "founder.invite", "founder.ready", "member.invitation", "member.reminders", "member.busy-weeks", "member.done"]) expect(steps, id).toContain(id)
+  for (const gone of ["founder.reminders", "founder.constitution", "founder.goals", "founder.first-event", "founder.confirm", "member.you", "member.about", "member.busy-weeks"]) expect(steps, gone).not.toContain(gone)
+  for (const id of ["founder.name", "founder.mission", "founder.start", "founder.groups", "founder.team", "founder.invite", "founder.ready", "member.invitation", "member.reminders", "member.done"]) expect(steps, id).toContain(id)
 })
 
 test("Go to Reminders on Ready ends the walkthrough as completed", async ({ page }) => {

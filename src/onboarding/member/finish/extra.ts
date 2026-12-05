@@ -1,18 +1,17 @@
 import { MEMBER_KEY } from "../invitation/choice"
 
 /**
- * What the member preview remembers on screens 3 and 4 (busy weeks, the three About answers). Same idea as the OB-07 choice: this tab only,
+ * What the member preview remembers for the Done screen (the three About answers; busy weeks are no longer asked for, DECISIONS.md §9b,
+ * and a staged value from an older build is ignored). Same idea as the OB-07 choice: this tab only,
  * gone when the tab closes, read once by the Done screen, which saves it and clears both keys.
  * personId says which officer the values were entered for; values for another officer are ignored.
  */
 export const EXTRA_KEY = "platypus.v1.onboarding.member.extra"
-export const MAX_BUSY_WEEKS = 20
 export const MAX_NOTE = 500
-export interface MemberExtra { v: 1; personId: string; busyWeeks?: string[]; careerGoal?: string; interests?: string; expectations?: string }
+export interface MemberExtra { v: 1; personId: string; careerGoal?: string; interests?: string; expectations?: string }
 export type ExtraPatch = Partial<Omit<MemberExtra, "v" | "personId">>
 
 const NOTES = ["careerGoal", "interests", "expectations"] as const
-const DAY = /^\d{4}-\d{2}-\d{2}$/
 
 export function parseExtra(raw: string | null): MemberExtra | null {
   if (!raw) return null
@@ -22,7 +21,6 @@ export function parseExtra(raw: string | null): MemberExtra | null {
   const o = data as Record<string, unknown>
   if (o.v !== 1 || typeof o.personId !== "string" || !o.personId || o.personId.length > 80) return null
   const out: MemberExtra = { v: 1, personId: o.personId }
-  if (Array.isArray(o.busyWeeks)) out.busyWeeks = [...new Set(o.busyWeeks.filter((d): d is string => typeof d === "string" && DAY.test(d)))].slice(0, MAX_BUSY_WEEKS)
   for (const key of NOTES) { const v = o[key]; if (typeof v === "string" && v.length <= MAX_NOTE) out[key] = v }
   return out
 }

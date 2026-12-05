@@ -90,7 +90,7 @@ export const onboardingCopy = {
     },
     ready: { title: "{club} is ready.", roles: "roles", groups: "work groups", named: "officers named", today: "Go to Reminders", preview: "See what your officers will see" },
   },
-  // member preview (OB-07, OB-08): Invitation (with name and email since ob-6), Reminders, Busy weeks, Done
+  // member preview (OB-07, OB-08): Invitation (with name and email since ob-6), Reminders, Done (Busy weeks removed 2026-12-05)
   member: {
     invitation: {
       cta: "Continue", lead: "Preview setup for", joined: "You joined as", boss: "Reports to {boss}",
@@ -105,11 +105,6 @@ export const onboardingCopy = {
       quiet: "Quiet hours: 10 pm–8 am.", phone: "Phone (optional)", phoneWhy: "So your president can open a prewritten message.",
       example: "Example", whenMorning: "this morning", whenEvening: "this evening",
       bubble: "Hi {name} — {when}: book the Founder Dinner venue. Reply “got it” when done.",
-    },
-    busyWeeks: {
-      title: "Which weeks are busy?", skip: "Skip — nothing busy yet", effect: "Platypus will plan around these weeks.",
-      group: "Weeks, starting this week", legend: "Striped: finals · Dashed: break", count: "{n} busy", limit: "Up to 20 weeks.",
-      weekOf: "Week of {date}", finals: "finals week", brk: "break", between: "between semesters", holiday: "holiday", busy: "busy", autoAvoided: "already avoided",
     },
     done: {
       title: "Preview complete.", joinedTitle: "You're all set.", cta: "Open my tasks", empty: "You'll see tasks here when your president assigns one.",
