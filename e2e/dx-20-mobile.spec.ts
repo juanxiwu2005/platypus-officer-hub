@@ -45,7 +45,9 @@ test.describe("phone", () => {
     await expect(page.getByTestId("view-as")).toBeHidden()
     await expect(toggle).toBeFocused()
     await toggle.click()
-    await page.mouse.click(200, 700)
+    // The Test dialog is tall on a phone, so tap beside it (left of its edge) rather than at a fixed point it may cover.
+    const pop = await box(page, ".menu.test-pop")
+    await page.mouse.click(Math.max(4, pop.x / 2), pop.y + 40)
     await expect(page.getByTestId("view-as")).toBeHidden()
   })
   test("picking someone in View as works, closes the menu and says whose view this is", async ({ page }) => {
