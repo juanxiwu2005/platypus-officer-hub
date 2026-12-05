@@ -264,14 +264,15 @@ describe("study export names", () => {
   it("maps the part saves to the names earlier exports used and keeps the entry's own name", () => {
     const s = base()
     const entry = (seq: number, type: string): LogEntry => ({ seq, at: 1_000 + seq, actor: "alex", type, payload: {}, applied: true })
-    const log = ["saveClubProfile", "saveRoles", "saveDirectory", "saveClubRules", "savePermissions", "saveAvailability", "saveProfile", "updateNode"].map((t, i) => entry(i + 1, t))
+    const log = ["saveClubProfile", "saveRoles", "saveDirectory", "saveClubRules", "savePermissions", "saveAvailability", "saveProfile", "updateNode", "saveCalendarLink"].map((t, i) => entry(i + 1, t))
     const out = buildExport(s, log, 5_000, { attempts: [] }, { sessions: [], seqCleared: 0 })
     expect(out.interactionLog.entries.map(e => [e.type, (e as { actionName?: string }).actionName])).toEqual([
       ["saveClubSettings", "saveClubProfile"], ["saveClubSettings", "saveRoles"], ["saveClubSettings", "saveDirectory"], ["saveClubSettings", "saveClubRules"],
       ["saveClubSettings", "savePermissions"], ["saveProfile", "saveAvailability"], ["saveProfile", undefined], ["updateNode", undefined],
+      ["saveProfile", "saveCalendarLink"],
     ])
     expect(out.timeline.filter(r => r.source === "log").map(r => r.type).slice(0, 5)).toEqual(Array(5).fill("saveClubSettings"))
-    expect(Object.keys(STUDY_ACTION_NAMES)).toHaveLength(6)
+    expect(Object.keys(STUDY_ACTION_NAMES)).toHaveLength(7)
   })
 })
 

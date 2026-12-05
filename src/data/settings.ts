@@ -14,6 +14,7 @@ import { MAX_STEPS, PHASE_LIST, checkWorkflow, describeWorkflow, withOwners } fr
 import { seedDemo } from "./seed"
 import { withSampleScenario } from "./sampleScenario"
 import { sameJson } from "../lib/sameJson"
+import { looksLikeCalendarLink } from "../lib/calendarLink"
 
 export const ROLE_FUNCTIONS: { value: RoleFunction; label: string }[] = [
   { value: "president", label: "President" }, { value: "vice_president", label: "Vice president" },
@@ -144,12 +145,14 @@ export type SectionSaveAction =
   | { type: "saveDirectory"; entries: DirectoryEntry[] }
   | { type: "saveClubRules"; rules: Partial<ClubRules> }
   | { type: "saveAvailability"; personId: string; overrides: Record<string, boolean> }
+  /** Settings › My preferences › Calendar sync: the viewer's own calendar link, or "" to remove it (DECISIONS §9c). */
+  | { type: "saveCalendarLink"; personId: string; link: string }
   /** Settings › Permissions: the whole map, or null for the recommended seats. The president only (DECISIONS §1.1). */
   | { type: "savePermissions"; permissions: PermissionMap | null }
 export type ProfileSaveAction = { type: "saveProfile"; personId: string; patch: ProfilePatch; invite?: string }
 /** What trySave accepts: the five part saves and a person's own preferences. */
 export type SaveAction = SectionSaveAction | ProfileSaveAction
-export const SECTION_SAVE_TYPES = ["saveClubProfile", "saveRoles", "saveDirectory", "saveClubRules", "saveAvailability", "savePermissions"] as const satisfies readonly SectionSaveAction["type"][]
+export const SECTION_SAVE_TYPES = ["saveClubProfile", "saveRoles", "saveDirectory", "saveClubRules", "saveAvailability", "saveCalendarLink", "savePermissions"] as const satisfies readonly SectionSaveAction["type"][]
 
 /** Why a save was refused. "denied": the viewer may not change this. "invalid": a field needs another value (the message says which). */
 export type SaveRefusal = { reason: "denied" | "invalid"; message: string }
@@ -262,6 +265,10 @@ export function whyRefused(s: DemoState, a: SaveAction): SaveRefusal | null {
     if (a.personId !== s.viewerId || !s.people.some(p => p.id === a.personId)) return { reason: "denied", message: "You can change only your own free times." }
     return invalid(validateAvailability(a.overrides))
   }
+  if (a.type === "saveCalendarLink") {
+    if (a.personId !== s.viewerId || !s.people.some(p => p.id === a.personId)) return { reason: "denied", message: "You can change only your own calendar link." }
+    return invalid(typeof a.link === "string" && (a.link === "" || looksLikeCalendarLink(a.link)) ? null : "Use a Google secret iCal address or an iCloud link.")
+  }
   // The president's seat, read directly and never through `can`, so no change to the map can give this away (DECISIONS §1.1).
   if (a.type === "savePermissions") {
     if (!isPresidentAs(s)) return { reason: "denied", message: PRESIDENT_ONLY_PERMISSIONS_MESSAGE }
@@ -360,6 +367,30 @@ export function saveAvailability(s: DemoState, personId: string, overrides: Reco
   if (whyRefused(s, { type: "saveAvailability", personId, overrides })) return s
   return { ...s, people: s.people.map(p => p.id === personId ? { ...p, availabilityOverrides: { ...overrides } } : p) }
 }
+/** Calendar sync: the viewer's own calendar link, trimmed; "" removes it and stays "" so an older browser copy is never brought back. */
+export function saveCalendarLinkFor(s: DemoState, personId: string, link: string): DemoState {
+  if (whyRefused(s, { type: "saveCalendarLink", personId, link })) return s
+  const next = link.trim()
+  if (s.people.find(p => p.id === personId)?.calendarLink === next) return s
+  return { ...s, people: s.people.map(p => p.id === personId ? { ...p, calendarLink: next } : p) }
+}
+/**
+ * The one-time move of a calendar link that an earlier build kept in this browser (src/lib/calendarLink.ts) into the state, for each
+ * person who never set one here (`calendarLink` absent). `read` gives the browser copy for a person id. Returns the same object when
+ * nothing moves. Only a valid link moves.
+ */
+export function withLocalCalendarLinks(s: DemoState, read: (personId: string) => string): DemoState {
+  if (!Array.isArray(s?.people)) return s
+  let moved = false
+  const people = s.people.map(p => {
+    if (!p || p.calendarLink !== undefined) return p
+    const link = read(p.id).trim()
+    if (!link || !looksLikeCalendarLink(link)) return p
+    moved = true
+    return { ...p, calendarLink: link }
+  })
+  return moved ? { ...s, people } : s
+}
 /** The store's reducer for the part saves. */
 export function applySectionSave(s: DemoState, a: SectionSaveAction): DemoState {
   switch (a.type) {
@@ -368,6 +399,7 @@ export function applySectionSave(s: DemoState, a: SectionSaveAction): DemoState 
     case "saveDirectory": return saveDirectory(s, a.entries)
     case "saveClubRules": return saveClubRules(s, a.rules)
     case "saveAvailability": return saveAvailability(s, a.personId, a.overrides)
+    case "saveCalendarLink": return saveCalendarLinkFor(s, a.personId, a.link)
     case "savePermissions": return savePermissions(s, a.permissions)
     default: return s
   }

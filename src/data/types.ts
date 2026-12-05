@@ -377,6 +377,12 @@ export interface Person {
   expectations: string
   /** Date-specific half-hour availability overrides. */
   availabilityOverrides?: Record<string, boolean>
+  /**
+   * The person's own calendar link (Settings › My preferences › Calendar sync, DECISIONS.md §9c). A secret: only its owner sees it
+   * (the server sends each member only their own, server/core.ts personalize); it is never exported, logged or sent to AI.
+   * Absent: never set here (an older build may still hold it in this browser, src/lib/calendarLink.ts). "": removed.
+   */
+  calendarLink?: string
   /** Prior weekly templates stay available to the scheduling engine for dates before a later change. */
   weeklyAvailabilityHistory?: { startsOn: string; freeSlots: FreeSlot[] }[]
   /** The current weekly template, effective from the newest availability-history date onward. */

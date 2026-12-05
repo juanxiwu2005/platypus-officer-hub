@@ -156,8 +156,21 @@ export function validActions(value: unknown): value is Action[] {
   return Array.isArray(value) && value.length >= 1 && value.length <= MAX_ACTIONS_PER_REQUEST && value.every(isAction)
 }
 
-/** The club as one member sees it: the same record with viewerId set to their person. */
-export const personalize = (state: DemoState, personId: string): DemoState => ({ ...state, viewerId: personId })
+/**
+ * The club as one member sees it: the same record with viewerId set to their person. A calendar link is a secret (DECISIONS §9c):
+ * each account receives only its own (`ownerId`, the signed-in seat, also while viewing as someone else in a test club).
+ */
+export function personalize(state: DemoState, personId: string, ownerId: string = personId): DemoState {
+  const people = state.people.some(p => p.calendarLink !== undefined && p.id !== ownerId)
+    ? state.people.map(p => {
+      if (p.calendarLink === undefined || p.id === ownerId) return p
+      const { calendarLink: _secret, ...rest } = p
+      void _secret
+      return rest
+    })
+    : state.people
+  return { ...state, people, viewerId: personId }
+}
 
 /** Whether `personId` is a seat an invite may claim: a current officer in the club's record. */
 export function claimableSeat(state: DemoState, personId: string): boolean {

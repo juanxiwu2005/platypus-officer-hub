@@ -226,7 +226,7 @@ async function testTool(req: ClubRequest, db: ClubDb, userId: string): Promise<R
 function snapshot(row: Pick<ClubRow, "id" | "version" | "state">, personId: string, gate: TestGate, actor: Actor): ClubSnapshot {
   const actingAs = actor.ok ? actor.actingAs : undefined
   return {
-    clubId: row.id, version: row.version, personId, state: personalize(row.state, actingAs ?? personId),
+    clubId: row.id, version: row.version, personId, state: personalize(row.state, actingAs ?? personId, personId),
     ...(actingAs ? { actingAs } : {}),
     ...(mayTestViewAs(row.state, personId, gate) ? { testViewAs: true } : {}),
     ...(mayUseTestTools(row.state, personId, gate) ? { testTools: true } : {}),

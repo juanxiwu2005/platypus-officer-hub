@@ -3,7 +3,8 @@ import { HashRouter } from "react-router-dom"
 import App from "../../App"
 import { UiLogger } from "../../components/UiLogger"
 import { seedDemo } from "../../data/seed"
-import { StoreProvider } from "../../data/store"
+import { StoreProvider, useStore } from "../../data/store"
+import { looksLikeCalendarLink, readCalendarLink, saveCalendarLink } from "../../lib/calendarLink"
 import type { DemoState } from "../../data/types"
 import { FOUNDER_START } from "../../onboarding/target"
 import type { ClubSnapshot, SeatsResponse } from "../contract"
@@ -38,6 +39,25 @@ type Phase =
   | { kind: "ready"; email: string | null; state: DemoState; sync: ClubSync }
 
 export const CLUB_KEY = "platypus.server.club"
+
+/**
+ * A calendar link an earlier build kept only in this browser moves to the account once (DECISIONS.md §9c, REVIEW.md §7), so it follows
+ * the officer to any device, and the browser copy is then removed. Only for the signed-in seat, never while viewing as someone else,
+ * and only when the account has never set a link (`calendarLink` absent; "" means it was removed on purpose).
+ */
+export function MoveCalendarLink({ sync }: { sync: Pick<ClubSync, "ownPersonId" | "actingAs"> }) {
+  const { state, trySave } = useStore()
+  const own = sync.ownPersonId
+  const me = own ? state.people.find(p => p.id === own) : undefined
+  const unset = !!me && !sync.actingAs && state.viewerId === own && me.calendarLink === undefined
+  useEffect(() => {
+    if (!unset || !own) return
+    const link = readCalendarLink(own).trim()
+    if (!link || !looksLikeCalendarLink(link)) return
+    if (trySave({ type: "saveCalendarLink", personId: own, link }).ok) saveCalendarLink(own, "")
+  }, [unset, own, trySave])
+  return null
+}
 
 const welcomeHash = (invite: string, person: string) => `#/welcome/member/invitation?invite=${encodeURIComponent(invite)}&person=${encodeURIComponent(person)}`
 const openSeat = (seats: SeatsResponse, person: string | null | undefined) => person && seats.seats.some(s => s.personId === person) ? person : null
@@ -199,6 +219,7 @@ function Ready({ phase, onSignOut, onSignInAgain, onOtherClub }: { phase: Extrac
   const session = useMemo(() => ({ email: phase.email, menu: <AccountMenu email={phase.email} onSignOut={onSignOut} />, test: sync }), [phase.email, onSignOut, sync])
   return <ServerSessionContext.Provider value={session}>
     <StoreProvider initial={phase.state} initialLog={[]} remote={sync}>
+      <MoveCalendarLink sync={sync} />
       <HashRouter>
         <UiLogger />
         <App />
