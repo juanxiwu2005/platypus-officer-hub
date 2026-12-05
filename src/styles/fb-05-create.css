@@ -91,3 +91,6 @@
 .plan-form .team-lead-row label { display: block; min-width: 0; }
 .plan-form .team-lead-row select { width: 100%; }
 .plan-form .team-lead-name { font-size: var(--fs-sm); min-width: 0; }
+/* How long the event lasts (DECISIONS §11.14): a label over the 1 day / 2 days choice, beside Date and People. */
+.plan-form .form-3 > .event-lasts { display: grid; gap: 2px; flex: 1 1 auto; min-width: 0; font-size: var(--fs-sm); color: var(--muted); }
+.plan-form .event-lasts .seg { justify-self: start; }

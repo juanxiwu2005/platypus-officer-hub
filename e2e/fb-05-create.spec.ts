@@ -68,6 +68,11 @@ test.describe("+ New event (PLAN 8.1)", () => {
     const date = addDays(s.today, 40)
     await form.getByLabel("Event name").fill("Stage Night")
     await form.getByLabel("Date").fill(date)
+    // DECISIONS §11.14: the form asks how long the event lasts, starting on the workflow's "Usually lasts" (one day).
+    const lasts = form.getByRole("group", { name: "Event lasts", exact: true })
+    await expect(lasts.getByRole("button", { name: "1 day", exact: true })).toHaveAttribute("aria-pressed", "true")
+    await lasts.getByRole("button", { name: "2 days", exact: true }).click()
+    await expect(lasts.getByRole("button", { name: "2 days", exact: true })).toHaveAttribute("aria-pressed", "true")
     // Events design A v2 (2026-12-02): the form says what it would make, Create event makes the event at once, and the
     // same panel shows the new event's Details with Undo.
     await expect(form.getByTestId("new-event-preview")).toContainText(/^Makes \d+ tasks? for \d+ (person|people)/)
@@ -75,6 +80,8 @@ test.describe("+ New event (PLAN 8.1)", () => {
     await expect(rail.getByTestId("event-created")).toContainText("Stage Night created")
     await expect(rail.getByTestId("event-detail")).toContainText(/Stage Night/)
     await expect.poll(async () => (await demo(page)).events.find(e => e.name === "Stage Night")?.date).toBe(date)
+    // Stored as the event's own "Event lasts": its copy of the workflow has two event days.
+    expect((await demo(page)).events.find(e => e.name === "Stage Night")?.workflowRun?.snapshot.milestoneGraph?.eventDays.length).toBe(2)
     expect(chatCalls).toBe(0)
     // Everything after the form is as before: the plan check follows in Ask, and the new event opens on the Events page.
     await openAsk(page)

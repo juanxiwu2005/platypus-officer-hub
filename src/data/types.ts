@@ -796,8 +796,11 @@ export interface HandoffSeason {
 export interface ChangeSet {
   /** Human-selected templates survive the trip from New event to its approval card. */
   workflowChoices?: Record<number, { templateId: string; templateVersion: number }>
-  /** New event form (review option B, Juanxi 2026-11-28): the date and team leads the person typed, kept until they press Create event. */
-  formInputs?: Record<number, { date: string; teamLeads?: Record<string, string> }>
+  /**
+   * New event form (review option B, Juanxi 2026-11-28): the date, team leads and event length (DECISIONS §11.14) the person chose,
+   * kept until they press Create event. A draft saved before the event length was asked has none: the workflow's own length applies.
+   */
+  formInputs?: Record<number, { date: string; teamLeads?: Record<string, string>; eventDays?: 1 | 2 }>
   id: string
   sentence: string
   ops: { op: string; [key: string]: unknown }[]

@@ -10,7 +10,7 @@ import { draftEventNodes, eventBlocked, previewNewEvent, validateReview, type Hu
 import { can } from "../../data/capabilities"
 import { teamLeadChoices } from "../../data/teamLeads"
 import { sourceName } from "../../lib/sourceNames"
-import { findWorkflowTemplateVersion } from "../../data/workflowTemplates"
+import { eventLengthChoices, findWorkflowTemplateVersion, usualEventDays } from "../../data/workflowTemplates"
 import { answerQuestion, eventTaskPlan, normalizeAnswers, questionValue, templateQuestions, type EventTaskPlan, type Question } from "../../engine/eventQuestions"
 import { initialWorkflowChoice, WorkflowTemplatePicker, type WorkflowChoice } from "./WorkflowTemplatePicker"
 
@@ -24,7 +24,7 @@ import { initialWorkflowChoice, WorkflowTemplatePicker, type WorkflowChoice } fr
 
 type FormCard = Extract<ChatCard, { kind: "form" }>
 /** What the form returns to its owner: an error to show in the form, or nothing when it went through. */
-export type PlanDone = (c: FormCard, workflowChoice?: WorkflowChoice, teamLeads?: Record<string, string>) => string | null | void
+export type PlanDone = (c: FormCard, workflowChoice?: WorkflowChoice, teamLeads?: Record<string, string>, eventDays?: 1 | 2) => string | null | void
 
 const FOOD: Record<Event["food"], string> = { none: "none", dining: "Sun Devil Dining", offsite: "outside caterer", onsite: "made on site", tbd: "yes" }
 
@@ -35,14 +35,14 @@ export const planSummary = (c: FormCard) => [c.prefill.name, c.date, `${c.prefil
  * The change set the form drafts, and the approval inputs that Create event will send: exactly what the change list sends
  * for a reviewed create_event. Checked against the current state first, so a problem shows in the form and nothing is drafted.
  */
-export function eventFromForm(state: DemoState, c: FormCard, workflowChoice: WorkflowChoice | undefined, id: string, teamLeads?: Record<string, string>): { error: string } | { changeSet: ChangeSet; op: CommandOp; human: HumanInputs } {
+export function eventFromForm(state: DemoState, c: FormCard, workflowChoice: WorkflowChoice | undefined, id: string, teamLeads?: Record<string, string>, eventDays?: 1 | 2): { error: string } | { changeSet: ChangeSet; op: CommandOp; human: HumanInputs } {
   if (!workflowChoice) return { error: "Choose a saved workflow version." }
   const op = sanitizeOps([{ ...c.prefill, op: "create_event" }], state)[0]
   if (!op || op.op !== "create_event") return { error: "These details no longer match the current demo. Check them and try again." }
-  const human: HumanInputs = { date: c.date, buffered: false, workflowTemplateId: workflowChoice.templateId, workflowTemplateVersion: workflowChoice.templateVersion, ...(teamLeads ? { teamLeads } : {}) }
+  const human: HumanInputs = { date: c.date, buffered: false, workflowTemplateId: workflowChoice.templateId, workflowTemplateVersion: workflowChoice.templateVersion, ...(teamLeads ? { teamLeads } : {}), ...(eventDays ? { eventDays } : {}) }
   const problem = validateReview(state, op, human)
   if (problem) return { error: problem }
-  return { op, human, changeSet: { id, sentence: `Plan ${op.name} on ${c.date}`, ops: [op], status: "pending", source: "Your details + the saved workflow", by: state.viewerId, workflowChoices: { 0: workflowChoice }, formInputs: { 0: { date: c.date, ...(teamLeads ? { teamLeads } : {}) } } } }
+  return { op, human, changeSet: { id, sentence: `Plan ${op.name} on ${c.date}`, ops: [op], status: "pending", source: "Your details + the saved workflow", by: state.viewerId, workflowChoices: { 0: workflowChoice }, formInputs: { 0: { date: c.date, ...(teamLeads ? { teamLeads } : {}), ...(eventDays ? { eventDays } : {}) } } } }
 }
 
 /** What the form drafted: the change set that the chat now shows in the change list. */
@@ -51,9 +51,9 @@ export interface PlanResult { changeSetId: string; name: string; summary: string
 /** The form as it sits in the chat: Review event drafts the event, and the change list below it creates it. */
 export default function PlanFormCard({ card, onCreated }: { card: FormCard; onCreated: (c: FormCard, result: PlanResult) => void }) {
   const { tryCommitPlan, getState } = useStore()
-  return <PlanForm key={card.id} card={card} onDone={(c, workflowChoice, teamLeads) => {
+  return <PlanForm key={card.id} card={card} onDone={(c, workflowChoice, teamLeads, eventDays) => {
     const id = `change-${c.id}`
-    const plan = eventFromForm(getState(), c, workflowChoice, id, teamLeads)
+    const plan = eventFromForm(getState(), c, workflowChoice, id, teamLeads, eventDays)
     if ("error" in plan) return plan.error
     if (!tryCommitPlan([{ type: "draftChanges", changeSet: plan.changeSet }])) return "This event draft could not be saved. Try again."
     onCreated(c, { changeSetId: id, name: c.prefill.name ?? "", summary: planSummary(c) })
@@ -106,6 +106,11 @@ export function PlanForm({ card, onDone, mode }: { card: FormCard; onDone: PlanD
   // The chosen version decides the questions; a fact it never uses is not asked and cannot add a task.
   const version = useMemo(() => workflowChoice ? findWorkflowTemplateVersion(state, workflowChoice.templateId, workflowChoice.templateVersion) : undefined, [state, workflowChoice])
   const questions = useMemo(() => templateQuestions(version ?? { kind: "custom", steps: [] }), [version])
+  // How long this event lasts (DECISIONS §11.14): the chosen version's "Usually lasts" until the person picks one. Stored as the
+  // event's own "Event lasts". Asked once a saved version that can last two days is chosen; otherwise the version's length applies.
+  const [pickedDays, setPickedDays] = useState<1 | 2 | null>(null)
+  const lengths = useMemo(() => version ? eventLengthChoices(state, version) : [], [state, version])
+  const eventDays = version && lengths.length > 1 ? pickedDays ?? usualEventDays(version) : undefined
   const answers = useMemo(() => normalizeAnswers(f, questions, version ?? {}), [f, questions, version])
   const fields = { ...f, ...answers }
   // The teams this event's tasks fall into, from the chosen workflow and the ticked checklists, with their members.
@@ -113,18 +118,18 @@ export function PlanForm({ card, onDone, mode }: { card: FormCard; onDone: PlanD
     if (!workflowChoice) return []
     const op = sanitizeOps([{ ...f, ...answers, name: f.name.trim() || "New event", details: undefined, op: "create_event" }], state)[0]
     if (!op) return []
-    const human: HumanInputs = { date: /^\d{4}-\d{2}-\d{2}$/.test(date) && date >= state.today ? date : state.today, workflowTemplateId: workflowChoice.templateId, workflowTemplateVersion: workflowChoice.templateVersion }
+    const human: HumanInputs = { date: /^\d{4}-\d{2}-\d{2}$/.test(date) && date >= state.today ? date : state.today, workflowTemplateId: workflowChoice.templateId, workflowTemplateVersion: workflowChoice.templateVersion, ...(eventDays ? { eventDays } : {}) }
     return teamLeadChoices(state, draftEventNodes(state, op, human))
-  }, [state, f, answers, date, workflowChoice])
+  }, [state, f, answers, date, workflowChoice, eventDays])
   // What these answers make from the chosen version: tasks, tasks not needed, and the waits that skip a task (skip-through).
   const plan = useMemo<EventTaskPlan | null>(() => version ? eventTaskPlan(version, { ...f, ...answers, id: "draft-event", name: f.name, date, goalId: null, playbookId: "seo-event", createdOn: state.today }) : null, [version, f, answers, date, state.today])
   // What Create event would make, for the form in Details: the same preview the change list shows.
   const preview = useMemo(() => {
     if (!mode || !workflowChoice || !f.name.trim() || !/^\d{4}-\d{2}-\d{2}$/.test(date) || date < state.today) return null
     const op = sanitizeOps([{ ...f, ...answers, name: f.name.trim(), details: undefined, op: "create_event" }], state)[0]
-    const human: HumanInputs = { date, workflowTemplateId: workflowChoice.templateId, workflowTemplateVersion: workflowChoice.templateVersion }
+    const human: HumanInputs = { date, workflowTemplateId: workflowChoice.templateId, workflowTemplateVersion: workflowChoice.templateVersion, ...(eventDays ? { eventDays } : {}) }
     return op && !validateReview(state, op, human) ? previewNewEvent(state, op, human) : null
-  }, [mode, state, f, answers, date, workflowChoice])
+  }, [mode, state, f, answers, date, workflowChoice, eventDays])
   if (card.done) return <div className="mini-card done"><b>{card.prefill.name}</b><span className="small muted">Sent for review · {fmtLong(card.date)}</span></div>
   const answer = (question: Question, value: string | boolean) => {
     const next = answerQuestion(f, question, value)
@@ -156,7 +161,7 @@ export function PlanForm({ card, onDone, mode }: { card: FormCard; onDone: PlanD
     const details = f.details.trim()
     completed.current = true
     const { customChecks, ...facts } = { ...f, ...answers }
-    const problem = onDone({ ...card, done: true, date, prefill: { ...facts, ...(Object.keys(customChecks).length ? { customChecks } : {}), name: f.name.trim(), details: details || undefined } }, workflowChoice, Object.keys(chosenLeads).length ? chosenLeads : undefined)
+    const problem = onDone({ ...card, done: true, date, prefill: { ...facts, ...(Object.keys(customChecks).length ? { customChecks } : {}), name: f.name.trim(), details: details || undefined } }, workflowChoice, Object.keys(chosenLeads).length ? chosenLeads : undefined, eventDays)
     if (problem) {
       completed.current = false
       setError(problem)
@@ -174,6 +179,12 @@ export function PlanForm({ card, onDone, mode }: { card: FormCard; onDone: PlanD
     <div className="form-3">
       <label>Date<input type="date" aria-label="Date" value={date} min={state.today} onChange={e => setDate(e.target.value)} /></label>
       <label>People<input type="number" min={1} max={5000} value={f.headcount} onChange={e => edit({ headcount: Number(e.target.value) })} /></label>
+      {eventDays !== undefined && <div className="event-lasts" data-testid="event-lasts">
+        <span id={`${card.id}-lasts`}>Event lasts</span>
+        <div className="seg" role="group" aria-labelledby={`${card.id}-lasts`}>
+          {([1, 2] as const).map(count => <button key={count} type="button" aria-pressed={eventDays === count} onClick={() => setPickedDays(count)}>{count === 1 ? "1 day" : "2 days"}</button>)}
+        </div>
+      </div>}
     </div>
     {finals && <p className="small late-text" role="alert" data-testid="finals-warning">{fmtLong(date)} is during {finals.label}. ASU does not allow events then ({sourceName("R13")}).</p>}
     {questions.workflow.length > 0 && <fieldset className="event-has" data-testid="workflow-questions">

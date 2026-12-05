@@ -7,7 +7,7 @@ import { isAsuStep } from "../engine/workflowPolicy"
 import { presetWorkflowStepTeams } from "./workflowTeamDefaults"
 import { sequenceTeamSteps, sequenceTeamStepsForDraft } from "../engine/workflowSequence"
 import { RULES } from "./rules"
-import { createWorkflowMilestoneGraph, workflowMilestoneGraphError, workflowMilestoneSteps } from "../engine/workflowMilestones"
+import { createWorkflowMilestoneGraph, withEventDayCount, workflowMilestoneGraphError, workflowMilestoneSteps } from "../engine/workflowMilestones"
 import { sameJson } from "../lib/sameJson"
 import { customConditionsError } from "../engine/eventQuestions"
 import { holdsSeat } from "./seats"
@@ -267,7 +267,15 @@ export function setDefaultWorkflowTemplate(s: DemoState, id: string): DemoState 
   return { ...s, org: { ...s.org, defaultWorkflowTemplateId: id } }
 }
 
-export interface WorkflowTemplateSelection { templateId: string; templateVersion?: number; runId?: string }
+/**
+ * `eventDays`: how long this event lasts, asked when it is created (DECISIONS §11.14). It sets the event days of the event's own copy,
+ * the same field "Event lasts" edits later. Absent (older drafts and every other path): the version's own "Usually lasts".
+ */
+export interface WorkflowTemplateSelection { templateId: string; templateVersion?: number; runId?: string; eventDays?: 1 | 2 }
+
+/** How many days a version's events usually last ("Usually lasts"): its event days; one for a version without a milestone graph. */
+export const usualEventDays = (version: Pick<WorkflowTemplateContent, "milestoneGraph">): 1 | 2 =>
+  version.milestoneGraph?.eventDays.length === 2 ? 2 : 1
 export interface WorkflowInstantiation { event: Event; nodes: Node[]; error?: string }
 
 /**
@@ -289,6 +297,16 @@ function executionTeamSnapshot(s: DemoState, version: WorkflowTemplateVersion) {
   const teams = copy(s.org.workflowTeams ?? [])
   const teamIds = new Set(teams.map(team => team.id))
   return { teams, teamIds, stepTeams: effectiveStepTeams(s, version) }
+}
+
+/**
+ * The event lengths a new event from this version may have (DECISIONS §11.14): one or two days, except for a version without a
+ * milestone graph whose tasks do not all have a current team; its Edit flow cannot add a second day either, so only one day.
+ */
+export function eventLengthChoices(s: DemoState, version: WorkflowTemplateVersion): (1 | 2)[] {
+  const { teamIds, stepTeams } = executionTeamSnapshot(s, version)
+  const graph = version.milestoneGraph ?? createWorkflowMilestoneGraph(version.steps, stepTeams)
+  return workflowMilestoneGraphError(withEventDayCount(version.steps, graph, 2), version.steps, teamIds) ? [1] : [1, 2]
 }
 
 /** Approval and execution share the same fresh-state checks, including teams changed since publication. */
@@ -322,6 +340,17 @@ export function instantiateWorkflowTemplate(s: DemoState, event: Event, selectio
   if (problem) return fail(problem)
   const { teams, teamIds, stepTeams } = executionTeamSnapshot(s, version)
   const snapshot = { ...copy(version), teams, teamMap: { version: 1 as const, workflowId: selection.templateId, stepTeams } }
+  // The event length chosen at creation (DECISIONS §11.14), stored as the event days of the copy, exactly as its "Event lasts" stores
+  // them later: a version without a milestone graph gets the graph Edit flow shows for it (runMilestoneGraph), only when it needs a
+  // second day; one day on such a version leaves the copy as it always was.
+  if (selection.eventDays !== undefined) {
+    if (selection.eventDays !== 1 && selection.eventDays !== 2) return fail("An event lasts one or two days.")
+    const graph = snapshot.milestoneGraph ?? (selection.eventDays === 2 ? createWorkflowMilestoneGraph(snapshot.steps, stepTeams) : undefined)
+    if (graph) {
+      snapshot.milestoneGraph = withEventDayCount(snapshot.steps, graph, selection.eventDays)
+      if (snapshot.milestoneGraph.eventDays.length !== selection.eventDays || workflowMilestoneGraphError(snapshot.milestoneGraph, snapshot.steps, teamIds)) return fail("This workflow cannot be set to that event length.")
+    }
+  }
   // Only this version's own conditions are kept on the event; any other answer could never apply to its tasks.
   const customIds = new Set((version.customConditions ?? []).map(item => item.id))
   const customChecks = Object.fromEntries(Object.entries(event.customChecks ?? {}).filter(([id, on]) => on === true && customIds.has(id)))

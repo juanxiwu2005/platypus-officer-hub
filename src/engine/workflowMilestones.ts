@@ -154,3 +154,39 @@ export function workflowMilestoneSteps(steps: readonly StepTemplate[], graph: Wo
   }
   return steps.map(step => ({ ...step, dependsOn: [...new Set([...(step.dependsOn ?? []), ...[...incoming.get(step.key) ?? []].flatMap(parent => realParents(parent))])] }))
 }
+
+/**
+ * The graph with one or two event days (the workflow header's "Usually lasts" / "Event lasts", and the event length asked when an
+ * event is created, DECISIONS §11.14). Adding Day 2 puts it right after Day 1, moves branches that started at Day 1 to start at
+ * Day 2 and, without deadline groups, anchors closing tasks to Day 2; removing it folds everything back onto Day 1. The same graph
+ * comes back when nothing changes or the graph is not a one- or two-day graph. Pure: no dates, no store.
+ */
+export function withEventDayCount(steps: readonly StepTemplate[], old: WorkflowMilestoneGraph, count: 1 | 2): WorkflowMilestoneGraph {
+  if ((count !== 1 && count !== 2) || old.eventDays.length === count || ![1, 2].includes(old.eventDays.length)) return old
+  const graph = structuredClone(old)
+  if (count === 2) {
+    const dayIndex = graph.spine.indexOf(WORKFLOW_DAY_ONE)
+    if (dayIndex < 0 || graph.spine.includes(WORKFLOW_DAY_TWO)) return old
+    graph.eventDays.push({ id: WORKFLOW_DAY_TWO, title: "Day 2", offsetDays: 1, details: "" })
+    graph.spine.splice(dayIndex + 1, 0, WORKFLOW_DAY_TWO)
+    const postKeys = new Set(old.teamBranches.filter(branch => old.spine.indexOf(branch.fromId) >= dayIndex).flatMap(branch => branch.stepIds))
+    graph.teamBranches = graph.teamBranches.map(branch => branch.fromId === WORKFLOW_DAY_ONE ? { ...branch, fromId: WORKFLOW_DAY_TWO } : branch)
+    // Deadline groups are counted from Day 1, so adding Day 2 leaves every deadline where it is.
+    if (!old.deadlineGroups) for (const step of steps) if (!isAsuStep(step) && (step.phase === "close" || postKeys.has(step.key))) {
+      const anchor = graph.taskAnchors[step.key]
+      if (anchor?.eventDayId === WORKFLOW_DAY_ONE) graph.taskAnchors[step.key] = { ...anchor, eventDayId: WORKFLOW_DAY_TWO }
+    }
+  } else {
+    graph.eventDays = graph.eventDays.filter(day => day.id !== WORKFLOW_DAY_TWO)
+    graph.spine = graph.spine.filter(id => id !== WORKFLOW_DAY_TWO)
+    graph.teamBranches = graph.teamBranches.map(branch => {
+      const fromId = branch.fromId === WORKFLOW_DAY_TWO ? WORKFLOW_DAY_ONE : branch.fromId
+      let toId = branch.toId === WORKFLOW_DAY_TWO ? WORKFLOW_DAY_ONE : branch.toId
+      if (graph.spine.includes(fromId) && graph.spine.includes(toId) && graph.spine.indexOf(fromId) >= graph.spine.indexOf(toId)) toId = WORKFLOW_DONE
+      return { ...branch, fromId, toId }
+    })
+    const day2 = old.eventDays.find(day => day.id === WORKFLOW_DAY_TWO)?.offsetDays ?? 1
+    for (const [key, anchor] of Object.entries(graph.taskAnchors)) if (anchor.eventDayId === WORKFLOW_DAY_TWO) graph.taskAnchors[key] = { ...anchor, eventDayId: WORKFLOW_DAY_ONE, ...(old.deadlineGroups ? { offsetDays: anchor.offsetDays + day2 } : {}) }
+  }
+  return graph
+}

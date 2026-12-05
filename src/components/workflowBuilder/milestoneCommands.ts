@@ -1,5 +1,5 @@
 import type { StepTemplate, WorkflowMilestoneGraph } from "../../data/types"
-import { createWorkflowMilestoneGraph, workflowMilestoneGraphError, WORKFLOW_DAY_ONE, WORKFLOW_MAIN_LINE_ORDER_ERROR, WORKFLOW_DAY_TWO, WORKFLOW_DONE, WORKFLOW_START } from "../../engine/workflowMilestones"
+import { createWorkflowMilestoneGraph, withEventDayCount, workflowMilestoneGraphError, WORKFLOW_DAY_ONE, WORKFLOW_MAIN_LINE_ORDER_ERROR, WORKFLOW_DAY_TWO, WORKFLOW_DONE, WORKFLOW_START } from "../../engine/workflowMilestones"
 import { isAsuStep } from "../../engine/workflowPolicy"
 import { createBuilderStep, newBuilderStepId, type BuilderSnapshot } from "./model"
 import { MAIN_LINE } from "./laneLayout"
@@ -114,33 +114,8 @@ function syncMilestoneGraph(before: BuilderSnapshot, next: BuilderSnapshot): Bui
 
 export function setMilestoneDayCount(snapshot: BuilderSnapshot, count: 1 | 2): BuilderSnapshot {
   const current = ensureMilestoneSnapshot(snapshot), old = current.milestoneGraph!
-  if ((count !== 1 && count !== 2) || old.eventDays.length === count || ![1, 2].includes(old.eventDays.length)) return current
-  const graph = copy(old)
-  if (count === 2) {
-    const dayIndex = graph.spine.indexOf(WORKFLOW_DAY_ONE)
-    if (dayIndex < 0 || graph.spine.includes(WORKFLOW_DAY_TWO)) return current
-    graph.eventDays.push({ id: WORKFLOW_DAY_TWO, title: "Day 2", offsetDays: 1, details: "" })
-    graph.spine.splice(dayIndex + 1, 0, WORKFLOW_DAY_TWO)
-    const postKeys = new Set(old.teamBranches.filter(branch => old.spine.indexOf(branch.fromId) >= dayIndex).flatMap(branch => branch.stepIds))
-    graph.teamBranches = graph.teamBranches.map(branch => branch.fromId === WORKFLOW_DAY_ONE ? { ...branch, fromId: WORKFLOW_DAY_TWO } : branch)
-    // Deadline groups are counted from Day 1, so adding Day 2 leaves every deadline where it is.
-    if (!old.deadlineGroups) for (const step of current.steps) if (!isAsuStep(step) && (step.phase === "close" || postKeys.has(step.key))) {
-      const anchor = graph.taskAnchors[step.key]
-      if (anchor?.eventDayId === WORKFLOW_DAY_ONE) graph.taskAnchors[step.key] = { ...anchor, eventDayId: WORKFLOW_DAY_TWO }
-    }
-  } else {
-    graph.eventDays = graph.eventDays.filter(day => day.id !== WORKFLOW_DAY_TWO)
-    graph.spine = graph.spine.filter(id => id !== WORKFLOW_DAY_TWO)
-    graph.teamBranches = graph.teamBranches.map(branch => {
-      const fromId = branch.fromId === WORKFLOW_DAY_TWO ? WORKFLOW_DAY_ONE : branch.fromId
-      let toId = branch.toId === WORKFLOW_DAY_TWO ? WORKFLOW_DAY_ONE : branch.toId
-      if (graph.spine.includes(fromId) && graph.spine.includes(toId) && graph.spine.indexOf(fromId) >= graph.spine.indexOf(toId)) toId = WORKFLOW_DONE
-      return { ...branch, fromId, toId }
-    })
-    const day2 = old.eventDays.find(day => day.id === WORKFLOW_DAY_TWO)?.offsetDays ?? 1
-    for (const [key, anchor] of Object.entries(graph.taskAnchors)) if (anchor.eventDayId === WORKFLOW_DAY_TWO) graph.taskAnchors[key] = { ...anchor, eventDayId: WORKFLOW_DAY_ONE, ...(old.deadlineGroups ? { offsetDays: anchor.offsetDays + day2 } : {}) }
-  }
-  return { ...current, milestoneGraph: graph }
+  const graph = withEventDayCount(current.steps, old, count)
+  return graph === old ? current : { ...current, milestoneGraph: graph }
 }
 
 export function addMilestoneBranch(snapshot: BuilderSnapshot, options: { teamId: string; fromId: string; toId: string }, id = newBuilderStepId()): BuilderSnapshot {

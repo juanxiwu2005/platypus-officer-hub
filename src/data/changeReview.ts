@@ -53,16 +53,18 @@ export interface HumanInputs {
   workflowTemplateVersion?: number
   /** New event only: the lead chosen for each organization team (team id → person id), from the New event form. Absent keeps the workflow's owners. */
   teamLeads?: Record<string, string>
+  /** New event only: how many days it lasts (DECISIONS §11.14), stored as the event's own "Event lasts". Absent: the workflow's "Usually lasts". */
+  eventDays?: 1 | 2
 }
 
 function eventWorkflowChoice(s: DemoState, human: HumanInputs) {
   if (human.workflowTemplateId !== undefined || human.workflowTemplateVersion !== undefined) {
-    return { templateId: human.workflowTemplateId ?? "", templateVersion: human.workflowTemplateVersion }
+    return { templateId: human.workflowTemplateId ?? "", templateVersion: human.workflowTemplateVersion, ...(human.eventDays !== undefined ? { eventDays: human.eventDays } : {}) }
   }
   const published = publishedWorkflowTemplates(s)
   const templateId = s.org.defaultWorkflowTemplateId ?? STANDARD_WORKFLOW_TEMPLATE_ID
   const selected = published.find(template => template.id === templateId)
-  return { templateId, templateVersion: selected?.version }
+  return { templateId, templateVersion: selected?.version, ...(human.eventDays !== undefined ? { eventDays: human.eventDays } : {}) }
 }
 
 /** Validate against fresh state before any mutation. No arbitrary patch or AI date reaches store. */
@@ -80,6 +82,10 @@ export function validateReview(s: DemoState, raw: unknown, human: HumanInputs = 
     if (!version) return "Choose a saved workflow version before creating this event."
     const problem = workflowTemplateRunError(s, version)
     if (problem) return problem
+    if (human.eventDays !== undefined) {
+      const length = instantiateWorkflowTemplate(s, newEvent(s, op, "length-check", human), { ...choice, runId: "length-check" }).error
+      if (length) return length
+    }
     if (human.teamLeads !== undefined) {
       const draft = instantiateWorkflowTemplate(s, newEvent(s, op, "team-lead-check", human), { ...choice, runId: "team-lead-check" })
       const leads = teamLeadsError(s, draft.nodes, human.teamLeads)
