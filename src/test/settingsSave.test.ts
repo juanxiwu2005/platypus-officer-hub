@@ -160,10 +160,13 @@ describe("saveClubRules", () => {
     for (const rules of [{ clubBufferBusinessDays: 11 }, { maxRemindersPerTask: 4 }, { taskDueDays: 4 }, { reminderMode: "loud" }, { eventCreators: "anyone" }] as const)
       expect(whyRefused(s, { type: "saveClubRules", rules: rules as never })?.reason, JSON.stringify(rules)).toBe("invalid")
   })
-  it("saves who can create events, by person and by role, dropping anyone no longer in the club", () => {
+  // Settings redesign (DECISIONS §1.1, §5): who can create events is a right in the permissions map, changed by the president only.
+  it("no longer saves who can create events, nor the permissions map, as club rules", () => {
     const s = base()
-    const next = saveClubRules(s, { eventCreators: "chosen", eventCreatorIds: ["maya", "ghost"], eventCreatorRoleIds: ["r-fin", "r-gone"] })
-    expect(next.org.settings).toMatchObject({ eventCreators: "chosen", eventCreatorIds: ["maya"], eventCreatorRoleIds: ["r-fin"] })
+    for (const rules of [{ eventCreators: "chosen", eventCreatorRoleIds: ["r-fin"] }, { eventCreatorIds: ["maya"] }, { permissions: { "events.create": "everyone" } }]) {
+      expect(whyRefused(s, { type: "saveClubRules", rules: rules as never })).toEqual({ reason: "invalid", message: "Who can create events is set in Permissions." })
+      expect(saveClubRules(s, rules as never)).toBe(s)
+    }
     expect(whyRefused(asMaya(s), { type: "saveClubRules", rules: { taskDueDays: 7 } })).toEqual({ reason: "denied", message: LEADS_ONLY_MESSAGE })
   })
 })
@@ -261,14 +264,14 @@ describe("study export names", () => {
   it("maps the part saves to the names earlier exports used and keeps the entry's own name", () => {
     const s = base()
     const entry = (seq: number, type: string): LogEntry => ({ seq, at: 1_000 + seq, actor: "alex", type, payload: {}, applied: true })
-    const log = ["saveClubProfile", "saveRoles", "saveDirectory", "saveClubRules", "saveAvailability", "saveProfile", "updateNode"].map((t, i) => entry(i + 1, t))
+    const log = ["saveClubProfile", "saveRoles", "saveDirectory", "saveClubRules", "savePermissions", "saveAvailability", "saveProfile", "updateNode"].map((t, i) => entry(i + 1, t))
     const out = buildExport(s, log, 5_000, { attempts: [] }, { sessions: [], seqCleared: 0 })
     expect(out.interactionLog.entries.map(e => [e.type, (e as { actionName?: string }).actionName])).toEqual([
       ["saveClubSettings", "saveClubProfile"], ["saveClubSettings", "saveRoles"], ["saveClubSettings", "saveDirectory"], ["saveClubSettings", "saveClubRules"],
-      ["saveProfile", "saveAvailability"], ["saveProfile", undefined], ["updateNode", undefined],
+      ["saveClubSettings", "savePermissions"], ["saveProfile", "saveAvailability"], ["saveProfile", undefined], ["updateNode", undefined],
     ])
-    expect(out.timeline.filter(r => r.source === "log").map(r => r.type).slice(0, 4)).toEqual(Array(4).fill("saveClubSettings"))
-    expect(Object.keys(STUDY_ACTION_NAMES)).toHaveLength(5)
+    expect(out.timeline.filter(r => r.source === "log").map(r => r.type).slice(0, 5)).toEqual(Array(5).fill("saveClubSettings"))
+    expect(Object.keys(STUDY_ACTION_NAMES)).toHaveLength(6)
   })
 })
 

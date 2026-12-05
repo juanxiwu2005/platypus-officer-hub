@@ -1,25 +1,22 @@
 import { useState } from "react"
+import { Link } from "react-router-dom"
 import { SAVE_MESSAGES, useStore } from "../../data/store"
 import { can } from "../../data/capabilities"
 import { playbookSettings } from "../../data/playbook"
 import type { PlaybookSettings as Settings } from "../../data/types"
-import { MANAGER_WHO, playbookDispatch } from "../playbook/shared"
+import { managerWho, playbookDispatch } from "../playbook/shared"
 import { Empty, Info } from "../ui"
 import { useManagedBy } from "./ManagedBy"
-import { OptionCards, SettingsGroup, SettingsSection } from "./SettingsSection"
+import { SettingsGroup, SettingsSection } from "./SettingsSection"
 import type { SaveState } from "./useSectionSave"
 
 /*
- * Settings › Playbook (design A, Juanxi 2026-12-02): who manages club rules and whether officers edit their own tips, and below
- * them the reported answers (the former Admin tab). Every current officer sees the settings; only the president changes them
- * (the model enforces it). A change saves at once, with one Undo step. Reported answers show to those who review them
- * (`reports.review`), and stay usable for the VP while the settings above are read-only. Loaded on demand with Settings.
+ * Settings › Playbook (design A, Juanxi 2026-12-02): whether officers edit their own tips, and below it the reported answers (the
+ * former Admin tab). Who manages club rules moved to Settings › Permissions (`playbook.manage`; Settings redesign, DECISIONS §5);
+ * a line here says who it is and links there. Every current officer sees the settings; only the president changes them (the model
+ * enforces it). A change saves at once, with one Undo step. Reported answers show to those who review them (`reports.review`) and stay
+ * where they are (DECISIONS §11.11), usable while the settings above are read-only. Loaded on demand with Settings.
  */
-const MANAGERS: { value: Settings["managers"]; label: string; hint: string }[] = [
-  { value: "president", label: "President only", hint: "The VP can still add tips and delete or merge questions" },
-  { value: "lead", label: "President and VP", hint: "Recommended · default" },
-  { value: "officers", label: "Every current officer", hint: "Every officer can change what the club always does" },
-]
 
 export default function PlaybookSettings() {
   const { state, tryDispatch, saveProblem } = useStore()
@@ -40,13 +37,12 @@ export default function PlaybookSettings() {
     intro={<>Who can change answers in your club's Playbook. <Info label="What never changes">School rules: nobody in the club edits them; officers report mistakes to the Platypus team. Former officers: read only.</Info></>}
     readOnly={blocked && <span data-testid="playbook-settings-locked">{blocked}</span>}
     openGroups={can(state, "reports.review") && <ReportedAnswers />}>
-    <OptionCards<Settings["managers"]> testId="playbook-managers" name="playbook-managers" value={now.managers} options={MANAGERS} disabled={!!blocked} onChange={managers => change({ managers })}
-      legend={<>Who manages club rules?<Info label="What managers do">They add, edit and delete club rules, delete any tip and get the reports.</Info></>} />
+    <p className="st-line" data-testid="playbook-managers">Club rules are managed by {managerWho(state)}. <Info label="What managers do">They add, edit and delete club rules, delete any tip and get the reports.</Info> <Link to="/settings?tab=permissions">Change in Permissions</Link></p>
     <fieldset className="st-options" disabled={!!blocked}>
       <legend>Tips</legend>
       <label className="st-option">
         <input type="checkbox" data-testid="playbook-own-tips" checked={now.ownTips} onChange={e => change({ ownTips: e.target.checked })} />
-        <span>Officers can edit their own tips<small>Off: only {MANAGER_WHO[now.managers]} can edit tips.</small></span>
+        <span>Officers can edit their own tips<small>Off: only {managerWho(state)} can edit tips.</small></span>
       </label>
     </fieldset>
   </SettingsSection>

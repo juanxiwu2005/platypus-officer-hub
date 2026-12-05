@@ -51,9 +51,9 @@ test("switching from the president to a regular officer keeps the mounted chart 
   // Permissions is read-only too; its table still links to where each right is set.
   await nav(page).getByRole("button", { name: "Permissions", exact: true }).click()
   const permissions = page.getByTestId("permissions-settings")
-  await expect(permissions.getByTestId("settings-read-only")).toHaveText("Managed by Alex Rivera (President).")
-  await expect(permissions.getByRole("radio", { name: "Every officer" })).toBeDisabled()
-  await expect(permissions.getByTestId("capability-roles.edit")).toContainText("President")
+  await expect(permissions.getByTestId("settings-read-only")).toHaveText("Only the president (Alex Rivera) can change permissions.")
+  await expect(permissions.getByLabel("Treasurer: Create, change, cancel and delete events")).toBeDisabled()
+  await expect(permissions.getByTestId("capability-roles.edit").getByRole("link", { name: "People & roles" })).toBeVisible()
   await nav(page).getByRole("button", { name: "People & roles", exact: true }).click()
   await viewAs(page, "alex")
   await closeRail(page)

@@ -52,7 +52,23 @@ export interface OrgSettings {
    * New clubs start with "review_then_auto" (S2, 2026-11-22). Old saved data without it stays valid and is never given a choice.
    */
   reminderMode?: ReminderMode
+  /**
+   * Who holds each grantable right (Settings › Permissions; DECISIONS §5, REVIEW §1): the role ids that hold it, or "everyone" for
+   * every current officer. A right follows the seat, so it passes to whoever holds the role next. The president's role always holds
+   * every right, so it is never listed. A missing right uses the recommended seats (capabilities.ts). Only the president changes this
+   * map (DECISIONS §1.1), and that ability is not itself a right in it. Filled once on load from `eventCreators` and the Playbook's
+   * `managers` (capabilities.ts, withPermissionMap); those older fields are kept for export and rollback and are no longer read.
+   */
+  permissions?: PermissionMap
 }
+/** The rights a president can give to roles in Settings › Permissions. `events.create` also covers changing, cancelling and deleting events. */
+export type PermissionRight =
+  | "events.create" | "events.editSteps" | "budget.edit" | "funding.advance" | "changes.approve"
+  | "club.edit" | "roles.edit" | "invite" | "workflow.edit" | "reminders.edit" | "onboarding.edit"
+  | "playbook.manage" | "reports.review"
+/** The role ids that hold a right, or "everyone" (every current officer). */
+export type PermissionSeats = string[] | "everyone"
+export type PermissionMap = Partial<Record<PermissionRight, PermissionSeats>>
 /** The three answers on the walkthrough's Reminders screen, in the order shown (fixed). */
 export type ReminderMode = "auto_email" | "review_then_self" | "review_then_auto"
 

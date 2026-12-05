@@ -12,7 +12,8 @@ import { EventMenu, type EventMenuAt } from "../components/EventMenu"
 import { forecastFor } from "../engine/forecast"
 import { daysBetween, fmtLong } from "../lib/dates"
 import { Empty, Info } from "../components/ui"
-import { canLead, eventBlocked } from "../data/changeReview"
+import { eventBlocked } from "../data/changeReview"
+import { can } from "../data/capabilities"
 import { eventKind, type EventKind } from "../data/eventLifecycle"
 import type { DemoState, Event } from "../data/types"
 import { SEVERITY_TONE } from "./helpers"
@@ -49,7 +50,7 @@ export default function Events() {
   const chart = useRef<HTMLDivElement>(null)
   const [savedView, setViewState] = useState<View>("flow")
   const [editingFlow, setEditingFlow] = useState(false)
-  const lead = canLead(state)
+  const lead = can(state, "events.editSteps")
   const requestedView = params.get("view")
   const view: View = requestedView === "flow" || requestedView === "budget" ? requestedView : params.has("node") ? "flow" : savedView
   const forecast = forecastFor(state)

@@ -4,6 +4,7 @@ import { useState } from "react"
 import { afterEach, describe, expect, it } from "vitest"
 import { cleanup, fireEvent, render, screen } from "@testing-library/react"
 import postcss from "postcss"
+import { MemoryRouter } from "react-router-dom"
 import { AnswerFields } from "../components/playbook/AnswerFields"
 import { ReasonChoices } from "../components/playbook/PlaybookDetail"
 import PlaybookSettings from "../components/settings/PlaybookSettings"
@@ -23,7 +24,7 @@ function Harness() {
   const [kind, setKind] = useState<"club" | "experience">("experience")
   const [text, setText] = useState("")
   const [reason, setReason] = useState<"outdated" | "untrue" | "missing" | "other">("outdated")
-  return <StoreProvider initial={seedDemo(undefined, "v2")}><form className="pb-detail-form"><AnswerFields manage kind={kind} setKind={setKind} text={text} setText={setText} /><ReasonChoices name="reason" value={reason} onChange={setReason} /><output data-testid="kind">{kind}</output></form><PlaybookSettings /></StoreProvider>
+  return <MemoryRouter><StoreProvider initial={seedDemo(undefined, "v2")}><form className="pb-detail-form"><AnswerFields manage kind={kind} setKind={setKind} text={text} setText={setText} /><ReasonChoices name="reason" value={reason} onChange={setReason} /><output data-testid="kind">{kind}</output></form><PlaybookSettings /></StoreProvider></MemoryRouter>
 }
 
 const root = path.resolve(__dirname, "../..")
@@ -40,10 +41,11 @@ const STRETCH = (prop: string, value: string) =>
   (prop === "width" || prop === "flex-basis" || prop === "inline-size") && /%|fill|stretch/.test(value) || prop === "flex" && /^\d/.test(value) && !/^0\b|none/.test(value)
 
 describe("Playbook answer type", () => {
-  it("no stylesheet stretches the report reason radios or the Settings › Playbook radios and checkbox", () => {
+  it("no stylesheet stretches the report reason radios or the Settings › Playbook checkbox", () => {
     render(<Harness />)
     const radios = [...screen.getAllByRole("radio"), ...screen.getAllByRole("checkbox")]
-    expect(radios).toHaveLength(8)
+    // Four report reasons and the own-tips checkbox. The three "who manages club rules" radios moved to Settings › Permissions (DECISIONS §5).
+    expect(radios).toHaveLength(5)
     const offenders: string[] = []
     for (const file of cssFiles(path.join(root, "src"))) {
       postcss.parse(readFileSync(file, "utf8")).walkRules(rule => {

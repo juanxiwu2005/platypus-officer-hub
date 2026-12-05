@@ -50,7 +50,7 @@ import { normalizeTerms } from "./roleTerms"
 import { withActivity } from "./activity"
 import { withActivityBackfill } from "./activityBackfill"
 import { isOfficer } from "./permissions"
-import { can, withEventCreatorRoles } from "./capabilities"
+import { can, withEventCreatorRoles, withPermissionMap } from "./capabilities"
 import { archiveEvent, cancelEvent, deleteEvent, forgetDeletedEvent, restoreEvent, unarchiveEvent, undoDeleteEvent } from "./eventLifecycle"
 import { changeRole, type RoleChange } from "./roleChanges"
 import { advancePlannedClock, afterReminderAction, confirmLegacyPlannedReminder, confirmPlannedReminder, enableReminderPlan, remindersEnabled, upgradeReminderPlan, reviewLegacyReminder } from "../reminders/adapter"
@@ -427,7 +427,7 @@ export function reducer(state: DemoState, action: Action): DemoState {
   if (next === base) return state
   // First-time setup replaces the demo club with a new one, so its record starts again from the new club's data.
   if (action.type === "completeSetup") { const { activity: _old, cheers: _oldCheers, learning: _oldLearning, ...fresh } = next; void _old; void _oldCheers; void _oldLearning; return withActivityBackfill(fresh) }
-  if (action.type === "reset" || action.type === "replace") return withoutRouteDerivedDependencies(withEventCreatorRoles(withActivityBackfill(withSanitizedLearning(withSanitizedReadings(withSanitizedCheers(withSanitizedChecklists(withSanitizedMeetings(next))))))))
+  if (action.type === "reset" || action.type === "replace") return withoutRouteDerivedDependencies(withPermissionMap(withEventCreatorRoles(withActivityBackfill(withSanitizedLearning(withSanitizedReadings(withSanitizedCheers(withSanitizedChecklists(withSanitizedMeetings(next)))))))))
   return withActivity(base, next, action, actorOf(base, action))
 }
 
@@ -554,13 +554,13 @@ function baseReducer(state: DemoState, action: Action): DemoState {
       const next = updateNode(state, action.nodeId, { ownerId: action.ownerId })
       return next === state ? state : applySchedule(next)
     }
-    case "applyStepEdits": return canLead(state) ? applyStepEdits(state, action.eventId, action.edits, action.phaseOrder) : state
-    case "addEventStep": return canLead(state) ? addEventStep(state, action.eventId, action.id, action.uId, action.vId, action.target) : state
-    case "addEventBranch": return canLead(state) ? addEventBranch(state, action.eventId, action.id, action.branch, action.title) : state
-    case "removeEventStep": return canLead(state) ? removeEventStep(state, action.eventId, action.nodeId) : state
+    case "applyStepEdits": return can(state, "events.editSteps") ? applyStepEdits(state, action.eventId, action.edits, action.phaseOrder) : state
+    case "addEventStep": return can(state, "events.editSteps") ? addEventStep(state, action.eventId, action.id, action.uId, action.vId, action.target) : state
+    case "addEventBranch": return can(state, "events.editSteps") ? addEventBranch(state, action.eventId, action.id, action.branch, action.title) : state
+    case "removeEventStep": return can(state, "events.editSteps") ? removeEventStep(state, action.eventId, action.nodeId) : state
     // Loaded with Plan's Edit flow editor (RunFlowEditor imports runFlow.ts), the only sender of this action.
-    case "editRunFlow": return canLead(state) && lazyActions.editRunFlow ? lazyActions.editRunFlow(state, action.eventId, action.definition) : state
-    case "restoreEventNodes": return canLead(state) ? restoreEventNodes(state, action.eventId, action.nodes, action.branches) : state
+    case "editRunFlow": return can(state, "events.editSteps") && lazyActions.editRunFlow ? lazyActions.editRunFlow(state, action.eventId, action.definition) : state
+    case "restoreEventNodes": return can(state, "events.editSteps") ? restoreEventNodes(state, action.eventId, action.nodes, action.branches) : state
     case "updateEvent": {
       // Event Details stay open to every officer; date, name and headcount follow who may create events.
       const patch = pick(action.patch, canChangeEvent(state) ? ["date", "name", "headcount", "food", "details"] : ["details"])
@@ -597,7 +597,7 @@ function baseReducer(state: DemoState, action: Action): DemoState {
     case "aiAutoApply": return aiAutoApply(state, action.changeSet)
     case "undoAuto": {
       const change = state.changeSets.find(c => c.id === action.id)
-      if (!change?.auto || change.undone || !change.before || (change.by !== state.viewerId && !canLead(state))) return state
+      if (!change?.auto || change.undone || !change.before || (change.by !== state.viewerId && !can(state, "changes.approve"))) return state
       const nodes = new Map(change.before.nodes.map(n => [n.id, n])), contacts = new Map(change.before.contacts.map(c => [c.id, c]))
       // Tasks this change created are removed, along with any links and notices that point at them.
       const created = new Set(change.createdIds ?? [])
@@ -652,8 +652,8 @@ function baseReducer(state: DemoState, action: Action): DemoState {
       const status = reviews.includes("pending") ? "pending" : reviews.every(r => r === "rejected") ? "rejected" : "applied"
       return { ...next, changeSets: next.changeSets.map(c => c.id === change.id ? { ...c, ops, reviews, status } : c) }
     }
-    case "enableReminderPlan": return canLead(state) ? enableReminderPlan(state) : state
-    case "upgradeReminderPlan": return canLead(state) ? upgradeReminderPlan(state) : state
+    case "enableReminderPlan": return can(state, "reminders.edit") ? enableReminderPlan(state) : state
+    case "upgradeReminderPlan": return can(state, "reminders.edit") ? upgradeReminderPlan(state) : state
     case "reviewLegacyReminder": return canLead(state) ? reviewLegacyReminder(state, action.nodeId) : state
     case "recordReminderBatch": return recordReminderBatch(state, action)
     case "recordReminderDigests": return applyReminderDigests(state, action)
@@ -729,7 +729,7 @@ function baseReducer(state: DemoState, action: Action): DemoState {
     }
     case "saveClubSettings": return saveClubSettings(state, action.draft, action.defaults)
     case "saveProfile": return saveProfile(state, action.personId, action.patch, action.invite)
-    case "saveClubProfile": case "saveRoles": case "saveDirectory": case "saveClubRules": case "saveAvailability": return applySectionSave(state, action)
+    case "saveClubProfile": case "saveRoles": case "saveDirectory": case "saveClubRules": case "saveAvailability": case "savePermissions": return applySectionSave(state, action)
     case "completeSetup": {
       const next = startWorkspace(state, action.draft, action.event, action.date, action.inviteCode, action.taskDueDays, action.clubBufferBusinessDays, action.workflow, action.reminderMode, action.workflowBranches, action.sample !== false)
       // ob-7: the work groups named in setup are stored first; the preset check then only fills what is missing.
@@ -752,12 +752,12 @@ function baseReducer(state: DemoState, action: Action): DemoState {
 }
 
 /**
- * Leads only (not in READ_ONLY_OK). The checklist is sanitized with the current role ids, so unknown or archived roles are
+ * Those who may edit onboarding (`onboarding.edit`, by default the president and VP; not in READ_ONLY_OK). The checklist is sanitized with the current role ids, so unknown or archived roles are
  * dropped. The same state comes back when the input is not a checklist, when nothing but `updatedOn` would change, or
  * when there is nothing to remove, so Undo and the log never record an empty save.
  */
 function saveOnboardingChecklist(state: DemoState, raw: unknown): DemoState {
-  if (!canLead(state)) return state
+  if (!can(state, "onboarding.edit")) return state
   const current = state.org.onboardingChecklist
   if (raw === null) {
     if (!current) return state
@@ -771,13 +771,13 @@ function saveOnboardingChecklist(state: DemoState, raw: unknown): DemoState {
 }
 
 /**
- * Leads only (the president or the VP, like the other club settings). The whole list is checked (validHandoverReadings: 1–12
+ * Those who may edit onboarding (`onboarding.edit`, like the checklist). The whole list is checked (validHandoverReadings: 1–12
  * readings, https links, the length limits, unique ids, school ids as "school" and club ids as "club"); anything wrong refuses the
  * save rather than dropping a row. Null removes the list, so the six school documents apply again. The same state comes back when
  * nothing would change, so Undo and the log never record an empty save.
  */
 function saveHandoverReadings(state: DemoState, raw: unknown): DemoState {
-  if (!canLead(state)) return state
+  if (!can(state, "onboarding.edit")) return state
   const current = state.org.handoverReadings
   if (raw === null) {
     if (current === undefined) return state
@@ -838,7 +838,7 @@ export function loadStateWithNotice(): { state: DemoState; notice: StorageNotice
 }
 
 function normalizeLoadedDemo(state: DemoState): DemoState {
-  return withoutRouteDerivedDependencies(withEventCreatorRoles(withActivityBackfill(withSanitizedLearning(withSanitizedReadings(withSanitizedCheers(withSanitizedChecklists(withSanitizedMeetings(withCurrentReminders(ensureWorkflowPresetTeams(withOrgSettingsDefaults(state)))))))))))
+  return withoutRouteDerivedDependencies(withPermissionMap(withEventCreatorRoles(withActivityBackfill(withSanitizedLearning(withSanitizedReadings(withSanitizedCheers(withSanitizedChecklists(withSanitizedMeetings(withCurrentReminders(ensureWorkflowPresetTeams(withOrgSettingsDefaults(state))))))))))))
 }
 
 /** Protect changes to the sample club as well as clubs already created in setup. */
@@ -1078,6 +1078,7 @@ function beforeOf(s: DemoState, a: Action): unknown {
     case "saveRoles": out = { roles: s.roles.map(r => ({ id: r.id, displayName: r.displayName, fn: r.fn, holderId: r.holderId, reportsToId: r.reportsToId })) }; break
     case "saveDirectory": out = { people: (Array.isArray(a.entries) ? a.entries : []).map(e => ({ id: e?.id, ...fields(s.people.find(p => p.id === e?.id), ["name", "email", "phone", "asuId"]) })) }; break
     case "saveClubRules": out = { settings: s.org.settings }; break
+    case "savePermissions": out = { permissions: s.org.settings.permissions }; break
     case "saveAvailability": { const p = s.people.find(x => x.id === a.personId); out = p ? { availabilityOverrides: Object.keys(p.availabilityOverrides ?? {}).length } : undefined; break }
     case "markNoticeRead": out = fields(s.notifications.find(n => n.id === a.id), ["read"]); break
     case "resolveReport": out = fields(s.feedback.find(f => f.id === a.id), ["resolved"]); break
@@ -1185,7 +1186,7 @@ function sessionItem(session: StudySession, walk: OnboardingAttempt | undefined,
  * exports used, so analysis scripts keep counting the same thing: the four club parts are `saveClubSettings`, and one-off availability
  * (Calendar sync, Meeting time) is `saveProfile`, as before. The entry's own name is kept in `actionName`. The browser's log keeps the new names.
  */
-export const STUDY_ACTION_NAMES: Readonly<Record<string, string>> = { saveClubProfile: "saveClubSettings", saveRoles: "saveClubSettings", saveDirectory: "saveClubSettings", saveClubRules: "saveClubSettings", saveAvailability: "saveProfile" }
+export const STUDY_ACTION_NAMES: Readonly<Record<string, string>> = { saveClubProfile: "saveClubSettings", saveRoles: "saveClubSettings", saveDirectory: "saveClubSettings", saveClubRules: "saveClubSettings", savePermissions: "saveClubSettings", saveAvailability: "saveProfile" }
 export type ExportedLogEntry = LogEntry & { actionName?: string }
 export const studyEntries = (log: LogEntry[]): ExportedLogEntry[] => log.map(e => Object.hasOwn(STUDY_ACTION_NAMES, e.type) ? { ...e, type: STUDY_ACTION_NAMES[e.type], actionName: e.type } : e)
 
