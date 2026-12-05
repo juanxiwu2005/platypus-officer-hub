@@ -9,7 +9,7 @@ import { FOUNDER_START } from "../../onboarding/target"
 import type { ClubSnapshot, SeatsResponse } from "../contract"
 import { arizonaToday } from "../core"
 import { ServerSessionContext } from "../session"
-import { AccountFlow, AuthLayout, JoinSeats, SetPassword, StartChoice, type AccountView } from "./AccountScreens"
+import { AccountFlow, AuthLayout, JoinSeats, OneClub, SetPassword, StartChoice, type AccountView } from "./AccountScreens"
 import { ClubApiError, clubApi } from "./api"
 import { createAuth, restorePage } from "./auth"
 import type { ServerConfig } from "./config"
@@ -34,6 +34,8 @@ type Phase =
   | { kind: "choose"; email: string | null }
   | JoinPhase
   | { kind: "failed"; message: string }
+  /** One club per account: joining (`join`) or creating another club was refused because this account already has one. */
+  | { kind: "otherClub"; email: string | null; join: boolean }
   | { kind: "ready"; email: string | null; state: DemoState; sync: ClubSync }
 
 export const CLUB_KEY = "platypus.server.club"
@@ -65,6 +67,7 @@ export function ServerRoot({ config }: { config: ServerConfig }) {
     } catch (e) {
       if (!(e instanceof ClubApiError)) throw e
       if (e.reason === "already_member") { clearPendingJoin(); window.location.hash = "#/"; restart(); return }
+      if (e.reason === "already_in_other_club") { clearPendingJoin(); setPhase({ kind: "otherClub", email, join: true }); return }
       if (e.reason === "seat_taken") {
         clearPendingJoin()
         window.location.hash = joinHash({ invite, person: null })
@@ -138,6 +141,8 @@ export function ServerRoot({ config }: { config: ServerConfig }) {
     <p role="alert" className="server-lead">{phase.message}</p>
     <button type="button" className="btn btn-primary server-submit" onClick={() => void begin()}>{c.retry}</button>
   </AuthLayout>
+  if (phase.kind === "otherClub") return <OneClub email={phase.email} join={phase.join} onSignOut={() => void signOut()}
+    onOpen={() => { window.location.hash = "#/"; void begin() }} />
   if (phase.kind === "recovery") return <SetPassword auth={auth} onDone={() => void begin()} />
   if (phase.kind === "signin") {
     const seat = phase.seat
@@ -166,13 +171,16 @@ export function ServerRoot({ config }: { config: ServerConfig }) {
       }
       try { await joinSeat(phase.invite, phase.person, phase.email, () => void begin()) } catch (e) { setPhase({ ...phase, error: shown(e) }) }
     }} />
-  return <Ready phase={phase} onSignOut={() => void signOut()} onSignInAgain={() => void signOut()} />
+  return <Ready phase={phase} onSignOut={() => void signOut()} onSignInAgain={() => void signOut()}
+    onOtherClub={() => setPhase({ kind: "otherClub", email: phase.email, join: false })} />
 }
 
-function Ready({ phase, onSignOut, onSignInAgain }: { phase: Extract<Phase, { kind: "ready" }>; onSignOut: () => void; onSignInAgain: () => void }) {
+function Ready({ phase, onSignOut, onSignInAgain, onOtherClub }: { phase: Extract<Phase, { kind: "ready" }>; onSignOut: () => void; onSignInAgain: () => void; onOtherClub: () => void }) {
   const { sync } = phase
   const [status, setStatus] = useState<SyncStatus>(sync.status)
   useEffect(() => sync.onStatus(setStatus), [sync])
+  // The founder's setup was refused because this account already has a club (e.g. one created in another tab).
+  useEffect(() => { if (status.kind === "otherClub") onOtherClub() }, [status, onOtherClub])
   // Other officers' changes: on focus, when the tab becomes visible, and every POLL_MS while it is visible.
   useEffect(() => {
     const refresh = () => { if (document.visibilityState === "visible") void sync.refresh() }

@@ -71,14 +71,17 @@ export function supabaseClubDb(c: SupabaseConfig): ClubDb {
       return typeof version === "number"
     },
     async createClub(userId, name, invite, personId, state) {
-      const rows = await rest<{ club_id: string }[]>(c, "rpc/create_club", { method: "POST", body: JSON.stringify({ p_user: userId, p_name: name.slice(0, 200), p_invite: invite, p_person: personId, p_state: state }) })
+      // Since migration 20261205010000 create_club also returns an outcome and refuses an account that already has a club. A
+      // database without that migration returns no outcome: a club id then means the club was created.
+      const rows = await rest<{ club_id: string | null; outcome?: string | null }[]>(c, "rpc/create_club", { method: "POST", body: JSON.stringify({ p_user: userId, p_name: name.slice(0, 200), p_invite: invite, p_person: personId, p_state: state }) })
+      if (rows[0]?.outcome === "already_in_other_club") return { outcome: "already_in_other_club" }
       if (!rows[0]?.club_id) throw new SupabaseError("create_club returned no club")
-      return rows[0].club_id
+      return { outcome: "created", clubId: rows[0].club_id }
     },
     async joinClub(userId, invite, personId) {
       const rows = await rest<{ outcome: string }[]>(c, "rpc/join_club", { method: "POST", body: JSON.stringify({ p_user: userId, p_invite: invite, p_person: personId }) })
       const outcome = rows[0]?.outcome
-      if (outcome === "joined" || outcome === "invalid" || outcome === "already_member" || outcome === "seat_taken") return outcome
+      if (outcome === "joined" || outcome === "invalid" || outcome === "already_member" || outcome === "already_in_other_club" || outcome === "seat_taken") return outcome
       throw new SupabaseError("join_club returned no outcome")
     },
     async seatHolders(clubId) {

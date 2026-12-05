@@ -7,7 +7,7 @@ import type { Action } from "../data/store"
 import type { DemoState, Role, RoleFunction } from "../data/types"
 import type { ActionsResponse, ClubSnapshot, LoadResponse, MeResponse } from "./contract"
 import { arizonaToday, catchUpToday, dateIn, newClub } from "./core"
-import { handleClub, SAVE_ATTEMPTS, type AuditNote, type ClubDb, type ClubOp, type ClubRow, type MemberRow } from "./handler"
+import { handleClub, SAVE_ATTEMPTS, type AuditNote, type ClubDb, type ClubOp, type ClubRow, type CreateOutcome, type JoinOutcome, type MemberRow } from "./handler"
 
 // Server migration step 1 (docs/server-migration/PLAN.md): the club API with an in-memory database.
 const INVITE = "12345678-1234-1234-1234-123456789abc"
@@ -27,7 +27,10 @@ function draft(s: DemoState, prefix = "c"): ClubDraft {
 }
 const setup = (): Extract<Action, { type: "completeSetup" }> => ({ type: "completeSetup", draft: draft(seedDemo(undefined, "v2")), event: null, date: "", inviteCode: INVITE, reminderMode: "auto_email" })
 
-/** Supabase stand-in: clubs, memberships, tokens; `loseRaces` makes the next N compare-and-swap writes find a newer version. */
+/**
+ * Supabase stand-in: clubs, memberships, tokens; `loseRaces` makes the next N compare-and-swap writes find a newer version.
+ * It enforces one club per account as the database does (unique index on club_members.user_id, create_club and join_club).
+ */
 class FakeDb implements ClubDb {
   clubs = new Map<string, ClubRow>()
   audits: { clubId: string; note: AuditNote }[] = []
@@ -48,19 +51,21 @@ class FakeDb implements ClubDb {
     this.clubs.set(clubId, { ...row, state: structuredClone(state), name, version: fromVersion + 1 })
     return true
   }
-  async createClub(userId: string, name: string, invite: string, personId: string, state: DemoState) {
+  async createClub(userId: string, name: string, invite: string, personId: string, state: DemoState): Promise<CreateOutcome> {
+    if (this.members.some(m => m.user_id === userId)) return { outcome: "already_in_other_club" }
     const id = "aaaaaaaa-0000-4000-8000-00000000000" + (this.clubs.size + 1)
     this.clubs.set(id, { id, name, invite_code: invite, state: structuredClone(state), version: 1, timezone: "America/Phoenix" })
     this.members.push({ club_id: id, user_id: userId, person_id: personId, is_admin: true })
-    return id
+    return { outcome: "created", clubId: id }
   }
-  async joinClub(userId: string, invite: string, personId: string) {
+  async joinClub(userId: string, invite: string, personId: string): Promise<JoinOutcome> {
     const club = await this.clubByInvite(invite)
-    if (!club) return "invalid" as const
-    if (this.members.some(m => m.club_id === club.id && m.user_id === userId)) return "already_member" as const
-    if (this.members.some(m => m.club_id === club.id && m.person_id === personId)) return "seat_taken" as const
+    if (!club) return "invalid"
+    if (this.members.some(m => m.club_id === club.id && m.user_id === userId)) return "already_member"
+    if (this.members.some(m => m.user_id === userId)) return "already_in_other_club"
+    if (this.members.some(m => m.club_id === club.id && m.person_id === personId)) return "seat_taken"
     this.members.push({ club_id: club.id, user_id: userId, person_id: personId, is_admin: false })
-    return "joined" as const
+    return "joined"
   }
   async seatHolders(clubId: string) { return this.members.filter(m => m.club_id === clubId).map(m => m.person_id) }
 }
@@ -245,6 +250,86 @@ describe("club API", () => {
     const club = newClub({ action: setup() }, TODAY)
     expect(club.ok && club.invite).toBe(INVITE)
     expect(newClub(undefined, TODAY).ok).toBe(false)
+  })
+})
+
+describe("one club per account (docs/adr/0001-one-club-per-account.md)", () => {
+  const SECOND_INVITE = "87654321-4321-4321-4321-cba987654321"
+  const secondSetup = () => ({ ...setup(), draft: draft(seedDemo(undefined, "v2"), "o"), inviteCode: SECOND_INVITE })
+  const refusal = { status: 409, body: { ok: false, reason: "already_in_other_club", message: expect.stringContaining("only one club") } }
+
+  it("refuses to create a second club for an account that already belongs to one", async () => {
+    const { db, clubId } = await withClub()
+    expect(await call(db, "create", "t-pres", { action: secondSetup() })).toMatchObject(refusal)
+    expect(db.clubs.size).toBe(1)
+    expect((await call(db, "me", "t-pres")).body).toMatchObject({ clubs: [{ clubId }] })
+    // A member who joined by invite cannot start a club either.
+    await call(db, "join", "t-casey", { invite: INVITE, person: "p-c-vpf" })
+    expect(await call(db, "create", "t-casey", { action: secondSetup() })).toMatchObject(refusal)
+    expect(db.clubs.size).toBe(1)
+  })
+
+  it("refuses to join another club while the account belongs to one, and leaves the seat open", async () => {
+    const { db } = await withClub()
+    const other = await call(db, "create", "t-other", { action: secondSetup() })
+    const otherId = (other.body as { snapshot: ClubSnapshot }).snapshot.clubId
+    expect(await call(db, "join", "t-pres", { invite: SECOND_INVITE, person: "p-o-doe" })).toMatchObject(refusal)
+    // Also an officer who joined a club by invite.
+    await call(db, "join", "t-casey", { invite: INVITE, person: "p-c-vpf" })
+    expect(await call(db, "join", "t-casey", { invite: SECOND_INVITE, person: "p-o-doe" })).toMatchObject(refusal)
+    expect(db.members.filter(m => m.club_id === otherId).map(m => m.person_id)).toEqual(["p-o-pres"])
+    expect((await call(db, "seats", null, undefined, { invite: SECOND_INVITE })).body).toMatchObject({ seats: expect.arrayContaining([expect.objectContaining({ personId: "p-o-doe" })]) })
+    expect(((await call(db, "me", "t-casey")).body as MeResponse).clubs).toHaveLength(1)
+  })
+
+  it("keeps the same-club, invalid and seat-taken outcomes", async () => {
+    const { db } = await withClub()
+    // The founder joining their own club again, and an officer claiming a second seat in the same club: already_member.
+    expect((await call(db, "join", "t-pres", { invite: INVITE, person: "p-c-doe" })).body).toMatchObject({ reason: "already_member" })
+    await call(db, "join", "t-casey", { invite: INVITE, person: "p-c-vpf" })
+    expect((await call(db, "join", "t-casey", { invite: INVITE, person: "p-c-vpf" })).body).toMatchObject({ reason: "already_member" })
+    // An account in no club still joins, and still meets seat_taken and invalid as before.
+    expect((await call(db, "join", "t-new", { invite: INVITE, person: "p-c-vpf" })).body).toMatchObject({ reason: "seat_taken" })
+    expect((await call(db, "join", "t-new", { invite: INVITE, person: "nobody" })).status).toBe(400)
+    expect((await call(db, "join", "t-new", { invite: INVITE, person: "p-c-doe" })).status).toBe(200)
+  })
+
+  it("refuses in the server even when the database does not have the one-club rule yet", async () => {
+    /** A database before migration 20261205010000: create_club and join_club do not look at other clubs. */
+    class BeforeMigrationDb extends FakeDb {
+      override async createClub(userId: string, name: string, invite: string, personId: string, state: DemoState): Promise<CreateOutcome> {
+        const id = "aaaaaaaa-0000-4000-8000-00000000000" + (this.clubs.size + 1)
+        this.clubs.set(id, { id, name, invite_code: invite, state: structuredClone(state), version: 1, timezone: "America/Phoenix" })
+        this.members.push({ club_id: id, user_id: userId, person_id: personId, is_admin: true })
+        return { outcome: "created", clubId: id }
+      }
+      override async joinClub(userId: string, invite: string, personId: string): Promise<JoinOutcome> {
+        const club = (await this.clubByInvite(invite))!
+        if (this.members.some(m => m.club_id === club.id && m.user_id === userId)) return "already_member"
+        this.members.push({ club_id: club.id, user_id: userId, person_id: personId, is_admin: false })
+        return "joined"
+      }
+    }
+    const db = new BeforeMigrationDb()
+    await call(db, "create", "t-pres", { action: setup() })
+    await call(db, "create", "t-other", { action: secondSetup() })
+    expect(await call(db, "create", "t-pres", { action: { ...secondSetup(), inviteCode: "11111111-2222-4333-8444-555555555555" } })).toMatchObject(refusal)
+    expect(await call(db, "join", "t-pres", { invite: SECOND_INVITE, person: "p-o-doe" })).toMatchObject(refusal)
+    expect(db.clubs.size).toBe(2)
+    expect(db.members.filter(m => m.user_id === "pres")).toHaveLength(1)
+    expect((await call(db, "join", "t-pres", { invite: INVITE, person: "p-c-doe" })).body).toMatchObject({ reason: "already_member" })
+  })
+
+  it("passes on the database's refusal when the account gained a club between the check and the write", async () => {
+    const db = new FakeDb()
+    // The handler's own check sees no club (another request is still committing); the database's unique index still refuses.
+    db.memberships = async () => []
+    db.members.push({ club_id: "aaaaaaaa-0000-4000-8000-000000000009", user_id: "pres", person_id: "x", is_admin: true })
+    expect(await call(db, "create", "t-pres", { action: setup() })).toMatchObject(refusal)
+    expect(db.clubs.size).toBe(0)
+    const fresh = await call(db, "create", "t-other", { action: secondSetup() })
+    expect(fresh.status).toBe(200)
+    expect(await call(db, "join", "t-pres", { invite: SECOND_INVITE, person: "p-o-doe" })).toMatchObject(refusal)
   })
 })
 

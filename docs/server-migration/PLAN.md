@@ -35,6 +35,8 @@ email sending is step 2. Work is built in separate git worktrees (database, serv
    Every save also writes an `audit_events` row with the account, the seat and the action type names. It never stores what an action held.
 4. Joining: an invite link names the club's invite code and an open officer seat. The first signed-in account to claim the seat
    holds it; a seat already held cannot be claimed again.
+5. One club per account (2026-12-05, [ADR 0001](../adr/0001-one-club-per-account.md)): creating a club or joining another one is
+   refused while the account belongs to a club.
 
 **Limits recorded for later steps:** every member receives the whole club record, including other officers' private fields
 (the screens still hide them, as today). Filtering the record per person is a later step. The study log stays in the browser.
@@ -155,7 +157,7 @@ was built. Everything else stays a named later step.
 | --- | --- | --- |
 | Two gates: API checks the account, the club and the action; the database enforces it too | Done | Membership is checked on every request; row-level security is on, browser roles have no table or function rights. |
 | Stable ids, `created_at` / `updated_at`, a `version` on records edited at the same time | Done | UUID keys; `clubs.version` with compare and swap and retry on the newest copy. |
-| One person in several clubs | Data model done, screen missing | `club_members` is keyed by (club, account). The browser opens the remembered club or the first one; a club switcher is a later step. |
+| One person in several clubs | Deferred: one club per account (2026-12-05) | `club_members` is keyed by (club, account); a unique index on `club_members.user_id` keeps one club per account for now, and `/create` and `/join` answer `already_in_other_club`. Dropping that index and adding a club switcher is the later step: [ADR 0001](../adr/0001-one-club-per-account.md). |
 | Audit of who changed what, in the same transaction as the change | Done in this step | `audit_events` and `save_club`; metadata only. Retention is not set yet: decide it before real clubs grow the table. |
 | Schools as the tenancy root and a time zone stored as an IANA name | Done in this step | `schools`, `clubs.school_id` (nullable) and `clubs.timezone`. No screen sets either yet; a club sits in `America/Phoenix`. |
 | Invites are expiring, scoped links that store only a digest | Not done | The invite code is a plain UUID in `clubs` and in the club record, never expires and every member can read it. Needs an invite flow change. |

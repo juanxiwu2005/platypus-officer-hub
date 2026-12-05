@@ -102,6 +102,29 @@ describe("ClubSync", () => {
     expect(calls).toHaveLength(1)
   })
 
+  it("stops, without retrying, when the server refuses to create a club because the account already has one", async () => {
+    const { api, calls } = scriptedApi()
+    const waits: (() => void)[] = []
+    const sync = new ClubSync(api, null, (_ms, run) => { waits.push(run); return 0 as unknown as ReturnType<typeof setTimeout> })
+    let creates = 0
+    api.create = async () => { creates++; throw new ClubApiError(409, "already_in_other_club", "This account already belongs to a club.") }
+    const created: ClubSnapshot[] = []
+    sync.onCreated(s => created.push(s))
+    const setup = { type: "completeSetup", draft: {} as never, event: null, date: "", inviteCode: "x" } as Extract<Action, { type: "completeSetup" }>
+    sync.send([setup])
+    await tick()
+    expect(sync.status).toEqual({ kind: "otherClub" })
+    expect(waits).toHaveLength(0)
+    expect(sync.busy).toBe(false)
+    expect(created).toHaveLength(0)
+    expect(sync.clubId).toBeNull()
+    // Nothing more is sent.
+    sync.send([setup])
+    await tick()
+    expect(creates).toBe(1)
+    expect(calls).toHaveLength(0)
+  })
+
   it("takes other officers' newer copies only while nothing of its own is on the way", async () => {
     const { api, calls } = scriptedApi()
     const start = base()

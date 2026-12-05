@@ -29,6 +29,9 @@ export interface MemberRow {
  */
 export interface AuditNote { userId: string; personId: string; actions: string[]; actingAs?: string }
 
+export type CreateOutcome = { outcome: "created"; clubId: string } | { outcome: "already_in_other_club" }
+export type JoinOutcome = "joined" | "invalid" | "already_member" | "already_in_other_club" | "seat_taken"
+
 export interface ClubDb {
   /** The account an access token belongs to, or null when the token is missing, expired or not valid. */
   userFromToken(token: string): Promise<{ id: string; email: string | null } | null>
@@ -41,8 +44,13 @@ export interface ClubDb {
    * The audit row for the change is stored in the same transaction.
    */
   saveClub(clubId: string, fromVersion: number, state: DemoState, name: string, audit: AuditNote): Promise<boolean>
-  createClub(userId: string, name: string, invite: string, personId: string, state: DemoState): Promise<string>
-  joinClub(userId: string, invite: string, personId: string): Promise<"joined" | "invalid" | "already_member" | "seat_taken">
+  /**
+   * Create the club and make the account its admin member, unless the account already belongs to a club (one club per account,
+   * docs/adr/0001-one-club-per-account.md). The database enforces this too, with a unique index on club_members.user_id.
+   */
+  createClub(userId: string, name: string, invite: string, personId: string, state: DemoState): Promise<CreateOutcome>
+  /** Same club again: already_member. Any other club while the account belongs to one: already_in_other_club. */
+  joinClub(userId: string, invite: string, personId: string): Promise<JoinOutcome>
   /** The person ids already held by an account in this club. */
   seatHolders(clubId: string): Promise<string[]>
 }
@@ -57,10 +65,11 @@ const MESSAGES: Record<ClubErrorReason, string> = {
   invalid: "This request was not valid.",
   seat_taken: "Someone has already joined as this officer. Ask your president for a new invite.",
   already_member: "You are already a member of this club.",
+  already_in_other_club: "This account already belongs to a club. For now, an account can be in only one club.",
   busy: "The club changed while saving. Try again.",
   unavailable: "The club could not be reached. Try again in a moment.",
 }
-const STATUS: Record<ClubErrorReason, number> = { signin: 401, not_member: 403, invalid: 400, seat_taken: 409, already_member: 409, busy: 409, unavailable: 503 }
+const STATUS: Record<ClubErrorReason, number> = { signin: 401, not_member: 403, invalid: 400, seat_taken: 409, already_member: 409, already_in_other_club: 409, busy: 409, unavailable: 503 }
 
 export const fail = (reason: ClubErrorReason): Reply => ({ status: STATUS[reason], body: { ok: false, reason, message: MESSAGES[reason] } satisfies ClubError })
 const ok = (body: unknown): Reply => ({ status: 200, body })
@@ -136,8 +145,11 @@ export async function handleClub(req: ClubRequest, db: ClubDb): Promise<Reply> {
     case "create": {
       const club = newClub(req.body as never, dateIn(DEFAULT_TIME_ZONE, req.now))
       if (!club.ok) return fail("invalid")
-      const clubId = await db.createClub(user.id, club.name, club.invite, club.personId, club.state)
-      return ok({ ok: true, snapshot: snapshot({ id: clubId, version: 1, state: club.state }, club.personId, flag, { ok: true, personId: club.personId }) })
+      // One club per account: checked here first, and again by create_club in the same transaction as the insert.
+      if ((await db.memberships(user.id)).length) return fail("already_in_other_club")
+      const created = await db.createClub(user.id, club.name, club.invite, club.personId, club.state)
+      if (created.outcome !== "created") return fail(created.outcome)
+      return ok({ ok: true, snapshot: snapshot({ id: created.clubId, version: 1, state: club.state }, club.personId, flag, { ok: true, personId: club.personId }) })
     }
     case "join": {
       const body = req.body as { invite?: unknown; person?: unknown } | undefined
@@ -145,6 +157,10 @@ export async function handleClub(req: ClubRequest, db: ClubDb): Promise<Reply> {
       if (!UUID.test(invite) || !person || person.length > 100) return fail("invalid")
       const club = await db.clubByInvite(invite)
       if (!club || !claimableSeat(club.state, person)) return fail("invalid")
+      // One club per account: a member of this club keeps already_member (from join_club); any other club is refused here first,
+      // and again by join_club in the same transaction as the insert.
+      const clubs = await db.memberships(user.id)
+      if (clubs.length && !clubs.some(m => m.club_id === club.id)) return fail("already_in_other_club")
       const outcome = await db.joinClub(user.id, invite, person)
       if (outcome !== "joined") return fail(outcome)
       return ok({ ok: true, snapshot: snapshot(club, person, flag, { ok: true, personId: person }) })
