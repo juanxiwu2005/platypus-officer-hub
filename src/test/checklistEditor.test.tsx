@@ -7,6 +7,9 @@ import type { DemoState } from "../data/types"
 import { countForRole, countItems, getsItem } from "../lib/checklist"
 import { ensureWorkflowPresetTeams } from "../data/workflowTeamDefaults"
 import OnboardingChecklist from "../components/settings/OnboardingChecklist"
+import { starterChecklist } from "../data/checklistStarter"
+import { reducer } from "../data/store"
+import { checklistSnapshot } from "../lib/handoverChecklist"
 
 // Settings › People & teams › New officers: the onboarding matrix (DECISIONS §8a, 2026-12-05). Rows grouped by When, checkbox
 // cells, column and row toggles with Undo, inline add, rename and delete, and what happens when the saved checklist changes
@@ -223,5 +226,43 @@ describe("a damaged saved checklist", () => {
     startStarter()
     expect(saved().modules).toHaveLength(5)
     expect(screen.queryByText("The saved checklist could not be read.")).toBeNull()
+  })
+})
+
+describe("an open handover's own copy (DECISIONS §11.18)", () => {
+  /** The starter as the template and Taylor Example named for Treasurer, so the handover has its own copy. Alex views. */
+  function named(viewerId = "alex"): DemoState {
+    const s0 = { ...seedDemo(undefined, "v2"), handoff: null, handoffRoles: [] }
+    const s = { ...s0, org: { ...s0.org, onboardingChecklist: starterChecklist(s0) } }
+    const out = reducer(s, { type: "handoffAction", action: { kind: "setIncoming", roleId: "r-fin", successor: { kind: "new", name: "Taylor Example" } } })
+    return { ...out, viewerId }
+  }
+  const copy = () => current.handoffRoles.find(r => r.roleId === "r-fin")!.checklist!
+  const note = () => screen.getByTestId("onboarding-copy-note")
+
+  it("says the copy is separate, counts the changes, and updates it only when the button is pressed", () => {
+    show(named())
+    expect(note().textContent).toBe("Taylor Example's handover (Treasurer) already has its own copy. Changes here apply to the next person you name.")
+    expect(within(note()).queryByRole("button")).toBeNull()
+    const before = copy()
+    // A matrix change goes to the template only.
+    const missing = items().find(i => !getsItem(i, "r-fin"))!
+    fireEvent.click(screen.getByRole("checkbox", { name: `Treasurer gets ${missing.title}` }))
+    expect(copy()).toBe(before)
+    expect(note().textContent).toContain("1 change not in that copy.")
+    fireEvent.click(within(note()).getByRole("button", { name: "Update Taylor's copy too" }))
+    expect(copy()).toEqual(checklistSnapshot(current, "r-fin"))
+    expect(copy().some(i => i.id === missing.id)).toBe(true)
+    expect(status()).toContain(`Taylor Example's handover now has ${copy().length} items`)
+    expect(within(note()).queryByRole("button")).toBeNull()
+    // Undo puts the copy back; the template keeps the change.
+    undo()
+    expect(copy()).toEqual(before)
+    expect(getsItem(items().find(i => i.id === missing.id)!, "r-fin")).toBe(true)
+  })
+
+  it("is not offered to someone who may not change onboarding", () => {
+    show(named("jordan"))
+    expect(screen.queryByTestId("onboarding-copy-note")).toBeNull()
   })
 })

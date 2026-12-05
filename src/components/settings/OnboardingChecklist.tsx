@@ -1,13 +1,14 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FocusEvent, type KeyboardEvent } from "react"
 import { useStore } from "../../data/store"
 import { can } from "../../data/capabilities"
-import type { ChecklistItem, ChecklistWhen, OnboardingChecklist as Checklist, Role } from "../../data/types"
+import type { ChecklistItem, ChecklistWhen, HandoverChecklistItem, OnboardingChecklist as Checklist, Role } from "../../data/types"
 import { starterChecklist } from "../../data/checklistStarter"
 import {
   CHECKLIST_WHEN, MAX_ITEM_TITLE, WHEN_LABEL, allRolesGet, checklistIdMaker, countForRole, countItems, getsItem, sanitizeChecklist, toggleCell, toggleColumn,
   toggleEveryone,
 } from "../../lib/checklist"
 import { sourceName } from "../../lib/sourceNames"
+import { copyChanges, handoverCopies } from "../../lib/handoverChecklist"
 import { addToWhen, limitNote, mapItem, removeItemTidy, setItemWhen, whenGroups } from "./onboarding/edit"
 import { columnRoles, roleColumnGroups } from "./onboarding/columns"
 import "../../styles/ck-01-onboarding-matrix.css"
@@ -22,6 +23,9 @@ import "../../styles/ck-01-onboarding-matrix.css"
  * (Reset demo, an import), the editor takes it as it is and clears its Undo history.
  * On a phone (560px and narrower) the matrix shows one role at a time, picked from a list, and never scrolls sideways.
  * Whoever may not change onboarding (`onboarding.edit`) sees the same matrix read-only. No dates and no AI here: "when" stays a label.
+ * Below the matrix, one note per open handover that already has its own copy (made when its next officer was named): changes here
+ * apply to the next person named, and "Update <first name>'s copy too" brings that copy up to date on request, never silently
+ * (DECISIONS §11.18). That update is on the same Undo.
  */
 
 const UNDO_LIMIT = 30
@@ -47,6 +51,8 @@ const EMPTY: Checklist = { version: 1, modules: [], updatedOn: "" }
 /** The row being renamed (its title and When change together), or the group whose "Add item" field is open. */
 interface Editing { id: string; title: string; when: ChecklistWhen }
 interface Adding { when: ChecklistWhen; title: string }
+/** One Undo step: the template as it was, or an open handover's copy as it was before "Update … copy too". */
+type UndoStep = { template: Checklist | null } | { roleId: string; items: HandoverChecklistItem[] }
 
 export default function OnboardingChecklist() {
   const { state, tryDispatch, getState, saveProblem } = useStore()
@@ -62,7 +68,7 @@ export default function OnboardingChecklist() {
   const teamOf = useMemo(() => new Map(groups.flatMap(g => g.roleIds.map(id => [id, g] as const))), [groups])
   /** The stored value (by identity) the Undo history builds on. */
   const base = useRef<unknown>(raw)
-  const [undoStack, setUndoStack] = useState<(Checklist | null)[]>([])
+  const [undoStack, setUndoStack] = useState<UndoStep[]>([])
   const undoRef = useRef(undoStack)
   const [failed, setFailed] = useState(false)
   const [note, setNote] = useState<string | null>(null)
@@ -76,7 +82,7 @@ export default function OnboardingChecklist() {
   const [, setTick] = useState(0)
   const wrapRef = useRef<HTMLDivElement>(null)
 
-  const setUndo = (next: (Checklist | null)[]) => { undoRef.current = next; setUndoStack(next) }
+  const setUndo = (next: UndoStep[]) => { undoRef.current = next; setUndoStack(next) }
   const setEditing = (next: Editing | null) => { editingRef.current = next; setEditingState(next) }
   const setAdding = (next: Adding | null) => { addingRef.current = next; setAddingState(next) }
   const focusLater = (id: string) => { focusNext.current = id; setTick(n => n + 1) }
@@ -89,7 +95,7 @@ export default function OnboardingChecklist() {
       if (saveProblem()) setFailed(true)
       return false
     }
-    setUndo([...undoRef.current, before].slice(-UNDO_LIMIT))
+    setUndo([...undoRef.current, { template: before }].slice(-UNDO_LIMIT))
     base.current = getState().org.onboardingChecklist ?? null
     setFailed(false); setNote(message)
     return true
@@ -137,7 +143,11 @@ export default function OnboardingChecklist() {
     commitAll()
     const stack = undoRef.current
     if (!stack.length) return
-    if (!tryDispatch({ type: "saveOnboardingChecklist", checklist: stack[stack.length - 1] })) { if (saveProblem()) setFailed(true); return }
+    const step = stack[stack.length - 1]
+    const done = "template" in step
+      ? tryDispatch({ type: "saveOnboardingChecklist", checklist: step.template })
+      : tryDispatch({ type: "handoffAction", action: { kind: "checklistCopyUpdate", roleId: step.roleId, items: step.items } })
+    if (!done) { if (saveProblem()) setFailed(true); return }
     setUndo(stack.slice(0, -1))
     base.current = getState().org.onboardingChecklist ?? null
     setFailed(false); setNote("Undid the last change.")
@@ -217,6 +227,16 @@ export default function OnboardingChecklist() {
     const next = starterChecklist(getState())
     if (save(next, `Added ${plural(countItems(next), "starter item")}`)) focusLater("ck-matrix-frame")
   }
+  /** "Update <first name>'s copy too": the open handover's copy takes the template's items for the role (ticks kept). */
+  const updateCopy = (roleId: string, who: string) => {
+    commitAll()
+    const before = getState().handoffRoles.find(h => h.roleId === roleId)?.checklist ?? []
+    if (!tryDispatch({ type: "handoffAction", action: { kind: "checklistCopyUpdate", roleId } })) { if (saveProblem()) setFailed(true); return }
+    const n = getState().handoffRoles.find(h => h.roleId === roleId)?.checklist?.length ?? 0
+    setUndo([...undoRef.current, { roleId, items: before }].slice(-UNDO_LIMIT))
+    setFailed(false); setNote(`${who}'s handover now has ${plural(n, "item")}`)
+    focusLater("onboarding-status")
+  }
   /** Focus leaving the edit row (its title field and When list) saves it. */
   const leaveEdit = (e: FocusEvent<HTMLElement>) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) commitEdit(false) }
   const editKey = (e: KeyboardEvent<HTMLElement>) => {
@@ -232,6 +252,11 @@ export default function OnboardingChecklist() {
   const statusText = failed ? null : note ?? (undoStack.length ? "Saved" : null)
   const offOnPhone = (roleId: string) => roleId === pick ? "" : " is-off"
   const span = cols.length + 2
+  const copies = handoverCopies(state).map(roleId => {
+    const who = state.people.find(p => p.id === state.handoffRoles.find(h => h.roleId === roleId)?.incomingId)
+    const name = who?.name.trim() || "The next officer"
+    return { roleId, name, button: who?.name.trim() ? `Update ${name.split(/\s+/)[0]}'s copy too` : "Update that copy too", role: roles.find(r => r.id === roleId)?.displayName ?? "", changes: copyChanges(state, roleId) }
+  })
 
   return <section className="st-group form-stack ck-root" data-testid="onboarding-settings" aria-labelledby="ck-heading">
     <div className="ck-head">
@@ -239,7 +264,7 @@ export default function OnboardingChecklist() {
       <p className="ck-affects" data-testid="onboarding-affects"><b>Shows on:</b> Handover step 4 · Handoffs board</p>
     </div>
     {failed && <p className="ck-status is-err" role="alert" data-testid="onboarding-failed">Saving failed. Nothing was changed.</p>}
-    <p className="ck-status" role="status" data-testid="onboarding-status">{statusText}
+    <p className="ck-status" id="onboarding-status" tabIndex={-1} role="status" data-testid="onboarding-status">{statusText}
       {!!undoStack.length && !failed && <> <button type="button" className="link" onClick={undo}>Undo</button></>}</p>
     {!hasItems && <div className="ck-empty" data-testid="onboarding-empty">
       {unreadable && <p className="ck-unreadable">The saved checklist could not be read.</p>}
@@ -309,5 +334,10 @@ export default function OnboardingChecklist() {
         </table>
       </div>
     </>}
+    {editable && copies.map(c => <p key={c.roleId} className="ck-copy" data-testid="onboarding-copy-note" data-role-id={c.roleId}>
+      <span>{c.name}'s handover ({c.role}) already has its own copy. Changes here apply to the next person you name.
+        {c.changes > 0 && <> <b>{plural(c.changes, "change")} not in that copy.</b></>}</span>
+      {c.changes > 0 && <button type="button" className="link ck-copy-b" onClick={() => updateCopy(c.roleId, c.name)}>{c.button}</button>}
+    </p>)}
   </section>
 }
