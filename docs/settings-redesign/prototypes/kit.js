@@ -1,5 +1,8 @@
 /* Platypus Settings prototype kit. Wraps #content in the app frame, draws the proposed Settings navigation, the
-   design-notes bar (for the owner) and offers small helpers on window.K. Fictional sample data only. */
+   design-notes bar (for the owner) and the top-bar Test popover, and offers small helpers on window.K.
+   Test popover contract: K.viewAs() returns { id, name, role, isPresident } (the president by default); a View as
+   change dispatches window 'k-viewas' with that detail (once on load too, when a choice is saved in sessionStorage);
+   Reset, Start fresh and Move clock dispatch window 'k-test-action' with { action, date? }. Fictional sample data only. */
 {
   const P = {
     home: '<path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/>',
@@ -56,12 +59,11 @@
     { g: 'How work runs' },
     { id: 'workflow', label: 'Event workflows', icon: 'flow' },
     { id: 'reminders', label: 'Reminders', icon: 'bell' },
-    { id: 'onboarding', label: 'New officers', icon: 'book' },
     { g: 'Just you' },
     { id: 'me', label: 'My preferences', icon: 'user' },
-    { g: 'Preview builds only' },
-    { id: 'testing', label: 'Testing', icon: 'flask', test: true },
   ]
+  // Pages that live inside another entry: New officers is a view of People & teams. Testing is in the top bar.
+  const NAV_PARENT = { onboarding: 'people' }
   const LINKS = /*LINKS*/{"start": "https://claude.ai/artifact/MsEWYiAcQTzjpx1y18xVwG", "club": "https://claude.ai/artifact/MsEWYiAcQTzjpx1y18xVwG#club", "permissions": "https://claude.ai/artifact/QQW1WcTNekJKwhmjLnELGv", "people": "https://claude.ai/artifact/GLJbHecFaXXZ1owigFqLaZ", "workflow": "https://claude.ai/artifact/BFFChGr1N3159dLMfAzM8k", "reminders": "https://claude.ai/artifact/NbiwSpGgJVeSC4Dt4BbR4E", "onboarding": "https://claude.ai/artifact/RBVdprWszBVxcDbGFWkGhT", "me": "https://claude.ai/artifact/JAe3FBsgi7D9RVkxeykme3", "testing": "https://claude.ai/artifact/EpW8TFYy32KFcHzGEadEYE", "new-event": "https://claude.ai/artifact/5seQgyQcvFaYnh2fnVP8VN", "plan": "https://claude.ai/artifact/K4BtF91W6TAjc8qvHw1voh"}/*END*/
 
   let toastTimer
@@ -73,8 +75,149 @@
     t.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), 4000)
   }
 
+  /* ---- Test tools (top bar, preview builds only; DECISIONS §10) ---- */
+  // The seats from SAMPLE.md. The vice president seat is open, so nobody can be viewed there.
+  const SEATS = [
+    { id: 'ar', name: 'Alex Rivera', role: 'President', ini: 'AR', isPresident: true },
+    { id: 'vp', name: null, role: 'Vice president', ini: '', open: true },
+    { id: 'mc', name: 'Maya Chen', role: 'Treasurer', ini: 'MC' },
+    { id: 'jp', name: 'Jordan Patel', role: 'Events lead', ini: 'JP' },
+    { id: 'pn', name: 'Priya Nair', role: 'Secretary', ini: 'PN' },
+    { id: 'so', name: 'Sam Okafor', role: 'Marketing lead', ini: 'SO' },
+  ]
+  const ME = 'ar', VIEW_KEY = 'platypus-proto-view-as', CLOCK_KEY = 'platypus-proto-clock'
+  const TODAY = '2026-12-04' // The prototype's fixed "real" date, so every page agrees.
+  const store = {
+    get(k) { try { return sessionStorage.getItem(k) } catch { return null } },
+    set(k, v) { try { v == null ? sessionStorage.removeItem(k) : sessionStorage.setItem(k, v) } catch { /* storage blocked: keep it in memory */ } },
+  }
+  const seat = id => SEATS.find(p => p.id === id && !p.open)
+  let viewId = seat(store.get(VIEW_KEY))?.id || ME
+  let clock = /^\d{4}-\d{2}-\d{2}$/.test(store.get(CLOCK_KEY) || '') && store.get(CLOCK_KEY) > TODAY ? store.get(CLOCK_KEY) : TODAY
+  const detailOf = id => { const p = seat(id) || seat(ME); return { id: p.id, name: p.name, role: p.role, isPresident: !!p.isPresident } }
+  const viewAs = () => detailOf(viewId)
+  const fmtDate = iso => new Date(iso + 'T12:00').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' }).replace(/,/g, '')
+  const addDays = (iso, n) => { const d = new Date(iso + 'T12:00'); d.setDate(d.getDate() + n); return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map(x => String(x).padStart(2, '0')).join('-') }
+  const ACTIONS = {
+    reset: { label: 'Reset demo data', d: 'Sample events, tasks and contacts. People and accounts stay.', go: 'Reset', ask: 'Reset to the sample data? A backup is saved first.', done: 'Demo data reset (prototype only)' },
+    fresh: { label: 'Start fresh club', d: 'Empty events, tasks and contacts. People and accounts stay.', go: 'Empty club', ask: 'Remove all events, tasks and contacts? A backup is saved first.', done: 'Club emptied (prototype only)' },
+  }
+
+  function buildTest(body) {
+    const wrap = document.createElement('div')
+    wrap.className = 'k-testwrap'
+    wrap.innerHTML = `<button type="button" class="k-testbtn" id="k-test" aria-haspopup="dialog" aria-expanded="false" aria-controls="k-test-pop">${icon('flask')}<span>Test</span></button>`
+    $('.topbar .avatar').before(wrap)
+    const pop = document.createElement('div')
+    pop.className = 'k-pop'; pop.id = 'k-test-pop'; pop.hidden = true
+    pop.setAttribute('role', 'dialog'); pop.setAttribute('aria-labelledby', 'k-pop-title')
+    body.append(pop)
+    const asbar = document.createElement('div')
+    asbar.className = 'k-asbar'; asbar.id = 'k-asbar'; asbar.setAttribute('role', 'status'); asbar.hidden = true
+    $('.topbar').after(asbar)
+    const btn = $('#k-test')
+    let confirming = null
+
+    function render() {
+      const moved = clock > TODAY
+      pop.innerHTML = `<div class="k-pop-head"><div><b id="k-pop-title">Test tools</b><div class="k-cap">Preview builds only</div></div>
+          <button type="button" class="btn ghost k-x" data-k="close" aria-label="Close test tools">${icon('x')}</button></div>
+        <div class="k-pop-sec" role="group" aria-labelledby="k-va-h"><div class="k-h" id="k-va-h">View as</div>
+          <div class="k-seats">${SEATS.map(p => p.open
+            ? `<div class="k-seat open"><span class="avatar" aria-hidden="true">${icon('user')}</span><span><span class="k-nm">Open seat</span><span class="k-rl">${esc(p.role)}</span></span></div>`
+            : `<button type="button" class="k-seat" data-k-view="${p.id}" aria-pressed="${p.id === viewId}"><span class="avatar" aria-hidden="true">${esc(p.ini)}</span><span><span class="k-nm">${esc(p.name)}${p.id === ME ? ' <span class="pill accent">You</span>' : ''}</span><span class="k-rl">${esc(p.role)}</span></span>${p.id === viewId ? icon('check', 'i k-tick') : ''}</button>`).join('')}</div></div>
+        <div class="k-pop-sec"><div class="k-h">Club data</div>
+          ${['reset', 'fresh'].map(k => confirming === k
+            ? `<div class="k-act k-confirm" role="group" aria-label="Confirm ${esc(ACTIONS[k].label)}"><div class="small">${esc(ACTIONS[k].ask)}</div>
+                <div class="k-btns"><button type="button" class="btn sm" data-k="cancel">Cancel</button><button type="button" class="btn sm k-dangerfill" data-k-go="${k}">${esc(ACTIONS[k].go)}</button></div></div>`
+            : `<div class="k-act"><div><div class="k-t">${esc(ACTIONS[k].label)}</div><div class="k-d">${esc(ACTIONS[k].d)}</div></div>
+                <button type="button" class="btn sm danger" data-k-ask="${k}">${icon(k === 'reset' ? 'reset' : 'trash')}${k === 'reset' ? 'Reset' : 'Empty'}</button></div>`).join('')}
+        </div>
+        <div class="k-pop-sec"><div class="k-h">Clock</div>
+          ${confirming && confirming.clock
+            ? `<div class="k-act k-confirm" role="group" aria-label="Confirm move clock"><div class="small">Move the club date to <b>${esc(fmtDate(confirming.clock))}</b>? Reminders and late tasks act as if it were that day.</div>
+                <div class="k-btns"><button type="button" class="btn sm" data-k="cancel">Cancel</button><button type="button" class="btn sm primary" data-k-go="clock">Move clock</button></div></div>`
+            : `<div class="k-act k-clock"><label class="f"><span>Move clock to</span><input type="date" id="k-date" min="${addDays(clock, 1)}" value="${addDays(clock, 7)}"></label>
+                <button type="button" class="btn sm" data-k-ask="clock">${icon('clock')}Move</button></div>`}
+          <div class="k-d k-now">${moved ? `Club date: <b>${esc(fmtDate(clock))}</b> · <button type="button" class="link" data-k="today">Back to today</button>` : `Club date: ${esc(fmtDate(clock))} (today). Only forward.`}</div>
+        </div>`
+    }
+    const focusFirst = () => (pop.querySelector('[data-k="cancel"]') || pop.querySelector('[aria-pressed="true"]') || pop.querySelector('button'))?.focus()
+    function place() {
+      const r = btn.getBoundingClientRect(), vw = document.documentElement.clientWidth || window.innerWidth
+      pop.style.top = (r.bottom + window.scrollY + 8) + 'px'
+      pop.style.right = Math.max(8, vw - r.right) + 'px'
+    }
+    function open() { confirming = null; render(); pop.hidden = false; btn.setAttribute('aria-expanded', 'true'); place(); focusFirst() }
+    function close(refocus) { if (pop.hidden) return; pop.hidden = true; confirming = null; btn.setAttribute('aria-expanded', 'false'); if (refocus) btn.focus() }
+    function rerender() { render(); focusFirst() }
+
+    function applyView(id, quiet, silent) {
+      const prev = viewId
+      viewId = seat(id)?.id || ME
+      store.set(VIEW_KEY, viewId === ME ? null : viewId)
+      const p = seat(viewId), me = viewId === ME
+      asbar.hidden = me
+      asbar.innerHTML = me ? '' : `${icon('eye')}<span>Viewing as <b>${esc(p.name)}</b> (${esc(p.role)})</span><span aria-hidden="true">·</span><button type="button" class="link" data-k="back">Back to me</button>`
+      const av = $('.topbar .avatar')
+      av.textContent = p.ini; av.title = p.name + ', ' + p.role; av.classList.toggle('k-other', !me)
+      btn.classList.toggle('on', !me)
+      if (!pop.hidden) render()
+      if (!silent) window.dispatchEvent(new CustomEvent('k-viewas', { detail: detailOf(viewId) }))
+      if (!quiet) toast(me ? 'Back to your own view' : 'Viewing as ' + p.name, prev === viewId ? null : () => applyView(prev, true))
+    }
+    asbar.addEventListener('click', e => { if (e.target.closest('[data-k="back"]')) { applyView(ME); btn.focus() } })
+
+    btn.onclick = () => pop.hidden ? open() : close(true)
+    pop.addEventListener('click', e => {
+      const t = e.target.closest('button'); if (!t) return
+      if (t.dataset.k === 'close') return close(true)
+      if (t.dataset.kView) { applyView(t.dataset.kView); return pop.querySelector(`[data-k-view="${viewId}"]`)?.focus() }
+      if (t.dataset.k === 'cancel') { confirming = null; return rerender() }
+      if (t.dataset.kAsk === 'clock') {
+        const v = $('#k-date').value
+        if (!v || v <= clock) { toast('Pick a date after ' + fmtDate(clock)); return $('#k-date').focus() }
+        confirming = { clock: v }; return rerender()
+      }
+      if (t.dataset.kAsk) { confirming = t.dataset.kAsk; return rerender() }
+      if (t.dataset.kGo === 'clock') {
+        const prev = clock; clock = confirming.clock; store.set(CLOCK_KEY, clock); confirming = null; rerender()
+        window.dispatchEvent(new CustomEvent('k-test-action', { detail: { action: 'clock', date: clock } }))
+        return toast('Club date moved to ' + fmtDate(clock) + ' (prototype only)', () => { clock = prev; store.set(CLOCK_KEY, prev === TODAY ? null : prev); if (!pop.hidden) render() })
+      }
+      if (t.dataset.kGo) {
+        const a = t.dataset.kGo; confirming = null; rerender()
+        window.dispatchEvent(new CustomEvent('k-test-action', { detail: { action: a } }))
+        return toast(ACTIONS[a].done)
+      }
+      if (t.dataset.k === 'today') {
+        const prev = clock; clock = TODAY; store.set(CLOCK_KEY, null); rerender()
+        window.dispatchEvent(new CustomEvent('k-test-action', { detail: { action: 'clock', date: clock } }))
+        toast('Back to today', () => { clock = prev; store.set(CLOCK_KEY, prev); if (!pop.hidden) render() })
+      }
+    })
+    pop.addEventListener('keydown', e => {
+      if (e.key !== 'Escape') return
+      e.stopPropagation()
+      if (confirming) { confirming = null; rerender() } else close(true)
+    })
+    // composedPath() still holds the popover when a click re-rendered it and removed the clicked button.
+    document.addEventListener('click', e => { if (!pop.hidden && !e.composedPath().some(n => n === pop || n === wrap)) close(false) })
+    wrap.addEventListener('keydown', e => { if (e.key === 'Escape' && !pop.hidden) { e.stopPropagation(); close(true) } })
+    document.addEventListener('focusin', e => { if (!pop.hidden && !pop.contains(e.target) && !wrap.contains(e.target)) close(false) })
+    window.addEventListener('resize', () => { if (!pop.hidden) place() })
+
+    if (viewId !== ME) {
+      applyView(viewId, true, true) // Restore the banner and avatar now; dispatch once, after the page's own load handlers have run.
+      setTimeout(() => window.dispatchEvent(new CustomEvent('k-viewas', { detail: viewAs() })), 0)
+    }
+    return { open, close }
+  }
+
+  let test
   function build() {
     const body = document.body, active = body.dataset.active || '', title = body.dataset.proto || document.title
+    const navActive = NAV_PARENT[active] || active
     const content = $('#content'), notes = $('#notes')
     const bar = document.createElement('div')
     bar.className = 'proto-bar'
@@ -90,11 +233,12 @@
     const shell = document.createElement('div')
     shell.className = 'shell'
     const app = [['Reminders', 'bell'], ['Plan', 'calendar'], ['Team', 'users'], ['Playbook', 'book']]
+    const cur = id => id === navActive ? ' aria-current="page"' : ''
     shell.innerHTML = `<nav class="appnav" aria-label="App">${app.map(([l, i]) => `<a href="#" data-k-app>${icon(i)}${l}</a>`).join('')}<div class="gap"></div><a href="#" aria-current="page">${icon('cog')}Settings</a></nav>
       <div class="settings"><nav class="snav" aria-label="Settings sections">${NAV.map(n => n.g ? `<div class="g">${esc(n.g)}</div>` :
         (LINKS[n.id] && n.id !== active && !(active === 'start' && n.id === 'club') && !(active === 'club' && n.id === 'start')
-          ? `<a href="${esc(LINKS[n.id])}" target="_top" data-k-link="${n.id}" class="${n.test ? 'test' : ''}">${icon(n.icon)}${esc(n.label)}</a>`
-          : `<button type="button" data-k-tab="${n.id}" class="${n.test ? 'test' : ''}" ${n.id === active ? 'aria-current="page"' : ''}>${icon(n.icon)}${esc(n.label)}</button>`)).join('')}</nav><div id="k-slot"></div></div>`
+          ? `<a href="${esc(LINKS[n.id])}" target="_top" data-k-link="${n.id}"${cur(n.id)}>${icon(n.icon)}${esc(n.label)}</a>`
+          : `<button type="button" data-k-tab="${n.id}"${cur(n.id)}>${icon(n.icon)}${esc(n.label)}</button>`)).join('')}</nav><div id="k-slot"></div></div>`
     body.prepend(bar, panel, top, shell)
     $('#k-slot').replaceWith(content)
     if (notes) notes.remove()
@@ -107,8 +251,13 @@
     })
     $$('[data-k-app]').forEach(a => a.onclick = e => { e.preventDefault(); toast('The prototype only covers Settings') })
     if (body.dataset.notesOpen === 'true') $('#k-notes').click()
+    test = buildTest(body)
   }
 
-  window.K = { icon, esc, $, $$, toast }
+  // K.testTools.open() opens the Test popover (used by the testing/ page). It waits a tick so the click that asked
+  // for it does not reach the outside-click handler and close it again.
+  const testTools = { open: () => setTimeout(() => test?.open(), 0), close: () => test?.close(true) }
+
+  window.K = { icon, esc, $, $$, toast, viewAs, seats: SEATS.map(p => ({ ...p })), testTools }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', build); else build()
 }
