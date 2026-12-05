@@ -1,6 +1,6 @@
 # Settings redesign: handoff and progress
 
-This file lets any new AI session (or person) pick the Settings redesign up without the original conversation. Keep it current: update it after every wave. Last updated: **2026-12-05, after app wave 2 was merged into `claude/bold-mendel-5muso7`.**
+This file lets any new AI session (or person) pick the Settings redesign up without the original conversation. Keep it current: update it after every wave. Last updated: **2026-12-05, after app wave 3 was merged into `claude/bold-mendel-5muso7`. Waves 2 and 3 are not yet on Preview 24: Juanxi chose to push them together, and wants to be asked once before that push.**
 
 Read first, in this order: `AGENTS.md`, `CLAUDE.md`, this file, `docs/settings-redesign/DECISIONS.md` (it overrides everything else, including `REVIEW.md` and the prototypes), then the `REVIEW.md` sections named below.
 
@@ -25,8 +25,8 @@ Read first, in this order: `AGENTS.md`, `CLAUDE.md`, this file, `docs/settings-r
 | 1 | Prototypes updated to `DECISIONS.md` (kit, me, start, permissions, reminders, workflow, onboarding, people) | **Done** |
 | 2 | New officers matrix prototype inside People & teams; Juanxi reviews; 10 new questions answered (§11 items 10–19) | **Done** |
 | 3 | App wave 1: A1 test tools, A2 permissions, A3 one club per account, A4 route-dependency cleanup, A5 new-event bug batch | **Done**, on Preview 24, CI green at `d673f9e` |
-| 4 | App wave 2: B1 teams into People & teams, B2 reminders timeline, B3 navigation + Start here + Club profile + My preferences | **Merged into the work branch, not yet on Preview 24** (needs Juanxi's yes) |
-| 5 | App wave 3: C1 New officers matrix, C2 event workflows | Not started |
+| 4 | App wave 2: B1 teams into People & teams, B2 reminders timeline, B3 navigation + Start here + Club profile + My preferences | **Merged into the work branch**; to be pushed with wave 3 |
+| 5 | App wave 3: C1 New officers matrix, C2 event workflows, C3 two left-over decisions (§11.14, §11.18) | **Merged into the work branch, not yet on Preview 24** (ask Juanxi once, then push waves 2 and 3 together) |
 | 6 | Full checks, CI on Preview 24, Juanxi's acceptance, then ask him about `main` | Not started |
 
 ## What is done
@@ -50,6 +50,11 @@ Read first, in this order: `AGENTS.md`, `CLAUDE.md`, this file, `docs/settings-r
 - **B3 navigation, Start here, Club profile, My preferences** (§2, §3, §9, §11.4, §11.11, §11.19, REVIEW §7), branch `feat/settings-start-me`: three tab groups with new labels (ids unchanged, old links still work); Start here is the first tab; Goals and "Start a new club" hidden (data kept); My preferences without officer-message channel, Busy weeks and Reminder time (data kept); Calendar sync open at the top; the calendar link is stored on the person (`Person.calendarLink`, action `saveCalendarLink`) so it follows the account in server mode; busy weeks no longer used in scheduling (`BUSY_WEEKS_IN_SCHEDULING=false`).
 - Decision records added to the top of `docs/PRODUCT_PLAN.md` (December 5 block).
 
+### Wave 3 (merged into the work branch)
+- **C1 New officers** (§2d, §8, REVIEW §8), branch `feat/settings-new-officers`: the role × item matrix is the editor again (sticky item column and header, team-colour dots, rows grouped by "When", 32 px checkboxes, column/row toggles with Undo, inline add/rename/delete with Undo, one role at a time on phones). Handover readings sit above it, always open. It is the third view of People & teams (`?view=officers`); the "Onboarding & handover" tab is gone and `?tab=onboarding` opens New officers. Drag reorder, "Paste a list" and module editing were removed (`checklistParse.ts` is now unused). No stored shape changed.
+- **C2 Event workflows** (§6, §11.15, REVIEW §4), branch `feat/settings-workflow`: a new task in a team's row is owned by the team lead (else first role, with "No lead set"); "Waits for" is a type-to-search combobox that disables loops and later-due tasks; Connect on canvas fixed; "Paste tasks" replaces Quick entry (asks for team and deadline, adds no dependencies); one selection at a time; side panel in the agreed order; "Usually lasts" in the template header; save hint; conditions "Always" / "Only if …"; dead code removed (`timeline.ts`, `routing.ts`, `milestoneLayout.ts`, `taskLabel.ts`, parts of `model.ts`). No stored shape changed.
+- **C3 left-overs**, branch `feat/settings-followups`: §11.18 a note per open handover in New officers with "N changes not in that copy" and an "Update <first name>'s copy too" button (action `checklistCopyUpdate`, needs `onboarding.edit`, keeps ticks, Undo); §11.14 the New event form asks "Event lasts: 1 day / 2 days", defaulting to the template's "Usually lasts" (`ChangeSet.formInputs.eventDays`, optional).
+
 ## Juanxi's decisions so far
 
 All recorded in `DECISIONS.md` §1–§11. In short:
@@ -59,15 +64,10 @@ All recorded in `DECISIONS.md` §1–§11. In short:
 
 ## What is left
 
-### Stage 4 finish (wave 2)
-1. Ask Juanxi before fast-forwarding `fix/batch1-pre-study-fixes` to the work branch.
+### Push waves 2 and 3 to Preview 24 (next step)
+1. Ask Juanxi once before fast-forwarding `fix/batch1-pre-study-fixes` to the work branch (he chose one push for both waves to save Netlify credits).
 2. Watch PR #24 CI (6 e2e shards + checks). e2e and `npm run words` only run in CI here (Playwright browsers cannot be downloaded in this environment; do not route around that). Read failing job logs with `gh api repos/juanxiwu2005/platypus-officer-hub/actions/jobs/<id>/logs`.
 3. Fix failures on the work branch, push, repeat.
-
-### Stage 5: wave 3 (two parallel worktrees)
-- **C1 New officers matrix** (DECISIONS §2d, §8, REVIEW §8). Make the role × item matrix the main editor again (`src/components/settings/OnboardingChecklist.tsx`, columns in `src/components/settings/onboarding/columns.ts`), restyled: sticky first column and header, rows grouped by "When", 32 px checkbox cells, column and row toggles with Undo, inline add/rename/delete with Undo, phone view one role at a time. Handover readings above it, unfolded. One "Shows on: Handover step 4 · Handoffs board" line. No live preview. It becomes a third view of People & teams ("Chart · Contact list · New officers"); then remove the "Onboarding & handover" tab from `src/components/settings/settingsNav.ts` and map its old `?tab=onboarding` link to People & teams. Reference: `prototypes/people/index.html` (New officers view).
-- **C2 Event workflows** (DECISIONS §6, REVIEW §4). New task in a team's row gets that team's lead role as owner (§6a); "Waits for" becomes a type-to-filter combobox that disables cycles and later-due tasks (§6b). REVIEW §4 plan: one deadline × team board, one selection at a time, ordered side panel, "Paste tasks" replaces Quick entry (no dependencies), "Usually lasts" in the template header, save hint, remove dead code (`timeline.ts`, most of `routing.ts`, `milestoneLayout.ts`, `taskLabel.ts`, parts of `model.ts`). Also §11.14 (ask event length at creation), §11.15 (conditions "Always" / "Only if …"), §11.18 ("Update Jordan's copy too" button). Reference: `prototypes/workflow/index.html`.
-- After both: merge, run all checks, update this file and `docs/PROGRESS.md`, ask Juanxi before pushing to Preview 24.
 
 ### Stage 6
 Full CI on Preview 24, Juanxi's acceptance walk-through, then ask him whether to merge to `main`. Thesis backup sync is pending (no access to Juanxi's computer).
@@ -78,6 +78,9 @@ Full CI on Preview 24, Juanxi's acceptance walk-through, then ask him whether to
 - Old events keep the old step titles (events keep their snapshot).
 - Member onboarding's Reminders screen still asks for a channel and a time.
 - `src/reminders/draft.ts` still holds unused Gmail draft code; `silenceProtocol` day values are unused; `completeSetup` resets the reminder timeline.
+- On the older workflow canvas, pasted tasks still follow the team's route order. Owners are filled from the club's current team leads, also in an event's own copy.
+- When a handover copy is updated, a ticked item the club checklist dropped stays in the copy (a tick is a record).
+- Some code comments still say "Settings → Onboarding".
 - "Team lead overrides the owner role" kept as decided on Nov 28; a team's lead now sets the default event lead.
 - Onboarding setup still says "work groups" (should say "Team", §1.2).
 - Old localStorage calendar-link keys stay until the officer saves the link again.
