@@ -1,4 +1,4 @@
-import type { Anchor } from "../data/types"
+import type { Anchor, StepCond } from "../data/types"
 import { ruleSourceNames } from "../data/rules"
 
 /** Organization lifecycle steps already required by the event generator. */
@@ -23,6 +23,17 @@ const virtual = new Set(["__start__", "__event__", "__end__", "__premerge__", "_
 const keyOf = (item: PolicyItem) => item.key ?? item.stepKey ?? ""
 
 export const isCoreStep = (item: PolicyItem): boolean => core.has(keyOf(item)) || structure.has(keyOf(item))
+
+/**
+ * The purchasing chain of the standard event workflow (Settings redesign §11.5, Juanxi 2026-12-05). These core steps stay
+ * required and cannot be removed, but a new event gets them only when it needs funding: the existing "funding" condition
+ * (the New event form's "Need funding or reimbursement" question). Only events with `createdOn` follow this; older events keep
+ * their tasks. Close-out finance steps (invoice, attendance, reimbursement, finance record) are not part of the chain.
+ */
+export const FUNDING_CHAIN_KEYS = ["budget", "quotes", "budgetRequest", "budgetApproval", "purchaseRequest", "purchaseApproval", "orderPlaced"] as const
+const fundingChain = new Set<string>(FUNDING_CHAIN_KEYS)
+/** The condition a core step of the standard workflow carries, if any. Clubs cannot change it. */
+export const coreCondition = (item: PolicyItem): StepCond | undefined => fundingChain.has(keyOf(item)) ? "funding" : undefined
 export const isAsuStep = (item: PolicyItem): boolean => !!item.ruleIds?.length || item.anchor?.kind === "rule"
 
 /** One deletion rule for the menu, template validator and event reducer. */

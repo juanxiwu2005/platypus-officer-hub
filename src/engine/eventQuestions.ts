@@ -2,7 +2,7 @@ import type { Event, EventCheck, EventChecks, StepCond, StepTemplate, WorkflowBr
 import { EVENT_CHECKLIST } from "../data/eventChecklist"
 import { CONDITIONS, branchMatchesEvent, customCondMet, stepsFor } from "./playbooks"
 import { WORKFLOW_CONDITION_LABELS, branchOf, conditionsOf, isWorkflowCondition, resolveBranches } from "./workflowBranches"
-import { isAsuStep, isCoreStep } from "./workflowPolicy"
+import { coreCondition, isAsuStep, isCoreStep } from "./workflowPolicy"
 import { workflowMilestoneSteps } from "./workflowMilestones"
 
 /*
@@ -69,13 +69,16 @@ export function generationSteps(version: Pick<WorkflowTemplateContent, "steps" |
   return version.milestoneGraph ? workflowMilestoneSteps(version.steps, version.milestoneGraph) : version.steps
 }
 
-/** The conditions this version actually uses. A core task of a standard template is never conditional, so its conditions do not count. */
+/**
+ * The conditions this version actually uses. A core task of a standard template takes no condition of its own, so its conditions do
+ * not count; the standard purchasing chain's funding condition (workflowPolicy.ts coreCondition) does.
+ */
 export function usedConditions(version: Pick<WorkflowTemplateContent, "kind" | "steps" | "branches" | "customConditions">): { standard: StepCond[]; custom: string[] } {
   const definitions = resolveBranches(version.steps, version.branches)
   const standard = new Set<StepCond>(), custom = new Set<string>()
   const known = new Set((version.customConditions ?? []).map(item => item.id))
   for (const step of version.steps) {
-    if (version.kind === "standard" && isCoreStep(step)) continue
+    if (version.kind === "standard" && isCoreStep(step)) { const cond = coreCondition(step); if (cond) standard.add(cond); continue }
     for (const condition of conditionsOf(step, definitions)) if (isWorkflowCondition(condition)) standard.add(condition)
     if (step.customCond !== undefined && known.has(step.customCond)) custom.add(step.customCond)
   }

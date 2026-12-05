@@ -72,7 +72,7 @@ test("Events flow steps open the shared task details with deadlines and rule sou
   else await node.click()
   const panel = page.getByTestId("task-detail")
   await expect(panel).toBeVisible()
-  await expect(panel.getByRole("heading", { name: "Purchase Request" })).toBeVisible()
+  await expect(panel.getByRole("heading", { name: "Submit the purchase request" })).toBeVisible()
   // The shared task details show one Due; the ASU deadline stays in the saved rule-engine output and is not a second date on the panel.
   // The rule source is the official platform the step is filed on, linked from the details.
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("platypus.v1.demo")!).nodes.find((n: { stepKey?: string; eventId?: string }) => n.stepKey === "purchaseRequest" && n.eventId === "e-night") as { clubDeadline: string; officialDeadline: string })

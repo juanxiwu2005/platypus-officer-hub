@@ -29,7 +29,7 @@ export interface WorkflowBuilderProps {
   policy: BuilderPolicy
   /** The date the canvas previews milestone dates from; Settings uses a date 90 days out, an event its own date. */
   eventDate?: string
-  /** Shown as the deadline views' subtitle, e.g. "Speaker series". */
+  /** Shown as the deadline views' subtitle, e.g. "General event". */
   templateName?: string
   /** The template's own conditions. Omit to hide custom-condition editing (run flows). */
   customConditions?: CustomCondition[]

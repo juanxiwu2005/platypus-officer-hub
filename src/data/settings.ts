@@ -407,9 +407,10 @@ export function completeSetup(s: DemoState, d: ClubDraft, rawEvent: unknown, eve
     const { op: _kind, ...fields } = op
     event = { ...fields, id: `setup-event-${s.org.id}`, date: eventDate, goalId: d.goals[0]?.id ?? null, playbookId: "seo-event", ...(branches ? { workflowBranches: structuredClone(branches) } : {}) }
   }
-  const people = d.people.map(p => ({ ...p, name: p.name.trim() }))
   const roles = orderRoles(d.roles.map(r => ({ ...r, displayName: r.displayName.trim() })))
   const president = roles.find(r => r.fn === "president")!
+  // The founder has finished their setup: they hold their seat (src/data/seats.ts). Officers they named join later, on their own welcome.
+  const people = d.people.map(p => ({ ...p, name: p.name.trim(), ...(p.id === president.holderId ? { setupCompletedOn: p.setupCompletedOn ?? s.today } : {}) }))
   const steps = workflow ? withOwners(workflow, roles) : undefined
   const nodes = event ? buildEventNodes(event, roles, steps ? { steps, branches } : {}).map(n => ({ ...n, assignedOn: s.today, ownerVersion: 0 })) : []
   // A confirmed new workspace must not inherit the withdrawn prototype's archived identity.

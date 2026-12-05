@@ -49,12 +49,16 @@ describe("templateQuestions", () => {
   it("counts branch conditions but not unused custom conditions, and ignores conditions on a standard template's core tasks", () => {
     const branched = templateQuestions({ ...content, customConditions: [...content.customConditions!, { id: "cc-2", label: "Rain plan" }], steps: [step("a", "Branch task", { placement: { branchId: "glow", order: 0 } })], branches: [{ id: "glow", title: "Glow sticks", order: 0, side: "before_event", conditions: ["rsvp"] }] })
     expect(ids(branched.workflow)).toEqual(["rsvp"])
-    const standard = templateQuestions({ kind: "standard", steps: [{ ...EVENT_STEPS.find(item => item.key === "budget")!, cond: "media" }] })
+    const standard = templateQuestions({ kind: "standard", steps: [{ ...EVENT_STEPS.find(item => item.key === "plan")!, cond: "media" }] })
     expect(standard.workflow).toEqual([])
+    // §11.5 (2026-12-05): a core task's own condition still does not count, but the purchasing chain's funding condition does.
+    const chain = templateQuestions({ kind: "standard", steps: [{ ...EVENT_STEPS.find(item => item.key === "budget")!, cond: "media" }] })
+    expect(ids(chain.workflow)).toEqual(["funding"])
   })
   it("asks the standard preset's questions without a separate Food dropdown on top of the food question", () => {
     const questions = templateQuestions({ kind: "standard", steps: EVENT_STEPS })
-    expect(ids(questions.workflow)).toEqual(["food", "speaker", "partner", "access", "rsvp"])
+    // Funding is asked since §11.5 (2026-12-05): the purchasing chain is made only when the event needs funding.
+    expect(ids(questions.workflow)).toEqual(["food", "funding", "speaker", "partner", "access", "rsvp"])
     expect(questions.workflow.filter(question => question.label === "Food")).toHaveLength(1)
   })
 })

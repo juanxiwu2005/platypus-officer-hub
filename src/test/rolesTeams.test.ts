@@ -10,8 +10,8 @@ const demo = (): DemoState => ensureWorkflowPresetTeams(seedDemo(undefined, "v2"
 const ids = { lead: "workflow-leadership", ops: "workflow-operations", mkt: "workflow-marketing", fin: "workflow-finance" }
 
 describe("Roles & teams: step counts", () => {
-  it("counts the default template's steps per team (preset grouping of Speaker series)", () => {
-    expect(teamStepCounts(demo())).toEqual({ templateName: "Speaker series", counts: { [ids.lead]: 1, [ids.ops]: 25, [ids.mkt]: 8, [ids.fin]: 12 } })
+  it("counts the default template's steps per team (preset grouping of General event)", () => {
+    expect(teamStepCounts(demo())).toEqual({ templateName: "General event", counts: { [ids.lead]: 1, [ids.ops]: 25, [ids.mkt]: 8, [ids.fin]: 12 } })
   })
   it("uses the latest saved version of the default template before its draft", () => {
     const s = demo()

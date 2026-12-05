@@ -10,9 +10,13 @@ import { RULES } from "./rules"
 import { createWorkflowMilestoneGraph, workflowMilestoneGraphError, workflowMilestoneSteps } from "../engine/workflowMilestones"
 import { sameJson } from "../lib/sameJson"
 import { customConditionsError } from "../engine/eventQuestions"
+import { holdsSeat } from "./seats"
 
 /** This built-in identity is scoped by Org.id; user-created templates use generated IDs. */
 export const STANDARD_WORKFLOW_TEMPLATE_ID = "standard-event"
+/** The standard template's name (Settings redesign §11.5, Juanxi 2026-12-05). It was "Speaker series" before. */
+export const STANDARD_WORKFLOW_TEMPLATE_NAME = "General event"
+export const OLD_STANDARD_WORKFLOW_TEMPLATE_NAME = "Speaker series"
 export const MAX_WORKFLOW_TEMPLATES = 100
 
 const copy = <T,>(value: T): T => structuredClone(value)
@@ -21,16 +25,40 @@ const contentOf = (value: WorkflowTemplateContent): WorkflowTemplateContent => c
 const latestVersion = (template: WorkflowTemplate) => template.versions[template.versions.length - 1]
 const knownRuleIds = new Set([...RULES.map(rule => rule.id), ...EVENT_STEPS.flatMap(step => step.ruleIds ?? [])])
 
+/**
+ * The stored standard template renamed from the old default "Speaker series" to "General event" (§11.5). Only a name that still
+ * equals the old default changes; a name the club chose stays, and so do other templates, step ids and the events already made.
+ * Run when the browser loads saved data (store.tsx) and before the server applies actions (server/core.ts applyForPerson);
+ * getWorkflowTemplates reads through it as well. Returns the same templates when nothing changes.
+ */
+export function renameOldStandardTemplate(templates: WorkflowTemplate[]): WorkflowTemplate[] {
+  const old = (name: string) => name === OLD_STANDARD_WORKFLOW_TEMPLATE_NAME
+  const stale = (template: WorkflowTemplate) => template.id === STANDARD_WORKFLOW_TEMPLATE_ID && (template.versions.some(version => old(version.name)) || (template.draft !== undefined && old(template.draft.name)))
+  if (!templates.some(stale)) return templates
+  return templates.map(template => !stale(template) ? template : {
+    ...template,
+    versions: template.versions.map(version => old(version.name) ? { ...version, name: STANDARD_WORKFLOW_TEMPLATE_NAME } : version),
+    ...(template.draft !== undefined && old(template.draft.name) ? { draft: { ...template.draft, name: STANDARD_WORKFLOW_TEMPLATE_NAME } } : {}),
+  })
+}
+/** The same rename on a whole club; the same object when nothing changes. */
+export function withStandardTemplateName(s: DemoState): DemoState {
+  const templates = s.org.workflowTemplates
+  if (!templates) return s
+  const renamed = renameOldStandardTemplate(templates)
+  return renamed === templates ? s : { ...s, org: { ...s.org, workflowTemplates: renamed } }
+}
+
 /** Read compatibility only: opening Settings must not mutate data or recreate existing event tasks. */
 export function getWorkflowTemplates(s: DemoState): WorkflowTemplate[] {
-  const templates = s.org.workflowTemplates ?? []
+  const templates = renameOldStandardTemplate(s.org.workflowTemplates ?? [])
   if (templates.some(template => template.id === STANDARD_WORKFLOW_TEMPLATE_ID)) return copy(templates)
   const steps = withOwners(copy(orgSteps(s)), s.roles)
   const stepTeams = presetWorkflowStepTeams(s, steps)
   const standard: WorkflowTemplate = {
     id: STANDARD_WORKFLOW_TEMPLATE_ID,
     updatedOn: s.org.eventWorkflow?.updatedOn ?? s.today,
-    versions: [{ version: 1, savedOn: s.org.eventWorkflow?.updatedOn ?? s.today, name: "Speaker series", description: s.org.eventWorkflow?.summary ?? "Standard organization event workflow.", kind: "standard", steps, ...(steps.length && steps.every(step => !!stepTeams[step.key]) ? { teamMap: { version: 1, workflowId: STANDARD_WORKFLOW_TEMPLATE_ID, stepTeams } } : {}), ...(s.org.eventWorkflow?.branches ? { branches: copy(s.org.eventWorkflow.branches) } : {}) }],
+    versions: [{ version: 1, savedOn: s.org.eventWorkflow?.updatedOn ?? s.today, name: STANDARD_WORKFLOW_TEMPLATE_NAME, description: s.org.eventWorkflow?.summary ?? "Standard organization event workflow.", kind: "standard", steps, ...(steps.length && steps.every(step => !!stepTeams[step.key]) ? { teamMap: { version: 1, workflowId: STANDARD_WORKFLOW_TEMPLATE_ID, stepTeams } } : {}), ...(s.org.eventWorkflow?.branches ? { branches: copy(s.org.eventWorkflow.branches) } : {}) }],
   }
   return [standard, ...copy(templates)]
 }
@@ -220,7 +248,7 @@ export function discardWorkflowTemplateDraft(s: DemoState, id: string): DemoStat
 export function originalWorkflowPreset(s: DemoState, baseVersion: number): WorkflowTemplateDraft {
   const steps = withOwners(copy(EVENT_STEPS), s.roles)
   const stepTeams = presetWorkflowStepTeams(s, steps)
-  return { name: "Speaker series", description: "Standard organization event workflow.", kind: "standard", teamExecution: "dependencies", steps, baseVersion, teamMap: { version: 1, workflowId: STANDARD_WORKFLOW_TEMPLATE_ID, stepTeams }, milestoneGraph: createWorkflowMilestoneGraph(steps, stepTeams) }
+  return { name: STANDARD_WORKFLOW_TEMPLATE_NAME, description: "Standard organization event workflow.", kind: "standard", teamExecution: "dependencies", steps, baseVersion, teamMap: { version: 1, workflowId: STANDARD_WORKFLOW_TEMPLATE_ID, stepTeams }, milestoneGraph: createWorkflowMilestoneGraph(steps, stepTeams) }
 }
 
 /** Replace the preset's draft with the original Platypus preset. It becomes a new version only when saved; saved versions and activities are not touched. */
@@ -293,7 +321,9 @@ export function instantiateWorkflowTemplate(s: DemoState, event: Event, selectio
   const withRun: Event = { ...facts, ...(Object.keys(customChecks).length ? { customChecks } : {}), ...(snapshot.branches ? { workflowBranches: copy(snapshot.branches) } : {}), workflowRun: { id: runId, templateId: selection.templateId, templateVersion: version.version, templateName: version.name, snapshot } }
   const generated = buildEventNodes(withRun, s.roles, { steps: snapshot.milestoneGraph ? workflowMilestoneSteps(snapshot.steps, snapshot.milestoneGraph) : snapshot.steps, branches: snapshot.branches, mode: snapshot.kind, explicitOwnersOnly: true, restoreMissingCore: false })
   const ids = new Map(generated.map(node => [node.id, `${runId}:${node.stepKey}`]))
-  const nodes = generated.map(node => ({ ...node, id: ids.get(node.id)!, dependsOn: node.dependsOn.map(id => ids.get(id)!).filter(Boolean), workflowSource: { runId, templateId: selection.templateId, templateVersion: version.version, templateStepId: node.stepKey! }, ...(stepTeams[node.stepKey!] && teamIds.has(stepTeams[node.stepKey!]) ? { teamId: stepTeams[node.stepKey!] } : {}), assignedOn: s.today, ownerVersion: 0, acceptedOn: node.ownerId ? s.today : null }))
+  // Only someone who holds their seat is an accepted assignee (§11.5): a task for a seat nobody holds yet waits in Not claimed, named to them.
+  const ready = (ownerId: string | null) => ownerId !== null && holdsSeat(s, ownerId)
+  const nodes = generated.map(node => ({ ...node, id: ids.get(node.id)!, dependsOn: node.dependsOn.map(id => ids.get(id)!).filter(Boolean), workflowSource: { runId, templateId: selection.templateId, templateVersion: version.version, templateStepId: node.stepKey! }, ...(stepTeams[node.stepKey!] && teamIds.has(stepTeams[node.stepKey!]) ? { teamId: stepTeams[node.stepKey!] } : {}), assignedOn: s.today, ownerVersion: 0, status: ready(node.ownerId) ? "accepted" as const : "unclaimed" as const, acceptedOn: ready(node.ownerId) ? s.today : null }))
   if (nodes.some(node => s.nodes.some(old => old.id === node.id))) return fail("A task with this execution ID already exists. No tasks were added.")
   return { event: withRun, nodes }
 }

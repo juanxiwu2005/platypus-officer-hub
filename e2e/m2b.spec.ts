@@ -55,8 +55,9 @@ test("the event form asks only what changes the plan, then the plan is checked",
   const form = page.getByTestId("plan-form")
   await expect(form.getByLabel("Type")).toHaveCount(0)
   await expect(form.getByRole("combobox", { name: "Funding", exact: true })).toHaveCount(0)
-  // Owner decision, Dec 3 2026: only the chosen version's questions; the standard preset has no funding-conditioned task.
-  await expect(form.getByRole("checkbox", { name: "Need funding or reimbursement" })).toHaveCount(0)
+  // Owner decision, Dec 3 2026: only the chosen version's questions. Since §11.5 (Dec 5 2026) the standard preset's money
+  // chain needs funding, so the funding question is asked, and it starts unticked.
+  await expect(form.getByRole("checkbox", { name: "Need funding or reimbursement" })).not.toBeChecked()
   await expect(form.getByRole("group", { name: "ASU requirements" })).toBeVisible()
   await form.getByLabel("Event name").fill("Stage Night")
   await form.getByLabel("Date").fill("2026-12-03")

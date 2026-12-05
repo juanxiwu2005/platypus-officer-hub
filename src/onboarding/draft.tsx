@@ -9,7 +9,7 @@ import { withOwners } from "../engine/workflow"
 import type { ConstitutionDoc } from "../components/setup/ConstitutionStep"
 import type { ConstitutionRead } from "../lib/constitution"
 import { deleteJson, loadJson, saveJson } from "../lib/localDocs"
-import { presetGroups, type SetupStart } from "./founder/setup/groups"
+import { presetGroups, rolesForStart, type SetupStart } from "./founder/setup/groups"
 
 /** The AI's reading of the constitution while the president keeps going. Shared by every setup entry. */
 export type Reading = { status: "idle" } | { status: "reading" } | { status: "ready"; read: ConstitutionRead; note: string; retry: boolean; pending: number }
@@ -64,10 +64,12 @@ const newTab = () => { const id = crypto.randomUUID(); writeTab(id); return id }
 
 /**
  * A new walkthrough starts with the standard rules and an empty workspace. The current president can keep their fictional profile.
+ * The club starts with the standard officers and only its founding member (Settings redesign §11.5): no other officer of the club this
+ * browser shows is copied in, so a real club never inherits sample officers. "How to start" replaces the roles again in any case.
  */
 export function freshDraft(state: DemoState): OnboardingDraft {
   const base = clubDraft(state)
-  const club: ClubDraft = { ...base, name: "", mission: "", goals: [], workspace: { calendarUrl: "", messaging: "email", driveLink: "", planningNotes: "", files: [] } }
+  const club: ClubDraft = { ...base, ...rolesForStart("standard", base), name: "", mission: "", goals: [], workspace: { calendarUrl: "", messaging: "email", driveLink: "", planningNotes: "", files: [] } }
   return {
     club, doc: null, reading: { status: "idle" }, applied: false, structureTouched: false, missionTouched: false,
     steps: withOwners(EVENT_STEPS, club.roles), workflowTouched: false,

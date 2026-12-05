@@ -401,6 +401,12 @@ export interface Event {
   cancelledOn?: string
   /** Archived: hidden from the event list, every record kept; only a held or cancelled event can be archived. */
   archived?: boolean
+  /**
+   * The club day this event was created from a workflow (Settings redesign §11.5, Juanxi 2026-12-05). Two rules follow from it:
+   * no generated deadline or start falls before this day (engine/schedule.ts), and the standard purchasing chain is made only when
+   * the event needs funding (engine/playbooks.ts). Absent on events made earlier: they keep their tasks and dates as they were.
+   */
+  createdOn?: string
 }
 
 /** What Delete removed, kept until the next delete or until Undo, so Undo can put it all back. */

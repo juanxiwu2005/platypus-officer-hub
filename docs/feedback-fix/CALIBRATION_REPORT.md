@@ -76,19 +76,19 @@ These steps—speaker, advisor, safety, alcohol, drones, RSVP, etc.—are absent
 <!-- conditional:start -->
 | Conditional step | Start | Due | ASU deadline | Deadline source (engine explanation) |
 | --- | --- | --- | --- | --- |
-| Partner Meeting | 2027-03-10 (Wed) | 2027-03-12 (Fri) | — | Must be done before “Speaker SAP Headshot” starts (Mon, Mar 15) |
-| Speaker SAP Headshot | 2027-03-15 (Mon) | 2027-03-18 (Thu) | — | Must be done before “Partner Travel Plan” starts (Fri, Mar 19) |
-| Partner Travel Plan | 2027-03-19 (Fri) | 2027-03-24 (Wed) | — | Must be done before “Partner Speaker Review” starts (Thu, Mar 25) |
-| Partner Speaker Review | 2027-03-25 (Thu) | 2027-03-29 (Mon) | — | Must be done before “Parking Validation” starts (Tue, Mar 30) |
-| Parking Validation | 2027-03-30 (Tue) | 2027-04-01 (Thu) | — | Must be done before “Full Check Alert Changes” starts (Fri, Apr 2) |
-| Advisor Involved | 2027-01-28 (Thu) | 2027-02-01 (Mon) | — | Must be done before “Accessibility Check” starts (Tue, Feb 2) |
-| Accessibility Check | 2027-02-02 (Tue) | 2027-02-08 (Mon) | — | Must be done before “Security” starts (Tue, Feb 9) |
-| Security | 2027-02-09 (Tue) | 2027-02-16 (Tue) | — | Must be done before “EAMS Plan” starts (Wed, Feb 17) |
-| EAMS Plan | 2027-02-17 (Wed) | 2027-02-23 (Tue) | — | Must be done before “Permit Insurance” starts (Wed, Feb 24) |
-| Permit Insurance | 2027-02-24 (Wed) | 2027-03-02 (Tue) | — | Must be done before “Alcohol Permit” starts (Wed, Mar 3) |
-| Alcohol Permit | 2027-03-03 (Wed) | 2027-03-25 (Thu) | 2027-04-01 (Thu) | Must be done before “School Admin Approval” starts (Fri, Mar 26) |
-| Drone Approval | 2027-03-15 (Mon) | 2027-03-25 (Thu) | 2027-04-01 (Thu) | Must be done before “School Admin Approval” starts (Fri, Mar 26) |
-| School Admin Approval | 2027-03-26 (Fri) | 2027-04-01 (Thu) | — | Must be done before “Full Check Alert Changes” starts (Fri, Apr 2) |
+| Meet the partner | 2027-03-10 (Wed) | 2027-03-12 (Fri) | — | Must be done before “Collect speaker details” starts (Mon, Mar 15) |
+| Collect speaker details | 2027-03-15 (Mon) | 2027-03-18 (Thu) | — | Must be done before “Plan guest travel” starts (Fri, Mar 19) |
+| Plan guest travel | 2027-03-19 (Fri) | 2027-03-24 (Wed) | — | Must be done before “Review guest requirements” starts (Thu, Mar 25) |
+| Review guest requirements | 2027-03-25 (Thu) | 2027-03-29 (Mon) | — | Must be done before “Arrange guest parking” starts (Tue, Mar 30) |
+| Arrange guest parking | 2027-03-30 (Tue) | 2027-04-01 (Thu) | — | Must be done before “Run the final check” starts (Fri, Apr 2) |
+| Involve the advisor | 2027-01-28 (Thu) | 2027-02-01 (Mon) | — | Must be done before “Check accessibility” starts (Tue, Feb 2) |
+| Check accessibility | 2027-02-02 (Tue) | 2027-02-08 (Mon) | — | Must be done before “Plan security” starts (Tue, Feb 9) |
+| Plan security | 2027-02-09 (Tue) | 2027-02-16 (Tue) | — | Must be done before “Write the EAMS plan” starts (Wed, Feb 17) |
+| Write the EAMS plan | 2027-02-17 (Wed) | 2027-02-23 (Tue) | — | Must be done before “Get permits and insurance” starts (Wed, Feb 24) |
+| Get permits and insurance | 2027-02-24 (Wed) | 2027-03-02 (Tue) | — | Must be done before “Get the alcohol permit” starts (Wed, Mar 3) |
+| Get the alcohol permit | 2027-03-03 (Wed) | 2027-03-25 (Thu) | 2027-04-01 (Thu) | Must be done before “Get school approval” starts (Fri, Mar 26) |
+| Get drone approval | 2027-03-15 (Mon) | 2027-03-25 (Thu) | 2027-04-01 (Thu) | Must be done before “Get school approval” starts (Fri, Mar 26) |
+| Get school approval | 2027-03-26 (Fri) | 2027-04-01 (Thu) | — | Must be done before “Run the final check” starts (Fri, Apr 2) |
 | Open RSVPs | 2027-03-24 (Wed) | 2027-03-26 (Fri) | — | RSVPs open three weeks ahead |
 <!-- conditional:end -->
 
