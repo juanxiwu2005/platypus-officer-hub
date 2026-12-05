@@ -164,7 +164,7 @@ export function WorkflowBuilder({ state, steps, branches, stepTeams, graph: inpu
     const adoption = adoptDeadlineGroups(steps, graph)
     if (!commit({ ...snapshot, steps: adoption.steps, milestoneGraph: adoption.graph })) return
     const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`
-    setNotice(`Moved ${plural(adoption.moved.length, "deadline", "deadlines")} earlier; ${plural(adoption.materialized, "route link is", "route links are")} now explicit Waits for.`)
+    setNotice(`Moved ${plural(adoption.moved.length, "deadline", "deadlines")} earlier; ${plural(adoption.droppedRouteLinks, "route link no longer counts", "route links no longer count")} as Waits for.`)
   }
   return <section className="wfb form-stack" data-testid="workflow-builder" aria-label="Workflow builder">
     <div className="wfb-card">

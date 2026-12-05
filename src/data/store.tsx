@@ -20,6 +20,7 @@ import { applySchedule, computeSchedule, topoOrder, type Schedule } from "../eng
 import { buildEventNodes, CORE_EVENT_STEP_KEYS, EVENT_STEPS, orgSteps } from "../engine/playbooks"
 import { newWorkflowTemplate, saveWorkflowTemplateDraft, publishWorkflowTemplate, duplicateWorkflowTemplate, setDefaultWorkflowTemplate, discardWorkflowTemplateDraft, restoreWorkflowPreset } from "./workflowTemplates"
 import { applySetupTeams, ensureWorkflowPresetTeams } from "./workflowTeamDefaults"
+import { withoutRouteDerivedDependencies } from "./routeDependencyCleanup"
 import { saveWorkflowTeams } from "./workflowTeamSettings"
 import { nextCounter } from "../lib/ids"
 import { PHASES, ancestorsOf, cleanPatch, createsLoop, phaseOrderOf, type StepEdit } from "../lib/stepOrder"
@@ -418,12 +419,16 @@ function cleanBudgetPatch(raw: Partial<Omit<BudgetLineItem, "id">>): Partial<Omi
  * Internal calls use coreReducer so a nested action is not recorded twice. Returns the same object when nothing changed.
  */
 export function reducer(state: DemoState, action: Action): DemoState {
-  const next = coreReducer(state, action)
-  if (next === state) return state
+  // DECISIONS.md §1.4: the one-time cleanup of route-made Waits for runs before the action, so the action sees cleaned templates.
+  // The server runs this reducer through applyForPerson, so a club saved there is cleaned too. The cleanup is kept only with a change
+  // the action makes, so an action that changes nothing is still reported as refused.
+  const base = withoutRouteDerivedDependencies(state)
+  const next = coreReducer(base, action)
+  if (next === base) return state
   // First-time setup replaces the demo club with a new one, so its record starts again from the new club's data.
   if (action.type === "completeSetup") { const { activity: _old, cheers: _oldCheers, learning: _oldLearning, ...fresh } = next; void _old; void _oldCheers; void _oldLearning; return withActivityBackfill(fresh) }
-  if (action.type === "reset" || action.type === "replace") return withEventCreatorRoles(withActivityBackfill(withSanitizedLearning(withSanitizedReadings(withSanitizedCheers(withSanitizedChecklists(withSanitizedMeetings(next)))))))
-  return withActivity(state, next, action, actorOf(state, action))
+  if (action.type === "reset" || action.type === "replace") return withoutRouteDerivedDependencies(withEventCreatorRoles(withActivityBackfill(withSanitizedLearning(withSanitizedReadings(withSanitizedCheers(withSanitizedChecklists(withSanitizedMeetings(next))))))))
+  return withActivity(base, next, action, actorOf(base, action))
 }
 
 /** Who an action is done by: the task-link holder, Platypus for automatic reminders, otherwise the viewer. */
@@ -833,7 +838,7 @@ export function loadStateWithNotice(): { state: DemoState; notice: StorageNotice
 }
 
 function normalizeLoadedDemo(state: DemoState): DemoState {
-  return withEventCreatorRoles(withActivityBackfill(withSanitizedLearning(withSanitizedReadings(withSanitizedCheers(withSanitizedChecklists(withSanitizedMeetings(withCurrentReminders(ensureWorkflowPresetTeams(withOrgSettingsDefaults(state))))))))))
+  return withoutRouteDerivedDependencies(withEventCreatorRoles(withActivityBackfill(withSanitizedLearning(withSanitizedReadings(withSanitizedCheers(withSanitizedChecklists(withSanitizedMeetings(withCurrentReminders(ensureWorkflowPresetTeams(withOrgSettingsDefaults(state)))))))))))
 }
 
 /** Protect changes to the sample club as well as clubs already created in setup. */

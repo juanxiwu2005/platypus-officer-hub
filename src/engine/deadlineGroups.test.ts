@@ -26,13 +26,18 @@ describe("deadline groups: adopting the standard Speaker series workflow", () =>
     expect(adopted.graph.deadlineGroups!.length).toBeLessThanOrEqual(MAX_DEADLINE_GROUPS)
   })
 
-  it("keeps every prerequisite that the old routes implied, now as explicit Waits for", () => {
-    const before = new Map(workflowMilestoneSteps(steps, graph).map(step => [step.key, new Set(step.dependsOn)]))
-    const after = new Map(workflowMilestoneSteps(adopted.steps, adopted.graph).map(step => [step.key, new Set(step.dependsOn)]))
-    for (const [key, parents] of before) expect([...after.get(key)!].sort()).toEqual([...parents].sort())
-    expect(adopted.materialized).toBeGreaterThan(0)
-    // The authored steps carry them now; the routes add nothing.
-    for (const step of adopted.steps) expect(new Set(step.dependsOn)).toEqual(after.get(step.key))
+  // DECISIONS.md §1.4 (2026-12-05): until then adoption copied every route link into Waits for. Now only the explicit
+  // Waits for stay, route links stop applying, and the graph is marked so the one-time cleanup leaves it alone.
+  it("keeps exactly the explicit Waits for; the old route links stop applying and are counted", () => {
+    const effective = workflowMilestoneSteps(adopted.steps, adopted.graph)
+    for (const [index, step] of steps.entries()) {
+      expect(adopted.steps[index].dependsOn).toEqual(step.dependsOn)
+      expect(new Set(effective[index].dependsOn)).toEqual(new Set(step.dependsOn ?? []))
+    }
+    const routeOnly = workflowMilestoneSteps(steps, graph).reduce((count, step, index) => count + (step.dependsOn ?? []).filter(id => !(steps[index].dependsOn ?? []).includes(id)).length, 0)
+    expect(routeOnly).toBeGreaterThan(0)
+    expect(adopted.droppedRouteLinks).toBe(routeOnly)
+    expect(adopted.graph.routeLinksCleared).toBe(true)
   })
 
   it("never moves a deadline later, and leaves every ASU date exactly where the rule engine put it", () => {
