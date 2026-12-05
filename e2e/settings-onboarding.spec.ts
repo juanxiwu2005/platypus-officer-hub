@@ -73,7 +73,7 @@ test("New officers is the third view of People & teams; the old Onboarding tab i
   await expect(page.getByTestId("org-chart")).toBeVisible()
 })
 
-test("the starter shows as a matrix: rows grouped by When, team-ordered role headers with dots, real checkboxes, and no tags or modules", async ({ page }) => {
+test("the starter shows as a matrix: rows grouped by When, team-ordered role headers with dots, real checkboxes, and no tags or modules", async ({ page }, info) => {
   await open(page)
   await startStarter(page)
   await expect(page.getByTestId("onboarding-group").locator(".ck-gh")).toHaveText([/^Day 1/, /^Day 3/, /^Week 1/, /^Week 2/, /^Month 1/, /^No deadline/])
@@ -99,7 +99,8 @@ test("the starter shows as a matrix: rows grouped by When, team-ordered role hea
   expect(Math.min(target.width, target.height)).toBeGreaterThanOrEqual(32)
   await cell.uncheck()
   await expect.poll(async () => itemOf(await checklist(page), "Join the officer group chat")?.hiddenFor).toEqual(["r-pres"])
-  await expect(row(page, "Join the officer group chat").getByRole("checkbox", { name: "All roles get Join the officer group chat", exact: true })).not.toBeChecked()
+  // A phone shows one role at a time, so the All roles column is only on wider screens.
+  if (info.project.name !== "mobile") await expect(row(page, "Join the officer group chat").getByRole("checkbox", { name: "All roles get Join the officer group chat", exact: true })).not.toBeChecked()
   expect(await noOverflow(page)).toBeLessThanOrEqual(0)
   expect(await serious(page)).toEqual([])
 })
@@ -250,28 +251,36 @@ test("at 1440px role names are not cut, rows are zebra-striped, and only the fra
 test("the header stays frozen while scrolling down to the last item, and focused rows are never hidden under it", async ({ page }) => {
   await open(page)
   await startStarter(page)
-  // Scroll the page until the frame sits under the top bar, then scroll the frame itself down to the last item.
-  await page.getByTestId("onboarding-frame").evaluate(wrap => scrollBy(0, wrap.getBoundingClientRect().top - (document.querySelector(".topbar")?.getBoundingClientRect().bottom ?? 0) - 8))
-  await row(page, "Day 30 review").evaluate(el => el.scrollIntoView({ block: "nearest" }))
+  // Scroll whatever holds the page (the window, or the main column on a computer) until the frame sits under the top bar, then
+  // scroll only the frame itself down to the last item. scrollIntoView would also move the page and push the header above the bar.
+  await page.getByTestId("onboarding-frame").evaluate(async wrap => {
+    const bar = document.querySelector(".topbar")?.getBoundingClientRect().bottom ?? 0
+    let holder = wrap.parentElement
+    while (holder && !(holder.scrollHeight > holder.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(holder).overflowY))) holder = holder.parentElement
+    ;(holder ?? document.scrollingElement!).scrollBy(0, wrap.getBoundingClientRect().top - bar - 8)
+    wrap.scrollTop = wrap.scrollHeight
+    await new Promise(r => setTimeout(r, 50))
+  })
   await expect(row(page, "Day 30 review")).toBeInViewport()
-  const seen = await matrix(page).locator("thead").evaluate(thead => {
-    const r = thead.getBoundingClientRect(), bar = document.querySelector(".topbar")?.getBoundingClientRect().bottom ?? 0
+  // Measured on a header cell: the cells are what stick, and a table section's own box stays where the table put it.
+  const seen = await matrix(page).locator("thead th.ck-it").evaluate(cell => {
+    const thead = cell.closest("thead")!, r = cell.getBoundingClientRect(), bar = document.querySelector(".topbar")?.getBoundingClientRect().bottom ?? 0
     const hit = document.elementFromPoint(r.left + 30, r.top + r.height / 2)
     return { onTop: !!hit && thead.contains(hit), belowBar: r.top >= bar - 1, inViewport: r.top >= 0 && r.bottom <= innerHeight }
   })
   expect(seen).toEqual({ onTop: true, belowBar: true, inViewport: true })
   // The first group is under the header now, not beside it.
-  const [head, first] = [(await matrix(page).locator("thead").boundingBox())!, (await group(page, "day1").locator(".ck-group").boundingBox())!]
+  const [head, first] = [(await matrix(page).locator("thead th.ck-it").boundingBox())!, (await group(page, "day1").locator(".ck-group").boundingBox())!]
   expect(first.y).toBeLessThan(head.y)
   const hidden = await page.getByTestId("onboarding-frame").evaluate(async wrap => {
-    const thead = wrap.querySelector("thead")!
+    const head = wrap.querySelector("thead th.ck-it")!
     wrap.scrollTop = wrap.scrollHeight
     await new Promise(r => setTimeout(r, 50))
     const out: string[] = []
     for (const f of [...wrap.querySelectorAll<HTMLButtonElement>("button.ck-ttl")].reverse()) {
       f.focus()
       await new Promise(r => setTimeout(r, 0))
-      const fr = f.getBoundingClientRect(), hr = thead.getBoundingClientRect()
+      const fr = f.getBoundingClientRect(), hr = head.getBoundingClientRect()
       if (fr.top < hr.bottom - 1) out.push(`${f.textContent}: ${Math.round(hr.bottom - fr.top)}px`)
     }
     return out

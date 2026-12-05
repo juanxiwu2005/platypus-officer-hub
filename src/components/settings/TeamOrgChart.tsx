@@ -104,13 +104,17 @@ function TeamMenu({ anchor, title, teams, current, onPick, onEdit, onClose }: {
   useLayoutEffect(() => {
     const el = box.current
     if (!el) return
-    setAt(place(anchor, el.offsetHeight))
+    const next = place(anchor, el.offsetHeight)
+    // Placed before focusing, and focused without scrolling: on a phone a scroll from the focus would close the menu it just opened.
+    el.style.left = `${next.left}px`; el.style.top = `${next.top}px`
+    setAt(next)
     const checked = el.querySelector<HTMLElement>('[aria-checked="true"]') ?? el.querySelector<HTMLElement>("button")
-    checked?.focus()
+    checked?.focus({ preventScroll: true })
   }, [anchor])
   useEffect(() => {
     const outside = (event: PointerEvent) => { if (!box.current?.contains(event.target as Node) && !anchor.contains(event.target as Node)) close.current(false) }
-    const away = () => close.current(false)
+    // Scrolling the page moves the button away from the menu, so the menu closes; scrolling the menu's own list does not.
+    const away = (event: Event) => { if (!(event.target instanceof Node && box.current?.contains(event.target))) close.current(false) }
     document.addEventListener("pointerdown", outside, true)
     window.addEventListener("resize", away)
     window.addEventListener("scroll", away, true)

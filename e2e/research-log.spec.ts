@@ -172,9 +172,10 @@ test("a short session is exported whole: walkthrough, a reminder, clicks, a rule
   const answerText = await page.evaluate(() => JSON.parse(localStorage.getItem("platypus.v1.chat") ?? "[]").flatMap((m: { cards?: { answer?: string }[] }) => (m.cards ?? []).map(card => card.answer).filter(Boolean)))
   expect(answerText.length).toBeGreaterThan(0)
   for (const text of answerText) expect(logged).not.toContain(String(text).slice(0, 60))
-  // the two outside pages were stopped, and nothing else left the browser
-  expect(outside.some(u => u.includes("mail.google.com"))).toBe(true)
-  expect(outside.length).toBe(2)
+  // the one outside page (the cited handbook) was stopped, and nothing else left the browser. Settings redesign §7a removed the Gmail
+  // draft link, so no mail page opens any more.
+  expect(outside.some(u => u.includes("mail.google.com"))).toBe(false)
+  expect(outside.length).toBe(1)
   // a sensible size for this session (measured 2026-11-07 with the typing entries: 42 on a computer, 40 on a phone)
   expect(log.length).toBeLessThan(80)
 })

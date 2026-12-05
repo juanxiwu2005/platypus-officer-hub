@@ -61,7 +61,12 @@ async function openLegacy(page: Page, mode: ReminderMode, options: { history?: b
   const loaded = await read(page)
   expect(node(loaded).clubDeadline).toBe(TODAY)
   // The automatic upgrade keeps every setting and all earlier history.
-  expect(loaded.org.settings).toEqual(scheduled.org.settings)
+  if (options.noTimeline) {
+    // A save without the timeline gets one filled from its limit of 2: the club-deadline and check steps, no nudge or overdue step.
+    const { reminderTimeline, ...rest } = loaded.org.settings
+    expect(rest).toEqual(scheduled.org.settings)
+    expect(reminderTimeline?.stages).toEqual({ start: true, nudge: false, club: true, check: true, over: false })
+  } else expect(loaded.org.settings).toEqual(scheduled.org.settings)
   expect(loaded.nudges).toEqual(scheduled.nudges)
   return loaded
 }
