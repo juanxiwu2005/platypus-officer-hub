@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useId, useMemo, useState } from "react"
 import type { DemoState, StepTemplate, WorkflowBranch, WorkflowMilestoneGraph } from "../../data/types"
 import { MAX_STEPS } from "../../engine/workflow"
 import { createWorkflowMilestoneGraph, workflowMilestoneGraphError, workflowMilestoneSteps, WORKFLOW_START, WORKFLOW_DAY_ONE } from "../../engine/workflowMilestones"
@@ -43,6 +43,7 @@ export function WorkflowBuilder({ state, steps, branches, stepTeams, graph: inpu
   const [error, setError] = useState<string | null>(null)
   const [connectFrom, setConnectFrom] = useState<string | null>(null)
   const [eventDate, setEventDate] = useState(() => initialEventDate ?? addDays(state.today, 90))
+  const lastsId = useId()
   // Bulk assignment: while selectMode is on, canvas task clicks toggle `checked` instead of opening Details.
   const [selectMode, setSelectMode] = useState(false)
   const [checked, setChecked] = useState<Set<string>>(() => new Set())
@@ -181,8 +182,10 @@ export function WorkflowBuilder({ state, steps, branches, stepTeams, graph: inpu
           setHistory(items => items.slice(0, -1)); setError(null); setNotice(null); setConnectFrom(null); stopSelect()
           onChange(previous.steps, previous.branches, previous.stepTeams, previous.milestoneGraph, previous.customConditions)
         }}><span aria-hidden="true">↶</span> Undo</button>
-        <div className="seg" role="group" aria-label="Workflow length">
-          {([1, 2] as const).map(count => <button key={count} type="button" aria-pressed={graph.eventDays.length === count} onClick={() => { if (graph.eventDays.length !== count) commit(setMilestoneDayCount(snapshot, count)) }}>{count}-day</button>)}
+        {/* REVIEW §4: the template says how long its events usually last; an event's own copy says how long that event lasts. */}
+        <span className="wfb-lasts" id={`${lastsId}-label`}>{initialEventDate ? "Event lasts" : "Usually lasts"}</span>
+        <div className="seg" role="group" aria-labelledby={`${lastsId}-label`}>
+          {([1, 2] as const).map(count => <button key={count} type="button" aria-pressed={graph.eventDays.length === count} onClick={() => { if (graph.eventDays.length !== count) commit(setMilestoneDayCount(snapshot, count)) }}>{count === 1 ? "1 day" : "2 days"}</button>)}
         </div>
       </div>
       <div className="wfb-tools">

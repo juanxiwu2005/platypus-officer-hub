@@ -4,7 +4,7 @@ import type { DemoState, WorkflowTemplate, WorkflowTemplateContent } from "../sr
 import { getWorkflowTemplates } from "../src/data/workflowTemplates"
 import { addDays } from "../src/lib/dates"
 import { noOverflow } from "./helpers"
-import { openAdvanced, openMenu, waitForDraftSave } from "./workflowLegacyHelpers"
+import { openAdvanced, openMenu, pasteTasks, waitForDraftSave } from "./workflowLegacyHelpers"
 import { dragToSlot } from "./workflowDrag"
 
 type Content = WorkflowTemplateContent
@@ -65,13 +65,8 @@ async function newTemplate(page: Page, name: string) {
 }
 
 async function addTasks(page: Page, titles: string[], teamId: string) {
-  const builder = page.getByTestId("workflow-builder")
-  await builder.getByRole("button", { name: "Quick entry", exact: true }).click()
-  await builder.getByLabel("Task names", { exact: true }).fill(titles.join("\n"))
-  await builder.getByRole("combobox", { name: "Assign team", exact: true }).selectOption(teamId)
-  const state = await read(page)
-  await builder.getByRole("combobox", { name: "Assign role", exact: true }).selectOption(state.roles.find(role => role.holderId === state.viewerId)!.id)
-  await builder.getByRole("button", { name: "Add tasks", exact: true }).click()
+  // Paste tasks (REVIEW §4): no Waits for links; the owner is the team's default (§6a).
+  await pasteTasks(page, titles, teamId)
   await waitForDraftSave(page)
 }
 
@@ -158,7 +153,6 @@ test("independent teams keep parallel starting columns while their tasks remain 
   await addTasks(page, ["Publish volunteer outreach announcement"], marketing)
   const definition = await publish(page, id, 1)
   expect(definition.steps.every(step => !step.dependsOn?.length)).toBe(true)
-  await builder.getByRole("button", { name: "Flow", exact: true }).click()
   const positions = await Promise.all(definition.steps.map(async step => {
     const element = builder.getByTestId(`workflow-task-${step.key}`)
     return { col: await element.getAttribute("data-col"), box: await element.boundingBox() }
@@ -184,7 +178,6 @@ test("real pointer reordering preserves IDs and dates, supports Undo, and only a
   const oldTasks = (await read(page)).nodes.filter(node => node.eventId === oldEvent.id)
   await open(page)
   await page.getByRole("combobox", { name: "Saved workflow", exact: true }).selectOption(id)
-  await builder.getByRole("button", { name: "Flow", exact: true }).click()
   const source = originalKeys[2], target = originalKeys[1]
   const nextOrder = [originalKeys[0], source, target]
   await dragBefore(page, source, target, isMobile)
@@ -223,14 +216,16 @@ test("reordering through a cross-team dependency loop is refused without changin
   const operations = state.org.workflowPresetTeamIds!.operations!, marketing = state.org.workflowPresetTeamIds!.marketing!
   await addTasks(page, ["Agree partner visit", "Confirm partner arrival"], operations)
   await addTasks(page, ["Publish partner announcement"], marketing)
-  await builder.getByRole("button", { name: "Flow", exact: true }).click()
   let current = await draft(page, id)
   const [a, c, b] = current.steps
   await builder.getByRole("button", { name: `Edit ${b.title}`, exact: true }).click()
-  await page.getByRole("combobox", { name: "Add prerequisite", exact: true }).selectOption(a.key)
+  // Waits for is a search box (§6b): type the task's name and press Enter on the first match.
+  await page.getByRole("combobox", { name: "Waits for", exact: true }).fill(a.title)
+  await page.getByRole("combobox", { name: "Waits for", exact: true }).press("Enter")
   await closeRail(page)
   await builder.getByRole("button", { name: `Edit ${c.title}`, exact: true }).click()
-  await page.getByRole("combobox", { name: "Add prerequisite", exact: true }).selectOption(b.key)
+  await page.getByRole("combobox", { name: "Waits for", exact: true }).fill(b.title)
+  await page.getByRole("combobox", { name: "Waits for", exact: true }).press("Enter")
   await closeRail(page)
   await waitForDraftSave(page)
   current = await draft(page, id)
@@ -245,7 +240,6 @@ test("editing work effort keeps compact dot positions while preserving the engin
   const { builder, id } = await newTemplate(page, "Compact effort preview")
   const team = (await read(page)).org.workflowPresetTeamIds!.operations!
   await addTasks(page, ["Confirm room", "Share location"], team)
-  await builder.getByRole("button", { name: "Flow", exact: true }).click()
   const original = await draft(page, id)
   const last = original.steps[1]
   const position = await builder.getByTestId(`workflow-task-${last.key}`).evaluate(element => (element as HTMLElement).style.left)

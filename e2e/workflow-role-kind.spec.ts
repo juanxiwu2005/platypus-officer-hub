@@ -14,7 +14,7 @@ test("changing the owner role preserves the chosen team, business branch and pre
   const team = (await savedWorkflow(page)).teamMap!.stepTeams.contentCreation
   let panel = await openWorkflowStep(page, "contentCreation")
   await expect(panel.getByRole("combobox", { name: "Step type", exact: true })).toHaveValue("core")
-  await panel.getByRole("combobox", { name: "Owner role", exact: true }).selectOption("r-events")
+  await panel.getByRole("combobox", { name: "Who does it", exact: true }).selectOption("r-events")
   await expect.poll(async () => (await savedWorkflowStep(page, "contentCreation"))?.ownerRoleId).toBe("r-events")
   const moved = (await savedWorkflowStep(page, "contentCreation"))!
   expect(moved.placement).toEqual(before.placement)
@@ -23,8 +23,8 @@ test("changing the owner role preserves the chosen team, business branch and pre
   expect((await savedWorkflow(page)).teamMap!.stepTeams.contentCreation).toBe(team)
   await page.reload(); await page.getByRole("button", { name: "Event workflows", exact: true }).click()
   panel = await openWorkflowStep(page, "contentCreation")
-  await expect(panel.getByRole("combobox", { name: "Owner role", exact: true })).toHaveValue("r-events")
-  await panel.getByRole("combobox", { name: "Owner role", exact: true }).selectOption("r-mkt")
+  await expect(panel.getByRole("combobox", { name: "Who does it", exact: true })).toHaveValue("r-events")
+  await panel.getByRole("combobox", { name: "Who does it", exact: true }).selectOption("r-mkt")
   await expect.poll(async () => (await savedWorkflowStep(page, "contentCreation"))?.ownerRoleId).toBe("r-mkt")
   expect((await savedWorkflowStep(page, "contentCreation"))?.dependsOn).toEqual(moved.dependsOn)
 })
@@ -33,7 +33,7 @@ test("Step type sits under Advanced and updates the saved category and chart", a
   await page.emulateMedia({ colorScheme: "dark" })
   await openWorkflow(page)
   const panel = await openWorkflowStep(page, "contentCreation")
-  // Owner decision, Dec 3 2026: Details lead with the task's name and Done by; Step type moved under Advanced.
+  // Owner decision, Dec 3 2026: Details lead with the task's name and Team; Step type moved under Advanced.
   await expect(panel.locator("input, select, textarea").nth(0)).toHaveAccessibleName("Task name")
   await expect(panel.locator("details.wfb-advanced select").first()).toHaveAccessibleName("Step type")
   await panel.getByRole("combobox", { name: "Step type", exact: true }).selectOption("situation")

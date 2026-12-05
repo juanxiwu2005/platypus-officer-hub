@@ -5,6 +5,7 @@
 .wfb-card > .wfb-toolbar { margin: 0 calc(var(--s5) * -1); padding: var(--s4) var(--s5); background: var(--surface-2); border-bottom: 1px solid var(--line); border-radius: var(--r-lg) var(--r-lg) 0 0; }
 .wfb-card > p { margin: 0; }
 .wfb-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s4); }
+.wfb-lasts { color: var(--muted); font-size: var(--fs-sm); }
 .wfb-toolbar .btn[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-ink); border-color: var(--accent); }
 .wfb-select-hint { color: var(--accent-ink); }
 .wfb-detail-title { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s4); min-width: 0; }

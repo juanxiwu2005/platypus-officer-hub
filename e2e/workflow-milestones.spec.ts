@@ -89,11 +89,12 @@ test("only one-day and two-day workflows exist and every boundary, date and shar
   const builder = await open(page)
   await openMenu(page, "New workflow", "Blank workflow")
   await page.getByLabel("Workflow name", { exact: true }).fill("Editable milestone stations")
-  const length = builder.getByRole("group", { name: "Workflow length", exact: true })
-  expect(await length.getByRole("button").allTextContents()).toEqual(["1-day", "2-day"])
-  await expect(length.getByRole("button", { name: "1-day", exact: true })).toHaveAttribute("aria-pressed", "true")
-  await length.getByRole("button", { name: "2-day", exact: true }).click()
-  await expect(length.getByRole("button", { name: "2-day", exact: true })).toHaveAttribute("aria-pressed", "true")
+  // REVIEW §4: the template header says how long its events usually last.
+  const length = builder.getByRole("group", { name: "Usually lasts", exact: true })
+  expect(await length.getByRole("button").allTextContents()).toEqual(["1 day", "2 days"])
+  await expect(length.getByRole("button", { name: "1 day", exact: true })).toHaveAttribute("aria-pressed", "true")
+  await length.getByRole("button", { name: "2 days", exact: true }).click()
+  await expect(length.getByRole("button", { name: "2 days", exact: true })).toHaveAttribute("aria-pressed", "true")
   for (const [id, name, current] of [["workflow-start", "Preparation starts", "Start"], ["workflow-done", "Records complete", "Done"]]) {
     await builder.getByTestId(id).click()
     // Details swap to the newly selected station one render later; type only once they show this station.
@@ -148,9 +149,9 @@ test("branches choose existing teams and keep independent before, between-day an
   expect((await read(page)).org.workflowTeams).toEqual(before.org.workflowTeams)
   expect((await read(page)).roles).toEqual(before.roles)
   await builder.getByTestId("workflow-task-prepare").click()
-  // Owner decision, Dec 3 2026: Done by moves this one task to the chosen team; the route keeps its own team.
+  // Owner decision, Dec 3 2026: Team (formerly Done by) moves this one task to the chosen team; the route keeps its own team.
   const financeName = before.org.workflowTeams!.find(team => team.id === finance)!.name
-  await page.getByTestId("workflow-builder-details").getByRole("group", { name: "Done by" }).getByRole("button", { name: financeName, exact: true }).click()
+  await page.getByTestId("workflow-builder-details").getByRole("group", { name: "Team", exact: true }).getByRole("button", { name: financeName, exact: true }).click()
   saved = await save(page)
   expect(saved.teamMap!.stepTeams.prepare).toBe(finance)
   expect(saved.milestoneGraph!.teamBranches.find(item => item.stepIds.includes("prepare"))?.teamId).toBe(finance)
@@ -192,7 +193,7 @@ test("cleared branch teams remain unassigned through new tasks and role-team app
   expect(Object.hasOwn(saved.teamMap!.stepTeams, "prepare")).toBe(false)
   await builder.getByTestId("workflow-segment-before-day").getByRole("button", { name: "Add task to Choose team branch", exact: true }).click()
   await expect(page.getByLabel("Task name", { exact: true })).toHaveValue("New task")
-  await expect(page.getByTestId("workflow-builder-details").getByRole("group", { name: "Done by" }).locator('[aria-pressed="true"]')).toHaveCount(0)
+  await expect(page.getByTestId("workflow-builder-details").getByRole("group", { name: "Team", exact: true }).locator('[aria-pressed="true"]')).toHaveCount(0)
   saved = await save(page)
   const branch = saved.milestoneGraph!.teamBranches.find(branch => branch.id === "before-day")!
   expect(branch.stepIds).toHaveLength(2)
