@@ -73,9 +73,25 @@ describe("Supabase club adapter", () => {
     const calls = recordFetch([[{ club_id: "c1", person_id: "p1", is_admin: true, clubs: { name: "Guild" } }], [{ club_id: "c9", club_version: 1 }], [{ club_id: "c9", outcome: "seat_taken" }]])
     const db = supabaseClubDb({ url: URL_, key: "sb_secret_x" })
     expect(await db.memberships("u1")).toEqual([{ club_id: "c1", person_id: "p1", is_admin: true, name: "Guild" }])
-    expect(await db.createClub("u1", "Guild", "inv", "p1", {} as DemoState)).toBe("c9")
+    expect(await db.createClub("u1", "Guild", "inv", "p1", {} as DemoState)).toEqual({ outcome: "created", clubId: "c9" })
     expect(calls[1].url).toBe(`${URL_}/rest/v1/rpc/create_club`)
     expect(await db.joinClub("u2", "inv", "p2")).toBe("seat_taken")
+  })
+
+  it("passes on the one-club-per-account refusals from create_club and join_club", async () => {
+    recordFetch([
+      [{ club_id: "c9", club_version: 1, outcome: "created" }],
+      [{ club_id: null, club_version: null, outcome: "already_in_other_club" }],
+      [{ club_id: "c9", outcome: "already_in_other_club" }],
+      [{ club_id: "c9", outcome: "already_member" }],
+      [{ club_id: "c9", outcome: "something_else" }],
+    ])
+    const db = supabaseClubDb({ url: URL_, key: "sb_secret_x" })
+    expect(await db.createClub("u1", "Guild", "inv", "p1", {} as DemoState)).toEqual({ outcome: "created", clubId: "c9" })
+    expect(await db.createClub("u1", "Guild", "inv", "p1", {} as DemoState)).toEqual({ outcome: "already_in_other_club" })
+    expect(await db.joinClub("u1", "inv", "p2")).toBe("already_in_other_club")
+    expect(await db.joinClub("u1", "inv", "p2")).toBe("already_member")
+    await expect(db.joinClub("u1", "inv", "p2")).rejects.toThrow("join_club returned no outcome")
   })
 
   it("fails without passing Supabase's own error text on", async () => {

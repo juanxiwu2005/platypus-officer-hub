@@ -92,6 +92,12 @@ export const serverCopy = {
     open: "Open my club",
     pick: "Choose your position.",
   },
+  oneClub: {
+    title: "You already have a club",
+    join: "This account already belongs to a club. For now, an account can be in only one club. To join this club, sign out and use another email.",
+    create: "This account already belongs to a club. For now, an account can be in only one club. To start another club, sign out and use another email.",
+    open: "Open my club",
+  },
   account: { signOut: "Sign out", label: "Signed in as {email}" },
   sync: {
     retrying: "Not saved yet. Reconnecting…",

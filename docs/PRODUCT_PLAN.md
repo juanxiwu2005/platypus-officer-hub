@@ -348,6 +348,8 @@ Continue option C: Netlify static frontend, server functions, replaceable AI ada
 | Handoff | Window, role, interviews, handbook version |
 | ChangeSet | Proposed operations and pending/applied/rejected state |
 
+**December 5, 2026 — one club per account (server mode):** an account belongs to one club for now; the schema stays ready for several clubs. [ADR 0001](adr/0001-one-club-per-account.md).
+
 | Endpoint | Original status | Purpose |
 | --- | --- | --- |
 | `/api/health`, `/api/replies/classify` | Retain | AI configuration and reply classification |

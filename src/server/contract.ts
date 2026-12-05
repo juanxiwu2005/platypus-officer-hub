@@ -74,7 +74,11 @@ export interface JoinRequest {
   person: string
 }
 
-export type ClubErrorReason = "signin" | "not_member" | "invalid" | "seat_taken" | "already_member" | "busy" | "unavailable"
+/**
+ * `already_in_other_club`: one club per account (docs/adr/0001-one-club-per-account.md). Creating a club, or joining a club the
+ * account is not in, is refused while the account belongs to any club. Joining the same club again stays `already_member`.
+ */
+export type ClubErrorReason = "signin" | "not_member" | "invalid" | "seat_taken" | "already_member" | "already_in_other_club" | "busy" | "unavailable"
 
 export interface ClubError {
   ok: false

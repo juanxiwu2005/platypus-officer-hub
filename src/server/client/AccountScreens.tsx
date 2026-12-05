@@ -242,6 +242,17 @@ export function SignedInAs({ email, onSignOut }: { email: string | null; onSignO
   return <>{email && <span className="server-email">{fill(c.account.label, { email })}</span>} <Quiet onClick={onSignOut} testId="sign-out">{c.account.signOut}</Quiet></>
 }
 
+/**
+ * One club per account (docs/adr/0001-one-club-per-account.md): the server refused to join another club (`join`) or to create
+ * one (`create`) because this account already belongs to a club. Open that club, or sign out to use another email.
+ */
+export function OneClub({ email, join, onOpen, onSignOut }: { email: string | null; join: boolean; onOpen: () => void; onSignOut: () => void }) {
+  return <AuthLayout title={c.oneClub.title} below={<SignedInAs email={email} onSignOut={onSignOut} />}>
+    <p role="alert" className="server-lead" data-testid="one-club">{join ? c.oneClub.join : c.oneClub.create}</p>
+    <button type="button" className="btn btn-primary server-submit" onClick={onOpen} data-testid="open-my-club">{c.oneClub.open}</button>
+  </AuthLayout>
+}
+
 /** An invite link: the club's name and its open officer seats. Signed out, Continue leads to the account screens. */
 export function JoinSeats({ seats, person, error, signedIn, email, onPick, onContinue, onSkip, onSignOut }: {
   seats: SeatsResponse; person: string | null; error: string | null; signedIn: boolean; email: string | null

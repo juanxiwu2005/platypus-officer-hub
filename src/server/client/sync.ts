@@ -23,6 +23,8 @@ export type SyncStatus =
   | { kind: "refused"; count: number }
   | { kind: "signin" }
   | { kind: "removed" }
+  /** Creating the club was refused: this account already belongs to a club (one club per account). Nothing more is sent. */
+  | { kind: "otherClub" }
 
 /** An action waiting to be sent, and the member it was made as (null: the account's own seat). */
 interface Queued { action: Action; actAs: string | null }
@@ -158,6 +160,7 @@ export class ClubSync implements RemoteStore {
     const reason = e instanceof ClubApiError ? e.reason : "network"
     if (reason === "signin") { this.setStatus({ kind: "signin" }); return }
     if (reason === "not_member") { this.stop(); this.setStatus({ kind: "removed" }); return }
+    if (reason === "already_in_other_club") { this.stop(); this.inflight = []; this.pending = []; this.setStatus({ kind: "otherClub" }); return }
     if (!sending) return
     if (reason === "invalid") {
       const dropped = this.inflight.length
