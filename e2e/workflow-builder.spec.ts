@@ -5,7 +5,7 @@ import type { DemoState, Event, Node, StepTemplate, WorkflowMilestoneGraph } fro
 import { addDays } from "../src/lib/dates"
 import { computeSchedule } from "../src/engine/schedule"
 import { noOverflow } from "./helpers"
-import { openAdvanced, openMenu, waitForDraftSave } from "./workflowLegacyHelpers"
+import { openAdvanced, openMenu, pasteTasks, waitForDraftSave } from "./workflowLegacyHelpers"
 
 type Version = { name: string; version: number; steps: StepTemplate[]; milestoneGraph?: WorkflowMilestoneGraph; teamMap?: { stepTeams: Record<string, string> } }
 type Template = { id: string; draft?: Omit<Version, "version">; versions: Version[] }
@@ -50,15 +50,14 @@ async function createTemplate(page: Page, name: string, taskNames = names) {
   await openMenu(page, "New workflow", "Blank workflow")
   await page.getByLabel("Workflow name", { exact: true }).fill(name)
   const builder = page.getByTestId("workflow-builder")
-  await builder.getByRole("button", { name: "Quick entry", exact: true }).click()
-  await builder.getByLabel("Task names", { exact: true }).fill(taskNames.join("\n"))
   const saved = await read(page)
-  const role = saved.roles.find(role => role.holderId === saved.viewerId)!
-  await builder.getByRole("combobox", { name: "Assign role", exact: true }).selectOption(role.id)
-  await builder.getByRole("combobox", { name: "Assign team", exact: true }).selectOption(saved.org.workflowTeams![0].id)
-  await builder.getByRole("button", { name: "Add tasks", exact: true }).click()
+  // Paste tasks gives each task the team's default owner (§6a); Club leadership's first role is the viewer's (President).
+  await pasteTasks(page, taskNames, saved.org.workflowTeams![0].id)
+  await expect(builder.getByRole("button", { name: `Edit ${taskNames[0]}`, exact: true })).toBeVisible()
   await page.getByRole("button", { name: "Save version", exact: true }).click()
   await expect.poll(async () => (await templateByName(page, name))?.versions.length).toBe(1)
+  // REVIEW §4 save hint: only a saved version reaches new events.
+  await expect(page.getByTestId("workflow-template-editor").getByText(/^New events use the last saved version \(Version 1\)\./)).toBeVisible()
   return (await templateByName(page, name))
 }
 
@@ -169,7 +168,6 @@ test("a second template version creates independent tasks without rewriting an e
   await settings(page)
   await page.getByLabel("Saved workflow", { exact: true }).selectOption(template.id)
   const builder = page.getByTestId("workflow-builder")
-  await builder.getByRole("button", { name: "Flow", exact: true }).click()
   await builder.getByRole("button", { name: `Edit ${names[0]}`, exact: true }).click()
   await page.getByLabel("Task name", { exact: true }).fill("Agree host visit")
   await closeRail(page)
@@ -197,7 +195,6 @@ test("before and next insertion keep the selected task's team and type; Undo res
   const template = await createTemplate(page, "Insertion trial", names.slice(0, 2))
   const original = template.versions[0]
   const builder = page.getByTestId("workflow-builder")
-  await builder.getByRole("button", { name: "Flow", exact: true }).click()
   await builder.getByRole("button", { name: `Edit ${names[1]}`, exact: true }).click()
   await openAdvanced(page.getByTestId("workflow-builder-details"))
   await page.getByRole("combobox", { name: "Step type", exact: true }).selectOption("situation")
@@ -232,7 +229,6 @@ test("before and next insertion keep the selected task's team and type; Undo res
 test("dependency connections reject loops and double-clicking an arrow leaves the workflow intact", async ({ page }) => {
   const template = await createTemplate(page, "Safe connections", names.slice(0, 2))
   const builder = page.getByTestId("workflow-builder")
-  await builder.getByRole("button", { name: "Flow", exact: true }).click()
   await builder.getByRole("button", { name: `Edit ${names[1]}`, exact: true }).click()
   await openAdvanced(page.getByTestId("workflow-builder-details"))
   await page.getByTestId("workflow-builder-details").getByRole("button", { name: "Connect on canvas", exact: true }).click()
@@ -253,7 +249,6 @@ test("dependency connections reject loops and double-clicking an arrow leaves th
 test("custom T0 and T+ targets remain valid work on and after the activity day", async ({ page }) => {
   const template = await createTemplate(page, "Visit day and follow-up", ["Host visit", "Thank host"])
   const builder = page.getByTestId("workflow-builder")
-  await builder.getByRole("button", { name: "Flow", exact: true }).click()
   for (const [title, offset] of [["Host visit", "0"], ["Thank host", "2"]]) {
     await builder.getByRole("button", { name: `Edit ${title}`, exact: true }).click()
     // Details swap to the newly selected task one render later; type only once they show this task.
@@ -278,16 +273,16 @@ test("custom T0 and T+ targets remain valid work on and after the activity day",
   expect(template.versions[0].milestoneGraph?.taskAnchors).not.toEqual(updated.versions[1].milestoneGraph?.taskAnchors)
 })
 
-test("the two authoring views share saved IDs and support keyboard, dark mode and narrow screens", async ({ page }, info) => {
+test("the authoring view keeps saved IDs and supports keyboard, dark mode and narrow screens", async ({ page }, info) => {
   await page.emulateMedia({ colorScheme: "dark" })
   const template = await createTemplate(page, "Readable visit")
   const editor = page.getByTestId("workflow-template-editor")
   const builder = page.getByTestId("workflow-builder")
-  const timeline = builder.getByRole("button", { name: "Flow", exact: true })
-  await timeline.focus()
-  await timeline.press("Enter")
-  await expect(builder.getByRole("button", { name: `Edit ${names[0]}`, exact: true })).toBeVisible()
-  await builder.getByRole("button", { name: `Edit ${names[0]}`, exact: true }).click()
+  // Keyboard: a task card opens its details from Enter.
+  const first = builder.getByRole("button", { name: `Edit ${names[0]}`, exact: true })
+  await first.focus()
+  await first.press("Enter")
+  await expect(page.getByTestId("workflow-builder-details")).toHaveAttribute("aria-label", `Details: ${names[0]}`)
   await page.getByLabel("Task name", { exact: true }).fill("Agree company visit")
   await closeRail(page)
   // Switching templates must flush the latest edit without requiring a manual save or a debounce delay.
@@ -320,7 +315,6 @@ test("changing a target in Details preserves its task identity and dependencies 
   const original = template.versions[0]
   const last = original.steps[original.steps.length - 1]
   const builder = page.getByTestId("workflow-builder")
-  await builder.getByRole("button", { name: "Flow", exact: true }).click()
   await closeRail(page)
   const beforeOffset = original.milestoneGraph?.taskAnchors[last.key].offsetDays
   expect(beforeOffset).toBeDefined()

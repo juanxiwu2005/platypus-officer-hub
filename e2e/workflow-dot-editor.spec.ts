@@ -4,7 +4,7 @@ import type { DemoState, WorkflowTemplate } from "../src/data/types"
 import { getWorkflowTemplates } from "../src/data/workflowTemplates"
 import { addDays } from "../src/lib/dates"
 import { noOverflow } from "./helpers"
-import { branchPill, openAdvanced, branchTeamValue, menuTrigger, openMenu, setBranchTeam, waitForDraftSave } from "./workflowLegacyHelpers"
+import { branchPill, openAdvanced, branchTeamValue, menuTrigger, openMenu, pasteTasks, setBranchTeam, waitForDraftSave } from "./workflowLegacyHelpers"
 import { dragToSlot } from "./workflowDrag"
 
 const read = (page: Page): Promise<DemoState> => page.evaluate(() => JSON.parse(localStorage.getItem("platypus.v1.demo")!))
@@ -148,20 +148,20 @@ test("the second Event day is a date station and repeated Full checks remain ind
 test("mouse and touch can move a node to an empty branch without changing task facts and Undo restores it", async ({ page, isMobile }) => {
   const builder = await empty(page, "Move dots between branches")
   const teams = (await read(page)).org.workflowTeams!
-  await builder.getByRole("button", { name: "Quick entry", exact: true }).click()
-  await builder.getByLabel("Task names", { exact: true }).fill("Confirm host\nShare briefing")
-  await builder.getByRole("combobox", { name: "Assign team", exact: true }).selectOption(teams[0].id)
-  const state = await read(page)
-  await builder.getByRole("combobox", { name: "Assign role", exact: true }).selectOption(state.roles.find(role => role.holderId === state.viewerId)!.id)
-  await builder.getByRole("button", { name: "Add tasks", exact: true }).click()
-  await builder.getByRole("button", { name: "Flow", exact: true }).click()
+  await pasteTasks(page, ["Confirm host", "Share briefing"], teams[0].id)
   const branch = await addBranch(page, teams[1].id)
   const original = await save(page), moved = original.steps[1]
   await moveToTeam(page, moved.key, branch.id, isMobile)
   await expect.poll(async () => (await current(page)).draft?.milestoneGraph?.teamBranches.find(item => item.id === branch.id)?.stepIds).toContain(moved.key)
   let changed = await save(page)
-  const facts = (steps: typeof changed.steps) => steps.map(({ dependsOn: _pathEdge, ...step }) => step)
+  // §6a (Dec 5 2026): a task that still has its old team's default owner takes the new team's default (its lead, else
+  // its first role). Every other fact stays as it was.
+  const state = await read(page)
+  const newDefault = teams[1].leadRoleId ?? state.roles.find(role => role.fn !== "advisor" && state.org.workflowRoleTeams?.[role.id] === teams[1].id)!.id
+  const facts = (steps: typeof changed.steps) => steps.map(({ dependsOn: _pathEdge, ownerRoleId: _owner, fn: _fn, ...step }) => step)
   expect(facts(changed.steps)).toEqual(facts(original.steps))
+  expect(changed.steps.find(step => step.key === moved.key)?.ownerRoleId).toBe(newDefault)
+  expect(changed.steps.find(step => step.key === original.steps[0].key)?.ownerRoleId).toBe(original.steps[0].ownerRoleId)
   expect(changed.milestoneGraph!.taskAnchors).toEqual(original.milestoneGraph!.taskAnchors)
   await expect(builder.getByTestId(`workflow-task-${moved.key}`)).toHaveAttribute("data-branch-id", branch.id)
   await builder.getByRole("button", { name: "Undo edit", exact: true }).click()
@@ -172,6 +172,7 @@ test("mouse and touch can move a node to an empty branch without changing task f
   await page.getByRole("combobox", { name: "Team branch", exact: true }).selectOption(branch.id)
   changed = await save(page)
   expect(facts(changed.steps)).toEqual(facts(original.steps))
+  expect(changed.steps.find(step => step.key === moved.key)?.ownerRoleId).toBe(newDefault)
   expect(changed.teamMap?.stepTeams[moved.key]).toBe(teams[1].id)
   expect(await noOverflow(page)).toBeLessThanOrEqual(1)
 })

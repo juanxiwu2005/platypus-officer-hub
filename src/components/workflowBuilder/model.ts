@@ -2,15 +2,15 @@ import type { StepTemplate, WorkflowBranch, WorkflowMilestoneGraph } from "../..
 import { checkWorkflow, MAX_STEPS } from "../../engine/workflow"
 import { deletionReason, isAsuStep, isCoreStep } from "../../engine/workflowPolicy"
 import { placementOf } from "../../engine/workflowBranches"
-import { orderedWorkflowSteps } from "../../engine/workflowSequence"
 import { workflowStepKind } from "../../engine/workflowStepKind"
 import type { Role } from "../../data/types"
 
 /** `customConditions` is present only where the editor may author them (template library); a run flow never carries it. */
 export interface BuilderSnapshot { steps: StepTemplate[]; branches?: WorkflowBranch[]; stepTeams: Record<string, string>; milestoneGraph?: WorkflowMilestoneGraph; customConditions?: CustomCondition[] }
 export interface CustomCondition { id: string; label: string }
+/** A team as the editor sees it; `leadRoleId` names the role that owns its new tasks by default (DECISIONS §6a). */
+export interface BuilderTeam { id: string; name: string; leadRoleId?: string }
 export type BuilderPolicy = "standard" | "custom"
-export type InsertPosition = "before" | "after" | "parallel"
 
 /** UUIDs are authored identities: a title, row position or team change never regenerates them. */
 export const newBuilderStepId = (): string => crypto.randomUUID()
@@ -58,31 +58,6 @@ export function createBuilderStep(title: string, reference?: StepTemplate, branc
   }
 }
 
-/** Legacy branch-aware insertion. Current Settings uses insertTeamBuilderStep for one chain per team. */
-export function insertBuilderStep(snapshot: BuilderSnapshot, referenceId: string, position: InsertPosition, key = newBuilderStepId(), insertionBranch?: string): BuilderSnapshot {
-  const reference = snapshot.steps.find(step => step.key === referenceId)
-  if (!reference) return snapshot
-  if (position === "before" && insertionBranch) {
-    const incoming = snapshot.steps.filter(step => (reference.dependsOn ?? []).includes(step.key) && placementOf(step).branchId === insertionBranch)
-    if (!incoming.length) return snapshot
-    const context = incoming[incoming.length - 1]
-    const fresh = createBuilderStep("New task", context, snapshot.branches, key)
-    fresh.dependsOn = incoming.map(step => step.key)
-    const incomingIds = new Set(fresh.dependsOn)
-    const steps = snapshot.steps.map(step => step.key === referenceId ? { ...step, dependsOn: [...(step.dependsOn ?? []).filter(id => !incomingIds.has(id)), fresh.key] } : step)
-    return { ...snapshot, steps: [...steps, fresh], stepTeams: { ...snapshot.stepTeams, ...(snapshot.stepTeams[context.key] ? { [fresh.key]: snapshot.stepTeams[context.key] } : {}) } }
-  }
-  const fresh = createBuilderStep("New task", reference, snapshot.branches, key)
-  fresh.dependsOn = position === "after" ? [reference.key] : [...(reference.dependsOn ?? [])]
-  const branch = placementOf(reference).branchId
-  const steps = snapshot.steps.map(step => {
-    if (position === "before" && step.key === reference.key) return { ...step, dependsOn: [fresh.key] }
-    if (position === "after" && placementOf(step).branchId === branch && step.dependsOn?.includes(reference.key)) return { ...step, dependsOn: step.dependsOn.map(id => id === reference.key ? fresh.key : id) }
-    return step
-  })
-  return { ...snapshot, steps: [...steps, fresh], stepTeams: { ...snapshot.stepTeams, ...(snapshot.stepTeams[reference.key] ? { [fresh.key]: snapshot.stepTeams[reference.key] } : {}) } }
-}
-
 /**
  * ASU-rule steps, and steps an ASU step waits for, always stay. In the preset the organization's own core
  * steps may be removed (Restore Platypus preset brings them back); custom templates protect only ASU steps.
@@ -101,38 +76,6 @@ export function deleteBuilderStep(snapshot: BuilderSnapshot, key: string): Build
   return { ...snapshot, stepTeams, steps: snapshot.steps.filter(step => step.key !== key).map(step => step.dependsOn?.includes(key) ? { ...step, dependsOn: [...new Set([...step.dependsOn.filter(id => id !== key), ...(gone.dependsOn ?? [])])] } : step) }
 }
 
-export const tLabel = (offset: number) => offset === 0 ? "T0" : `T${offset > 0 ? "+" : ""}${offset}`
-
-/** Legacy date-axis helpers; current Settings drags call reorderTeamBuilderStep and never shift a target. */
-export function taskDragBlockReason(step: StepTemplate): string | null {
-  if (isAsuStep(step)) return "School deadlines are locked. Change workdays or days early instead."
-  if ((step.anchor?.kind === "target" && step.anchor.unit === "business") || step.timing?.unit === "business") return "This task uses working-day targets. Use Finish by (T±) to set a calendar-day target first."
-  if (step.anchor && step.anchor.kind !== "target") return "This task uses a linked date. Use Finish by (T±) to choose a calendar-day target first."
-  return null
-}
-
-/** Moving right is later: subtract calendar days from the stored T-minus offset. */
-export function shiftBuilderTaskTarget(step: StepTemplate, calendarDays: number, previewFinish: number): { step: StepTemplate; error: string | null } {
-  const error = taskDragBlockReason(step)
-  if (error) return { step, error }
-  if (!Number.isInteger(calendarDays) || !Number.isFinite(previewFinish)) return { step, error: "Choose a whole calendar-day shift." }
-  if (!calendarDays) return { step, error: null }
-  const oldDays = step.anchor?.kind === "target" ? step.anchor.days : step.timing?.dueDays ?? -previewFinish
-  const days = oldDays - calendarDays
-  if (days < -180 || days > 180) return { step, error: "Keep the target between T−180 and T+180." }
-  const shift = oldDays - days
-  return {
-    step: {
-      ...step,
-      anchor: { kind: "target", days, unit: "calendar", label: step.anchor?.kind === "target" ? step.anchor.label : "Dragged workflow target" },
-      // A calibrated window moves as a whole. Workdays, personal buffers and dependencies
-      // are still interpreted only by the schedule engine after this authoring edit.
-      ...(step.timing ? { timing: { ...step.timing, startDays: step.timing.startDays - shift, dueDays: step.timing.dueDays - shift } } : {}),
-    },
-    error: null,
-  }
-}
-
 /** Settings insertion always follows the clicked task's team, regardless of incoming business branches. */
 export function insertTeamBuilderStep(snapshot: BuilderSnapshot, referenceId: string, position: "before" | "after", key = newBuilderStepId()): BuilderSnapshot {
   const reference = snapshot.steps.find(step => step.key === referenceId)
@@ -146,21 +89,4 @@ export function insertTeamBuilderStep(snapshot: BuilderSnapshot, referenceId: st
     return step
   })
   return { ...snapshot, steps: [...steps, fresh], stepTeams: { ...snapshot.stepTeams, ...(team ? { [fresh.key]: team } : {}) } }
-}
-
-/** Explicit drag rewrites only this team's order. Call editError before accepting the whole transaction. */
-export function reorderTeamBuilderStep(snapshot: BuilderSnapshot, key: string, targetId: string, before: boolean): BuilderSnapshot {
-  const team = snapshot.stepTeams[key]
-  if (!team || snapshot.stepTeams[targetId] !== team || key === targetId) return snapshot
-  const ordered = orderedWorkflowSteps(snapshot.steps).filter(step => snapshot.stepTeams[step.key] === team).map(step => step.key)
-  ordered.splice(ordered.indexOf(key), 1)
-  ordered.splice(ordered.indexOf(targetId) + (before ? 0 : 1), 0, key)
-  const previous = new Map(ordered.map((id, index) => [id, ordered[index - 1]]))
-  const steps = snapshot.steps.map(step => {
-    if (snapshot.stepTeams[step.key] !== team) return step
-    const external = (step.dependsOn ?? []).filter(id => snapshot.stepTeams[id] !== team)
-    const preceding = previous.get(step.key)
-    return { ...step, dependsOn: [...external, ...(preceding ? [preceding] : [])] }
-  })
-  return { ...snapshot, steps }
 }

@@ -110,6 +110,7 @@ export function DeadlineWorkflowViews({ snapshot, teams, templateName, selected,
     return <button type="button" className={`${className}${relationClass(rel)}${step.cond ? " is-conditional" : ""}`} draggable data-relation={rel ?? undefined}
       aria-pressed={selected === step.key} title={rel && rel !== "dimmed" ? `${step.title} (${RELATION_TEXT[rel]})` : step.title}
       onClick={() => onSelect(step.key)} onDragStart={startDrag([step.key])} onDragEnd={endDrag}>
+      {rel === "waits-for" || rel === "unlocks" ? <span className="wfdv-rtag" aria-hidden="true">{RELATION_TEXT[rel]}</span> : null}
       <span className="wfdv-task-title">{step.title}</span>
       {isAsuStep(step) ? <span className="wfdv-tag">ASU</span> : null}
       {step.cond ? <span className="wfdv-tag">If needed</span> : null}
@@ -185,7 +186,7 @@ export function DeadlineWorkflowViews({ snapshot, teams, templateName, selected,
             return <span role="cell" key={column.group.id} className={`wfdv-stop${column.eventDay ? " is-event-day" : ""}${zoneClass(id)}`} data-line={lineAt(row, index)} {...dropZone(id, row.row.id, column.group.id)}>
               {station ? <button type="button" draggable className={`wfdv-station${station.allConditional ? " is-conditional" : ""}${relationClass(rel)}`} data-relation={rel ?? undefined}
                 data-testid={`wfdv-station-${row.row.id}-${column.group.id}`} aria-pressed={!!selected && station.stepKeys.includes(selected)}
-                aria-label={`${row.row.name} at ${column.label}: ${plural(station.count, "task")}${station.allConditional ? ", all only if needed" : ""}${station.hasAsu ? ", includes a school deadline" : ""}`}
+                aria-label={`${row.row.name} at ${column.label}: ${plural(station.count, "task")}${station.allConditional ? ", all only if needed" : ""}${station.hasAsu ? ", includes a school deadline" : ""}${selected && station.stepKeys.includes(selected) ? `, showing ${titleOf(selected)}` : rel === "waits-for" || rel === "unlocks" ? `, ${RELATION_TEXT[rel].toLowerCase()}` : ""}`}
                 title={station.stepKeys.map(titleOf).join("\n")} onClick={() => stationClick(station.stepKeys)} onDragStart={startDrag(station.stepKeys)} onDragEnd={endDrag}>
                 {station.count}{station.hasAsu ? <span className="wfdv-asu-dot" aria-hidden="true" /> : null}
               </button> : null}
@@ -198,8 +199,7 @@ export function DeadlineWorkflowViews({ snapshot, teams, templateName, selected,
 
   const legend = showDeps ? <ul className="wfdv-legend" aria-label="Dependency legend">
     <li><span className="wfdv-swatch is-rel-selected" aria-hidden="true" />Selected</li>
-    <li><span className="wfdv-swatch is-rel-waits-for" aria-hidden="true" />Waits for</li>
-    <li><span className="wfdv-swatch is-rel-unlocks" aria-hidden="true" />Unlocks</li>
+    <li><span className="wfdv-swatch is-rel-waits-for" aria-hidden="true" />Waits for / unlocks</li>
   </ul> : null
 
   return <section className="wfdv" aria-label="Workflow">
