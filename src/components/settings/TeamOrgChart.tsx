@@ -52,7 +52,7 @@ export function TeamOrgChart({ roles, people, teams, roleTeams, stepCounts, sele
         </button>
       })}
     </div>
-    <div ref={scroller} className="rt-scroll" tabIndex={0} role="group" aria-label="Organization chart, scrolls sideways" onPointerDown={touch} onWheel={touch} onKeyDown={touch} onTouchStart={touch} onScroll={() => setMenu(null)}>
+    <div ref={scroller} className="rt-scroll" tabIndex={0} role="group" aria-label="Organization chart, scrolls sideways" onPointerDown={touch} onWheel={touch} onKeyDown={touch} onTouchStart={touch}>
       <div className="rt-canvas" style={{ width: chart.width, height: chart.height }}>
         <svg className="rt-lines" width={chart.width} height={chart.height} aria-hidden="true">
           {chart.edges.map(e => <path key={`${e.from}-${e.to}`} className={e.kind === "advisory" ? "advisory" : undefined} d={e.d} />)}
@@ -90,8 +90,8 @@ export function TeamOrgChart({ roles, people, teams, roleTeams, stepCounts, sele
 /**
  * The team menu of a role card: one choice per team and "Not in a team" (menuitemradio, the current one checked), then "Edit
  * {team}" for the role's own team. Opens under its button (fixed, so the chart's scroll box cannot cut it off) with focus on the
- * checked choice. Arrow keys, Home and End move; Escape closes and returns to the button; Tab, a click outside, scrolling or a
- * resize close it.
+ * checked choice. Arrow keys, Home and End move; Escape closes and returns to the button; Tab or a click outside closes it. Scrolling
+ * or a resize moves it with its button, and closes it once the button is out of sight.
  */
 function TeamMenu({ anchor, title, teams, current, onPick, onEdit, onClose }: {
   anchor: HTMLElement; title: string; teams: readonly WorkflowTeam[]; current: string
@@ -113,13 +113,16 @@ function TeamMenu({ anchor, title, teams, current, onPick, onEdit, onClose }: {
   }, [anchor])
   useEffect(() => {
     const outside = (event: PointerEvent) => { if (!box.current?.contains(event.target as Node) && !anchor.contains(event.target as Node)) close.current(false) }
-    // When the page scrolls or resizes, the menu follows its button, and closes only once the button has left the window. A scroll
+    // When the page or the chart scrolls, or the window resizes, the menu follows its button, and closes only once the button has
+    // left the window or the chart's box. A scroll
     // that lands just after the tap (a phone still settling, or a scroll into view before the tap) no longer shuts the menu it opened.
     // Scrolling the menu's own list changes nothing.
     const away = (event: Event) => {
       if (event.target instanceof Node && box.current?.contains(event.target)) return
-      const r = anchor.getBoundingClientRect()
-      if (r.bottom < 0 || r.top > window.innerHeight) close.current(false)
+      const r = anchor.getBoundingClientRect(), chartBox = anchor.closest(".rt-scroll")?.getBoundingClientRect()
+      const gone = r.bottom < 0 || r.top > window.innerHeight || r.right < 0 || r.left > window.innerWidth
+        || (!!chartBox && (r.right <= chartBox.left || r.left >= chartBox.right || r.bottom <= chartBox.top || r.top >= chartBox.bottom))
+      if (gone) close.current(false)
       else setAt(place(anchor, box.current?.offsetHeight ?? 0))
     }
     document.addEventListener("pointerdown", outside, true)
