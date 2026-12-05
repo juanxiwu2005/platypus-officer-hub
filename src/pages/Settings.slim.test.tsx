@@ -6,6 +6,7 @@ import { seedDemo } from "../data/seed"
 import { StoreProvider, useStore } from "../data/store"
 import type { DemoState } from "../data/types"
 import { personalBuffer } from "../engine/schedule"
+import { RailProvider } from "../components/rail/RailContext"
 
 // S6: Settings keeps fewer controls. What it no longer edits stays stored and readable.
 // Settings overhaul ⑥B (2026-12-02): tabs cut by concern, the open tab in ?tab=, and the Club tab's rules moved to Reminders.
@@ -14,11 +15,11 @@ import { personalBuffer } from "../engine/schedule"
 let current: ReturnType<typeof useStore>
 let where = ""
 function Probe() { current = useStore(); const l = useLocation(); where = `${l.pathname}${l.search}`; return null }
-const show = (state: DemoState, entry = "/settings") => render(<MemoryRouter initialEntries={[entry]}><StoreProvider initial={state}><Probe /><Settings /></StoreProvider></MemoryRouter>)
+const show = (state: DemoState, entry = "/settings") => render(<MemoryRouter initialEntries={[entry]}><StoreProvider initial={state}><RailProvider><Probe /><Settings /></RailProvider></StoreProvider></MemoryRouter>)
 const nav = () => screen.getByRole("navigation", { name: "Settings sections" })
 const tab = (name: string) => within(nav()).getByRole("button", { name })
 const open = () => within(nav()).getAllByRole("button").find(b => b.getAttribute("aria-current") === "page")?.textContent
-const ALL_TABS = ["Start here", "Club profile", "People & teams", "Permissions", "Event workflows", "Reminders", "Playbook", "Onboarding & handover", "My preferences"]
+const ALL_TABS = ["Start here", "Club profile", "People & teams", "Permissions", "Event workflows", "Reminders", "Playbook", "My preferences"]
 const groups = () => within(nav()).getAllByRole("group").map(g => [g.getAttribute("aria-labelledby") && document.getElementById(g.getAttribute("aria-labelledby")!)?.textContent, within(g).getAllByRole("button").map(b => b.textContent)])
 beforeEach(() => localStorage.clear())
 afterEach(() => { cleanup(); localStorage.clear(); delete document.documentElement.dataset.theme })
@@ -28,7 +29,7 @@ describe("slimmer Settings", () => {
     show(seedDemo(undefined, "v2"))
     expect(groups()).toEqual([
       ["Your club", ["Start here", "Club profile", "People & teams", "Permissions"]],
-      ["How work runs", ["Event workflows", "Reminders", "Playbook", "Onboarding & handover"]],
+      ["How work runs", ["Event workflows", "Reminders", "Playbook"]],
       ["Just you", ["My preferences"]],
     ])
     expect(open()).toBe("Start here")
@@ -88,6 +89,37 @@ describe("slimmer Settings", () => {
     show(seedDemo(undefined, "v2"), "/settings?reminders=1")
     expect(open()).toBe("Reminders")
     await screen.findByTestId("reminder-settings")
+  })
+
+  it("New officers is a view of People & teams: the old ?tab=onboarding link opens it, and the view stays in ?view= (DECISIONS §2d, §8)", async () => {
+    show(seedDemo(undefined, "v2"), "/settings?tab=onboarding")
+    expect(open()).toBe("People & teams")
+    expect(within(nav()).queryByRole("button", { name: "Onboarding & handover" })).toBeNull()
+    const views = await screen.findByRole("group", { name: "Roles view" })
+    expect(within(views).getAllByRole("button").map(b => b.textContent)).toEqual(["Chart", "Contact list", "New officers"])
+    expect(within(views).getByRole("button", { name: "New officers" }).getAttribute("aria-pressed")).toBe("true")
+    expect(await screen.findByTestId("handover-readings")).toBeTruthy()
+    expect(await screen.findByTestId("onboarding-settings")).toBeTruthy()
+    fireEvent.click(within(views).getByRole("button", { name: "Chart" }))
+    expect(where).toBe("/settings?tab=people")
+    expect(screen.queryByTestId("new-officers")).toBeNull()
+    fireEvent.click(within(views).getByRole("button", { name: "New officers" }))
+    expect(where).toBe("/settings?tab=people&view=officers")
+    await screen.findByTestId("new-officers")
+    // Another tab drops the view, so People & teams opens on the Chart next time.
+    fireEvent.click(tab("Reminders"))
+    expect(where).toBe("/settings?tab=reminders")
+    cleanup()
+    show(seedDemo(undefined, "v2"), "/settings?tab=people&view=officers")
+    expect(await screen.findByTestId("new-officers")).toBeTruthy()
+  })
+
+  it("New officers is read-only, with its own Managed by line, for someone who cannot change onboarding", async () => {
+    show({ ...seedDemo(undefined, "v2"), viewerId: "maya" }, "/settings?tab=people&view=officers")
+    const view = await screen.findByTestId("new-officers")
+    expect(within(view).getByTestId("new-officers-read-only").textContent).toBe("Managed by Alex Rivera (President).")
+    expect(within(screen.getByTestId("people-settings")).queryByTestId("settings-read-only")).toBeNull()
+    expect(within(view).getByRole("button", { name: "Add a link" }).matches(":disabled")).toBe(true)
   })
 
   it("saves an edit that is still waiting when the officer switches tab at once (no lost edits)", async () => {

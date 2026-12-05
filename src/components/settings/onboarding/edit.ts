@@ -1,14 +1,14 @@
-import type { ChecklistItem, ChecklistModule, OnboardingChecklist } from "../../../data/types"
-import { MAX_CHECKLIST_ITEMS, MAX_CHECKLIST_MODULES, MAX_ITEM_TITLE, MAX_MODULE_ITEMS, MAX_MODULE_TITLE, capText, countItems } from "../../../lib/checklist"
-import { addPasted, type PastedItem, type PastedList } from "../../../lib/checklistParse"
+import type { ChecklistItem, ChecklistModule, ChecklistWhen, OnboardingChecklist } from "../../../data/types"
+import {
+  CHECKLIST_WHEN, MAX_CHECKLIST_ITEMS, MAX_CHECKLIST_MODULES, MAX_ITEM_TITLE, MAX_MODULE_ITEMS, MAX_MODULE_TITLE, WHEN_LABEL, capText, countItems, effectiveWhen,
+} from "../../../lib/checklist"
+import type { PastedItem } from "../../../lib/checklistParse"
 
 /**
- * Immutable edits for the onboarding matrix editor (Settings → Onboarding). They only rearrange the draft on screen:
- * validation stays in sanitizeChecklist, which the store runs on every save. Template v2: no "who does it"; rows move by drag
- * and drop or the handle's keyboard mode (moveItemTo, moveModuleTo), not by up / down buttons.
+ * Immutable edits for the onboarding matrix editor (Settings › People & teams › New officers). They only build the next
+ * checklist: validation stays in sanitizeChecklist, which the store runs on every save. Since the Settings redesign
+ * (DECISIONS §8a, 2026-12-05) the editor groups rows by When and shows no modules, drag handles or paste panel.
  */
-
-export type Dir = -1 | 1
 
 /** A new item for every role, from a typed or pasted line. The title is capped like a saved one (MAX_ITEM_TITLE). */
 export const newItem = (id: string, from: PastedItem = { title: "" }): ChecklistItem => ({
@@ -34,10 +34,6 @@ export const patchModule = (c: OnboardingChecklist, moduleId: string, patch: Par
 export const mapItem = (c: OnboardingChecklist, itemId: string, fn: (i: ChecklistItem) => ChecklistItem) =>
   withModules(c, c.modules.map(m => m.items.some(i => i.id === itemId) ? { ...m, items: m.items.map(i => i.id === itemId ? fn(i) : i) } : m))
 
-/** A typed or pasted line applied to an existing item: a capped title, and when only where the line set it. */
-export const applyLine = (i: ChecklistItem, line: PastedItem): ChecklistItem =>
-  ({ ...i, title: capText(line.title, MAX_ITEM_TITLE), ...(line.when ? { when: line.when } : {}) })
-
 /** How many more items the module can take, within the module and checklist limits. */
 export const roomIn = (c: OnboardingChecklist, m: ChecklistModule) => Math.max(0, Math.min(MAX_MODULE_ITEMS - m.items.length, MAX_CHECKLIST_ITEMS - countItems(c)))
 export const canAddModule = (c: OnboardingChecklist) => c.modules.length < MAX_CHECKLIST_MODULES
@@ -56,98 +52,61 @@ export const removeItem = (c: OnboardingChecklist, itemId: string) =>
 
 export const removeModule = (c: OnboardingChecklist, moduleId: string) => withModules(c, c.modules.filter(m => m.id !== moduleId))
 
-/* ───────────── Moving (drag and drop, or the handle's keyboard mode) ───────────── */
+/* ───────────── Rows grouped by When (DECISIONS §8a) ───────────── */
+
+/** One group of the matrix: the items whose effective "when" is `when`, in checklist order, each with its module. */
+export interface WhenGroup { when: ChecklistWhen; rows: { module: ChecklistModule; item: ChecklistItem }[] }
 
 /**
- * Moves an item to `index` in module `moduleId`, where `index` counts the target module's items as they are once the item has been
- * taken out (0 = first; the module's length = the end, which is also how an empty module is filled). An index past the end is
- * clamped. The same checklist comes back when nothing changes, the item or module is unknown, or another module is full
- * (MAX_MODULE_ITEMS): use `moduleFullFor` to tell that case apart.
+ * The matrix's rows grouped by When (Day 1 … No deadline), one group per value in CHECKLIST_WHEN order, empty ones included.
+ * Modules still hold the items in storage (the handover copies their names), but the editor no longer shows them.
  */
-export function moveItemTo(c: OnboardingChecklist, itemId: string, moduleId: string, index: number): OnboardingChecklist {
-  const at = locate(c, itemId), to = c.modules.findIndex(m => m.id === moduleId)
-  if (!at || to < 0) return c
-  if (to !== at.mi && c.modules[to].items.length >= MAX_MODULE_ITEMS) return c
-  const item = c.modules[at.mi].items[at.ii]
-  const modules = c.modules.map((m, k) => k === at.mi ? { ...m, items: m.items.filter(i => i.id !== itemId) } : m)
-  const target = modules[to], i = Math.max(0, Math.min(Math.trunc(index), target.items.length))
-  if (to === at.mi && i === at.ii) return c
-  modules[to] = { ...target, items: [...target.items.slice(0, i), item, ...target.items.slice(i)] }
-  return withModules(c, modules)
+export const whenGroups = (c: OnboardingChecklist | null): WhenGroup[] => CHECKLIST_WHEN.map(when => ({
+  when, rows: (c?.modules ?? []).flatMap(module => module.items.filter(item => effectiveWhen(module, item) === when).map(item => ({ module, item }))),
+}))
+
+/** The item with its own "when" set to `when`, or dropped when that is its module's value (it then follows the module). */
+function withWhen(m: ChecklistModule, i: ChecklistItem, when: ChecklistWhen): ChecklistItem {
+  const { when: _old, ...rest } = i
+  void _old
+  return when === m.when ? rest : { ...rest, when }
 }
 
-/** True when the item cannot go into `moduleId` because that other module already holds MAX_MODULE_ITEMS. */
-export const moduleFullFor = (c: OnboardingChecklist, itemId: string, moduleId: string) => {
-  const m = c.modules.find(x => x.id === moduleId)
-  return !!m && !m.items.some(i => i.id === itemId) && m.items.length >= MAX_MODULE_ITEMS
-}
-
-/** Moves a module to `index` among the other modules (counted without it). Clamped; the same checklist when nothing changes. */
-export function moveModuleTo(c: OnboardingChecklist, moduleId: string, index: number): OnboardingChecklist {
-  const from = c.modules.findIndex(m => m.id === moduleId)
-  if (from < 0) return c
-  const rest = c.modules.filter(m => m.id !== moduleId), i = Math.max(0, Math.min(Math.trunc(index), rest.length))
-  if (i === from) return c
-  return withModules(c, [...rest.slice(0, i), c.modules[from], ...rest.slice(i)])
-}
-
-/**
- * Where one Arrow Up / Down press takes an item in keyboard mode: one place within its module, and from the top or bottom of
- * a module into the neighbouring one (as its last or first item; an empty module counts as one place). Null at the very start
- * or end of the checklist. A full neighbour is still returned: itemStepWithRoom (the editor's keyboard mode) passes over it.
- */
-export function itemStep(c: OnboardingChecklist, itemId: string, dir: Dir): { moduleId: string; index: number } | null {
+/** Moves an item to another When group. The same checklist when the item is unknown or already there. */
+export function setItemWhen(c: OnboardingChecklist, itemId: string, when: ChecklistWhen): OnboardingChecklist {
   const at = locate(c, itemId)
-  if (!at) return null
-  const m = c.modules[at.mi], ii = at.ii + dir
-  if (ii >= 0 && ii < m.items.length) return { moduleId: m.id, index: ii }
-  const next = c.modules[at.mi + dir]
-  if (!next) return null
-  return { moduleId: next.id, index: dir < 0 ? next.items.length : 0 }
+  if (!at) return c
+  const m = c.modules[at.mi], item = m.items[at.ii]
+  return effectiveWhen(m, item) === when ? c : mapItem(c, itemId, i => withWhen(m, i, when))
 }
 
 /**
- * itemStep for the keyboard mode, which can do what a pointer drag can: a full module (MAX_MODULE_ITEMS) next in the arrow's
- * direction is passed over, and the item enters the first module beyond it that has room (as its last or first item).
- * `skipped` lists the full modules passed. When every module that way is full, `full` is the first of them (the move is refused).
- * Null at the very start or end of the checklist.
+ * Adds a new item for every role at the bottom of When group `when`. It goes into the module of the group's last row (so it shows
+ * last), else a module whose own "when" is `when`, else a new module named after the When value. `checklist` is unchanged and
+ * `limit` says why when nothing has room (60 items in a module, 300 in the checklist, or 20 modules).
  */
-export function itemStepWithRoom(c: OnboardingChecklist, itemId: string, dir: Dir):
-  { moduleId: string; index: number; skipped: ChecklistModule[] } | { full: ChecklistModule } | null {
-  const step = itemStep(c, itemId, dir)
-  if (!step) return null
-  const skipped: ChecklistModule[] = []
-  for (let mi = c.modules.findIndex(m => m.id === step.moduleId); mi >= 0 && mi < c.modules.length; mi += dir) {
-    const m = c.modules[mi]
-    if (!moduleFullFor(c, itemId, m.id)) return !skipped.length ? { ...step, skipped } : { moduleId: m.id, index: dir < 0 ? m.items.length : 0, skipped }
-    skipped.push(m)
+export function addToWhen(c: OnboardingChecklist | null, when: ChecklistWhen, title: string, makeId: () => string): Added & { id: string | null } {
+  const base: OnboardingChecklist = c ?? { version: 1, modules: [], updatedOn: "" }
+  const id = makeId()
+  const last = whenGroups(base).find(g => g.when === when)!.rows.at(-1)?.module
+  const own = [...base.modules].reverse().filter(m => m.when === when)
+  const target = [last, ...own].find(m => m && roomIn(base, m) > 0)
+  if (target) {
+    const checklist = insertItems(base, target.id, target.items.length, [withWhen(target, newItem(id, { title }), when)])
+    return { checklist, requested: 1, added: 1, limit: null, id }
   }
-  return { full: skipped[0] }
+  if (countItems(base) >= MAX_CHECKLIST_ITEMS) return { checklist: base, requested: 1, added: 0, limit: "total", id: null }
+  if (!canAddModule(base)) return { checklist: base, requested: 1, added: 0, limit: "modules", id: null }
+  const module = { ...newModule(makeId(), WHEN_LABEL[when]), when }
+  return { checklist: { ...base, modules: [...base.modules, { ...module, items: [newItem(id, { title })] }] }, requested: 1, added: 1, limit: null, id }
 }
 
-/** Where an item or module sits, for announcements: "position 2 of 5". */
-export function itemPlace(c: OnboardingChecklist, itemId: string): { module: ChecklistModule; position: number; of: number } | null {
+/** Deletes an item; a module it leaves empty goes too, since the editor no longer shows modules. */
+export function removeItemTidy(c: OnboardingChecklist, itemId: string): OnboardingChecklist {
   const at = locate(c, itemId)
-  if (!at) return null
-  const module = c.modules[at.mi]
-  return { module, position: at.ii + 1, of: module.items.length }
-}
-
-/* ───────────── Where focus goes after a row disappears ───────────── */
-
-/** After deleting an item: the previous item in its module, else the next one, else the module (its name). */
-export function focusAfterRemoveItem(c: OnboardingChecklist, itemId: string): { item: string } | { module: string } | null {
-  const at = locate(c, itemId)
-  if (!at) return null
-  const m = c.modules[at.mi], near = m.items[at.ii - 1] ?? m.items[at.ii + 1]
-  return near ? { item: near.id } : { module: m.id }
-}
-
-/** After deleting a module: the previous module, else the next one, else null (the checklist is empty). */
-export function focusAfterRemoveModule(c: OnboardingChecklist, moduleId: string): string | null {
-  const i = c.modules.findIndex(m => m.id === moduleId)
-  if (i < 0) return null
-  return (c.modules[i - 1] ?? c.modules[i + 1])?.id ?? null
+  if (!at) return c
+  const next = removeItem(c, itemId)
+  return next.modules[at.mi].items.length ? next : removeModule(next, c.modules[at.mi].id)
 }
 
 /* ───────────── Adding many items, and saying what the limits cut ───────────── */
@@ -171,46 +130,4 @@ export function limitNote(r: Pick<Added, "requested" | "added" | "limit">): stri
   if (!r.limit || r.added >= r.requested) return null
   if (r.requested === 1) return `No room for another item: ${LIMIT_REASON[r.limit]}.`
   return `Added ${r.added} of ${r.requested} items: ${LIMIT_REASON[r.limit]}.`
-}
-
-/** Pasted items that addPasted would try to add: a non-empty title in a module with a non-empty name. */
-const pastedItems = (parsed: PastedList) =>
-  parsed.modules.filter(pm => capText(pm.title, MAX_MODULE_TITLE)).reduce((n, pm) => n + pm.items.filter(i => capText(i.title, MAX_ITEM_TITLE)).length, 0)
-
-/** addPasted (the Paste a list panel), counting what the limits left out. */
-export function addPastedCounted(c: OnboardingChecklist | null, parsed: PastedList, makeId: () => string): Added {
-  const checklist = addPasted(c, parsed, makeId)
-  const requested = pastedItems(parsed), added = countItems(checklist) - (c ? countItems(c) : 0)
-  if (added >= requested) return { checklist, requested, added, limit: null }
-  const named = (title: string) => checklist.modules.some(m => m.title.trim().toLowerCase() === title.toLowerCase())
-  const lostModule = parsed.modules.some(pm => { const t = capText(pm.title, MAX_MODULE_TITLE); return t && pm.items.length > 0 && !named(t) })
-  return { checklist, requested, added, limit: countItems(checklist) >= MAX_CHECKLIST_ITEMS ? "total" : lostModule ? "modules" : "module" }
-}
-
-/**
- * Several lines pasted into one item's title. `parsed` comes from parsePastedList(text, ""), so the lines before any
- * "Section:" line arrive in a module with an empty name. This matches the Paste a list panel: those leading lines go right
- * below the item, in its module (the first one becomes the item's title when that title is empty), and the lines after a
- * "Section:" line go to that module, an existing one with the same name or a new one at the end, as Add to checklist does.
- * `focus` is the last item placed below the row (or the row itself), so typing can continue there.
- */
-export function pasteIntoItem(c: OnboardingChecklist, itemId: string, parsed: PastedList, makeId: () => string): Added & { focus: string | null } {
-  const at = locate(c, itemId)
-  if (!at) return { checklist: c, requested: 0, added: 0, limit: null, focus: null }
-  const moduleId = c.modules[at.mi].id
-  const here = parsed.modules.filter(pm => !pm.title).flatMap(pm => pm.items).filter(i => capText(i.title, MAX_ITEM_TITLE))
-  const elsewhere: PastedList = { modules: parsed.modules.filter(pm => pm.title) }
-  const replaceSelf = here.length > 0 && !c.modules[at.mi].items[at.ii].title.trim()
-  let next = replaceSelf ? mapItem(c, itemId, i => applyLine(i, here[0])) : c
-  const below = (replaceSelf ? here.slice(1) : here).map(line => newItem(makeId(), line))
-  const module = next.modules[at.mi], room = roomIn(next, module)
-  const hereLimit = below.length > room ? limitIn(next, module) : null
-  next = insertItems(next, moduleId, at.ii + 1, below)
-  const placed = below.slice(0, room)
-  let requested = below.length + (replaceSelf ? 1 : 0), added = placed.length + (replaceSelf ? 1 : 0), limit: Limit | null = hereLimit
-  if (elsewhere.modules.length) {
-    const more = addPastedCounted(next, elsewhere, makeId)
-    next = more.checklist; requested += more.requested; added += more.added; limit ??= more.limit
-  }
-  return { checklist: next, requested, added, limit, focus: placed.at(-1)?.id ?? (replaceSelf ? itemId : null) }
 }

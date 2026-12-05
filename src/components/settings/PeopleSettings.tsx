@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from "react"
+import { Suspense, lazy, useCallback, useRef, useState } from "react"
 import { useStore } from "../../data/store"
 import { can, isOfficer } from "../../data/capabilities"
 import { directoryProblem, type DirectoryEntry } from "../../data/settings"
@@ -9,9 +9,11 @@ import type { PersonPatch } from "../../data/roleEdits"
 import { ClosedRoles, RoleTools } from "../../pages/HandoffRoleChanges"
 import { InviteLink } from "./InviteLink"
 import { useManagedBy } from "./ManagedBy"
-import { PeopleChart } from "./RolesTeams"
+import { PeopleChart, type PeopleView } from "./RolesTeams"
 import { SettingsSection } from "./SettingsSection"
 import { useSectionSave, type SaveState } from "./useSectionSave"
+
+const NewOfficers = lazy(() => import("./NewOfficers"))
 
 /** The officer directory: the contact fields of everyone who holds a role now. */
 export const directoryOf = (s: Pick<DemoState, "people" | "roles">): DirectoryEntry[] =>
@@ -44,9 +46,16 @@ export function saveRolesAction(saved: Pick<DemoState, "roles" | "org">, draft: 
  * Everyone can explore it. Whoever may change roles (`roles.edit`) can change it.
  * "Change this role" (move work, close the role) saves at once, so a pending rename is saved first: closing a role just renamed closes it
  * under its new title. Deleting a team saves pending changes first, the same way.
+ * Its third view, New officers (DECISIONS §8), holds the handover readings and the onboarding checklist, which save themselves and
+ * follow `onboarding.edit`; the section's save line and read-only line belong to the Chart and Contact list. Settings keeps the
+ * open view in `?view=` (`view`, `onView`); without them the view is kept here.
  */
-export default function PeopleSettings() {
+export default function PeopleSettings({ view: viewIn, onView }: { view?: PeopleView; onView?: (view: PeopleView) => void } = {}) {
   const { state, trySave, tryDispatch, getState } = useStore()
+  const [ownView, setOwnView] = useState<PeopleView>("chart")
+  const view = viewIn ?? ownView
+  const showView = useCallback((next: PeopleView) => { if (onView) onView(next); else setOwnView(next) }, [onView])
+  const officers = view === "officers"
   const managedBy = useManagedBy("roles.edit")
   const readOnly = !!managedBy
   const structure = useSectionSave<Structure>({ saved: structureOf(state), save: next => trySave(saveRolesAction(getState(), next)) })
@@ -91,10 +100,10 @@ export default function PeopleSettings() {
   const invite = can(state, "invite") && <details className="rt-invite" data-testid="invite-officers"><summary className="btn small">Officer setup preview</summary><div className="rt-invite-panel"><InviteLink code={state.org.inviteCode} /></div></details>
   const roleTools = useCallback((roleId: string) => <div className="form-stack" onClickCapture={flushStructure}><RoleTools roleId={roleId} /></div>, [flushStructure])
 
-  return <SettingsSection title="People & teams" testId="people-settings" status={readOnly || deleteLine ? undefined : status} actions={(invite || deleteLine) ? <>{deleteLine}{invite}</> : undefined} readOnly={managedBy} keepBodyInteractive>
+  return <SettingsSection title="People & teams" testId="people-settings" status={readOnly || deleteLine || officers ? undefined : status} actions={(invite || deleteLine) ? <>{deleteLine}{invite}</> : undefined} readOnly={officers ? null : managedBy} keepBodyInteractive>
     <div className="pp-body">
-      <PeopleChart roles={structure.value.roles} teams={structure.value.teams} roleTeams={structure.value.roleTeams} people={people} onRoles={onRoles} onTeams={onTeams} onDeleteTeam={onDeleteTeam} deleteBlocked={deleteBlocked} onPerson={onPerson} readOnly={readOnly} fieldError={problem} roleTools={roleTools} />
-      <ClosedRoles />
+      <PeopleChart view={view} onView={showView} officers={<Suspense fallback={<p className="st-loading">Loading checklist…</p>}><NewOfficers /></Suspense>} roles={structure.value.roles} teams={structure.value.teams} roleTeams={structure.value.roleTeams} people={people} onRoles={onRoles} onTeams={onTeams} onDeleteTeam={onDeleteTeam} deleteBlocked={deleteBlocked} onPerson={onPerson} readOnly={readOnly} fieldError={problem} roleTools={roleTools} />
+      {!officers && <ClosedRoles />}
     </div>
   </SettingsSection>
 }

@@ -4,6 +4,7 @@ import type { DemoState } from "../../data/types"
 import { base, current, show, withVicePresident } from "../../test/roleViewsFixtures"
 import PeopleSettings from "./PeopleSettings"
 import { accessChange } from "./RolesTeams"
+import { linkedPeopleView } from "./settingsNav"
 
 beforeEach(() => localStorage.clear())
 afterEach(() => { cleanup(); localStorage.clear() })
@@ -123,5 +124,42 @@ describe("Settings › People & teams: remove, team and directory", () => {
     act(() => { fireEvent.click(screen.getByRole("button", { name: "Contact list" })) })
     expect(screen.queryByRole("button", { name: "Edit roles" })).toBeNull()
     expect(screen.queryByRole("columnheader", { name: "ASU ID" })).toBeNull()
+  })
+})
+
+describe("Settings › People & teams: the New officers view (DECISIONS §2d, §8)", () => {
+  it("is the third view; it holds Handover readings above the checklist and hides the chart's add buttons and Details", async () => {
+    show(base(), <PeopleSettings />)
+    const views = screen.getByRole("group", { name: "Roles view" })
+    expect(within(views).getAllByRole("button").map(b => b.textContent)).toEqual(["Chart", "Contact list", "New officers"])
+    pick("Treasurer, Maya Chen")
+    expect(screen.getByTestId("roles-inspector")).toBeTruthy()
+    act(() => { fireEvent.click(within(views).getByRole("button", { name: "New officers" })) })
+    const view = await screen.findByTestId("new-officers")
+    expect(screen.queryByTestId("roles-inspector")).toBeNull()
+    expect(screen.queryByRole("button", { name: "+ Role" })).toBeNull()
+    expect(screen.queryByRole("button", { name: "+ Team" })).toBeNull()
+    const readings = await within(view).findByTestId("handover-readings")
+    const checklist = await within(view).findByTestId("onboarding-settings")
+    expect(readings.compareDocumentPosition(checklist) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(within(view).queryByTestId("new-officers-read-only")).toBeNull()
+  })
+
+  it("a regular officer reads New officers with its own Managed by line and no editing controls", async () => {
+    show(base("sam"), <PeopleSettings />)
+    act(() => { fireEvent.click(screen.getByRole("button", { name: "New officers" })) })
+    const view = await screen.findByTestId("new-officers")
+    expect(within(view).getByTestId("new-officers-read-only").textContent).toBe("Managed by Alex Rivera (President).")
+    expect(screen.queryByTestId("settings-read-only")).toBeNull()
+    await within(view).findByTestId("onboarding-settings")
+    expect(within(view).queryByRole("button", { name: /^Add item to/ })).toBeNull()
+  })
+
+  it("old links: ?tab=onboarding and ?view=officers open New officers; other views fall back to the Chart", () => {
+    expect(linkedPeopleView("onboarding", null)).toBe("officers")
+    expect(linkedPeopleView("people", "officers")).toBe("officers")
+    expect(linkedPeopleView("people", "list")).toBe("list")
+    expect(linkedPeopleView("people", "nonsense")).toBe("chart")
+    expect(linkedPeopleView("people", null)).toBe("chart")
   })
 })

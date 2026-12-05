@@ -1,14 +1,16 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
+import { afterEach, describe, expect, it } from "vitest"
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react"
 import { useState } from "react"
 import { seedDemo } from "../data/seed"
 import { StoreProvider, useStore, type Action } from "../data/store"
 import type { DemoState } from "../data/types"
-import { RailProvider } from "../components/rail/RailContext"
+import { countForRole, countItems, getsItem } from "../lib/checklist"
+import { ensureWorkflowPresetTeams } from "../data/workflowTeamDefaults"
 import OnboardingChecklist from "../components/settings/OnboardingChecklist"
 
-// Settings → Onboarding editor (review fixes F2): what happens when the saved checklist changes underneath the editor, and
-// when the saved value is damaged. Fictional seed club only.
+// Settings › People & teams › New officers: the onboarding matrix (DECISIONS §8a, 2026-12-05). Rows grouped by When, checkbox
+// cells, column and row toggles with Undo, inline add, rename and delete, and what happens when the saved checklist changes
+// underneath the editor. Fictional seed club only.
 
 let current: DemoState
 let dispatch: (a: Action) => void
@@ -19,104 +21,207 @@ function Harness() {
   current = store.state; dispatch = store.dispatch; hideEditor = () => setShown(false)
   return shown ? <OnboardingChecklist /> : null
 }
-const show = (state: DemoState = seedDemo(undefined, "v2")) =>
-  render(<StoreProvider initial={state}><RailProvider><Harness /></RailProvider></StoreProvider>)
-const startStarter = () => fireEvent.click(screen.getByRole("button", { name: "Start from Platypus starter" }))
-const typeModuleName = (text: string) => fireEvent.change(screen.getAllByRole("textbox", { name: "Module name" })[0], { target: { value: text } })
+const show = (state: DemoState = seedDemo(undefined, "v2")) => render(<StoreProvider initial={state}><Harness /></StoreProvider>)
+const startStarter = () => fireEvent.click(screen.getByRole("button", { name: "Use the Platypus starter" }))
+const saved = () => current.org.onboardingChecklist!
+const items = () => saved().modules.flatMap(m => m.items)
+const byTitle = (title: string) => items().find(i => i.title === title)!
+const ROLE_IDS = ["r-pres", "r-fin", "r-events", "r-mkt", "r-sec"]
+const groupOf = (when: string) => screen.getAllByTestId("onboarding-group").find(g => g.getAttribute("data-when") === when)!
+const rowTitles = (when: string) => within(groupOf(when)).queryAllByTestId("onboarding-item").map(r => r.querySelector(".ck-ttl")!.textContent)
+const status = () => screen.getByTestId("onboarding-status").textContent
+const undo = () => fireEvent.click(within(screen.getByTestId("onboarding-status")).getByRole("button", { name: "Undo" }))
+const roleHeader = (id: string) => screen.getAllByTestId("onboarding-role").find(h => h.getAttribute("data-role-id") === id)!
 
-beforeEach(() => { vi.useFakeTimers() })
-afterEach(() => { cleanup(); vi.useRealTimers(); localStorage.clear() })
+afterEach(() => { cleanup(); localStorage.clear() })
 
-describe("the saved checklist changes from outside the editor", () => {
-  it("Reset demo cancels typing still waiting and clears the Undo history", () => {
-    show()
+describe("the matrix (DECISIONS §8a)", () => {
+  it("groups rows by When, says where it shows, and gives each role a column with its team's colour dot", () => {
+    show(ensureWorkflowPresetTeams(seedDemo(undefined, "v2")))
+    expect(screen.getByTestId("onboarding-affects").textContent).toBe("Shows on: Handover step 4 · Handoffs board")
     startStarter()
-    fireEvent.click(screen.getAllByRole("button", { name: /^Treasurer: / })[1])
-    expect(current.org.onboardingChecklist?.modules[0].items[1].hiddenFor).toEqual(["r-fin"])
-    typeModuleName("Typed before the reset")
-    act(() => dispatch({ type: "reset" }))
-    act(() => { vi.advanceTimersByTime(1000) })
-    expect(current.org.onboardingChecklist).toBeUndefined()
-    expect(screen.getByTestId("onboarding-empty")).toBeTruthy()
-    expect(screen.queryByRole("button", { name: "Undo" })).toBeNull()
+    expect(screen.getAllByTestId("onboarding-group").map(g => g.getAttribute("data-when"))).toEqual(["day1", "day3", "week1", "week2", "month1", "none"])
+    expect(rowTitles("day1")).toEqual(["Get added to the club shared drive"])
+    expect(rowTitles("day3")).toEqual(["Join the officer group chat", "Meet your buddy", "Get admin access to the club social accounts"])
+    expect(rowTitles("none")).toEqual([])
+    // Team by team, as People & teams orders them, each header with its team's tone.
+    const heads = screen.getAllByTestId("onboarding-role")
+    expect(heads.map(h => h.getAttribute("data-role-id"))).toEqual(["r-pres", "r-events", "r-sec", "r-mkt", "r-fin"])
+    expect(heads[0].querySelector(".ck-tdot")!.className).toContain("wfx-tone-0")
+    expect(heads[4].querySelector(".ck-tdot")!.className).toContain("wfx-tone-3")
+    expect(within(heads[4]).getByRole("button").getAttribute("aria-label")).toBe(`Treasurer, Finance, ${countForRole(saved(), "r-fin")} of ${countItems(saved())} items. Tick the whole column`)
+    // Real checkboxes, one per item and role.
+    expect(screen.getAllByRole("checkbox", { name: /^Treasurer gets / })).toHaveLength(countItems(saved()))
   })
 
-  it("an editor closed in the same render as the reset does not write its old draft back", () => {
+  it("a cell is a checkbox that gives or takes one item from one role", () => {
     show()
     startStarter()
-    typeModuleName("Typed before the reset")
-    act(() => { dispatch({ type: "reset" }); hideEditor() })
-    act(() => { vi.advanceTimersByTime(1000) })
-    expect(current.org.onboardingChecklist).toBeUndefined()
+    const box = () => screen.getByRole("checkbox", { name: "Treasurer gets Meet your buddy" }) as HTMLInputElement
+    expect(box().checked).toBe(true)
+    fireEvent.click(box())
+    expect(getsItem(byTitle("Meet your buddy"), "r-fin")).toBe(false)
+    expect(box().checked).toBe(false)
   })
 
-  it("typing still waiting is saved when the editor closes normally", () => {
+  it("a role's header ticks the whole column, a second click clears it, and Undo takes each back", () => {
     show()
     startStarter()
-    typeModuleName("Typed then closed")
-    act(() => hideEditor())
-    expect(current.org.onboardingChecklist?.modules[0].title).toBe("Typed then closed")
+    const header = () => roleHeader("r-mkt").querySelector("button")!
+    const before = countForRole(saved(), "r-mkt"), total = countItems(saved())
+    expect(before).toBeLessThan(total)
+    fireEvent.click(header())
+    expect(countForRole(saved(), "r-mkt")).toBe(total)
+    expect(status()).toContain("Marketing lead gets every item now")
+    fireEvent.click(header())
+    expect(countForRole(saved(), "r-mkt")).toBe(0)
+    expect(status()).toContain("Marketing lead gets no items now")
+    // Other roles keep what they had.
+    expect(countForRole(saved(), "r-pres")).toBeGreaterThan(0)
+    undo()
+    expect(countForRole(saved(), "r-mkt")).toBe(total)
+    undo()
+    expect(countForRole(saved(), "r-mkt")).toBe(before)
   })
 
-  it("typing still waiting is saved when the page is hidden or left", () => {
+  it("the All roles box ticks or clears a row, shows a partly ticked row as mixed, and Undo takes it back", () => {
     show()
     startStarter()
-    typeModuleName("Typed then hidden")
-    act(() => { window.dispatchEvent(new Event("pagehide")) })
-    expect(current.org.onboardingChecklist?.modules[0].title).toBe("Typed then hidden")
+    const all = () => screen.getByRole("checkbox", { name: "All roles get Get added as a bank co-signer" }) as HTMLInputElement
+    expect(all().checked).toBe(false)
+    expect(all().indeterminate).toBe(true)
+    fireEvent.click(all())
+    expect(byTitle("Get added as a bank co-signer")).toMatchObject({ everyone: true, roleIds: [], hiddenFor: [] })
+    expect(status()).toContain("Every role gets “Get added as a bank co-signer” now")
+    fireEvent.click(all())
+    expect(ROLE_IDS.some(id => getsItem(byTitle("Get added as a bank co-signer"), id))).toBe(false)
+    expect(all().indeterminate).toBe(false)
+    undo(); undo()
+    expect(byTitle("Get added as a bank co-signer")).toMatchObject({ everyone: false, roleIds: ["r-fin"] })
+  })
+
+  it("Add item at the bottom of a group adds an item for every role; Enter keeps the field open for the next", () => {
+    show()
+    startStarter()
+    fireEvent.click(screen.getByRole("button", { name: "Add item to Month 1" }))
+    const field = () => screen.getByRole("textbox", { name: "New item for Month 1" }) as HTMLInputElement
+    fireEvent.change(field(), { target: { value: "Plan the spring retreat" } })
+    fireEvent.keyDown(field(), { key: "Enter" })
+    expect(rowTitles("month1").at(-1)).toBe("Plan the spring retreat")
+    expect(byTitle("Plan the spring retreat")).toMatchObject({ everyone: true })
+    expect(status()).toContain("Added “Plan the spring retreat” for every role")
+    expect(field().value).toBe("")
+    expect(document.activeElement).toBe(field())
+    fireEvent.keyDown(field(), { key: "Escape" })
+    expect(screen.queryByRole("textbox", { name: "New item for Month 1" })).toBeNull()
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Add item to Month 1" }))
+    // An empty group takes items too: No deadline had none. Leaving the field saves it.
+    fireEvent.click(screen.getByRole("button", { name: "Add item to No deadline" }))
+    fireEvent.change(screen.getByRole("textbox", { name: "New item for No deadline" }), { target: { value: "Find the receipts folder" } })
+    fireEvent.blur(screen.getByRole("textbox", { name: "New item for No deadline" }))
+    expect(rowTitles("none")).toEqual(["Find the receipts folder"])
+  })
+
+  it("a title opens to rename it and change its When; Escape keeps the old one", () => {
+    show()
+    startStarter()
+    fireEvent.click(screen.getByRole("button", { name: "Edit Meet your buddy" }))
+    fireEvent.change(screen.getByRole("textbox", { name: "Item title" }), { target: { value: "Meet your officer buddy" } })
+    fireEvent.change(screen.getByRole("combobox", { name: "When for Meet your buddy" }), { target: { value: "week2" } })
+    fireEvent.keyDown(screen.getByRole("textbox", { name: "Item title" }), { key: "Enter" })
+    expect(rowTitles("week2")).toContain("Meet your officer buddy")
+    expect(rowTitles("day3")).not.toContain("Meet your buddy")
+    expect(status()).toContain("Moved “Meet your officer buddy” to Week 2")
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Edit Meet your officer buddy" }))
+    fireEvent.click(screen.getByRole("button", { name: "Edit Day 30 review" }))
+    fireEvent.change(screen.getByRole("textbox", { name: "Item title" }), { target: { value: "Thrown away" } })
+    fireEvent.keyDown(screen.getByRole("textbox", { name: "Item title" }), { key: "Escape" })
+    expect(byTitle("Day 30 review")).toBeTruthy()
+    expect(items().some(i => i.title === "Thrown away")).toBe(false)
+  })
+
+  it("× deletes an item, focus moves to the next row's ×, and Undo brings it back", () => {
+    show()
+    startStarter()
+    const n = countItems(saved())
+    fireEvent.click(screen.getByRole("button", { name: "Delete Join the officer group chat" }))
+    expect(countItems(saved())).toBe(n - 1)
+    expect(status()).toContain("Deleted “Join the officer group chat”")
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Delete Meet your buddy" }))
+    undo()
+    expect(countItems(saved())).toBe(n)
+    expect(rowTitles("day3")[0]).toBe("Join the officer group chat")
+  })
+
+  it("someone who cannot change onboarding sees the matrix read-only: no buttons, disabled boxes, only groups with items", () => {
+    const s = seedDemo(undefined, "v2")
+    show(s)
+    startStarter()
+    const list = current.org.onboardingChecklist
+    cleanup()
+    show({ ...s, viewerId: "maya", org: { ...s.org, onboardingChecklist: list } })
+    expect(screen.queryByRole("button", { name: /^Add item to/ })).toBeNull()
+    expect(screen.queryByRole("button", { name: /^Delete / })).toBeNull()
+    expect(screen.queryByRole("button", { name: /^Edit / })).toBeNull()
+    expect(screen.queryByRole("button", { name: /Tick the whole column/ })).toBeNull()
+    expect(screen.getAllByRole("checkbox").every(b => (b as HTMLInputElement).disabled)).toBe(true)
+    expect(screen.getAllByTestId("onboarding-group").map(g => g.getAttribute("data-when"))).toEqual(["day1", "day3", "week1", "week2", "month1"])
+  })
+
+  it("the phone role picker lists every role with its count, and only the picked column is not marked off", () => {
+    show()
+    startStarter()
+    const pick = screen.getByTestId("onboarding-role-pick") as HTMLSelectElement
+    expect([...pick.options].map(o => o.value)).toEqual(ROLE_IDS)
+    expect(pick.options[1].textContent).toBe(`Treasurer (${countForRole(saved(), "r-fin")} items)`)
+    expect(screen.getAllByTestId("onboarding-role").filter(h => !h.classList.contains("is-off")).map(h => h.getAttribute("data-role-id"))).toEqual(["r-pres"])
+    fireEvent.change(pick, { target: { value: "r-fin" } })
+    expect(screen.getAllByTestId("onboarding-role").filter(h => !h.classList.contains("is-off")).map(h => h.getAttribute("data-role-id"))).toEqual(["r-fin"])
   })
 })
 
-describe("the grip's keyboard mode (template v2)", () => {
-  const titles = () => current.org.onboardingChecklist!.modules[0].items.map(i => i.title)
-  const grip = (title: string) => screen.getByRole("button", { name: `Move ${title}` })
-
-  it("moves on screen with the arrows, saves once on the drop, and Undo takes the whole move back", () => {
+describe("the saved checklist changes from outside the editor", () => {
+  it("Reset demo closes an open rename and clears the Undo history", () => {
     show()
     startStarter()
-    const before = titles()
-    fireEvent.keyDown(grip("Join the officer group chat"), { key: " " })
-    fireEvent.keyDown(grip("Join the officer group chat"), { key: "ArrowDown" })
-    fireEvent.keyDown(grip("Join the officer group chat"), { key: "ArrowDown" })
-    // Nothing saved while the row is held.
-    expect(titles()).toEqual(before)
-    fireEvent.keyDown(grip("Join the officer group chat"), { key: "Enter" })
-    expect(titles()).toEqual(["Meet your buddy", "Get added to the club shared drive", "Join the officer group chat"])
-    fireEvent.click(screen.getByRole("button", { name: "Undo" }))
-    expect(titles()).toEqual(before)
-    // One more Undo goes back past the starter: the move was exactly one step.
-    fireEvent.click(screen.getByRole("button", { name: "Undo" }))
+    fireEvent.click(screen.getByRole("button", { name: "Edit Meet your buddy" }))
+    fireEvent.change(screen.getByRole("textbox", { name: "Item title" }), { target: { value: "Typed before the reset" } })
+    act(() => dispatch({ type: "reset" }))
     expect(current.org.onboardingChecklist).toBeUndefined()
+    expect(screen.getByTestId("onboarding-empty")).toBeTruthy()
+    expect(screen.queryByRole("textbox", { name: "Item title" })).toBeNull()
+    expect(screen.queryByRole("button", { name: "Undo" })).toBeNull()
   })
 
-  it("Escape puts the row back and saves nothing", () => {
+  it("an open rename is saved when the page is hidden or the editor closes", () => {
     show()
     startStarter()
-    const saved = current.org.onboardingChecklist
-    fireEvent.keyDown(grip("Meet your buddy"), { key: "Enter" })
-    fireEvent.keyDown(grip("Meet your buddy"), { key: "ArrowUp" })
-    expect(screen.getAllByRole("textbox", { name: "Item title" }).map(t => (t as HTMLTextAreaElement).value).slice(0, 2)).toEqual(["Meet your buddy", "Join the officer group chat"])
-    fireEvent.keyDown(grip("Meet your buddy"), { key: "Escape" })
-    expect(screen.getAllByRole("textbox", { name: "Item title" }).map(t => (t as HTMLTextAreaElement).value).slice(0, 2)).toEqual(["Join the officer group chat", "Meet your buddy"])
-    expect(current.org.onboardingChecklist).toBe(saved)
-    expect(screen.getByTestId("onboarding-announce").textContent).toBe("Move cancelled.")
+    fireEvent.click(screen.getByRole("button", { name: "Edit Meet your buddy" }))
+    fireEvent.change(screen.getByRole("textbox", { name: "Item title" }), { target: { value: "Typed then hidden" } })
+    act(() => { window.dispatchEvent(new Event("pagehide")) })
+    expect(byTitle("Typed then hidden")).toBeTruthy()
+    fireEvent.click(screen.getByRole("button", { name: "Edit Day 30 review" }))
+    fireEvent.change(screen.getByRole("textbox", { name: "Item title" }), { target: { value: "Typed then closed" } })
+    act(() => hideEditor())
+    expect(byTitle("Typed then closed")).toBeTruthy()
   })
 })
 
 describe("a damaged saved checklist", () => {
   const withChecklist = (value: unknown): DemoState => { const s = seedDemo(undefined, "v2"); return { ...s, org: { ...s.org, onboardingChecklist: value as never } } }
 
-  it("shows what can be read: a module without its items list opens as an empty module", () => {
+  it("shows what can be read: a module without its items list leaves the matrix empty", () => {
     show(withChecklist({ version: 1, updatedOn: "", modules: [{ id: "a", title: "Damaged module", when: "none", who: "new" }] }))
-    expect((screen.getByRole("textbox", { name: "Module name" }) as HTMLTextAreaElement).value).toBe("Damaged module")
     expect(screen.queryAllByTestId("onboarding-item")).toHaveLength(0)
+    expect(screen.getByTestId("onboarding-empty")).toBeTruthy()
+    expect(screen.queryByText("The saved checklist could not be read.")).toBeNull()
   })
 
-  it("shows the empty state and one line when the value is not a checklist, and the starter replaces it", () => {
+  it("shows one line when the value is not a checklist, and the starter replaces it", () => {
     show(withChecklist({ version: 3, modules: "nope" }))
     expect(screen.getByTestId("onboarding-empty").textContent).toContain("The saved checklist could not be read.")
     startStarter()
-    expect(current.org.onboardingChecklist?.modules).toHaveLength(5)
+    expect(saved().modules).toHaveLength(5)
     expect(screen.queryByText("The saved checklist could not be read.")).toBeNull()
   })
 })

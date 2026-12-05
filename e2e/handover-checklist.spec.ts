@@ -8,7 +8,7 @@ import type { DemoState, HandoverChecklistItem } from "../src/data/types"
 
 /**
  * The club checklist inside the handover (option A, Juanxi 2026-11-30; docs/feedback-fix/HANDOVER_CHECKLIST_CONTRACT.md §4), end to
- * end on desktop and phone: the president loads the Platypus starter in Settings → Onboarding and names a next officer for
+ * end on desktop and phone: the president loads the Platypus starter in Settings → People & teams → New officers and names a next officer for
  * Treasurer; the role's items are copied into the handover and show in step 4 as "Go through these together"; the president and
  * the next officer each tick items; the board shows "Club n/m"; step 5 reminds but never blocks; after the handover the list is its
  * own section and still tickable; the outgoing officer never sees a checkbox. Fictional seed club only; no AI call.
@@ -23,11 +23,11 @@ const serious = async (page: Page) => (await new AxeBuilder({ page }).withTags([
 const record = async (page: Page) => (await savedDemo(page)).handoffRoles.find(r => r.roleId === ROLE)
 const listOf = async (page: Page): Promise<HandoverChecklistItem[]> => (await record(page))?.checklist ?? []
 
-/** Settings → Onboarding, as the president: start from the Platypus starter and wait until it is saved. Returns Treasurer's titles. */
+/** Settings → People & teams → New officers, as the president: start from the Platypus starter and wait until it is saved. Returns Treasurer's titles. */
 async function loadStarter(page: Page): Promise<string[]> {
-  await page.goto("/#/settings?tab=onboarding")
+  await page.goto("/#/settings?tab=people&view=officers")
   await closeRail(page)
-  await page.getByRole("button", { name: "Start from Platypus starter", exact: true }).click()
+  await page.getByRole("button", { name: "Use the Platypus starter", exact: true }).click()
   await expect.poll(async () => (await savedDemo(page)).org.onboardingChecklist?.modules.length ?? 0).toBeGreaterThan(0)
   const s: DemoState = await savedDemo(page)
   const titles = itemsForRole(s.org.onboardingChecklist!, ROLE).map(x => x.item.title)
@@ -61,7 +61,7 @@ async function noSidewaysScroll(page: Page) {
   await page.setViewportSize(size)
 }
 
-test("the club checklist from Settings → Onboarding, through step 4, the board, step 5 and after the handover", async ({ page }) => {
+test("the club checklist from Settings → New officers, through step 4, the board, step 5 and after the handover", async ({ page }) => {
   test.setTimeout(150_000)
   await page.goto("/#/handoff")
   const titles = await loadStarter(page)
@@ -169,22 +169,23 @@ test("a handover named before the template: step 4 shows the role's template ite
   const taylor = await incomingIdOf(page, ROLE)
   expect((await record(page))?.checklist).toBeUndefined()
 
-  // No template yet: one line pointing to Settings → Onboarding; the next officer sees nothing.
+  // No template yet: one line pointing to Settings → New officers; the next officer sees nothing.
   await setLearning(page, taylor)
   await closeRail(page)
   const step4 = await openStep(page, "meet")
   const line = step4.getByTestId("club-checklist-setup")
-  await expect(line).toHaveText("Set up a club checklist in Settings → Onboarding.")
+  await expect(line).toHaveText("Set up a club checklist in Settings → New officers.")
   await viewAs(page, taylor)
   await openStep(page, "meet")
   await expect(page.getByTestId("club-checklist-setup")).toHaveCount(0)
   await expect(page.getByRole("button", { name: "Add the club checklist" })).toHaveCount(0)
 
-  // The link opens the Onboarding tab; after the starter, the president adds the list to the handover.
+  // The link opens People & teams on the New officers view; after the starter, the president adds the list to the handover.
   await viewAs(page, "alex")
   await openStep(page, "meet")
-  await stepOf(page, "meet").getByRole("link", { name: "Settings → Onboarding" }).click()
-  await expect(page).toHaveURL(/#\/settings\?tab=onboarding/)
+  await stepOf(page, "meet").getByRole("link", { name: "Settings → New officers" }).click()
+  await expect(page).toHaveURL(/#\/settings\?tab=people&view=officers/)
+  await expect(page.getByTestId("new-officers")).toBeVisible()
   const titles = await loadStarter(page)
   await openRolePage(page, ROLE, "Treasurer")
   await openStep(page, "meet")

@@ -7,7 +7,7 @@ import { READING_IDS } from "../data/learning/readings"
 import { DEFAULT_HANDOVER_READINGS } from "../data/learning/readingList"
 import HandoverReadings from "../components/settings/HandoverReadings"
 
-/** Settings → Onboarding → Handover readings (2026-11-30): the lead's editor for the handover's reading list. Fictional seed club only. */
+/** Settings › People & teams › New officers › Handover readings (2026-11-30): the lead's editor for the handover's reading list. Fictional seed club only. */
 let current: DemoState
 let dispatch: (a: Action) => void
 function Harness() {
@@ -15,12 +15,8 @@ function Harness() {
   current = store.state; dispatch = store.dispatch
   return <HandoverReadings />
 }
-/** Mounts the editor and opens it from its heading (it starts closed, so the checklist under it keeps its place). */
-const show = (state: DemoState = seedDemo(undefined, "v2")) => {
-  const r = render(<StoreProvider initial={state}><Harness /></StoreProvider>)
-  fireEvent.click(screen.getByRole("button", { name: "Handover readings" }))
-  return r
-}
+/** Mounts the editor; it is always open (DECISIONS §8a). */
+const show = (state: DemoState = seedDemo(undefined, "v2")) => render(<StoreProvider initial={state}><Harness /></StoreProvider>)
 const rows = () => screen.getAllByTestId("handover-reading-row")
 const ids = () => rows().map(r => r.getAttribute("data-reading-id"))
 const savedIds = () => current.org.handoverReadings?.map(r => r.id)
@@ -30,20 +26,15 @@ const status = () => screen.getByTestId("handover-readings-status")
 afterEach(() => { cleanup(); localStorage.clear() })
 
 describe("Handover readings editor", () => {
-  it("starts closed, one line with the count; its heading button opens and closes it", () => {
-    const s = seedDemo(undefined, "v2")
-    render(<StoreProvider initial={s}><Harness /></StoreProvider>)
-    const toggle = screen.getByRole("button", { name: "Handover readings" })
-    expect(toggle.getAttribute("aria-expanded")).toBe("false")
-    expect(screen.getByTestId("handover-readings-summary").textContent).toBe("6 documents from the school")
-    expect(screen.queryByTestId("handover-reading-rows")).toBeNull()
-    fireEvent.click(toggle)
-    expect(toggle.getAttribute("aria-expanded")).toBe("true")
-    expect(document.getElementById(toggle.getAttribute("aria-controls")!)).toBeTruthy()
+  it("is always open, with the Required before handover step 2 marker and no toggle (DECISIONS §8a)", () => {
+    show()
+    expect(screen.getByRole("heading", { name: "Handover readings" })).toBeTruthy()
+    expect(screen.queryByRole("button", { name: "Handover readings" })).toBeNull()
+    expect(screen.getByTestId("handover-readings-required").textContent).toBe("Required before handover step 2")
+    expect(screen.getByText("Same for every role.")).toBeTruthy()
+    expect(rows()).toHaveLength(6)
     act(() => dispatch({ type: "saveHandoverReadings", readings: [{ id: "club-1", title: "Fictional club wiki", url: "https://example.org/wiki", kind: "club" }] }))
-    expect(screen.getByTestId("handover-readings-summary").textContent).toBe("1 document, 1 from the club")
-    fireEvent.click(toggle)
-    expect(screen.queryByTestId("handover-reading-rows")).toBeNull()
+    expect(ids()).toEqual(["club-1"])
   })
 
   it("shows the six school documents by default, each tagged School, with no Restore button", () => {

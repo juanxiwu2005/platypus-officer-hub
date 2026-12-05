@@ -1,13 +1,14 @@
 import { Fragment } from "react"
 import { Link } from "react-router-dom"
 import { useStore } from "../../data/store"
-import { capabilityRows, changesFromRecommended, grantableRoles, isPresidentAs, PERMISSION_RIGHTS, PRESIDENT_ONLY_LABELS, recommendedSeats, seatsOf, type CapabilityRow } from "../../data/capabilities"
+import { capabilityRows, changesFromRecommended, grantableRoles, isPresidentAs, PERMISSION_RIGHTS, PRESIDENT_ONLY_LABELS, recommendedSeats, seatsOf, type CapabilityRow, type SettingsViewId } from "../../data/capabilities"
 import type { DemoState, PermissionMap, PermissionRight, PermissionSeats, Role } from "../../data/types"
 import { SettingsSection } from "./SettingsSection"
 import { SETTINGS_TAB_LIST } from "./settingsNav"
 import { useSectionSave } from "./useSectionSave"
 
 const tabLabel = (id: string) => SETTINGS_TAB_LIST.find(t => t.id === id)?.label ?? id
+const VIEW_LABEL: Record<SettingsViewId, string> = { officers: "New officers" }
 const GROUPS = ["Events", "Money", "Ask", "Club setup", "Playbook"] as const
 type FullMap = Record<PermissionRight, PermissionSeats>
 
@@ -54,7 +55,7 @@ export default function PermissionsSettings() {
   const row = (r: CapabilityRow) => <tr key={r.id} data-testid={`capability-${r.id}`}>
     <th scope="row" className="pm-right">
       <span>{r.label}</span>
-      {r.where && <Link className="pm-where" to={`/settings?tab=${r.where}`}>{tabLabel(r.where)}</Link>}
+      {r.where && <Link className="pm-where" to={`/settings?tab=${r.where}${r.view ? `&view=${r.view}` : ""}`}>{tabLabel(r.where)}{r.view && ` › ${VIEW_LABEL[r.view]}`}</Link>}
     </th>
     {presidentRole && <td className="pm-col"><span className="pm-cell"><input type="checkbox" checked disabled aria-label={`${presidentRole.displayName}: ${r.label}. Always allowed`} /></span></td>}
     {others.map(role => {

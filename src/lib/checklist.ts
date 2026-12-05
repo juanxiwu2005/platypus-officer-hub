@@ -2,7 +2,7 @@ import type { ChecklistItem, ChecklistModule, ChecklistWhen, OnboardingChecklist
 import { nextCounter } from "./ids"
 
 /**
- * The onboarding checklist matrix (Settings → Onboarding, option C; docs/feedback-fix/CHECKLIST_MATRIX_CONTRACT.md).
+ * The onboarding checklist matrix (Settings › People & teams › New officers; option C, docs/feedback-fix/CHECKLIST_MATRIX_CONTRACT.md).
  * Pure functions only: no React and no store, so the editor, the store and the tests share one definition.
  * The store imports this file, so it ships in the entry bundle: the paste and shorthand parser lives in
  * src/lib/checklistParse.ts, which only the lazy editor imports.
@@ -63,6 +63,18 @@ export function toggleCell(i: ChecklistItem, roleId: string, roleIds: readonly s
  */
 export const toggleEveryone = (i: ChecklistItem, roleIds: readonly string[]): ChecklistItem =>
   ({ ...i, everyone: !allRolesGet(i, roleIds), roleIds: [], hiddenFor: [] })
+
+/**
+ * A click on a role's column header: when the role already gets every item it gets none; otherwise it gets every item. Each item
+ * changes through toggleCell, so the Everyone rule holds (giving the last missing role an item makes it Everyone's). The same
+ * checklist comes back when there are no items.
+ */
+export function toggleColumn(c: OnboardingChecklist, roleId: string, roleIds: readonly string[]): OnboardingChecklist {
+  const items = c.modules.flatMap(m => m.items)
+  if (!items.length) return c
+  const full = items.every(i => getsItem(i, roleId))
+  return { ...c, modules: c.modules.map(m => ({ ...m, items: m.items.map(i => getsItem(i, roleId) === full ? toggleCell(i, roleId, roleIds) : i) })) }
+}
 
 /** Items the role gets, across all modules. */
 export const countForRole = (c: OnboardingChecklist, roleId: string) => c.modules.reduce((n, m) => n + m.items.filter(i => getsItem(i, roleId)).length, 0)
