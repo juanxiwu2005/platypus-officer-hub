@@ -12,6 +12,7 @@ test("Reset demo asks once, and forgets the question if you walk away", async ({
   await demoClock(page, 3)
   const advanced = addDays(initial.today, 3)
   await expect(page.getByTestId("demo-date")).toHaveText(fmtLong(advanced))
+  await openDemoMenu(page)                                             // demoClock closes the dialog again
   const reset = page.getByTestId("reset-demo")
   await reset.click()
   await expect(page.getByTestId("reset-demo-confirm")).toBeVisible()
