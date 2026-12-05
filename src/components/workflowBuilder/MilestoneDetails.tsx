@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { useEffect, useId, useMemo, useState } from "react"
 import type { DemoState, StepTemplate, WorkflowMilestoneGraph } from "../../data/types"
 import { roleLabels } from "../../data/structure"
 import { officers } from "../../data/permissions"
@@ -6,14 +6,16 @@ import { isAsuStep } from "../../engine/workflowPolicy"
 import { EVENT_STEPS } from "../../engine/playbooks"
 import { branchConditions, conditionLabel, placementOf, resolveBranches } from "../../engine/workflowBranches"
 import { workflowStepKind } from "../../engine/workflowStepKind"
-import { workflowMilestoneDates, workflowMilestoneTaskDate, WORKFLOW_START, WORKFLOW_DONE } from "../../engine/workflowMilestones"
+import { taskCalendarOffset, workflowMilestoneDates, workflowMilestoneTaskDate, WORKFLOW_START, WORKFLOW_DONE } from "../../engine/workflowMilestones"
 import { addDeadlineGroup, deadlineConflicts, deadlineGroupLabel, deadlineGroupOf, MAX_DEADLINE_GROUPS, moveDeadlineGroup, removeDeadlineGroup, setTaskDeadlineGroup, sortedDeadlineGroups } from "../../engine/deadlineGroups"
 import { customConditionsError } from "../../engine/eventQuestions"
 import { addDays, fmtLong } from "../../lib/dates"
 import { WorkflowEffortInput } from "../setup/WorkflowEffortInput"
-import { builderDeletionReason, deleteBuilderStep, graphError, type BuilderPolicy, type BuilderSnapshot, type CustomCondition } from "./model"
+import { builderDeletionReason, deleteBuilderStep, type BuilderPolicy, type BuilderSnapshot, type BuilderTeam } from "./model"
 import { addMilestoneBranch, assignMilestoneBranchTeam, moveMilestoneTask, setMilestoneTaskTeam } from "./milestoneCommands"
-import type { BuilderTeam } from "./timeline"
+import { ownerContext, ownerGroups, ownerOptionLabel, teamDefaultOwner } from "./teamOwner"
+import { waitOptions } from "./waitsFor"
+import { WaitsForCombobox } from "./WaitsForCombobox"
 
 interface Props {
   selected: string; snapshot: BuilderSnapshot; state: DemoState; teams: BuilderTeam[]; policy: BuilderPolicy; eventDate: string
@@ -110,30 +112,45 @@ function BranchDetails({ selected, snapshot, graph, teams, onChange, onSelect, o
 function TaskDetails({ step, graph, snapshot, state, teams, policy, eventDate, onChange, onInsert, onClose, onConnect }: Props & { step: StepTemplate; graph: WorkflowMilestoneGraph }) {
   const { steps, branches } = snapshot
   const [deadlineNote, setDeadlineNote] = useState<{ text: string; error: boolean } | null>(null)
+  const fieldId = useId()
   const patch = (value: Partial<StepTemplate>) => onChange({ ...snapshot, steps: steps.map(item => item.key === step.key ? { ...item, ...value } : item) })
-  const labels = roleLabels(state.roles), locked = isAsuStep(step), cannotDelete = builderDeletionReason(step, policy, steps)
+  const locked = isAsuStep(step), cannotDelete = builderDeletionReason(step, policy, steps)
   // A step that came with the preset can be brought back by Versions → Restore Platypus preset.
   const restorable = policy === "standard" && !cannotDelete && !step.custom && EVENT_STEPS.some(original => original.key === step.key)
   const waits = step.dependsOn ?? []
-  const candidates = steps.filter(candidate => candidate.key !== step.key && !waits.includes(candidate.key) && !graphError(steps.map(item => item.key === step.key ? { ...item, dependsOn: [...waits, candidate.key] } : item)))
-  const definitions = resolveBranches(steps, branches).filter(item => policy === "standard" || branches?.some(authored => authored.id === item.id) || steps.some(candidate => placementOf(candidate).branchId === item.id))
-  const business = definitions.find(item => item.id === placementOf(step).branchId)
+  const options = useMemo(() => waitOptions(snapshot, step.key, teams, eventDate), [snapshot, step.key, teams, eventDate])
   const route = graph.teamBranches.find(item => item.stepIds.includes(step.key)), anchor = graph.taskAnchors[step.key]
   const anchorPatch = (value: Partial<typeof anchor>) => onChange({ ...snapshot, milestoneGraph: { ...graph, taskAnchors: { ...graph.taskAnchors, [step.key]: { ...anchor, ...value } } } })
   const due = workflowMilestoneTaskDate(graph, step.key, eventDate)
   const teamId = route?.teamId ?? snapshot.stepTeams[step.key] ?? ""
   const groups = graph.deadlineGroups ? sortedDeadlineGroups(graph) : null, group = deadlineGroupOf(graph, step.key)
+  const owners = ownerContext(state, teams), teamDefault = teamDefaultOwner(owners, teamId || undefined)
+  const ownerLabels = roleLabels(state.roles)
+  const ownerOptions = ownerGroups(owners)
+  const listedOwner = !step.ownerRoleId || ownerOptions.some(item => item.roleIds.includes(step.ownerRoleId!))
   const chooseGroup = (groupId: string) => {
     const result = setTaskDeadlineGroup(steps, graph, step.key, groupId)
     if (result.error) { setDeadlineNote({ text: result.error, error: true }); return }
     if (result.graph === graph || onChange({ ...snapshot, milestoneGraph: result.graph })) setDeadlineNote(result.warning ? { text: result.warning, error: false } : null)
   }
+  const prerequisite = (id: string) => {
+    const other = steps.find(candidate => candidate.key === id)
+    const later = other && graph ? (() => { const mine = taskCalendarOffset(graph, step.key), theirs = taskCalendarOffset(graph, id); return mine !== null && theirs !== null && theirs > mine })() : false
+    const otherGroup = other ? deadlineGroupOf(graph, id) : null
+    const teamName = teams.find(team => team.id === snapshot.stepTeams[id])?.name
+    return <li className="wfb-prerequisite small" key={id}>
+      <span className="wfb-prerequisite-text"><span>{other?.title || "Missing task"}</span>{other && <span className="small muted">{[teamName, otherGroup ? deadlineGroupLabel(otherGroup.offsetDays) : null].filter(Boolean).join(" · ")}</span>}</span>
+      {later && <span className="tag warn">Due later</span>}
+      <button type="button" className="link" aria-label={`Remove prerequisite ${other?.title ?? id}`} onClick={() => patch({ dependsOn: waits.filter(key => key !== id) })}>Remove</button>
+    </li>
+  }
+  const unlocks = steps.filter(candidate => candidate.dependsOn?.includes(step.key))
   return <>
     <label>Task name<input value={step.title} maxLength={120} onChange={event => patch({ title: event.target.value })} /></label>
     <div className="form-stack tight">
-      <span className="small muted" aria-hidden="true">Done by</span>
-      {teams.length ? <div className="wfb-pills" role="group" aria-label="Done by">{teams.map(team => <button type="button" className="chip" key={team.id} aria-pressed={team.id === teamId} onClick={() => { if (team.id !== teamId) onChange(setMilestoneTaskTeam(snapshot, step.key, team.id)) }}>{team.name}</button>)}</div>
-        : <p className="small muted">Create your organization teams in Teams first.</p>}
+      <span className="small muted" aria-hidden="true">Team</span>
+      {teams.length ? <div className="wfb-pills" role="group" aria-label="Team">{teams.map(team => <button type="button" className="chip" key={team.id} aria-pressed={team.id === teamId} onClick={() => { if (team.id !== teamId) onChange(setMilestoneTaskTeam(snapshot, step.key, team.id)) }}>{team.name}</button>)}</div>
+        : <p className="small muted">Create your club's teams in People &amp; teams first.</p>}
     </div>
     <div className="form-stack tight">
       <span className="small muted" aria-hidden="true">Deadline</span>
@@ -148,22 +165,27 @@ function TaskDetails({ step, graph, snapshot, state, teams, policy, eventDate, o
       </>}
       {due && <p className="small muted">Preview target: {fmtLong(due)}.</p>}
     </div>
-    <div className="form-stack"><span className="small muted">Waits for · all must finish</span>{!waits.length && <span className="small">Nothing</span>}{waits.map(id => <div className="wfb-prerequisite small" key={id}><span>{steps.find(candidate => candidate.key === id)?.title ?? "Missing task"}</span><button type="button" className="link" aria-label={`Remove prerequisite ${steps.find(candidate => candidate.key === id)?.title ?? id}`} onClick={() => patch({ dependsOn: waits.filter(key => key !== id) })}>Remove</button></div>)}
-      <label className="sr-only" htmlFor={`wfb-prerequisite-${step.key}`}>Add prerequisite</label><select id={`wfb-prerequisite-${step.key}`} aria-label="Add prerequisite" value="" onChange={event => { if (event.target.value) patch({ dependsOn: [...waits, event.target.value] }) }}><option value="">+ Prerequisite</option>{candidates.map(candidate => <option value={candidate.key} key={candidate.key}>{candidate.title}</option>)}</select>
+    <div className="form-stack tight">
+      <label>Who does it<select value={step.ownerRoleId ?? ""} onChange={event => { const role = state.roles.find(candidate => candidate.id === event.target.value); patch({ ownerRoleId: role?.id ?? null, ...(role ? { fn: role.fn } : {}) }) }}>
+        {!step.ownerRoleId && <option value="">Not set</option>}
+        {!listedOwner && <option value={step.ownerRoleId!}>{ownerOptionLabel(state, step.ownerRoleId!, ownerLabels)}</option>}
+        {ownerOptions.map(item => <optgroup key={item.label} label={item.label}>{item.roleIds.map(roleId => <option key={roleId} value={roleId}>{ownerOptionLabel(state, roleId, ownerLabels)}</option>)}</optgroup>)}
+      </select></label>
+      {teamId && !teamDefault.hasLead && step.ownerRoleId === teamDefault.roleId && <p className="small muted"><span className="tag warn">No lead set</span> This team has no lead, so its first role does the task.</p>}
     </div>
-    {!!definitions.length && <label>Required when<select disabled={locked || (policy === "standard" && ["finalcheck", "checkin", "headcount"].includes(step.key))} value={placementOf(step).branchId} onChange={event => {
-      const definition = definitions.find(item => item.id === event.target.value)
-      patch({ placement: { branchId: event.target.value, order: placementOf(step).order }, ...(definition ? { phase: definition.side === "after_event" ? "close" : "prepare" } : {}) })
-    }}><option value="main">Always</option>{definitions.filter(item => item.id !== "main").map(item => <option key={item.id} value={item.id}>{item.title}</option>)}</select></label>}
-    {business && branchConditions(business).length > 0 && <p className="small muted">Included when: {branchConditions(business).map(conditionLabel).join(", ")}.</p>}
-    {snapshot.customConditions && <CustomConditionField step={step} snapshot={snapshot} locked={locked} onChange={onChange} />}
+    <WorkflowEffortInput value={step.estDays} onCommit={patch} />
+    <div className="form-stack tight">
+      <span className="small muted" id={`${fieldId}-waits`}>Waits for</span>
+      {waits.length ? <ul className="wfb-prerequisites" aria-labelledby={`${fieldId}-waits`}>{waits.map(prerequisite)}</ul> : null}
+      <WaitsForCombobox options={options} labelledBy={`${fieldId}-waits`} onAdd={key => patch({ dependsOn: [...waits, key] })} />
+      {unlocks.length > 0 && <p className="small muted">Unlocks: {unlocks.map(candidate => candidate.title || "Untitled task").join(", ")}</p>}
+    </div>
+    <ConditionField step={step} snapshot={snapshot} policy={policy} locked={locked} onChange={onChange} />
     <details className="wfb-advanced">
       <summary>Advanced</summary>
       <div className="form-stack">
         <label>Step type<select value={workflowStepKind(step, branches)} onChange={event => patch({ stepKind: event.target.value as "core" | "situation" })}><option value="core">Core event step</option><option value="situation">Situation-based step</option></select></label>
         <label>Team branch<select value={route?.id ?? "__main__"} onChange={event => onChange(moveMilestoneTask(snapshot, step.key, event.target.value))}><option value="__main__">Main line</option>{graph.teamBranches.map(branch => <option key={branch.id} value={branch.id}>{teams.find(team => team.id === branch.teamId)?.name ?? "Choose team"} · {milestoneStationTitle(graph, steps, branch.fromId)} → {milestoneStationTitle(graph, steps, branch.toId)}</option>)}</select></label>
-        <label>Owner role<select value={step.ownerRoleId ?? ""} onChange={event => { const role = state.roles.find(candidate => candidate.id === event.target.value); patch({ ownerRoleId: role?.id ?? null, ...(role ? { fn: role.fn } : {}) }) }}><option value="">Unassigned</option>{state.roles.filter(role => role.fn !== "advisor").map(role => <option value={role.id} key={role.id}>{labels.get(role.id)}</option>)}</select></label>
-        <WorkflowEffortInput value={step.estDays} onCommit={patch} />
         <label>Details<textarea aria-label="Details" rows={4} maxLength={400} value={step.why} onChange={event => patch({ why: event.target.value })} /></label>
         {locked && <p className="small muted">Locked by a school rule.</p>}
         <div className="action-row"><button type="button" className="btn small" onClick={onConnect}>Connect on canvas</button></div>
@@ -177,37 +199,69 @@ function TaskDetails({ step, graph, snapshot, state, teams, policy, eventDate, o
 }
 
 const NEW_CONDITION = "__new_condition__"
+/** Preset tasks whose condition the school process fixes. */
+const FIXED_CONDITION_KEYS = ["finalcheck", "checkin", "headcount"]
+
 /**
- * A template's own yes/no question (e.g. "Livestream"). New event asks it; the task is created only on yes.
- * School tasks keep their rule conditions, so the field is locked for them.
+ * "Create this task" (DECISIONS §11.15): Always, or Only if … one condition. The conditions are the workflow's situations
+ * (business branches such as Speaker, stored as the task's placement) and, where the editor may author them, the template's own
+ * yes/no questions (stored as `customCond`; New event asks them and creates the task only on yes). One choice replaces the
+ * former "Required when" and "Only if the event has" fields; stored data keeps both shapes, so nothing needs migrating.
  */
-function CustomConditionField({ step, snapshot, locked, onChange }: { step: StepTemplate; snapshot: BuilderSnapshot; locked: boolean; onChange: (next: BuilderSnapshot) => boolean }) {
-  const list = snapshot.customConditions ?? []
+function ConditionField({ step, snapshot, policy, locked, onChange }: { step: StepTemplate; snapshot: BuilderSnapshot; policy: BuilderPolicy; locked: boolean; onChange: (next: BuilderSnapshot) => boolean }) {
+  const { steps, branches } = snapshot
+  const fieldId = useId()
   const [adding, setAdding] = useState(false), [label, setLabel] = useState(""), [error, setError] = useState<string | null>(null)
-  const withCondition = (id: string | undefined, conditions: CustomCondition[]): BuilderSnapshot => ({
-    ...snapshot, customConditions: conditions,
-    steps: snapshot.steps.map(item => {
-      if (item.key !== step.key) return item
-      const { customCond: _drop, ...rest } = item
-      void _drop
-      return id ? { ...rest, customCond: id } : rest
-    }),
-  })
+  const definitions = resolveBranches(steps, branches).filter(item => policy === "standard" || branches?.some(authored => authored.id === item.id) || steps.some(candidate => placementOf(candidate).branchId === item.id))
+  const situations = definitions.filter(item => item.id !== "main")
+  const custom = snapshot.customConditions
+  const fixed = locked || (policy === "standard" && FIXED_CONDITION_KEYS.includes(step.key))
+  const placement = placementOf(step)
+  const value = step.customCond && custom?.some(item => item.id === step.customCond) ? `custom:${step.customCond}` : placement.branchId !== "main" ? `branch:${placement.branchId}` : ""
+  const business = definitions.find(item => item.id === placement.branchId && item.id !== "main")
+  /** One snapshot per choice: the placement and the custom condition change together, so one Undo reverts both. */
+  const choose = (next: string, conditions = custom) => {
+    const branchId = next.startsWith("branch:") ? next.slice(7) : "main", customId = next.startsWith("custom:") ? next.slice(7) : undefined
+    const definition = definitions.find(item => item.id === branchId)
+    return onChange({
+      ...snapshot, ...(conditions ? { customConditions: conditions } : {}),
+      steps: steps.map(item => {
+        if (item.key !== step.key) return item
+        const { customCond: _drop, ...rest } = item
+        void _drop
+        return { ...rest, placement: { branchId, order: placementOf(item).order }, ...(definition ? { phase: definition.side === "after_event" ? "close" as const : "prepare" as const } : {}), ...(customId ? { customCond: customId } : {}) }
+      }),
+    })
+  }
+  const firstChoice = situations[0] ? `branch:${situations[0].id}` : custom?.[0] ? `custom:${custom[0].id}` : null
   const add = () => {
+    const list = custom ?? []
     let n = list.length + 1
     while (list.some(item => item.id === `cc-${n}`)) n++
     const next = [...list, { id: `cc-${n}`, label: label.trim() }], problem = customConditionsError(next)
     if (problem) { setError(problem); return }
-    if (onChange(withCondition(`cc-${n}`, next))) { setAdding(false); setLabel(""); setError(null) }
+    if (choose(`custom:cc-${n}`, next)) { setAdding(false); setLabel(""); setError(null) }
   }
-  const current = list.find(item => item.id === step.customCond)
-  const unused = current && !snapshot.steps.some(item => item.key !== step.key && item.customCond === current.id)
+  const currentCustom = custom?.find(item => item.id === step.customCond)
+  const unused = currentCustom && !steps.some(item => item.key !== step.key && item.customCond === currentCustom.id)
+  const ifMode = !!value || adding
   return <div className="form-stack tight">
-    <label>Only if the event has<select disabled={locked} value={adding ? NEW_CONDITION : step.customCond ?? ""} onChange={event => {
-      const value = event.target.value
-      if (value === NEW_CONDITION) { setAdding(true); setError(null); return }
-      setAdding(false); onChange(withCondition(value || undefined, list))
-    }}><option value="">No extra condition</option>{list.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}<option value={NEW_CONDITION}>+ New condition…</option></select></label>
+    <span className="small muted" id={`${fieldId}-label`}>Create this task</span>
+    <div className="wfb-pills" role="group" aria-labelledby={`${fieldId}-label`}>
+      <button type="button" className="chip" disabled={fixed} aria-pressed={!ifMode} onClick={() => { setAdding(false); setError(null); if (value) choose("") }}>Always</button>
+      <button type="button" className="chip" disabled={fixed || (!firstChoice && !custom)} aria-pressed={ifMode} onClick={() => { if (ifMode) return; if (firstChoice) choose(firstChoice); else setAdding(true) }}>Only if …</button>
+    </div>
+    {ifMode && <label className="sr-only" htmlFor={`${fieldId}-cond`}>Only if</label>}
+    {ifMode && <select id={`${fieldId}-cond`} disabled={fixed} value={adding ? NEW_CONDITION : value} onChange={event => {
+      const next = event.target.value
+      if (next === NEW_CONDITION) { setAdding(true); setError(null); return }
+      setAdding(false); choose(next)
+    }}>
+      {adding && !value && <option value={NEW_CONDITION} disabled>Choose a condition</option>}
+      {situations.map(item => <option key={item.id} value={`branch:${item.id}`}>{item.title}</option>)}
+      {custom?.map(item => <option key={item.id} value={`custom:${item.id}`}>{item.label}</option>)}
+      {custom && <option value={NEW_CONDITION}>+ New condition…</option>}
+    </select>}
     {adding && <div className="action-row">
       <label className="sr-only" htmlFor={`wfb-condition-${step.key}`}>New condition name</label>
       <input id={`wfb-condition-${step.key}`} aria-label="New condition name" maxLength={60} placeholder="e.g. Livestream" value={label} onChange={event => setLabel(event.target.value)} onKeyDown={event => { if (event.key === "Enter") { event.preventDefault(); add() } }} />
@@ -215,8 +269,9 @@ function CustomConditionField({ step, snapshot, locked, onChange }: { step: Step
       <button type="button" className="btn small" onClick={() => { setAdding(false); setLabel(""); setError(null) }}>Cancel</button>
     </div>}
     {error && <p className="small late-text" role="alert">{error}</p>}
-    {current && <p className="small muted">New event asks “{current.label}?” and creates this task only on yes.</p>}
-    {unused && <button type="button" className="link small" onClick={() => onChange(withCondition(undefined, list.filter(item => item.id !== current.id)))}>Delete condition “{current.label}”</button>}
+    {business && branchConditions(business).length > 0 && !currentCustom && <p className="small muted">Included when: {branchConditions(business).map(conditionLabel).join(", ")}.</p>}
+    {currentCustom && <p className="small muted">New event asks “{currentCustom.label}?” and creates this task only on yes.</p>}
+    {unused && custom && <button type="button" className="link small" onClick={() => choose("", custom.filter(item => item.id !== currentCustom.id))}>Delete condition “{currentCustom.label}”</button>}
   </div>
 }
 

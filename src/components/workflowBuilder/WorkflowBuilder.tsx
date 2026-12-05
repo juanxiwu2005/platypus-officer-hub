@@ -1,21 +1,21 @@
-import { useEffect, useMemo, useState, type FormEvent } from "react"
+import { useEffect, useMemo, useState } from "react"
 import type { DemoState, StepTemplate, WorkflowBranch, WorkflowMilestoneGraph } from "../../data/types"
 import { MAX_STEPS } from "../../engine/workflow"
 import { createWorkflowMilestoneGraph, workflowMilestoneGraphError, workflowMilestoneSteps, WORKFLOW_START, WORKFLOW_DAY_ONE } from "../../engine/workflowMilestones"
-import { orderedWorkflowSteps } from "../../engine/workflowSequence"
 import { adoptDeadlineGroups } from "../../engine/deadlineGroups"
 import { addDays } from "../../lib/dates"
-import { roleLabels } from "../../data/structure"
 import { useRail } from "../rail/RailContext"
 import { customConditionsError } from "../../engine/eventQuestions"
-import { createBuilderStep, editError, graphError, insertTeamBuilderStep, type BuilderPolicy, type BuilderSnapshot, type CustomCondition } from "./model"
+import { editError, graphError, insertTeamBuilderStep, type BuilderPolicy, type BuilderSnapshot, type BuilderTeam, type CustomCondition } from "./model"
 import { addMilestoneBranch, addMilestoneCheck, addMilestoneTask, moveMilestoneTask, moveMilestoneTasks, setMilestoneDayCount, syncMilestoneSnapshot } from "./milestoneCommands"
-import type { BuilderTeam } from "./timeline"
 import { MilestoneWorkflowCanvas } from "./MilestoneWorkflowCanvas"
 import { MilestoneDetails } from "./MilestoneDetails"
 import { MenuButton } from "../workflowLibrary/MenuButton"
 import { DeadlineWorkflowViews, NEW_DEADLINE_GROUP } from "./views/DeadlineWorkflowViews"
 import { setTaskDeadlineGroup } from "../../engine/deadlineGroups"
+import { ownerContext, withTeamOwners } from "./teamOwner"
+import { plainTask } from "./pasteTasks"
+import { PasteTasksDialog } from "./PasteTasksDialog"
 import "./workflowBuilder.css"
 import { sameJson } from "../../lib/sameJson"
 
@@ -38,8 +38,7 @@ export interface WorkflowBuilderProps {
 
 /** Definitions are edited here; the preview never creates executable activity tasks. */
 export function WorkflowBuilder({ state, steps, branches, stepTeams, graph: inputGraph, teams, policy, eventDate: initialEventDate, templateName, customConditions, onChange }: WorkflowBuilderProps) {
-  const [view, setView] = useState<"flow" | "quick">("flow")
-  const [selected, setSelected] = useState<string | null>(null)
+    const [selected, setSelected] = useState<string | null>(null)
   const [history, setHistory] = useState<BuilderSnapshot[]>([])
   const [error, setError] = useState<string | null>(null)
   const [connectFrom, setConnectFrom] = useState<string | null>(null)
@@ -48,14 +47,17 @@ export function WorkflowBuilder({ state, steps, branches, stepTeams, graph: inpu
   const [selectMode, setSelectMode] = useState(false)
   const [checked, setChecked] = useState<Set<string>>(() => new Set())
   const [notice, setNotice] = useState<string | null>(null)
+  const [pasting, setPasting] = useState(false)
   const rail = useRail()
   const graph = useMemo(() => inputGraph ?? createWorkflowMilestoneGraph(steps, stepTeams), [inputGraph, steps, stepTeams])
   const snapshot = useMemo<BuilderSnapshot>(() => ({ steps, branches, stepTeams, milestoneGraph: graph, ...(customConditions ? { customConditions } : {}) }), [steps, branches, stepTeams, graph, customConditions])
   const teamIds = new Set(teams.map(team => team.id))
   const unmapped = steps.filter(step => !teamIds.has(stepTeams[step.key]))
   const step = steps.find(candidate => candidate.key === selected)
+  const owners = useMemo(() => ownerContext(state, teams), [state, teams])
   const commit = (value: BuilderSnapshot): boolean => {
-    const next = syncMilestoneSnapshot(snapshot, value)
+    // A new task gets its team's lead role; a task moved to another team follows only while it has the old team's default (§6a).
+    const next = withTeamOwners(snapshot, syncMilestoneSnapshot(snapshot, value), owners)
     const invalid = graphError(next.steps) ?? customConditionsError(next.customConditions) ?? (next.milestoneGraph ? workflowMilestoneGraphError(next.milestoneGraph, next.steps) ?? graphError(workflowMilestoneSteps(next.steps, next.milestoneGraph)) : "Keep the workflow stations and team branches.")
     if (invalid) { setError(invalid); return false }
     const problem = editError(snapshot, next, policy, state.roles)
@@ -141,6 +143,8 @@ export function WorkflowBuilder({ state, steps, branches, stepTeams, graph: inpu
     }
     let next = check ? addMilestoneCheck(base) : addMilestoneTask(base, target)
     const fresh = next.steps.find(candidate => !steps.some(previous => previous.key === candidate.key))
+    // A task added to a team's row starts plain: its team's lead does it (§6a), with no copied condition.
+    if (fresh && !check) next = { ...next, steps: next.steps.map(candidate => candidate.key === fresh.key ? plainTask(candidate) : candidate) }
     if (fresh && check && !next.stepTeams[fresh.key] && teams[0]) next = { ...next, stepTeams: { ...next.stepTeams, [fresh.key]: teams[0].id } }
     if (commit(next) && fresh) openNode(fresh.key)
   }
@@ -153,9 +157,10 @@ export function WorkflowBuilder({ state, steps, branches, stepTeams, graph: inpu
       branch = base.milestoneGraph?.teamBranches.at(-1)
     }
     if (!branch) return
-    const added = addMilestoneTask(base, branch.id)
-    const fresh = added.steps.find(candidate => !steps.some(previous => previous.key === candidate.key))
+    const raw = addMilestoneTask(base, branch.id)
+    const fresh = raw.steps.find(candidate => !steps.some(previous => previous.key === candidate.key))
     if (!fresh) return
+    const added = { ...raw, steps: raw.steps.map(candidate => candidate.key === fresh.key ? plainTask(candidate) : candidate) }
     const synced = syncMilestoneSnapshot(snapshot, added)
     const placed = setTaskDeadlineGroup(synced.steps, synced.milestoneGraph!, fresh.key, groupId)
     if (commit({ ...synced, milestoneGraph: placed.graph })) openNode(fresh.key)
@@ -176,18 +181,15 @@ export function WorkflowBuilder({ state, steps, branches, stepTeams, graph: inpu
           setHistory(items => items.slice(0, -1)); setError(null); setNotice(null); setConnectFrom(null); stopSelect()
           onChange(previous.steps, previous.branches, previous.stepTeams, previous.milestoneGraph, previous.customConditions)
         }}><span aria-hidden="true">↶</span> Undo</button>
-        <div className="seg" role="group" aria-label="Editor view">
-          <button type="button" aria-pressed={view === "flow"} onClick={() => setView("flow")}>Flow</button>
-          <button type="button" aria-pressed={view === "quick"} onClick={() => { stopSelect(); setView("quick") }}>Quick entry</button>
-        </div>
         <div className="seg" role="group" aria-label="Workflow length">
           {([1, 2] as const).map(count => <button key={count} type="button" aria-pressed={graph.eventDays.length === count} onClick={() => { if (graph.eventDays.length !== count) commit(setMilestoneDayCount(snapshot, count)) }}>{count}-day</button>)}
         </div>
       </div>
       <div className="wfb-tools">
-        <button type="button" className="btn small" aria-pressed={selectMode} disabled={view !== "flow" || !!graph.deadlineGroups} onClick={() => selectMode ? stopSelect() : startSelect()}>Select steps</button>
+        <button type="button" className="btn small" aria-pressed={selectMode} disabled={!!graph.deadlineGroups} onClick={() => selectMode ? stopSelect() : startSelect()}>Select steps</button>
         {/* The deadline views carry their own + Task, which also picks the group. */}
-        {!(view === "flow" && graph.deadlineGroups) && <button type="button" className="btn small btn-primary" disabled={steps.length >= MAX_STEPS} onClick={() => addTask()}>+ Task</button>}
+        {!graph.deadlineGroups && <button type="button" className="btn small btn-primary" disabled={steps.length >= MAX_STEPS} onClick={() => addTask()}>+ Task</button>}
+        <button type="button" className="btn small" disabled={steps.length >= MAX_STEPS} onClick={() => { stopSelect(); setPasting(true) }}>Paste tasks</button>
         <MenuButton label="Add" items={[
           { label: "Team branch", onSelect: () => openNode("__new_branch__"), disabled: !teams.length || graph.teamBranches.length >= 60, hint: !teams.length ? "Create teams first." : graph.teamBranches.length >= 60 ? "A workflow can have up to 60 team branches." : undefined },
           { label: "Full check", onSelect: () => addTask(undefined, true), disabled: steps.length >= MAX_STEPS, hint: steps.length >= MAX_STEPS ? `A workflow can have up to ${MAX_STEPS} tasks.` : undefined },
@@ -201,50 +203,11 @@ export function WorkflowBuilder({ state, steps, branches, stepTeams, graph: inpu
     {connectFrom && <p className="small" role="status">Choose the task that waits for “{steps.find(candidate => candidate.key === connectFrom)?.title}”. <button type="button" className="link" onClick={() => setConnectFrom(null)}>Cancel connection</button></p>}
     {unmapped.length > 0 && <div className="wfb-unassigned" role="status"><span>{unmapped.length} task{unmapped.length === 1 ? " needs" : "s need"} a team:</span>{unmapped.map(candidate => <button type="button" className="link" key={candidate.key} onClick={() => select(candidate.key)}>{candidate.title || "Untitled task"}</button>)}</div>}
     {!graph.deadlineGroups && <div className="wfb-adopt"><span>Deadline groups: merge this workflow's deadlines into up to 8 groups. Deadlines only move earlier; school dates stay.</span><button type="button" className="btn small" onClick={adoptGroups}>Use deadline groups</button></div>}
-    {view === "flow" && graph.deadlineGroups ? <DeadlineWorkflowViews snapshot={snapshot} teams={teams} templateName={templateName ?? "Workflow"} selected={selected && steps.some(item => item.key === selected) ? selected : null}
-      onSelect={key => key ? openNode(key) : close()} onChange={commit} onAddTask={addGroupTask} onSelectGroup={groupId => openNode(groupId === NEW_DEADLINE_GROUP ? NEW_DEADLINE_GROUP : `group:${groupId}`)} />
-    : view === "quick" ? <QuickEntry state={state} snapshot={snapshot} teams={teams} onChange={commit} onSelect={select} selected={selected} /> : <MilestoneWorkflowCanvas steps={steps} graph={graph} teams={teams} eventDate={eventDate} selected={selected} selectMode={selectMode} checked={checked} onSelect={select} onToggleCheck={toggleCheck} onAddTask={addTask} onMove={(key, branchId, targetId, before) => commit(moveMilestoneTask(snapshot, key, branchId, targetId, before))} onLaneOrder={milestoneGraph => commit({ ...snapshot, milestoneGraph })} />}
+    {pasting && <PasteTasksDialog snapshot={snapshot} teams={teams} selected={selected && steps.some(item => item.key === selected) ? selected : null} onClose={() => setPasting(false)}
+      onAdd={(next, keys) => { if (!commit(next)) return false; setNotice(`Added ${keys.length} task${keys.length === 1 ? "" : "s"}.`); return true }} />}
+    {graph.deadlineGroups ? <DeadlineWorkflowViews snapshot={snapshot} teams={teams} templateName={templateName ?? "Workflow"} selected={selected && steps.some(item => item.key === selected) ? selected : null}
+      onSelect={key => key ? select(key) : close()} onChange={commit} onAddTask={addGroupTask} onSelectGroup={groupId => openNode(groupId === NEW_DEADLINE_GROUP ? NEW_DEADLINE_GROUP : `group:${groupId}`)} />
+    : <MilestoneWorkflowCanvas steps={steps} graph={graph} teams={teams} eventDate={eventDate} selected={selected} selectMode={selectMode} checked={checked} onSelect={select} onToggleCheck={toggleCheck} onAddTask={addTask} onMove={(key, branchId, targetId, before) => commit(moveMilestoneTask(snapshot, key, branchId, targetId, before))} onLaneOrder={milestoneGraph => commit({ ...snapshot, milestoneGraph })} />}
     </div>
   </section>
-}
-
-function QuickEntry({ state, snapshot, teams, onChange, onSelect, selected }: { state: DemoState; snapshot: BuilderSnapshot; teams: BuilderTeam[]; onChange: (next: BuilderSnapshot) => boolean; onSelect: (id: string) => void; selected: string | null }) {
-  const [names, setNames] = useState("")
-  const [team, setTeam] = useState(teams[0]?.id ?? "")
-  const [role, setRole] = useState("")
-  const [error, setError] = useState<string | null>(null)
-  const labels = roleLabels(state.roles)
-  const add = (event: FormEvent) => {
-    event.preventDefault()
-    const titles = names.split(/\r?\n/).map(name => name.trim()).filter(Boolean)
-    if (!titles.length) { setError("Enter at least one task name."); return }
-    if (titles.some(title => title.length > 120)) { setError("Keep task names to 120 characters."); return }
-    if (titles.length + snapshot.steps.length > MAX_STEPS) { setError(`A workflow can have up to ${MAX_STEPS} tasks.`); return }
-    const chosen = snapshot.steps.find(step => step.key === selected)
-    const assignedTeam = team || (chosen ? snapshot.stepTeams[chosen.key] : "")
-    const reference = chosen && snapshot.stepTeams[chosen.key] === assignedTeam ? chosen : orderedWorkflowSteps(snapshot.steps).filter(step => snapshot.stepTeams[step.key] === assignedTeam).at(-1)
-    const chosenRole = state.roles.find(candidate => candidate.id === role)
-    const fresh = titles.map(title => createBuilderStep(title, reference, snapshot.branches))
-    fresh.forEach((step, index) => {
-      if (chosenRole) { step.ownerRoleId = chosenRole.id; step.fn = chosenRole.fn }
-      step.dependsOn = index > 0 ? [fresh[index - 1].key] : reference ? [reference.key] : []
-    })
-    const stepTeams = { ...snapshot.stepTeams }
-    if (assignedTeam) fresh.forEach(step => { stepTeams[step.key] = assignedTeam })
-    const following = snapshot.steps.map(step => reference && snapshot.stepTeams[step.key] === assignedTeam && step.dependsOn?.includes(reference.key) ? { ...step, dependsOn: step.dependsOn.map(id => id === reference.key ? fresh[fresh.length - 1].key : id) } : step)
-    if (onChange({ ...snapshot, steps: [...following, ...fresh], stepTeams })) { setNames(""); setError(null) }
-  }
-  return <div className="wfb-quick form-stack">
-    <form className="form-stack" onSubmit={add}>
-      <label>Task names<textarea aria-label="Task names" rows={4} value={names} onChange={event => setNames(event.target.value)} placeholder={"Agree visit\nConfirm transport\nShare briefing"} /></label>
-      <div className="wfb-quick-fields">
-        <label>Assign team<select value={team} onChange={event => setTeam(event.target.value)}><option value="">Choose later</option>{teams.map(item => <option value={item.id} key={item.id}>{item.name}</option>)}</select></label>
-        <label>Assign role<select value={role} onChange={event => setRole(event.target.value)}><option value="">{selected ? "Use selected task's role" : "Choose later"}</option>{state.roles.filter(item => item.fn !== "advisor").map(item => <option value={item.id} key={item.id}>{labels.get(item.id)}</option>)}</select></label>
-      </div>
-      <p className="small muted">One task per line.</p>
-      {error && <p className="small late-text" role="alert">{error}</p>}
-      <div><button type="submit" className="btn primary">Add tasks</button></div>
-    </form>
-    <div className="wfb-table-scroll"><table className="tbl wfb-table"><caption className="sr-only">Workflow tasks and prerequisites</caption><thead><tr><th>Task</th><th>Team</th><th>Owner role</th><th>Workdays</th><th>Waits for</th></tr></thead><tbody>{snapshot.steps.map(step => <tr key={step.key}><td><button type="button" className="link" onClick={() => onSelect(step.key)}>{step.title || "Untitled task"}</button></td><td>{teams.find(item => item.id === snapshot.stepTeams[step.key])?.name ?? "Choose team"}</td><td>{step.ownerRoleId ? labels.get(step.ownerRoleId) ?? "Missing role" : "Choose role"}</td><td>{step.estDays}</td><td>{(step.dependsOn ?? []).map(id => snapshot.steps.find(candidate => candidate.key === id)?.title ?? "Missing task").join(", ") || "None"}</td></tr>)}</tbody></table></div>
-  </div>
 }

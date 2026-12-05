@@ -35,10 +35,11 @@
 .wfdv-group:hover { background: var(--surface-2); color: var(--ink); }
 .wfdv-tag { margin-left: var(--s2); padding: 0 var(--s2); border-radius: var(--r-xs); background: var(--surface); color: var(--muted); font-size: var(--fs-xs); white-space: nowrap; }
 
-/* Relation to the selected task (legend: Selected, Waits for, Unlocks); everything else fades. */
+/* Relation to the selected task (legend: Selected, Waits for / unlocks); everything else fades. Only the selection is solid, so
+   one click never looks like several selected tasks (REVIEW §4); related tasks get a dashed outline and, on cards, a small tag. */
 .is-rel-selected { box-shadow: inset 0 0 0 2px var(--accent); background: var(--accent-soft); }
-.is-rel-waits-for { box-shadow: inset 0 0 0 2px var(--info); }
-.is-rel-unlocks { outline: 2px dashed var(--info); outline-offset: -2px; }
+.is-rel-waits-for, .is-rel-unlocks { outline: 2px dashed var(--info); outline-offset: -2px; }
+.wfdv-rtag { display: inline-block; margin-right: var(--s2); padding: 0 var(--s2); border-radius: var(--r-pill); border: 1px solid var(--control-line); background: var(--surface); color: var(--muted); font-size: var(--fs-xs); white-space: nowrap; }
 .is-rel-dimmed { opacity: .4; }
 .wfdv-card, .wfdv-item, .wfdv-station { transition: opacity var(--dur-fast) var(--ease-out); }
 
@@ -88,7 +89,6 @@
 .wfdv-station { position: relative; z-index: var(--z-raised); width: 32px; height: 32px; border-radius: var(--r-circle); border: 3px solid var(--wfx-team); background: color-mix(in srgb, var(--wfx-team) 18%, var(--surface)); color: var(--ink); font-size: var(--fs-sm); font-weight: 700; cursor: grab; display: inline-flex; align-items: center; justify-content: center; padding: 0; }
 .wfdv-station.is-conditional { background: var(--surface); color: var(--wfx-team); border-style: dashed; }
 .wfdv-station.is-rel-selected { box-shadow: 0 0 0 3px var(--surface), 0 0 0 5px var(--accent); }
-.wfdv-station.is-rel-waits-for { box-shadow: 0 0 0 3px var(--surface), 0 0 0 5px var(--info); }
 .wfdv-station.is-rel-dimmed { opacity: 1; background: var(--surface); color: var(--muted); border-color: color-mix(in srgb, var(--wfx-team) 35%, var(--surface)); }
-.wfdv-station.is-rel-unlocks { outline: 2px dashed var(--info); outline-offset: 3px; }
+.wfdv-station.is-rel-waits-for, .wfdv-station.is-rel-unlocks { outline: 2px dashed var(--info); outline-offset: 3px; }
 .wfdv-asu-dot { position: absolute; top: -4px; right: -4px; width: 10px; height: 10px; border-radius: var(--r-circle); background: var(--ink); border: 2px solid var(--surface); }
