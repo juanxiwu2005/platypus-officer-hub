@@ -225,6 +225,21 @@ Juanxi approved the staged execution plan on 2026-12-05 and said to follow the l
 8. **`PLATYPUS_TEST_TOOLS`** may be turned on by the assistant for Netlify deploy previews only, never for production.
 9. **Deploy:** after each app wave is merged into `claude/bold-mendel-5muso7` and Juanxi accepts it, fast-forward `fix/batch1-pre-study-fixes` (Preview 24, draft PR #24). Do not open one PR per area, to save Netlify build credits. Never merge to `main` without his approval.
 
+### Questions from the updated prototypes (Juanxi, 2026-12-05)
+
+After reviewing the stage-2 prototypes, Juanxi agreed with the lead assistant's recommendation on each new question:
+
+10. **President-only rights cannot be delegated to the vice president.** Changing permissions stays with the president seat (§1.1).
+11. **"Review reported AI answers"** stays where it is for now (Playbook tab). Do not move it in this redesign.
+12. **Tasks made by hand get no club deadline.** The club buffer applies only to event steps, as today.
+13. **"Suggest a cover"** belongs to the recovery stage of the reminder timeline, not to the check-in.
+14. **Two-day events:** ask for the event length when the event is created; the template's "Usually lasts" is the default.
+15. **Task conditions** are merged into two choices: "Always" and "Only if …".
+16. **A task board on the event Plan page** is deferred. Add it to the `docs/PRODUCT_PLAN.md` backlog.
+17. **Deleting a team saves a workflow version automatically** before tasks move, so the change can be undone.
+18. **"Update Jordan's copy too":** offer a button; never update another officer's copy silently.
+19. **"Reminder time" in My preferences is removed**, because the sending engine does not use it. Keep the stored value.
+
 ## §12 Order of work
 
 1. **Update the prototypes to these decisions.**
