@@ -153,6 +153,10 @@ export interface WorkflowMilestoneGraph {
   /** `false`: team routes and the main line are display only and never add prerequisites; every dependency is an explicit
       Waits for. Absent: the older behavior, where each route's order also chained its tasks. */
   routeDependencies?: false
+  /** `true` (only with `routeDependencies: false`): no Waits for in this content was copied from a team route or the main line.
+      Set by every adoption of deadline groups since 2026-12-05, which no longer copies route links, and by the one-time cleanup
+      of older adoptions (DECISIONS.md §1.4, src/data/routeDependencyCleanup.ts). Absent on an adopted graph: not cleaned yet. */
+  routeLinksCleared?: true
 }
 
 export interface WorkflowTemplateContent {

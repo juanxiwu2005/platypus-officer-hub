@@ -74,6 +74,7 @@ export function workflowMilestoneGraphError(value: unknown, steps: readonly Step
     if (isAsuStep(step) && anchor.eventDayId !== WORKFLOW_DAY_ONE) return "School-required dates stay anchored to Day 1."
   }
   if (graph.routeDependencies !== undefined && graph.routeDependencies !== false) return "Use a supported dependency mode."
+  if (graph.routeLinksCleared !== undefined && (graph.routeLinksCleared !== true || graph.routeDependencies !== false)) return "Use a supported dependency mode."
   if (graph.deadlineGroups !== undefined) {
     const problem = deadlineGroupsError(graph, steps)
     if (problem) return problem

@@ -52,29 +52,29 @@ export interface DeadlineGroupAdoption {
   graph: WorkflowMilestoneGraph
   /** Tasks whose deadline moved earlier, with old and new calendar offsets. */
   moved: { key: string; from: number; to: number }[]
-  /** Prerequisites that used to come only from a team route or the main line and are now explicit. */
-  materialized: number
+  /** Prerequisites the old team routes or main line implied that are no longer applied (DECISIONS.md §1.4). */
+  droppedRouteLinks: number
 }
 
 /**
- * One-time move of an older draft to deadline groups. Route-made prerequisites become explicit Waits for, so turning
- * routes into display never drops a dependency; every task that is not ASU-required joins the latest group at or before
- * its old deadline; ASU tasks keep their anchor untouched. A task earlier than every default group gets its own group.
+ * One-time move of an older draft to deadline groups. Team routes and the main line become display only and their
+ * implied prerequisites stop applying: only the explicit Waits for stay (DECISIONS.md §1.4, 2026-12-05; until then
+ * adoption copied route links into Waits for, which src/data/routeDependencyCleanup.ts removes from older saves).
+ * The graph is marked `routeLinksCleared` so that cleanup never touches it. Every task that is not ASU-required joins
+ * the latest group at or before its old deadline; ASU tasks keep their anchor untouched. A task earlier than every
+ * default group gets its own group.
  */
 export function adoptDeadlineGroups(steps: readonly StepTemplate[], graph: WorkflowMilestoneGraph, offsets: readonly number[] = DEFAULT_DEADLINE_GROUP_OFFSETS): DeadlineGroupAdoption {
-  if (graph.deadlineGroups) return { steps: [...steps], graph, moved: [], materialized: 0 }
+  if (graph.deadlineGroups) return { steps: [...steps], graph, moved: [], droppedRouteLinks: 0 }
   const earliest = Math.min(...steps.filter(step => !isAsuStep(step)).map(step => taskCalendarOffset(graph, step.key) ?? 0), 0)
   const wanted = [...new Set([...(earliest < Math.min(...offsets) ? [earliest] : []), ...offsets, 0])].sort((a, b) => a - b).slice(0, MAX_DEADLINE_GROUPS)
   let n = 0
   const groups: DeadlineGroup[] = wanted.map(offsetDays => ({ id: offsetDays === 0 ? EVENT_DAY_GROUP_ID : `group-${++n}`, offsetDays }))
   const effective = workflowMilestoneSteps(steps, graph)
-  let materialized = 0
-  const nextSteps = steps.map((step, index) => {
-    const before = new Set(step.dependsOn ?? []), after = effective[index].dependsOn ?? []
-    const added = after.filter(id => !before.has(id))
-    materialized += added.length
-    return added.length ? { ...step, dependsOn: [...(step.dependsOn ?? []), ...added] } : step
-  })
+  const droppedRouteLinks = steps.reduce((count, step, index) => {
+    const explicit = new Set(step.dependsOn ?? [])
+    return count + (effective[index].dependsOn ?? []).filter(id => !explicit.has(id)).length
+  }, 0)
   const taskAnchors = { ...graph.taskAnchors }, moved: DeadlineGroupAdoption["moved"] = []
   for (const step of steps) {
     if (isAsuStep(step)) continue
@@ -84,7 +84,7 @@ export function adoptDeadlineGroups(steps: readonly StepTemplate[], graph: Workf
     if (to !== from) moved.push({ key: step.key, from, to })
     taskAnchors[step.key] = { eventDayId: WORKFLOW_DAY_ONE, offsetDays: to, unit: "calendar" }
   }
-  return { steps: nextSteps, graph: { ...graph, taskAnchors, deadlineGroups: groups, routeDependencies: false }, moved, materialized }
+  return { steps: [...steps], graph: { ...graph, taskAnchors, deadlineGroups: groups, routeDependencies: false, routeLinksCleared: true }, moved, droppedRouteLinks }
 }
 
 /** Puts every non-ASU task that is off a group onto the latest group at or before it (used after structural edits). */

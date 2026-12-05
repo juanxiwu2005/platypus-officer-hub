@@ -283,7 +283,7 @@ describe("manual workflow builder", () => {
     fireEvent.click(screen.getByRole("button", { name: "Use deadline groups" }))
     expect(latest.milestoneGraph?.deadlineGroups?.map(group => group.offsetDays)).toEqual([-60, -30, -14, -7, 0, 7])
     expect(latest.milestoneGraph?.routeDependencies).toBe(false)
-    expect(screen.getByText(/^Moved \d+ deadlines? earlier;/).textContent).toMatch(/^Moved \d+ deadlines? earlier; \d+ route links? (is|are) now explicit Waits for\.$/)
+    expect(screen.getByText(/^Moved \d+ deadlines? earlier;/).textContent).toMatch(/^Moved \d+ deadlines? earlier; \d+ route links? no longer counts? as Waits for\.$/)
     expect(screen.queryByRole("button", { name: "Use deadline groups" })).toBeNull()
     expect(screen.queryByLabelText("Finish by (T±)")).toBeNull()
     fireEvent.click(screen.getByRole("button", { name: "Undo edit" }))
