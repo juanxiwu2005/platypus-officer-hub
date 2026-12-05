@@ -113,7 +113,7 @@ describe("capabilityRows: the rows of the Permissions matrix", () => {
     expect(row("events.create", withCreators("chosen", ["r-mkt"])).who).toEqual(["President", "Vice President", "Marketing lead"])
     expect(row("events.create", withCreators("everyone")).who).toEqual(["Every current officer"])
     expect(row("budget.edit").who).toEqual(["Every current officer"])
-    // REVIEW §1: budgets are edited on the event, not in People & roles, so the row links nowhere.
+    // REVIEW §1: budgets are edited on the event, not in People & teams, so the row links nowhere.
     expect(row("budget.edit").where).toBeUndefined()
     expect(row("events.create").where).toBeUndefined()
     // DECISIONS §11.11: reported AI answers stay on the Playbook tab.

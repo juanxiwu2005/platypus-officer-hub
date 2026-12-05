@@ -17,7 +17,7 @@ import { useServerSession } from "../../server/session"
 const c = onboardingCopy.member.done
 
 /**
- * Member screen 4 of 4 (ob-6): the one place the preview is saved. On arrival the choices made on the earlier screens are checked with the same rules as
+ * Member screen 3 of 3 (ob-6; Busy weeks removed 2026-12-05): the one place the preview is saved. On arrival the choices made on the earlier screens are checked with the same rules as
  * Settings (validateProfile) and saved once with saveProfile; if they do not pass, nothing is saved and the screen says why.
  * Since ob-6 this is also where a shared invitation link (/join) ends, so a save the browser refuses is said too (as the classic Join page did):
  * the staged choices are kept and Try again saves them. An invitation link records nothing (gate/Redirect.tsx `outside`), so here endWalkthrough
@@ -39,8 +39,9 @@ export function Done() {
   const plan = useMemo(() => {
     if (!person || !stored) return null
     const extra = readExtra(person.id)
+    // Busy weeks are no longer asked for (DECISIONS.md §9b): the person's stored weeks are kept as they are.
     const patch = previewPatch(person, stored, {
-      busyWeeks: extra?.busyWeeks ?? person.busyWeeks, careerGoal: extra?.careerGoal ?? person.careerGoal,
+      busyWeeks: person.busyWeeks, careerGoal: extra?.careerGoal ?? person.careerGoal,
       interests: extra?.interests ?? person.interests, expectations: extra?.expectations ?? person.expectations,
     })
     return { patch, problem: previewProblem(state.people, person, patch) }

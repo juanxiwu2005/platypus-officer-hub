@@ -10,7 +10,7 @@ export interface RoleTeamTag { name: string; tone: number }
 export interface RoleTeamChoice { teams: readonly { id: string; name: string }[]; teamIdOf: (roleId: string) => string; onTeam: (roleId: string, teamId: string) => void }
 
 /**
- * Settings › People & roles › Contact list: every role with its officer's contact details, Edit roles, Duties, and its Team: a tag
+ * Settings › People & teams › Contact list: every role with its officer's contact details, Edit roles, Duties, and its Team: a tag
  * in the same colour as the chart and the Workflow canvas, and a choice of team while editing (DECISIONS §4). Read-only viewers see the list without ASU IDs and without Edit.
  * A refused contact field is marked where it is (`aria-invalid`) and named under the table.
  */

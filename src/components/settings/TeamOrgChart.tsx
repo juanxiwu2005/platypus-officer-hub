@@ -14,7 +14,7 @@ export interface TeamOrgChartProps {
 }
 
 /**
- * Settings › People & roles, Chart view (DECISIONS §4): reporting lines, as in the organization chart, with each team drawn as a
+ * Settings › People & teams, Chart view (DECISIONS §4): reporting lines, as in the organization chart, with each team drawn as a
  * coloured area around its roles, in the same colours as the Workflow canvas (`wfx-tone-*`, src/styles/fb-10-team-tones.css).
  * The team chips above the chart (every team, also one with no roles yet), a team's coloured area and its label open the team in
  * the side panel's Details tab; a role card opens the role. Whoever may change roles also gets a team menu on each card, which

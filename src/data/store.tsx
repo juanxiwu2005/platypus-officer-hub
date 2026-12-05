@@ -17,6 +17,7 @@ import { nudgeBlocked } from "../lib/nudges"
 import type { Channel, NudgeVia } from "./types"
 import { SCHEMA_VERSION, seedDemo } from "./seed"
 import { clearLocalDocs } from "../lib/localDocs"
+import { readCalendarLink } from "../lib/calendarLink"
 import { applySchedule, computeSchedule, topoOrder, type Schedule } from "../engine/schedule"
 import { buildEventNodes, CORE_EVENT_STEP_KEYS, EVENT_STEPS, orgSteps } from "../engine/playbooks"
 import { newWorkflowTemplate, saveWorkflowTemplateDraft, publishWorkflowTemplate, duplicateWorkflowTemplate, setDefaultWorkflowTemplate, discardWorkflowTemplateDraft, restoreWorkflowPreset, withStandardTemplateName } from "./workflowTemplates"
@@ -35,7 +36,7 @@ import { advanceClock } from "../engine/followup"
 import { addNotices, claimTask, closeSilence, replyToTask, reviewExtension, type ReplyInput, type TaskReply } from "./taskWorkflow"
 import { usableGrant } from "../lib/officerLinks"
 import type { OfficerGrant } from "./types"
-import { clubDraft, startWorkspace, resetWorkflow, saveClubSettings, saveProfile, saveWorkflow, applySectionSave, whyRefused, type ClubDraft, type ProfilePatch, type SaveAction, type SectionSaveAction } from "./settings"
+import { clubDraft, startWorkspace, resetWorkflow, saveClubSettings, saveProfile, saveWorkflow, applySectionSave, whyRefused, withLocalCalendarLinks, type ClubDraft, type ProfilePatch, type SaveAction, type SectionSaveAction } from "./settings"
 import { withSettingsDefaults } from "./settingsDefaults"
 import type { LegacyReminderMode, NodeStatus, OrgSettings, ReminderMode } from "./types"
 import { canMoveTask, moveTask } from "./board"
@@ -227,7 +228,7 @@ export type Action =
   | { type: "setDefaultWorkflowTemplate"; id: string }
   | { type: "discardWorkflowTemplateDraft"; id: string }
   | { type: "restoreWorkflowPreset"; id: string }
-  /** Settings › People & roles: delete a team, moving its roles to `rolesTo` ("" = no team) and its workflow tasks to `tasksTo` (§4, §11.6). */
+  /** Settings › People & teams: delete a team, moving its roles to `rolesTo` ("" = no team) and its workflow tasks to `tasksTo` (§4, §11.6). */
   | { type: "deleteTeam"; teamId: string; rolesTo: string; tasksTo: string }
   /** Undo the last deleteTeam (§11.17). */
   | { type: "undoDeleteTeam"; teamId: string }
@@ -738,7 +739,7 @@ function baseReducer(state: DemoState, action: Action): DemoState {
     }
     case "saveClubSettings": return saveClubSettings(state, action.draft, action.defaults)
     case "saveProfile": return saveProfile(state, action.personId, action.patch, action.invite)
-    case "saveClubProfile": case "saveRoles": case "saveDirectory": case "saveClubRules": case "saveAvailability": case "savePermissions": return applySectionSave(state, action)
+    case "saveClubProfile": case "saveRoles": case "saveDirectory": case "saveClubRules": case "saveAvailability": case "saveCalendarLink": case "savePermissions": return applySectionSave(state, action)
     case "completeSetup": {
       const next = startWorkspace(state, action.draft, action.event, action.date, action.inviteCode, action.taskDueDays, action.clubBufferBusinessDays, action.workflow, action.reminderMode, action.workflowBranches, action.sample !== false)
       // ob-7: the work groups named in setup are stored first; the preset check then only fills what is missing.
@@ -844,7 +845,8 @@ export function loadStateWithNotice(): { state: DemoState; notice: StorageNotice
   const loaded = readStateWithNotice()
   // Data held back for download (migration_blocked) is kept exactly as it was read.
   if (loaded.notice?.kind === "migration_blocked") return { ...loaded, state: withWorkflowTeams(loaded.state) }
-  return { ...loaded, state: normalizeLoadedDemo(loaded.state) }
+  // A calendar link an earlier build kept in this browser moves into the person's record once (DECISIONS §9c, REVIEW §7).
+  return { ...loaded, state: withLocalCalendarLinks(normalizeLoadedDemo(loaded.state), readCalendarLink) }
 }
 
 function normalizeLoadedDemo(state: DemoState): DemoState {
@@ -1028,6 +1030,8 @@ function payloadOf(a: Action): unknown {
     case "officerAction": return { reply: a.reply, input: slim(a.input) }
     // Calendar sync and Meeting time: how many half-hours are marked, not which (up to 2,000 keys).
     case "saveAvailability": return { personId: a.personId, overrides: a.overrides && typeof a.overrides === "object" ? Object.keys(a.overrides).length : 0 }
+    // The calendar link is a secret: only whether one was saved, never the link.
+    case "saveCalendarLink": return { personId: a.personId, linked: typeof a.link === "string" && a.link.trim() !== "" }
     case "issueOfficerGrant": return { nodeId: a.grant.nodeId, ownerId: a.grant.ownerId, issuedOn: a.grant.issuedOn }
     case "fundingPackage": return { eventId: a.eventId, application: "[application package]" }
     case "draftChanges":
@@ -1092,6 +1096,7 @@ function beforeOf(s: DemoState, a: Action): unknown {
     case "saveClubRules": out = { settings: s.org.settings }; break
     case "savePermissions": out = { permissions: s.org.settings.permissions }; break
     case "saveAvailability": { const p = s.people.find(x => x.id === a.personId); out = p ? { availabilityOverrides: Object.keys(p.availabilityOverrides ?? {}).length } : undefined; break }
+    case "saveCalendarLink": { const p = s.people.find(x => x.id === a.personId); out = p ? { linked: !!p.calendarLink } : undefined; break }
     case "markNoticeRead": out = fields(s.notifications.find(n => n.id === a.id), ["read"]); break
     case "resolveReport": out = fields(s.feedback.find(f => f.id === a.id), ["resolved"]); break
     case "reviewExtension": out = fields(s.extensionRequests.find(r => r.id === a.id), ["status"]); break
@@ -1198,7 +1203,7 @@ function sessionItem(session: StudySession, walk: OnboardingAttempt | undefined,
  * exports used, so analysis scripts keep counting the same thing: the four club parts are `saveClubSettings`, and one-off availability
  * (Calendar sync, Meeting time) is `saveProfile`, as before. The entry's own name is kept in `actionName`. The browser's log keeps the new names.
  */
-export const STUDY_ACTION_NAMES: Readonly<Record<string, string>> = { saveClubProfile: "saveClubSettings", saveRoles: "saveClubSettings", saveDirectory: "saveClubSettings", saveClubRules: "saveClubSettings", savePermissions: "saveClubSettings", saveAvailability: "saveProfile" }
+export const STUDY_ACTION_NAMES: Readonly<Record<string, string>> = { saveClubProfile: "saveClubSettings", saveRoles: "saveClubSettings", saveDirectory: "saveClubSettings", saveClubRules: "saveClubSettings", savePermissions: "saveClubSettings", saveAvailability: "saveProfile", saveCalendarLink: "saveProfile" }
 export type ExportedLogEntry = LogEntry & { actionName?: string }
 export const studyEntries = (log: LogEntry[]): ExportedLogEntry[] => log.map(e => Object.hasOwn(STUDY_ACTION_NAMES, e.type) ? { ...e, type: STUDY_ACTION_NAMES[e.type], actionName: e.type } : e)
 
@@ -1234,11 +1239,17 @@ export function buildExport(state: DemoState, log: LogEntry[], exportedAt: numbe
     session: latest ? { ...sessions[sessions.length - 1], olderEntriesLeftOut: sum("previousEntriesCleared") + log.length - entries.length, olderAttemptsLeftOut: sum("previousAttemptsCleared") + onboarding.attempts.length - attempts.length } : null,
     sessions,
     // R-S0: an edited reminder email is counted (`edited: true`), never exported with what the lead typed.
-    state: { ...withoutEditedText(state), demoLinkKey: "[omitted]" },
+    // A calendar link is a secret (DECISIONS §9c): the export says only that one is set.
+    state: { ...withoutCalendarLinks(withoutEditedText(state)), demoLinkKey: "[omitted]" },
     onboarding: record,
     interactionLog: { limit: LOG_LIMIT, count: entries.length, firstSeq, lastSeq: entries[entries.length - 1]?.seq ?? null, droppedEarlier: capDropped, entries },
     timeline: buildTimeline(entries, record, listed),
   }
+}
+
+/** The state with every calendar link replaced by "[omitted]" (an unset or removed link stays as it is). */
+export function withoutCalendarLinks<T extends Pick<DemoState, "people">>(state: T): T {
+  return state.people.some(p => p?.calendarLink) ? { ...state, people: state.people.map(p => p?.calendarLink ? { ...p, calendarLink: "[omitted]" } : p) } : state
 }
 
 export function downloadText(filename: string, text: string) {

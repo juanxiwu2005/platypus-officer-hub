@@ -1,35 +1,17 @@
 import { readFileSync, readdirSync } from "node:fs"
 import { join } from "node:path"
 import { describe, expect, it } from "vitest"
-import { MAX_BUSY_WEEKS, parseExtra } from "../onboarding/member/finish/extra"
-import { weekKind, weeksFrom } from "../onboarding/member/finish/weeks"
-import { fromISO } from "../lib/dates"
+import { parseExtra } from "../onboarding/member/finish/extra"
+import { FLOWS } from "../onboarding/engine/flows"
 
-// OB-08: the busy-weeks strip, the staged values, and a guard on the three screens' files.
-describe("OB-08 weeks", () => {
-  it("starts with the week of today and gives 18 Mondays", () => {
-    const weeks = weeksFrom("2026-10-22")
-    expect(weeks).toHaveLength(18)
-    expect(weeks[0].monday).toBe("2026-10-19")
-    for (const w of weeks) expect(fromISO(w.monday).getDay()).toBe(1)
-  })
-  it("marks finals, the gap between semesters and holidays from the ASU calendar", () => {
-    expect(weekKind("2026-12-07")).toBe("finals")
-    expect(weekKind("2026-12-14")).toBe("between")
-    expect(weekKind("2026-11-23")).toBe("holiday")
-    expect(weekKind("2026-10-12")).toBe("break")
-    expect(weekKind("2026-11-02")).toBeNull()
-  })
-})
+// OB-08: the staged values, and a guard on the Done screen's files. The Busy weeks screen was removed on 2026-12-05 (DECISIONS.md §9b).
 describe("OB-08 staged values", () => {
-  it("keeps only the known fields with the right types", () => {
+  it("keeps only the known fields with the right types; a busy-weeks value staged by an older build is ignored", () => {
     const out = parseExtra(JSON.stringify({ v: 1, personId: "maya", busyWeeks: ["2026-11-02", "2026-11-02", 5, "x"], careerGoal: "Finance", interests: 3, extra: "no" }))
-    expect(out).toEqual({ v: 1, personId: "maya", busyWeeks: ["2026-11-02"], careerGoal: "Finance" })
+    expect(out).toEqual({ v: 1, personId: "maya", careerGoal: "Finance" })
   })
-  it("drops answers over 500 characters, caps the weeks at 20, and rejects other shapes", () => {
+  it("drops answers over 500 characters and rejects other shapes", () => {
     expect(parseExtra(JSON.stringify({ v: 1, personId: "a", interests: "x".repeat(501) }))).toEqual({ v: 1, personId: "a" })
-    const many = Array.from({ length: 30 }, (_, i) => `2027-01-${String(i + 1).padStart(2, "0")}`)
-    expect(parseExtra(JSON.stringify({ v: 1, personId: "a", busyWeeks: many }))?.busyWeeks).toHaveLength(MAX_BUSY_WEEKS)
     for (const bad of [null, "", "nope", "[]", JSON.stringify({ v: 2, personId: "a" }), JSON.stringify({ v: 1 })]) expect(parseExtra(bad)).toBeNull()
   })
 })
@@ -59,11 +41,15 @@ const finishFiles = readdirSync(finishDir).map(f => join(finishDir, f))
 const read = (f: string) => strip(readFileSync(f, "utf8"))
 
 describe("OB-08 guard: only the Done screen saves, and only a profile", () => {
-  it("has no forbidden call in the three screens or the finish helpers", () => {
-    for (const file of [join(member, "BusyWeeks.tsx"), join(member, "Done.tsx"), ...finishFiles]) expect(scan(read(file), SHARED_RULES), file).toEqual([])
+  it("has no forbidden call in the Done screen or the finish helpers", () => {
+    for (const file of [join(member, "Done.tsx"), ...finishFiles]) expect(scan(read(file), SHARED_RULES), file).toEqual([])
   })
-  it("keeps Busy weeks and the helpers from saving to the club (About you was removed in ob-6)", () => {
-    for (const file of [join(member, "BusyWeeks.tsx"), ...finishFiles]) expect(scan(read(file), NO_SAVE_RULES), file).toEqual([])
+  it("keeps the helpers from saving to the club (About you was removed in ob-6, Busy weeks on 2026-12-05)", () => {
+    for (const file of finishFiles) expect(scan(read(file), NO_SAVE_RULES), file).toEqual([])
+  })
+  it("no longer asks for busy weeks, and Done keeps the person's stored weeks", () => {
+    expect(FLOWS.member.map(s => s.id)).not.toContain("member.busy-weeks")
+    expect(read(join(member, "Done.tsx"))).toMatch(/busyWeeks: person\.busyWeeks,/)
   })
   it("has Done save exactly once through saveProfile, with the club's invite code, and nothing else", () => {
     const done = read(join(member, "Done.tsx"))

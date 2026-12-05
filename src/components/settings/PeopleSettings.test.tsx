@@ -12,7 +12,7 @@ const pick = (name: string) => fireEvent.click(screen.getByRole("button", { name
 const fnSelect = () => within(inspector()).getByLabelText("Function") as HTMLSelectElement
 const fnOf = (id: string, s: DemoState = current) => s.roles.find(r => r.id === id)!.fn
 
-describe("Settings › People & roles: the Function select", () => {
+describe("Settings › People & teams: the Function select", () => {
   it("a saved role moving out of finance asks first, naming the access it loses", () => {
     show(base(), <PeopleSettings />)
     pick("Treasurer, Maya Chen")
@@ -62,7 +62,7 @@ describe("Settings › People & roles: the Function select", () => {
   })
 })
 
-describe("Settings › People & roles: remove, team and directory", () => {
+describe("Settings › People & teams: remove, team and directory", () => {
   it("offers Remove role only for an open role nothing uses; other roles point to Close role", () => {
     const s = base()
     const open = { id: "r-open", displayName: "Outreach chair", fn: "outreach" as const, holderId: null, reportsToId: "r-pres", duties: "" }

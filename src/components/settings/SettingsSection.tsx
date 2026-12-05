@@ -60,7 +60,8 @@ export function OptionCards<V extends string>({ legend, name, value, options, on
   legend: ReactNode
   name: string
   value: V | undefined
-  options: readonly { value: V; label: string; hint?: string; testId?: string }[]
+  /** `icon`: an optional decorative glyph before the label (Appearance). */
+  options: readonly { value: V; label: string; hint?: string; icon?: ReactNode; testId?: string }[]
   onChange: (value: V) => void
   disabled?: boolean
   testId?: string
@@ -73,6 +74,7 @@ export function OptionCards<V extends string>({ legend, name, value, options, on
       const hintId = o.hint ? `${id}-${o.value}` : undefined
       return <label key={o.value} className="st-option">
         <input type="radio" name={name} value={o.value} checked={value === o.value} onChange={() => onChange(o.value)} data-testid={o.testId} aria-describedby={hintId} />
+        {o.icon && <span className="st-option-icon" aria-hidden="true">{o.icon}</span>}
         <span>{o.label}{o.hint && <small id={hintId} aria-hidden="true">{o.hint}</small>}</span>
       </label>
     })}

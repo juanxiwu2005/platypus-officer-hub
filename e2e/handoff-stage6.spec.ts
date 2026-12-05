@@ -11,7 +11,7 @@ test.beforeEach(async ({ page }) => {
 
 async function editRoles(page: Page) {
   await page.goto("/#/settings")
-  await page.getByRole("button", { name: "People & roles", exact: true }).click()
+  await page.getByRole("button", { name: "People & teams", exact: true }).click()
   const settings = page.getByTestId("people-settings")
   await settings.getByRole("button", { name: "Contact list", exact: true }).click()
   await settings.getByRole("button", { name: "Edit roles", exact: true }).click()

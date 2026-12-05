@@ -1,4 +1,4 @@
-/* Settings › People & roles (concept C; Settings overhaul ②B/③B; DECISIONS §4): org chart with teams as coloured areas, where teams
+/* Settings › People & teams (concept C; Settings overhaul ②B/③B; DECISIONS §4): org chart with teams as coloured areas, where teams
    are also edited (team chips, the team menu on each role card, the team editor). The picked role or team opens in the side panel's Details tab (Juanxi, 2026-12-02), not in a second column beside the chart. Team colours come from
    fb-10-team-tones.css (--wfx-team, same as the Workflow canvas). Positions and sizes of zones and cards are data-driven inline styles
    (src/engine/teamOrgChart.ts). Tokens only: see docs/DESIGN_TOKENS.md and AGENTS.md §6. No motion here: selecting a role is an

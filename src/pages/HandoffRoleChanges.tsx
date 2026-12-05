@@ -71,7 +71,7 @@ export function ClosedRoles() {
   const { state } = useStore()
   if (!state.archivedRoles.length) return null
   const name = (id: string | null) => state.roles.find(r => r.id === id)?.displayName ?? state.archivedRoles.find(r => r.id === id)?.displayName ?? "another role"
-  // A sub-group of Settings › People & roles: a subheading, not another card (Settings overhaul, "Section contract").
+  // A sub-group of Settings › People & teams: a subheading, not another card (Settings overhaul, "Section contract").
   return <section className="rt-closed" data-testid="closed-roles" aria-label="Closed roles">
     <h3>Closed roles</h3>
     <ul className="small">{state.archivedRoles.map(r => <li key={r.id}>{r.displayName} · closed {fmtShort(r.archivedOn)} · work moved to {name(r.closedInto)}{r.formerNames?.length ? ` · formerly ${r.formerNames.map(f => f.name).join(", ")}` : ""}</li>)}</ul>

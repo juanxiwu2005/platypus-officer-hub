@@ -55,7 +55,7 @@ export interface RolesTeamsProps {
 }
 
 /**
- * Settings › People & roles (DECISIONS §4; REVIEW §3): the Chart, the main view, with teams as coloured areas, or the Contact
+ * Settings › People & teams (DECISIONS §4; REVIEW §3): the Chart, the main view, with teams as coloured areas, or the Contact
  * list, and an editor for the selected role or team in the side panel's Details. Whoever may change roles (`roles.edit`) edits
  * teams here: "+ Team", a team's name, colour, lead and roles, the team menu on each role card, and Delete team, which asks where
  * the team's roles and tasks go. Roles, teams and officer contact fields are drafts saved by PeopleSettings.
@@ -115,7 +115,7 @@ export function PeopleChart({ roles, people, teams: teamsIn, roleTeams: roleTeam
   }, [selected?.kind, selected?.id, roles, people, teams, roleTeams, state, readOnly, fieldError, deleteBlocked, onRoles, onPerson, onTeams, onDeleteTeam, roleTools])
   // A role or team closed or removed elsewhere (or a new one taken back by Undo) leaves nothing to show: close Details, not an empty editor.
   useEffect(() => { if (ours && !valid) close() }, [ours, valid])
-  // Leaving People & roles for another Settings tab takes its editor out of Details.
+  // Leaving People & teams for another Settings tab takes its editor out of Details.
   const detailNow = useRef(rail.detail)
   detailNow.current = rail.detail
   const closeDetail = rail.closeDetail
@@ -135,7 +135,7 @@ export function PeopleChart({ roles, people, teams: teamsIn, roleTeams: roleTeam
   </div>
 }
 
-/** A read-only field: label and value, the way every read-only field in People & roles looks. */
+/** A read-only field: label and value, the way every read-only field in People & teams looks. */
 function Field({ label, children }: { label: string; children: ReactNode }) {
   return <div className="rt-field"><span className="cap">{label}</span><p>{children}</p></div>
 }

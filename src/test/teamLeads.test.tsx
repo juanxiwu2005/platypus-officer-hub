@@ -47,7 +47,7 @@ describe("team lead choices", () => {
     expect(operations).toMatchObject({ name: "Operations", members: ["jordan", "priya"], defaultLeadId: "jordan" })
     expect(operations.steps).toBeGreaterThan(1)
   })
-  it("defaults to the officer of the team's lead role, set in Settings › People & roles (DECISIONS §4)", () => {
+  it("defaults to the officer of the team's lead role, set in Settings › People & teams (DECISIONS §4)", () => {
     const led = { ...base, org: { ...base.org, workflowTeams: base.org.workflowTeams!.map(team => team.id === ops ? { ...team, leadRoleId: "r-sec" } : team) } }
     const op = sanitizeOps([{ name: "Pitch Workshop", op: "create_event" }], led)[0]
     const human: HumanInputs = { date, workflowTemplateId: "standard-event", workflowTemplateVersion: 1 }

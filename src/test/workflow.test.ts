@@ -199,12 +199,13 @@ describe("private ten-day silence walkthrough", () => {
     expect(applied.nodes.find(n => n.id === "t-silence")!.latestStart).toBe(preview.latestStart)
     expect(applied.nodes.find(n => n.id === "t-silence")!.officialDeadline).toBe(day10.nodes[0].officialDeadline)
   })
-  it("recovery dates use the engine and preserve official deadlines and busy weeks", () => {
+  // DECISIONS §9 / §11.4: busy weeks no longer push recovery dates (Maya's stored week of Nov 9 used to move this to Nov 16).
+  it("recovery dates use the engine and preserve official deadlines", () => {
     const late = { ...s, today: "2026-11-09" }
     const p = recoveryPreview(late, "e-night:usg")!
     expect(p.official).toBe("2026-11-04")
     expect(p.latestStart >= late.today).toBe(true)
-    expect(p.latestStart).toBe("2026-11-16")
+    expect(p.latestStart).toBe("2026-11-09")
     expect(p.issues.some(i => i.code === "official_missed")).toBe(true)
   })
   it("respects reminder caps, ignores backward/huge clock jumps, and prevents officer clock changes", () => {

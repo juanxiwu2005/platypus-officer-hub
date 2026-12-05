@@ -228,13 +228,13 @@ export interface WorkflowTemplate {
 }
 export type WorkflowPresetTeam = "leadership" | "operations" | "marketing" | "finance"
 /**
- * A team: a group of roles that owns work (DECISIONS §1.2; edited in Settings › People & roles, §4). `tone` is its colour
+ * A team: a group of roles that owns work (DECISIONS §1.2; edited in Settings › People & teams, §4). `tone` is its colour
  * (`wfx-tone-N`, 0–5); absent, the colour follows its position in the list (teamTone). `leadRoleId` is the role that leads it;
  * absent, the team has no lead. Both are optional, so clubs saved before them load unchanged.
  */
 export interface WorkflowTeam { id: string; name: string; tone?: number; leadRoleId?: string }
 /**
- * The last team deleted in People & roles (deleteTeam), kept so Undo can put it back (§11.17): the team as it was, where it stood,
+ * The last team deleted in People & teams (deleteTeam), kept so Undo can put it back (§11.17): the team as it was, where it stood,
  * the roles and preset slot it had, where its roles and tasks went, and for each workflow the version saved before its tasks moved
  * (`savedVersion`), the version made with the tasks moved (`movedVersion`), and the unsaved draft's tasks and branches that moved.
  */
@@ -420,6 +420,12 @@ export interface Person {
   expectations: string
   /** Date-specific half-hour availability overrides. */
   availabilityOverrides?: Record<string, boolean>
+  /**
+   * The person's own calendar link (Settings › My preferences › Calendar sync, DECISIONS.md §9c). A secret: only its owner sees it
+   * (the server sends each member only their own, server/core.ts personalize); it is never exported, logged or sent to AI.
+   * Absent: never set here (an older build may still hold it in this browser, src/lib/calendarLink.ts). "": removed.
+   */
+  calendarLink?: string
   /** Prior weekly templates stay available to the scheduling engine for dates before a later change. */
   weeklyAvailabilityHistory?: { startsOn: string; freeSlots: FreeSlot[] }[]
   /** The current weekly template, effective from the newest availability-history date onward. */

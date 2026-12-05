@@ -8,7 +8,7 @@ import { sameJson } from "../lib/sameJson"
 /*
  * Teams (DECISIONS §1.2, §4; REVIEW §3): the groups of roles that own work. They are stored on the club as `org.workflowTeams`
  * (the list) and `org.workflowRoleTeams` (role → team, "" = explicitly no team); the stored keys keep their older names. Teams are
- * edited only in Settings › People & roles, by whoever may change roles (`roles.edit`): saveRoles carries the list and the map
+ * edited only in Settings › People & teams, by whoever may change roles (`roles.edit`): saveRoles carries the list and the map
  * (teamsProblem, withTeams), and deleteTeam moves a team's roles and its tasks in the current workflows before it goes.
  */
 

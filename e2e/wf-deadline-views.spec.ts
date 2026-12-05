@@ -7,7 +7,7 @@ test.beforeEach(async ({ page }) => {
 test("Detailed view keeps every task card inside its own cell, even when all cells are expanded", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto("/#/settings")
-  await page.getByRole("button", { name: "Workflow", exact: true }).click()
+  await page.getByRole("button", { name: "Event workflows", exact: true }).click()
   await page.getByRole("button", { name: "Use deadline groups" }).click()
   await page.getByRole("button", { name: "Detailed", exact: true }).click()
   await page.getByRole("button", { name: "Expand all" }).click()

@@ -54,7 +54,7 @@ test("workflow workdays reject empty and out of range drafts then persist an int
   await input.fill("10")
   await expect.poll(async () => (await savedWorkflowStep(page, "budget"))?.estDays).toBe(10)
   expect((await savedWorkflowStep(page, "budget"))?.startPolicy).toBe("effort")
-  await page.reload(); await page.getByRole("button", { name: "Workflow", exact: true }).click()
+  await page.reload(); await page.getByRole("button", { name: "Event workflows", exact: true }).click()
   const restoredPanel = await openWorkflowStep(page, "budget")
   await expect(restoredPanel.getByLabel("Days of work", { exact: true })).toHaveValue("10")
 })

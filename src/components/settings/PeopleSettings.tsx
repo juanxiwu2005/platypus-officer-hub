@@ -38,7 +38,7 @@ export function saveRolesAction(saved: Pick<DemoState, "roles" | "org">, draft: 
 }
 
 /**
- * Settings › People & roles (DECISIONS §4; Settings overhaul ②B/③B): the chart or contact list with its editor, closed roles, and
+ * Settings › People & teams (DECISIONS §4; Settings overhaul ②B/③B): the chart or contact list with its editor, closed roles, and
  * the invite link. Roles and teams save together with saveRoles, officers' contact fields with saveDirectory, each through
  * useSectionSave; the section shows one save line. Deleting a team saves at once (deleteTeam) and offers Undo (undoDeleteTeam).
  * Everyone can explore it. Whoever may change roles (`roles.edit`) can change it.
@@ -91,7 +91,7 @@ export default function PeopleSettings() {
   const invite = can(state, "invite") && <details className="rt-invite" data-testid="invite-officers"><summary className="btn small">Officer setup preview</summary><div className="rt-invite-panel"><InviteLink code={state.org.inviteCode} /></div></details>
   const roleTools = useCallback((roleId: string) => <div className="form-stack" onClickCapture={flushStructure}><RoleTools roleId={roleId} /></div>, [flushStructure])
 
-  return <SettingsSection title="People & roles" testId="people-settings" status={readOnly || deleteLine ? undefined : status} actions={(invite || deleteLine) ? <>{deleteLine}{invite}</> : undefined} readOnly={managedBy} keepBodyInteractive>
+  return <SettingsSection title="People & teams" testId="people-settings" status={readOnly || deleteLine ? undefined : status} actions={(invite || deleteLine) ? <>{deleteLine}{invite}</> : undefined} readOnly={managedBy} keepBodyInteractive>
     <div className="pp-body">
       <PeopleChart roles={structure.value.roles} teams={structure.value.teams} roleTeams={structure.value.roleTeams} people={people} onRoles={onRoles} onTeams={onTeams} onDeleteTeam={onDeleteTeam} deleteBlocked={deleteBlocked} onPerson={onPerson} readOnly={readOnly} fieldError={problem} roleTools={roleTools} />
       <ClosedRoles />

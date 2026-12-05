@@ -25,8 +25,7 @@ test("a first visit runs welcome → founder flow → invite → officer preview
   await next(page).click()
   await page.getByRole("button", { name: c.founder.ready.preview }).click()
   await expect(page).toHaveURL(/#\/welcome\/member\/invitation$/)
-  await next(page).click(); await next(page).click()                              // invitation, reminders
-  await page.getByRole("button", { name: c.member.busyWeeks.skip }).click()
+  await next(page).click(); await next(page).click()                              // invitation, reminders (no Busy weeks: DECISIONS §9b)
   await expect(page).toHaveURL(/#\/welcome\/member\/done$/)
   await page.getByRole("button", { name: c.member.done.cta }).click()
   await expect(page).toHaveURL(/#\/tasks/)
@@ -37,8 +36,8 @@ test("a first visit runs welcome → founder flow → invite → officer preview
   const steps = rec.attempts[0].steps.map(s => `${s.step}:${s.event}`)
   const founder = ["name", "mission", "start", "groups", "team", "invite", "ready"].flatMap(id => [`founder.${id}:enter`, `founder.${id}:leave`])
   expect(steps.slice(0, 14)).toEqual(founder)
-  for (const expected of ["member.invitation:enter", "member.busy-weeks:skip", "member.done:enter", "member.done:complete"]) expect(steps).toContain(expected)
-  expect(steps.some(x => /founder\.(reminders|constitution|goals|first-event|confirm)|member\.(you|about)/.test(x))).toBe(false)   // ob-7: seven founder and four member screens
+  for (const expected of ["member.invitation:enter", "member.reminders:leave", "member.done:enter", "member.done:complete"]) expect(steps).toContain(expected)
+  expect(steps.some(x => /founder\.(reminders|constitution|goals|first-event|confirm)|member\.(you|about)/.test(x))).toBe(false)   // seven founder and three member screens
   expect(JSON.stringify(rec)).not.toContain("Moonlight")                                // behaviour only, never what was typed
   const stored = await page.evaluate(() => localStorage.getItem("platypus.v1.demo") ?? "")
   expect(stored).toContain("Moonlight Typing Society")                                  // …while the club itself was really created
@@ -111,15 +110,14 @@ for (const door of ["Settings → Open officer preview", "/join", "/welcome/clas
     await expect(page).toHaveURL(/#\/welcome\/founder\/name$/)
     const before = (await onboardingRecord(page)).attempts[0].steps
     await page.goto("/#/settings")
-    await page.getByRole("button", { name: "People & roles", exact: true }).click()
+    await page.getByRole("button", { name: "People & teams", exact: true }).click()
     await page.getByTestId("people-settings").getByText("Officer setup preview", { exact: true }).click()
     const tryLink = page.getByRole("link", { name: "Open officer preview" })
     const query = new globalThis.URL((await tryLink.getAttribute("href"))!).hash.replace(/^#\/join/, "")
     if (door === "Settings → Open officer preview") await tryLink.click()
     else await page.goto(`/#${door}${query}`)
     await expect(page).toHaveURL(/#\/welcome\/member\/invitation\?invite=/)
-    await next(page).click(); await next(page).click()                            // invitation, reminders
-    await page.getByRole("button", { name: c.member.busyWeeks.skip }).click()
+    await next(page).click(); await next(page).click()                            // invitation, reminders (no Busy weeks: DECISIONS §9b)
     await expect(page).toHaveURL(/#\/welcome\/member\/done$/)
     await page.getByRole("button", { name: c.member.done.cta }).click()
     await expect(page).toHaveURL(/#\/tasks/)

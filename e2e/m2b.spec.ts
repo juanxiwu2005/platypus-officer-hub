@@ -81,7 +81,7 @@ test("an officer cannot start an event unless the president allows it", async ({
 })
 
 test("Settings: the usual task length sets the new task's due date, and the president can open events to everyone", async ({ page }) => {
-  // Since the Settings overhaul the task length is in Reminders & deadlines and who creates events is in Permissions.
+  // Since the Settings overhaul the task length is in Reminders and who creates events is in Permissions.
   await page.goto("/#/settings?tab=reminders")
   const reminders = page.getByTestId("reminder-settings")
   // Settings redesign §7b: the task length is the Start reminder's number on the reminder timeline.

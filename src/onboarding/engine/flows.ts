@@ -9,7 +9,9 @@ export type FlowName = "founder" | "member"
 // ob-7 (Juanxi, 2026-12-02, design A with "click the organization chart"): one question per screen. Club: name, then one-sentence mission.
 // Team: how to start (standard officers, constitution or just me), the work groups, then who does what on the organization chart; Continue on
 // that screen creates the club. Invite: one message to copy. Ready closes setup. The first event and how reminders go out moved to phase 2
-// (the guided tour, not built yet); new clubs start with reminders sent automatically. The member preview is unchanged. Old addresses redirect.
+// (the guided tour, not built yet); new clubs start with reminders sent automatically. Old addresses redirect.
+// Settings redesign (DECISIONS.md §9b, §11.4, 2026-12-05): busy weeks no longer shape scheduling, so the member preview no longer asks
+// for them; its Busy weeks screen is gone and its old address opens Done. Stored busy weeks are kept.
 export const FOUNDER_STEPS: FlowStep[] = [
   { id: "founder.name", path: "founder/name", label: "Club name", optional: false, section: "club" },
   { id: "founder.mission", path: "founder/mission", label: "Mission", optional: false, section: "club" },
@@ -22,7 +24,6 @@ export const FOUNDER_STEPS: FlowStep[] = [
 export const MEMBER_STEPS: FlowStep[] = [
   { id: "member.invitation", path: "member/invitation", label: "Invitation", optional: false },
   { id: "member.reminders", path: "member/reminders", label: "Reminders", optional: false },
-  { id: "member.busy-weeks", path: "member/busy-weeks", label: "Busy weeks", optional: true },
   { id: "member.done", path: "member/done", label: "Done", optional: false },
 ]
 export const FLOWS: Record<FlowName, FlowStep[]> = { founder: FOUNDER_STEPS, member: MEMBER_STEPS }

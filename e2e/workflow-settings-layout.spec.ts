@@ -15,7 +15,7 @@ test.afterEach(() => expect(errors).toEqual([]))
 async function open(page: Page) {
   await page.goto("/#/settings")
   await closeRail(page)
-  await page.getByRole("button", { name: "Workflow", exact: true }).click()
+  await page.getByRole("button", { name: "Event workflows", exact: true }).click()
   const builder = page.getByTestId("workflow-builder")
   await expect(builder.getByTestId("workflow-start")).toBeVisible()
   await expect(page.getByRole("combobox", { name: "Saved workflow", exact: true }).locator("option:checked")).toHaveText(/^General event( · Draft)?$/)

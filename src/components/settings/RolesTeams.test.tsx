@@ -18,7 +18,7 @@ const chart = (state: DemoState = base()) => {
 }
 const inspector = () => screen.getByTestId("roles-inspector")
 
-describe("People & roles chart", () => {
+describe("People & teams chart", () => {
   it("draws no inspector beside the chart: a picked role opens in Details, and closing Details deselects it", () => {
     chart()
     expect(screen.queryByTestId("roles-inspector")).toBeNull()
@@ -67,7 +67,7 @@ describe("People & roles chart", () => {
   })
 })
 
-describe("Settings › People & roles: teams are edited on the Chart (DECISIONS §4)", () => {
+describe("Settings › People & teams: teams are edited on the Chart (DECISIONS §4)", () => {
   const zone = (id: string) => screen.getAllByTestId("team-zone").find(e => e.dataset.teamId === id)!
   it("moves a role with the team menu on its card at once, and Undo puts it back", () => {
     show(base(), <PeopleSettings />)

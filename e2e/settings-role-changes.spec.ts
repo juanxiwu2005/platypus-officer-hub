@@ -1,11 +1,11 @@
 import { expect, test, type Page } from "@playwright/test"
 
-// "Change this role" moved from the Handoff panel to Settings › People & roles (Juanxi, 2026-11-29): it sits folded under the selected
+// "Change this role" moved from the Handoff panel to Settings › People & teams (Juanxi, 2026-11-29): it sits folded under the selected
 // role in its Details, for presidents and vice presidents. The same moves as e2e/handoff-stage6.spec.ts, from the new place.
 test.beforeEach(async ({ page }) => {
   await page.route("**/api/**", route => route.fulfill({ status: 503, json: { configured: false, message: "Offline role changes" } }))
   await page.goto("/#/settings")
-  await page.getByRole("navigation", { name: "Settings sections" }).getByRole("button", { name: "People & roles", exact: true }).click()
+  await page.getByRole("navigation", { name: "Settings sections" }).getByRole("button", { name: "People & teams", exact: true }).click()
   await expect(page.getByTestId("org-chart")).toBeVisible()
 })
 

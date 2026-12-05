@@ -5,7 +5,7 @@ export const FORECAST_RUNS = 1000
 export const EFFORT: Record<Tier, [number, number]> = { light: [1, 2], medium: [3, 5], heavy: [5, 10] }
 export const FORECAST_ASSUMPTIONS = [
   "Light tasks take 1–2 working days, medium 3–5, heavy 5–10.",
-  "Open work starts after the steps it waits for. Busy weeks, finals and breaks are skipped.",
+  "Open work starts after the steps it waits for. Finals and breaks are skipped.",
   "Pending ASU approvals get the ASU lead time plus 2–4 working days.",
   "A first USG funding request needs at least 6–8 weeks. From planning experience, not official data.",
   "Extra days never count toward contributions. Percentages are estimates, not a guarantee. Steps with no owner count as unresolved.",

@@ -22,7 +22,7 @@ async function closeRail(page: Page) {
 async function open(page: Page) {
   await page.goto("/#/settings")
   await closeRail(page)
-  await page.getByRole("button", { name: "Workflow", exact: true }).click()
+  await page.getByRole("button", { name: "Event workflows", exact: true }).click()
   await expect(page.getByTestId("workflow-builder")).toBeVisible()
   return page.getByTestId("workflow-builder")
 }
@@ -101,7 +101,7 @@ test("a blank workflow has editable boundary stations and an empty branch uses a
   const saved = await save(page), templateId = (await current(page)).id
   expect(saved.milestoneGraph!.teamBranches.find(item => item.id === branch.id)?.teamId).toBe(changedTeam.id)
   await page.reload()
-  await page.getByRole("button", { name: "Workflow", exact: true }).click()
+  await page.getByRole("button", { name: "Event workflows", exact: true }).click()
   await page.getByRole("combobox", { name: "Saved workflow", exact: true }).selectOption(templateId)
   await closeRail(page)
   await expect(branchPill(page, branch.id)).toHaveAccessibleName(`${changedTeam.name} · 0 steps, edit branch`)
@@ -182,7 +182,7 @@ test("the dense preset remains readable in light and dark mode with accessible t
   for (const scheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme: scheme })
     await page.reload()
-    await page.getByRole("button", { name: "Workflow", exact: true }).click()
+    await page.getByRole("button", { name: "Event workflows", exact: true }).click()
     await closeRail(page)
     await expect(builder.getByTestId("workflow-start")).toBeVisible()
     await page.screenshot({ path: info.outputPath(`workflow-dots-${scheme}-overview.png`), fullPage: false })

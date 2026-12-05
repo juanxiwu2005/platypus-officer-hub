@@ -22,7 +22,7 @@ export const NO_TEAM_ID = ""
 export const MAX_CELL_CARDS = 2
 
 export const cellId = (teamId: string, groupId: string) => `${teamId}\u0000${groupId}`
-/** The team's chosen colour, else its position (teamTone), the same colour as People & roles. */
+/** The team's chosen colour, else its position (teamTone), the same colour as People & teams. */
 const toneOf = (teams: readonly ViewTeam[], teamId: string) => String(teamTone(teams, teamId) ?? "none")
 
 /** Team rows in organization order, filtered by the team filter (`null` is All). */

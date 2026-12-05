@@ -28,12 +28,12 @@ export function aiSnapshot(s: DemoState) {
   const seenRoles = new Set(visibleHandoverRoleIds(s))
   return {
     today: s.today,
-    you: me && { id: me.id, name: me.name, role: role(me.roleId), can: youCan(s), canApprove: can(s, "changes.approve"), canCreateEvents: canCreateEvent(s), personalBufferDays: personalBuffer(s, me).days, busyWeeks: me.busyWeeks, remindAt: me.remindAt, channels: me.channels },
+    you: me && { id: me.id, name: me.name, role: role(me.roleId), can: youCan(s), canApprove: can(s, "changes.approve"), canCreateEvents: canCreateEvent(s), personalBufferDays: personalBuffer(s, me).days, remindAt: me.remindAt, channels: me.channels },
     club: { name: s.org.name, school: s.org.school, mission: s.org.mission, goals: s.org.goals.map(({ label, target, current, unit }) => ({ label, target, current, unit })), clubBufferBusinessDays: s.org.settings.clubBufferBusinessDays, sendMode: s.org.settings.sendMode, tags: (s.org.board?.tags ?? []).map(({ id, label }) => ({ id, label })), planningNotes: s.org.workspace.planningNotes.slice(0, 1500) },
     roles: s.roles.map(r => ({ id: r.id, title: r.displayName, function: r.fn, holder: name(r.holderId), holderId: r.holderId, reportsTo: role(r.reportsToId), duties: dutiesOf(r) })),
     people: officers(s).map(p => {
       const w = workload(s, p.id)
-      return { id: p.id, name: p.name, role: role(p.roleId), email: p.email, channels: p.channels, busyWeeks: p.busyWeeks, careerGoal: p.careerGoal, interests: p.interests, workload: w.band }
+      return { id: p.id, name: p.name, role: role(p.roleId), email: p.email, channels: p.channels, careerGoal: p.careerGoal, interests: p.interests, workload: w.band }
     }),
     events: s.events.map(e => ({ id: e.id, name: e.name, date: e.date, type: e.type, headcount: e.headcount, venue: e.venue, food: e.food, funding: e.funding, speaker: e.speaker, details: e.details ?? null, risk: f.events[e.id]?.color ?? null })),
     tasks: s.nodes.map(n => n.status === "done"

@@ -3,7 +3,7 @@ import AxeBuilder from "@axe-core/playwright"
 import { closeRail, noOverflow } from "./helpers"
 import type { DemoState } from "../src/data/types"
 
-// Settings › People & roles (concept C, docs/feedback-fix/ROLES_TEAMS_CONCEPTS_2026-11-19.md): org chart + workflow team areas; the picked role or team opens in the side panel's Details (Juanxi, 2026-12-02).
+// Settings › People & teams (concept C, docs/feedback-fix/ROLES_TEAMS_CONCEPTS_2026-11-19.md): org chart + workflow team areas; the picked role or team opens in the side panel's Details (Juanxi, 2026-12-02).
 // Settings redesign (DECISIONS §4, 2026-12-05): teams are edited here, on the Chart (team chips and areas, the team menu on each role
 // card, the team editor in Details); Settings › Workflow only links here.
 const read = (page: Page): Promise<DemoState> => page.evaluate(() => JSON.parse(localStorage.getItem("platypus.v1.demo")!))
@@ -14,7 +14,7 @@ const nav = (page: Page) => page.getByRole("navigation", { name: "Settings secti
 test.beforeEach(async ({ page }) => {
   await page.route("**/api/**", route => route.fulfill({ status: 503, json: { configured: false, message: "Offline roles and teams" } }))
   await page.goto("/#/settings")
-  await nav(page).getByRole("button", { name: "People & roles", exact: true }).click()
+  await nav(page).getByRole("button", { name: "People & teams", exact: true }).click()
   await expect(page.getByTestId("org-chart")).toBeVisible()
 })
 
@@ -56,7 +56,7 @@ test("the chart shows the preset teams as areas with their step counts; a card's
   const secretary = page.getByTestId("role-card-r-sec")
   const [z, card] = [(await marketing.boundingBox())!, (await secretary.boundingBox())!]
   expect(card.x).toBeGreaterThanOrEqual(z.x); expect(card.x + card.width).toBeLessThanOrEqual(z.x + z.width + 0.5)
-  await nav(page).getByRole("button", { name: "Workflow", exact: true }).click()
+  await nav(page).getByRole("button", { name: "Event workflows", exact: true }).click()
   await expect(page.getByTestId("workflow-teams-note")).toContainText("Teams are edited in People & teams.")
   await page.getByRole("button", { name: /^Marketing · \d+ steps?, edit branch$/ }).first().click()
   await expect(page.locator(".wfb-roster").first()).toContainText("Priya · Secretary")

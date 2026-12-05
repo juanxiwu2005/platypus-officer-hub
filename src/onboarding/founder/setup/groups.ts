@@ -8,7 +8,7 @@ import { onboardingCopy } from "../../copy"
 
 /**
  * Work groups and roles for the ob-7 founder setup (Juanxi, 2026-12-02). Everything here is pure so it can be tested without a page.
- * The groups are the organization's teams (Settings › People & roles edits the same ones later): the four preset groups keep their stable
+ * The groups are the organization's teams (Settings › People & teams edits the same ones later): the four preset groups keep their stable
  * IDs, so the standard event steps stay with Finance, Marketing and so on, and in setup they can be renamed but not removed (Settings can
  * delete one later, moving its tasks). Groups the president adds get new IDs and can be removed again. A role's group is stored explicitly ("" = no group);
  * advisors are never in a group.

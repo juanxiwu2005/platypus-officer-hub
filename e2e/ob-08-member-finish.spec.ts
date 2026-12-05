@@ -2,8 +2,8 @@ import { expect, test, type Page } from "@playwright/test"
 import AxeBuilder from "@axe-core/playwright"
 import { WELCOME_ON, onboardingRecord } from "./ob-helpers"
 
-// OB-08: the last two member screens (Busy weeks, Done; About you was removed in ob-6). Run on desktop and phone.
-const BUSY = "/#/welcome/member/busy-weeks"
+// OB-08: the last member screen, Done (About you was removed in ob-6; Busy weeks on 2026-12-05, DECISIONS.md §9b and §11.4). Run on
+// desktop and phone.
 const MEMBER_KEY = "platypus.v1.onboarding.member"
 const EXTRA_KEY = "platypus.v1.onboarding.member.extra"
 const scan = async (page: Page) => (await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze()).violations.map(v => v.id)
@@ -25,59 +25,18 @@ const begin = async (page: Page) => {
   await page.evaluate(() => { location.hash = "#/welcome/member/invitation" })
   await expect(page.getByTestId("role-card")).toBeVisible()
 }
-const toBusy = async (page: Page) => { await begin(page); await cont(page); await cont(page); await expect(page).toHaveURL(/member\/busy-weeks$/) }
 
-test("the week strip: many weeks can be chosen, finals and breaks are marked, every saved week is a Monday", async ({ page }) => {
-  await page.goto(BUSY)
-  const cells = page.getByTestId("week-strip").getByRole("button")
-  await expect(cells).toHaveCount(18)
-  for (const cell of await page.locator("[data-week][aria-pressed=true]").all()) await cell.click()   // the sample officer may already have a busy week
-  await expect(page.getByTestId("week-strip").locator("[data-kind=finals]").first()).toHaveAttribute("aria-label", /finals week, already avoided/)
-  await expect(page.getByTestId("week-strip").locator("[data-kind=between]").first()).toHaveAttribute("aria-label", /between semesters/)
-  await expect(page.getByTestId("week-strip").locator("[data-kind=holiday]").first()).toHaveAttribute("aria-label", /holiday/)
-  await expect(page.getByTestId("week-strip").locator("[data-kind=finals]").first()).toHaveAttribute("data-week", "2026-12-07")
-  await cells.nth(1).click(); await cells.nth(3).click(); await cells.nth(7).click()
-  await expect(cells.nth(1)).toHaveAttribute("aria-pressed", "true")
-  await expect(page.getByTestId("week-count")).toHaveText("3 busy")
-  await cells.nth(3).click()
-  await expect(cells.nth(3)).toHaveAttribute("aria-pressed", "false")
-  await page.getByTestId("week-strip").locator("[data-kind=finals]").first().click()   // a finals week can be chosen too
-  const saved = (await session(page, EXTRA_KEY))!
-  const weeks = saved.busyWeeks as string[]
-  expect(weeks).toHaveLength(3)
-  for (const w of weeks) expect(new Date(`${w}T12:00:00Z`).getUTCDay()).toBe(1)
-  expect(weeks).toContain("2026-12-07")
-  expect(await page.getByTestId("week-strip").locator("[data-week]").evaluateAll(els => els.every(el => new Date(`${el.getAttribute("data-week")}T12:00:00Z`).getUTCDay() === 1))).toBe(true)
-  expect(await words(page)).toBeLessThanOrEqual(40)
-})
-test("a week is a keyboard button, big enough to tap, and at most 20 can be chosen", async ({ page }) => {
-  await page.goto(BUSY)
-  const first = page.getByTestId("week-strip").getByRole("button").first()
-  await first.focus()
-  await page.keyboard.press("Space")
-  await expect(first).toHaveAttribute("aria-pressed", "true")
-  await page.keyboard.press("Enter")
-  await expect(first).toHaveAttribute("aria-pressed", "false")
-  for (const cell of await page.getByTestId("week-strip").getByRole("button").all()) { const box = (await cell.boundingBox())!; expect(box.width).toBeGreaterThanOrEqual(44); expect(box.height).toBeGreaterThanOrEqual(44) }
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true)
-  // A club that already has 20 busy weeks (stored for this preview) cannot add a 21st.
-  const twenty = Array.from({ length: 20 }, (_, i) => { const d = new Date(Date.UTC(2027, 0, 4 + i * 7)); return d.toISOString().slice(0, 10) })
-  await page.evaluate(([k, w]) => sessionStorage.setItem(k as string, JSON.stringify({ v: 1, personId: "maya", busyWeeks: w })), [EXTRA_KEY, twenty])
-  await page.reload()
-  await expect(page.getByTestId("week-strip").getByRole("button").first()).toBeDisabled()
-  await expect(page.getByTestId("week-count")).toContainText("Up to 20 weeks.")
-})
-test("Skip on Busy weeks leaves a hollow dashed dot, keeps nothing, and moves on", async ({ page }) => {
-  await toBusy(page)
-  await page.getByTestId("week-strip").getByRole("button").nth(2).click()
-  await page.getByRole("button", { name: "Skip — nothing busy yet" }).click()
+test("Busy weeks is gone: its address goes on to Done, no week strip is shown, and the officer's stored weeks are kept", async ({ page }) => {
+  await begin(page)
+  const was = (await club(page)).people.find(p => p.id === "maya")!
+  await cont(page)   // invitation -> reminders
+  await cont(page)   // reminders -> done
   await expect(page).toHaveURL(/member\/done$/)
-  const dot = page.locator(".ob-dot.is-skipped")
-  await expect(dot).toHaveCount(1)
-  await expect(dot).toContainText("Busy weeks, skipped")
-  await expect(dot.locator(".ob-dot-mark")).toHaveCSS("border-top-style", "dashed")
-  expect((await session(page, EXTRA_KEY))?.busyWeeks).toBeUndefined()   // Done follows now and clears what was staged
-  expect((await onboardingRecord(page)).attempts[0].steps.some(s => s.step === "member.busy-weeks" && s.event === "skip")).toBe(true)
+  await expect(page.getByTestId("week-strip")).toHaveCount(0)
+  expect((await club(page)).people.find(p => p.id === "maya")!.busyWeeks).toEqual(was.busyWeeks)
+  expect((await onboardingRecord(page)).attempts[0].steps.some(s => s.step === "member.busy-weeks")).toBe(false)
+  await page.goto("/#/welcome/member/busy-weeks")
+  await expect(page).toHaveURL(/member\/done$/)
 })
 test("About you is gone (ob-6): its address goes on to Done, and nothing asks for a career goal or interests", async ({ page }) => {
   await page.goto("/#/welcome/member/about")
@@ -95,19 +54,14 @@ test("the whole preview: Done saves the officer once, with no ASU ID, keeps the 
   await page.getByRole("radio", { name: "SMS" }).check()
   await page.getByLabel("Phone (optional)").fill("480-555-0142")
   await page.getByRole("radio", { name: "Morning" }).check()
-  await cont(page)   // reminders -> busy weeks
-  for (const cell of await page.locator("[data-week][aria-pressed=true]").all()) await cell.click()
-  await page.getByTestId("week-strip").getByRole("button").nth(1).click()
-  await page.getByTestId("week-strip").getByRole("button").nth(4).click()
-  const picked = ((await session(page, EXTRA_KEY))!.busyWeeks as string[]).slice()
-  await cont(page)   // busy weeks -> done
+  await cont(page)   // reminders -> done
   await expect(page).toHaveURL(/member\/done$/)
   await expect(page.getByRole("heading", { name: "Preview complete." })).toBeVisible()
 
   const after = await club(page)
   const maya = after.people.find(p => p.id === "maya")!
   const was = before.people.find(p => p.id === "maya")!
-  expect(maya).toMatchObject({ name: "Maya C.", phone: "480-555-0142", channels: ["sms"], remindAt: "morning", busyWeeks: picked })
+  expect(maya).toMatchObject({ name: "Maya C.", phone: "480-555-0142", channels: ["sms"], remindAt: "morning", busyWeeks: was.busyWeeks })
   // Not asked since ob-6: the officer's career goal, interests and expectations stay as they were.
   expect({ careerGoal: maya.careerGoal, interests: maya.interests, expectations: maya.expectations }).toEqual({ careerGoal: was.careerGoal, interests: was.interests, expectations: was.expectations })
   expect(maya.asuId ?? "").toBe("")
@@ -149,7 +103,7 @@ test("Done does not save a profile that fails the Settings rules, and says so", 
   expect((await club(page)).people).toEqual(before.people)
   expect(await session(page, MEMBER_KEY)).not.toBeNull()   // kept, so Back can fix it
   await page.getByRole("button", { name: "Back" }).click()
-  await expect(page).toHaveURL(/member\/busy-weeks$/)
+  await expect(page).toHaveURL(/member\/reminders$/)
 })
 test("Done with no task for the officer shows the empty line and a Tasks preview line", async ({ page }) => {
   await page.goto("/#/welcome/member/invitation")
@@ -180,12 +134,9 @@ test("Done: the chart box appears with a fade only; with reduced motion it is si
   expect(parseFloat(await box.evaluate(el => getComputedStyle(el).animationDuration))).toBeLessThan(0.01)
   await expect(box).toHaveCSS("border-top-width", "2px")
 })
-test("both screens have no accessibility problems, in light and dark", async ({ page }) => {
+test("Done has no accessibility problems, in light and dark", async ({ page }) => {
   for (const scheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme: scheme })
-    await page.goto(BUSY)
-    await page.getByTestId("week-strip").getByRole("button").nth(1).click()
-    expect(await scan(page), `busy ${scheme}`).toEqual([])
     await page.goto("/#/welcome/member/done")
     await expect(page.getByTestId("first-task")).toBeVisible()
     expect(await scan(page), `done ${scheme}`).toEqual([])
@@ -195,7 +146,7 @@ test("each screen stays within 40 words you see at once, and nothing overflows t
   await page.goto("/#/welcome/member/invitation"); await cont(page)
   await expect(page).toHaveURL(/member\/reminders$/)
   // Wait for the screen itself: the previous screen's heading is also a visible h1, so counting after `main h1` alone can read Reminders.
-  for (const [path, mark] of [["busy-weeks", "week-strip"], ["done", "join-chart"]]) {
+  for (const [path, mark] of [["done", "join-chart"]]) {
     await page.evaluate(p => { location.hash = `#/welcome/member/${p}` }, path)
     await expect(page.getByTestId(mark)).toBeVisible()
     expect(await words(page), path).toBeLessThanOrEqual(40)

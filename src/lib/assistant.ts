@@ -376,7 +376,7 @@ export async function respond(text: string, s: DemoState, viewerId: string, focu
   }
   // A new officer's first week is the five-step handover now (2026-11-29, decision 3 retired the first-week list).
   if (HANDOVER_STEPS_RE.test(t) || WEEKONE_RE.test(t)) return { cards: [(await local()).handoverStepsAnswer()], source: "Handover steps" }
-  if (DATES_RE.test(t)) return { cards: [textCard(`Dates work back from the ASU deadline: ${s.org.settings.clubBufferBusinessDays} days early for the club, each officer's extra days and busy weeks, and ASU holidays.`)], source: "Rule engine" }
+  if (DATES_RE.test(t)) return { cards: [textCard(`Dates work back from the ASU deadline: ${s.org.settings.clubBufferBusinessDays} days early for the club, each officer's extra days, and ASU holidays.`)], source: "Rule engine" }
   if (REMIND_RE.test(t)) {
     const lower = t.toLowerCase()
     const person = s.people.find(p => lower.includes(p.name.split(" ")[0].toLowerCase()))

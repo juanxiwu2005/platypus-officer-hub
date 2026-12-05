@@ -9,7 +9,7 @@ export interface RoleColumnGroup {
   /** Null for "Not in a team". */
   teamId: string | null
   name: string
-  /** The team's colour (`wfx-tone-N`, teamTone), the same as People & roles and Workflow. Null: no team. */
+  /** The team's colour (`wfx-tone-N`, teamTone), the same as People & teams and Workflow. Null: no team. */
   tone: number | null
   roleIds: string[]
 }

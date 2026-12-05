@@ -390,11 +390,11 @@ test("a team row sits above the role names in the Roles & teams order and tones,
   expect(await serious(page)).toEqual([])
 })
 
-// Teams are edited in Settings › People & roles, on the Chart (DECISIONS §4, 2026-12-05).
-test("renaming a team or moving a role in People & roles changes the matrix's team row", async ({ page }) => {
+// Teams are edited in Settings › People & teams, on the Chart (DECISIONS §4, 2026-12-05).
+test("renaming a team or moving a role in People & teams changes the matrix's team row", async ({ page }) => {
   await open(page)
   await startStarter(page)
-  await nav(page).getByRole("button", { name: "People & roles", exact: true }).click()
+  await nav(page).getByRole("button", { name: "People & teams", exact: true }).click()
   await page.locator('[data-testid="team-chip"][data-team-id="workflow-finance"]').click()
   await page.getByTestId("roles-inspector").getByLabel("Name", { exact: true }).fill("Money")
   await expect.poll(async () => (await read(page)).org.workflowTeams!.find(t => t.id === "workflow-finance")!.name).toBe("Money")

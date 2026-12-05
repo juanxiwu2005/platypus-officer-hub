@@ -27,7 +27,7 @@ export const TEAM_CHART = {
 export const TEAM_TONES = 6
 
 /**
- * A team's colour (`wfx-tone-N`): the colour chosen for it in People & roles, else its position in the list (% TEAM_TONES), the way
+ * A team's colour (`wfx-tone-N`): the colour chosen for it in People & teams, else its position in the list (% TEAM_TONES), the way
  * every team was coloured before colours could be chosen. Null for no team or a team that is not in the list.
  */
 export function teamTone(teams: readonly { id: string; tone?: number }[], teamId: string | null | undefined): number | null {

@@ -17,7 +17,7 @@ describe("Settings › Permissions", () => {
     expect(cell("roles.edit", /^President:/).matches(":checked:disabled")).toBe(true)
     expect(cell("roles.edit", /^Vice President:/).matches(":checked")).toBe(true)
     expect(cell("roles.edit", /^Treasurer:/).matches(":checked")).toBe(false)
-    expect(within(screen.getByTestId("capability-roles.edit")).getByRole("link", { name: "People & roles" }).getAttribute("href")).toBe("/settings?tab=people")
+    expect(within(screen.getByTestId("capability-roles.edit")).getByRole("link", { name: "People & teams" }).getAttribute("href")).toBe("/settings?tab=people")
     // Event rights and budgets are set right here: no link to another tab. Reported AI answers stay on the Playbook (§11.11).
     expect(within(screen.getByTestId("capability-events.create")).queryByRole("link")).toBeNull()
     expect(within(screen.getByTestId("capability-budget.edit")).queryByRole("link")).toBeNull()
@@ -59,6 +59,6 @@ describe("Settings › Permissions", () => {
     expect(cell("roles.edit", /^Treasurer:/).matches(":disabled")).toBe(true)
     expect(screen.queryByTestId("permissions-reset")).toBeNull()
     // The table's links stay usable.
-    expect(within(screen.getByTestId("capability-roles.edit")).getByRole("link", { name: "People & roles" })).toBeTruthy()
+    expect(within(screen.getByTestId("capability-roles.edit")).getByRole("link", { name: "People & teams" })).toBeTruthy()
   })
 })
