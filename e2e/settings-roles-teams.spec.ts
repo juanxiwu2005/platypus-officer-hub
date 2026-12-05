@@ -3,8 +3,9 @@ import AxeBuilder from "@axe-core/playwright"
 import { closeRail, noOverflow } from "./helpers"
 import type { DemoState } from "../src/data/types"
 
-// Settings › People & roles (concept C, docs/feedback-fix/ROLES_TEAMS_CONCEPTS_2026-11-19.md): org chart + workflow team areas; the picked role or team opens in the side panel's Details (Juanxi, 2026-12-02).
-// Settings overhaul (2026-12-02): teams are shown here and edited only in Settings › Workflow › Teams.
+// Settings › People & teams (concept C, docs/feedback-fix/ROLES_TEAMS_CONCEPTS_2026-11-19.md): org chart + workflow team areas; the picked role or team opens in the side panel's Details (Juanxi, 2026-12-02).
+// Settings redesign (DECISIONS §4, 2026-12-05): teams are edited here, on the Chart (team chips and areas, the team menu on each role
+// card, the team editor in Details); Settings › Workflow only links here.
 const read = (page: Page): Promise<DemoState> => page.evaluate(() => JSON.parse(localStorage.getItem("platypus.v1.demo")!))
 const serious = async (page: Page, include?: string) => (await (include ? new AxeBuilder({ page }).include(include) : new AxeBuilder({ page })).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze()).violations
   .filter(v => v.impact === "serious" || v.impact === "critical").map(v => `${v.id}: ${v.nodes.map(n => n.target.join(" ")).slice(0, 3).join(" ; ")}`)
@@ -13,18 +14,17 @@ const nav = (page: Page) => page.getByRole("navigation", { name: "Settings secti
 test.beforeEach(async ({ page }) => {
   await page.route("**/api/**", route => route.fulfill({ status: 503, json: { configured: false, message: "Offline roles and teams" } }))
   await page.goto("/#/settings")
-  await nav(page).getByRole("button", { name: "People & roles", exact: true }).click()
+  await nav(page).getByRole("button", { name: "People & teams", exact: true }).click()
   await expect(page.getByTestId("org-chart")).toBeVisible()
 })
 
 const inspector = (page: Page) => page.getByTestId("roles-inspector")
-const zone = (page: Page, label: string) => page.getByRole("button", { name: `${label}, show team`, exact: true })
-const teams = (page: Page) => page.getByTestId("workflow-teams")
-const openWorkflow = async (page: Page) => { await nav(page).getByRole("button", { name: "Workflow", exact: true }).click(); await expect(teams(page)).toBeVisible() }
+const zone = (page: Page, label: string) => page.getByRole("button", { name: `${label}, edit team`, exact: true })
 
-test("the chart shows the preset teams as areas with their step counts; a role's team is text with a way to Workflow", async ({ page }) => {
+test("the chart shows the preset teams as areas with their step counts; a card's team menu moves a role, with Undo", async ({ page }) => {
   for (const label of ["Club leadership · 1 step", "Operations · 25 steps", "Marketing · 8 steps", "Finance · 12 steps"]) await expect(zone(page, label)).toBeVisible()
   await expect(page.getByTestId("team-zone")).toHaveCount(4)
+  await expect(page.getByTestId("team-chip")).toHaveCount(4)
   // No second editor beside the chart: nothing is open until a role is picked, and then it opens in the side panel's Details.
   await expect(inspector(page)).toHaveCount(0)
   if (test.info().project.name !== "mobile") { // on a phone the side panel is closed until something opens in it
@@ -37,57 +37,69 @@ test("the chart shows the preset teams as areas with their step counts; a role's
   await page.getByRole("button", { name: "Treasurer, Maya Chen", exact: true }).click()
   await expect(page.getByTestId("rail").getByTestId("roles-inspector")).toBeVisible()
   await expect(inspector(page).getByRole("heading", { level: 3 })).toHaveText("Treasurer")
-  await expect(inspector(page).getByLabel("Team", { exact: true })).toHaveCount(0)
-  await expect(inspector(page).getByTestId("role-team")).toContainText("Finance · owns 12 steps in Speaker series.")
+  await expect(inspector(page).getByLabel("Team", { exact: true })).toHaveValue("workflow-finance")
+  await expect(inspector(page).getByTestId("role-team")).toContainText("Finance owns 12 steps in General event.")
   // On a phone Details is a sheet over the chart: close it before picking the next role.
   await page.keyboard.press("Escape")
   await expect(inspector(page)).toHaveCount(0)
 
-  // Secretary moves to Marketing in Workflow › Teams: the chart's areas follow, and the Workflow canvas roster for Marketing lists Priya.
-  await page.getByRole("button", { name: "Secretary, Priya Nair", exact: true }).click()
-  await expect(inspector(page).getByRole("heading", { level: 3 })).toHaveText("Secretary")
-  await inspector(page).getByRole("button", { name: "Change in Workflow" }).click()
-  await expect(nav(page).getByRole("button", { name: "Workflow", exact: true })).toHaveAttribute("aria-current", "page")
-  await teams(page).getByLabel("Team for Secretary", { exact: true }).selectOption({ label: "Marketing" })
-  await expect(teams(page).getByRole("status")).toContainText("Saved")
-  expect((await read(page)).org.workflowRoleTeams!["r-sec"]).toBe("workflow-marketing")
+  // Secretary moves to Marketing from the team menu on its card: the chart's areas follow, and the Workflow canvas roster lists Priya.
+  await page.getByRole("button", { name: "Team for Secretary: Operations", exact: true }).click()
+  const menu = page.getByRole("menu", { name: "Team for Secretary" })
+  await expect(menu.getByRole("menuitemradio", { name: "Operations" })).toBeFocused()
+  expect(await serious(page, "[data-testid='team-menu']")).toEqual([])
+  await page.keyboard.press("ArrowDown")
+  await page.keyboard.press("Enter")
+  await expect(menu).toHaveCount(0)
+  await expect.poll(async () => (await read(page)).org.workflowRoleTeams!["r-sec"]).toBe("workflow-marketing")
+  const marketing = page.locator('[data-testid="team-zone"][data-team-id="workflow-marketing"]')
+  const secretary = page.getByTestId("role-card-r-sec")
+  const [z, card] = [(await marketing.boundingBox())!, (await secretary.boundingBox())!]
+  expect(card.x).toBeGreaterThanOrEqual(z.x); expect(card.x + card.width).toBeLessThanOrEqual(z.x + z.width + 0.5)
+  await nav(page).getByRole("button", { name: "Event workflows", exact: true }).click()
+  await expect(page.getByTestId("workflow-teams-note")).toContainText("Teams are edited in People & teams.")
   await page.getByRole("button", { name: /^Marketing · \d+ steps?, edit branch$/ }).first().click()
   await expect(page.locator(".wfb-roster").first()).toContainText("Priya · Secretary")
   await closeRail(page)
-  await nav(page).getByRole("button", { name: "People & roles", exact: true }).click()
-  const marketing = page.locator('[data-testid="team-zone"][data-team-id="workflow-marketing"]')
-  const secretary = page.getByRole("button", { name: "Secretary, Priya Nair", exact: true })
-  const [z, card] = [(await marketing.boundingBox())!, (await secretary.boundingBox())!]
-  expect(card.x).toBeGreaterThanOrEqual(z.x); expect(card.x + card.width).toBeLessThanOrEqual(z.x + z.width + 0.5)
+  await page.getByTestId("workflow-teams-note").getByRole("button", { name: "Edit teams" }).click()
+  await expect(page.getByTestId("org-chart")).toBeVisible()
+  await page.getByRole("button", { name: "Team for Secretary: Marketing", exact: true }).click()
+  await page.getByRole("menu", { name: "Team for Secretary" }).getByRole("menuitemradio", { name: "Operations" }).click()
+  await expect.poll(async () => (await read(page)).org.workflowRoleTeams!["r-sec"]).toBe("workflow-operations")
+  await page.getByTestId("people-settings").getByRole("status").getByRole("button", { name: "Undo" }).click()
+  await expect.poll(async () => (await read(page)).org.workflowRoleTeams!["r-sec"]).toBe("workflow-marketing")
   expect(await serious(page)).toEqual([])
 })
 
-test("Undo after a team change in Workflow restores the role's previous team", async ({ page }) => {
-  await openWorkflow(page)
-  await teams(page).getByLabel("Team for Secretary", { exact: true }).selectOption({ label: "Marketing" })
-  await teams(page).getByRole("status").getByRole("button", { name: "Undo" }).click()
-  await expect.poll(async () => (await read(page)).org.workflowRoleTeams!["r-sec"]).toBe("workflow-operations")
-  await expect(teams(page).getByRole("status")).toHaveCount(0)
-  await nav(page).getByRole("button", { name: "People & roles", exact: true }).click()
-  await expect(zone(page, "Operations · 25 steps")).toBeVisible()
+test("+ Team adds a team that is renamed, recoloured and given a lead in Details", async ({ page }) => {
+  await page.getByRole("button", { name: "+ Team", exact: true }).click()
+  await expect.poll(async () => (await read(page)).org.workflowTeams!.map(t => t.name)).toEqual(["Club leadership", "Operations", "Marketing", "Finance", "New team"])
+  await inspector(page).getByLabel("Name", { exact: true }).fill("Outreach")
+  await expect.poll(async () => (await read(page)).org.workflowTeams!.at(-1)!.name).toBe("Outreach")
+  await inspector(page).getByRole("button", { name: "Red", exact: true }).click()
+  await expect.poll(async () => (await read(page)).org.workflowTeams!.at(-1)!.tone).toBe(5)
+  await inspector(page).getByLabel("Add a role", { exact: true }).selectOption({ label: "Secretary (now Operations)" })
+  await inspector(page).getByLabel("Team lead", { exact: true }).selectOption("r-sec")
+  await expect.poll(async () => (await read(page)).org.workflowTeams!.at(-1)!.leadRoleId).toBe("r-sec")
+  await expect(page.getByRole("button", { name: "Secretary, Priya Nair · Lead", exact: true })).toBeVisible()
+  expect(await serious(page, "[data-testid='roles-inspector']")).toEqual([])
 })
 
-test("+ Team in Workflow adds a team that can be renamed and deleted; a used team cannot be deleted", async ({ page }) => {
-  await openWorkflow(page)
-  const row = (id: string) => teams(page).locator(`[data-testid="workflow-team"][data-team-id="${id}"]`)
-  await expect(row("workflow-finance").getByRole("button", { name: "Delete Finance" })).toBeDisabled()
-  await expect(row("workflow-finance")).toContainText("Roles are in this team. Move them to another team first.")
-
-  await teams(page).getByRole("button", { name: "+ Team", exact: true }).click()
-  await expect.poll(async () => (await read(page)).org.workflowTeams!.map(t => t.name)).toEqual(["Club leadership", "Operations", "Marketing", "Finance", "New team"])
-  const added = (await read(page)).org.workflowTeams!.at(-1)!.id
-  await row(added).getByLabel("Team name", { exact: true }).fill("Outreach")
-  await expect.poll(async () => (await read(page)).org.workflowTeams!.at(-1)!.name).toBe("Outreach")
-  await expect(row(added)).toContainText("No roles yet")
-  await row(added).getByRole("button", { name: "Delete Outreach" }).click()
+test("deleting a preset team asks where its roles and steps go, saves a workflow version, and Undo brings it back", async ({ page }) => {
+  await zone(page, "Finance · 12 steps").click()
+  await inspector(page).getByRole("button", { name: "Delete team", exact: true }).click()
+  const dialog = page.getByRole("dialog", { name: "Delete Finance?" })
+  await expect(dialog).toContainText("Events already made keep their own copy.")
+  expect(await serious(page, "[data-testid='delete-team-dialog']")).toEqual([])
+  await dialog.getByLabel("1 role moves to").selectOption({ label: "Operations" })
+  await dialog.getByLabel("12 steps in 1 workflow move to").selectOption({ label: "Club leadership" })
+  await dialog.getByRole("button", { name: "Delete team", exact: true }).click()
+  await expect(dialog).toHaveCount(0)
+  await expect.poll(async () => (await read(page)).org.workflowTeams!.map(t => t.name)).toEqual(["Club leadership", "Operations", "Marketing"])
+  await expect(zone(page, "Club leadership · 13 steps")).toBeVisible()
+  await page.getByTestId("team-deleted").getByRole("button", { name: "Undo" }).click()
   await expect.poll(async () => (await read(page)).org.workflowTeams!.map(t => t.name)).toEqual(["Club leadership", "Operations", "Marketing", "Finance"])
-  // The Teams panel only: the Workflow canvas above it is checked by the workflow specs.
-  expect(await serious(page, "[data-testid='workflow-teams']")).toEqual([])
+  await expect(zone(page, "Finance · 12 steps")).toBeVisible()
 })
 
 test("the contact list shows each role's team, and Escape closes the role's Details", async ({ page }) => {

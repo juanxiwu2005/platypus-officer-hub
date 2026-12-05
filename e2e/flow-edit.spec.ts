@@ -30,14 +30,14 @@ test("drag a step onto the spot between two others: it snaps there, the order ch
   await page.getByTestId("flow-edit-toggle").click()
   const before = await deps(page, "plan")
   const [a, b, c] = [await center(page, "plan"), await center(page, "backup"), await center(page, "venuechoice")]
-  expect(a.x).toBeLessThan(b.x); expect(b.x).toBeLessThan(c.x)                                           // Event Plan, Back-up Plan, Candidate Venue
+  expect(a.x).toBeLessThan(b.x); expect(b.x).toBeLessThan(c.x)                                           // Write the event plan, Write a backup plan, Pick a venue
   await page.mouse.move(a.x, a.y); await page.mouse.down()
   await page.mouse.move(a.x + 40, a.y + 4, { steps: 4 })
   await page.mouse.move((b.x + c.x) / 2, b.y, { steps: 10 })                                              // between marketing needs and budget
   await expect(page.locator(".m-gap.is-near")).toHaveCount(1)                                              // the spot lights up (snap)
-  await expect(page.locator(".m-ghost")).toContainText("Between “Back-up Plan")
+  await expect(page.locator(".m-ghost")).toContainText("Between “Write a backup plan")
   await page.mouse.up()
-  await expect(page.getByTestId("flow-edit-msg")).toContainText("Moved “Event Plan")
+  await expect(page.getByTestId("flow-edit-msg")).toContainText("Moved “Write the event plan")
   expect(await deps(page, "backup")).toEqual([])
   expect(await deps(page, "plan")).toEqual(["e-night:backup"])
   expect(await deps(page, "venuechoice")).toEqual(["e-night:plan"])
@@ -55,14 +55,14 @@ test("dropping away from the line changes nothing; a plain click still opens the
   await expect(page.getByTestId("flow-edit-msg")).toContainText("nothing changed")
   expect(await deps(page, "plan")).toEqual(before)
   await dot(page, "plan").click()
-  await expect(page.getByTestId("task-detail")).toContainText("Event Plan")
+  await expect(page.getByTestId("task-detail")).toContainText("Write the event plan")
 })
 
 test("double-click a step: add one after it (its details open on the right), name it, then delete it", async ({ page }) => {
   await page.getByTestId("flow-edit-toggle").click()
   await act(page, "budget")
   const menu = page.getByTestId("flow-menu")
-  await expect(menu).toContainText("Budget")
+  await expect(menu).toContainText("Build the budget")
   await menu.getByRole("button", { name: "Add a step after this one" }).click()
   await expect(page.getByTestId("task-detail")).toContainText("New step")                                  // details open for the new step
   const panel = page.getByTestId("task-detail")
@@ -155,10 +155,10 @@ test("line double-clicks and double-taps leave the graph unchanged, with hover d
 test("keyboard: Alt + arrow moves a step one place; the menu key opens the actions", async ({ page }) => {
   await page.getByTestId("flow-edit-toggle").click()
   await dot(page, "plan").focus(); await page.keyboard.press("Alt+ArrowRight")
-  await expect(page.getByTestId("flow-edit-msg")).toContainText("Moved “Event Plan")
+  await expect(page.getByTestId("flow-edit-msg")).toContainText("Moved “Write the event plan")
   expect(await deps(page, "plan")).toEqual(["e-night:backup"])
   await dot(page, "budget").focus(); await page.keyboard.press("Shift+F10")
-  await expect(page.getByTestId("flow-menu")).toContainText("Budget")
+  await expect(page.getByTestId("flow-menu")).toContainText("Build the budget")
 })
 
 test("no accessibility violations while editing, and with the action menu open", async ({ page }) => {

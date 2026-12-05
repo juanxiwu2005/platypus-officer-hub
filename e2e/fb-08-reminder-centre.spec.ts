@@ -9,7 +9,7 @@ import { applySchedule } from "../src/engine/schedule"
 import { addDays } from "../src/lib/dates"
 
 // FB-8 (docs/feedback-fix/PLAN.md §12.2), redrawn as concept F (2026-11-19): the home page is the reminder centre; one email per person;
-// the three reminder modes really behave differently; the navigation is Reminders, Plan, Team, Handoff, Rules; Partners is temporarily archived.
+// the two reminder modes (§7a withdrew "I review, then I send") really behave differently; the navigation is Reminders, Plan, Team, Handoff, Rules; Partners is temporarily archived.
 // Nothing is ever sent: no request leaves the browser. Set FB8_SHOTS=<folder> to also save screenshots of each state for a visual check.
 const SHOTS = process.env.FB8_SHOTS
 const shot = async (page: Page, name: string, isMobile: boolean) => { if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}-${isMobile ? "phone" : "desktop"}.png`, fullPage: true }) }
@@ -23,7 +23,7 @@ test.beforeEach(async ({ page, context }) => {
   await context.route(url => url.hostname !== "localhost" && url.hostname !== "127.0.0.1", q => q.abort())
 })
 test.afterEach(async ({ page }) => {
-  // Nothing is sent. Opening a Gmail draft is the only outside address a person can open, and only in "I review, then I send".
+  // Nothing is sent and no outside address is opened (the Gmail draft left with "I review, then I send", §7a).
   const outside = requests.get(page)!.map(u => new URL(u)).filter(u => u.hostname !== "localhost" && u.hostname !== "127.0.0.1" && u.hostname !== "mail.google.com")
   expect(outside.map(String), "nothing leaves the browser").toEqual([])
 })
@@ -77,63 +77,49 @@ async function openHistory(page: Page) {
 }
 const closeHistory = async (page: Page) => { await page.getByRole("button", { name: "Close details" }).click(); await closeRail(page) }
 
-test("no mode: today's tasks are one email draft for Jordan, with a link to choose a mode and no repeated week list", async ({ page, isMobile }) => {
+test("no mode reads as review, then simulate: today's tasks are one email for Jordan, with no mode link and no repeated week list", async ({ page, isMobile }) => {
   await open(page)
-  await expect(page.getByTestId("rq-summary-line")).toContainText("1 email draft")
+  // Settings redesign §7a: an unset (or withdrawn manual) mode means "I review, then Platypus sends"; the choose-mode link is gone.
+  await expect(page.getByTestId("rq-summary-line")).toContainText("1 simulation to approve")
+  await expect(page.getByTestId("choose-mode")).toHaveCount(0)
   // The old Today cards and the old five lists are gone.
   for (const gone of ["Needs a nudge", "Semester goals", "Superstar of the week", "This week", "Needs your OK"]) await expect(page.getByRole("heading", { name: gone })).toHaveCount(0)
   await expect(page.getByTestId("event-strip")).toHaveCount(0)
   await openEmail(page)
   await expect(page.getByTestId("rq-person")).toHaveCount(1)
   await expect(person(page).getByTestId("rq-person-task")).toHaveCount(3)
-  // S2: no "Up next", other-task count or mode chip; the next check shows only once nothing is left to send today.
+  // S2: no "Up next", other-task count or mode chip.
   await expect(person(page)).not.toContainText("Up next")
   await expect(person(page)).not.toContainText("other open task")
   await expect(page.getByTestId("reminder-mode-chip")).toHaveCount(0)
-  await expect(page.getByTestId("rq-next")).toHaveCount(0)
-  await expect(page.getByTestId("send-all-digests")).toHaveCount(0)
+  await expect(person(page).getByRole("link", { name: "Open in Gmail" })).toHaveCount(0)
   await closeRail(page)
   await shot(page, "president-no-mode", isMobile)
   expect(await scan(page)).toEqual([])
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0)
-  // "Choose how reminders go out" opens Settings at the choice; choosing saves org.settings.reminderMode.
-  await page.getByTestId("choose-mode").click()
-  await expect(page.locator("main h1")).toHaveText("Settings")
+  await expect(page.getByTestId("send-all-digests")).toHaveText("Simulate 1 email")
+  // Settings offers two choices; the effective one is shown, and the unset mode stays unset until the president picks.
+  await page.goto("/#/settings?reminders=1")
   const choice = page.getByTestId("settings-reminder-mode")
   await expect(choice).toBeVisible()
-  await expect(choice.getByRole("radio")).toHaveCount(3)
-  await choice.getByRole("radio", { name: "Review, then simulate" }).check()
-  await expect.poll(async () => (await demo(page)).org.settings.reminderMode).toBe("review_then_auto")
-  await page.getByRole("navigation", { name: "Sections" }).getByRole("link", { name: "Reminders" }).click()
-  await expect(page.getByTestId("send-all-digests")).toHaveText("Simulate 1 email")
+  await expect(choice.getByRole("radio")).toHaveCount(2)
+  await expect(choice.getByRole("radio", { name: "I review, then Platypus sends" })).toBeChecked()
+  expect((await demo(page)).org.settings.reminderMode).toBeUndefined()
+  await choice.getByRole("radio", { name: "Send automatically" }).check()
+  await expect.poll(async () => (await demo(page)).org.settings.reminderMode).toBe("auto_email")
 })
 
-test("I review, then I send: the row opens in Gmail → I sent this records one email for three tasks, by the president", async ({ page, isMobile }) => {
-  await open(page, "review_then_self")
+test("an old saved \"I review, then I send\" loads as review, then simulate: no Gmail draft and no \"I sent this\"", async ({ page }) => {
+  await open(page, "review_then_self" as ReminderMode)
   await expect(page.getByTestId("choose-mode")).toHaveCount(0)
-  await shot(page, "president-review-then-self", isMobile)
-  await expect(page.getByTestId("rq-person-send")).toHaveCount(0)
+  expect((await demo(page)).org.settings.reminderMode).toBe("review_then_auto")
   await openEmail(page)
-  await expect(person(page).getByTestId("rq-person-sent-self")).toHaveCount(0)
-  const draft = person(page).getByRole("link", { name: "Open in Gmail" })
-  await expect(draft).toHaveAttribute("href", /^https:\/\/mail\.google\.com\/mail\/\?view=cm/)
-  await draft.evaluate(a => a.removeAttribute("target"))           // stay on the page: the draft itself is not part of this test
-  await draft.evaluate(a => a.addEventListener("click", e => e.preventDefault()))
-  await draft.click()
-  await person(page).getByRole("button", { name: "I sent this" }).click()
-  await expect(person(page)).toHaveAttribute("data-state", "sent")
-  await expect(person(page).getByText("Reported sent", { exact: true })).toBeVisible()
-  await expect(page.getByTestId("rq-summary-line")).not.toContainText("email")
+  await expect(person(page).getByRole("link", { name: "Open in Gmail" })).toHaveCount(0)
+  await expect(person(page).getByRole("button", { name: "I sent this" })).toHaveCount(0)
+  await sendRow(page)
   const state = await demo(page)
-  expect(state.nudges).toEqual([])
-  expect(state.reminderRuntime!.deliveries.map(d => d.nodeId).sort()).toEqual(TASKS.slice(0, 3).sort())
-  expect(state.reminderRuntime!.deliveries.every(d => d.via === "manual" && d.recipientId === "jordan")).toBe(true)
-  expect(state.reminderRuntime!.digests).toHaveLength(1)
-  expect(state.reminderRuntime!.digests![0]).toMatchObject({ via: "manual", recipientId: "jordan", checked: true, source: "rules" })
-  await closeRail(page)
-  await openHistory(page)
-  await expect(page.getByTestId("rq-sent").getByTestId("rq-row")).toHaveCount(1)
-  await expect(page.getByTestId("rq-sent")).toContainText("To Jordan · 3 tasks")
+  expect(state.reminderRuntime!.deliveries.every(d => d.via === "platypus" && d.recipientId === "jordan")).toBe(true)
+  expect(state.reminderRuntime!.digests![0]).toMatchObject({ via: "platypus", recipientId: "jordan", checked: true, source: "rules" })
 })
 
 test("Review, then simulate: the row's Send records the whole email; every task keeps its own checked mail and link", async ({ page, isMobile }) => {
@@ -256,7 +242,7 @@ test("an officer who is not a lead sees a read-only Your reminders", async ({ pa
 })
 
 test("older reminders keep unknown recipients until a lead explicitly confirms the current future assignment", async ({ page }) => {
-  await open(page, "review_then_self", true)
+  await open(page, "review_then_auto", true)
   const original = (await demo(page)).nudges
   // Traffic-light board: the task waits in the red light as one to fix, and is not in Jordan's email.
   await openBand(page, "red")

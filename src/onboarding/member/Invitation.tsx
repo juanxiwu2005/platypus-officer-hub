@@ -62,7 +62,7 @@ function InvitationForm({ preview, person }: { preview: Preview; person: Person 
     <section className="ob-card ob-m-card">
       <MemberStrip preview={preview} />
       <h1>{state.org.name}</h1>
-      <p className="ob-lead" data-testid="invite-line">{c.lead} <b>{role?.displayName}</b></p>
+      <p className="ob-lead" data-testid="invite-line">{preview.server ? c.joined : c.lead} <b>{role?.displayName}</b></p>
       {role && <section className="ob-m-role" aria-label="Your role" data-testid="role-card">
         <p className="ob-m-role-name">{role.displayName}</p>
         {boss && <p className="muted">{fill(c.boss, { boss: boss.displayName })}</p>}

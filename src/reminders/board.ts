@@ -59,7 +59,7 @@ export function boardItems(state: DemoState, q: ReminderCentre, dc: DigestCentre
   const mailMeta = (p: DigestPerson) => `${plural(p.tasks.length, "task")}: ${p.tasks[0]?.title ?? ""}${p.tasks.length > 1 ? " …" : ""}`
   const red: BoardItem[] = [], amber: BoardItem[] = [], green: BoardItem[] = []
   if (review) for (const p of dc.people) if (p.group) red.push({ id: `mail:${p.recipientId}`, band: "red", kind: "mail", recipientId: p.recipientId,
-    group: q.mode === "review_then_auto" ? "Email simulations to approve" : "Email drafts", title: p.name, meta: mailMeta(p),
+    group: "Email simulations to approve", title: p.name, meta: mailMeta(p),
     tag: { label: plural(p.tasks.length, "task"), tone: "plain" } })
   const taken = new Set<string>()
   // Reminders the engine holds back for a task: no owner (red), a fix (red), waiting or stuck (amber, from the task's status below).
@@ -127,18 +127,18 @@ export function bands(state: DemoState, q: ReminderCentre, dc: DigestCentre, ite
   const red = of("red"), amber = of("amber"), green = of("green")
   const count = (list: BoardItem[], ...kinds: BoardKind[]) => open(list).filter(x => kinds.includes(x.kind)).length
   const mails = count(red, "mail"), owners = count(red, "no_owner"), late = count(red, "overdue", "behind"), fixes = count(red, "fix")
-  const redSummary = [mails && plural(mails, q.mode === "review_then_auto" ? "simulation to approve" : "email draft", q.mode === "review_then_auto" ? "simulations to approve" : "email drafts"),
+  const redSummary = [mails && plural(mails, "simulation to approve", "simulations to approve"),
     owners && `${owners} without an owner`, late && `${late} behind schedule`, fixes && plural(fixes, "to fix", "to fix")].filter(Boolean).join(" · ")
   const waiting = count(amber, "waiting"), stuck = count(amber, "stuck")
   const amberSummary = [waiting && `${waiting} waiting on someone`, stuck && `${stuck} stuck`].filter(Boolean).join(" · ")
   const sent = dc.sentToday, replied = new Set(q.replies.filter(r => r.sentOn === state.today).map(r => r.recipientId)).size
-  const onHold = q.mode !== "auto_email" && q.mode !== null && dc.groups.length > 0 && sent === 0
-  const greenSummary = q.mode === null ? "Choose a reminder mode in Settings."
-    : onHold ? q.mode === "review_then_auto" ? "Review drafts before simulating." : "Open drafts to send them yourself."
+  // Reminders are never off: a club without a saved choice reviews them (DECISIONS §7a).
+  const onHold = q.mode !== "auto_email" && dc.groups.length > 0 && sent === 0
+  const greenSummary = onHold ? "Review drafts before simulating."
     : [`${sent} recorded today`, sent ? `${replied} replied` : null, dc.nextCheck ? `next check ${fmtShort(dc.nextCheck.on)}` : null].filter(Boolean).join(" · ")
   return [
     { band: "red", heading: "Needs you now", summary: redSummary || "Nothing needs you right now.", count: open(red).length, items: red },
     { band: "amber", heading: "Keep an eye on", summary: amberSummary || "Nothing is waiting or stuck.", count: open(amber).length, items: amber },
-    { band: "green", heading: q.mode === null ? "Reminders are off" : onHold ? "Drafts are ready" : "Reminder activity", summary: greenSummary, count: green.length, items: green },
+    { band: "green", heading: onHold ? "Drafts are ready" : "Reminder activity", summary: greenSummary, count: green.length, items: green },
   ]
 }

@@ -15,10 +15,10 @@ test.afterEach(() => expect(errors).toEqual([]))
 async function open(page: Page) {
   await page.goto("/#/settings")
   await closeRail(page)
-  await page.getByRole("button", { name: "Workflow", exact: true }).click()
+  await page.getByRole("button", { name: "Event workflows", exact: true }).click()
   const builder = page.getByTestId("workflow-builder")
   await expect(builder.getByTestId("workflow-start")).toBeVisible()
-  await expect(page.getByRole("combobox", { name: "Saved workflow", exact: true }).locator("option:checked")).toHaveText(/^Speaker series( · Draft)?$/)
+  await expect(page.getByRole("combobox", { name: "Saved workflow", exact: true }).locator("option:checked")).toHaveText(/^General event( · Draft)?$/)
   return builder
 }
 /** Lane id → the branch ids of its dots, read from the rendered canvas. */
@@ -125,7 +125,7 @@ test("the header groups saved workflows, the Versions menu closes with Escape ba
   await expect(page.getByLabel("Workflow name", { exact: true })).toHaveValue("Untitled workflow")
   const picker = page.getByRole("combobox", { name: "Saved workflow", exact: true })
   expect(await picker.locator("optgroup").evaluateAll(groups => groups.map(group => group.getAttribute("label")))).toEqual(["Platypus preset", "Your organization"])
-  await expect(picker.locator('optgroup[label="Platypus preset"] option')).toHaveText([/^Speaker series( · Draft)?$/])
+  await expect(picker.locator('optgroup[label="Platypus preset"] option')).toHaveText([/^General event( · Draft)?$/])
   await expect(picker.locator('optgroup[label="Your organization"] option')).toContainText(["Untitled workflow · Draft"])
   await expect(page.getByTestId("workflow-settings").getByRole("button", { name: "Save draft", exact: true })).toHaveCount(0)
   const more = menuTrigger(page, "Versions")

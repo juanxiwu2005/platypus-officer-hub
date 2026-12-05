@@ -6,6 +6,7 @@ import { conditionsOf, isStepCondition, placementOf, resolveBranches, scopeKey, 
 import { deletionReason, isAsuStep, isCoreStep } from "../engine/workflowPolicy"
 import { orderedBranchNodes } from "./flowOrder"
 import { workflowStepKind } from "../engine/workflowStepKind"
+import { sameJson } from "./sameJson"
 
 export interface FlowInsertionTarget {
   branchId: string
@@ -110,7 +111,7 @@ function editsFrom(before: Node[], after: Node[]): StepEdit[] {
     if (!old) return []
     const patch: StepEdit["patch"] = {}
     if (!same(n.dependsOn, old.dependsOn)) patch.dependsOn = n.dependsOn
-    if (JSON.stringify(n.placement) !== JSON.stringify(old.placement)) patch.placement = n.placement
+    if (!sameJson(n.placement, old.placement)) patch.placement = n.placement
     if (n.cond !== old.cond) patch.cond = n.cond ?? null
     if (n.stepKind !== old.stepKind && n.stepKind !== undefined) patch.stepKind = n.stepKind
     return Object.keys(patch).length ? [{ id: n.id, patch }] : []

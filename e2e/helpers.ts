@@ -1,7 +1,7 @@
 // Shared browser-test helpers: write scenario descriptions and assertion messages in English.
 import { expect, type Page } from "@playwright/test"
 
-/** v1.1 helpers: the demo controls live behind the Demo pill, and AI lives in the right rail. */
+/** v1.1 helpers: the demo controls live behind the Test pill (DECISIONS.md §10), and AI lives in the right rail. */
 /** On a phone the side panel covers the page; close it before touching the page underneath. */
 export async function closeRail(page: Page) {
   if ((page.viewportSize()?.width ?? 1280) >= 1200) return
@@ -22,41 +22,52 @@ export async function changeEventDate(page: Page, date: string) {
   await closeRail(page)
 }
 /**
- * "View as" and "AI features" are in the Demo menu on every screen size (I12). Open it if it is closed.
+ * "View as" and "AI features" are behind the Test pill on every screen size (I12, DECISIONS.md §10). Open it if it is closed.
  * The side panel is NOT closed: several tests open a task's details first and then change viewer. With the side panel full screen the top
- * bar is switched off for a person (inert), so the pill is pressed with a click event instead of a mouse click, the same way the old
- * `selectOption` reached the select underneath it.
+ * bar is switched off for a person (inert), so the pill and the seat are pressed with a click event instead of a mouse click.
  */
 export async function openMore(page: Page) {
   // Ask the button, not the screen: a menu that is still fading out can look open for a moment but is already closed (DX-10).
-  const toggle = page.getByTestId("demo-menu")
+  const toggle = page.getByTestId("test-tools")
   if ((await toggle.getAttribute("aria-expanded")) === "true") return
   if (await page.getByTestId("rail").count()) await toggle.dispatchEvent("click")
   else await toggle.click()
 }
-/** Switch the viewer. Picking one closes the Demo menu again, as it does for a person. */
+/** Switch the viewer: one click on their seat under View as. Picking one closes the Test dialog again, as it does for a person. */
 export async function viewAs(page: Page, person: string) {
   await openMore(page)
-  await page.getByTestId("view-as").selectOption(person)
+  const seat = page.getByTestId(`view-as-${person}`)
+  if (await page.getByTestId("rail").count()) await seat.dispatchEvent("click")
+  else await seat.click()
+  await expect(page.getByTestId("test-tools")).toHaveAttribute("aria-expanded", "false")
+}
+/** The seats View as offers, as "Name · Role", read from each seat's data-seat. */
+export async function viewAsNames(page: Page): Promise<string[]> {
+  return page.getByTestId("view-as").locator("button").evaluateAll(seats => seats.map(seat => seat.getAttribute("data-seat") ?? ""))
+}
+/** Whose view the app shows: the seat pressed under View as (the dialog may be closed). */
+export async function expectViewer(page: Page, person: string) {
+  await expect(page.getByTestId(`view-as-${person}`)).toHaveAttribute("aria-pressed", "true")
 }
 export async function openDemoMenu(page: Page) {
   await closeRail(page)
   // Ask the button, not the screen: a menu that is still fading out can look open for a moment but is already closed (DX-10).
-  const toggle = page.getByTestId("demo-menu")
+  const toggle = page.getByTestId("test-tools")
   if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click()
   await expect(page.getByTestId("reset-demo")).toBeVisible()
 }
-/** Reset asks once (Layout.tsx): the first click arms the button, the second one wipes the demo. */
+/** Reset asks once (DECISIONS.md §10): Reset opens a confirm step, and its Reset button wipes the demo. */
 export async function resetDemo(page: Page) {
   await openDemoMenu(page)
-  const reset = page.getByTestId("reset-demo")
-  await reset.click()
-  await expect(reset).toHaveText("Click again to reset")
-  await reset.click()
+  await page.getByTestId("reset-demo").click()
+  await page.getByTestId("reset-demo-confirm").click()
 }
+/** Move the demo clock, then close the Test dialog again: on a phone it is tall enough to cover the page the test reads next. */
 export async function demoClock(page: Page, days: 1 | 3 | 10) {
   await openDemoMenu(page)
   await page.getByTestId(`clock-${days}`).click()
+  await page.keyboard.press("Escape")
+  await expect(page.getByTestId("test-tools")).toHaveAttribute("aria-expanded", "false")
 }
 export async function openAsk(page: Page) {
   const input = page.locator("#ask-input")

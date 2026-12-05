@@ -73,6 +73,12 @@ export function workflowMilestoneGraphError(value: unknown, steps: readonly Step
     if (!object(anchor) || !days.has(anchor.eventDayId) || !Number.isInteger(anchor.offsetDays) || Math.abs(anchor.offsetDays) > 365 || (anchor.unit !== undefined && anchor.unit !== "calendar" && anchor.unit !== "business")) return "Set each task within 365 whole days of an existing event day."
     if (isAsuStep(step) && anchor.eventDayId !== WORKFLOW_DAY_ONE) return "School-required dates stay anchored to Day 1."
   }
+  if (graph.routeDependencies !== undefined && graph.routeDependencies !== false) return "Use a supported dependency mode."
+  if (graph.routeLinksCleared !== undefined && (graph.routeLinksCleared !== true || graph.routeDependencies !== false)) return "Use a supported dependency mode."
+  if (graph.deadlineGroups !== undefined) {
+    const problem = deadlineGroupsError(graph, steps)
+    if (problem) return problem
+  }
   const projected = new Map(workflowMilestoneSteps(steps, graph).map(step => [step.key, step]))
   const visited = new Set<string>(), active = new Set<string>()
   const acyclic = (id: string): boolean => {
@@ -84,6 +90,34 @@ export function workflowMilestoneGraphError(value: unknown, steps: readonly Step
     return true
   }
   if (steps.some(step => !acyclic(step.key))) return "The main line, branch joins and existing prerequisites must not form a loop."
+  return null
+}
+
+/** The most deadline groups one workflow may have (Juanxi 2026-12-03). */
+export const MAX_DEADLINE_GROUPS = 8
+
+/** A task's deadline in calendar days from Day 1. Working days are widened to 7 calendar days per 5 so the result is never later. */
+export function taskCalendarOffset(graph: WorkflowMilestoneGraph, stepKey: string): number | null {
+  const anchor = graph.taskAnchors[stepKey], day = graph.eventDays.find(item => item.id === anchor?.eventDayId)
+  if (!anchor || !day) return null
+  // Math.floor rounds toward the earlier day on both sides of the event.
+  return day.offsetDays + (anchor.unit === "business" ? Math.floor(anchor.offsetDays * 7 / 5) : anchor.offsetDays)
+}
+
+function deadlineGroupsError(graph: WorkflowMilestoneGraph, steps: readonly StepTemplate[]): string | null {
+  const groups = graph.deadlineGroups
+  if (!Array.isArray(groups) || groups.length < 1 || groups.length > MAX_DEADLINE_GROUPS) return `Use 1 to ${MAX_DEADLINE_GROUPS} deadline groups.`
+  const ids = new Set<string>(), offsets = new Set<number>()
+  for (const group of groups) {
+    if (!object(group) || !text(group.id, 100) || ids.has(group.id) || !Number.isInteger(group.offsetDays) || Math.abs(group.offsetDays) > 365 || offsets.has(group.offsetDays)) return "Give each deadline group its own whole number of days, within 365 days of the event."
+    ids.add(group.id); offsets.add(group.offsetDays)
+  }
+  if (!offsets.has(0)) return "Keep the event day as a deadline group."
+  for (const step of steps) {
+    if (isAsuStep(step)) continue
+    const anchor = graph.taskAnchors[step.key]
+    if ((anchor.unit ?? "calendar") !== "calendar" || !offsets.has(taskCalendarOffset(graph, step.key) ?? NaN)) return "Put each task on one of the deadline groups."
+  }
   return null
 }
 
@@ -101,6 +135,8 @@ export function workflowMilestoneTaskDate(graph: WorkflowMilestoneGraph, stepKey
 
 /** Add the explicitly authored paths to real task prerequisites, passing transparently through non-task stations. */
 export function workflowMilestoneSteps(steps: readonly StepTemplate[], graph: WorkflowMilestoneGraph): StepTemplate[] {
+  // Team Route ≠ Task Dependency: once routes are display only, the explicit Waits for list is the whole story.
+  if (graph.routeDependencies === false) return steps.map(step => ({ ...step, dependsOn: [...new Set(step.dependsOn ?? [])] }))
   const keys = new Set(steps.map(step => step.key)), incoming = new Map<string, Set<string>>()
   const path = (ids: string[]) => {
     for (let index = 1; index < ids.length; index++) {
@@ -117,4 +153,40 @@ export function workflowMilestoneSteps(steps: readonly StepTemplate[], graph: Wo
     return [...incoming.get(id) ?? []].flatMap(parent => realParents(parent, next))
   }
   return steps.map(step => ({ ...step, dependsOn: [...new Set([...(step.dependsOn ?? []), ...[...incoming.get(step.key) ?? []].flatMap(parent => realParents(parent))])] }))
+}
+
+/**
+ * The graph with one or two event days (the workflow header's "Usually lasts" / "Event lasts", and the event length asked when an
+ * event is created, DECISIONS §11.14). Adding Day 2 puts it right after Day 1, moves branches that started at Day 1 to start at
+ * Day 2 and, without deadline groups, anchors closing tasks to Day 2; removing it folds everything back onto Day 1. The same graph
+ * comes back when nothing changes or the graph is not a one- or two-day graph. Pure: no dates, no store.
+ */
+export function withEventDayCount(steps: readonly StepTemplate[], old: WorkflowMilestoneGraph, count: 1 | 2): WorkflowMilestoneGraph {
+  if ((count !== 1 && count !== 2) || old.eventDays.length === count || ![1, 2].includes(old.eventDays.length)) return old
+  const graph = structuredClone(old)
+  if (count === 2) {
+    const dayIndex = graph.spine.indexOf(WORKFLOW_DAY_ONE)
+    if (dayIndex < 0 || graph.spine.includes(WORKFLOW_DAY_TWO)) return old
+    graph.eventDays.push({ id: WORKFLOW_DAY_TWO, title: "Day 2", offsetDays: 1, details: "" })
+    graph.spine.splice(dayIndex + 1, 0, WORKFLOW_DAY_TWO)
+    const postKeys = new Set(old.teamBranches.filter(branch => old.spine.indexOf(branch.fromId) >= dayIndex).flatMap(branch => branch.stepIds))
+    graph.teamBranches = graph.teamBranches.map(branch => branch.fromId === WORKFLOW_DAY_ONE ? { ...branch, fromId: WORKFLOW_DAY_TWO } : branch)
+    // Deadline groups are counted from Day 1, so adding Day 2 leaves every deadline where it is.
+    if (!old.deadlineGroups) for (const step of steps) if (!isAsuStep(step) && (step.phase === "close" || postKeys.has(step.key))) {
+      const anchor = graph.taskAnchors[step.key]
+      if (anchor?.eventDayId === WORKFLOW_DAY_ONE) graph.taskAnchors[step.key] = { ...anchor, eventDayId: WORKFLOW_DAY_TWO }
+    }
+  } else {
+    graph.eventDays = graph.eventDays.filter(day => day.id !== WORKFLOW_DAY_TWO)
+    graph.spine = graph.spine.filter(id => id !== WORKFLOW_DAY_TWO)
+    graph.teamBranches = graph.teamBranches.map(branch => {
+      const fromId = branch.fromId === WORKFLOW_DAY_TWO ? WORKFLOW_DAY_ONE : branch.fromId
+      let toId = branch.toId === WORKFLOW_DAY_TWO ? WORKFLOW_DAY_ONE : branch.toId
+      if (graph.spine.includes(fromId) && graph.spine.includes(toId) && graph.spine.indexOf(fromId) >= graph.spine.indexOf(toId)) toId = WORKFLOW_DONE
+      return { ...branch, fromId, toId }
+    })
+    const day2 = old.eventDays.find(day => day.id === WORKFLOW_DAY_TWO)?.offsetDays ?? 1
+    for (const [key, anchor] of Object.entries(graph.taskAnchors)) if (anchor.eventDayId === WORKFLOW_DAY_TWO) graph.taskAnchors[key] = { ...anchor, eventDayId: WORKFLOW_DAY_ONE, ...(old.deadlineGroups ? { offsetDays: anchor.offsetDays + day2 } : {}) }
+  }
+  return graph
 }

@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test"
-import { resetDemo, viewAs } from "./helpers"
+import { expectViewer, resetDemo, viewAs } from "./helpers"
 import { savedDemo } from "./demo-contract"
 
 const PAGES: [string, string][] = [
@@ -36,9 +36,9 @@ test("view-as switches whose tasks are shown, and reset restores the demo", asyn
   await viewAs(page, "maya")
   await expect(page.getByTestId("my-tasks")).toContainText("Reconcile September receipts")
   await page.reload()
-  await expect(page.getByTestId("view-as")).toHaveValue("maya")
+  await expectViewer(page, "maya")
   await resetDemo(page)
-  await expect(page.getByTestId("view-as")).toHaveValue("alex")
+  await expectViewer(page, "alex")
 })
 
 test("every page has the same three parts: nav, content and the Ask panel", async ({ page }) => {

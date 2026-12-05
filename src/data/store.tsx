@@ -5,6 +5,7 @@ import { changeLearning, withSanitizedLearning } from "./learning/progress"
 import { validHandoverReadings, withSanitizedReadings } from "./learning/readings"
 import type { LearningAction } from "./learning/types"
 import { validDate } from "../lib/commands"
+import { daysBetween } from "../lib/dates"
 import type { ApplicationPackage } from "../lib/preflight"
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import type { BudgetLineItem, ChangeSet, DemoState, Event, HandoverReading, LogEntry, Node, OnboardingChecklist, Phase, StepTemplate, WorkflowBranch, WorkflowTemplateDraft, WorkflowTeam } from "./types"
@@ -16,11 +17,13 @@ import { nudgeBlocked } from "../lib/nudges"
 import type { Channel, NudgeVia } from "./types"
 import { SCHEMA_VERSION, seedDemo } from "./seed"
 import { clearLocalDocs } from "../lib/localDocs"
+import { readCalendarLink } from "../lib/calendarLink"
 import { applySchedule, computeSchedule, topoOrder, type Schedule } from "../engine/schedule"
 import { buildEventNodes, CORE_EVENT_STEP_KEYS, EVENT_STEPS, orgSteps } from "../engine/playbooks"
-import { newWorkflowTemplate, saveWorkflowTemplateDraft, publishWorkflowTemplate, duplicateWorkflowTemplate, setDefaultWorkflowTemplate, discardWorkflowTemplateDraft, restoreWorkflowPreset } from "./workflowTemplates"
-import { applySetupTeams, ensureWorkflowPresetTeams } from "./workflowTeamDefaults"
-import { saveWorkflowTeams } from "./workflowTeamSettings"
+import { newWorkflowTemplate, saveWorkflowTemplateDraft, publishWorkflowTemplate, duplicateWorkflowTemplate, setDefaultWorkflowTemplate, discardWorkflowTemplateDraft, restoreWorkflowPreset, withStandardTemplateName } from "./workflowTemplates"
+import { applySetupTeams, ensureWorkflowPresetTeams, withWorkflowTeams } from "./workflowTeamDefaults"
+import { withoutRouteDerivedDependencies } from "./routeDependencyCleanup"
+import { deleteTeam, undoDeleteTeam } from "./workflowTeamSettings"
 import { nextCounter } from "../lib/ids"
 import { PHASES, ancestorsOf, cleanPatch, createsLoop, phaseOrderOf, type StepEdit } from "../lib/stepOrder"
 import type { RunFlowDefinition } from "./runFlow"
@@ -33,9 +36,9 @@ import { advanceClock } from "../engine/followup"
 import { addNotices, claimTask, closeSilence, replyToTask, reviewExtension, type ReplyInput, type TaskReply } from "./taskWorkflow"
 import { usableGrant } from "../lib/officerLinks"
 import type { OfficerGrant } from "./types"
-import { startWorkspace, resetWorkflow, saveClubSettings, saveProfile, saveWorkflow, applySectionSave, whyRefused, type ClubDraft, type ProfilePatch, type SaveAction, type SectionSaveAction } from "./settings"
+import { clubDraft, startWorkspace, resetWorkflow, saveClubSettings, saveProfile, saveWorkflow, applySectionSave, whyRefused, withLocalCalendarLinks, type ClubDraft, type ProfilePatch, type SaveAction, type SectionSaveAction } from "./settings"
 import { withSettingsDefaults } from "./settingsDefaults"
-import type { NodeStatus, OrgSettings, ReminderMode } from "./types"
+import type { LegacyReminderMode, NodeStatus, OrgSettings, ReminderMode } from "./types"
 import { canMoveTask, moveTask } from "./board"
 import { addContact, addOrganization, deleteContact, deleteOrganization, logInteraction, updateContact, updateInteraction, updateOrganization, type ContactInput, type ContactPatch, type InteractionInput, type OrgPatch } from "./crm"
 import { NEW_BUDGET_LINE, syncBudgetFlow } from "../engine/eventBudget"
@@ -49,7 +52,7 @@ import { normalizeTerms } from "./roleTerms"
 import { withActivity } from "./activity"
 import { withActivityBackfill } from "./activityBackfill"
 import { isOfficer } from "./permissions"
-import { can, withEventCreatorRoles } from "./capabilities"
+import { can, withEventCreatorRoles, withPermissionMap } from "./capabilities"
 import { archiveEvent, cancelEvent, deleteEvent, forgetDeletedEvent, restoreEvent, unarchiveEvent, undoDeleteEvent } from "./eventLifecycle"
 import { changeRole, type RoleChange } from "./roleChanges"
 import { advancePlannedClock, afterReminderAction, confirmLegacyPlannedReminder, confirmPlannedReminder, enableReminderPlan, remindersEnabled, upgradeReminderPlan, reviewLegacyReminder } from "../reminders/adapter"
@@ -66,6 +69,7 @@ import { saveTaskWork, taskDefinitionKey, validTaskLinks } from "../taskDetails/
 import { taskWorkActor } from "../taskDetails/authorization"
 import type { TaskAuthorization, TaskWorkInput } from "../taskDetails/contracts"
 import { updateTaskTarget, type TaskTargetInput } from "../taskDetails/targetDates"
+import { sameJson } from "../lib/sameJson"
 
 /**
  * Demo store (v1.0): all data lives in this browser only (plan §11, decision 3).
@@ -214,7 +218,7 @@ export type Action =
   | { type: "saveProfile"; personId: string; patch: ProfilePatch; invite?: string }
   // Settings overhaul ④B: each part of Settings saves on its own (src/data/settings.ts).
   | SectionSaveAction
-  | { type: "completeSetup"; draft: ClubDraft; event: unknown; date: string; inviteCode: string; taskDueDays?: number; clubBufferBusinessDays?: number; workflow?: StepTemplate[]; workflowBranches?: WorkflowBranch[]; reminderMode?: ReminderMode | null; teams?: { teams: WorkflowTeam[]; roleTeams: Record<string, string> } }
+  | { type: "completeSetup"; draft: ClubDraft; event: unknown; date: string; inviteCode: string; taskDueDays?: number; clubBufferBusinessDays?: number; workflow?: StepTemplate[]; workflowBranches?: WorkflowBranch[]; /** The withdrawn "review_then_self" is accepted and stored as "review_then_auto" (DECISIONS §7a). */ reminderMode?: ReminderMode | LegacyReminderMode | null; teams?: { teams: WorkflowTeam[]; roleTeams: Record<string, string> }; /** false: no fictional sample scenario (a real club on the server, docs/server-migration/PLAN.md). */ sample?: boolean }
   | { type: "saveWorkflow"; steps: StepTemplate[]; branches?: WorkflowBranch[] }
   | { type: "resetWorkflow" }
   | { type: "newWorkflowTemplate"; id: string; name: string }
@@ -224,7 +228,10 @@ export type Action =
   | { type: "setDefaultWorkflowTemplate"; id: string }
   | { type: "discardWorkflowTemplateDraft"; id: string }
   | { type: "restoreWorkflowPreset"; id: string }
-  | { type: "saveWorkflowTeams"; teams: WorkflowTeam[]; roleTeams: Record<string, string> }
+  /** Settings › People & teams: delete a team, moving its roles to `rolesTo` ("" = no team) and its workflow tasks to `tasksTo` (§4, §11.6). */
+  | { type: "deleteTeam"; teamId: string; rolesTo: string; tasksTo: string }
+  /** Undo the last deleteTeam (§11.17). */
+  | { type: "undoDeleteTeam"; teamId: string }
   /** Settings → Onboarding: the whole checklist template, sanitized against the current roles. Null removes it (start over). */
   | { type: "saveOnboardingChecklist"; checklist: OnboardingChecklist | null }
   /** Settings → Onboarding: the handover's reading list (1–12 valid readings), saved whole. Null restores the six school documents. */
@@ -254,7 +261,7 @@ function applyStepEdits(state: DemoState, eventId: string, edits: StepEdit[], ph
     const p = by.get(n.id)
     if (!p) return n
     const next: Node = { ...n, ...(p.dependsOn ? { dependsOn: p.dependsOn } : {}), ...(p.estDays !== undefined ? { estDays: p.estDays, startPolicy: "effort" as const } : {}), ...(p.startPolicy ? { startPolicy: p.startPolicy } : {}), ...(p.phase ? { phase: p.phase } : {}), ...(p.placement ? { placement: p.placement } : {}), ...(p.stepKind !== undefined ? { stepKind: p.stepKind ?? undefined } : {}), ...(p.cond !== undefined ? { cond: p.cond ?? undefined } : {}) }
-    if (JSON.stringify(next) !== JSON.stringify(n)) changed = true
+    if (!sameJson(next, n)) changed = true
     return next
   })
   if (nodes.some(n => {
@@ -417,12 +424,16 @@ function cleanBudgetPatch(raw: Partial<Omit<BudgetLineItem, "id">>): Partial<Omi
  * Internal calls use coreReducer so a nested action is not recorded twice. Returns the same object when nothing changed.
  */
 export function reducer(state: DemoState, action: Action): DemoState {
-  const next = coreReducer(state, action)
-  if (next === state) return state
+  // DECISIONS.md §1.4: the one-time cleanup of route-made Waits for runs before the action, so the action sees cleaned templates.
+  // The server runs this reducer through applyForPerson, so a club saved there is cleaned too. The cleanup is kept only with a change
+  // the action makes, so an action that changes nothing is still reported as refused.
+  const base = withoutRouteDerivedDependencies(state)
+  const next = coreReducer(base, action)
+  if (next === base) return state
   // First-time setup replaces the demo club with a new one, so its record starts again from the new club's data.
   if (action.type === "completeSetup") { const { activity: _old, cheers: _oldCheers, learning: _oldLearning, ...fresh } = next; void _old; void _oldCheers; void _oldLearning; return withActivityBackfill(fresh) }
-  if (action.type === "reset" || action.type === "replace") return withEventCreatorRoles(withActivityBackfill(withSanitizedLearning(withSanitizedReadings(withSanitizedCheers(withSanitizedChecklists(withSanitizedMeetings(next)))))))
-  return withActivity(state, next, action, actorOf(state, action))
+  if (action.type === "reset" || action.type === "replace") return withoutRouteDerivedDependencies(withPermissionMap(withOrgSettingsDefaults(withEventCreatorRoles(withActivityBackfill(withSanitizedLearning(withSanitizedReadings(withSanitizedCheers(withSanitizedChecklists(withSanitizedMeetings(next))))))))))
+  return withActivity(base, next, action, actorOf(base, action))
 }
 
 /** Who an action is done by: the task-link holder, Platypus for automatic reminders, otherwise the viewer. */
@@ -535,7 +546,7 @@ function baseReducer(state: DemoState, action: Action): DemoState {
       return { ...state, aiEnabled: action.enabled }
     case "replace":
       return action.state && [22, 23].includes(action.state.schemaVersion) && Array.isArray(action.state.nodes) && Array.isArray(action.state.people) && Array.isArray(action.state.roles) && action.state.org
-        ? ensureWorkflowPresetTeams(applySchedule(withOrgSettingsDefaults({ ...action.state, schemaVersion: SCHEMA_VERSION }))) : state
+        ? withWorkflowTeams(applySchedule(withOrgSettingsDefaults({ ...action.state, schemaVersion: SCHEMA_VERSION }))) : state
     case "updateNode": {
       const node = state.nodes.find(n => n.id === action.id)
       if (!canLead(state) || !node || (action.expectedTask !== undefined && action.expectedTask !== taskDefinitionKey(node))) return state
@@ -548,13 +559,13 @@ function baseReducer(state: DemoState, action: Action): DemoState {
       const next = updateNode(state, action.nodeId, { ownerId: action.ownerId })
       return next === state ? state : applySchedule(next)
     }
-    case "applyStepEdits": return canLead(state) ? applyStepEdits(state, action.eventId, action.edits, action.phaseOrder) : state
-    case "addEventStep": return canLead(state) ? addEventStep(state, action.eventId, action.id, action.uId, action.vId, action.target) : state
-    case "addEventBranch": return canLead(state) ? addEventBranch(state, action.eventId, action.id, action.branch, action.title) : state
-    case "removeEventStep": return canLead(state) ? removeEventStep(state, action.eventId, action.nodeId) : state
+    case "applyStepEdits": return can(state, "events.editSteps") ? applyStepEdits(state, action.eventId, action.edits, action.phaseOrder) : state
+    case "addEventStep": return can(state, "events.editSteps") ? addEventStep(state, action.eventId, action.id, action.uId, action.vId, action.target) : state
+    case "addEventBranch": return can(state, "events.editSteps") ? addEventBranch(state, action.eventId, action.id, action.branch, action.title) : state
+    case "removeEventStep": return can(state, "events.editSteps") ? removeEventStep(state, action.eventId, action.nodeId) : state
     // Loaded with Plan's Edit flow editor (RunFlowEditor imports runFlow.ts), the only sender of this action.
-    case "editRunFlow": return canLead(state) && lazyActions.editRunFlow ? lazyActions.editRunFlow(state, action.eventId, action.definition) : state
-    case "restoreEventNodes": return canLead(state) ? restoreEventNodes(state, action.eventId, action.nodes, action.branches) : state
+    case "editRunFlow": return can(state, "events.editSteps") && lazyActions.editRunFlow ? lazyActions.editRunFlow(state, action.eventId, action.definition) : state
+    case "restoreEventNodes": return can(state, "events.editSteps") ? restoreEventNodes(state, action.eventId, action.nodes, action.branches) : state
     case "updateEvent": {
       // Event Details stay open to every officer; date, name and headcount follow who may create events.
       const patch = pick(action.patch, canChangeEvent(state) ? ["date", "name", "headcount", "food", "details"] : ["details"])
@@ -579,19 +590,19 @@ function baseReducer(state: DemoState, action: Action): DemoState {
         const choice = action.changeSet.workflowChoices?.[originalIndex]
         return op.op === "create_event" && choice && typeof choice.templateId === "string" && Number.isInteger(choice.templateVersion) ? [[index, choice]] : []
       }))
-      // Form inputs are kept only for a create_event, with a well-formed date and plain team → person ids.
+      // Form inputs are kept only for a create_event, with a well-formed date, plain team → person ids and an event length of 1 or 2 days.
       const formInputs = Object.fromEntries(accepted.flatMap(({ op, originalIndex }, index) => {
         const input = action.changeSet.formInputs?.[originalIndex]
         if (op.op !== "create_event" || !input || typeof input.date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(input.date)) return []
         const leads = input.teamLeads && typeof input.teamLeads === "object" ? Object.fromEntries(Object.entries(input.teamLeads).filter(([team, person]) => typeof team === "string" && typeof person === "string")) : undefined
-        return [[index, { date: input.date, ...(leads ? { teamLeads: leads } : {}) }]]
+        return [[index, { date: input.date, ...(leads ? { teamLeads: leads } : {}), ...(input.eventDays === 1 || input.eventDays === 2 ? { eventDays: input.eventDays } : {}) }]]
       }))
       return { ...state, changeSets: [...state.changeSets, { ...action.changeSet, workflowChoices, ...(Object.keys(formInputs).length ? { formInputs } : { formInputs: undefined }), ops, status: "pending", reviews: ops.map(() => "pending") }] }
     }
     case "aiAutoApply": return aiAutoApply(state, action.changeSet)
     case "undoAuto": {
       const change = state.changeSets.find(c => c.id === action.id)
-      if (!change?.auto || change.undone || !change.before || (change.by !== state.viewerId && !canLead(state))) return state
+      if (!change?.auto || change.undone || !change.before || (change.by !== state.viewerId && !can(state, "changes.approve"))) return state
       const nodes = new Map(change.before.nodes.map(n => [n.id, n])), contacts = new Map(change.before.contacts.map(c => [c.id, c]))
       // Tasks this change created are removed, along with any links and notices that point at them.
       const created = new Set(change.createdIds ?? [])
@@ -646,9 +657,9 @@ function baseReducer(state: DemoState, action: Action): DemoState {
       const status = reviews.includes("pending") ? "pending" : reviews.every(r => r === "rejected") ? "rejected" : "applied"
       return { ...next, changeSets: next.changeSets.map(c => c.id === change.id ? { ...c, ops, reviews, status } : c) }
     }
-    case "enableReminderPlan": return canLead(state) ? enableReminderPlan(state) : state
-    case "upgradeReminderPlan": return canLead(state) ? upgradeReminderPlan(state) : state
-    case "reviewLegacyReminder": return canLead(state) ? reviewLegacyReminder(state, action.nodeId) : state
+    case "enableReminderPlan": return can(state, "reminders.edit") ? enableReminderPlan(state) : state
+    case "upgradeReminderPlan": return can(state, "reminders.edit") ? upgradeReminderPlan(state) : state
+    case "reviewLegacyReminder": return can(state, "reminders.edit") ? reviewLegacyReminder(state, action.nodeId) : state
     case "recordReminderBatch": return recordReminderBatch(state, action)
     case "recordReminderDigests": return applyReminderDigests(state, action)
     case "issueTaskAccessGrant": {
@@ -677,14 +688,16 @@ function baseReducer(state: DemoState, action: Action): DemoState {
       }
       return next
     }
-    case "confirmPlannedReminder": return canLead(state) ? confirmPlannedReminder(state, action.candidateId, action.via, action.message) : state
+    // Sending reminders, and the follow-up steps below (a temporary owner, the recovery plan, task links), are the reminders right
+    // (Settings › Permissions), checked here so the server follows through applyForPerson.
+    case "confirmPlannedReminder": return can(state, "reminders.edit") ? confirmPlannedReminder(state, action.candidateId, action.via, action.message) : state
     case "confirmNudgeSent": {
-      if (state.reminderRuntime !== undefined) return canLead(state) ? confirmLegacyPlannedReminder(state, action.nodeId, action.via, action.message) : state
+      if (state.reminderRuntime !== undefined) return can(state, "reminders.edit") ? confirmLegacyPlannedReminder(state, action.nodeId, action.via, action.message) : state
       const n = state.nodes.find(n => n.id === action.nodeId)
-      if (!canLead(state) || !n || nudgeBlocked(state, n)) return state
+      if (!can(state, "reminders.edit") || !n || nudgeBlocked(state, n)) return state
       const message = action.message ? validatedReminderMessage(state, action.message, n.id) : null
       if (action.message && (!message || message.channel !== action.channel)) return state
-      if (message && (action.via ?? "president") !== (["auto_email", "review_then_auto"].includes(state.org.settings.reminderMode ?? "") ? "platypus" : "president")) return state
+      if (message && (action.via ?? "president") !== "platypus") return state
       return { ...state, nudges: [...state.nudges, { id: `nudge-${nextCounter(state.nudges.map(x => x.id), /^nudge-(\d+)-/)}-${n.id}`, nodeId: n.id, channel: action.channel, text: message?.text ?? action.text, sentBy: state.viewerId, sentOn: state.today, response: null, ...(message ? { message } : {}), ...(action.via === "president" || action.via === "platypus" ? { via: action.via } : {}) }] }
     }
     case "claimTask": return claimTask(state, action.nodeId, state.viewerId)
@@ -693,15 +706,18 @@ function baseReducer(state: DemoState, action: Action): DemoState {
     case "advanceClock": return canLead(state) ? state.reminderRuntime !== undefined ? advancePlannedClock(state, action.days) : advanceClock(state, action.days) : state
     case "markNoticeRead": return { ...state, notifications: state.notifications.map(n => n.id === action.id && n.recipientId === state.viewerId ? { ...n, read: true } : n) }
     case "temporaryOwner": {
-      if (!canLead(state)) return state
+      if (!can(state, "reminders.edit")) return state
       const entry = state.protocolLog.find(e => e.id === action.entryId && e.kind === "suggest_owner")
       const c = state.silenceCases.find(c => c.id === entry?.caseId && !c.closedOn)
       if (!entry?.suggestedOwnerId || !c || c.temporaryOwnerId || !state.people.some(p => p.id === entry.suggestedOwnerId)) return state
-      const next = coreReducer(state, { type: "updateNode", id: entry.nodeId, patch: { ownerId: entry.suggestedOwnerId } })
+      // Not through the updateNode action, whose own check is for editing tasks: the reminders right covers this reassignment.
+      const moved = updateNode(state, entry.nodeId, { ownerId: entry.suggestedOwnerId })
+      if (moved === state) return state
+      const next = applySchedule(moved)
       return { ...next, silenceCases: next.silenceCases.map(x => x.id === c.id ? { ...c, temporaryOwnerId: entry.suggestedOwnerId } : x) }
     }
     case "approveRecovery": {
-      if (!canLead(state)) return state
+      if (!can(state, "reminders.edit")) return state
       const entry = state.protocolLog.find(e => e.id === action.entryId && e.kind === "recovery")
       const c = state.silenceCases.find(c => c.id === entry?.caseId && !c.closedOn)
       const n = state.nodes.find(n => n.id === entry?.nodeId)
@@ -711,7 +727,7 @@ function baseReducer(state: DemoState, action: Action): DemoState {
     case "issueOfficerGrant": {
       const g = action.grant
       const n = state.nodes.find(n => n.id === g.nodeId)
-      if (!canLead(state) || !n || !n.ownerId || n.status === "done" || g.ownerId !== n.ownerId || g.ownerVersion !== (n.ownerVersion ?? 0) || g.issuedOn !== state.today || g.usedOn || !/^[a-f0-9]{64}$/.test(g.signature) || state.officerGrants.some(x => x.id === g.id)) return state
+      if (!can(state, "reminders.edit") || !n || !n.ownerId || n.status === "done" || g.ownerId !== n.ownerId || g.ownerVersion !== (n.ownerVersion ?? 0) || g.issuedOn !== state.today || g.usedOn || !/^[a-f0-9]{64}$/.test(g.signature) || state.officerGrants.some(x => x.id === g.id)) return state
       return { ...state, officerGrants: [...state.officerGrants, g] }
     }
     case "officerAction": {
@@ -723,9 +739,9 @@ function baseReducer(state: DemoState, action: Action): DemoState {
     }
     case "saveClubSettings": return saveClubSettings(state, action.draft, action.defaults)
     case "saveProfile": return saveProfile(state, action.personId, action.patch, action.invite)
-    case "saveClubProfile": case "saveRoles": case "saveDirectory": case "saveClubRules": case "saveAvailability": return applySectionSave(state, action)
+    case "saveClubProfile": case "saveRoles": case "saveDirectory": case "saveClubRules": case "saveAvailability": case "saveCalendarLink": case "savePermissions": return applySectionSave(state, action)
     case "completeSetup": {
-      const next = startWorkspace(state, action.draft, action.event, action.date, action.inviteCode, action.taskDueDays, action.clubBufferBusinessDays, action.workflow, action.reminderMode, action.workflowBranches)
+      const next = startWorkspace(state, action.draft, action.event, action.date, action.inviteCode, action.taskDueDays, action.clubBufferBusinessDays, action.workflow, action.reminderMode, action.workflowBranches, action.sample !== false)
       // ob-7: the work groups named in setup are stored first; the preset check then only fills what is missing.
       return next === state ? state : ensureWorkflowPresetTeams(action.teams ? applySetupTeams(next, action.teams.teams, action.teams.roleTeams) : next)
     }
@@ -736,7 +752,8 @@ function baseReducer(state: DemoState, action: Action): DemoState {
     case "setDefaultWorkflowTemplate": return setDefaultWorkflowTemplate(state, action.id)
     case "discardWorkflowTemplateDraft": return discardWorkflowTemplateDraft(state, action.id)
     case "restoreWorkflowPreset": return restoreWorkflowPreset(state, action.id)
-    case "saveWorkflowTeams": return saveWorkflowTeams(state, action.teams, action.roleTeams)
+    case "deleteTeam": return deleteTeam(state, action.teamId, action.rolesTo, action.tasksTo)
+    case "undoDeleteTeam": return undoDeleteTeam(state, action.teamId)
     case "saveOnboardingChecklist": return saveOnboardingChecklist(state, action.checklist)
     case "saveHandoverReadings": return saveHandoverReadings(state, action.readings)
     case "playbookAction": return changePlaybook(state, action.action)
@@ -746,12 +763,12 @@ function baseReducer(state: DemoState, action: Action): DemoState {
 }
 
 /**
- * Leads only (not in READ_ONLY_OK). The checklist is sanitized with the current role ids, so unknown or archived roles are
+ * Those who may edit onboarding (`onboarding.edit`, by default the president and VP; not in READ_ONLY_OK). The checklist is sanitized with the current role ids, so unknown or archived roles are
  * dropped. The same state comes back when the input is not a checklist, when nothing but `updatedOn` would change, or
  * when there is nothing to remove, so Undo and the log never record an empty save.
  */
 function saveOnboardingChecklist(state: DemoState, raw: unknown): DemoState {
-  if (!canLead(state)) return state
+  if (!can(state, "onboarding.edit")) return state
   const current = state.org.onboardingChecklist
   if (raw === null) {
     if (!current) return state
@@ -765,13 +782,13 @@ function saveOnboardingChecklist(state: DemoState, raw: unknown): DemoState {
 }
 
 /**
- * Leads only (the president or the VP, like the other club settings). The whole list is checked (validHandoverReadings: 1–12
+ * Those who may edit onboarding (`onboarding.edit`, like the checklist). The whole list is checked (validHandoverReadings: 1–12
  * readings, https links, the length limits, unique ids, school ids as "school" and club ids as "club"); anything wrong refuses the
  * save rather than dropping a row. Null removes the list, so the six school documents apply again. The same state comes back when
  * nothing would change, so Undo and the log never record an empty save.
  */
 function saveHandoverReadings(state: DemoState, raw: unknown): DemoState {
-  if (!canLead(state)) return state
+  if (!can(state, "onboarding.edit")) return state
   const current = state.org.handoverReadings
   if (raw === null) {
     if (current === undefined) return state
@@ -780,7 +797,7 @@ function saveHandoverReadings(state: DemoState, raw: unknown): DemoState {
     return { ...state, org }
   }
   const next = validHandoverReadings(raw)
-  if (!next || JSON.stringify(next) === JSON.stringify(current)) return state
+  if (!next || sameJson(next, current)) return state
   return { ...state, org: { ...state.org, handoverReadings: next } }
 }
 
@@ -827,12 +844,13 @@ function backUp(raw: string, tag: string): string | null {
 export function loadStateWithNotice(): { state: DemoState; notice: StorageNotice | null } {
   const loaded = readStateWithNotice()
   // Data held back for download (migration_blocked) is kept exactly as it was read.
-  if (loaded.notice?.kind === "migration_blocked") return { ...loaded, state: ensureWorkflowPresetTeams(loaded.state) }
-  return { ...loaded, state: normalizeLoadedDemo(loaded.state) }
+  if (loaded.notice?.kind === "migration_blocked") return { ...loaded, state: withWorkflowTeams(loaded.state) }
+  // A calendar link an earlier build kept in this browser moves into the person's record once (DECISIONS §9c, REVIEW §7).
+  return { ...loaded, state: withLocalCalendarLinks(normalizeLoadedDemo(loaded.state), readCalendarLink) }
 }
 
 function normalizeLoadedDemo(state: DemoState): DemoState {
-  return withEventCreatorRoles(withActivityBackfill(withSanitizedLearning(withSanitizedReadings(withSanitizedCheers(withSanitizedChecklists(withSanitizedMeetings(withCurrentReminders(ensureWorkflowPresetTeams(withOrgSettingsDefaults(state))))))))))
+  return withoutRouteDerivedDependencies(withPermissionMap(withStandardTemplateName(withEventCreatorRoles(withActivityBackfill(withSanitizedLearning(withSanitizedReadings(withSanitizedCheers(withSanitizedChecklists(withSanitizedMeetings(withCurrentReminders(withWorkflowTeams(withOrgSettingsDefaults(state)))))))))))))
 }
 
 /** Protect changes to the sample club as well as clubs already created in setup. */
@@ -845,8 +863,10 @@ export function workspaceHasWork(state: DemoState): boolean {
 }
 
 /**
- * Settings overhaul ⑥B: a club rule missing from saved data (an older build) gets its default once, on load or import (src/data/settingsDefaults.ts).
- * No schema change; a rule that is present is kept. Returns the same object when nothing is missing.
+ * Settings overhaul ⑥B: a club rule missing from saved data (an older build) gets its default once, on load, reset or import, and before
+ * the server runs actions (src/server/core.ts applyForPerson) (src/data/settingsDefaults.ts). No schema change; a rule that is present is
+ * kept. The withdrawn "I review, then I send" becomes "I review, then Platypus sends", and the reminder timeline is filled from the
+ * reminder limit (DECISIONS §7). Returns the same object when nothing is missing.
  */
 export function withOrgSettingsDefaults(s: DemoState): DemoState {
   if (!s?.org) return s
@@ -999,7 +1019,9 @@ function payloadOf(a: Action): unknown {
     // The club checklist inside a handover: the role, the item's id and done only, never an item's title or module
     // (HANDOVER_CHECKLIST_CONTRACT.md §3). Every other handover action keeps the default shape, `{ action }`.
     // A new next officer's email (for the invitation, 2026-12-01) never enters the log: only whether one was given.
+    // Updating an open handover's copy (DECISIONS §11.18): the role and, for an Undo, how many items it puts back; never a title.
     case "handoffAction": { const x = a.action; return x.kind === "checklistTick" ? slim({ action: { kind: x.kind, roleId: x.roleId, itemId: x.itemId, done: x.done } }) : x.kind === "checklistAdd" ? slim({ action: { kind: x.kind, roleId: x.roleId } })
+      : x.kind === "checklistCopyUpdate" ? slim({ action: { kind: x.kind, roleId: x.roleId, ...(x.items !== undefined ? { restoreItems: Array.isArray(x.items) ? x.items.length : 0 } : {}) } })
       : x.kind === "setIncoming" && x.successor?.kind === "new" ? slim({ action: { kind: x.kind, roleId: x.roleId, successor: { kind: "new", name: x.successor.name, emailGiven: !!x.successor.email } } }) : slim({ action: x }) }
     // Counts only, like its "before" value: the default would copy (truncated) checklist titles on every debounced save.
     // Counts and IDs only: question and answer text never enters the log.
@@ -1010,6 +1032,8 @@ function payloadOf(a: Action): unknown {
     case "officerAction": return { reply: a.reply, input: slim(a.input) }
     // Calendar sync and Meeting time: how many half-hours are marked, not which (up to 2,000 keys).
     case "saveAvailability": return { personId: a.personId, overrides: a.overrides && typeof a.overrides === "object" ? Object.keys(a.overrides).length : 0 }
+    // The calendar link is a secret: only whether one was saved, never the link.
+    case "saveCalendarLink": return { personId: a.personId, linked: typeof a.link === "string" && a.link.trim() !== "" }
     case "issueOfficerGrant": return { nodeId: a.grant.nodeId, ownerId: a.grant.ownerId, issuedOn: a.grant.issuedOn }
     case "fundingPackage": return { eventId: a.eventId, application: "[application package]" }
     case "draftChanges":
@@ -1057,22 +1081,25 @@ function beforeOf(s: DemoState, a: Action): unknown {
     case "advanceClock": out = { today: s.today }; break
     case "removeEventStep": out = fields(node(a.nodeId), ["title", "dependsOn", "status", "estDays", "ownerId"]); break
     case "newWorkflowTemplate": case "saveWorkflowTemplateDraft": case "publishWorkflowTemplate": case "duplicateWorkflowTemplate": case "setDefaultWorkflowTemplate": case "discardWorkflowTemplateDraft": case "restoreWorkflowPreset": out = { templateIds: s.org.workflowTemplates?.map(template => template.id), defaultWorkflowTemplateId: s.org.defaultWorkflowTemplateId }; break
-    case "saveWorkflowTeams": out = { workflowTeams: s.org.workflowTeams, workflowRoleTeams: s.org.workflowRoleTeams }; break
+    case "deleteTeam": case "undoDeleteTeam": out = { workflowTeams: s.org.workflowTeams, workflowRoleTeams: s.org.workflowRoleTeams, templateIds: s.org.workflowTemplates?.map(template => template.id) }; break
     // Counts only: checklist titles are club text the log does not need. Guarded: an imported state may hold a damaged checklist.
     case "playbookAction": { const p = playbookOf(s); out = { playbookQuestions: p.questions.length, playbookAnswers: p.answers.length }; break }
     case "saveHandoverReadings": out = { handoverReadings: readingsLog(s.org.handoverReadings ?? null) }; break
-    // A club checklist tick: whether the item was ticked before, nothing else (no title). Adding the checklist only creates one.
-    case "handoffAction": { const x = a.action; if (x?.kind !== "checklistTick") break; const list = s.handoffRoles.find(h => h.roleId === x.roleId)?.checklist, item = Array.isArray(list) ? list.find(i => i?.id === x.itemId) : undefined; out = item ? { done: !!item.doneOn } : undefined; break }
+    // A club checklist tick: whether the item was ticked before, nothing else (no title). Adding the checklist only creates one; updating
+    // a copy records how many items it had.
+    case "handoffAction": { const x = a.action; if (x?.kind === "checklistCopyUpdate") { const list = s.handoffRoles.find(h => h.roleId === x.roleId)?.checklist; out = { checklistItems: Array.isArray(list) ? list.length : 0 }; break } if (x?.kind !== "checklistTick") break; const list = s.handoffRoles.find(h => h.roleId === x.roleId)?.checklist, item = Array.isArray(list) ? list.find(i => i?.id === x.itemId) : undefined; out = item ? { done: !!item.doneOn } : undefined; break }
     case "saveOnboardingChecklist": { const c = s.org.onboardingChecklist, ok = Array.isArray(c?.modules) && c!.modules.every(m => Array.isArray(m?.items)); out = { onboardingModules: ok ? c!.modules.length : 0, onboardingItems: ok ? countItems(c!) : 0 }; break }
     case "saveWorkflow": case "resetWorkflow": out = { eventWorkflow: s.org.eventWorkflow }; break
     case "saveClubSettings": out = { name: s.org.name, mission: s.org.mission, settings: s.org.settings }; break
     case "saveProfile": out = fields(s.people.find(p => p.id === a.personId), Object.keys(a.patch)); break
     // The part saves: only the fields each one writes.
     case "saveClubProfile": out = { name: s.org.name, mission: s.org.mission, goals: s.org.goals, planningNotes: s.org.workspace.planningNotes }; break
-    case "saveRoles": out = { roles: s.roles.map(r => ({ id: r.id, displayName: r.displayName, fn: r.fn, holderId: r.holderId, reportsToId: r.reportsToId })) }; break
+    case "saveRoles": out = { roles: s.roles.map(r => ({ id: r.id, displayName: r.displayName, fn: r.fn, holderId: r.holderId, reportsToId: r.reportsToId })), workflowTeams: s.org.workflowTeams, workflowRoleTeams: s.org.workflowRoleTeams }; break
     case "saveDirectory": out = { people: (Array.isArray(a.entries) ? a.entries : []).map(e => ({ id: e?.id, ...fields(s.people.find(p => p.id === e?.id), ["name", "email", "phone", "asuId"]) })) }; break
     case "saveClubRules": out = { settings: s.org.settings }; break
+    case "savePermissions": out = { permissions: s.org.settings.permissions }; break
     case "saveAvailability": { const p = s.people.find(x => x.id === a.personId); out = p ? { availabilityOverrides: Object.keys(p.availabilityOverrides ?? {}).length } : undefined; break }
+    case "saveCalendarLink": { const p = s.people.find(x => x.id === a.personId); out = p ? { linked: !!p.calendarLink } : undefined; break }
     case "markNoticeRead": out = fields(s.notifications.find(n => n.id === a.id), ["read"]); break
     case "resolveReport": out = fields(s.feedback.find(f => f.id === a.id), ["resolved"]); break
     case "reviewExtension": out = fields(s.extensionRequests.find(r => r.id === a.id), ["status"]); break
@@ -1130,7 +1157,7 @@ export function appendUiLog(log: LogEntry[], actor: string, ev: UiEvent, at: num
   const last = log[log.length - 1]
   if (last && last.type === ev.type && at - last.at <= UI_REPEAT_MS && last.applied === (ev.applied ?? true)) {
     const { repeat, ...rest } = (last.payload ?? {}) as Record<string, unknown>
-    if (JSON.stringify(rest) === JSON.stringify(payload)) {
+    if (sameJson(rest, payload)) {
       if (ev.type !== "ui.click") return log
       return [...log.slice(0, -1), { ...last, payload: { ...rest, repeat: (typeof repeat === "number" ? repeat : 1) + 1 } }]
     }
@@ -1179,7 +1206,7 @@ function sessionItem(session: StudySession, walk: OnboardingAttempt | undefined,
  * exports used, so analysis scripts keep counting the same thing: the four club parts are `saveClubSettings`, and one-off availability
  * (Calendar sync, Meeting time) is `saveProfile`, as before. The entry's own name is kept in `actionName`. The browser's log keeps the new names.
  */
-export const STUDY_ACTION_NAMES: Readonly<Record<string, string>> = { saveClubProfile: "saveClubSettings", saveRoles: "saveClubSettings", saveDirectory: "saveClubSettings", saveClubRules: "saveClubSettings", saveAvailability: "saveProfile" }
+export const STUDY_ACTION_NAMES: Readonly<Record<string, string>> = { saveClubProfile: "saveClubSettings", saveRoles: "saveClubSettings", saveDirectory: "saveClubSettings", saveClubRules: "saveClubSettings", savePermissions: "saveClubSettings", saveAvailability: "saveProfile", saveCalendarLink: "saveProfile" }
 export type ExportedLogEntry = LogEntry & { actionName?: string }
 export const studyEntries = (log: LogEntry[]): ExportedLogEntry[] => log.map(e => Object.hasOwn(STUDY_ACTION_NAMES, e.type) ? { ...e, type: STUDY_ACTION_NAMES[e.type], actionName: e.type } : e)
 
@@ -1215,11 +1242,17 @@ export function buildExport(state: DemoState, log: LogEntry[], exportedAt: numbe
     session: latest ? { ...sessions[sessions.length - 1], olderEntriesLeftOut: sum("previousEntriesCleared") + log.length - entries.length, olderAttemptsLeftOut: sum("previousAttemptsCleared") + onboarding.attempts.length - attempts.length } : null,
     sessions,
     // R-S0: an edited reminder email is counted (`edited: true`), never exported with what the lead typed.
-    state: { ...withoutEditedText(state), demoLinkKey: "[omitted]" },
+    // A calendar link is a secret (DECISIONS §9c): the export says only that one is set.
+    state: { ...withoutCalendarLinks(withoutEditedText(state)), demoLinkKey: "[omitted]" },
     onboarding: record,
     interactionLog: { limit: LOG_LIMIT, count: entries.length, firstSeq, lastSeq: entries[entries.length - 1]?.seq ?? null, droppedEarlier: capDropped, entries },
     timeline: buildTimeline(entries, record, listed),
   }
+}
+
+/** The state with every calendar link replaced by "[omitted]" (an unset or removed link stays as it is). */
+export function withoutCalendarLinks<T extends Pick<DemoState, "people">>(state: T): T {
+  return state.people.some(p => p?.calendarLink) ? { ...state, people: state.people.map(p => p?.calendarLink ? { ...p, calendarLink: "[omitted]" } : p) } : state
 }
 
 export function downloadText(filename: string, text: string) {
@@ -1275,7 +1308,10 @@ interface StoreValue {
    */
   saveProblem: () => SaveProblem
   getState: () => DemoState
+  /** Back to the sample club. In server mode this runs the server's reset test tool, which only a test club's president may use. */
   reset: () => void
+  /** The top bar's test tools (DECISIONS.md §10): in the browser demo they run here; in server mode on the server. */
+  testTool: (request: TestToolRequest) => Promise<TestToolResult>
   /** The interaction log as it is right now, oldest first (read at call time, so it is never stale). */
   getLog: () => LogEntry[]
   /** Record one screen event into the log (the page listener and components use `emitUi`, which ends up here). */
@@ -1292,7 +1328,31 @@ export const SAVE_MESSAGES = {
 } as const
 const StoreContext = createContext<StoreValue | null>(null)
 
-export function StoreProvider({ children, initial, initialLog }: { children: ReactNode; initial?: DemoState; initialLog?: LogEntry[] }) {
+/** The test tools in the top bar (DECISIONS.md §10): back to the sample club, an empty club that keeps its people, or a later club date. */
+export type TestToolKind = "reset" | "fresh" | "clock"
+export type TestToolRequest = { kind: "reset" } | { kind: "fresh" } | { kind: "clock"; date: string }
+export type TestToolResult = { ok: true } | { ok: false; message: string }
+export const TEST_TOOL_MESSAGES = {
+  lead: "Only a club lead can do this.",
+  date: "Pick a later date, at most a year ahead.",
+  storage: SAVE_MESSAGES.storage,
+  refused: "This club could not be changed.",
+} as const
+/** The furthest the browser demo's clock moves in one step, in days (the server's MAX_CLOCK_DAYS). */
+const DEMO_CLOCK_MAX_DAYS = 366
+
+/**
+ * Server mode (docs/server-migration/PLAN.md): the club lives on the server, not in this browser. The store still applies each action
+ * at once; `send` hands accepted actions to the server, and `attach` lets the server's copy replace the state (src/server/client/sync.ts).
+ * `testTool` runs a test tool on the server (POST /api/club/test/*): the browser's own reset, setup and clock actions are refused there.
+ */
+export interface RemoteStore {
+  send(actions: readonly Action[]): void
+  attach(apply: (state: DemoState) => void): () => void
+  testTool?(request: TestToolRequest): Promise<TestToolResult>
+}
+
+export function StoreProvider({ children, initial, initialLog, remote }: { children: ReactNode; initial?: DemoState; initialLog?: LogEntry[]; remote?: RemoteStore }) {
   const [boot] = useState(() => (initial ? { state: initial, notice: null } : loadStateWithNotice()))
   // The data and the log advance together, synchronously, in a ref: a screen event written in the click's capture phase
   // is already in the log when the button's own handler runs (Export reads it). React state follows for rendering.
@@ -1324,6 +1384,7 @@ export function StoreProvider({ children, initial, initialLog }: { children: Rea
   // When storage cannot even be read (blocked cookies/site data), there is no other tab to protect: ordinary actions
   // may continue in memory (allowUnavailable) while the save-failed notice stays visible. tryDispatch stays strict.
   const storageUnchanged = useCallback((allowUnavailable = false) => {
+    if (remote) return true
     if (conflict.current) return false
     try {
       const raw = store().getItem(STORAGE_KEY)
@@ -1333,12 +1394,14 @@ export function StoreProvider({ children, initial, initialLog }: { children: Rea
       persistedRaw.current = { raw }
       return true
     } catch { saved.current.app = false; setSaveFailed(true); return allowUnavailable }
-  }, [])
+  }, [remote])
   const persistApp = useCallback((app: DemoState) => {
+    if (remote) return true
     if (!storageUnchanged() || !saveState(app)) return false
     persistedRaw.current = { raw: JSON.stringify(app) }
     return true
-  }, [storageUnchanged])
+  }, [storageUnchanged, remote])
+  useEffect(() => remote?.attach(app => commit({ app, log: rootRef.current!.log })), [remote, commit])
   useEffect(() => {
     const changed = (event: StorageEvent) => { if (event.key === STORAGE_KEY || event.key === null) storageUnchanged() }
     window.addEventListener("storage", changed)
@@ -1375,9 +1438,10 @@ export function StoreProvider({ children, initial, initialLog }: { children: Rea
     if (["completeSetup", "replace"].includes(action.type) && before.app.matching && !backUp(JSON.stringify(before.app), `matching-${before.app.org.matchingWorkspaceId ?? "prior"}`)) { setSaveFailed(true); return }
     const at = Date.now(), next = loggedReducer(before, { action, at, session: sessionAt(at) })
     commit(next)
+    if (next.app !== before.app) remote?.send([action])
     // Unsent reminder drafts belong to this club, viewer and sending mode (R-S0): reset, import and View as clear them.
     draftsAfterAction(action.type, before.app, next.app)
-  }, [commit, sessionAt, held, boot.notice, storageUnchanged])
+  }, [commit, sessionAt, held, boot.notice, storageUnchanged, remote])
   // Persist first, then publish. "unchanged": the reducer refused or there was nothing to change; "storage": the write was refused or held back.
   const persistAction = useCallback((action: Action): "saved" | "unchanged" | "storage" => {
     if (held || !storageUnchanged()) return "storage"
@@ -1387,9 +1451,10 @@ export function StoreProvider({ children, initial, initialLog }: { children: Rea
     if (!persistApp(next.app)) { saved.current.app = false; setSaveFailed(true); return "storage" }
     savedApp.current = next.app; saved.current.app = true
     commit(next); setSaveFailed(!saved.current.log)
+    remote?.send([action])
     draftsAfterAction(action.type, before.app, next.app)
     return "saved"
-  }, [held, commit, sessionAt, storageUnchanged, persistApp])
+  }, [held, commit, sessionAt, storageUnchanged, persistApp, remote])
   const tryDispatch = useCallback((action: Action) => persistAction(action) === "saved", [persistAction])
   const trySave = useCallback((action: SaveAction): SaveResult => {
     const refused = whyRefused(rootRef.current!.app, action)
@@ -1414,8 +1479,9 @@ export function StoreProvider({ children, initial, initialLog }: { children: Rea
     saved.current.app = true
     commit(next)
     setSaveFailed(!saved.current.log)
+    remote?.send(actions)
     return true
-  }, [held, storageUnchanged, sessionAt, persistApp, commit])
+  }, [held, storageUnchanged, sessionAt, persistApp, commit, remote])
   const getState = useCallback(() => rootRef.current!.app, [])
   const saveProblem = useCallback((): SaveProblem => conflict.current ? "other-tab" : held || !saved.current.app ? "storage" : null, [held])
   const logUi = useCallback((e: UiEvent) => {
@@ -1434,11 +1500,39 @@ export function StoreProvider({ children, initial, initialLog }: { children: Rea
     logUi({ type: "ui.export", payload: { entries: rootRef.current!.log.length + 1 } })
     downloadCurrent()
   }, [logUi, downloadCurrent])
-  const reset = useCallback(() => { if (!held && storageUnchanged(true)) { void clearLocalDocs(); rearm(); dispatch({ type: "reset" }) } }, [dispatch, held, storageUnchanged])
+  const resetHere = useCallback((): boolean => {
+    if (held || !storageUnchanged(true)) return false
+    void clearLocalDocs(); rearm(); dispatch({ type: "reset" })
+    return true
+  }, [dispatch, held, storageUnchanged])
+  // Server mode (REVIEW.md §5): the server refuses the reset action, so reset runs the server's test tool instead of doing nothing.
+  const reset = useCallback(() => { if (remote) void remote.testTool?.({ kind: "reset" }); else resetHere() }, [remote, resetHere])
+  const testTool = useCallback(async (request: TestToolRequest): Promise<TestToolResult> => {
+    if (remote) return remote.testTool ? remote.testTool(request) : { ok: false, message: TEST_TOOL_MESSAGES.refused }
+    if (request.kind === "reset") return resetHere() ? { ok: true } : { ok: false, message: TEST_TOOL_MESSAGES.storage }
+    const s = rootRef.current!.app
+    if (!canLead(s)) return { ok: false, message: TEST_TOOL_MESSAGES.lead }
+    if (request.kind === "fresh") {
+      // The same club, people and roles, with no events, tasks or contacts: first-time setup without the sample scenario.
+      const settings = s.org.settings
+      const inviteCode = /^[a-f0-9-]{36}$/i.test(s.org.inviteCode ?? "") ? s.org.inviteCode : crypto.randomUUID()
+      const result = persistAction({ type: "completeSetup", draft: clubDraft(s), event: null, date: "", inviteCode, sample: false, taskDueDays: settings.taskDueDays, clubBufferBusinessDays: settings.clubBufferBusinessDays, reminderMode: settings.reminderMode ?? null })
+      if (result === "saved") void clearLocalDocs()
+      return result === "saved" ? { ok: true } : { ok: false, message: result === "storage" ? TEST_TOOL_MESSAGES.storage : TEST_TOOL_MESSAGES.refused }
+    }
+    const days = validDate(request.date) ? daysBetween(s.today, request.date) : 0
+    if (days < 1 || days > DEMO_CLOCK_MAX_DAYS) return { ok: false, message: TEST_TOOL_MESSAGES.date }
+    // advanceClock moves at most 30 days at a time.
+    for (let left = days; left > 0; left -= 30) {
+      const result = persistAction({ type: "advanceClock", days: Math.min(30, left) })
+      if (result !== "saved") return { ok: false, message: result === "storage" ? TEST_TOOL_MESSAGES.storage : TEST_TOOL_MESSAGES.refused }
+    }
+    return { ok: true }
+  }, [remote, resetHere, persistAction])
   const persistenceFailed = saveFailed || held
   const automaticReminders = useAutomaticReminders(root.app, held, getState, tryDispatch)
   // The log is left out of the value on purpose: a click must not re-render every screen that reads the store.
-  const value = useMemo(() => ({ state: root.app, persistenceFailed, automaticReminders, dispatch, tryDispatch, tryCommitPlan, trySave, registerSettingsSave, saveProblem, getState, reset, getLog, logUi, exportData }), [root.app, persistenceFailed, automaticReminders, dispatch, tryDispatch, tryCommitPlan, trySave, registerSettingsSave, saveProblem, getState, reset, getLog, logUi, exportData])
+  const value = useMemo(() => ({ state: root.app, persistenceFailed, automaticReminders, dispatch, tryDispatch, tryCommitPlan, trySave, registerSettingsSave, saveProblem, getState, reset, testTool, getLog, logUi, exportData }), [root.app, persistenceFailed, automaticReminders, dispatch, tryDispatch, tryCommitPlan, trySave, registerSettingsSave, saveProblem, getState, reset, testTool, getLog, logUi, exportData])
   const shown: StorageNotice | null = notice?.kind === "storage_conflict" ? notice : saveFailed ? { kind: "save_failed" } : notice
   return <StoreContext.Provider value={value}>
     {exportPartial && <div role="status" className="save-status err">Exported without task files and private drafts; this browser could not read them. <button type="button" className="btn small" onClick={downloadCurrent}>Retry export</button></div>}
@@ -1486,7 +1580,7 @@ export function useViewer() {
   // The fallback person only fills the display; rights come from the viewer id alone, so an unknown viewer has no lead rights.
   const person = state.people.find(p => p.id === state.viewerId) ?? state.people[0]
   const role = state.roles.find(r => r.id === person.roleId)
-  const canNudge = canLead(state)
+  const canNudge = can(state, "reminders.edit")
   return { person, role, canNudge }
 }
 

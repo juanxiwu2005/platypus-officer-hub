@@ -1,5 +1,5 @@
-/* Settings › People & roles (concept C; Settings overhaul ②B/③B): org chart with workflow teams as coloured areas. The picked role or
-   team opens in the side panel's Details tab (Juanxi, 2026-12-02), not in a second column beside the chart. Team colours come from
+/* Settings › People & teams (concept C; Settings overhaul ②B/③B; DECISIONS §4): org chart with teams as coloured areas, where teams
+   are also edited (team chips, the team menu on each role card, the team editor). The picked role or team opens in the side panel's Details tab (Juanxi, 2026-12-02), not in a second column beside the chart. Team colours come from
    fb-10-team-tones.css (--wfx-team, same as the Workflow canvas). Positions and sizes of zones and cards are data-driven inline styles
    (src/engine/teamOrgChart.ts). Tokens only: see docs/DESIGN_TOKENS.md and AGENTS.md §6. No motion here: selecting a role is an
    everyday action. */
@@ -44,29 +44,61 @@
 .rt-lines path.advisory { stroke-dasharray: 5 4; }
 
 /* A team's area: the same tint and edge as a Workflow lane. Opaque, so lines show only between levels. */
+.rt-zone[data-team-id]:not([data-team-id=""]) { cursor: pointer; }
 .rt-zone { position: absolute; z-index: var(--z-raised); box-sizing: border-box; border: 1px solid color-mix(in srgb, var(--wfx-team) 22%, transparent); border-radius: var(--r-lg); background: color-mix(in srgb, var(--wfx-team) 11%, var(--surface)); }
 .rt-zone.is-none { --wfx-team: var(--muted); border: 1px dashed var(--edge); background: color-mix(in srgb, var(--muted) 5%, var(--surface)); }
 .rt-zone.is-selected { outline: 2px solid var(--accent); outline-offset: var(--s1); }
-.rt-pill { position: absolute; top: var(--s4); left: var(--s4); box-sizing: border-box; display: block; max-width: calc(100% - 2 * var(--s4)); min-height: 28px; padding: 0 var(--s4); border: 0; border-radius: var(--r-pill); background: color-mix(in srgb, var(--wfx-team) 20%, var(--surface)); color: color-mix(in srgb, var(--wfx-team) 72%, var(--ink)); font-size: var(--fs-sm); font-weight: 600; line-height: 28px; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rt-pill { position: absolute; top: var(--s4); left: var(--s4); box-sizing: border-box; display: block; max-width: calc(100% - 2 * var(--s4)); min-height: 32px; padding: 0 var(--s4); border: 0; border-radius: var(--r-pill); background: color-mix(in srgb, var(--wfx-team) 20%, var(--surface)); color: color-mix(in srgb, var(--wfx-team) 72%, var(--ink)); font-size: var(--fs-sm); font-weight: 600; line-height: 32px; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .rt-pill::before { content: ""; display: inline-block; width: 6px; height: 6px; margin-right: var(--s2); border-radius: var(--r-circle); background: var(--wfx-team); vertical-align: 1px; }
 button.rt-pill { cursor: pointer; }
 button.rt-pill:hover { background: color-mix(in srgb, var(--wfx-team) 28%, var(--surface)); }
 .rt-pill:focus-visible { outline: 2px solid var(--accent); outline-offset: var(--s1); }
 .rt-zone.is-none .rt-pill { background: transparent; color: var(--muted); }
 
-/* A role: title and officer, edged in its team's colour. */
-.rt-card { position: absolute; z-index: var(--z-sticky); box-sizing: border-box; display: grid; align-content: center; gap: var(--s1); min-width: 0; padding: var(--s2); border: 2px solid var(--wfx-team); border-radius: var(--r-md); background: var(--surface); color: var(--ink); font: inherit; text-align: center; cursor: pointer; }
+/* A role: title and officer, edged in its team's colour; with the team menu button at its right end for whoever may change teams. */
+.rt-card { position: absolute; z-index: var(--z-sticky); box-sizing: border-box; display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; border: 2px solid var(--wfx-team); border-radius: var(--r-md); background: var(--surface); color: var(--ink); }
+.rt-card.has-menu { grid-template-columns: minmax(0, 1fr) 32px; }
 .rt-card.is-none { --wfx-team: var(--edge); }
 .rt-card.is-advisor { border-style: dashed; }
-.rt-card > strong, .rt-card > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.25; }
-.rt-card > strong { font-size: var(--fs-md); font-weight: 600; }
-.rt-card > span { font-size: var(--fs-sm); color: var(--muted); }
-.rt-card.is-open > span { font-style: italic; }
-.rt-card:hover { background: color-mix(in srgb, var(--wfx-team) 6%, var(--surface)); }
-.rt-card[aria-pressed="true"] { box-shadow: 0 0 0 var(--s2) color-mix(in srgb, var(--wfx-team) 28%, var(--surface)); }
-.rt-card:focus-visible { outline: 2px solid var(--accent); outline-offset: var(--s2); }
+.rt-card.is-selected { box-shadow: 0 0 0 var(--s2) color-mix(in srgb, var(--wfx-team) 28%, var(--surface)); }
+.rt-card-main { display: grid; align-content: center; gap: var(--s1); min-width: 0; padding: var(--s2); border: 0; border-radius: var(--r-sm); background: transparent; color: inherit; font: inherit; text-align: center; cursor: pointer; }
+.rt-card-main > strong, .rt-card-main > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.25; }
+.rt-card-main > strong { font-size: var(--fs-md); font-weight: 600; }
+.rt-card-main > span { font-size: var(--fs-sm); color: var(--muted); }
+.rt-card.is-open .rt-card-main > span { font-style: italic; }
+.rt-lead { font-style: normal; font-weight: 600; color: color-mix(in srgb, var(--wfx-team) 72%, var(--ink)); }
+.rt-card-main:hover, .rt-card-team:hover, .rt-card-team[aria-expanded="true"] { background: color-mix(in srgb, var(--wfx-team) 8%, var(--surface)); }
+.rt-card-main:focus-visible, .rt-card-team:focus-visible { outline: 2px solid var(--accent); outline-offset: var(--s1); }
+.rt-card-team { display: grid; place-items: center; min-width: 32px; min-height: 32px; padding: 0; border: 0; border-left: 1px solid var(--line); border-radius: 0 var(--r-sm) var(--r-sm) 0; background: transparent; color: var(--muted); cursor: pointer; }
+.rt-card-team svg { fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
 
+/* The team chips above the chart: every team, also one with no roles yet. */
+.rt-legend { display: flex; flex-wrap: wrap; gap: var(--s4); }
+.rt-chip { display: inline-flex; align-items: center; gap: var(--s3); min-height: 32px; max-width: 100%; padding: 0 var(--s5); border: 1px solid color-mix(in srgb, var(--wfx-team) 40%, var(--line)); border-radius: var(--r-sm); background: color-mix(in srgb, var(--wfx-team) 10%, var(--surface)); color: var(--ink); font: inherit; font-size: var(--fs-sm); font-weight: 600; white-space: nowrap; cursor: pointer; }
+.rt-chip:hover { background: color-mix(in srgb, var(--wfx-team) 20%, var(--surface)); }
+.rt-chip[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--wfx-team); }
+.rt-chip:focus-visible { outline: 2px solid var(--accent); outline-offset: var(--s1); }
+.rt-chip-count { font-weight: 500; color: var(--muted); }
+.rt-dot { flex: none; width: 8px; height: 8px; border-radius: var(--r-circle); background: var(--wfx-team); }
+.is-none > .rt-dot { --wfx-team: var(--muted); }
 
-/* ---- Contact list: the read-only Team tag. ---- */
+/* The team menu of a role card: fixed under its button, over the page. */
+.rt-menu { position: fixed; z-index: var(--z-menu); box-sizing: border-box; display: grid; width: 240px; max-height: calc(100vh - 2 * var(--s6)); overflow-y: auto; padding: var(--s2); border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); box-shadow: var(--shadow); }
+.rt-menu > button { display: flex; align-items: center; gap: var(--s4); min-height: 32px; padding: var(--s2) var(--s4); border: 0; border-radius: var(--r-sm); background: transparent; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.rt-menu > button:hover, .rt-menu > button:focus-visible { background: var(--surface-2); }
+.rt-menu > button:focus-visible { outline: 2px solid var(--accent); outline-offset: calc(-1 * var(--s1)); }
+.rt-menu > button[aria-checked="true"] { font-weight: 600; }
+.rt-menu > button[aria-checked="true"]::after { content: "✓"; margin-left: auto; color: var(--accent); }
+.rt-menu-sep { margin: var(--s2) 0; border-top: 1px solid var(--line); }
+
+/* The team editor in Details: colour buttons and the team's roles. */
+.rt-swatches { display: flex; flex-wrap: wrap; gap: var(--s4); }
+.rt-swatch { width: 32px; height: 32px; padding: 0; border: 2px solid var(--surface); border-radius: var(--r-circle); background: var(--wfx-team); box-shadow: 0 0 0 1px var(--line); cursor: pointer; }
+.rt-swatch[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--ink); }
+.rt-swatch:focus-visible { outline: 2px solid var(--accent); outline-offset: var(--s2); }
+.rt-team-role { display: flex; align-items: center; justify-content: space-between; gap: var(--s4); min-width: 0; }
+.rt-team-role > .link { min-width: 0; overflow-wrap: anywhere; text-align: left; }
+
+/* ---- Contact list: the Team tag (a team choice while editing). ---- */
 .rt-tag { display: inline-block; max-width: 18ch; padding: var(--s1) var(--s4); border-radius: var(--r-pill); background: color-mix(in srgb, var(--wfx-team) 16%, var(--surface)); color: color-mix(in srgb, var(--wfx-team) 72%, var(--ink)); font-size: var(--fs-sm); font-weight: 600; line-height: 1.4; vertical-align: middle; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .rt-tag.is-none { --wfx-team: var(--muted); background: transparent; padding-inline: 0; color: var(--muted); font-weight: 400; }

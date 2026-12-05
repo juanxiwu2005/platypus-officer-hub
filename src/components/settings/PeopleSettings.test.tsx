@@ -4,6 +4,7 @@ import type { DemoState } from "../../data/types"
 import { base, current, show, withVicePresident } from "../../test/roleViewsFixtures"
 import PeopleSettings from "./PeopleSettings"
 import { accessChange } from "./RolesTeams"
+import { linkedPeopleView } from "./settingsNav"
 
 beforeEach(() => localStorage.clear())
 afterEach(() => { cleanup(); localStorage.clear() })
@@ -12,7 +13,7 @@ const pick = (name: string) => fireEvent.click(screen.getByRole("button", { name
 const fnSelect = () => within(inspector()).getByLabelText("Function") as HTMLSelectElement
 const fnOf = (id: string, s: DemoState = current) => s.roles.find(r => r.id === id)!.fn
 
-describe("Settings › People & roles: the Function select", () => {
+describe("Settings › People & teams: the Function select", () => {
   it("a saved role moving out of finance asks first, naming the access it loses", () => {
     show(base(), <PeopleSettings />)
     pick("Treasurer, Maya Chen")
@@ -62,7 +63,7 @@ describe("Settings › People & roles: the Function select", () => {
   })
 })
 
-describe("Settings › People & roles: remove, team and directory", () => {
+describe("Settings › People & teams: remove, team and directory", () => {
   it("offers Remove role only for an open role nothing uses; other roles point to Close role", () => {
     const s = base()
     const open = { id: "r-open", displayName: "Outreach chair", fn: "outreach" as const, holderId: null, reportsToId: "r-pres", duties: "" }
@@ -79,12 +80,20 @@ describe("Settings › People & roles: remove, team and directory", () => {
     expect(within(inspector()).getByTestId("remove-role-note").textContent).toBe("To remove it, use Close role under Change this role.")
   })
 
-  it("shows the team as text with a link to Workflow, where teams are changed", () => {
+  it("chooses a role's team in its details, also for a new role before it is saved (DECISIONS §4)", () => {
     show(base(), <PeopleSettings />)
     pick("Secretary, Priya Nair")
-    expect(within(inspector()).queryByLabelText("Team")).toBeNull()
-    expect(within(inspector()).getByTestId("role-team").textContent).toContain("Operations · owns 25 steps in")
-    expect(within(inspector()).getByRole("button", { name: "Change in Workflow" })).toBeTruthy()
+    const team = within(inspector()).getByLabelText("Team") as HTMLSelectElement
+    expect(team.selectedOptions[0].textContent).toBe("Operations")
+    expect(within(inspector()).getByTestId("role-team").textContent).toContain("Operations owns 25 steps in")
+    expect(within(inspector()).queryByRole("button", { name: "Change in Workflow" })).toBeNull()
+    fireEvent.change(team, { target: { value: "workflow-finance" } })
+    expect(current.org.workflowRoleTeams!["r-sec"]).toBe("workflow-finance")
+    pick("+ Role")
+    const added = current.roles.at(-1)!
+    expect(current.org.workflowRoleTeams![added.id]).toBeDefined()
+    fireEvent.change(within(inspector()).getByLabelText("Team"), { target: { value: "workflow-marketing" } })
+    expect(current.org.workflowRoleTeams![added.id]).toBe("workflow-marketing")
   })
 
   it("a bad email is refused for that officer only, named and marked next to the field", async () => {
@@ -115,5 +124,42 @@ describe("Settings › People & roles: remove, team and directory", () => {
     act(() => { fireEvent.click(screen.getByRole("button", { name: "Contact list" })) })
     expect(screen.queryByRole("button", { name: "Edit roles" })).toBeNull()
     expect(screen.queryByRole("columnheader", { name: "ASU ID" })).toBeNull()
+  })
+})
+
+describe("Settings › People & teams: the New officers view (DECISIONS §2d, §8)", () => {
+  it("is the third view; it holds Handover readings above the checklist and hides the chart's add buttons and Details", async () => {
+    show(base(), <PeopleSettings />)
+    const views = screen.getByRole("group", { name: "Roles view" })
+    expect(within(views).getAllByRole("button").map(b => b.textContent)).toEqual(["Chart", "Contact list", "New officers"])
+    pick("Treasurer, Maya Chen")
+    expect(screen.getByTestId("roles-inspector")).toBeTruthy()
+    act(() => { fireEvent.click(within(views).getByRole("button", { name: "New officers" })) })
+    const view = await screen.findByTestId("new-officers")
+    expect(screen.queryByTestId("roles-inspector")).toBeNull()
+    expect(screen.queryByRole("button", { name: "+ Role" })).toBeNull()
+    expect(screen.queryByRole("button", { name: "+ Team" })).toBeNull()
+    const readings = await within(view).findByTestId("handover-readings")
+    const checklist = await within(view).findByTestId("onboarding-settings")
+    expect(readings.compareDocumentPosition(checklist) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(within(view).queryByTestId("new-officers-read-only")).toBeNull()
+  })
+
+  it("a regular officer reads New officers with its own Managed by line and no editing controls", async () => {
+    show(base("sam"), <PeopleSettings />)
+    act(() => { fireEvent.click(screen.getByRole("button", { name: "New officers" })) })
+    const view = await screen.findByTestId("new-officers")
+    expect(within(view).getByTestId("new-officers-read-only").textContent).toBe("Managed by Alex Rivera (President).")
+    expect(screen.queryByTestId("settings-read-only")).toBeNull()
+    await within(view).findByTestId("onboarding-settings")
+    expect(within(view).queryByRole("button", { name: /^Add item to/ })).toBeNull()
+  })
+
+  it("old links: ?tab=onboarding and ?view=officers open New officers; other views fall back to the Chart", () => {
+    expect(linkedPeopleView("onboarding", null)).toBe("officers")
+    expect(linkedPeopleView("people", "officers")).toBe("officers")
+    expect(linkedPeopleView("people", "list")).toBe("list")
+    expect(linkedPeopleView("people", "nonsense")).toBe("chart")
+    expect(linkedPeopleView("people", null)).toBe("chart")
   })
 })

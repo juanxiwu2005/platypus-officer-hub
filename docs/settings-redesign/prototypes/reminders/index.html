@@ -1,0 +1,406 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Settings · Reminders</title><link rel="stylesheet" href="../kit.css">
+<style>
+/* Sending mode cards */
+.modes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;border:0;padding:0;margin:0}
+.modes legend{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+@media (max-width:760px){.modes{grid-template-columns:minmax(0,1fr)}}
+.mode{position:relative;display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 10px;align-items:start;padding:12px 14px;border:1px solid var(--line);border-radius:var(--r-md);background:var(--surface);cursor:pointer;min-height:44px}
+.mode input{position:absolute;opacity:0;inset:0;margin:0;cursor:pointer}
+.mode .dot{grid-row:span 2;width:18px;height:18px;margin-top:2px;border-radius:50%;border:2px solid var(--control-line);display:grid;place-items:center}
+.mode .t{font-weight:600;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.mode .h{color:var(--muted);font-size:13px}
+.mode:has(input:checked){border-color:var(--accent);background:var(--accent-soft)}
+.mode:has(input:checked) .dot{border-color:var(--accent)}
+.mode:has(input:checked) .dot::after{content:"";width:8px;height:8px;border-radius:50%;background:var(--accent)}
+.mode:has(input:focus-visible){box-shadow:0 0 0 1px var(--accent),0 0 0 4px var(--accent-soft)}
+/* Save line */
+.saveline{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--good)}
+.saveline[hidden]{display:none}
+.saveline .link{min-height:32px}
+/* Timeline editor */
+.tl-head{display:flex;flex-wrap:wrap;gap:4px 16px;align-items:center}
+.tl-head .side{margin-left:auto;display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:13px;color:var(--muted)}
+.tl-head .link{min-height:32px}
+.tl-cap{font-size:13px;color:var(--muted);margin:-6px 0 0}
+.tl-scroll{overflow-x:auto;border:1px solid var(--line);border-radius:var(--r-md);background:var(--surface)}
+.tl{position:relative;font-size:12px;user-select:none;-webkit-user-select:none}
+.tl .col{position:absolute;top:0;bottom:0}
+.tl .col.we{background:color-mix(in srgb,var(--surface-2) 80%,transparent)}
+.tl .day{position:absolute;top:4px;transform:translateX(-50%);text-align:center;line-height:1.15;color:var(--muted);white-space:nowrap;font-size:11px}
+.tl .day i{display:block;font-style:normal;height:13px;color:var(--ink);font-weight:600}
+.tl .day b{display:block;color:var(--ink);font-size:13px;font-weight:600}
+.tl .day.we b{color:var(--muted);font-weight:500}
+.tl .vl{position:absolute;top:0;width:0;border-left:2px solid var(--late)}
+.tl .stem{position:absolute;width:0;border-left:1px dashed var(--control-line)}
+.tl .lbl{position:absolute;display:inline-flex;align-items:center;gap:4px;min-height:32px;padding:0 10px;border-radius:999px;border:1px solid var(--line);background:var(--surface);white-space:nowrap;font-weight:600;font-size:12px;cursor:pointer;color:var(--ink)}
+.tl .lbl svg{width:14px;height:14px}
+.tl .lbl[aria-pressed=true]{background:var(--accent-soft);border-color:var(--accent);color:var(--accent-ink)}
+.tl .lbl[aria-pressed=false]{color:var(--muted);border-style:dashed}
+.tl .lbl[aria-pressed=false]:not([data-stage=club]) .n{text-decoration:line-through}
+.tl .lbl.fixed{cursor:default;font-weight:500;color:var(--muted);background:var(--surface-2);border-style:dashed}
+.tl .lbl.asu{cursor:default;background:var(--late-soft);color:var(--late);border-color:transparent}
+.tl .axis{position:absolute;left:0;right:0;height:40px}
+.tl .line{position:absolute;left:0;right:0;top:19px;border-top:2px solid var(--line)}
+.tl .tk{position:absolute;top:14px;height:12px;border-left:1px solid var(--control-line)}
+.tl .track{position:absolute;top:16px;height:8px;border-radius:4px;background:var(--accent-soft)}
+.tl .fx{position:absolute;top:13px;width:14px;height:14px;margin-left:-7px;border-radius:50%;border:2px dashed var(--control-line);background:var(--surface)}
+.tl .hd{position:absolute;top:4px;width:32px;height:32px;margin-left:-16px;border-radius:50%;display:grid;place-items:center;background:var(--accent);color:var(--on-accent);cursor:grab;touch-action:none;border:2px solid var(--surface)}
+.tl .hd svg{width:15px;height:15px}
+.tl .hd[data-k=club]{border-radius:8px;background:var(--accent-ink)}
+.tl .hd[data-k=check]{background:var(--info)}
+.tl .hd[data-k=over]{background:var(--warn)}
+.tl .hd.off{background:var(--surface);color:var(--muted);border:1.5px dashed var(--control-line)}
+.tl .hd.drag{cursor:grabbing;box-shadow:0 0 0 4px var(--accent-soft)}
+.tl .hd:focus-visible{box-shadow:0 0 0 2px var(--surface),0 0 0 5px var(--accent);border-radius:50%}
+.tl .hd[data-k=club]:focus-visible{border-radius:8px}
+.tl .dt{position:absolute;transform:translateX(-50%);white-space:nowrap;font-weight:600;font-variant-numeric:tabular-nums;padding:0 4px;border-radius:4px;background:var(--surface)}
+.tl .dt.off{color:var(--muted);font-weight:500;text-decoration:line-through}
+.tl .dt.late{color:var(--late)}
+/* Settings list (second view of the same state) */
+.srow .rt{display:grid;gap:2px}
+.srow .d b{color:var(--ink);font-weight:600;font-variant-numeric:tabular-nums}
+.srow .d b.late{color:var(--late)}
+.srow .ctl{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:8px 10px}
+.srow .u{color:var(--muted);font-size:14px}
+.srow.off .t{color:var(--muted)}
+.srow .num{width:4.5em}
+.foot{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:center;font-size:13px;margin:0}
+@media (max-width:560px){.srow .ctl{justify-content:flex-start}}
+</style></head>
+<body data-active="reminders" data-proto="Reminders">
+<template id="notes">
+<div class="cols">
+  <div><h3>Problems today</h3><ul>
+    <li class="bad">Six kinds of "days" on one page, in two units (working days and calendar days), and nothing shows which day each reminder goes out.</li>
+    <li class="bad">"Reminders per task" is a bare number: with 1, not even the due-day reminder is sent.</li>
+    <li class="bad">Silence days count from the last update, so the recovery plan can land after the ASU deadline.</li>
+    <li class="bad">Overdue is hardcoded at +3 days; reminder time and quiet hours are stored but the engine ignores them.</li>
+  </ul></div>
+  <div><h3>What this design changes</h3><ul>
+    <li class="ok">① Two ways to send: Send automatically, or I review, then Platypus sends. "I send them myself" is gone.</li>
+    <li class="ok">② The timeline is the editor. Drag a handle, use the arrow keys (±1 day), or type a number in the list below; both are one state. Handles cannot cross; Club deadline snaps to working days. "Reset to recommended" has Undo.</li>
+    <li class="ok">③ Click a stage name on the timeline, or its switch in the list, to turn it off. This replaces "Reminders per task".</li>
+    <li class="ok">④ Check-in counts from the club deadline. Overdue is a setting now. The recovery plan is fixed at 2 days after Overdue and follows the Check-in switch.</li>
+    <li>Each officer's personal extra days stay in My preferences and are not on this club timeline.</li>
+  </ul></div>
+  <div><h3>Decided</h3><ul>
+    <li>Silence days count from the deadline; the page shows only that model (§1.3, §11.1).</li>
+    <li>"I send them myself" is removed (§7a).</li>
+    <li>The Start reminder offset is the same number as the default due window for new tasks (§7b).</li>
+    <li>Reminder time and quiet hours are not shown here.</li>
+  </ul></div>
+  <div><h3>Still open</h3><ul>
+    <li class="ask">Should the club deadline also apply to hand-made tasks? Today it applies only to event steps.</li>
+    <li class="ask">"Suggest a cover" is not on the timeline. Should it go with Check-in or with the recovery plan?</li>
+  </ul></div>
+  <div><h3>Engineering impact</h3><ul>
+    <li>Rewrite ReminderSettings.tsx around one ReminderTimeline; share the date math with engine.ts.</li>
+    <li>New settings: nudge, check-in and overdue offsets (overdue replaces engine.ts:189) and one switch per stage.</li>
+    <li>Migrate maxRemindersPerTask (1: start; 2: start and due; 3: every stage) and the stored manual mode to review.</li>
+    <li>Silence protocol counts from the deadline: record the study change in PRODUCT_PLAN.md.</li>
+    <li>Remove remindAt and quietHours, or wire them up (REVIEW §2).</li>
+  </ul></div>
+</div>
+</template>
+
+<main id="content" class="sec">
+  <div class="sec-head">
+    <h2>Reminders</h2>
+    <div class="side"><p class="saveline" id="saved" role="status" hidden></p></div>
+  </div>
+
+  <section class="card stack" aria-labelledby="h-mode">
+    <h3 class="sub" id="h-mode">How reminders go out <span class="hint-dot" aria-hidden="true">1</span></h3>
+    <fieldset class="modes" id="modes"><legend>How reminders go out</legend></fieldset>
+    <p class="muted small" style="margin:0">At most 6 reminders per person a week.</p>
+  </section>
+
+  <section class="card stack" aria-labelledby="h-tl">
+    <div class="tl-head">
+      <h3 class="sub" id="h-tl">One task, start to finish <span class="hint-dot" aria-hidden="true">2</span></h3>
+      <div class="side" id="resetline"></div>
+    </div>
+    <p class="tl-cap" id="cap"></p>
+    <div class="tl-scroll" id="tlwrap" role="group" aria-labelledby="h-tl"><div class="tl" id="tl"></div></div>
+    <div id="warn"></div>
+    <div class="rows" id="list" role="group" aria-label="Reminder settings"></div>
+    <p class="foot"><span id="count"></span><span class="hint-dot" aria-hidden="true">3</span><span class="affects"><b>Affects</b><span>Reminders</span><span>Owner inbox</span></span></p>
+    <p class="muted small" style="margin:0">Each officer's own extra days are set in My preferences.</p>
+  </section>
+</main>
+
+<script id="tl-math">
+// Pure date math for the timeline editor. No DOM, so it can be tested in plain Node.
+window.TLMath = (() => {
+  const DAY = 864e5
+  const D = (y, m, d) => new Date(Date.UTC(y, m - 1, d))
+  const add = (d, n) => new Date(d.getTime() + n * DAY)
+  const diff = (a, b) => Math.round((b - a) / DAY)
+  const weekend = d => d.getUTCDay() === 0 || d.getUTCDay() === 6
+  const subWork = (d, n) => { let x = d; while (n > 0) { x = add(x, -1); if (!weekend(x)) n-- } return x }
+  // Working days in (a, b]: the inverse of subWork.
+  const workBetween = (a, b) => { let n = 0; for (let x = add(a, 1); x <= b; x = add(x, 1)) if (!weekend(x)) n++; return n }
+  // Nearest working day: Saturday goes back to Friday, Sunday forward to Monday.
+  const snapWork = d => d.getUTCDay() === 6 ? add(d, -1) : d.getUTCDay() === 0 ? add(d, 1) : d
+  const KEYS = ['start', 'nudge', 'club', 'check', 'over']
+  const REC = { early: 3, start: 5, nudge: 3, check: 2, over: 3, on: { start: true, nudge: true, club: true, check: true, over: true } }
+  const RECOVERY_AFTER = 2
+  const MAX = { early: 10, start: 21, over: 14 }
+  const field = k => k === 'club' ? 'early' : k
+  // [min, max] of a setting in its own unit, given the others, so handles never cross.
+  function limits(s, k) {
+    if (k === 'club') return [0, MAX.early]
+    if (k === 'start') return [s.nudge + 1, MAX.start]
+    if (k === 'nudge') return [1, s.start - 1]
+    if (k === 'check') return [1, s.over - 1]
+    if (k === 'over') return [s.check + 1, MAX.over]
+  }
+  const value = (s, k) => s[field(k)]
+  function set(s, k, v) { const [a, b] = limits(s, k); return { ...s, [field(k)]: Math.min(b, Math.max(a, Math.round(v))) } }
+  // Start and nudge count back from the club deadline; check-in and overdue count forward from it.
+  function dates(s, asu) {
+    const club = subWork(asu, s.early), over = add(club, s.over)
+    return { club, start: add(club, -s.start), nudge: add(club, -s.nudge), check: add(club, s.check), over, recovery: add(over, RECOVERY_AFTER) }
+  }
+  // Drop handle k on a day. The club deadline snaps to a working day on or before the ASU deadline.
+  function moveTo(s, k, day, asu) {
+    if (k === 'club') { const d = snapWork(day); return set(s, k, d >= asu ? 0 : workBetween(d, asu)) }
+    const off = diff(dates(s, asu).club, day)
+    return set(s, k, k === 'start' || k === 'nudge' ? -off : off)
+  }
+  // One step earlier (dir -1) or later (dir 1): a calendar day, or a working day for the club deadline.
+  function step(s, k, dir) {
+    if (k === 'club') return set(s, k, s.early - dir)
+    return set(s, k, k === 'start' || k === 'nudge' ? s[k] - dir : s[k] + dir)
+  }
+  const changes = s => ['early', 'start', 'nudge', 'check', 'over'].filter(f => s[f] !== REC[f]).length + KEYS.filter(k => s.on[k] !== REC.on[k]).length
+  return { D, add, diff, weekend, subWork, workBetween, snapWork, KEYS, REC, RECOVERY_AFTER, limits, value, set, dates, moveTo, step, changes }
+})()
+</script>
+<script src="../kit.js"></script>
+<script>{
+const { icon, esc, $, $$, toast } = window.K
+const M = window.TLMath, { add, diff, weekend } = M
+const WD = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'], MO = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+const fmt = d => `${WD[d.getUTCDay()]} ${MO[d.getUTCMonth()]} ${d.getUTCDate()}`
+const short = d => `${MO[d.getUTCMonth()]} ${d.getUTCDate()}`
+const pl = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`
+const clone = o => JSON.parse(JSON.stringify(o))
+
+// ---- Worked example (fictional) ----
+const EX = { task: 'Submit the room request', event: 'Spring Speaker Night', owner: 'Maya', seat: 'Treasurer', asu: M.D(2027, 1, 29) }
+
+// ---- One state for both views, with undo ----
+let S = { mode: 'auto', ...clone(M.REC) }
+const hist = []
+const snap = () => JSON.stringify(S)
+function commit(prev) { if (prev !== snap()) { hist.push(prev); showSaved() } }
+function change(next) { const prev = snap(); S = next; commit(prev); render() }
+function showSaved() {
+  const el = $('#saved'); el.hidden = !hist.length
+  el.innerHTML = `${icon('check')}<span>Saved</span><span aria-hidden="true">·</span><button type="button" class="link" id="undo">Undo</button>`
+  $('#undo').onclick = () => { S = JSON.parse(hist.pop()); render(); showSaved(); $('#saved').hidden || $('#undo').focus() }
+}
+
+const MODES = [
+  { id: 'auto', t: 'Send automatically', h: 'Platypus emails each owner on time', rec: true },
+  { id: 'review', t: 'I review, then Platypus sends', h: 'Drafts wait for your approval' },
+]
+const days = (v, w = 'day') => `${v === 1 ? w : w + 's'}`
+const ST = {
+  start: { l: 'Start reminder', ic: 'play', unit: v => `${days(v)} before the club deadline`, sw: 'Send the start reminder' },
+  nudge: { l: 'Nudge', ic: 'bell', unit: v => `${days(v)} before the club deadline`, sw: 'Send the nudge if there is no reply' },
+  club: { l: 'Club deadline', ic: 'calendar', unit: v => `${days(v, 'working day')} before the ASU deadline`, sw: 'Send a reminder on the club deadline' },
+  check: { l: 'Check-in', ic: 'eye', unit: v => `${days(v)} after the club deadline`, sw: 'Check in if the owner is quiet' },
+  over: { l: 'Overdue', ic: 'clock', unit: v => `${days(v)} after the club deadline`, sw: 'Send the overdue reminder' },
+}
+const what = k => {
+  const to = S.mode === 'auto' ? `Email to ${EX.owner}` : `Draft for you, then to ${EX.owner}`
+  return { start: to, nudge: 'Only if there is no reply', club: `Reminder on the day · ${to.toLowerCase()}`, check: `You check in privately if ${EX.owner} is quiet`, over: to }[k]
+}
+
+// Greedy lane packing so labels never overlap: items need {a,b} pixel intervals.
+function pack(items, gap = 8) {
+  const ends = []
+  items.sort((p, q) => p.a - q.a).forEach(it => {
+    let r = ends.findIndex(e => e + gap <= it.a); if (r < 0) { r = ends.length; ends.push(0) }
+    ends[r] = it.b; it.row = r
+  })
+  return Math.max(1, ends.length)
+}
+const textW = s => s.length * 6.6 + 18
+
+// ---- Geometry: frozen while a handle is dragged, rebuilt on every full render ----
+const MINW = 36, HEAD = 48, ROW = 38, DROW = 22
+let G = null
+function geometry() {
+  const d = M.dates(S, EX.asu), hi = d.recovery > EX.asu ? d.recovery : EX.asu
+  const from = add(d.start, -2), n = diff(d.start, hi) + 5
+  const W = Math.max(n * MINW, ($('#tlwrap').clientWidth || 0) - 2), dw = W / n
+  return { from, n, W, dw, X: day => (diff(from, day) + 0.5) * dw }
+}
+const shiftFor = (x, w) => x - w / 2 < 4 ? 4 - (x - w / 2) : x + w / 2 > G.W - 4 ? G.W - 4 - (x + w / 2) : 0
+
+function render() {
+  const a = document.activeElement, ds = (a && a.dataset) || {}
+  const again = ds.k ? `.hd[data-k="${ds.k}"]` : ds.num ? `[data-num="${ds.num}"]` : ds.stage ? `[data-stage="${ds.stage}"]` : ds.sw ? `[data-sw="${ds.sw}"]` : a && a.name === 'mode' ? '#modes input:checked' : null
+  renderModes(); renderTimeline(); renderList(); update()
+  if (again) $(again)?.focus()
+}
+
+function renderModes() {
+  $('#modes').innerHTML = '<legend>How reminders go out</legend>' + MODES.map(m => `<label class="mode"><input type="radio" name="mode" value="${m.id}" ${S.mode === m.id ? 'checked' : ''}>
+    <span class="dot" aria-hidden="true"></span><span class="t">${m.t}${m.rec ? ' <span class="pill accent">Recommended</span>' : ''}</span><span class="h">${m.h}</span></label>`).join('')
+  $$('#modes input').forEach(r => r.onchange = () => change({ ...S, mode: r.value }))
+}
+
+function renderTimeline() {
+  G = geometry()
+  let h = ''
+  for (let i = 0; i < G.n; i++) {
+    const d = add(G.from, i), we = weekend(d), m = i === 0 || d.getUTCDate() === 1
+    if (we) h += `<div class="col we" style="left:${i * G.dw}px;width:${G.dw}px"></div>`
+    h += `<div class="day${we ? ' we' : ''}" style="left:${(i + .5) * G.dw}px"><i>${m ? MO[d.getUTCMonth()] : ''}</i>${WD[d.getUTCDay()]}<b>${d.getUTCDate()}</b></div>`
+  }
+  h += `<div class="vl" id="asu-line"></div>`
+  h += [...M.KEYS, 'asu', 'recovery'].map(k => `<div class="stem" data-stem="${k}"></div>`).join('')
+  h += M.KEYS.map(k => `<button type="button" class="lbl" data-stage="${k}" aria-label="${esc(ST[k].sw)}"></button>`).join('')
+  h += `<span class="lbl asu" data-fixed="asu">ASU deadline</span><span class="lbl fixed" data-fixed="recovery">${icon('lock')}Recovery plan</span>`
+  h += `<div class="axis" id="axis"><div class="line"></div><div class="track" id="track"></div>`
+  for (let i = 0; i < G.n; i++) h += `<div class="tk" style="left:${(i + .5) * G.dw}px"></div>`
+  h += `<div class="fx" id="rec-dot"></div>`
+  h += M.KEYS.map(k => `<div class="hd" role="slider" tabindex="0" data-k="${k}" aria-label="${ST[k].l}">${icon(ST[k].ic)}</div>`).join('')
+  h += `</div>`
+  h += [...M.KEYS, 'recovery'].map(k => `<span class="dt" data-dt="${k}"></span>`).join('')
+  const tl = $('#tl'); tl.style.width = G.W + 'px'; tl.innerHTML = h
+  $$('#tl [data-stage]').forEach(b => b.onclick = () => toggle(b.dataset.stage))
+  $$('#tl .hd').forEach(bindHandle)
+}
+
+function renderList() {
+  $('#list').innerHTML = M.KEYS.map(k => `<div class="srow" data-row="${k}"><div class="rt"><span class="t">${ST[k].l}${k === 'check' ? ' <span class="hint-dot" aria-hidden="true">4</span>' : ''}</span><span class="d" data-when="${k}"></span></div>
+      <div class="ctl"><span class="sw"><input type="checkbox" data-sw="${k}" aria-label="${esc(ST[k].sw)}"><span></span></span>
+      <input type="number" class="num" inputmode="numeric" data-num="${k}" aria-label="${esc(ST[k].l)}: ${esc(ST[k].unit(2))}"><span class="u" data-unit="${k}"></span></div></div>`).join('') +
+    `<div class="srow" data-row="recovery"><div class="rt"><span class="t">Recovery plan</span><span class="d" data-when="recovery"></span></div>
+      <div class="ctl"><span class="u">${pl(M.RECOVERY_AFTER, 'day')} after Overdue</span><span class="pill">${icon('lock')}Fixed</span></div></div>`
+  $$('#list [data-sw]').forEach(c => c.onchange = () => toggle(c.dataset.sw))
+  $$('#list [data-num]').forEach(inp => {
+    const k = inp.dataset.num
+    inp.oninput = () => {
+      const v = parseInt(inp.value, 10), [mn, mx] = M.limits(S, k)
+      if (Number.isNaN(v) || v < mn || v > mx || v === M.value(S, k)) return
+      const prev = snap(); S = M.set(S, k, v); commit(prev)
+      const d = M.dates(S, EX.asu), hi = d.recovery > EX.asu ? d.recovery : EX.asu
+      if (d.start < add(G.from, 2) || diff(G.from, hi) > G.n - 3) render(); else update()
+    }
+    // On leaving the field, clamp an out-of-range or empty entry back to an allowed value.
+    inp.onchange = () => {
+      const v = parseInt(inp.value, 10)
+      if (Number.isNaN(v) || v !== M.value(S, k)) change(M.set(S, k, Number.isNaN(v) ? M.value(S, k) : v))
+    }
+  })
+}
+
+function toggle(k) { change({ ...S, on: { ...S.on, [k]: !S.on[k] } }) }
+
+// Place everything from the state without rebuilding the DOM (safe during a drag).
+function update() {
+  const d = M.dates(S, EX.asu), X = G.X, live = { ...S.on, recovery: S.on.check }
+  const lbl = [...M.KEYS.map(k => ({ k, x: X(d[k]), w: textW(ST[k].l) + 22, el: $(`#tl [data-stage="${k}"]`) })),
+    { k: 'asu', x: X(EX.asu), w: textW('ASU deadline'), el: $('#tl [data-fixed="asu"]') },
+    { k: 'recovery', x: X(d.recovery), w: textW('Recovery plan') + 18, el: $('#tl [data-fixed="recovery"]') }]
+  lbl.forEach(l => { l.a = l.x - l.w / 2; l.b = l.x + l.w / 2 })
+  const rows = pack(lbl, 6), axisTop = HEAD + rows * ROW + 6, axisY = axisTop + 20
+  lbl.forEach(l => {
+    const top = HEAD + l.row * ROW
+    l.el.style.left = l.x + 'px'; l.el.style.top = top + 'px'; l.el.style.transform = `translateX(calc(-50% + ${shiftFor(l.x, l.w)}px))`
+    const st = $(`#tl [data-stem="${l.k}"]`); st.style.left = l.x + 'px'; st.style.top = top + 32 + 'px'; st.style.height = Math.max(0, axisY - top - 32) + 'px'
+    if (l.k in S.on) { l.el.setAttribute('aria-pressed', S.on[l.k]); l.el.innerHTML = `${icon(S.on[l.k] ? 'mail' : 'x')}<span class="n">${ST[l.k].l}</span>` }
+  })
+  $('#axis').style.top = axisTop + 'px'
+  const tr = $('#track'); tr.style.left = X(d.start) + 'px'; tr.style.width = Math.max(0, X(d.club) - X(d.start)) + 'px'
+  const rd = $('#rec-dot'); rd.style.left = X(d.recovery) + 'px'
+  M.KEYS.forEach(k => {
+    const hd = $(`#tl .hd[data-k="${k}"]`), [mn, mx] = M.limits(S, k), v = M.value(S, k), back = k !== 'check' && k !== 'over'
+    hd.style.left = X(d[k]) + 'px'; hd.classList.toggle('off', !S.on[k])
+    hd.setAttribute('aria-valuemin', back ? -mx : mn); hd.setAttribute('aria-valuemax', back ? -mn : mx); hd.setAttribute('aria-valuenow', back ? -v : v)
+    hd.setAttribute('aria-valuetext', `${fmt(d[k])}, ${v} ${ST[k].unit(v)}${S.on[k] ? '' : ', off'}`)
+  })
+  const dts = [...M.KEYS, 'recovery'].map(k => ({ k, x: X(d[k]), l: short(d[k]), el: $(`#tl [data-dt="${k}"]`) }))
+  dts.forEach(t => { t.w = textW(t.l); t.a = t.x - t.w / 2; t.b = t.x + t.w / 2 })
+  const drows = pack(dts, 4), dTop = axisTop + 44
+  dts.forEach(t => {
+    t.el.textContent = t.l; t.el.className = `dt${live[t.k] ? '' : ' off'}${d[t.k] > EX.asu ? ' late' : ''}`
+    t.el.style.left = t.x + shiftFor(t.x, t.w) + 'px'; t.el.style.top = dTop + t.row * DROW + 'px'
+  })
+  const H = dTop + drows * DROW + 8
+  $('#tl').style.height = H + 'px'
+  const al = $('#asu-line'); al.style.left = X(EX.asu) - 1 + 'px'; al.style.height = H + 'px'
+
+  // List view of the same state
+  M.KEYS.forEach(k => {
+    const v = M.value(S, k), [mn, mx] = M.limits(S, k), inp = $(`#list [data-num="${k}"]`)
+    inp.min = mn; inp.max = mx; if (document.activeElement !== inp) inp.value = v
+    $(`#list [data-sw="${k}"]`).checked = S.on[k]
+    $(`#list [data-unit="${k}"]`).textContent = ST[k].unit(v)
+    $(`#list [data-row="${k}"]`).classList.toggle('off', !S.on[k])
+    $(`#list [data-when="${k}"]`).innerHTML = `<b class="${d[k] > EX.asu ? 'late' : ''}">${fmt(d[k])}</b> · ${S.on[k] ? esc(what(k)) : 'Off'}`
+  })
+  $('#list [data-row="recovery"]').classList.toggle('off', !live.recovery)
+  $('#list [data-when="recovery"]').innerHTML = `<b class="${d.recovery > EX.asu ? 'late' : ''}">${fmt(d.recovery)}</b> · ${live.recovery ? (d.recovery > EX.asu ? 'After the ASU deadline' : 'Before the ASU deadline') : 'Off with Check-in'}`
+
+  const on = M.KEYS.filter(k => S.on[k]).length
+  $('#count').textContent = `${on} of ${M.KEYS.length} stages on`
+  const n = M.changes(S)
+  $('#resetline').innerHTML = n ? `<span>${pl(n, 'change')} from recommended</span><span aria-hidden="true">·</span><button type="button" class="link" id="reset">Reset to recommended</button>` : '<span>Recommended settings</span>'
+  if (n) $('#reset').onclick = reset
+  $('#warn').innerHTML = S.on.check && d.check >= EX.asu ? `<div class="callout warn">${icon('info')}<span>Check-in falls on or after the ASU deadline.</span></div>` : ''
+  $('#cap').textContent = `Example: ${EX.task} · ${EX.event} · ${EX.owner} (${EX.seat}) · ASU deadline ${fmt(EX.asu)}`
+}
+
+function reset() {
+  const prev = snap()
+  S = { ...clone(M.REC), mode: S.mode }; commit(prev); render()
+  $('#tl .hd[data-k="club"]')?.focus()
+  toast('Reset to recommended', () => { hist.push(snap()); S = JSON.parse(prev); render(); showSaved() })
+}
+
+// ---- Handles: pointer drag and arrow keys ----
+let drag = null
+function bindHandle(hd) {
+  const k = hd.dataset.k
+  hd.addEventListener('pointerdown', e => {
+    if (e.button) return
+    e.preventDefault(); hd.focus(); hd.setPointerCapture(e.pointerId)
+    drag = { k, prev: snap(), id: e.pointerId }; hd.classList.add('drag')
+  })
+  hd.addEventListener('pointermove', e => {
+    if (!drag || drag.k !== k) return
+    const r = $('#tl').getBoundingClientRect(), i = Math.min(G.n - 1, Math.max(0, Math.floor((e.clientX - r.left) / G.dw)))
+    const next = M.moveTo(S, k, add(G.from, i), EX.asu)
+    if (JSON.stringify(next) !== snap()) { S = next; update() }
+  })
+  const end = () => {
+    if (!drag || drag.k !== k) return
+    try { hd.releasePointerCapture(drag.id) } catch (_) { /* capture already gone */ }
+    const prev = drag.prev; drag = null; hd.classList.remove('drag')
+    commit(prev); render()
+  }
+  hd.addEventListener('pointerup', end); hd.addEventListener('pointercancel', end)
+  hd.addEventListener('keydown', e => {
+    const dir = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1 }[e.key]
+    if (!dir) return
+    e.preventDefault()
+    const next = M.step(S, k, dir)
+    if (JSON.stringify(next) !== snap()) change(next)
+  })
+}
+
+// kit.js wraps #content on DOMContentLoaded, so draw after that and redraw whenever the timeline box changes width.
+let lastW = 0
+const ro = new ResizeObserver(() => { const w = $('#tlwrap').clientWidth; if (w !== lastW && !drag) { lastW = w; render() } })
+const boot = () => { render(); ro.observe($('#tlwrap')) }
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot()
+}</script>
+</body></html>

@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test"
 import { closeRail, noOverflow } from "./helpers"
 import { chartTitles, continueSetup, finishSetup, openConstitution, savedSetupDraft, setupToStart, setupToTeam } from "./setupHelpers"
 
-import { insertedKey, openWorkflow, openWorkflowStep, readWorkflowState, savedWorkflow, savedWorkflowStep } from "./workflowLegacyHelpers"
+import { insertedKey, openAdvanced, openWorkflow, openWorkflowStep, readWorkflowState, savedWorkflow, savedWorkflowStep } from "./workflowLegacyHelpers"
 
 test.beforeEach(async ({ page }) => {
   await page.route("**/api/health", r => r.fulfill({ json: { ok: true, configured: true, provider: "mock", model: "mock" } }))
@@ -26,12 +26,13 @@ test("Settings workflow preserves school dependencies, Undo, manual owners, vers
   let panel = await openWorkflowStep(page, "budget")
   await panel.getByLabel("Task name", { exact: true }).fill("Club budget")
   await panel.getByLabel("Days of work").fill("4")
-  await panel.getByLabel("Done by").selectOption("r-fin")
+  await panel.getByLabel("Who does it", { exact: true }).selectOption("r-fin")
   await expect.poll(async () => (await savedWorkflowStep(page, "budget"))?.estDays).toBe(4)
   const keys = (await savedWorkflow(page)).steps.map(step => step.key)
   await panel.getByRole("button", { name: "Add next", exact: true }).click()
   const added = await insertedKey(page, keys)
-  await expect(page.getByTestId("workflow-builder-details").getByLabel("Done by")).toHaveValue("r-fin")
+  await openAdvanced(page.getByTestId("workflow-builder-details"))
+  await expect(page.getByTestId("workflow-builder-details").getByLabel("Who does it", { exact: true })).toHaveValue("r-fin")
   await closeRail(page)
   await settings.getByRole("button", { name: "Undo edit", exact: true }).click()
   await expect.poll(async () => !!(await savedWorkflowStep(page, added))).toBe(false)
@@ -39,9 +40,9 @@ test("Settings workflow preserves school dependencies, Undo, manual owners, vers
   await expect(panel).toContainText("Locked by a school rule.")
   await expect(panel.getByRole("button", { name: "Delete task", exact: true })).toBeDisabled()
   // The school-rule prerequisite stays: removing it is refused with the rule, and the prerequisite remains listed.
-  const requiredPreviousTask = panel.getByRole("button", { name: "Remove prerequisite Budget Approval", exact: true })
+  const requiredPreviousTask = panel.getByRole("button", { name: "Remove prerequisite Get budget approval", exact: true })
   await requiredPreviousTask.click()
-  await expect(page.getByTestId("workflow-builder").getByRole("alert")).toContainText("must wait for “Budget Approval”")
+  await expect(page.getByTestId("workflow-builder").getByRole("alert")).toContainText("must wait for “Get budget approval”")
   await expect(requiredPreviousTask).toBeVisible()
   await closeRail(page)
   expect((await savedWorkflowStep(page, "purchaseRequest"))?.dependsOn).toContain("budgetApproval")
@@ -52,11 +53,11 @@ test("Settings workflow preserves school dependencies, Undo, manual owners, vers
   expect(standard.versions[0].steps.find((step: { key: string }) => step.key === "budget").title).not.toBe("Club budget")
   expect(standard.versions[1].steps.find((step: { key: string }) => step.key === "budget").title).toBe("Club budget")
   await page.reload()
-  await page.getByRole("button", { name: "Workflow", exact: true }).click()
+  await page.getByRole("button", { name: "Event workflows", exact: true }).click()
   panel = await openWorkflowStep(page, "budget")
   await expect(panel.getByLabel("Task name", { exact: true })).toHaveValue("Club budget")
   await expect(panel.getByLabel("Days of work")).toHaveValue("4")
-  await expect(panel.getByLabel("Done by")).toHaveValue("r-fin")
+  await expect(panel.getByLabel("Who does it", { exact: true })).toHaveValue("r-fin")
   await closeRail(page)
   expect(await noOverflow(page)).toBeLessThanOrEqual(1)
 })

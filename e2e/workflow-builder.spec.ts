@@ -5,7 +5,7 @@ import type { DemoState, Event, Node, StepTemplate, WorkflowMilestoneGraph } fro
 import { addDays } from "../src/lib/dates"
 import { computeSchedule } from "../src/engine/schedule"
 import { noOverflow } from "./helpers"
-import { openMenu, waitForDraftSave } from "./workflowLegacyHelpers"
+import { openAdvanced, openMenu, pasteTasks, waitForDraftSave } from "./workflowLegacyHelpers"
 
 type Version = { name: string; version: number; steps: StepTemplate[]; milestoneGraph?: WorkflowMilestoneGraph; teamMap?: { stepTeams: Record<string, string> } }
 type Template = { id: string; draft?: Omit<Version, "version">; versions: Version[] }
@@ -36,7 +36,7 @@ test.afterEach(() => expect(pageErrors).toEqual([]))
 async function settings(page: Page) {
   await page.goto("/#/settings")
   await closeRail(page)
-  await page.getByRole("button", { name: "Workflow", exact: true }).click()
+  await page.getByRole("button", { name: "Event workflows", exact: true }).click()
   return page.getByTestId("workflow-template-editor")
 }
 
@@ -50,15 +50,14 @@ async function createTemplate(page: Page, name: string, taskNames = names) {
   await openMenu(page, "New workflow", "Blank workflow")
   await page.getByLabel("Workflow name", { exact: true }).fill(name)
   const builder = page.getByTestId("workflow-builder")
-  await builder.getByRole("button", { name: "Quick entry", exact: true }).click()
-  await builder.getByLabel("Task names", { exact: true }).fill(taskNames.join("\n"))
   const saved = await read(page)
-  const role = saved.roles.find(role => role.holderId === saved.viewerId)!
-  await builder.getByRole("combobox", { name: "Assign role", exact: true }).selectOption(role.id)
-  await builder.getByRole("combobox", { name: "Assign team", exact: true }).selectOption(saved.org.workflowTeams![0].id)
-  await builder.getByRole("button", { name: "Add tasks", exact: true }).click()
+  // Paste tasks gives each task the team's default owner (§6a); Club leadership's first role is the viewer's (President).
+  await pasteTasks(page, taskNames, saved.org.workflowTeams![0].id)
+  await expect(builder.getByRole("button", { name: `Edit ${taskNames[0]}`, exact: true })).toBeVisible()
   await page.getByRole("button", { name: "Save version", exact: true }).click()
   await expect.poll(async () => (await templateByName(page, name))?.versions.length).toBe(1)
+  // REVIEW §4 save hint: only a saved version reaches new events.
+  await expect(page.getByTestId("workflow-template-editor").getByText(/^New events use the last saved version \(Version 1\)\./)).toBeVisible()
   return (await templateByName(page, name))
 }
 
@@ -120,7 +119,7 @@ test("the default standard workflow draws its Settings branches and main line as
   const form = page.getByTestId("plan-form").last()
   await form.getByLabel("Event name", { exact: true }).fill("Standard workflow without team setup")
   await form.getByLabel("Date", { exact: true }).fill(addDays((await read(page)).today, 90))
-  await expect(form.getByLabel("Workflow template", { exact: true }).locator("option:checked")).toHaveText("Speaker series · v1")
+  await expect(form.getByLabel("Workflow template", { exact: true }).locator("option:checked")).toHaveText("General event · v1")
   // Events design A v2 (2026-12-02): the form in Details creates the event itself.
   await form.getByRole("button", { name: "Create event" }).click()
   await expect.poll(async () => (await read(page)).events.some(event => event.name === "Standard workflow without team setup")).toBe(true)
@@ -128,7 +127,9 @@ test("the default standard workflow draws its Settings branches and main line as
   const saved = await read(page)
   const event = saved.events.find(event => event.name === "Standard workflow without team setup")!
   const tasks = saved.nodes.filter(node => node.eventId === event.id)
-  expect(tasks.length).toBeGreaterThanOrEqual(31)
+  // §11.5 (Dec 5 2026): an event without funding gets no purchasing chain, so 24 of the 31 standard steps.
+  expect(tasks.length).toBeGreaterThanOrEqual(24)
+  expect(tasks.some(node => node.stepKey === "purchaseRequest")).toBe(false)
   expect(tasks.every(node => node.id === `${event.id}:${node.stepKey}`)).toBe(true)
   await expect(page.getByTestId("flow-chart").locator("button.m-dot")).toHaveCount(tasks.length)
   // A saved-template run draws its template's Settings graph (November 28, 2026), not one row per team.
@@ -167,7 +168,6 @@ test("a second template version creates independent tasks without rewriting an e
   await settings(page)
   await page.getByLabel("Saved workflow", { exact: true }).selectOption(template.id)
   const builder = page.getByTestId("workflow-builder")
-  await builder.getByRole("button", { name: "Flow", exact: true }).click()
   await builder.getByRole("button", { name: `Edit ${names[0]}`, exact: true }).click()
   await page.getByLabel("Task name", { exact: true }).fill("Agree host visit")
   await closeRail(page)
@@ -195,8 +195,8 @@ test("before and next insertion keep the selected task's team and type; Undo res
   const template = await createTemplate(page, "Insertion trial", names.slice(0, 2))
   const original = template.versions[0]
   const builder = page.getByTestId("workflow-builder")
-  await builder.getByRole("button", { name: "Flow", exact: true }).click()
   await builder.getByRole("button", { name: `Edit ${names[1]}`, exact: true }).click()
+  await openAdvanced(page.getByTestId("workflow-builder-details"))
   await page.getByRole("combobox", { name: "Step type", exact: true }).selectOption("situation")
   await page.getByRole("button", { name: "Add before", exact: true }).click()
   await closeRail(page)
@@ -213,6 +213,7 @@ test("before and next insertion keep the selected task's team and type; Undo res
   await waitForDraftSave(page)
   expect((await templateByName(page, "Insertion trial")).draft?.steps).toHaveLength(2)
   await builder.getByRole("button", { name: `Edit ${names[1]}`, exact: true }).click()
+  await openAdvanced(page.getByTestId("workflow-builder-details"))
   await expect(page.getByRole("button", { name: "Add parallel", exact: true })).toHaveCount(0)
   await page.getByRole("button", { name: "Add next", exact: true }).click()
   await closeRail(page)
@@ -228,8 +229,8 @@ test("before and next insertion keep the selected task's team and type; Undo res
 test("dependency connections reject loops and double-clicking an arrow leaves the workflow intact", async ({ page }) => {
   const template = await createTemplate(page, "Safe connections", names.slice(0, 2))
   const builder = page.getByTestId("workflow-builder")
-  await builder.getByRole("button", { name: "Flow", exact: true }).click()
   await builder.getByRole("button", { name: `Edit ${names[1]}`, exact: true }).click()
+  await openAdvanced(page.getByTestId("workflow-builder-details"))
   await page.getByTestId("workflow-builder-details").getByRole("button", { name: "Connect on canvas", exact: true }).click()
   await closeRail(page)
   await builder.getByRole("button", { name: `Edit ${names[0]}`, exact: true }).click()
@@ -248,7 +249,6 @@ test("dependency connections reject loops and double-clicking an arrow leaves th
 test("custom T0 and T+ targets remain valid work on and after the activity day", async ({ page }) => {
   const template = await createTemplate(page, "Visit day and follow-up", ["Host visit", "Thank host"])
   const builder = page.getByTestId("workflow-builder")
-  await builder.getByRole("button", { name: "Flow", exact: true }).click()
   for (const [title, offset] of [["Host visit", "0"], ["Thank host", "2"]]) {
     await builder.getByRole("button", { name: `Edit ${title}`, exact: true }).click()
     // Details swap to the newly selected task one render later; type only once they show this task.
@@ -273,16 +273,16 @@ test("custom T0 and T+ targets remain valid work on and after the activity day",
   expect(template.versions[0].milestoneGraph?.taskAnchors).not.toEqual(updated.versions[1].milestoneGraph?.taskAnchors)
 })
 
-test("the two authoring views share saved IDs and support keyboard, dark mode and narrow screens", async ({ page }, info) => {
+test("the authoring view keeps saved IDs and supports keyboard, dark mode and narrow screens", async ({ page }, info) => {
   await page.emulateMedia({ colorScheme: "dark" })
   const template = await createTemplate(page, "Readable visit")
   const editor = page.getByTestId("workflow-template-editor")
   const builder = page.getByTestId("workflow-builder")
-  const timeline = builder.getByRole("button", { name: "Flow", exact: true })
-  await timeline.focus()
-  await timeline.press("Enter")
-  await expect(builder.getByRole("button", { name: `Edit ${names[0]}`, exact: true })).toBeVisible()
-  await builder.getByRole("button", { name: `Edit ${names[0]}`, exact: true }).click()
+  // Keyboard: a task card opens its details from Enter.
+  const first = builder.getByRole("button", { name: `Edit ${names[0]}`, exact: true })
+  await first.focus()
+  await first.press("Enter")
+  await expect(page.getByTestId("workflow-builder-details")).toHaveAttribute("aria-label", `Details: ${names[0]}`)
   await page.getByLabel("Task name", { exact: true }).fill("Agree company visit")
   await closeRail(page)
   // Switching templates must flush the latest edit without requiring a manual save or a debounce delay.
@@ -298,7 +298,7 @@ test("the two authoring views share saved IDs and support keyboard, dark mode an
   await page.getByLabel("Saved workflow", { exact: true }).selectOption(template.id)
   await expect(builder.getByRole("button", { name: "Edit Agree final company visit", exact: true })).toBeVisible()
   await page.reload()
-  await page.getByRole("button", { name: "Workflow", exact: true }).click()
+  await page.getByRole("button", { name: "Event workflows", exact: true }).click()
   await page.getByLabel("Saved workflow", { exact: true }).selectOption(template.id)
   await expect(builder.getByRole("button", { name: "Edit Agree final company visit", exact: true })).toBeVisible()
   expect((await templateByName(page, "Readable visit")).draft?.steps[0].key).toBe(template.versions[0].steps[0].key)
@@ -315,7 +315,6 @@ test("changing a target in Details preserves its task identity and dependencies 
   const original = template.versions[0]
   const last = original.steps[original.steps.length - 1]
   const builder = page.getByTestId("workflow-builder")
-  await builder.getByRole("button", { name: "Flow", exact: true }).click()
   await closeRail(page)
   const beforeOffset = original.milestoneGraph?.taskAnchors[last.key].offsetDays
   expect(beforeOffset).toBeDefined()
@@ -330,7 +329,7 @@ test("changing a target in Details preserves its task identity and dependencies 
   expect({ key: moved.key, estDays: moved.estDays, ownerRoleId: moved.ownerRoleId, dependsOn: moved.dependsOn }).toEqual({ key: last.key, estDays: last.estDays, ownerRoleId: last.ownerRoleId, dependsOn: last.dependsOn })
   expect(draft.teamMap?.stepTeams).toEqual(original.teamMap?.stepTeams)
   await page.reload()
-  await page.getByRole("button", { name: "Workflow", exact: true }).click()
+  await page.getByRole("button", { name: "Event workflows", exact: true }).click()
   await page.getByLabel("Saved workflow", { exact: true }).selectOption(template.id)
   const restored = (await templateByName(page, "Drag visit timeline")).draft!.steps.find(step => step.key === last.key)!
   expect(restored.anchor).toEqual(moved.anchor)

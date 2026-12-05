@@ -7,6 +7,7 @@ import App from "./App"
 import { StoreProvider } from "./data/store"
 import { UiLogger } from "./components/UiLogger"
 import { errorLine, isChunkLoadError, loadFresh, reloadForNewVersion, stripFreshParam } from "./lib/chunkReload"
+import { serverBuild } from "./server/session"
 import "./styles.css"
 import "./styles/index.css"
 
@@ -68,7 +69,10 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, { failed: 
 const root = document.getElementById("root")
 if (root) {
   stripFreshParam()
-  createRoot(root).render(
+  const app = createRoot(root)
+  // Server mode (docs/server-migration/PLAN.md) loads its own chunk: sign-in, then the club from the server.
+  if (serverBuild()) void import("./server/client/boot").then(m => m.boot(app, ErrorBoundary)).catch(() => { if (!reloadForNewVersion()) app.render(<p role="alert">Platypus could not load. Check the connection, then reload.</p>) })
+  else app.render(
     <StrictMode>
       <ErrorBoundary>
         <StoreProvider>

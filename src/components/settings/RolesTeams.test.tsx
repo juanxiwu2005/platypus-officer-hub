@@ -1,12 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react"
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { MemoryRouter } from "react-router-dom"
 import type { DemoState } from "../../data/types"
 import { StoreProvider } from "../../data/store"
 import { RailProvider } from "../rail/RailContext"
 import { base, current, Details, show } from "../../test/roleViewsFixtures"
 import { PeopleChart } from "./RolesTeams"
-import WorkflowTeams from "./WorkflowTeams"
+import PeopleSettings from "./PeopleSettings"
 
 beforeEach(() => localStorage.clear())
 afterEach(() => { cleanup(); localStorage.clear(); vi.clearAllMocks() })
@@ -18,7 +18,7 @@ const chart = (state: DemoState = base()) => {
 }
 const inspector = () => screen.getByTestId("roles-inspector")
 
-describe("People & roles chart", () => {
+describe("People & teams chart", () => {
   it("draws no inspector beside the chart: a picked role opens in Details, and closing Details deselects it", () => {
     chart()
     expect(screen.queryByTestId("roles-inspector")).toBeNull()
@@ -45,13 +45,16 @@ describe("People & roles chart", () => {
     expect(within(inspector()).getByRole("heading", { level: 3 }).textContent).toBe("Events lead")
   })
 
-  it("a team area opens a read-only team summary", () => {
+  it("without team editing, a team area or chip opens a read-only team summary and cards have no team menu", () => {
     chart()
+    expect(screen.queryByTestId("team-menu-button")).toBeNull()
     fireEvent.click(screen.getByRole("button", { name: "Finance · 12 steps, show team" }))
     expect(within(inspector()).getByRole("heading", { level: 3 }).textContent).toBe("Finance")
     expect(within(inspector()).queryByRole("textbox")).toBeNull()
     expect(within(inspector()).queryByRole("button", { name: "Delete team" })).toBeNull()
-    expect(within(inspector()).getByRole("button", { name: "Change in Workflow" })).toBeTruthy()
+    expect(inspector().textContent).toContain("No lead")
+    fireEvent.click(screen.getByRole("button", { name: "Operations, 2 roles, show team" }))
+    expect(within(inspector()).getByRole("heading", { level: 3 }).textContent).toBe("Operations")
   })
 
   it("shows the contact list with a Team column", () => {
@@ -64,38 +67,91 @@ describe("People & roles chart", () => {
   })
 })
 
-describe("Settings › Workflow › Teams", () => {
-  it("moves a role to another team at once, and Undo puts it back", () => {
-    show(base(), <WorkflowTeams />)
-    const select = screen.getByLabelText("Team for Secretary") as HTMLSelectElement
-    expect(select.selectedOptions[0].textContent).toBe("Operations")
-    fireEvent.change(select, { target: { value: "workflow-marketing" } })
+describe("Settings › People & teams: teams are edited on the Chart (DECISIONS §4)", () => {
+  const zone = (id: string) => screen.getAllByTestId("team-zone").find(e => e.dataset.teamId === id)!
+  it("moves a role with the team menu on its card at once, and Undo puts it back", () => {
+    show(base(), <PeopleSettings />)
+    fireEvent.click(screen.getByRole("button", { name: "Team for Secretary: Operations" }))
+    const menu = screen.getByRole("menu", { name: "Team for Secretary" })
+    expect(within(menu).getByRole("menuitemradio", { name: "Operations" }).getAttribute("aria-checked")).toBe("true")
+    expect(document.activeElement).toBe(within(menu).getByRole("menuitemradio", { name: "Operations" }))
+    fireEvent.keyDown(menu, { key: "ArrowDown" })
+    expect(document.activeElement).toBe(within(menu).getByRole("menuitemradio", { name: "Marketing" }))
+    fireEvent.click(within(menu).getByRole("menuitemradio", { name: "Marketing" }))
+    expect(screen.queryByRole("menu")).toBeNull()
     expect(current.org.workflowRoleTeams!["r-sec"]).toBe("workflow-marketing")
+    expect(within(zone("workflow-marketing")).queryByRole("button")).toBeTruthy()
     fireEvent.click(within(screen.getByRole("status")).getByRole("button", { name: "Undo" }))
     expect(current.org.workflowRoleTeams!["r-sec"]).toBe("workflow-operations")
+    // Escape closes the menu and returns to its button; "Edit Operations" opens the team.
+    const button = screen.getByRole("button", { name: "Team for Secretary: Operations" })
+    fireEvent.click(button)
+    fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" })
+    expect(screen.queryByRole("menu")).toBeNull()
+    expect(document.activeElement).toBe(button)
+    fireEvent.click(button)
+    fireEvent.click(screen.getByRole("menuitem", { name: "Edit Operations" }))
+    expect(within(inspector()).getByLabelText("Name")).toHaveProperty("value", "Operations")
   })
 
-  it("adds, renames and deletes a team; a used team cannot be deleted", () => {
-    show(base(), <WorkflowTeams />)
-    const team = (id: string) => screen.getAllByTestId("workflow-team").find(e => e.dataset.teamId === id)!
-    expect((within(team("workflow-finance")).getByRole("button", { name: "Delete Finance" }) as HTMLButtonElement).disabled).toBe(true)
-    expect(team("workflow-finance").textContent).toContain("Roles are in this team.")
+  it("adds a team, renames it after a pause, recolours it, adds a role and makes it the lead", async () => {
+    show(base(), <PeopleSettings />)
     fireEvent.click(screen.getByRole("button", { name: "+ Team" }))
     const added = current.org.workflowTeams!.at(-1)!
-    expect(added.name).toBe("New team")
-    const name = within(team(added.id)).getByLabelText("Team name")
-    fireEvent.focus(name)
+    expect(added).toMatchObject({ name: "New team", tone: 4 })
+    const name = within(inspector()).getByLabelText("Name")
     fireEvent.change(name, { target: { value: "Finance" } })
-    expect(within(team(added.id)).getByRole("alert").textContent).toBe("Another team has this name.")
+    expect(inspector().textContent).toContain("Another team has this name.")
     fireEvent.change(name, { target: { value: "Outreach" } })
-    expect(current.org.workflowTeams!.at(-1)!.name).toBe("Outreach")
-    fireEvent.click(within(team(added.id)).getByRole("button", { name: "Delete Outreach" }))
-    expect(current.org.workflowTeams!.map(t => t.name)).toEqual(["Club leadership", "Operations", "Marketing", "Finance"])
+    await waitFor(() => expect(current.org.workflowTeams!.at(-1)!.name).toBe("Outreach"))
+    fireEvent.click(within(inspector()).getByRole("button", { name: "Red" }))
+    expect(current.org.workflowTeams!.at(-1)!.tone).toBe(5)
+    expect(within(inspector()).getByLabelText("Team lead")).toHaveProperty("disabled", true)
+    fireEvent.change(within(inspector()).getByLabelText("Add a role"), { target: { value: "r-mkt" } })
+    expect(current.org.workflowRoleTeams!["r-mkt"]).toBe(added.id)
+    fireEvent.change(within(inspector()).getByLabelText("Team lead"), { target: { value: "r-mkt" } })
+    expect(current.org.workflowTeams!.at(-1)!.leadRoleId).toBe("r-mkt")
+    expect(screen.getByRole("button", { name: "Marketing lead, Sam Okafor · Lead" })).toBeTruthy()
+    fireEvent.click(within(inspector()).getByRole("button", { name: "Remove Marketing lead from Outreach" }))
+    expect(current.org.workflowRoleTeams!["r-mkt"]).toBe("")
+    expect(current.org.workflowTeams!.at(-1)!.leadRoleId).toBeUndefined()
   })
 
-  it("is read-only for someone who cannot change workflows", () => {
-    show(base("sam"), <WorkflowTeams />)
-    expect(screen.getByTestId("settings-read-only").textContent).toBe("Managed by Alex Rivera (President).")
+  it("deletes a preset team with the move dialog, saving a workflow version, and Undo brings it back", () => {
+    show(base(), <PeopleSettings />)
+    fireEvent.click(screen.getByRole("button", { name: "Finance · 12 steps, edit team" }))
+    fireEvent.click(within(inspector()).getByRole("button", { name: "Delete team" }))
+    const dialog = screen.getByRole("dialog", { name: "Delete Finance?" })
+    expect(dialog.textContent).toContain("Events already made keep their own copy.")
+    fireEvent.change(within(dialog).getByLabelText("1 role moves to"), { target: { value: "workflow-operations" } })
+    fireEvent.change(within(dialog).getByLabelText("12 steps in 1 workflow move to"), { target: { value: "workflow-leadership" } })
+    fireEvent.click(within(dialog).getByRole("button", { name: "Delete team" }))
+    expect(screen.queryByRole("dialog")).toBeNull()
+    expect(current.org.workflowTeams!.map(t => t.name)).toEqual(["Club leadership", "Operations", "Marketing"])
+    expect(current.org.workflowRoleTeams!["r-fin"]).toBe("workflow-operations")
+    expect(screen.getByRole("button", { name: "Club leadership · 13 steps, edit team" })).toBeTruthy()
+    expect(screen.queryByTestId("roles-inspector")).toBeNull()
+    fireEvent.click(within(screen.getByTestId("team-deleted")).getByRole("button", { name: "Undo" }))
+    expect(current.org.workflowTeams!.map(t => t.name)).toEqual(["Club leadership", "Operations", "Marketing", "Finance"])
+    expect(current.org.workflowRoleTeams!["r-fin"]).toBe("workflow-finance")
+    expect(screen.getByRole("button", { name: "Finance · 12 steps, edit team" })).toBeTruthy()
+  })
+
+  it("Escape closes the delete dialog without deleting", () => {
+    show(base(), <PeopleSettings />)
+    fireEvent.click(screen.getByRole("button", { name: "Marketing · 8 steps, edit team" }))
+    fireEvent.click(within(inspector()).getByRole("button", { name: "Delete team" }))
+    fireEvent.keyDown(document, { key: "Escape" })
+    expect(screen.queryByRole("dialog")).toBeNull()
+    expect(current.org.workflowTeams).toHaveLength(4)
+  })
+
+  it("is read-only for someone who cannot change roles: no + Team, no team menu, no team editor", () => {
+    show(base("sam"), <PeopleSettings />)
     expect(screen.queryByRole("button", { name: "+ Team" })).toBeNull()
+    expect(screen.queryByTestId("team-menu-button")).toBeNull()
+    fireEvent.click(screen.getByRole("button", { name: "Finance · 12 steps, show team" }))
+    expect(within(inspector()).queryByRole("textbox")).toBeNull()
+    expect(within(inspector()).queryByRole("button", { name: "Delete team" })).toBeNull()
   })
 })

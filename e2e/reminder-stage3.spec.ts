@@ -157,9 +157,12 @@ test("an old save is upgraded on load without changing custom settings or histor
   await page.goto("/#/settings?reminders=1")
   await expect(page.getByRole("heading", { level: 1, name: "Settings", exact: true })).toBeVisible()
   await expect(page.getByTestId("reminder-plan-settings")).toHaveText("At most 6 reminders per person a week. Review plan")
-  // Reminders & deadlines shows every number at once (Settings overhaul ⑥B removed the More disclosure).
-  await expect(page.getByRole("navigation", { name: "Settings sections" }).getByRole("button", { name: "Reminders & deadlines", exact: true })).toHaveAttribute("aria-current", "page")
-  await expect(page.getByRole("spinbutton", { name: "Private check day", exact: true })).toHaveValue("11")
+  // Reminders shows every number at once (Settings overhaul ⑥B removed the More disclosure).
+  await expect(page.getByRole("navigation", { name: "Settings sections" }).getByRole("button", { name: "Reminders", exact: true })).toHaveAttribute("aria-current", "page")
+  // Settings redesign §7b: the timeline replaces the private check day. A stored limit of 2 means start, club deadline and check-in.
+  await expect(page.getByTestId("reminder-stage-days-check")).toHaveValue("2")
+  await expect(page.getByTestId("reminder-stage-switch-nudge")).not.toBeChecked()
+  await expect(page.getByTestId("reminder-stage-switch-club")).toBeChecked()
   await expect(page.getByRole("spinbutton", { name: /Legacy reminder/ })).toHaveCount(0)
   expect((await read(page)).org.settings).toEqual(before.org.settings)
   expect((await read(page)).org.settings.silenceProtocol.nudgeDays).toEqual([4, 8])

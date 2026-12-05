@@ -41,10 +41,10 @@ test("participant path: clean browser → shared setup → task → event → ru
   // a few more small actions, so the log has plenty of lines
   for (const path of ["/tasks", "/team", "/funding", "/rules", "/settings"]) { await page.goto(`/#${path}`); await expect(page.getByRole("heading", { level: 1 })).toBeVisible() }
   await closeRail(page)
-  await page.getByTestId("demo-menu").click()
+  await page.getByTestId("test-tools").click()
   await page.getByTestId("clock-1").click()
   await page.getByTestId("clock-3").click()
-  await page.keyboard.press("Escape")   // the Demo menu floats over the page; on a phone the page now starts higher, under it
+  await page.keyboard.press("Escape")   // the Test dialog floats over the page; on a phone the page now starts higher, under it
   await page.getByRole("button", { name: "My preferences" }).click()
   const [download] = await Promise.all([page.waitForEvent("download"), page.getByTestId("export-data").click()])
   const file = JSON.parse(readFileSync((await download.path())!, "utf8"))

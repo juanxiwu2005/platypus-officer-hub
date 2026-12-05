@@ -51,7 +51,11 @@ export type PlaybookAction =
    * (src/data/playbookStarter.ts, kept out of the startup bundle); the reducer still checks them (see `checkedStarter`).
    */
   | { kind: "importStarter"; questions: PlaybookQuestion[]; answers: PlaybookAnswer[] }
-  /** Settings › Playbook (president only). Fields left out keep their current values. */
+  /**
+   * Settings › Playbook (president only). Fields left out keep their current values. Who manages club rules moved to Settings ›
+   * Permissions (`playbook.manage` in the permissions map, DECISIONS §5): `managers` is no longer changed here and is kept only so an
+   * older caller's action still reads.
+   */
   | { kind: "setSettings"; managers?: PlaybookSettings["managers"]; ownTips?: boolean }
   /** "This is wrong" on an answer: any current officer, once per answer. */
   | { kind: "report"; id: string; answerId: string; reason: PlaybookReportReason; note?: string }
@@ -480,10 +484,9 @@ export function changePlaybook(s: DemoState, a: PlaybookAction): DemoState {
     }
     case "setSettings": {
       const was = playbookSettings(s)
-      const managers = a.managers === undefined ? was.managers : MANAGERS.has(a.managers) ? a.managers : null
       const ownTips = a.ownTips === undefined ? was.ownTips : typeof a.ownTips === "boolean" ? a.ownTips : null
-      if (!r.president || managers === null || ownTips === null || (managers === was.managers && ownTips === was.ownTips)) return s
-      return put({ ...p, settings: { managers, ownTips } })
+      if (!r.president || ownTips === null || ownTips === was.ownTips) return s
+      return put({ ...p, settings: { managers: was.managers, ownTips } })
     }
     case "report": {
       const ans = answer(a.answerId), note = str(a.note, MAX_REPORT_NOTE)

@@ -55,7 +55,8 @@ test("no reply produces one actionable follow-up, then an enabled task review in
   const initial = await open(page)
   await openEmail(page, "jordan")
   await approve(page, 1, "jordan")
-  await simulateDate(page, addDays(initial.today, 2))
+  // Settings redesign §1.3/§7b: the nudge counts back from the club deadline (Apr 10 − 3 days = Apr 7), not 2 days after the last email.
+  await simulateDate(page, addDays(initial.today, 6))
   await openHistory(page)
   const noReply = page.getByTestId("rq-no-reply")
   await expect(noReply.getByRole("button", { name: "Follow up", exact: true })).toBeEnabled()
@@ -64,7 +65,7 @@ test("no reply produces one actionable follow-up, then an enabled task review in
   await expect(row(page, "jordan").getByTestId("rq-draft-body")).toHaveValue(/Checking in again on this one\. Could you share a quick update\?/)
   await approve(page, 2, "jordan")
   expect((await read(page)).reminderRuntime!.deliveries.map(d => d.reason)).toEqual(["start", "no_reply"])
-  await simulateDate(page, addDays(initial.today, 4))
+  await simulateDate(page, addDays(initial.today, 8))   // Apr 9: one nudge per assignment, the due reminder is tomorrow
   await openHistory(page)
   await expect(noReply.getByRole("button", { name: "Review task", exact: true })).toBeEnabled()
   await expect(noReply).toContainText("Next check:")

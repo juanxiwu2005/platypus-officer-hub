@@ -1,0 +1,126 @@
+// @vitest-environment node
+import { afterEach, describe, expect, it, vi } from "vitest"
+import { supabaseClubDb, supabaseConfig } from "../../netlify/lib/supabase.mts"
+import type { DemoState } from "../data/types"
+
+// The Supabase REST adapter behind /api/club/* (server migration step 1), against a recorded fetch.
+const URL_ = "https://abcdefghijklmnopqrst.supabase.co"
+type Call = { url: string; init: RequestInit }
+
+function recordFetch(responses: unknown[]) {
+  const calls: Call[] = []
+  vi.stubGlobal("fetch", vi.fn(async (url: string, init: RequestInit = {}) => {
+    calls.push({ url, init })
+    const next = responses.shift()
+    if (next instanceof Response) return next
+    return new Response(JSON.stringify(next ?? []), { status: 200 })
+  }))
+  return calls
+}
+const header = (call: Call, name: string) => (call.init.headers as Record<string, string>)[name]
+
+afterEach(() => vi.unstubAllGlobals())
+
+describe("Supabase club adapter", () => {
+  it("needs a Supabase address and a server key", () => {
+    const env = (values: Record<string, string>) => (name: string) => values[name]
+    expect(supabaseConfig(env({}))).toBeNull()
+    expect(supabaseConfig(env({ SUPABASE_URL: "https://evil.example.com", SUPABASE_SECRET_KEY: "k" }))).toBeNull()
+    expect(supabaseConfig(env({ SUPABASE_URL: `${URL_}/`, SUPABASE_SECRET_KEY: " sb_secret_x " }))).toEqual({ url: URL_, key: "sb_secret_x" })
+    expect(supabaseConfig(env({ SUPABASE_URL: URL_, SUPABASE_SERVICE_ROLE_KEY: "eyJlegacy" }))?.key).toBe("eyJlegacy")
+  })
+
+  it("sends a new secret key only as apikey, and a legacy key also as the bearer", async () => {
+    let calls = recordFetch([[]])
+    await supabaseClubDb({ url: URL_, key: "sb_secret_x" }).membership("u1", "c1")
+    expect(header(calls[0], "apikey")).toBe("sb_secret_x")
+    expect(header(calls[0], "authorization")).toBeUndefined()
+    calls = recordFetch([[]])
+    await supabaseClubDb({ url: URL_, key: "eyJlegacy" }).membership("u1", "c1")
+    expect(header(calls[0], "authorization")).toBe("Bearer eyJlegacy")
+  })
+
+  it("checks a person's token with Supabase Auth and treats 401 as signed out", async () => {
+    const calls = recordFetch([{ id: "u1", email: "a@example.test" }, new Response("{}", { status: 401 })])
+    const db = supabaseClubDb({ url: URL_, key: "sb_secret_x" })
+    expect(await db.userFromToken("tok")).toEqual({ id: "u1", email: "a@example.test" })
+    expect(calls[0].url).toBe(`${URL_}/auth/v1/user`)
+    expect(header(calls[0], "authorization")).toBe("Bearer tok")
+    expect(await db.userFromToken("expired")).toBeNull()
+  })
+
+  it("saves through the database function with the version and an audit note (compare and swap)", async () => {
+    const calls = recordFetch([5, null])
+    const db = supabaseClubDb({ url: URL_, key: "sb_secret_x" })
+    const state = { org: { name: "Guild" } } as DemoState
+    const audit = { userId: "u1", personId: "p1", actions: ["saveProfile", "toggleStep"] }
+    expect(await db.saveClub("c1", 4, state, "Guild", audit)).toBe(true)
+    expect(calls[0].url).toBe(`${URL_}/rest/v1/rpc/save_club`)
+    expect(calls[0].init.method).toBe("POST")
+    expect(JSON.parse(String(calls[0].init.body))).toEqual({ p_club: "c1", p_from: 4, p_state: state, p_name: "Guild", p_actor: "u1", p_person: "p1", p_actions: ["saveProfile", "toggleStep"] })
+    expect(await db.saveClub("c1", 4, state, "Guild", audit)).toBe(false)
+  })
+
+  it("sends the acted-as seat to save_club only during test-mode member switching", async () => {
+    const calls = recordFetch([6])
+    const db = supabaseClubDb({ url: URL_, key: "sb_secret_x" })
+    const state = { org: { name: "Guild" } } as DemoState
+    expect(await db.saveClub("c1", 5, state, "Guild", { userId: "u1", personId: "p1", actions: ["setAi"], actingAs: "p2" })).toBe(true)
+    expect(JSON.parse(String(calls[0].init.body))).toMatchObject({ p_actor: "u1", p_person: "p1", p_acting_as: "p2" })
+  })
+
+  it("reads memberships with the club name, and runs create and join through the database functions", async () => {
+    const calls = recordFetch([[{ club_id: "c1", person_id: "p1", is_admin: true, clubs: { name: "Guild" } }], [{ club_id: "c9", club_version: 1 }], [{ club_id: "c9", outcome: "seat_taken" }]])
+    const db = supabaseClubDb({ url: URL_, key: "sb_secret_x" })
+    expect(await db.memberships("u1")).toEqual([{ club_id: "c1", person_id: "p1", is_admin: true, name: "Guild" }])
+    expect(await db.createClub("u1", "Guild", "inv", "p1", {} as DemoState)).toEqual({ outcome: "created", clubId: "c9" })
+    expect(calls[1].url).toBe(`${URL_}/rest/v1/rpc/create_club`)
+    expect(await db.joinClub("u2", "inv", "p2")).toBe("seat_taken")
+  })
+
+  it("passes on the one-club-per-account refusals from create_club and join_club", async () => {
+    recordFetch([
+      [{ club_id: "c9", club_version: 1, outcome: "created" }],
+      [{ club_id: null, club_version: null, outcome: "already_in_other_club" }],
+      [{ club_id: "c9", outcome: "already_in_other_club" }],
+      [{ club_id: "c9", outcome: "already_member" }],
+      [{ club_id: "c9", outcome: "something_else" }],
+    ])
+    const db = supabaseClubDb({ url: URL_, key: "sb_secret_x" })
+    expect(await db.createClub("u1", "Guild", "inv", "p1", {} as DemoState)).toEqual({ outcome: "created", clubId: "c9" })
+    expect(await db.createClub("u1", "Guild", "inv", "p1", {} as DemoState)).toEqual({ outcome: "already_in_other_club" })
+    expect(await db.joinClub("u1", "inv", "p2")).toBe("already_in_other_club")
+    expect(await db.joinClub("u1", "inv", "p2")).toBe("already_member")
+    await expect(db.joinClub("u1", "inv", "p2")).rejects.toThrow("join_club returned no outcome")
+  })
+
+  it("fails without passing Supabase's own error text on", async () => {
+    recordFetch([new Response("relation secret_table does not exist", { status: 500 })])
+    await expect(supabaseClubDb({ url: URL_, key: "sb_secret_x" }).loadClub("c1")).rejects.toThrow("Supabase REST 500")
+  })
+
+  it("reads is_test only while the test tools are on, so a database without the test migration keeps working", async () => {
+    let calls = recordFetch([[]])
+    await supabaseClubDb({ url: URL_, key: "sb_secret_x" }).loadClub("c1")
+    expect(calls[0].url).toBe(`${URL_}/rest/v1/clubs?select=id,name,invite_code,state,version,timezone&id=eq.c1`)
+    calls = recordFetch([[], []])
+    const db = supabaseClubDb({ url: URL_, key: "sb_secret_x" }, { testTools: true })
+    await db.loadClub("c1")
+    await db.clubByInvite("inv")
+    expect(calls.map(c => c.url)).toEqual([
+      `${URL_}/rest/v1/clubs?select=id,name,invite_code,state,version,timezone,is_test&id=eq.c1`,
+      `${URL_}/rest/v1/clubs?select=id,name,invite_code,state,version,timezone,is_test&invite_code=eq.inv`,
+    ])
+  })
+
+  it("saves a test tool's change through save_club_test_change, which backs up and audits in one transaction", async () => {
+    const calls = recordFetch([7, null])
+    const db = supabaseClubDb({ url: URL_, key: "sb_secret_x" }, { testTools: true })
+    const state = { org: { name: "Guild" } } as DemoState
+    expect(await db.saveTestChange("c1", 6, state, "Guild", { userId: "u1", personId: "p1", tool: "clock", date: "2026-12-10" })).toBe(true)
+    expect(calls[0].url).toBe(`${URL_}/rest/v1/rpc/save_club_test_change`)
+    expect(JSON.parse(String(calls[0].init.body))).toEqual({ p_club: "c1", p_from: 6, p_state: state, p_name: "Guild", p_actor: "u1", p_person: "p1", p_tool: "clock", p_date: "2026-12-10" })
+    expect(await db.saveTestChange("c1", 6, state, "Guild", { userId: "u1", personId: "p1", tool: "reset" })).toBe(false)
+    expect(JSON.parse(String(calls[1].init.body))).toMatchObject({ p_tool: "reset", p_date: null })
+  })
+})

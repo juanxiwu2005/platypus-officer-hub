@@ -1,0 +1,202 @@
+import { reducer, withOrgSettingsDefaults, type Action } from "../data/store"
+import { seedDemo } from "../data/seed"
+import { clubDraft } from "../data/settings"
+import { isOfficer, isPresident } from "../data/permissions"
+import { withPermissionMap } from "../data/capabilities"
+import { withWorkflowTeams } from "../data/workflowTeamDefaults"
+import type { DemoState } from "../data/types"
+import { withStandardTemplateName } from "../data/workflowTemplates"
+import { validDate } from "../lib/commands"
+import { daysBetween } from "../lib/dates"
+import { MAX_ACTIONS_PER_REQUEST, MAX_CLOCK_DAYS, SERVER_REFUSED_ACTIONS, type CreateRequest } from "./contract"
+
+/**
+ * The server's club rules (server migration step 1, docs/server-migration/PLAN.md). Pure functions: no network, no storage.
+ * The server runs the app's own reducer as the signed-in person, so a change the app refuses for that person is refused here too.
+ */
+
+/** The time zone a club has until it names its own (Arizona keeps no daylight saving time). */
+export const DEFAULT_TIME_ZONE = "America/Phoenix"
+
+/** The calendar date at `now` in an IANA time zone, as YYYY-MM-DD. An unknown zone name falls back to the default zone. */
+export function dateIn(timeZone: string, now: number): string {
+  const format = (zone: string) => new Intl.DateTimeFormat("en-CA", { timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(now))
+  try { return format(timeZone) } catch { return format(DEFAULT_TIME_ZONE) }
+}
+
+/** Today's date in Arizona, as YYYY-MM-DD. */
+export const arizonaToday = (now: number): string => dateIn(DEFAULT_TIME_ZONE, now)
+
+/**
+ * Move the club's date forward to `today`, running each day's follow-ups as the app's clock does. The clock may only be moved by
+ * a club lead, so the server runs it as the first person the app lets do it. A club without a lead just takes the new date.
+ */
+export function catchUpToday(state: DemoState, today: string): DemoState {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(today) || state.today >= today) return state
+  let next = state
+  let days = daysBetween(next.today, today)
+  while (days > 0) {
+    const step = Math.min(30, days)
+    const moved = asLead(next, step)
+    if (!moved) return { ...next, today }
+    next = moved
+    days -= step
+  }
+  return { ...next, viewerId: state.viewerId }
+}
+
+function asLead(state: DemoState, days: number): DemoState | null {
+  for (const person of state.people) {
+    const viewed = { ...state, viewerId: person.id }
+    const moved = reducer(viewed, { type: "advanceClock", days })
+    if (moved !== viewed) return moved
+  }
+  return null
+}
+
+/** What the server does to an action before running it: the invite code on saveProfile acts for another person, so it is dropped. */
+export function serverAction(action: Action): Action {
+  if (action.type === "saveProfile" && action.invite !== undefined) {
+    const { invite: _invite, ...own } = action
+    void _invite
+    return own
+  }
+  return action
+}
+
+export const isAction = (value: unknown): value is Action => typeof value === "object" && value !== null && typeof (value as { type?: unknown }).type === "string"
+
+/**
+ * Run `actions` on the club as `personId`. Each action the server's list refuses, or the app's rules leave unchanged, is skipped
+ * and its index reported in `refused`. A club stored before the permissions map is migrated first (withPermissionMap), so the
+ * rights it runs with are exactly the ones it had. The stored viewerId is not meaningful on the server; the result keeps the person's id.
+ */
+export function applyForPerson(state: DemoState, personId: string, actions: readonly Action[]): { state: DemoState; refused: number[] } {
+  // A club saved before the permissions map gets it first, from its older fields, as the browser does on load (capabilities.ts).
+  // Stored data from an older build: the browser's load path runs the same migrations (store.tsx normalizeLoadedDemo).
+  // Teams: the same one-time migration as the browser's load (withWorkflowTeams), so both modes place roles alike (REVIEW §3).
+  // The club rules too: a missing rule gets its default, the withdrawn "I review, then I send" becomes "I review, then Platypus sends",
+  // and the reminder timeline is filled from the reminder limit (DECISIONS §7a, §7b).
+  let current: DemoState = { ...withWorkflowTeams(withPermissionMap(withStandardTemplateName(withOrgSettingsDefaults(state)))), viewerId: personId }
+  const refused: number[] = []
+  actions.forEach((raw, index) => {
+    if (!isAction(raw) || SERVER_REFUSED_ACTIONS.has(raw.type)) { refused.push(index); return }
+    let next: DemoState
+    try { next = reducer(current, serverAction(raw)) } catch { refused.push(index); return }
+    if (next === current) { refused.push(index); return }
+    // A reducer path that changes who is viewing would act for someone else next time.
+    current = { ...next, viewerId: personId }
+  })
+  // Nothing applied: the stored club is not rewritten just for the migration (its older fields still give the same rights).
+  return { state: refused.length === actions.length ? { ...state, viewerId: personId } : current, refused }
+}
+
+/**
+ * What the server's test switches allow for one club (DECISIONS.md §10). `viewAs`: the legacy PLATYPUS_TEST_VIEW_AS, member
+ * switching only. `tools`: PLATYPUS_TEST_TOOLS, member switching and the test tools, both only in a club marked `is_test`.
+ */
+export interface TestGate { viewAs: boolean; tools: boolean; isTest: boolean }
+
+export const NO_TEST_GATE: TestGate = { viewAs: false, tools: false, isTest: false }
+
+/**
+ * Test-mode member switching (docs/server-migration/PLAN.md): whether this seat may run requests as another member. Only with a
+ * test switch on (the legacy view-as switch, or the test tools in a test club), and only for the seat that holds the club's
+ * president role in the club's current record.
+ */
+export const mayTestViewAs = (state: DemoState, ownPersonId: string, gate: TestGate): boolean =>
+  (gate.viewAs || (gate.tools && gate.isTest)) && isPresident(state, ownPersonId)
+
+/** The test tools (reset, start fresh, move clock): only with PLATYPUS_TEST_TOOLS on, in a test club, for its president's seat. */
+export const mayUseTestTools = (state: DemoState, ownPersonId: string, gate: TestGate): boolean =>
+  gate.tools && gate.isTest && isPresident(state, ownPersonId)
+
+/**
+ * The test tools "Reset demo data" (`withSample`) and "Start fresh club": the club's own first-time setup run again on its current
+ * name, roles and people, with or without the fictional sample scenario (startWorkspace). Events, tasks and contacts are replaced;
+ * people, seats and the invite code stay, so every account keeps its seat. Runs as `presidentId`. Null when the setup refuses.
+ */
+export function rebuildClub(state: DemoState, presidentId: string, withSample: boolean): DemoState | null {
+  const invite = state.org.inviteCode
+  if (!/^[a-f0-9-]{36}$/i.test(invite ?? "")) return null
+  const settings = state.org.settings
+  const asPresident: DemoState = { ...state, viewerId: presidentId }
+  let next: DemoState
+  try {
+    next = reducer(asPresident, {
+      type: "completeSetup", draft: clubDraft(state), event: null, date: "", inviteCode: invite, sample: withSample,
+      taskDueDays: settings.taskDueDays, clubBufferBusinessDays: settings.clubBufferBusinessDays, reminderMode: settings.reminderMode ?? null,
+    })
+  } catch { return null }
+  return next === asPresident ? null : { ...next, viewerId: presidentId }
+}
+
+/**
+ * The test tool "Move clock": the club's date moves forward to `date` (YYYY-MM-DD), running each day's follow-ups as the app's
+ * clock does (catchUpToday). Only forward, and at most MAX_CLOCK_DAYS. Null for any other date.
+ */
+export function moveClubClock(state: DemoState, date: unknown): DemoState | null {
+  if (typeof date !== "string" || !validDate(date)) return null
+  const days = daysBetween(state.today, date)
+  if (days < 1 || days > MAX_CLOCK_DAYS) return null
+  return catchUpToday(state, date)
+}
+
+export type Actor = { ok: true; personId: string; actingAs?: string } | { ok: false }
+
+/**
+ * The person a request runs as. No `actAs`, or the account's own seat: the seat. Otherwise the named person, only when
+ * mayTestViewAs allows it and the person is in this club's record; anything else is `{ ok: false }`.
+ */
+export function actorFor(state: DemoState, ownPersonId: string, actAs: unknown, gate: TestGate): Actor {
+  if (actAs === undefined || actAs === null || actAs === "" || actAs === ownPersonId) return { ok: true, personId: ownPersonId }
+  if (typeof actAs !== "string" || actAs.length > 100 || !mayTestViewAs(state, ownPersonId, gate)) return { ok: false }
+  if (!state.people.some(p => p.id === actAs)) return { ok: false }
+  return { ok: true, personId: actAs, actingAs: actAs }
+}
+
+/** Check the actions list a browser sent: an array of 1 to MAX_ACTIONS_PER_REQUEST objects with a type. */
+export function validActions(value: unknown): value is Action[] {
+  return Array.isArray(value) && value.length >= 1 && value.length <= MAX_ACTIONS_PER_REQUEST && value.every(isAction)
+}
+
+/**
+ * The club as one member sees it: the same record with viewerId set to their person. A calendar link is a secret (DECISIONS §9c):
+ * each account receives only its own (`ownerId`, the signed-in seat, also while viewing as someone else in a test club).
+ */
+export function personalize(state: DemoState, personId: string, ownerId: string = personId): DemoState {
+  const people = state.people.some(p => p.calendarLink !== undefined && p.id !== ownerId)
+    ? state.people.map(p => {
+      if (p.calendarLink === undefined || p.id === ownerId) return p
+      const { calendarLink: _secret, ...rest } = p
+      void _secret
+      return rest
+    })
+    : state.people
+  return { ...state, people, viewerId: personId }
+}
+
+/** Whether `personId` is a seat an invite may claim: a current officer in the club's record. */
+export function claimableSeat(state: DemoState, personId: string): boolean {
+  const person = state.people.find(p => p.id === personId)
+  return Boolean(person && isOfficer(person))
+}
+
+export type NewClub = { ok: true; state: DemoState; personId: string; name: string; invite: string } | { ok: false }
+
+/**
+ * Build a brand-new club from the founder onboarding's completeSetup action, on a fresh starting record dated today.
+ * Nothing from the browser's own saved club is used (Juanxi, 2026-12-03: every account starts fresh).
+ */
+export function newClub(request: CreateRequest | undefined, today: string): NewClub {
+  const action = request?.action
+  if (!isAction(action) || action.type !== "completeSetup") return { ok: false }
+  const start = seedDemo(today, "v2")
+  let state: DemoState
+  // A real club starts with its own data only: no fictional sample scenario.
+  try { state = reducer(start, { ...action, sample: false }) } catch { return { ok: false } }
+  if (state === start || !state.org.setupCompletedOn) return { ok: false }
+  const name = state.org.name.trim()
+  if (!name || !/^[a-f0-9-]{36}$/i.test(state.org.inviteCode ?? "")) return { ok: false }
+  return { ok: true, state, personId: state.viewerId, name, invite: state.org.inviteCode }
+}

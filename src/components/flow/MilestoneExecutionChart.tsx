@@ -12,12 +12,14 @@ import { statusStyles } from "../ui"
 import { useRail } from "../rail/RailContext"
 import { buildLaneLayout } from "../workflowBuilder/laneLayout"
 import { projectMilestoneExecution } from "./milestoneExecution"
+import { currentRunTeams } from "../../data/workflowTeamSettings"
+import { teamTone } from "../../engine/teamOrgChart"
 import "../workflowBuilder/lane-editor.css"
 import "./milestoneExecution.css"
 
 interface Props { state: DemoState; sched: Schedule; forecast: Forecast; eventId: string; selectedId: string | null; onSelect: (id: string) => void }
 /** The same tones and readable zoom as Settings → Workflow, so a run looks like its template there. */
-const TONES = 6, READABLE_ZOOM = 0.85, MIN_ZOOM = 0.5
+const READABLE_ZOOM = 0.85, MIN_ZOOM = 0.5
 
 /**
  * Execution draws the template's Settings geometry (buildLaneLayout): the main line, one row per team branch and
@@ -25,7 +27,8 @@ const TONES = 6, READABLE_ZOOM = 0.85, MIN_ZOOM = 0.5
  */
 export function MilestoneExecutionChart({ state, sched, forecast, eventId, selectedId, onSelect }: Props) {
   const event = state.events.find(item => item.id === eventId)
-  const projection = useMemo(() => event ? projectMilestoneExecution(event, state.nodes) : null, [event, state.nodes])
+  // Team names and colours as the club has them now; a team deleted since keeps the event's own name (REVIEW §3 finding 4).
+  const projection = useMemo(() => { const p = event ? projectMilestoneExecution(event, state.nodes) : null; return p ? { ...p, teams: currentRunTeams(state, p.teams) } : null }, [event, state.nodes, state.org.workflowTeams])
   // Settings keeps empty branches to add tasks to; an activity shows only branches that still hold tasks.
   const graph = useMemo(() => projection?.graph ? { ...projection.graph, teamBranches: projection.graph.teamBranches.filter(branch => branch.stepIds.length) } : null, [projection])
   const viewport = useRef<HTMLDivElement>(null), [available, setAvailable] = useState(940)
@@ -73,10 +76,7 @@ export function MilestoneExecutionChart({ state, sched, forecast, eventId, selec
     return () => rail.setWorkflowDetail(null)
   }, [station, event, graph, projection, rail.setWorkflowDetail])
   const selectTask = (node: Node) => { setStationId(null); onSelect(node.id) }
-  const toneOf = (teamId: string) => {
-    const index = projection?.teams.findIndex(team => team.id === teamId) ?? -1
-    return index < 0 ? "none" : String(index % TONES)
-  }
+  const toneOf = (teamId: string) => String(teamTone(projection?.teams ?? [], teamId) ?? "none")
   // `tone` is the branch line the dot sits on, so its ring has the line's colour; main-line dots take the main line's.
   const renderTask = (key: string, x: number, y: number, shared = false, tone = "none") => {
     const node = projection?.nodeByStep.get(key)

@@ -74,7 +74,7 @@ test("New chat discards a pending answer and a fresh request can finish", async 
     release()
     await expect(page.getByTestId("ai-wait")).toHaveCount(0)
     const saved = await savedDemo(page)
-    expect(saved.nodes.find(node => node.id === "e-night:finalcheck")?.title).toBe("Full Check Alert Changes")
+    expect(saved.nodes.find(node => node.id === "e-night:finalcheck")?.title).toBe("Run the final check")
     expect(saved.changeSets.some(set => set.ops.some(op => op.op === "rename_task" && op.title === "Discarded fictional task title"))).toBe(false)
   } finally {
     release()

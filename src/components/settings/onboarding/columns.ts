@@ -1,5 +1,5 @@
 import type { Role, WorkflowTeam } from "../../../data/types"
-import { NOT_IN_TEAM, TEAM_TONES } from "../../../engine/teamOrgChart"
+import { NOT_IN_TEAM, teamTone } from "../../../engine/teamOrgChart"
 
 /**
  * The onboarding matrix's team header row (template v2, contract Section 8 item 5): role columns grouped under the teams of
@@ -9,20 +9,20 @@ export interface RoleColumnGroup {
   /** Null for "Not in a team". */
   teamId: string | null
   name: string
-  /** The team's tone (`wfx-tone-N`, its index in `workflowTeams` % TEAM_TONES), the same as Roles & teams and Workflow. Null: no team. */
+  /** The team's colour (`wfx-tone-N`, teamTone), the same as People & teams and Workflow. Null: no team. */
   tone: number | null
   roleIds: string[]
 }
 
 /**
  * Teams in `workflowTeams` order, each with its roles in role order; a team without roles has no columns and is left out.
- * Roles whose team is missing or unknown, and advisors (who never join workflow teams, as in teamOrgChart), come last under
+ * Roles whose team is missing or unknown, and advisors (who never join a team, as in teamOrgChart), come last under
  * "Not in a team".
  */
 export function roleColumnGroups(roles: readonly Role[], teams: readonly WorkflowTeam[] = [], roleTeams: Readonly<Record<string, string>> = {}): RoleColumnGroup[] {
   const index = new Map(teams.map((t, i) => [t.id, i]))
   const teamOf = (r: Role) => r.fn === "advisor" ? null : index.has(roleTeams[r.id]) ? roleTeams[r.id] : null
-  const groups: RoleColumnGroup[] = teams.map((t, i) => ({ teamId: t.id, name: t.name, tone: i % TEAM_TONES, roleIds: [] }))
+  const groups: RoleColumnGroup[] = teams.map(t => ({ teamId: t.id, name: t.name, tone: teamTone(teams, t.id), roleIds: [] }))
   const none: RoleColumnGroup = { teamId: null, name: NOT_IN_TEAM, tone: null, roleIds: [] }
   for (const r of roles) {
     const id = teamOf(r)

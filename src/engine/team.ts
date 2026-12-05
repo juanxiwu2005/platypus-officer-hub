@@ -2,7 +2,7 @@ import type { DemoState, FreeSlot, Node, Person } from "../data/types"
 import { addDays, fromISO } from "../lib/dates"
 import { minutes } from "../data/settings"
 import { validDate } from "../lib/commands"
-import { HOLIDAYS, busyDays, personalWorkDay, studentOffReason } from "./calendar"
+import { HOLIDAYS, busyDays, personalWorkDay, scheduledBusyWeeks, studentOffReason } from "./calendar"
 import { isInActionHorizon, myOpenWork } from "../data/myWork"
 
 /** Shared with Tasks and the Plan badge (src/data/myWork.ts): a two-week action horizon. */
@@ -28,7 +28,7 @@ export function workload(s: DemoState, personId: string) {
   // The same open work as the person's Plan badge and "My tasks" view, without unowned work (it is nobody's load yet).
   const nodes = myOpenWork(s, personId)
   const person = s.people.find(p => p.id === personId)
-  const busySoon = !!person?.busyWeeks.some(w => w <= through && addDays(w, 6) >= s.today)
+  const busySoon = scheduledBusyWeeks(person).some(w => w <= through && addDays(w, 6) >= s.today)
   const load = nodes.reduce((sum, n) => sum + effort(n) * impact(s, n) * urgency(s, n), 0) * (busySoon ? 1.2 : 1)
   // These are signals, not a quota. We never show the internal score or an amount of "remaining capacity".
   const band = load < 4.5 ? "Room to help" : load < 20 ? "Focused" : "Needs support"
@@ -71,8 +71,8 @@ function covers(p: Person, day: number, from: number, to: number) {
 export function commonMeetingSlots(s: DemoState, ids: string[], date: string, duration: number): { slots: { from: string; to: string }[]; reason: string | null } {
   if (!validDate(date) || date < s.today || ![15, 30, 60, 90].includes(duration) || !ids.length || new Set(ids).size !== ids.length || ids.some(id => !s.people.some(p => p.id === id))) return { slots: [], reason: "Choose a current/future date, a duration, and at least one officer." }
   const people = ids.map(id => s.people.find(p => p.id === id)!)
-  const unavailable = people.filter(p => !personalWorkDay(p.busyWeeks)(date))
-  if (unavailable.length) return { slots: [], reason: "No club meeting on this date: a busy week, ASU closure, finals or semester break applies. Specific private busy dates stay in each officer's settings." }
+  const unavailable = people.filter(p => !personalWorkDay(scheduledBusyWeeks(p))(date))
+  if (unavailable.length) return { slots: [], reason: "No club meeting on this date: an ASU closure, finals or semester break applies." }
   const missing = people.filter(p => !Array.from({ length: GRID_ROWS }, (_, k) => availableAt(p, date, GRID_FROM + k * GRID_STEP)).some(Boolean))
   if (missing.length) return { slots: [], reason: `${missing.map(p => p.name).join(", ")} has not shared a free slot for this weekday.` }
   const slots = []
@@ -164,11 +164,11 @@ export interface MeetingSuggestion { date: string; from: number; to: number; bus
 /** Meeting time v6 (Juanxi, 2026-12-02): at most three suggested times, one per day, from today on.
  * Days where everyone is free come first, then days where exactly one attendee is not (only with three or more attendees).
  * The list depends only on the attendees, the length and saved availability, so picking one never reshuffles the others.
- * A person counts as not free on ASU closure, finals or break days and in their own busy weeks. */
+ * A person counts as not free on ASU closure, finals or break days (busy weeks no longer count, DECISIONS §9b). */
 export function suggestMeetingTimes(s: DemoState, ids: string[], duration: number, days = 28, limit = 3): MeetingSuggestion[] {
   const people = ids.map(id => s.people.find(p => p.id === id)).filter((p): p is Person => !!p)
   if (people.length < 2 || duration < GRID_STEP || duration % GRID_STEP) return []
-  const off = new Map(people.map(p => [p.id, busyDays(p.busyWeeks)]))
+  const off = new Map(people.map(p => [p.id, busyDays(scheduledBusyWeeks(p))]))
   const everyone: MeetingSuggestion[] = [], oneShort: MeetingSuggestion[] = []
   for (let i = 0; i < days; i++) {
     const date = addDays(s.today, i)

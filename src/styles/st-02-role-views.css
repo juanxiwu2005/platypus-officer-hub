@@ -1,13 +1,40 @@
 /* Settings overhaul ②B/③B, the role views: Permissions, My preferences and Workflow › Teams. The section card, head, save line and
    read-only line are st-01-settings.css (the shell's). Tokens only (docs/DESIGN_TOKENS.md, AGENTS.md §6); no motion. */
 
-/* ---- Permissions: "Who can do what" and the roles that may also create events ---- */
-.pm-wrap { margin-bottom: var(--s6); }
-/* Row headers read as the rule itself, not as column labels; they wrap rather than squeeze the Who column. */
-.pm-table tbody th { padding: var(--s4) var(--s5); color: var(--ink); font-size: var(--fs-md); white-space: normal; vertical-align: middle; }
-.pm-roles { display: grid; gap: var(--s4); margin: var(--s5) 0 0; padding: 0; border: 0; min-width: 0; }
-.pm-roles legend { padding: 0; margin-bottom: var(--s3); }
-.pm-roles label { display: flex; align-items: center; gap: var(--s4); min-height: 32px; overflow-wrap: anywhere; }
+/* ---- Permissions: the rights × roles matrix (Settings redesign, DECISIONS §5b: rows about 36 px, 32 px targets, tighter gaps) ---- */
+.st-section:has(.pm-table) { gap: var(--s5); }
+.st-section:has(.pm-table) .st-body { gap: var(--s5); }
+.st-section:has(.pm-table) .st-intro { margin-top: calc(var(--s3) * -1); }
+.pm-diff { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s4); min-height: 20px; margin: 0; color: var(--muted); font-size: var(--fs-sm); }
+.pm-dot { display: inline-block; width: 8px; height: 8px; border-radius: var(--r-circle); background: var(--warn); }
+.pm-wrap { margin: 0; }
+.pm-table { width: max-content; min-width: 100%; font-size: var(--fs-sm); }
+.pm-table th, .pm-table td { height: auto; padding: var(--s1) var(--s2); vertical-align: middle; }
+.pm-table thead th { padding: var(--s3) var(--s2); vertical-align: bottom; background: var(--surface-2); }
+/* The rule names stay in view while the role columns scroll sideways. */
+.pm-table .pm-right { position: sticky; left: 0; z-index: var(--z-raised); min-width: 240px; height: 36px; padding: var(--s1) var(--s4) var(--s1) var(--s5); background: var(--surface); color: var(--ink); font-size: var(--fs-sm); font-weight: 500; white-space: normal; text-align: left; }
+.pm-table thead .pm-right { background: var(--surface-2); color: var(--muted); }
+.pm-table .pm-right > span { margin-right: var(--s4); }
+.pm-where { font-size: var(--fs-xs); font-weight: 400; white-space: nowrap; }
+.pm-table .pm-col { width: 88px; min-width: 72px; text-align: center; white-space: normal; }
+.pm-rn { display: block; color: var(--ink); font-size: var(--fs-sm); line-height: 1.25; }
+.pm-rh { display: block; margin-top: var(--s1); color: var(--muted); font-size: var(--fs-xs); font-weight: 400; }
+.pm-table tr.pm-group th { height: auto; padding: var(--s3) var(--s5); background: var(--surface-2); color: var(--ink); font-size: var(--fs-sm); font-weight: 600; text-align: left; }
+.pm-table tbody tr:not(.pm-group):hover > * { background: var(--lane); }
+.pm-cell { position: relative; display: inline-grid; place-items: center; width: 32px; height: 32px; border-radius: var(--r-sm); cursor: pointer; }
+.pm-cell input { margin: 0; cursor: inherit; }
+.pm-cell input:disabled { cursor: default; }
+.pm-cell .pm-dot { position: absolute; top: var(--s1); right: var(--s1); width: 7px; height: 7px; }
+.st-body:disabled .pm-cell { cursor: default; }
+.pm-fixed { display: grid; gap: var(--s3); }
+.pm-fixed ul { display: flex; flex-wrap: wrap; gap: var(--s2) var(--s6); margin: 0; padding-left: var(--s6); color: var(--ink); font-size: var(--fs-sm); }
+@media (max-width: 560px) {
+  .st-section:has(.pm-table) { padding: var(--s5); }
+  /* A fixed width, so a long rule name wraps instead of widening the sticky column past the screen and covering the role columns. */
+  .pm-table .pm-right { width: 168px; min-width: 168px; padding-left: var(--s4); }
+  .pm-table .pm-col { width: 64px; min-width: 56px; }
+  .pm-fixed ul { display: grid; }
+}
 
 /* ---- My preferences: one group per kind of setting, divided by a line ---- */
 .my-group { margin: var(--s6) 0 0; padding: var(--s6) 0 0; border: 0; border-top: 1px solid var(--line); min-width: 0; }
@@ -16,9 +43,3 @@
 .my-weeks { display: grid; gap: var(--s3); margin: 0; padding: 0; list-style: none; }
 .my-weeks li { display: flex; align-items: center; justify-content: space-between; gap: var(--s4); padding: var(--s3) var(--s5); border-radius: var(--r-sm); background: var(--surface-2); }
 
-/* ---- Workflow › Teams: one row per team in its canvas colour, then each role's team ---- */
-.wt-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); gap: var(--s5); margin: 0 0 var(--s7); padding: 0; list-style: none; }
-.wt-team { display: grid; gap: var(--s4); align-content: start; min-width: 0; padding: var(--s5); border: 1px solid color-mix(in srgb, var(--wfx-team) 22%, transparent); border-left: 4px solid var(--wfx-team); border-radius: var(--r-md); background: color-mix(in srgb, var(--wfx-team) 6%, var(--surface)); }
-.wt-team p { margin: 0; overflow-wrap: anywhere; }
-.wt-roles { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); gap: var(--s5); }
-.wt-role { display: grid; gap: var(--s2); min-width: 0; overflow-wrap: anywhere; }

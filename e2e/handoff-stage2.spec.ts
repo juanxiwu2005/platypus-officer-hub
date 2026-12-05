@@ -39,7 +39,7 @@ test("a club member takes the role over: the old role is open, the person is not
     expect(now.status, old.id).toBe(old.status === "unclaimed" ? "accepted" : old.status)
   }
   expect(state.nodes.filter((n: Node) => n.ownerId === "sam" && n.status === "unclaimed")).toHaveLength(0)
-  await page.goto("/#/settings")
+  await page.goto("/#/settings?tab=club")
   const settings = page.getByTestId("club-settings")
   await settings.getByLabel("Club name", { exact: true }).fill("Desert Founders Stage Two")
   await expect(settings.getByRole("status")).toContainText("Saved")

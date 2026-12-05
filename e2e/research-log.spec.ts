@@ -46,22 +46,21 @@ async function session(page: Page) {
   await page.getByRole("button", { name: c.next, exact: true }).click()
   await page.getByRole("button", { name: c.founder.ready.today }).click()
   await expect(page.locator("main h1")).toHaveText("Reminders")      // FB-8: the home page is the reminder centre
-  // ob-5 (S2): the walkthrough no longer asks how reminders go out, so the president picks "I review, then I send" in Settings: the mode where
-  // a person opens the draft, so the draft link is still logged below ("I review, Platypus sends" approves in one click with no draft link:
-  // e2e/fb-08-reminder-centre.spec.ts).
+  // ob-5 (S2): the walkthrough no longer asks how reminders go out, so the president picks "I review, then Platypus sends" in Settings
+  // (a new club starts on automatic sending). Settings redesign §7a withdrew "I review, then I send", so no Gmail draft link is logged.
   await closeRail(page)
   await page.getByRole("navigation", { name: "Sections" }).getByRole("link", { name: "Settings" }).click()
   await expect(page.locator("main h1")).toHaveText("Settings")
-  // Settings overhaul ⑥B: the reminder choice lives on its own tab, Reminders & deadlines.
-  await page.getByRole("navigation", { name: "Settings sections" }).getByRole("button", { name: "Reminders & deadlines", exact: true }).click()
+  // Settings overhaul ⑥B: the reminder choice lives on its own tab, Reminders.
+  await page.getByRole("navigation", { name: "Settings sections" }).getByRole("button", { name: "Reminders", exact: true }).click()
   const choice = page.getByRole("group", { name: REMINDER_MODE_COPY.title })
-  await choice.getByRole("radio", { name: REMINDER_MODE_COPY.options.review_then_self.title }).check()
-  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("platypus.v1.demo") ?? "{}").org?.settings?.reminderMode)).toBe("review_then_self")
-  // 2. Prepare one reminder in the reminder composer (choose a channel, open the draft: the outside page is stopped). The home page now
+  await choice.getByRole("radio", { name: REMINDER_MODE_COPY.options.review_then_auto.title }).check()
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("platypus.v1.demo") ?? "{}").org?.settings?.reminderMode)).toBe("review_then_auto")
+  // 2. Open one reminder in the reminder composer (an email simulation to review; §7a removed the channel choice). The home page now
   // combines each person's tasks into one email in its own panel; a single-task reminder (ui.reminder, data dictionary §5.1) opens from Ask.
   // ob-7: a new club starts on automatic sending (Juanxi, 2026-12-02), so everything due on the day it was made was already sent. Two days
   // on (the board's "next check"), the next reminder is due and is reviewed by hand in the mode chosen above.
-  await page.getByTestId("demo-menu").click()
+  await page.getByTestId("test-tools").click()
   await page.getByTestId("clock-1").click(); await page.getByTestId("clock-1").click()
   await page.keyboard.press("Escape")
   await ask(page, "Remind Riley about the workshop checklist")
@@ -69,12 +68,9 @@ async function session(page: Page) {
   const panel = page.getByTestId("nudge-panel")
   await expect(panel).toBeVisible()
   await expect(panel.getByTestId("reminder-mode-note")).toHaveCount(0)      // S2: the mode note left the composer
-  await panel.getByLabel("Preferred channel").selectOption("whatsapp")   // a new officer prefers email already: change it, then back
-  await panel.getByLabel("Preferred channel").selectOption("email")
-  const draft = panel.getByRole("link", { name: "Open Gmail draft" })
-  await expect(draft).toBeVisible()
-  const [mail] = await Promise.all([page.waitForEvent("popup"), draft.click()])
-  await mail.close()
+  await expect(panel.getByLabel("Preferred channel")).toHaveCount(0)
+  await expect(panel.getByRole("link", { name: "Open Gmail draft" })).toHaveCount(0)
+  await expect(panel.getByTestId("approve-send")).toHaveText("Simulate email")
   await panel.getByRole("button", { name: "Close reminder" }).click()
   // 3. Click a few things: a page link, a drop-down, the demo clock (a data change with its earlier value)
   await closeRail(page)
@@ -83,7 +79,7 @@ async function session(page: Page) {
   await page.getByRole("navigation", { name: "Plan" }).getByRole("link", { name: "Tasks" }).click()
   await expect(page.locator("main h1")).toHaveText("Tasks")
   await page.getByRole("combobox", { name: "Task scope" }).selectOption({ label: "Team tasks" })
-  await page.getByTestId("demo-menu").click()
+  await page.getByTestId("test-tools").click()
   await page.getByTestId("clock-1").click()
   await page.keyboard.press("Escape")
   // 4. A rule question, then its cited source (stopped too)
@@ -147,13 +143,11 @@ test("a short session is exported whole: walkthrough, a reminder, clicks, a rule
   i = find(i, e => e.type === "ui.click" && p(e).name === c.next && p(e).route === "/welcome/founder/team", "Continue on Who does what (creates the club)")
   i = find(i, e => e.type === "completeSetup" && e.applied, "the club was created")
   i = find(i, e => e.type === "ui.click" && p(e).name === c.founder.ready.today && p(e).to === "/", "Go to Reminders")
-  i = find(i, e => e.type === "ui.change" && p(e).route === "/settings" && p(e).role === "radio" && p(e).name === "I review, then I send" && p(e).checked === true, "the reminder choice, in Settings")
+  i = find(i, e => e.type === "ui.change" && p(e).route === "/settings" && p(e).role === "radio" && p(e).name === "I review, then Platypus sends" && p(e).checked === true, "the reminder choice, in Settings")
   i = find(i, e => e.type === "ui.ask" && p(e).question === "Remind Riley about the workshop checklist", "the reminder request")
   i = find(i, e => e.type === "ui.click" && p(e).name === "Open the draft" && p(e).area === "answer", "Open the draft")
   i = find(i, e => e.type === "ui.details" && p(e).action === "open" && p(e).kind === "nudge", "the reminder opened in Details")
   i = find(i, e => e.type === "ui.reminder" && p(e).action === "open", "the reminder composer opened")
-  i = find(i, e => e.type === "ui.change" && p(e).name === "Preferred channel" && /^Gmail/.test(String(p(e).value)) && p(e).area === "reminder", "the channel chosen")   // "Gmail · preferred" when it already is
-  i = find(i, e => e.type === "ui.click" && p(e).name === "Open Gmail draft" && p(e).external === true && p(e).href === "mail.google.com/mail/", "the draft link")
   i = find(i, e => e.type === "ui.click" && p(e).name === "Close reminder", "the composer closed")
   i = find(i, e => e.type === "ui.click" && p(e).role === "link" && /^Plan/.test(String(p(e).name)) && p(e).to === "/tasks" && p(e).area === "nav", "the Plan link")
   i = find(i, e => e.type === "ui.click" && p(e).role === "link" && p(e).name === "Tasks" && p(e).to === "/tasks", "the Tasks switch")

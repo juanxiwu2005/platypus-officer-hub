@@ -1,19 +1,15 @@
 import { useEffect, useId, useLayoutEffect, useRef, type KeyboardEvent } from "react"
-import { composeUrl } from "../lib/nudges"
-import { changeDraft, draftEmail, draftProblemsOf, isEdited, putBack, redoDraft, restoreOriginal, typeInto, undoDraft, type ReminderDraft } from "./draft"
+import { changeDraft, draftProblemsOf, isEdited, putBack, redoDraft, restoreOriginal, typeInto, undoDraft, type ReminderDraft } from "./draft"
 import "./draft-editor.css"
 
 /**
  * A plain, Gmail-like compose box for one person's reminder email (R-S0 §4): To (read only), Subject, the body, and a small
- * toolbar with Undo, Redo, Restore original and the sending mode's own action. No formatting, attachments or CC.
+ * toolbar with Undo, Redo and Restore original. No formatting, attachments or CC. Platypus sends it in every mode (DECISIONS §7a).
  * Task links show as `[Open task: <title>]` tokens; a missing one is listed with one "Put back links" button.
  * What is typed stays in the in-memory draft (src/reminders/draft.ts); it is never logged (src/lib/uiLog.ts reads no
  * typed value, and every button here has a fixed name and data-testid).
  */
-/** The "I send it myself" actions: Open in Gmail hands over the draft (links expanded, To filled); then I sent this. */
-export interface GmailActions { primary: boolean; blocked: boolean; sentDisabled: boolean; onSent: (clicks: number) => void }
-
-export default function DraftEditor({ draft, name, gmail }: { draft: ReminderDraft; name: string; gmail?: GmailActions }) {
+export default function DraftEditor({ draft, name }: { draft: ReminderDraft; name: string }) {
   const id = useId()
   const subjectRef = useRef<HTMLInputElement>(null)
   const bodyRef = useRef<HTMLTextAreaElement>(null)
@@ -90,17 +86,7 @@ export default function DraftEditor({ draft, name, gmail }: { draft: ReminderDra
       <button type="button" className="btn btn-quiet small" data-testid="rq-draft-redo" aria-keyshortcuts="Control+Shift+Z Meta+Shift+Z Control+Y"
         aria-disabled={!draft.redo.length} onClick={press(draft.redo.length > 0, redoDraft)}>Redo</button>
       <button type="button" className="btn btn-quiet small" data-testid="rq-draft-restore" aria-disabled={!edited} onClick={press(edited, restoreOriginal)}>Restore original</button>
-      {gmail && <span className="dg-draft-actions">
-        {gmail.blocked ? <button type="button" className={gmailClass(gmail)} data-testid="rq-person-gmail" aria-disabled="true" aria-describedby={problemsId}>Open in Gmail</button>
-          : <a className={gmailClass(gmail)} data-testid="rq-person-gmail" target="_blank" rel="noreferrer"
-            href={composeUrl("email", draftEmail(draft).body, draft.subject, draft.base.intendedEmail ?? undefined)}
-            onClick={() => changeDraft(groupId, d => d.gmailOpened ? d : { ...d, gmailOpened: true })}>Open in Gmail</a>}
-        {draft.gmailOpened && <button title="Records your confirmation. The app cannot verify delivery." type="button" className="btn small" data-testid="rq-person-sent-self" disabled={gmail.sentDisabled || gmail.blocked}
-          onClick={event => gmail.onSent(event.detail)}>I sent this</button>}
-      </span>}
     </div>
   </section>
 }
 
-/** Outlined, except in "I review, then I send", where Open in Gmail is the screen's one filled button. */
-const gmailClass = (gmail: GmailActions) => gmail.primary ? "btn btn-primary small" : "btn small"

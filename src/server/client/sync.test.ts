@@ -1,0 +1,279 @@
+// @vitest-environment node
+import { describe, expect, it } from "vitest"
+import { seedDemo } from "../../data/seed"
+import { reducer, type Action } from "../../data/store"
+import type { DemoState } from "../../data/types"
+import type { ActionsResponse, ClubSnapshot, TestToolResponse } from "../contract"
+import { ClubApiError, type ClubApi } from "./api"
+import { ClubSync, type SyncStatus } from "./sync"
+
+// Server migration step 1: the browser's sync with the server (src/server/client/sync.ts), against a scripted API.
+const CLUB = "aaaaaaaa-0000-4000-8000-000000000001"
+const base = () => seedDemo(undefined, "v2")
+const snap = (state: DemoState, version: number): ClubSnapshot => ({ clubId: CLUB, version, personId: state.viewerId, state })
+
+type Pending = { actions: Action[]; actAs?: string; resolve: (r: ActionsResponse) => void; reject: (e: unknown) => void }
+type PendingTest = { kind: string; date?: string; resolve: (r: TestToolResponse) => void; reject: (e: unknown) => void }
+
+function scriptedApi() {
+  const calls: Pending[] = []
+  const tests: PendingTest[] = []
+  const loads: string[] = []
+  const api: ClubApi = {
+    me: async () => { throw new Error("unused") },
+    load: async club => { loads.push(club); return { ok: true, unchanged: true, version: 0 } },
+    actions: (_club, actions, actAs) => new Promise((resolve, reject) => calls.push({ actions, actAs, resolve, reject })),
+    create: async action => ({ ok: true, snapshot: snap(reducer(base(), action), 1) }),
+    seats: async () => { throw new Error("unused") },
+    join: async () => { throw new Error("unused") },
+    test: (kind, _club, date) => new Promise((resolve, reject) => tests.push({ kind, date, resolve, reject })),
+  }
+  return { api, calls, tests, loads }
+}
+const tick = () => new Promise(r => setTimeout(r, 0))
+
+describe("ClubSync", () => {
+  it("sends one request at a time, in order, and shows the server's copy plus what is still waiting", async () => {
+    const { api, calls } = scriptedApi()
+    const start = base()
+    const sync = new ClubSync(api, snap(start, 1))
+    const shown: DemoState[] = []
+    sync.attach(s => shown.push(s))
+    sync.send([{ type: "setAi", enabled: false }])
+    sync.send([{ type: "setAi", enabled: true }])
+    expect(calls).toHaveLength(1)
+    expect(calls[0].actions).toEqual([{ type: "setAi", enabled: false }])
+    // The server answers the first: its copy, with the second (still waiting) applied on top.
+    const serverCopy = { ...start, aiEnabled: false, today: "2026-11-01" }
+    calls[0].resolve({ ok: true, snapshot: snap(serverCopy, 2), refused: [] })
+    await tick()
+    expect(shown.at(-1)).toMatchObject({ aiEnabled: true, today: "2026-11-01" })
+    expect(calls).toHaveLength(2)
+    calls[1].resolve({ ok: true, snapshot: snap({ ...serverCopy, aiEnabled: true }, 3), refused: [] })
+    await tick()
+    expect(sync.version).toBe(3)
+    expect(sync.status).toEqual({ kind: "saved" })
+  })
+
+  it("rolls back a change the server refused and says so", async () => {
+    const { api, calls } = scriptedApi()
+    const start = base()
+    const sync = new ClubSync(api, snap(start, 1))
+    const shown: DemoState[] = []
+    const statuses: SyncStatus[] = []
+    sync.attach(s => shown.push(s))
+    sync.onStatus(s => statuses.push(s))
+    sync.send([{ type: "setAi", enabled: false }])
+    calls[0].resolve({ ok: true, snapshot: snap(start, 1), refused: [0] })
+    await tick()
+    expect(shown.at(-1)!.aiEnabled).toBe(start.aiEnabled)
+    expect(statuses.at(-1)).toEqual({ kind: "refused", count: 1 })
+  })
+
+  it("keeps changes and retries when the connection drops; stops asking on sign-out", async () => {
+    const { api, calls } = scriptedApi()
+    const waits: (() => void)[] = []
+    const sync = new ClubSync(api, snap(base(), 1), (_ms, run) => { waits.push(run); return 0 as unknown as ReturnType<typeof setTimeout> })
+    sync.send([{ type: "setAi", enabled: false }])
+    calls[0].reject(new ClubApiError(0, "network", "offline"))
+    await tick()
+    expect(sync.status).toEqual({ kind: "retrying" })
+    sync.send([{ type: "setAi", enabled: true }])
+    expect(calls).toHaveLength(1)
+    waits[0]()
+    expect(calls[1].actions).toEqual([{ type: "setAi", enabled: false }, { type: "setAi", enabled: true }])
+    calls[1].reject(new ClubApiError(401, "signin", "again"))
+    await tick()
+    expect(sync.status).toEqual({ kind: "signin" })
+  })
+
+  it("before the club exists, sends only completeSetup, without the sample scenario, and then follows the new club", async () => {
+    const { api, calls } = scriptedApi()
+    const sync = new ClubSync(api, null)
+    const created: ClubSnapshot[] = []
+    sync.onCreated(s => created.push(s))
+    sync.send([{ type: "setAi", enabled: false }])
+    expect(calls).toHaveLength(0)
+    let sent: Action | null = null
+    api.create = async action => { sent = action; return { ok: true, snapshot: snap(base(), 1) } }
+    const setup = { type: "completeSetup", draft: {} as never, event: null, date: "", inviteCode: "x" } as Extract<Action, { type: "completeSetup" }>
+    sync.send([setup])
+    await tick()
+    expect(sent).toMatchObject({ type: "completeSetup", sample: false })
+    expect(created).toHaveLength(1)
+    expect(sync.clubId).toBe(CLUB)
+    sync.send([{ type: "setAi", enabled: false }])
+    expect(calls).toHaveLength(1)
+  })
+
+  it("stops, without retrying, when the server refuses to create a club because the account already has one", async () => {
+    const { api, calls } = scriptedApi()
+    const waits: (() => void)[] = []
+    const sync = new ClubSync(api, null, (_ms, run) => { waits.push(run); return 0 as unknown as ReturnType<typeof setTimeout> })
+    let creates = 0
+    api.create = async () => { creates++; throw new ClubApiError(409, "already_in_other_club", "This account already belongs to a club.") }
+    const created: ClubSnapshot[] = []
+    sync.onCreated(s => created.push(s))
+    const setup = { type: "completeSetup", draft: {} as never, event: null, date: "", inviteCode: "x" } as Extract<Action, { type: "completeSetup" }>
+    sync.send([setup])
+    await tick()
+    expect(sync.status).toEqual({ kind: "otherClub" })
+    expect(waits).toHaveLength(0)
+    expect(sync.busy).toBe(false)
+    expect(created).toHaveLength(0)
+    expect(sync.clubId).toBeNull()
+    // Nothing more is sent.
+    sync.send([setup])
+    await tick()
+    expect(creates).toBe(1)
+    expect(calls).toHaveLength(0)
+  })
+
+  it("takes other officers' newer copies only while nothing of its own is on the way", async () => {
+    const { api, calls } = scriptedApi()
+    const start = base()
+    const sync = new ClubSync(api, snap(start, 1))
+    const shown: DemoState[] = []
+    sync.attach(s => shown.push(s))
+    api.load = async () => ({ ok: true, snapshot: snap({ ...start, aiEnabled: false }, 5) })
+    await sync.refresh()
+    expect(sync.version).toBe(5)
+    expect(shown.at(-1)!.aiEnabled).toBe(false)
+    sync.send([{ type: "setAi", enabled: true }])
+    api.load = async () => ({ ok: true, snapshot: snap(start, 9) })
+    await sync.refresh()
+    expect(sync.version).toBe(5)
+    calls[0].resolve({ ok: true, snapshot: snap({ ...start, aiEnabled: true }, 6), refused: [] })
+    await tick()
+    expect(sync.version).toBe(6)
+  })
+
+  describe("test-mode member switching", () => {
+    // The seed's president is the viewer; another officer to test as.
+    const start = base()
+    const own = start.viewerId
+    const member = start.people.find(p => p.id !== own && start.roles.some(r => r.holderId === p.id))!.id
+    const allowed = (state: DemoState, version: number, actingAs?: string): ClubSnapshot => ({ ...snap(state, version), personId: own, testViewAs: true, ...(actingAs ? { actingAs, state: { ...state, viewerId: actingAs } } : {}) })
+
+    it("does nothing unless the server allows it", () => {
+      const { api } = scriptedApi()
+      const sync = new ClubSync(api, snap(start, 1))
+      const shown: DemoState[] = []
+      sync.attach(s => shown.push(s))
+      expect(sync.testViewAs).toBe(false)
+      expect(sync.actAs(member)).toBe(false)
+      expect(sync.actingAs).toBeNull()
+      expect(shown).toHaveLength(0)
+    })
+
+    it("switches whose view is shown locally, sends actions with actAs and never sends setViewer", async () => {
+      const { api, calls } = scriptedApi()
+      const loads: (string | undefined)[] = []
+      api.load = async (_club, _since, actAs) => { loads.push(actAs); return { ok: true, snapshot: allowed(start, 1, actAs) } }
+      const sync = new ClubSync(api, allowed(start, 1))
+      const shown: DemoState[] = []
+      const acting: (string | null)[] = []
+      sync.attach(s => shown.push(s))
+      sync.onActing(p => acting.push(p))
+      expect(sync.actAs(member)).toBe(true)
+      expect(shown.at(-1)!.viewerId).toBe(member)
+      expect(acting).toEqual([member])
+      await tick()
+      expect(loads).toEqual([member])
+      expect(calls).toHaveLength(0)
+      sync.send([{ type: "setAi", enabled: false }])
+      expect(calls[0]).toMatchObject({ actions: [{ type: "setAi", enabled: false }], actAs: member })
+      calls[0].resolve({ ok: true, snapshot: allowed({ ...start, aiEnabled: false }, 2, member), refused: [] })
+      await tick()
+      expect(shown.at(-1)).toMatchObject({ viewerId: member, aiEnabled: false })
+      // One click back to yourself; later actions go without actAs.
+      expect(sync.actAs(null)).toBe(true)
+      expect(shown.at(-1)!.viewerId).toBe(own)
+      await tick()
+      sync.send([{ type: "setAi", enabled: true }])
+      expect(calls[1].actAs).toBeUndefined()
+      expect(calls.flatMap(c => c.actions).some(a => a.type === "setViewer")).toBe(false)
+    })
+
+    it("keeps each waiting action with the person it was made as", async () => {
+      const { api, calls } = scriptedApi()
+      api.load = async () => ({ ok: true, unchanged: true, version: 1 })
+      const sync = new ClubSync(api, allowed(start, 1))
+      sync.actAs(member)
+      sync.send([{ type: "setAi", enabled: false }])
+      sync.actAs(null)
+      sync.send([{ type: "setAi", enabled: true }])
+      expect(calls).toHaveLength(1)
+      expect(calls[0].actAs).toBe(member)
+      calls[0].resolve({ ok: true, snapshot: allowed({ ...start, aiEnabled: false }, 2, member), refused: [] })
+      await tick()
+      expect(calls[1]).toMatchObject({ actions: [{ type: "setAi", enabled: true }], actAs: undefined })
+    })
+
+    it("goes back to the own seat when the server stops allowing it", async () => {
+      const { api, calls } = scriptedApi()
+      let flag = true
+      api.load = async (_club, _since, actAs) => ({ ok: true, snapshot: flag ? allowed(start, 1, actAs) : snap(start, 1) })
+      const sync = new ClubSync(api, allowed(start, 1))
+      const shown: DemoState[] = []
+      sync.attach(s => shown.push(s))
+      sync.actAs(member)
+      await tick()
+      flag = false
+      sync.send([{ type: "setAi", enabled: false }])
+      calls[0].reject(new ClubApiError(400, "invalid", "not allowed"))
+      await tick()
+      await tick()
+      expect(sync.actingAs).toBeNull()
+      expect(sync.testViewAs).toBe(false)
+      expect(shown.at(-1)!.viewerId).toBe(own)
+    })
+  })
+
+  describe("test tools (DECISIONS.md §10)", () => {
+    const allowed = (state: DemoState, version: number): ClubSnapshot => ({ ...snap(state, version), testTools: true, testViewAs: true })
+
+    it("says whether the server allows them", () => {
+      const { api } = scriptedApi()
+      expect(new ClubSync(api, snap(base(), 1)).testTools).toBe(false)
+      expect(new ClubSync(api, allowed(base(), 1)).testTools).toBe(true)
+    })
+
+    it("runs a tool on the server and shows the club it answers with, keeping the member being tested as", async () => {
+      const { api, tests } = scriptedApi()
+      const start = base()
+      const member = start.people.find(p => p.id !== start.viewerId && start.roles.some(r => r.holderId === p.id))!.id
+      const sync = new ClubSync(api, allowed(start, 4))
+      const shown: DemoState[] = []
+      sync.attach(s => shown.push(s))
+      sync.actAs(member)
+      const running = sync.testTool({ kind: "clock", date: "2026-12-10" })
+      expect(tests).toEqual([expect.objectContaining({ kind: "clock", date: "2026-12-10" })])
+      tests[0].resolve({ ok: true, snapshot: allowed({ ...start, today: "2026-12-10" }, 5) })
+      expect(await running).toEqual({ ok: true })
+      expect(sync.version).toBe(5)
+      expect(shown.at(-1)).toMatchObject({ today: "2026-12-10", viewerId: member })
+    })
+
+    it("waits for this browser's own changes to be saved first", async () => {
+      const { api, calls, tests } = scriptedApi()
+      const sync = new ClubSync(api, allowed(base(), 1))
+      sync.send([{ type: "setAi", enabled: false }])
+      expect(calls).toHaveLength(1)
+      const r = await sync.testTool({ kind: "reset" })
+      expect(r.ok).toBe(false)
+      expect(tests).toEqual([])
+    })
+
+    it("passes the server's refusal on and loads the club again", async () => {
+      const { api, tests, loads } = scriptedApi()
+      const sync = new ClubSync(api, allowed(base(), 1))
+      const running = sync.testTool({ kind: "fresh" })
+      tests[0].reject(new ClubApiError(403, "not_allowed", "Test tools are not switched on for this club."))
+      expect(await running).toEqual({ ok: false, message: "Test tools are not switched on for this club." })
+      await tick()
+      expect(loads).toEqual([CLUB])
+      expect(sync.status).toEqual({ kind: "saved" })
+    })
+  })
+})

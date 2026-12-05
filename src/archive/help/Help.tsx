@@ -30,7 +30,7 @@ export default function Help() {
       <section className="card form-stack" aria-labelledby="read-h">
         <header><h2 id="read-h">Reading the screen</h2></header>
         <p><b>Look, rest, click.</b> Colour shows status. Rest the pointer on a dot or a ⓘ for a short explanation. Click anything to open its details on the right.</p>
-        <p><b>Dates.</b> Dates come only from the rule engine: the ASU rule, the club buffer ({state.org.settings.clubBufferBusinessDays} business days), each officer's private buffer and busy weeks, and ASU holidays. Club work skips finals weeks and the break between semesters. AI never sets a date.</p>
+        <p><b>Dates.</b> Dates come only from the rule engine: the ASU rule, the club buffer ({state.org.settings.clubBufferBusinessDays} business days), each officer's private buffer, and ASU holidays. Club work skips finals weeks and the break between semesters. AI never sets a date.</p>
         <p><b>Risk colours.</b></p>
         <ul className="small muted">{FORECAST_ASSUMPTIONS.map(a => <li key={a}>{a}</li>)}</ul>
         <p><b>Contributions and workload.</b> Finished steps count more when they are bigger or more steps depend on them. Reliability shows delivery by the club deadline. Workload bands weigh open steps in the next 14 days. Personal buffers never change contributions.</p>

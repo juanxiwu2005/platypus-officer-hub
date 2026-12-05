@@ -1,0 +1,31 @@
+import { createContext, useContext, type ReactNode } from "react"
+
+/**
+ * What the top bar's Test tools need from server mode (DECISIONS.md §10): whether the server allows member switching and the test
+ * tools for this account in this club, the account's own seat, and member switching itself. src/server/client/sync.ts (ClubSync)
+ * provides it; the reset, start fresh and move clock tools go through the store's `testTool`.
+ */
+export interface TestBridge {
+  readonly testViewAs: boolean
+  readonly testTools: boolean
+  readonly ownPersonId: string | null
+  readonly actingAs: string | null
+  actAs(personId: string | null): boolean
+  onActing(listener: (personId: string | null) => void): () => void
+}
+
+/**
+ * Present only when the app runs on the server (server migration step 1, docs/server-migration/PLAN.md). Kept tiny because the entry
+ * bundle loads it: everything else of server mode is in the src/server/client chunk. `menu` sits in the top bar after the Test pill.
+ */
+export interface ServerSession {
+  email: string | null
+  menu: ReactNode
+  test?: TestBridge
+}
+
+export const ServerSessionContext = createContext<ServerSession | null>(null)
+export const useServerSession = (): ServerSession | null => useContext(ServerSessionContext)
+
+/** Whether this build runs on the server: VITE_PLATYPUS_SERVER=on, set per Netlify deploy context. */
+export const serverBuild = (): boolean => (import.meta as unknown as { env?: Record<string, string | undefined> }).env?.VITE_PLATYPUS_SERVER === "on"

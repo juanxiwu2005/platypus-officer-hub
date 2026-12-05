@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react"
 import type { SaveResult } from "../../data/store"
+import { sameJson } from "../../lib/sameJson"
 
 /*
  * The one save rule for every Settings section (Settings overhaul ④B, docs/feedback-fix/SETTINGS_OVERHAUL_PLAN.md, "Saving").
@@ -18,7 +19,7 @@ export type SaveState =
 
 export const SettingsSaves = createContext<Set<() => boolean> | null>(null)
 
-const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
+const same = (a: unknown, b: unknown) => sameJson(a, b)
 const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v)
 /** The value with every string trimmed: what the store's tidying (a trimmed name) cannot tell apart. */
 const trimmed = (v: unknown): unknown => typeof v === "string" ? v.trim() : Array.isArray(v) ? v.map(trimmed) : isRecord(v) ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, trimmed(x)])) : v

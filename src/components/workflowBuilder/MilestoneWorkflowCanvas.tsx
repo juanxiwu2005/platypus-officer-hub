@@ -5,6 +5,7 @@ import { workflowStepKind } from "../../engine/workflowStepKind"
 import { fmtShort } from "../../lib/dates"
 import { buildLaneLayout, clearLaneOrder, hasLaneOrder, laneDropSlots, moveLane, nearestDropSlot, type Lane, type LaneDropSlot, type LaneStation } from "./laneLayout"
 import "./lane-editor.css"
+import { teamTone } from "../../engine/teamOrgChart"
 
 export interface MilestoneWorkflowCanvasProps {
   steps: StepTemplate[]; graph: WorkflowMilestoneGraph; teams: { id: string; name: string }[]
@@ -24,7 +25,7 @@ interface Moving { stepId: string; x: number; y: number; slots: LaneDropSlot[]; 
 /** A drop counts when the pointer is this close to a diamond, in screen pixels. */
 const SNAP_PX = 48
 const MISSED_DROP = "Dropped away from a diamond, so nothing changed. Drop a step on a diamond."
-const MIN_ZOOM = 0.5, MAX_ZOOM = 1.6, READABLE_ZOOM = 0.85, ZOOM_STEP = 0.15, TONES = 6
+const MIN_ZOOM = 0.5, MAX_ZOOM = 1.6, READABLE_ZOOM = 0.85, ZOOM_STEP = 0.15
 
 const stationTestId = (station: LaneStation) => station.id === WORKFLOW_START ? "workflow-start" : station.id === WORKFLOW_DONE ? "workflow-done" : station.kind === "day" ? `workflow-event-day-${(station.dayIndex ?? 0) + 1}` : `workflow-task-${station.id}`
 
@@ -48,7 +49,7 @@ export function MilestoneWorkflowCanvas({ steps, graph, teams, eventDate, select
   const toneOfBranch = (branchId: string) => { const lane = layout.lanes.find(item => item.branch.id === branchId); return lane ? teamOf(lane).tone : "none" }
   const teamOf = (lane: Lane) => {
     const index = teams.findIndex(team => team.id === lane.branch.teamId)
-    return { name: index < 0 ? "Choose team" : teams[index].name, tone: index < 0 ? "none" : String(index % TONES) }
+    return { name: index < 0 ? "Choose team" : teams[index].name, tone: String(teamTone(teams, lane.branch.teamId) ?? "none") }
   }
 
   useEffect(() => {

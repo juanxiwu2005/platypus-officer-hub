@@ -17,9 +17,12 @@ export const DIGEST_TASK_CAP = 8
 export const digestWordBudget = (items: number) => 40 + 48 * items
 /** Weekly and daily limits count emails: a person digest is one email, an older single reminder is its own email. */
 export const deliveryEmailKey = (value: Pick<ReminderDelivery, "id" | "digestId">) => value.digestId ?? value.id
-/** Which `via` each sending choice allows (unchanged from confirmReminderDelivery). */
+/**
+ * Which `via` each sending choice allows. Since "I review, then I send" was withdrawn (DECISIONS §7a), no new reminder is recorded as
+ * sent by hand ("manual"); older "manual" deliveries stay in the history. No choice, and the withdrawn one, mean "I review, then Platypus sends".
+ */
 export const allowedReminderVia = (mode: string | null | undefined): ReminderDelivery["via"][] =>
-  mode === "auto_email" ? ["automatic", "platypus"] : mode === "review_then_auto" ? ["platypus"] : ["manual"]
+  mode === "auto_email" ? ["automatic", "platypus"] : ["platypus"]
 export const validReminderDay = (value: unknown): value is string => typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value)
   && Number.isFinite(Date.parse(`${value}T12:00:00Z`)) && new Date(`${value}T12:00:00Z`).toISOString().slice(0, 10) === value
 /** Old acknowledgements receive a deterministic default without rewriting their history. */

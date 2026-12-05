@@ -4,6 +4,7 @@ import { runFlowEditError, type RunFlowDefinition } from "../../data/runFlow"
 import { createWorkflowMilestoneGraph } from "../../engine/workflowMilestones"
 import { WorkflowBuilder } from "../workflowBuilder/WorkflowBuilder"
 import { runMilestoneGraph } from "./milestoneExecution"
+import { currentRunTeams } from "../../data/workflowTeamSettings"
 
 /**
  * Edit flow for an event made from a saved workflow template (Juanxi 2026-11-28). It is the Settings → Workflow editor,
@@ -26,6 +27,6 @@ export function RunFlowEditor({ eventId }: { eventId: string }) {
   return <div className="form-stack" data-testid="run-flow-editor">
     <p className="small muted">Changes apply to this event only.</p>
     {error && <p className="small late-text" role="alert">{error}</p>}
-    <WorkflowBuilder state={state} steps={snapshot.steps} branches={snapshot.branches} stepTeams={snapshot.teamMap?.stepTeams ?? {}} teams={snapshot.teams} policy={snapshot.kind} graph={runMilestoneGraph(snapshot)} eventDate={event.date} onChange={(steps, _branches, stepTeams, graph) => save(steps, stepTeams, graph)} />
+    <WorkflowBuilder state={state} steps={snapshot.steps} branches={snapshot.branches} stepTeams={snapshot.teamMap?.stepTeams ?? {}} teams={currentRunTeams(state, snapshot.teams)} policy={snapshot.kind} graph={runMilestoneGraph(snapshot)} eventDate={event.date} templateName={snapshot.name} onChange={(steps, _branches, stepTeams, graph) => save(steps, stepTeams, graph)} />
   </div>
 }

@@ -108,7 +108,7 @@ test("Reminders: a phone must be a 555-01xx number, and it is dropped again if E
   await page.getByRole("radio", { name: "SMS" }).check()
   await page.getByLabel("Phone (optional)").fill("")
   await page.getByRole("button", { name: "Continue" }).click()   // blank is allowed
-  await expect(page).toHaveURL(/member\/busy-weeks$/)
+  await expect(page).toHaveURL(/member\/done$/)   // DECISIONS §9b: no Busy weeks screen
 })
 test("the example reminder changes with the channel and the time, and sends nothing", async ({ page }) => {
   const requests: string[] = []
@@ -147,8 +147,7 @@ test("the preview keeps its choices in sessionStorage only, changes nothing in t
   const before = await club(page)
   await page.getByRole("radio", { name: "Email" }).check()
   await page.getByRole("radio", { name: "Morning" }).check()
-  await page.getByRole("button", { name: "Continue" }).click()
-  await expect(page).toHaveURL(/member\/busy-weeks$/)
+  // Busy weeks no longer sits between Reminders and Done (DECISIONS §9b), and Done saves on arrival, so check before Continue.
   const saved = await choice(page)
   expect(saved).toEqual({ v: 1, personId: "maya", name: "Maya Chen", channel: "email", remindAt: "morning" })
   expect(Object.keys(saved!).every(k => ["v", "personId", "name", "email", "phone", "channel", "remindAt"].includes(k))).toBe(true)

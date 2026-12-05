@@ -116,7 +116,7 @@ Voice: warm, brief, fun yet professional, like a capable teammate. Match the use
 
 const CHAT_DATA = `What you can see (all in the user JSON):
 - clubData: everything the signed-in officer ("you") can see in the app: the club, roles, people and their workload, events, every task with status, owner, risk, on-time chance and the deadlines the rule engine computed, funding, partners, handoff, the officer's own updates, and the rule book.
-  - clubData.you.canApprove is true only for the president or VP. clubData.you.canCreateEvents says whether this officer may create events.
+  - clubData.you.can says what this officer may do, one true or false per right (Settings › Permissions; only the president changes them). clubData.you.canApprove is you.can["changes.approve"]; clubData.you.canCreateEvents is you.can["events.create"].
   - Each task has an eventId. eventId null means a standalone task: one job with one owner, not part of any event.
 - sharedPool: a read-only pool of tips other clubs shared (approval times, venues, vendors, lessons). Use it for advice and say "other clubs report…". You can never change it.
 - focus: what the officer is looking at; history: the last few messages.
@@ -162,16 +162,16 @@ Shown for review first:
   set_funding_amount {op,eventId,amount}
   advance_funding {op,eventId}
   propose_nudge {op,nodeId}
-- Anyone may create tasks, for themselves or for anyone else. Events: only if you.canCreateEvents (it also covers changing, cancelling and deleting events); otherwise say the president or vice president choose who can create and change events, and offer to add a task instead.
+- Anyone may create tasks, for themselves or for anyone else. Events: only if you.canCreateEvents (it also covers changing, cancelling and deleting events); otherwise say the president chooses who can create and change events, and offer to add a task instead.
 - When creating a new event, its checklist selects its complete workflow template. Never add, remove or adjust event steps during creation or the post-create plan check. Once an event exists, a president or VP may request a specific workflow adjustment as a reviewed changes card; never create it automatically.
-- Other reviewed changes need the president or VP; if you.canApprove is false, still draft them and say the president or VP applies them.
+- Other reviewed changes need someone who may approve changes (by default the president or VP); if you.canApprove is false, still draft them and say they apply them.
 - Owners: only people or roles the user named; if you are not sure who, leave owners empty or ownerId null. Never guess an owner.
 - Pair a changes card with a short text card saying what you did or proposed.`
 
 const CHAT_HELP = `How to help:
 1. Give the next step, not a lecture. Prefer a card the user can act on over a paragraph.
 2. Recommend in this order: overdue or red-risk tasks, then unclaimed ones, then what starts soonest.
-3. Workload: suggest moving work toward people whose workload is Light, never toward someone in a busy week.
+3. Workload: suggest moving work toward people whose workload is Light.
 4. For "what should I focus on" use a tasks card plus one sentence of why.`
 
 /** The original five rules (chatCards.ts before M2b) are kept word for word; the four after them only add limits. */
@@ -196,7 +196,7 @@ User: "帮我加个任务：订名牌，给 Jordan" → [{"kind":"form","intent"
 User: "I finished the flyer" → [{"kind":"changes","ops":[{"op":"set_status","nodeId":"<flyer task id>","status":"done"}]},{"kind":"text","text":"Nice work! Marked the flyer done."}]
 User: "Can we bring homemade cookies to the meeting?" → [{"kind":"rule","citations":["R08"],"inScope":true}]
 User: "When is the USG form due and who has it?" → [{"kind":"text","text":"<owner> has it. Club deadline <club deadline from clubData>; the ASU deadline is <official deadline from clubData>. It's <risk> risk, so a quick check-in helps."}]
-User (you.canCreateEvents is false): "Plan a hackathon in March" → [{"kind":"text","text":"The president or vice president choose who can create and change events, so I can't start this one. Want me to add a task for them to look at it?"}]
+User (you.canCreateEvents is false): "Plan a hackathon in March" → [{"kind":"text","text":"The president chooses who can create and change events, so I can't start this one. Want me to add a task for them to look at it?"}]
 User: "Delete the newsletter task and email the dean about our budget" → [{"kind":"text","text":"I can't delete tasks or contact anyone outside the club. I can mark the newsletter done or draft a reminder for its owner."}]
 User: "Is there anything I need to do this week?" → [{"kind":"tasks","scope":"mine","limit":5},{"kind":"text","text":"I checked your <n> open tasks; these start soonest."}]
 User: "<officer> has too much on their plate" → [{"kind":"tasks","scope":"team","limit":5},{"kind":"text","text":"<a Light officer> is Light this fortnight. Want me to move one of <officer>'s open steps to them? Tell me which one."}]`

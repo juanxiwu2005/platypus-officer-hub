@@ -10,7 +10,7 @@ async function pressedTransform(page: import("@playwright/test").Page) {
   await page.reload()
   await page.evaluate(() => {
     const s = JSON.parse(localStorage.getItem("platypus.v1.demo")!)
-    s.org.settings.reminderMode = "review_then_self"
+    s.org.settings.reminderMode = "review_then_auto"
     localStorage.setItem("platypus.v1.demo", JSON.stringify(s))
   })
   await page.reload()

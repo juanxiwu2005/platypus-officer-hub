@@ -6,14 +6,16 @@ import { roleInUse } from "../../data/settings"
 import type { FieldError } from "./RolesTeams"
 
 export interface RoleTeamTag { name: string; tone: number }
+/** The Team column while editing: every team, and the move for one role ("" = no team). */
+export interface RoleTeamChoice { teams: readonly { id: string; name: string }[]; teamIdOf: (roleId: string) => string; onTeam: (roleId: string, teamId: string) => void }
 
 /**
- * Settings › People & roles › Contact list: every role with its officer's contact details, Edit roles, Duties, and a read-only
- * Team tag in the same colour as the chart and the Workflow canvas. Read-only viewers see the list without ASU IDs and without Edit.
+ * Settings › People & teams › Contact list: every role with its officer's contact details, Edit roles, Duties, and its Team: a tag
+ * in the same colour as the chart and the Workflow canvas, and a choice of team while editing (DECISIONS §4). Read-only viewers see the list without ASU IDs and without Edit.
  * A refused contact field is marked where it is (`aria-invalid`) and named under the table.
  */
-export function RolesTable({ roles, people, teamOf, onRoles, onPerson, readOnly, fieldError = null }: {
-  roles: Role[]; people: Person[]; teamOf: (roleId: string) => RoleTeamTag | null
+export function RolesTable({ roles, people, teamOf, teamChoice, onRoles, onPerson, readOnly, fieldError = null }: {
+  roles: Role[]; people: Person[]; teamOf: (roleId: string) => RoleTeamTag | null; teamChoice?: RoleTeamChoice
   onRoles: (roles: Role[], now?: boolean) => void; onPerson: (personId: string, patch: PersonPatch) => void; readOnly: boolean; fieldError?: FieldError
 }) {
   const { state } = useStore()
@@ -41,7 +43,8 @@ export function RolesTable({ roles, people, teamOf, onRoles, onPerson, readOnly,
         return <Fragment key={r.id}><tr className={open ? "is-open" : ""}>
           <td>{editing ? <input style={{ width: widths.title }} type="text" aria-label="Role title" value={r.displayName} maxLength={60} onChange={e => change(r.id, { displayName: e.target.value })} /> : <span className="role-name" title={r.displayName}>{r.displayName}</span>}</td>
           <td>{editing ? <select style={{ width: widths.reports }} aria-label="Reports to" value={r.reportsToId ?? ""} onChange={e => change(r.id, { reportsToId: e.target.value || null }, true)}><option value="">Nobody (top)</option>{reportsToChoices(roles, r.id).map(x => <option key={x.id} value={x.id}>{x.displayName}</option>)}</select> : <span className="role-value" title={bossTitle(roles, r)}>{bossTitle(roles, r)}</span>}</td>
-          <td>{team ? <span className={`rt-tag wfx-tone-${team.tone}`} title={team.name}>{team.name}</span> : <span className="rt-tag is-none">Not in a team</span>}</td>
+          <td>{editing && teamChoice && r.fn !== "advisor" ? <select aria-label={`Team for ${r.displayName}`} value={teamChoice.teamIdOf(r.id)} onChange={e => teamChoice.onTeam(r.id, e.target.value)}>{teamChoice.teams.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}<option value="">Not in a team</option></select>
+            : team ? <span className={`rt-tag wfx-tone-${team.tone}`} title={team.name}>{team.name}</span> : <span className="rt-tag is-none">Not in a team</span>}</td>
           <td>{editing && person ? <input style={{ width: widths.officer }} type="text" aria-label="Officer name" {...invalid(person.id, "name")} value={person.name} maxLength={80} onChange={e => changePerson(person.id, { name: e.target.value })} /> : <span className="role-value" title={person?.name || "Open position"}>{person?.name || "Open position"}</span>}</td>
           <td>{editing && person ? <input style={{ width: widths.email }} type="email" aria-label="Officer email" {...invalid(person.id, "email")} value={person.email} maxLength={120} onChange={e => changePerson(person.id, { email: e.target.value })} /> : <span className="role-value" title={person?.email || "—"}>{person?.email || "—"}</span>}</td>
           <td>{editing && person ? <input style={{ width: widths.phone }} type="tel" aria-label="Officer phone" {...invalid(person.id, "phone")} value={person.phone} maxLength={18} onChange={e => changePerson(person.id, { phone: e.target.value })} /> : <span className="role-value" title={person?.phone || "—"}>{person?.phone || "—"}</span>}</td>

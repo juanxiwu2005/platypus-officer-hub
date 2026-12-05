@@ -1,0 +1,74 @@
+import type { Action, TestToolKind } from "../../data/store"
+import type { ActionsResponse, ClubError, ClubSnapshot, CreateRequest, LoadResponse, MeResponse, SeatsResponse, TestToolResponse } from "../contract"
+
+/** The browser's calls to /api/club/* (server migration step 1). Each carries the signed-in account's access token. */
+
+export class ClubApiError extends Error {
+  status: number
+  reason: ClubError["reason"] | "network"
+  constructor(status: number, reason: ClubApiError["reason"], message: string) { super(message); this.status = status; this.reason = reason }
+}
+
+export interface ClubApi {
+  me(): Promise<MeResponse>
+  /** `actAs`: test-mode member switching, the person to load the club as (the server ignores it unless it allows it). */
+  load(clubId: string, since?: number, actAs?: string): Promise<LoadResponse>
+  /** `actAs`: test-mode member switching, the person to run the actions as (the server refuses it unless it allows it). */
+  actions(clubId: string, actions: Action[], actAs?: string): Promise<ActionsResponse>
+  create(action: CreateRequest["action"]): Promise<{ ok: true; snapshot: ClubSnapshot }>
+  seats(invite: string): Promise<SeatsResponse>
+  join(invite: string, person: string): Promise<{ ok: true; snapshot: ClubSnapshot }>
+  /** The test tools (POST /test/reset, /test/fresh, /test/clock); `date` is the club date for the clock. */
+  test(kind: TestToolKind, clubId: string, date?: string): Promise<TestToolResponse>
+}
+
+const WAIT_MS = 20_000
+
+/**
+ * `refresh` (optional) renews the access token. A request the server answers with 401 is sent once more after a successful
+ * refresh, so an expired token never signs anyone out; only a 401 on a freshly refreshed token, or a session that is gone,
+ * reaches the caller as "signin". A refresh that cannot reach Supabase is a network error, which callers retry.
+ */
+export function clubApi(token: () => Promise<string | null>, base = "/api/club", refresh?: () => Promise<"ok" | "gone" | "offline">): ClubApi {
+  const offline = () => new ClubApiError(0, "network", "Platypus could not reach the server.")
+  async function call<T>(path: string, body?: unknown, { anonymous = false, again = true } = {}): Promise<T> {
+    let t = await token()
+    if (!t && !anonymous && refresh) {
+      const r = await refresh()
+      if (r === "offline") throw offline()
+      if (r === "ok") t = await token()
+    }
+    if (!t && !anonymous) throw new ClubApiError(401, "signin", "Sign in again to continue.")
+    let res: Response
+    try {
+      res = await fetch(`${base}/${path}`, {
+        method: body === undefined ? "GET" : "POST",
+        headers: { ...(t ? { authorization: `Bearer ${t}` } : {}), ...(body === undefined ? {} : { "content-type": "application/json" }) },
+        body: body === undefined ? undefined : JSON.stringify(body),
+        signal: AbortSignal.timeout(WAIT_MS),
+      })
+    } catch {
+      throw offline()
+    }
+    if (res.status === 401 && t && again && refresh) {
+      const r = await refresh()
+      if (r === "offline") throw offline()
+      if (r === "ok") return call(path, body, { anonymous, again: false })
+    }
+    let data: unknown = null
+    try { data = await res.json() } catch { /* not JSON: handled below */ }
+    if (res.ok && data && typeof data === "object" && (data as { ok?: unknown }).ok === true) return data as T
+    const e = (data ?? {}) as Partial<ClubError>
+    throw new ClubApiError(res.status, e.reason ?? (res.status === 401 ? "signin" : "unavailable"), typeof e.message === "string" ? e.message : "The server could not answer. Try again in a moment.")
+  }
+  return {
+    me: () => call("me"),
+    load: (clubId, since, actAs) => call(`load?club=${encodeURIComponent(clubId)}${since === undefined ? "" : `&since=${since}`}${actAs ? `&actAs=${encodeURIComponent(actAs)}` : ""}`),
+    actions: (clubId, actions, actAs) => call("actions", actAs ? { clubId, actions, actAs } : { clubId, actions }),
+    create: action => call("create", { action }),
+    // Readable before sign-in: an invite link shows its club's name and open seats first.
+    seats: invite => call(`seats?invite=${encodeURIComponent(invite)}`, undefined, { anonymous: true }),
+    join: (invite, person) => call("join", { invite, person }),
+    test: (kind, clubId, date) => call(`test/${kind}`, date === undefined ? { clubId } : { clubId, date }),
+  }
+}

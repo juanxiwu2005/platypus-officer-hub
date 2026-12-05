@@ -55,7 +55,7 @@ test("Reset demo brings the welcome page back and keeps what was recorded; Repla
   await page.goto(WELCOME_ON)
   await page.getByRole("button", { name: "Explore the sample club" }).click()
   await openDemoMenu(page)
-  await page.getByTestId("reset-demo").click(); await page.getByTestId("reset-demo").click()
+  await page.getByTestId("reset-demo").click(); await page.getByTestId("reset-demo-confirm").click()
   await page.goto(WELCOME_ON); await page.reload()
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Welcome to Platypus")
   expect((await onboardingRecord(page)).attempts).toHaveLength(1)

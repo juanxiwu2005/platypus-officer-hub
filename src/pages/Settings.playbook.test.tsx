@@ -22,25 +22,27 @@ beforeEach(() => localStorage.clear())
 afterEach(() => { cleanup(); localStorage.clear() })
 
 describe("Settings › Playbook", () => {
-  it("the president changes who manages club rules and own tips, and Undo puts the last change back", async () => {
+  it("the president changes own tips, and Undo puts the last change back; who manages club rules links to Permissions", async () => {
     show(seedDemo(undefined, "v2"))
     const page = await screen.findByTestId("playbook-settings")
     expect(within(page).queryByTestId("playbook-settings-locked")).toBeNull()
-    fireEvent.click(within(page).getByLabelText(/^President only/))
-    expect(playbookSettings(current.state)).toEqual({ managers: "president", ownTips: true })
+    // Settings redesign (DECISIONS §5): managers are a right in Settings › Permissions, named here with a link there.
+    const managers = within(page).getByTestId("playbook-managers")
+    expect(managers.textContent).toContain("Club rules are managed by the president or VP.")
+    expect(within(managers).getByRole("link", { name: "Change in Permissions" }).getAttribute("href")).toBe("/settings?tab=permissions")
     fireEvent.click(within(page).getByTestId("playbook-own-tips"))
-    expect(playbookSettings(current.state)).toEqual({ managers: "president", ownTips: false })
-    expect(within(page).getByText(/Off: only the president can edit tips/)).toBeTruthy()
+    expect(playbookSettings(current.state)).toEqual({ managers: "lead", ownTips: false })
+    expect(within(page).getByText(/Off: only the president or VP can edit tips/)).toBeTruthy()
     expect(within(page).getByRole("status").textContent).toBe("Saved·Undo")
     fireEvent.click(within(page).getByRole("button", { name: "Undo" }))
-    expect(playbookSettings(current.state)).toEqual({ managers: "president", ownTips: true })
+    expect(playbookSettings(current.state)).toEqual({ managers: "lead", ownTips: true })
   })
 
   it("the VP sees the settings locked but reviews reported answers; an officer who is not president or VP reads the tab only", async () => {
     const vp = show(withReport(as(withVp(), "jordan")))
     const page = await screen.findByTestId("playbook-settings")
     expect(within(page).getByTestId("playbook-settings-locked").textContent).toBe("Managed by Alex Rivera (President).")
-    expect(within(page).getByLabelText(/^Every current officer/).closest("fieldset")?.disabled).toBe(true)
+    expect(within(page).getByTestId("playbook-own-tips").matches(":disabled")).toBe(true)
     const reports = within(page).getByTestId("reported-answers")
     expect(within(reports).getByRole("heading", { name: "Reported answers" })).toBeTruthy()
     const review = within(reports).getByRole("button", { name: "Mark reviewed" })

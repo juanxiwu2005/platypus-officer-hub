@@ -31,7 +31,7 @@ describe("workflow template identities and versions", () => {
   it("projects the legacy standard without changing state, old nodes or schema", () => {
     const s = base(), before = structuredClone(s)
     expect(getWorkflowTemplates(s)[0].id).toBe(STANDARD_WORKFLOW_TEMPLATE_ID)
-    expect(publishedWorkflowTemplates(s)[0]).toMatchObject({ name: "Speaker series", version: 1 })
+    expect(publishedWorkflowTemplates(s)[0]).toMatchObject({ name: "General event", version: 1 })
     expect(s).toEqual(before)
     expect(s.org.workflowTemplates).toBeUndefined()
   })

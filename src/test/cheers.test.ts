@@ -543,7 +543,7 @@ describe("Cheers: the email the recipients get", () => {
     expect(mail.url).toBe(`https://club.example.org/app/#/?cheer=${c.id}`)
     expect(mail.url).toBe(cheerLink(base, c.id))
     expect(mail.subject).toBe("⭐ Maya sent you 300 points")
-    expect(mail.body).toBe(`Hi Jordan,\n\nMaya sent you 300 points for Book Room & Layout (Networking Night).\n\nWhy: “${NOTE}”\n\nSee your card:\n${mail.url}`)
+    expect(mail.body).toBe(`Hi Jordan,\n\nMaya sent you 300 points for Book the room (Networking Night).\n\nWhy: “${NOTE}”\n\nSee your card:\n${mail.url}`)
     expect(mail.body).not.toMatch(/total|this term/i)
     expect(composeUrl("email", mail.body, mail.subject)).toContain(encodeURIComponent(mail.subject))
   })

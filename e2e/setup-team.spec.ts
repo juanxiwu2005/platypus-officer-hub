@@ -19,9 +19,9 @@ test("the shared setup creates the workspace only with Continue on Who does what
   expect(await page.evaluate(() => localStorage.getItem("platypus.v1.demo"))).toBe(before)
   await finishSetup(page)
   await page.goto("/#/team")
-  await expect(page.getByText("VP of Finance", { exact: true }).first()).toBeVisible()
+  await expect(page.locator("main").getByText("VP of Finance", { exact: true }).first()).toBeVisible()
   await page.reload()
-  await expect(page.getByText("VP of Finance", { exact: true }).first()).toBeVisible()
+  await expect(page.locator("main").getByText("VP of Finance", { exact: true }).first()).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1)
 })
 
@@ -29,7 +29,7 @@ test("the shared setup creates the workspace only with Continue on Who does what
 // are covered by the unit tests of the planner (src/test/onboardingFirstEvent.test.ts).
 test("renaming a role saves itself, can be undone, and follows through team and handoff", async ({ page }) => {
   await page.goto("/#/settings")
-  await page.getByRole("button", { name: "People & roles", exact: true }).click()
+  await page.getByRole("button", { name: "People & teams", exact: true }).click()
   const settings = page.getByTestId("people-settings")
   await settings.getByRole("button", { name: "Contact list", exact: true }).click()
   await settings.getByRole("button", { name: "Edit roles", exact: true }).click()
@@ -40,7 +40,7 @@ test("renaming a role saves itself, can be undone, and follows through team and 
   await settings.getByLabel("Role title", { exact: true }).nth(1).fill("VP of Finance")
   await expect(settings.getByRole("status")).toContainText("Saved")
   await page.goto("/#/team")
-  await expect(page.getByText("VP of Finance", { exact: true }).first()).toBeVisible()
+  await expect(page.locator("main").getByText("VP of Finance", { exact: true }).first()).toBeVisible()
   await page.goto("/#/handoff")
   await expect(page.getByTestId("role-handbooks")).toContainText("VP of Finance")
   await expect(page.getByTestId("role-handbooks")).not.toContainText("Treasurer")
@@ -49,7 +49,7 @@ test("renaming a role saves itself, can be undone, and follows through team and 
 test("Settings → Open officer preview opens the member walkthrough (ob-6), which saves the officer's choices and leaves private buffers alone", async ({ page }) => {
   const started = Date.now()
   await page.goto("/#/settings")
-  await page.getByRole("button", { name: "People & roles", exact: true }).click()
+  await page.getByRole("button", { name: "People & teams", exact: true }).click()
   const settings = page.getByTestId("people-settings")
   await settings.getByText("Officer setup preview", { exact: true }).click()
   await settings.getByRole("link", { name: "Open officer preview", exact: true }).click()
@@ -61,14 +61,13 @@ test("Settings → Open officer preview opens the member walkthrough (ob-6), whi
   await page.getByRole("radio", { name: "Email" }).check()
   await page.getByRole("radio", { name: "Morning" }).check()
   await page.getByRole("button", { name: c.next, exact: true }).click()
-  await page.getByTestId("week-strip").getByRole("button").nth(3).click()
-  await page.getByRole("button", { name: c.next, exact: true }).click()
+  // DECISIONS §9b / §11.4: no Busy weeks screen; Done follows Reminders.
   await expect(page.getByRole("heading", { name: c.member.done.title, exact: true })).toBeVisible()
   expect(Date.now() - started).toBeLessThan(120000)
   await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("platypus.v1.demo")!).people.find((p: { id: string }) => p.id === "maya").setupCompletedOn)).not.toBeNull()
   const maya = await page.evaluate(() => JSON.parse(localStorage.getItem("platypus.v1.demo")!).people.find((p: { id: string }) => p.id === "maya"))
   expect(maya).toMatchObject({ channels: ["email"], remindAt: "morning" })
-  expect(maya.busyWeeks.length).toBeGreaterThan(0)
+  expect(maya.busyWeeks).toEqual(was.busyWeeks)   // kept as stored, no longer asked for
   expect({ days: maya.personalBufferDays, on: maya.personalBufferEnabled, slots: maya.freeSlots }).toEqual({ days: was.personalBufferDays, on: was.personalBufferEnabled, slots: was.freeSlots })
   await page.getByRole("button", { name: c.member.done.cta, exact: true }).click()
   await expect(page).toHaveURL(/#\/tasks$/)
@@ -143,14 +142,15 @@ test("my availability: view-only until Edit, drag every week, Only this week in 
 test("invalid defaults and expired invitations cannot change the local demo", async ({ page }) => {
   await page.goto("/#/settings?tab=reminders")
   const rules = page.getByTestId("reminder-settings")
-  // Day 9 comes after the temporary owner day (8). The former "4" was refused only by the old pre-runtime nudge check, which
-  // validateDefaults(d, state) skips once the reminder runtime is on (Settings overhaul ⑥B checks with the state, as the store does).
-  await rules.getByLabel("Private check day", { exact: true }).fill("9")
-  await expect(rules.getByRole("status")).toContainText("must increase")
-  expect(await page.evaluate(() => JSON.parse(localStorage.getItem("platypus.v1.demo")!).org.settings.silenceProtocol.presidentDay)).toBe(7)
-  // The invitation now lives in People & roles; the steps below follow that tab's own test updates.
+  // Settings redesign §7b: the timeline handles cannot cross. Overdue 1 would come before Check-in (2), so it is not saved.
+  const overdue = rules.getByTestId("reminder-stage-days-over")
+  await overdue.fill("1")
+  await overdue.blur()
+  await expect(overdue).toHaveValue("3")
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem("platypus.v1.demo")!).org.settings.reminderTimeline?.overdueDays ?? 3)).toBe(3)
+  // The invitation now lives in People & teams; the steps below follow that tab's own test updates.
   const settings = page.getByTestId("club-settings")
-  await page.getByRole("button", { name: "People & roles", exact: true }).click()
+  await page.getByRole("button", { name: "People & teams", exact: true }).click()
   const people = page.getByTestId("people-settings")
   await people.getByText("Officer setup preview", { exact: true }).click()
   const href = await people.getByRole("link", { name: "Open officer preview", exact: true }).getAttribute("href")
@@ -185,7 +185,7 @@ for (const width of [375, 390, 768]) {
     await page.goto("/#/settings")
     const activate = async (target: import("@playwright/test").Locator) => info.project.name === "mobile" ? target.tap() : target.click()
     const nav = page.getByRole("navigation", { name: "Settings sections" })
-    for (const name of ["People & roles", "Workflow", "My preferences", "Permissions", "Club", "People & roles"]) {
+    for (const name of ["People & teams", "Event workflows", "My preferences", "Permissions", "Club profile", "People & teams"]) {
       const button = nav.getByRole("button", { name, exact: true })
       await activate(button)
       await expect(button).toHaveAttribute("aria-current", "page")
@@ -217,7 +217,7 @@ for (const width of [375, 390, 768]) {
 }
 
 test("Settings and officer setup keep drafts and report browser storage failure without claiming success", async ({ page }) => {
-  await page.goto("/#/settings")
+  await page.goto("/#/settings?tab=club")
   const settings = page.getByTestId("club-settings")
   await expect(settings).toBeVisible()
   const before = await page.evaluate(() => localStorage.getItem("platypus.v1.demo"))
@@ -238,7 +238,7 @@ test("Settings and officer setup keep drafts and report browser storage failure 
   await expect(page.getByTestId("storage-banner")).toContainText("could not be saved")
   expect(await page.evaluate(() => localStorage.getItem("platypus.v1.demo"))).toBe(before)
   await expect(settings.getByLabel("Club name", { exact: true })).toHaveValue("Fictional unsaved club")
-  const peopleTab = page.getByRole("button", { name: "People & roles", exact: true })
+  const peopleTab = page.getByRole("button", { name: "People & teams", exact: true })
   await peopleTab.click()
   await expect(settings.getByLabel("Club name", { exact: true })).toHaveValue("Fictional unsaved club")
   await blockWrites(false)

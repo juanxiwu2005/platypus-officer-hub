@@ -30,6 +30,54 @@ export function checklistItems(s: DemoState, roleId: string): HandoverChecklistI
   return r.checklist?.length ? r.checklist : checklistSnapshot(s, roleId)
 }
 
+/**
+ * "Update <first name>'s copy too" (DECISIONS §11.18): an open handover with a named next officer keeps its own copy of the role's
+ * items, made when they were named, and Settings › People & teams › New officers offers to bring that copy up to date; it is never
+ * updated silently. Only a round in progress (named, not finished) with its own copy counts.
+ */
+function openCopy(s: DemoState, roleId: string): HandoverChecklistItem[] | null {
+  const r = s.handoffRoles.find(h => h.roleId === roleId)
+  return r?.incomingId && !r.completed && r.checklist?.length ? r.checklist : null
+}
+const sameItem = (a: HandoverChecklistItem, b: HandoverChecklistItem) => a.title === b.title && a.module === b.module && a.when === b.when
+
+/** Roles whose open handover has its own copy, in the club's role order. */
+export const handoverCopies = (s: DemoState): string[] => s.roles.map(r => r.id).filter(id => !!openCopy(s, id))
+
+/**
+ * How many of the template's items for the role differ from the handover's copy: items added or changed (title, module or When) in
+ * the template, plus items the template dropped that nobody ticked yet. Order alone is not a change. 0 without an open copy.
+ */
+export function copyChanges(s: DemoState, roleId: string): number {
+  const copy = openCopy(s, roleId)
+  if (!copy) return 0
+  const fresh = checklistSnapshot(s, roleId), old = new Map(copy.map(i => [i.id, i])), ids = new Set(fresh.map(i => i.id))
+  return fresh.filter(i => { const o = old.get(i.id); return !o || !sameItem(o, i) }).length + copy.filter(i => !ids.has(i.id) && !i.doneOn).length
+}
+
+/**
+ * The copy brought up to date: the template's items for the role in template order, each keeping the tick of the same item in the
+ * old copy. A ticked item the template dropped stays at the end, because a tick is a record of what was done. Null without an open copy.
+ */
+export function updatedCopy(s: DemoState, roleId: string): HandoverChecklistItem[] | null {
+  const copy = openCopy(s, roleId)
+  if (!copy) return null
+  return keepTicks(checklistSnapshot(s, roleId), copy)
+}
+
+/**
+ * `items` with every tick taken from `copy` by id (ticks in `items` are ignored), then the ticked items of `copy` that `items`
+ * lacks. Undo of an update restores the earlier list this way, so it can never forge or drop a tick.
+ */
+export function keepTicks(items: readonly HandoverChecklistItem[], copy: readonly HandoverChecklistItem[]): HandoverChecklistItem[] {
+  const old = new Map(copy.map(i => [i.id, i])), ids = new Set(items.map(i => i.id))
+  const list = items.map(({ doneOn: _on, doneBy: _by, ...open }) => {
+    const o = old.get(open.id)
+    return o?.doneOn ? { ...open, doneOn: o.doneOn, ...(o.doneBy ? { doneBy: o.doneBy } : {}) } : open
+  })
+  return [...list, ...copy.filter(i => i.doneOn && !ids.has(i.id))]
+}
+
 /** Ticked and total items of a handover's checklist; null when the handover has no checklist (nothing to show). */
 export function checklistCount(r: Pick<RoleHandoff, "checklist"> | undefined | null): { done: number; total: number } | null {
   const list = r?.checklist

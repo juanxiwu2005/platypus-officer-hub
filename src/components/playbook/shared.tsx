@@ -1,5 +1,6 @@
 import { changePlaybook, liveQuestion, MAX_ANSWERS, MAX_QUESTIONS, type PlaybookAction, PLAYBOOK_CATEGORIES, playbookOf, playbookRights, playbookSettings } from "../../data/playbook"
-import type { DemoState, PlaybookAnswer, PlaybookReportReason, PlaybookSettings } from "../../data/types"
+import type { DemoState, PlaybookAnswer, PlaybookReportReason } from "../../data/types"
+import { isRecommended, seatsOf, whoCan } from "../../data/capabilities"
 
 /** What the viewer may do on the Playbook page. The model (changePlaybook) enforces the same rules; this only hides what would be refused. */
 export interface PlaybookViewer {
@@ -8,7 +9,7 @@ export interface PlaybookViewer {
   officer: boolean
   /** President or vice president: delete, merge and edit any question, import the starter. */
   lead: boolean
-  /** The club's managers (Settings › Playbook): add club rules, edit or delete any club rule or tip. */
+  /** The club's managers (Settings › Permissions): add club rules, edit or delete any club rule or tip. */
   manage: boolean
   /** Current officers and incoming officers may vote; a former officer only reads (and sees no like or dislike). */
   canVote: boolean
@@ -57,9 +58,9 @@ export const categoryLabel = (s: DemoState, id: string) => categoriesOf(s).find(
 /** The visible names of the three answer kinds (Juanxi, 2026-11-26); the stored kinds stay rule, club and experience. */
 export const KIND_LABEL: Record<PlaybookAnswer["kind"], string> = { rule: "School rule", club: "Club rule", experience: "Tip" }
 
-/** Who the managers are, in a sentence ("… can edit or delete a club rule"). */
-export const MANAGER_WHO: Record<PlaybookSettings["managers"], string> = { president: "the president", lead: "the president or VP", officers: "any current officer" }
-export const managerWho = (s: DemoState) => MANAGER_WHO[playbookSettings(s).managers]
+/** Who the managers are, in a sentence ("… can edit or delete a club rule"), from the permissions map (`playbook.manage`). */
+export const managerWho = (s: DemoState): string =>
+  seatsOf(s, "playbook.manage") === "everyone" ? "any current officer" : isRecommended(s, "playbook.manage") ? "the president or VP" : whoCan(s, "playbook.manage")
 export const capital = (t: string) => t.charAt(0).toUpperCase() + t.slice(1)
 /** The answer type's own line in Details: who may change it, as Settings › Playbook has it. */
 export function permissionLine(s: DemoState, kind: PlaybookAnswer["kind"]): string {

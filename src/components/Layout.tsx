@@ -87,7 +87,7 @@ function Frame() {
 
   return (
     <>
-      <TopBar onReset={() => setToast("Demo data reset")} />
+      <TopBar onNotice={setToast} />
       <ViewingAsBanner />
 
       <div className={`shell${railPresence.mounted ? " with-rail" : ""}`}>

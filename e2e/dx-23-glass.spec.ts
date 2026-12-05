@@ -69,16 +69,16 @@ test("three shadow levels exist and the menus use them (heavier in dark)", async
   await fresh(page)
   const light = await page.evaluate(() => { const r = getComputedStyle(document.documentElement); return { e1: r.getPropertyValue("--elev-1").trim(), e2: r.getPropertyValue("--elev-2").trim(), e3: r.getPropertyValue("--elev-3").trim() } })
   expect(light.e1).not.toBe(""); expect(light.e2).not.toBe(""); expect(light.e3).not.toBe("")
-  await page.getByTestId("demo-menu").click()
-  const shadow = await page.locator(".menu[role=group]").evaluate(el => getComputedStyle(el).boxShadow)
+  await page.getByTestId("test-tools").click()
+  const shadow = await page.locator(".menu[role=dialog]").evaluate(el => getComputedStyle(el).boxShadow)
   expect(shadow).toContain("rgba(0, 0, 0, 0.1)")                       // --elev-2, light
 })
 test.describe("dark", () => {
   test.use({ colorScheme: "dark" })
   test("the dark shadows are heavier", async ({ page }) => {
     await fresh(page)
-    await page.getByTestId("demo-menu").click()
-    const shadow = await page.locator(".menu[role=group]").evaluate(el => getComputedStyle(el).boxShadow)
+    await page.getByTestId("test-tools").click()
+    const shadow = await page.locator(".menu[role=dialog]").evaluate(el => getComputedStyle(el).boxShadow)
     expect(shadow).toContain("rgba(0, 0, 0, 0.45)")
   })
 })

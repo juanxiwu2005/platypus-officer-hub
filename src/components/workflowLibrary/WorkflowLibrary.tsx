@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useRef, useState, type MutableRefObject } from "react"
 import { useStore } from "../../data/store"
 import type { StepTemplate, WorkflowBranch, WorkflowTemplate, WorkflowTemplateDraft, WorkflowMilestoneGraph, DemoState } from "../../data/types"
-import { getWorkflowTemplates, originalWorkflowPreset, STANDARD_WORKFLOW_TEMPLATE_ID, workflowTemplatePublishError } from "../../data/workflowTemplates"
+import { getWorkflowTemplates, originalWorkflowPreset, STANDARD_WORKFLOW_TEMPLATE_ID, STANDARD_WORKFLOW_TEMPLATE_NAME, workflowTemplatePublishError } from "../../data/workflowTemplates"
 import { WorkflowBuilder } from "../workflowBuilder/WorkflowBuilder"
 import { createWorkflowMilestoneGraph } from "../../engine/workflowMilestones"
 import { presetWorkflowStepTeams } from "../../data/workflowTeamDefaults"
 import { MenuButton } from "./MenuButton"
 import { ConfirmDialog } from "./ConfirmDialog"
 import "./workflowLibrary.css"
+import { sameJson } from "../../lib/sameJson"
 
 const rawDraftOf = (template: WorkflowTemplate): WorkflowTemplateDraft => {
   if (template.draft) return structuredClone(template.draft)
@@ -46,7 +47,7 @@ export default function WorkflowLibrary() {
   const copyPreset = () => {
     if (!flush.current()) return
     const id = crypto.randomUUID()
-    const name = `${preset ? templateName(preset) : "Speaker series"} copy`
+    const name = `${preset ? templateName(preset) : STANDARD_WORKFLOW_TEMPLATE_NAME} copy`
     if (!tryDispatch({ type: "duplicateWorkflowTemplate", sourceId: STANDARD_WORKFLOW_TEMPLATE_ID, id, name })) { setError("Could not copy the preset. Try again."); return }
     setSelected(id); setError("")
   }
@@ -89,7 +90,7 @@ function TemplateEditor({ template, onDuplicate, flush }: { template: WorkflowTe
   const pending = draftJson !== JSON.stringify(saved) && draftJson !== reloaded.current
   const save = (value = draft) => {
     const fresh = getWorkflowTemplates(getState()).find(item => item.id === template.id)
-    if (fresh && JSON.stringify(value) === JSON.stringify(rawDraftOf(fresh))) return true
+    if (fresh && sameJson(value, rawDraftOf(fresh))) return true
     if (reloaded.current !== null && JSON.stringify(value) === reloaded.current) return true
     if (!tryDispatch({ type: "saveWorkflowTemplateDraft", id: template.id, draft: value })) { setError("Could not save. Your draft is kept here."); setSaveFailed(true); return false }
     reloaded.current = null
@@ -112,8 +113,10 @@ function TemplateEditor({ template, onDuplicate, flush }: { template: WorkflowTe
     return () => window.removeEventListener("beforeunload", warn)
   }, [pending, persistenceFailed])
   // Rail details refresh the library. A stable callback prevents the child effect feeding that context forever.
-  const update = useCallback((steps: StepTemplate[], branches?: WorkflowBranch[], stepTeams = draft.teamMap?.stepTeams ?? {}, milestoneGraph?: WorkflowMilestoneGraph) => {
-    setDraft({ ...draft, teamExecution: "dependencies", steps, branches, milestoneGraph, teamMap: { version: 1, workflowId: template.id, stepTeams } })
+  const update = useCallback((steps: StepTemplate[], branches?: WorkflowBranch[], stepTeams = draft.teamMap?.stepTeams ?? {}, milestoneGraph?: WorkflowMilestoneGraph, customConditions?: { id: string; label: string }[]) => {
+    const { customConditions: _old, ...rest } = draft
+    void _old
+    setDraft({ ...rest, ...(customConditions?.length ? { customConditions } : {}), teamExecution: "dependencies", steps, branches, milestoneGraph, teamMap: { version: 1, workflowId: template.id, stepTeams } })
   }, [draft, template.id])
   const groupRoles = () => {
     const mappings = { ...draft.teamMap?.stepTeams }
@@ -169,7 +172,7 @@ function TemplateEditor({ template, onDuplicate, flush }: { template: WorkflowTe
     setConfirming(null)
     const fresh = getWorkflowTemplates(getState()).find(item => item.id === template.id)
     const base = fresh?.versions[fresh.versions.length - 1]?.version ?? 0
-    const already = JSON.stringify(fresh?.draft) === JSON.stringify(originalWorkflowPreset(getState(), base))
+    const already = sameJson(fresh?.draft, originalWorkflowPreset(getState(), base))
     if (!already && !tryDispatch({ type: "restoreWorkflowPreset", id: template.id })) { setError("Could not restore the preset. Try again."); return }
     reload("Original preset restored")
   }
@@ -191,9 +194,11 @@ function TemplateEditor({ template, onDuplicate, flush }: { template: WorkflowTe
         ]} />
       </div>
     </div>
+    {/* REVIEW §4 save hint: drafts save on their own, but only a saved version reaches new events. */}
+    <p className="small muted wfl-save-hint">New events use the last saved version{latest ? ` (Version ${latest.version})` : ""}. Save version to use these changes.</p>
     {error && <p role="alert">{error}{saveFailed && <> <button type="button" className="link" onClick={() => save()}>Retry saving</button></>}</p>}
     {confirming === "discard" && latest && <ConfirmDialog title="Discard draft" message={`Discard this draft? The editor goes back to Version ${latest.version}. Saved versions and activities are not changed.`} confirmLabel="Discard draft" onConfirm={discardDraft} onCancel={() => setConfirming(null)} />}
     {confirming === "restore" && <ConfirmDialog title="Restore preset" message="Restore the original Platypus preset? This replaces the current draft. Saved versions and activities are not changed. Save version to keep it." confirmLabel="Restore preset" onConfirm={restorePreset} onCancel={() => setConfirming(null)} />}
-    <WorkflowBuilder key={revision} state={state} steps={draft.steps} branches={draft.branches} stepTeams={draft.teamMap?.stepTeams ?? {}} teams={state.org.workflowTeams ?? []} policy={draft.kind} graph={draft.milestoneGraph} onChange={update} />
+    <WorkflowBuilder key={revision} state={state} steps={draft.steps} branches={draft.branches} stepTeams={draft.teamMap?.stepTeams ?? {}} teams={state.org.workflowTeams ?? []} policy={draft.kind} graph={draft.milestoneGraph} templateName={draft.name} customConditions={draft.customConditions ?? []} onChange={update} />
   </div>
 }

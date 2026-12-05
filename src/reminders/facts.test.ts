@@ -120,10 +120,12 @@ describe("reminder people and input", () => {
     const s = structuredClone(base)
     const before = structuredClone(s)
     const input = buildReminderInput(s, runtime)
-    // The sample club starts on "I review, Platypus sends" (S2); an old save without a choice has none.
+    // The sample club starts on "I review, Platypus sends" (S2); an old save without a choice, or with the withdrawn manual choice,
+    // reads the same (DECISIONS §7a).
     expect(input.mode).toBe("review_then_auto")
     const { reminderMode: _gone, ...settings } = s.org.settings; void _gone
-    expect(buildReminderInput({ ...s, org: { ...s.org, settings } }, runtime).mode).toBeNull()
+    expect(buildReminderInput({ ...s, org: { ...s.org, settings } }, runtime).mode).toBe("review_then_auto")
+    expect(buildReminderInput({ ...s, org: { ...s.org, settings: { ...settings, reminderMode: "review_then_self" } } }, runtime).mode).toBe("review_then_auto")
     expect(input.maxPerTask).toBe(base.org.settings.maxRemindersPerTask)
     expect(input.today).toBe(base.today)
     expect(input.runtime).toBe(runtime)

@@ -28,7 +28,7 @@ export type Detail =
   /** Cheers (R1): the Give points form, optionally with recipients and a task already chosen. */
   | { kind: "cheer"; toIds?: string[]; nodeId?: string }
   | { kind: "workflow" }
-  /** Settings → People & roles: the selected role or team's editor, supplied by the page like the workflow step editor (Juanxi, 2026-12-02). */
+  /** Settings → People & teams: the selected role or team's editor, supplied by the page like the workflow step editor (Juanxi, 2026-12-02). */
   | { kind: "roles"; id: string }
   /**
    * Playbook (design A, Juanxi 2026-12-02): one answer's Details, or a question with no answer picked. `compose` opens

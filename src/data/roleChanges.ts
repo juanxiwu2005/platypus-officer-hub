@@ -1,5 +1,5 @@
 import type { ChecklistItem, DemoState, Node, Org, Role, WorkflowTemplateContent } from "./types"
-import { canLead } from "./changeReview"
+import { can } from "./capabilities"
 import { applySchedule } from "../engine/schedule"
 import { addNotices } from "./taskWorkflow"
 import { roleTasks, ROLE_START_PROMPTS } from "../lib/roleDossier"
@@ -7,7 +7,7 @@ import { roleTasks, ROLE_START_PROMPTS } from "../lib/roleDossier"
 /**
  * Changes to the roles themselves (Handoff stage 6): move work from one role to another, close a role (kept in `archivedRoles`, never
  * deleted: Juanxi, D-6a), and the president's answers for a new role. A split is "add the new role in Settings, then move the work that
- * belongs to it"; a merge is "move everything, then close the old role". The president or vice president only.
+ * belongs to it"; a merge is "move everything, then close the old role". Those who may edit roles (`roles.edit`, by default the president and VP).
  */
 export type RoleChange =
   | { kind: "moveWork"; fromRoleId: string; toRoleId: string; taskIds: string[]; contactIds: string[] }
@@ -17,7 +17,7 @@ export type RoleChange =
 const swap = (ids: string[], from: string, to: string) => ids.map(id => id === from ? to : id).filter((id, i, all) => all.indexOf(id) === i)
 
 export function changeRole(s: DemoState, a: RoleChange): DemoState {
-  if (!canLead(s)) return s
+  if (!can(s, "roles.edit")) return s
   if (a.kind === "startNote") {
     const role = s.roles.find(r => r.id === a.roleId), answer = a.answer.trim()
     if (!role || !Number.isInteger(a.index) || a.index < 0 || a.index >= ROLE_START_PROMPTS.length || answer.length > 300) return s

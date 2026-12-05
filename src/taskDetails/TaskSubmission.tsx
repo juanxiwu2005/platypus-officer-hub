@@ -13,6 +13,7 @@ import { taskWorkActor } from "./authorization"
 import type { TaskAuthorization, TaskWork } from "./contracts"
 import type { ReplyInput, TaskReply } from "../data/taskWorkflow"
 import { doneSlotKey, useDoneSlot } from "./completion"
+import { sameJson } from "../lib/sameJson"
 
 export function TaskSubmission({ node, actorId, authorization, readOnly = false }: { node: Node; actorId: string; authorization?: TaskAuthorization; readOnly?: boolean }) {
   const { state } = useStore()
@@ -78,7 +79,7 @@ function EditableSubmission({ node, actorId, authorization, work }: { node: Node
       if (before.status !== startingStatus) throw new Error("The status changed. Review, then submit again.")
       const accepted = tryDispatch({ type: "saveTaskWork", nodeId: node.id, authorization, input: { details: current.details, attachments: current.files, expectedRevision: current.baseWorkRevision, expectedOwnerId: session.scope.ownerId, expectedOwnerVersion: session.scope.ownerVersion, submit: true } })
       const savedNode = getState().nodes.find(n => n.id === node.id), savedWork = savedNode && taskWork(savedNode), saved = savedWork?.submissions.at(-1)
-      if (!accepted || !savedWork || savedWork.revision !== current.baseWorkRevision + 1 || saved?.authorId !== actorId || saved.details !== current.details.trim() || JSON.stringify(saved.attachmentIds) !== JSON.stringify(current.files.map(f => f.id))) throw new Error(saveFailedText(saveProblem(), "Submission not saved. Try again."))
+      if (!accepted || !savedWork || savedWork.revision !== current.baseWorkRevision + 1 || saved?.authorId !== actorId || saved.details !== current.details.trim() || !sameJson(saved.attachmentIds, current.files.map(f => f.id))) throw new Error(saveFailedText(saveProblem(), "Submission not saved. Try again."))
       if (alive.current) {
         setNotice(savedNode?.status === "done" && before.status !== "done" ? "Marked done." : "Submitted.")
         const offerUndo = before.status !== "done" && savedNode?.status === "done" && authorization?.kind !== "legacy"
