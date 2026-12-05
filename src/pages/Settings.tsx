@@ -35,6 +35,11 @@ export default function Settings() {
   const [params, setParams] = useSearchParams()
   const linked = linkedSettingsTab(params.get("tab"), params.has("reminders"))
   const active: SettingsTab = linked && tabs.some(t => t.id === linked) ? linked : tabs[0].id
+  // The old Onboarding tab's address opens People & teams › New officers, and the address is rewritten to say so (DECISIONS §8).
+  const legacyOnboarding = params.get("tab") === "onboarding"
+  useEffect(() => {
+    if (legacyOnboarding) setParams(current => { const copy = new URLSearchParams(current); copy.set("tab", "people"); copy.set("view", "officers"); return copy }, { replace: true })
+  }, [legacyOnboarding, setParams])
   const flush = useCallback(() => {
     let saved = true
     for (const save of saves) if (!save()) saved = false

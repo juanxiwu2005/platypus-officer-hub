@@ -44,7 +44,7 @@ test("the switch turns on and off, keeps its state after a reload, and removes t
   expect(await setting(page)).toBe("1")
   await closeRail(page)
   await expect(page.locator(".bts").first()).toBeVisible()
-  await expect(page.getByTestId("reminder-centre")).toContainText("Checks use each task's Start by and Due dates; a final check is 3 days overdue. One email per person per day.")
+  await expect(page.getByTestId("reminder-centre")).toContainText("Checks follow the club's reminder timeline in Settings › Reminders. One email per person per day.")
   await page.reload()
   await page.waitForTimeout(300)
   await expect(page.locator(".bts").first()).toBeVisible()
@@ -65,7 +65,7 @@ test("when on: dates show where they come from on Reminders, Events and Tasks", 
   // FB-8: the home page is the reminder centre; its send days and Due come from the rule engine (the Events strip moved off home).
   // Traffic-light board (2026-12-02): the page note says which dates the checks use.
   await expect(page.getByTestId("reminder-centre").locator(".bts").first()).toContainText("Rule engine")
-  await expect(page.getByTestId("reminder-centre").locator(".bts").first()).toContainText("Start by and Due dates")
+  await expect(page.getByTestId("reminder-centre").locator(".bts").first()).toContainText("reminder timeline")
   await page.goto("/#/events")
   await expect(page.locator("main .bts").first()).toBeVisible()
   // S3 removed the List view, and with it the per-step Due and reminder notes; the event's own notes stay.

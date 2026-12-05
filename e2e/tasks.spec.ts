@@ -96,8 +96,11 @@ test("a ten-day jump creates the three leadership stages and a recovery task, wi
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem("platypus.v1.demo")!).today)).toBe(expectedDay.toISOString().slice(0, 10))
   const log = page.getByTestId("protocol-log")
   await expect(log.locator("li")).toHaveCount(3)
-  for (const day of [7, 8, 10]) await expect(log.getByText(new RegExp(`^Day ${day} ·`))).toBeVisible()
-  for (const day of [3, 5]) await expect(log.getByText(new RegExp(`^Day ${day} ·`))).toHaveCount(0)
+  // Settings redesign §1.3: the stages count from the club deadline (Oct 27), not from the start: the private check two days after
+  // it (checkDays), then the suggested owner and the recovery timeline together on day 5.
+  await expect(log.getByText(/^Day 2 ·/)).toHaveCount(1)
+  await expect(log.getByText(/^Day 5 ·/)).toHaveCount(2)
+  for (const day of [3, 7, 8, 10]) await expect(log.getByText(new RegExp(`^Day ${day} ·`))).toHaveCount(0)
   await expect(log).toContainText("24 hours")
   await expect(log).toContainText("Jordan Patel")
   await expect(log.getByRole("button", { name: "Approve recovery timeline", exact: true })).toBeVisible()

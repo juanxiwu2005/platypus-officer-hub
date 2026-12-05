@@ -215,7 +215,7 @@ test("the research log never names who was cheered, who was let know, or the tas
   // 4. Export, as a participant would.
   await page.goto("/#/settings")
   await closeRail(page)
-  await press(page.getByRole("button", { name: "My preferences" }))
+  await press(page.getByRole("button", { name: "My preferences", exact: true }))
   const [download] = await Promise.all([page.waitForEvent("download"), page.getByTestId("export-data").click()])
   const file = JSON.parse(readFileSync((await download.path())!, "utf8"))
   const ui = (file.interactionLog.entries as { seq: number; type: string; payload: Record<string, unknown> }[]).filter(e => e.seq > startSeq && e.type.startsWith("ui."))

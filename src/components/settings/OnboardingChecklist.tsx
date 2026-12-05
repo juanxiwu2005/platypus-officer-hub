@@ -284,9 +284,10 @@ export default function OnboardingChecklist() {
             <th scope="col" className="ck-c ck-all"><span className="ck-rh"><span className="ck-rh-name">All roles</span></span></th>
             {cols.map(r => {
               const g = teamOf.get(r.id), n = saved ? countForRole(saved, r.id) : 0, full = hasItems && n === total
-              const body = <><span className="ck-rh-name">{r.displayName}</span>
+              // The name starts with the words on the header, role then count (WCAG 2.5.3), so the space between them is in the page too.
+              const label = `${r.displayName} ${plural(n, "item")} of ${total}, ${g?.name ?? "Not in a team"}`
+              const body = <><span className="ck-rh-name">{r.displayName}</span>{" "}
                 <small aria-hidden="true"><i className={`ck-tdot ${g?.tone == null ? "wfx-tone-none" : `wfx-tone-${g.tone}`}`} />{plural(n, "item")}</small></>
-              const label = `${r.displayName}, ${g?.name ?? "Not in a team"}, ${n} of ${plural(total, "item")}`
               return <th key={r.id} scope="col" className={`ck-c${offOnPhone(r.id)}`} data-testid="onboarding-role" data-role-id={r.id} data-team-id={g?.teamId ?? ""}>
                 {editable
                   ? <button type="button" className="ck-rh" aria-label={`${label}. ${full ? "Clear" : "Tick"} the whole column`} title={`${full ? "Clear" : "Tick"} every item for ${r.displayName}`}
@@ -310,7 +311,7 @@ export default function OnboardingChecklist() {
                     </div>
                     : <div className="ck-cell">
                       {editable
-                        ? <button type="button" id={titleId(item.id)} className="ck-ttl" aria-label={`Edit ${name}`} title="Rename or change When" onClick={() => startEdit(item, g.when)}>{item.title}</button>
+                        ? <button type="button" id={titleId(item.id)} className="ck-ttl" aria-label={`Edit ${item.title.trim() || name}`} title="Rename or change When" onClick={() => startEdit(item, g.when)}>{item.title}</button>
                         : <span className="ck-ttl">{item.title}</span>}
                       {/* A short chip; the full source name is in the hover title (record IDs never reach the screen). */}
                       {item.source && <span className="rule-id" data-source-id={item.source} title={sourceName(item.source)}>ASU rule</span>}

@@ -45,7 +45,7 @@ test("participant path: clean browser → shared setup → task → event → ru
   await page.getByTestId("clock-1").click()
   await page.getByTestId("clock-3").click()
   await page.keyboard.press("Escape")   // the Test dialog floats over the page; on a phone the page now starts higher, under it
-  await page.getByRole("button", { name: "My preferences" }).click()
+  await page.getByRole("button", { name: "My preferences", exact: true }).click()
   const [download] = await Promise.all([page.waitForEvent("download"), page.getByTestId("export-data").click()])
   const file = JSON.parse(readFileSync((await download.path())!, "utf8"))
   const log = file.interactionLog.entries as { seq: number; at: number; type: string; applied: boolean }[]

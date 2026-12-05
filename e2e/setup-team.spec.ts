@@ -253,8 +253,7 @@ test("Settings and officer setup keep drafts and report browser storage failure 
   // The member walkthrough keeps its choices in this tab and saves only on Done, which says when the browser refuses the save.
   await page.getByRole("button", { name: c.next, exact: true }).click()
   await page.getByRole("radio", { name: "Email" }).check()
-  await page.getByRole("button", { name: c.next, exact: true }).click()
-  await page.getByRole("button", { name: c.next, exact: true }).click()
+  await page.getByRole("button", { name: c.next, exact: true }).click()   // Reminders is the last question (Busy weeks removed, DECISIONS §9b)
   await expect(page.getByTestId("save-refused")).toContainText(c.member.done.storageFailed)
   expect(await page.evaluate(() => localStorage.getItem("platypus.v1.demo"))).toBe(savedClub)
   expect(await page.evaluate(() => sessionStorage.getItem("platypus.v1.onboarding.member"))).not.toBeNull()   // kept for Try again

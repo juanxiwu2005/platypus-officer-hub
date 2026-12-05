@@ -48,7 +48,7 @@ export function TeamOrgChart({ roles, people, teams, roleTeams, stepCounts, sele
       {teams.map(team => {
         const n = members(team.id), pressed = selected?.kind === "team" && selected.id === team.id
         return <button key={team.id} type="button" className={`rt-chip wfx-tone-${teamTone(teams, team.id)}`} data-testid="team-chip" data-team-id={team.id} aria-pressed={pressed} aria-label={`${team.name}, ${n} ${n === 1 ? "role" : "roles"}, ${verb}`} onClick={() => onSelect({ kind: "team", id: team.id })}>
-          <span className="rt-dot" aria-hidden="true" />{team.name}<span className="rt-chip-count" aria-hidden="true">{n}</span>
+          <span className="rt-dot" aria-hidden="true" />{team.name}{" "}<span className="rt-chip-count" aria-hidden="true">{n}</span>
         </button>
       })}
     </div>

@@ -234,7 +234,8 @@ test("dependency connections reject loops and double-clicking an arrow leaves th
   await page.getByTestId("workflow-builder-details").getByRole("button", { name: "Connect on canvas", exact: true }).click()
   await closeRail(page)
   await builder.getByRole("button", { name: `Edit ${names[0]}`, exact: true }).click()
-  await expect(builder.getByRole("alert")).toHaveText("This dependency would create a loop.")
+  // Paste tasks adds no Waits for links (REVIEW §4), so the loop is through the main line, which the workflow check names.
+  await expect(builder.getByRole("alert")).toHaveText("The main line, branch joins and existing prerequisites must not form a loop.")
   await builder.getByRole("button", { name: "Cancel connection", exact: true }).click()
   const arrow = builder.getByTestId("workflow-branch-track").first()
   await expect(arrow).toHaveCount(1)

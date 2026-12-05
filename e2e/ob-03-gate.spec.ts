@@ -72,7 +72,7 @@ test("Export my data carries the onboarding record, with no typed text in it", a
   await page.getByLabel("Club name").fill("Moonlight Typing Society")
   await page.getByRole("button", { name: "Exit" }).click()
   await page.goto("/#/settings")
-  await page.getByRole("button", { name: "My preferences" }).click().catch(() => undefined)
+  await page.getByRole("button", { name: "My preferences", exact: true }).click().catch(() => undefined)
   const download = page.waitForEvent("download")
   await page.getByTestId("export-data").click()
   const text = await (await (await download).createReadStream()).toArray().then(c => Buffer.concat(c as Buffer[]).toString("utf8"))

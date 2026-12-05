@@ -23,10 +23,10 @@ const closeHistory = async (page: Page) => { await page.getByRole("button", { na
 const node = (state: DemoState, id = ROOM) => state.nodes.find(n => n.id === id)!
 
 /** Only saved input fixtures are installed (an old save without a plan); loading upgrades it (S2). Confirming, assigning and sending use the real UI. */
-async function openLegacy(page: Page, mode: ReminderMode, options: { history?: boolean; count?: number } = {}) {
+async function openLegacy(page: Page, mode: ReminderMode, options: { history?: boolean; count?: number; noTimeline?: boolean } = {}) {
   await page.goto("/#/tasks")
   await savedDemo(page)
-  const input = await page.evaluate(({ key, mode, history, count, room, poster, today }) => {
+  const input = await page.evaluate(({ key, mode, history, count, noTimeline, room, poster, today }) => {
     const s: DemoState = JSON.parse(localStorage.getItem(key)!)
     const source = s.nodes.find(n => n.stepKey === "venue" && n.eventId)!
     const event = s.events.find(e => e.id === source.eventId)!
@@ -40,13 +40,15 @@ async function openLegacy(page: Page, mode: ReminderMode, options: { history?: b
     s.org.settings.reminderMode = mode
     s.org.settings.matchingMode = "legacy"
     s.org.settings.maxRemindersPerTask = 2
+    // A save from before the reminder timeline (Settings redesign §7b) has only the limit; the load fills the timeline from it.
+    if (noTimeline) delete (s.org.settings as Partial<DemoState["org"]["settings"]>).reminderTimeline
     s.org.settings.silenceProtocol = { nudgeDays: [4, 8], presidentDay: 11, reassignDay: 13, retroDay: 16 }
     s.nudges = history ? [{ id: "before-reminder-s3", nodeId: room, channel: "email", text: "Earlier room reminder", sentBy: "alex", sentOn: "2027-03-25", response: null, via: "president" }] : []
     s.protocolLog = []; s.silenceCases = []; s.notifications = []; s.extensionRequests = []
     s.taskAccessGrants = []; s.officerGrants = []
     delete s.reminderRuntime
     return s
-  }, { key: KEY, mode, history: options.history ?? false, count: options.count ?? 2, room: ROOM, poster: POSTER, today: TODAY })
+  }, { key: KEY, mode, history: options.history ?? false, count: options.count ?? 2, noTimeline: options.noTimeline ?? false, room: ROOM, poster: POSTER, today: TODAY })
   const scheduled = applySchedule(input)
   await page.evaluate(({ key, state }) => localStorage.setItem(key, JSON.stringify(state)), { key: KEY, state: scheduled })
   await page.goto("/#/")
@@ -116,7 +118,7 @@ test.afterEach(async ({ page }) => {
 })
 
 test("an old save is upgraded on load without changing custom settings or history, and Details uses the approved universal submission layout", async ({ page }, info) => {
-  const before = await openLegacy(page, "review_then_auto", { history: true })
+  const before = await openLegacy(page, "review_then_auto", { history: true, noTimeline: true })
   expect(before.reminderRuntime).toMatchObject({ version: 2, mailRequiredAfter: 0 })
   await openHistory(page)
   await expect(page.getByTestId("rq-sent")).toContainText("Recipient not recorded")

@@ -90,7 +90,7 @@ test("task markers, a field edit, a hover card and time away are exported in ord
 
   // 6. Export
   await nav(page, "Settings")
-  await press(page, page.getByRole("button", { name: "My preferences" }))
+  await press(page, page.getByRole("button", { name: "My preferences", exact: true }))
   const [download] = await Promise.all([page.waitForEvent("download"), page.getByTestId("export-data").click()])
   const text = readFileSync((await download.path())!, "utf8")
   const file = JSON.parse(text)

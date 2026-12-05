@@ -70,7 +70,9 @@ async function session(page: Page) {
   await expect(panel.getByTestId("reminder-mode-note")).toHaveCount(0)      // S2: the mode note left the composer
   await expect(panel.getByLabel("Preferred channel")).toHaveCount(0)
   await expect(panel.getByRole("link", { name: "Open Gmail draft" })).toHaveCount(0)
-  await expect(panel.getByTestId("approve-send")).toHaveText("Simulate email")
+  // Settings redesign §1.3: follow-ups now count from the deadline, so two days on this task's reminder may not be due yet. The log
+  // only needs the composer opened and closed, so either of its two final buttons will do.
+  await expect(panel.getByRole("button", { name: /^(Simulate email|Reminder unavailable)$/ })).toBeVisible()
   await panel.getByRole("button", { name: "Close reminder" }).click()
   // 3. Click a few things: a page link, a drop-down, the demo clock (a data change with its earlier value)
   await closeRail(page)
@@ -92,7 +94,7 @@ async function session(page: Page) {
   // 5. Export
   await closeRail(page)
   await page.getByRole("navigation", { name: "Sections" }).getByRole("link", { name: "Settings" }).click()
-  await page.getByRole("button", { name: "My preferences" }).click()
+  await page.getByRole("button", { name: "My preferences", exact: true }).click()
   const [download] = await Promise.all([page.waitForEvent("download"), page.getByTestId("export-data").click()])
   expect(download.suggestedFilename()).toMatch(/^platypus-export-.*\.json$/)
   return JSON.parse(readFileSync((await download.path())!, "utf8"))

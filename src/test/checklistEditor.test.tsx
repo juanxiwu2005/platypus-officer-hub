@@ -52,7 +52,8 @@ describe("the matrix (DECISIONS §8a)", () => {
     expect(heads.map(h => h.getAttribute("data-role-id"))).toEqual(["r-pres", "r-events", "r-sec", "r-mkt", "r-fin"])
     expect(heads[0].querySelector(".ck-tdot")!.className).toContain("wfx-tone-0")
     expect(heads[4].querySelector(".ck-tdot")!.className).toContain("wfx-tone-3")
-    expect(within(heads[4]).getByRole("button").getAttribute("aria-label")).toBe(`Treasurer, Finance, ${countForRole(saved(), "r-fin")} of ${countItems(saved())} items. Tick the whole column`)
+    // The name starts with the words on the header: the role, then its count.
+    expect(within(heads[4]).getByRole("button").getAttribute("aria-label")).toBe(`Treasurer ${countForRole(saved(), "r-fin")} items of ${countItems(saved())}, Finance. Tick the whole column`)
     // Real checkboxes, one per item and role.
     expect(screen.getAllByRole("checkbox", { name: /^Treasurer gets / })).toHaveLength(countItems(saved()))
   })

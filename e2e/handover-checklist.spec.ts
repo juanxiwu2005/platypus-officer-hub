@@ -219,6 +219,8 @@ test("New officers never changes an open handover's copy silently: Update Taylor
   // Give Treasurer one more item: the template changes, the handover's copy does not.
   const s: DemoState = await savedDemo(page)
   const missing = s.org.onboardingChecklist!.modules.flatMap(m => m.items).find(i => !getsItem(i, ROLE))!
+  // On a phone the matrix shows one role at a time (DECISIONS §8a): pick Treasurer first.
+  if (test.info().project.name === "mobile") await page.getByTestId("onboarding-role-pick").selectOption(ROLE)
   await page.getByRole("checkbox", { name: `Treasurer gets ${missing.title}`, exact: true }).check()
   await expect(note).toContainText("1 change not in that copy.")
   expect((await listOf(page)).map(i => i.title)).toEqual(titles)
