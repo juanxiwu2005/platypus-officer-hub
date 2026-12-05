@@ -109,7 +109,7 @@ test("keyboard: / stays in text inputs and Ask's textarea while typing", async (
 })
 
 test("brand link includes the visible organization name after editing and opens Home by keyboard", async ({ page }) => {
-  await page.goto("/#/settings")
+  await page.goto("/#/settings?tab=club")
   await closeRail(page)
   const club = page.getByTestId("club-settings")
   const name = "Fictional Access Club"
@@ -169,7 +169,7 @@ for (const [name, path, trigger] of DETAIL_TRIGGERS) {
   test(`right rail: ${name} details take focus when they open and give it back on Escape`, async ({ page }) => {
     await page.goto(`/#${path}`)
     await page.waitForTimeout(300)
-    if (name === "workflow settings") await page.getByRole("navigation", { name: "Settings sections" }).getByRole("button", { name: "Workflow", exact: true }).click()
+    if (name === "workflow settings") await page.getByRole("navigation", { name: "Settings sections" }).getByRole("button", { name: "Event workflows", exact: true }).click()
     const opener = trigger(page)
     await opener.focus()
     await page.keyboard.press("Enter")
@@ -184,17 +184,19 @@ for (const [name, path, trigger] of DETAIL_TRIGGERS) {
 
 // S3 (2026-11-23): the six statuses are fixed, so Settings has no Tasks section. An old #/settings?tab=tasks link opens the first section.
 // S6: Links & files left too; an old #/settings?tab=links link opens Club, where Planning notes moved.
-// Settings overhaul ⑥B (2026-12-02): the tabs are cut by concern.
-test("keyboard: Settings sections open from the keyboard, and old Tasks and Links links open Club", async ({ page }) => {
+// Settings overhaul ⑥B (2026-12-02): the tabs are cut by concern. Settings redesign (2026-12-05, DECISIONS.md §2): three groups,
+// renamed labels, and Start here first, so an unknown old tab such as tasks opens Start here.
+test("keyboard: Settings sections open from the keyboard; an old Tasks link opens Start here and Links opens Club profile", async ({ page }) => {
   await page.goto("/#/settings?tab=tasks")
   const nav = page.getByRole("navigation", { name: "Settings sections" })
-  await expect(nav.getByRole("button")).toHaveText(["Club", "People & roles", "Reminders & deadlines", "Permissions", "Workflow", "Onboarding & handover", "Playbook", "My preferences"])
-  await expect(nav.getByRole("button", { name: "Club", exact: true })).toHaveAttribute("aria-current", "page")
+  await expect(nav.getByRole("button")).toHaveText(["Start here", "Club profile", "People & teams", "Permissions", "Event workflows", "Reminders", "Playbook", "Onboarding & handover", "My preferences"])
+  await expect(nav.getByRole("group")).toHaveCount(3)
+  await expect(nav.getByRole("button", { name: "Start here", exact: true })).toHaveAttribute("aria-current", "page")
   await expect(page.getByTestId("board-settings")).toHaveCount(0)
   await page.goto("/#/settings?tab=links")
-  await expect(nav.getByRole("button", { name: "Club", exact: true })).toHaveAttribute("aria-current", "page")
+  await expect(nav.getByRole("button", { name: "Club profile", exact: true })).toHaveAttribute("aria-current", "page")
   await expect(page.getByRole("textbox", { name: "Planning notes", exact: true })).toBeVisible()
-  const opener = nav.getByRole("button", { name: "Reminders & deadlines", exact: true })
+  const opener = nav.getByRole("button", { name: "Reminders", exact: true })
   await opener.focus()
   await page.keyboard.press("Enter")
   await expect(opener).toHaveAttribute("aria-current", "page")

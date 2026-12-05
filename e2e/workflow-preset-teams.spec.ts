@@ -17,7 +17,7 @@ test("the original 46-step template opens fully grouped with four preset teams",
   await page.goto("/#/settings")
   const before = await read(page)
   await closeRail(page)
-  await page.getByRole("button", { name: "Workflow", exact: true }).click()
+  await page.getByRole("button", { name: "Event workflows", exact: true }).click()
   const builder = page.getByTestId("workflow-builder")
   await expect(builder).toBeVisible()
   await expect(builder.locator('[data-testid^="workflow-task-"]')).toHaveCount(46)
@@ -65,7 +65,7 @@ test("arbitrary team names survive reload and the preset still creates grouped P
   }
   await expect.poll(async () => (await read(page)).org.workflowTeams?.map(team => team.name)).toEqual(renamed)
   await page.reload()
-  await page.getByRole("button", { name: "Workflow", exact: true }).click()
+  await page.getByRole("button", { name: "Event workflows", exact: true }).click()
   await expect(page.getByTestId("workflow-builder").locator('[data-testid^="workflow-task-"]')).toHaveCount(46)
   let saved = await read(page)
   expect(saved.org.workflowTeams?.map(team => team.id)).toEqual(before.org.workflowTeams?.map(team => team.id))

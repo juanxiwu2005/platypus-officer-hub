@@ -52,7 +52,7 @@ test("the old Links & files bookmark explains when there are no saved materials"
   await closeRail(page)
   const materials = page.getByTestId("legacy-materials")
   await expect(materials).toHaveText(/No older club links or files are saved in this browser\./)
-  await page.getByRole("navigation", { name: "Settings sections" }).getByRole("button", { name: "Club", exact: true }).click()
+  await page.getByRole("navigation", { name: "Settings sections" }).getByRole("button", { name: "Club profile", exact: true }).click()
   await expect(materials).toHaveCount(0)
 })
 

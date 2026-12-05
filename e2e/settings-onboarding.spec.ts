@@ -394,7 +394,7 @@ test("a team row sits above the role names in the Roles & teams order and tones,
 test("renaming a team or moving a role in Workflow › Teams changes the matrix's team row", async ({ page }) => {
   await open(page)
   await startStarter(page)
-  await nav(page).getByRole("button", { name: "Workflow", exact: true }).click()
+  await nav(page).getByRole("button", { name: "Event workflows", exact: true }).click()
   const editor = page.getByTestId("workflow-teams")
   await editor.locator('[data-team-id="workflow-finance"]').getByLabel("Team name", { exact: true }).fill("Money")
   await expect.poll(async () => (await read(page)).org.workflowTeams!.find(t => t.id === "workflow-finance")!.name).toBe("Money")

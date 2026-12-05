@@ -9,6 +9,10 @@
 .settings-nav button { padding: var(--s4) var(--s5); border: 0; border-radius: var(--r-sm); background: transparent; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
 .settings-nav button:hover { background: var(--surface-2); }
 .settings-nav button[aria-current="page"] { background: var(--accent-soft); color: var(--accent-ink); font-weight: 600; }
+/* The three groups (redesign DECISIONS §2): Your club, How work runs, Just you. */
+.settings-nav-group { display: grid; gap: var(--s1); }
+.settings-nav-group + .settings-nav-group { margin-top: var(--s5); }
+.settings-nav-head { padding: var(--s2) var(--s5); color: var(--muted); font-size: var(--fs-xs); font-weight: 600; }
 .settings-body { min-width: 0; }
 
 /* On a phone the sections are one row that scrolls sideways. The open one is not bold there, so the buttons after it never move
@@ -18,6 +22,8 @@
   .settings-nav { position: relative; top: auto; display: flex; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; }
   .settings-nav::-webkit-scrollbar { display: none; }
   .settings-nav button { flex: none; white-space: nowrap; }
+  .settings-nav-group { display: contents; }
+  .settings-nav-head { display: none; }
   .settings-nav button[aria-current="page"] { font-weight: inherit; }
   .settings-nav.fade-end { mask-image: linear-gradient(to right, black calc(100% - var(--s7)), transparent); }
   .settings-nav.fade-start { mask-image: linear-gradient(to right, transparent, black var(--s7)); }
@@ -64,21 +70,6 @@
 .st-static p { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s4); min-height: var(--control-h); color: var(--ink); font-size: var(--fs-md); }
 .st-note { color: var(--muted); font-size: var(--fs-sm); }
 
-/* Goals: name, then "now of target unit" on one line; on a phone Remove sits beside the name and the numbers get the next line. */
-.st-goals { display: grid; gap: var(--s4); margin: 0; padding: 0; list-style: none; }
-.st-goal { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: var(--s4); }
-.st-section .st-goal .st-num { width: 5em; }
-.st-goal-count { display: flex; align-items: center; gap: var(--s3); color: var(--muted); font-size: var(--fs-md); }
-.st-section .st-goal-unit { width: 7em; }
-@media (max-width: 720px) {
-  .st-goal { grid-template-columns: minmax(0, 1fr) auto; }
-  .st-goal-name { grid-area: 1 / 1; }
-  .st-goal > button { grid-area: 1 / 2; }
-  .st-goal-count { grid-area: 2 / 1 / 3 / -1; }
-  .st-goal:not(:has(> button)) .st-goal-name { grid-column: 1 / -1; }   /* read-only: no Remove */
-  .st-section .st-goal .st-num { width: 6.5em; }
-}
-
 /* ---- Option cards: pick one (or a yes/no), each a bordered row, the chosen one tinted ---- */
 .st-section .st-options { display: grid; gap: var(--s3); min-width: 0; margin: 0; padding: 0; border: 0; }
 /* The one legend style in Settings. */
@@ -89,10 +80,38 @@
 .st-option:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: var(--s1); }
 .st-option input { flex: none; margin: var(--s1) 0 0; }
 .st-option small { display: block; color: var(--muted); font-size: var(--fs-sm); }
+.st-option-icon { display: inline-flex; flex: none; color: var(--muted); }
+.st-option-icon svg { width: 18px; height: 18px; }
+.st-option:has(input:checked) .st-option-icon { color: var(--accent-ink); }
 
-/* ---- Start over: set apart at the bottom of Club ---- */
-.st-danger { padding-top: var(--s6); border-top: 1px solid var(--line); }
-.st-danger .st-subhead { color: var(--late); }
+/* ---- A state chip: done (green) or still to do (amber), always with words ---- */
+.st-state { display: inline-flex; align-items: center; padding: var(--s1) var(--s4); border-radius: var(--r-pill); font-size: var(--fs-sm); font-weight: 600; white-space: nowrap; }
+.st-state.ok { background: var(--good-soft); color: var(--good); }
+.st-state.warn { background: var(--warn-soft); color: var(--warn); }
+
+/* ---- My preferences › Calendar sync: open near the top, status first (DECISIONS §9c) ---- */
+.st-calendar { margin: 0; padding: var(--s5) var(--s6); border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); }
+.st-calendar[data-connected="true"] { border-color: var(--good); }
+.st-calendar-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s3) var(--s5); }
+.st-calendar-row { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--s4) var(--s5); }
+.st-calendar-row > label { flex: 1 1 260px; }
+.st-calendar-link { color: var(--muted); font-size: var(--fs-sm); overflow-wrap: anywhere; }
+.st-calendar .save-status { margin: 0; }
+
+/* ---- Start here: progress, then the setup path (DECISIONS §2) ---- */
+.sh-progress { display: grid; gap: var(--s3); }
+.sh-bar { height: 8px; overflow: hidden; border: 1px solid var(--line); border-radius: var(--r-pill); background: var(--surface-2); }
+.sh-bar > i { display: block; height: 100%; background: var(--accent); transform: scaleX(var(--sh-done, 0)); transform-origin: left center; transition: transform var(--dur-fast) var(--ease-out); }
+.sh-path { display: grid; gap: var(--s5); margin: 0; padding: 0; list-style: none; }
+.sh-step { display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: var(--s5); align-items: start; }
+.sh-num { display: grid; place-items: center; width: 32px; height: 32px; margin-top: var(--s4); border: 2px solid var(--control-line); border-radius: var(--r-circle); background: var(--surface); color: var(--muted); font-weight: 700; }
+.sh-step.done .sh-num { border-color: var(--good); background: var(--good); color: var(--on-solid); }
+.sh-num svg { width: 16px; height: 16px; }
+.sh-card { display: grid; gap: var(--s3); padding: var(--s4) var(--s5); border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); }
+.sh-step.personal .sh-card { border-style: dashed; }
+.sh-top { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3) var(--s4); }
+.sh-scope { color: var(--muted); font-size: var(--fs-sm); font-weight: 600; }
+.sh-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s3) var(--s5); }
 
 /* A sub-group after the body (openGroups), e.g. Playbook › Reported answers. */
 .st-open-group { padding-top: var(--s6); border-top: 1px solid var(--line); }

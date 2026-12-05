@@ -53,7 +53,7 @@ async function session(page: Page) {
   await page.getByRole("navigation", { name: "Sections" }).getByRole("link", { name: "Settings" }).click()
   await expect(page.locator("main h1")).toHaveText("Settings")
   // Settings overhaul ⑥B: the reminder choice lives on its own tab, Reminders & deadlines.
-  await page.getByRole("navigation", { name: "Settings sections" }).getByRole("button", { name: "Reminders & deadlines", exact: true }).click()
+  await page.getByRole("navigation", { name: "Settings sections" }).getByRole("button", { name: "Reminders", exact: true }).click()
   const choice = page.getByRole("group", { name: REMINDER_MODE_COPY.title })
   await choice.getByRole("radio", { name: REMINDER_MODE_COPY.options.review_then_self.title }).check()
   await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("platypus.v1.demo") ?? "{}").org?.settings?.reminderMode)).toBe("review_then_self")

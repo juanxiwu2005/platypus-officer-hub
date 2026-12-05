@@ -27,7 +27,7 @@ test("the next officer is named first: they can be viewed as, see their own step
 
   // Settings still save with someone waiting.
   await viewAs(page, "alex")
-  await page.goto("/#/settings")
+  await page.goto("/#/settings?tab=club")
   const settings = page.getByTestId("club-settings")
   await settings.getByLabel("Club name", { exact: true }).fill("Desert Founders Stage Three")
   await expect(settings.getByRole("status")).toContainText("Saved")

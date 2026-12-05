@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { MemoryRouter, useLocation } from "react-router-dom"
 import Settings from "./Settings"
 import { seedDemo } from "../data/seed"
@@ -8,7 +8,9 @@ import type { DemoState } from "../data/types"
 import { personalBuffer } from "../engine/schedule"
 
 // S6: Settings keeps fewer controls. What it no longer edits stays stored and readable.
-// Settings overhaul ⑥B (2026-12-02): tabs cut by concern, the open tab in ?tab=, and the Club tab's rules moved to Reminders & deadlines.
+// Settings overhaul ⑥B (2026-12-02): tabs cut by concern, the open tab in ?tab=, and the Club tab's rules moved to Reminders.
+// Settings redesign (DECISIONS.md §2, §3, 2026-12-05): three groups, renamed labels, Start here first and opened by default;
+// Club profile shows no goals and no "Start a new club".
 let current: ReturnType<typeof useStore>
 let where = ""
 function Probe() { current = useStore(); const l = useLocation(); where = `${l.pathname}${l.search}`; return null }
@@ -16,16 +18,28 @@ const show = (state: DemoState, entry = "/settings") => render(<MemoryRouter ini
 const nav = () => screen.getByRole("navigation", { name: "Settings sections" })
 const tab = (name: string) => within(nav()).getByRole("button", { name })
 const open = () => within(nav()).getAllByRole("button").find(b => b.getAttribute("aria-current") === "page")?.textContent
-const ALL_TABS = ["Club", "People & roles", "Reminders & deadlines", "Permissions", "Workflow", "Onboarding & handover", "Playbook", "My preferences"]
+const ALL_TABS = ["Start here", "Club profile", "People & teams", "Permissions", "Event workflows", "Reminders", "Playbook", "Onboarding & handover", "My preferences"]
+const groups = () => within(nav()).getAllByRole("group").map(g => [g.getAttribute("aria-labelledby") && document.getElementById(g.getAttribute("aria-labelledby")!)?.textContent, within(g).getAllByRole("button").map(b => b.textContent)])
 beforeEach(() => localStorage.clear())
 afterEach(() => { cleanup(); localStorage.clear(); delete document.documentElement.dataset.theme })
 
 describe("slimmer Settings", () => {
-  it("has no Links & files tab; ?tab=links opens Club, where Planning notes saves and the stored links stay", async () => {
+  it("groups the tabs as Your club, How work runs and Just you, and opens Start here", () => {
+    show(seedDemo(undefined, "v2"))
+    expect(groups()).toEqual([
+      ["Your club", ["Start here", "Club profile", "People & teams", "Permissions"]],
+      ["How work runs", ["Event workflows", "Reminders", "Playbook", "Onboarding & handover"]],
+      ["Just you", ["My preferences"]],
+    ])
+    expect(open()).toBe("Start here")
+    expect(screen.getByTestId("start-here")).toBeTruthy()
+  })
+
+  it("has no Links & files tab; ?tab=links opens Club profile, where Planning notes saves and the stored links stay", async () => {
     const s = seedDemo(undefined, "v2")
     show(s, "/settings?tab=links")
     expect(within(nav()).getAllByRole("button").map(b => b.textContent)).toEqual(ALL_TABS)
-    expect(screen.getByRole("heading", { name: "Club", level: 2 })).toBeTruthy()
+    expect(await screen.findByRole("heading", { name: "Club profile", level: 2 })).toBeTruthy()
     expect(screen.queryByLabelText(/Calendar link|Drive folder|messaging channel|planning files/i)).toBeNull()
     expect(screen.queryByText("Semester goals")).toBeNull()
     fireEvent.change(screen.getByLabelText("Planning notes"), { target: { value: "We book rooms first." } })
@@ -35,15 +49,15 @@ describe("slimmer Settings", () => {
     expect(current.state.org.goals).toEqual(s.org.goals)
   })
 
-  it("Club holds identity only; Reminders & deadlines shows every reminder number at once, with no More and no event creators", async () => {
-    show(seedDemo(undefined, "v2"))
-    const club = screen.getByTestId("club-settings")
+  it("Club profile holds identity only; Reminders shows every reminder number at once, with no More and no event creators", async () => {
+    show(seedDemo(undefined, "v2"), "/settings?tab=club")
+    const club = await screen.findByTestId("club-settings")
     expect(within(club).queryByTestId("settings-reminder-mode")).toBeNull()
     expect(within(club).queryByLabelText("Days early before ASU deadlines")).toBeNull()
     // The school is a value set elsewhere, not a field.
     expect(within(club).queryByRole("textbox", { name: "School" })).toBeNull()
     expect(within(club).getByText("Set by your school")).toBeTruthy()
-    fireEvent.click(tab("Reminders & deadlines"))
+    fireEvent.click(tab("Reminders"))
     const rules = await screen.findByTestId("reminder-settings")
     expect(rules.querySelector("details")).toBeNull()
     for (const label of ["Days early before ASU deadlines", "Usual task length", "Reminder limit per task", "Private check day", "Temporary owner day", "Recovery day"]) expect(within(rules).getByLabelText(label)).toBeTruthy()
@@ -58,25 +72,25 @@ describe("slimmer Settings", () => {
 
   it("keeps the open tab in ?tab= and maps old links to the tab that now holds their content", async () => {
     show(seedDemo(undefined, "v2"))
-    expect(open()).toBe("Club")
+    expect(open()).toBe("Start here")
     expect(where).toBe("/settings")
-    fireEvent.click(tab("Reminders & deadlines"))
+    fireEvent.click(tab("Reminders"))
     expect(where).toBe("/settings?tab=reminders")
-    expect(open()).toBe("Reminders & deadlines")
+    expect(open()).toBe("Reminders")
     cleanup()
-    for (const [id, label] of [["roles", "People & roles"], ["admin", "Playbook"], ["links", "Club"], ["tasks", "Club"], ["workflow", "Workflow"]] as const) {
+    for (const [id, label] of [["roles", "People & teams"], ["admin", "Playbook"], ["links", "Club profile"], ["tasks", "Start here"], ["workflow", "Event workflows"], ["club", "Club profile"], ["people", "People & teams"], ["start", "Start here"], ["me", "My preferences"]] as const) {
       show(seedDemo(undefined, "v2"), `/settings?tab=${id}`)
       expect(open(), id).toBe(label)
       cleanup()
     }
     show(seedDemo(undefined, "v2"), "/settings?reminders=1")
-    expect(open()).toBe("Reminders & deadlines")
+    expect(open()).toBe("Reminders")
     await screen.findByTestId("reminder-settings")
   })
 
   it("saves an edit that is still waiting when the officer switches tab at once (no lost edits)", async () => {
-    show(seedDemo(undefined, "v2"))
-    fireEvent.change(screen.getByLabelText("Club name"), { target: { value: "Fictional Quick Club" } })
+    show(seedDemo(undefined, "v2"), "/settings?tab=club")
+    fireEvent.change(await screen.findByLabelText("Club name"), { target: { value: "Fictional Quick Club" } })
     expect(current.state.org.name).not.toBe("Fictional Quick Club")
     fireEvent.click(tab("Permissions"))
     await screen.findByTestId("permissions-settings")
@@ -86,7 +100,8 @@ describe("slimmer Settings", () => {
 
   it("keeps a pending edit on the current tab when storage fails and retries that edit from the banner", async () => {
     const initial = seedDemo(undefined, "v2")
-    show(initial)
+    show(initial, "/settings?tab=club")
+    await screen.findByLabelText("Club name")
     const write = Storage.prototype.setItem
     let block = true
     const mock = vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (this: Storage, key, value) {
@@ -96,7 +111,7 @@ describe("slimmer Settings", () => {
     try {
       fireEvent.change(screen.getByLabelText("Club name"), { target: { value: "Fictional Retry Club" } })
       fireEvent.click(tab("Permissions"))
-      expect(open()).toBe("Club")
+      expect(open()).toBe("Club profile")
       expect(current.getState().org.name).toBe(initial.org.name)
       expect((screen.getByLabelText("Club name") as HTMLInputElement).value).toBe("Fictional Retry Club")
 
@@ -115,49 +130,32 @@ describe("slimmer Settings", () => {
     }
   })
 
-  it("edits up to three goals, and Undo puts the last change back", async () => {
+  // DECISIONS.md §3b, §3c: Goals and "Start a new club" are not in Club profile; the stored goals stay (Ask still reads them).
+  it("shows no Goals and no Start a new club, and a save keeps the stored goals", async () => {
     const s = seedDemo(undefined, "v2")
-    show(s)
-    const goals = within(screen.getByTestId("club-goals"))
-    expect(goals.getAllByRole("listitem")).toHaveLength(s.org.goals.length)
-    fireEvent.change(goals.getByLabelText("Goal 1"), { target: { value: "Speaker nights" } })
-    await waitFor(() => expect(current.state.org.goals[0].label).toBe("Speaker nights"))
-    fireEvent.change(goals.getByLabelText("Goal 1: target"), { target: { value: "" } })
-    expect(await screen.findByText(/Give each goal a name, a positive target/)).toBeTruthy()
-    expect(current.state.org.goals[0].target).toBe(s.org.goals[0].target)
-    fireEvent.change(goals.getByLabelText("Goal 1: target"), { target: { value: "9" } })
-    await waitFor(() => expect(current.state.org.goals[0].target).toBe(9))
-    fireEvent.click(goals.getByRole("button", { name: "Remove goal 1" }))
-    expect(current.state.org.goals).toHaveLength(s.org.goals.length - 1)
-    if (s.org.goals.length >= 3) expect(goals.getByRole("button", { name: "Add goal" })).toBeTruthy()
-    fireEvent.click(within(screen.getByTestId("club-settings")).getByRole("button", { name: "Undo" }))
-    expect(current.state.org.goals).toHaveLength(s.org.goals.length)
-    expect(current.state.org.goals[0]).toMatchObject({ label: "Speaker nights", target: 9 })
+    show(s, "/settings?tab=club")
+    const club = await screen.findByTestId("club-settings")
+    expect(within(club).queryByTestId("club-goals")).toBeNull()
+    expect(within(club).queryByText(/^Goals?$|Semester goals/)).toBeNull()
+    expect(within(club).queryByTestId("start-new-club")).toBeNull()
+    expect(within(club).queryByRole("button", { name: /Start a new club/ })).toBeNull()
+    fireEvent.change(screen.getByLabelText("Club name"), { target: { value: "Fictional Goal Club" } })
+    await waitFor(() => expect(current.state.org.name).toBe("Fictional Goal Club"))
+    expect(current.state.org.goals).toEqual(s.org.goals)
+    expect(s.org.goals.length).toBeGreaterThan(0)
   })
 
-  it("Start a new club asks twice, and leaves Club unchanged until then", () => {
-    show(seedDemo(undefined, "v2"))
-    const box = within(screen.getByTestId("start-new-club"))
-    expect(box.getByText("Starting a new club replaces this club's events, tasks and Playbook.")).toBeTruthy()
-    fireEvent.click(box.getByRole("button", { name: "Start a new club…" }))
-    fireEvent.click(box.getByRole("button", { name: "Cancel" }))
-    expect(where).toBe("/settings")
-    fireEvent.click(box.getByRole("button", { name: "Start a new club…" }))
-    act(() => { fireEvent.click(box.getByRole("button", { name: "Yes, start a new club" })) })
-    expect(where).toBe("/welcome/setup")
-  })
-
-  it("an officer who is not president or VP reads Club, without Workflow or Start a new club", () => {
-    show({ ...seedDemo(undefined, "v2"), viewerId: "maya" })
-    expect(within(nav()).getAllByRole("button").map(b => b.textContent)).toEqual(ALL_TABS.filter(t => t !== "Workflow"))
-    const club = screen.getByTestId("club-settings")
+  it("an officer who is not president or VP reads Club profile, without Event workflows", async () => {
+    show({ ...seedDemo(undefined, "v2"), viewerId: "maya" }, "/settings?tab=club")
+    expect(within(nav()).getAllByRole("button").map(b => b.textContent)).toEqual(ALL_TABS.filter(t => t !== "Event workflows"))
+    const club = await screen.findByTestId("club-settings")
     expect(within(club).getByTestId("settings-read-only").textContent).toBe("Managed by Alex Rivera (President).")
     expect(screen.getByLabelText("Club name").matches(":disabled")).toBe(true)
     expect(within(club).queryByTestId("start-new-club")).toBeNull()
     expect(within(club).queryByRole("button", { name: /^(Remove goal \d|Add goal)$/ })).toBeNull()
     cleanup()
     show({ ...seedDemo(undefined, "v2"), viewerId: "maya" }, "/settings?tab=workflow")
-    expect(open()).toBe("Club")
+    expect(open()).toBe("Start here")
   })
 
   it("My preferences: plain labels, no career fields, and the private buffer from the engine", async () => {

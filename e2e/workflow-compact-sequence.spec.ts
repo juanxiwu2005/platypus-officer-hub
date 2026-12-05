@@ -25,7 +25,7 @@ async function closeRail(page: Page) {
 async function open(page: Page) {
   await page.goto("/#/settings")
   await closeRail(page)
-  await page.getByRole("button", { name: "Workflow", exact: true }).click()
+  await page.getByRole("button", { name: "Event workflows", exact: true }).click()
   await expect(page.getByTestId("workflow-builder")).toBeVisible()
   return page.getByTestId("workflow-builder")
 }
@@ -203,7 +203,7 @@ test("real pointer reordering preserves IDs and dates, supports Undo, and only a
   expect((await savedTemplate(page, id)).versions[0]).toEqual(version1)
   expect((await read(page)).nodes.filter(node => node.eventId === oldEvent.id)).toEqual(oldTasks)
   await page.reload()
-  await page.getByRole("button", { name: "Workflow", exact: true }).click()
+  await page.getByRole("button", { name: "Event workflows", exact: true }).click()
   await page.getByRole("combobox", { name: "Saved workflow", exact: true }).selectOption(id)
   changed = await draft(page, id)
   expect(teamOrder(changed, team)).toEqual(nextOrder)

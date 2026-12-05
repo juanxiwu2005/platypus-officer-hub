@@ -5,7 +5,7 @@ import { expect, test, type Page } from "@playwright/test"
 test.beforeEach(async ({ page }) => {
   await page.route("**/api/**", route => route.fulfill({ status: 503, json: { configured: false, message: "Offline role changes" } }))
   await page.goto("/#/settings")
-  await page.getByRole("navigation", { name: "Settings sections" }).getByRole("button", { name: "People & roles", exact: true }).click()
+  await page.getByRole("navigation", { name: "Settings sections" }).getByRole("button", { name: "People & teams", exact: true }).click()
   await expect(page.getByTestId("org-chart")).toBeVisible()
 })
 

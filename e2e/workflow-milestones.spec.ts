@@ -22,7 +22,7 @@ async function closeRail(page: Page) {
 async function open(page: Page, id?: string) {
   await page.goto("/#/settings")
   await closeRail(page)
-  await page.getByRole("button", { name: "Workflow", exact: true }).click()
+  await page.getByRole("button", { name: "Event workflows", exact: true }).click()
   if (id) await page.getByRole("combobox", { name: "Saved workflow", exact: true }).selectOption(id)
   return page.getByTestId("workflow-builder")
 }

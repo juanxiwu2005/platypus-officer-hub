@@ -15,7 +15,7 @@ export const savedWorkflowStep = async (page: Page, key: string) => (await saved
 export async function openWorkflow(page: Page) {
   await page.goto("/#/settings")
   await closeRail(page)
-  await page.getByRole("button", { name: "Workflow", exact: true }).click()
+  await page.getByRole("button", { name: "Event workflows", exact: true }).click()
   await expect(page.getByTestId("workflow-builder")).toBeVisible()
   expect((await readWorkflowState(page)).org.workflowTeams?.length).toBeGreaterThan(0)
   await openMenu(page, "Versions", "Apply role teams")

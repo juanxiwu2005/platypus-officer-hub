@@ -36,7 +36,7 @@ test.afterEach(() => expect(pageErrors).toEqual([]))
 async function settings(page: Page) {
   await page.goto("/#/settings")
   await closeRail(page)
-  await page.getByRole("button", { name: "Workflow", exact: true }).click()
+  await page.getByRole("button", { name: "Event workflows", exact: true }).click()
   return page.getByTestId("workflow-template-editor")
 }
 
@@ -303,7 +303,7 @@ test("the two authoring views share saved IDs and support keyboard, dark mode an
   await page.getByLabel("Saved workflow", { exact: true }).selectOption(template.id)
   await expect(builder.getByRole("button", { name: "Edit Agree final company visit", exact: true })).toBeVisible()
   await page.reload()
-  await page.getByRole("button", { name: "Workflow", exact: true }).click()
+  await page.getByRole("button", { name: "Event workflows", exact: true }).click()
   await page.getByLabel("Saved workflow", { exact: true }).selectOption(template.id)
   await expect(builder.getByRole("button", { name: "Edit Agree final company visit", exact: true })).toBeVisible()
   expect((await templateByName(page, "Readable visit")).draft?.steps[0].key).toBe(template.versions[0].steps[0].key)
@@ -335,7 +335,7 @@ test("changing a target in Details preserves its task identity and dependencies 
   expect({ key: moved.key, estDays: moved.estDays, ownerRoleId: moved.ownerRoleId, dependsOn: moved.dependsOn }).toEqual({ key: last.key, estDays: last.estDays, ownerRoleId: last.ownerRoleId, dependsOn: last.dependsOn })
   expect(draft.teamMap?.stepTeams).toEqual(original.teamMap?.stepTeams)
   await page.reload()
-  await page.getByRole("button", { name: "Workflow", exact: true }).click()
+  await page.getByRole("button", { name: "Event workflows", exact: true }).click()
   await page.getByLabel("Saved workflow", { exact: true }).selectOption(template.id)
   const restored = (await templateByName(page, "Drag visit timeline")).draft!.steps.find(step => step.key === last.key)!
   expect(restored.anchor).toEqual(moved.anchor)

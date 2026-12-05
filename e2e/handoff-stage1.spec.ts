@@ -21,7 +21,7 @@ test("after a role handover, Settings still save and the former officer leaves t
   expect(options.some(o => o.startsWith("Maya"))).toBe(false)
   await page.keyboard.press("Escape")
 
-  await page.goto("/#/settings")
+  await page.goto("/#/settings?tab=club")
   const settings = page.getByTestId("club-settings")
   await settings.getByLabel("Club name", { exact: true }).fill("Desert Founders Renamed")
   await expect(settings.getByRole("status")).toContainText("Saved")
@@ -32,7 +32,7 @@ test("after a role handover, Settings still save and the former officer leaves t
 
 test("a role added in Settings during the season is on the board, and its page opens on step 1 with the rest locked", async ({ page }) => {
   await page.goto("/#/settings")
-  await page.getByRole("button", { name: "People & roles", exact: true }).click()
+  await page.getByRole("button", { name: "People & teams", exact: true }).click()
   const settings = page.getByTestId("people-settings")
   await settings.getByRole("button", { name: "Contact list", exact: true }).click()
   await settings.getByRole("button", { name: "Edit roles", exact: true }).click()

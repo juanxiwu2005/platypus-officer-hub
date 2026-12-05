@@ -14,7 +14,7 @@ import { DEFAULT_EVENT_CREATORS } from "./settingsDefaults"
 export type Capability = PermissionRight | "events.change" | "roles.setFunction" | "playbook.settings" | "profile.editOwn"
 
 /** The Settings tabs of the overhaul (plan, "Tabs"). A capability row links to the tab where it is done or decided. */
-export type SettingsTabId = "club" | "people" | "reminders" | "permissions" | "workflow" | "onboarding" | "playbook" | "me"
+export type SettingsTabId = "start" | "club" | "people" | "reminders" | "permissions" | "workflow" | "onboarding" | "playbook" | "me"
 
 type View = Pick<DemoState, "people" | "roles">
 

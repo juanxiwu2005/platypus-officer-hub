@@ -53,8 +53,8 @@ test("switching from the president to a regular officer keeps the mounted chart 
   const permissions = page.getByTestId("permissions-settings")
   await expect(permissions.getByTestId("settings-read-only")).toHaveText("Only the president (Alex Rivera) can change permissions.")
   await expect(permissions.getByLabel("Treasurer: Create, change, cancel and delete events")).toBeDisabled()
-  await expect(permissions.getByTestId("capability-roles.edit").getByRole("link", { name: "People & roles" })).toBeVisible()
-  await nav(page).getByRole("button", { name: "People & roles", exact: true }).click()
+  await expect(permissions.getByTestId("capability-roles.edit").getByRole("link", { name: "People & teams" })).toBeVisible()
+  await nav(page).getByRole("button", { name: "People & teams", exact: true }).click()
   await viewAs(page, "alex")
   await closeRail(page)
   await expect(people.getByTestId("settings-read-only")).toHaveCount(0)
@@ -73,7 +73,7 @@ test("an incoming officer's My preferences is read-only with one note and never 
   await expect(mine.getByTestId("my-read-only")).toHaveText("You can change these after your handover.")
   await expect(mine.getByTestId("role-card")).toContainText("Incoming Treasurer · from")
   await expect(mine.getByLabel("Fictional name", { exact: true })).toBeDisabled()
-  await expect(mine.getByRole("combobox", { name: "Preferred channel" })).toBeDisabled()
+  await expect(mine.getByTestId("calendar-sync")).toHaveCount(0)   // DECISIONS §9: no channel here; calendar sync is for current officers
   await expect(mine.getByTestId("my-buffer")).toHaveCount(0)
   await page.waitForTimeout(700)   // longer than the save pause: nothing may claim a save
   await expect(mine.getByText("Saved", { exact: false })).toHaveCount(0)

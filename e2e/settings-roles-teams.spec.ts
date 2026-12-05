@@ -13,14 +13,14 @@ const nav = (page: Page) => page.getByRole("navigation", { name: "Settings secti
 test.beforeEach(async ({ page }) => {
   await page.route("**/api/**", route => route.fulfill({ status: 503, json: { configured: false, message: "Offline roles and teams" } }))
   await page.goto("/#/settings")
-  await nav(page).getByRole("button", { name: "People & roles", exact: true }).click()
+  await nav(page).getByRole("button", { name: "People & teams", exact: true }).click()
   await expect(page.getByTestId("org-chart")).toBeVisible()
 })
 
 const inspector = (page: Page) => page.getByTestId("roles-inspector")
 const zone = (page: Page, label: string) => page.getByRole("button", { name: `${label}, show team`, exact: true })
 const teams = (page: Page) => page.getByTestId("workflow-teams")
-const openWorkflow = async (page: Page) => { await nav(page).getByRole("button", { name: "Workflow", exact: true }).click(); await expect(teams(page)).toBeVisible() }
+const openWorkflow = async (page: Page) => { await nav(page).getByRole("button", { name: "Event workflows", exact: true }).click(); await expect(teams(page)).toBeVisible() }
 
 test("the chart shows the preset teams as areas with their step counts; a role's team is text with a way to Workflow", async ({ page }) => {
   for (const label of ["Club leadership · 1 step", "Operations · 25 steps", "Marketing · 8 steps", "Finance · 12 steps"]) await expect(zone(page, label)).toBeVisible()
@@ -47,14 +47,14 @@ test("the chart shows the preset teams as areas with their step counts; a role's
   await page.getByRole("button", { name: "Secretary, Priya Nair", exact: true }).click()
   await expect(inspector(page).getByRole("heading", { level: 3 })).toHaveText("Secretary")
   await inspector(page).getByRole("button", { name: "Change in Workflow" }).click()
-  await expect(nav(page).getByRole("button", { name: "Workflow", exact: true })).toHaveAttribute("aria-current", "page")
+  await expect(nav(page).getByRole("button", { name: "Event workflows", exact: true })).toHaveAttribute("aria-current", "page")
   await teams(page).getByLabel("Team for Secretary", { exact: true }).selectOption({ label: "Marketing" })
   await expect(teams(page).getByRole("status")).toContainText("Saved")
   expect((await read(page)).org.workflowRoleTeams!["r-sec"]).toBe("workflow-marketing")
   await page.getByRole("button", { name: /^Marketing · \d+ steps?, edit branch$/ }).first().click()
   await expect(page.locator(".wfb-roster").first()).toContainText("Priya · Secretary")
   await closeRail(page)
-  await nav(page).getByRole("button", { name: "People & roles", exact: true }).click()
+  await nav(page).getByRole("button", { name: "People & teams", exact: true }).click()
   const marketing = page.locator('[data-testid="team-zone"][data-team-id="workflow-marketing"]')
   const secretary = page.getByRole("button", { name: "Secretary, Priya Nair", exact: true })
   const [z, card] = [(await marketing.boundingBox())!, (await secretary.boundingBox())!]
@@ -68,7 +68,7 @@ test("Undo after a team change in Workflow restores the role's previous team", a
   await teams(page).getByRole("status").getByRole("button", { name: "Undo" }).click()
   await expect.poll(async () => (await read(page)).org.workflowRoleTeams!["r-sec"]).toBe("workflow-operations")
   await expect(teams(page).getByRole("status")).toHaveCount(0)
-  await nav(page).getByRole("button", { name: "People & roles", exact: true }).click()
+  await nav(page).getByRole("button", { name: "People & teams", exact: true }).click()
   await expect(zone(page, "Operations · 25 steps")).toBeVisible()
 })
 

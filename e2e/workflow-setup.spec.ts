@@ -53,7 +53,7 @@ test("Settings workflow preserves school dependencies, Undo, manual owners, vers
   expect(standard.versions[0].steps.find((step: { key: string }) => step.key === "budget").title).not.toBe("Club budget")
   expect(standard.versions[1].steps.find((step: { key: string }) => step.key === "budget").title).toBe("Club budget")
   await page.reload()
-  await page.getByRole("button", { name: "Workflow", exact: true }).click()
+  await page.getByRole("button", { name: "Event workflows", exact: true }).click()
   panel = await openWorkflowStep(page, "budget")
   await expect(panel.getByLabel("Task name", { exact: true })).toHaveValue("Club budget")
   await expect(panel.getByLabel("Days of work")).toHaveValue("4")
