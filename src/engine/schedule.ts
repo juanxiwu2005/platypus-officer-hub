@@ -171,6 +171,12 @@ function timingDue(n: Node, ev: Event, t: StepTiming): { date: string; why: stri
 /** First day a close-out step may start: the event day for a step due on the event day (Headcount), else the first business day after it. */
 const closeFloor = (n: Node, ev: Event) => (n.timing?.dueDays === 0 ? ev.date : shiftWork(ev.date, 1))
 const closeFloorWhy = (n: Node) => (n.timing?.dueDays === 0 ? "Starts on the event day" : "The first business day after the event")
+/**
+ * Settings redesign §11.5 (Juanxi, 2026-12-05): an event created close to its date gets no task that is already due. Its generated
+ * deadlines and starts are clamped to the day it was created (Event.createdOn); the finish order between steps still holds, so
+ * a step never ends up due before a step it waits for. Events without createdOn (made before this rule) keep their dates.
+ */
+const createdWhy = (on: string) => `Not before ${fmtLong(on)}, when the event was created`
 
 /** A person changed the work estimate: count real working days, including the full buffer, back from the deadline. */
 function effortStart(ctx: Ctx, n: Node, club: string): { date: string; why: string } {
@@ -265,6 +271,7 @@ function planEvent(ctx: Ctx, ev: Event, out: Schedule) {
   const buffer = state.org.settings.clubBufferBusinessDays
   const afterEvent = shiftWork(ev.date, 1)
   const loopedIds = new Set(looped.map(n => n.id))
+  const createdOn = ev.createdOn
 
   // 1. Backward pass
   const rec = new Map<string, Rec>()
@@ -288,7 +295,9 @@ function planEvent(ctx: Ctx, ev: Event, out: Schedule) {
         }
       }
       if (n.phase === "close" && best.date < closeFloor(n, ev)) best = { date: closeFloor(n, ev), why: "Close-out work can only start after the event" }
-      const st = timingStart(ctx, n, ev, n.timing, best.date)
+      if (createdOn && best.date < createdOn) best = { date: createdOn, why: createdWhy(createdOn) }
+      const st0 = timingStart(ctx, n, ev, n.timing, best.date)
+      const st = createdOn && st0.date < createdOn ? { date: createdOn, why: createdWhy(createdOn) } : st0
       rec.set(n.id, { official, club: best.date, clubWhy: best.why, start: st.date, startWhy: st.why, asu })
       continue
     }
@@ -322,6 +331,8 @@ function planEvent(ctx: Ctx, ev: Event, out: Schedule) {
       club = shiftWork(start, e.days, e.work)
       clubWhy = "Close-out work can only start after the event"
     }
+    if (createdOn && club < createdOn) { club = createdOn; clubWhy = createdWhy(createdOn) }
+    if (createdOn && start < createdOn) { start = createdOn; sWhy = createdWhy(createdOn) }
     rec.set(n.id, { official, club, clubWhy, start, startWhy: sWhy })
   }
 
@@ -432,9 +443,11 @@ function planMilestoneEvent(ctx: Ctx, ev: Event, out: Schedule) {
     const cap = official ? shiftWork(official.date, -ctx.state.org.settings.clubBufferBusinessDays) : null
     const recommended = cap && cap < target ? cap : target
     const requested = node.clubDeadlineOverride ?? recommended
-    const club = cap && cap < requested ? cap : requested
-    const start = effortStart(ctx, node, club)
-    const why = cap && club === cap ? `Day 1 ASU deadline with the club's days early; ${official!.why}`
+    const capped = cap && cap < requested ? cap : requested
+    const club = ev.createdOn && !node.clubDeadlineOverride && capped < ev.createdOn ? ev.createdOn : capped
+    const effort = effortStart(ctx, node, club)
+    const start = ev.createdOn && effort.date < ev.createdOn ? { date: ev.createdOn, why: createdWhy(ev.createdOn) } : effort
+    const why = club !== capped ? createdWhy(club) : cap && club === cap ? `Day 1 ASU deadline with the club's days early; ${official!.why}`
       : `${day?.title ?? "Activity"} ${anchor?.offsetDays === 0 ? "date" : `${anchor?.offsetDays ?? 0} ${anchor?.unit === "business" ? "working" : "calendar"} days`}; this target stays fixed.`
     const nodeEvent = day ? { ...ev, date: addDays(ev.date, day.offsetDays) } : ev
     const issues = nodeIssues(ctx, node, { official: official?.date ?? null, club, start: start.date, rec: recommended, pushedBy: null, looped: loopedIds.has(node.id) }, nodeEvent).filter(issue => issue.code !== "after_event")
@@ -598,6 +611,11 @@ function planExplicitEffort(ctx: Ctx, n: Node, ev: Event, r: Rec, out: Schedule,
   const base = effortStart(ctx, n, club)
   let start = base.date, sWhy = base.why
   let constraint: string | null = null
+  if (ev.createdOn && start < ev.createdOn) {
+    start = onOrAfter(ev.createdOn, e.work)
+    constraint = createdWhy(ev.createdOn)
+    sWhy = constraint
+  }
   if (n.phase === "close") {
     const floor = onOrAfter(closeFloor(n, ev), e.work)
     if (start < floor) {

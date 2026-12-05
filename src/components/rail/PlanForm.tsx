@@ -117,7 +117,7 @@ export function PlanForm({ card, onDone, mode }: { card: FormCard; onDone: PlanD
     return teamLeadChoices(state, draftEventNodes(state, op, human))
   }, [state, f, answers, date, workflowChoice])
   // What these answers make from the chosen version: tasks, tasks not needed, and the waits that skip a task (skip-through).
-  const plan = useMemo<EventTaskPlan | null>(() => version ? eventTaskPlan(version, { ...f, ...answers, id: "draft-event", name: f.name, date, goalId: null, playbookId: "seo-event" }) : null, [version, f, answers, date])
+  const plan = useMemo<EventTaskPlan | null>(() => version ? eventTaskPlan(version, { ...f, ...answers, id: "draft-event", name: f.name, date, goalId: null, playbookId: "seo-event", createdOn: state.today }) : null, [version, f, answers, date, state.today])
   // What Create event would make, for the form in Details: the same preview the change list shows.
   const preview = useMemo(() => {
     if (!mode || !workflowChoice || !f.name.trim() || !/^\d{4}-\d{2}-\d{2}$/.test(date) || date < state.today) return null

@@ -224,11 +224,25 @@ function AccountMenu({ email, onSignOut }: { email: string | null; onSignOut: ()
   </div>
 }
 
-/** What the founder's setup starts from before the club exists: the standard roles, with the president's name left for them to type. */
+/**
+ * What the founder's setup starts from before the club exists: the standard roles with only the founding member, whose name is left
+ * for them to type. No sample officer and none of the sample club's work is copied into a real club (Settings redesign §11.5): every
+ * other seat is open until the president names someone. The browser demo's sample club is not built from this.
+ */
 export function blankStart(today: string): DemoState {
   const s = seedDemo(today, "v2")
   const president = s.people.find(p => p.id === s.viewerId)
-  return president ? { ...s, people: s.people.map(p => p.id === president.id ? { ...p, name: "", email: "" } : p) } : s
+  if (!president) return s
+  const { activity: _activity, cheers: _cheers, learning: _learning, playbook: _playbook, handoffHistory: _history, reminderRuntime: _reminders, taskAccessGrants: _access, ...rest } = s
+  void _activity; void _cheers; void _learning; void _playbook; void _history; void _reminders; void _access
+  return {
+    ...rest,
+    roles: s.roles.map(r => r.holderId === president.id ? r : { ...r, holderId: null }),
+    people: [{ ...president, name: "", email: "" }],
+    // The same records completeSetup starts empty (src/data/settings.ts): they belong to the sample club's people.
+    events: [], nodes: [], nudges: [], contributions: [], contacts: [], organizations: [], interactions: [], funding: [], handoff: null, handoffRoles: [],
+    roleTerms: [], archivedRoles: [], feedback: [], changeSets: [], extensionRequests: [], notifications: [], silenceCases: [], protocolLog: [], officerGrants: [],
+  }
 }
 
 function remember(clubId: string) { try { window.localStorage.setItem(CLUB_KEY, clubId) } catch { /* storage unavailable: the first club opens */ } }

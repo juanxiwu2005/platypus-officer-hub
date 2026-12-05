@@ -162,7 +162,7 @@ const DETAIL_TRIGGERS: [string, string, (p: Pg) => import("@playwright/test").Lo
   ["task", "/tasks", p => p.locator("main button.task-title").first()],
   ["funding", "/events?event=e-night&view=budget", p => p.getByRole("button", { name: "Funding application", exact: true })],
   // No "handoff" entry: a role's handover is a page (/handoff/<roleId>) since 2026-11-29, not a Details panel.
-  // The Settings workflow editor draws its own canvas: the Event Plan step is `workflow-task-plan` there (WORKFLOW_SETTINGS_REDESIGN).
+  // The Settings workflow editor draws its own canvas: the "Write the event plan" step is `workflow-task-plan` there (WORKFLOW_SETTINGS_REDESIGN).
   ["workflow settings", "/settings", p => p.getByTestId("workflow-builder").getByTestId("workflow-task-plan")],
 ]
 for (const [name, path, trigger] of DETAIL_TRIGGERS) {
@@ -208,11 +208,11 @@ test("right rail: switching details returns focus to the latest page trigger", a
   await page.goto("/#/events")
   await page.getByTestId("flow-node-plan").focus()
   await page.keyboard.press("Enter")
-  await expect(page.getByTestId("task-detail").getByRole("heading", { name: "Event Plan", exact: true })).toBeFocused()
+  await expect(page.getByTestId("task-detail").getByRole("heading", { name: "Write the event plan", exact: true })).toBeFocused()
   const next = page.getByTestId("flow-node-backup")
   await next.focus()
   await page.keyboard.press("Enter")
-  await expect(page.getByTestId("task-detail").getByRole("heading", { name: "Back-up Plan", exact: true })).toBeFocused()
+  await expect(page.getByTestId("task-detail").getByRole("heading", { name: "Write a backup plan", exact: true })).toBeFocused()
   await page.keyboard.press("Escape")
   await expect(page.getByRole("region", { name: "Details", exact: true })).toHaveCount(0)
   await expect(next).toBeFocused()
@@ -315,7 +315,7 @@ test("flow actions dialog: focus enters, Tab stays inside, Escape restores its s
   const opener = page.getByTestId("flow-node-budget")
   await opener.focus()
   await page.keyboard.press("Shift+F10")
-  const dialog = page.getByRole("dialog", { name: "Actions for Budget" })
+  const dialog = page.getByRole("dialog", { name: "Actions for Build the budget" })
   await expect(dialog).toBeVisible()
   await expect.poll(() => dialog.evaluate(el => el.contains(document.activeElement))).toBe(true)
   for (const key of ["Shift+Tab", ...Array<string>(18).fill("Tab")]) {

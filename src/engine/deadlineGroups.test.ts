@@ -15,7 +15,7 @@ function standard() {
   return { state, steps: version.steps, graph, stepTeams: version.teamMap!.stepTeams, teamIds: new Set(state.org.workflowTeams!.map(team => team.id)) }
 }
 
-describe("deadline groups: adopting the standard Speaker series workflow", () => {
+describe("deadline groups: adopting the standard General event workflow", () => {
   const { steps, graph, stepTeams, teamIds } = standard()
   const adopted = adoptDeadlineGroups(steps, graph)
 

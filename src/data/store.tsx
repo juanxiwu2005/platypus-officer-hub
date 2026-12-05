@@ -18,7 +18,7 @@ import { SCHEMA_VERSION, seedDemo } from "./seed"
 import { clearLocalDocs } from "../lib/localDocs"
 import { applySchedule, computeSchedule, topoOrder, type Schedule } from "../engine/schedule"
 import { buildEventNodes, CORE_EVENT_STEP_KEYS, EVENT_STEPS, orgSteps } from "../engine/playbooks"
-import { newWorkflowTemplate, saveWorkflowTemplateDraft, publishWorkflowTemplate, duplicateWorkflowTemplate, setDefaultWorkflowTemplate, discardWorkflowTemplateDraft, restoreWorkflowPreset } from "./workflowTemplates"
+import { newWorkflowTemplate, saveWorkflowTemplateDraft, publishWorkflowTemplate, duplicateWorkflowTemplate, setDefaultWorkflowTemplate, discardWorkflowTemplateDraft, restoreWorkflowPreset, withStandardTemplateName } from "./workflowTemplates"
 import { applySetupTeams, ensureWorkflowPresetTeams } from "./workflowTeamDefaults"
 import { withoutRouteDerivedDependencies } from "./routeDependencyCleanup"
 import { saveWorkflowTeams } from "./workflowTeamSettings"
@@ -838,7 +838,7 @@ export function loadStateWithNotice(): { state: DemoState; notice: StorageNotice
 }
 
 function normalizeLoadedDemo(state: DemoState): DemoState {
-  return withoutRouteDerivedDependencies(withPermissionMap(withEventCreatorRoles(withActivityBackfill(withSanitizedLearning(withSanitizedReadings(withSanitizedCheers(withSanitizedChecklists(withSanitizedMeetings(withCurrentReminders(ensureWorkflowPresetTeams(withOrgSettingsDefaults(state))))))))))))
+  return withoutRouteDerivedDependencies(withPermissionMap(withStandardTemplateName(withEventCreatorRoles(withActivityBackfill(withSanitizedLearning(withSanitizedReadings(withSanitizedCheers(withSanitizedChecklists(withSanitizedMeetings(withCurrentReminders(ensureWorkflowPresetTeams(withOrgSettingsDefaults(state)))))))))))))
 }
 
 /** Protect changes to the sample club as well as clubs already created in setup. */

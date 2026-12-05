@@ -38,7 +38,7 @@ test("the chart shows the preset teams as areas with their step counts; a role's
   await expect(page.getByTestId("rail").getByTestId("roles-inspector")).toBeVisible()
   await expect(inspector(page).getByRole("heading", { level: 3 })).toHaveText("Treasurer")
   await expect(inspector(page).getByLabel("Team", { exact: true })).toHaveCount(0)
-  await expect(inspector(page).getByTestId("role-team")).toContainText("Finance · owns 12 steps in Speaker series.")
+  await expect(inspector(page).getByTestId("role-team")).toContainText("Finance · owns 12 steps in General event.")
   // On a phone Details is a sheet over the chart: close it before picking the next role.
   await page.keyboard.press("Escape")
   await expect(inspector(page)).toHaveCount(0)

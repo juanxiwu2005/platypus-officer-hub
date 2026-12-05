@@ -117,11 +117,12 @@ describe("the compact New event card", () => {
   it("asks the chosen version's questions once, keeps ASU requirements in their own section, and previews what it makes", () => {
     render(<PlanForm card={form()} onDone={vi.fn()} />)
     const workflow = screen.getByRole("group", { name: "This event has…" })
-    expect(labels(workflow)).toEqual(["Guest speaker or performer", "Partner, sponsor, or vendor", "Accessibility accommodation or access support", "RSVP registration needed"])
+    // §11.5 (2026-12-05): the purchasing chain is made only when the event needs funding, so the standard version asks it.
+    expect(labels(workflow)).toEqual(["Need funding or reimbursement", "Guest speaker or performer", "Partner, sponsor, or vendor", "Accessibility accommodation or access support", "RSVP registration needed"])
     // The standard version uses food only through its outside-caterer task: one Food question that asks the provider.
     expect(within(workflow).getAllByRole("combobox").map(select => select.getAttribute("aria-label"))).toEqual(["Food"])
     expect([...(screen.getByLabelText("Food") as HTMLSelectElement).options].map(option => option.textContent)).toEqual(["No", "Yes, provider not decided", "Sun Devil Dining", "Outside caterer", "Made on site"])
-    expect(screen.queryByLabelText("Need funding or reimbursement")).toBeNull()
+    expect((screen.getByLabelText("Need funding or reimbursement") as HTMLInputElement).checked).toBe(false)
     const school = screen.getByRole("group", { name: "ASU requirements" })
     expect(within(school).getByLabelText("Venue")).toBeTruthy()
     // Juanxi, 2026-12-04: advisor and prize are ASU questions, asked for every event.
@@ -136,6 +137,9 @@ describe("the compact New event card", () => {
     fireEvent.change(screen.getByLabelText("Food"), { target: { value: "offsite" } })
     const count = (text: string) => Number(text.match(/Creates (\d+)/)![1])
     expect(count(screen.getByTestId("question-preview-count").textContent!)).toBe(count(before) + 1)
+    // Funding adds the seven purchasing steps (budget to order placed).
+    fireEvent.click(screen.getByLabelText("Need funding or reimbursement"))
+    expect(count(screen.getByTestId("question-preview-count").textContent!)).toBe(count(before) + 8)
     expect(screen.getByRole("button", { name: "Review event" })).toBeTruthy()
   })
   it("shows AI-filled answers in their question, and does not save a tick the version never asks about", () => {

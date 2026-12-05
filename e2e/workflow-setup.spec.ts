@@ -40,9 +40,9 @@ test("Settings workflow preserves school dependencies, Undo, manual owners, vers
   await expect(panel).toContainText("Locked by a school rule.")
   await expect(panel.getByRole("button", { name: "Delete task", exact: true })).toBeDisabled()
   // The school-rule prerequisite stays: removing it is refused with the rule, and the prerequisite remains listed.
-  const requiredPreviousTask = panel.getByRole("button", { name: "Remove prerequisite Budget Approval", exact: true })
+  const requiredPreviousTask = panel.getByRole("button", { name: "Remove prerequisite Get budget approval", exact: true })
   await requiredPreviousTask.click()
-  await expect(page.getByTestId("workflow-builder").getByRole("alert")).toContainText("must wait for “Budget Approval”")
+  await expect(page.getByTestId("workflow-builder").getByRole("alert")).toContainText("must wait for “Get budget approval”")
   await expect(requiredPreviousTask).toBeVisible()
   await closeRail(page)
   expect((await savedWorkflowStep(page, "purchaseRequest"))?.dependsOn).toContain("budgetApproval")

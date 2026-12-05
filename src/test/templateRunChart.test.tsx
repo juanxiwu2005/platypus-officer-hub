@@ -99,11 +99,11 @@ describe("events created from saved workflow templates draw like the template in
   it("covers every template the default application seed offers", () => {
     const state = appState()
     const templates = getWorkflowTemplates(state)
-    expect(templates.map(template => template.versions.at(-1)?.name)).toEqual(["Speaker series"])
+    expect(templates.map(template => template.versions.at(-1)?.name)).toEqual(["General event"])
     for (const template of templates) expectRunMatchesSettings(state, template.id)
   })
 
-  it("draws Speaker series v1 with its main line, before-event branches and after-event close-out branches", () => {
+  it("draws General event v1 (formerly Speaker series) with its main line, before-event branches and after-event close-out branches", () => {
     const { nodes, projection } = expectRunMatchesSettings(appState(), STANDARD_WORKFLOW_TEMPLATE_ID)
     const graph = projection.graph!
     expect(graph.spine).toEqual([WORKFLOW_START, "finalcheck", "checkin", WORKFLOW_DAY_ONE, "headcount", WORKFLOW_DONE])
@@ -182,7 +182,7 @@ describe("chart selection", () => {
     expect(flowChartKind(event, nodes)).toBe("branch-metro")
   })
 
-  it("renders the Speaker series run in Plan with every task, the main line stations and one labelled pill per branch", async () => {
+  it("renders the General event run in Plan with every task, the main line stations and one labelled pill per branch", async () => {
     const { state, event, nodes, projection } = expectRunMatchesSettings(appState(), STANDARD_WORKFLOW_TEMPLATE_ID)
     // Plan's MetroChart picks the chart; before this fix it drew the team-row tracks here.
     render(<RailProvider><MetroChart state={state} sched={computeSchedule(state)} forecast={{ nodes: {}, events: {} }} eventId={event.id} selectedId={null} onSelect={() => {}} canEdit /></RailProvider>)

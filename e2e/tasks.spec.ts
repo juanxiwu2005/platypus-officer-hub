@@ -235,7 +235,7 @@ test("the table has no Status column, splits event and club work, and keeps its 
   const table = page.getByTestId("my-tasks")
   await expect(table.getByRole("columnheader")).toHaveText(["Task", "Due"])
   await expect(page.getByTestId("event-tasks").getByRole("rowheader", { name: "Event tasks" })).toBeVisible()
-  await expect(page.getByTestId("event-tasks")).toContainText("Moderator Lead Staffing")
+  await expect(page.getByTestId("event-tasks")).toContainText("Confirm the host and staff")
   await expect(page.getByTestId("club-tasks")).toContainText("Book the finals study night room")
   const due = table.getByRole("columnheader", { name: "Due" })
   const before = (await due.boundingBox())!.x

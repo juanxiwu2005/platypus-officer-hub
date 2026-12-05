@@ -85,7 +85,7 @@ test("arbitrary team names survive reload and the preset still creates grouped P
   const event = saved.events.find(event => event.name === "Renamed team preset event")!
   expect(event.workflowRun?.snapshot.teams.map(team => team.name)).toEqual(renamed)
   const tasks = saved.nodes.filter(node => node.eventId === event.id)
-  expect(tasks.length).toBeGreaterThanOrEqual(31)
+  expect(tasks.length).toBeGreaterThanOrEqual(24) // §11.5: no funding, so no purchasing chain
   expect(tasks.every(node => !!node.teamId)).toBe(true)
   expect(tasks.every(node => node.id === `${event.id}:${node.stepKey}`)).toBe(true)
   // The run draws the template's Settings branches; each branch pill carries a renamed team name.

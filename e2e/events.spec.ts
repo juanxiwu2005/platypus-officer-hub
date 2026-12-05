@@ -41,7 +41,7 @@ test("the flow chart opens the shared task detail with one Due and retains its o
   await expect(chart.locator(".m-start .m-dot.station")).toHaveClass(/done/)
   await page.getByTestId("flow-node-purchaseRequest").click()
   const panel = page.getByTestId("task-detail")
-  await expect(panel.getByRole("heading", { name: "Purchase Request", exact: true })).toBeVisible()
+  await expect(panel.getByRole("heading", { name: "Submit the purchase request", exact: true })).toBeVisible()
   // The shared detail shows one Due. The official limit remains in the rule data. FB-6: the calibrated window
   // opens 30 days before the Mar 25 event and is due with Budget Approval, 18 days before (Sun Mar 7 → Fri Mar 5); ASU (R09) Thu Mar 11.
   const saved = await savedTask(page, "e-night:purchaseRequest")
@@ -61,7 +61,7 @@ test("a pointer hovers a step; touch opens its details with the same Due", async
     await node.hover()
     const card = node.locator("xpath=..").locator(".m-card")
     await expect(card).toBeVisible()
-    await expect(card).toContainText("Purchase Request")
+    await expect(card).toContainText("Submit the purchase request")
     await expect(card).toContainText(`Due ${fmtShort(saved.clubDeadline!)}`)
     await expect(card).not.toContainText("ASU deadline")
   } else {
@@ -76,7 +76,7 @@ test("moving an upstream due date later reschedules its dependants and flags the
   await page.getByLabel("Task scope").selectOption("team")
   // FB-6: a link between calibrated steps means finish order, so Purchase Request moves to Budget Approval's new date. Thu Nov 5 is
   // after the R09 deadline (Wed Nov 4), so the rule break is red. S3: the table is read-only; Task Details' Edit changes Due.
-  await page.getByTestId("my-tasks").getByRole("button", { name: /Budget Approval$/ }).click()
+  await page.getByTestId("my-tasks").getByRole("button", { name: /Get budget approval$/ }).click()
   await page.getByTestId("task-detail").getByRole("button", { name: "Edit", exact: true }).click()
   await page.getByRole("dialog", { name: "Edit task" }).getByTestId("due-input").fill("2026-11-05")
   await page.getByRole("dialog", { name: "Edit task" }).getByRole("button", { name: "Save changes", exact: true }).click()
@@ -160,7 +160,7 @@ test("on phones a flow tooltip keeps the next task in place", async ({ page, isM
   const tooltip = chart.getByRole("tooltip")
 
   await invoice.hover()
-  await expect(tooltip).toContainText("Invoice")
+  await expect(tooltip).toContainText("Collect invoices")
   expect(await chart.evaluate(el => el.scrollWidth)).toBe(scrollWidth)
 
   await invoice.focus()
@@ -169,7 +169,7 @@ test("on phones a flow tooltip keeps the next task in place", async ({ page, isM
   expect(await chart.evaluate(el => el.scrollWidth)).toBe(scrollWidth)
 
   await chart.getByTestId("flow-node-attendance").tap()
-  await expect(page.getByTestId("task-detail").getByRole("heading", { name: "Attendance Submit", exact: true })).toBeFocused()
+  await expect(page.getByTestId("task-detail").getByRole("heading", { name: "Submit attendance", exact: true })).toBeFocused()
 })
 
 test("the budget keeps its item column visible while scrolling and uses an accounting double rule", async ({ page }) => {
@@ -291,7 +291,7 @@ test("every step in the second event opens", async ({ page }, info) => {
   else await page.getByRole("navigation", { name: "Events", exact: true }).getByRole("button", { name: "Spring Speaker Night", exact: true }).click()
   await closeRail(page)
   const steps = page.getByTestId("flow-chart").locator('[data-testid^="flow-node-"]')
-  await expect(page.getByTestId("flow-chart").locator('[aria-label^="Speaker SAP Headshot."]')).toHaveCount(1)
+  await expect(page.getByTestId("flow-chart").locator('[aria-label^="Collect speaker details."]')).toHaveCount(1)
   for (let index = 0; index < await steps.count(); index++) {
     const title = (await steps.nth(index).getAttribute("aria-label"))!.split(". ")[0]
     await steps.nth(index).click()
@@ -309,7 +309,7 @@ test("keyboard Enter and Space open a flow node; Escape returns focus", async ({
   for (const key of ["Enter", "Space"]) {
     await node.focus()
     await page.keyboard.press(key)
-    await expect(page.getByTestId("task-detail").getByRole("heading", { name: "Purchase Request", exact: true })).toBeFocused()
+    await expect(page.getByTestId("task-detail").getByRole("heading", { name: "Submit the purchase request", exact: true })).toBeFocused()
     await page.keyboard.press("Escape")
     await expect(page.getByTestId("task-detail")).toHaveCount(0)
     await expect(node).toBeFocused()

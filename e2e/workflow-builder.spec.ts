@@ -120,7 +120,7 @@ test("the default standard workflow draws its Settings branches and main line as
   const form = page.getByTestId("plan-form").last()
   await form.getByLabel("Event name", { exact: true }).fill("Standard workflow without team setup")
   await form.getByLabel("Date", { exact: true }).fill(addDays((await read(page)).today, 90))
-  await expect(form.getByLabel("Workflow template", { exact: true }).locator("option:checked")).toHaveText("Speaker series · v1")
+  await expect(form.getByLabel("Workflow template", { exact: true }).locator("option:checked")).toHaveText("General event · v1")
   // Events design A v2 (2026-12-02): the form in Details creates the event itself.
   await form.getByRole("button", { name: "Create event" }).click()
   await expect.poll(async () => (await read(page)).events.some(event => event.name === "Standard workflow without team setup")).toBe(true)
@@ -128,7 +128,9 @@ test("the default standard workflow draws its Settings branches and main line as
   const saved = await read(page)
   const event = saved.events.find(event => event.name === "Standard workflow without team setup")!
   const tasks = saved.nodes.filter(node => node.eventId === event.id)
-  expect(tasks.length).toBeGreaterThanOrEqual(31)
+  // §11.5 (Dec 5 2026): an event without funding gets no purchasing chain, so 24 of the 31 standard steps.
+  expect(tasks.length).toBeGreaterThanOrEqual(24)
+  expect(tasks.some(node => node.stepKey === "purchaseRequest")).toBe(false)
   expect(tasks.every(node => node.id === `${event.id}:${node.stepKey}`)).toBe(true)
   await expect(page.getByTestId("flow-chart").locator("button.m-dot")).toHaveCount(tasks.length)
   // A saved-template run draws its template's Settings graph (November 28, 2026), not one row per team.

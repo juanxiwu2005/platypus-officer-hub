@@ -22,6 +22,6 @@ test("Detailed view keeps every task card inside its own cell, even when all cel
   })
   expect(overlaps).toEqual([])
   // A card that sits next to a long title can still be opened.
-  await page.getByRole("button", { name: /^Budget\b/ }).first().click()
-  await expect(page.getByRole("textbox", { name: "Task name" })).toHaveValue("Budget")
+  await page.getByRole("button", { name: /^Build the budget\b/ }).first().click()
+  await expect(page.getByRole("textbox", { name: "Task name" })).toHaveValue("Build the budget")
 })

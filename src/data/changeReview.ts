@@ -104,7 +104,8 @@ export function validateReview(s: DemoState, raw: unknown, human: HumanInputs = 
 
 function newEvent(s: DemoState, op: Extract<CommandOp, { op: "create_event" }>, id: string, human: HumanInputs): Event {
   const { op: _kind, ...fields } = op
-  return { ...fields, id, date: human.date!, goalId: s.org.goals[0]?.id ?? null, playbookId: "seo-event" }
+  // createdOn: its tasks are never due before today, and the purchasing chain needs a funding answer (§11.5).
+  return { ...fields, id, date: human.date!, goalId: s.org.goals[0]?.id ?? null, playbookId: "seo-event", createdOn: s.today }
 }
 
 /** The tasks a new event would get from the chosen workflow, before any team lead is applied: what the New event form shows. */
