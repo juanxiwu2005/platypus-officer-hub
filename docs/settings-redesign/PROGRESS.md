@@ -64,16 +64,13 @@ All recorded in `DECISIONS.md` §1–§11. In short:
 
 ## What is left
 
-### Get PR #24 CI green (next step)
-1. Waves 2 and 3 were pushed to Preview 24 on 2026-12-05 with Juanxi's yes. Several e2e specs failed there.
-2. Commit `[Settings][Claude] Fix the browser tests after app waves 2 and 3` fixes them locally: Permissions sticky column width and scroll padding, accessible names of New officers role headers and team chips (visible text plus a space, WCAG 2.5.3), old `?tab=onboarding` links redirect to People › Officers, and specs updated for new copy, the three-step member flow and deadline-based follow-ups. Lint, build, typecheck:netlify and vitest (2991 tests) pass. The fix commit is not pushed yet: the push waits for Juanxi's yes.
-3. Once he says yes, push the work branch and `fix/batch1-pre-study-fixes` together, then watch PR #24 CI (6 e2e shards + checks). e2e and `npm run words` only run in CI here (Playwright browsers cannot be downloaded in this environment; do not route around that). Read failing job logs with `gh api repos/juanxiwu2005/platypus-officer-hub/actions/jobs/<id>/logs`.
-4. Fix any remaining failures on the work branch, ask, push, repeat.
-   - 2026-12-05: the fix commit above was pushed with Juanxi's yes. PR #24 then had 8 failures in shards 3 and 6. Commit `[Settings][Claude] Fix the remaining browser tests on PR #24` fixes them locally (team menu closing on phones, frozen-header measurement on a header cell, reminder timeline upgrade, one outside page in the session export, All roles column only on wider screens). Checks pass (2991 tests). Not pushed yet: waits for Juanxi's yes.
-5. Follow-up: at 1440 px the docked Ask rail (380 px) leaves the New officers matrix narrower than its content, so the frame scrolls sideways there.
+### PR #24 CI is green (done 2026-12-05)
+Waves 2 and 3 went to Preview 24 with Juanxi's yes, then four rounds of test fixes (Juanxi: "推到全绿为止", push test fixes until green). Every check on `7784d38` passed: 6 e2e shards, `e2e-result`, `check`, `language`. Fixes beyond spec updates: the Permissions rule column has a fixed width with scroll padding; New officers role headers and team chips put a space between name and count so the accessible name contains the visible text; `?tab=onboarding` redirects to People › Officers; the role card's team menu is placed before it takes focus, focuses without scrolling, and follows its button when the page or the chart scrolls (it closes once the button is out of sight).
 
-### Stage 6
-Full CI on Preview 24, Juanxi's acceptance walk-through, then ask him whether to merge to `main`. Thesis backup sync is pending (no access to Juanxi's computer).
+Follow-up: at 1440 px the docked Ask rail (380 px) leaves the New officers matrix narrower than its content, so the frame scrolls sideways there.
+
+### Stage 6 (next step)
+Juanxi's acceptance walk-through, then ask him whether to merge to `main`. Thesis backup sync is pending (no access to Juanxi's computer).
 
 ### Known follow-ups (not yet decided or not yet done)
 - Funding question on new events is unticked by default (ask Juanxi if that is right).
