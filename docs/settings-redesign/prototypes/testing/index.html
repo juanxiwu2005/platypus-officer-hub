@@ -1,0 +1,350 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Settings · Testing</title><link rel="stylesheet" href="../kit.css">
+<style>
+#content{display:grid;gap:20px;align-content:start}
+.asbar{position:sticky;top:0;z-index:20;display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;padding:10px 14px;border-radius:var(--r-md);background:var(--warn-soft);color:var(--warn);border:1px solid color-mix(in srgb,var(--warn) 40%,transparent);box-shadow:var(--shadow);font-size:14px}
+.asbar[hidden],.callout[hidden]{display:none}
+.asbar b{font-weight:650}
+.asbar .sp{flex:1}
+.asbar .btn{border-color:color-mix(in srgb,var(--warn) 50%,transparent);color:var(--warn);background:var(--surface)}
+.strip{font-weight:600}
+.page-head{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}
+.page-head h1{font-size:26px}
+.who{display:flex;align-items:center;gap:12px}
+.who .avatar{width:34px;height:34px}
+.who .avatar.open{background:var(--surface-2);color:var(--muted);border:1px dashed var(--control-line)}
+.who .nm{font-weight:600;display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.who .rl{color:var(--muted);font-size:13px}
+.srow.cur{background:color-mix(in srgb,var(--accent-soft) 45%,var(--surface))}
+.sees{margin:0;padding-left:18px;font-size:14px}
+.sees li{margin:2px 0}
+.kept{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:13px;color:var(--muted)}
+.counts{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:14px}
+.counts b{font-variant-numeric:tabular-nums}
+.datebox{display:grid;gap:10px;padding:14px;border:1px solid var(--line);border-radius:var(--r-md);background:var(--surface)}
+.datebox .big{font:600 18px/1.3 var(--serif)}
+.datebox.ahead{border-color:color-mix(in srgb,var(--warn) 45%,transparent);background:var(--warn-soft)}
+.datebox.ahead .big{color:var(--warn)}
+.swlab{display:flex;align-items:center;gap:12px;cursor:pointer}
+.checks{list-style:none;margin:0;padding:0;display:grid;gap:6px;font-size:14px;color:var(--muted)}
+.checks li{display:flex;align-items:center;gap:8px}
+.checks .i{color:var(--good)}
+details{font-size:14px;color:var(--muted)}
+details summary{cursor:pointer;min-height:32px;display:flex;align-items:center;color:var(--ink)}
+details ul{margin:6px 0 0;padding-left:18px}
+details li{margin:4px 0}
+code{font-size:13px;background:var(--surface-2);padding:1px 5px;border-radius:5px;color:var(--ink)}
+.status-card{background:var(--surface-2);box-shadow:none}
+.status-card h2{font-size:17px}
+.modal h3{font-size:19px}
+.modal p{margin:0}
+.modal .foot{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end}
+.btn.dangerfill{background:var(--late);border-color:var(--late);color:#fff}
+.btn.dangerfill:hover{background:color-mix(in srgb,var(--late) 85%,#000)}
+.btn.dangerfill[disabled]{background:var(--surface-2);border-color:var(--control-line);color:var(--muted)}
+.snav button.k-dim{opacity:.38}
+.empty{padding:12px 14px;color:var(--muted);font-size:14px;background:var(--surface)}
+.iconbtn{display:inline-grid;place-items:center;width:36px;height:36px}
+@media (max-width:560px){.sec-head .side{margin-left:0}.asbar .sp{display:none}}
+</style></head>
+<body data-active="testing" data-proto="Testing" data-topbar='<span class="pill warn">Testing</span>'>
+<template id="notes"><div class="cols">
+  <div><h3>Problems today</h3><ul>
+    <li class="bad">Preview 24 runs in server mode, so the browser version's Demo menu (switch viewer, reset, clock, replay onboarding, AI switch, study markers, Behind the scenes) is replaced entirely.</li>
+    <li class="bad">All that is left is a small "Test · View as" button, which only appears if <code>PLATYPUS_TEST_VIEW_AS=on</code> is set in the Netlify Deploy previews environment and redeployed, and your account holds the president seat. Most likely the environment variable is not set or the site was not redeployed.</li>
+    <li class="bad">Reset does not work at all in server mode: it is a no-op in the store, and the server also rejects reset / setViewer / advanceClock.</li>
+  </ul></div>
+  <div><h3>What this design changes</h3><ul>
+    <li class="ok">① All testing tools are gathered in Settings → Testing, shown only in preview builds and only to the president.</li>
+    <li class="ok">② Two kinds of reset (sample data / empty), which always keep people, roles, accounts and invite links.</li>
+    <li class="ok">③ Confirm by typing the club name; a backup is made automatically (kept for 7 days) and can be restored or undone in one click.</li>
+    <li class="ok">④ The test date can only move forward and is saved per club; "Back to today" at any time.</li>
+    <li class="ok">⑤ A status checklist tells you directly why you cannot see the testing tools.</li>
+  </ul></div>
+  <div><h3>Decisions for Juanxi</h3><ul>
+    <li class="ask">Should the testing tools be turned on only in Deploy previews? (Suggestion: yes.)</li>
+    <li class="ask">Add a "test club" flag (only test clubs can be reset)?</li>
+    <li class="ask">Which tools do study sessions need (keep all of AI switch, study markers and Behind the scenes)?</li>
+  </ul></div>
+  <div><h3>Engineering impact</h3><ul>
+    <li>New server endpoint <code>POST /api/club/test/{reset,fresh,clock}</code>, separate from the normal actions.</li>
+    <li>The server checks the environment variable, the president seat, the <code>is_test</code> flag and the confirmation text.</li>
+    <li>Before a reset, copy the old data to a backup table and write an audit entry; reuse <code>startWorkspace(withSample)</code> to generate sample data.</li>
+    <li>Add <code>clock_offset_days</code> to the <code>clubs</code> table.</li>
+  </ul></div>
+</div></template>
+
+<main id="content">
+  <div id="asbar" class="asbar" role="status" hidden></div>
+
+  <div class="callout warn strip"><span id="ic-flask"></span><span>Test club · fictional data only. These tools are off in the real app.</span></div>
+
+  <div class="page-head"><h1>Testing</h1><span class="pill warn">Preview build</span><span class="hint-dot" aria-hidden="true">1</span></div>
+
+  <!-- View as -->
+  <section class="card sec" aria-labelledby="h-view">
+    <div class="sec-head"><h2 id="h-view">View as</h2></div>
+    <div class="rows" id="people"></div>
+    <div id="sees" class="callout info" hidden></div>
+  </section>
+
+  <!-- Club data -->
+  <section class="card sec" aria-labelledby="h-data">
+    <div class="sec-head"><h2 id="h-data">Club data</h2><span class="hint-dot" aria-hidden="true">2</span>
+      <div class="side counts" id="counts" aria-live="polite"></div></div>
+    <div class="rows">
+      <div class="srow">
+        <div><div class="t">Reset to sample data</div>
+          <div class="d">Replaces events, tasks, contacts and Playbook with the fictional sample. Keeps people, roles, accounts and the invite link.</div></div>
+        <button type="button" class="btn danger" data-confirm="reset">${reset} Reset…</button>
+      </div>
+      <div class="srow">
+        <div><div class="t">Start fresh, empty</div>
+          <div class="d">Removes all events, tasks, contacts and Playbook answers. Keeps people, roles and accounts.</div></div>
+        <button type="button" class="btn danger" data-confirm="fresh">${trash} Empty…</button>
+      </div>
+      <div class="srow">
+        <div><div class="t">Replay the setup walkthrough</div>
+          <div class="d">Opens the first-run walkthrough again. Nothing is changed.</div></div>
+        <button type="button" class="btn" id="replay">${play} Replay</button>
+      </div>
+    </div>
+    <div class="kept"><b>Always kept</b><span class="pill">5 people</span><span class="pill">6 roles</span><span class="pill">Accounts</span><span class="pill">Invite link</span></div>
+    <div class="stack">
+      <h3 class="sub">Backups <span class="muted small" style="font-weight:400">Kept 7 days</span><span class="hint-dot" aria-hidden="true">3</span></h3>
+      <div class="rows" id="backups"></div>
+    </div>
+  </section>
+
+  <!-- Time -->
+  <section class="card sec" aria-labelledby="h-time">
+    <div class="sec-head"><h2 id="h-time">Time</h2><span class="hint-dot" aria-hidden="true">4</span></div>
+    <div class="datebox" id="datebox">
+      <div class="small muted">Club date</div>
+      <div class="big" id="date" aria-live="polite"></div>
+      <div class="row">
+        <button type="button" class="btn" data-days="1">+1 day</button>
+        <button type="button" class="btn" data-days="7">+1 week</button>
+        <button type="button" class="btn ghost" id="today">${undo} Back to today</button>
+      </div>
+      <div class="small" id="datehelp"></div>
+    </div>
+    <span class="affects"><b>Shows on</b><span>Reminders</span><span>Late tasks</span><span>Plan timeline</span></span>
+  </section>
+
+  <!-- Study and AI -->
+  <section class="card sec" aria-labelledby="h-study">
+    <div class="sec-head"><h2 id="h-study">Study and AI</h2></div>
+    <div class="rows" id="switches"></div>
+  </section>
+
+  <!-- Status -->
+  <section class="card sec status-card" aria-labelledby="h-status">
+    <div class="sec-head"><h2 id="h-status">Status</h2><span class="hint-dot" aria-hidden="true">5</span></div>
+    <ul class="checks" id="checks"></ul>
+    <details>
+      <summary>Why might these be hidden?</summary>
+      <ul>
+        <li>Test tools only appear on preview builds (Netlify Deploy previews), never on the real app.</li>
+        <li>Set <code>PLATYPUS_TEST_TOOLS=on</code> for the Deploy previews context in Netlify. It replaces <code>PLATYPUS_TEST_VIEW_AS</code>.</li>
+        <li>Changing an environment variable needs a new deploy. Trigger a redeploy, then reload.</li>
+        <li>You must hold the president seat, and the club must be marked as a test club.</li>
+      </ul>
+    </details>
+  </section>
+</main>
+
+<div class="modal" id="modal" role="dialog" aria-modal="true" aria-labelledby="m-title">
+  <div class="box">
+    <h3 id="m-title"></h3>
+    <p class="small muted" id="m-text"></p>
+    <label class="f"><span>Type <b id="m-name">Desert Founders Society</b> to confirm</span>
+      <input type="text" id="m-input" autocomplete="off" spellcheck="false"></label>
+    <div class="small muted" id="m-backup"></div>
+    <div class="foot">
+      <button type="button" class="btn" id="m-cancel">Cancel</button>
+      <button type="button" class="btn dangerfill" id="m-go" disabled></button>
+    </div>
+  </div>
+</div>
+
+<script src="../kit.js"></script>
+<script>{
+  const { icon, esc, $, $$, toast } = window.K
+  const CLUB = 'Desert Founders Society'
+  const ME = 'ar'
+
+  // Fill inline icon placeholders written as ${name} in static markup.
+  $$('#content button').forEach(b => { b.innerHTML = b.innerHTML.replace(/\$\{(\w+)\}/g, (_, n) => icon(n)) })
+  $('#ic-flask').outerHTML = icon('flask')
+
+  const PEOPLE = [
+    { id: 'ar', name: 'Alex Rivera', role: 'President', ini: 'AR', tabs: null,
+      sees: [] },
+    { id: 'vp', name: null, role: 'Vice president', ini: '', open: true },
+    { id: 'mc', name: 'Maya Chen', role: 'Treasurer', ini: 'MC', tabs: ['me'],
+      sees: ['Settings: only My preferences', 'Can edit event budgets', 'Cannot invite officers or change roles'] },
+    { id: 'jp', name: 'Jordan Patel', role: 'Events lead', ini: 'JP', tabs: ['workflow', 'me'],
+      sees: ['Settings: Event workflows and My preferences', 'Can create events and assign tasks', 'Cannot change permissions'] },
+    { id: 'pn', name: 'Priya Nair', role: 'Secretary', ini: 'PN', tabs: ['reminders', 'me'],
+      sees: ['Settings: Reminders and My preferences', 'Can send reminders and edit the Playbook', 'Cannot change permissions'] },
+    { id: 'so', name: 'Sam Okafor', role: 'Marketing lead', ini: 'SO', tabs: ['me'],
+      sees: ['Settings: only My preferences', 'Can edit event pages and contacts', 'Cannot change permissions'] },
+    { id: 'cl', name: 'Casey Lin', role: 'Advisor', ini: 'CL', tabs: [],
+      sees: ['Read-only: Plan and Playbook', 'No Settings tabs', 'Cannot edit tasks or events'] },
+  ]
+  const SAMPLE = { events: 3, tasks: 18, contacts: 12, answers: 9 }
+  const state = {
+    viewer: ME,
+    data: { events: 5, tasks: 27, contacts: 14, answers: 11 },
+    backups: [],
+    minute: 41,
+    offset: 0,
+    sw: { ai: true, markers: false, bts: false },
+  }
+  const person = id => PEOPLE.find(p => p.id === id)
+
+  /* ---- View as ---- */
+  function renderPeople() {
+    $('#people').innerHTML = PEOPLE.map(p => {
+      if (p.open) return `<div class="srow"><div class="who"><span class="avatar open" aria-hidden="true">${icon('user')}</span>
+        <div><div class="nm muted">Open seat</div><div class="rl">${esc(p.role)}</div></div></div><span class="small muted">No one to view</span></div>`
+      const cur = state.viewer === p.id
+      const me = p.id === ME
+      return `<div class="srow${cur ? ' cur' : ''}"><div class="who"><span class="avatar" aria-hidden="true">${esc(p.ini)}</span>
+        <div><div class="nm">${esc(p.name)}${me ? '<span class="pill accent">You</span>' : ''}${cur && !me ? '<span class="pill warn">Viewing</span>' : ''}</div>
+        <div class="rl">${esc(p.role)}</div></div></div>
+        ${cur ? `<span class="small muted">${me ? 'Your view' : 'Current view'}</span>`
+              : `<button type="button" class="btn sm" data-view="${p.id}" aria-label="View as ${esc(p.name)}">${icon('eye')} ${me ? 'Back to me' : 'View as'}</button>`}</div>`
+    }).join('')
+  }
+  function setViewer(id, quiet) {
+    const prev = state.viewer
+    state.viewer = id
+    const p = person(id), me = id === ME
+    const bar = $('#asbar')
+    bar.hidden = me
+    if (!me) bar.innerHTML = `${icon('eye')}<span>Viewing as <b>${esc(p.name)}</b> (${esc(p.role)}) · changes are saved as ${esc(p.name.split(' ')[0])}</span><span class="sp"></span><button type="button" class="btn sm" id="back">Back to me</button>`
+    if (!me) $('#back').onclick = () => setViewer(ME)
+    const sees = $('#sees')
+    sees.hidden = me
+    if (!me) sees.innerHTML = `${icon('info')}<div><b>What ${esc(p.name.split(' ')[0])} sees</b><ul class="sees">${p.sees.map(s => `<li>${esc(s)}</li>`).join('')}</ul><div class="small muted">Testing stays open for you so you can switch back.</div></div>`
+    // Grey out Settings tabs this person cannot open (Testing stays available to the real president).
+    $$('.snav [data-k-tab]').forEach(b => {
+      const t = b.dataset.kTab
+      const dim = !me && t !== 'testing' && !p.tabs.includes(t)
+      b.classList.toggle('k-dim', dim)
+      if (dim) b.title = 'Hidden for ' + p.role; else b.removeAttribute('title')
+    })
+    const av = $('.topbar .avatar')
+    if (av) { av.textContent = p.ini; av.title = p.name + ', ' + p.role; av.style.background = me ? '' : 'var(--warn-soft)'; av.style.color = me ? '' : 'var(--warn)' }
+    renderPeople()
+    if (!quiet) toast(me ? 'Back to your own view' : 'Viewing as ' + p.name, me ? null : () => setViewer(prev, true))
+    if (!me && !quiet) window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
+  $('#people').addEventListener('click', e => { const b = e.target.closest('[data-view]'); if (b) setViewer(b.dataset.view) })
+
+  /* ---- Club data ---- */
+  function renderCounts() {
+    const d = state.data
+    $('#counts').innerHTML = `<span><b>${d.events}</b> events</span><span><b>${d.tasks}</b> tasks</span><span><b>${d.contacts}</b> contacts</span><span><b>${d.answers}</b> Playbook answers</span>`
+  }
+  const timeLabel = m => `3:${String(m).padStart(2, '0')} PM`
+  function renderBackups() {
+    const el = $('#backups')
+    if (!state.backups.length) { el.innerHTML = '<div class="empty">No backups yet. One is made before every reset.</div>'; return }
+    el.innerHTML = state.backups.map(b => `<div class="srow"><div><div class="t">Backup from ${b.time}</div>
+      <div class="d">Before ${esc(b.why)} · ${b.data.events} events, ${b.data.tasks} tasks</div></div>
+      <div class="row"><button type="button" class="btn sm" data-restore="${b.id}">${icon('undo')} Restore</button>
+      <button type="button" class="btn ghost sm iconbtn" data-drop="${b.id}" aria-label="Delete backup from ${b.time}">${icon('x')}</button></div></div>`).join('')
+  }
+  const ACTIONS = {
+    reset: { title: 'Reset to sample data?', go: 'Reset club', why: 'reset to sample data', done: 'Club reset to sample data',
+      text: 'Events, tasks, contacts and Playbook are replaced with the fictional sample. People, roles, accounts and the invite link stay.', to: () => ({ ...SAMPLE }) },
+    fresh: { title: 'Start fresh, empty?', go: 'Empty club', why: 'start fresh', done: 'Club emptied',
+      text: 'All events, tasks, contacts and Playbook answers are removed. People, roles and accounts stay.', to: () => ({ events: 0, tasks: 0, contacts: 0, answers: 0 }) },
+  }
+  let pending = null, lastFocus = null
+  function openModal(kind) {
+    pending = kind; const a = ACTIONS[kind]
+    lastFocus = document.activeElement
+    $('#m-title').textContent = a.title
+    $('#m-text').textContent = a.text
+    $('#m-go').textContent = a.go
+    $('#m-backup').textContent = 'A backup is saved first (kept 7 days).'
+    $('#m-input').value = ''; $('#m-go').disabled = true
+    $('#modal').classList.add('open'); $('#m-input').focus()
+  }
+  function closeModal() { $('#modal').classList.remove('open'); pending = null; lastFocus?.focus() }
+  $('#m-input').addEventListener('input', e => { $('#m-go').disabled = e.target.value.trim() !== CLUB })
+  $('#m-input').addEventListener('keydown', e => { if (e.key === 'Enter' && !$('#m-go').disabled) $('#m-go').click() })
+  $('#m-cancel').onclick = closeModal
+  $('#modal').addEventListener('click', e => { if (e.target.id === 'modal') closeModal() })
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('#modal').classList.contains('open')) closeModal() })
+  $('#m-go').onclick = () => {
+    const a = ACTIONS[pending]
+    const backup = { id: 'b' + state.minute, time: timeLabel(state.minute), why: a.why, data: { ...state.data } }
+    state.minute = Math.min(59, state.minute + 1)
+    state.backups.unshift(backup)
+    state.data = a.to()
+    closeModal(); renderCounts(); renderBackups()
+    toast(a.done, () => { state.data = { ...backup.data }; renderCounts(); toast('Restored backup from ' + backup.time) })
+  }
+  $$('[data-confirm]').forEach(b => b.onclick = () => openModal(b.dataset.confirm))
+  $('#backups').addEventListener('click', e => {
+    const r = e.target.closest('[data-restore]'), d = e.target.closest('[data-drop]')
+    if (r) {
+      const b = state.backups.find(x => x.id === r.dataset.restore), before = { ...state.data }
+      state.data = { ...b.data }; renderCounts()
+      toast('Restored backup from ' + b.time, () => { state.data = before; renderCounts() })
+    }
+    if (d) {
+      const i = state.backups.findIndex(x => x.id === d.dataset.drop), [b] = state.backups.splice(i, 1)
+      renderBackups()
+      toast('Backup deleted', () => { state.backups.splice(i, 0, b); renderBackups() })
+    }
+  })
+  $('#replay').onclick = () => toast('Walkthrough opens for you only')
+
+  /* ---- Time ---- */
+  const BASE = new Date(2026, 11, 4)
+  const fmt = d => d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' }).replace(/^(\w+),/, '$1')
+  function renderDate() {
+    const d = new Date(BASE); d.setDate(d.getDate() + state.offset)
+    const ahead = state.offset > 0
+    $('#datebox').classList.toggle('ahead', ahead)
+    $('#date').textContent = ahead ? `Testing date: ${fmt(d)} · ${state.offset} day${state.offset === 1 ? '' : 's'} ahead` : `${fmt(d)} (real date)`
+    $('#datehelp').innerHTML = ahead ? '<span class="muted">Reminders and late tasks act as if it were this date. Only forward.</span>' : '<span class="muted">Only forward.</span>'
+    $('#today').disabled = !ahead
+  }
+  $$('[data-days]').forEach(b => b.onclick = () => {
+    const prev = state.offset; state.offset += +b.dataset.days; renderDate()
+    toast('Club date moved ahead', () => { state.offset = prev; renderDate() })
+  })
+  $('#today').onclick = () => { const prev = state.offset; state.offset = 0; renderDate(); toast('Back to the real date', () => { state.offset = prev; renderDate() }) }
+
+  /* ---- Study and AI ---- */
+  const SWITCHES = [
+    { k: 'ai', t: 'AI features', on: ['Ask', 'Playbook drafts', 'Task suggestions'] },
+    { k: 'markers', t: 'Study task markers', on: ['Task cards'] },
+    { k: 'bts', t: 'Behind the scenes panel', on: ['Every page, bottom right'] },
+  ]
+  function renderSwitches() {
+    $('#switches').innerHTML = SWITCHES.map(s => `<div class="srow"><div><label class="t" for="sw-${s.k}">${esc(s.t)}</label>
+      <div><span class="affects"><b>Shows on</b>${s.on.map(o => `<span>${esc(o)}</span>`).join('')}</span></div></div>
+      <span class="sw"><input type="checkbox" role="switch" id="sw-${s.k}" data-sw="${s.k}" ${state.sw[s.k] ? 'checked' : ''}><span></span></span></div>`).join('')
+  }
+  $('#switches').addEventListener('change', e => {
+    const k = e.target.dataset.sw; if (!k) return
+    state.sw[k] = e.target.checked
+    const s = SWITCHES.find(x => x.k === k)
+    toast(`${s.t} ${e.target.checked ? 'on' : 'off'}`, () => { state.sw[k] = !state.sw[k]; renderSwitches() })
+  })
+
+  /* ---- Status ---- */
+  $('#checks').innerHTML = ['Preview build', 'Test tools switched on for this deploy', 'You hold the president seat', 'Club marked as a test club']
+    .map(t => `<li>${icon('check')}<span>${esc(t)}</span><span class="sr" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">: yes</span></li>`).join('')
+
+  renderPeople(); renderCounts(); renderBackups(); renderDate(); renderSwitches()
+}</script>
+</body></html>

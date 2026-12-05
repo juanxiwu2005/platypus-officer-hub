@@ -1,0 +1,358 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Settings · Reminders</title><link rel="stylesheet" href="../kit.css">
+<style>
+/* Sending mode cards */
+.modes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;border:0;padding:0;margin:0}
+.modes legend{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+@media (max-width:760px){.modes{grid-template-columns:minmax(0,1fr)}}
+.mode{position:relative;display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 10px;align-items:start;padding:12px 14px;border:1px solid var(--line);border-radius:var(--r-md);background:var(--surface);cursor:pointer;min-height:44px}
+.mode input{position:absolute;opacity:0;inset:0;margin:0;cursor:pointer}
+.mode .dot{grid-row:span 2;width:18px;height:18px;margin-top:2px;border-radius:50%;border:2px solid var(--control-line);display:grid;place-items:center}
+.mode .t{font-weight:600;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.mode .h{color:var(--muted);font-size:13px}
+.mode:has(input:checked){border-color:var(--accent);background:var(--accent-soft)}
+.mode:has(input:checked) .dot{border-color:var(--accent)}
+.mode:has(input:checked) .dot::after{content:"";width:8px;height:8px;border-radius:50%;background:var(--accent)}
+.mode:has(input:focus-visible){box-shadow:0 0 0 1px var(--accent),0 0 0 4px var(--accent-soft)}
+/* Save line */
+.saveline{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--good)}
+.saveline[hidden]{display:none}
+.saveline .link{min-height:32px}
+/* Stepper */
+.step{display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap}
+.step .btn{width:34px;padding:0;font-size:18px;line-height:1}
+.step output{min-width:2ch;text-align:center;font-weight:650;font-variant-numeric:tabular-nums}
+.step .u{color:var(--muted);font-size:14px}
+/* Timeline */
+.tl-top{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:end}
+.tl-top select{min-width:min(100%,320px)}
+.tl-cap{font-size:13px;color:var(--muted)}
+.tl-scroll{overflow-x:auto;border:1px solid var(--line);border-radius:var(--r-md);background:var(--surface)}
+.tl{position:relative;min-width:720px;font-size:12px}
+.tl .col{position:absolute;top:0;bottom:0}
+.tl .col.we{background:color-mix(in srgb,var(--surface-2) 75%,transparent)}
+.tl .tick{position:absolute;top:6px;transform:translateX(-50%);text-align:center;line-height:1.2;color:var(--muted);white-space:nowrap}
+.tl .tick b{display:block;color:var(--ink);font-size:13px;font-weight:600}
+.tl .tick.m b::before{content:attr(data-m) " ";color:var(--muted);font-weight:500}
+.tl .vline{position:absolute;width:0;border-left:2px solid var(--accent)}
+.tl .vline.asu{border-color:var(--late)}
+.tl .vline.start{border-left:2px dashed var(--info)}
+.tl .vline.made{border-left:1px dashed var(--control-line)}
+.tl .mk{position:absolute;transform:translateX(-50%);padding:2px 8px;border-radius:999px;font-weight:600;white-space:nowrap;background:var(--accent-soft);color:var(--accent-ink)}
+.tl .mk.asu{background:var(--late-soft);color:var(--late)}
+.tl .mk.start{background:var(--info-soft);color:var(--info)}
+.tl .mk.made{background:var(--surface-2);color:var(--muted)}
+.tl .br{position:absolute;height:12px;border:1.5px solid var(--muted);border-top:0;border-radius:0 0 4px 4px}
+.tl .br-l{position:absolute;transform:translateX(-50%);text-align:center;color:var(--ink);line-height:1.25;display:flex;justify-content:center}
+.tl .br-l span{padding:0 4px;border-radius:4px;background:var(--surface)}
+.tl .pin{position:absolute;transform:translateX(-50%);width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:var(--accent);color:var(--on-accent)}
+.tl .pin svg{width:16px;height:16px}
+.tl .pin.nudge{background:var(--surface);color:var(--accent-ink);border:1.5px dashed var(--accent)}
+.tl .pin.off{background:var(--surface);color:var(--muted);border:1.5px dashed var(--control-line)}
+.tl .pin-l{position:absolute;white-space:nowrap;font-weight:600;padding:0 4px;border-radius:4px;background:var(--surface)}
+.tl .pin-l.off{color:var(--muted);font-weight:500;text-decoration:line-through}
+.tl .qsep{position:absolute;left:0;right:0;border-top:1px solid var(--line);background:color-mix(in srgb,var(--surface-2) 45%,transparent)}
+.tl .qhead{position:absolute;left:10px;z-index:1;padding:0 4px;border-radius:4px;background:var(--surface-2);font-weight:600;color:var(--muted);display:flex;align-items:center;gap:4px}
+.tl .q{position:absolute;transform:translateX(-50%);padding:3px 9px;border-radius:999px;border:1px solid var(--line);background:var(--surface);white-space:nowrap;color:var(--ink)}
+.tl .q.late{border-color:var(--late);color:var(--late);background:var(--late-soft);font-weight:600}
+.tl .q.anchor{border-style:dashed;color:var(--muted)}
+.plan{list-style:none;margin:0;padding:0;display:grid;border:1px solid var(--line);border-radius:var(--r-md);overflow:hidden}
+.plan li{display:grid;grid-template-columns:8.5em minmax(0,1fr);gap:4px 12px;padding:8px 12px;background:var(--surface);font-size:14px}
+.plan li+li{border-top:1px solid var(--line)}
+.plan .dt{font-weight:600;font-variant-numeric:tabular-nums}
+.plan .late{color:var(--late)}
+.plan .if{color:var(--muted)}
+@media (max-width:480px){.plan li{grid-template-columns:minmax(0,1fr)}}
+/* Rules */
+.srow .rt{display:grid;gap:4px}
+.srow .ctl{display:flex;justify-content:flex-end}
+@media (max-width:560px){.srow .ctl{justify-content:flex-start}.seg{flex-wrap:wrap}}
+details.quiet{border:1px solid var(--line);border-radius:var(--r-md);background:var(--surface)}
+details.quiet summary{display:flex;align-items:center;gap:8px;padding:12px 14px;cursor:pointer;font-weight:600;min-height:44px;list-style:none}
+details.quiet summary::-webkit-details-marker{display:none}
+details.quiet summary svg{transition:transform var(--dur) var(--ease)}
+details.quiet[open] summary svg.chev{transform:rotate(90deg)}
+details.quiet .qbody{display:grid;gap:12px;padding:0 14px 14px}
+details.quiet .rows{border-radius:var(--r-sm)}
+.prop{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:10px 12px;border:1px dashed var(--warn);border-radius:var(--r-sm)}
+.prop label{display:flex;align-items:center;gap:10px;cursor:pointer;font-weight:600}
+</style></head>
+<body data-active="reminders" data-proto="Reminders">
+<template id="notes">
+<div class="cols">
+  <div><h3>Problems today</h3><ul>
+    <li class="bad">One page has 6 kinds of "days": ASU deadline, days early, personal extra days, task length, number of reminders, and silence on days 7/8/10, in different units (business days vs calendar days).</li>
+    <li class="bad">"Days early" has no effect on manual tasks at all; "Task length" is really the default due date for new tasks.</li>
+    <li class="bad">With number of reminders = 1, not even the due-date reminder is sent.</li>
+    <li class="bad">Silence days are counted from the "last update", so with default settings the recovery plan lands after the ASU deadline.</li>
+    <li class="bad">Settings never show which day reminders actually go out; the reminder time and quiet hours in My preferences are not actually wired to the sending engine.</li>
+  </ul></div>
+  <div><h3>What this design changes</h3><ul>
+    <li class="ok">① One timeline draws all the dates together, so changing any number shows the effect right away (a text list with the same content sits below, easy to read on mobile).</li>
+    <li class="ok">② Number of reminders becomes three plain-language options: Start / Start + due / Start, due, overdue.</li>
+    <li class="ok">③ Silence handling is collapsed and shown as its own light track on the timeline; it warns when it falls after the ASU deadline.</li>
+    <li class="ok">④ (Proposal) Count silence days from the club deadline: once turned on, the default is days 1/2/3, and the recovery plan no longer lands after the ASU deadline.</li>
+    <li class="ok">⑤ "Task length" is honestly renamed "New tasks are due in" and marked as affecting only the new-task form.</li>
+  </ul></div>
+  <div><h3>Decisions for Juanxi</h3><ul>
+    <li class="ask">Should silence days be counted from the deadline instead? (This changes behavior in the study and needs your approval and a record.)</li>
+    <li class="ask">Should "Days early" also apply to manual tasks? (See the "Order food" example.)</li>
+    <li class="ask">Should "default days until a new task is due" stay here, or move to the task form?</li>
+    <li class="ask">Should the unused "reminder time" in My preferences be wired up or removed?</li>
+  </ul></div>
+  <div><h3>Engineering impact</h3><ul>
+    <li>Rewrite ReminderSettings.tsx and add ReminderTimeline (calls shiftWork / personalBuffer).</li>
+    <li>Move the hard-coded "overdue +3 days" into settingsDefaults.</li>
+    <li>Data fields are unchanged (1–3 map directly to the three options); no migration needed.</li>
+  </ul></div>
+</div>
+</template>
+
+<main id="content" class="sec">
+  <div class="sec-head">
+    <h2>Reminders</h2>
+    <div class="side"><p class="saveline" id="saved" role="status" hidden></p></div>
+  </div>
+
+  <section class="card stack" aria-labelledby="h-mode">
+    <h3 class="sub" id="h-mode">How reminders go out</h3>
+    <fieldset class="modes" id="modes"><legend>How reminders go out</legend></fieldset>
+    <p class="muted small" style="margin:0">At most 6 reminders per person a week.</p>
+  </section>
+
+  <section class="card stack" aria-labelledby="h-tl">
+    <div class="tl-top">
+      <h3 class="sub" id="h-tl">One task, start to finish <span class="hint-dot" aria-hidden="true">1</span></h3>
+      <label class="f" style="margin-left:auto"><span>Example</span><select id="ex"></select></label>
+    </div>
+    <p class="tl-cap" id="cap"></p>
+    <div class="tl-scroll" id="tlwrap" tabindex="0" role="img" aria-labelledby="h-tl"><div class="tl" id="tl"></div></div>
+    <div id="warn"></div>
+    <ol class="plan" id="plan" aria-label="Dates for this task"></ol>
+  </section>
+
+  <section class="card stack" aria-labelledby="h-rules">
+    <h3 class="sub" id="h-rules">Rules</h3>
+    <div class="rows" id="rules"></div>
+    <details class="quiet" id="quiet">
+      <summary>If an owner goes quiet</summary>
+      <div class="qbody" id="qbody"></div>
+    </details>
+  </section>
+</main>
+
+<script src="../kit.js"></script>
+<script>{
+const { icon, esc, $, $$ } = window.K
+// ---- Dates (UTC, deterministic) ----
+const D = (y, m, d) => new Date(Date.UTC(y, m - 1, d))
+const add = (d, n) => new Date(d.getTime() + n * 864e5)
+const diff = (a, b) => Math.round((b - a) / 864e5)
+const weekend = d => d.getUTCDay() === 0 || d.getUTCDay() === 6
+const subWork = (d, n) => { let x = d; while (n > 0) { x = add(x, -1); if (!weekend(x)) n-- } return x }
+const WD = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'], MO = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+const fmt = d => `${WD[d.getUTCDay()]} ${MO[d.getUTCMonth()]} ${d.getUTCDate()}`
+const pl = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`
+
+// ---- Fictional examples ----
+const EX = {
+  room: { label: 'Submit the room request · ASU deadline', task: 'Submit the room request', event: 'Spring Speaker Night', owner: 'Maya', seat: 'Treasurer', asu: D(2027, 1, 29), work: 2, extra: 1 },
+  food: { label: 'Order food · no ASU deadline', task: 'Order food', event: null, owner: 'Jordan', seat: 'Events lead', made: D(2027, 1, 18), work: 1, extra: 1 },
+  insta: { label: 'Post on Instagram', task: 'Post on Instagram', event: 'Spring Speaker Night', owner: 'Sam', seat: 'Marketing lead', asu: D(2027, 2, 10), work: 1, extra: 2 },
+}
+let exId = 'room'
+
+// ---- Settings state with undo ----
+const S = { mode: 'auto', early: 3, limit: 3, taskLen: 5, fromDeadline: false, quiet: { check: 7, cover: 8, recovery: 10 }, dl: { check: 1, cover: 2, recovery: 3 } }
+const hist = []
+function change(fn) { hist.push(JSON.stringify(S)); fn(); renderAll(); showSaved() }
+function showSaved() {
+  const el = $('#saved'); el.hidden = !hist.length
+  el.innerHTML = `${icon('check')}<span>Saved</span><span aria-hidden="true">·</span><button type="button" class="link" id="undo">Undo</button>`
+  $('#undo').onclick = () => { Object.assign(S, JSON.parse(hist.pop())); renderAll(); showSaved(); $('#saved').hidden || $('#undo').focus() }
+}
+
+const MODES = [
+  { id: 'auto', t: 'Send automatically', h: 'Platypus emails each owner on time', rec: true },
+  { id: 'review', t: 'I review first', h: 'Drafts wait for you, then send' },
+  { id: 'manual', t: 'I send them myself', h: 'Platypus only drafts' },
+]
+const LIMITS = [[1, 'Start'], [2, 'Start + due'], [3, 'Start, due, overdue']]
+const QUIET = [['check', 'you check in privately'], ['cover', 'suggest a cover'], ['recovery', 'recovery plan']]
+
+// ---- Compute every date for the current example ----
+function compute() {
+  const ex = EX[exId]
+  const club = ex.asu ? subWork(ex.asu, S.early) : add(ex.made, S.taskLen)
+  const start = subWork(club, ex.work + ex.extra)
+  const anchor = S.fromDeadline ? club : start
+  const q = S.fromDeadline ? S.dl : S.quiet
+  const quiet = QUIET.map(([k]) => ({ k, d: add(anchor, q[k]), n: q[k] }))
+  const pins = [
+    { k: 'start', l: 'Start', d: start, on: true },
+    { k: 'nudge', l: 'No reply', d: add(start, 2), on: S.limit >= 3 },
+    { k: 'due', l: 'Due', d: club, on: S.limit >= 2 },
+    { k: 'over', l: 'Overdue', d: add(club, 3), on: S.limit >= 3 },
+  ]
+  return { ex, club, start, anchor, quiet, pins }
+}
+
+// Greedy lane packing so labels never overlap: items need {a,b} pixel intervals.
+function pack(items, gap = 8) {
+  const ends = []
+  items.sort((p, q) => p.a - q.a).forEach(it => {
+    let r = ends.findIndex(e => e + gap <= it.a); if (r < 0) { r = ends.length; ends.push(0) }
+    ends[r] = it.b; it.row = r
+  })
+  return Math.max(1, ends.length)
+}
+const textW = s => s.length * 6.6 + 18
+
+function renderTimeline() {
+  const c = compute(), ex = c.ex, who = ex.owner
+  const all = [c.start, c.club, c.anchor, ...c.pins.map(p => p.d), ...c.quiet.map(q => q.d)]
+  if (ex.asu) all.push(ex.asu); if (ex.made) all.push(ex.made)
+  const from = add(new Date(Math.min(...all)), -1), to = add(new Date(Math.max(...all)), 1)
+  const n = diff(from, to) + 1
+  const W = Math.max(720, $('#tlwrap').clientWidth - 2), dw = W / n
+  const X = d => (diff(from, d) + 0.5) * dw
+  const shiftFor = (x, w) => x - w / 2 < 4 ? 4 - (x - w / 2) : x + w / 2 > W - 4 ? W - 4 - (x + w / 2) : 0
+
+  // Markers
+  const mks = [{ c: 'start', l: 'Latest start', d: c.start }, { c: 'club', l: ex.asu ? 'Club deadline' : 'Due date', d: c.club }]
+  if (ex.asu) mks.push({ c: 'asu', l: 'ASU deadline', d: ex.asu })
+  if (ex.made) mks.push({ c: 'made', l: 'Created', d: ex.made })
+  mks.forEach(m => { m.x = X(m.d); m.w = textW(m.l); m.a = m.x - m.w / 2; m.b = m.x + m.w / 2 })
+  const mRows = pack(mks)
+  // Brackets
+  const brs = []
+  const workL = `${pl(ex.work, 'day')} work + ${pl(ex.extra, 'extra day')} (${who}'s own setting)`
+  if (c.start < c.club) brs.push({ x1: X(c.start), x2: X(c.club), l: workL })
+  if (ex.asu && S.early > 0) brs.push({ x1: X(c.club), x2: X(ex.asu), l: `${pl(S.early, 'working day')} early` })
+  if (ex.made) brs.push({ x1: X(ex.made), x2: X(c.club), l: `Due ${pl(S.taskLen, 'day')} after it's made` })
+  brs.forEach(b => { b.lw = Math.max(b.x2 - b.x1, 150); const m = (b.x1 + b.x2) / 2; b.m = m; b.a = Math.min(b.x1, m - b.lw / 2); b.b = Math.max(b.x2, m + b.lw / 2) })
+  const bRows = brs.length ? pack(brs, 4) : 0
+  // Pins
+  const pins = c.pins.map(p => ({ ...p, x: X(p.d) }))
+  pins.forEach(p => { p.w = textW(p.l) + 4; p.a = p.x - Math.max(p.w, 34) / 2; p.b = p.x + Math.max(p.w, 34) / 2 })
+  const pRows = pack(pins, 4)
+  // Quiet track
+  const asuLimit = ex.asu || null
+  const qs = c.quiet.map(q => ({ ...q, l: `Day ${q.n} ${q.k === 'check' ? 'check' : q.k}`, x: X(q.d), late: asuLimit && q.d > asuLimit }))
+  qs.push({ k: 'anchor', l: S.fromDeadline ? 'Counted from here' : 'Last update', x: X(c.anchor), d: c.anchor })
+  qs.forEach(q => { q.w = textW(q.l); q.a = q.x - q.w / 2; q.b = q.x + q.w / 2 })
+  const qRows = pack(qs, 6)
+
+  // Vertical layout
+  const AX = 46, mTop = AX + 6, mH = 28, bTop = mTop + mRows * mH + 4, bH = 44, pTop = bTop + bRows * bH + 6, pH = 54
+  const qTop = pTop + pRows * pH + 8, qHead = 30, qH = 34, H = qTop + qHead + qRows * qH + 10
+  let h = ''
+  for (let i = 0; i < n; i++) {
+    const d = add(from, i)
+    if (weekend(d)) h += `<div class="col we" style="left:${i * dw}px;width:${dw}px"></div>`
+    const m = i === 0 || d.getUTCDate() === 1
+    h += `<div class="tick${m ? ' m' : ''}" data-m="${MO[d.getUTCMonth()]}" style="left:${(i + .5) * dw}px">${WD[d.getUTCDay()]}<b>${d.getUTCDate()}</b></div>`
+  }
+  h += `<div class="qsep" style="top:${qTop}px;height:${H - qTop}px"></div>`
+  mks.forEach(m => {
+    h += `<div class="vline ${m.c}" style="left:${m.x - 1}px;top:${mTop + m.row * mH + 22}px;height:${H - (mTop + m.row * mH + 22)}px"></div>`
+  })
+  mks.forEach(m => { h += `<div class="mk ${m.c}" style="left:${m.x + shiftFor(m.x, m.w)}px;top:${mTop + m.row * mH}px">${esc(m.l)}</div>` })
+  brs.forEach(b => {
+    const y = bTop + b.row * bH
+    h += `<div class="br" style="left:${b.x1}px;width:${b.x2 - b.x1}px;top:${y}px"></div>
+      <div class="br-l" style="left:${b.m + shiftFor(b.m, b.lw)}px;top:${y + 15}px;width:${b.lw}px"><span>${esc(b.l)}</span></div>`
+  })
+  pins.forEach(p => {
+    const y = pTop + p.row * pH, cls = !p.on ? 'off' : p.k === 'nudge' ? 'nudge' : ''
+    h += `<div class="pin ${cls}" style="left:${p.x}px;top:${y}px" title="${esc(p.l)} reminder, ${fmt(p.d)}">${icon('mail')}</div>
+      <div class="pin-l ${p.on ? '' : 'off'}" style="left:${p.x}px;top:${y + 32}px;transform:translateX(calc(-50% + ${shiftFor(p.x, p.w)}px))">${esc(p.l)}</div>`
+  })
+  h += `<div class="qhead" style="top:${qTop + 7}px">If the owner goes quiet <span class="hint-dot" aria-hidden="true">3</span></div>`
+  qs.forEach(q => {
+    h += `<div class="q ${q.k === 'anchor' ? 'anchor' : ''} ${q.late ? 'late' : ''}" style="left:${q.x + shiftFor(q.x, q.w)}px;top:${qTop + qHead + q.row * qH}px">${esc(q.l)}</div>`
+  })
+  const tl = $('#tl'); tl.style.height = H + 'px'; tl.style.width = W + 'px'; tl.innerHTML = h
+
+  // Caption, warning and plain list
+  $('#cap').textContent = ex.asu ? `${ex.event} · ${who} (${ex.seat})` : `Hand-made task · ${who} (${ex.seat}) · Club deadline rule does not apply`
+  const late = qs.some(q => q.late)
+  $('#warn').innerHTML = late ? `<div class="callout warn">${icon('info')}<span>The recovery plan comes after the ASU deadline.</span></div>` : ''
+  const verb = l => S.mode === 'auto' ? `${l} reminder to ${who}` : S.mode === 'review' ? `${l} reminder to ${who}, after you approve` : `${l} reminder drafted for you to send`
+  const ev = []
+  ev.push({ d: c.start, t: 'Latest start' })
+  pins.filter(p => p.on).forEach(p => ev.push({ d: p.d, t: p.k === 'nudge' ? `No-reply nudge to ${who}` : verb(p.l) }))
+  ev.push({ d: c.club, t: ex.asu ? 'Club deadline' : 'Due date', first: true })
+  if (ex.asu) ev.push({ d: ex.asu, t: 'ASU deadline', first: true, cls: 'late' })
+  qs.filter(q => q.k !== 'anchor').forEach(q => ev.push({ d: q.d, t: q.k === 'check' ? `You check in privately if ${who} is quiet` : q.k === 'cover' ? 'Suggest a cover' : q.late ? 'Recovery plan (after the ASU deadline)' : 'Recovery plan', cls: q.late ? 'late' : 'if' }))
+  const byDay = {}
+  ev.forEach(e => { const k = e.d.getTime(); (byDay[k] ||= []);  e.first ? byDay[k].unshift(e) : byDay[k].push(e) })
+  $('#plan').innerHTML = Object.keys(byDay).sort((a, b) => a - b).map(k =>
+    `<li><span class="dt">${fmt(new Date(+k))}</span><span>${byDay[k].map(e => `<span class="${e.cls || ''}">${esc(e.t)}</span>`).join(' · ')}</span></li>`).join('')
+  const off = pins.filter(p => !p.on).map(p => p.l)
+  if (off.length) $('#plan').insertAdjacentHTML('beforeend', `<li><span class="dt muted">Not sent</span><span class="muted">${off.join(' · ')}</span></li>`)
+}
+
+// ---- Controls ----
+const stepper = (key, val, min, max, unit, label) => `<span class="step"><button type="button" class="btn sm" data-step="${key}" data-d="-1" aria-label="${label}: fewer" ${val <= min ? 'disabled' : ''}>&minus;</button><output aria-live="polite">${val}</output><button type="button" class="btn sm" data-step="${key}" data-d="1" aria-label="${label}: more" ${val >= max ? 'disabled' : ''}>+</button>${unit ? `<span class="u">${unit}</span>` : ''}</span>`
+const affects = (lbl, items) => `<span class="affects"><b>${lbl}</b>${items.map(i => `<span>${i}</span>`).join('')}</span>`
+
+function renderModes() {
+  $('#modes').innerHTML = '<legend>How reminders go out</legend>' + MODES.map(m => `<label class="mode"><input type="radio" name="mode" value="${m.id}" ${S.mode === m.id ? 'checked' : ''}>
+    <span class="dot" aria-hidden="true"></span><span class="t">${m.t}${m.rec ? ' <span class="pill accent">Recommended</span>' : ''}</span><span class="h">${m.h}</span></label>`).join('')
+  $$('#modes input').forEach(r => r.onchange = () => change(() => { S.mode = r.value }))
+}
+
+function quietRange(k) {
+  const q = S.fromDeadline ? S.dl : S.quiet, i = QUIET.findIndex(x => x[0] === k)
+  return [i ? q[QUIET[i - 1][0]] : (S.fromDeadline ? 0 : 1), i < 2 ? q[QUIET[i + 1][0]] : 21]
+}
+
+function renderRules() {
+  $('#rules').innerHTML = `
+    <div class="srow"><div class="rt"><span class="t">Club deadline</span>${affects('Affects', ['Plan dates', 'Reminders'])}</div>
+      <div class="ctl">${stepper('early', S.early, 0, 10, `${S.early === 1 ? 'working day' : 'working days'} before the ASU deadline`, 'Working days early')}</div></div>
+    <div class="srow"><div class="rt"><span class="t">Reminders per task <span class="hint-dot" aria-hidden="true">2</span></span>${affects('Affects', ['Reminders', 'Owner inbox'])}</div>
+      <div class="ctl"><div class="seg" role="group" aria-label="Reminders per task">${LIMITS.map(([v, l]) => `<button type="button" data-limit="${v}" aria-pressed="${S.limit === v}">${l}</button>`).join('')}</div></div></div>
+    ${S.limit === 1 ? `<div class="srow" style="padding-top:0;grid-template-columns:minmax(0,1fr)"><div class="callout warn">${icon('info')}<span>Owners get no reminder on the due date.</span></div></div>` : ''}
+    <div class="srow"><div class="rt"><span class="t">New tasks are due in <span class="hint-dot" aria-hidden="true">5</span></span>${affects('Shows on', ['New task form'])}</div>
+      <div class="ctl"><div class="seg" role="group" aria-label="New tasks are due in">${[3, 5, 7].map(v => `<button type="button" data-len="${v}" aria-pressed="${S.taskLen === v}">${v} days</button>`).join('')}</div></div></div>`
+  const q = S.fromDeadline ? S.dl : S.quiet
+  $('#qbody').innerHTML = `
+    <div class="rows">${QUIET.map(([k, l]) => { const [mn, mx] = quietRange(k); return `<div class="srow"><span class="t">Day ${q[k]}: ${l}</span><div class="ctl">${stepper('q-' + k, q[k], mn, mx, '', `Day to ${l}`)}</div></div>` }).join('')}</div>
+    <p class="muted small" style="margin:0">${S.fromDeadline ? 'Counted from the club deadline.' : "Counted from the owner's last update."}</p>
+    <div class="prop"><label><span class="sw"><input type="checkbox" id="fromdl" ${S.fromDeadline ? 'checked' : ''}><span></span></span>Count from the deadline instead</label>
+      <span class="pill warn">Proposal</span><span class="hint-dot" aria-hidden="true">4</span></div>`
+  $$('[data-limit]').forEach(b => b.onclick = () => +b.dataset.limit !== S.limit && change(() => { S.limit = +b.dataset.limit }))
+  $$('[data-len]').forEach(b => b.onclick = () => +b.dataset.len !== S.taskLen && change(() => { S.taskLen = +b.dataset.len }))
+  $$('[data-step]').forEach(b => b.onclick = () => {
+    const key = b.dataset.step, d = +b.dataset.d
+    if (key === 'early') return change(() => { S.early = Math.min(10, Math.max(0, S.early + d)) })
+    const k = key.slice(2), [mn, mx] = quietRange(k), q = S.fromDeadline ? S.dl : S.quiet
+    change(() => { q[k] = Math.min(mx, Math.max(mn, q[k] + d)) })
+    const again = $(`[data-step="${key}"][data-d="${d}"]`); if (again && !again.disabled) again.focus()
+  })
+  $('#fromdl').onchange = e => change(() => { S.fromDeadline = e.target.checked })
+}
+
+function renderAll() {
+  const a = document.activeElement, keep = a && a.dataset ? { ...a.dataset } : null
+  const radio = a && a.name === 'mode', sw = a && a.id === 'fromdl'
+  renderModes(); renderRules(); renderTimeline()
+  if (radio) $('#modes input:checked')?.focus()
+  if (sw) $('#fromdl')?.focus()
+  if (keep && keep.step) { const el = $(`[data-step="${keep.step}"][data-d="${keep.d}"]`); el && !el.disabled && el.focus() }
+  else if (keep && keep.limit) $(`[data-limit="${keep.limit}"]`)?.focus()
+  else if (keep && keep.len) $(`[data-len="${keep.len}"]`)?.focus()
+}
+
+$('#quiet summary').innerHTML = `${icon('chevron', 'i chev')}If an owner goes quiet`
+$('#ex').innerHTML = Object.entries(EX).map(([k, e]) => `<option value="${k}">${esc(e.label)}</option>`).join('')
+$('#ex').onchange = e => { exId = e.target.value; renderTimeline() }
+// kit.js wraps #content on DOMContentLoaded, so draw after that and redraw whenever the timeline box changes width.
+let lastW = 0
+const ro = new ResizeObserver(() => { const w = $('#tlwrap').clientWidth; if (w !== lastW) { lastW = w; renderTimeline() } })
+const boot = () => { renderAll(); ro.observe($('#tlwrap')) }
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot()
+}</script>
+</body></html>

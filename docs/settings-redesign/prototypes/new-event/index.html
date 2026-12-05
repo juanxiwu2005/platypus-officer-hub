@@ -1,0 +1,365 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Plan · New event</title><link rel="stylesheet" href="../kit.css">
+<style>
+.settings{grid-template-columns:minmax(0,1fr)!important}
+.snav{display:none!important}
+.ne{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:20px;align-items:start}
+@media (max-width:1100px){.ne{grid-template-columns:minmax(0,1fr)}}
+.back{display:inline-flex;align-items:center;gap:4px;color:var(--muted);font-size:14px;border:0;background:none;cursor:pointer;padding:4px 0;min-height:32px}
+.back svg{transform:rotate(180deg)}
+.form{display:grid;gap:16px;align-content:start}
+.form input[type=text],.form input[type=date],.form select{width:100%}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
+@media (max-width:480px){.two{grid-template-columns:minmax(0,1fr)}}
+.fl{font-size:13px;color:var(--muted);margin:0 0 6px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.chip .plus{font-weight:500;color:var(--muted);font-size:12px}
+.chip[aria-pressed=true] .plus{color:var(--accent-ink)}
+details.asu{border:1px solid var(--line);border-radius:var(--r-md);background:var(--surface)}
+details.asu summary{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 14px;cursor:pointer;min-height:44px;font-weight:600;list-style:none}
+details.asu summary::-webkit-details-marker{display:none}
+details.asu summary .i{transition:transform var(--dur) var(--ease)}
+details.asu[open] summary .i{transform:rotate(90deg)}
+details.asu summary .muted{font-weight:400;font-size:13px;margin-left:auto}
+.qa{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 12px;align-items:center;padding:10px 14px;border-top:1px solid var(--line)}
+.err{color:var(--late);font-size:13px;margin:4px 0 0}
+/* Preview */
+.pv{display:grid;gap:14px;align-content:start;position:sticky;top:12px}
+@media (max-width:1100px){.pv{position:static}}
+.pv-top{display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px 16px}
+.big{font-family:var(--serif);font-size:30px;font-weight:600;line-height:1.1;margin:0}
+.big small{display:block;font:500 13px/1.4 var(--sans);color:var(--muted);margin-bottom:4px}
+.tools{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;font-size:13px;color:var(--muted)}
+.seg.sm button{min-height:30px;padding:4px 10px;font-size:13px}
+.fit{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:13px}
+.team{border:1px solid var(--line);border-radius:var(--r-md);overflow:hidden}
+.team-h{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;padding:8px 12px;background:var(--surface-2);font-size:13px}
+.team-h b{font-size:14px}
+.team-h .lead{margin-left:auto;color:var(--muted)}
+.tk{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;padding:9px 12px;border-top:1px solid var(--line);align-items:start}
+.tk:first-of-type{border-top:0}
+.tk .tt{font-weight:550;font-size:14px}
+.tk .ow{grid-column:1;display:flex;align-items:center;gap:6px;font-size:13px;color:var(--muted)}
+.tk .ow .avatar{width:20px;height:20px;font-size:10px}
+.tk .ow.cover{color:var(--warn)}
+.tk .dt{grid-column:2;grid-row:1/span 2;text-align:right;display:grid;gap:4px;justify-items:end;font-size:13px}
+.tk .cl{grid-column:1/-1;margin-top:6px}
+.pill.sm{font-size:11px;padding:1px 8px}
+.callout.late{background:var(--late-soft);color:var(--late)}
+.callout.good{background:var(--good-soft);color:var(--good)}
+.callout p{margin:0}
+.skips[hidden]{display:none}
+.skips{display:grid;gap:0;border:1px dashed var(--line);border-radius:var(--r-md)}
+.skips div{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 12px;padding:7px 12px;font-size:13px;color:var(--muted)}
+.skips div+div{border-top:1px dashed var(--line)}
+.warns{display:grid;gap:8px}
+.foot{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:flex-end}
+.foot .muted{margin-right:auto;font-size:13px}
+@media (max-width:560px){.tk{grid-template-columns:minmax(0,1fr)}.tk .dt{grid-column:1;grid-row:auto;justify-items:start;text-align:left}.foot .btn{flex:1}}
+</style></head>
+<body data-active="" data-proto="New event">
+<template id="notes"><div class="cols">
+  <div><h3>Problems today</h3><ul>
+    <li class="bad">Creating a club copies the fictional seed members (Maya, Jordan, Sam, Priya), along with their busy weeks and buffer days, into the real club, and tasks are assigned to people who do not exist.</li>
+    <li class="bad">Tasks are assigned to seats nobody has claimed yet, and marked "accepted" right away.</li>
+    <li class="bad">With empty seats, 30 of 31 tasks have no owner, and team leads show "No lead yet".</li>
+    <li class="bad">The money task chain (budget, quotes, funding request, approval, purchasing, ordering…) has no condition: even a mixer with no food and no funding generates 11 finance tasks.</li>
+    <li class="bad">Deadlines are not adjusted when the event is close: 15 of 31 tasks are overdue as soon as they are created (e.g. "Event plan" due Oct 19), and 7 "should have started yesterday".</li>
+    <li>The only template is called "Speaker series" and social events use it too; task names read like table headers ("Paid Reimbursed", "Full Check Alert Changes").</li>
+  </ul></div>
+  <div><h3>What this design changes</h3><ul>
+    <li class="ok">① Real clubs no longer copy fictional members; owners and team leads are chosen only from people who have joined.</li>
+    <li class="ok">② Tasks go only to people with accounts; empty seats go to the president for now, with a note "moves to the Treasurer once they join". The top right switches between "Only Alex / Everyone joined".</li>
+    <li class="ok">③ Before creating, a notice says "N tasks held by the president / no owner yet", with an option to leave empty-seat tasks unassigned.</li>
+    <li class="ok">④ The funding chain gets a "Funding request" condition; each checkbox shows how many extra tasks it adds.</li>
+    <li class="ok">⑤ Internal deadlines that have already passed move to after today automatically (labeled "Moved to … (was …)"); official ASU deadlines do not move, and a Plan B is offered once they pass. Try changing the date to 2027-03-18.</li>
+    <li class="ok">⑥ The default template is renamed "Standard event" and task names are rewritten in plain language.</li>
+  </ul></div>
+  <div><h3>Decisions for Juanxi</h3><ul>
+    <li class="ask">④ and ⑤ change the workflow and date rules, so they need your approval and a record.</li>
+    <li class="ask">Tasks for empty seats: held by the president (default), or left "unclaimed"?</li>
+    <li class="ask">You review the list of rewritten task names (the preview on the right shows the new names).</li>
+    <li class="ask">Are these 4 ASU requirements questions enough, and should they be expanded by default?</li>
+  </ul></div>
+  <div><h3>Engineering impact</h3><ul>
+    <li><code>blankStart</code> / <code>freshDraft</code> clear non-president members in server mode.</li>
+    <li>The snapshot carries a list of "claimed seats", <code>teamLeads</code> picks only people who have claimed a seat; task status changes from accepted to assigned.</li>
+    <li><code>playbooks.ts</code> adds <code>cond: "funding"</code> to the funding chain.</li>
+    <li>On creation, the rules engine clamps the club deadlines of new tasks to after today (except ASU deadlines).</li>
+    <li>The default template for new clubs is renamed; existing clubs are untouched.</li>
+  </ul></div>
+</div></template>
+
+<main id="content">
+  <div class="stack" style="gap:14px">
+    <div><button type="button" class="back" id="back">Plan</button></div>
+    <div class="sec-head"><h2>New event</h2></div>
+    <div class="ne">
+      <section class="card form" aria-label="Event details">
+        <label class="f"><span>Event name</span><input type="text" id="f-name" value="Spring Mixer" autocomplete="off"></label>
+        <div class="two">
+          <label class="f"><span>Date</span><input type="date" id="f-date" value="2026-12-18"></label>
+          <label class="f"><span>Expected people</span><input type="number" id="f-people" class="num" value="30" min="1" style="width:100%"></label>
+        </div>
+        <p class="err" id="date-err" hidden></p>
+        <div class="two">
+          <label class="f"><span>Workflow <span class="hint-dot" aria-hidden="true">6</span></span>
+            <select id="f-flow"><option value="standard">Standard event</option><option value="speaker">Speaker series</option><option value="workshop">Workshop</option></select></label>
+          <div><p class="fl">Lasts</p><div class="seg" role="group" aria-label="Lasts" id="f-days">
+            <button type="button" data-d="1" aria-pressed="true">1 day</button><button type="button" data-d="2" aria-pressed="false">2 days</button></div></div>
+        </div>
+        <div><p class="fl" id="has-l">This event has</p><div class="chips" role="group" aria-labelledby="has-l" id="f-has"></div></div>
+        <details class="asu" id="asu"><summary><span id="asu-ic"></span>ASU requirements<span class="muted" id="asu-sum"></span></summary><div id="asu-qs"></div></details>
+      </section>
+
+      <section class="card pv" aria-labelledby="pv-title" aria-live="polite">
+        <h3 class="sr" id="pv-title" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">What this creates</h3>
+        <div class="pv-top">
+          <p class="big"><small>What this creates</small><span id="count">Creates 14 tasks</span></p>
+          <button type="button" class="link small" id="skip-btn" aria-expanded="false"></button>
+        </div>
+        <div class="tools"><span>Seats with accounts <span class="hint-dot" aria-hidden="true">2</span></span>
+          <div class="seg sm" role="group" aria-label="Seats with accounts" id="seats">
+            <button type="button" data-s="alex" aria-pressed="true">Alex only</button><button type="button" data-s="all" aria-pressed="false">Everyone</button></div>
+          <span class="affects"><b>Shows on</b><span>Plan</span><span>Reminders</span><span>Team</span></span>
+        </div>
+        <div class="skips" id="skips" hidden></div>
+        <div class="fit" id="fit"></div>
+        <div class="stack" id="teams"></div>
+        <div class="warns" id="warns"></div>
+        <div class="foot"><span class="muted" id="foot-note"></span>
+          <button type="button" class="btn" id="cancel">Cancel</button>
+          <button type="button" class="btn primary" id="create">Create event</button></div>
+      </section>
+    </div>
+  </div>
+</main>
+
+<script src="../kit.js"></script>
+<script>{
+const { icon, esc, $, $$, toast } = K
+const DAY = 864e5
+const TODAY = Date.UTC(2026, 11, 4) // Fri Dec 4 2026, fixed for the prototype
+const fmt = ms => new Date(ms).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })
+const parse = v => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v || ''); return m ? Date.UTC(+m[1], m[2] - 1, +m[3]) : NaN }
+
+// Seats. "holder" is who would hold it once they join; in a fresh real club only the president has an account.
+const SEATS = {
+  pres: { seat: 'President', holder: 'Alex Rivera', ini: 'AR' },
+  vp: { seat: 'Vice president', holder: null },
+  treas: { seat: 'Treasurer', holder: 'Maya Chen', ini: 'MC' },
+  events: { seat: 'Events lead', holder: 'Jordan Patel', ini: 'JP' },
+  sec: { seat: 'Secretary', holder: 'Priya Nair', ini: 'PN' },
+  mkt: { seat: 'Marketing lead', holder: 'Sam Okafor', ini: 'SO' },
+}
+const TEAMS = [
+  { id: 'lead', name: 'Club leadership', lead: 'pres' },
+  { id: 'ops', name: 'Operations', lead: 'events' },
+  { id: 'mkt', name: 'Marketing', lead: 'mkt' },
+  { id: 'fin', name: 'Finance', lead: 'treas' },
+]
+const CONDS = {
+  food: { label: 'Food' }, funding: { label: 'Funding request' }, speaker: { label: 'Speaker' },
+  offcampus: { label: 'Off-campus' }, livestream: { label: 'Livestream' },
+  raffle: { label: 'Prize or raffle' }, minors: { label: 'Minors attending' },
+}
+const CHIPS = ['food', 'funding', 'speaker', 'offcampus', 'livestream']
+// off = days before the event (negative = days after it ends). school = ASU deadline that cannot move.
+const TASKS = [
+  { t: 'Write the event plan', team: 'lead', role: 'pres', off: 60 },
+  { t: 'Confirm the advisor will attend', alt: 'Find a stand-in for the advisor', team: 'lead', role: 'pres', off: 30 },
+  { t: 'Ask officers who can help on the day', team: 'lead', role: 'vp', off: 15 },
+  { t: 'Send thank-yous and close the event', team: 'lead', role: 'pres', off: -3 },
+  { t: 'Book the room', team: 'ops', role: 'events', off: 16, school: "16 days' notice", planB: 'ask the events office about a late booking, or meet in a room your advisor can reserve.' },
+  { t: 'Register the event on Sun Devil Sync', team: 'ops', role: 'events', off: 10, school: "10 days' notice", planB: 'register today and tell the advisor it is late.' },
+  { t: 'Draft the run-of-show', team: 'ops', role: 'events', off: 18 },
+  { t: 'Set up check-in', team: 'ops', role: 'sec', off: 3 },
+  { t: 'Collect photo release forms at check-in', team: 'ops', role: 'sec', off: 0, h6: true },
+  { t: 'Send last-minute changes to the team', team: 'ops', role: 'events', off: 1 },
+  { t: 'Write a short recap', team: 'ops', role: 'sec', off: -2 },
+  { t: 'Make the poster', team: 'mkt', role: 'mkt', off: 28 },
+  { t: 'Post on social media', team: 'mkt', role: 'mkt', off: 21 },
+  { t: 'Remind people who signed up', team: 'mkt', role: 'mkt', off: 2 },
+  // Funding request: the money chain
+  { t: 'Make a budget', team: 'fin', role: 'treas', off: 35, cond: 'funding' },
+  { t: 'Get quotes', team: 'fin', role: 'treas', off: 30, cond: 'funding' },
+  { t: 'Submit the funding request', team: 'fin', role: 'treas', off: 21, cond: 'funding', school: "21 days' notice", planB: 'pay from club dues, or move the event into the next funding round.' },
+  { t: 'Get the funding approved', team: 'fin', role: 'pres', off: 14, cond: 'funding' },
+  { t: 'Buy what you need', team: 'fin', role: 'treas', off: 7, cond: 'funding' },
+  { t: 'Get reimbursed', team: 'fin', role: 'treas', off: -7, cond: 'funding' },
+  // Food
+  { t: 'Choose the food', team: 'ops', role: 'events', off: 14, cond: 'food' },
+  { t: 'File the food safety form', team: 'ops', role: 'sec', off: 10, cond: 'food', school: "10 days' notice", planB: 'serve only sealed, store-bought snacks.' },
+  { t: 'Order the food', team: 'ops', role: 'events', off: 4, cond: 'food' },
+  // Speaker
+  { t: 'Invite the speaker', team: 'lead', role: 'pres', off: 45, cond: 'speaker' },
+  { t: 'Confirm talk details with the speaker', team: 'lead', role: 'vp', off: 10, cond: 'speaker' },
+  { t: 'Write the speaker intro', team: 'mkt', role: 'mkt', off: 3, cond: 'speaker' },
+  { t: 'Thank the speaker', team: 'lead', role: 'pres', off: -2, cond: 'speaker' },
+  // Others
+  { t: 'File the off-campus travel form', team: 'ops', role: 'sec', off: 14, cond: 'offcampus', school: "14 days' notice", planB: 'hold the event on campus instead.' },
+  { t: 'Set up the livestream', team: 'mkt', role: 'mkt', off: 1, cond: 'livestream' },
+  { t: 'Get raffle approval', team: 'lead', role: 'pres', off: 21, cond: 'raffle', school: "21 days' notice", planB: 'give the prize away free, with no tickets.' },
+  { t: 'Register minors with ASU', team: 'ops', role: 'sec', off: 14, cond: 'minors', school: "14 days' notice", planB: 'make the event 18 and over.' },
+]
+const QS = [
+  { id: 'advisor', q: 'Advisor attending?', def: true },
+  { id: 'raffle', q: 'Prize or raffle?', def: false },
+  { id: 'minors', q: 'Minors attending?', def: false },
+  { id: 'alcohol', q: 'Alcohol?', def: false },
+]
+
+const S = {
+  name: 'Spring Mixer', date: '2026-12-18', people: 30, flow: 'standard', days: 1,
+  has: new Set(), asu: Object.fromEntries(QS.map(q => [q.id, q.def])),
+  seats: 'alex', openPolicy: 'pres', showSkips: false, created: false,
+}
+const on = c => S.has.has(c) || (c in S.asu && S.asu[c])
+const claimed = r => r === 'pres' || (S.seats === 'all' && !!SEATS[r].holder)
+
+function compute() {
+  const start = parse(S.date), end = start + (S.days - 1) * DAY
+  const make = [], skip = []
+  for (const x of TASKS) (!x.cond || on(x.cond) ? make : skip).push(x)
+  const rows = make.map(x => {
+    const due = x.off >= 0 ? start - x.off * DAY : end - x.off * DAY
+    return { ...x, t: x.alt && !S.asu.advisor ? x.alt : x.t, due, at: due, moved: false, passed: false }
+  })
+  // ⑤ Internal deadlines that are already past move into the first half of the time left; ASU deadlines never move.
+  const late = rows.filter(r => !r.school && r.due < TODAY).sort((a, b) => a.due - b.due)
+  const first = TODAY + 3 * DAY, span = Math.max(0, Math.floor((start - first) / DAY / 2))
+  late.forEach((r, i) => { r.at = Math.min(first + Math.floor(i * (span + 1) / late.length) * DAY, start - DAY); r.at = Math.max(r.at, TODAY); r.moved = true })
+  rows.forEach(r => { if (r.school && r.due < TODAY) r.passed = true })
+  return { start, make: rows, skip, moved: late.length, passed: rows.filter(r => r.passed) }
+}
+
+// ---------- Form ----------
+$('#back').innerHTML = `${icon('chevron')}Plan`
+$('#back').onclick = () => toast('Back to Plan (not part of this prototype)')
+$('#f-has').innerHTML = CHIPS.map(c => {
+  const n = TASKS.filter(x => x.cond === c).length
+  return `<button type="button" class="chip" data-c="${c}" aria-pressed="false">${esc(CONDS[c].label)}<span class="plus">+${n}</span></button>${c === 'funding' ? '<span class="hint-dot" aria-hidden="true">4</span>' : ''}`
+}).join('')
+function drawAsu() {
+  $('#asu-qs').innerHTML = QS.map(q => `<div class="qa"><span id="q-${q.id}">${esc(q.q)}</span>
+    <div class="seg sm" role="group" aria-labelledby="q-${q.id}">${[true, false].map(v => `<button type="button" data-q="${q.id}" data-v="${v}" aria-pressed="${S.asu[q.id] === v}">${v ? 'Yes' : 'No'}</button>`).join('')}</div></div>`).join('')
+  const changed = QS.filter(q => S.asu[q.id] !== q.def).length
+  $('#asu-sum').textContent = changed ? `${changed} answer${changed > 1 ? 's' : ''} changed` : '4 questions'
+}
+drawAsu()
+$('#asu-ic').outerHTML = icon('chevron')
+
+$('#f-name').oninput = e => { S.name = e.target.value; render() }
+$('#f-date').oninput = e => { S.date = e.target.value; render() }
+$('#f-people').oninput = e => { S.people = +e.target.value || 0; render() }
+$('#f-flow').onchange = e => {
+  S.flow = e.target.value
+  if (S.flow === 'speaker' && !S.has.has('speaker')) { S.has.add('speaker'); syncChips(); toast('Speaker series turns on Speaker') }
+  render()
+}
+$('#f-days').onclick = e => { const b = e.target.closest('button'); if (!b) return; S.days = +b.dataset.d; $$('#f-days button').forEach(x => x.setAttribute('aria-pressed', x === b)); render() }
+$('#f-has').onclick = e => { const b = e.target.closest('.chip'); if (!b) return; const c = b.dataset.c; S.has.has(c) ? S.has.delete(c) : S.has.add(c); syncChips(); render() }
+$('#asu-qs').onclick = e => { const b = e.target.closest('button[data-q]'); if (!b) return; S.asu[b.dataset.q] = b.dataset.v === 'true'; drawAsu(); $(`#asu-qs button[data-q="${b.dataset.q}"][data-v="${b.dataset.v}"]`).focus(); render() }
+const syncChips = () => $$('#f-has .chip').forEach(b => b.setAttribute('aria-pressed', S.has.has(b.dataset.c)))
+
+// ---------- Preview ----------
+$('#seats').onclick = e => { const b = e.target.closest('button'); if (!b) return; S.seats = b.dataset.s; $$('#seats button').forEach(x => x.setAttribute('aria-pressed', x === b)); render() }
+$('#skip-btn').onclick = () => { S.showSkips = !S.showSkips; render() }
+
+function owner(r) {
+  const s = SEATS[r.role]
+  if (claimed(r.role)) return `<div class="ow"><span class="avatar" aria-hidden="true">${s.ini}</span>${esc(s.holder)}</div>`
+  if (S.openPolicy === 'pres') return `<div class="ow cover">${icon('user')}Goes to Alex Rivera (president) until the ${esc(s.seat)} joins</div>`
+  return `<div class="ow"><span class="pill warn sm">No owner yet</span>${esc(s.seat)} seat is open</div>`
+}
+function dateCell(r) {
+  const pills = []
+  if (r.school) pills.push(`<span class="pill info sm">ASU deadline</span>`)
+  if (r.moved) pills.push(`<span class="pill warn sm">Moved to ${fmt(r.at)} (was ${fmt(r.due)})</span>`)
+  else if (r.passed) pills.push(`<span class="pill late sm">Passed ${fmt(r.due)}</span>`)
+  else pills.push(`<span>${r.off === 0 ? 'Day of event' : fmt(r.at)}</span>`)
+  return `<div class="dt">${pills.join('')}</div>`
+}
+
+function render() {
+  const start = parse(S.date)
+  const bad = isNaN(start) ? 'Pick a date' : start <= TODAY ? 'Pick a date after today' : ''
+  $('#date-err').hidden = !bad; $('#date-err').textContent = bad
+  $('#f-date').setAttribute('aria-invalid', !!bad)
+  if (bad) {
+    $('#count').textContent = 'Creates 0 tasks'; $('#teams').innerHTML = ''; $('#fit').innerHTML = ''; $('#skip-btn').hidden = true; $('#skips').hidden = true
+    $('#warns').innerHTML = ''; $('#create').disabled = true; $('#foot-note').textContent = ''; return
+  }
+  const C = compute()
+  $('#skip-btn').hidden = false
+  $('#count').textContent = `Creates ${C.make.length} task${C.make.length === 1 ? '' : 's'}`
+  $('#skip-btn').textContent = `${S.showSkips ? 'Hide' : 'Skips'} ${C.skip.length} not needed`
+  $('#skip-btn').setAttribute('aria-expanded', S.showSkips)
+  $('#skips').hidden = !S.showSkips || !C.skip.length
+  $('#skips').innerHTML = C.skip.map(x => `<div><span>${esc(x.t)}</span><span>Needs ${esc(CONDS[x.cond].label)}</span></div>`).join('')
+
+  const fit = []
+  if (C.moved) fit.push(`<span class="pill warn">${C.moved} deadline${C.moved > 1 ? 's' : ''} moved to fit</span>`)
+  if (C.passed.length) fit.push(`<span class="pill late">${C.passed.length} school deadline${C.passed.length > 1 ? 's' : ''} already passed</span>`)
+  if (!fit.length) fit.push(`<span class="pill good">${icon('check')}Every deadline fits</span>`)
+  else fit.push('<span class="hint-dot" aria-hidden="true">5</span>')
+  $('#fit').innerHTML = fit.join('')
+
+  let first6 = true, first1 = true
+  $('#teams').innerHTML = TEAMS.map(tm => {
+    const list = C.make.filter(r => r.team === tm.id).sort((a, b) => a.at - b.at)
+    if (!list.length) return ''
+    const L = SEATS[tm.lead]
+    const lead = claimed(tm.lead) ? `Lead: ${esc(L.holder)}` : `Lead: Alex Rivera for now`
+    const h1 = first1 ? '<span class="hint-dot" aria-hidden="true">1</span>' : ''; first1 = false
+    return `<div class="team"><div class="team-h"><b>${esc(tm.name)}</b><span class="muted">${list.length}</span><span class="lead">${lead}${h1}</span></div>
+      ${list.map(r => {
+        const h6 = r.h6 && first6 ? '<span class="hint-dot" aria-hidden="true">6</span>' : ''
+        const cl = r.passed ? `<div class="cl callout late">${icon('info')}<p><b>${esc(r.t)}</b> needed ${esc(r.school)} (${fmt(r.due)}). Plan B: ${esc(r.planB)}</p></div>` : ''
+        return `<div class="tk"><span class="tt">${esc(r.t)}${h6}</span>${dateCell(r)}${owner(r)}${cl}</div>`
+      }).join('')}</div>`
+  }).join('')
+
+  // Warnings before the button
+  const open = C.make.filter(r => !claimed(r.role))
+  const W = []
+  if (open.length) {
+    const policy = `<div class="seg sm" role="group" aria-label="Tasks for open seats" id="policy">
+      <button type="button" data-p="pres" aria-pressed="${S.openPolicy === 'pres'}">Alex covers</button><button type="button" data-p="open" aria-pressed="${S.openPolicy === 'open'}">Leave unassigned</button></div>`
+    W.push(S.openPolicy === 'pres'
+      ? `<div class="callout warn">${icon('users')}<div class="stack" style="gap:8px"><p><b>Alex Rivera covers ${open.length} task${open.length > 1 ? 's' : ''}</b> until officers join <span class="hint-dot" aria-hidden="true">3</span></p><div class="row">${policy}<button type="button" class="link small" data-invite>Invite officers</button></div></div></div>`
+      : `<div class="callout warn">${icon('info')}<div class="stack" style="gap:8px"><p><b>${open.length} task${open.length > 1 ? 's have' : ' has'} no owner yet</b> <span class="hint-dot" aria-hidden="true">3</span></p><div class="row">${policy}<button type="button" class="link small" data-invite>Invite officers</button></div></div></div>`)
+  }
+  if (!S.asu.advisor) W.push(`<div class="callout warn">${icon('shield')}<p>ASU needs an advisor or an approved stand-in at the event.</p></div>`)
+  if (S.asu.alcohol) W.push(`<div class="callout late">${icon('shield')}<p><b>Alcohol needs ASU approval</b> before you plan anything else. Talk to Casey Lin first.</p></div>`)
+  if (S.people > 150) W.push(`<div class="callout warn">${icon('users')}<p>Over 150 people may need a larger room and event security.</p></div>`)
+  $('#warns').innerHTML = W.join('')
+  const p = $('#policy')
+  if (p) p.onclick = e => { const b = e.target.closest('button'); if (!b) return; S.openPolicy = b.dataset.p; render(); $(`#policy button[data-p="${S.openPolicy}"]`).focus() }
+  const inv = $('[data-invite]'); if (inv) inv.onclick = () => toast('Opens People & teams > Invite')
+
+  $('#create').disabled = !S.name.trim() || S.created
+  $('#create').textContent = S.created ? 'Created' : 'Create event'
+  $('#foot-note').textContent = `${fmt(start)}${S.days > 1 ? '–' + fmt(start + DAY) : ''} · ${S.people || 0} people`
+}
+
+$('#create').onclick = () => {
+  const C = compute(), name = S.name.trim() || 'Event'
+  S.created = true; render()
+  toast(`${name} created with ${C.make.length} tasks`, () => { S.created = false; render(); toast(`${name} removed`) })
+}
+$('#cancel').onclick = () => toast('Nothing saved')
+
+render()
+
+// Frame: this page belongs to Plan, not Settings.
+document.addEventListener('DOMContentLoaded', () => {
+  $$('.appnav a').forEach(a => {
+    a.removeAttribute('aria-current')
+    if (a.textContent.trim() === 'Plan') a.setAttribute('aria-current', 'page')
+  })
+  const nav = $('.snav'); if (nav) nav.style.display = 'none'
+  const st = $('.settings'); if (st) st.style.gridTemplateColumns = 'minmax(0,1fr)'
+})
+}</script>
+</body></html>

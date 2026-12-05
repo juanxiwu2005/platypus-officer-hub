@@ -1,0 +1,267 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Settings · My preferences</title><link rel="stylesheet" href="../kit.css">
+<style>
+#content{max-width:760px}
+.grp{display:grid;gap:10px}
+.grp>h3{font:600 15px/1.3 var(--sans);display:flex;align-items:center;gap:6px}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 16px}
+.grid2 input{width:100%}
+@media (max-width:560px){.grid2{grid-template-columns:minmax(0,1fr)}}
+.seg{flex-wrap:wrap;max-width:100%}
+.ctl{display:flex;flex-wrap:wrap;align-items:center;gap:8px;justify-content:flex-end}
+@media (max-width:560px){.ctl{justify-content:flex-start}}
+.saveline{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--muted)}
+.saveline[hidden]{display:none}
+.saveline svg{color:var(--good);width:16px;height:16px}
+.stepper{display:inline-flex;align-items:center;border:1px solid var(--control-line);border-radius:var(--r-sm);overflow:hidden}
+.stepper button{width:36px;height:36px;border:0;background:var(--surface);cursor:pointer;font-size:18px;line-height:1}
+.stepper button:hover:not([disabled]){background:var(--surface-2)}
+.stepper button[disabled]{opacity:.4;cursor:not-allowed}
+.stepper output{min-width:34px;text-align:center;font-weight:600;font-variant-numeric:tabular-nums}
+.example{font-size:13px;color:var(--muted);margin-top:2px}
+.example b{color:var(--ink);font-weight:600}
+.chips{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.chip.static{cursor:default;padding-right:4px}
+.chip .x{display:inline-grid;place-items:center;width:24px;height:24px;border:0;border-radius:50%;background:transparent;cursor:pointer;color:var(--muted)}
+.chip .x:hover{background:var(--surface-2);color:var(--ink)}
+.chip .x svg{width:14px;height:14px}
+.busy-add{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.foot{font-size:13px;color:var(--muted);margin:0;display:flex;gap:6px;align-items:center}
+.foot svg{width:16px;height:16px}
+details.more{border:1px solid var(--line);border-radius:var(--r-md);background:var(--surface)}
+details.more summary{cursor:pointer;padding:12px 14px;font-weight:600;list-style:none;display:flex;align-items:center;gap:8px;min-height:44px}
+details.more summary::-webkit-details-marker{display:none}
+details.more summary svg{transition:transform var(--dur) var(--ease);color:var(--muted)}
+details.more[open] summary svg{transform:rotate(90deg)}
+details.more .rows{border:0;border-top:1px solid var(--line);border-radius:0 0 var(--r-md) var(--r-md)}
+/* Before: rough recreation of today's layout */
+.old{display:grid;gap:22px}
+.old h4{margin:0 0 8px;font-size:16px}
+.old .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:14px}
+.old .ocard{border:1px solid var(--line);border-radius:var(--r-lg);padding:28px 18px;background:var(--surface);display:grid;gap:8px;min-height:120px}
+.old .ocard label{display:flex;gap:8px;align-items:center;font-weight:600}
+.old .ocard p{margin:0;color:var(--muted);font-size:13px}
+.old .fields{display:grid;gap:14px}
+.old .fields input,.old .fields select{width:100%}
+.old .chk{display:flex;gap:8px;align-items:center}
+</style></head>
+<body data-active="me" data-proto="My preferences">
+<template id="notes"><div class="cols">
+  <div><h3>Problems today</h3><ul>
+    <li class="bad">Option cards are too big with lots of white space; only a few settings fit on one screen.</li>
+    <li class="bad">The three Appearance options (System / Light / Dark) are large radio cards with no icons.</li>
+    <li class="bad">"Reminder time" and "quiet hours 10 pm–8 am" are not used by the sending engine at all.</li>
+    <li class="bad">"Preferred channel" really only affects messages the president sends by hand; Platypus automatic reminders always go by email.</li>
+    <li class="bad">The "extra days" checkbox still means 1 day when unchecked, and checking it quietly turns on "late-submission learning".</li>
+    <li class="bad">It repeats the club rule of "at most 6 per week", which individuals cannot change.</li>
+  </ul></div>
+  <div><h3>What this design changes</h3><ul>
+    <li class="ok">① Appearance becomes a one-row segmented control with icons; clicking it really switches the prototype's theme.</li>
+    <li class="ok">② One row per setting: description on the left, control on the right; profile uses small two-column inputs that save on blur, with "Saved · Undo" shown at the top.</li>
+    <li class="ok">③ Extra days uses a −/+ stepper with a live example; "late-submission learning" becomes its own switch and clearly says only you can see it.</li>
+    <li class="ok">④ Remove settings that do nothing (reminder time, quiet hours, the repeated 6-message limit); rarely used ones go under "More".</li>
+    <li>"Before / After" in the top right switches back to the current design for comparison.</li>
+  </ul></div>
+  <div><h3>Decisions for Juanxi</h3><ul>
+    <li class="ask">Should "reminder time" be wired to the sending engine, or simply removed?</li>
+    <li class="ask">Should WhatsApp / SMS be supported for automatic sending? (Today it is email only.)</li>
+    <li class="ask">Should Busy weeks move into Meeting time on the Team page and be managed there?</li>
+  </ul></div>
+  <div><h3>Engineering impact</h3><ul>
+    <li>Add a segmented variant and an icon slot to OptionCards; add monitor / sun / moon to icons.tsx.</li>
+    <li>Reinterpret <code>personalBufferEnabled</code> as the "late-submission learning" switch; needs a one-time data normalization.</li>
+    <li><code>MySettings.test.tsx</code> needs changes.</li>
+  </ul></div>
+</div></template>
+
+<main id="content"><section class="sec">
+  <div class="sec-head">
+    <h2>My preferences</h2>
+    <span class="saveline" id="saveline" role="status" hidden></span>
+    <div class="side"><div class="seg" role="group" aria-label="Compare layouts" id="ba">
+      <button type="button" data-v="after" aria-pressed="true">After</button>
+      <button type="button" data-v="before" aria-pressed="false">Before</button>
+    </div></div>
+  </div>
+  <div id="view"></div>
+</section></main>
+
+<script src="../kit.js"></script>
+<script>{
+const { icon, esc, $, $$, toast } = window.K
+const S = {
+  name: 'Alex Rivera', email: 'alex.rivera@example.org', phone: '(480) 555-0142', asuId: '1234567890',
+  theme: 'system', channel: 'email', extra: 1, learn: false,
+  busy: ['2026-11-09', '2026-12-07'], keepAtHandoff: true, calendar: false,
+}
+let view = 'after', last = null, saveTimer
+const clone = o => JSON.parse(JSON.stringify(o))
+const M = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec']
+const D = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat']
+const d8 = s => new Date(s + 'T12:00')
+const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+const fmtDay = d => `${D[d.getDay()]} ${M[d.getMonth()]} ${d.getDate()}`
+const monday = s => { const d = d8(s); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return iso(d) }
+const weekLabel = s => { const a = d8(s), b = d8(s); b.setDate(b.getDate() + 4)
+  return a.getMonth() === b.getMonth() ? `${M[a.getMonth()]} ${a.getDate()}–${b.getDate()}` : `${M[a.getMonth()]} ${a.getDate()}–${M[b.getMonth()]} ${b.getDate()}` }
+// Working days back from the due date: the default plan already asks for 1 day, extra days add to it.
+const startBy = (due, extra) => { const d = d8(due); let n = 1 + extra
+  while (n > 0) { d.setDate(d.getDate() - 1); if (d.getDay() % 6 !== 0) n-- } return d }
+
+function applyTheme() {
+  if (S.theme === 'system') delete document.documentElement.dataset.theme
+  else document.documentElement.dataset.theme = S.theme
+}
+// Every change goes through here: remember the previous state for one-step Undo and show the save line.
+function change(fn, rerender = true) {
+  last = clone(S); fn(); applyTheme(); if (rerender) render()
+  const el = $('#saveline')
+  el.hidden = false
+  el.innerHTML = `${icon('check')}<span>Saved</span>·<button type="button" class="link" id="undo">Undo</button>`
+  $('#undo').onclick = () => { Object.assign(S, last); last = null; applyTheme(); render(); el.innerHTML = '<span>Change undone</span>' }
+  clearTimeout(saveTimer); saveTimer = setTimeout(() => { if (!el.hidden) el.innerHTML = `${icon('check')}<span>All changes saved</span>` }, 8000)
+}
+
+const segBtn = (key, val, ico, label) =>
+  `<button type="button" data-seg="${key}" data-v="${val}" aria-pressed="${S[key] === val}">${ico ? icon(ico) : ''}${label}</button>`
+const sw = (key, label) =>
+  `<label class="sw"><input type="checkbox" data-sw="${key}" ${S[key] ? 'checked' : ''} aria-label="${esc(label)}"><span></span></label>`
+
+function after() {
+  const ex = startBy('2027-01-29', S.extra)
+  return `
+  <div class="grp"><h3>Profile</h3>
+    <div class="grid2">
+      ${[['name', 'Name', 'text'], ['email', 'Email', 'email'], ['phone', 'Phone', 'text'], ['asuId', 'ASU ID', 'text']].map(([k, l, t]) =>
+        `<label class="f"><span>${l}</span><input type="${t}" data-field="${k}" value="${esc(S[k])}" autocomplete="off"></label>`).join('')}
+    </div>
+  </div>
+
+  <div class="grp"><h3>Appearance <span class="hint-dot" aria-hidden="true">1</span></h3>
+    <div class="row">
+      <div class="seg" role="group" aria-label="Appearance">
+        ${segBtn('theme', 'system', 'monitor', 'System')}${segBtn('theme', 'light', 'sun', 'Light')}${segBtn('theme', 'dark', 'moon', 'Dark')}
+      </div>
+      ${S.theme === 'system' ? '<span class="muted small">Follows your device</span>' : ''}
+    </div>
+  </div>
+
+  <div class="grp"><h3>Reminders to me <span class="hint-dot" aria-hidden="true">2</span></h3>
+    <div class="rows">
+      <div class="srow"><div class="t">Messages from officers reach me by</div>
+        <div class="ctl"><div class="seg" role="group" aria-label="Messages from officers reach me by">
+          ${segBtn('channel', 'email', 'mail', 'Email')}${segBtn('channel', 'whatsapp', 'phone', 'WhatsApp')}${segBtn('channel', 'sms', 'phone', 'SMS')}
+        </div></div></div>
+    </div>
+    <p class="foot">${icon('info')}Platypus reminders always come by email.<span class="hint-dot" aria-hidden="true">4</span></p>
+  </div>
+
+  <div class="grp"><h3>My planning time</h3>
+    <div class="rows">
+      <div class="srow"><div><div class="t">Extra days before my tasks <span class="hint-dot" aria-hidden="true">3</span></div>
+          <div class="example" aria-live="polite">A task due <b>Fri Jan 29</b> asks you to start by <b>${fmtDay(ex)}</b></div></div>
+        <div class="ctl"><div class="stepper" role="group" aria-label="Extra days before my tasks">
+          <button type="button" data-step="-1" aria-label="Fewer days" ${S.extra <= 0 ? 'disabled' : ''}>−</button>
+          <output>${S.extra}</output>
+          <button type="button" data-step="1" aria-label="More days" ${S.extra >= 5 ? 'disabled' : ''}>+</button>
+        </div></div></div>
+      <div class="srow"><div><div class="t">Add days when I finish late</div>
+          <div class="d">Platypus learns from your late finishes. Only you see this.</div></div>
+        <div class="ctl">${sw('learn', 'Add days when I finish late')}</div></div>
+      <div class="srow" style="grid-template-columns:minmax(0,1fr)"><div class="stack" style="gap:8px">
+        <div class="row" style="justify-content:space-between"><div class="t">Busy weeks</div>
+          <span class="affects"><b>Shows on</b><span>Task dates</span><span>Meeting time</span></span></div>
+        <div class="chips" id="busy">
+          ${S.busy.length ? S.busy.map(w => `<span class="chip static">${weekLabel(w)}<button type="button" class="x" data-del="${w}" aria-label="Remove week of ${weekLabel(w)}">${icon('x')}</button></span>`).join('')
+            : '<span class="muted small">No busy weeks</span>'}
+        </div>
+        <div class="busy-add"><input type="date" id="wk" aria-label="Any day in the busy week" min="2026-12-07">
+          <button type="button" class="btn sm" id="addwk">${icon('plus')}Add week</button></div>
+      </div></div>
+    </div>
+  </div>
+
+  <details class="more" ${S._moreOpen ? 'open' : ''}><summary>${icon('chevron')}More</summary>
+    <div class="rows">
+      <div class="srow"><div class="t">Calendar sync</div>
+        <div class="ctl">${S.calendar ? '<span class="pill good">Connected</span><button type="button" class="btn sm ghost" id="cal">Disconnect</button>'
+          : `<button type="button" class="btn sm" id="cal">${icon('calendar')}Connect</button>`}</div></div>
+      <div class="srow"><div class="t">Keep my extra days when I hand over my role</div>
+        <div class="ctl">${sw('keepAtHandoff', 'Keep my extra days when I hand over my role')}</div></div>
+      <div class="srow"><div class="t">Export my data</div>
+        <div class="ctl"><button type="button" class="btn sm ghost" id="export">Export</button></div></div>
+    </div>
+  </details>`
+}
+
+// Rough recreation of today's layout, for comparison only (not wired).
+function before() {
+  const card = (n, v, t, p) => `<div class="ocard"><label><input type="radio" name="${n}" ${v ? 'checked' : ''}> ${t}</label>${p ? `<p>${p}</p>` : ''}</div>`
+  return `<div class="callout warn">${icon('info')}<span>Today's layout, for comparison. Controls here are not wired.</span></div>
+  <div class="old">
+    <div><h4>Your details</h4><div class="fields">
+      ${['Name', 'Email', 'Phone', 'ASU ID'].map((l, i) => `<label class="f"><span>${l}</span><input type="text" value="${esc([S.name, S.email, S.phone, S.asuId][i])}"></label>`).join('')}</div></div>
+    <div><h4>Preferred channel</h4><div class="cards">${card('c', 1, 'Email', 'We will contact you by email.')}${card('c', 0, 'WhatsApp', 'We will contact you on WhatsApp.')}${card('c', 0, 'SMS', 'We will text you.')}</div></div>
+    <div><h4>Reminder time</h4><div class="cards">${card('r', 1, 'Morning', 'Reminders arrive in the morning.')}${card('r', 0, 'Evening', 'Reminders arrive in the evening.')}</div>
+      <p class="muted small">Quiet hours: 10 pm to 8 am. Your club sends at most 6 reminders per officer each week.</p></div>
+    <div><h4>Busy weeks</h4><div class="fields"><input type="text" value="Nov 9–13, Dec 7–11"></div></div>
+    <div><h4>Extra days</h4><div class="fields"><label class="chk"><input type="checkbox"> Customize my extra days</label>
+      <label class="f"><span>Number of extra days</span><input type="number" class="num" value="1"></label>
+      <label class="chk"><input type="checkbox" checked> Keep extra days at handoff</label></div></div>
+    <div><h4>Calendar sync</h4><button type="button" class="btn">Connect calendar</button></div>
+    <div><h4>Appearance</h4><div class="cards">${card('a', 1, 'Follow system', 'Match your device setting.')}${card('a', 0, 'Always light', 'Use the light theme.')}${card('a', 0, 'Always dark', 'Use the dark theme.')}</div></div>
+    <div><h4>Your data</h4><button type="button" class="btn">Export my data</button></div>
+  </div>`
+}
+
+function render() {
+  const v = $('#view'), open = $('details.more', v)
+  if (open) S._moreOpen = open.open
+  v.className = 'sec'
+  v.innerHTML = view === 'after' ? after() : before()
+  $$('#ba button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === view))
+}
+
+const view$ = $('#view')
+view$.addEventListener('click', e => {
+  const t = e.target.closest('button'); if (!t) return
+  if (t.dataset.seg) { if (S[t.dataset.seg] !== t.dataset.v) change(() => { S[t.dataset.seg] = t.dataset.v }) }
+  else if (t.dataset.step) { const n = S.extra + +t.dataset.step; if (n >= 0 && n <= 5) { change(() => { S.extra = n }); $('[data-step="' + t.dataset.step + '"]')?.focus() } }
+  else if (t.dataset.del) { const w = t.dataset.del; change(() => { S.busy = S.busy.filter(x => x !== w) }); $('#wk')?.focus() }
+  else if (t.id === 'addwk') {
+    const val = $('#wk').value
+    if (!val) { toast('Pick any day in the busy week'); $('#wk').focus(); return }
+    const m = monday(val)
+    if (S.busy.includes(m)) { toast(`${weekLabel(m)} is already a busy week`); return }
+    change(() => { S.busy = [...S.busy, m].sort() })
+  }
+  else if (t.id === 'cal') {
+    const was = S.calendar
+    change(() => { S.calendar = !was })
+    toast(was ? 'Calendar disconnected' : 'Calendar connected (prototype)')
+  }
+  else if (t.id === 'export') toast('Your data file is ready')
+})
+view$.addEventListener('change', e => {
+  const t = e.target
+  if (t.dataset.sw) change(() => { S[t.dataset.sw] = t.checked })
+})
+// Profile fields save on blur; the input keeps its own value so focus is not lost.
+view$.addEventListener('focusout', e => {
+  const t = e.target, k = t.dataset && t.dataset.field
+  if (!k) return
+  const val = t.value.trim()
+  if (!val) { t.value = S[k]; toast('This field can’t be empty'); return }
+  if (val !== S[k]) change(() => { S[k] = val }, false)
+})
+view$.addEventListener('keydown', e => {
+  if (e.key === 'Enter' && e.target.dataset.field) e.target.blur()
+  if (e.key === 'Enter' && e.target.id === 'wk') $('#addwk').click()
+})
+$('#ba').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b || b.dataset.v === view) return
+  view = b.dataset.v; render()
+})
+render()
+}</script>
+</body></html>

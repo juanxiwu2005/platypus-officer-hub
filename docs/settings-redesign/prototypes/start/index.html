@@ -1,0 +1,372 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Settings · Start here</title><link rel="stylesheet" href="../kit.css">
+<style>
+#content{max-width:820px}
+.view[hidden]{display:none}
+/* Progress */
+.prog{display:grid;gap:6px}
+.prog .row{justify-content:space-between}
+.bar{height:8px;border-radius:999px;background:var(--surface-2);border:1px solid var(--line);overflow:hidden}
+.bar>i{display:block;height:100%;background:var(--accent);border-radius:999px;transition:width 240ms var(--ease)}
+/* Setup path */
+ol.path{list-style:none;margin:0;padding:0;display:grid;gap:12px;position:relative}
+ol.path::before{content:"";position:absolute;left:19px;top:24px;bottom:24px;width:2px;background:var(--line)}
+.step{display:grid;grid-template-columns:40px minmax(0,1fr);gap:14px;position:relative}
+.step .num{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;font-weight:700;background:var(--surface);border:2px solid var(--control-line);color:var(--muted);z-index:1;margin-top:14px}
+.step.done .num{background:var(--good);border-color:var(--good);color:var(--on-accent)}
+.step.done .num svg{width:18px;height:18px}
+.step .card{padding:14px 16px;display:grid;gap:10px}
+.step .top{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px}
+.step .top h3{font:600 16px/1.3 var(--sans);display:flex;align-items:center;gap:8px}
+.step .top h3 svg{color:var(--accent-ink)}
+.step .meta{color:var(--muted);font-size:13px;margin:0}
+.step .foot{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 12px}
+.chk{display:inline-flex;align-items:center;gap:8px;font-size:13px;color:var(--muted);cursor:pointer;min-height:36px}
+.chk input{width:18px;height:18px;accent-color:var(--accent);margin:0}
+/* Also here */
+.mini{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:6px 12px}
+.mini .ic{width:32px;height:32px;border-radius:8px;display:grid;place-items:center;background:var(--surface-2);color:var(--accent-ink)}
+.mini .ic.test{color:var(--warn);background:var(--warn-soft)}
+.mini .t{font-weight:600;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+@media (max-width:560px){.mini{grid-template-columns:auto minmax(0,1fr)}.mini .btn{grid-column:2;justify-self:start}}
+/* Map table */
+.tbl td.old{color:var(--muted);text-decoration:line-through;text-decoration-color:color-mix(in srgb,var(--muted) 50%,transparent)}
+.tbl td .arrow{color:var(--muted);width:16px;height:16px}
+.tbl td .note{display:block;font-size:12px;color:var(--muted)}
+.tbl .link{font-weight:600}
+/* Club profile */
+.saveline{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--muted)}
+.saveline[hidden]{display:none}
+.saveline svg{color:var(--good);width:16px;height:16px}
+.fields{display:grid;gap:16px}
+.fields input[type=text]{width:100%}
+.static{min-height:36px;display:flex;align-items:center;gap:8px;font-size:15px;color:var(--ink)}
+.static svg{color:var(--muted);width:16px;height:16px}
+.goals{display:grid;gap:8px}
+.goal{display:grid;grid-template-columns:minmax(0,1.6fr) 5em 5em minmax(0,1fr) 36px;gap:8px;align-items:center}
+.goal input{width:100%}
+.goal .gbar{grid-column:1/-1;height:4px;border-radius:999px;background:var(--surface-2);overflow:hidden;margin-top:-2px}
+.goal .gbar i{display:block;height:100%;background:var(--accent)}
+.ghead{display:grid;grid-template-columns:minmax(0,1.6fr) 5em 5em minmax(0,1fr) 36px;gap:8px;font-size:12px;color:var(--muted);font-weight:600}
+.iconbtn{width:36px;height:36px;display:grid;place-items:center;border:0;border-radius:var(--r-sm);background:transparent;cursor:pointer;color:var(--muted)}
+.iconbtn:hover{background:var(--surface-2);color:var(--late)}
+@media (max-width:560px){
+  .ghead{display:none}
+  .goal{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 36px;padding:10px;border:1px solid var(--line);border-radius:var(--r-md)}
+  .goal .gl{grid-column:1/3}.goal .gu{grid-column:1/3}
+  .goal .iconbtn{grid-row:1;grid-column:3}
+}
+.danger{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 16px;border:1px solid color-mix(in srgb,var(--late) 35%,var(--line));border-radius:var(--r-md);padding:12px 14px}
+.danger .t{font-weight:600}
+.modal h3{font-size:19px}
+.modal p{margin:0;color:var(--muted)}
+.modal ul{margin:0;padding-left:18px;color:var(--muted);font-size:14px}
+.modal .row{justify-content:flex-end}
+.backlink{justify-self:start}
+</style></head>
+<body data-active="start" data-proto="Start here + Club profile" data-notes-open="true">
+<template id="notes"><div class="cols">
+  <div><h3>Overall problems</h3><ul>
+    <li class="bad">8 tabs side by side: no clear place to start and no visible order.</li>
+    <li class="bad">Many settings are hard-coded and can only be viewed, not changed (Permissions page).</li>
+    <li class="bad">The same thing lives in two places: teams appear in both People and Workflow; Playbook managers sit in the Playbook tab while other permissions sit in Permissions.</li>
+    <li class="bad">Some settings are not wired into the product at all: "reminder time" and quiet hours are not used by the sending engine; Goals are only seen by the AI (Ask).</li>
+    <li class="bad">In server mode the testing tools (View as, Reset) disappear.</li>
+    <li class="bad">New events come out wrong: fictional members are copied in, funding tasks have no condition, and tasks are overdue as soon as they are created.</li>
+  </ul></div>
+  <div><h3>New structure</h3><ul>
+    <li class="ok">4 groups, 9 entries: Your club / How work runs / Just you / Preview builds only.</li>
+    <li class="ok">① "Start here" walks you through 5 steps in order; steps can be checked off, with progress shown at the top.</li>
+    <li class="ok">② Every step and every setting has a small tag showing "which pages this changes".</li>
+    <li class="ok">③ "Where did it go?" table: where each item from the old tabs lives now.</li>
+    <li class="ok">④ In Club profile, Goals and Planning notes are honestly labeled "Used by Ask" and only show up in Ask answers.</li>
+    <li>Playbook settings merge into Permissions; teams are edited only in People &amp; teams; workflows have a single board; reminders are explained with one timeline; new-officer handover is viewed per role with a preview; testing tools are gathered in Testing.</li>
+  </ul></div>
+  <div><h3>Links to the other prototypes</h3><ul id="proto-links">
+    <li>Each tab has its own prototype: click the page in the Settings navigation on the left to jump there (if published).</li>
+    <li>This page has two views: Start here and Club profile (switch with the left navigation or the "Open" button).</li>
+  </ul></div>
+  <div><h3>Decisions for Juanxi (summary)</h3><ul>
+    <li class="ask">Who can change the Permissions page (only the president, or president + vice president)?</li>
+    <li class="ask">Should a team be called "Team" or "Work group"?</li>
+    <li class="ask">Should silence days be counted from the deadline?</li>
+    <li class="ask">Should the old route dependencies be cleaned up?</li>
+    <li class="ask">Adding a condition to funding tasks and automatically moving past deadlines forward changes behavior in the study, so it needs your confirmation.</li>
+    <li class="ask">Should the testing tools appear only in preview builds?</li>
+    <li class="ask">Based on the sample data, the People &amp; teams step reads "5 of 6 seats filled" (only the vice president seat is open).</li>
+  </ul></div>
+</div></template>
+
+<main id="content">
+  <!-- View 1: Start here -->
+  <section class="view sec" id="v-start" aria-labelledby="h-start">
+    <div class="sec-head"><h2 id="h-start">Settings</h2></div>
+    <p class="lede">Set these up in order. Each step changes what officers see.</p>
+
+    <div class="prog">
+      <div class="row"><b id="prog-label" class="small">3 of 5 done</b><span class="small muted" id="prog-next"></span></div>
+      <div class="bar" role="progressbar" aria-labelledby="prog-label" aria-valuemin="0" aria-valuemax="5" id="prog-bar"><i></i></div>
+    </div>
+
+    <h3 class="sub">Setup path<span class="hint-dot" aria-hidden="true">1</span></h3>
+    <ol class="path" id="path"></ol>
+
+    <div class="card stack" aria-labelledby="h-also">
+      <h3 class="sub" id="h-also">Also here</h3>
+      <div class="stack" id="also"></div>
+    </div>
+
+    <div class="card stack" aria-labelledby="h-map">
+      <h3 class="sub" id="h-map">Where did it go?<span class="hint-dot" aria-hidden="true">3</span></h3>
+      <div class="tbl-wrap"><table class="tbl">
+        <thead><tr><th scope="col">Before (Preview 24)</th><th scope="col" aria-label="moves to"></th><th scope="col">Now</th></tr></thead>
+        <tbody id="map"></tbody>
+      </table></div>
+    </div>
+  </section>
+
+  <!-- View 2: Club profile -->
+  <section class="view sec" id="v-club" aria-labelledby="h-club" hidden>
+    <button type="button" class="btn ghost sm backlink" data-go="start">Start here</button>
+    <div class="sec-head"><h2 id="h-club">Club profile</h2>
+      <div class="side"><span class="saveline" id="saveline" role="status" hidden></span></div></div>
+
+    <div class="card fields">
+      <label class="f"><span>Club name</span><input type="text" id="f-name" data-k="name" autocomplete="off"></label>
+      <span class="affects"><b>Shows on</b><span>Top bar</span><span>Invite emails</span></span>
+      <div class="f"><span class="small muted">School</span><div class="static">ASU Tempe <span class="small muted">· set at signup</span> <span title="Locked"></span></div></div>
+      <label class="f"><span>Mission (one sentence)</span><input type="text" id="f-mission" data-k="mission" maxlength="160" autocomplete="off"></label>
+      <span class="affects"><b>Shows on</b><span>Ask answers</span><span>New officers welcome</span></span>
+    </div>
+
+    <div class="card stack">
+      <div class="row"><h3 class="sub">Used by Ask<span class="hint-dot" aria-hidden="true">4</span></h3>
+        <span class="affects"><b>Shows on</b><span>Ask answers</span></span></div>
+
+      <div class="stack">
+        <div class="row" style="justify-content:space-between"><b>Goals</b>
+          <button type="button" class="btn sm" id="add-goal"></button></div>
+        <div class="ghead" aria-hidden="true"><span>Goal</span><span>Now</span><span>Target</span><span>Unit</span><span></span></div>
+        <div class="goals" id="goals"></div>
+      </div>
+
+      <label class="f"><span>Planning notes</span><textarea id="f-notes" data-k="notes" rows="4"></textarea></label>
+    </div>
+
+    <div class="danger">
+      <div><div class="t">Start a new club</div><div class="small muted">This club stays as it is.</div></div>
+      <button type="button" class="btn danger" id="new-club">Start a new club…</button>
+    </div>
+  </section>
+
+  <div class="modal" id="m-new" role="dialog" aria-modal="true" aria-labelledby="m-new-h">
+    <div class="box">
+      <h3 id="m-new-h">Start a new club?</h3>
+      <p>You will be signed into a new, empty club. Desert Founders Society keeps its people, events and settings.</p>
+      <ul><li>You become president of the new club.</li><li>Switch back any time from the club menu.</li></ul>
+      <div class="row"><button type="button" class="btn" id="m-cancel">Cancel</button><button type="button" class="btn primary" id="m-go">Start new club</button></div>
+    </div>
+  </div>
+</main>
+
+<script src="../kit.js"></script>
+<script>{
+const init = () => {
+  const { icon, esc, $, $$, toast } = window.K
+  const LINKS = {"start": "https://claude.ai/artifact/MsEWYiAcQTzjpx1y18xVwG", "club": "https://claude.ai/artifact/MsEWYiAcQTzjpx1y18xVwG#club", "permissions": "https://claude.ai/artifact/QQW1WcTNekJKwhmjLnELGv", "people": "https://claude.ai/artifact/GLJbHecFaXXZ1owigFqLaZ", "workflow": "https://claude.ai/artifact/BFFChGr1N3159dLMfAzM8k", "reminders": "https://claude.ai/artifact/NbiwSpGgJVeSC4Dt4BbR4E", "onboarding": "https://claude.ai/artifact/RBVdprWszBVxcDbGFWkGhT", "me": "https://claude.ai/artifact/JAe3FBsgi7D9RVkxeykme3", "testing": "https://claude.ai/artifact/EpW8TFYy32KFcHzGEadEYE", "new-event": "https://claude.ai/artifact/5seQgyQcvFaYnh2fnVP8VN"}
+
+  /* ---------- Data ---------- */
+  const steps = [
+    { id: 'club', icon: 'club', title: 'Club profile', meta: 'Name, mission and goals', pill: ['Done', 'good'], affects: ['Top bar', 'Invite emails', 'Ask answers'], done: true },
+    { id: 'people', icon: 'users', title: 'People & teams', meta: '5 of 6 seats filled · Vice president open', pill: ['In progress', 'warn'], affects: ['Who gets tasks', 'Handover', 'Meeting time'], done: false },
+    { id: 'permissions', icon: 'shield', title: 'Permissions', meta: 'Using the recommended setup', pill: ['Recommended', 'accent'], affects: ['Who can edit', 'Playbook', 'Approvals'], done: false },
+    { id: 'workflow', icon: 'flow', title: 'Event workflows', meta: 'Speaker series · version 3', pill: ['Ready', 'good'], affects: ['New event tasks', 'Plan board', 'Deadlines'], done: true },
+    { id: 'reminders', icon: 'bell', title: 'Reminders', meta: 'Sent automatically', pill: ['On', 'good'], affects: ['Officer emails', 'Weekly digest', 'Late flags'], done: true },
+  ]
+  const also = [
+    { id: 'onboarding', icon: 'book', title: 'New officers', affects: ['Handover checklist', 'First-week tour'] },
+    { id: 'me', icon: 'user', title: 'My preferences', affects: ['Theme', 'Your extra days'] },
+    { id: 'testing', icon: 'flask', title: 'Testing', test: true, affects: ['View as', 'Reset sample data'] },
+  ]
+  const MAP = [
+    ['Club', 'club', 'Club profile', ''],
+    ['People & roles', 'people', 'People & teams', 'Now edits teams too'],
+    ['Reminders & deadlines', 'reminders', 'Reminders', 'One timeline'],
+    ['"Extra days"', 'me', 'My preferences', 'Personal buffer'],
+    ['Permissions', 'permissions', 'Permissions', 'Every row editable'],
+    ['Playbook settings', 'permissions', 'Permissions', 'Playbook rows'],
+    ['Workflow', 'workflow', 'Event workflows', 'One board'],
+    ['Workflow → Teams', 'people', 'People & teams', ''],
+    ['Onboarding & handover', 'onboarding', 'New officers', ''],
+    ['Demo menu (View as, Reset)', 'testing', 'Testing', 'Preview builds only'],
+  ]
+  const label = id => ($(`[data-k-tab="${id}"]`)?.textContent || id).trim()
+
+  /* ---------- Navigation between this page's two views ---------- */
+  function show(view, focus) {
+    $('#v-start').hidden = view !== 'start'
+    $('#v-club').hidden = view !== 'club'
+    ;['start', 'club'].forEach(id => {
+      const b = $(`[data-k-tab="${id}"]`)
+      if (id === view) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current')
+    })
+    document.title = 'Settings · ' + (view === 'club' ? 'Club profile' : 'Start here')
+    if (focus) { const h = $(view === 'club' ? '#h-club' : '#h-start'); h.tabIndex = -1; h.focus() }
+    window.scrollTo({ top: 0 })
+  }
+  // Other tabs: reuse the kit's behaviour (link to that prototype, or explain).
+  const openTab = id => {
+    if (id === 'start' || id === 'club') return show(id, true)
+    if (LINKS[id]) { const a = document.createElement('a'); a.href = LINKS[id]; a.target = '_top'; document.body.append(a); a.click(); a.remove(); return }
+    toast('Opens ' + label(id) + ' (separate prototype)')
+  }
+  ;['start', 'club'].forEach(id => { $(`[data-k-tab="${id}"]`).onclick = () => show(id, true) })
+
+  /* ---------- View 1: Start here ---------- */
+  const affects = list => `<span class="affects"><b>What it changes</b>${list.map(a => `<span>${esc(a)}</span>`).join('')}</span>`
+  function renderPath() {
+    $('#path').innerHTML = steps.map((s, i) => `
+      <li class="step ${s.done ? 'done' : ''}">
+        <span class="num" aria-hidden="true">${s.done ? icon('check') : i + 1}</span>
+        <div class="card">
+          <div class="top">
+            <h3>${icon(s.icon)}<span><span class="sr-num" style="position:absolute;left:-9999px">Step ${i + 1}: </span>${esc(s.title)}</span></h3>
+            <span class="pill ${s.done && s.pill[1] !== 'good' ? 'good' : s.pill[1]}">${s.done && s.pill[1] !== 'good' ? 'Done' : s.pill[0]}</span>
+          </div>
+          <p class="meta">${esc(s.meta)}</p>
+          <div>${affects(s.affects)}${i === 1 ? '<span class="hint-dot" aria-hidden="true">2</span>' : ''}</div>
+          <div class="foot">
+            <label class="chk"><input type="checkbox" data-done="${s.id}" ${s.done ? 'checked' : ''}>Mark as done</label>
+            <button type="button" class="btn sm ${!s.done && steps.find(x => !x.done) === s ? 'primary' : ''}" data-open="${s.id}">Open ${icon('arrow')}</button>
+          </div>
+        </div>
+      </li>`).join('')
+    const n = steps.filter(s => s.done).length, next = steps.find(s => !s.done)
+    $('#prog-label').textContent = n === steps.length ? 'All 5 done' : `${n} of ${steps.length} done`
+    $('#prog-next').textContent = next ? 'Next: ' + next.title : 'Set up'
+    $('#prog-bar').setAttribute('aria-valuenow', n)
+    $('#prog-bar i').style.width = (n / steps.length * 100) + '%'
+  }
+  $('#path').addEventListener('change', e => {
+    const id = e.target.dataset.done; if (!id) return
+    const s = steps.find(x => x.id === id); s.done = e.target.checked
+    renderPath(); $(`[data-done="${id}"]`).focus()
+    if (steps.every(x => x.done)) toast('Setup complete')
+  })
+  $('#path').addEventListener('click', e => { const b = e.target.closest('[data-open]'); if (b) openTab(b.dataset.open) })
+
+  $('#also').innerHTML = also.map(a => `
+    <div class="mini">
+      <span class="ic ${a.test ? 'test' : ''}">${icon(a.icon)}</span>
+      <div><div class="t">${esc(a.title)}${a.test ? '<span class="pill warn">Preview only</span>' : ''}</div>${affects(a.affects)}</div>
+      <button type="button" class="btn sm" data-open="${a.id}">Open</button>
+    </div>`).join('')
+  $('#also').addEventListener('click', e => { const b = e.target.closest('[data-open]'); if (b) openTab(b.dataset.open) })
+
+  $('#map').innerHTML = MAP.map(([o, id, n, note]) => `
+    <tr><td class="old">${esc(o)}</td><td>${icon('arrow', 'i arrow')}</td>
+    <td><button type="button" class="link" data-open="${id}">${esc(n)}</button>${note ? `<span class="note">${esc(note)}</span>` : ''}</td></tr>`).join('')
+  $('#map').addEventListener('click', e => { const b = e.target.closest('[data-open]'); if (b) openTab(b.dataset.open) })
+
+  /* ---------- View 2: Club profile ---------- */
+  const club = {
+    name: 'Desert Founders Society',
+    mission: 'Help ASU students turn ideas into ventures through mentors, events and peers.',
+    notes: 'Spring focus: Networking Night (Mar 25) and Spring Speaker Night (Mar 18). Keep dinner budgets under $25 per person.',
+    goals: [
+      { label: 'Active members', now: 42, target: 80, unit: 'members' },
+      { label: 'Events this semester', now: 3, target: 6, unit: 'events' },
+      { label: 'Sponsor funding', now: 1200, target: 3000, unit: 'USD' },
+    ],
+  }
+  let saved = JSON.parse(JSON.stringify(club))
+  const backBtn = $('.backlink'); backBtn.innerHTML = icon('chevron', 'i') + 'Start here'
+  backBtn.querySelector('svg').style.transform = 'rotate(180deg)'
+  backBtn.onclick = () => show('start', true)
+  $('#add-goal').innerHTML = icon('plus') + 'Add goal'
+  $('.static span[title]').outerHTML = `<span title="Set at signup">${icon('lock')}</span>`
+
+  const fill = () => {
+    $('#f-name').value = club.name; $('#f-mission').value = club.mission; $('#f-notes').value = club.notes
+    $('.topbar .pill').textContent = club.name || 'Untitled club'
+    renderGoals()
+  }
+  function renderGoals() {
+    $('#goals').innerHTML = club.goals.length ? club.goals.map((g, i) => {
+      const pct = g.target > 0 ? Math.min(100, Math.round(g.now / g.target * 100)) : 0
+      return `<div class="goal" data-i="${i}">
+        <input class="gl" type="text" aria-label="Goal ${i + 1} name" data-g="label" value="${esc(g.label)}" placeholder="Goal">
+        <input type="number" min="0" aria-label="Goal ${i + 1} now" data-g="now" placeholder="Now" title="Now" value="${esc(g.now)}">
+        <input type="number" min="0" aria-label="Goal ${i + 1} target" data-g="target" placeholder="Target" title="Target" value="${esc(g.target)}">
+        <input class="gu" type="text" aria-label="Goal ${i + 1} unit" data-g="unit" value="${esc(g.unit)}" placeholder="Unit">
+        <button type="button" class="iconbtn" data-del="${i}" aria-label="Remove goal ${esc(g.label || i + 1)}">${icon('trash')}</button>
+        <div class="gbar" aria-hidden="true"><i style="width:${pct}%"></i></div>
+      </div>`
+    }).join('') : '<p class="small muted" style="margin:0">No goals yet.</p>'
+  }
+  function commit(msg) {
+    if (JSON.stringify(club) === JSON.stringify(saved)) return
+    const before = JSON.parse(JSON.stringify(saved))
+    saved = JSON.parse(JSON.stringify(club))
+    const line = $('#saveline')
+    line.hidden = false
+    line.innerHTML = `${icon('check')}<span>${esc(msg || 'Saved')}</span> · <button type="button" class="link">Undo</button>`
+    line.querySelector('button').onclick = () => {
+      Object.assign(club, JSON.parse(JSON.stringify(before))); saved = JSON.parse(JSON.stringify(before))
+      fill(); line.innerHTML = `${icon('undo')}<span>Change undone</span>`
+    }
+  }
+  // Text fields save on blur (change event).
+  $$('[data-k]').forEach(el => el.addEventListener('change', () => {
+    club[el.dataset.k] = el.value.trim()
+    if (el.dataset.k === 'name') { if (!club.name) { club.name = saved.name; el.value = saved.name; toast('Club name can’t be empty'); return } $('.topbar .pill').textContent = club.name }
+    commit()
+  }))
+  $('#goals').addEventListener('change', e => {
+    const row = e.target.closest('.goal'); if (!row) return
+    const g = club.goals[+row.dataset.i], k = e.target.dataset.g
+    g[k] = k === 'now' || k === 'target' ? Math.max(0, +e.target.value || 0) : e.target.value.trim()
+    renderGoals(); commit()
+  })
+  $('#goals').addEventListener('click', e => {
+    const b = e.target.closest('[data-del]'); if (!b) return
+    const i = +b.dataset.del, [gone] = club.goals.splice(i, 1)
+    renderGoals(); commit('Goal removed')
+    toast(`Removed "${gone.label || 'goal'}"`, () => { club.goals.splice(i, 0, gone); saved = JSON.parse(JSON.stringify(club)); renderGoals() })
+  })
+  $('#add-goal').onclick = () => {
+    club.goals.push({ label: '', now: 0, target: 10, unit: '' })
+    renderGoals(); commit('Goal added')
+    $('#goals .goal:last-child .gl').focus()
+  }
+
+  /* ---------- Start a new club modal ---------- */
+  const modal = $('#m-new'); let lastFocus
+  const closeModal = () => { modal.classList.remove('open'); lastFocus?.focus() }
+  $('#new-club').onclick = e => { lastFocus = e.currentTarget; modal.classList.add('open'); $('#m-cancel').focus() }
+  $('#m-cancel').onclick = closeModal
+  $('#m-go').onclick = () => { closeModal(); toast('Prototype: no club was created') }
+  modal.addEventListener('click', e => { if (e.target === modal) closeModal() })
+  document.addEventListener('keydown', e => {
+    if (!modal.classList.contains('open')) return
+    if (e.key === 'Escape') closeModal()
+    if (e.key === 'Tab') { // keep focus inside the dialog
+      const f = $$('button', modal), first = f[0], last = f[f.length - 1]
+      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus() }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus() }
+    }
+  })
+
+  /* ---------- Notes: list which other prototypes are published ---------- */
+  const pl = $('#proto-links')
+  if (pl) {
+    const ids = ['people', 'permissions', 'workflow', 'reminders', 'onboarding', 'me', 'testing']
+    pl.insertAdjacentHTML('beforeend', ids.map(id => `<li>${esc(label(id))}: ${LINKS[id] ? `<a href="${esc(LINKS[id])}" target="_top">Open prototype</a>` : '<span class="muted">Link not configured</span>'}</li>`).join(''))
+  }
+
+  renderPath(); fill(); show(location.hash === '#club' ? 'club' : 'start')
+}
+// kit.js builds the frame on DOMContentLoaded; run after it.
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init()
+}</script>
+</body></html>
