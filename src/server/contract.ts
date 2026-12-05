@@ -1,4 +1,4 @@
-import type { Action } from "../data/store"
+import type { Action, TestToolKind } from "../data/store"
 import type { DemoState } from "../data/types"
 
 /**
@@ -16,8 +16,10 @@ export interface ClubSnapshot {
   state: DemoState
   /** Test-mode member switching: present when the request ran as another member of the club. */
   actingAs?: string
-  /** Test-mode member switching is allowed for this account in this club (server flag on and its seat is the president). */
+  /** Test-mode member switching is allowed for this account in this club (a test flag on and its seat is the president). */
   testViewAs?: boolean
+  /** The test tools (reset, start fresh, move clock) are allowed: PLATYPUS_TEST_TOOLS on, a test club, and the president seat. */
+  testTools?: boolean
 }
 
 export interface Membership {
@@ -78,7 +80,21 @@ export interface JoinRequest {
  * `already_in_other_club`: one club per account (docs/adr/0001-one-club-per-account.md). Creating a club, or joining a club the
  * account is not in, is refused while the account belongs to any club. Joining the same club again stays `already_member`.
  */
-export type ClubErrorReason = "signin" | "not_member" | "invalid" | "seat_taken" | "already_member" | "already_in_other_club" | "busy" | "unavailable"
+export type ClubErrorReason = "signin" | "not_member" | "invalid" | "seat_taken" | "already_member" | "already_in_other_club" | "busy" | "unavailable" | "not_allowed"
+
+/**
+ * POST /api/club/test/reset, /test/fresh and /test/clock (DECISIONS.md §10, REVIEW.md §5): the test tools. `date` (YYYY-MM-DD) is
+ * the club date to move forward to, for /test/clock only. The server backs up the club and writes an audit row first.
+ */
+export interface TestToolRequestBody {
+  clubId: string
+  date?: string
+}
+
+export interface TestToolResponse {
+  ok: true
+  snapshot: ClubSnapshot
+}
 
 export interface ClubError {
   ok: false
@@ -97,6 +113,19 @@ export const SERVER_REFUSED_ACTIONS: ReadonlySet<Action["type"]> = new Set<Actio
  * run load and actions as another member. Off unless set to exactly "on"; meant for Deploy previews only.
  */
 export const TEST_VIEW_AS_ENV = "PLATYPUS_TEST_VIEW_AS"
+
+/**
+ * The test tools (DECISIONS.md §10 and §11.8): the server environment variable that allows a test club's president to reset the club,
+ * start it fresh and move its clock, and to use test-mode member switching. Off unless set to exactly "on"; Deploy previews only,
+ * never production. PLATYPUS_TEST_VIEW_AS stays a legacy switch for member switching alone.
+ */
+export const TEST_TOOLS_ENV = "PLATYPUS_TEST_TOOLS"
+
+/** The test tools, in the order the endpoints are named. */
+export const TEST_TOOL_KINDS: readonly TestToolKind[] = ["reset", "fresh", "clock"]
+
+/** The furthest /test/clock moves the club date forward in one request, in days. */
+export const MAX_CLOCK_DAYS = 366
 
 /** Most actions sent in one request. */
 export const MAX_ACTIONS_PER_REQUEST = 20

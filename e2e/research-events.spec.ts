@@ -36,9 +36,9 @@ test("task markers, a field edit, a hover card and time away are exported in ord
   await closeRail(page)
   // S2: a loaded or fresh demo is already on the current reminder plan; the "Enable updated reminders" card never shows.
   await expect(page.getByTestId("reminder-plan-status")).toHaveCount(0)
-  const pill = page.getByTestId("demo-menu")
+  const pill = page.getByTestId("test-tools")
 
-  // 1. Start task 1 from the Demo menu; the pill shows it, and the top bar still fits on a phone.
+  // 1. Start task 1 from the Test dialog; the pill shows it, and the top bar still fits on a phone.
   await press(page, pill)
   const tasks = page.getByRole("group", { name: "Study tasks" })
   await expect(tasks.getByRole("button", { name: "Task done" })).toBeDisabled()
@@ -151,17 +151,17 @@ test("task markers, a field edit, a hover card and time away are exported in ord
 test("the running task survives a reload, and the task buttons are not in the walkthrough", async ({ page }) => {
   await page.goto("/#/")
   await closeRail(page)
-  await press(page, page.getByTestId("demo-menu"))
+  await press(page, page.getByTestId("test-tools"))
   await press(page, page.getByRole("group", { name: "Study tasks" }).getByRole("button", { name: "Start task 3" }))
   await expect(page.getByTestId("demo-task")).toHaveText("· Task 3")
   await page.reload()
   await expect(page.getByTestId("demo-task")).toHaveText("· Task 3")
-  await press(page, page.getByTestId("demo-menu"))
+  await press(page, page.getByTestId("test-tools"))
   await expect(page.getByRole("button", { name: "Start task 3" })).toHaveAttribute("aria-pressed", "true")
   const scan = await new AxeBuilder({ page }).include(".menu-wrap").withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze()
   expect(scan.violations.map(v => v.id)).toEqual([])
   await page.goto("/#/welcome/test/president")
   await expect(page.getByRole("heading", { level: 1, name: "What's your club called?" })).toBeVisible()
   await expect(page.getByRole("group", { name: "Study tasks" })).toHaveCount(0)
-  await expect(page.getByTestId("demo-menu")).toHaveCount(0)
+  await expect(page.getByTestId("test-tools")).toHaveCount(0)
 })

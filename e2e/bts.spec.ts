@@ -3,7 +3,7 @@ import AxeBuilder from "@axe-core/playwright"
 import { ask, closeRail, openAsk, openDemoMenu, openMore, viewAs } from "./helpers"
 import { enableUpdatedReminders } from "./reminderHelpers"
 
-// "Behind the scenes" (S7): a switch in the Demo menu that shows where numbers, dates and AI output come from.
+// "Behind the scenes" (S7): a switch in the Test dialog that shows where numbers, dates and AI output come from.
 // Off (the default) means the notes are not in the page at all.
 const NOTES = ".bts, .bts-row, .bts-tr"
 const KEY = "platypus.v1.bts"

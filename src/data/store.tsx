@@ -5,6 +5,7 @@ import { changeLearning, withSanitizedLearning } from "./learning/progress"
 import { validHandoverReadings, withSanitizedReadings } from "./learning/readings"
 import type { LearningAction } from "./learning/types"
 import { validDate } from "../lib/commands"
+import { daysBetween } from "../lib/dates"
 import type { ApplicationPackage } from "../lib/preflight"
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import type { BudgetLineItem, ChangeSet, DemoState, Event, HandoverReading, LogEntry, Node, OnboardingChecklist, Phase, StepTemplate, WorkflowBranch, WorkflowTemplateDraft, WorkflowTeam } from "./types"
@@ -34,7 +35,7 @@ import { advanceClock } from "../engine/followup"
 import { addNotices, claimTask, closeSilence, replyToTask, reviewExtension, type ReplyInput, type TaskReply } from "./taskWorkflow"
 import { usableGrant } from "../lib/officerLinks"
 import type { OfficerGrant } from "./types"
-import { startWorkspace, resetWorkflow, saveClubSettings, saveProfile, saveWorkflow, applySectionSave, whyRefused, type ClubDraft, type ProfilePatch, type SaveAction, type SectionSaveAction } from "./settings"
+import { clubDraft, startWorkspace, resetWorkflow, saveClubSettings, saveProfile, saveWorkflow, applySectionSave, whyRefused, type ClubDraft, type ProfilePatch, type SaveAction, type SectionSaveAction } from "./settings"
 import { withSettingsDefaults } from "./settingsDefaults"
 import type { NodeStatus, OrgSettings, ReminderMode } from "./types"
 import { canMoveTask, moveTask } from "./board"
@@ -1282,7 +1283,10 @@ interface StoreValue {
    */
   saveProblem: () => SaveProblem
   getState: () => DemoState
+  /** Back to the sample club. In server mode this runs the server's reset test tool, which only a test club's president may use. */
   reset: () => void
+  /** The top bar's test tools (DECISIONS.md §10): in the browser demo they run here; in server mode on the server. */
+  testTool: (request: TestToolRequest) => Promise<TestToolResult>
   /** The interaction log as it is right now, oldest first (read at call time, so it is never stale). */
   getLog: () => LogEntry[]
   /** Record one screen event into the log (the page listener and components use `emitUi`, which ends up here). */
@@ -1299,13 +1303,28 @@ export const SAVE_MESSAGES = {
 } as const
 const StoreContext = createContext<StoreValue | null>(null)
 
+/** The test tools in the top bar (DECISIONS.md §10): back to the sample club, an empty club that keeps its people, or a later club date. */
+export type TestToolKind = "reset" | "fresh" | "clock"
+export type TestToolRequest = { kind: "reset" } | { kind: "fresh" } | { kind: "clock"; date: string }
+export type TestToolResult = { ok: true } | { ok: false; message: string }
+export const TEST_TOOL_MESSAGES = {
+  lead: "Only a club lead can do this.",
+  date: "Pick a later date, at most a year ahead.",
+  storage: SAVE_MESSAGES.storage,
+  refused: "This club could not be changed.",
+} as const
+/** The furthest the browser demo's clock moves in one step, in days (the server's MAX_CLOCK_DAYS). */
+const DEMO_CLOCK_MAX_DAYS = 366
+
 /**
  * Server mode (docs/server-migration/PLAN.md): the club lives on the server, not in this browser. The store still applies each action
  * at once; `send` hands accepted actions to the server, and `attach` lets the server's copy replace the state (src/server/client/sync.ts).
+ * `testTool` runs a test tool on the server (POST /api/club/test/*): the browser's own reset, setup and clock actions are refused there.
  */
 export interface RemoteStore {
   send(actions: readonly Action[]): void
   attach(apply: (state: DemoState) => void): () => void
+  testTool?(request: TestToolRequest): Promise<TestToolResult>
 }
 
 export function StoreProvider({ children, initial, initialLog, remote }: { children: ReactNode; initial?: DemoState; initialLog?: LogEntry[]; remote?: RemoteStore }) {
@@ -1456,11 +1475,39 @@ export function StoreProvider({ children, initial, initialLog, remote }: { child
     logUi({ type: "ui.export", payload: { entries: rootRef.current!.log.length + 1 } })
     downloadCurrent()
   }, [logUi, downloadCurrent])
-  const reset = useCallback(() => { if (!remote && !held && storageUnchanged(true)) { void clearLocalDocs(); rearm(); dispatch({ type: "reset" }) } }, [dispatch, held, storageUnchanged, remote])
+  const resetHere = useCallback((): boolean => {
+    if (held || !storageUnchanged(true)) return false
+    void clearLocalDocs(); rearm(); dispatch({ type: "reset" })
+    return true
+  }, [dispatch, held, storageUnchanged])
+  // Server mode (REVIEW.md §5): the server refuses the reset action, so reset runs the server's test tool instead of doing nothing.
+  const reset = useCallback(() => { if (remote) void remote.testTool?.({ kind: "reset" }); else resetHere() }, [remote, resetHere])
+  const testTool = useCallback(async (request: TestToolRequest): Promise<TestToolResult> => {
+    if (remote) return remote.testTool ? remote.testTool(request) : { ok: false, message: TEST_TOOL_MESSAGES.refused }
+    if (request.kind === "reset") return resetHere() ? { ok: true } : { ok: false, message: TEST_TOOL_MESSAGES.storage }
+    const s = rootRef.current!.app
+    if (!canLead(s)) return { ok: false, message: TEST_TOOL_MESSAGES.lead }
+    if (request.kind === "fresh") {
+      // The same club, people and roles, with no events, tasks or contacts: first-time setup without the sample scenario.
+      const settings = s.org.settings
+      const inviteCode = /^[a-f0-9-]{36}$/i.test(s.org.inviteCode ?? "") ? s.org.inviteCode : crypto.randomUUID()
+      const result = persistAction({ type: "completeSetup", draft: clubDraft(s), event: null, date: "", inviteCode, sample: false, taskDueDays: settings.taskDueDays, clubBufferBusinessDays: settings.clubBufferBusinessDays, reminderMode: settings.reminderMode ?? null })
+      if (result === "saved") void clearLocalDocs()
+      return result === "saved" ? { ok: true } : { ok: false, message: result === "storage" ? TEST_TOOL_MESSAGES.storage : TEST_TOOL_MESSAGES.refused }
+    }
+    const days = validDate(request.date) ? daysBetween(s.today, request.date) : 0
+    if (days < 1 || days > DEMO_CLOCK_MAX_DAYS) return { ok: false, message: TEST_TOOL_MESSAGES.date }
+    // advanceClock moves at most 30 days at a time.
+    for (let left = days; left > 0; left -= 30) {
+      const result = persistAction({ type: "advanceClock", days: Math.min(30, left) })
+      if (result !== "saved") return { ok: false, message: result === "storage" ? TEST_TOOL_MESSAGES.storage : TEST_TOOL_MESSAGES.refused }
+    }
+    return { ok: true }
+  }, [remote, resetHere, persistAction])
   const persistenceFailed = saveFailed || held
   const automaticReminders = useAutomaticReminders(root.app, held, getState, tryDispatch)
   // The log is left out of the value on purpose: a click must not re-render every screen that reads the store.
-  const value = useMemo(() => ({ state: root.app, persistenceFailed, automaticReminders, dispatch, tryDispatch, tryCommitPlan, trySave, registerSettingsSave, saveProblem, getState, reset, getLog, logUi, exportData }), [root.app, persistenceFailed, automaticReminders, dispatch, tryDispatch, tryCommitPlan, trySave, registerSettingsSave, saveProblem, getState, reset, getLog, logUi, exportData])
+  const value = useMemo(() => ({ state: root.app, persistenceFailed, automaticReminders, dispatch, tryDispatch, tryCommitPlan, trySave, registerSettingsSave, saveProblem, getState, reset, testTool, getLog, logUi, exportData }), [root.app, persistenceFailed, automaticReminders, dispatch, tryDispatch, tryCommitPlan, trySave, registerSettingsSave, saveProblem, getState, reset, testTool, getLog, logUi, exportData])
   const shown: StorageNotice | null = notice?.kind === "storage_conflict" ? notice : saveFailed ? { kind: "save_failed" } : notice
   return <StoreContext.Provider value={value}>
     {exportPartial && <div role="status" className="save-status err">Exported without task files and private drafts; this browser could not read them. <button type="button" className="btn small" onClick={downloadCurrent}>Retry export</button></div>}

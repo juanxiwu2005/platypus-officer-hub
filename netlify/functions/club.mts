@@ -1,11 +1,12 @@
 import type { Config } from "@netlify/functions"
 import { BadRequest, fail as failure, json, rateLimit, readJSON, TooManyRequests } from "../lib/http.mts"
 import { SupabaseError, supabaseClubDb, supabaseConfig } from "../lib/supabase.mts"
-import { MAX_REQUEST_BYTES, TEST_VIEW_AS_ENV } from "../../src/server/contract.ts"
+import { MAX_REQUEST_BYTES, TEST_TOOLS_ENV, TEST_VIEW_AS_ENV } from "../../src/server/contract.ts"
 import { fail, handleClub, type ClubOp } from "../../src/server/handler.ts"
 
 /**
- * Shared club storage (server migration step 1, docs/server-migration/PLAN.md): /api/club/me, /load, /actions, /create, /join, /seats.
+ * Shared club storage (server migration step 1, docs/server-migration/PLAN.md): /api/club/me, /load, /actions, /create, /join, /seats,
+ * and the test tools /api/club/test/reset, /test/fresh and /test/clock (DECISIONS.md §10; off unless PLATYPUS_TEST_TOOLS=on).
  * Every request but /seats needs the Supabase access token of a signed-in account; src/server/handler.ts checks membership and runs
  * the app's rules as that person. Disabled (503) until SUPABASE_URL and SUPABASE_SECRET_KEY are set.
  */
@@ -16,13 +17,17 @@ const OPS: Record<string, { op: ClubOp; method: "GET" | "POST" }> = {
   create: { op: "create", method: "POST" },
   join: { op: "join", method: "POST" },
   seats: { op: "seats", method: "GET" },
+  "test/reset": { op: "test_reset", method: "POST" },
+  "test/fresh": { op: "test_fresh", method: "POST" },
+  "test/clock": { op: "test_clock", method: "POST" },
 }
 
 export default async (req: Request) => {
   const config = supabaseConfig()
   if (!config) { const r = fail("unavailable"); return json(r.body, r.status) }
   const url = new URL(req.url)
-  const route = OPS[url.pathname.split("/").pop() ?? ""]
+  const name = url.pathname.replace(/^.*?\/api\/club\//, "")
+  const route = Object.hasOwn(OPS, name) ? OPS[name] : undefined
   if (!route) return json({ ok: false, reason: "invalid", message: "Unknown club request." }, 404)
   if (req.method !== route.method) return json({ ok: false, reason: "invalid", message: `Use ${route.method}.` }, 405)
   const auth = req.headers.get("authorization") ?? ""
@@ -31,9 +36,11 @@ export default async (req: Request) => {
     let body: unknown
     if (route.method === "POST") body = await readJSON(req, MAX_REQUEST_BYTES)
     else rateLimit(req)
-    // Test-mode member switching: off unless this deploy context sets PLATYPUS_TEST_VIEW_AS=on (Deploy previews only).
+    // Test switches: off unless this deploy context sets them to "on" (Deploy previews only, never production; DECISIONS.md §11.8).
+    // PLATYPUS_TEST_TOOLS allows the test tools and member switching in test clubs; PLATYPUS_TEST_VIEW_AS is the legacy switch for member switching alone.
     const testViewAs = process.env[TEST_VIEW_AS_ENV] === "on"
-    const reply = await handleClub({ op: route.op, token, body, query: url.searchParams, now: Date.now(), testViewAs }, supabaseClubDb(config))
+    const testTools = process.env[TEST_TOOLS_ENV] === "on"
+    const reply = await handleClub({ op: route.op, token, body, query: url.searchParams, now: Date.now(), testViewAs, testTools }, supabaseClubDb(config, { testTools }))
     return json(reply.body, reply.status)
   } catch (e) {
     if (e instanceof BadRequest || e instanceof TooManyRequests) return failure(e)
@@ -45,4 +52,4 @@ export default async (req: Request) => {
   }
 }
 
-export const config: Config = { path: ["/api/club/me", "/api/club/load", "/api/club/actions", "/api/club/create", "/api/club/join", "/api/club/seats"] }
+export const config: Config = { path: ["/api/club/me", "/api/club/load", "/api/club/actions", "/api/club/create", "/api/club/join", "/api/club/seats", "/api/club/test/reset", "/api/club/test/fresh", "/api/club/test/clock"] }

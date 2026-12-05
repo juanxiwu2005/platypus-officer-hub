@@ -5,9 +5,9 @@ import { clubDraft, type ClubDraft } from "../data/settings"
 import { blankPerson, demoEmail, DUTY_TEMPLATES } from "../data/structure"
 import type { Action } from "../data/store"
 import type { DemoState, Role, RoleFunction } from "../data/types"
-import type { ActionsResponse, ClubSnapshot, LoadResponse, MeResponse } from "./contract"
+import type { ActionsResponse, ClubSnapshot, LoadResponse, MeResponse, TestToolResponse } from "./contract"
 import { arizonaToday, catchUpToday, dateIn, newClub } from "./core"
-import { handleClub, SAVE_ATTEMPTS, type AuditNote, type ClubDb, type ClubOp, type ClubRow, type CreateOutcome, type JoinOutcome, type MemberRow } from "./handler"
+import { handleClub, SAVE_ATTEMPTS, type AuditNote, type ClubDb, type ClubOp, type ClubRow, type CreateOutcome, type JoinOutcome, type MemberRow, type TestAuditNote } from "./handler"
 
 // Server migration step 1 (docs/server-migration/PLAN.md): the club API with an in-memory database.
 const INVITE = "12345678-1234-1234-1234-123456789abc"
@@ -33,7 +33,8 @@ const setup = (): Extract<Action, { type: "completeSetup" }> => ({ type: "comple
  */
 class FakeDb implements ClubDb {
   clubs = new Map<string, ClubRow>()
-  audits: { clubId: string; note: AuditNote }[] = []
+  audits: { clubId: string; note: AuditNote | TestAuditNote }[] = []
+  backups: { clubId: string; version: number; state: DemoState; name: string }[] = []
   members: (MemberRow & { user_id: string })[] = []
   loseRaces = 0
   writes = 0
@@ -68,10 +69,22 @@ class FakeDb implements ClubDb {
     return "joined"
   }
   async seatHolders(clubId: string) { return this.members.filter(m => m.club_id === clubId).map(m => m.person_id) }
+  /** As save_club_test_change: only a test club; the stored copy goes to `backups` and the audit row is written with the change. */
+  async saveTestChange(clubId: string, fromVersion: number, state: DemoState, name: string, audit: TestAuditNote) {
+    const row = this.clubs.get(clubId)!
+    if (this.loseRaces > 0) { this.loseRaces--; row.version++; return false }
+    if (row.version !== fromVersion) return false
+    if (!row.is_test) throw new Error("not a test club")
+    this.writes++
+    this.backups.push({ clubId, version: row.version, state: structuredClone(row.state), name: row.name })
+    this.audits.push({ clubId, note: audit })
+    this.clubs.set(clubId, { ...row, state: structuredClone(state), name, version: fromVersion + 1 })
+    return true
+  }
 }
 
-const call = (db: ClubDb, op: ClubOp, token: string | null, body?: unknown, query?: Record<string, string>, now = NOW, testViewAs?: boolean) =>
-  handleClub({ op, token, body, query: new URLSearchParams(query), now, testViewAs }, db)
+const call = (db: ClubDb, op: ClubOp, token: string | null, body?: unknown, query?: Record<string, string>, now = NOW, testViewAs?: boolean, testTools?: boolean) =>
+  handleClub({ op, token, body, query: new URLSearchParams(query), now, testViewAs, testTools }, db)
 
 async function withClub() {
   const db = new FakeDb()
@@ -243,7 +256,7 @@ describe("club API", () => {
     await call(db, "actions", "t-pres", { clubId, actions: [{ type: "setAi", enabled: false }] })
     expect(db.audits.at(-1)).toEqual({ clubId, note: { userId: "pres", personId: expect.any(String), actions: ["setAi"] } })
     await call(db, "load", "t-pres", undefined, { club: clubId }, Date.UTC(2026, 11, 6, 18))
-    expect(db.audits.at(-1)!.note.actions).toEqual([])
+    expect((db.audits.at(-1)!.note as AuditNote).actions).toEqual([])
   })
 
   it("builds the new club from the action only", () => {
@@ -407,5 +420,123 @@ describe("test-mode member switching", () => {
     expect(db.clubs.get(clubId)!.version).toBe(1)
     const loaded = (await asTest(db, "load", "t-pres", undefined, { club: clubId, actAs: "p-o-doe" })).body as LoadResponse
     expect("snapshot" in loaded && loaded.snapshot.state.viewerId).toBe("p-c-pres")
+  })
+})
+
+describe("test tools (DECISIONS.md §10)", () => {
+  const TOOLS_ON = true
+  const tool = (db: ClubDb, op: "test_reset" | "test_fresh" | "test_clock", token: string, body: unknown, tools = TOOLS_ON, now = NOW) =>
+    call(db, op, token, body, undefined, now, false, tools)
+  async function testClub() {
+    const made = await withClub()
+    made.db.clubs.get(made.clubId)!.is_test = true
+    await call(made.db, "join", "t-emery", { invite: INVITE, person: "p-c-doe" })
+    return made
+  }
+  const OPS = ["test_reset", "test_fresh", "test_clock"] as const
+  const bodyFor = (clubId: string, op: (typeof OPS)[number]) => op === "test_clock" ? { clubId, date: "2026-12-10" } : { clubId }
+
+  it("refuses every tool while PLATYPUS_TEST_TOOLS is off, even for a test club's president", async () => {
+    const { db, clubId } = await testClub()
+    for (const op of OPS) {
+      expect(await tool(db, op, "t-pres", bodyFor(clubId, op), false)).toMatchObject({ status: 403, body: { ok: false, reason: "not_allowed" } })
+    }
+    // The legacy view-as switch alone does not allow them either.
+    expect(await call(db, "test_reset", "t-pres", { clubId }, undefined, NOW, true, false)).toMatchObject({ status: 403, body: { reason: "not_allowed" } })
+    expect(db.writes).toBe(0)
+    expect(db.backups).toEqual([])
+  })
+
+  it("refuses a club that is not marked as a test club", async () => {
+    const { db, clubId } = await withClub()
+    for (const op of OPS) expect(await tool(db, op, "t-pres", bodyFor(clubId, op))).toMatchObject({ status: 403, body: { reason: "not_allowed" } })
+    expect(db.writes).toBe(0)
+    const loaded = (await call(db, "load", "t-pres", undefined, { club: clubId }, NOW, false, TOOLS_ON)).body as LoadResponse
+    expect("snapshot" in loaded && loaded.snapshot).not.toHaveProperty("testTools")
+    // The new switch allows member switching only in a test club.
+    expect("snapshot" in loaded && loaded.snapshot).not.toHaveProperty("testViewAs")
+  })
+
+  it("refuses a member whose seat is not the president, a stranger, and a request without an account", async () => {
+    const { db, clubId } = await testClub()
+    for (const op of OPS) {
+      expect(await tool(db, op, "t-emery", bodyFor(clubId, op))).toMatchObject({ status: 403, body: { reason: "not_allowed" } })
+      expect(await tool(db, op, "t-stranger", bodyFor(clubId, op))).toMatchObject({ status: 403, body: { reason: "not_member" } })
+      expect((await call(db, op, null, bodyFor(clubId, op), undefined, NOW, false, TOOLS_ON)).status).toBe(401)
+    }
+    expect((await tool(db, "test_reset", "t-pres", { clubId: "not-a-uuid" })).status).toBe(400)
+    expect(db.writes).toBe(0)
+    const emery = (await call(db, "load", "t-emery", undefined, { club: clubId }, NOW, false, TOOLS_ON)).body as LoadResponse
+    expect("snapshot" in emery && emery.snapshot).not.toHaveProperty("testTools")
+  })
+
+  it("tells a test club's president the tools and member switching are allowed", async () => {
+    const { db, clubId } = await testClub()
+    const loaded = (await call(db, "load", "t-pres", undefined, { club: clubId }, NOW, false, TOOLS_ON)).body as LoadResponse
+    expect("snapshot" in loaded && loaded.snapshot).toMatchObject({ testTools: true, testViewAs: true })
+    const actingAs = (await call(db, "load", "t-pres", undefined, { club: clubId, actAs: "p-c-doe" }, NOW, false, TOOLS_ON)).body as LoadResponse
+    expect("snapshot" in actingAs && actingAs.snapshot).toMatchObject({ actingAs: "p-c-doe", state: { viewerId: "p-c-doe" } })
+  })
+
+  it("reset brings the sample events and tasks back, keeps every seat, backs the club up and audits it", async () => {
+    const { db, clubId } = await testClub()
+    const before = db.clubs.get(clubId)!
+    expect(before.state.events).toEqual([])
+    const r = await tool(db, "test_reset", "t-pres", { clubId })
+    expect(r.status).toBe(200)
+    const snap = (r.body as TestToolResponse).snapshot
+    expect(snap.version).toBe(2)
+    expect(snap.state.viewerId).toBe("p-c-pres")
+    expect(snap.state.events.length).toBeGreaterThan(0)
+    expect(snap.state.nodes.length).toBeGreaterThan(0)
+    expect(snap.state.org.inviteCode).toBe(INVITE)
+    expect(snap.state.org.name).toBe("Fictional Robotics Guild")
+    for (const seat of ["p-c-pres", "p-c-doe", "p-c-vpf"]) expect(snap.state.people.some(p => p.id === seat)).toBe(true)
+    expect(db.backups).toEqual([{ clubId, version: 1, state: before.state, name: before.name }])
+    expect(db.audits.at(-1)).toEqual({ clubId, note: { userId: "pres", personId: "p-c-pres", tool: "reset" } })
+    // Both seats still load the club.
+    expect((await call(db, "load", "t-emery", undefined, { club: clubId })).status).toBe(200)
+  })
+
+  it("fresh empties events, tasks and contacts and keeps the people, with a backup and an audit row", async () => {
+    const { db, clubId } = await testClub()
+    await tool(db, "test_reset", "t-pres", { clubId })
+    const sample = db.clubs.get(clubId)!.state
+    expect(sample.contacts.length + sample.events.length).toBeGreaterThan(0)
+    const r = await tool(db, "test_fresh", "t-pres", { clubId })
+    expect(r.status).toBe(200)
+    const snap = (r.body as TestToolResponse).snapshot
+    expect(snap.state).toMatchObject({ events: [], nodes: [], contacts: [] })
+    expect(snap.state.people.map(p => p.id).sort()).toEqual(sample.people.map(p => p.id).sort())
+    expect(snap.state.org.inviteCode).toBe(INVITE)
+    expect(db.backups.at(-1)).toMatchObject({ clubId, version: 2, state: sample })
+    expect(db.audits.at(-1)).toEqual({ clubId, note: { userId: "pres", personId: "p-c-pres", tool: "fresh" } })
+  })
+
+  it("moves the clock forward only, at most a year, backs up and audits the date; the date stays on later loads", async () => {
+    const { db, clubId } = await testClub()
+    for (const date of ["2026-12-03", "2026-12-01", "2028-01-01", "2026-02-30", "soon", undefined]) {
+      expect((await tool(db, "test_clock", "t-pres", { clubId, date })).status).toBe(400)
+    }
+    expect(db.writes).toBe(0)
+    const r = await tool(db, "test_clock", "t-pres", { clubId, date: "2026-12-10" })
+    expect(r.status).toBe(200)
+    expect((r.body as TestToolResponse).snapshot.state.today).toBe("2026-12-10")
+    expect(db.backups).toHaveLength(1)
+    expect(db.backups[0].state.today).toBe(TODAY)
+    expect(db.audits.at(-1)).toEqual({ clubId, note: { userId: "pres", personId: "p-c-pres", tool: "clock", date: "2026-12-10" } })
+    // The real date is behind the club's date now: loading keeps the moved date.
+    const loaded = (await call(db, "load", "t-pres", undefined, { club: clubId })).body as LoadResponse
+    expect("snapshot" in loaded && loaded.snapshot.state.today).toBe("2026-12-10")
+  })
+
+  it("runs on the newest copy when another officer saved first, and gives up after repeated races", async () => {
+    const { db, clubId } = await testClub()
+    db.loseRaces = 2
+    expect((await tool(db, "test_reset", "t-pres", { clubId })).status).toBe(200)
+    expect(db.backups).toHaveLength(1)
+    db.loseRaces = SAVE_ATTEMPTS
+    expect((await tool(db, "test_fresh", "t-pres", { clubId })).body).toMatchObject({ reason: "busy" })
+    expect(db.backups).toHaveLength(1)
   })
 })

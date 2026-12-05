@@ -55,4 +55,20 @@ describe("clubApi", () => {
     expect(seen).toEqual([{ url: "/api/club/seats?invite=12345678-1234-4234-8234-123456789abc", auth: null }])
     expect(refresh).not.toHaveBeenCalled()
   })
+
+  it("posts the test tools to /test/<tool> with the club and, for the clock, the date", async () => {
+    const bodies: unknown[] = []
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init: RequestInit) => {
+      bodies.push({ url, method: init.method, body: JSON.parse(String(init.body)) })
+      return ok({ snapshot: {} })
+    }))
+    const api = clubApi(async () => "token-aaaaaaaaaaaaaaaaaaaa")
+    const club = "aaaaaaaa-0000-4000-8000-000000000001"
+    await api.test("reset", club)
+    await api.test("clock", club, "2026-12-10")
+    expect(bodies).toEqual([
+      { url: "/api/club/test/reset", method: "POST", body: { clubId: club } },
+      { url: "/api/club/test/clock", method: "POST", body: { clubId: club, date: "2026-12-10" } },
+    ])
+  })
 })

@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test"
-import { openMore, viewAs } from "./helpers"
+import { openMore, viewAs, viewAsNames } from "./helpers"
 import { savedDemo } from "./demo-contract"
 import { expectStep, handOver, incomingIdOf, nameNext, openRolePage, openStep } from "./handoffHelpers"
 
@@ -17,7 +17,7 @@ test("the next officer is named first: they can be viewed as, see their own step
 
   // Taylor shows in View as, marked incoming; on their page step 2 is theirs and step 5 has no button for them.
   await openMore(page)
-  const options = await page.getByTestId("view-as").locator("option").allTextContents()
+  const options = await viewAsNames(page)
   expect(options).toContain("Taylor Example · incoming Treasurer")
   await viewAs(page, taylor)
   await openRolePage(page, "r-fin", "Treasurer")
@@ -41,7 +41,7 @@ test("the handover makes the named person the officer, with one active term and 
   expect(s.people.find(p => p.id === taylor)!.incomingFor).toBeUndefined()
   expect(s.roleTerms.filter(t => t.personId === taylor && t.roleId === "r-fin" && t.status === "active")).toHaveLength(1)
   await openMore(page) // the former officer is out of the View as list
-  expect(await page.getByTestId("view-as").locator("option").allTextContents()).not.toContain("Maya Chen · Treasurer")
+  expect(await viewAsNames(page)).not.toContain("Maya Chen · Treasurer")
 })
 
 test("changing the next officer removes the unused person", async ({ page }) => {
@@ -52,7 +52,7 @@ test("changing the next officer removes the unused person", async ({ page }) => 
   await expect(step.getByLabel("Who takes over?")).toBeVisible()
   await expectStep(page, "name", "mine")
   await openMore(page)
-  expect(await page.getByTestId("view-as").locator("option").allTextContents()).not.toContain("Taylor Example · incoming Treasurer")
+  expect(await viewAsNames(page)).not.toContain("Taylor Example · incoming Treasurer")
 })
 
 test("a club saved before role terms existed opens as it was, with nothing lost and no restore notice", async ({ page }) => {

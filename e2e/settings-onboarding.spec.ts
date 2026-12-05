@@ -624,13 +624,13 @@ test("Reset demo drops typing still waiting and the Undo history of the old chec
   await startStarter(page)
   await row(page, "Meet your buddy").getByRole("button", { name: /^Treasurer: / }).click()
   await expect.poll(async () => itemOf(await checklist(page), "Meet your buddy")?.hiddenFor).toEqual(["r-fin"])
-  // Arm Reset first, then type without leaving the field, then reset with a script click, so the typing is still waiting.
+  // Open Reset's confirm step first, then type without leaving the field, then confirm with a script click, so the typing is still waiting.
   await openDemoMenu(page)
   await page.getByTestId("reset-demo").click()
-  await expect(page.getByTestId("reset-demo")).toHaveText("Click again to reset")
+  await expect(page.getByTestId("reset-demo-confirm")).toBeVisible()
   await page.getByRole("textbox", { name: "Module name", exact: true }).first().focus()
   await page.keyboard.type(" typed")
-  await page.evaluate(() => (document.querySelector("[data-testid=reset-demo]") as HTMLButtonElement).click())
+  await page.evaluate(() => (document.querySelector("[data-testid=reset-demo-confirm]") as HTMLButtonElement).click())
   await expect(page.getByTestId("onboarding-empty")).toBeVisible()
   await page.waitForTimeout(800)
   expect((await checklist(page)) ?? null).toBeNull()
