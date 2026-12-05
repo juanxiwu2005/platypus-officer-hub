@@ -2,7 +2,7 @@
 
 Juanxi reviewed the nine prototypes and gave these decisions in Chinese on 2026-12-05. Each item gives his words, translated as faithfully as possible, followed by the change it requires.
 
-**This file overrides the prototypes and `REVIEW.md` wherever they disagree.** Items marked **OPEN** still need Juanxi's answer. If one blocks your work, ask him; do not guess.
+**This file overrides the prototypes and `REVIEW.md` wherever they disagree.** The open questions were answered on 2026-12-05 (§11). If a new question blocks your work, ask Juanxi; do not guess.
 
 ## Contents
 
@@ -16,7 +16,7 @@ Juanxi reviewed the nine prototypes and gave these decisions in Chinese on 2026-
 - §8 New officers
 - §9 My preferences
 - §10 Testing tools
-- §11 Open questions (not yet decided)
+- §11 Answers to the open questions
 - §12 Order of work
 
 Each section lists Juanxi's decision and the changes it requires. "Prototype" means `prototypes/<folder>/index.html`. "App" means the React code under `src/`.
@@ -43,12 +43,11 @@ Each section lists Juanxi's decision and the changes it requires. "Prototype" me
 
 ### 1.3 Silence days: count from the deadline instead of from the last update
 
-**Decision:** **OPEN, leaning yes.** Juanxi wrote it as a question ("whether to count from the deadline").
+**Decision:** approved on 2026-12-05 (§11.1): count from the deadline.
 
 - Today the silence protocol fires on days 7, 8 and 10 after the last update (see `REVIEW.md` §2).
 - The proposal is to count from the task's deadline, so that the reminder timeline (§7) reads as one line.
-- Confirm with Juanxi before changing the engine. This changes study behaviour, so it needs a decision record in `docs/PRODUCT_PLAN.md` or `docs/PROGRESS.md`.
-- Until he confirms, the §7 timeline prototype may show both options behind a toggle that is visible only in the prototype.
+- Confirmed (§11.1). This changes study behaviour, so the app change needs a decision record in `docs/PRODUCT_PLAN.md` or `docs/PROGRESS.md`.
 
 ### 1.4 Clean up dependencies that the old route generated
 
@@ -118,7 +117,7 @@ Each section lists Juanxi's decision and the changes it requires. "Prototype" me
 
 | # | Decision | Change |
 |---|---|---|
-| 5a | Remove the presets for now (Recommended, Leads only, and the Open club one). | Delete the Preset dropdown and the `PRESETS.open` / `PRESETS.leads` entries. Keep a single "N changes from recommended · Reset to recommended" line so the president can still go back. **OPEN, minor:** if Juanxi meant only "remove Open club", restore the Recommended and Leads only options in the dropdown. |
+| 5a | Remove the presets for now (Recommended, Leads only, and the Open club one). | Delete the Preset dropdown and the `PRESETS.open` / `PRESETS.leads` entries. Keep a single "N changes from recommended · Reset to recommended" line so the president can still go back. Confirmed: remove all presets (§11.2). |
 | 5b | The spacing on the Permissions page feels too large; tighten it. | Reduce the matrix row height from about 44px to about 36px. Keep tap targets of at least 32px. Reduce the vertical gaps between the section head, legend and table. On phones, the card rows also get less padding. Check at 1280 and 400 px. |
 
 - §1.1 also applies: the page can be changed only by the president, and others see it read-only.
@@ -130,7 +129,7 @@ Each section lists Juanxi's decision and the changes it requires. "Prototype" me
 |---|---|---|
 | 6a | When you type a task in a team's row (swimlane), "Who does it" should automatically select that row's person. This is not set up correctly yet. | A new task created in a row gets `owner` = that team's lead role (the person in that row), not the empty "Team lead (default)" option. Show the person's name in the side panel select, for example "Jordan Patel (Events lead)". If the team has no lead, choose the team's first role and show a small "No lead set" hint. Moving a task to another row changes the owner only if it still had the old row's default. |
 | 6b | The "Waits for" list is messy. Besides the dropdown, give a text input so you can type and quickly find a specific task. | Replace the `+ Add` select with a combobox: a text input that filters as you type over title, team and deadline, with a list of matches grouped by deadline. Arrow keys and Enter add the match; Esc closes it. Do not list tasks that would create a cycle or that are due after this task (show them disabled with the reason). |
-| 6c | (Left empty by Juanxi.) | **OPEN.** Ask whether he had a third point. |
+| 6c | (Left empty by Juanxi.) | No third point (§11.3). |
 
 The rest of the workflow prototype (deadline × team board, single selection, ordered side panel, Paste tasks, "Usually lasts") stays as built. The engineering plan and dead code list are in `REVIEW.md` §4.
 
@@ -187,7 +186,7 @@ The rest of the workflow prototype (deadline × team board, single selection, or
 | # | Decision | Change |
 |---|---|---|
 | 9a | Remove "Messages from officers reach me by". | Delete the row. |
-| 9b | Remove the "Busy weeks" feature. | Delete the Busy weeks editor and its old-UI mock. **App:** stop using busy weeks in scheduling. Before deleting the data or the engine code, check which reminder or scheduling code reads it, and confirm with Juanxi, because this changes study behaviour. |
+| 9b | Remove the "Busy weeks" feature. | Delete the Busy weeks editor and its old-UI mock. **App:** stop using busy weeks in scheduling. Keep the stored data (§11.4); this changes study behaviour, so record it. |
 | 9c | Calendar sync is very important; do not fold it. | Show Calendar sync as an open section near the top, with the connect button visible and the status visible. Also fix the server-mode gap: the calendar link is stored only in localStorage (`REVIEW.md` §7). |
 | 9d | Move the "Preview builds only" testing section to the top right of the whole page, so I can switch quickly without going into Settings. | See §10. |
 
@@ -207,20 +206,24 @@ The rest of the workflow prototype (deadline × team board, single selection, or
 - Reuse the `testing/` prototype's panel content inside the popover.
 - The engineering plan (server endpoints `POST /api/club/test/{reset,fresh,clock}`, backup, audit, and why the current DemoMenu disappears in server mode) is in `REVIEW.md` §5.
 
-## §11 Open questions (not yet decided)
+## §11 Answers to the open questions (Juanxi, 2026-12-05)
 
-1. §1.3: silence days counted from the deadline? (leaning yes)
-2. §5a: remove all presets, or only Open club?
-3. §6c: was there a third workflow point?
-4. §9b: delete busy-weeks data and engine use, or only hide the editor?
-5. New event (`new-event/` prototype; `REVIEW.md` §6): the fresh-club fixes were not decided in this round. Ask before you implement them:
+Juanxi approved the staged execution plan on 2026-12-05 and said to follow the lead assistant's recommendation on every open question. These are now decisions.
+
+1. **§1.3 Silence days count from the deadline.** Change the engine in the Reminders app work and record the study-behaviour change in `docs/PRODUCT_PLAN.md`. The prototype shows only the deadline-based timeline.
+2. **§5a Remove all presets.** Keep only "N changes from recommended · Reset to recommended".
+3. **§6c No third workflow point.** Skip it.
+4. **§9b Busy weeks:** hide the editor and stop using busy weeks in scheduling (`schedule.ts`, `calendar.ts`, `team.ts`), but keep the stored data so the change can be reversed. Do not delete the data.
+5. **New event fixes (`REVIEW.md` §6): fix them as one bug batch** in the first app wave:
    - stop copying seed officers;
    - do not mark unclaimed seats as accepted;
    - add a funding condition on the money chain;
    - clamp deadlines to today;
    - rename the template and fix its task titles.
-   These look like plain bugs, so it is reasonable to propose them as one fix batch.
-6. Can a preset team be deleted once its tasks are moved (`people/` notes)?
+6. **A preset team can be deleted** once its roles and tasks have been moved to another team.
+7. **Database changes** (`clubs.is_test`, and a unique constraint on `club_members.person_id`) may be applied to Juanxi's Supabase project after a rolled-back dry run that shows no account belongs to two clubs.
+8. **`PLATYPUS_TEST_TOOLS`** may be turned on by the assistant for Netlify deploy previews only, never for production.
+9. **Deploy:** after each app wave is merged into `claude/bold-mendel-5muso7` and Juanxi accepts it, fast-forward `fix/batch1-pre-study-fixes` (Preview 24, draft PR #24). Do not open one PR per area, to save Netlify build credits. Never merge to `main` without his approval.
 
 ## §12 Order of work
 
