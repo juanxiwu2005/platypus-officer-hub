@@ -127,3 +127,8 @@ button.ck-ttl:focus-visible { outline: 2px solid var(--accent); outline-offset: 
   .ck-table thead th.ck-it { padding: var(--s4); }
   .ck-cell { padding-left: var(--s2); }
 }
+
+/* ---- Open handovers with their own copy (DECISIONS §11.18): one note each, below the matrix ---- */
+.ck-root p.ck-copy { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s5); color: var(--muted); font-size: var(--fs-sm); }
+.ck-copy b { color: var(--ink); font-weight: 600; }
+.ck-copy .ck-copy-b { min-height: 32px; }

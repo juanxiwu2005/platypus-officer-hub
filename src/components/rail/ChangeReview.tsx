@@ -38,8 +38,8 @@ function startRow(state: DemoState, change: ChangeSet, op: CommandOp, index: num
 }
 
 function humanFor(change: ChangeSet, index: number, row: Row): HumanInputs {
-  const leads = change.formInputs?.[index]?.teamLeads
-  return { date: row.date, buffered: false, ...(row.workflow ? { workflowTemplateId: row.workflow.templateId, workflowTemplateVersion: row.workflow.templateVersion } : {}), ...(row.op.op === "create_event" && leads ? { teamLeads: leads } : {}) }
+  const leads = change.formInputs?.[index]?.teamLeads, days = change.formInputs?.[index]?.eventDays
+  return { date: row.date, buffered: false, ...(row.workflow ? { workflowTemplateId: row.workflow.templateId, workflowTemplateVersion: row.workflow.templateVersion } : {}), ...(row.op.op === "create_event" && leads ? { teamLeads: leads } : {}), ...(row.op.op === "create_event" && days ? { eventDays: days } : {}) }
 }
 
 /** One line on what the change does: before → after for an edit, the key facts for something new. */

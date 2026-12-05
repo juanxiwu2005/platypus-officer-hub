@@ -20,9 +20,9 @@ export default function NewEventDetail({ n }: { n: number }) {
   const card = useMemo(() => newEventForm(), [n])
   useEffect(() => { name.current?.focus() }, [n])
   return <section className="new-event-detail" aria-label="New event" data-testid="new-event-detail">
-    <PlanForm key={card.id} card={card} mode={{ submitLabel: "Create event", onDiscard: rail.closeDetail, nameRef: name }} onDone={(c, workflowChoice, teamLeads) => {
+    <PlanForm key={card.id} card={card} mode={{ submitLabel: "Create event", onDiscard: rail.closeDetail, nameRef: name }} onDone={(c, workflowChoice, teamLeads, eventDays) => {
       const id = `change-${c.id}`
-      const plan = eventFromForm(getState(), c, workflowChoice, id, teamLeads)
+      const plan = eventFromForm(getState(), c, workflowChoice, id, teamLeads, eventDays)
       if ("error" in plan) return plan.error
       if (!tryCommitPlan([
         { type: "draftChanges", changeSet: plan.changeSet },

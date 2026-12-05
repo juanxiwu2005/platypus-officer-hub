@@ -114,6 +114,6 @@ describe("the New event form", () => {
     expect([...select.querySelectorAll("option")].some(o => o.textContent === "Maya Chen")).toBe(true)
     fireEvent.change(select, { target: { value: "priya" } })
     fireEvent.click(screen.getByRole("button", { name: "Review event" }))
-    expect(done).toHaveBeenCalledWith(expect.anything(), expect.anything(), expect.objectContaining({ [ops]: "priya", [teamId("Finance")]: "maya" }))
+    expect(done).toHaveBeenCalledWith(expect.anything(), expect.anything(), expect.objectContaining({ [ops]: "priya", [teamId("Finance")]: "maya" }), 1)
   })
 })

@@ -590,12 +590,12 @@ function baseReducer(state: DemoState, action: Action): DemoState {
         const choice = action.changeSet.workflowChoices?.[originalIndex]
         return op.op === "create_event" && choice && typeof choice.templateId === "string" && Number.isInteger(choice.templateVersion) ? [[index, choice]] : []
       }))
-      // Form inputs are kept only for a create_event, with a well-formed date and plain team → person ids.
+      // Form inputs are kept only for a create_event, with a well-formed date, plain team → person ids and an event length of 1 or 2 days.
       const formInputs = Object.fromEntries(accepted.flatMap(({ op, originalIndex }, index) => {
         const input = action.changeSet.formInputs?.[originalIndex]
         if (op.op !== "create_event" || !input || typeof input.date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(input.date)) return []
         const leads = input.teamLeads && typeof input.teamLeads === "object" ? Object.fromEntries(Object.entries(input.teamLeads).filter(([team, person]) => typeof team === "string" && typeof person === "string")) : undefined
-        return [[index, { date: input.date, ...(leads ? { teamLeads: leads } : {}) }]]
+        return [[index, { date: input.date, ...(leads ? { teamLeads: leads } : {}), ...(input.eventDays === 1 || input.eventDays === 2 ? { eventDays: input.eventDays } : {}) }]]
       }))
       return { ...state, changeSets: [...state.changeSets, { ...action.changeSet, workflowChoices, ...(Object.keys(formInputs).length ? { formInputs } : { formInputs: undefined }), ops, status: "pending", reviews: ops.map(() => "pending") }] }
     }
@@ -1019,7 +1019,9 @@ function payloadOf(a: Action): unknown {
     // The club checklist inside a handover: the role, the item's id and done only, never an item's title or module
     // (HANDOVER_CHECKLIST_CONTRACT.md §3). Every other handover action keeps the default shape, `{ action }`.
     // A new next officer's email (for the invitation, 2026-12-01) never enters the log: only whether one was given.
+    // Updating an open handover's copy (DECISIONS §11.18): the role and, for an Undo, how many items it puts back; never a title.
     case "handoffAction": { const x = a.action; return x.kind === "checklistTick" ? slim({ action: { kind: x.kind, roleId: x.roleId, itemId: x.itemId, done: x.done } }) : x.kind === "checklistAdd" ? slim({ action: { kind: x.kind, roleId: x.roleId } })
+      : x.kind === "checklistCopyUpdate" ? slim({ action: { kind: x.kind, roleId: x.roleId, ...(x.items !== undefined ? { restoreItems: Array.isArray(x.items) ? x.items.length : 0 } : {}) } })
       : x.kind === "setIncoming" && x.successor?.kind === "new" ? slim({ action: { kind: x.kind, roleId: x.roleId, successor: { kind: "new", name: x.successor.name, emailGiven: !!x.successor.email } } }) : slim({ action: x }) }
     // Counts only, like its "before" value: the default would copy (truncated) checklist titles on every debounced save.
     // Counts and IDs only: question and answer text never enters the log.
@@ -1083,8 +1085,9 @@ function beforeOf(s: DemoState, a: Action): unknown {
     // Counts only: checklist titles are club text the log does not need. Guarded: an imported state may hold a damaged checklist.
     case "playbookAction": { const p = playbookOf(s); out = { playbookQuestions: p.questions.length, playbookAnswers: p.answers.length }; break }
     case "saveHandoverReadings": out = { handoverReadings: readingsLog(s.org.handoverReadings ?? null) }; break
-    // A club checklist tick: whether the item was ticked before, nothing else (no title). Adding the checklist only creates one.
-    case "handoffAction": { const x = a.action; if (x?.kind !== "checklistTick") break; const list = s.handoffRoles.find(h => h.roleId === x.roleId)?.checklist, item = Array.isArray(list) ? list.find(i => i?.id === x.itemId) : undefined; out = item ? { done: !!item.doneOn } : undefined; break }
+    // A club checklist tick: whether the item was ticked before, nothing else (no title). Adding the checklist only creates one; updating
+    // a copy records how many items it had.
+    case "handoffAction": { const x = a.action; if (x?.kind === "checklistCopyUpdate") { const list = s.handoffRoles.find(h => h.roleId === x.roleId)?.checklist; out = { checklistItems: Array.isArray(list) ? list.length : 0 }; break } if (x?.kind !== "checklistTick") break; const list = s.handoffRoles.find(h => h.roleId === x.roleId)?.checklist, item = Array.isArray(list) ? list.find(i => i?.id === x.itemId) : undefined; out = item ? { done: !!item.doneOn } : undefined; break }
     case "saveOnboardingChecklist": { const c = s.org.onboardingChecklist, ok = Array.isArray(c?.modules) && c!.modules.every(m => Array.isArray(m?.items)); out = { onboardingModules: ok ? c!.modules.length : 0, onboardingItems: ok ? countItems(c!) : 0 }; break }
     case "saveWorkflow": case "resetWorkflow": out = { eventWorkflow: s.org.eventWorkflow }; break
     case "saveClubSettings": out = { name: s.org.name, mission: s.org.mission, settings: s.org.settings }; break

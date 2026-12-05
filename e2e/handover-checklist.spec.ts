@@ -3,7 +3,7 @@ import AxeBuilder from "@axe-core/playwright"
 import { closeRail, noOverflow, viewAs } from "./helpers"
 import { savedDemo } from "./demo-contract"
 import { confirmHandover, expectStep, incomingIdOf, meet, nameNext, openRolePage, openStep, setLearning, stepOf } from "./handoffHelpers"
-import { itemsForRole } from "../src/lib/checklist"
+import { getsItem, itemsForRole } from "../src/lib/checklist"
 import type { DemoState, HandoverChecklistItem } from "../src/data/types"
 
 /**
@@ -199,4 +199,35 @@ test("a handover named before the template: step 4 shows the role's template ite
   await viewAs(page, taylor)
   await openStep(page, "meet")
   await expect(block(page).getByTestId("club-checklist-count")).toHaveText(`1 of ${titles.length}`)
+})
+
+test("New officers never changes an open handover's copy silently: Update Taylor's copy too does it, with Undo (DECISIONS §11.18)", async ({ page }) => {
+  await page.goto("/#/handoff")
+  const titles = await loadStarter(page)
+  await openRolePage(page, ROLE, "Treasurer")
+  await nameNext(page, { name: "Taylor Example" })
+  await expect.poll(async () => (await listOf(page)).map(i => i.title)).toEqual(titles)
+
+  await page.goto("/#/settings?tab=people&view=officers")
+  await closeRail(page)
+  const note = page.getByTestId("onboarding-copy-note")
+  await expect(note).toHaveCount(1)
+  await expect(note).toHaveText("Taylor Example's handover (Treasurer) already has its own copy. Changes here apply to the next person you name.")
+  const update = note.getByRole("button", { name: "Update Taylor's copy too", exact: true })
+  await expect(update).toHaveCount(0)
+
+  // Give Treasurer one more item: the template changes, the handover's copy does not.
+  const s: DemoState = await savedDemo(page)
+  const missing = s.org.onboardingChecklist!.modules.flatMap(m => m.items).find(i => !getsItem(i, ROLE))!
+  await page.getByRole("checkbox", { name: `Treasurer gets ${missing.title}`, exact: true }).check()
+  await expect(note).toContainText("1 change not in that copy.")
+  expect((await listOf(page)).map(i => i.title)).toEqual(titles)
+
+  await update.click()
+  await expect.poll(async () => (await listOf(page)).map(i => i.title)).toContain(missing.title)
+  await expect(page.getByTestId("onboarding-status")).toContainText(`Taylor Example's handover now has ${titles.length + 1} items`)
+  await expect(update).toHaveCount(0)
+  await page.getByTestId("onboarding-status").getByRole("button", { name: "Undo", exact: true }).click()
+  await expect.poll(async () => (await listOf(page)).map(i => i.title)).toEqual(titles)
+  await expect(update).toBeVisible()
 })
