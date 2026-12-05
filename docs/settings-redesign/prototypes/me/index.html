@@ -20,12 +20,19 @@
 .stepper output{min-width:34px;text-align:center;font-weight:600;font-variant-numeric:tabular-nums}
 .example{font-size:13px;color:var(--muted);margin-top:2px}
 .example b{color:var(--ink);font-weight:600}
-.chips{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
-.chip.static{cursor:default;padding-right:4px}
-.chip .x{display:inline-grid;place-items:center;width:24px;height:24px;border:0;border-radius:50%;background:transparent;cursor:pointer;color:var(--muted)}
-.chip .x:hover{background:var(--surface-2);color:var(--ink)}
-.chip .x svg{width:14px;height:14px}
-.busy-add{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+/* Calendar sync: always open, status first */
+.cal{border:1px solid var(--line);border-radius:var(--r-md);background:var(--surface);padding:14px;display:grid;gap:12px}
+.cal.on{border-color:color-mix(in srgb,var(--good) 40%,var(--line))}
+.cal-top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}
+.cal-top .pill{font-size:13px;padding:4px 12px}
+.cal-top .pill svg{width:14px;height:14px}
+.cal-link{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:end}
+.cal-link input{width:100%}
+@media (max-width:560px){.cal-link{grid-template-columns:minmax(0,1fr)}}
+.cal-url{font:13px/1.4 var(--mono,ui-monospace,monospace);color:var(--muted);overflow-wrap:anywhere}
+.cal-err{margin:0;font-size:13px;color:var(--late)}
+.cal-err[hidden]{display:none}
+.cal-status{margin:0;font-size:13px;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 .foot{font-size:13px;color:var(--muted);margin:0;display:flex;gap:6px;align-items:center}
 .foot svg{width:16px;height:16px}
 details.more{border:1px solid var(--line);border-radius:var(--r-md);background:var(--surface)}
@@ -52,24 +59,33 @@ details.more .rows{border:0;border-top:1px solid var(--line);border-radius:0 0 v
     <li class="bad">The three Appearance options (System / Light / Dark) are large radio cards with no icons.</li>
     <li class="bad">"Reminder time" and "quiet hours 10 pm–8 am" are not used by the sending engine at all.</li>
     <li class="bad">"Preferred channel" really only affects messages the president sends by hand; Platypus automatic reminders always go by email.</li>
+    <li class="bad">Calendar sync, which Meeting time depends on, is folded away, and its link is kept only in this browser.</li>
     <li class="bad">The "extra days" checkbox still means 1 day when unchecked, and checking it quietly turns on "late-submission learning".</li>
     <li class="bad">It repeats the club rule of "at most 6 per week", which individuals cannot change.</li>
   </ul></div>
   <div><h3>What this design changes</h3><ul>
-    <li class="ok">① Appearance becomes a one-row segmented control with icons; clicking it really switches the prototype's theme.</li>
-    <li class="ok">② One row per setting: description on the left, control on the right; profile uses small two-column inputs that save on blur, with "Saved · Undo" shown at the top.</li>
-    <li class="ok">③ Extra days uses a −/+ stepper with a live example; "late-submission learning" becomes its own switch and clearly says only you can see it.</li>
-    <li class="ok">④ Remove settings that do nothing (reminder time, quiet hours, the repeated 6-message limit); rarely used ones go under "More".</li>
-    <li>"Before / After" in the top right switches back to the current design for comparison.</li>
+    <li class="ok">① Calendar sync is open at the top: status pill (Not connected / Connected · Google Calendar), link field and Connect button always visible. Connected is this page's "done" state for its Start here card.</li>
+    <li class="ok">② One row per setting: description on the left, control on the right. Profile fields save on blur, with "Saved · Undo" at the top.</li>
+    <li class="ok">③ Appearance is a one-row segmented control with icons; clicking it really switches the prototype's theme.</li>
+    <li class="ok">④ Extra days uses a −/+ stepper with a live example; "late-submission learning" is its own switch and says only you see it.</li>
+    <li class="ok">⑤ Removed: message channel, Busy weeks, reminder time, quiet hours and the repeated 6-per-week limit. Rarely used rows sit under "More".</li>
+    <li>"Before / After" in the top right switches back to today's layout for comparison.</li>
+    <li>Prototype only: Connect with an empty field uses a sample Google link.</li>
   </ul></div>
-  <div><h3>Decisions for Juanxi</h3><ul>
-    <li class="ask">Should "reminder time" be wired to the sending engine, or simply removed?</li>
-    <li class="ask">Should WhatsApp / SMS be supported for automatic sending? (Today it is email only.)</li>
-    <li class="ask">Should Busy weeks move into Meeting time on the Team page and be managed there?</li>
+  <div><h3>Decided</h3><ul>
+    <li>"Messages from officers reach me by" is removed (§9a).</li>
+    <li>Busy weeks is removed from this page; the stored data is kept (§9b, §11.4).</li>
+    <li>Calendar sync stays open near the top (§9c).</li>
+    <li>Testing moves to the app's top bar, not this page (§9d, §10).</li>
+    <li>The personal buffer (extra days) stays here, not on the club Reminders timeline (§7).</li>
+    <li>My preferences is a Start here setup card; done = calendar connected (§2c).</li>
   </ul></div>
   <div><h3>Engineering impact</h3><ul>
+    <li>Store the calendar link on the server with the account, not in localStorage, so it follows the officer to any device (REVIEW §7).</li>
+    <li>Stop using busy weeks in <code>schedule.ts</code>, <code>calendar.ts</code> and <code>team.ts</code>; keep the stored data and record the study-behaviour change.</li>
     <li>Add a segmented variant and an icon slot to OptionCards; add monitor / sun / moon to icons.tsx.</li>
     <li>Reinterpret <code>personalBufferEnabled</code> as the "late-submission learning" switch; needs a one-time data normalization.</li>
+    <li>Open question: wire "reminder time" to the sending engine, or remove it (REVIEW §2).</li>
     <li><code>MySettings.test.tsx</code> needs changes.</li>
   </ul></div>
 </div></template>
@@ -91,19 +107,30 @@ details.more .rows{border:0;border-top:1px solid var(--line);border-radius:0 0 v
 const { icon, esc, $, $$, toast } = window.K
 const S = {
   name: 'Alex Rivera', email: 'alex.rivera@example.org', phone: '(480) 555-0142', asuId: '1234567890',
-  theme: 'system', channel: 'email', extra: 1, learn: false,
-  busy: ['2026-11-09', '2026-12-07'], keepAtHandoff: true, calendar: false,
+  theme: 'system', extra: 1, learn: false, keepAtHandoff: true,
+  calLink: '', calDraft: '', calMarked: null,
 }
+const SAMPLE_LINK = 'https://calendar.google.com/calendar/ical/alex.rivera%40example.org/private-3f9c2a/basic.ics'
 let view = 'after', last = null, saveTimer
 const clone = o => JSON.parse(JSON.stringify(o))
 const M = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec']
 const D = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat']
 const d8 = s => new Date(s + 'T12:00')
-const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 const fmtDay = d => `${D[d.getDay()]} ${M[d.getMonth()]} ${d.getDate()}`
-const monday = s => { const d = d8(s); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return iso(d) }
-const weekLabel = s => { const a = d8(s), b = d8(s); b.setDate(b.getDate() + 4)
-  return a.getMonth() === b.getMonth() ? `${M[a.getMonth()]} ${a.getDate()}–${b.getDate()}` : `${M[a.getMonth()]} ${a.getDate()}–${M[b.getMonth()]} ${b.getDate()}` }
+// Same rule as the app (looksLikeCalendarLink): a Google secret iCal address or an iCloud link.
+function calProvider(raw) {
+  try {
+    const u = new URL(String(raw).trim().replace(/^webcals?:/i, 'https:'))
+    if (u.protocol !== 'https:') return null
+    const h = u.hostname.toLowerCase()
+    if (h === 'calendar.google.com' && u.pathname.startsWith('/calendar/ical/')) return 'Google Calendar'
+    if (h === 'icloud.com' || h.endsWith('.icloud.com')) return 'iCloud Calendar'
+  } catch { /* not a link */ }
+  return null
+}
+const shortLink = raw => { try { const u = new URL(raw.replace(/^webcals?:/i, 'https:')); return `${u.hostname}/…/${u.pathname.split('/').pop()}` } catch { return raw } }
+// The "done" signal the Start here card mirrors.
+const setupDone = () => !!S.calLink
 // Working days back from the due date: the default plan already asks for 1 day, extra days add to it.
 const startBy = (due, extra) => { const d = d8(due); let n = 1 + extra
   while (n > 0) { d.setDate(d.getDate() - 1); if (d.getDay() % 6 !== 0) n-- } return d }
@@ -127,17 +154,42 @@ const segBtn = (key, val, ico, label) =>
 const sw = (key, label) =>
   `<label class="sw"><input type="checkbox" data-sw="${key}" ${S[key] ? 'checked' : ''} aria-label="${esc(label)}"><span></span></label>`
 
+function calendarSec() {
+  const prov = calProvider(S.calLink)
+  const top = `<div class="cal-top">
+      ${S.calLink ? `<span class="pill good" id="cal-state">${icon('check')}Connected · ${prov}</span>` : '<span class="pill warn" id="cal-state">Not connected</span>'}
+      <span class="affects"><b>Shows on</b><span>Meeting time</span><span>Start here</span></span>
+    </div>`
+  const body = S.calLink
+    ? `<div class="row" style="justify-content:space-between">
+        <span class="cal-url">${icon('link')} ${esc(shortLink(S.calLink))}</span>
+        <div class="row"><button type="button" class="btn sm" id="cal-mark">${icon('calendar')}Mark busy times</button>
+          <button type="button" class="btn sm ghost" id="cal-off">Disconnect</button></div>
+      </div>
+      ${S.calMarked ? `<p class="cal-status" role="status">${icon('check')}<span>${esc(S.calMarked)}</span></p>` : ''}`
+    : `<div class="cal-link">
+        <label class="f"><span>Calendar link</span><input type="text" id="cal-input" value="${esc(S.calDraft)}" autocomplete="off" spellcheck="false" placeholder="https://calendar.google.com/calendar/ical/…" aria-describedby="cal-err"></label>
+        <button type="button" class="btn primary" id="cal-on">${icon('calendar')}Connect calendar</button>
+      </div>
+      <p class="cal-err" id="cal-err" role="alert" hidden></p>
+      <p class="d small muted" style="margin:0">Paste your Google Calendar secret iCal address or an iCloud link.</p>`
+  return `<div class="grp"><h3>Calendar sync <span class="hint-dot" aria-hidden="true">1</span></h3>
+    <div class="cal ${S.calLink ? 'on' : ''}" id="cal" data-done="${setupDone()}">${top}${body}
+      <p class="foot">${icon('lock')}Others see only that a time is taken, never what it is. The link is saved to your account.</p>
+    </div></div>`
+}
+
 function after() {
   const ex = startBy('2027-01-29', S.extra)
-  return `
-  <div class="grp"><h3>Profile</h3>
+  return `${calendarSec()}
+  <div class="grp"><h3>Profile <span class="hint-dot" aria-hidden="true">2</span></h3>
     <div class="grid2">
       ${[['name', 'Name', 'text'], ['email', 'Email', 'email'], ['phone', 'Phone', 'text'], ['asuId', 'ASU ID', 'text']].map(([k, l, t]) =>
         `<label class="f"><span>${l}</span><input type="${t}" data-field="${k}" value="${esc(S[k])}" autocomplete="off"></label>`).join('')}
     </div>
   </div>
 
-  <div class="grp"><h3>Appearance <span class="hint-dot" aria-hidden="true">1</span></h3>
+  <div class="grp"><h3>Appearance <span class="hint-dot" aria-hidden="true">3</span></h3>
     <div class="row">
       <div class="seg" role="group" aria-label="Appearance">
         ${segBtn('theme', 'system', 'monitor', 'System')}${segBtn('theme', 'light', 'sun', 'Light')}${segBtn('theme', 'dark', 'moon', 'Dark')}
@@ -146,19 +198,9 @@ function after() {
     </div>
   </div>
 
-  <div class="grp"><h3>Reminders to me <span class="hint-dot" aria-hidden="true">2</span></h3>
-    <div class="rows">
-      <div class="srow"><div class="t">Messages from officers reach me by</div>
-        <div class="ctl"><div class="seg" role="group" aria-label="Messages from officers reach me by">
-          ${segBtn('channel', 'email', 'mail', 'Email')}${segBtn('channel', 'whatsapp', 'phone', 'WhatsApp')}${segBtn('channel', 'sms', 'phone', 'SMS')}
-        </div></div></div>
-    </div>
-    <p class="foot">${icon('info')}Platypus reminders always come by email.<span class="hint-dot" aria-hidden="true">4</span></p>
-  </div>
-
   <div class="grp"><h3>My planning time</h3>
     <div class="rows">
-      <div class="srow"><div><div class="t">Extra days before my tasks <span class="hint-dot" aria-hidden="true">3</span></div>
+      <div class="srow"><div><div class="t">Extra days before my tasks <span class="hint-dot" aria-hidden="true">4</span></div>
           <div class="example" aria-live="polite">A task due <b>Fri Jan 29</b> asks you to start by <b>${fmtDay(ex)}</b></div></div>
         <div class="ctl"><div class="stepper" role="group" aria-label="Extra days before my tasks">
           <button type="button" data-step="-1" aria-label="Fewer days" ${S.extra <= 0 ? 'disabled' : ''}>−</button>
@@ -168,24 +210,11 @@ function after() {
       <div class="srow"><div><div class="t">Add days when I finish late</div>
           <div class="d">Platypus learns from your late finishes. Only you see this.</div></div>
         <div class="ctl">${sw('learn', 'Add days when I finish late')}</div></div>
-      <div class="srow" style="grid-template-columns:minmax(0,1fr)"><div class="stack" style="gap:8px">
-        <div class="row" style="justify-content:space-between"><div class="t">Busy weeks</div>
-          <span class="affects"><b>Shows on</b><span>Task dates</span><span>Meeting time</span></span></div>
-        <div class="chips" id="busy">
-          ${S.busy.length ? S.busy.map(w => `<span class="chip static">${weekLabel(w)}<button type="button" class="x" data-del="${w}" aria-label="Remove week of ${weekLabel(w)}">${icon('x')}</button></span>`).join('')
-            : '<span class="muted small">No busy weeks</span>'}
-        </div>
-        <div class="busy-add"><input type="date" id="wk" aria-label="Any day in the busy week" min="2026-12-07">
-          <button type="button" class="btn sm" id="addwk">${icon('plus')}Add week</button></div>
-      </div></div>
     </div>
   </div>
 
-  <details class="more" ${S._moreOpen ? 'open' : ''}><summary>${icon('chevron')}More</summary>
+  <details class="more" ${S._moreOpen ? 'open' : ''}><summary>${icon('chevron')}More <span class="hint-dot" aria-hidden="true">5</span></summary>
     <div class="rows">
-      <div class="srow"><div class="t">Calendar sync</div>
-        <div class="ctl">${S.calendar ? '<span class="pill good">Connected</span><button type="button" class="btn sm ghost" id="cal">Disconnect</button>'
-          : `<button type="button" class="btn sm" id="cal">${icon('calendar')}Connect</button>`}</div></div>
       <div class="srow"><div class="t">Keep my extra days when I hand over my role</div>
         <div class="ctl">${sw('keepAtHandoff', 'Keep my extra days when I hand over my role')}</div></div>
       <div class="srow"><div class="t">Export my data</div>
@@ -204,7 +233,6 @@ function before() {
     <div><h4>Preferred channel</h4><div class="cards">${card('c', 1, 'Email', 'We will contact you by email.')}${card('c', 0, 'WhatsApp', 'We will contact you on WhatsApp.')}${card('c', 0, 'SMS', 'We will text you.')}</div></div>
     <div><h4>Reminder time</h4><div class="cards">${card('r', 1, 'Morning', 'Reminders arrive in the morning.')}${card('r', 0, 'Evening', 'Reminders arrive in the evening.')}</div>
       <p class="muted small">Quiet hours: 10 pm to 8 am. Your club sends at most 6 reminders per officer each week.</p></div>
-    <div><h4>Busy weeks</h4><div class="fields"><input type="text" value="Nov 9–13, Dec 7–11"></div></div>
     <div><h4>Extra days</h4><div class="fields"><label class="chk"><input type="checkbox"> Customize my extra days</label>
       <label class="f"><span>Number of extra days</span><input type="number" class="num" value="1"></label>
       <label class="chk"><input type="checkbox" checked> Keep extra days at handoff</label></div></div>
@@ -219,6 +247,7 @@ function render() {
   if (open) S._moreOpen = open.open
   v.className = 'sec'
   v.innerHTML = view === 'after' ? after() : before()
+  document.body.dataset.setupDone = setupDone()
   $$('#ba button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === view))
 }
 
@@ -227,20 +256,28 @@ view$.addEventListener('click', e => {
   const t = e.target.closest('button'); if (!t) return
   if (t.dataset.seg) { if (S[t.dataset.seg] !== t.dataset.v) change(() => { S[t.dataset.seg] = t.dataset.v }) }
   else if (t.dataset.step) { const n = S.extra + +t.dataset.step; if (n >= 0 && n <= 5) { change(() => { S.extra = n }); $('[data-step="' + t.dataset.step + '"]')?.focus() } }
-  else if (t.dataset.del) { const w = t.dataset.del; change(() => { S.busy = S.busy.filter(x => x !== w) }); $('#wk')?.focus() }
-  else if (t.id === 'addwk') {
-    const val = $('#wk').value
-    if (!val) { toast('Pick any day in the busy week'); $('#wk').focus(); return }
-    const m = monday(val)
-    if (S.busy.includes(m)) { toast(`${weekLabel(m)} is already a busy week`); return }
-    change(() => { S.busy = [...S.busy, m].sort() })
+  else if (t.id === 'cal-on') {
+    const inp = $('#cal-input'), err = $('#cal-err')
+    let val = inp.value.trim(), sample = false
+    if (!val) { val = SAMPLE_LINK; sample = true }
+    if (!calProvider(val)) { err.textContent = 'Use a Google secret iCal address or an iCloud link.'; err.hidden = false; inp.focus(); return }
+    change(() => { S.calLink = val; S.calDraft = ''; S.calMarked = null })
+    toast(sample ? 'Connected with a sample Google link (prototype)' : `Connected · ${calProvider(val)}`)
+    $('#cal-mark')?.focus()
   }
-  else if (t.id === 'cal') {
-    const was = S.calendar
-    change(() => { S.calendar = !was })
-    toast(was ? 'Calendar disconnected' : 'Calendar connected (prototype)')
+  else if (t.id === 'cal-off') {
+    const was = { calLink: S.calLink, calMarked: S.calMarked }
+    change(() => { S.calLink = ''; S.calMarked = null })
+    toast('Calendar disconnected', () => { Object.assign(S, was); render() })
+    $('#cal-input')?.focus()
+  }
+  else if (t.id === 'cal-mark') {
+    change(() => { S.calMarked = 'Marked 9 busy half-hours as not free, Nov 30 to Dec 27.' })
   }
   else if (t.id === 'export') toast('Your data file is ready')
+})
+view$.addEventListener('input', e => {
+  if (e.target.id === 'cal-input') { S.calDraft = e.target.value; const err = $('#cal-err'); if (err) err.hidden = true }
 })
 view$.addEventListener('change', e => {
   const t = e.target
@@ -256,7 +293,7 @@ view$.addEventListener('focusout', e => {
 })
 view$.addEventListener('keydown', e => {
   if (e.key === 'Enter' && e.target.dataset.field) e.target.blur()
-  if (e.key === 'Enter' && e.target.id === 'wk') $('#addwk').click()
+  if (e.key === 'Enter' && e.target.id === 'cal-input') $('#cal-on').click()
 })
 $('#ba').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b || b.dataset.v === view) return
