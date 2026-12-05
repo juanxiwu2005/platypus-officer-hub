@@ -82,6 +82,18 @@
 .ibtn:hover{background:var(--surface-2);color:var(--ink)}
 #drawer footer{justify-content:flex-start}
 .prev{margin:0;padding-left:18px;max-height:140px;overflow:auto;font-size:14px}
+.ownrow{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.cbx{display:grid;gap:4px}
+.cbx input{width:100%;min-height:34px}
+.cbx .lb{max-height:240px;overflow:auto;border:1px solid var(--line);border-radius:var(--r-sm);background:var(--surface);box-shadow:var(--shadow);padding:4px 0}
+.cbx .lb[hidden]{display:none}
+.cbx .gh{padding:6px 10px 2px;font-size:12px;font-weight:600;color:var(--muted)}
+.cbx .opt{display:grid;gap:1px;min-height:32px;padding:5px 10px;cursor:pointer;font-size:14px;line-height:1.3}
+.cbx .opt small{font-size:12px;color:var(--muted)}
+.cbx .opt.act{background:var(--accent-soft);box-shadow:inset 3px 0 0 var(--accent)}
+.cbx .opt[aria-disabled="true"]{cursor:not-allowed;color:var(--muted)}
+.cbx .opt[aria-disabled="true"] small{color:var(--late)}
+.cbx .none{padding:8px 10px;font-size:13px;color:var(--muted)}
 @media (min-width:1100px){body.dopen .shell{padding-right:396px}#drawer{width:380px;box-shadow:none}}
 @media (max-width:560px){.legend{margin-left:0}.wf-head .bar .sp{display:none}}
 </style></head>
@@ -89,11 +101,13 @@
 <template id="notes">
 <div class="cols">
 <div><h3>Problems today</h3><ul>
-<li class="bad">Three generations of editor are stacked together: the old lane/route canvas, three views (Compact/Detailed/Milestone), and the even older Quick entry; two toolbars and three "Workflow" headings.</li>
+<li class="bad">Three generations of editor are stacked together: the old route canvas, three views (Compact/Detailed/Milestone), and the even older Quick entry; two toolbars and three "Workflow" headings.</li>
 <li class="bad">In Compact, one circle is a group of tasks and only shows a number; clicking it actually cycles through the tasks inside, while circles holding predecessors/successors get the same ring, so it looks like two or three are selected at once.</li>
 <li class="bad">Turning on deadline groups converted every old route connection into an explicit dependency, so there are a lot of lines; "Connect on canvas" does nothing in the new views.</li>
 <li class="bad">1-day/2-day has almost no effect in deadline mode, and it should be an event property anyway.</li>
 <li class="bad">Quick entry puts tasks in the first team by default, quietly creates dependencies and changes existing tasks, and cannot set a deadline.</li>
+<li class="bad">A task typed into a team's row gets the empty "Team lead (default)" owner instead of that row's person.</li>
+<li class="bad">The "Waits for" dropdown lists every task in one long, unsorted list, with no way to type and find one.</li>
 <li class="bad">Owner and duration are hidden under Advanced; there are three overlapping condition fields; edits only apply to new events after Save version, with no notice; teams are also edited here.</li>
 </ul></div>
 <div><h3>What this design changes</h3><ul>
@@ -103,9 +117,14 @@
 <li class="ok">④ Paste tasks replaces Quick entry: pick the team and deadline first, preview, then add; no dependencies are created.</li>
 <li class="ok">⑤ "Usually lasts 1/2 days" sits in the template header; 2 days adds a Day 2 column (and is also asked later when creating a new event).</li>
 <li class="ok">⑥ Clearly states "New events use the last saved version"; with unsaved changes the status becomes Draft, and you can view and restore past versions.</li>
+<li class="ok">⑦ A task created in a team's row is owned by that team's lead, shown by name ("Jordan Patel (Events lead)"). A team with no lead uses its first role and shows "No lead set". Moving a task to another row changes the owner only if it still had the old row's default.</li>
+<li class="ok">⑧ "Waits for" is a search box: type part of a title, team or deadline; matches are grouped by deadline; arrow keys and Enter add one, Esc closes. Tasks that would make a loop or are due after this task are listed but disabled, with the reason.</li>
 </ul></div>
-<div><h3>Decisions for Juanxi</h3><ul>
-<li class="ask">Should the dependencies auto-generated from old routes be cleared? Suggestion: a one-time checklist, "These 23 connections came from old routes. Keep them?"</li>
+<div><h3>Decided</h3><ul>
+<li class="ok">Links that came only from old routes are removed by a one-time migration; links a person added stay (§1.4).</li>
+<li class="ok">New tasks get the row's lead as owner (§6a); "Waits for" becomes a search box (§6b); no third point (§6c).</li>
+<li class="ok">"Team" is the only word for a set of roles (§1.2).</li>
+</ul><h3>Still open</h3><ul>
 <li class="ask">Is a 2-day event decided by the template, or asked when creating the event?</li>
 <li class="ask">Should the conditions be merged into one "Create this task: Always / Only if"?</li>
 <li class="ask">Should this board also be used on an event's own Plan page?</li>
@@ -113,7 +132,9 @@
 <div><h3>Engineering impact</h3><ul>
 <li>Delete MilestoneWorkflowCanvas, QuickEntry, the Compact/Milestone views, select/connect modes, BranchDetails, the Add menu, Apply role teams, and the adopt banner.</li>
 <li>Delete dead code: timeline.ts, routing.ts, milestoneLayout.ts, taskLabel.ts.</li>
-<li>Saved versions and existing events are untouched; drafts are converted to deadline groups automatically when opened.</li>
+<li>Saved versions and existing events are untouched; drafts are converted to the deadline board automatically when opened.</li>
+<li>New tasks store an explicit owner (the team's lead role, else its first role) instead of an empty default; a move re-defaults only an owner that still equals the old team's default.</li>
+<li>The "Waits for" search box follows the ARIA combobox pattern (input, listbox, aria-activedescendant) and filters out loops with the same downstream check as today.</li>
 <li>Related e2e tests need rewriting; RunFlowEditor (an event's own flow) and the Plan chart follow later.</li>
 </ul></div>
 </div>
@@ -161,6 +182,11 @@ const TEAMS = ['Club leadership', 'Operations', 'Marketing', 'Finance']
 const LEAD = { 'Club leadership': 'President', Operations: 'Events lead', Marketing: 'Marketing lead', Finance: 'Treasurer' }
 const HOLDER = { President: 'Alex Rivera', 'Vice president': 'Open seat', Treasurer: 'Maya Chen', 'Events lead': 'Jordan Patel', Secretary: 'Priya Nair', 'Marketing lead': 'Sam Okafor' }
 const ROLES = Object.keys(HOLDER)
+const TEAM_OF = { President: 'Club leadership', 'Vice president': 'Club leadership', Treasurer: 'Finance', 'Events lead': 'Operations', Secretary: 'Operations', 'Marketing lead': 'Marketing' }
+const teamRoles = tm => ROLES.filter(r => TEAM_OF[r] === tm)
+// Default owner for a task in a team's row: the team's lead role, else the team's first role.
+const defaultOwner = tm => LEAD[tm] || teamRoles(tm)[0] || ''
+const who = r => r ? `${HOLDER[r]} (${r})` : 'Nobody'
 const ABBR = { President: 'P', 'Vice president': 'VP', Treasurer: 'T', 'Events lead': 'EL', Secretary: 'S', 'Marketing lead': 'ML' }
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 const DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
@@ -173,7 +199,7 @@ function latestStart(days, wd) { let t = EVENT + days * 864e5, n = wd; while (n 
 
 /* ---------- data ---------- */
 let uid = 0, gid = 0
-const mk = (title, team, group, o = {}) => ({ id: 't' + (++uid), title, team, group, owner: o.owner || '', workdays: o.wd || 1, waits: [], cond: o.cond || '', asu: !!o.asu, notes: o.notes || '' })
+const mk = (title, team, group, o = {}) => ({ id: 't' + (++uid), title, team, group, owner: o.owner || defaultOwner(team), workdays: o.wd || 1, waits: [], cond: o.cond || '', asu: !!o.asu, notes: o.notes || '' })
 const G = days => ({ id: 'g' + days, days })
 function link(tasks, title, needs) { const a = tasks.find(t => t.title === title), b = tasks.find(t => t.title === needs); a.waits.push(b.id) }
 function tpl(lasts, groups, tasks, links, versions) {
@@ -240,7 +266,7 @@ const dirty = () => snap() !== saved()
 const task = id => S().tasks.find(t => t.id === id)
 const grp = id => S().groups.find(g => g.id === id)
 const cols = () => [...S().groups].sort((a, b) => gd(a) - gd(b) || (a.day2 ? -1 : b.day2 ? 1 : 0))
-const ownerRole = t => t.owner || LEAD[t.team]
+const ownerRole = t => t.owner || defaultOwner(t.team)
 const unlocks = id => S().tasks.filter(t => t.waits.includes(id))
 function downstream(id) { const out = new Set(), st = [id]; while (st.length) { const x = st.pop(); unlocks(x).forEach(t => { if (!out.has(t.id)) { out.add(t.id); st.push(t.id) } }) } return out }
 function withUndo(msg, fn) {
@@ -269,7 +295,7 @@ function cardHtml(t) {
   return `<div class="${cls}" data-id="${t.id}" tabindex="0" role="button" aria-pressed="${t.id === sel}" draggable="true"
     aria-label="${esc(t.title || 'Untitled')}, ${esc(t.team)}, ${label(g)}${t.asu ? ', required by ASU' : ''}${rel ? ', ' + rel : ''}">
     ${rel ? `<span class="rtag">${rel}</span>` : ''}<span>${t.title ? esc(t.title) : '<span class="muted">Untitled</span>'}</span>
-    <span class="meta">${t.asu ? `<span class="tag lock">${icon('lock')}ASU</span>` : ''}${t.cond ? `<span class="tag cond">If: ${esc(t.cond)}</span>` : ''}${t.waits.length ? `<span class="tag" title="Waits for ${t.waits.length}">${icon('link')}${t.waits.length}</span>` : ''}<span class="av" title="${esc(t.owner ? role : 'Team lead: ' + role)}">${ABBR[role]}</span></span></div>`
+    <span class="meta">${t.asu ? `<span class="tag lock">${icon('lock')}ASU</span>` : ''}${t.cond ? `<span class="tag cond">If: ${esc(t.cond)}</span>` : ''}${t.waits.length ? `<span class="tag" title="Waits for ${t.waits.length}">${icon('link')}${t.waits.length}</span>` : ''}<span class="av" title="${esc(who(role))}">${ABBR[role] || '?'}</span></span></div>`
 }
 function renderBoard() {
   const gs = cols(), teams = TEAMS.filter(t => !hidden.has(t)), grid = $('#grid')
@@ -328,7 +354,6 @@ function renderDrawer() {
   d.classList.add('open'); d.inert = false
   const g = grp(t.group), gs = cols(), role = ownerRole(t)
   const down = downstream(t.id)
-  const addable = S().tasks.filter(o => o.id !== t.id && !t.waits.includes(o.id) && !down.has(o.id))
   const ifMode = !!t.cond
   $('#dBody').innerHTML = `
     <label class="f"><span>Task name</span><input type="text" id="dTitle" value="${esc(t.title)}"></label>
@@ -337,34 +362,78 @@ function renderDrawer() {
       ${t.asu ? `<p class="lockline">${icon('lock')}Required by ASU. The deadline can't change.</p>` : ''}
       <div class="chips" role="group" aria-labelledby="fl-dl">${gs.map(x => `<button type="button" class="chip" data-k="dl-${x.id}" data-dl="${x.id}" aria-pressed="${x.id === t.group}" ${t.asu && x.id !== t.group ? 'disabled' : ''}>${t.asu && x.id === t.group ? icon('lock') : ''}${label(x)}</button>`).join('')}</div>
       <span class="muted small">Due ${DOW[dateOf(gd(g)).getUTCDay()]}, ${fmt(dateOf(gd(g)))} for the example event</span></div>
-    <label class="f"><span>Who does it</span><select id="dOwner" data-k="owner"><option value="">Team lead (default)</option>${ROLES.map(r => `<option ${t.owner === r ? 'selected' : ''}>${r}</option>`).join('')}</select>
-      <span class="muted small">${t.owner ? '' : esc(role) + ' · '}${esc(HOLDER[role])}</span></label>
+    <label class="f"><span>Who does it<span class="hint-dot" aria-hidden="true">7</span></span><select id="dOwner" data-k="owner">${TEAMS.map(tm => `<optgroup label="${esc(tm)}">${teamRoles(tm).map(r => `<option value="${esc(r)}" ${role === r ? 'selected' : ''}>${esc(who(r))}</option>`).join('')}</optgroup>`).join('')}</select>
+      ${!LEAD[t.team] && role === defaultOwner(t.team) ? '<span class="ownrow"><span class="tag late">No lead set</span></span>' : ''}</label>
     <div class="fld"><span class="fl">Workdays</span><div class="row"><span class="stepper"><button type="button" data-k="wd-m" data-wd="-1" aria-label="Fewer workdays">−</button><output aria-live="polite">${t.workdays}</output><button type="button" data-k="wd-p" data-wd="1" aria-label="More workdays">+</button></span>
       <span class="muted small">Latest start: ${fmt(latestStart(gd(g), t.workdays))}</span></div></div>
-    <div class="fld"><span class="fl">Waits for</span>
+    <div class="fld"><span class="fl" id="fl-wait">Waits for<span class="hint-dot" aria-hidden="true">8</span></span>
       ${t.waits.length ? `<ul class="wlist">${t.waits.map(w => { const o = task(w), og = grp(o.group); return `<li><div><span>${esc(o.title || 'Untitled')}</span><small>${esc(o.team)} · ${label(og)}</small></div>${gd(og) > gd(g) ? '<span class="tag late">Due later</span>' : ''}<button type="button" class="ibtn" data-unwait="${w}" aria-label="Stop waiting for ${esc(o.title)}">${icon('x')}</button></li>` }).join('')}</ul>` : ''}
-      <select id="dWait" data-k="addwait" aria-label="Add a task this waits for"><option value="">+ Add</option>${addable.map(o => `<option value="${o.id}">${esc(o.title || 'Untitled')} (${esc(o.team)}, ${label(grp(o.group))})</option>`).join('')}</select>
+      <div class="cbx"><input type="text" id="dWait" data-k="addwait" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="wLb" aria-activedescendant="" aria-labelledby="fl-wait" placeholder="Add: type a task, team or deadline" autocomplete="off">
+        <div class="lb" id="wLb" role="listbox" aria-label="Tasks this can wait for" hidden></div></div>
       ${unlocks(t.id).length ? `<span class="muted small">Unlocks: ${unlocks(t.id).map(o => esc(o.title)).join(', ')}</span>` : ''}</div>
     <div class="fld"><span class="fl">Create this task</span><div class="row"><span class="seg" role="group" aria-label="Create this task"><button type="button" data-k="m-a" data-mode="" aria-pressed="${!ifMode}">Always</button><button type="button" data-k="m-i" data-mode="if" aria-pressed="${ifMode}">Only if…</button></span>
       ${ifMode ? `<select id="dCond" data-k="cond" aria-label="Condition">${S().conds.map(c => `<option ${c === t.cond ? 'selected' : ''}>${esc(c)}</option>`).join('')}<option value="__new">+ New condition</option></select>` : ''}</div></div>
     <label class="f"><span>Notes</span><textarea id="dNotes" rows="3">${esc(t.notes)}</textarea></label>`
+  renderCombo()
   if (keep) $(`[data-k="${CSS.escape(keep)}"]`, d)?.focus()
 }
+/* ---------- "Waits for" combobox ---------- */
+const cb = { q: '', open: false, act: null }
+function waitOptions(t) {
+  const g = grp(t.group), down = downstream(t.id)
+  const words = cb.q.toLowerCase().replace(/−/g, '-').split(/\s+/).filter(Boolean)
+  return S().tasks.filter(o => o.id !== t.id && !t.waits.includes(o.id)).map(o => {
+    const og = grp(o.group)
+    const hay = `${o.title} ${o.team} ${label(og)} ${fmt(dateOf(gd(og)))}`.toLowerCase().replace(/−/g, '-')
+    const why = down.has(o.id) ? 'Would make a loop' : gd(og) > gd(g) ? 'Due after this task' : ''
+    return { o, og, why, hit: words.every(w => hay.includes(w)) }
+  }).filter(x => x.hit).sort((a, b) => gd(a.og) - gd(b.og) || TEAMS.indexOf(a.o.team) - TEAMS.indexOf(b.o.team))
+}
+function renderCombo() {
+  const t = task(sel), inp = $('#dWait'), lb = $('#wLb'); if (!t || !inp || !lb) return
+  const list = waitOptions(t), ok = list.filter(x => !x.why)
+  if (!ok.some(x => x.o.id === cb.act)) cb.act = ok[0]?.o.id || null
+  let h = '', last = null
+  list.forEach(x => {
+    if (x.og.id !== last) { if (last) h += '</div>'; last = x.og.id; h += `<div role="group" aria-labelledby="wg-${x.og.id}"><div class="gh" role="presentation" id="wg-${x.og.id}">${label(x.og)} · ${fmt(dateOf(gd(x.og)))}</div>` }
+    h += `<div class="opt${x.o.id === cb.act ? ' act' : ''}" role="option" id="wo-${x.o.id}" data-opt="${x.o.id}" aria-selected="${x.o.id === cb.act}"${x.why ? ' aria-disabled="true"' : ''}>
+      <span>${esc(x.o.title || 'Untitled')}</span><small>${esc(x.o.team)}${x.why ? ' · ' + x.why : ''}</small></div>`
+  })
+  if (last) h += '</div>'
+  lb.innerHTML = h || '<div class="none" role="presentation">No matching tasks</div>'
+  lb.hidden = !cb.open; inp.setAttribute('aria-expanded', String(cb.open))
+  inp.setAttribute('aria-activedescendant', cb.open && cb.act ? 'wo-' + cb.act : '')
+  if (cb.open && cb.act) $('#wo-' + cb.act, lb)?.scrollIntoView({ block: 'nearest' })
+}
+function comboMove(dir) {
+  const ok = waitOptions(task(sel)).filter(x => !x.why).map(x => x.o.id); if (!ok.length) return
+  const i = ok.indexOf(cb.act)
+  cb.act = ok[i < 0 ? (dir > 0 ? 0 : ok.length - 1) : (i + dir + ok.length) % ok.length]
+}
+function comboAdd(id) {
+  const t = task(sel), x = waitOptions(t).find(y => y.o.id === id); if (!x || x.why) return
+  t.waits.push(id); cb.q = ''; cb.open = false; cb.act = null
+  changed(); $('#dWait')?.focus()
+  toast(`Waits for “${x.o.title || 'Untitled'}”`)
+}
+// Change the team; the owner follows only if it was still the old team's default.
+function setTeam(t, team) { if (t.owner === defaultOwner(t.team)) t.owner = defaultOwner(team); t.team = team }
+
 function changed() { renderHead(); renderBoard(); renderDrawer() }
 function renderAll() { renderHead(); renderBoard(); renderDrawer() }
-function select(id) { sel = id; renderBoard(); renderDrawer(); requestAnimationFrame(() => { $(`.tcard[data-id="${id}"]`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); drawLinks() }) }
+function select(id) { if (id !== sel) Object.assign(cb, { q: '', open: false, act: null }); sel = id; renderBoard(); renderDrawer(); requestAnimationFrame(() => { $(`.tcard[data-id="${id}"]`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); drawLinks() }) }
 function clearSel() { if (!sel) return; const was = sel; sel = null; renderBoard(); renderDrawer(); $(`.tcard[data-id="${was}"]`)?.focus() }
 
 function moveTask(id, team, group, quiet) {
   const t = task(id); if (!t) return
   if (t.asu && group !== t.group) {
     toast(`Required by ASU: “${t.title}” stays at ${label(grp(t.group))}.${team !== t.team ? ' Only the team changed.' : ''}`)
-    if (team !== t.team) { t.team = team; changed() }
+    if (team !== t.team) { setTeam(t, team); changed() }
     return
   }
   if (t.team === team && t.group === group) return
-  if (quiet) { t.team = team; t.group = group; changed(); return }
-  withUndo(`Moved to ${team} · ${label(grp(group))}`, () => { t.team = team; t.group = group })
+  if (quiet) { setTeam(t, team); t.group = group; changed(); return }
+  withUndo(`Moved to ${team} · ${label(grp(group))}`, () => { setTeam(t, team); t.group = group })
 }
 function addCard(team, group) {
   const t = mk('', team, group); S().tasks.push(t); editing = t.id; isNew = true; sel = null
@@ -546,15 +615,25 @@ dBody.addEventListener('input', e => {
   const t = task(sel); if (!t) return
   if (e.target.id === 'dTitle') { t.title = e.target.value; renderHead(); renderBoard() }
   if (e.target.id === 'dNotes') { t.notes = e.target.value; renderHead(); if (q) renderBoard() }
+  if (e.target.id === 'dWait') { cb.q = e.target.value; cb.open = true; cb.act = null; renderCombo() }
 })
+dBody.addEventListener('keydown', e => {
+  if (e.target.id !== 'dWait') return
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (cb.open) comboMove(e.key === 'ArrowDown' ? 1 : -1); cb.open = true; renderCombo() }
+  else if (e.key === 'Enter') { e.preventDefault(); if (cb.open && cb.act) comboAdd(cb.act) }
+  else if (e.key === 'Escape' && cb.open) { e.stopPropagation(); cb.open = false; renderCombo() }
+})
+dBody.addEventListener('focusin', e => { if (e.target.id === 'dWait' && !cb.open) { cb.open = true; renderCombo() } })
+dBody.addEventListener('focusout', e => { if (e.target.id === 'dWait') setTimeout(() => { if (cb.open && document.activeElement?.id !== 'dWait') { cb.open = false; renderCombo() } }, 0) })
+dBody.addEventListener('mousedown', e => { if (e.target.closest('[data-opt]')) e.preventDefault() })
 dBody.addEventListener('change', e => {
   const t = task(sel); if (!t) return
   if (e.target.id === 'dOwner') { t.owner = e.target.value; changed() }
-  if (e.target.id === 'dWait' && e.target.value) { t.waits.push(e.target.value); changed() }
   if (e.target.id === 'dCond') { if (e.target.value === '__new') newCondModal(t); else { t.cond = e.target.value; changed() } }
 })
 dBody.addEventListener('click', e => {
   const t = task(sel); if (!t) return
+  const opt = e.target.closest('[data-opt]'); if (opt) { comboAdd(opt.dataset.opt); return }
   const b = e.target.closest('button'); if (!b || b.disabled) return
   if (b.dataset.team) moveTask(t.id, b.dataset.team, t.group, true)
   else if (b.dataset.dl) moveTask(t.id, t.team, b.dataset.dl, true)
