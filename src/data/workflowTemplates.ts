@@ -10,7 +10,7 @@ import { RULES } from "./rules"
 import { createDisplayMilestoneGraph, createWorkflowMilestoneGraph, EVENT_DAY_COUNTS, isEventDayCount, withEventDayCount, workflowMilestoneGraphError, workflowMilestoneSteps } from "../engine/workflowMilestones"
 import { withDefaultDeadlineGroups } from "../engine/deadlineGroups"
 import { sameJson } from "../lib/sameJson"
-import { customConditionsError } from "../engine/eventQuestions"
+import { customConditionsError, workflowQuestionSettingsError } from "../engine/eventQuestions"
 import { resolveTeamTaskOwners } from "./teamTaskOwner"
 import { holdsSeat } from "./seats"
 
@@ -23,7 +23,7 @@ export const MAX_WORKFLOW_TEMPLATES = 100
 
 const copy = <T,>(value: T): T => structuredClone(value)
 const text = (value: unknown, max: number, empty = false): value is string => typeof value === "string" && (empty || !!value.trim()) && value.length <= max
-const contentOf = (value: WorkflowTemplateContent): WorkflowTemplateContent => copy({ name: value.name, ...(value.description !== undefined ? { description: value.description } : {}), kind: value.kind, ...(value.teamExecution ? { teamExecution: value.teamExecution } : {}), steps: value.steps, ...(value.branches ? { branches: value.branches } : {}), ...(value.teamMap ? { teamMap: value.teamMap } : {}), ...(value.milestoneGraph ? { milestoneGraph: value.milestoneGraph } : {}), ...(value.customConditions ? { customConditions: value.customConditions } : {}) })
+const contentOf = (value: WorkflowTemplateContent): WorkflowTemplateContent => copy({ name: value.name, ...(value.description !== undefined ? { description: value.description } : {}), kind: value.kind, ...(value.teamExecution ? { teamExecution: value.teamExecution } : {}), steps: value.steps, ...(value.branches ? { branches: value.branches } : {}), ...(value.teamMap ? { teamMap: value.teamMap } : {}), ...(value.milestoneGraph ? { milestoneGraph: value.milestoneGraph } : {}), ...(value.customConditions ? { customConditions: value.customConditions } : {}), ...(value.eventQuestionSettings ? { eventQuestionSettings: value.eventQuestionSettings } : {}) })
 const latestVersion = (template: WorkflowTemplate) => template.versions[template.versions.length - 1]
 const knownRuleIds = new Set([...RULES.map(rule => rule.id), ...EVENT_STEPS.flatMap(step => step.ruleIds ?? [])])
 
@@ -90,7 +90,7 @@ export function workflowTemplateDraftError(draft: WorkflowTemplateContent, roles
   if (!draft || !text(draft.name, 100, !publishing) || (draft.description !== undefined && !text(draft.description, 1000, true))) return "Give the workflow a name of up to 100 characters."
   if (!["standard", "custom"].includes(draft.kind) || !Array.isArray(draft.steps) || draft.steps.length > MAX_STEPS || (publishing && !draft.steps.length)) return `A saved workflow needs 1 to ${MAX_STEPS} tasks.`
   if (draft.teamExecution !== undefined && !["sequential", "dependencies"].includes(draft.teamExecution)) return "Choose a supported workflow execution mode."
-  const customError = customConditionsError(draft.customConditions)
+  const customError = customConditionsError(draft.customConditions) ?? workflowQuestionSettingsError(draft)
   if (customError) return customError
   const customIds = new Set((draft.customConditions ?? []).map(item => item.id))
   const keys = new Set<string>()

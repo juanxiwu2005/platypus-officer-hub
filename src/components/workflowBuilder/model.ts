@@ -1,12 +1,12 @@
-import type { StepTemplate, WorkflowBranch, WorkflowMilestoneGraph } from "../../data/types"
+import type { StepTemplate, WorkflowBranch, WorkflowMilestoneGraph, WorkflowQuestionSetting } from "../../data/types"
 import { checkWorkflow, MAX_STEPS } from "../../engine/workflow"
 import { deletionReason, isAsuStep, isCoreStep } from "../../engine/workflowPolicy"
 import { placementOf } from "../../engine/workflowBranches"
 import { workflowStepKind } from "../../engine/workflowStepKind"
 import type { Role } from "../../data/types"
 
-/** `customConditions` is present only where the editor may author them (template library); a run flow never carries it. */
-export interface BuilderSnapshot { steps: StepTemplate[]; branches?: WorkflowBranch[]; stepTeams: Record<string, string>; milestoneGraph?: WorkflowMilestoneGraph; customConditions?: CustomCondition[] }
+/** A run may carry its saved questions but only a template draft edits them. */
+export interface BuilderSnapshot { steps: StepTemplate[]; branches?: WorkflowBranch[]; stepTeams: Record<string, string>; milestoneGraph?: WorkflowMilestoneGraph; customConditions?: CustomCondition[]; eventQuestionSettings?: WorkflowQuestionSetting[] }
 export interface CustomCondition { id: string; label: string }
 /** A team as the editor sees it; `leadRoleId` names the role that owns its new tasks by default (DECISIONS §6a). */
 export interface BuilderTeam { id: string; name: string; leadRoleId?: string }

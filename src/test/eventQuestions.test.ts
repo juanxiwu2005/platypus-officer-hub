@@ -134,6 +134,19 @@ describe("generation from a saved version", () => {
     expect(yes.nodes.map(node => node.stepKey)).toContain("t-stream")
     expect(yes.event.customChecks).toEqual({ "cc-1": true })
   })
+  it("versions condition presentation independently of task predicates and protects the school question section", () => {
+    const s = published()
+    const v1 = findWorkflowTemplateVersion(s, "stargazing", 1)!
+    const settings = [{ id: "custom:cc-1", common: false }, { id: "food", common: true }]
+    expect(workflowTemplateDraftError({ ...v1, eventQuestionSettings: [{ id: "venue", common: false }] }, s.roles)).toBe("Choose valid event questions.")
+    const next = publishWorkflowTemplate(saveWorkflowTemplateDraft(s, "stargazing", { ...v1, baseVersion: 1, eventQuestionSettings: settings }), "stargazing")
+    const v2 = findWorkflowTemplateVersion(next, "stargazing", 2)!
+    expect(v2.eventQuestionSettings).toEqual(settings)
+    expect(v2.steps).toEqual(v1.steps)
+    expect(findWorkflowTemplateVersion(next, "stargazing", 1)?.eventQuestionSettings).toBeUndefined()
+    expect(templateQuestions(v2).workflow.slice(0, 2).map(item => [item.id, item.common])).toEqual([["custom:cc-1", false], ["food", true]])
+    expect(templateQuestions(v2).school).toEqual(templateQuestions(v1).school)
+  })
   it("carries custom answers through the create_event command, and ignores malformed ones", () => {
     const op = sanitizeOps([{ op: "create_event", name: "Stargazing night", customChecks: { "cc-1": true, "cc-2": false, "Bad id": true } }], base())[0]
     expect(op).toMatchObject({ customChecks: { "cc-1": true } })

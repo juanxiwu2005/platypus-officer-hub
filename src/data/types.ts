@@ -217,6 +217,9 @@ export interface WorkflowMilestoneGraph {
   routeLinksCleared?: true
 }
 
+/** Event form order and which optional questions appear before More conditions. */
+export interface WorkflowQuestionSetting { id: string; common: boolean }
+
 export interface WorkflowTemplateContent {
   /** Optional, version-scoped multi-day authoring graph. Historical templates remain unchanged. */
   milestoneGraph?: WorkflowMilestoneGraph
@@ -231,6 +234,8 @@ export interface WorkflowTemplateContent {
   teamMap?: { version: 1; workflowId: string; stepTeams: Record<string, string> }
   /** The template's own yes/no conditions (e.g. "Livestreamed"), versioned with it: at most 12, labels 1 to 60 characters, unique. */
   customConditions?: { id: string; label: string }[]
+  /** Missing keeps the question order and placement used by earlier versions. */
+  eventQuestionSettings?: WorkflowQuestionSetting[]
 }
 export interface WorkflowTemplateDraft extends WorkflowTemplateContent { baseVersion: number }
 export interface WorkflowTemplateVersion extends WorkflowTemplateContent { version: number; savedOn: string }

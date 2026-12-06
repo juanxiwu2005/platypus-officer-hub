@@ -1,4 +1,4 @@
-import type { Event, EventCheck, EventChecks, StepCond, StepTemplate, WorkflowBranch, WorkflowTemplateContent } from "../data/types"
+import type { Event, EventCheck, EventChecks, StepCond, StepTemplate, WorkflowBranch, WorkflowQuestionSetting, WorkflowTemplateContent } from "../data/types"
 import { EVENT_CHECKLIST } from "../data/eventChecklist"
 import { CONDITIONS, branchMatchesEvent, customCondMet, stepsFor } from "./playbooks"
 import { WORKFLOW_CONDITION_LABELS, branchOf, conditionsOf, isWorkflowCondition, resolveBranches } from "./workflowBranches"
@@ -22,6 +22,7 @@ export interface Question {
   kind: "boolean" | "select"
   options?: QuestionOption[]
   section: QuestionSection
+  common?: boolean
 }
 
 /** The answers the form edits. Matches the create_event fields plus the template's own conditions. */
@@ -55,7 +56,7 @@ const FACTS: Record<StepCond, readonly string[]> = {
 const PROVIDER_CONDITIONS = new Set<StepCond>(["offsite", "dining", "onsite", "tbd", "externalFood", "onsiteFood"])
 /** Conditions that need the funding source, not only whether funding is needed. */
 const SOURCE_CONDITIONS = new Set<StepCond>(["usgFood", "usgSpeaker"])
-const WORKFLOW_ORDER = ["food", "funding", "speaker", "partner", ...EVENT_CHECKLIST.map(item => item.key), "content"]
+const WORKFLOW_ORDER = [...new Set(["food", "funding", "speaker", "partner", ...EVENT_CHECKLIST.map(item => item.key), "content"])].filter(id => !SCHOOL.has(id) && Object.values(FACTS).some(facts => facts.includes(id)))
 const LABELS: Record<string, string> = { ...Object.fromEntries(EVENT_CHECKLIST.map(item => [item.key, item.label])), speaker: "Guest speaker or performer", content: "Content to produce or share", safety: "Security, EMS, VIP, or elevated safety risk" }
 const FOOD_YES_NO: QuestionOption[] = [{ value: "no", label: "No" }, { value: "yes", label: "Yes" }]
 const FOOD_PROVIDERS: QuestionOption[] = [{ value: "no", label: "No" }, { value: "yes", label: "Yes, provider not decided" }, { value: "dining", label: "Sun Devil Dining" }, { value: "offsite", label: "Outside caterer" }, { value: "onsite", label: "Made on site" }]
@@ -89,19 +90,53 @@ const schoolQuestion = (id: (typeof SCHOOL_IDS)[number]): Question => id === "ve
   ? { id, label: "Venue", kind: "select", options: VENUES, section: "school" }
   : { id, label: LABELS[id] ?? WORKFLOW_CONDITION_LABELS[id], kind: "boolean", section: "school" }
 
-/** The form's questions for this version: the workflow ones it needs, each once, and the fixed ASU requirements. */
-export function templateQuestions(version: Pick<WorkflowTemplateContent, "kind" | "steps" | "branches" | "customConditions">): { workflow: Question[]; school: Question[] } {
+const workflowQuestion = (id: string, standard: readonly StepCond[]): Question => {
+  if (id === "food") return { id, label: "Food", kind: "select", options: standard.some(condition => PROVIDER_CONDITIONS.has(condition)) ? FOOD_PROVIDERS : FOOD_YES_NO, section: "workflow" }
+  if (id === "funding" && standard.some(condition => SOURCE_CONDITIONS.has(condition))) return { id, label: "Funding", kind: "select", options: FUNDING_SOURCES, section: "workflow" }
+  return { id, label: LABELS[id] ?? WORKFLOW_CONDITION_LABELS[id as StepCond] ?? id, kind: "boolean", section: "workflow" }
+}
+
+type QuestionContent = Pick<WorkflowTemplateContent, "customConditions" | "eventQuestionSettings">
+
+/** Every configurable intake question, with unchanged defaults for templates saved before this setting existed. */
+export function workflowQuestionCatalog(version: QuestionContent): Question[] {
+  const all = [...WORKFLOW_ORDER.map(id => workflowQuestion(id, [])),
+    ...(version.customConditions ?? []).map(item => ({ id: `${CUSTOM_QUESTION_PREFIX}${item.id}`, label: item.label, kind: "boolean" as const, section: "workflow" as const }))]
+  const byId = new Map(all.map(question => [question.id, question]))
+  const settings = Array.isArray(version.eventQuestionSettings) ? version.eventQuestionSettings : []
+  const ordered = settings.flatMap(setting => {
+    const question = setting && byId.get(setting.id)
+    if (!question || typeof setting.common !== "boolean") return []
+    byId.delete(setting.id)
+    return [{ ...question, common: setting.common }]
+  })
+  return [...ordered, ...byId.values()]
+}
+
+export function workflowQuestionSettingsError(version: QuestionContent): string | null {
+  const settings = version.eventQuestionSettings
+  if (settings === undefined) return null
+  if (!Array.isArray(settings)) return "Choose valid event questions."
+  const allowed = new Set(workflowQuestionCatalog({ customConditions: version.customConditions }).map(question => question.id))
+  const seen = new Set<string>()
+  for (const row of settings) {
+    if (!row || typeof row !== "object" || typeof row.id !== "string" || !allowed.has(row.id) || seen.has(row.id)
+      || typeof row.common !== "boolean" || Object.keys(row).some(key => key !== "id" && key !== "common")) return "Choose valid event questions."
+    seen.add(row.id)
+  }
+  return null
+}
+
+export const questionSettingsOf = (version: QuestionContent): WorkflowQuestionSetting[] =>
+  workflowQuestionCatalog(version).map(({ id, common }) => ({ id, common: common !== false }))
+
+/** The form's questions for this version: questions the workflow uses and the fixed ASU requirements. */
+export function templateQuestions(version: Pick<WorkflowTemplateContent, "kind" | "steps" | "branches" | "customConditions" | "eventQuestionSettings">): { workflow: Question[]; school: Question[] } {
   const used = usedConditions(version)
   const facts = new Set(used.standard.flatMap(condition => FACTS[condition]))
-  const workflow: Question[] = []
-  for (const id of WORKFLOW_ORDER) {
-    if (!facts.has(id) || SCHOOL.has(id) || workflow.some(question => question.id === id)) continue
-    if (id === "food") workflow.push({ id, label: "Food", kind: "select", options: used.standard.some(condition => PROVIDER_CONDITIONS.has(condition)) ? FOOD_PROVIDERS : FOOD_YES_NO, section: "workflow" })
-    else if (id === "funding") workflow.push(used.standard.some(condition => SOURCE_CONDITIONS.has(condition)) ? { id, label: "Funding", kind: "select", options: FUNDING_SOURCES, section: "workflow" } : { id, label: LABELS.funding, kind: "boolean", section: "workflow" })
-    else workflow.push({ id, label: LABELS[id] ?? WORKFLOW_CONDITION_LABELS[id as StepCond] ?? id, kind: "boolean", section: "workflow" })
-  }
-  const labels = new Map((version.customConditions ?? []).map(item => [item.id, item.label]))
-  for (const id of used.custom) workflow.push({ id: `${CUSTOM_QUESTION_PREFIX}${id}`, label: labels.get(id)!, kind: "boolean", section: "workflow" })
+  const custom = new Set(used.custom.map(id => `${CUSTOM_QUESTION_PREFIX}${id}`))
+  const workflow = workflowQuestionCatalog(version).filter(question => facts.has(question.id) || custom.has(question.id))
+    .map(question => question.id.startsWith(CUSTOM_QUESTION_PREFIX) ? question : { ...workflowQuestion(question.id, used.standard), common: question.common })
   return { workflow, school: SCHOOL_IDS.map(schoolQuestion) }
 }
 
@@ -222,21 +257,29 @@ export function customConditionsError(value: unknown): string | null {
   return null
 }
 
+export const tidyQuestionLabel = (label: string) => label.trim().replace(/\?+$/, "").trim()
+
+function customQuestionNameError(label: string): string | null {
+  const name = tidyQuestionLabel(label).toLowerCase()
+  const reserved = [...workflowQuestionCatalog({}), ...SCHOOL_IDS.map(schoolQuestion), ...conditionOptions({})]
+  return reserved.some(question => tidyQuestionLabel(question.label).toLowerCase() === name) ? "Use the existing event question instead." : null
+}
+
 /** Adds a condition with the next free id (`cc-1`, `cc-2`, …). Returns the content unchanged with an error when it would be invalid. */
-export function addCustomCondition<T extends WorkflowTemplateContent>(content: T, label: string): { content: T; id: string | null; error: string | null } {
+export function addCustomCondition<T extends Pick<WorkflowTemplateContent, "customConditions">>(content: T, label: string): { content: T; id: string | null; error: string | null } {
   const list = content.customConditions ?? []
   let n = list.length + 1
   while (list.some(item => item.id === `cc-${n}`)) n++
-  const id = `cc-${n}`, next = [...list, { id, label: label.trim() }]
-  const error = customConditionsError(next)
+  const id = `cc-${n}`, next = [...list, { id, label: tidyQuestionLabel(label) }]
+  const error = customQuestionNameError(label) ?? customConditionsError(next)
   return error ? { content, id: null, error } : { content: { ...content, customConditions: next }, id, error: null }
 }
 
-export function renameCustomCondition<T extends WorkflowTemplateContent>(content: T, id: string, label: string): { content: T; error: string | null } {
+export function renameCustomCondition<T extends Pick<WorkflowTemplateContent, "customConditions">>(content: T, id: string, label: string): { content: T; error: string | null } {
   const list = content.customConditions ?? []
   if (!list.some(item => item.id === id)) return { content, error: "This custom condition no longer exists." }
-  const next = list.map(item => item.id === id ? { ...item, label: label.trim() } : item)
-  const error = customConditionsError(next)
+  const next = list.map(item => item.id === id ? { ...item, label: tidyQuestionLabel(label) } : item)
+  const error = customQuestionNameError(label) ?? customConditionsError(next)
   return error ? { content, error } : { content: { ...content, customConditions: next }, error: null }
 }
 
@@ -252,7 +295,8 @@ export function removeCustomCondition<T extends WorkflowTemplateContent>(content
   })
   const { customConditions: _old, ...rest } = content
   void _old
-  return { ...rest, ...(customConditions.length ? { customConditions } : {}), steps } as T
+  const eventQuestionSettings = content.eventQuestionSettings?.filter(setting => setting.id !== `${CUSTOM_QUESTION_PREFIX}${id}`)
+  return { ...rest, ...(customConditions.length ? { customConditions } : {}), ...(eventQuestionSettings ? { eventQuestionSettings } : {}), steps } as T
 }
 
 export interface ConditionOption { value: string; label: string; kind: "standard" | "custom" }

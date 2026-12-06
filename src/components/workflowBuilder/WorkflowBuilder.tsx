@@ -1,11 +1,11 @@
 import { useEffect, useId, useMemo, useState } from "react"
-import type { DemoState, Event, EventDayCount, StepTemplate, WorkflowBranch, WorkflowMilestoneGraph } from "../../data/types"
+import type { DemoState, Event, EventDayCount, StepTemplate, WorkflowBranch, WorkflowMilestoneGraph, WorkflowQuestionSetting } from "../../data/types"
 import { MAX_STEPS } from "../../engine/workflow"
 import { createWorkflowMilestoneGraph, EVENT_DAY_COUNTS, taskCalendarOffset, workflowMilestoneGraphError, workflowMilestoneSteps, WORKFLOW_START, WORKFLOW_DAY_ONE } from "../../engine/workflowMilestones"
 import { adoptDeadlineGroups, deadlineBinding, setTaskDeadlineGroup, withDefaultDeadlineGroups } from "../../engine/deadlineGroups"
 import { addDays } from "../../lib/dates"
 import { useRail } from "../rail/RailContext"
-import { customConditionsError } from "../../engine/eventQuestions"
+import { customConditionsError, workflowQuestionSettingsError } from "../../engine/eventQuestions"
 import { editError, graphError, insertTeamBuilderStep, type BuilderPolicy, type BuilderSnapshot, type BuilderTeam, type CustomCondition } from "./model"
 import { addMilestoneBranch, addMilestoneCheck, addMilestoneTask, moveMilestoneTask, moveMilestoneTasks, setMilestoneDayCount, syncMilestoneSnapshot } from "./milestoneCommands"
 import { MilestoneWorkflowCanvas } from "./MilestoneWorkflowCanvas"
@@ -17,6 +17,7 @@ import { moveTasksToCell, reorderTaskInCell, viewRows } from "./views/deadlineLa
 import { ownerContext, withTeamOwners } from "./teamOwner"
 import { plainTask } from "./pasteTasks"
 import { PasteTasksDialog } from "./PasteTasksDialog"
+import { ManageConditionsDialog } from "./ManageConditionsDialog"
 import "./workflowBuilder.css"
 import { sameJson } from "../../lib/sameJson"
 
@@ -32,15 +33,16 @@ export interface WorkflowBuilderProps {
   eventDate?: string
   /** Shown as the deadline views' subtitle, e.g. "General event". */
   templateName?: string
-  /** The template's own conditions. Omit to hide custom-condition editing (run flows). */
+  /** The template or run's saved custom questions. */
   customConditions?: CustomCondition[]
+  eventQuestionSettings?: WorkflowQuestionSetting[]
   event?: Event
   defaultGroups?: boolean
-  onChange: (steps: StepTemplate[], branches: WorkflowBranch[] | undefined, stepTeams: Record<string, string>, graph?: WorkflowMilestoneGraph, customConditions?: CustomCondition[]) => void | boolean
+  onChange: (steps: StepTemplate[], branches: WorkflowBranch[] | undefined, stepTeams: Record<string, string>, graph?: WorkflowMilestoneGraph, customConditions?: CustomCondition[], eventQuestionSettings?: WorkflowQuestionSetting[]) => void | boolean
 }
 
 /** Definitions are edited here; the preview never creates executable activity tasks. */
-export function WorkflowBuilder({ state, steps, branches, stepTeams, graph: inputGraph, teams, policy, eventDate: initialEventDate, templateName, customConditions, event, defaultGroups, onChange }: WorkflowBuilderProps) {
+export function WorkflowBuilder({ state, steps, branches, stepTeams, graph: inputGraph, teams, policy, eventDate: initialEventDate, templateName, customConditions, eventQuestionSettings, event, defaultGroups, onChange }: WorkflowBuilderProps) {
   const [selected, setSelected] = useState<string | null>(null)
   const [history, setHistory] = useState<BuilderSnapshot[]>([])
   const [error, setError] = useState<string | null>(null)
@@ -53,6 +55,7 @@ export function WorkflowBuilder({ state, steps, branches, stepTeams, graph: inpu
   const [notice, setNotice] = useState<string | null>(null)
   const [pendingLength, setPendingLength] = useState<{ count: EventDayCount; message: string } | null>(null)
   const [pasting, setPasting] = useState(false)
+  const [managingConditions, setManagingConditions] = useState(false)
   const [deadlineView, setDeadlineView] = useState<DeadlineView>("milestones")
   const [chosenTeamIds, setChosenTeamIds] = useState<string[]>([])
   const [deadlineLaneOrder, setDeadlineLaneOrder] = useState<string[]>([])
@@ -61,7 +64,7 @@ export function WorkflowBuilder({ state, steps, branches, stepTeams, graph: inpu
     const base = inputGraph ?? createWorkflowMilestoneGraph(steps, stepTeams)
     return defaultGroups ? withDefaultDeadlineGroups(base) : base
   }, [inputGraph, steps, stepTeams, defaultGroups])
-  const snapshot = useMemo<BuilderSnapshot>(() => ({ steps, branches, stepTeams, milestoneGraph: graph, ...(customConditions ? { customConditions } : {}) }), [steps, branches, stepTeams, graph, customConditions])
+  const snapshot = useMemo<BuilderSnapshot>(() => ({ steps, branches, stepTeams, milestoneGraph: graph, ...(customConditions ? { customConditions } : {}), ...(eventQuestionSettings ? { eventQuestionSettings } : {}) }), [steps, branches, stepTeams, graph, customConditions, eventQuestionSettings])
   const teamIds = new Set(teams.map(team => team.id))
   const unmapped = steps.filter(step => !teamIds.has(stepTeams[step.key]))
   const step = steps.find(candidate => candidate.key === selected)
@@ -86,12 +89,12 @@ export function WorkflowBuilder({ state, steps, branches, stepTeams, graph: inpu
       milestoneGraph: { ...nextGraph!, routeDependencies: false as const, routeLinksCleared: true as const },
     } : synced
     const next = withTeamOwners(snapshot, edited, owners)
-    const invalid = graphError(next.steps) ?? customConditionsError(next.customConditions) ?? (next.milestoneGraph ? workflowMilestoneGraphError(next.milestoneGraph, next.steps) ?? graphError(workflowMilestoneSteps(next.steps, next.milestoneGraph)) : "Keep the workflow stations and team branches.")
+    const invalid = graphError(next.steps) ?? customConditionsError(next.customConditions) ?? workflowQuestionSettingsError(next) ?? (next.milestoneGraph ? workflowMilestoneGraphError(next.milestoneGraph, next.steps) ?? graphError(workflowMilestoneSteps(next.steps, next.milestoneGraph)) : "Keep the workflow stations and team branches.")
     if (invalid) { setError(invalid); return false }
     const problem = editError(snapshot, next, policy, state.roles)
     if (problem) { setError(problem); return false }
     if (sameJson(snapshot, next)) return true
-    if (onChange(next.steps, next.branches, next.stepTeams, next.milestoneGraph, next.customConditions) === false) return false
+    if (onChange(next.steps, next.branches, next.stepTeams, next.milestoneGraph, next.customConditions, next.eventQuestionSettings) === false) return false
     setHistory(previous => [...previous.slice(-29), structuredClone(snapshot)])
     setError(null); setNotice(null)
     return true
@@ -155,7 +158,7 @@ export function WorkflowBuilder({ state, steps, branches, stepTeams, graph: inpu
   useEffect(() => {
     if (!selected) { rail.setWorkflowDetail(null); return }
     rail.setWorkflowDetail(<MilestoneDetails key={selected} selected={selected} snapshot={snapshot} state={state} teams={teams} policy={policy} eventDate={eventDate} event={event} onEventDate={setEventDate} onChange={commit} onInsert={insert} onSelect={openNode} onClose={close}
-      selectMode={selectMode} checkedCount={checked.size} onStartSelect={startSelect} onAssign={assign} onCancelSelect={stopSelect} onConnect={() => { stopSelect(); setConnectFrom(selected) }} />)
+      selectMode={selectMode} checkedCount={checked.size} onStartSelect={startSelect} onAssign={assign} onCancelSelect={stopSelect} onManageConditions={event ? undefined : () => setManagingConditions(true)} onConnect={() => { stopSelect(); setConnectFrom(selected) }} />)
     return () => rail.setWorkflowDetail(null)
   }, [selected, snapshot, state.roles, state.people, state.org.workflowRoleTeams, teams, policy, onChange, eventDate, event, selectMode, checked])
 
@@ -232,6 +235,7 @@ export function WorkflowBuilder({ state, steps, branches, stepTeams, graph: inpu
     </div>
   </div>
   const actions = <>
+    {!event && <button type="button" className="btn small" onClick={() => { stopSelect(); setManagingConditions(true) }}>Manage conditions</button>}
     <MenuButton label="Add" items={[
       { label: "Paste tasks", onSelect: () => { stopSelect(); setPasting(true) }, disabled: steps.length >= MAX_STEPS },
       ...(graph.deadlineGroups ? [{ label: "Deadline group", onSelect: () => selectDeadlineGroup(NEW_DEADLINE_GROUP) }] : [
@@ -241,7 +245,7 @@ export function WorkflowBuilder({ state, steps, branches, stepTeams, graph: inpu
     ]} />
     <button type="button" className="btn small" aria-label="Undo edit" disabled={!history.length} onClick={() => {
       const previous = history[history.length - 1]
-      if (!previous || onChange(previous.steps, previous.branches, previous.stepTeams, previous.milestoneGraph, previous.customConditions) === false) return
+      if (!previous || onChange(previous.steps, previous.branches, previous.stepTeams, previous.milestoneGraph, previous.customConditions, previous.eventQuestionSettings) === false) return
       setHistory(items => items.slice(0, -1)); setError(null); setNotice(null); setConnectFrom(null); stopSelect()
     }}><span aria-hidden="true">↶</span> Undo</button>
   </>
@@ -264,6 +268,7 @@ export function WorkflowBuilder({ state, steps, branches, stepTeams, graph: inpu
     {connectFrom && <p className="small" role="status">Choose the task that waits for “{steps.find(candidate => candidate.key === connectFrom)?.title}”. <button type="button" className="link" onClick={() => setConnectFrom(null)}>Cancel connection</button></p>}
     {!graph.deadlineGroups && unmapped.length > 0 && <div className="wfb-unassigned" role="status"><span>{unmapped.length} task{unmapped.length === 1 ? " needs" : "s need"} a team:</span>{unmapped.map(candidate => <button type="button" className="link" key={candidate.key} onClick={() => select(candidate.key)}>{candidate.title || "Untitled task"}</button>)}</div>}
     {!graph.deadlineGroups && <div className="wfb-adopt"><span>Deadline groups: merge this workflow's deadlines into up to 8 groups. Deadlines only move earlier; school dates stay.</span><button type="button" className="btn small" onClick={adoptGroups}>Use deadline groups</button></div>}
+    {managingConditions && <ManageConditionsDialog snapshot={snapshot} policy={policy} onChange={commit} onClose={() => setManagingConditions(false)} />}
     {pasting && <PasteTasksDialog snapshot={snapshot} teams={teams} selected={selected && steps.some(item => item.key === selected) ? selected : null} onClose={() => setPasting(false)}
       onAdd={(next, keys) => { if (!commit(next)) return false; setNotice(`Added ${keys.length} task${keys.length === 1 ? "" : "s"}.`); return true }} />}
     {graph.deadlineGroups ? <DeadlineWorkflowViews snapshot={snapshot} teams={teams} templateName={templateName ?? "Workflow"} view={deadlineView} onView={setDeadlineView} filter={teamFilter} onFilter={setChosenTeamIds} duration={duration} actions={actions}>

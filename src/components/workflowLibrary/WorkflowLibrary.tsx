@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useRef, useState, type MutableRefObject, type ReactNode } from "react"
 import { useStore } from "../../data/store"
-import type { StepTemplate, WorkflowBranch, WorkflowTemplate, WorkflowTemplateDraft, WorkflowMilestoneGraph, DemoState } from "../../data/types"
+import type { StepTemplate, WorkflowBranch, WorkflowTemplate, WorkflowTemplateDraft, WorkflowMilestoneGraph, WorkflowQuestionSetting, DemoState } from "../../data/types"
 import { getWorkflowTemplates, originalWorkflowPreset, publishedWorkflowTemplates, STANDARD_WORKFLOW_TEMPLATE_ID, workflowTemplatePublishError } from "../../data/workflowTemplates"
 import { WorkflowBuilder } from "../workflowBuilder/WorkflowBuilder"
 import { createDisplayMilestoneGraph } from "../../engine/workflowMilestones"
@@ -116,10 +116,11 @@ function TemplateEditor({ template, archived, picker, badges, onSelect, flush, n
     return () => window.removeEventListener("beforeunload", warn)
   }, [pending, persistenceFailed])
   // Rail details refresh the library. A stable callback prevents the child effect feeding that context forever.
-  const update = useCallback((steps: StepTemplate[], branches?: WorkflowBranch[], stepTeams = draft.teamMap?.stepTeams ?? {}, milestoneGraph?: WorkflowMilestoneGraph, customConditions?: { id: string; label: string }[]) => {
-    const { customConditions: _old, ...rest } = draft
+  const update = useCallback((steps: StepTemplate[], branches?: WorkflowBranch[], stepTeams = draft.teamMap?.stepTeams ?? {}, milestoneGraph?: WorkflowMilestoneGraph, customConditions?: { id: string; label: string }[], eventQuestionSettings?: WorkflowQuestionSetting[]) => {
+    const { customConditions: _old, eventQuestionSettings: _settings, ...rest } = draft
     void _old
-    setDraft({ ...rest, ...(customConditions?.length ? { customConditions } : {}), steps, branches, milestoneGraph, teamMap: { version: 1, workflowId: template.id, stepTeams } })
+    void _settings
+    setDraft({ ...rest, ...(customConditions?.length ? { customConditions } : {}), ...(eventQuestionSettings?.length ? { eventQuestionSettings } : {}), steps, branches, milestoneGraph, teamMap: { version: 1, workflowId: template.id, stepTeams } })
   }, [draft, template.id])
   const latest = template.versions[template.versions.length - 1]
   const saveVersion = () => {
@@ -259,6 +260,6 @@ function TemplateEditor({ template, archived, picker, badges, onSelect, flush, n
     {confirming === "version" && <ConfirmDialog title="Restore version to draft?" message={`Version ${versionToRestore} will replace your current draft. Save it as a new version when ready.`} confirmLabel="Restore to draft" onConfirm={restoreVersion} onCancel={() => setConfirming(null)} />}
     {confirming === "discard" && latest && <ConfirmDialog title="Discard draft" message={`Discard this draft? The editor goes back to Version ${latest.version}. Saved versions and activities are not changed.`} confirmLabel="Discard draft" onConfirm={discardDraft} onCancel={() => setConfirming(null)} />}
     {confirming === "restore" && <ConfirmDialog title="Restore preset" message="Restore the original Platypus preset? This replaces the current draft. Saved versions and activities are not changed. Save version to keep it." confirmLabel="Restore preset" onConfirm={restorePreset} onCancel={() => setConfirming(null)} />}
-    <WorkflowBuilder defaultGroups key={revision} state={state} steps={draft.steps} branches={draft.branches} stepTeams={draft.teamMap?.stepTeams ?? {}} teams={state.org.workflowTeams ?? []} policy={draft.kind} graph={draft.milestoneGraph} templateName={draft.name} customConditions={draft.customConditions ?? []} onChange={update} />
+    <WorkflowBuilder defaultGroups key={revision} state={state} steps={draft.steps} branches={draft.branches} stepTeams={draft.teamMap?.stepTeams ?? {}} teams={state.org.workflowTeams ?? []} policy={draft.kind} graph={draft.milestoneGraph} templateName={draft.name} customConditions={draft.customConditions ?? []} eventQuestionSettings={draft.eventQuestionSettings} onChange={update} />
   </div>
 }

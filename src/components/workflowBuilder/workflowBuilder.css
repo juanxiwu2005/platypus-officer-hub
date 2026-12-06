@@ -87,3 +87,13 @@
 .wfb-paste textarea { width: 100%; }
 .wfb-paste-preview { max-height: 140px; overflow: auto; margin: 0; padding-left: var(--s7); }
 .wfb-paste p { margin: 0; }
+
+.wfl-dialog.wfb-condition-dialog { width: min(100%, 680px); }
+.wfb-condition-list { display: grid; padding: 0; margin: 0; list-style: none; }
+.wfb-condition-list > li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; min-width: 0; gap: var(--s2) var(--s4); padding-block: var(--s2); border-top: 1px solid var(--line); }
+.wfb-condition-list > li.is-drop-target { box-shadow: inset 0 2px var(--accent); }
+.wfb-condition-title { flex: 1 1 10rem; min-width: 0; overflow-wrap: anywhere; }
+.wfb-condition-list .action-row { flex-wrap: wrap; }
+.wfb-condition-list .check-label { font-size: var(--fs-sm); }
+.wfb-condition-handle { padding-inline: var(--s3); font-size: var(--fs-lg); cursor: grab; touch-action: none; user-select: none; }
+.wfb-condition-school { display: flex; flex-wrap: wrap; gap: var(--s2) var(--s5); margin: var(--s3) 0 0; padding-inline-start: var(--s5); }

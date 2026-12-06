@@ -155,13 +155,29 @@ export function PlanForm({ card, onDone, mode }: { card: FormCard; onDone: PlanD
     const next = answerQuestion(f, question, value)
     edit(Object.fromEntries((["venue", "food", "funding", "speaker", "checks", "customChecks"] as const).filter(key => next[key] !== f[key]).map(key => [key, next[key]])))
   }
-  const control = (question: Question) => question.kind === "select"
+  const hasConditionSettings = !!version?.eventQuestionSettings?.length
+  const rendersAsSelect = (question: Question) => question.kind === "select"
+    && !(hasConditionSettings && question.id === "food" && question.options?.length === 2)
+  const control = (question: Question) => rendersAsSelect(question)
     ? <label key={question.id}>{question.label}<select aria-label={question.label} value={String(questionValue(question, fields))} onChange={e => answer(question, e.target.value)}>{question.options!.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</select></label>
-    : <label key={question.id} className="check-chip"><input type="checkbox" checked={questionValue(question, fields) === true} onChange={e => answer(question, e.target.checked)} />{question.label}</label>
+    : <label key={question.id} className="check-chip"><input type="checkbox" checked={questionValue(question, fields) === (question.kind === "select" ? "yes" : true)}
+      onChange={e => answer(question, question.kind === "select" ? e.target.checked ? "yes" : "no" : e.target.checked)} />{question.label}</label>
   const group = (list: Question[]) => <>
     {list.some(question => question.kind === "select") && <div className="form-3">{list.filter(question => question.kind === "select").map(control)}</div>}
     {list.some(question => question.kind === "boolean") && <div className="check-chips">{list.filter(question => question.kind === "boolean").map(control)}</div>}
   </>
+  // An authored order is preserved across both selects and chips.
+  const orderedGroup = (list: Question[]) => {
+    const blocks: Question[][] = []
+    for (const question of list) {
+      const last = blocks.at(-1)
+      if (last && rendersAsSelect(last[0]) === rendersAsSelect(question)) last.push(question)
+      else blocks.push([question])
+    }
+    return blocks.map(block => <div key={block[0].id} className={rendersAsSelect(block[0]) ? "form-3" : "check-chips"}>{block.map(control)}</div>)
+  }
+  const common = questions.workflow.filter(question => question.common !== false)
+  const more = questions.workflow.filter(question => question.common === false)
   const titles = (refs: { title: string }[]) => refs.map(ref => ref.title).join(", ")
   const waitKey = (item: { task: { key: string }; skipped: { key: string } }) => `${item.task.key}>${item.skipped.key}`
   const flaggedKeys = new Set(plan?.flagged.map(waitKey))
@@ -207,7 +223,11 @@ export function PlanForm({ card, onDone, mode }: { card: FormCard; onDone: PlanD
     {finals && <p className="small late-text" role="alert" data-testid="finals-warning">{fmtLong(date)} is during {finals.label}. ASU does not allow events then ({sourceName("R13")}).</p>}
     {questions.workflow.length > 0 && <fieldset className="event-has" data-testid="workflow-questions">
       <legend>This event has…</legend>
-      {group(questions.workflow)}
+      {hasConditionSettings ? orderedGroup(common) : group(common)}
+      {more.length > 0 && <details className="event-more-conditions" key={`${workflowChoice?.templateId}:${workflowChoice?.templateVersion}`} data-testid="more-event-conditions">
+        <summary>More conditions</summary>
+        {orderedGroup(more)}
+      </details>}
     </fieldset>}
     <fieldset className="event-has" data-testid="school-questions">
       <legend>ASU requirements</legend>

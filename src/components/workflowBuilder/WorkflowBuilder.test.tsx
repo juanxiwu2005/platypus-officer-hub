@@ -17,9 +17,9 @@ const seeded = seedDemo(undefined, "v2")
 function App({ initial, state = seeded, allowSave = () => true }: { initial: BuilderSnapshot; state?: DemoState; allowSave?: () => boolean }) {
   const [snapshot, setSnapshot] = useState(initial)
   latest = snapshot
-  return <RailProvider><WorkflowBuilder state={state} steps={snapshot.steps} branches={snapshot.branches} stepTeams={snapshot.stepTeams} graph={snapshot.milestoneGraph} teams={teams} policy="custom" customConditions={snapshot.customConditions} onChange={(steps, branches, stepTeams, milestoneGraph, customConditions) => {
+  return <RailProvider><WorkflowBuilder state={state} steps={snapshot.steps} branches={snapshot.branches} stepTeams={snapshot.stepTeams} graph={snapshot.milestoneGraph} teams={teams} policy="custom" customConditions={snapshot.customConditions} eventQuestionSettings={snapshot.eventQuestionSettings} onChange={(steps, branches, stepTeams, milestoneGraph, customConditions, eventQuestionSettings) => {
     if (!allowSave()) return false
-    setSnapshot({ steps, branches, stepTeams, milestoneGraph, ...(customConditions ? { customConditions } : {}) })
+    setSnapshot({ steps, branches, stepTeams, milestoneGraph, ...(customConditions ? { customConditions } : {}), ...(eventQuestionSettings ? { eventQuestionSettings } : {}) })
   }} /><Details /></RailProvider>
 }
 const show = (steps = [task("A"), task("B", ["A"])], state?: DemoState, extra: Partial<BuilderSnapshot> = {}) => render(<App state={state} initial={{ steps, branches: [{ id: "speaker", title: "Speaker", side: "before_event", order: 1, conditions: ["speaker"] }], stepTeams: Object.fromEntries(steps.map(step => [step.key, "events"])), ...extra }} />)
@@ -387,7 +387,7 @@ describe("manual workflow builder", () => {
     fireEvent.click(screen.getByRole("button", { name: "Undo edit" }))
     expect(latest).toEqual(before)
   })
-  it("adds, renames and safely deletes a question in the task's Advanced details", () => {
+  it("sets a task condition in Advanced and renames or safely removes it in Manage conditions", () => {
     show([{ ...task("A"), placement: { branchId: "main", order: 0 }, cond: undefined }, task("B", ["A"])], undefined, { customConditions: [] })
     fireEvent.click(screen.getByRole("button", { name: "Edit A" }))
     advanced()
@@ -407,19 +407,37 @@ describe("manual workflow builder", () => {
     fireEvent.click(screen.getByRole("button", { name: "Add question" }))
     expect(screen.getByRole("alert").textContent).toMatch(/different/)
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }))
-    fireEvent.click(screen.getByText("Manage questions"))
-    fireEvent.click(screen.getByRole("button", { name: "Rename question" }))
-    fireEvent.change(screen.getByLabelText("Question text"), { target: { value: "Stream online" } })
-    fireEvent.click(screen.getByRole("button", { name: "Save question" }))
+    const details = within(screen.getByTestId("workflow-builder-details"))
+    fireEvent.click(details.getByRole("button", { name: "Manage conditions" }))
+    const dialog = () => within(screen.getByRole("dialog", { name: "Manage conditions" }))
+    fireEvent.click(dialog().getByRole("button", { name: "Rename Livestream" }))
+    fireEvent.change(dialog().getByLabelText("Question text"), { target: { value: "Stream online" } })
+    fireEvent.click(dialog().getByRole("button", { name: "Save question" }))
+    fireEvent.click(dialog().getByRole("button", { name: "Save conditions" }))
     expect(latest.customConditions).toEqual([{ id: "cc-1", label: "Stream online" }])
-    fireEvent.click(screen.getByRole("button", { name: "Delete question" }))
-    const confirm = screen.getByRole("button", { name: "Confirm delete question" }) as HTMLButtonElement
+    fireEvent.click(details.getByRole("button", { name: "Manage conditions" }))
+    fireEvent.click(dialog().getByRole("button", { name: "Delete Stream online" }))
+    const confirm = dialog().getByRole("button", { name: "Confirm delete question" }) as HTMLButtonElement
     expect(confirm.disabled).toBe(true)
-    fireEvent.change(screen.getByLabelText("For tasks using this question"), { target: { value: "always" } })
+    fireEvent.change(dialog().getByLabelText("For tasks using this question"), { target: { value: "always" } })
     fireEvent.click(confirm)
+    fireEvent.click(dialog().getByRole("button", { name: "Save conditions" }))
     expect(latest.customConditions).toEqual([])
     expect(latest.steps.find(step => step.key === "A")!.customCond).toBeUndefined()
     expect(condition().getByRole("button", { name: "Always" }).getAttribute("aria-pressed")).toBe("true")
+  })
+  it("reorders and hides a common question without changing task predicates, and undoes both together", () => {
+    show()
+    const before = structuredClone(latest.steps)
+    fireEvent.click(within(screen.getByTestId("workflow-builder")).getByRole("button", { name: "Manage conditions" }))
+    const dialog = within(screen.getByRole("dialog", { name: "Manage conditions" }))
+    fireEvent.click(dialog.getByRole("checkbox", { name: "Common: Guest speaker or performer" }))
+    fireEvent.click(dialog.getByRole("button", { name: "Move Guest speaker or performer up" }))
+    fireEvent.click(dialog.getByRole("button", { name: "Save conditions" }))
+    expect(latest.eventQuestionSettings?.slice(0, 3)).toEqual([{ id: "food", common: true }, { id: "speaker", common: false }, { id: "funding", common: true }])
+    expect(latest.steps).toEqual(before)
+    fireEvent.click(screen.getByRole("button", { name: "Undo edit" }))
+    expect(latest.eventQuestionSettings).toBeUndefined()
   })
   it("lets a custom workflow add questions even with none previously saved", () => {
     show()

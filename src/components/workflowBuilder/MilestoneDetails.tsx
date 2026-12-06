@@ -4,10 +4,10 @@ import { roleLabels } from "../../data/structure"
 import { officers } from "../../data/permissions"
 import { coreCondition, isAsuStep, isCoreStep } from "../../engine/workflowPolicy"
 import { EVENT_STEPS } from "../../engine/playbooks"
-import { branchConditions, conditionLabel, conditionsOf, placementOf, resolveBranches } from "../../engine/workflowBranches"
+import { conditionLabel, conditionsOf, placementOf, resolveBranches } from "../../engine/workflowBranches"
 import { taskCalendarOffset, workflowMilestoneDates, workflowMilestoneTaskDate, WORKFLOW_START, WORKFLOW_DONE } from "../../engine/workflowMilestones"
 import { addDeadlineGroup, deadlineBinding, deadlineGroupLabel, deadlineGroupOf, deadlineTaskBinding, MAX_DEADLINE_GROUPS, moveDeadlineGroup, removeDeadlineGroup, setTaskDeadlineGroup, sortedDeadlineGroups, type DeadlineRule } from "../../engine/deadlineGroups"
-import { conditionOptions, customConditionsError, templateQuestions } from "../../engine/eventQuestions"
+import { addCustomCondition, conditionOptions, MAX_CUSTOM_CONDITION_LABEL, tidyQuestionLabel } from "../../engine/eventQuestions"
 import { addDays, fmtLong } from "../../lib/dates"
 import { WorkflowEffortInput } from "../setup/WorkflowEffortInput"
 import { builderDeletionReason, deleteBuilderStep, type BuilderPolicy, type BuilderSnapshot, type BuilderTeam } from "./model"
@@ -16,6 +16,7 @@ import { ownerContext, ownerGroups, ownerOptionLabel, teamDefaultOwner } from ".
 import { teamTone } from "../../engine/teamOrgChart"
 import { waitOptions, WORKFLOW_DEPENDENCIES_VISIBLE } from "./waitsFor"
 import { WaitsForCombobox } from "./WaitsForCombobox"
+import { changeTaskCondition, hasFixedCondition, taskConditionSituations } from "./taskCondition"
 
 interface Props {
   selected: string; snapshot: BuilderSnapshot; state: DemoState; teams: BuilderTeam[]; policy: BuilderPolicy; eventDate: string; event?: Event
@@ -26,6 +27,7 @@ interface Props {
   onStartSelect: (branchId: string) => void; onAssign: (branchId: string) => void; onCancelSelect: () => void
   /** Starts the canvas connect mode from the selected task. */
   onConnect: () => void
+  onManageConditions?: () => void
 }
 const stepCount = (count: number) => `${count} step${count === 1 ? "" : "s"}`
 export function milestoneStationTitle(graph: WorkflowMilestoneGraph, steps: StepTemplate[], id: string): string {
@@ -109,7 +111,7 @@ function BranchDetails({ selected, snapshot, graph, teams, onChange, onSelect, o
   </>
 }
 
-function TaskDetails({ step, graph, snapshot, state, teams, policy, eventDate, onChange, onInsert, onClose, onConnect, event }: Props & { step: StepTemplate; graph: WorkflowMilestoneGraph }) {
+function TaskDetails({ step, graph, snapshot, state, teams, policy, eventDate, onChange, onInsert, onClose, onConnect, onManageConditions, event }: Props & { step: StepTemplate; graph: WorkflowMilestoneGraph }) {
   const { steps } = snapshot
   const [deadlineNote, setDeadlineNote] = useState<{ text: string; error: boolean } | null>(null)
   const patch = (value: Partial<StepTemplate>) => onChange({ ...snapshot, steps: steps.map(item => item.key === step.key ? { ...item, ...value } : item) })
@@ -172,7 +174,7 @@ function TaskDetails({ step, graph, snapshot, state, teams, policy, eventDate, o
     <details className="wfb-advanced">
       <summary>Advanced</summary>
       <div className="form-stack">
-        <ConditionField step={step} snapshot={snapshot} policy={policy} event={event} included={!!event && state.nodes.some(node => node.eventId === event.id && node.stepKey === step.key)} onChange={onChange} />
+        <ConditionField step={step} snapshot={snapshot} policy={policy} event={event} included={!!event && state.nodes.some(node => node.eventId === event.id && node.stepKey === step.key)} onChange={onChange} onManage={onManageConditions} />
         {!groups && <label>Team branch<select value={route?.id ?? "__main__"} onChange={event => onChange(moveMilestoneTask(snapshot, step.key, event.target.value))}><option value="__main__">Main line</option>{graph.teamBranches.map(branch => <option key={branch.id} value={branch.id}>{teams.find(team => team.id === branch.teamId)?.name ?? "Choose team"} · {milestoneStationTitle(graph, steps, branch.fromId)} → {milestoneStationTitle(graph, steps, branch.toId)}</option>)}</select></label>}
         <label>Details<textarea aria-label="Details" rows={4} maxLength={400} value={step.why} onChange={event => patch({ why: event.target.value })} /></label>
         {locked && <p className="small muted">Locked by a school rule.</p>}
@@ -212,80 +214,38 @@ function WaitsForFields({ step, graph, snapshot, teams, eventDate, patch }: Pick
     </div>
 }
 
-type CustomQuestion = NonNullable<BuilderSnapshot["customConditions"]>[number]
-const tidyQuestion = (label: string) => label.trim().replace(/\?+$/, "").trim()
 
 /** Only a deliberate editor action replaces an older step's combined predicates. */
-function ConditionField({ step, snapshot, policy, event, included, onChange }: { step: StepTemplate; snapshot: BuilderSnapshot; policy: BuilderPolicy; event?: Event; included: boolean; onChange: (next: BuilderSnapshot) => boolean }) {
+function ConditionField({ step, snapshot, policy, event, included, onChange, onManage }: { step: StepTemplate; snapshot: BuilderSnapshot; policy: BuilderPolicy; event?: Event; included: boolean; onChange: (next: BuilderSnapshot) => boolean; onManage?: () => void }) {
   const { steps, branches } = snapshot
   const custom = snapshot.customConditions ?? []
   const definitions = resolveBranches(steps, branches)
-  const situations = definitions.filter(item => branchConditions(item).length > 0 && (policy === "standard" || branches?.some(branch => branch.id === item.id) || steps.some(task => placementOf(task).branchId === item.id)))
+  const situations = taskConditionSituations(snapshot, policy)
   const builtIns = conditionOptions({}).filter(option => option.kind === "standard")
-  const fixed = (task: StepTemplate) => isAsuStep(task) || (policy === "standard" && isCoreStep(task))
+  const fixed = hasFixedCondition(step, policy)
   const placement = placementOf(step)
   const currentCustom = custom.find(item => item.id === step.customCond)
-  const predicates = fixed(step) && policy === "standard" && isCoreStep(step)
+  const predicates = fixed && policy === "standard" && isCoreStep(step)
     ? [coreCondition(step)].filter((cond): cond is StepCond => !!cond)
     : conditionsOf(step, definitions)
-  const summary = [...new Set(predicates.map(conditionLabel)), ...(currentCustom && !fixed(step) ? [currentCustom.label] : [])]
+  const summary = [...new Set(predicates.map(conditionLabel)), ...(currentCustom && !fixed ? [currentCustom.label] : [])]
   const current = currentCustom ? `custom:${currentCustom.id}` : step.cond ? `condition:${step.cond}` : situations.some(item => item.id === placement.branchId) ? `branch:${placement.branchId}` : ""
   const fieldId = useId()
   const [choosing, setChoosing] = useState(false)
   const [adding, setAdding] = useState(false)
   const [label, setLabel] = useState("")
   const [error, setError] = useState<string | null>(null)
-  const [managing, setManaging] = useState("")
-  const [editing, setEditing] = useState(false)
-  const [removing, setRemoving] = useState(false)
-  const [replacement, setReplacement] = useState("")
-  const active = custom.find(item => item.id === managing) ?? currentCustom ?? custom[0]
-  const affected = active ? steps.filter(item => item.customCond === active.id) : []
-
-  const changeTask = (item: StepTemplate, choice: string): StepTemplate => {
-    const { cond: _oldCondition, customCond: _oldQuestion, ...rest } = item
-    void _oldCondition; void _oldQuestion
-    const priorBranch = placementOf(item).branchId
-    const branchId = choice.startsWith("branch:") ? choice.slice(7) : situations.some(definition => definition.id === priorBranch) ? "main" : priorBranch
-    const branch = situations.find(value => value.id === branchId)
-    return { ...rest, placement: { branchId, order: placementOf(item).order }, stepKind: choice ? "situation" : "core",
-      ...(branch ? { phase: branch.side === "after_event" ? "close" : "prepare" } : {}),
-      ...(choice.startsWith("condition:") ? { cond: choice.slice(10) as StepCond } : {}),
-      ...(choice.startsWith("custom:") ? { customCond: choice.slice(7) } : {}) }
-  }
-  const choose = (choice: string, questions = custom) => onChange({ ...snapshot, customConditions: questions,
-    steps: steps.map(item => item.key === step.key ? changeTask(item, choice) : item) })
-  const clearEdit = () => { setAdding(false); setEditing(false); setRemoving(false); setReplacement(""); setLabel(""); setError(null) }
-  const saveQuestions = (next: CustomQuestion[], save: () => boolean) => {
-    const name = tidyQuestion(label).toLowerCase()
-    const school = templateQuestions({ kind: policy, steps, branches }).school
-    const duplicate = [...builtIns, ...school].some(item => tidyQuestion(item.label).toLowerCase() === name)
-    const problem = duplicate ? "Use the existing event question instead." : customConditionsError(next)
-    if (problem) { setError(problem); return }
-    if (save()) { clearEdit(); setChoosing(false) }
-  }
+  useEffect(() => { setChoosing(false); setAdding(false); setLabel(""); setError(null) }, [current])
+  const choose = (choice: string, next: BuilderSnapshot = snapshot) => onChange({ ...next,
+    steps: steps.map(item => item.key === step.key ? changeTaskCondition(item, choice, situations) : item) })
+  const clearEdit = () => { setAdding(false); setLabel(""); setError(null) }
   const add = () => {
-    let n = custom.length + 1
-    while (custom.some(item => item.id === `cc-${n}`)) n++
-    const id = `cc-${n}`, next = [...custom, { id, label: tidyQuestion(label) }]
-    saveQuestions(next, () => choose(`custom:${id}`, next))
-  }
-  const rename = () => {
-    if (!active) return
-    const next = custom.map(item => item.id === active.id ? { ...item, label: tidyQuestion(label) } : item)
-    saveQuestions(next, () => onChange({ ...snapshot, customConditions: next }))
-  }
-  const remove = () => {
-    if (!active || affected.some(fixed) || (affected.length && !replacement)) return
-    const next = custom.filter(item => item.id !== active.id)
-    const changed = steps.map(item => {
-      if (item.customCond !== active.id) return item
-      return replacement === "always" ? changeTask(item, "") : { ...item, customCond: replacement }
-    })
-    if (onChange({ ...snapshot, steps: changed, customConditions: next })) { clearEdit(); setManaging("") }
+    const result = addCustomCondition(snapshot, label)
+    if (result.error || !result.id) { setError(result.error); return }
+    if (choose(`custom:${result.id}`, result.content)) { clearEdit(); setChoosing(false) }
   }
   const description = summary.length ? summary.join(" and ") : "Always"
-  if (event || fixed(step)) {
+  if (event || fixed) {
     return <div className="form-stack tight">
       <strong className="small">When this task applies</strong>
       <span className="small">{isAsuStep(step) ? "School requirement" : !event ? `Fixed template rule · ${description}` : description}</span>
@@ -317,38 +277,12 @@ function ConditionField({ step, snapshot, policy, event, included, onChange }: {
     {summary.length > 1 && <p className="small muted">Existing rules: {description}. Choosing a different rule replaces them.</p>}
     {currentCustom && <p className="small muted">New event asks “{currentCustom.label}?” and creates this task on Yes.</p>}
     {adding && <div className="form-stack tight">
-      <label>New question<input value={label} maxLength={60} onChange={change => setLabel(change.target.value)} autoFocus /></label>
+      <label>New question<input value={label} maxLength={MAX_CUSTOM_CONDITION_LABEL} onChange={change => setLabel(change.target.value)} autoFocus /></label>
       <span className="small muted">The task is created if the answer is Yes.</span>
-      <div className="action-row"><button type="button" className="btn small" disabled={!tidyQuestion(label)} onClick={add}>Add question</button>
+      <div className="action-row"><button type="button" className="btn small" disabled={!tidyQuestionLabel(label)} onClick={add}>Add question</button>
         <button type="button" className="btn small" onClick={clearEdit}>Cancel</button></div>
     </div>}
-    {active && !adding && <details>
-      <summary>Manage questions</summary>
-      <div className="form-stack tight">
-        <label>Question<select value={active.id} onChange={change => { setManaging(change.target.value); clearEdit() }}>
-          {custom.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
-        </select></label>
-        {!!affected.length && <p className="small muted">Used by {affected.map(item => item.title).join(", ")}.</p>}
-        {!editing && !removing && <div className="action-row">
-          <button type="button" className="btn small" onClick={() => { setLabel(active.label); setEditing(true) }}>Rename question</button>
-          <button type="button" className="btn small wfb-danger" disabled={affected.some(fixed)} onClick={() => setRemoving(true)}>Delete question</button>
-        </div>}
-        {editing && <div className="form-stack tight">
-          <label>Question text<input value={label} maxLength={60} onChange={change => setLabel(change.target.value)} /></label>
-          <div className="action-row"><button type="button" className="btn small" disabled={!tidyQuestion(label)} onClick={rename}>Save question</button>
-            <button type="button" className="btn small" onClick={clearEdit}>Cancel</button></div>
-        </div>}
-        {removing && <div className="form-stack tight" role="group" aria-label="Confirm question deletion">
-          <strong>Delete “{active.label}”?</strong>
-          {!!affected.length && <label>For tasks using this question<select value={replacement} onChange={change => setReplacement(change.target.value)}>
-            <option value="">Choose what happens</option><option value="always">Always create these tasks</option>
-            {custom.filter(item => item.id !== active.id).map(item => <option key={item.id} value={item.id}>Ask “{item.label}?” instead</option>)}
-          </select></label>}
-          <div className="action-row"><button type="button" className="btn small wfb-danger" disabled={!!affected.length && !replacement} onClick={remove}>Confirm delete question</button>
-            <button type="button" className="btn small" onClick={clearEdit}>Cancel</button></div>
-        </div>}
-      </div>
-    </details>}
+    {onManage && <button type="button" className="link" onClick={onManage}>Manage conditions</button>}
     {error && <p className="small late-text" role="alert">{error}</p>}
   </div>
 }
