@@ -1,17 +1,11 @@
-import type { StepTemplate } from "../../../data/types"
+import type { StepTemplate, WorkflowMilestoneGraph } from "../../../data/types"
 import { deadlineGroupLabel, deadlineGroupOf, setTaskDeadlineGroup, sortedDeadlineGroups, taskClusters, type DeadlineGroup } from "../../../engine/deadlineGroups"
-import { workflowMilestoneSteps } from "../../../engine/workflowMilestones"
 import { isAsuStep } from "../../../engine/workflowPolicy"
 import type { BuilderSnapshot } from "../model"
 import { setMilestoneTaskTeam } from "../milestoneCommands"
 import { teamTone } from "../../../engine/teamOrgChart"
 
-/**
- * Pure layout for the three deadline views (Compact, Detailed, Milestone) of one workflow draft. Every view reads the same
- * BuilderSnapshot; nothing here stores a cluster or a date. Team Route ≠ Task Dependency: "waits for" and "unlocks" come
- * from workflowMilestoneSteps, which with `routeDependencies: false` is the explicit Waits for list only.
- */
-export type DeadlineViewMode = "compact" | "detailed" | "milestone"
+/** Shared projection for the Milestones and Lanes views. */
 export interface ViewTeam { id: string; name: string; tone?: number }
 /** A team row; `tone` is the `wfx-tone-*` suffix of the team's colour (teamTone; "none" without a team). */
 export interface ViewRow extends Omit<ViewTeam, "tone"> { tone: string }
@@ -19,18 +13,17 @@ export interface ViewColumn { group: DeadlineGroup; label: string; eventDay: boo
 
 /** Tasks whose team is not in the list are shown in one muted row, so no task disappears from a view. */
 export const NO_TEAM_ID = ""
-export const MAX_CELL_CARDS = 2
 
 export const cellId = (teamId: string, groupId: string) => `${teamId}\u0000${groupId}`
 /** The team's chosen colour, else its position (teamTone), the same colour as People & teams. */
 const toneOf = (teams: readonly ViewTeam[], teamId: string) => String(teamTone(teams, teamId) ?? "none")
 
-/** Team rows in organization order, filtered by the team filter (`null` is All). */
-export function viewRows(snapshot: BuilderSnapshot, teams: readonly ViewTeam[], filter: string | null): ViewRow[] {
+/** Team rows in organization order, filtered by the team filter (an empty selection is All). */
+export function viewRows(snapshot: BuilderSnapshot, teams: readonly ViewTeam[], filter: readonly string[]): ViewRow[] {
   const known = new Set(teams.map(team => team.id))
   const orphan = snapshot.steps.some(step => !known.has(snapshot.stepTeams[step.key] ?? NO_TEAM_ID))
   const rows: ViewRow[] = [...teams.map(team => ({ ...team, tone: toneOf(teams, team.id) })), ...(orphan ? [{ id: NO_TEAM_ID, name: "No team", tone: "none" }] : [])]
-  return filter === null ? rows : rows.filter(row => row.id === filter)
+  return filter.length ? rows.filter(row => filter.includes(row.id)) : rows
 }
 
 const rowOf = (snapshot: BuilderSnapshot, teams: readonly ViewTeam[], key: string) => {
@@ -39,7 +32,7 @@ const rowOf = (snapshot: BuilderSnapshot, teams: readonly ViewTeam[], key: strin
 }
 
 /** Team × group → task keys, in the authored task order. Only rows that pass the filter are included. */
-export function viewCells(snapshot: BuilderSnapshot, teams: readonly ViewTeam[], filter: string | null): Map<string, string[]> {
+export function viewCells(snapshot: BuilderSnapshot, teams: readonly ViewTeam[], filter: readonly string[]): Map<string, string[]> {
   const graph = snapshot.milestoneGraph, cells = new Map<string, string[]>()
   if (!graph?.deadlineGroups) return cells
   const rowIds = new Set(viewRows(snapshot, teams, filter).map(row => row.id))
@@ -48,82 +41,22 @@ export function viewCells(snapshot: BuilderSnapshot, teams: readonly ViewTeam[],
   return cells
 }
 
-/**
- * Columns for a view. Compact hides a group with no visible task, except the event day (T0), which always shows.
- * Detailed and Milestone show every group, including empty ones the author has just made.
- */
-export function viewColumns(snapshot: BuilderSnapshot, mode: DeadlineViewMode, teams: readonly ViewTeam[], filter: string | null): ViewColumn[] {
-  const graph = snapshot.milestoneGraph
-  if (!graph?.deadlineGroups) return []
-  const used = new Set([...viewCells(snapshot, teams, filter).keys()].map(id => id.split("\u0000")[1]))
-  return sortedDeadlineGroups(graph)
-    .filter(group => mode !== "compact" || group.offsetDays === 0 || used.has(group.id))
-    .map(group => ({ group, label: deadlineGroupLabel(group.offsetDays), eventDay: group.offsetDays === 0 }))
-}
-
-/** At most two cards show unless the cell is expanded or holds the selected task. */
-export function visibleCellKeys(keys: readonly string[], expanded: boolean, selected: string | null, max = MAX_CELL_CARDS): { shown: string[]; hidden: number } {
-  if (expanded || keys.length <= max || (selected !== null && keys.includes(selected))) return { shown: [...keys], hidden: 0 }
-  return { shown: keys.slice(0, max), hidden: keys.length - max }
+/** Every deadline group in chronological order, including empty groups. */
+export function viewColumns(graph: WorkflowMilestoneGraph | undefined): ViewColumn[] {
+  return graph ? sortedDeadlineGroups(graph).map(group => ({ group, label: deadlineGroupLabel(group.offsetDays), eventDay: group.offsetDays === 0 })) : []
 }
 
 export interface MilestoneBlock { row: ViewRow; stepKeys: string[] }
 export interface MilestoneSection { column: ViewColumn; blocks: MilestoneBlock[] }
 
 /** Every group in order; inside it one block per team that has tasks there (empty teams are left out). */
-export function milestoneSections(snapshot: BuilderSnapshot, teams: readonly ViewTeam[], filter: string | null): MilestoneSection[] {
+export function milestoneSections(snapshot: BuilderSnapshot, teams: readonly ViewTeam[], filter: readonly string[]): MilestoneSection[] {
   const cells = viewCells(snapshot, teams, filter), rows = viewRows(snapshot, teams, filter)
-  return viewColumns(snapshot, "milestone", teams, filter).map(column => ({
+  return viewColumns(snapshot.milestoneGraph).map(column => ({
     column,
-    blocks: rows.flatMap(row => { const stepKeys = cells.get(cellId(row.id, column.group.id)); return stepKeys?.length ? [{ row, stepKeys }] : [] }),
+    blocks: rows.flatMap(row => { const stepKeys = cells.get(cellId(row.id, column.group.id)) ?? []; return stepKeys.length ? [{ row, stepKeys }] : [] }),
   }))
 }
-
-export interface Related { waitsFor: Set<string>; unlocks: Set<string> }
-/** The selected task's direct prerequisites ("waits for") and the tasks that wait for it ("unlocks"). */
-export function relatedKeys(snapshot: BuilderSnapshot, selected: string | null): Related {
-  const related: Related = { waitsFor: new Set(), unlocks: new Set() }
-  if (!selected || !snapshot.steps.some(step => step.key === selected)) return related
-  const steps = snapshot.milestoneGraph ? workflowMilestoneSteps(snapshot.steps, snapshot.milestoneGraph) : snapshot.steps
-  for (const step of steps) {
-    if (step.key === selected) for (const id of step.dependsOn ?? []) related.waitsFor.add(id)
-    else if (step.dependsOn?.includes(selected)) related.unlocks.add(step.key)
-  }
-  return related
-}
-
-export type Relation = "selected" | "waits-for" | "unlocks" | "dimmed" | null
-/** How one task (or a group of tasks) relates to the selection. `null` when nothing is highlighted. */
-export function relationOf(keys: readonly string[], selected: string | null, related: Related, active: boolean): Relation {
-  if (!active || !selected) return null
-  if (keys.includes(selected)) return "selected"
-  if (keys.some(key => related.waitsFor.has(key))) return "waits-for"
-  if (keys.some(key => related.unlocks.has(key))) return "unlocks"
-  return "dimmed"
-}
-
-export interface Station { groupId: string; column: number; stepKeys: string[]; count: number; allConditional: boolean; hasAsu: boolean }
-export interface StationRow { row: ViewRow; stations: Station[]; lineStart: number | null; lineEnd: number | null }
-
-/** Compact (metro) rows: one station per non-empty cell; the team line runs from its first to its last station (column indexes). */
-export function compactStations(snapshot: BuilderSnapshot, teams: readonly ViewTeam[], filter: string | null): { columns: ViewColumn[]; rows: StationRow[] } {
-  const columns = viewColumns(snapshot, "compact", teams, filter), cells = viewCells(snapshot, teams, filter)
-  const byKey = new Map(snapshot.steps.map(step => [step.key, step]))
-  const rows = viewRows(snapshot, teams, filter).map(row => {
-    const stations = columns.flatMap((column, index) => {
-      const stepKeys = cells.get(cellId(row.id, column.group.id)) ?? []
-      if (!stepKeys.length) return []
-      const items = stepKeys.map(key => byKey.get(key)!).filter(Boolean)
-      return [{ groupId: column.group.id, column: index, stepKeys, count: stepKeys.length, allConditional: items.every(step => !!step.cond), hasAsu: items.some(isAsuStep) }]
-    })
-    return { row, stations, lineStart: stations[0]?.column ?? null, lineEnd: stations.at(-1)?.column ?? null }
-  })
-  return { columns, rows }
-}
-
-/** Each task's group id, for the "+ Task" default and the conflict chip. */
-export const groupIdOf = (snapshot: BuilderSnapshot, key: string | null): string | null =>
-  key && snapshot.milestoneGraph ? deadlineGroupOf(snapshot.milestoneGraph, key)?.id ?? null : null
 
 export interface MoveResult { snapshot: BuilderSnapshot; error: string | null; warning: string | null; changed: boolean }
 

@@ -2,9 +2,11 @@ import type { StepTemplate, WorkflowMilestoneGraph } from "../../data/types"
 import { createWorkflowMilestoneGraph, withEventDayCount, workflowMilestoneGraphError, WORKFLOW_DAY_ONE, WORKFLOW_MAIN_LINE_ORDER_ERROR, WORKFLOW_DAY_TWO, WORKFLOW_DONE, WORKFLOW_START } from "../../engine/workflowMilestones"
 import { isAsuStep } from "../../engine/workflowPolicy"
 import { createBuilderStep, newBuilderStepId, type BuilderSnapshot } from "./model"
-import { MAIN_LINE } from "./laneLayout"
 import { sameJson } from "../../lib/sameJson"
 import { snapAnchorsToGroups } from "../../engine/deadlineGroups"
+
+/** The pseudo branch id for an insertion slot on the main line. */
+export const MAIN_LINE = "__main__"
 
 type TeamBranch = WorkflowMilestoneGraph["teamBranches"][number]
 type TaskAnchor = WorkflowMilestoneGraph["taskAnchors"][string]
@@ -212,7 +214,7 @@ export function moveMilestoneTask(snapshot: BuilderSnapshot, key: string, branch
     stepIds: branch.id === branchId ? reordered : branch.stepIds.filter(id => id !== key),
   }))
   // Routes that are display only never authored a prerequisite, so leaving one removes none.
-  const steps = original.routeDependencies === false ? current.steps : detachOldPath(current.steps, oldPath, key)
+  const steps = original.deadlineGroups || original.routeDependencies === false ? current.steps : detachOldPath(current.steps, oldPath, key)
   const changedInterval = target && (!source || source.fromId !== target.fromId || source.toId !== target.toId)
   const anchor = graph.taskAnchors[key]
   if (anchor && (changedInterval || toMain) && !graph.deadlineGroups) {

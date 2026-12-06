@@ -14,7 +14,7 @@ import { WorkflowEffortInput } from "../setup/WorkflowEffortInput"
 import { builderDeletionReason, deleteBuilderStep, type BuilderPolicy, type BuilderSnapshot, type BuilderTeam } from "./model"
 import { addMilestoneBranch, assignMilestoneBranchTeam, moveMilestoneTask, setMilestoneTaskTeam } from "./milestoneCommands"
 import { ownerContext, ownerGroups, ownerOptionLabel, teamDefaultOwner } from "./teamOwner"
-import { waitOptions } from "./waitsFor"
+import { waitOptions, WORKFLOW_DEPENDENCIES_VISIBLE } from "./waitsFor"
 import { WaitsForCombobox } from "./WaitsForCombobox"
 
 interface Props {
@@ -112,17 +112,14 @@ function BranchDetails({ selected, snapshot, graph, teams, onChange, onSelect, o
 function TaskDetails({ step, graph, snapshot, state, teams, policy, eventDate, onChange, onInsert, onClose, onConnect }: Props & { step: StepTemplate; graph: WorkflowMilestoneGraph }) {
   const { steps, branches } = snapshot
   const [deadlineNote, setDeadlineNote] = useState<{ text: string; error: boolean } | null>(null)
-  const fieldId = useId()
   const patch = (value: Partial<StepTemplate>) => onChange({ ...snapshot, steps: steps.map(item => item.key === step.key ? { ...item, ...value } : item) })
   const locked = isAsuStep(step), cannotDelete = builderDeletionReason(step, policy, steps)
   // A step that came with the preset can be brought back by Versions → Restore Platypus preset.
   const restorable = policy === "standard" && !cannotDelete && !step.custom && EVENT_STEPS.some(original => original.key === step.key)
-  const waits = step.dependsOn ?? []
-  const options = useMemo(() => waitOptions(snapshot, step.key, teams, eventDate), [snapshot, step.key, teams, eventDate])
   const route = graph.teamBranches.find(item => item.stepIds.includes(step.key)), anchor = graph.taskAnchors[step.key]
   const anchorPatch = (value: Partial<typeof anchor>) => onChange({ ...snapshot, milestoneGraph: { ...graph, taskAnchors: { ...graph.taskAnchors, [step.key]: { ...anchor, ...value } } } })
   const due = workflowMilestoneTaskDate(graph, step.key, eventDate)
-  const teamId = route?.teamId ?? snapshot.stepTeams[step.key] ?? ""
+  const teamId = (graph.deadlineGroups ? snapshot.stepTeams[step.key] : route?.teamId ?? snapshot.stepTeams[step.key]) ?? ""
   const groups = graph.deadlineGroups ? sortedDeadlineGroups(graph) : null, group = deadlineGroupOf(graph, step.key)
   const owners = ownerContext(state, teams), teamDefault = teamDefaultOwner(owners, teamId || undefined)
   const ownerLabels = roleLabels(state.roles)
@@ -133,18 +130,6 @@ function TaskDetails({ step, graph, snapshot, state, teams, policy, eventDate, o
     if (result.error) { setDeadlineNote({ text: result.error, error: true }); return }
     if (result.graph === graph || onChange({ ...snapshot, milestoneGraph: result.graph })) setDeadlineNote(result.warning ? { text: result.warning, error: false } : null)
   }
-  const prerequisite = (id: string) => {
-    const other = steps.find(candidate => candidate.key === id)
-    const later = other && graph ? (() => { const mine = taskCalendarOffset(graph, step.key), theirs = taskCalendarOffset(graph, id); return mine !== null && theirs !== null && theirs > mine })() : false
-    const otherGroup = other ? deadlineGroupOf(graph, id) : null
-    const teamName = teams.find(team => team.id === snapshot.stepTeams[id])?.name
-    return <li className="wfb-prerequisite small" key={id}>
-      <span className="wfb-prerequisite-text"><span>{other?.title || "Missing task"}</span>{other && <span className="small muted">{[teamName, otherGroup ? deadlineGroupLabel(otherGroup.offsetDays) : null].filter(Boolean).join(" · ")}</span>}</span>
-      {later && <span className="tag warn">Due later</span>}
-      <button type="button" className="link" aria-label={`Remove prerequisite ${other?.title ?? id}`} onClick={() => patch({ dependsOn: waits.filter(key => key !== id) })}>Remove</button>
-    </li>
-  }
-  const unlocks = steps.filter(candidate => candidate.dependsOn?.includes(step.key))
   return <>
     <label>Task name<input value={step.title} maxLength={120} onChange={event => patch({ title: event.target.value })} /></label>
     <div className="form-stack tight">
@@ -174,28 +159,49 @@ function TaskDetails({ step, graph, snapshot, state, teams, policy, eventDate, o
       {teamId && !teamDefault.hasLead && step.ownerRoleId === teamDefault.roleId && <p className="small muted"><span className="tag warn">No lead set</span> This team has no lead, so its first role does the task.</p>}
     </div>
     <WorkflowEffortInput value={step.estDays} onCommit={patch} />
-    <div className="form-stack tight">
-      <span className="small muted" id={`${fieldId}-waits`}>Waits for</span>
-      {waits.length ? <ul className="wfb-prerequisites" aria-labelledby={`${fieldId}-waits`}>{waits.map(prerequisite)}</ul> : null}
-      <WaitsForCombobox options={options} labelledBy={`${fieldId}-waits`} onAdd={key => patch({ dependsOn: [...waits, key] })} />
-      {unlocks.length > 0 && <p className="small muted">Unlocks: {unlocks.map(candidate => candidate.title || "Untitled task").join(", ")}</p>}
-    </div>
+    {WORKFLOW_DEPENDENCIES_VISIBLE && <WaitsForFields step={step} graph={graph} snapshot={snapshot} teams={teams} eventDate={eventDate} patch={patch} />}
     <ConditionField step={step} snapshot={snapshot} policy={policy} locked={locked} onChange={onChange} />
     <details className="wfb-advanced">
       <summary>Advanced</summary>
       <div className="form-stack">
         <label>Step type<select value={workflowStepKind(step, branches)} onChange={event => patch({ stepKind: event.target.value as "core" | "situation" })}><option value="core">Core event step</option><option value="situation">Situation-based step</option></select></label>
-        <label>Team branch<select value={route?.id ?? "__main__"} onChange={event => onChange(moveMilestoneTask(snapshot, step.key, event.target.value))}><option value="__main__">Main line</option>{graph.teamBranches.map(branch => <option key={branch.id} value={branch.id}>{teams.find(team => team.id === branch.teamId)?.name ?? "Choose team"} · {milestoneStationTitle(graph, steps, branch.fromId)} → {milestoneStationTitle(graph, steps, branch.toId)}</option>)}</select></label>
+        {!groups && <label>Team branch<select value={route?.id ?? "__main__"} onChange={event => onChange(moveMilestoneTask(snapshot, step.key, event.target.value))}><option value="__main__">Main line</option>{graph.teamBranches.map(branch => <option key={branch.id} value={branch.id}>{teams.find(team => team.id === branch.teamId)?.name ?? "Choose team"} · {milestoneStationTitle(graph, steps, branch.fromId)} → {milestoneStationTitle(graph, steps, branch.toId)}</option>)}</select></label>}
         <label>Details<textarea aria-label="Details" rows={4} maxLength={400} value={step.why} onChange={event => patch({ why: event.target.value })} /></label>
         {locked && <p className="small muted">Locked by a school rule.</p>}
-        <div className="action-row"><button type="button" className="btn small" onClick={onConnect}>Connect on canvas</button></div>
-        <div className="action-row"><button type="button" className="btn small" onClick={() => onInsert("before")}>Add before</button><button type="button" className="btn small" onClick={() => onInsert("after")}>Add next</button></div>
+        {WORKFLOW_DEPENDENCIES_VISIBLE && <div className="action-row"><button type="button" className="btn small" onClick={onConnect}>Connect on canvas</button></div>}
+        {!groups && <div className="action-row"><button type="button" className="btn small" onClick={() => onInsert("before")}>Add before</button><button type="button" className="btn small" onClick={() => onInsert("after")}>Add next</button></div>}
         <button type="button" className="btn small" disabled={!!cannotDelete} title={cannotDelete ?? undefined} onClick={() => { if (!cannotDelete && onChange(deleteBuilderStep(snapshot, step.key))) onClose() }}>Delete task</button>
         {cannotDelete && <p className="small muted">{cannotDelete}</p>}
         {restorable && <p className="small muted">Restore Platypus preset brings it back.</p>}
       </div>
     </details>
   </>
+}
+
+function WaitsForFields({ step, graph, snapshot, teams, eventDate, patch }: Pick<Props, "snapshot" | "teams" | "eventDate"> & {
+  step: StepTemplate; graph: WorkflowMilestoneGraph; patch: (value: Partial<StepTemplate>) => boolean
+}) {
+  const { steps } = snapshot, fieldId = useId()
+  const waits = step.dependsOn ?? []
+  const options = useMemo(() => waitOptions(snapshot, step.key, teams, eventDate), [snapshot, step.key, teams, eventDate])
+  const prerequisite = (id: string) => {
+    const other = steps.find(candidate => candidate.key === id)
+    const later = other && graph ? (() => { const mine = taskCalendarOffset(graph, step.key), theirs = taskCalendarOffset(graph, id); return mine !== null && theirs !== null && theirs > mine })() : false
+    const otherGroup = other ? deadlineGroupOf(graph, id) : null
+    const teamName = teams.find(team => team.id === snapshot.stepTeams[id])?.name
+    return <li className="wfb-prerequisite small" key={id}>
+      <span className="wfb-prerequisite-text"><span>{other?.title || "Missing task"}</span>{other && <span className="small muted">{[teamName, otherGroup ? deadlineGroupLabel(otherGroup.offsetDays) : null].filter(Boolean).join(" · ")}</span>}</span>
+      {later && <span className="tag warn">Due later</span>}
+      <button type="button" className="link" aria-label={`Remove prerequisite ${other?.title ?? id}`} onClick={() => patch({ dependsOn: waits.filter(key => key !== id) })}>Remove</button>
+    </li>
+  }
+  const unlocks = steps.filter(candidate => candidate.dependsOn?.includes(step.key))
+  return <div className="form-stack tight">
+      <span className="small muted" id={`${fieldId}-waits`}>Waits for</span>
+      {waits.length ? <ul className="wfb-prerequisites" aria-labelledby={`${fieldId}-waits`}>{waits.map(prerequisite)}</ul> : null}
+      <WaitsForCombobox options={options} labelledBy={`${fieldId}-waits`} onAdd={key => patch({ dependsOn: [...waits, key] })} />
+      {unlocks.length > 0 && <p className="small muted">Unlocks: {unlocks.map(candidate => candidate.title || "Untitled task").join(", ")}</p>}
+    </div>
 }
 
 const NEW_CONDITION = "__new_condition__"
@@ -299,8 +305,7 @@ function GroupDetails({ snapshot, graph, groupId, eventDate, onChange, onSelect,
   const offset = side === "before" ? -amount : amount
   const members = group ? snapshot.steps.filter(step => deadlineGroupOf(graph, step.key)?.id === group.id) : []
   const preview = !valid ? null : group ? moveDeadlineGroup(snapshot.steps, graph, group.id, offset) : addDeadlineGroup(graph, offset)
-  const before = deadlineConflicts(snapshot.steps, graph).length
-  const after = preview && !preview.error ? deadlineConflicts(snapshot.steps, preview.graph).length : before
+  const moreConflicts = WORKFLOW_DEPENDENCIES_VISIBLE && preview && !preview.error ? deadlineConflicts(snapshot.steps, preview.graph).length - deadlineConflicts(snapshot.steps, graph).length : 0
   const earlier = !!group && valid && offset < group.offsetDays
   const apply = () => {
     if (!preview || preview.error) return
@@ -327,7 +332,7 @@ function GroupDetails({ snapshot, graph, groupId, eventDate, onChange, onSelect,
       {preview?.error && <p className="small late-text" role="alert">{preview.error}</p>}
       {preview && !preview.error && preview.warning && <p className="small wfb-note warn-text" role="status">{preview.warning}</p>}
       {earlier && !preview?.error && <p className="small muted">Earlier gives these tasks more time.</p>}
-      {after > before && <p className="small wfb-note warn-text">{after - before} more Waits for link{after - before === 1 ? "" : "s"} would point to a later deadline.</p>}
+      {moreConflicts > 0 && <p className="small wfb-note warn-text">{moreConflicts} more Waits for link{moreConflicts === 1 ? "" : "s"} would point to a later deadline.</p>}
       <div className="action-row">
         <button type="button" className="btn small btn-primary" disabled={!preview || !!preview.error || (!!group && offset === group.offsetDays)} onClick={apply}>{group ? "Move group" : "Add group"}</button>
         <span className="small muted">{graph.deadlineGroups!.length} of {MAX_DEADLINE_GROUPS} groups</span>

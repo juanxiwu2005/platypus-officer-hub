@@ -147,9 +147,14 @@ test("the default standard workflow draws its Settings branches and main line as
   await expect.poll(async () => (await read(page)).nodes.filter(node => node.eventId === event.id).length).toBe(tasks.length + 1)
   // The new task's details open in the side panel, as in Settings; on a phone that panel covers the page until closed.
   await closeRail(page)
+  await editor.getByRole("button", { name: "Use deadline groups" }).click()
+  await editor.getByRole("button", { name: "Lanes", exact: true }).click()
+  await editor.getByRole("button", { name: "Add task for Operations, Event day" }).click()
+  await expect.poll(async () => (await read(page)).nodes.filter(node => node.eventId === event.id).length).toBe(tasks.length + 2)
+  await closeRail(page)
   await page.getByTestId("flow-edit-toggle").click()
   await expect(page.getByTestId("run-flow-editor")).toHaveCount(0)
-  await expect(page.getByTestId("flow-chart").locator("button.m-dot")).toHaveCount(tasks.length + 1)
+  await expect(page.getByTestId("flow-chart").locator("button.m-dot")).toHaveCount(tasks.length + 2)
   const edited = await read(page)
   expect(edited.nodes.filter(node => node.eventId === event.id && tasks.some(task => task.id === node.id))).toHaveLength(tasks.length)
   expect(JSON.stringify(edited.org.workflowTemplates ?? null)).toBe(templates)
@@ -226,17 +231,15 @@ test("before and next insertion keep the selected task's team and type; Undo res
   expect(draft.teamMap?.stepTeams[added.key]).toBe(draft.teamMap?.stepTeams[reference.key])
 })
 
-test("dependency connections reject loops and double-clicking an arrow leaves the workflow intact", async ({ page }) => {
+test("dependency controls stay hidden and double-clicking an arrow leaves the workflow intact", async ({ page }) => {
   const template = await createTemplate(page, "Safe connections", names.slice(0, 2))
   const builder = page.getByTestId("workflow-builder")
   await builder.getByRole("button", { name: `Edit ${names[1]}`, exact: true }).click()
-  await openAdvanced(page.getByTestId("workflow-builder-details"))
-  await page.getByTestId("workflow-builder-details").getByRole("button", { name: "Connect on canvas", exact: true }).click()
+  const details = page.getByTestId("workflow-builder-details")
+  await openAdvanced(details)
+  await expect(details.getByRole("combobox", { name: "Waits for", exact: true })).toHaveCount(0)
+  await expect(details.getByRole("button", { name: "Connect on canvas", exact: true })).toHaveCount(0)
   await closeRail(page)
-  await builder.getByRole("button", { name: `Edit ${names[0]}`, exact: true }).click()
-  // Paste tasks adds no Waits for links (REVIEW §4), so the loop is through the main line, which the workflow check names.
-  await expect(builder.getByRole("alert")).toHaveText("The main line, branch joins and existing prerequisites must not form a loop.")
-  await builder.getByRole("button", { name: "Cancel connection", exact: true }).click()
   const arrow = builder.getByTestId("workflow-branch-track").first()
   await expect(arrow).toHaveCount(1)
   // SVG arrows intentionally have no pointer actions. Dispatch the DOM event to guard against a future delegated handler.

@@ -1,4 +1,6 @@
 import type { StepTemplate, WorkflowMilestoneGraph } from "../../data/types"
+import { MAIN_LINE } from "./milestoneCommands"
+import { cellId, viewCells, viewColumns, viewRows, type ViewRow, type ViewTeam } from "./views/deadlineLayout"
 import { WORKFLOW_DONE, WORKFLOW_START } from "../../engine/workflowMilestones"
 
 export type LaneBranch = WorkflowMilestoneGraph["teamBranches"][number]
@@ -161,8 +163,6 @@ export function laneDropTarget(layout: LaneLayout, stepId: string, x: number, y:
   return { branchId: lane.branch.id, ...(point ? { targetId: point.step.key, before: point.row % 2 ? x > point.x : x < point.x } : {}) }
 }
 
-/** The pseudo branch id for an insertion slot on the main line. */
-export const MAIN_LINE = "__main__"
 /** One legal insertion point while a step is dragged; `targetId`/`before` match `moveMilestoneTask`. */
 export interface LaneDropSlot { id: string; branchId: string; targetId?: string; before?: boolean; x: number; y: number }
 
@@ -241,4 +241,71 @@ export const hasLaneOrder = (graph: WorkflowMilestoneGraph) => graph.teamBranche
 /** Drop every hand-set lane position so the layout arranges lanes automatically again. */
 export function clearLaneOrder(graph: WorkflowMilestoneGraph): WorkflowMilestoneGraph {
   return { ...graph, teamBranches: graph.teamBranches.map(({ side: _side, order: _order, ...branch }) => branch) }
+}
+
+export interface DeadlineLaneCell {
+  id: string; teamId: string; groupId: string; x: number; y: number; width: number; height: number
+  points: { step: StepTemplate; x: number; y: number }[]
+}
+export interface DeadlineLane {
+  team: ViewRow; y: number; height: number; track: string; cells: DeadlineLaneCell[]
+}
+export interface DeadlineLaneLayout {
+  width: number; height: number; mainY: number
+  stations: { id: string; title: string; x: number; y: number; eventDay: boolean }[]
+  lanes: DeadlineLane[]
+}
+
+const DEADLINE_TEAM_WIDTH = 168, DEADLINE_COLUMN_MIN = 172, DEADLINE_ROW_MIN = 92
+const DEADLINE_TRACK_GAP = 8, DEADLINE_TASK_HEIGHT = 60, DEADLINE_CELL_PAD = 12
+
+/**
+ * One lane per team, regardless of how many legacy paths it has. Cell order is the authored task order. Tracks run between
+ * occupied columns as a visual guide without changing task dates, order or dependencies.
+ */
+export function buildDeadlineLaneLayout(steps: StepTemplate[], graph: WorkflowMilestoneGraph, options: {
+  teams: readonly ViewTeam[]
+  stepTeams: Record<string, string>
+  filter: readonly string[]
+  order?: readonly string[]
+  availableWidth?: number
+}): DeadlineLaneLayout {
+  const snapshot = { steps, stepTeams: options.stepTeams, milestoneGraph: graph }
+  const columns = viewColumns(graph)
+  const columnWidth = Math.max(DEADLINE_COLUMN_MIN, Math.floor(((options.availableWidth ?? 0) - DEADLINE_TEAM_WIDTH - DEADLINE_TRACK_GAP) / Math.max(1, columns.length)))
+  const width = DEADLINE_TEAM_WIDTH + columns.length * columnWidth + DEADLINE_TRACK_GAP
+  const mainY = 22
+  const title = (offset: number) => offset === 0 ? "Event day" : `${Math.abs(offset)} ${Math.abs(offset) === 1 ? "day" : "days"} ${offset < 0 ? "before" : "after"}`
+  const stations = columns.map(({ group, eventDay }, index) => ({
+    id: group.id, title: title(group.offsetDays), eventDay, x: DEADLINE_TEAM_WIDTH + columnWidth * (index + 0.5), y: mainY,
+  }))
+  const rows = viewRows(snapshot, options.teams, options.filter)
+  const rank = (id: string) => { const index = options.order?.indexOf(id) ?? -1; return index < 0 ? Number.MAX_SAFE_INTEGER : index }
+  rows.sort((a, b) => rank(a.id) - rank(b.id))
+  const cells = viewCells(snapshot, options.teams, options.filter), byKey = new Map(steps.map(step => [step.key, step]))
+  let y = 74
+  const lanes = rows.map((team): DeadlineLane => {
+    const keys = columns.map(({ group }) => cells.get(cellId(team.id, group.id)) ?? [])
+    const height = Math.max(DEADLINE_ROW_MIN, ...keys.map(items => DEADLINE_CELL_PAD * 2 + DEADLINE_TASK_HEIGHT * items.length + 32))
+    const ownCells = columns.map(({ group }, index): DeadlineLaneCell => {
+      const x = DEADLINE_TEAM_WIDTH + index * columnWidth
+      return {
+        id: cellId(team.id, group.id), teamId: team.id, groupId: group.id, x, y, width: columnWidth, height,
+        points: keys[index].map((key, position) => ({ step: byKey.get(key)!, x: x + 26, y: y + 30 + position * DEADLINE_TASK_HEIGHT })),
+      }
+    })
+    const occupied = ownCells.filter(cell => cell.points.length)
+    const first = occupied[0]?.points[0], last = occupied.at(-1)?.points[0]
+    const track = first && last && first !== last ? `M${first.x} ${first.y} H${last.x}` : ""
+    const lane = { team, y, height, track, cells: ownCells }
+    y += height + DEADLINE_TRACK_GAP
+    return lane
+  })
+  return { width, mainY, stations, lanes, height: y + DEADLINE_TRACK_GAP }
+}
+
+/** The hit area is the whole team × deadline cell, including empty cells. */
+export function deadlineLaneTarget(layout: DeadlineLaneLayout, x: number, y: number): DeadlineLaneCell | null {
+  const lane = layout.lanes.find(row => y >= row.y && y < row.y + row.height)
+  return lane?.cells.find(cell => x >= cell.x && x < cell.x + cell.width) ?? null
 }

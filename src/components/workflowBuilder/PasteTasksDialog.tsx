@@ -70,7 +70,7 @@ export function PasteTasksDialog({ snapshot, teams, selected, onAdd, onClose }: 
           <ol className="wfb-paste-preview small">{titles.slice(0, MAX_PASTED_TASKS).map((title, index) => <li key={index}>{title}</li>)}</ol>
         </> : <p className="small muted">Nothing to add yet.</p>}
       </div>
-      <p className="small muted">No Waits for links are added. Who does it: the team's lead, else its first role.</p>
+      <p className="small muted">Who does it: the team's lead, else its first role.</p>
       {error && <p className="small late-text" role="alert">{error}</p>}
       <div className="action-row wfl-dialog-actions">
         <button type="button" className="btn btn-primary" disabled={!titles.length || !team} onClick={add}>Add tasks</button>

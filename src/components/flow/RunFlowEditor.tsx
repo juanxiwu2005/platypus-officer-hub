@@ -21,8 +21,10 @@ export function RunFlowEditor({ eventId }: { eventId: string }) {
   const save = (steps: RunFlowDefinition["steps"], stepTeams: Record<string, string>, graph = createWorkflowMilestoneGraph(steps, stepTeams)) => {
     const definition: RunFlowDefinition = { steps, stepTeams, graph }
     const problem = runFlowEditError(getState(), eventId, definition)
-    if (problem) { setError(problem); return }
-    setError(tryDispatch({ type: "editRunFlow", eventId, definition }) ? "" : "Could not save this change. Try again.")
+    if (problem) { setError(problem); return false }
+    const saved = tryDispatch({ type: "editRunFlow", eventId, definition })
+    setError(saved ? "" : "Could not save this change. Try again.")
+    return saved
   }
   return <div className="form-stack" data-testid="run-flow-editor">
     <p className="small muted">Changes apply to this event only.</p>
