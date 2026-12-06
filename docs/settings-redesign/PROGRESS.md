@@ -1,6 +1,6 @@
 # Settings redesign: handoff and progress
 
-This file lets any new AI session (or person) pick the Settings redesign up without the original conversation. Keep it current after each wave. Last updated: **2026-12-06 UTC. Round 1 fixes are implemented and independently reviewed. The approved decisions and direct Preview 24 release authorization are in `DECISIONS.md` §13.**
+This file lets any new AI session (or person) pick the Settings redesign up without the original conversation. Keep it current after each wave. Last updated: **2026-12-06 (America/Phoenix). Round 1 is deployed at `ef40e2f3`. The [round 2 plan](ACCEPTANCE_ROUND_2_PLAN.md) is ready for Juanxi's review.**
 
 Read first, in this order: `AGENTS.md`, `CLAUDE.md`, this file, `docs/settings-redesign/DECISIONS.md` (it overrides everything else, including `REVIEW.md` and the prototypes), then the `REVIEW.md` sections named below.
 
@@ -64,6 +64,10 @@ All recorded in `DECISIONS.md` §1–§11. In short:
 - Working rules from the conversation: reply to Juanxi in plain Chinese (he is not a programmer); repository text in English; ask before every push to Preview 24; save Netlify credits (no extra PRs or previews).
 
 ## What is left
+
+### Stage 6b: acceptance round 2 (awaiting approval)
+
+Reviewed Preview 24 at `ef40e2f3` and wrote [the round 2 plan](ACCEPTANCE_ROUND_2_PLAN.md). It includes the president's post-handover workflow, onboarding previews, role and permission improvements, two-day dates, condition authoring and task assignment, reminder activation and timing, and Playbook and profile adjustments. `DECISIONS.md` §14 records the status. Await approval before starting implementation or releasing a new Preview 24 build.
 
 ### PR #24 CI is green (done 2026-12-05)
 Waves 2 and 3 went to Preview 24 with Juanxi's yes, then four rounds of authorized test fixes brought the checks to green. Every check on `7784d38` passed: 6 e2e shards, `e2e-result`, `check`, `language`. Fixes beyond spec updates: the Permissions rule column has a fixed width with scroll padding; New officers role headers and team chips put a space between name and count so the accessible name contains the visible text; `?tab=onboarding` redirects to People › Officers; the role card's team menu is placed before it takes focus, focuses without scrolling, and follows its button when the page or the chart scrolls (it closes once the button is out of sight).

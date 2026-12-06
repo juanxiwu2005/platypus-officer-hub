@@ -314,3 +314,9 @@ Playbook:
 - Q3: Recommended event rights go to the president and vice presidents. People & teams must let the president designate vice presidents. Existing custom grants remain visible as partial grants where applicable.
 - Q4: Hide dependency editing and indicators in the updated workflow views while retaining stored links and current scheduling behavior. Lanes follow actual chronological order, including groups after the event.
 - Complete the fixes in separate worktrees, have a separate advanced agent review and fix the integrated changes, and pass the checks on the working branch. Juanxi authorized updating Preview 24 directly after verification. Production requires separate approval.
+
+## §14 Preview 24 acceptance round 2 feedback (Juanxi, 2026-12-06)
+
+The second walk-through covers the Start here post-handover checklist, People & teams, Onboarding previews, Permissions, Event workflows, Reminders, Playbook reports, and About Me. Club Profile passed this review. Founder/president setup and officer setup need a separate future pass. The [round 2 plan](ACCEPTANCE_ROUND_2_PLAN.md) records the feedback, source findings, proposals, decisions to approve, acceptance criteria, and worktree sequence.
+
+**Status: awaiting Juanxi's review.** The proposed round 2 decisions take effect only after approval. This entry authorizes documentation for review. Implementation and any release are later approval steps.
