@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react"
 import { useStore } from "../../data/store"
+import { can } from "../../data/capabilities"
 import { answerSet, canDeleteAnswer, canEditAnswer, canReport, liveQuestion, MAX_QUESTION_TEXT, MAX_REPORT_NOTE, newPlaybookId, ownReportOn, playbookOf, REPORT_REASONS, reportsOn, type PlaybookAction } from "../../data/playbook"
 import { policySourceById } from "../../data/policyCatalog"
 import { sourceName } from "../../lib/sourceNames"
@@ -60,7 +61,7 @@ export function PlaybookAnswerDetail({ questionId, answerId, compose }: { questi
         : <AnswerFacts a={a} viewer={viewer} onDown={setAskReport} />}
     {a && mode === "view" && askReport && canReport(state, a) && <div className="mini-card" role="status" data-testid="pb-down-ask">
       <b>Is something wrong with this {KIND_LABEL[a.kind].toLowerCase()}?</b>
-      <span className="small muted">A report tells {managerWho(state)} what to fix.</span>
+      <span className="small muted">The club can review your report in Settings.</span>
       <div className="action-row">
         <button type="button" className="btn small" data-testid="pb-down-report" onClick={() => { setAskReport(false); setMode("report") }}>Report it</button>
         <button type="button" className="btn btn-quiet small" onClick={() => setAskReport(false)}>Not now</button>
@@ -82,7 +83,7 @@ export function PlaybookAnswerDetail({ questionId, answerId, compose }: { questi
 
 function AnswerFacts({ a, viewer, onDown }: { a: PlaybookAnswer; viewer: PlaybookViewer; onDown: (asked: boolean) => void }) {
   const { state, dispatch } = useStore()
-  const reports = reportsOn(state, a.id)
+  const reports = a.kind !== "rule" && can(state, "reports.review") ? reportsOn(state, a.id) : []
   const mine = ownReportOn(state, a.id)
   // One vote per officer: thumbs up and thumbs down are one choice, so pressing the other moves the vote and pressing it again takes it back.
   const up = a.votes.up.includes(viewer.id), down = a.votes.down.includes(viewer.id), ups = a.votes.up.length, downs = a.votes.down.length

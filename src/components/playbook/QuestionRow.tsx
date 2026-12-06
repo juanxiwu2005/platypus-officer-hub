@@ -1,5 +1,6 @@
 import { useState } from "react"
 import { useStore } from "../../data/store"
+import { can } from "../../data/capabilities"
 import { answerSet, canDeleteQuestion, canEditQuestion, MAX_QUESTION_TEXT, playbookOf, reportsOn } from "../../data/playbook"
 import { playbookAskContext } from "../../lib/playbookAsk"
 import type { PlaybookAnswer, PlaybookQuestion } from "../../data/types"
@@ -86,7 +87,7 @@ function Answers({ q, viewer, id, labelledBy, onDelete, selectedId, onPick, show
 /** One answer in an open row: a button that opens it in Details. */
 function AnswerRow({ a, selected, onPick }: { a: PlaybookAnswer; selected: boolean; onPick: () => void }) {
   const { state } = useStore()
-  const reported = reportsOn(state, a.id).length > 0
+  const reported = a.kind !== "rule" && can(state, "reports.review") && reportsOn(state, a.id).length > 0
   return <button type="button" className={`pb-ans${selected ? " is-selected" : ""}`} data-testid="pb-answer" data-kind={a.kind} data-answer-id={a.id} data-log-name="Playbook answer" aria-pressed={selected} onClick={onPick}>
     <span className="pb-ans-text">{a.text}</span>
     <span className="pb-ans-side">

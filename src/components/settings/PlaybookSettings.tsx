@@ -51,17 +51,20 @@ function ReportedAnswers() {
   const pendingFirst = [...items].sort((a, b) => Number(!!a.report.reviewedOn) - Number(!!b.report.reviewedOn))
   return <div className="form-stack" data-testid="reported-answers">
     <SettingsGroup title="Reported answers" className="st-open-group">
-      {pendingFirst.length ? <ul className="inbox-list">{pendingFirst.map(({ report, answer }) => <li key={report.id}>
-        <div className="st-report-copy">
-          <Link to={`/playbook?answer=${encodeURIComponent(answer.id)}`}>Open answer</Link>
-          <span className="small">{answer.text.slice(0, 160)}</span>
-          <span className="small muted">{REASON_LABEL[report.reason]}{report.note ? ` · ${report.note}` : ""}</span>
-        </div>
-        <div className="action-row">
-          <span className="tag">{answer.kind === "rule" ? "School · recorded here" : report.reviewedOn ? "Reviewed" : "Needs review"}</span>
-          {!report.reviewedOn && answer.kind !== "rule" && <button type="button" className="btn small" onClick={() => mark(report.id)}>Mark reviewed</button>}
-        </div>
-      </li>)}</ul> : <Empty>No Playbook reports yet.</Empty>}
+      {pendingFirst.length ? <ul className="inbox-list">{pendingFirst.map(({ report, answer }) => {
+        const school = (answer?.kind ?? report.removedKind) === "rule"
+        return <li key={report.id}>
+          <div className="st-report-copy">
+            {answer ? <><Link to={`/playbook?answer=${encodeURIComponent(answer.id)}`}>Open answer</Link>
+              <span className="small">{answer.text.slice(0, 160)}</span></> : <span className="small">Answer removed</span>}
+            <span className="small muted">{REASON_LABEL[report.reason]}{report.note ? ` · ${report.note}` : ""}</span>
+          </div>
+          <div className="action-row">
+            <span className="tag">{school ? "School · recorded here" : report.reviewedOn ? "Reviewed" : "Needs review"}</span>
+            {!report.reviewedOn && !school && <button type="button" className="btn small" onClick={() => mark(report.id)}>Mark reviewed</button>}
+          </div>
+        </li>
+      })}</ul> : <Empty>No Playbook reports yet.</Empty>}
       {error && <p role="alert" className="small late-text">{error}</p>}
     </SettingsGroup>
     {state.feedback.length > 0 && <SettingsGroup title="Ask feedback" className="st-open-group">

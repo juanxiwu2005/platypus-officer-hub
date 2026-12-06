@@ -1056,7 +1056,7 @@ export interface Playbook {
   reads?: Record<string, string[]>
   /** Who may change answers (Settings › Playbook, Juanxi 2026-12-02). Absent: the president and VP manage, and authors edit their own tips. */
   settings?: PlaybookSettings
-  /** "This is wrong" reports on answers, one per officer and answer. Reports on a school rule go to the Platypus team. */
+  /** "This is wrong" reports on answers, one per officer and answer. School rule reports are recorded locally. */
   reports?: PlaybookReport[]
 }
 /** Settings › Playbook. Only the president changes them. */
@@ -1067,4 +1067,4 @@ export interface PlaybookSettings {
   ownTips: boolean
 }
 export type PlaybookReportReason = "outdated" | "untrue" | "missing" | "other"
-export interface PlaybookReport { id: string; answerId: string; reason: PlaybookReportReason; note?: string; by: string; on: string; reviewedOn?: string }
+export interface PlaybookReport { id: string; answerId: string; reason: PlaybookReportReason; note?: string; by: string; on: string; reviewedOn?: string; removedKind?: PlaybookAnswer["kind"] }

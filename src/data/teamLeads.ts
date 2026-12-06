@@ -5,9 +5,8 @@ import { holdsSeat } from "./seats"
 
 /**
  * Team leads for an event (Juanxi 2026-11-28, option A). When an event is created, each organization team that has work in
- * the event gets one lead for this event. The lead receives all of the team's tasks and hands them out inside the team, so
- * middle officers assign work themselves instead of the president doing it for them. Leads are chosen only by someone who
- * may create events; a lead can reassign only their team's open tasks in this event, and only to people on that team.
+ * the event gets one lead for this event. Workflow tasks that use the team default prefer their staffed event lead.
+ * Leads are chosen only by someone who may create events. A lead can reassign their team's open tasks to people on that team.
  * Every team's lead is a dropdown (Juanxi 2026-12-02): the team's members come first, and any other current officer can be
  * picked too, so a team with one member or none still offers a choice.
  */
