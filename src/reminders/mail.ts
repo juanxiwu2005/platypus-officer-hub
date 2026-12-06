@@ -69,6 +69,7 @@ function trigger(input: ReminderMailInput, waiting: boolean): string {
     : `${requester} asked for help and hasn't heard back yet.`
   if (waiting) return `${requester} is waiting on your input.`
   if (input.candidate?.reason === "created") return "This task was added to your plan."
+  if (input.candidate?.reason === "before_due") return "The due date is coming up. How's it going?"
   if (input.candidate?.reason === "no_reply") return "Checking in again on this one. Could you share a quick update?"
   if (facts.status === "done") return "A completion update is recorded for this task."
   if (facts.status === "waiting") return "This task is marked as waiting. Let us know what would help."

@@ -2,7 +2,7 @@ import type { ProfilePatch } from "../../data/settings"
 
 /**
  * Settings › My preferences, the fields of a person's own profile, one group at a time (Settings overhaul ③B). Plain labelled fields,
- * no numbered steps. One name per thing: the personal buffer is "extra days" in every visible label (the club buffer is "days early").
+ * no numbered steps. Schedule separates personal planning margin from reminder timing.
  * Not edited here, but kept as stored (MySettings saves them unchanged): the preferred channel, the reminder time and busy weeks, removed
  * from this page on 2026-12-05 (DECISIONS.md §9a, §9b, §11.19); career goal, interests and expectations (dropped in ob-6); and free
  * weekly times, which are set in Team › Meeting time.
@@ -20,10 +20,10 @@ export function ProfileFields({ value: p, set }: Props) {
   </div>
 }
 
-/** The personal buffer's own settings; the computed number and the handoff choice sit beside it in My preferences. */
+/** The personal planning margin controls. */
 export function ExtraDaysFields({ value: p, set }: Props) {
   return <>
-    <label className="check-label"><input type="checkbox" checked={p.personalBufferEnabled} onChange={e => set({ personalBufferEnabled: e.target.checked })} />Customize my extra days</label>
-    {p.personalBufferEnabled && <label>My extra days<input type="number" min="0" max="5" value={p.personalBufferDays} onChange={e => set({ personalBufferDays: Number(e.target.value) })} /></label>}
+    <label className="check-label"><input type="checkbox" checked={p.personalBufferEnabled} onChange={e => set({ personalBufferEnabled: e.target.checked })} />Customize planning margin</label>
+    {p.personalBufferEnabled && <label>Planning margin days<input type="number" min="0" max="5" value={p.personalBufferDays} onChange={e => set({ personalBufferDays: Number(e.target.value) })} /></label>}
   </>
 }
