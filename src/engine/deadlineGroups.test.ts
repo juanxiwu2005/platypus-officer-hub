@@ -5,8 +5,8 @@ import { findWorkflowTemplateVersion, instantiateWorkflowTemplate, publishWorkfl
 import { computeSchedule } from "./schedule"
 import { ensureWorkflowPresetTeams } from "../data/workflowTeamDefaults"
 import { isAsuStep } from "./workflowPolicy"
-import { createWorkflowMilestoneGraph, taskCalendarOffset, workflowMilestoneGraphError, workflowMilestoneSteps, workflowMilestoneTaskDate } from "./workflowMilestones"
-import { addDeadlineGroup, adoptDeadlineGroups, deadlineConflicts, deadlineGroupOf, DEFAULT_DEADLINE_GROUP_OFFSETS, MAX_DEADLINE_GROUPS, moveDeadlineGroup, removeDeadlineGroup, setTaskDeadlineGroup, snapToDeadlineGroup, taskClusters } from "./deadlineGroups"
+import { createWorkflowMilestoneGraph, taskCalendarOffset, workflowMilestoneGraphError, workflowMilestoneSteps, workflowMilestoneTaskDate, withEventDayCount } from "./workflowMilestones"
+import { addDeadlineGroup, adoptDeadlineGroups, deadlineConflicts, deadlineGroupOf, deadlineTaskBinding, DEFAULT_DEADLINE_GROUP_OFFSETS, MAX_DEADLINE_GROUPS, moveDeadlineGroup, removeDeadlineGroup, setTaskDeadlineGroup, snapToDeadlineGroup, sortedDeadlineGroups, taskClusters } from "./deadlineGroups"
 
 const EVENT = "2027-03-04"
 function standard() {
@@ -119,6 +119,34 @@ describe("deadline group edits", () => {
     const added = addDeadlineGroup(adopted.graph, -90, "g-90").graph
     expect(removeDeadlineGroup(adopted.steps, added, "g-90").error).toBeNull()
     expect(removeDeadlineGroup(adopted.steps, added, group(-30).id).error).toMatch(/Choose where this group's tasks/)
+  })
+
+  it("keeps legacy date rules and fixed event-day tasks distinct, while a new after group follows the last of three days", () => {
+    const oldGroup = addDeadlineGroup(adopted.graph, 1, "old-after").graph
+    const threeDays = withEventDayCount(adopted.steps, oldGroup, 3)
+    const followUp = addDeadlineGroup(threeDays, { offsetDays: 1, anchor: "event-end" }, "follow-up").graph
+    const [day2, day3] = threeDays.eventDays.slice(1)
+    const ordinaryKeys = adopted.steps.filter(step => !isAsuStep(step)).slice(0, 3).map(step => step.key)
+    const targets = ["old-after", day3.id, "follow-up"]
+    const placed = ordinaryKeys.reduce((graph, key, index) => setTaskDeadlineGroup(adopted.steps, graph, key, targets[index]).graph, followUp)
+
+    expect(sortedDeadlineGroups(placed).find(item => item.id === day2.id)?.bindings.map(item => item.id)).toEqual([day2.id, "old-after"])
+    expect(ordinaryKeys.map(key => taskCalendarOffset(placed, key))).toEqual([1, 2, 3])
+    expect(ordinaryKeys.map(key => deadlineTaskBinding(placed, key)?.id)).toEqual(targets)
+    expect(workflowMilestoneGraphError(placed, adopted.steps)).toBeNull()
+
+    const shortened = withEventDayCount(adopted.steps, placed, 1)
+    expect(ordinaryKeys.map(key => taskCalendarOffset(shortened, key))).toEqual([1, 0, 1])
+    expect(deadlineTaskBinding(shortened, ordinaryKeys[0])?.id).toBe("old-after")
+    expect(deadlineTaskBinding(shortened, ordinaryKeys[2])?.id).toBe("follow-up")
+    expect(workflowMilestoneGraphError(shortened, adopted.steps)).toBeNull()
+
+    const reassigned = removeDeadlineGroup(adopted.steps, placed, "old-after", day2.id)
+    expect(reassigned.error).toBeNull()
+    expect(deadlineTaskBinding(reassigned.graph, ordinaryKeys[0])?.id).toBe(day2.id)
+    expect(taskCalendarOffset(reassigned.graph, ordinaryKeys[0])).toBe(1)
+    expect(reassigned.graph.taskAnchors[school.key]).toEqual(placed.taskAnchors[school.key])
+    expect(removeDeadlineGroup(adopted.steps, placed, day3.id, day2.id).error).toBe("Event days stay fixed.")
   })
 
   it("moves one task, warns when it gets less time, and refuses school tasks", () => {

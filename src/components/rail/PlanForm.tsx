@@ -5,6 +5,7 @@ import type { ChangeSet, DemoState, Event, EventChecks, EventDayCount } from "..
 import type { ChatCard } from "../../lib/assistant"
 import { fmtLong, fmtShort } from "../../lib/dates"
 import { FINALS, findPeriod } from "../../engine/calendar"
+import { taskCalendarOffset, withEventDayCount } from "../../engine/workflowMilestones"
 import { sanitizeOps, type CommandOp } from "../../lib/commands"
 import { draftEventNodes, eventBlocked, previewNewEvent, validateReview, type HumanInputs } from "../../data/changeReview"
 import { can } from "../../data/capabilities"
@@ -107,10 +108,16 @@ export function PlanForm({ card, onDone, mode }: { card: FormCard; onDone: PlanD
   const version = useMemo(() => workflowChoice ? findWorkflowTemplateVersion(state, workflowChoice.templateId, workflowChoice.templateVersion) : undefined, [state, workflowChoice])
   const questions = useMemo(() => templateQuestions(version ?? { kind: "custom", steps: [] }), [version])
   // How long this event lasts (DECISIONS §11.14): the chosen version's "Usually lasts" until the person picks one. Stored as the
-  // event's own "Event lasts". Asked once a saved version that can last two days is chosen; otherwise the version's length applies.
+  // event's own "Event lasts". The picker appears when the saved version accepts more than one length.
   const [pickedDays, setPickedDays] = useState<EventDayCount | null>(null)
   const lengths = useMemo(() => version ? eventLengthChoices(state, version) : [], [state, version])
-  const eventDays = version && lengths.length > 1 ? pickedDays && lengths.includes(pickedDays) ? pickedDays : usualEventDays(version) : undefined
+  const eventDays = version && lengths.length > 1 ? (pickedDays && lengths.includes(pickedDays) ? pickedDays : usualEventDays(version)) : undefined
+  const deadlinesMoving = useMemo(() => {
+    const graph = version?.milestoneGraph
+    if (!version || !graph?.deadlineGroups || !eventDays || eventDays === graph.eventDays.length) return 0
+    const adjusted = withEventDayCount(version.steps, graph, eventDays)
+    return version.steps.filter(step => taskCalendarOffset(graph, step.key) !== taskCalendarOffset(adjusted, step.key)).length
+  }, [version, eventDays])
   const scopedChecks = useRef(new Map<string, Record<string, boolean>>())
   const changeWorkflow = (next: WorkflowChoice) => {
     const key = (choice: WorkflowChoice) => JSON.stringify([choice.templateId, choice.templateVersion])
@@ -194,6 +201,7 @@ export function PlanForm({ card, onDone, mode }: { card: FormCard; onDone: PlanD
         </div>
       </div>}
     </div>
+    {deadlinesMoving > 0 && <p className="small muted">{deadlinesMoving} task {deadlinesMoving === 1 ? "deadline moves" : "deadlines move"} to fit this event length.</p>}
     {finals && <p className="small late-text" role="alert" data-testid="finals-warning">{fmtLong(date)} is during {finals.label}. ASU does not allow events then ({sourceName("R13")}).</p>}
     {questions.workflow.length > 0 && <fieldset className="event-has" data-testid="workflow-questions">
       <legend>This event has…</legend>

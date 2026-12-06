@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type MutableRefObject } from "react"
+import { useCallback, useEffect, useRef, useState, type MutableRefObject, type ReactNode } from "react"
 import { useStore } from "../../data/store"
 import type { StepTemplate, WorkflowBranch, WorkflowTemplate, WorkflowTemplateDraft, WorkflowMilestoneGraph, DemoState } from "../../data/types"
 import { getWorkflowTemplates, originalWorkflowPreset, STANDARD_WORKFLOW_TEMPLATE_ID, STANDARD_WORKFLOW_TEMPLATE_NAME, workflowTemplatePublishError } from "../../data/workflowTemplates"
@@ -53,28 +53,26 @@ export default function WorkflowLibrary() {
   }
   const newWorkflowActions: MenuButtonItem[] = [{ label: "Blank workflow", onSelect: create }, { label: "Copy of preset", onSelect: copyPreset, disabled: !preset }]
   const option = (item: WorkflowTemplate) => <option key={item.id} value={item.id}>{templateName(item)}{item.draft ? " · Draft" : ""}</option>
-  // Inside Settings › Workflow's SettingsSection: the template row is a sub-group, so its heading is an h3.
+  const picker = <label className="wfl-picker"><span className="sr-only">Saved workflow</span><select aria-label="Saved workflow" value={template?.id ?? ""} onChange={e => { if (flush.current()) { setSelected(e.target.value); setError("") } }}>
+    {preset && <optgroup label="Platypus preset">{option(preset)}</optgroup>}
+    {!!own.length && <optgroup label="Your organization">{own.map(option)}</optgroup>}
+  </select></label>
+  const badges = template && <ul className="wfl-badges" aria-label="Template status">
+    {template.id === STANDARD_WORKFLOW_TEMPLATE_ID && <li className="tag accent">Preset</li>}
+    {template.id === defaultId && <li className="tag good">Default</li>}
+    {template.draft && <li className="tag warn">Draft</li>}
+    <li className="tag">{latest ? `Version ${latest.version}` : "Unpublished"}</li>
+  </ul>
   return <section className="form-stack wfl-root" data-testid="workflow-settings" aria-labelledby="wfl-heading">
-    <header className="wfl-header">
-      <h3 id="wfl-heading" className="st-subhead">Workflow templates</h3>
-      <label className="wfl-picker"><span className="sr-only">Saved workflow</span><select aria-label="Saved workflow" value={template?.id ?? ""} onChange={e => { if (flush.current()) { setSelected(e.target.value); setError("") } }}>
-        {preset && <optgroup label="Platypus preset">{option(preset)}</optgroup>}
-        {!!own.length && <optgroup label="Your organization">{own.map(option)}</optgroup>}
-      </select></label>
-      {template && <ul className="wfl-badges" aria-label="Template status">
-        {template.id === STANDARD_WORKFLOW_TEMPLATE_ID && <li className="tag accent">Preset</li>}
-        {template.id === defaultId && <li className="tag good">Default</li>}
-        {template.draft && <li className="tag warn">Draft</li>}
-        <li className="tag">{latest ? `Version ${latest.version}` : "Unpublished"}</li>
-      </ul>}
-      {!template && <div className="wfl-header-end"><MenuButton label="Workflow actions" items={newWorkflowActions} /></div>}
-    </header>
+    <h3 id="wfl-heading" className="st-subhead">Workflow templates</h3>
     {error && <p role="alert">{error}</p>}
-    {template && <TemplateEditor key={template.id} template={template} flush={flush} newWorkflowActions={newWorkflowActions} onDuplicate={id => setSelected(id)} />}
+    {template
+      ? <TemplateEditor key={template.id} template={template} picker={picker} badges={badges} flush={flush} newWorkflowActions={newWorkflowActions} onDuplicate={setSelected} />
+      : <div className="wfl-header"><MenuButton label="Workflow actions" items={newWorkflowActions} /></div>}
   </section>
 }
 
-function TemplateEditor({ template, onDuplicate, flush, newWorkflowActions }: { template: WorkflowTemplate; onDuplicate: (id: string) => void; flush: MutableRefObject<() => boolean>; newWorkflowActions: MenuButtonItem[] }) {
+function TemplateEditor({ template, picker, badges, onDuplicate, flush, newWorkflowActions }: { template: WorkflowTemplate; picker: ReactNode; badges: ReactNode; onDuplicate: (id: string) => void; flush: MutableRefObject<() => boolean>; newWorkflowActions: MenuButtonItem[] }) {
   const { state, tryDispatch, persistenceFailed, getState } = useStore()
   const [draft, setDraft] = useState(() => draftOf(template, state))
   const [status, setStatus] = useState("")
@@ -180,11 +178,9 @@ function TemplateEditor({ template, onDuplicate, flush, newWorkflowActions }: { 
   const canDiscard = !!latest && (!!template.draft || pending)
   const isDefault = state.org.defaultWorkflowTemplateId === template.id || (!state.org.defaultWorkflowTemplateId && template.id === STANDARD_WORKFLOW_TEMPLATE_ID)
   return <div className="form-stack wfl-editor" data-testid="workflow-template-editor">
-    <div className="wfl-bar">
-      <label className="wfl-name"><span className="sr-only">Workflow name</span><input value={draft.name} placeholder="Untitled workflow" maxLength={80} onChange={e => setDraft({ ...draft, name: e.target.value })} /></label>
-      <p className="save-line wfl-autosave" role="status">{persistenceFailed ? "Saving failed. Keep this page open and retry." : pending ? "Saving draft…" : status}</p>
+    <header className="wfl-header">
+      {picker}
       <div className="wfl-actions">
-        <button type="button" className="btn small btn-primary" onClick={saveVersion}>Save version</button>
         {/* Version and template controls, behind one menu. Save version (publishing) stays a button. */}
         <MenuButton label="Workflow actions" items={[
           ...newWorkflowActions,
@@ -194,7 +190,13 @@ function TemplateEditor({ template, onDuplicate, flush, newWorkflowActions }: { 
           { label: "Discard draft", onSelect: () => setConfirming("discard"), disabled: !canDiscard, hint: !latest ? "Save a version first." : !canDiscard ? "There is no draft to discard." : `Go back to Version ${latest.version}.` },
           ...(template.id === STANDARD_WORKFLOW_TEMPLATE_ID ? [{ label: "Restore Platypus preset", onSelect: () => setConfirming("restore"), hint: "Replace the draft with the original preset." }] : []),
         ]} />
+        <button type="button" className="btn small btn-primary" onClick={saveVersion}>Save version</button>
       </div>
+    </header>
+    <div className="wfl-bar">
+      <label className="wfl-name"><span className="sr-only">Workflow name</span><input value={draft.name} placeholder="Untitled workflow" maxLength={80} onChange={e => setDraft({ ...draft, name: e.target.value })} /></label>
+      {badges}
+      <p className="save-line wfl-autosave" role="status">{persistenceFailed ? "Saving failed. Keep this page open and retry." : pending ? "Saving draft…" : status}</p>
     </div>
     {/* REVIEW §4 save hint: drafts save on their own, but only a saved version reaches new events. */}
     <p className="small muted wfl-save-hint">New events use the last saved version{latest ? ` (Version ${latest.version})` : ""}. Save version to use these changes.</p>

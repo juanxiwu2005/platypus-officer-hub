@@ -132,7 +132,7 @@ test("the header groups saved workflows, the Versions menu closes with Escape ba
   await more.click()
   await expect(more).toHaveAttribute("aria-expanded", "true")
   const menu = page.getByTestId("workflow-settings").getByRole("menu")
-  await expect(menu.getByRole("menuitem")).toHaveText(["Duplicate workflow", "Use by default", "Apply role teams", "Discard draft"])
+  await expect(menu.getByRole("menuitem")).toHaveText(["Blank workflow", "Copy of preset", "Duplicate workflow", "Use by default", "Apply role teams", "Discard draft"])
   await expect(menu.getByRole("menuitem").first()).toBeFocused()
   await page.keyboard.press("Escape")
   await expect(menu).toHaveCount(0)

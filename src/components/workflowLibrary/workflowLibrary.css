@@ -5,11 +5,9 @@
 
 /* Row 1: template layer — picker, status badges, New workflow. */
 .wfl-header { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s4) var(--s5); padding-bottom: var(--s5); border-bottom: 1px solid var(--line); }
-.wfl-header h3 { margin: 0; }
 .wfl-picker { display: flex; }
 .wfl-picker select { min-width: 220px; max-width: 100%; }
 .wfl-badges { display: flex; flex-wrap: wrap; gap: var(--s2); margin: 0; padding: 0; list-style: none; }
-.wfl-header-end { margin-left: auto; }
 
 /* Row 2: the open template — its name (never larger than the section heading), autosave, save actions. */
 .wfl-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s4) var(--s5); }
@@ -19,7 +17,7 @@
 .wfl-bar .wfl-name input:hover { border-color: var(--control-line); }
 .wfl-bar .wfl-name input:focus-visible { border-color: var(--accent); outline: 2px solid var(--accent-soft); background: var(--surface); }
 .wfl-autosave { margin: 0; min-height: 1lh; }
-.wfl-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s4); }
+.wfl-actions { margin-inline-start: auto; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s4); }
 
 /* Disclosure menu (MenuButton). */
 .mb-wrap { position: relative; display: inline-flex; }
@@ -41,6 +39,5 @@
 .wfl-dialog-actions { flex-wrap: wrap; }
 
 @media (max-width: 700px) {
-  .wfl-header-end { margin-left: 0; }
   .wfl-picker, .wfl-picker select { width: 100%; }
 }

@@ -8,11 +8,11 @@ import { createWorkflowMilestoneGraph, workflowMilestoneDates } from "../engine/
 import { eventLengthChoices, newWorkflowTemplate, publishWorkflowTemplate, saveWorkflowTemplateDraft, usualEventDays, findWorkflowTemplateVersion } from "../data/workflowTemplates"
 import { addDays } from "../lib/dates"
 import { ensureWorkflowPresetTeams } from "../data/workflowTeamDefaults"
-import type { ChangeSet, DemoState, StepTemplate, WorkflowTemplateDraft } from "../data/types"
+import type { ChangeSet, DemoState, EventDayCount, StepTemplate, WorkflowTemplateDraft } from "../data/types"
 import type { ChatCard } from "../lib/assistant"
 
 /**
- * DECISIONS §11.14 (Juanxi, 2026-12-05): a new event is asked how long it lasts, one or two days, with the workflow's "Usually
+ * DECISIONS §11.14 (Juanxi, 2026-12-05): a new event is asked how long it lasts, one to three days, with the workflow's "Usually
  * lasts" as the default. The answer is stored where the event's own copy keeps its "Event lasts" (the copy's event days), so the
  * browser and the server (applyForPerson) make the same event. Drafts and events saved before the question load unchanged.
  */
@@ -34,22 +34,24 @@ const date = addDays(base.today, 60)
 const form = (): Extract<ChatCard, { kind: "form" }> => ({ kind: "form", id: "f1", date, prefill: { name: "Fictional film night" } })
 const daysOf = (s: DemoState, eventId = "made:0") => s.events.find(e => e.id === eventId)!.workflowRun!.snapshot.milestoneGraph?.eventDays.length ?? 1
 /** Review event, then Create event, through the real reducer. */
-function create(s: DemoState, eventDays?: 1 | 2, choice = standard, id = "made"): DemoState {
+function create(s: DemoState, eventDays?: EventDayCount, choice = standard, id = "made"): DemoState {
   const plan = eventFromForm(s, form(), choice, id, undefined, eventDays)
   if ("error" in plan) throw new Error(plan.error)
   const drafted = reducer(s, { type: "draftChanges", changeSet: plan.changeSet })
   return reducer(drafted, { type: "reviewChange", id, index: 0, decision: "applied", op: plan.op, human: plan.human })
 }
 /** A fictional custom workflow whose events usually last two days. */
-function withTwoDayTemplate(s: DemoState): DemoState {
+function withTwoDayTemplate(s: DemoState, id = "festival", question?: string): DemoState {
   const ownerRoleId = s.roles.find(role => role.fn === "programs")!.id
   const step = (key: string, title: string, extra: Partial<StepTemplate> = {}): StepTemplate => ({ key, title, fn: "programs", ownerRoleId, phase: "prepare", estDays: 1, tier: "light", why: "Fictional step.", source: "Created by the club", custom: true, ...extra })
-  const steps = [step("t-book", "Book the hall"), step("t-pack", "Pack up", { phase: "close", dependsOn: ["t-book"] })]
-  const stepTeams = Object.fromEntries(steps.map(item => [item.key, "fest"]))
-  let next: DemoState = { ...s, org: { ...s.org, workflowTeams: [...(s.org.workflowTeams ?? []), { id: "fest", name: "Festival team" }] } }
-  next = newWorkflowTemplate(next, "festival", "Weekend festival")
-  const draft: WorkflowTemplateDraft = { name: "Weekend festival", kind: "custom", baseVersion: 0, steps, teamMap: { version: 1, workflowId: "festival", stepTeams }, milestoneGraph: createWorkflowMilestoneGraph(steps, stepTeams, 2) }
-  return publishWorkflowTemplate(saveWorkflowTemplateDraft(next, "festival", draft), "festival")
+  const steps = [step("t-book", "Book the hall"), step("t-pack", "Pack up", { phase: "close", dependsOn: ["t-book"], ...(question ? { customCond: "cc-1" } : {}) })]
+  const teamId = `${id}-team`
+  const stepTeams = Object.fromEntries(steps.map(item => [item.key, teamId]))
+  let next: DemoState = { ...s, org: { ...s.org, workflowTeams: [...(s.org.workflowTeams ?? []), { id: teamId, name: `${id} team` }] } }
+  const name = question ? `Workflow for ${question}` : "Weekend festival"
+  next = newWorkflowTemplate(next, id, name)
+  const draft: WorkflowTemplateDraft = { name, kind: "custom", baseVersion: 0, steps, ...(question ? { customConditions: [{ id: "cc-1", label: question }] } : {}), teamMap: { version: 1, workflowId: id, stepTeams }, milestoneGraph: createWorkflowMilestoneGraph(steps, stepTeams, 2) }
+  return publishWorkflowTemplate(saveWorkflowTemplateDraft(next, id, draft), id)
 }
 const festival = { templateId: "festival", templateVersion: 1 }
 
@@ -152,4 +154,21 @@ describe("the New event form asks how long the event lasts", () => {
     fireEvent.click(screen.getByRole("button", { name: "Review event" }))
     expect(done.mock.calls[0][3]).toBe(2)
   })
+
+  it("keeps answers scoped to a published version when templates reuse a question ID", () => {
+    store.state = withTwoDayTemplate(withTwoDayTemplate(base, "livestream", "Stream online"), "photo", "Take photos")
+    const done = vi.fn()
+    render(<PlanForm card={form()} onDone={done} />)
+    const picker = screen.getByLabelText("Workflow template")
+    fireEvent.change(picker, { target: { value: "livestream@1" } })
+    fireEvent.click(screen.getByRole("checkbox", { name: "Stream online" }))
+    expect((screen.getByRole("checkbox", { name: "Stream online" }) as HTMLInputElement).checked).toBe(true)
+    fireEvent.change(picker, { target: { value: "photo@1" } })
+    expect((screen.getByRole("checkbox", { name: "Take photos" }) as HTMLInputElement).checked).toBe(false)
+    fireEvent.change(picker, { target: { value: "livestream@1" } })
+    expect((screen.getByRole("checkbox", { name: "Stream online" }) as HTMLInputElement).checked).toBe(true)
+    fireEvent.click(screen.getByRole("button", { name: "Review event" }))
+    expect(done.mock.calls[0][0].prefill.customChecks).toEqual({ "cc-1": true })
+  })
+
 })

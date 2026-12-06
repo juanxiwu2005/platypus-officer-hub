@@ -108,22 +108,20 @@ test("a Milestones task moves to another date from its card or its touch handle"
   await waitForDraftSave(page)
   const added = (await loaded(page)).steps.find(step => !before.steps.some(item => item.key === step.key))!
   const destination = builder.getByRole("button", { name: "Edit deadline group T+7", exact: true })
-  if (isMobile) {
-    const handle = builder.getByTestId(`workflow-task-handle-${added.key}`)
-    await handle.evaluate(node => node.scrollIntoView({ block: "center" }))
-    const handleBox = (await handle.boundingBox())!
-    const x = handleBox.x + handleBox.width / 2, y = handleBox.y + handleBox.height / 2
-    const input = await dragInput(page, true)
-    await input.down(x, y)
-    await input.move(x + 8, y + 8)
-    await destination.evaluate(node => node.scrollIntoView({ block: "center" }))
-    const destinationBox = (await destination.boundingBox())!
-    await input.move(destinationBox.x + destinationBox.width / 2, destinationBox.y + destinationBox.height / 2)
-    await expect(builder.getByTestId(`wfdv-ms-group-${later.id}`)).toHaveClass(/is-drop/)
-    await input.up()
-  } else {
-    await builder.getByTestId(`workflow-task-${added.key}`).dragTo(destination)
-  }
+  const source = builder.getByTestId(isMobile ? `workflow-task-handle-${added.key}` : `workflow-task-${added.key}`)
+  await source.evaluate(node => node.scrollIntoView({ block: "center" }))
+  const sourceBox = (await source.boundingBox())!
+  const x = sourceBox.x + sourceBox.width / 2, y = sourceBox.y + sourceBox.height / 2
+  const input = await dragInput(page, isMobile)
+  await input.down(x, y)
+  await input.move(x + 8, y + 8)
+  await destination.evaluate(node => node.scrollIntoView({ block: "center" }))
+  const destinationBox = (await destination.boundingBox())!
+  const endX = destinationBox.x + destinationBox.width / 2, endY = destinationBox.y + destinationBox.height / 2
+  await input.move(endX, endY)
+  if (!isMobile) await input.move(endX + 1, endY)
+  await expect(builder.getByTestId(`wfdv-ms-group-${later.id}`)).toHaveClass(/is-drop/)
+  await input.up()
   await waitForDraftSave(page)
   const after = await loaded(page)
   expect(deadlineGroupOf(after.milestoneGraph!, added.key)?.id).toBe(later.id)

@@ -260,8 +260,8 @@ const DEADLINE_TEAM_WIDTH = 168, DEADLINE_COLUMN_MIN = 172, DEADLINE_ROW_MIN = 9
 const DEADLINE_TRACK_GAP = 8, DEADLINE_TASK_HEIGHT = 60, DEADLINE_CELL_PAD = 12
 
 /**
- * One lane per team, regardless of how many legacy paths it has. Cell order is the authored task order. Tracks run between
- * occupied columns as a visual guide without changing task dates, order or dependencies.
+ * One lane per team, regardless of how many legacy paths it has. Cell order is the authored task order. A quiet guide crosses
+ * the whole lane independently of task dates, order or dependencies.
  */
 export function buildDeadlineLaneLayout(steps: StepTemplate[], graph: WorkflowMilestoneGraph, options: {
   teams: readonly ViewTeam[]
@@ -275,7 +275,7 @@ export function buildDeadlineLaneLayout(steps: StepTemplate[], graph: WorkflowMi
   const columnWidth = Math.max(DEADLINE_COLUMN_MIN, Math.floor(((options.availableWidth ?? 0) - DEADLINE_TEAM_WIDTH - DEADLINE_TRACK_GAP) / Math.max(1, columns.length)))
   const width = DEADLINE_TEAM_WIDTH + columns.length * columnWidth + DEADLINE_TRACK_GAP
   const mainY = 22
-  const title = (offset: number) => `${Math.abs(offset)} ${Math.abs(offset) === 1 ? "day" : "days"} ${offset < 0 ? "before" : "after"}`
+  const title = (offset: number) => `${Math.abs(offset)} ${Math.abs(offset) === 1 ? "day" : "days"} ${offset < 0 ? "before" : "after"}${graph.eventDays.length > 1 ? " Day 1" : ""}`
   const stations = columns.map(({ group, eventDay }, index) => ({
     id: group.id, title: eventDay || group.bindings[0].group?.anchor ? group.label : title(group.offsetDays), eventDay, x: DEADLINE_TEAM_WIDTH + columnWidth * (index + 0.5), y: mainY,
   }))

@@ -13,7 +13,7 @@ test("changing the owner role preserves the chosen team, business branch and pre
   const before = (await savedWorkflowStep(page, "contentCreation"))!
   const team = (await savedWorkflow(page)).teamMap!.stepTeams.contentCreation
   let panel = await openWorkflowStep(page, "contentCreation")
-  await expect(panel.getByText("Fixed template rule")).toBeVisible()
+  await expect(panel.getByText(/^Fixed template rule/)).toBeVisible()
   await panel.getByRole("combobox", { name: "Who does it", exact: true }).selectOption("r-events")
   await expect.poll(async () => (await savedWorkflowStep(page, "contentCreation"))?.ownerRoleId).toBe("r-events")
   const moved = (await savedWorkflowStep(page, "contentCreation"))!

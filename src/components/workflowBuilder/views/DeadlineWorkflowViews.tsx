@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type DragEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react"
+import { workflowStepKind } from "../../../engine/workflowStepKind"
 import { isAsuStep } from "../../../engine/workflowPolicy"
 import { MAX_STEPS } from "../../../engine/workflow"
 import type { BuilderSnapshot } from "../model"
@@ -170,9 +171,10 @@ export function DeadlineMilestones({ snapshot, teams, selected, filter, onSelect
               })}><span className="wfdv-team">{row.name}</span><span className="wfdv-count">{count} {count === 1 ? "task" : "tasks"}</span></button>
               {open && <ul className="wfdv-block-tasks">{stepKeys.map(key => {
                 const step = byKey.get(key)!
+                const conditional = workflowStepKind(step, snapshot.branches) === "situation"
                 return <li key={key}>
                   <span className="wfdv-touch-handle" aria-hidden="true" data-testid={`workflow-task-handle-${key}`} {...touchHandle(key)} />
-                  <button type="button" className={`wfdv-item${step.cond ? " is-conditional" : ""}`} draggable aria-pressed={selected === key} data-testid={`workflow-task-${key}`} title={step.title}
+                  <button type="button" className={`wfdv-item${conditional ? " is-conditional" : ""}`} draggable aria-pressed={selected === key} data-testid={`workflow-task-${key}`} title={step.title}
                   onClick={() => onSelect(key)} onDragStart={event => {
                     drag.current = key
                     event.dataTransfer?.setData("text/plain", key)
@@ -180,7 +182,7 @@ export function DeadlineMilestones({ snapshot, teams, selected, filter, onSelect
                   }} onDragEnd={endDrag}>
                   <span className="wfdv-task-title">{step.title || "Untitled task"}</span>
                   {isAsuStep(step) && <span className="wfdv-tag">ASU</span>}
-                  {step.cond && <span className="wfdv-tag">If needed</span>}
+                  {conditional && <span className="wfdv-tag">If needed</span>}
                 </button></li>
               })}</ul>}
             </section>

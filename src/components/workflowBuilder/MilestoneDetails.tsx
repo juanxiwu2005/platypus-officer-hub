@@ -4,7 +4,7 @@ import { roleLabels } from "../../data/structure"
 import { officers } from "../../data/permissions"
 import { coreCondition, isAsuStep, isCoreStep } from "../../engine/workflowPolicy"
 import { EVENT_STEPS } from "../../engine/playbooks"
-import { conditionLabel, conditionsOf, placementOf, resolveBranches } from "../../engine/workflowBranches"
+import { branchConditions, conditionLabel, conditionsOf, placementOf, resolveBranches } from "../../engine/workflowBranches"
 import { taskCalendarOffset, workflowMilestoneDates, workflowMilestoneTaskDate, WORKFLOW_START, WORKFLOW_DONE } from "../../engine/workflowMilestones"
 import { addDeadlineGroup, deadlineBinding, deadlineGroupLabel, deadlineGroupOf, deadlineTaskBinding, MAX_DEADLINE_GROUPS, moveDeadlineGroup, removeDeadlineGroup, setTaskDeadlineGroup, sortedDeadlineGroups, type DeadlineRule } from "../../engine/deadlineGroups"
 import { conditionOptions, customConditionsError, eventTaskPlan, templateQuestions } from "../../engine/eventQuestions"
@@ -220,7 +220,7 @@ function ConditionField({ step, snapshot, policy, event, onChange }: { step: Ste
   const { steps, branches } = snapshot
   const custom = snapshot.customConditions ?? []
   const definitions = resolveBranches(steps, branches)
-  const situations = definitions.filter(item => item.id !== "main" && (policy === "standard" || branches?.some(branch => branch.id === item.id) || steps.some(task => placementOf(task).branchId === item.id)))
+  const situations = definitions.filter(item => branchConditions(item).length > 0 && (policy === "standard" || branches?.some(branch => branch.id === item.id) || steps.some(task => placementOf(task).branchId === item.id)))
   const builtIns = conditionOptions({}).filter(option => option.kind === "standard")
   const fixed = (task: StepTemplate) => isAsuStep(task) || (policy === "standard" && isCoreStep(task))
   const placement = placementOf(step)
@@ -229,7 +229,7 @@ function ConditionField({ step, snapshot, policy, event, onChange }: { step: Ste
     ? [coreCondition(step)].filter((cond): cond is StepCond => !!cond)
     : conditionsOf(step, definitions)
   const summary = [...new Set(predicates.map(conditionLabel)), ...(currentCustom && !fixed(step) ? [currentCustom.label] : [])]
-  const current = currentCustom ? `custom:${currentCustom.id}` : step.cond ? `condition:${step.cond}` : placement.branchId !== "main" ? `branch:${placement.branchId}` : ""
+  const current = currentCustom ? `custom:${currentCustom.id}` : step.cond ? `condition:${step.cond}` : situations.some(item => item.id === placement.branchId) ? `branch:${placement.branchId}` : ""
   const fieldId = useId()
   const [choosing, setChoosing] = useState(false)
   const [adding, setAdding] = useState(false)
@@ -245,7 +245,8 @@ function ConditionField({ step, snapshot, policy, event, onChange }: { step: Ste
   const changeTask = (item: StepTemplate, choice: string): StepTemplate => {
     const { cond: _oldCondition, customCond: _oldQuestion, ...rest } = item
     void _oldCondition; void _oldQuestion
-    const branchId = choice.startsWith("branch:") ? choice.slice(7) : "main"
+    const priorBranch = placementOf(item).branchId
+    const branchId = choice.startsWith("branch:") ? choice.slice(7) : situations.some(definition => definition.id === priorBranch) ? "main" : priorBranch
     const branch = situations.find(value => value.id === branchId)
     return { ...rest, placement: { branchId, order: placementOf(item).order }, stepKind: choice ? "situation" : "core",
       ...(branch ? { phase: branch.side === "after_event" ? "close" : "prepare" } : {}),
@@ -288,7 +289,7 @@ function ConditionField({ step, snapshot, policy, event, onChange }: { step: Ste
     const included = event && eventTaskPlan({ kind: policy, ...snapshot }, event).tasks.some(item => item.key === step.key)
     return <div className="form-stack tight">
       <strong className="small">When this task applies</strong>
-      <span className="small">{isAsuStep(step) ? "School requirement" : !event ? "Fixed template rule" : description}</span>
+      <span className="small">{isAsuStep(step) ? "School requirement" : !event ? `Fixed template rule · ${description}` : description}</span>
       {event && <span className="small muted">{included ? "Applies to this event" : "Does not apply to this event"}{currentCustom ? ` · ${currentCustom.label}: ${event.customChecks?.[currentCustom.id] ? "Yes" : "No"}` : ""}</span>}
     </div>
   }
@@ -300,7 +301,7 @@ function ConditionField({ step, snapshot, policy, event, onChange }: { step: Ste
       <button type="button" className="chip" aria-pressed={!!current || choosing} onClick={() => setChoosing(true)}>Only if …</button>
     </div>
     {!choosing && current && <p className="small muted">{description}</p>}
-    {choosing && <label>Only if<select value={adding ? "__add__" : current} onChange={change => {
+    {choosing && <label>Only if<select aria-label="Only if" value={adding ? "__add__" : current} onChange={change => {
       const next = change.target.value
       clearEdit()
       if (next === "__add__") setAdding(true)
@@ -405,7 +406,7 @@ function DeadlineRuleDetails({ snapshot, graph, groupId, eventDate, onChange, on
     if (!group) return
     const result = removeDeadlineGroup(snapshot.steps, graph, group.id, destinationId)
     if (!result.error && onChange({ ...snapshot, milestoneGraph: result.graph })) {
-      if (destination) onSelect(`group:${destination.id}`)
+      if (destination && members.length) onSelect(`group:${destination.id}`)
       else onClose()
     }
   }
@@ -416,7 +417,7 @@ function DeadlineRuleDetails({ snapshot, graph, groupId, eventDate, onChange, on
         <option value="before">Before the event</option><option value="after">After the event</option>
       </select></label>
       <label>Days<input type="number" inputMode="numeric" min={1} max={365} step={1} value={days} aria-invalid={days !== "" && !valid || undefined} onChange={event => setDays(event.target.value)} /></label>
-      {group && <p className="small muted">Current date: {prettyDate(group.offsetDays)}.</p>}
+      {group && <p className="small muted">Current date: {prettyDate(group.offsetDays)}.{group.offsetDays > 0 && !group.group?.anchor && graph.eventDays.length > 1 && " This rule counts from Day 1."}</p>}
       {valid && <p className="small muted">Preview: {prettyDate(nextOffset)}. {side === "before" ? "Counts from Day 1." : "Counts from the last day."}</p>}
       {days !== "" && !valid && <p className="small late-text" role="alert">Enter a whole number from 1 to 365 days.</p>}
       {preview?.error && <p className="small late-text" role="alert">{preview.error}</p>}
