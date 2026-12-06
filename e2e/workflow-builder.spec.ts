@@ -203,7 +203,7 @@ test("before and next insertion keep the selected task's team and type; Undo res
   await builder.getByRole("button", { name: `Edit ${names[1]}`, exact: true }).click()
   await openAdvanced(page.getByTestId("workflow-builder-details"))
   await page.getByRole("button", { name: "Only if …", exact: true }).click()
-  await page.getByLabel("Only if", { exact: true }).selectOption("condition:speaker")
+  await page.getByRole("combobox", { name: "Only if", exact: true }).selectOption({ label: "Guest speaker" })
   await page.getByRole("button", { name: "Add before", exact: true }).click()
   await closeRail(page)
   await expect.poll(async () => (await templateByName(page, "Insertion trial")).draft?.steps.length).toBe(3)
@@ -212,7 +212,7 @@ test("before and next insertion keep the selected task's team and type; Undo res
   let draft = (await templateByName(page, "Insertion trial")).draft!
   let added = draft.steps.find(step => !original.steps.some(prior => prior.key === step.key))!
   expect(added.stepKind).toBe("situation")
-  expect(added.ownerRoleId).toBe(original.steps[1].ownerRoleId)
+  expect(added).toMatchObject({ ownerRoleId: null, teamDefaultOwner: true })
   expect(draft.teamMap?.stepTeams[added.key]).toBe(original.teamMap?.stepTeams[original.steps[1].key])
   expect(draft.steps.find(step => step.key === original.steps[1].key)?.dependsOn).toContain(added.key)
   await builder.getByRole("button", { name: "Undo edit", exact: true }).click()

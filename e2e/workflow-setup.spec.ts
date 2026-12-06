@@ -32,7 +32,7 @@ test("Settings workflow preserves school dependencies, Undo, manual owners, vers
   await panel.getByRole("button", { name: "Add next", exact: true }).click()
   const added = await insertedKey(page, keys)
   await openAdvanced(page.getByTestId("workflow-builder-details"))
-  await expect(page.getByTestId("workflow-builder-details").getByLabel("Who does it")).toHaveValue("r-fin")
+  await expect(page.getByTestId("workflow-builder-details").getByLabel("Who does it")).toHaveValue("__team_default__")
   await closeRail(page)
   await settings.getByRole("button", { name: "Undo edit", exact: true }).click()
   await expect.poll(async () => !!(await savedWorkflowStep(page, added))).toBe(false)
