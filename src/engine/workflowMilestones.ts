@@ -1,25 +1,27 @@
-import type { StepTemplate, WorkflowMilestoneGraph } from "../data/types"
+import type { EventDayCount, StepTemplate, WorkflowMilestoneGraph } from "../data/types"
 import { addDays } from "../lib/dates"
 import { shiftWork } from "./calendar"
 import { orderedWorkflowSteps } from "./workflowSequence"
 import { isAsuStep } from "./workflowPolicy"
 import { placementOf } from "./workflowBranches"
+import { anchorForDeadline, deadlinePositions, deadlineTaskBinding, WORKFLOW_DAY_IDS } from "./deadlineCalendar"
 
 export const WORKFLOW_START = "__start__"
 export const WORKFLOW_DONE = "__end__"
-export const WORKFLOW_DAY_ONE = "__event__"
-export const WORKFLOW_DAY_TWO = "__event2__"
+export const [WORKFLOW_DAY_ONE, WORKFLOW_DAY_TWO, WORKFLOW_DAY_THREE] = WORKFLOW_DAY_IDS
+export const EVENT_DAY_COUNTS = [1, 2, 3] as const
+export const isEventDayCount = (value: unknown): value is EventDayCount => value === 1 || value === 2 || value === 3
 /** The validator's message when Start, the event days or Done are out of order on the main line. */
 export const WORKFLOW_MAIN_LINE_ORDER_ERROR = "Keep Start, each event day and Done in order on the main line."
-const reserved = new Set([WORKFLOW_START, WORKFLOW_DONE, WORKFLOW_DAY_ONE, WORKFLOW_DAY_TWO])
+const reserved = new Set<string>([WORKFLOW_START, WORKFLOW_DONE, ...WORKFLOW_DAY_IDS])
 
 /** Creates version metadata only. Original tasks, business conditions and dependency objects stay untouched. */
-export function createWorkflowMilestoneGraph(steps: readonly StepTemplate[], stepTeams: Readonly<Record<string, string>>, dayCount: 1 | 2 = 1): WorkflowMilestoneGraph {
+export function createWorkflowMilestoneGraph(steps: readonly StepTemplate[], stepTeams: Readonly<Record<string, string>>, dayCount: EventDayCount = 1): WorkflowMilestoneGraph {
   const ordered = orderedWorkflowSteps(steps)
   const byKey = new Set(steps.map(step => step.key))
   const before = ["finalcheck", "checkin"].filter(key => byKey.has(key))
   const after = ["headcount"].filter(key => byKey.has(key))
-  const days = dayCount === 2 ? [WORKFLOW_DAY_ONE, WORKFLOW_DAY_TWO] : [WORKFLOW_DAY_ONE]
+  const days = WORKFLOW_DAY_IDS.slice(0, dayCount)
   const spine = [WORKFLOW_START, ...before, ...days, ...after, WORKFLOW_DONE]
   const shared = new Set(spine), groups = new Map<string, { teamId: string; close: boolean; stepIds: string[] }>()
   for (const step of ordered) {
@@ -35,7 +37,7 @@ export function createWorkflowMilestoneGraph(steps: readonly StepTemplate[], ste
     teamBranches: [...groups.values()].map((group, index) => ({ id: `team-route-${index + 1}`, teamId: group.teamId, fromId: group.close ? after.at(-1) ?? days.at(-1)! : WORKFLOW_START, toId: group.close ? WORKFLOW_DONE : before[0] ?? days[0], stepIds: group.stepIds })),
     taskAnchors: Object.fromEntries(steps.map(step => {
       const timing = step.timing, anchor = step.anchor?.kind === "rule" || step.anchor?.kind === "target" ? step.anchor : undefined
-      return [step.key, { eventDayId: step.phase === "close" ? days.at(-1)! : days[0], offsetDays: -(timing?.dueDays ?? anchor?.days ?? (step.phase === "close" ? -1 : 7)), unit: timing?.unit ?? anchor?.unit ?? "calendar" }]
+      return [step.key, { eventDayId: step.phase === "close" && !isAsuStep(step) ? days.at(-1)! : days[0], offsetDays: -(timing?.dueDays ?? anchor?.days ?? (step.phase === "close" ? -1 : 7)), unit: timing?.unit ?? anchor?.unit ?? "calendar" }]
     })),
   }
 }
@@ -51,14 +53,14 @@ const endpoint = (value: unknown): boolean => object(value) && text(value.title,
 
 /** One strict validator for drafts, publication, execution and editor errors. Unknown structures never execute. */
 export function workflowMilestoneGraphError(value: unknown, steps: readonly StepTemplate[], teamIds?: ReadonlySet<string>): string | null {
-  if (!object(value) || value.version !== 1 || !endpoint(value.start) || !endpoint(value.done) || !Array.isArray(value.eventDays) || value.eventDays.length < 1 || value.eventDays.length > 2) return "Use a supported one-day or two-day workflow."
+  if (!object(value) || value.version !== 1 || !endpoint(value.start) || !endpoint(value.done) || !Array.isArray(value.eventDays) || !isEventDayCount(value.eventDays.length)) return "Use a workflow with one to three event days."
   const graph = value as unknown as WorkflowMilestoneGraph
   for (const [index, day] of graph.eventDays.entries()) {
-    if (!object(day) || !text(day.title, 120) || !text(day.details, 2000, true) || day.id !== (index === 0 ? WORKFLOW_DAY_ONE : WORKFLOW_DAY_TWO) || !Number.isInteger(day.offsetDays) || (index === 0 ? day.offsetDays !== 0 : day.offsetDays < 1 || day.offsetDays > 365)) return "Day 1 stays on the activity date; Day 2 must be 1 to 365 calendar days later."
+    if (!object(day) || !text(day.title, 120) || !text(day.details, 2000, true) || day.id !== WORKFLOW_DAY_IDS[index] || !Number.isInteger(day.offsetDays) || (index === 0 ? day.offsetDays !== 0 : day.offsetDays <= graph.eventDays[index - 1].offsetDays || day.offsetDays > 365)) return "Day 1 stays on the event date. Set each later day after the preceding day."
   }
   const keys = new Set(steps.map(step => step.key)), days = new Set(graph.eventDays.map(day => day.id))
   if (keys.size !== steps.length || steps.some(step => reserved.has(step.key))) return "Give real tasks stable IDs separate from workflow stations."
-  if (!Array.isArray(graph.spine) || graph.spine.length < graph.eventDays.length + 2 || graph.spine.length > steps.length + 4 || graph.spine[0] !== WORKFLOW_START || graph.spine.at(-1) !== WORKFLOW_DONE || new Set(graph.spine).size !== graph.spine.length || graph.spine.some(id => typeof id !== "string" || (!keys.has(id) && !days.has(id) && id !== WORKFLOW_START && id !== WORKFLOW_DONE)) || graph.eventDays.some(day => !graph.spine.includes(day.id)) || (days.size === 2 && graph.spine.indexOf(WORKFLOW_DAY_ONE) > graph.spine.indexOf(WORKFLOW_DAY_TWO))) return WORKFLOW_MAIN_LINE_ORDER_ERROR
+  if (!Array.isArray(graph.spine) || graph.spine.length < graph.eventDays.length + 2 || graph.spine.length > steps.length + graph.eventDays.length + 2 || graph.spine[0] !== WORKFLOW_START || graph.spine.at(-1) !== WORKFLOW_DONE || new Set(graph.spine).size !== graph.spine.length || graph.spine.some(id => typeof id !== "string" || (!keys.has(id) && !days.has(id) && id !== WORKFLOW_START && id !== WORKFLOW_DONE)) || graph.eventDays.some(day => !graph.spine.includes(day.id)) || graph.eventDays.some((day, index) => index > 0 && graph.spine.indexOf(day.id) < graph.spine.indexOf(graph.eventDays[index - 1].id))) return WORKFLOW_MAIN_LINE_ORDER_ERROR
   if (!Array.isArray(graph.teamBranches) || graph.teamBranches.length > 60 || !object(graph.taskAnchors)) return "Use valid team branches and task dates."
   const occupied = new Set(graph.spine.filter(id => keys.has(id))), branchIds = new Set<string>()
   for (const branch of graph.teamBranches) {
@@ -111,17 +113,29 @@ export function taskCalendarOffset(graph: WorkflowMilestoneGraph, stepKey: strin
 
 function deadlineGroupsError(graph: WorkflowMilestoneGraph, steps: readonly StepTemplate[]): string | null {
   const groups = graph.deadlineGroups
-  if (!Array.isArray(groups) || groups.length < 1 || groups.length > MAX_DEADLINE_GROUPS) return `Use 1 to ${MAX_DEADLINE_GROUPS} deadline groups.`
-  const ids = new Set<string>(), offsets = new Set<number>()
+  if (!Array.isArray(groups)) return "Use valid deadline groups."
+  const ids = new Set<string>(), offsets = new Set<string>()
+  let authored = 0
   for (const group of groups) {
-    if (!object(group) || !text(group.id, 100) || ids.has(group.id) || !Number.isInteger(group.offsetDays) || Math.abs(group.offsetDays) > 365 || offsets.has(group.offsetDays)) return "Give each deadline group its own whole number of days, within 365 days of the event."
-    ids.add(group.id); offsets.add(group.offsetDays)
+    if (!object(group) || !text(group.id, 100) || ids.has(group.id) || reserved.has(group.id) || !Number.isInteger(group.offsetDays) || Math.abs(group.offsetDays) > 365 || (group.anchor !== undefined && (group.anchor !== "event-end" || group.offsetDays <= 0))) return "Use valid deadline groups."
+    const key = `${group.anchor ?? "start"}:${group.offsetDays}`
+    if (offsets.has(key)) return "Give each deadline group its own number of days from its anchor."
+    ids.add(group.id); offsets.add(key)
+    if (group.anchor || group.offsetDays !== 0) authored++
   }
-  if (!offsets.has(0)) return "Keep the event day as a deadline group."
+  if (authored > MAX_DEADLINE_GROUPS) return `Use up to ${MAX_DEADLINE_GROUPS} deadline groups besides the event days.`
+  const positions = deadlinePositions(graph)
+  const byId = new Map(positions.flatMap(position => position.bindings.map(binding => [binding.id, binding] as const)))
+  const calendarDates = new Set(positions.map(position => position.offsetDays))
   for (const step of steps) {
-    if (isAsuStep(step)) continue
     const anchor = graph.taskAnchors[step.key]
-    if ((anchor.unit ?? "calendar") !== "calendar" || !offsets.has(taskCalendarOffset(graph, step.key) ?? NaN)) return "Put each task on one of the deadline groups."
+    if (isAsuStep(step)) {
+      if (anchor.deadlineGroupId !== undefined) return "School deadlines come from the rule engine."
+      continue
+    }
+    const actual = taskCalendarOffset(graph, step.key)
+    if ((anchor.unit ?? "calendar") !== "calendar" || !calendarDates.has(actual ?? NaN)) return "Put each task on one of the deadline groups."
+    if (anchor.deadlineGroupId !== undefined && byId.get(anchor.deadlineGroupId)?.offsetDays !== actual) return "Keep tasks on their chosen deadline group."
   }
   return null
 }
@@ -160,38 +174,51 @@ export function workflowMilestoneSteps(steps: readonly StepTemplate[], graph: Wo
   return steps.map(step => ({ ...step, dependsOn: [...new Set([...(step.dependsOn ?? []), ...[...incoming.get(step.key) ?? []].flatMap(parent => realParents(parent))])] }))
 }
 
-/**
- * The graph with one or two event days (the workflow header's "Usually lasts" / "Event lasts", and the event length asked when an
- * event is created, DECISIONS §11.14). Adding Day 2 puts it right after Day 1, moves branches that started at Day 1 to start at
- * Day 2 and, without deadline groups, anchors closing tasks to Day 2; removing it folds everything back onto Day 1. The same graph
- * comes back when nothing changes or the graph is not a one- or two-day graph. Pure: no dates, no store.
- */
-export function withEventDayCount(steps: readonly StepTemplate[], old: WorkflowMilestoneGraph, count: 1 | 2): WorkflowMilestoneGraph {
-  if ((count !== 1 && count !== 2) || old.eventDays.length === count || ![1, 2].includes(old.eventDays.length)) return old
+/** The graph for the requested length. Authored follow-up groups follow the last day; legacy groups keep their dates. */
+export function withEventDayCount(steps: readonly StepTemplate[], old: WorkflowMilestoneGraph, count: EventDayCount): WorkflowMilestoneGraph {
+  if (!isEventDayCount(count) || !isEventDayCount(old.eventDays.length) || old.eventDays.length === count) return old
   const graph = structuredClone(old)
-  if (count === 2) {
-    const dayIndex = graph.spine.indexOf(WORKFLOW_DAY_ONE)
-    if (dayIndex < 0 || graph.spine.includes(WORKFLOW_DAY_TWO)) return old
-    graph.eventDays.push({ id: WORKFLOW_DAY_TWO, title: "Day 2", offsetDays: 1, details: "" })
-    graph.spine.splice(dayIndex + 1, 0, WORKFLOW_DAY_TWO)
-    const postKeys = new Set(old.teamBranches.filter(branch => old.spine.indexOf(branch.fromId) >= dayIndex).flatMap(branch => branch.stepIds))
-    graph.teamBranches = graph.teamBranches.map(branch => branch.fromId === WORKFLOW_DAY_ONE ? { ...branch, fromId: WORKFLOW_DAY_TWO } : branch)
-    // Deadline groups are counted from Day 1, so adding Day 2 leaves every deadline where it is.
+  const oldLast = old.eventDays.at(-1)!
+  const oldLastIndex = old.spine.indexOf(oldLast.id)
+  if (oldLastIndex < 0) return old
+  if (count > old.eventDays.length) {
+    const ids = WORKFLOW_DAY_IDS.slice(old.eventDays.length, count)
+    if (oldLast.offsetDays + ids.length > 365 || ids.some(id => graph.spine.includes(id))) return old
+    graph.eventDays.push(...ids.map((id, index) => ({ id, title: `Day ${old.eventDays.length + index + 1}`, offsetDays: oldLast.offsetDays + index + 1, details: "" })))
+    graph.spine.splice(oldLastIndex + 1, 0, ...ids)
+    const last = graph.eventDays.at(-1)!
+    const postKeys = new Set(old.teamBranches.filter(branch => old.spine.indexOf(branch.fromId) >= oldLastIndex).flatMap(branch => branch.stepIds))
+    graph.teamBranches = graph.teamBranches.map(branch => branch.fromId === oldLast.id ? { ...branch, fromId: last.id } : branch)
     if (!old.deadlineGroups) for (const step of steps) if (!isAsuStep(step) && (step.phase === "close" || postKeys.has(step.key))) {
       const anchor = graph.taskAnchors[step.key]
-      if (anchor?.eventDayId === WORKFLOW_DAY_ONE) graph.taskAnchors[step.key] = { ...anchor, eventDayId: WORKFLOW_DAY_TWO }
+      if (anchor?.eventDayId === oldLast.id) graph.taskAnchors[step.key] = { ...anchor, eventDayId: last.id }
     }
   } else {
-    graph.eventDays = graph.eventDays.filter(day => day.id !== WORKFLOW_DAY_TWO)
-    graph.spine = graph.spine.filter(id => id !== WORKFLOW_DAY_TWO)
+    graph.eventDays = graph.eventDays.slice(0, count)
+    const removed = new Set(old.eventDays.slice(count).map(day => day.id))
+    const last = graph.eventDays.at(-1)!
+    graph.spine = graph.spine.filter(id => !removed.has(id))
     graph.teamBranches = graph.teamBranches.map(branch => {
-      const fromId = branch.fromId === WORKFLOW_DAY_TWO ? WORKFLOW_DAY_ONE : branch.fromId
-      let toId = branch.toId === WORKFLOW_DAY_TWO ? WORKFLOW_DAY_ONE : branch.toId
-      if (graph.spine.includes(fromId) && graph.spine.includes(toId) && graph.spine.indexOf(fromId) >= graph.spine.indexOf(toId)) toId = WORKFLOW_DONE
+      const fromId = removed.has(branch.fromId) ? last.id : branch.fromId
+      let toId = removed.has(branch.toId) ? last.id : branch.toId
+      if (graph.spine.indexOf(fromId) >= graph.spine.indexOf(toId)) toId = WORKFLOW_DONE
       return { ...branch, fromId, toId }
     })
-    const day2 = old.eventDays.find(day => day.id === WORKFLOW_DAY_TWO)?.offsetDays ?? 1
-    for (const [key, anchor] of Object.entries(graph.taskAnchors)) if (anchor.eventDayId === WORKFLOW_DAY_TWO) graph.taskAnchors[key] = { ...anchor, eventDayId: WORKFLOW_DAY_ONE, ...(old.deadlineGroups ? { offsetDays: anchor.offsetDays + day2 } : {}) }
+    for (const [key, anchor] of Object.entries(graph.taskAnchors)) if (removed.has(anchor.eventDayId)) {
+      const previous = deadlineTaskBinding(old, key)
+      if (graph.deadlineGroups && previous && !previous.fixed && !previous.group?.anchor) graph.taskAnchors[key] = anchorForDeadline(previous)
+      else graph.taskAnchors[key] = { ...anchor, eventDayId: last.id }
+    }
+  }
+  if (graph.deadlineGroups) {
+    const newBindings = new Map(deadlinePositions(graph).flatMap(position => position.bindings.map(binding => [binding.id, binding] as const)))
+    for (const step of steps) {
+      if (isAsuStep(step)) continue
+      const previous = deadlineTaskBinding(old, step.key)
+      if (!previous || (!previous.fixed && !previous.group?.anchor)) continue
+      const binding = newBindings.get(previous.id) ?? (previous.fixed ? deadlinePositions(graph).find(position => position.bindings[0].eventDayId === graph.eventDays.at(-1)?.id && position.fixed)?.bindings[0] : undefined)
+      if (binding && (previous.offsetDays !== binding.offsetDays || previous.eventDayId !== binding.eventDayId)) graph.taskAnchors[step.key] = anchorForDeadline(binding)
+    }
   }
   return graph
 }

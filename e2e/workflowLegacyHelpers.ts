@@ -30,7 +30,7 @@ export async function waitForDraftSave(page: Page) {
   await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
   await expect(status).not.toHaveText("Saving draft…")
 }
-/** Task Details keeps the less common fields (Step type, Team branch, Details, Connect, insert, delete) under Advanced. */
+/** Task Details keeps the less common fields (conditions, Team branch, Details, insert, delete) under Advanced. */
 export async function openAdvanced(panel: Locator) {
   const section = panel.locator("details.wfb-advanced")
   await expect(section).toBeVisible()
@@ -49,8 +49,8 @@ export async function insertedKey(page: Page, before: string[]) {
   return (await savedWorkflow(page)).steps.find(step => !before.includes(step.key))!.key
 }
 
-export const menuTrigger = (page: Page, trigger: string) => page.getByTestId("workflow-settings").getByRole("button", { name: trigger, exact: true }).and(page.locator("[aria-haspopup=menu]"))
-/** Header and toolbar actions live in disclosure menus ("New workflow", "Versions", "Add"); items are role="menuitem". */
+export const menuTrigger = (page: Page, trigger: string) => page.getByTestId("workflow-settings").getByRole("button", { name: ["New workflow", "Versions"].includes(trigger) ? "Workflow actions" : trigger, exact: true }).and(page.locator("[aria-haspopup=menu]"))
+/** Header and toolbar actions live in disclosure menus ("Workflow actions", "Add"); items are role="menuitem". */
 export async function openMenu(page: Page, trigger: string, item: string) {
   const settings = page.getByTestId("workflow-settings")
   await menuTrigger(page, trigger).click()
@@ -78,7 +78,7 @@ export async function branchTeamValue(page: Page, branchId: string) {
  * Waits for links, and each task's owner is the team's default (§6a: its lead, else its first role).
  */
 export async function pasteTasks(page: Page, titles: readonly string[], teamId: string, deadline?: string) {
-  await page.getByTestId("workflow-builder").getByRole("button", { name: "Paste tasks", exact: true }).click()
+  await openMenu(page, "Add", "Paste tasks")
   const dialog = page.getByRole("dialog", { name: "Paste tasks", exact: true })
   await dialog.getByRole("combobox", { name: "Team", exact: true }).selectOption(teamId)
   if (deadline) await dialog.getByRole("combobox", { name: "Deadline", exact: true }).selectOption({ label: deadline })

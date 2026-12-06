@@ -1,4 +1,4 @@
-import type { DemoState, Event, Node } from "./types"
+import type { DemoState, Event, EventDayCount, Node } from "./types"
 import { canLead, isOfficer } from "./permissions"
 import { blockedReason, can, isRecommended, seatsOf } from "./capabilities"
 import { commandContext, sanitizeOps, validDate, type CommandOp } from "../lib/commands"
@@ -54,7 +54,7 @@ export interface HumanInputs {
   /** New event only: the lead chosen for each organization team (team id → person id), from the New event form. Absent keeps the workflow's owners. */
   teamLeads?: Record<string, string>
   /** New event only: how many days it lasts (DECISIONS §11.14), stored as the event's own "Event lasts". Absent: the workflow's "Usually lasts". */
-  eventDays?: 1 | 2
+  eventDays?: EventDayCount
 }
 
 function eventWorkflowChoice(s: DemoState, human: HumanInputs) {

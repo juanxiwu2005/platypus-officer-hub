@@ -17,7 +17,7 @@ function Host({ onAddTask = vi.fn(), onSelectGroup = vi.fn(), onChange = vi.fn()
   const [selected, setSelected] = useState<string | null>(null)
   const [view, setView] = useState<DeadlineView>("milestones")
   const [filter, setFilter] = useState<string[]>([])
-  return <DeadlineWorkflowViews snapshot={snapshot} teams={FIXTURE_TEAMS} templateName={FIXTURE_TEMPLATE_NAME} view={view} onView={setView} filter={filter} onFilter={setFilter} onSelectGroup={onSelectGroup}>
+  return <DeadlineWorkflowViews snapshot={snapshot} teams={FIXTURE_TEAMS} templateName={FIXTURE_TEMPLATE_NAME} view={view} onView={setView} filter={filter} onFilter={setFilter} actions={<button type="button" onClick={() => onSelectGroup(NEW_DEADLINE_GROUP)}>+ Deadline group</button>}>
     <DeadlineMilestones snapshot={snapshot} teams={FIXTURE_TEAMS} filter={filter} selected={selected} onSelect={setSelected} onSelectGroup={onSelectGroup} onAddTask={onAddTask}
       onMove={(keys, teamId, groupId) => {
         const next = moveTasksToCell(snapshot, keys, teamId, groupId)
@@ -29,7 +29,7 @@ function Host({ onAddTask = vi.fn(), onSelectGroup = vi.fn(), onChange = vi.fn()
 const drag = (from: HTMLElement, to: HTMLElement) => { fireEvent.dragStart(from); fireEvent.dragOver(to); fireEvent.drop(to) }
 
 describe("deadline workflow views", () => {
-  it("offers Milestones and Lanes and a shared checkbox filter", () => {
+  it("offers Milestones and Lanes and shared team filter chips", () => {
     render(<Host />)
     expect(screen.getByRole("heading", { name: "Workflow" })).toBeTruthy()
     expect(screen.getByText(`${FIXTURE_TEMPLATE_NAME} · 43 tasks`)).toBeTruthy()
@@ -37,16 +37,15 @@ describe("deadline workflow views", () => {
     expect(buttons.map(button => [button.textContent, button.getAttribute("aria-pressed")])).toEqual([["Milestones", "true"], ["Lanes", "false"]])
     expect(screen.queryByRole("checkbox", { name: "Show dependencies" })).toBeNull()
     expect(screen.queryByRole("button", { name: /date conflicts?/ })).toBeNull()
-    fireEvent.click(screen.getByText("Teams: All"))
     const options = within(screen.getByRole("group", { name: "Team filter" }))
-    expect(options.getAllByRole("checkbox").map(option => option.closest("label")?.textContent)).toEqual(["All", "Operations", "Finance", "Marketing", "Administration"])
-    fireEvent.click(options.getByRole("checkbox", { name: "Marketing" }))
-    fireEvent.click(options.getByRole("checkbox", { name: "Finance" }))
-    expect(screen.getByText("Teams: 2")).toBeTruthy()
+    expect(options.getAllByRole("button").map(option => option.textContent)).toEqual(["All teams", "Operations", "Finance", "Marketing", "Administration"])
+    fireEvent.click(options.getByRole("button", { name: "Marketing" }))
+    fireEvent.click(options.getByRole("button", { name: "Finance" }))
+    expect(options.getAllByRole("button", { pressed: true })).toHaveLength(2)
     expect(screen.queryByTestId("workflow-task-ops-book")).toBeNull()
     expect(screen.getByTestId("workflow-task-mkt-poster")).toBeTruthy()
     expect(screen.getByTestId("workflow-task-fin-deposit")).toBeTruthy()
-    fireEvent.click(options.getByRole("checkbox", { name: "All" }))
+    fireEvent.click(options.getByRole("button", { name: "All teams" }))
     expect(screen.getByTestId("workflow-task-ops-book")).toBeTruthy()
   })
 
@@ -55,9 +54,8 @@ describe("deadline workflow views", () => {
     render(<Host onAddTask={onAddTask} onSelectGroup={onSelectGroup} />)
     fireEvent.click(screen.getByRole("button", { name: "+ Task at T−45" }))
     expect(onAddTask).toHaveBeenLastCalledWith("team-ops", "group-45")
-    fireEvent.click(screen.getByText("Teams: All"))
-    fireEvent.click(screen.getByRole("checkbox", { name: "Marketing" }))
-    fireEvent.click(screen.getByRole("checkbox", { name: "Finance" }))
+    fireEvent.click(screen.getByRole("button", { name: "Marketing" }))
+    fireEvent.click(screen.getByRole("button", { name: "Finance" }))
     fireEvent.click(screen.getByRole("button", { name: "+ Task at T+7" }))
     expect(onAddTask).toHaveBeenLastCalledWith("team-marketing", "group-plus-7")
     fireEvent.click(screen.getByRole("button", { name: "Edit deadline group T−45" }))

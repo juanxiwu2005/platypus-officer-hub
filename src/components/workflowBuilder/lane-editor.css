@@ -110,3 +110,7 @@
 .wfx-deadline-station strong { overflow-wrap: anywhere; }
 .wfx-deadline-task { flex-direction: row; justify-content: start; gap: var(--s3); min-height: var(--control-h-sm); margin-left: -11px; margin-top: -16px; text-align: start; }
 .wfx-deadline-task strong { max-width: none; margin: 0; padding: 0; overflow-wrap: anywhere; }
+
+.wfx-deadline-guide { opacity: .52; stroke-dasharray: 3 3; }
+.wfx-deadline-stack { opacity: .6; }
+.wfx-deadline-station { min-height: var(--control-h-sm); }

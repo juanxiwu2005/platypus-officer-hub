@@ -42,7 +42,7 @@ describe("milestone authoring commands", () => {
     expect(one.steps).toBe(value.steps)
     expect(one.milestoneGraph!.eventDays).toHaveLength(1)
     expect(one.milestoneGraph!.taskAnchors.close.eventDayId).toBe(WORKFLOW_DAY_ONE)
-    expect(setMilestoneDayCount(one, 3 as 1)).toBe(one)
+    expect(setMilestoneDayCount(one, 4 as 1)).toBe(one)
     expect(errors(one)).toBeNull()
   })
 

@@ -606,7 +606,7 @@ function baseReducer(state: DemoState, action: Action): DemoState {
         const input = action.changeSet.formInputs?.[originalIndex]
         if (op.op !== "create_event" || !input || typeof input.date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(input.date)) return []
         const leads = input.teamLeads && typeof input.teamLeads === "object" ? Object.fromEntries(Object.entries(input.teamLeads).filter(([team, person]) => typeof team === "string" && typeof person === "string")) : undefined
-        return [[index, { date: input.date, ...(leads ? { teamLeads: leads } : {}), ...(input.eventDays === 1 || input.eventDays === 2 ? { eventDays: input.eventDays } : {}) }]]
+        return [[index, { date: input.date, ...(leads ? { teamLeads: leads } : {}), ...(input.eventDays === 1 || input.eventDays === 2 || input.eventDays === 3 ? { eventDays: input.eventDays } : {}) }]]
       }))
       return { ...state, changeSets: [...state.changeSets, { ...action.changeSet, workflowChoices, ...(Object.keys(formInputs).length ? { formInputs } : { formInputs: undefined }), ops, status: "pending", reviews: ops.map(() => "pending") }] }
     }

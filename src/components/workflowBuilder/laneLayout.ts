@@ -248,7 +248,7 @@ export interface DeadlineLaneCell {
   points: { step: StepTemplate; x: number; y: number }[]
 }
 export interface DeadlineLane {
-  team: ViewRow; y: number; height: number; track: string; cells: DeadlineLaneCell[]
+  team: ViewRow; y: number; height: number; track: string; tasksTrack: string; cells: DeadlineLaneCell[]
 }
 export interface DeadlineLaneLayout {
   width: number; height: number; mainY: number
@@ -275,9 +275,9 @@ export function buildDeadlineLaneLayout(steps: StepTemplate[], graph: WorkflowMi
   const columnWidth = Math.max(DEADLINE_COLUMN_MIN, Math.floor(((options.availableWidth ?? 0) - DEADLINE_TEAM_WIDTH - DEADLINE_TRACK_GAP) / Math.max(1, columns.length)))
   const width = DEADLINE_TEAM_WIDTH + columns.length * columnWidth + DEADLINE_TRACK_GAP
   const mainY = 22
-  const title = (offset: number) => offset === 0 ? "Event day" : `${Math.abs(offset)} ${Math.abs(offset) === 1 ? "day" : "days"} ${offset < 0 ? "before" : "after"}`
+  const title = (offset: number) => `${Math.abs(offset)} ${Math.abs(offset) === 1 ? "day" : "days"} ${offset < 0 ? "before" : "after"}`
   const stations = columns.map(({ group, eventDay }, index) => ({
-    id: group.id, title: title(group.offsetDays), eventDay, x: DEADLINE_TEAM_WIDTH + columnWidth * (index + 0.5), y: mainY,
+    id: group.id, title: eventDay || group.bindings[0].group?.anchor ? group.label : title(group.offsetDays), eventDay, x: DEADLINE_TEAM_WIDTH + columnWidth * (index + 0.5), y: mainY,
   }))
   const rows = viewRows(snapshot, options.teams, options.filter)
   const rank = (id: string) => { const index = options.order?.indexOf(id) ?? -1; return index < 0 ? Number.MAX_SAFE_INTEGER : index }
@@ -294,10 +294,12 @@ export function buildDeadlineLaneLayout(steps: StepTemplate[], graph: WorkflowMi
         points: keys[index].map((key, position) => ({ step: byKey.get(key)!, x: x + 26, y: y + 30 + position * DEADLINE_TASK_HEIGHT })),
       }
     })
-    const occupied = ownCells.filter(cell => cell.points.length)
-    const first = occupied[0]?.points[0], last = occupied.at(-1)?.points[0]
-    const track = first && last && first !== last ? `M${first.x} ${first.y} H${last.x}` : ""
-    const lane = { team, y, height, track, cells: ownCells }
+    const track = `M${DEADLINE_TEAM_WIDTH} ${y + 30} H${width - DEADLINE_TRACK_GAP}`
+    const tasksTrack = ownCells.flatMap(cell => {
+      const first = cell.points[0], last = cell.points.at(-1)
+      return first && last && first !== last ? [`M${first.x} ${first.y} V${last.y}`] : []
+    }).join(" ")
+    const lane = { team, y, height, track, tasksTrack, cells: ownCells }
     y += height + DEADLINE_TRACK_GAP
     return lane
   })

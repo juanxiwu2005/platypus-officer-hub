@@ -5,7 +5,7 @@ import { getWorkflowTemplates, originalWorkflowPreset, STANDARD_WORKFLOW_TEMPLAT
 import { WorkflowBuilder } from "../workflowBuilder/WorkflowBuilder"
 import { createWorkflowMilestoneGraph } from "../../engine/workflowMilestones"
 import { presetWorkflowStepTeams } from "../../data/workflowTeamDefaults"
-import { MenuButton } from "./MenuButton"
+import { MenuButton, type MenuButtonItem } from "./MenuButton"
 import { ConfirmDialog } from "./ConfirmDialog"
 import "./workflowLibrary.css"
 import { sameJson } from "../../lib/sameJson"
@@ -51,6 +51,7 @@ export default function WorkflowLibrary() {
     if (!tryDispatch({ type: "duplicateWorkflowTemplate", sourceId: STANDARD_WORKFLOW_TEMPLATE_ID, id, name })) { setError("Could not copy the preset. Try again."); return }
     setSelected(id); setError("")
   }
+  const newWorkflowActions: MenuButtonItem[] = [{ label: "Blank workflow", onSelect: create }, { label: "Copy of preset", onSelect: copyPreset, disabled: !preset }]
   const option = (item: WorkflowTemplate) => <option key={item.id} value={item.id}>{templateName(item)}{item.draft ? " · Draft" : ""}</option>
   // Inside Settings › Workflow's SettingsSection: the template row is a sub-group, so its heading is an h3.
   return <section className="form-stack wfl-root" data-testid="workflow-settings" aria-labelledby="wfl-heading">
@@ -66,14 +67,14 @@ export default function WorkflowLibrary() {
         {template.draft && <li className="tag warn">Draft</li>}
         <li className="tag">{latest ? `Version ${latest.version}` : "Unpublished"}</li>
       </ul>}
-      <div className="wfl-header-end"><MenuButton label="New workflow" items={[{ label: "Blank workflow", onSelect: create }, { label: "Copy of preset", onSelect: copyPreset, disabled: !preset }]} /></div>
+      {!template && <div className="wfl-header-end"><MenuButton label="Workflow actions" items={newWorkflowActions} /></div>}
     </header>
     {error && <p role="alert">{error}</p>}
-    {template && <TemplateEditor key={template.id} template={template} flush={flush} onDuplicate={id => setSelected(id)} />}
+    {template && <TemplateEditor key={template.id} template={template} flush={flush} newWorkflowActions={newWorkflowActions} onDuplicate={id => setSelected(id)} />}
   </section>
 }
 
-function TemplateEditor({ template, onDuplicate, flush }: { template: WorkflowTemplate; onDuplicate: (id: string) => void; flush: MutableRefObject<() => boolean> }) {
+function TemplateEditor({ template, onDuplicate, flush, newWorkflowActions }: { template: WorkflowTemplate; onDuplicate: (id: string) => void; flush: MutableRefObject<() => boolean>; newWorkflowActions: MenuButtonItem[] }) {
   const { state, tryDispatch, persistenceFailed, getState } = useStore()
   const [draft, setDraft] = useState(() => draftOf(template, state))
   const [status, setStatus] = useState("")
@@ -185,7 +186,8 @@ function TemplateEditor({ template, onDuplicate, flush }: { template: WorkflowTe
       <div className="wfl-actions">
         <button type="button" className="btn small btn-primary" onClick={saveVersion}>Save version</button>
         {/* Version and template controls, behind one menu. Save version (publishing) stays a button. */}
-        <MenuButton label="Versions" items={[
+        <MenuButton label="Workflow actions" items={[
+          ...newWorkflowActions,
           { label: "Duplicate workflow", onSelect: duplicate },
           { label: "Use by default", onSelect: useByDefault, disabled: !latest || isDefault, hint: !latest ? "Save a version first." : isDefault ? "Already the default." : undefined },
           ...(state.org.workflowTeams?.length ? [{ label: "Apply role teams", onSelect: groupRoles }] : []),

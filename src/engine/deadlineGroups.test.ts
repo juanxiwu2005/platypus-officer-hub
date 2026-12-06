@@ -95,22 +95,22 @@ describe("deadline group edits", () => {
     expect([-55, -18, -3, 1, 14, -90].map(offset => snapToDeadlineGroup(offset, groups).offsetDays)).toEqual([-60, -30, -7, 0, 7, -60])
   })
 
-  it("moves a group earlier silently and later with a warning, and never moves ASU dates", () => {
+  it("previews earlier and later group moves, and never moves ASU dates", () => {
     const earlier = moveDeadlineGroup(adopted.steps, adopted.graph, group(-30).id, -35)
-    expect(earlier.error).toBeNull(); expect(earlier.warning).toBeNull()
+    expect(earlier.error).toBeNull(); expect(earlier.warning).toBe("4 tasks move 5 days earlier.")
     expect(taskCalendarOffset(earlier.graph, ordinary.key)).toBe(-35)
     const later = moveDeadlineGroup(adopted.steps, adopted.graph, group(-30).id, -25)
-    expect(later.warning).toMatch(/5 days less/)
+    expect(later.warning).toMatch(/move 5 days later/)
     expect(workflowMilestoneGraphError(later.graph, adopted.steps)).toBeNull()
     for (const step of adopted.steps.filter(isAsuStep)) expect(later.graph.taskAnchors[step.key]).toEqual(adopted.graph.taskAnchors[step.key])
   })
 
   it("refuses to move the event day, to stack two groups on one day, or to exceed 8 groups", () => {
     expect(moveDeadlineGroup(adopted.steps, adopted.graph, group(0).id, -3).error).toBeTruthy()
-    expect(moveDeadlineGroup(adopted.steps, adopted.graph, group(-30).id, -14).error).toMatch(/already exists/)
+    expect(moveDeadlineGroup(adopted.steps, adopted.graph, group(-30).id, -14).error).toMatch(/already uses that date/)
     let current = adopted.graph
-    for (const offset of [-90, -45]) current = addDeadlineGroup(current, offset, `g${offset}`).graph
-    expect(current.deadlineGroups).toHaveLength(8)
+    for (const offset of [-90, -45, -85]) current = addDeadlineGroup(current, offset, `g${offset}`).graph
+    expect(current.deadlineGroups).toHaveLength(9)
     expect(addDeadlineGroup(current, -100).error).toMatch(/up to 8/)
     expect(workflowMilestoneGraphError(current, adopted.steps)).toBeNull()
   })
@@ -118,7 +118,7 @@ describe("deadline group edits", () => {
   it("allows a group beyond 60 days and removes only an empty one", () => {
     const added = addDeadlineGroup(adopted.graph, -90, "g-90").graph
     expect(removeDeadlineGroup(adopted.steps, added, "g-90").error).toBeNull()
-    expect(removeDeadlineGroup(adopted.steps, added, group(-30).id).error).toMatch(/Move this group's tasks/)
+    expect(removeDeadlineGroup(adopted.steps, added, group(-30).id).error).toMatch(/Choose where this group's tasks/)
   })
 
   it("moves one task, warns when it gets less time, and refuses school tasks", () => {

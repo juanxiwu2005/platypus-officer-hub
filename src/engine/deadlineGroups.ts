@@ -1,32 +1,23 @@
 import type { StepTemplate, WorkflowMilestoneGraph } from "../data/types"
 import { isAsuStep } from "./workflowPolicy"
-import { MAX_DEADLINE_GROUPS, taskCalendarOffset, workflowMilestoneSteps, WORKFLOW_DAY_ONE } from "./workflowMilestones"
+import { MAX_DEADLINE_GROUPS, taskCalendarOffset, workflowMilestoneSteps } from "./workflowMilestones"
+import { anchorForDeadline, authoredDeadlineBinding, deadlineBinding, deadlineGroupLabel, deadlinePositions, deadlineTaskBinding, EVENT_DAY_GROUP_ID, WORKFLOW_DAY_IDS, type DeadlineGroup, type DeadlinePosition } from "./deadlineCalendar"
 
-/**
- * Adaptive milestone workflow, phase 1 (Juanxi 2026-12-03): Deadline Groups and Task Clusters.
- * A group is a named deadline in calendar days from Day 1; a cluster is Team × Deadline Group and is never stored.
- * These functions only move offsets. Dates stay with the rule engine (workflowMilestoneTaskDate).
- */
-export type DeadlineGroup = NonNullable<WorkflowMilestoneGraph["deadlineGroups"]>[number]
-export { MAX_DEADLINE_GROUPS }
+export { deadlineBinding, deadlineGroupLabel, deadlinePositions, deadlineTaskBinding, EVENT_DAY_GROUP_ID, MAX_DEADLINE_GROUPS }
+export type { DeadlineGroup }
 export const DEFAULT_DEADLINE_GROUP_OFFSETS: readonly number[] = [-60, -30, -14, -7, 0, 7]
-export const EVENT_DAY_GROUP_ID = "group-event-day"
-
-export const deadlineGroupLabel = (offsetDays: number): string => offsetDays === 0 ? "T0" : offsetDays < 0 ? `T−${-offsetDays}` : `T+${offsetDays}`
-
-export function sortedDeadlineGroups(graph: WorkflowMilestoneGraph): DeadlineGroup[] {
-  return [...graph.deadlineGroups ?? []].sort((a, b) => a.offsetDays - b.offsetDays)
-}
+export const sortedDeadlineGroups = deadlinePositions
+export type DeadlineRule = Pick<DeadlineGroup, "offsetDays" | "anchor">
 
 /** The latest group that is not after `offsetDays`, so merging only ever moves a deadline earlier. */
-export function snapToDeadlineGroup(offsetDays: number, groups: readonly DeadlineGroup[]): DeadlineGroup {
+export function snapToDeadlineGroup<T extends { offsetDays: number }>(offsetDays: number, groups: readonly T[]): T {
   const sorted = [...groups].sort((a, b) => a.offsetDays - b.offsetDays)
   return [...sorted].reverse().find(group => group.offsetDays <= offsetDays) ?? sorted[0]
 }
 
 /** The group a task belongs to. An ASU task is shown in the group at or before its rule date. */
-export function deadlineGroupOf(graph: WorkflowMilestoneGraph, stepKey: string): DeadlineGroup | null {
-  const groups = graph.deadlineGroups, offset = taskCalendarOffset(graph, stepKey)
+export function deadlineGroupOf(graph: WorkflowMilestoneGraph, stepKey: string): DeadlinePosition | null {
+  const groups = deadlinePositions(graph), offset = taskCalendarOffset(graph, stepKey)
   if (!groups?.length || offset === null) return null
   return snapToDeadlineGroup(offset, groups)
 }
@@ -75,30 +66,31 @@ export function adoptDeadlineGroups(steps: readonly StepTemplate[], graph: Workf
     const explicit = new Set(step.dependsOn ?? [])
     return count + (effective[index].dependsOn ?? []).filter(id => !explicit.has(id)).length
   }, 0)
+  const positions = deadlinePositions({ ...graph, deadlineGroups: groups })
   const taskAnchors = { ...graph.taskAnchors }, moved: DeadlineGroupAdoption["moved"] = []
   for (const step of steps) {
     if (isAsuStep(step)) continue
     const from = taskCalendarOffset(graph, step.key)
     if (from === null) continue
-    const to = snapToDeadlineGroup(from, groups).offsetDays
-    if (to !== from) moved.push({ key: step.key, from, to })
-    taskAnchors[step.key] = { eventDayId: WORKFLOW_DAY_ONE, offsetDays: to, unit: "calendar" }
+    const to = snapToDeadlineGroup(from, positions)
+    if (to.offsetDays !== from) moved.push({ key: step.key, from, to: to.offsetDays })
+    taskAnchors[step.key] = anchorForDeadline(to.bindings[0])
   }
   return { steps: [...steps], graph: { ...graph, taskAnchors, deadlineGroups: groups, routeDependencies: false, routeLinksCleared: true }, moved, droppedRouteLinks }
 }
 
 /** Puts every non-ASU task that is off a group onto the latest group at or before it (used after structural edits). */
 export function snapAnchorsToGroups(steps: readonly StepTemplate[], graph: WorkflowMilestoneGraph): WorkflowMilestoneGraph {
-  const groups = graph.deadlineGroups
-  if (!groups?.length) return graph
+  const groups = deadlinePositions(graph)
+  if (!groups.length) return graph
   const offsets = new Set(groups.map(group => group.offsetDays))
   let taskAnchors: WorkflowMilestoneGraph["taskAnchors"] | null = null
   for (const step of steps) {
     if (isAsuStep(step)) continue
     const anchor = graph.taskAnchors[step.key], offset = taskCalendarOffset(graph, step.key)
-    if (!anchor || offset === null || ((anchor.unit ?? "calendar") === "calendar" && offsets.has(offset))) continue
+    if (!anchor || offset === null || ((anchor.unit ?? "calendar") === "calendar" && offsets.has(offset) && (!anchor.deadlineGroupId || deadlineBinding(graph, anchor.deadlineGroupId)?.offsetDays === offset))) continue
     taskAnchors ??= { ...graph.taskAnchors }
-    taskAnchors[step.key] = { eventDayId: WORKFLOW_DAY_ONE, offsetDays: snapToDeadlineGroup(offset, groups).offsetDays, unit: "calendar" }
+    taskAnchors[step.key] = anchorForDeadline(snapToDeadlineGroup(offset, groups).bindings[0])
   }
   return taskAnchors ? { ...graph, taskAnchors } : graph
 }
@@ -121,55 +113,60 @@ export function deadlineConflicts(steps: readonly StepTemplate[], graph: Workflo
   })
 }
 
-/**
- * Move a whole group. Earlier means more time and needs no warning; later warns. ASU tasks keep their rule dates.
- * The event day group never moves, and two groups never share a day.
- */
-export function moveDeadlineGroup(steps: readonly StepTemplate[], graph: WorkflowMilestoneGraph, groupId: string, offsetDays: number): DeadlineGroupResult {
-  const group = graph.deadlineGroups?.find(item => item.id === groupId)
-  if (!group) return refuse(graph, "Choose an existing deadline group.")
-  if (group.offsetDays === 0) return refuse(graph, "The event day stays fixed.")
-  if (!validOffset(offsetDays) || offsetDays === 0) return refuse(graph, "Choose a whole number of days within 365 days of the event, other than the event day.")
-  if (offsetDays === group.offsetDays) return { graph, error: null, warning: null }
-  if (graph.deadlineGroups!.some(item => item.id !== groupId && item.offsetDays === offsetDays)) return refuse(graph, `${deadlineGroupLabel(offsetDays)} already exists. Move its tasks instead.`)
-  const taskAnchors = { ...graph.taskAnchors }
+const ruleOf = (value: number | DeadlineRule): DeadlineRule => typeof value === "number" ? { offsetDays: value } : value
+const ruleValid = ({ offsetDays, anchor }: DeadlineRule) => validOffset(offsetDays) && offsetDays !== 0 && (anchor === undefined || (anchor === "event-end" && offsetDays > 0))
+const sameRule = (a: DeadlineRule, b: DeadlineRule) => a.offsetDays === b.offsetDays && a.anchor === b.anchor
+
+export function moveDeadlineGroup(steps: readonly StepTemplate[], graph: WorkflowMilestoneGraph, groupId: string, value: number | DeadlineRule): DeadlineGroupResult {
+  const from = deadlineBinding(graph, groupId), rule = ruleOf(value)
+  if (!from) return refuse(graph, "Choose an existing deadline group.")
+  if (from.fixed) return refuse(graph, "Event days stay fixed.")
+  if (!ruleValid(rule)) return refuse(graph, "Choose a whole number from 1 to 365 days before or after the event.")
+  if (sameRule(from.group!, rule)) return { graph, error: null, warning: null }
+  if (graph.deadlineGroups!.some(item => item.id !== groupId && sameRule(item, rule))) return refuse(graph, "A deadline group already uses that date rule.")
+  const group = { id: groupId, ...rule }, to = authoredDeadlineBinding(graph, group)
   let count = 0
+  const taskAnchors = { ...graph.taskAnchors }
   for (const step of steps) {
-    if (isAsuStep(step) || taskCalendarOffset(graph, step.key) !== group.offsetDays) continue
-    taskAnchors[step.key] = { eventDayId: WORKFLOW_DAY_ONE, offsetDays, unit: "calendar" }
+    if (isAsuStep(step) || deadlineTaskBinding(graph, step.key)?.id !== groupId) continue
+    taskAnchors[step.key] = anchorForDeadline(to)
     count++
   }
-  const next = { ...graph, taskAnchors, deadlineGroups: graph.deadlineGroups!.map(item => item.id === groupId ? { ...item, offsetDays } : item) }
-  const later = offsetDays > group.offsetDays
-  return { graph: next, error: null, warning: later && count ? `${deadlineGroupLabel(group.offsetDays)} moved to ${deadlineGroupLabel(offsetDays)}: ${count} task${count === 1 ? "" : "s"} now have ${days(offsetDays - group.offsetDays)} less.` : null }
+  const next = { ...graph, taskAnchors, deadlineGroups: graph.deadlineGroups!.map(item => item.id === groupId ? group : item) }
+  const delta = to.offsetDays - from.offsetDays
+  return { graph: next, error: null, warning: delta && count ? `${count} task${count === 1 ? "" : "s"} move ${days(Math.abs(delta))} ${delta > 0 ? "later" : "earlier"}.` : null }
 }
 
-export function addDeadlineGroup(graph: WorkflowMilestoneGraph, offsetDays: number, id = `group-${crypto.randomUUID()}`): DeadlineGroupResult {
-  const groups = graph.deadlineGroups
+export function addDeadlineGroup(graph: WorkflowMilestoneGraph, value: number | DeadlineRule, id = `group-${crypto.randomUUID()}`): DeadlineGroupResult {
+  const groups = graph.deadlineGroups, rule = ruleOf(value)
   if (!groups) return refuse(graph, "This workflow does not use deadline groups yet.")
-  if (groups.length >= MAX_DEADLINE_GROUPS) return refuse(graph, `A workflow can have up to ${MAX_DEADLINE_GROUPS} deadline groups. Remove an empty one first.`)
-  if (!validOffset(offsetDays)) return refuse(graph, "Choose a whole number of days within 365 days of the event.")
-  if (groups.some(group => group.offsetDays === offsetDays)) return refuse(graph, `${deadlineGroupLabel(offsetDays)} already exists.`)
-  if (groups.some(group => group.id === id)) return refuse(graph, "Choose a new group identifier.")
-  return { graph: { ...graph, deadlineGroups: [...groups, { id, offsetDays }] }, error: null, warning: null }
+  if (groups.filter(group => group.offsetDays !== 0).length >= MAX_DEADLINE_GROUPS) return refuse(graph, `A workflow can have up to ${MAX_DEADLINE_GROUPS} deadline groups besides the event days.`)
+  if (!ruleValid(rule)) return refuse(graph, "Choose a whole number from 1 to 365 days before or after the event.")
+  if (groups.some(group => sameRule(group, rule))) return refuse(graph, "A deadline group already uses that date rule.")
+  if ((WORKFLOW_DAY_IDS as readonly string[]).includes(id) || id === EVENT_DAY_GROUP_ID || groups.some(group => group.id === id)) return refuse(graph, "Choose a new group identifier.")
+  return { graph: { ...graph, deadlineGroups: [...groups, { id, ...rule }] }, error: null, warning: null }
 }
 
-/** Only an empty group, other than the event day, can be removed; no task changes as a side effect. */
-export function removeDeadlineGroup(steps: readonly StepTemplate[], graph: WorkflowMilestoneGraph, groupId: string): DeadlineGroupResult {
-  const group = graph.deadlineGroups?.find(item => item.id === groupId)
+/** Move all tasks bound to the removed group atomically. School-rule dates are never rewritten. */
+export function removeDeadlineGroup(steps: readonly StepTemplate[], graph: WorkflowMilestoneGraph, groupId: string, destinationId?: string): DeadlineGroupResult {
+  const group = deadlineBinding(graph, groupId)
   if (!group) return refuse(graph, "Choose an existing deadline group.")
-  if (group.offsetDays === 0) return refuse(graph, "The event day stays.")
-  if (steps.some(step => deadlineGroupOf(graph, step.key)?.id === groupId)) return refuse(graph, "Move this group's tasks first.")
-  return { graph: { ...graph, deadlineGroups: graph.deadlineGroups!.filter(item => item.id !== groupId) }, error: null, warning: null }
+  if (group.fixed) return refuse(graph, "Event days stay fixed.")
+  const affected = steps.filter(step => !isAsuStep(step) && deadlineTaskBinding(graph, step.key)?.id === groupId)
+  const destination = destinationId ? deadlineBinding(graph, destinationId) : undefined
+  if (affected.length && (!destination || destination.id === groupId)) return refuse(graph, "Choose where this group's tasks should go.")
+  const taskAnchors = { ...graph.taskAnchors }
+  for (const step of affected) taskAnchors[step.key] = anchorForDeadline(destination!)
+  const next = { ...graph, taskAnchors, deadlineGroups: graph.deadlineGroups!.filter(item => item.id !== groupId) }
+  return { graph: next, error: null, warning: affected.length ? `Moved ${affected.length} task${affected.length === 1 ? "" : "s"} to ${destination!.label}.` : null }
 }
 
-/** Put one task on a group. ASU tasks are refused; a later group warns that the task has less time. */
 export function setTaskDeadlineGroup(steps: readonly StepTemplate[], graph: WorkflowMilestoneGraph, stepKey: string, groupId: string): DeadlineGroupResult {
-  const step = steps.find(item => item.key === stepKey), group = graph.deadlineGroups?.find(item => item.id === groupId)
+  const step = steps.find(item => item.key === stepKey), group = deadlineBinding(graph, groupId)
   if (!step || !group) return refuse(graph, "Choose a task and a deadline group.")
   if (isAsuStep(step)) return refuse(graph, "School deadlines come from the rule engine.")
+  if (deadlineTaskBinding(graph, stepKey)?.id === group.id) return { graph, error: null, warning: null }
   const from = taskCalendarOffset(graph, stepKey)
-  if (from === group.offsetDays) return { graph, error: null, warning: null }
-  const next = { ...graph, taskAnchors: { ...graph.taskAnchors, [stepKey]: { eventDayId: WORKFLOW_DAY_ONE, offsetDays: group.offsetDays, unit: "calendar" as const } } }
-  return { graph: next, error: null, warning: from !== null && group.offsetDays > from ? `${step.title} is now due at ${deadlineGroupLabel(group.offsetDays)}: ${days(group.offsetDays - from)} less.` : null }
+  const next = { ...graph, taskAnchors: { ...graph.taskAnchors, [stepKey]: anchorForDeadline(group) } }
+  return { graph: next, error: null, warning: from !== null && group.offsetDays > from ? `${step.title} is now due at ${group.label}: ${days(group.offsetDays - from)} less.` : null }
 }

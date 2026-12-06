@@ -1,5 +1,5 @@
 import type { StepTemplate, WorkflowMilestoneGraph } from "../../../data/types"
-import { deadlineGroupLabel, deadlineGroupOf, setTaskDeadlineGroup, sortedDeadlineGroups, taskClusters, type DeadlineGroup } from "../../../engine/deadlineGroups"
+import { deadlineBinding, deadlineGroupOf, setTaskDeadlineGroup, sortedDeadlineGroups, taskClusters } from "../../../engine/deadlineGroups"
 import { isAsuStep } from "../../../engine/workflowPolicy"
 import type { BuilderSnapshot } from "../model"
 import { setMilestoneTaskTeam } from "../milestoneCommands"
@@ -9,7 +9,7 @@ import { teamTone } from "../../../engine/teamOrgChart"
 export interface ViewTeam { id: string; name: string; tone?: number }
 /** A team row; `tone` is the `wfx-tone-*` suffix of the team's colour (teamTone; "none" without a team). */
 export interface ViewRow extends Omit<ViewTeam, "tone"> { tone: string }
-export interface ViewColumn { group: DeadlineGroup; label: string; eventDay: boolean }
+export interface ViewColumn { group: ReturnType<typeof sortedDeadlineGroups>[number]; label: string; eventDay: boolean }
 
 /** Tasks whose team is not in the list are shown in one muted row, so no task disappears from a view. */
 export const NO_TEAM_ID = ""
@@ -43,7 +43,7 @@ export function viewCells(snapshot: BuilderSnapshot, teams: readonly ViewTeam[],
 
 /** Every deadline group in chronological order, including empty groups. */
 export function viewColumns(graph: WorkflowMilestoneGraph | undefined): ViewColumn[] {
-  return graph ? sortedDeadlineGroups(graph).map(group => ({ group, label: deadlineGroupLabel(group.offsetDays), eventDay: group.offsetDays === 0 })) : []
+  return graph ? sortedDeadlineGroups(graph).map(group => ({ group, label: group.label, eventDay: group.fixed })) : []
 }
 
 export interface MilestoneBlock { row: ViewRow; stepKeys: string[] }
@@ -77,7 +77,7 @@ const plural = (count: number, word: string) => `${count} ${word}${count === 1 ?
  */
 export function moveTasksToCell(snapshot: BuilderSnapshot, keys: readonly string[], teamId: string | null, groupId: string): MoveResult {
   const graph = snapshot.milestoneGraph
-  if (!graph?.deadlineGroups?.some(group => group.id === groupId)) return { snapshot, error: "Choose an existing deadline group.", warning: null, changed: false }
+  if (!graph || !deadlineBinding(graph, groupId)) return { snapshot, error: "Choose an existing deadline group.", warning: null, changed: false }
   const byKey = new Map(snapshot.steps.map(step => [step.key, step]))
   const movable: StepTemplate[] = [], staying: StepTemplate[] = []
   for (const key of keys) {
@@ -91,13 +91,13 @@ export function moveTasksToCell(snapshot: BuilderSnapshot, keys: readonly string
   const warnings: string[] = []
   for (const step of movable) {
     if (teamId !== null) next = setTaskTeam(next, step.key, teamId)
-    if (isAsuStep(step)) continue
+    if (isAsuStep(step) || deadlineGroupOf(next.milestoneGraph!, step.key)?.id === groupId) continue
     const result = setTaskDeadlineGroup(next.steps, next.milestoneGraph!, step.key, groupId)
     if (result.error) return { snapshot, error: result.error, warning: null, changed: false }
     if (result.warning) warnings.push(result.warning)
     if (result.graph !== next.milestoneGraph) next = { ...next, milestoneGraph: result.graph }
   }
-  const label = deadlineGroupLabel(graph.deadlineGroups.find(group => group.id === groupId)!.offsetDays)
+  const label = deadlineBinding(graph, groupId)!.label
   const parts = [warnings.length === 1 ? warnings[0] : warnings.length ? `${plural(warnings.length, "task")} are now due later, at ${label}.` : null,
     staying.length ? `${plural(staying.length, "school deadline")} stayed on the rule date.` : null].filter(Boolean)
   return { snapshot: next, error: null, warning: parts.length ? parts.join(" ") : null, changed: next !== snapshot }

@@ -186,6 +186,8 @@ export interface EventWorkflow {
 }
 
 /** Authored task identity is its stable key within a template, never its label or position. */
+export type EventDayCount = 1 | 2 | 3
+
 export interface WorkflowMilestoneGraph {
   version: 1
   eventDays: { id: string; title: string; offsetDays: number; details: string }[]
@@ -196,11 +198,10 @@ export interface WorkflowMilestoneGraph {
   /** `details` is an optional author note for the team assignment (up to 400 characters). `side` and `order` are an
       optional hand-set lane position (Juanxi 2026-12-02): which side of the main line and the top-to-bottom rank. */
   teamBranches: { id: string; teamId: string; fromId: string; toId: string; stepIds: string[]; details?: string; side?: "above" | "below"; order?: number }[]
-  taskAnchors: Record<string, { eventDayId: string; offsetDays: number; unit?: "calendar" | "business" }>
-  /** Adaptive milestone workflow (Juanxi 2026-12-03): up to 8 named deadlines, in calendar days from Day 1 (negative is
-      before the event, 0 is the event day). Every task that is not ASU-required is anchored exactly on one of them; an
-      ASU task keeps its rule date and is shown in the group at or before it. Absent: the older free-form T± deadlines. */
-  deadlineGroups?: { id: string; offsetDays: number }[]
+  taskAnchors: Record<string, { eventDayId: string; offsetDays: number; unit?: "calendar" | "business"; deadlineGroupId?: string }>
+  /** Authored deadlines. Existing offsets count from Day 1; a new post-event group counts from the final event day.
+      The fixed event days are also deadline positions. ASU task dates stay on their rule anchors. */
+  deadlineGroups?: { id: string; offsetDays: number; anchor?: "event-end" }[]
   /** `false`: team routes and the main line are display only and never add prerequisites; every dependency is an explicit
       Waits for. Absent: the older behavior, where each route's order also chained its tasks. */
   routeDependencies?: false
@@ -211,7 +212,7 @@ export interface WorkflowMilestoneGraph {
 }
 
 export interface WorkflowTemplateContent {
-  /** Optional, version-scoped one/two-day authoring graph. Historical templates remain unchanged. */
+  /** Optional, version-scoped multi-day authoring graph. Historical templates remain unchanged. */
   milestoneGraph?: WorkflowMilestoneGraph
   /** Explicit dependencies keep team membership separate from precedence. Older sequential snapshots retain their saved behavior. */
   teamExecution?: "sequential" | "dependencies"
@@ -810,7 +811,7 @@ export interface ChangeSet {
    * New event form (review option B, Juanxi 2026-11-28): the date, team leads and event length (DECISIONS §11.14) the person chose,
    * kept until they press Create event. A draft saved before the event length was asked has none: the workflow's own length applies.
    */
-  formInputs?: Record<number, { date: string; teamLeads?: Record<string, string>; eventDays?: 1 | 2 }>
+  formInputs?: Record<number, { date: string; teamLeads?: Record<string, string>; eventDays?: EventDayCount }>
   id: string
   sentence: string
   ops: { op: string; [key: string]: unknown }[]

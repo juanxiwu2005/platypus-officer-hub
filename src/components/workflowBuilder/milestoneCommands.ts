@@ -1,5 +1,5 @@
-import type { StepTemplate, WorkflowMilestoneGraph } from "../../data/types"
-import { createWorkflowMilestoneGraph, withEventDayCount, workflowMilestoneGraphError, WORKFLOW_DAY_ONE, WORKFLOW_MAIN_LINE_ORDER_ERROR, WORKFLOW_DAY_TWO, WORKFLOW_DONE, WORKFLOW_START } from "../../engine/workflowMilestones"
+import type { EventDayCount, StepTemplate, WorkflowMilestoneGraph } from "../../data/types"
+import { createWorkflowMilestoneGraph, withEventDayCount, workflowMilestoneGraphError, WORKFLOW_DAY_ONE, WORKFLOW_MAIN_LINE_ORDER_ERROR, WORKFLOW_DAY_TWO, WORKFLOW_DAY_THREE, WORKFLOW_DONE, WORKFLOW_START } from "../../engine/workflowMilestones"
 import { isAsuStep } from "../../engine/workflowPolicy"
 import { createBuilderStep, newBuilderStepId, type BuilderSnapshot } from "./model"
 import { sameJson } from "../../lib/sameJson"
@@ -11,7 +11,7 @@ export const MAIN_LINE = "__main__"
 type TeamBranch = WorkflowMilestoneGraph["teamBranches"][number]
 type TaskAnchor = WorkflowMilestoneGraph["taskAnchors"][string]
 const copy = <T,>(value: T): T => structuredClone(value)
-const uniqueKey = (snapshot: BuilderSnapshot, key: string) => !!key && ![WORKFLOW_START, WORKFLOW_DONE, WORKFLOW_DAY_ONE, WORKFLOW_DAY_TWO].includes(key) && !snapshot.steps.some(step => step.key === key)
+const uniqueKey = (snapshot: BuilderSnapshot, key: string) => !!key && ![WORKFLOW_START, WORKFLOW_DONE, WORKFLOW_DAY_ONE, WORKFLOW_DAY_TWO, WORKFLOW_DAY_THREE].includes(key) && !snapshot.steps.some(step => step.key === key)
 
 /** Existing metadata, including a broken draft awaiting review, is never replaced by a fresh graph. */
 export function ensureMilestoneSnapshot(snapshot: BuilderSnapshot): BuilderSnapshot {
@@ -114,7 +114,7 @@ function syncMilestoneGraph(before: BuilderSnapshot, next: BuilderSnapshot): Bui
   return { ...next, milestoneGraph: graph }
 }
 
-export function setMilestoneDayCount(snapshot: BuilderSnapshot, count: 1 | 2): BuilderSnapshot {
+export function setMilestoneDayCount(snapshot: BuilderSnapshot, count: EventDayCount): BuilderSnapshot {
   const current = ensureMilestoneSnapshot(snapshot), old = current.milestoneGraph!
   const graph = withEventDayCount(current.steps, old, count)
   return graph === old ? current : { ...current, milestoneGraph: graph }

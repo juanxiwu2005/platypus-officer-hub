@@ -83,12 +83,12 @@ describe("the event length is stored as the event's own Event lasts", () => {
     expect(daysOf(create(withTwoDayTemplate(base), 1, festival))).toBe(1)
   })
 
-  it("refuses a length that is not one or two days, and two days where the workflow cannot have them", () => {
-    expect(eventFromForm(base, form(), standard, "bad", undefined, 3 as never)).toEqual({ error: "An event lasts one or two days." })
+  it("refuses a length that is not one to three days, and two days where the workflow cannot have them", () => {
+    expect(eventFromForm(base, form(), standard, "bad", undefined, 4 as never)).toEqual({ error: "An event lasts one to three days." })
     // Without teams the standard workflow has no valid two-day graph (its Edit flow cannot add a day either): one day only.
     const teamless = seedDemo(undefined, "v2")
     expect(eventLengthChoices(teamless, findWorkflowTemplateVersion(teamless, "standard-event", 1)!)).toEqual([1])
-    expect(eventLengthChoices(base, findWorkflowTemplateVersion(base, "standard-event", 1)!)).toEqual([1, 2])
+    expect(eventLengthChoices(base, findWorkflowTemplateVersion(base, "standard-event", 1)!)).toEqual([1, 2, 3])
     expect(eventFromForm(teamless, form(), standard, "bad", undefined, 2)).toEqual({ error: "This workflow cannot be set to that event length." })
     expect("error" in eventFromForm(teamless, form(), standard, "ok", undefined, 1)).toBe(false)
   })
@@ -126,9 +126,9 @@ describe("the New event form asks how long the event lasts", () => {
   it("starts on the workflow's Usually lasts and sends the choice", () => {
     const done = vi.fn()
     render(<PlanForm card={form()} onDone={done} />)
-    expect(pressed()).toEqual([["1 day", "true"], ["2 days", "false"]])
+    expect(pressed()).toEqual([["1 day", "true"], ["2 days", "false"], ["3 days", "false"]])
     fireEvent.click(within(lasts()).getByRole("button", { name: "2 days" }))
-    expect(pressed()).toEqual([["1 day", "false"], ["2 days", "true"]])
+    expect(pressed()).toEqual([["1 day", "false"], ["2 days", "true"], ["3 days", "false"]])
     fireEvent.click(screen.getByRole("button", { name: "Review event" }))
     expect(done.mock.calls[0][3]).toBe(2)
   })
@@ -148,7 +148,7 @@ describe("the New event form asks how long the event lasts", () => {
     render(<PlanForm card={form()} onDone={done} />)
     expect(pressed()[0][1]).toBe("true")
     fireEvent.change(screen.getByLabelText("Workflow template"), { target: { value: "festival@1" } })
-    expect(pressed()).toEqual([["1 day", "false"], ["2 days", "true"]])
+    expect(pressed()).toEqual([["1 day", "false"], ["2 days", "true"], ["3 days", "false"]])
     fireEvent.click(screen.getByRole("button", { name: "Review event" }))
     expect(done.mock.calls[0][3]).toBe(2)
   })

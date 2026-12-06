@@ -13,7 +13,7 @@ test("changing the owner role preserves the chosen team, business branch and pre
   const before = (await savedWorkflowStep(page, "contentCreation"))!
   const team = (await savedWorkflow(page)).teamMap!.stepTeams.contentCreation
   let panel = await openWorkflowStep(page, "contentCreation")
-  await expect(panel.getByRole("combobox", { name: "Step type", exact: true })).toHaveValue("core")
+  await expect(panel.getByText("Fixed template rule")).toBeVisible()
   await panel.getByRole("combobox", { name: "Who does it", exact: true }).selectOption("r-events")
   await expect.poll(async () => (await savedWorkflowStep(page, "contentCreation"))?.ownerRoleId).toBe("r-events")
   const moved = (await savedWorkflowStep(page, "contentCreation"))!
@@ -29,26 +29,27 @@ test("changing the owner role preserves the chosen team, business branch and pre
   expect((await savedWorkflowStep(page, "contentCreation"))?.dependsOn).toEqual(moved.dependsOn)
 })
 
-test("Step type sits under Advanced and updates the saved category and chart", async ({ page }, info) => {
+test("changing the condition under Advanced updates the saved category and marker", async ({ page }, info) => {
   await page.emulateMedia({ colorScheme: "dark" })
   await openWorkflow(page)
-  const panel = await openWorkflowStep(page, "contentCreation")
-  // Owner decision, Dec 3 2026: Details lead with the task's name and Team; Step type moved under Advanced.
+  const key = "speakerPacket"
+  const panel = await openWorkflowStep(page, key)
   await expect(panel.locator("input, select, textarea").nth(0)).toHaveAccessibleName("Task name")
-  await expect(panel.locator("details.wfb-advanced select").first()).toHaveAccessibleName("Step type")
-  await panel.getByRole("combobox", { name: "Step type", exact: true }).selectOption("situation")
-  await expect.poll(async () => (await savedWorkflowStep(page, "contentCreation"))?.stepKind).toBe("situation")
+  await expect(panel.locator("details.wfb-advanced").getByRole("group", { name: "When this task applies" })).toBeVisible()
+  await panel.getByRole("button", { name: "Always", exact: true }).click()
+  await expect.poll(async () => (await savedWorkflowStep(page, key))?.stepKind).toBe("core")
   await closeRail(page)
-  await expect(page.getByTestId("workflow-task-contentCreation")).toHaveClass(/\bis-situation\b/)
+  await expect(page.getByTestId(`workflow-task-${key}`)).not.toHaveClass(/\bis-situation\b/)
   await page.reload(); await page.getByRole("button", { name: "Event workflows", exact: true }).click()
-  const restored = await openWorkflowStep(page, "contentCreation")
-  await expect(restored.getByRole("combobox", { name: "Step type", exact: true })).toHaveValue("situation")
+  const restored = await openWorkflowStep(page, key)
+  await expect(restored.getByRole("button", { name: "Always", exact: true })).toHaveAttribute("aria-pressed", "true")
   expect(await restored.evaluate(element => element.scrollWidth <= element.clientWidth + 1)).toBe(true)
   const a11y = await new AxeBuilder({ page }).include('[data-testid="workflow-builder-details"]').withTags(["wcag2a", "wcag2aa"]).analyze()
   expect(a11y.violations).toEqual([])
-  await page.screenshot({ path: info.outputPath("workflow-step-type.png") })
-  await restored.getByRole("combobox", { name: "Step type", exact: true }).selectOption("core")
-  await expect.poll(async () => (await savedWorkflowStep(page, "contentCreation"))?.stepKind).toBe("core")
+  await page.screenshot({ path: info.outputPath("workflow-condition.png") })
+  await restored.getByRole("button", { name: "Only if …", exact: true }).click()
+  await restored.getByLabel("Only if", { exact: true }).selectOption("branch:speaker")
+  await expect.poll(async () => (await savedWorkflowStep(page, key))?.stepKind).toBe("situation")
 })
 
 for (const { key, kind } of [{ key: "promotionItems", kind: "core" }, { key: "speakerPacket", kind: "situation" }]) {

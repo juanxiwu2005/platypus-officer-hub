@@ -1,4 +1,4 @@
-import { DEFAULT_DEADLINE_GROUP_OFFSETS, deadlineGroupLabel, deadlineGroupOf, setTaskDeadlineGroup, sortedDeadlineGroups } from "../../engine/deadlineGroups"
+import { DEFAULT_DEADLINE_GROUP_OFFSETS, deadlineGroupLabel, deadlineTaskBinding, setTaskDeadlineGroup, sortedDeadlineGroups } from "../../engine/deadlineGroups"
 import { MAX_STEPS } from "../../engine/workflow"
 import { placementOf } from "../../engine/workflowBranches"
 import { taskCalendarOffset, WORKFLOW_DAY_ONE, WORKFLOW_START } from "../../engine/workflowMilestones"
@@ -19,14 +19,14 @@ export interface PasteDeadline { value: string; label: string; offsetDays: numbe
 
 export function pasteDeadlines(snapshot: BuilderSnapshot): PasteDeadline[] {
   const graph = snapshot.milestoneGraph
-  if (graph?.deadlineGroups?.length) return sortedDeadlineGroups(graph).map(group => ({ value: group.id, label: deadlineGroupLabel(group.offsetDays), offsetDays: group.offsetDays }))
+  if (graph?.deadlineGroups) return sortedDeadlineGroups(graph).flatMap(position => position.bindings.map(group => ({ value: group.id, label: group.label, offsetDays: group.offsetDays })))
   return DEFAULT_DEADLINE_GROUP_OFFSETS.map(offset => ({ value: `offset:${offset}`, label: deadlineGroupLabel(offset), offsetDays: offset }))
 }
 
 /** The selected task's deadline, else the last one a week or more before the event. */
 export function defaultPasteDeadline(snapshot: BuilderSnapshot, selected: string | null): string {
   const options = pasteDeadlines(snapshot), graph = snapshot.milestoneGraph
-  const own = selected && graph ? (graph.deadlineGroups ? deadlineGroupOf(graph, selected)?.id : (() => { const offset = taskCalendarOffset(graph, selected); return offset === null ? undefined : options.find(item => item.offsetDays === offset)?.value })()) : undefined
+  const own = selected && graph ? (graph.deadlineGroups ? deadlineTaskBinding(graph, selected)?.id : (() => { const offset = taskCalendarOffset(graph, selected); return offset === null ? undefined : options.find(item => item.offsetDays === offset)?.value })()) : undefined
   return own ?? [...options].reverse().find(item => item.offsetDays <= -7)?.value ?? options[0]?.value ?? ""
 }
 

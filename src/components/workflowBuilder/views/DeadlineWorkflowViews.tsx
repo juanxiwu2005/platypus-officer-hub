@@ -16,12 +16,14 @@ interface ToolbarProps {
   onView: (view: DeadlineView) => void
   filter: readonly string[]
   onFilter: (teams: string[]) => void
-  onSelectGroup: (id: string) => void
+  duration?: ReactNode
+  actions?: ReactNode
   children: ReactNode
 }
 
-export function DeadlineWorkflowViews({ templateName, snapshot, teams, view, onView, filter, onFilter, onSelectGroup, children }: ToolbarProps) {
+export function DeadlineWorkflowViews({ templateName, snapshot, teams, view, onView, filter, onFilter, duration, actions, children }: ToolbarProps) {
   const rows = viewRows(snapshot, teams, [])
+  const [query, setQuery] = useState("")
   const filterBox = useRef<HTMLDetailsElement>(null)
   const filterButton = useRef<HTMLElement>(null)
   useEffect(() => {
@@ -34,6 +36,13 @@ export function DeadlineWorkflowViews({ templateName, snapshot, teams, view, onV
   }, [])
   const toggleTeam = (teamId: string) => onFilter(filter.includes(teamId) ? filter.filter(id => id !== teamId) : [...filter, teamId])
   const all = !filter.length
+  const chooseAll = <button type="button" className="chip wfdv-team-chip" aria-pressed={all} onClick={() => onFilter([])}>All teams</button>
+  const teamChip = (row: typeof rows[number]) => {
+    const selected = filter.includes(row.id)
+    return <button type="button" key={row.id} className={`chip wfdv-team-chip wfx-tone-${row.tone}`} aria-pressed={selected} onClick={() => toggleTeam(row.id)}>
+      <span className="wfdv-team-mark" aria-hidden="true">{selected ? "✓" : ""}</span>{row.name}
+    </button>
+  }
   return <section className="wfdv" aria-label="Workflow" data-testid="deadline-workflow-views">
     <header className="wfdv-head">
       <div className="wfdv-heading"><h3 className="wfdv-title">Workflow</h3><p className="wfdv-sub">{templateName} · {snapshot.steps.length} {snapshot.steps.length === 1 ? "task" : "tasks"}</p></div>
@@ -44,18 +53,24 @@ export function DeadlineWorkflowViews({ templateName, snapshot, teams, view, onV
         <button type="button" aria-pressed={view === "milestones"} onClick={() => onView("milestones")}>Milestones</button>
         <button type="button" aria-pressed={view === "lanes"} onClick={() => onView("lanes")}>Lanes</button>
       </div>
-      <details className="wfdv-filter" ref={filterBox} onKeyDown={event => {
-        if (event.key !== "Escape" || !filterBox.current?.open) return
-        event.preventDefault(); event.stopPropagation()
-        filterBox.current.open = false; filterButton.current?.focus()
-      }}>
-        <summary className="btn small" ref={filterButton}>Teams: {all ? "All" : filter.length}</summary>
-        <fieldset aria-label="Team filter">
-          <label><input type="checkbox" checked={all} onChange={() => onFilter([])} />All</label>
-          {rows.map(row => <label key={row.id}><input type="checkbox" checked={filter.includes(row.id)} onChange={() => toggleTeam(row.id)} />{row.name}</label>)}
-        </fieldset>
-      </details>
-      <button type="button" className="btn small" onClick={() => onSelectGroup(NEW_DEADLINE_GROUP)}>+ Deadline group</button>
+      {rows.length <= 5 ? <div className="wfdv-team-chips" role="group" aria-label="Team filter">{chooseAll}{rows.map(teamChip)}</div> :
+        <div className="wfdv-team-chips">
+          {rows.filter(row => filter.includes(row.id)).slice(0, 2).map(teamChip)}
+          <details className="wfdv-filter" ref={filterBox} onKeyDown={event => {
+            if (event.key !== "Escape" || !filterBox.current?.open) return
+            event.preventDefault(); event.stopPropagation()
+            filterBox.current.open = false; filterButton.current?.focus()
+          }}>
+            <summary className="btn small" ref={filterButton}>Teams: {all ? "All" : filter.length}</summary>
+            <div className="wfdv-filter-options" role="group" aria-label="Team filter">
+              <label>Find a team<input type="search" value={query} onChange={event => setQuery(event.target.value)} /></label>
+              {chooseAll}
+              {rows.filter(row => row.name.toLowerCase().includes(query.trim().toLowerCase())).map(teamChip)}
+            </div>
+          </details>
+        </div>}
+      {duration}
+      {actions && <div className="wfdv-toolbar-actions">{actions}</div>}
     </div>
     {children}
   </section>
@@ -136,9 +151,10 @@ export function DeadlineMilestones({ snapshot, teams, selected, filter, onSelect
     {blockIds.length > 0 && <button type="button" className="btn small wfdv-expand" onClick={() => setCollapsed(allOpen ? new Set(blockIds) : new Set())}>{allOpen ? "Collapse all" : "Expand all"}</button>}
     <ol className="wfdv-ms" data-testid="wfdv-milestone">{sections.map(({ column, blocks }) => {
       const groupId = column.group.id, zone = `group\u0000${groupId}`
-      return <li key={groupId} className={`wfdv-ms-group${column.eventDay ? " is-event-day" : ""}${dropTarget === zone ? " is-drop" : ""}`} data-testid={`wfdv-ms-group-${groupId}`} {...dropZone(zone, null, groupId)}>
+      return <li key={groupId} className={`wfdv-ms-group${column.eventDay ? " is-event-day" : ""}${dropTarget === zone ? " is-drop" : ""}`} data-testid={`wfdv-ms-group-${groupId}`} {...dropZone(zone, null, groupId)} onClick={event => {
+        if (!drag.current && event.target instanceof Element && !event.target.closest("button, .wfdv-block, .wfdv-touch-handle")) onSelectGroup(groupId)
+      }}>
         <button type="button" className="wfdv-ms-label" aria-pressed={selected === `group:${groupId}`} aria-label={`Edit deadline group ${column.label}`} onClick={() => onSelectGroup(groupId)}>{column.label}</button>
-        <span className="wfdv-ms-rail" aria-hidden="true" />
         <div className="wfdv-ms-blocks">
           {!blocks.length && <p className="wfdv-ms-empty">No tasks yet</p>}
           {blocks.map(({ row, stepKeys }) => {

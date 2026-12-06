@@ -115,10 +115,9 @@ test("a blank workflow has editable boundary stations and an empty branch uses a
 test("the second Event day is a date station and repeated Full checks remain independent real tasks", async ({ page }) => {
   const builder = await empty(page, "Two event dates")
   const before = await read(page)
-  await openMenu(page, "Add", "Event day")
-  await closeRail(page)
+  await builder.getByRole("button", { name: "2 days", exact: true }).click()
   await menuTrigger(page, "Add").click()
-  await expect(page.getByRole("menuitem", { name: "Event day", exact: true })).toBeDisabled()
+  await expect(page.getByRole("menuitem", { name: "Event day", exact: true })).toHaveCount(0)
   await page.keyboard.press("Escape")
   await expect(page.getByRole("menu")).toHaveCount(0)
   await expect(builder.getByTestId("workflow-event-day-2")).toBeVisible()

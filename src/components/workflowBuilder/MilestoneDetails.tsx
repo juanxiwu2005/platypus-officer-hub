@@ -1,24 +1,24 @@
 import { useEffect, useId, useMemo, useState } from "react"
-import type { DemoState, StepTemplate, WorkflowMilestoneGraph } from "../../data/types"
+import type { DemoState, Event, StepCond, StepTemplate, WorkflowMilestoneGraph } from "../../data/types"
 import { roleLabels } from "../../data/structure"
 import { officers } from "../../data/permissions"
-import { isAsuStep } from "../../engine/workflowPolicy"
+import { coreCondition, isAsuStep, isCoreStep } from "../../engine/workflowPolicy"
 import { EVENT_STEPS } from "../../engine/playbooks"
-import { branchConditions, conditionLabel, placementOf, resolveBranches } from "../../engine/workflowBranches"
-import { workflowStepKind } from "../../engine/workflowStepKind"
+import { conditionLabel, conditionsOf, placementOf, resolveBranches } from "../../engine/workflowBranches"
 import { taskCalendarOffset, workflowMilestoneDates, workflowMilestoneTaskDate, WORKFLOW_START, WORKFLOW_DONE } from "../../engine/workflowMilestones"
-import { addDeadlineGroup, deadlineConflicts, deadlineGroupLabel, deadlineGroupOf, MAX_DEADLINE_GROUPS, moveDeadlineGroup, removeDeadlineGroup, setTaskDeadlineGroup, sortedDeadlineGroups } from "../../engine/deadlineGroups"
-import { customConditionsError } from "../../engine/eventQuestions"
+import { addDeadlineGroup, deadlineBinding, deadlineGroupLabel, deadlineGroupOf, deadlineTaskBinding, MAX_DEADLINE_GROUPS, moveDeadlineGroup, removeDeadlineGroup, setTaskDeadlineGroup, sortedDeadlineGroups, type DeadlineRule } from "../../engine/deadlineGroups"
+import { conditionOptions, customConditionsError, eventTaskPlan, templateQuestions } from "../../engine/eventQuestions"
 import { addDays, fmtLong } from "../../lib/dates"
 import { WorkflowEffortInput } from "../setup/WorkflowEffortInput"
 import { builderDeletionReason, deleteBuilderStep, type BuilderPolicy, type BuilderSnapshot, type BuilderTeam } from "./model"
 import { addMilestoneBranch, assignMilestoneBranchTeam, moveMilestoneTask, setMilestoneTaskTeam } from "./milestoneCommands"
 import { ownerContext, ownerGroups, ownerOptionLabel, teamDefaultOwner } from "./teamOwner"
+import { teamTone } from "../../engine/teamOrgChart"
 import { waitOptions, WORKFLOW_DEPENDENCIES_VISIBLE } from "./waitsFor"
 import { WaitsForCombobox } from "./WaitsForCombobox"
 
 interface Props {
-  selected: string; snapshot: BuilderSnapshot; state: DemoState; teams: BuilderTeam[]; policy: BuilderPolicy; eventDate: string
+  selected: string; snapshot: BuilderSnapshot; state: DemoState; teams: BuilderTeam[]; policy: BuilderPolicy; eventDate: string; event?: Event
   onEventDate: (date: string) => void; onChange: (next: BuilderSnapshot) => boolean
   onInsert: (position: "before" | "after") => void; onSelect: (id: string) => void; onClose: () => void
   /** Bulk assignment for the selected team branch; the builder owns the checked set. */
@@ -41,9 +41,9 @@ export function MilestoneDetails(props: Props) {
   const endpoint = selected === WORKFLOW_START ? "start" : selected === WORKFLOW_DONE ? "done" : null
   const branch = graph.teamBranches.find(item => `branch:${item.id}` === selected)
   const branchTeam = branch && props.teams.find(team => team.id === branch.teamId)
-  const group = graph.deadlineGroups?.find(item => `group:${item.id}` === selected)
+  const group = selected.startsWith("group:") ? deadlineBinding(graph, selected.slice(6)) : undefined
   const newGroup = selected === "__new_group__" && !!graph.deadlineGroups
-  const heading = step ? "Task details" : newGroup ? "New deadline group" : group ? `Deadline ${deadlineGroupLabel(group.offsetDays)}` : selected === "__new_branch__" ? "Add team branch" : branch ? branchTeam ? `${branchTeam.name} path` : "Team branch" : day ? "Event day" : "Workflow station"
+  const heading = step ? "Task details" : newGroup ? "New deadline group" : group ? `Deadline: ${group.label}` : selected === "__new_branch__" ? "Add team branch" : branch ? branchTeam ? `${branchTeam.name} path` : "Team branch" : day ? "Event day" : "Workflow station"
   return <section className="form-stack wfb-details" data-testid="workflow-builder-details" aria-label={`Details: ${milestoneStationTitle(graph, snapshot.steps, selected)}`}>
     <header className="wfb-detail-header"><div className="wfb-detail-title"><h3>{heading}</h3>{branch && <span className="tag">{stepCount(branch.stepIds.length)}</span>}</div><button type="button" className="btn small btn-quiet" onClick={onClose}>Close</button></header>
     {endpoint && <>
@@ -109,8 +109,8 @@ function BranchDetails({ selected, snapshot, graph, teams, onChange, onSelect, o
   </>
 }
 
-function TaskDetails({ step, graph, snapshot, state, teams, policy, eventDate, onChange, onInsert, onClose, onConnect }: Props & { step: StepTemplate; graph: WorkflowMilestoneGraph }) {
-  const { steps, branches } = snapshot
+function TaskDetails({ step, graph, snapshot, state, teams, policy, eventDate, onChange, onInsert, onClose, onConnect, event }: Props & { step: StepTemplate; graph: WorkflowMilestoneGraph }) {
+  const { steps } = snapshot
   const [deadlineNote, setDeadlineNote] = useState<{ text: string; error: boolean } | null>(null)
   const patch = (value: Partial<StepTemplate>) => onChange({ ...snapshot, steps: steps.map(item => item.key === step.key ? { ...item, ...value } : item) })
   const locked = isAsuStep(step), cannotDelete = builderDeletionReason(step, policy, steps)
@@ -120,7 +120,8 @@ function TaskDetails({ step, graph, snapshot, state, teams, policy, eventDate, o
   const anchorPatch = (value: Partial<typeof anchor>) => onChange({ ...snapshot, milestoneGraph: { ...graph, taskAnchors: { ...graph.taskAnchors, [step.key]: { ...anchor, ...value } } } })
   const due = workflowMilestoneTaskDate(graph, step.key, eventDate)
   const teamId = (graph.deadlineGroups ? snapshot.stepTeams[step.key] : route?.teamId ?? snapshot.stepTeams[step.key]) ?? ""
-  const groups = graph.deadlineGroups ? sortedDeadlineGroups(graph) : null, group = deadlineGroupOf(graph, step.key)
+  const groups = graph.deadlineGroups ? sortedDeadlineGroups(graph).flatMap(item => item.bindings) : null
+  const group = deadlineTaskBinding(graph, step.key) ?? deadlineGroupOf(graph, step.key)
   const owners = ownerContext(state, teams), teamDefault = teamDefaultOwner(owners, teamId || undefined)
   const ownerLabels = roleLabels(state.roles)
   const ownerOptions = ownerGroups(owners)
@@ -134,13 +135,13 @@ function TaskDetails({ step, graph, snapshot, state, teams, policy, eventDate, o
     <label>Task name<input value={step.title} maxLength={120} onChange={event => patch({ title: event.target.value })} /></label>
     <div className="form-stack tight">
       <span className="small muted" aria-hidden="true">Team</span>
-      {teams.length ? <div className="wfb-pills" role="group" aria-label="Team">{teams.map(team => <button type="button" className="chip" key={team.id} aria-pressed={team.id === teamId} onClick={() => { if (team.id !== teamId) onChange(setMilestoneTaskTeam(snapshot, step.key, team.id)) }}>{team.name}</button>)}</div>
+      {teams.length ? <div className="wfb-pills" role="group" aria-label="Team">{teams.map(team => <button type="button" className={`chip wfdv-team-chip wfx-tone-${teamTone(teams, team.id) ?? "none"}`} key={team.id} aria-pressed={team.id === teamId} onClick={() => { if (team.id !== teamId) onChange(setMilestoneTaskTeam(snapshot, step.key, team.id)) }}>{team.name}</button>)}</div>
         : <p className="small muted">Create your club's teams in People &amp; teams first.</p>}
     </div>
     <div className="form-stack tight">
       <span className="small muted" aria-hidden="true">Deadline</span>
       {groups ? <>
-        <div className="wfb-pills" role="group" aria-label="Deadline">{groups.map(item => <button type="button" className="chip" key={item.id} disabled={locked} aria-pressed={item.id === group?.id} onClick={() => { if (item.id !== group?.id) chooseGroup(item.id) }}>{deadlineGroupLabel(item.offsetDays)}</button>)}</div>
+        <div className="wfb-pills" role="group" aria-label="Deadline">{groups.map(item => <button type="button" className="chip" key={item.id} disabled={locked} aria-pressed={item.id === group?.id} onClick={() => { if (item.id !== group?.id) chooseGroup(item.id) }}>{item.label}</button>)}</div>
         {locked && <p className="small muted">School deadline: the rule engine sets this date.</p>}
         {deadlineNote && <p className={`small ${deadlineNote.error ? "late-text" : "wfb-note"}`} role={deadlineNote.error ? "alert" : "status"}>{deadlineNote.text}</p>}
       </> : <>
@@ -160,11 +161,10 @@ function TaskDetails({ step, graph, snapshot, state, teams, policy, eventDate, o
     </div>
     <WorkflowEffortInput value={step.estDays} onCommit={patch} />
     {WORKFLOW_DEPENDENCIES_VISIBLE && <WaitsForFields step={step} graph={graph} snapshot={snapshot} teams={teams} eventDate={eventDate} patch={patch} />}
-    <ConditionField step={step} snapshot={snapshot} policy={policy} locked={locked} onChange={onChange} />
     <details className="wfb-advanced">
       <summary>Advanced</summary>
       <div className="form-stack">
-        <label>Step type<select value={workflowStepKind(step, branches)} onChange={event => patch({ stepKind: event.target.value as "core" | "situation" })}><option value="core">Core event step</option><option value="situation">Situation-based step</option></select></label>
+        <ConditionField step={step} snapshot={snapshot} policy={policy} event={event} onChange={onChange} />
         {!groups && <label>Team branch<select value={route?.id ?? "__main__"} onChange={event => onChange(moveMilestoneTask(snapshot, step.key, event.target.value))}><option value="__main__">Main line</option>{graph.teamBranches.map(branch => <option key={branch.id} value={branch.id}>{teams.find(team => team.id === branch.teamId)?.name ?? "Choose team"} · {milestoneStationTitle(graph, steps, branch.fromId)} → {milestoneStationTitle(graph, steps, branch.toId)}</option>)}</select></label>}
         <label>Details<textarea aria-label="Details" rows={4} maxLength={400} value={step.why} onChange={event => patch({ why: event.target.value })} /></label>
         {locked && <p className="small muted">Locked by a school rule.</p>}
@@ -204,80 +204,144 @@ function WaitsForFields({ step, graph, snapshot, teams, eventDate, patch }: Pick
     </div>
 }
 
-const NEW_CONDITION = "__new_condition__"
-/** Preset tasks whose condition the school process fixes. */
-const FIXED_CONDITION_KEYS = ["finalcheck", "checkin", "headcount"]
+type CustomQuestion = NonNullable<BuilderSnapshot["customConditions"]>[number]
+const tidyQuestion = (label: string) => label.trim().replace(/\?+$/, "").trim()
 
-/**
- * "Create this task" (DECISIONS §11.15): Always, or Only if … one condition. The conditions are the workflow's situations
- * (business branches such as Speaker, stored as the task's placement) and, where the editor may author them, the template's own
- * yes/no questions (stored as `customCond`; New event asks them and creates the task only on yes). One choice replaces the
- * former "Required when" and "Only if the event has" fields; stored data keeps both shapes, so nothing needs migrating.
- */
-function ConditionField({ step, snapshot, policy, locked, onChange }: { step: StepTemplate; snapshot: BuilderSnapshot; policy: BuilderPolicy; locked: boolean; onChange: (next: BuilderSnapshot) => boolean }) {
+/** Only a deliberate editor action replaces an older step's combined predicates. */
+function ConditionField({ step, snapshot, policy, event, onChange }: { step: StepTemplate; snapshot: BuilderSnapshot; policy: BuilderPolicy; event?: Event; onChange: (next: BuilderSnapshot) => boolean }) {
   const { steps, branches } = snapshot
-  const fieldId = useId()
-  const [adding, setAdding] = useState(false), [label, setLabel] = useState(""), [error, setError] = useState<string | null>(null)
-  const definitions = resolveBranches(steps, branches).filter(item => policy === "standard" || branches?.some(authored => authored.id === item.id) || steps.some(candidate => placementOf(candidate).branchId === item.id))
-  const situations = definitions.filter(item => item.id !== "main")
-  const custom = snapshot.customConditions
-  const fixed = locked || (policy === "standard" && FIXED_CONDITION_KEYS.includes(step.key))
+  const custom = snapshot.customConditions ?? []
+  const definitions = resolveBranches(steps, branches)
+  const situations = definitions.filter(item => item.id !== "main" && (policy === "standard" || branches?.some(branch => branch.id === item.id) || steps.some(task => placementOf(task).branchId === item.id)))
+  const builtIns = conditionOptions({}).filter(option => option.kind === "standard")
+  const fixed = (task: StepTemplate) => isAsuStep(task) || (policy === "standard" && isCoreStep(task))
   const placement = placementOf(step)
-  const value = step.customCond && custom?.some(item => item.id === step.customCond) ? `custom:${step.customCond}` : placement.branchId !== "main" ? `branch:${placement.branchId}` : ""
-  const business = definitions.find(item => item.id === placement.branchId && item.id !== "main")
-  /** One snapshot per choice: the placement and the custom condition change together, so one Undo reverts both. */
-  const choose = (next: string, conditions = custom) => {
-    const branchId = next.startsWith("branch:") ? next.slice(7) : "main", customId = next.startsWith("custom:") ? next.slice(7) : undefined
-    const definition = definitions.find(item => item.id === branchId)
-    return onChange({
-      ...snapshot, ...(conditions ? { customConditions: conditions } : {}),
-      steps: steps.map(item => {
-        if (item.key !== step.key) return item
-        const { customCond: _drop, ...rest } = item
-        void _drop
-        return { ...rest, placement: { branchId, order: placementOf(item).order }, ...(definition ? { phase: definition.side === "after_event" ? "close" as const : "prepare" as const } : {}), ...(customId ? { customCond: customId } : {}) }
-      }),
-    })
+  const currentCustom = custom.find(item => item.id === step.customCond)
+  const predicates = fixed(step) && policy === "standard" && isCoreStep(step)
+    ? [coreCondition(step)].filter((cond): cond is StepCond => !!cond)
+    : conditionsOf(step, definitions)
+  const summary = [...new Set(predicates.map(conditionLabel)), ...(currentCustom && !fixed(step) ? [currentCustom.label] : [])]
+  const current = currentCustom ? `custom:${currentCustom.id}` : step.cond ? `condition:${step.cond}` : placement.branchId !== "main" ? `branch:${placement.branchId}` : ""
+  const fieldId = useId()
+  const [choosing, setChoosing] = useState(false)
+  const [adding, setAdding] = useState(false)
+  const [label, setLabel] = useState("")
+  const [error, setError] = useState<string | null>(null)
+  const [managing, setManaging] = useState("")
+  const [editing, setEditing] = useState(false)
+  const [removing, setRemoving] = useState(false)
+  const [replacement, setReplacement] = useState("")
+  const active = custom.find(item => item.id === managing) ?? currentCustom ?? custom[0]
+  const affected = active ? steps.filter(item => item.customCond === active.id) : []
+
+  const changeTask = (item: StepTemplate, choice: string): StepTemplate => {
+    const { cond: _oldCondition, customCond: _oldQuestion, ...rest } = item
+    void _oldCondition; void _oldQuestion
+    const branchId = choice.startsWith("branch:") ? choice.slice(7) : "main"
+    const branch = situations.find(value => value.id === branchId)
+    return { ...rest, placement: { branchId, order: placementOf(item).order }, stepKind: choice ? "situation" : "core",
+      ...(branch ? { phase: branch.side === "after_event" ? "close" : "prepare" } : {}),
+      ...(choice.startsWith("condition:") ? { cond: choice.slice(10) as StepCond } : {}),
+      ...(choice.startsWith("custom:") ? { customCond: choice.slice(7) } : {}) }
   }
-  const firstChoice = situations[0] ? `branch:${situations[0].id}` : custom?.[0] ? `custom:${custom[0].id}` : null
-  const add = () => {
-    const list = custom ?? []
-    let n = list.length + 1
-    while (list.some(item => item.id === `cc-${n}`)) n++
-    const next = [...list, { id: `cc-${n}`, label: label.trim() }], problem = customConditionsError(next)
+  const choose = (choice: string, questions = custom) => onChange({ ...snapshot, customConditions: questions,
+    steps: steps.map(item => item.key === step.key ? changeTask(item, choice) : item) })
+  const clearEdit = () => { setAdding(false); setEditing(false); setRemoving(false); setReplacement(""); setLabel(""); setError(null) }
+  const saveQuestions = (next: CustomQuestion[], save: () => boolean) => {
+    const name = tidyQuestion(label).toLowerCase()
+    const school = templateQuestions({ kind: policy, steps, branches }).school
+    const duplicate = [...builtIns, ...school].some(item => tidyQuestion(item.label).toLowerCase() === name)
+    const problem = duplicate ? "Use the existing event question instead." : customConditionsError(next)
     if (problem) { setError(problem); return }
-    if (choose(`custom:cc-${n}`, next)) { setAdding(false); setLabel(""); setError(null) }
+    if (save()) { clearEdit(); setChoosing(false) }
   }
-  const currentCustom = custom?.find(item => item.id === step.customCond)
-  const unused = currentCustom && !steps.some(item => item.key !== step.key && item.customCond === currentCustom.id)
-  const ifMode = !!value || adding
-  return <div className="form-stack tight">
-    <span className="small muted" id={`${fieldId}-label`}>Create this task</span>
-    <div className="wfb-pills" role="group" aria-labelledby={`${fieldId}-label`}>
-      <button type="button" className="chip" disabled={fixed} aria-pressed={!ifMode} onClick={() => { setAdding(false); setError(null); if (value) choose("") }}>Always</button>
-      <button type="button" className="chip" disabled={fixed || (!firstChoice && !custom)} aria-pressed={ifMode} onClick={() => { if (ifMode) return; if (firstChoice) choose(firstChoice); else setAdding(true) }}>Only if …</button>
+  const add = () => {
+    let n = custom.length + 1
+    while (custom.some(item => item.id === `cc-${n}`)) n++
+    const id = `cc-${n}`, next = [...custom, { id, label: tidyQuestion(label) }]
+    saveQuestions(next, () => choose(`custom:${id}`, next))
+  }
+  const rename = () => {
+    if (!active) return
+    const next = custom.map(item => item.id === active.id ? { ...item, label: tidyQuestion(label) } : item)
+    saveQuestions(next, () => onChange({ ...snapshot, customConditions: next }))
+  }
+  const remove = () => {
+    if (!active || affected.some(fixed) || (affected.length && !replacement)) return
+    const next = custom.filter(item => item.id !== active.id)
+    const changed = steps.map(item => {
+      if (item.customCond !== active.id) return item
+      return replacement === "always" ? changeTask(item, "") : { ...item, customCond: replacement }
+    })
+    if (onChange({ ...snapshot, steps: changed, customConditions: next })) { clearEdit(); setManaging("") }
+  }
+  const description = summary.length ? summary.join(" and ") : "Always"
+  if (event || fixed(step)) {
+    const included = event && eventTaskPlan({ kind: policy, ...snapshot }, event).tasks.some(item => item.key === step.key)
+    return <div className="form-stack tight">
+      <strong className="small">When this task applies</strong>
+      <span className="small">{isAsuStep(step) ? "School requirement" : !event ? "Fixed template rule" : description}</span>
+      {event && <span className="small muted">{included ? "Applies to this event" : "Does not apply to this event"}{currentCustom ? ` · ${currentCustom.label}: ${event.customChecks?.[currentCustom.id] ? "Yes" : "No"}` : ""}</span>}
     </div>
-    {ifMode && <label className="sr-only" htmlFor={`${fieldId}-cond`}>Only if</label>}
-    {ifMode && <select id={`${fieldId}-cond`} disabled={fixed} value={adding ? NEW_CONDITION : value} onChange={event => {
-      const next = event.target.value
-      if (next === NEW_CONDITION) { setAdding(true); setError(null); return }
-      setAdding(false); choose(next)
+  }
+
+  return <div className="form-stack tight">
+    <span className="small muted" id={`${fieldId}-label`}>When this task applies</span>
+    <div className="wfb-pills" role="group" aria-labelledby={`${fieldId}-label`}>
+      <button type="button" className="chip" aria-pressed={!current && !choosing} onClick={() => { if (!current || choose("")) { setChoosing(false); clearEdit() } }}>Always</button>
+      <button type="button" className="chip" aria-pressed={!!current || choosing} onClick={() => setChoosing(true)}>Only if …</button>
+    </div>
+    {!choosing && current && <p className="small muted">{description}</p>}
+    {choosing && <label>Only if<select value={adding ? "__add__" : current} onChange={change => {
+      const next = change.target.value
+      clearEdit()
+      if (next === "__add__") setAdding(true)
+      else if (next && (next === current || choose(next))) setChoosing(false)
     }}>
-      {adding && !value && <option value={NEW_CONDITION} disabled>Choose a condition</option>}
-      {situations.map(item => <option key={item.id} value={`branch:${item.id}`}>{item.title}</option>)}
-      {custom?.map(item => <option key={item.id} value={`custom:${item.id}`}>{item.label}</option>)}
-      {custom && <option value={NEW_CONDITION}>+ New condition…</option>}
-    </select>}
-    {adding && <div className="action-row">
-      <label className="sr-only" htmlFor={`wfb-condition-${step.key}`}>New condition name</label>
-      <input id={`wfb-condition-${step.key}`} aria-label="New condition name" maxLength={60} placeholder="e.g. Livestream" value={label} onChange={event => setLabel(event.target.value)} onKeyDown={event => { if (event.key === "Enter") { event.preventDefault(); add() } }} />
-      <button type="button" className="btn small btn-primary" disabled={!label.trim()} onClick={add}>Add condition</button>
-      <button type="button" className="btn small" onClick={() => { setAdding(false); setLabel(""); setError(null) }}>Cancel</button>
+      <option value="">Choose a question</option>
+      <optgroup label="Standard event options">
+        {situations.map(item => <option key={item.id} value={`branch:${item.id}`}>{item.title} checklist</option>)}
+        {builtIns.map(item => <option key={item.value} value={`condition:${item.value}`}>{item.label}</option>)}
+      </optgroup>
+      {custom.length > 0 && <optgroup label="This workflow's questions">{custom.map(item => <option key={item.id} value={`custom:${item.id}`}>{item.label}</option>)}</optgroup>}
+      <option value="__add__">+ Add question</option>
+    </select></label>}
+    {summary.length > 1 && <p className="small muted">Existing rules: {description}. Choosing a different rule replaces them.</p>}
+    {currentCustom && <p className="small muted">New event asks “{currentCustom.label}?” and creates this task on Yes.</p>}
+    {adding && <div className="form-stack tight">
+      <label>New question<input value={label} maxLength={60} onChange={change => setLabel(change.target.value)} autoFocus /></label>
+      <span className="small muted">The task is created if the answer is Yes.</span>
+      <div className="action-row"><button type="button" className="btn small" disabled={!tidyQuestion(label)} onClick={add}>Add question</button>
+        <button type="button" className="btn small" onClick={clearEdit}>Cancel</button></div>
     </div>}
+    {active && !adding && <details>
+      <summary>Manage questions</summary>
+      <div className="form-stack tight">
+        <label>Question<select value={active.id} onChange={change => { setManaging(change.target.value); clearEdit() }}>
+          {custom.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
+        </select></label>
+        {!!affected.length && <p className="small muted">Used by {affected.map(item => item.title).join(", ")}.</p>}
+        {!editing && !removing && <div className="action-row">
+          <button type="button" className="btn small" onClick={() => { setLabel(active.label); setEditing(true) }}>Rename question</button>
+          <button type="button" className="btn small wfb-danger" disabled={affected.some(fixed)} onClick={() => setRemoving(true)}>Delete question</button>
+        </div>}
+        {editing && <div className="form-stack tight">
+          <label>Question text<input value={label} maxLength={60} onChange={change => setLabel(change.target.value)} /></label>
+          <div className="action-row"><button type="button" className="btn small" disabled={!tidyQuestion(label)} onClick={rename}>Save question</button>
+            <button type="button" className="btn small" onClick={clearEdit}>Cancel</button></div>
+        </div>}
+        {removing && <div className="form-stack tight" role="group" aria-label="Confirm question deletion">
+          <strong>Delete “{active.label}”?</strong>
+          {!!affected.length && <label>For tasks using this question<select value={replacement} onChange={change => setReplacement(change.target.value)}>
+            <option value="">Choose what happens</option><option value="always">Always create these tasks</option>
+            {custom.filter(item => item.id !== active.id).map(item => <option key={item.id} value={item.id}>Ask “{item.label}?” instead</option>)}
+          </select></label>}
+          <div className="action-row"><button type="button" className="btn small wfb-danger" disabled={!!affected.length && !replacement} onClick={remove}>Confirm delete question</button>
+            <button type="button" className="btn small" onClick={clearEdit}>Cancel</button></div>
+        </div>}
+      </div>
+    </details>}
     {error && <p className="small late-text" role="alert">{error}</p>}
-    {business && branchConditions(business).length > 0 && !currentCustom && <p className="small muted">Included when: {branchConditions(business).map(conditionLabel).join(", ")}.</p>}
-    {currentCustom && <p className="small muted">New event asks “{currentCustom.label}?” and creates this task only on yes.</p>}
-    {unused && custom && <button type="button" className="link small" onClick={() => choose("", custom.filter(item => item.id !== currentCustom.id))}>Delete condition “{currentCustom.label}”</button>}
   </div>
 }
 
@@ -292,56 +356,83 @@ function WholeNumber({ label, value, min, max, disabled, onCommit }: { label: st
   }} onBlur={() => { if (invalid) { setRaw(String(value)); setInvalid(false) } }} />{invalid && <span className="small late-text" role="alert">Enter a whole number from {min} to {max}.</span>}</label>
 }
 
-/**
- * One deadline group (or a new one). Moving earlier needs no warning; later says how much time its tasks lose and how many
- * Waits for links would then point the wrong way. ASU tasks keep their rule dates. At most 8 groups; the event day is fixed.
- */
-function GroupDetails({ snapshot, graph, groupId, eventDate, onChange, onSelect, teams }: Props & { graph: WorkflowMilestoneGraph; groupId: string | null }) {
-  const group = graph.deadlineGroups!.find(item => item.id === groupId)
-  const [days, setDays] = useState(group ? String(Math.abs(group.offsetDays)) : "")
-  const [side, setSide] = useState<"before" | "after">(group && group.offsetDays > 0 ? "after" : "before")
-  const [message, setMessage] = useState<string | null>(null)
-  const amount = Number(days), valid = days !== "" && Number.isInteger(amount) && amount >= 1 && amount <= 365
-  const offset = side === "before" ? -amount : amount
-  const members = group ? snapshot.steps.filter(step => deadlineGroupOf(graph, step.key)?.id === group.id) : []
-  const preview = !valid ? null : group ? moveDeadlineGroup(snapshot.steps, graph, group.id, offset) : addDeadlineGroup(graph, offset)
-  const moreConflicts = WORKFLOW_DEPENDENCIES_VISIBLE && preview && !preview.error ? deadlineConflicts(snapshot.steps, preview.graph).length - deadlineConflicts(snapshot.steps, graph).length : 0
-  const earlier = !!group && valid && offset < group.offsetDays
-  const apply = () => {
-    if (!preview || preview.error) return
-    if (!onChange({ ...snapshot, milestoneGraph: preview.graph })) return
-    setMessage(preview.warning)
-    const added = !group && preview.graph.deadlineGroups!.find(item => item.offsetDays === offset)
-    if (added) onSelect(`group:${added.id}`)
-  }
-  const teamName = (key: string) => teams.find(team => team.id === snapshot.stepTeams[key])?.name ?? "No team"
+/** The visible station can contain an event day and separately authored groups on the same date. */
+function GroupDetails(props: Props & { graph: WorkflowMilestoneGraph; groupId: string | null }) {
+  const { graph, groupId, onSelect } = props
+  const position = groupId && sortedDeadlineGroups(graph).find(item => item.bindings.some(binding => binding.id === groupId))
   return <>
-    {group?.offsetDays === 0 ? <p className="small muted">The event day is fixed. Every other group counts from it.</p> : <>
-      <div className="form-stack tight">
-        <span className="small muted" aria-hidden="true">When</span>
-        <div className="wfb-group-when">
-          <label className="sr-only" htmlFor="wfb-group-days">Days</label>
-          <input id="wfb-group-days" type="number" inputMode="numeric" min={1} max={365} step={1} value={days} aria-invalid={days !== "" && !valid || undefined} onChange={event => { setDays(event.target.value); setMessage(null) }} />
-          <span>days</span>
-          <div className="wfb-pills" role="group" aria-label="Before or after the event">
-            {(["before", "after"] as const).map(value => <button key={value} type="button" className="chip" aria-pressed={side === value} onClick={() => { setSide(value); setMessage(null) }}>{value}</button>)}
-          </div>
-        </div>
-      </div>
-      {!valid && days !== "" && <p className="small late-text" role="alert">Enter a whole number from 1 to 365.</p>}
-      {preview?.error && <p className="small late-text" role="alert">{preview.error}</p>}
-      {preview && !preview.error && preview.warning && <p className="small wfb-note warn-text" role="status">{preview.warning}</p>}
-      {earlier && !preview?.error && <p className="small muted">Earlier gives these tasks more time.</p>}
-      {moreConflicts > 0 && <p className="small wfb-note warn-text">{moreConflicts} more Waits for link{moreConflicts === 1 ? "" : "s"} would point to a later deadline.</p>}
-      <div className="action-row">
-        <button type="button" className="btn small btn-primary" disabled={!preview || !!preview.error || (!!group && offset === group.offsetDays)} onClick={apply}>{group ? "Move group" : "Add group"}</button>
-        <span className="small muted">{graph.deadlineGroups!.length} of {MAX_DEADLINE_GROUPS} groups</span>
-      </div>
-      {message && <p className="small" role="status">{message}</p>}
-    </>}
-    {group && <p className="small muted">{fmtLong(addDays(workflowMilestoneDates(graph, eventDate)[graph.eventDays[0].id] ?? eventDate, group.offsetDays))} for the preview event date.</p>}
-    {group && !!members.length && <div className="form-stack tight"><span className="small muted">Tasks in this group</span><ul className="wfb-group-tasks">{members.map(step => <li key={step.key}><button type="button" className="link" onClick={() => onSelect(step.key)}>{step.title || "Untitled task"}</button> <span className="small muted">· {teamName(step.key)}{isAsuStep(step) ? " · school rule" : ""}</span></li>)}</ul></div>}
-    {group && group.offsetDays !== 0 && !members.length && <button type="button" className="btn small wfb-danger" onClick={() => { const result = removeDeadlineGroup(snapshot.steps, graph, group.id); if (!result.error && onChange({ ...snapshot, milestoneGraph: result.graph })) onSelect("__event__") }}>Remove empty group</button>}
+    {position && position.bindings.length > 1 && <label>Deadline rule<select value={groupId ?? ""} onChange={event => onSelect(`group:${event.target.value}`)}>
+      {position.bindings.map(binding => <option key={binding.id} value={binding.id}>{binding.label}</option>)}
+    </select></label>}
+    <DeadlineRuleDetails key={groupId} {...props} />
   </>
 }
 
+function DeadlineRuleDetails({ snapshot, graph, groupId, eventDate, onChange, onSelect, onClose, teams }: Props & { graph: WorkflowMilestoneGraph; groupId: string | null }) {
+  const group = groupId ? deadlineBinding(graph, groupId) : undefined
+  const last = graph.eventDays.at(-1)!.offsetDays
+  const [side, setSide] = useState<"before" | "after">(group && group.offsetDays > 0 ? "after" : "before")
+  const [days, setDays] = useState(group ? String(group.group?.anchor ? group.relativeOffset : group.offsetDays > 0 ? Math.max(1, group.offsetDays - last) : Math.abs(group.offsetDays)) : "")
+  const [deleting, setDeleting] = useState(false)
+  const [destinationId, setDestinationId] = useState("")
+  const amount = Number(days), valid = days !== "" && Number.isInteger(amount) && amount >= 1 && amount <= 365
+  const rule: DeadlineRule = side === "before" ? { offsetDays: -amount } : { offsetDays: amount, anchor: "event-end" }
+  const position = group && sortedDeadlineGroups(graph).find(item => item.bindings.some(binding => binding.id === group.id))
+  const members = group ? snapshot.steps.filter(step => !isAsuStep(step) && deadlineTaskBinding(graph, step.key)?.id === group.id) : []
+  const school = group && position ? snapshot.steps.filter(step => isAsuStep(step) && deadlineGroupOf(graph, step.key)?.id === position.id) : []
+  const preview = valid && !group?.fixed ? group ? moveDeadlineGroup(snapshot.steps, graph, group.id, rule) : addDeadlineGroup(graph, rule) : null
+  const apply = () => {
+    if (!preview || preview.error || !onChange({ ...snapshot, milestoneGraph: preview.graph })) return
+    if (!group) {
+      const added = preview.graph.deadlineGroups?.at(-1)
+      if (added) onSelect(`group:${added.id}`)
+    }
+  }
+  const prettyDate = (offset: number) => fmtLong(addDays(eventDate, offset))
+  const nextOffset = side === "after" ? last + amount : -amount
+  const destinations = sortedDeadlineGroups(graph).flatMap(item => item.bindings).filter(item => item.id !== groupId)
+  const destination = destinations.find(item => item.id === destinationId)
+  const clearDelete = () => { setDeleting(false); setDestinationId("") }
+  const deleteGroup = () => {
+    if (!group) return
+    const result = removeDeadlineGroup(snapshot.steps, graph, group.id, destinationId)
+    if (!result.error && onChange({ ...snapshot, milestoneGraph: result.graph })) {
+      if (destination) onSelect(`group:${destination.id}`)
+      else onClose()
+    }
+  }
+  return <>
+    {group?.fixed && <p className="small muted">{prettyDate(group.offsetDays)} · fixed date</p>}
+    {!group?.fixed && !deleting && <>
+      <label>When<select value={side} onChange={event => setSide(event.target.value as "before" | "after")}>
+        <option value="before">Before the event</option><option value="after">After the event</option>
+      </select></label>
+      <label>Days<input type="number" inputMode="numeric" min={1} max={365} step={1} value={days} aria-invalid={days !== "" && !valid || undefined} onChange={event => setDays(event.target.value)} /></label>
+      {group && <p className="small muted">Current date: {prettyDate(group.offsetDays)}.</p>}
+      {valid && <p className="small muted">Preview: {prettyDate(nextOffset)}. {side === "before" ? "Counts from Day 1." : "Counts from the last day."}</p>}
+      {days !== "" && !valid && <p className="small late-text" role="alert">Enter a whole number from 1 to 365 days.</p>}
+      {preview?.error && <p className="small late-text" role="alert">{preview.error}</p>}
+      {preview?.warning && <p className="small wfb-note warn-text" role="status">{preview.warning}</p>}
+      <div className="action-row">
+        <button type="button" className="btn small btn-primary" disabled={!preview || !!preview.error || preview.graph === graph} onClick={apply}>{group ? "Move group" : "Add group"}</button>
+        {!group && <span className="small muted">{graph.deadlineGroups!.filter(item => item.offsetDays !== 0).length} of {MAX_DEADLINE_GROUPS} custom groups</span>}
+      </div>
+    </>}
+    {!!(members.length + school.length) && <div className="form-stack tight"><span className="small muted">Tasks in this group</span>
+      <ul className="wfb-group-tasks">{[...members, ...school].map(step => <li key={step.key}><button type="button" className="link" onClick={() => onSelect(step.key)}>{step.title || "Untitled task"}</button> <span className="small muted">· {teams.find(team => team.id === snapshot.stepTeams[step.key])?.name ?? "No team"}{isAsuStep(step) ? " · school rule" : ""}</span></li>)}</ul>
+    </div>}
+    {group && !group.fixed && !deleting && <button type="button" className="btn small wfb-danger" onClick={() => setDeleting(true)}>Delete group</button>}
+    {group && deleting && <div className="form-stack tight" role="group" aria-label="Confirm group deletion" onKeyDown={event => { if (event.key === "Escape") { event.stopPropagation(); clearDelete() } }}>
+      <strong>Delete {group.label}?</strong>
+      {!!members.length && <label>Move tasks to<select value={destinationId} onChange={event => setDestinationId(event.target.value)}>
+        <option value="">Choose a deadline</option>{destinations.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
+      </select></label>}
+      {destination && !!members.length && <p className="small warn-text">{members.length} {members.length === 1 ? "task" : "tasks"}: {prettyDate(group.offsetDays)} → {prettyDate(destination.offsetDays)}.</p>}
+      {!!school.length && <p className="small muted">School-rule deadlines keep their dates.</p>}
+      <div className="action-row">
+        <button type="button" className="btn small wfb-danger" disabled={!!members.length && !destination} onClick={deleteGroup}>Confirm delete group</button>
+        <button type="button" className="btn small" autoFocus onClick={clearDelete}>Cancel</button>
+      </div>
+    </div>}
+  </>
+}

@@ -17,7 +17,7 @@ describe("deadline view layout", () => {
 
   it("shows every chronological group, including empty ones and groups after Event day", () => {
     const snapshot = adaptiveWorkflowFixture(), graph = snapshot.milestoneGraph!
-    expect(labels(viewColumns(graph))).toEqual(["T−60", "T−45", "T−30", "T−14", "T−7", "T0", "T+7"])
+    expect(labels(viewColumns(graph))).toEqual(["T−60", "T−45", "T−30", "T−14", "T−7", "Event day", "T+7"])
     expect(labels(viewColumns(addDeadlineGroup(graph, -3, "group-new").graph))).toContain("T−3")
   })
 

@@ -257,7 +257,10 @@ export function MilestoneWorkflowCanvas(props: MilestoneWorkflowCanvasProps) {
             })}
             <svg className="wfx-lines" width={calendar.width} height={calendar.height} aria-hidden="true">
               <path className="wfx-main-track" data-testid="workflow-main-track" d={`M${calendar.stations[0]?.x ?? 0} ${calendar.mainY} H${calendar.stations.at(-1)?.x ?? calendar.width}`} />
-              {calendar.lanes.filter(lane => lane.track).map(lane => <path key={lane.team.id} className={`wfx-branch-track wfx-tone-${lane.team.tone}`} d={lane.track} />)}
+              {calendar.lanes.map(lane => <g key={lane.team.id} className={`wfx-tone-${lane.team.tone}`}>
+                <path className="wfx-branch-track wfx-deadline-guide" d={lane.track} />
+                {lane.tasksTrack && <path className="wfx-branch-track wfx-deadline-stack" d={lane.tasksTrack} />}
+              </g>)}
             </svg>
             {calendar.stations.map(station => <button key={station.id} type="button" className={`wfx-station wfx-deadline-station${station.eventDay ? " is-day" : ""}${selected === `group:${station.id}` ? " is-selected" : ""}`} data-testid={`workflow-deadline-station-${station.id}`} aria-pressed={selected === `group:${station.id}`} aria-label={`Edit deadline group ${station.title}`} style={{ left: station.x, top: station.y }} onClick={() => deadline.onSelectGroup(station.id)}>
               <i aria-hidden="true" /><strong>{station.title}</strong>
