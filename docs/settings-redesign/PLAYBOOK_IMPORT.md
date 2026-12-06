@@ -12,7 +12,7 @@ Publishing writes the selected experiences, the import receipt and the audit eve
 
 1. Apply `supabase/migrations/20261206000000_playbook_imports.sql` to the Preview database after the previous club migrations. It creates the private Storage bucket and closed RPCs.
 2. Configure the existing server-side Supabase and ASU AIR credentials for the same Preview context. The importer only accepts the ASU AIR endpoint at `https://openai.rc.asu.edu/v1`.
-3. Enable `PLATYPUS_PLAYBOOK_IMPORT=on` for the intended Netlify context. The synchronous route stages an original before sending a signed job reference to the background function on the deploy's own HTTPS origin.
+3. Enable `PLATYPUS_PLAYBOOK_IMPORT=on` for the intended Netlify context. The synchronous route stages an original before sending a signed job reference to the background function on the deploy's own HTTPS origin. If Netlify deploy protection requires a session, the signed reference is returned to the same-origin browser for dispatch. The worker rechecks the signature, expiry, and batch version before reading the original.
 4. To use Drive, enable the Drive and Google Picker APIs and configure the application for its deploy origin. The browser grants per-file `drive.file` access. Pasting text and uploading documents use the same review flow.
 
 The original must finish saving before extraction can start. If an upload was interrupted, resubmit the same source to the reserved import. A queued batch offers Retry after the dispatch grace period and an interrupted extraction offers Retry after its worker lease expires. An extraction can run at most three times for a batch.

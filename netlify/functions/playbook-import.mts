@@ -24,17 +24,14 @@ export default async (req: Request, context: Context) => {
     if (req.method === "POST") {
       body = await readJSON(req, Math.ceil(IMPORT_FILE_BYTES / 3) * 4 + 4_096)
       const op = (body as { op?: unknown }).op
-      if ((op === "submit" || op === "retry") && (!worker || !importAirReady())) {
+      if ((op === "submit" || op === "retry") && !importAirReady()) {
         return rejected(503, "unavailable", "Document extraction is unavailable on this preview.")
       }
     }
     else rateLimit(req)
     const reply = await handlePlaybookImport({ method: req.method, token, body, query: new URL(req.url).searchParams, now: Date.now() }, {
       db: supabasePlaybookImportDb(config), digest: async data => digest(data), readDrive: readDriveOriginal,
-      queue: async (clubId, id, revision) => {
-        if (!worker) throw new Error("Importer worker unavailable")
-        await queueImport(worker, config.key, clubId, id, revision)
-      },
+      queue: (clubId, id, revision) => queueImport(worker, config.key, clubId, id, revision),
     })
     return json(reply.body, reply.status)
   } catch (error) {

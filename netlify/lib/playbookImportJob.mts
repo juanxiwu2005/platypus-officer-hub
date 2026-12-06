@@ -1,5 +1,5 @@
 import { createHmac, timingSafeEqual } from "node:crypto"
-import type { ImportAnchor, ImportCandidate } from "../../src/server/playbookImport/contract.ts"
+import type { ImportAnchor, ImportCandidate, ImportDispatchTicket } from "../../src/server/playbookImport/contract.ts"
 import { IMPORT_MAX_CANDIDATES, IMPORT_TEXT_CHARACTERS } from "../../src/server/playbookImport/contract.ts"
 import { IMPORT_ID, IMPORT_MAX_ATTEMPTS, ImportProblem, type ImportDb, type Original, type StoredImport } from "../../src/server/playbookImport/handler.ts"
 import { IMPORT_PROMPT_VERSION, IMPORT_SYSTEM_PROMPT, importCandidates, importTextProblem, safeImportText } from "../../src/server/playbookImport/model.ts"
@@ -16,7 +16,7 @@ const validJob = (job: Partial<Job>, now: number): job is Job =>
   && typeof job.revision === "number" && Number.isSafeInteger(job.revision) && job.revision >= 1 && job.revision <= 100
   && typeof job.expires === "number" && Number.isSafeInteger(job.expires) && job.expires >= now && job.expires <= now + 60_000
 
-export function signImportJob(secret: string, job: Job): { body: string; header: string } {
+export function signImportJob(secret: string, job: Job): ImportDispatchTicket {
   const body = JSON.stringify(job)
   return { body, header: signature(secret, body).toString("hex") }
 }
@@ -35,11 +35,15 @@ export function importWorkerUrl(deployId: string | undefined, siteName: string |
   return new URL(`https://${deployId}--${siteName}.netlify.app/api/club/playbook-import/worker`)
 }
 
-export async function queueImport(url: URL, secret: string, clubId: string, id: string, revision: number) {
+export async function queueImport(url: URL | null, secret: string, clubId: string, id: string, revision: number, send = fetch): Promise<ImportDispatchTicket | void> {
   const auth = signImportJob(secret, { clubId, id, revision, expires: Date.now() + 60_000 })
-  const res = await fetch(url, { method: "POST", body: auth.body, headers: {
+  if (!url) return auth
+  const res = await send(url, { method: "POST", body: auth.body, headers: {
     "content-type": "application/json", "x-playbook-job": auth.header,
-  }, redirect: "error", signal: AbortSignal.timeout(5_000) })
+  }, redirect: "manual", signal: AbortSignal.timeout(5_000) })
+  // Netlify deploy protection evaluates the preview's own login before the function receives the request.
+  // Give the signed job reference to the same-origin browser when the hosting platform requires its session.
+  if (res.status === 401 || res.status === 403 || (res.status >= 300 && res.status < 400)) return auth
   if (res.status !== 202) throw new Error("Importer job scheduling failed")
 }
 

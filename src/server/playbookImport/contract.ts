@@ -38,6 +38,7 @@ export type ImportWireSource = Exclude<ImportSource, { kind: "file" }>
   | { kind: "file"; name: string; mime: string; contentBase64: string }
 
 export interface ImportListResult { ok: true; imports: ImportSummary[]; canPublish: boolean }
-export interface ImportBatchResult { ok: true; batch: ImportBatch; canPublish: boolean }
+export interface ImportDispatchTicket { body: string; header: string }
+export interface ImportBatchResult { ok: true; batch: ImportBatch; canPublish: boolean; dispatch?: ImportDispatchTicket }
 export interface ImportOriginalResult { ok: true; url: string }
 export interface ImportFailure { ok: false; reason: string; message: string; conflicts?: string[] }

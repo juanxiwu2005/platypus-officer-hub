@@ -7,10 +7,11 @@ import { changePlaybook, playbookOf } from "../../data/playbook"
 import type { ClubRow } from "../handler"
 import { documentSections } from "../../../netlify/lib/playbookImportDocument.mts"
 import { readDriveOriginal } from "../../../netlify/lib/playbookImportDrive.mts"
-import { extractCandidates, importWorkerUrl, runPlaybookImportJob, signImportJob, verifyImportJob } from "../../../netlify/lib/playbookImportJob.mts"
+import { extractCandidates, importWorkerUrl, queueImport, runPlaybookImportJob, signImportJob, verifyImportJob } from "../../../netlify/lib/playbookImportJob.mts"
 import { digest } from "../../../netlify/lib/playbookImportStorage.mts"
 import { handlePlaybookImport, importFile, type ImportDb, type ImportServices, type Original, type StoredImport } from "./handler"
-import type { ImportSelection } from "./contract"
+import type { ImportBatchResult, ImportSelection } from "./contract"
+import { playbookImportClient, type ImportRequest } from "../client/playbookImport"
 
 const clubId = "10101010-1010-4010-8010-101010101010"
 const id = "20202020-2020-4020-8020-202020202020"
@@ -137,6 +138,49 @@ describe("Private Playbook imports", () => {
     s.change({ ...s.state(), people: s.state().people.map(person => person.id === "alex" ? { ...person, leftOn: "2026-12-06" } : person) })
     expect((await s.get("president-account", { club: clubId, id, original: "1" })).status).toBe(403)
     expect((await s.post("president-account", { clubId, id, op: "undo" })).status).toBe(403)
+  })
+
+  it("lets the signed-in preview browser dispatch an opaque job through Netlify deploy protection", async () => {
+    const s = database()
+    const secret = "mock-service-key"
+    const deployedWorker = new URL("https://fixture.netlify.app/api/club/playbook-import/worker")
+    const denied = vi.fn<typeof fetch>(async () => Response.json({ message: "Protected deploy" }, { status: 401 }))
+    s.queue.mockImplementation((club, batchId, revision) => queueImport(deployedWorker, secret, club, batchId, revision, denied))
+    const call: ImportRequest = async <T>(_path: string, body?: unknown) => (await s.post("member-account", body)).body as T
+    const send = vi.fn<typeof fetch>(async (path, request) => {
+      expect(path).toBe("/api/club/playbook-import/worker")
+      expect(request).toMatchObject({ method: "POST", credentials: "same-origin", redirect: "error" })
+      const headers = new Headers(request?.headers)
+      expect(headers.get("authorization")).toBeNull()
+      const wire = String(request?.body)
+      const job = verifyImportJob(secret, wire, headers.get("x-playbook-job")!)
+      expect(Object.keys(JSON.parse(wire)).sort()).toEqual(["clubId", "expires", "id", "revision"])
+      expect(job).toMatchObject({ clubId, id, revision: 2 })
+      expect(s.items.get(id)?.archive_ready).toBe(true)
+      expect(wire).not.toContain(handoff)
+      await runPlaybookImportJob(job!, s.db, async item => s.originals.get(item.id)!, documentSections, s.generator)
+      return new Response(null, { status: 202 })
+    })
+    const client = playbookImportClient(call, () => clubId, async () => {}, send)
+    const result = await client.submit(id, { kind: "text", name: documentName, text: handoff })
+    expect(denied).toHaveBeenCalledWith(deployedWorker, expect.objectContaining({ redirect: "manual" }))
+    expect(send).toHaveBeenCalledTimes(1)
+    expect(result).not.toHaveProperty("dispatch")
+    expect(s.items.get(id)?.status).toBe("review")
+    expect((await s.get("member-account", { club: clubId, id })).body).not.toHaveProperty("dispatch")
+    expect((await s.get("treasurer-account", { club: clubId, id })).status).toBe(404)
+  })
+
+  it("keeps the archived batch recoverable if the browser cannot dispatch", async () => {
+    const s = database()
+    s.queue.mockImplementation((clubId, id, revision) => queueImport(null, "mock-service-key", clubId, id, revision))
+    const call: ImportRequest = async <T>(_path: string, body?: unknown) => (await s.post("member-account", body)).body as T
+    const blocked = vi.fn<typeof fetch>(async () => new Response(null, { status: 403 }))
+    const client = playbookImportClient(call, () => clubId, async () => {}, blocked)
+    expect(await client.submit(id, { kind: "text", name: documentName, text: handoff }))
+      .toMatchObject({ batch: { status: "staged", error: "Processing could not start. Retry when this batch is ready." } })
+    const afterGrace = (await s.get("member-account", { club: clubId, id }, now + 66_000)).body as ImportBatchResult
+    expect(afterGrace.batch).toMatchObject({ status: "staged", archiveReady: true, retryable: true })
   })
 
   it("surfaces missing originals, stalled dispatch, and exhausted worker leases", async () => {

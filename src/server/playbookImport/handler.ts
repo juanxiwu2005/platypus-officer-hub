@@ -1,7 +1,7 @@
 import type { Reply, ClubDb, ClubRow } from "../handler"
 import { dateIn } from "../core"
 import type { DemoState } from "../../data/types"
-import { IMPORT_FILE_BYTES, IMPORT_MAX_CANDIDATES, IMPORT_TEXT_CHARACTERS, type ImportBatch, type ImportCandidate, type ImportStatus, type ImportSummary } from "./contract"
+import { IMPORT_FILE_BYTES, IMPORT_MAX_CANDIDATES, IMPORT_TEXT_CHARACTERS, type ImportBatch, type ImportCandidate, type ImportDispatchTicket, type ImportStatus, type ImportSummary } from "./contract"
 import { importOfficer, importPresident, importTextProblem, publishExperienceBatch, withdrawExperienceBatch, type ImportReceipt } from "./model"
 
 export const IMPORT_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
@@ -49,7 +49,7 @@ export interface ImportDb {
 export interface ImportServices {
   db: ImportDb
   readDrive(url: unknown, accessToken: unknown): Promise<Original>
-  queue(club: string, id: string, revision: number): Promise<void>
+  queue(club: string, id: string, revision: number): Promise<ImportDispatchTicket | void>
   digest(source: Uint8Array): Promise<string>
 }
 
@@ -144,7 +144,18 @@ export async function handlePlaybookImport(req: ImportRequest, services: ImportS
   if (!member || !row || !importOfficer(row.state, member.person_id)) return failed(403, "not_member", "Only current members of this club can view or submit imports.")
   const personId = member.person_id
   const canPublish = importPresident(row.state, personId)
-  const result = (item: StoredImport) => ok({ batch: batch(item, req.now, actor.id), canPublish })
+  const result = (item: StoredImport, dispatch?: ImportDispatchTicket) =>
+    ok({ batch: batch(item, req.now, actor.id), canPublish, ...(dispatch ? { dispatch } : {}) })
+  const resultForDispatch = async (item: StoredImport) => {
+    if (item.status !== "staged") return result(item)
+    try {
+      const dispatch = await services.queue(item.club_id, item.id, item.input_revision)
+      return result(item, dispatch ?? undefined)
+    } catch {
+      const failed = await db.update(item, { status: "failed", error: "Processing could not start. Retry the import." }) ?? await db.load(item.club_id, item.id)
+      return result(failed ?? item)
+    }
+  }
   if (req.method === "GET" && !id) return ok({
     imports: (await db.list(clubId, canPublish ? undefined : actor.id)).filter(item => canPublish || item.actor_id === actor.id).map(item => summary(item, req.now)), canPublish,
   })
@@ -163,7 +174,7 @@ export async function handlePlaybookImport(req: ImportRequest, services: ImportS
   if (body.op === "submit") {
     if (body.approved !== true) return failed(400, "invalid", "Confirm that the source is approved club material.")
     if (item && item.actor_id !== actor.id) return failed(409, "conflict", "Choose a new import ID.")
-    if (item?.archive_ready) return result(item.status === "staged" ? await schedule(item, services) : item)
+    if (item?.archive_ready) return resultForDispatch(item)
     try {
       const original = await fromWire(body.source, services), checksum = await services.digest(original.bytes)
       if (!item) {
@@ -173,11 +184,11 @@ export async function handlePlaybookImport(req: ImportRequest, services: ImportS
       }
       const current = await db.load(clubId, id)
       if (!current || current.actor_id !== actor.id || current.sha256 !== checksum) return failed(409, "conflict", "That import already has a different original.")
-      if (current.archive_ready) return result(current)
+      if (current.archive_ready) return resultForDispatch(current)
       await db.archive(current, original)
       const saved = await db.update(current, { archive_ready: true, status: "staged", error: null }) ?? await db.load(clubId, id)
       if (!saved?.archive_ready) return failed(409, "busy", "The upload is still saving. Try again.")
-      return result(saved.status === "staged" ? await schedule(saved, services) : saved)
+      return resultForDispatch(saved)
     } catch (error) {
       if (error instanceof ImportProblem) return failed(error.status, error.reason, error.message)
       throw error
@@ -192,7 +203,7 @@ export async function handlePlaybookImport(req: ImportRequest, services: ImportS
     if (!retryable(item, req.now)) return result(item)
     const retry = await db.update(item, { status: "staged", candidates: [], error: null })
     if (!retry) return failed(409, "busy", "The import changed. Open it again.")
-    return result(await schedule(retry, services))
+    return resultForDispatch(retry)
   }
 
   if (body.op !== "publish" && body.op !== "undo") return failed(400, "invalid", "Choose a valid import action.")
@@ -227,13 +238,4 @@ export async function handlePlaybookImport(req: ImportRequest, services: ImportS
     }
   }
   return failed(409, "busy", "The club changed while saving. Try again.")
-}
-
-async function schedule(item: StoredImport, services: ImportServices): Promise<StoredImport> {
-  try {
-    await services.queue(item.club_id, item.id, item.input_revision)
-    return item
-  } catch {
-    return await services.db.update(item, { status: "failed", error: "Processing could not start. Retry the import." }) ?? await services.db.load(item.club_id, item.id) ?? item
-  }
 }
