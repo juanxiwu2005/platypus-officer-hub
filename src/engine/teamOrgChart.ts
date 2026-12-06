@@ -62,7 +62,7 @@ function linesOf(text: string, width: number, average: number, max: number) {
   return lines
 }
 
-export function teamOrgChart(roles: Role[], teams: readonly WorkflowTeam[], roleTeams: Readonly<Record<string, string>>, people: readonly Pick<Person, "id" | "name">[] = []): TeamChart {
+export function teamOrgChart(roles: Role[], teams: readonly WorkflowTeam[], roleTeams: Readonly<Record<string, string>>, people: readonly Pick<Person, "id" | "name">[] = [], cardSizes?: ReadonlyMap<string, number>): TeamChart {
   const C = TEAM_CHART
   const teamIndex = new Map(teams.map((team, i) => [team.id, i]))
   const teamOf = (r: Role): string | null => { if (r.fn === "advisor") return null; const id = roleTeams[r.id]; return id && teamIndex.has(id) ? id : null }
@@ -135,6 +135,8 @@ export function teamOrgChart(roles: Role[], teams: readonly WorkflowTeam[], role
   const leadRoles = new Set(teams.map(t => t.leadRoleId))
   const textWidth = C.cardW - C.menuW - C.cardTextInset
   const cardHeight = (r: Role) => {
+    const measured = cardSizes?.get(r.id)
+    if (measured !== undefined) return measured
     const title = linesOf(r.displayName || "Untitled role", textWidth, C.pillChar + 0.6, C.titleMaxLines)
     const name = (r.holderId && names.get(r.holderId)?.trim()) || "Open position"
     const officer = linesOf(name, textWidth, C.pillChar, C.officerMaxLines)

@@ -66,13 +66,14 @@ button.rt-pill:hover { background: color-mix(in srgb, var(--wfx-team) 28%, var(-
 .rt-card.is-none { --wfx-team: var(--edge); }
 .rt-card.is-advisor { border-style: dashed; }
 .rt-card.is-selected { box-shadow: 0 0 0 var(--s2) color-mix(in srgb, var(--wfx-team) 28%, var(--surface)); }
-.rt-card-main { display: grid; align-content: center; gap: var(--s1); min-width: 0; padding: var(--s2); border: 0; border-radius: var(--r-sm); background: transparent; color: inherit; font: inherit; text-align: center; cursor: pointer; overflow: hidden; }
-.rt-card-main > strong, .rt-card-main > span { display: -webkit-box; min-width: 0; overflow: hidden; overflow-wrap: anywhere; line-height: 1.25; -webkit-box-orient: vertical; }
-.rt-card-main > strong { font-size: var(--fs-md); font-weight: 600; -webkit-line-clamp: 3; }
-.rt-card-main > span { font-size: var(--fs-sm); color: var(--muted); -webkit-line-clamp: 2; }
+.rt-card-main { display: grid; align-content: center; min-width: 0; padding: var(--s2); border: 0; border-radius: var(--r-sm); background: transparent; color: inherit; font: inherit; text-align: center; cursor: pointer; overflow: hidden; }
+.rt-card-content { display: grid; gap: var(--s1); min-width: 0; }
+.rt-card-content > strong, .rt-card-content > span:not(.rt-card-badges) { display: -webkit-box; min-width: 0; overflow: hidden; overflow-wrap: anywhere; line-height: 1.25; -webkit-box-orient: vertical; }
+.rt-card-content > strong { font-size: var(--fs-md); font-weight: 600; -webkit-line-clamp: 3; }
+.rt-card-content > span:not(.rt-card-badges) { font-size: var(--fs-sm); color: var(--muted); -webkit-line-clamp: 2; }
 .rt-card.has-menu .rt-card-main { cursor: grab; user-select: none; -webkit-touch-callout: none; }
 .rt-card.is-dragging { opacity: 0.55; }
-.rt-card.is-open .rt-card-main > span { font-style: italic; }
+.rt-card.is-open .rt-card-content > span:not(.rt-card-badges) { font-style: italic; }
 .rt-designation { display: inline-block; width: fit-content; color: var(--accent-ink); font-size: var(--fs-xs); font-weight: 600; overflow-wrap: anywhere; }
 .rt-card-badges { display: grid; justify-items: center; font-size: var(--fs-xs); line-height: 1.2; }
 .rt-directory-table td:first-child > .rt-designation { display: block; }

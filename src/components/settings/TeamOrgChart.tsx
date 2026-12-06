@@ -22,7 +22,8 @@ export interface TeamOrgChartProps {
  * moves the role to another team. The chart scrolls sideways inside its box.
  */
 export function TeamOrgChart({ roles, people, teams, roleTeams, selected, onSelect, onRoleTeam }: TeamOrgChartProps) {
-  const chart = useMemo(() => teamOrgChart(roles, teams, roleTeams, people), [roles, teams, roleTeams, people])
+  const [cardSizes, setCardSizes] = useState<ReadonlyMap<string, number>>(() => new Map())
+  const chart = useMemo(() => teamOrgChart(roles, teams, roleTeams, people, cardSizes), [roles, teams, roleTeams, people, cardSizes])
   const C = TEAM_CHART
   const officer = (role: Role) => holderOf(people, role)?.name.trim() || "Open position"
   const teamName = (id: string | null | undefined) => teams.find(team => team.id === id)?.name
@@ -31,14 +32,39 @@ export function TeamOrgChart({ roles, people, teams, roleTeams, selected, onSele
   const chartRoot = useRef<HTMLElement>(null)
   const { drag, dragStart, skipClick } = useRoleTeamDrag(chartRoot, scroller, onRoleTeam)
   const [menu, setMenu] = useState<{ roleId: string; anchor: HTMLButtonElement } | null>(null)
+  useLayoutEffect(() => {
+    const content = [...chartRoot.current?.querySelectorAll<HTMLElement>(".rt-card-content") ?? []]
+    const button = content[0]?.parentElement, card = button?.parentElement
+    if (!button || !card || typeof ResizeObserver === "undefined") return
+    const measure = () => {
+      const buttonStyle = getComputedStyle(button), cardStyle = getComputedStyle(card)
+      const frame = parseFloat(buttonStyle.paddingBlockStart) + parseFloat(buttonStyle.paddingBlockEnd)
+        + parseFloat(cardStyle.borderBlockStartWidth) + parseFloat(cardStyle.borderBlockEndWidth)
+      const next = new Map(content.map(el => [el.dataset.roleId!, Math.ceil(el.getBoundingClientRect().height + frame)]))
+      setCardSizes(previous => next.size === previous.size && [...next].every(([id, h]) => previous.get(id) === h) ? previous : next)
+    }
+    measure()
+    const observer = new ResizeObserver(measure)
+    for (const el of content) observer.observe(el)
+    return () => observer.disconnect()
+  }, [roles, people, teams, roleTeams, onRoleTeam])
   // On a narrow screen the chart opens with the top role in the middle, until the person scrolls it themselves.
-  const top = chart.nodes.find(n => n.level === 0 && !n.advisor) ?? chart.nodes[0]
+  const president = roles.find(role => role.fn === "president")
+  const top = chart.nodes.find(n => n.id === president?.id && n.level === 0) ?? chart.nodes.find(n => n.level === 0 && !n.advisor) ?? chart.nodes[0]
   const topCenter = top ? top.x + C.cardW / 2 : 0
   useLayoutEffect(() => {
     const el = scroller.current
-    if (!el || touched.current || el.scrollWidth <= el.clientWidth) return
-    const pad = parseFloat(getComputedStyle(el).paddingLeft) || 0
-    el.scrollLeft = Math.max(0, pad + topCenter - el.clientWidth / 2)
+    if (!el || touched.current) return
+    const center = () => {
+      if (touched.current || el.scrollWidth <= el.clientWidth) return
+      const pad = parseFloat(getComputedStyle(el).paddingLeft) || 0
+      el.scrollLeft = Math.max(0, pad + topCenter - el.clientWidth / 2)
+    }
+    center()
+    if (typeof ResizeObserver === "undefined") return
+    const observer = new ResizeObserver(center)
+    observer.observe(el)
+    return () => observer.disconnect()
   }, [topCenter, chart.width])
   const touch = () => { touched.current = true }
   const byId = new Map(roles.map(r => [r.id, r]))
@@ -84,8 +110,10 @@ export function TeamOrgChart({ roles, people, teams, roleTeams, selected, onSele
             <button type="button" className="rt-card-main" aria-pressed={pressed} aria-label={`${title}, ${who}${labels.length ? ` · ${labels.join(" · ")}` : ""}`} title={[title, who, ...labels].join(" · ")}
               onPointerDown={movable ? event => dragStart(event, n.id, n.teamId ?? "", title, who, n.tone) : undefined}
               onClick={event => { if (event.detail === 0 || !skipClick(n.id)) onSelect({ kind: "role", id: n.id }) }}>
-              <strong>{title}</strong>{" "}<span>{who}</span>
-              {labels.length > 0 && <div className="rt-card-badges" aria-hidden="true">{labels.map(label => <b className={label === "Vice president" ? "rt-designation" : "rt-lead"} key={label}>{label}</b>)}</div>}
+              <span className="rt-card-content" data-role-id={n.id}>
+                <strong>{title}</strong>{" "}<span>{who}</span>
+                {labels.length > 0 && <span className="rt-card-badges" aria-hidden="true">{labels.map(label => <b className={label === "Vice president" ? "rt-designation" : "rt-lead"} key={label}>{label}</b>)}</span>}
+              </span>
             </button>
             {onRoleTeam && movable && <button type="button" className="rt-card-team" data-testid="team-menu-button" aria-haspopup="menu" aria-expanded={menu?.roleId === n.id} aria-label={`Team for ${title}: ${team}`} title={`Team: ${team}`} onClick={event => { const anchor = event.currentTarget; setMenu(open => open?.roleId === n.id ? null : { roleId: n.id, anchor }) }}>
               <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M4 6l4 4 4-4" /></svg>

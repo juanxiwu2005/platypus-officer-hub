@@ -76,6 +76,7 @@ test("reporting branches stay straight and clear of long zone labels", async ({ 
   const advisor = { ...state.roles[0], id: "r-adv-example", displayName: "Faculty liaison", holderId: null, fn: "advisor" as const }
   const longName = "Finance, procurement, accounting and administrative planning"
   state.org.workflowTeams = state.org.workflowTeams!.map(team => team.id === "workflow-finance" ? { ...team, name: longName } : team)
+  state.roles = state.roles.map(role => role.id === "r-fin" ? { ...role, displayName: "WWWWWWWWWWWWWWWWWWWWW" } : role)
   state.roles.push({ ...advisor, reportsToId: null }, { ...advisor, id: "r-adv-explicit", displayName: "Faculty committee member", reportsToId: "r-fin" })
   await page.evaluate(next => localStorage.setItem("platypus.v1.demo", JSON.stringify(next)), state)
   await page.reload()
@@ -83,17 +84,27 @@ test("reporting branches stay straight and clear of long zone labels", async ({ 
   await expect(chart.locator('path[data-from="r-pres"][data-kind="trunk"]')).toHaveCount(1)
   await expect(chart.locator('path[data-from="r-pres"][data-kind="advisory"]')).toHaveCount(1)
   await expect(chart.locator('path[data-from="r-fin"][data-kind="branch"]')).toHaveCount(1)
-  const clear = await chart.evaluate(element => {
+  const geometry = () => chart.evaluate(element => {
     const canvas = element.querySelector(".rt-canvas")!.getBoundingClientRect()
     const label = element.querySelector('[data-team-id="workflow-finance"] .rt-pill')!.getBoundingClientRect()
-    const card = element.querySelector('[data-testid="role-card-r-fin"]')!.getBoundingClientRect()
+    const finance = element.querySelector('[data-testid="role-card-r-fin"]')!
+    const card = finance.getBoundingClientRect()
+    const button = finance.querySelector(".rt-card-main")!.getBoundingClientRect()
+    const content = finance.querySelector(".rt-card-content")!.getBoundingClientRect()
     const endpoints = [...element.querySelectorAll<SVGPathElement>('path[data-kind="branch"]')].map(path => ({
       head: path.getPointAtLength(0), tail: path.getPointAtLength(path.getTotalLength()),
     }))
     const branch = endpoints.find(({ tail }) => Math.abs(canvas.top + tail.y - card.top) <= 1 && canvas.left + tail.x > card.left && canvas.left + tail.x < card.right)
-    return !!branch && branch.head.x === branch.tail.x && label.right < canvas.left + branch.tail.x
+    return {
+      clear: !!branch && branch.head.x === branch.tail.x && label.right < canvas.left + branch.tail.x,
+      fits: content.top >= button.top && content.bottom <= button.bottom,
+    }
   })
-  expect(clear).toBe(true)
+  await expect.poll(geometry).toEqual({ clear: true, fits: true })
+  await page.setViewportSize({ width: 380, height: 800 })
+  const scroller = chart.getByRole("group", { name: /Organization chart/ })
+  await scroller.evaluate(element => { element.scrollLeft = element.scrollWidth })
+  await expect.poll(geometry).toEqual({ clear: true, fits: true })
   expect(await noOverflow(page)).toBeLessThanOrEqual(0)
 })
 
