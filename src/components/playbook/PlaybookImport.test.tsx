@@ -50,14 +50,14 @@ describe("Playbook handoff import", () => {
     fireEvent.click(screen.getByRole("button", { name: "Import handoff" }))
     const dialog = within(screen.getByRole("dialog"))
     fireEvent.change(dialog.getByLabelText("Document name"), { target: { value: "Operations notes" } })
-    fireEvent.change(dialog.getByLabelText("Handoff text"), { target: { value: "Ask for the room a month early." } })
+    fireEvent.change(dialog.getByLabelText("Handoff text"), { target: { value: "  Ask for the room a month early.  " } })
     const submit = dialog.getByRole<HTMLButtonElement>("button", { name: "Submit for review" })
     expect(submit.disabled).toBe(true)
     fireEvent.click(dialog.getByRole("checkbox", { name: /I have permission/ }))
     fireEvent.click(submit)
     await dialog.findByText("Your President can review and publish this import.")
     expect(client.submit).toHaveBeenCalledWith(expect.any(String), {
-      kind: "text", name: "Operations notes", text: "Ask for the room a month early.",
+      kind: "text", name: "Operations notes", text: "  Ask for the room a month early.  ",
     })
     expect(dialog.queryByRole("button", { name: /Publish/ })).toBeNull()
     expect((dialog.getByLabelText("Experience") as HTMLTextAreaElement).matches(":disabled")).toBe(true)

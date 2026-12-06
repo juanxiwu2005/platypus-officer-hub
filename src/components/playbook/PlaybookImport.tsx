@@ -313,7 +313,7 @@ function SourceForm({ busy, recovery, submit, onPreparing, onPicker }: {
     onPreparing(true)
     try {
       let source: ImportSource
-      if (kind === "text") source = { kind, name: name.trim(), text: text.trim() }
+      if (kind === "text") source = { kind, name: name.trim(), text }
       else if (kind === "file" && file) source = { kind, file }
       else if (driveId && drivePicker) {
         let accessToken: string | null
