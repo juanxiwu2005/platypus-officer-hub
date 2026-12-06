@@ -65,9 +65,19 @@ All recorded in `DECISIONS.md` §1–§11. In short:
 
 ## What is left
 
-### Stage 6b: acceptance round 2 (awaiting approval)
+### Stage 6b: acceptance round 2
 
-Reviewed Preview 24 at `ef40e2f3` and wrote [the round 2 plan](ACCEPTANCE_ROUND_2_PLAN.md). It includes the president's post-handover workflow, onboarding previews, role and permission improvements, two-day dates, condition authoring and task assignment, reminder activation and timing, and Playbook and profile adjustments. `DECISIONS.md` §14 records the status. Await approval before starting implementation or releasing a new Preview 24 build.
+Juanxi approved [the round 2 plan](ACCEPTANCE_ROUND_2_PLAN.md) and the additions recorded in [DECISIONS §14](DECISIONS.md). Implementation starts from Preview 24 at `ef40e2f3` and the plan at `5c510d9e`. The integration includes separately reviewed worktrees for handover and onboarding, People and Settings, workflows, and reminder browser verification.
+
+- The current President owns the private review for each completed club handover. Onboarding displays all five steps with previews and a direct route to Handoff.
+- The chart connects reporting lines to their roles and protects the President's team. Vice President seats are identified. Permission controls reflect the current Settings modules and keep historical partial grants until an explicit decision. New workflow tasks using a team default resolve the eligible event lead, then the club lead, then a staffed team role.
+- Milestones and Lanes share the one- to three-day calendar, including fixed task groups for event days. Removing an occupied group requires a destination and reviews changed dates. Custom conditions are authored in the template and carry to its event form. Existing activity task membership remains stable when event facts or unrelated workflow fields change.
+- Reminders use calendar offsets and a separate working-day planning buffer. The chart reflects the viewer's latest-start reminder delay. A due-day reminder can cover the delayed latest-start reminder once for the assignment. The server confirms automatic activation using its clock and checks the generation and 30-second window before recording. Preview automatic delivery is simulated. Manual mode can open a draft and record sending explicitly.
+- Playbook reports wait for the server in signed-in mode and retain history after an answer is removed. Only eligible reviewers clear the pending indicators. The mobile indicator stays within the navigation viewport. About Me uses the same profile record as People, with Calendar sync below Schedule and a compact Appearance select.
+
+Independent review checked activation and replay, team lead eligibility and preview counts, live-event inclusion and condition scope, and reminder date boundaries. The application keeps the current Supabase schema. A preview worker, external delivery, and real-account hosted acceptance have separate verification scope.
+
+**Local verification on `89ec4024`.** Lint, production build, Netlify type-check, and page word budgets passed. Vitest passed 2,995 tests in 238 files. Desktop and mobile Playwright covered 1,196 applicable cases with 96 project skips. One desktop assertion still expected the former task-note disclosure; its replacement exercises the active Settings disclosure and passed on both projects. Authentication was exercised against the real club handler with an in-memory database. Juanxi approved a direct update to [Preview 24](https://github.com/juanxiwu2005/platypus-officer-hub/pull/24).
 
 ### PR #24 CI is green (done 2026-12-05)
 Waves 2 and 3 went to Preview 24 with Juanxi's yes, then four rounds of authorized test fixes brought the checks to green. Every check on `7784d38` passed: 6 e2e shards, `e2e-result`, `check`, `language`. Fixes beyond spec updates: the Permissions rule column has a fixed width with scroll padding; New officers role headers and team chips put a space between name and count so the accessible name contains the visible text; `?tab=onboarding` redirects to People › Officers; the role card's team menu is placed before it takes focus, focuses without scrolling, and follows its button when the page or the chart scrolls (it closes once the button is out of sight).
