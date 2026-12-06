@@ -98,6 +98,25 @@ describe("ClubSync", () => {
     expect(statuses.at(-1)).toEqual({ kind: "refused", count: 1 })
   })
 
+  it("returns the verdict for a confirmed action and only then shows the accepted server change", async () => {
+    const { api, calls } = scriptedApi()
+    const start = base()
+    const sync = new ClubSync(api, snap(start, 1))
+    const shown: DemoState[] = []
+    sync.attach(s => shown.push(s))
+    const action = { type: "setAi", enabled: !start.aiEnabled } as const
+    const refused = sync.confirm(action)
+    const accepted = sync.confirm(action)
+    expect(shown).toHaveLength(0)
+    calls[0].resolve({ ok: true, snapshot: snap(start, 1), refused: [0] })
+    expect(await refused).toBe(false)
+    expect(shown.at(-1)?.aiEnabled).toBe(start.aiEnabled)
+    const saved = reducer(start, action)
+    calls[1].resolve({ ok: true, snapshot: snap(saved, 2), refused: [] })
+    expect(await accepted).toBe(true)
+    expect(shown.at(-1)).toBe(saved)
+  })
+
   it("keeps changes and retries when the connection drops; stops asking on sign-out", async () => {
     const { api, calls } = scriptedApi()
     const waits: (() => void)[] = []

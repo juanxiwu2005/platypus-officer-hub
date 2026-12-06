@@ -41,12 +41,17 @@ export default function PlaybookSettings() {
 }
 
 function ReportedAnswers() {
-  const { state, tryDispatch } = useStore()
+  const { state, confirmDispatch } = useStore()
   const [error, setError] = useState<string | null>(null)
+  const [reviewing, setReviewing] = useState(false)
   const items = playbookReviewItems(state)
-  const mark = (id: string, ask = false) => {
+  const mark = async (id: string, ask = false) => {
+    if (reviewing) return
+    setReviewing(true)
+    setError(null)
     const action = ask ? { type: "resolveReport" as const, id } : playbookDispatch({ kind: "reviewReport", reportId: id })
-    setError(tryDispatch(action) ? null : "Could not mark the report reviewed. Try again.")
+    if (!await confirmDispatch(action)) setError("Could not mark the report reviewed. Try again.")
+    setReviewing(false)
   }
   const pendingFirst = [...items].sort((a, b) => Number(!!a.report.reviewedOn) - Number(!!b.report.reviewedOn))
   return <div className="form-stack" data-testid="reported-answers">
@@ -61,7 +66,7 @@ function ReportedAnswers() {
           </div>
           <div className="action-row">
             <span className="tag">{school ? "School · recorded here" : report.reviewedOn ? "Reviewed" : "Needs review"}</span>
-            {!report.reviewedOn && !school && <button type="button" className="btn small" onClick={() => mark(report.id)}>Mark reviewed</button>}
+            {!report.reviewedOn && !school && <button type="button" className="btn small" disabled={reviewing} onClick={() => void mark(report.id)}>Mark reviewed</button>}
           </div>
         </li>
       })}</ul> : <Empty>No Playbook reports yet.</Empty>}
@@ -71,7 +76,7 @@ function ReportedAnswers() {
       <ul className="inbox-list">{state.feedback.map(f => <li key={f.id}>
         <span className="small">{f.text.slice(0, 160)}</span>
         <span className="action-row"><span className="tag">{f.resolved ? "Reviewed" : "Needs review"}</span>
-          {!f.resolved && <button type="button" className="btn small" onClick={() => mark(f.id, true)}>Mark reviewed</button>}</span>
+          {!f.resolved && <button type="button" className="btn small" disabled={reviewing} onClick={() => void mark(f.id, true)}>Mark reviewed</button>}</span>
       </li>)}</ul>
     </SettingsGroup>}
   </div>

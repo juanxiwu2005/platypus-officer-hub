@@ -79,15 +79,20 @@ export default function Playbook() {
     }
   }, [dispatch, getState])
 
+  const showDetail = rail.show
   useEffect(() => {
     if (!linkedAnswer) return
-    const answer = playbookOf(getState()).answers.find(item => item.id === linkedAnswer)
-    if (answer) {
-      showInPlaybook({ questionId: answer.questionId, answerId: answer.id })
-      rail.show({ kind: "playbookAnswer", questionId: answer.questionId, answerId: answer.id })
-    }
-    setParams(previous => { const next = new URLSearchParams(previous); next.delete("answer"); return next }, { replace: true })
-  }, [linkedAnswer, getState, setParams])
+    // The shell closes the previous page's side panel on navigation. Open the linked answer after that reset.
+    const frame = requestAnimationFrame(() => {
+      const answer = playbookOf(getState()).answers.find(item => item.id === linkedAnswer)
+      if (answer) {
+        showInPlaybook({ questionId: answer.questionId, answerId: answer.id })
+        showDetail({ kind: "playbookAnswer", questionId: answer.questionId, answerId: answer.id })
+      }
+      setParams(previous => { const next = new URLSearchParams(previous); next.delete("answer"); return next }, { replace: true })
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [linkedAnswer, getState, setParams, showDetail])
 
   const total = questionsFor(state).length
   const questions = questionsFor(state, { category: category === "all" ? null : category })

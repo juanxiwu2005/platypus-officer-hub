@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react"
-import { useStore } from "../../data/store"
+import { SAVE_MESSAGES, useStore } from "../../data/store"
 import { can } from "../../data/capabilities"
 import { answerSet, canDeleteAnswer, canEditAnswer, canReport, liveQuestion, MAX_QUESTION_TEXT, MAX_REPORT_NOTE, newPlaybookId, ownReportOn, playbookOf, REPORT_REASONS, reportsOn, type PlaybookAction } from "../../data/playbook"
 import { policySourceById } from "../../data/policyCatalog"
@@ -158,23 +158,31 @@ export function ReasonChoices({ name, value, onChange }: { name: string; value: 
 }
 
 function ReportForm({ a, onDone }: { a: PlaybookAnswer; onDone: () => void }) {
-  const { state, tryDispatch, saveProblem } = useStore()
+  const { confirmDispatch, getState, saveProblem } = useStore()
   const id = useId()
   const [reason, setReason] = useState<PlaybookReportReason>("outdated")
   const [note, setNote] = useState("")
   const [error, setError] = useState<string | null>(null)
-  return <form className="event-confirm" aria-label="What is wrong?" data-testid="pb-report-form" onSubmit={e => {
+  const [saving, setSaving] = useState(false)
+  return <form className="event-confirm" aria-label="What is wrong?" aria-busy={saving} data-testid="pb-report-form" onSubmit={async e => {
     e.preventDefault()
-    const saved = tryDispatch(playbookDispatch({ kind: "report", id: newPlaybookId(state, "pr-"), answerId: a.id, reason, ...(note.trim() ? { note } : {}) }))
-    if (saved) onDone()
-    else setError(saveProblem() ? "Report could not be saved. Try again." : "This report can no longer be saved.")
+    if (saving) return
+    setSaving(true)
+    setError(null)
+    const reportId = `pr-${crypto.randomUUID()}`
+    const saved = await confirmDispatch(playbookDispatch({ kind: "report", id: reportId, answerId: a.id, reason, ...(note.trim() ? { note } : {}) }))
+    setSaving(false)
+    if (saved || ownReportOn(getState(), a.id)?.id === reportId) onDone()
+    else setError(saveProblem() === "other-tab" ? SAVE_MESSAGES.otherTab : "The report could not be saved. Try again.")
   }}>
     <b>What is wrong?</b>
     <span className="small muted">{a.kind === "rule" ? "School reports are recorded here. Delivery is not connected." : "Club reviewers can see this report in Settings."}</span>
-    <ReasonChoices name={`${id}-reason`} value={reason} onChange={setReason} />
-    <label className="field"><span>What should it say? (optional)</span><textarea rows={3} maxLength={MAX_REPORT_NOTE} value={note} onChange={e => setNote(e.target.value)} /></label>
+    <fieldset className="field pb-report-fields" disabled={saving}>
+      <ReasonChoices name={`${id}-reason`} value={reason} onChange={setReason} />
+      <label className="field"><span>What should it say? (optional)</span><textarea rows={3} maxLength={MAX_REPORT_NOTE} value={note} onChange={e => setNote(e.target.value)} /></label>
+    </fieldset>
     {error && <p role="alert" className="small late-text">{error}</p>}
-    <div className="action-row"><button type="submit" className="btn btn-primary" data-testid="pb-report-send">Send report</button><button type="button" className="btn" onClick={onDone}>Go back</button></div>
+    <div className="action-row"><button type="submit" className="btn btn-primary" data-testid="pb-report-send" disabled={saving}>{saving ? "Saving…" : "Send report"}</button><button type="button" className="btn" disabled={saving} onClick={onDone}>Go back</button></div>
   </form>
 }
 

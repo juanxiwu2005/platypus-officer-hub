@@ -31,7 +31,7 @@ export type SyncStatus =
   | { kind: "otherClub" }
 
 /** An action waiting to be sent, and the member it was made as (null: the account's own seat). */
-interface Queued { action: Action; actAs: string | null }
+interface Queued { action: Action; actAs: string | null; confirm?: (accepted: boolean) => void }
 
 export const POLL_MS = 15_000
 export const TEST_TOOL_WAIT = "Your last changes are still saving. Try again in a moment."
@@ -138,6 +138,15 @@ export class ClubSync implements RemoteStore {
     this.flush()
   }
 
+  /** Queue a change whose caller waits for the server verdict. Keep it out of the optimistic view. */
+  confirm(action: Action): Promise<boolean> {
+    if (this.stopped || !this.confirmed || this.status.kind === "signin") return Promise.resolve(false)
+    return new Promise(resolve => {
+      this.pending.push({ action, actAs: this.acting, confirm: resolve })
+      this.flush()
+    })
+  }
+
   /** Ask the server for a newer copy. Skipped while this browser's own changes are on their way. */
   async refresh(): Promise<void> {
     if (this.stopped || !this.confirmed || this.busy) return
@@ -160,7 +169,15 @@ export class ClubSync implements RemoteStore {
     }
   }
 
-  stop() { this.stopped = true; if (this.timer !== null) clearTimeout(this.timer) }
+  stop() {
+    this.stopped = true
+    if (this.timer !== null) clearTimeout(this.timer)
+    this.failConfirmations()
+  }
+
+  private failConfirmations() {
+    for (const item of [...this.inflight, ...this.pending]) item.confirm?.(false)
+  }
 
   private flush() {
     if (this.stopped || this.inflight.length || !this.pending.length || this.timer !== null) return
@@ -186,6 +203,7 @@ export class ClubSync implements RemoteStore {
         this.inflight = []
         this.retries = 0
         this.take(r.snapshot)
+        batch.forEach((item, index) => item.confirm?.(!r.refused.includes(index)))
         if (r.refused.length) { this.setStatus({ kind: "refused", count: r.refused.length }); this.flush(); return }
       }
       if (!this.busy) this.setStatus({ kind: "saved" })
@@ -198,12 +216,13 @@ export class ClubSync implements RemoteStore {
   /** A refused request (400) is dropped and rolled back; a lost connection or a busy server is retried with growing waits. */
   private failed(e: unknown, sending: boolean) {
     const reason = e instanceof ClubApiError ? e.reason : "network"
-    if (reason === "signin") { this.setStatus({ kind: "signin" }); return }
+    if (reason === "signin") { this.failConfirmations(); this.setStatus({ kind: "signin" }); return }
     if (reason === "not_member") { this.stop(); this.setStatus({ kind: "removed" }); return }
     if (reason === "already_in_other_club") { this.stop(); this.inflight = []; this.pending = []; this.setStatus({ kind: "otherClub" }); return }
     if (!sending) return
     if (reason === "invalid") {
       const dropped = this.inflight.length
+      for (const item of this.inflight) item.confirm?.(false)
       const tested = this.inflight.some(q => q.actAs !== null)
       this.inflight = []
       this.show()
@@ -239,7 +258,7 @@ export class ClubSync implements RemoteStore {
     const as = (person: string, state: DemoState) => state.viewerId === person ? state : { ...state, viewerId: person }
     let state = this.confirmed.state
     for (const q of [...this.inflight, ...this.pending]) {
-      if (reminderActionEligible(state, q.action, this.automaticReminderNow())) state = reducer(as(q.actAs ?? own, state), q.action)
+      if (!q.confirm && reminderActionEligible(state, q.action, this.automaticReminderNow())) state = reducer(as(q.actAs ?? own, state), q.action)
     }
     this.apply(as(this.acting ?? own, state))
   }
