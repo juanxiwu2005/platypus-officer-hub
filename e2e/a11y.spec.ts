@@ -31,7 +31,8 @@ test("no accessibility violations in the Ask panel, a task's details and the boa
 })
 test("no accessibility violations on any setup step, with a constitution read", async ({ page }) => {
   await page.route("**/api/health", r => r.fulfill({ json: { ok: true, configured: false, provider: null, model: null } }))
-  await page.route("**/api/setup/constitution", r => r.fulfill({ status: 503, json: {} }))
+  // A terminal response makes the local-reading fallback deterministic without retry delays.
+  await page.route("**/api/setup/constitution", r => r.fulfill({ status: 401, json: {} }))
   await page.goto("/#/setup")
   await page.getByLabel("Club name").fill("Fictional accessible club")
   expect(await scan(page)).toEqual([])

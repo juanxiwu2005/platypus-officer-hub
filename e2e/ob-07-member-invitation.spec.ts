@@ -189,6 +189,7 @@ test("no accessibility problems on both screens, in light and dark", async ({ pa
 test("the example bubble only fades; with reduced motion it changes at once", async ({ page }) => {
   await toReminders(page)
   await page.emulateMedia({ reducedMotion: "no-preference" })
+  await page.locator('input[name="channel"][value="sms"]').waitFor({ state: "attached" })
   const during = await page.evaluate(async () => {
     const radio = [...document.querySelectorAll<HTMLInputElement>("input[name=channel]")].find(r => r.value === "sms")!
     radio.click()

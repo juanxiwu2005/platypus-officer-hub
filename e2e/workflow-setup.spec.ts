@@ -39,11 +39,9 @@ test("Settings workflow preserves school dependencies, Undo, manual owners, vers
   panel = await openWorkflowStep(page, "purchaseRequest")
   await expect(panel).toContainText("Locked by a school rule.")
   await expect(panel.getByRole("button", { name: "Delete task", exact: true })).toBeDisabled()
-  // The school-rule prerequisite stays: removing it is refused with the rule, and the prerequisite remains listed.
-  const requiredPreviousTask = panel.getByRole("button", { name: "Remove prerequisite Get budget approval", exact: true })
-  await requiredPreviousTask.click()
-  await expect(page.getByTestId("workflow-builder").getByRole("alert")).toContainText("must wait for “Get budget approval”")
-  await expect(requiredPreviousTask).toBeVisible()
+  // Dependency controls are hidden. The school prerequisite still survives editing and saving the template.
+  await expect(panel.getByText("Waits for", { exact: true })).toHaveCount(0)
+  await expect(panel.getByRole("button", { name: "Connect on canvas", exact: true })).toHaveCount(0)
   await closeRail(page)
   expect((await savedWorkflowStep(page, "purchaseRequest"))?.dependsOn).toContain("budgetApproval")
   await settings.getByRole("button", { name: "Save version", exact: true }).click()
@@ -52,6 +50,7 @@ test("Settings workflow preserves school dependencies, Undo, manual owners, vers
   const standard = saved.org.workflowTemplates.find((item: { id: string }) => item.id === "standard-event")
   expect(standard.versions[0].steps.find((step: { key: string }) => step.key === "budget").title).not.toBe("Club budget")
   expect(standard.versions[1].steps.find((step: { key: string }) => step.key === "budget").title).toBe("Club budget")
+  expect(standard.versions[1].steps.find((step: { key: string }) => step.key === "purchaseRequest").dependsOn).toContain("budgetApproval")
   await page.reload()
   await page.getByRole("button", { name: "Event workflows", exact: true }).click()
   panel = await openWorkflowStep(page, "budget")
