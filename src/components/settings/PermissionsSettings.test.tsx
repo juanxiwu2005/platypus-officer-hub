@@ -77,6 +77,36 @@ describe("Settings › Permissions", () => {
     expect(current.org.settings.permissions?.["reports.review"]).toEqual(["r-sec"])
   })
 
+  it("keeps a grant that coincides with the current VP defaults through unrelated edits, reset and Undo", () => {
+    const initial = withVicePresident(base())
+    initial.org.settings.permissions = { "budget.edit": ["r-events"] }
+    show(initial, <PermissionsSettings />)
+    const diff = screen.getByTestId("permissions-diff")
+    expect(diff.textContent).toBe("Matches recommended·Reset to recommended")
+
+    fireEvent.click(cell("funding", /^Secretary:/))
+    expect(current.org.settings.permissions).toEqual({ "budget.edit": ["r-events"], "funding.advance": ["r-fin", "r-events", "r-sec"] })
+
+    fireEvent.click(screen.getByTestId("permissions-reset"))
+    expect(current.org.settings.permissions).toEqual({})
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }))
+    expect(current.org.settings.permissions?.["budget.edit"]).toEqual(["r-events"])
+
+    const demoted = { ...current, roles: current.roles.map(role => role.id === "r-events" ? { ...role, fn: "programs" as const } : role) }
+    expect(can(demoted, "budget.edit", "jordan")).toBe(true)
+    expect(can(demoted, "events.create", "jordan")).toBe(false)
+  })
+
+  it("keeps an all-officers grant while completing the other rights of a mixed bundle", () => {
+    const initial = withVicePresident(base())
+    initial.roles = initial.roles.filter(role => role.fn === "president" || role.fn === "vice_president")
+    initial.people = initial.people.filter(person => initial.roles.some(role => role.holderId === person.id))
+    initial.org.settings.permissions = { "budget.edit": "everyone", "events.editSteps": [] }
+    show(initial, <PermissionsSettings />)
+    fireEvent.click(cell("events", /^Vice President:/))
+    expect(current.org.settings.permissions).toEqual({ "budget.edit": "everyone" })
+  })
+
   it.each([["a regular officer", "sam"], ["the vice president", "jordan"]])("is read-only for %s, with a line naming who can change it", (_who, viewer) => {
     show(withVicePresident(base(viewer)), <PermissionsSettings />)
     expect(screen.getByTestId("settings-read-only").textContent).toBe("Only the president (Alex Rivera) can change permissions.")

@@ -1,5 +1,5 @@
 import type { Event, Node, StepTemplate, WorkflowMilestoneGraph, WorkflowRun, WorkflowTeam } from "../../data/types"
-import { createWorkflowMilestoneGraph, workflowMilestoneDates, workflowMilestoneGraphError } from "../../engine/workflowMilestones"
+import { createDisplayMilestoneGraph, workflowMilestoneDates, workflowMilestoneGraphError } from "../../engine/workflowMilestones"
 import { hasTeamExecutionTracks } from "./teamMetro"
 
 export interface MilestoneExecutionProjection {
@@ -18,7 +18,7 @@ export interface MilestoneExecutionProjection {
  * edited). Display only: it never adds dependencies to the run's tasks or changes their dates.
  */
 export function runMilestoneGraph(snapshot: WorkflowRun["snapshot"]): WorkflowMilestoneGraph {
-  return snapshot.milestoneGraph ?? createWorkflowMilestoneGraph(snapshot.steps, snapshot.teamMap?.stepTeams ?? {})
+  return snapshot.milestoneGraph ?? createDisplayMilestoneGraph(snapshot.steps, snapshot.teamMap?.stepTeams ?? {})
 }
 
 export type FlowChartKind = "template-graph" | "branch-metro"

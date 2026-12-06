@@ -62,6 +62,43 @@ describe("editRunFlow", () => {
     expect(JSON.stringify(getWorkflowTemplate(next, STANDARD_WORKFLOW_TEMPLATE_ID))).toBe(template)
   })
 
+  it("keeps live prerequisite changes on the first edit of a run with a display-only graph", () => {
+    const { state, event } = templateEvent()
+    expect(event.workflowRun!.snapshot.milestoneGraph).toBeUndefined()
+    const node = (key: string) => runNodes(state).find(item => item.stepKey === key)!
+    const editedTask = node("contentCreation"), originalParent = node("marketingNeeds"), liveParent = node("plan")
+    expect(editedTask.dependsOn).toContain(originalParent.id)
+    const afterLiveEdit = {
+      ...state,
+      nodes: state.nodes.map(item => item.id === editedTask.id
+        ? { ...item, dependsOn: [...item.dependsOn.filter(id => id !== originalParent.id), liveParent.id] }
+        : item),
+    }
+    const before = builderOf(afterLiveEdit)
+    const next = editRunFlow(afterLiveEdit, event.id, definitionOf({
+      ...before,
+      steps: before.steps.map(step => step.key === editedTask.stepKey ? { ...step, title: "Prepare the final creative" } : step),
+    }))
+    expect(next.nodes.find(item => item.id === editedTask.id)?.title).toBe("Prepare the final creative")
+    expect(Object.fromEntries(runNodes(next).map(item => [item.id, item.dependsOn]))).toEqual(
+      Object.fromEntries(runNodes(afterLiveEdit).map(item => [item.id, item.dependsOn])),
+    )
+    expect(next.events.find(item => item.id === event.id)?.workflowRun?.snapshot.milestoneGraph?.routeDependencies).toBe(false)
+  })
+
+  it("applies changes to authored links while retaining independently added live links", () => {
+    const { state, event } = templateEvent()
+    const idOf = (key: string) => runNodes(state).find(node => node.stepKey === key)!.id
+    const taskId = idOf("contentCreation"), liveParent = idOf("plan"), newParent = idOf("budget")
+    const live = { ...state, nodes: state.nodes.map(node => node.id === taskId ? { ...node, dependsOn: [...node.dependsOn, liveParent] } : node) }
+    const before = builderOf(live)
+    const next = editRunFlow(live, event.id, definitionOf({
+      ...before,
+      steps: before.steps.map(step => step.key === "contentCreation" ? { ...step, dependsOn: ["budget"] } : step),
+    }))
+    expect(next.nodes.find(node => node.id === taskId)?.dependsOn).toEqual([liveParent, newParent])
+  })
+
   it("adds a new task as a new activity task, and takes an untouched one out again", () => {
     const { state } = templateEvent()
     const before = builderOf(state), branch = before.milestoneGraph!.teamBranches[0]

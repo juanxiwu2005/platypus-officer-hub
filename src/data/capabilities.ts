@@ -160,6 +160,16 @@ export function seatsOf(s: DemoState, right: PermissionRight): PermissionSeats {
   if (!Array.isArray(value)) return recommendedSeats(s, right)
   return grantableRoles(s).filter(r => value.includes(r.id)).map(r => r.id)
 }
+/** The explicit grants to edit, omitting malformed rights and role IDs that no longer exist. */
+export function permissionOverridesOf(s: DemoState): PermissionMap {
+  const stored = permissionMapOf(s)
+  return Object.fromEntries(PERMISSION_RIGHTS.flatMap(right => {
+    const value = stored[right]
+    if (value === "everyone" || Array.isArray(value)) return [[right, seatsOf(s, right)]]
+    return []
+  }))
+}
+
 /** Whether this role holds the right: the president's role always does. */
 export const roleHolds = (s: DemoState, right: PermissionRight, role: Role): boolean => {
   return isPresidentRole(role) || seatHolds(seatsOf(s, right), role)
@@ -187,24 +197,30 @@ export const bundleDiffers = (s: DemoState, bundle: PermissionBundle, role: Role
 export const changesFromRecommended = (s: DemoState): number =>
   PERMISSION_BUNDLES.reduce((n, bundle) => n + grantableRoles(s).filter(role => bundleDiffers(s, bundle, role)).length, 0)
 
+/** A changed grant follows the recommendation when its seats match. Otherwise a full column selects every officer. */
+export function permissionOverrideFor(s: DemoState, right: PermissionRight, ids: string[]): PermissionSeats | undefined {
+  if (sameSeats(s, ids, recommendedSeats(s, right))) return undefined
+  return ids.length && ids.length === grantableRoles(s).length ? "everyone" : ids
+}
+
 /** The most role ids one right may list (a club has at most this many roles; structure.ts MAX_ROLES is 30). */
 const MAX_SEATS = 60
 /**
  * A permissions map as it would be saved, or null when it is not one: only known rights, each "everyone" or a list of this club's role
  * ids. The president's role is dropped, and a right set to its recommended seats is left out. A list naming every other role
- * otherwise becomes "everyone". A stored "everyone" grant remains distinct from a leads-only rule even when all seats are leads.
+ * otherwise becomes "everyone". An explicit override snapshot keeps its chosen grant policy even when it matches today's seats.
  */
-export function cleanPermissionMap(s: DemoState, raw: unknown): PermissionMap | null {
+export function cleanPermissionMap(s: DemoState, raw: unknown, explicitOverrides = false): PermissionMap | null {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null
   const map: PermissionMap = {}
   for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
     if (!isRight(key)) return null
-    const recommended = recommendedSeats(s, key)
     if (value === "everyone") {
-      if (recommended !== "everyone") map[key] = "everyone"
+      if (explicitOverrides || recommendedSeats(s, key) !== "everyone") map[key] = "everyone"
     } else if (Array.isArray(value) && value.length <= MAX_SEATS && value.every(id => typeof id === "string" && s.roles.some(r => r.id === id))) {
       const ids = grantableRoles(s).filter(r => value.includes(r.id)).map(r => r.id)
-      if (!sameSeats(s, ids, recommended)) map[key] = ids.length && ids.length === grantableRoles(s).length ? "everyone" : ids
+      const seats = explicitOverrides ? ids : permissionOverrideFor(s, key, ids)
+      if (seats !== undefined) map[key] = seats
     } else return null
   }
   return map

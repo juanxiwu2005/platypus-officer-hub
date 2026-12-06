@@ -77,6 +77,8 @@ describe("the event length is stored as the event's own Event lasts", () => {
     expect(workflowMilestoneDates(graph, date)).toMatchObject({ __event__: date, __event2__: addDays(date, 1) })
     // Closing tasks count from Day 2.
     expect(Object.values(graph.taskAnchors).some(anchor => anchor.eventDayId === "__event2__")).toBe(true)
+    const dependencies = (state: DemoState) => Object.fromEntries(state.nodes.filter(node => node.eventId === "made:0").map(node => [node.id, node.dependsOn]))
+    expect(dependencies(made)).toEqual(dependencies(create(base, 1)))
     // One day on a two-day workflow folds Day 2 away.
     expect(daysOf(create(withTwoDayTemplate(base), 1, festival))).toBe(1)
   })

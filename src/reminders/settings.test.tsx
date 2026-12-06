@@ -39,6 +39,17 @@ describe("Settings › Reminders: sending mode (DECISIONS §7a)", () => {
     expect(settings().reminderMode).toBeUndefined()
   })
 
+  it("Undo restores a legacy club's unset reminder mode and review behavior", async () => {
+    const s = fixture(), { reminderMode: _gone, ...rest } = s.org.settings; void _gone
+    show({ ...s, org: { ...s.org, settings: rest } })
+    fireEvent.click(await screen.findByTestId("settings-reminder-mode-auto_email"))
+    fireEvent.click(screen.getByRole("button", { name: "Switch" }))
+    expect(settings().reminderMode).toBe("auto_email")
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }))
+    expect(Object.hasOwn(settings(), "reminderMode")).toBe(false)
+    expect((screen.getByTestId("settings-reminder-mode-review_then_auto") as HTMLInputElement).checked).toBe(true)
+  })
+
   it("a failed sending-mode save leaves the old mode active, keeps the draft, and can be retried", async () => {
     show(fixture())
     await waitFor(() => expect(localStorage.getItem(STORAGE_KEY)).toBeTruthy())

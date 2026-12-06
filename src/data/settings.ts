@@ -135,7 +135,10 @@ export type DirectoryEntry = { id: string } & Partial<Pick<Person, "name" | "ema
  * Settings → Reminders: the club rules. Only the fields given change; `silenceProtocol` merges field by field. Who can create
  * events is no longer a club rule: it is a right in the permissions map, which only the president changes (savePermissions).
  */
-export type ClubRules = Pick<OrgSettings, "clubBufferBusinessDays" | "maxRemindersPerTask" | "taskDueDays" | "reminderMode" | "reminderTimeline"> & { silenceProtocol: Partial<OrgSettings["silenceProtocol"]> }
+export type ClubRules = Pick<OrgSettings, "clubBufferBusinessDays" | "maxRemindersPerTask" | "taskDueDays" | "reminderTimeline"> & {
+  reminderMode?: OrgSettings["reminderMode"] | null
+  silenceProtocol: Partial<OrgSettings["silenceProtocol"]>
+}
 export const CLUB_RULE_KEYS = ["clubBufferBusinessDays", "maxRemindersPerTask", "taskDueDays", "reminderMode", "reminderTimeline"] as const satisfies readonly (keyof ClubRules)[]
 /** Fields a club-rules save must not carry: who can do what is set only in Permissions, by the president. */
 const PERMISSION_KEYS = ["eventCreators", "eventCreatorIds", "eventCreatorRoleIds", "permissions"] as const
@@ -154,7 +157,7 @@ export type SectionSaveAction =
   /** Settings › My preferences › Calendar sync: the viewer's own calendar link, or "" to remove it (DECISIONS §9c). */
   | { type: "saveCalendarLink"; personId: string; link: string }
   /** Settings › Permissions: the whole map, or null for the recommended seats. The president only (DECISIONS §1.1). */
-  | { type: "savePermissions"; permissions: PermissionMap | null }
+  | { type: "savePermissions"; permissions: PermissionMap | null; explicitOverrides?: true }
 export type ProfileSaveAction = { type: "saveProfile"; personId: string; patch: ProfilePatch; invite?: string }
 /** What trySave accepts: the five part saves and a person's own preferences. */
 export type SaveAction = SectionSaveAction | ProfileSaveAction
@@ -182,7 +185,8 @@ export function clubProfileProblem(s: DemoState, patch: Partial<ClubProfile>): s
 /**
  * The stored rules with the given ones on top. Withdrawn fields and anything not a rule keep their stored values. The reminder limit
  * and the timeline's stage switches stay in step (DECISIONS §7b): a saved timeline sets the limit to the owner reminders it has on, and
- * a limit saved alone (an older caller) sets the owner switches it meant, keeping the check-in switch.
+ * a limit saved alone (an older caller) sets the owner switches it meant, keeping the check-in switch. Null restores an unset
+ * reminder mode when undoing a change from the older implicit setting.
  */
 export function mergeRules(stored: OrgSettings, patch: Partial<ClubRules>): OrgSettings {
   const p = defined(patch ?? {})
@@ -194,7 +198,9 @@ export function mergeRules(stored: OrgSettings, patch: Partial<ClubRules>): OrgS
     const current = reminderTimelineOf(stored)
     picked.reminderTimeline = { ...structuredClone(current), stages: { ...stagesFromCap(picked.maxRemindersPerTask), check: current.stages.check } }
   }
-  return { ...stored, ...picked, silenceProtocol: protocol }
+  const next = { ...stored, ...picked, silenceProtocol: protocol }
+  if (p.reminderMode === null) delete next.reminderMode
+  return next
 }
 export const clubRulesProblem = (s: DemoState, patch: Partial<ClubRules>): string | null =>
   !patch || typeof patch !== "object" ? "Nothing to save."
@@ -288,7 +294,7 @@ export function whyRefused(s: DemoState, a: SaveAction): SaveRefusal | null {
   // The president's seat, read directly and never through `can`, so no change to the map can give this away (DECISIONS §1.1).
   if (a.type === "savePermissions") {
     if (!isPresidentAs(s)) return { reason: "denied", message: PRESIDENT_ONLY_PERMISSIONS_MESSAGE }
-    return invalid(a.permissions === null || cleanPermissionMap(s, a.permissions) ? null : "Choose roles from the list.")
+    return invalid(a.permissions === null || cleanPermissionMap(s, a.permissions, a.explicitOverrides === true) ? null : "Choose roles from the list.")
   }
   const capability: Capability = a.type === "saveRoles" || a.type === "saveDirectory" ? "roles.edit" : a.type === "saveClubRules" ? "reminders.edit" : "club.edit"
   if (!can(s, capability)) return { reason: "denied", message: LEADS_ONLY_MESSAGE }
@@ -373,11 +379,11 @@ export function saveDirectory(s: DemoState, entries: DirectoryEntry[]): DemoStat
 }
 /**
  * Settings › Permissions: who holds each grantable right, as a map of right → roles (DECISIONS §5). The president only; null goes back to
- * the recommended seats. The map is stored cleaned (cleanPermissionMap): a right set to its recommended seats is left out.
+ * the recommended seats. Explicit snapshots distinguish a custom grant from an inherited recommendation even when the seats coincide.
  */
-export function savePermissions(s: DemoState, permissions: PermissionMap | null): DemoState {
-  if (whyRefused(s, { type: "savePermissions", permissions })) return s
-  const next = permissions === null ? {} : cleanPermissionMap(s, permissions)!
+export function savePermissions(s: DemoState, permissions: PermissionMap | null, explicitOverrides?: true): DemoState {
+  if (whyRefused(s, { type: "savePermissions", permissions, explicitOverrides })) return s
+  const next = permissions === null ? {} : cleanPermissionMap(s, permissions, explicitOverrides === true)!
   if (sameJson(next, s.org.settings.permissions)) return s
   return { ...s, org: { ...s.org, settings: { ...s.org.settings, permissions: next } } }
 }
@@ -424,7 +430,7 @@ export function applySectionSave(s: DemoState, a: SectionSaveAction): DemoState 
     case "saveClubRules": return saveClubRules(s, a.rules)
     case "saveAvailability": return saveAvailability(s, a.personId, a.overrides)
     case "saveCalendarLink": return saveCalendarLinkFor(s, a.personId, a.link)
-    case "savePermissions": return savePermissions(s, a.permissions)
+    case "savePermissions": return savePermissions(s, a.permissions, a.explicitOverrides)
     default: return s
   }
 }
