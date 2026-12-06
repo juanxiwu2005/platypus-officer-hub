@@ -1,7 +1,7 @@
 import type { Reply, ClubDb, ClubRow } from "../handler"
 import { dateIn } from "../core"
 import type { DemoState } from "../../data/types"
-import { IMPORT_FILE_BYTES, IMPORT_TEXT_CHARACTERS, type ImportBatch, type ImportCandidate, type ImportStatus, type ImportSummary } from "./contract"
+import { IMPORT_FILE_BYTES, IMPORT_MAX_CANDIDATES, IMPORT_TEXT_CHARACTERS, type ImportBatch, type ImportCandidate, type ImportStatus, type ImportSummary } from "./contract"
 import { importOfficer, importPresident, importTextProblem, publishExperienceBatch, withdrawExperienceBatch, type ImportReceipt } from "./model"
 
 export const IMPORT_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
@@ -10,6 +10,8 @@ export const IMPORT_LEASE_MS = 16 * 60_000
 const IMPORT_DISPATCH_GRACE_MS = 65_000
 export type OriginalMime = "text/plain" | "application/pdf" | "application/msword" | "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 export interface Original { name: string; mime: OriginalMime; bytes: Uint8Array }
+
+type PublicationReceipt = ImportReceipt & { selectionDigest: string }
 
 export interface StoredImport {
   club_id: string
@@ -22,7 +24,7 @@ export interface StoredImport {
   archive_ready: boolean
   status: ImportStatus
   candidates: ImportCandidate[]
-  receipt: ImportReceipt | null
+  receipt: PublicationReceipt | null
   input_revision: number
   attempts: number
   error: string | null
@@ -39,7 +41,7 @@ export interface ImportDb {
   list(clubId: string, ownerId?: string): Promise<StoredImportSummary[]>
   reserve(input: NewImport, actor: string, clubVersion: number): Promise<"ok" | "exists" | "quota" | "busy">
   update(item: StoredImport, patch: ImportPatch): Promise<StoredImport | null>
-  commit(item: StoredImport, status: "published" | "withdrawn", receipt: ImportReceipt | null, state: DemoState, row: ClubRow, actor: string, personId: string): Promise<boolean>
+  commit(item: StoredImport, status: "published" | "withdrawn", receipt: PublicationReceipt | null, state: DemoState, row: ClubRow, actor: string, personId: string): Promise<boolean>
   archive(item: StoredImport, original: Original): Promise<void>
   originalUrl(item: StoredImport): Promise<string>
 }
@@ -61,6 +63,17 @@ const failed = (status: number, reason: string, message: string, conflicts?: str
 const ok = (body: object): Reply => ({ status: 200, body: { ok: true, ...body } })
 const idOf = (value: unknown): string | null => typeof value === "string" && IMPORT_ID.test(value) ? value : null
 const record = (value: unknown): Record<string, unknown> => value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {}
+/** Ignore wire key order and outer whitespace when identifying an exact publication retry. */
+function publicationPayload(value: unknown): string | null {
+  if (!Array.isArray(value) || !value.length || value.length > IMPORT_MAX_CANDIDATES) return null
+  const selections = value.map(record).map(({ id, question, category, experience, questionId }) => {
+    if (typeof id !== "string" || typeof question !== "string" || typeof category !== "string" || typeof experience !== "string"
+      || (questionId !== undefined && typeof questionId !== "string")) return null
+    return { id, question: question.trim(), category, experience: experience.trim(), questionId }
+  })
+  return selections.some(item => !item) ? null : JSON.stringify(selections)
+}
+
 const elapsed = (item: StoredImportSummary, now: number) => now - Date.parse(item.updated_at)
 const stalled = (item: StoredImportSummary, now: number) => item.status === "processing" && elapsed(item, now) >= IMPORT_LEASE_MS
 const retryable = (item: StoredImportSummary, now: number) => item.archive_ready && item.attempts < IMPORT_MAX_ATTEMPTS
@@ -184,17 +197,24 @@ export async function handlePlaybookImport(req: ImportRequest, services: ImportS
 
   if (body.op !== "publish" && body.op !== "undo") return failed(400, "invalid", "Choose a valid import action.")
   if (!canPublish) return failed(403, "not_allowed", "Only the President can publish or undo an import.")
+  const selection = publicationPayload(body.candidates)
+  const selectionDigest = body.op === "publish" && selection ? await services.digest(new TextEncoder().encode(selection)) : null
   for (let attempt = 0; attempt < 4; attempt++) {
     const live = attempt ? await db.load(clubId, id) : item
     const current = attempt ? await db.club.loadClub(clubId) : row
     if (!current || !live || !importPresident(current.state, personId)) return failed(403, "not_allowed", "Only the current President can publish or undo an import.")
     if (body.op === "publish") {
-      if (live.status === "published") return result(live)
+      if (live.status === "published") {
+        if (selectionDigest && selectionDigest === live.receipt?.selectionDigest) return result(live)
+        return failed(409, "publication_changed", "This import was already published with a different selection. Reopen it in Import history.")
+      }
       if (live.status !== "review" || !live.archive_ready) return failed(409, "not_ready", "This import is not ready to publish.")
       const publication = publishExperienceBatch(current.state, personId, dateIn(current.timezone, req.now), id, live.candidates, body.candidates)
       if ("error" in publication) return failed(409, "conflict", publication.error)
-      if (await db.commit(live, "published", publication.receipt, publication.state, current, actor.id, personId)) {
-        return result({ ...live, status: "published", receipt: publication.receipt })
+      if (!selectionDigest) return failed(409, "conflict", "Review each selected experience before publishing.")
+      const receipt = { ...publication.receipt, selectionDigest }
+      if (await db.commit(live, "published", receipt, publication.state, current, actor.id, personId)) {
+        return result({ ...live, status: "published", receipt })
       }
     } else {
       if (live.status === "withdrawn") return result(live)

@@ -109,6 +109,21 @@ describe("Private Playbook imports", () => {
     expect(new TextDecoder().decode(s.originals.get(id)?.bytes)).toBe(handoff)
   })
 
+  it("distinguishes an exact publication retry from a stale review with different edits", async () => {
+    const s = database()
+    await s.submit()
+    await s.process()
+    const edited = { ...candidate, experience: "Write the booking confirmation number in the event notes." }
+    const publish = (selection: ImportSelection) => s.post("president-account", { ...choices, op: "publish", candidates: [selection] })
+    const replies = await Promise.all([publish(candidate), publish(edited)])
+    expect(replies.map(reply => reply.status).sort()).toEqual([200, 409])
+    expect(replies.find(reply => reply.status === 409)?.body).toMatchObject({ reason: "publication_changed" })
+    const winner = replies[0].status === 200 ? candidate : edited
+    expect((await publish({ ...winner, experience: ` ${winner.experience} ` })).status).toBe(200)
+    expect(playbookOf(s.state()).answers.filter(answer => answer.id.startsWith(`import:${id}:`)).map(answer => answer.text)).toEqual([winner.experience])
+    expect((await s.get("president-account", { club: clubId, id })).body).not.toHaveProperty("batch.receipt")
+  })
+
   it("blocks undo after editing an imported experience and revokes rights during President handoff", async () => {
     const s = database()
     await s.submit()
