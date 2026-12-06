@@ -97,7 +97,7 @@ describe("manual workflow builder", () => {
     advanced()
     fireEvent.click(screen.getByRole("button", { name: "Add before" }))
     const fresh = latest.steps.find(step => !["A", "B"].includes(step.key))!
-    expect(fresh).toMatchObject({ stepKind: "situation", cond: "speaker", placement: { branchId: "speaker" }, dependsOn: ["A"], ownerRoleId: "r-events" })
+    expect(fresh).toMatchObject({ stepKind: "situation", cond: "speaker", placement: { branchId: "speaker" }, dependsOn: ["A"], ownerRoleId: null, teamDefaultOwner: true })
     expect(latest.stepTeams[fresh.key]).toBe("events")
     expect(latest.steps.find(step => step.key === "B")?.dependsOn).toEqual([fresh.key])
     fireEvent.click(screen.getByRole("button", { name: "Undo edit" }))
@@ -441,15 +441,16 @@ describe("manual workflow builder", () => {
       fireEvent.click(screen.getByRole("button", { name: "+ Task at T−7" }))
       const fresh = latest.steps.find(step => step.key !== "A")!
       // Not copied from the row's last task (Secretary), and not left empty.
-      expect(fresh).toMatchObject({ ownerRoleId: "r-events", fn: "programs", dependsOn: [] })
+      expect(fresh).toMatchObject({ ownerRoleId: null, teamDefaultOwner: true, dependsOn: [] })
       expect(fresh.cond).toBeUndefined()
       const who = screen.getByLabelText("Who does it") as HTMLSelectElement
-      expect(who.selectedOptions[0].textContent).toBe("Jordan Patel (Events lead)")
+      expect(who.selectedOptions[0].textContent).toBe("Team default")
+      expect(screen.getByText("Team lead: Jordan Patel (Events lead).")).toBeTruthy()
       expect([...who.querySelectorAll("optgroup")].map(group => group.label)).toEqual(["Events team", "Marketing team", "Other roles"])
       expect(screen.queryByText("No lead set")).toBeNull()
     })
 
-    it("a team with no lead uses its first role and says No lead set", () => {
+    it("a team with no lead displays the staffed fallback", () => {
       show([owned("A", "r-events")], led)
       menu("Add", "Paste tasks")
       const dialog = screen.getByRole("dialog", { name: "Paste tasks" })
@@ -457,24 +458,26 @@ describe("manual workflow builder", () => {
       fireEvent.change(within(dialog).getByLabelText("One task per line"), { target: { value: "Post on Instagram" } })
       fireEvent.click(within(dialog).getByRole("button", { name: "Add tasks" }))
       const fresh = latest.steps.find(step => step.title === "Post on Instagram")!
-      expect(fresh).toMatchObject({ ownerRoleId: "r-fin", fn: "finance" })
+      expect(fresh).toMatchObject({ ownerRoleId: null, teamDefaultOwner: true })
       fireEvent.click(screen.getByRole("button", { name: "Edit Post on Instagram" }))
-      expect(screen.getByText("No lead set")).toBeTruthy()
-      expect((screen.getByLabelText("Who does it") as HTMLSelectElement).selectedOptions[0].textContent).toBe("Maya Chen (Treasurer)")
+      expect(screen.getByText("Staffed team fallback: Maya Chen (Treasurer).")).toBeTruthy()
+      expect((screen.getByLabelText("Who does it") as HTMLSelectElement).selectedOptions[0].textContent).toBe("Team default")
     })
 
-    it("moving a task to another team changes the owner only while it still has the old team's default", () => {
-      show([owned("A", "r-events"), owned("B", "r-sec", "secretary")], led)
+    it("moving a task to another team preserves explicit owners and resolves the new team default", () => {
+      show([{ ...task("A"), ownerRoleId: null, teamDefaultOwner: true }, owned("B", "r-sec", "secretary")], led)
       fireEvent.click(screen.getByRole("button", { name: "Edit A" }))
       fireEvent.click(within(screen.getByRole("group", { name: "Team" })).getByRole("button", { name: "Marketing team" }))
-      expect(latest.steps.find(step => step.key === "A")).toMatchObject({ ownerRoleId: "r-fin", fn: "finance" })
+      expect(latest.steps.find(step => step.key === "A")).toMatchObject({ ownerRoleId: null, teamDefaultOwner: true })
+      expect(screen.getByText("Staffed team fallback: Maya Chen (Treasurer).")).toBeTruthy()
       fireEvent.click(screen.getByRole("button", { name: "Edit B" }))
       fireEvent.click(within(screen.getByRole("group", { name: "Team" })).getByRole("button", { name: "Marketing team" }))
       // The Secretary was picked by hand, so it stays.
       expect(latest.steps.find(step => step.key === "B")?.ownerRoleId).toBe("r-sec")
       fireEvent.click(screen.getByRole("button", { name: "Undo edit" }))
       fireEvent.click(screen.getByRole("button", { name: "Undo edit" }))
-      expect(latest.steps.find(step => step.key === "A")?.ownerRoleId).toBe("r-events")
+      expect(latest.stepTeams.A).toBe("events")
+      expect(latest.steps.find(step => step.key === "A")?.teamDefaultOwner).toBe(true)
     })
   })
 

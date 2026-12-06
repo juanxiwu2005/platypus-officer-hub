@@ -27,8 +27,8 @@ describe("Settings › My preferences by status", () => {
     expect(heading(/^Notifications/)).toBeNull()
     expect(screen.queryByTestId("busy-weeks")).toBeNull()
     expect(screen.queryByTestId("my-club-reminders")).toBeNull()
-    // Extra days is one group.
-    expect(within(mine()).getAllByText(/extra days/i).filter(e => e.tagName === "H4")).toHaveLength(1)
+    expect(within(mine()).getByRole("heading", { level: 4, name: /Personal planning margin/i })).toBeTruthy()
+    expect(within(mine()).getByLabelText("Latest-start reminder delay")).toBeTruthy()
     expect(within(screen.getByTestId("my-extra-days")).getByTestId("my-buffer").textContent).toMatch(/^Private: \d extra days?\.$/)
     expect(within(screen.getByTestId("my-extra-days")).queryByLabelText(/Keep my extra days when I hand off/)).toBeNull()
     // Free weekly times are set in Team › Meeting time.
