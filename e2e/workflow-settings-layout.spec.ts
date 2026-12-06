@@ -38,6 +38,14 @@ test("task labels wrap at word boundaries or existing hyphens", async ({ page })
   await builder.getByRole("button", { name: "Lanes", exact: true }).click()
   const labels = builder.locator(".wfx-task strong")
   expect(await labels.count()).toBeGreaterThan(30)
+  // Use one consistently narrow label so macOS and Linux both catch emergency breaks inside long words.
+  const longLabel = labels.filter({ hasText: "Confirm payment or reimbursement" })
+  await expect(longLabel).toHaveCount(1)
+  await longLabel.evaluate(element => {
+    const label = element as HTMLElement
+    label.style.fontFamily = "monospace"
+    label.style.maxInlineSize = "8ch"
+  })
   const broken = await labels.evaluateAll(elements => elements.flatMap(element => {
     const text = element.firstChild
     if (!text || text.nodeType !== Node.TEXT_NODE) return []
