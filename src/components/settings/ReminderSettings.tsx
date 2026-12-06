@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react"
 import { Link, useSearchParams } from "react-router-dom"
 import { useStore, useViewer } from "../../data/store"
 import type { ReminderRule, ReminderRuleAnchor } from "../../data/types"
-import { CLUB_BUFFER_RANGE, PERSON_WEEKLY_EMAIL_LIMIT } from "../../data/settingsDefaults"
+import { CLUB_BUFFER_RANGE, PERSON_WEEKLY_EMAIL_LIMIT, TASK_DUE_RANGE, clubTaskDueDays } from "../../data/settingsDefaults"
 import { ConfirmDialog } from "../workflowLibrary/ConfirmDialog"
 import {
   datedReminderRules, MAX_REMINDER_OFFSET, MAX_REMINDER_RULES, personalDelay, planningTarget, REMINDER_ANCHORS, REMINDER_EXAMPLE,
@@ -13,7 +13,7 @@ import { SettingsGroup, SettingsSection } from "./SettingsSection"
 import { useSectionSave } from "./useSectionSave"
 import { ReminderRuleTimeline } from "./ReminderRuleTimeline"
 
-type TimelineDraft = { reminderRules: ReminderRule[]; planningBufferDays: number }
+type TimelineDraft = { reminderRules: ReminderRule[]; planningBufferDays: number; taskDueDays: number }
 const offsetAnchor = (anchor: ReminderRuleAnchor) => anchor === "before_due" || anchor === "overdue"
 const anchorKeys = Object.keys(REMINDER_ANCHORS) as ReminderRuleAnchor[]
 const names = ["First", "Second", "Third", "Fourth", "Fifth", "Sixth", "Seventh", "Eighth", "Ninth", "Tenth"]
@@ -31,13 +31,15 @@ export default function ReminderSettings() {
   const switchGroup = useRef<HTMLDivElement>(null)
   useEffect(() => { if (params.has("reminders")) switchGroup.current?.scrollIntoView?.({ block: "center" }) }, [])
 
-  const saved: TimelineDraft = { reminderRules: reminderRulesOf(settings), planningBufferDays: settings.planningBufferDays ?? settings.clubBufferBusinessDays }
+  const saved: TimelineDraft = { reminderRules: reminderRulesOf(settings), planningBufferDays: settings.planningBufferDays ?? settings.clubBufferBusinessDays, taskDueDays: clubTaskDueDays(settings) }
   const { value, set, status } = useSectionSave({
     saved,
     save: draft => {
       const current = getState().org.settings
+      const dueChanged = draft.taskDueDays !== clubTaskDueDays(current)
       return trySave({ type: "saveClubRules", rules: {
-        ...(JSON.stringify(draft.reminderRules) !== JSON.stringify(reminderRulesOf(current)) ? { reminderRules: draft.reminderRules } : {}),
+        ...(dueChanged ? { taskDueDays: draft.taskDueDays } : {}),
+        ...(dueChanged || JSON.stringify(draft.reminderRules) !== JSON.stringify(reminderRulesOf(current)) ? { reminderRules: draft.reminderRules } : {}),
         ...(draft.planningBufferDays !== (current.planningBufferDays ?? current.clubBufferBusinessDays) ? { planningBufferDays: draft.planningBufferDays } : {}),
       } })
     },
@@ -108,5 +110,14 @@ export default function ReminderSettings() {
         <button className="btn small" type="button" onClick={() => setAdding(false)}>Cancel</button>
       </div> : <button className="btn small" type="button" disabled={value.reminderRules.length >= MAX_REMINDER_RULES} onClick={() => setAdding(true)}>Add reminder</button>}
     </SettingsGroup>
+    <details className="st-group">
+      <summary>Task defaults</summary>
+      <label>Default due date for new tasks <select value={value.taskDueDays} onChange={event => {
+        const days = Number(event.target.value)
+        set(current => ({ ...current, taskDueDays: days }), true)
+      }}>
+        {Array.from({ length: TASK_DUE_RANGE.max - TASK_DUE_RANGE.min + 1 }, (_, i) => i + TASK_DUE_RANGE.min).map(days => <option value={days} key={days}>{days} calendar days</option>)}
+      </select></label>
+    </details>
   </SettingsSection>
 }

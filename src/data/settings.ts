@@ -120,7 +120,7 @@ export function validateDefaults(d: OrgSettings, s?: Pick<DemoState, "reminderRu
   if (d.taskDueDays !== undefined && !validTaskDueDays(d.taskDueDays)) return `Choose ${TASK_DUE_RANGE.min} to ${TASK_DUE_RANGE.max} days for a usual task.`
   if (d.planningBufferDays !== undefined && !validClubBuffer(d.planningBufferDays)) return "Planning buffer must be zero to ten working days."
   if (d.reminderRules !== undefined) { const problem = reminderRulesProblem(d.reminderRules); if (problem) return problem }
-  if (d.reminderTimeline !== undefined) { const problem = reminderTimelineProblem(d.reminderTimeline, clubTaskDueDays(d)); if (problem) return problem }
+  if (d.reminderTimeline !== undefined) { const problem = reminderTimelineProblem(d.reminderTimeline, d.reminderRules === undefined ? clubTaskDueDays(d) : TASK_DUE_RANGE.max); if (problem) return problem }
   if (d.reminderMode !== undefined && !isReminderMode(d.reminderMode)) return "Choose how reminders go out."
   if (d.eventCreators !== undefined && !(EVENT_CREATOR_CHOICES as readonly string[]).includes(d.eventCreators)) return "Choose who can create events."
   if (d.eventCreatorIds !== undefined && (!Array.isArray(d.eventCreatorIds) || d.eventCreatorIds.length > MAX_EVENT_CREATORS || d.eventCreatorIds.some(id => typeof id !== "string"))) return "Choose officers from the list."
