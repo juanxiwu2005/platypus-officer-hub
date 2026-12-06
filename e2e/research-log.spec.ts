@@ -55,6 +55,7 @@ async function session(page: Page) {
   await page.getByRole("navigation", { name: "Settings sections" }).getByRole("button", { name: "Reminders", exact: true }).click()
   const choice = page.getByRole("group", { name: REMINDER_MODE_COPY.title })
   await choice.getByRole("radio", { name: REMINDER_MODE_COPY.options.review_then_auto.title }).check()
+  await page.getByTestId("reminder-mode-confirm").getByRole("button", { name: "Switch" }).click()
   await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("platypus.v1.demo") ?? "{}").org?.settings?.reminderMode)).toBe("review_then_auto")
   // 2. Open one reminder in the reminder composer (an email simulation to review; §7a removed the channel choice). The home page now
   // combines each person's tasks into one email in its own panel; a single-task reminder (ui.reminder, data dictionary §5.1) opens from Ask.

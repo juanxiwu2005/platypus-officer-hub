@@ -35,10 +35,12 @@ test("edit Maya's email: add a line, lose the link, put it back, undo and redo, 
   const token = await firstToken(body)
   expect(await body.inputValue()).not.toMatch(/https?:/)
   expect(await serious(page)).toEqual([])
-  // Type a personal line after the greeting, the way a person would.
+  // Place the caret after the greeting and type a personal line. The OS shortcuts for reaching that caret differ.
   await body.click()
-  await body.press("Control+Home")
-  await body.press("End")
+  await body.evaluate((input: HTMLTextAreaElement) => {
+    const afterGreeting = input.value.indexOf("\n")
+    input.setSelectionRange(afterGreeting, afterGreeting)
+  })
   await page.keyboard.type(`\n\n${LINE}`)
   await expect(body).toHaveValue(new RegExp(`^Hi Maya,\\n\\n${LINE.replace(/[.?]/g, "\\$&")}\\n`))
   // Losing the task link stops sending and says why.
