@@ -454,7 +454,7 @@ describe("manual workflow builder", () => {
     show()
     fireEvent.click(screen.getByRole("button", { name: "Use deadline groups" }))
     const grouped = structuredClone(latest)
-    const switchView = (name: "Milestones" | "Lanes") => fireEvent.click(screen.getByRole("button", { name, exact: true }))
+    const switchView = (name: "Milestones" | "Lanes") => fireEvent.click(screen.getByRole("button", { name }))
     const laneNames = () => within(screen.getByRole("region", { name: "Workflow deadlines and team lanes" })).getAllByRole("group").map(lane => lane.getAttribute("aria-label"))
     switchView("Lanes")
     expect(laneNames()).toEqual(["Events team", "Marketing team"])
