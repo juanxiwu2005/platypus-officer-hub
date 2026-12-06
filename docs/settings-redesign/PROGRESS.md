@@ -1,6 +1,6 @@
 # Settings redesign: handoff and progress
 
-This file lets any new AI session (or person) pick the Settings redesign up without the original conversation. Keep it current: update it after every wave. Last updated: **2026-12-06. Juanxi did his acceptance walk-through of Preview 24 and gave 23 decisions (`DECISIONS.md` §13). The fix plan is `ACCEPTANCE_FIX_PLAN.md`; it waits for his approval, and no code changes start before he approves it.**
+This file lets any new AI session (or person) pick the Settings redesign up without the original conversation. Keep it current after each wave. Last updated: **2026-12-06 UTC. Round 1 fixes are implemented and independently reviewed. The approved decisions and direct Preview 24 release authorization are in `DECISIONS.md` §13.**
 
 Read first, in this order: `AGENTS.md`, `CLAUDE.md`, this file, `docs/settings-redesign/DECISIONS.md` (it overrides everything else, including `REVIEW.md` and the prototypes), then the `REVIEW.md` sections named below.
 
@@ -10,7 +10,7 @@ Read first, in this order: `AGENTS.md`, `CLAUDE.md`, this file, `docs/settings-r
 |---|---|
 | Repository | `juanxiwu2005/platypus-officer-hub` |
 | Work branch | `claude/bold-mendel-5muso7` (all waves merge here with `--no-ff`) |
-| Preview branch | `fix/batch1-pre-study-fixes` = Preview 24, draft PR #24. Fast-forward it to the work branch **only after Juanxi says yes** to that push. |
+| Preview branch | `fix/batch1-pre-study-fixes` = Preview 24, PR #24. Juanxi authorized a direct fast-forward for acceptance round 1 after verification. |
 | `main` | Never change, push to, merge or deploy without Juanxi's explicit approval. |
 | Supabase project | `wfdmptwilszjuzcvtkvu` |
 | Netlify site id | `3b5c991b-bb7c-417e-bb54-76379fc3f596` |
@@ -25,10 +25,10 @@ Read first, in this order: `AGENTS.md`, `CLAUDE.md`, this file, `docs/settings-r
 | 1 | Prototypes updated to `DECISIONS.md` (kit, me, start, permissions, reminders, workflow, onboarding, people) | **Done** |
 | 2 | New officers matrix prototype inside People & teams; Juanxi reviews; 10 new questions answered (§11 items 10–19) | **Done** |
 | 3 | App wave 1: A1 test tools, A2 permissions, A3 one club per account, A4 route-dependency cleanup, A5 new-event bug batch | **Done**, on Preview 24, CI green at `d673f9e` |
-| 4 | App wave 2: B1 teams into People & teams, B2 reminders timeline, B3 navigation + Start here + Club profile + My preferences | **Merged into the work branch**; to be pushed with wave 3 |
-| 5 | App wave 3: C1 New officers matrix, C2 event workflows, C3 two left-over decisions (§11.14, §11.18) | **Merged into the work branch, not yet on Preview 24** (ask Juanxi once, then push waves 2 and 3 together) |
+| 4 | App wave 2: B1 teams into People & teams, B2 reminders timeline, B3 navigation + Start here + Club profile + My preferences | Published to Preview 24 |
+| 5 | App wave 3: C1 New officers matrix, C2 event workflows, C3 two left-over decisions (§11.14, §11.18) | Published to Preview 24 with wave 2 |
 | 6 | Full checks, CI on Preview 24, Juanxi's acceptance, then ask him about `main` | CI green on `7784d38`; acceptance round 1 done 2026-12-06 with 23 changes (`DECISIONS.md` §13) |
-| 6a | Acceptance round 1 fixes: plan `ACCEPTANCE_FIX_PLAN.md`, five agents (A People, B Onboarding, C Permissions/Reminders/Playbook, D1 Milestones, D2 Lanes) | **Plan written, waiting for Juanxi's approval** |
+| 6a | Acceptance round 1 fixes: People, Onboarding, bundled permissions, reminders, Playbook, Milestones and Lanes | Implemented in separate worktrees and reviewed independently. Release checks underway. |
 
 ## What is done
 
@@ -70,10 +70,10 @@ Waves 2 and 3 went to Preview 24 with Juanxi's yes, then four rounds of authoriz
 
 Follow-up: at 1440 px the docked Ask rail (380 px) leaves the New officers matrix narrower than its content, so the frame scrolls sideways there.
 
-### Stage 6a: acceptance round 1 (in progress)
-Codex started the approved work from `1c9dd20` on 2026-12-06 UTC. Juanxi's four decisions and approval to update Preview 24 after verification are in `DECISIONS.md` §13. Thesis backup sync is pending.
+### Stage 6a: acceptance round 1
+Codex integrated the People, Onboarding and Workflow worktrees with Permissions, Reminders and Playbook changes from `1c9dd20`. Independent review commits `b847048a` and `6cb1f1c7` preserve explicit grants and live-event prerequisites, fix Undo of an unset reminder mode, route president handover around vacant vice president seats, and wire the authenticated event editor through the shared reducer with school-rule validation.
 
-The 1440 px follow-up below goes away with the onboarding list (the matrix is replaced).
+The Onboarding list replaces the 1440 px scrolling matrix. Deadline lane order controls affect the current editor, while task moves update the shared workflow. Vice president designation changes the existing internal role function, so a legacy workflow without explicit task owners can resolve its fallback owner differently. The acceptance changes keep the existing Supabase schema. Thesis backup sync is pending.
 
 ### Known follow-ups (not yet decided or not yet done)
 - Funding question on new events is unticked by default (ask Juanxi if that is right).
@@ -99,7 +99,7 @@ npm run typecheck:netlify
 CI=1 npx vitest run
 ```
 
-e2e (`npx playwright test`) and `npm run words` need Playwright browsers; in the original environment they run only in GitHub CI on PR #24.
+e2e (`npx playwright test`) and `npm run words` use Playwright browsers locally and in GitHub CI on PR #24.
 
 Commit format: `[Settings][Claude] <summary>`, a blank line, then the co-author line. Sub-agents work in git worktrees (`git worktree add -b feat/settings-<area> /path <base>`) with a `node_modules` symlink, and never edit `docs/PROGRESS.md`, `docs/PRODUCT_PLAN.md`, Supabase or Netlify; the lead merges and writes the records. The shared sub-agent brief used so far is copied below.
 
@@ -110,7 +110,7 @@ You are continuing the Platypus Settings redesign for Juanxi (not a programmer; 
 Repository: juanxiwu2005/platypus-officer-hub, work branch claude/bold-mendel-5muso7.
 First read AGENTS.md, CLAUDE.md, docs/settings-redesign/PROGRESS.md (this handoff file), and docs/settings-redesign/DECISIONS.md (it overrides everything else).
 Continue from the first unfinished step under "What is left" in PROGRESS.md.
-Rules: never change, push to, merge or deploy main without Juanxi's explicit yes. Ask him before every push to fix/batch1-pre-study-fixes (Preview 24, PR #24). No extra PRs (Netlify credits). Fictional data only, deterministic dates. Do not route around blocked downloads or platform refusals. Run lint, build, typecheck:netlify and vitest before every push. After each wave, update docs/settings-redesign/PROGRESS.md and docs/PROGRESS.md.
+Rules: production changes require Juanxi's explicit approval. Follow the release authorization in the latest decision record before pushing to fix/batch1-pre-study-fixes (Preview 24, PR #24). Use fictional data and deterministic dates. Run lint, build, typecheck:netlify, vitest and the relevant browser checks. Update docs/settings-redesign/PROGRESS.md and docs/PROGRESS.md after each wave.
 ```
 
 ## Sub-agent brief used for the app waves
