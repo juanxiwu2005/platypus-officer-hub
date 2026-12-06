@@ -1,6 +1,5 @@
 import type { OrgSettings, ReminderRule, ReminderRuleAnchor } from "../data/types"
 import { reminderTimelineOf } from "../data/settingsDefaults"
-import { shiftWork } from "../engine/calendar"
 import { addDays, fromISO } from "../lib/dates"
 
 export const MAX_REMINDER_RULES = 20
@@ -78,5 +77,5 @@ export const REMINDER_EXAMPLE = { created: "2026-10-12", latestStart: "2026-10-1
 export const weekday = (date: string) => new Intl.DateTimeFormat("en-US", { weekday: "long" }).format(fromISO(date))
 
 export function planningTarget(due: string, days: number): string {
-  return shiftWork(due, -days)
+  return addDays(due, -days)
 }

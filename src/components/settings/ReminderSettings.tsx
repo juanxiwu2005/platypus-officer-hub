@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react"
 import { Link, useSearchParams } from "react-router-dom"
+import { useOptionalRail } from "../rail/RailContext"
 import { useStore, useViewer } from "../../data/store"
 import type { ReminderRule, ReminderRuleAnchor } from "../../data/types"
 import { CLUB_BUFFER_RANGE, PERSON_WEEKLY_EMAIL_LIMIT, TASK_DUE_RANGE, clubTaskDueDays } from "../../data/settingsDefaults"
@@ -21,12 +22,14 @@ const names = ["First", "Second", "Third", "Fourth", "Fifth", "Sixth", "Seventh"
 const ruleName = (index: number) => index < names.length ? `${names[index]} reminder` : `Reminder ${index + 1}`
 
 export default function ReminderSettings() {
-  const { state, trySave, getState } = useStore()
+  const { state, trySave, getState, confirmDispatch } = useStore()
   const { person } = useViewer()
+  const rail = useOptionalRail()
   const readOnly = useManagedBy("reminders.edit")
   const settings = state.org.settings
   const enabled = settings.reminderMode === "auto_email"
-  const [confirm, setConfirm] = useState(false)
+  const [confirm, setConfirm] = useState<boolean | null>(null)
+  const [savingMode, setSavingMode] = useState(false)
   const [modeError, setModeError] = useState("")
   const [params] = useSearchParams()
   const switchGroup = useRef<HTMLDivElement>(null)
@@ -45,10 +48,13 @@ export default function ReminderSettings() {
       } })
     },
   })
-  const saveMode = (on: boolean) => {
-    const result = trySave({ type: "saveClubRules", rules: { reminderMode: on ? "auto_email" : "review_then_auto" } })
-    setModeError(result.ok ? "" : result.message)
-    if (result.ok || !on) setConfirm(false)
+  const saveMode = async (on: boolean) => {
+    if (savingMode) return
+    setSavingMode(true)
+    const result = await confirmDispatch({ type: "saveClubRules", rules: { reminderMode: on ? "auto_email" : "review_then_auto" } })
+    setSavingMode(false)
+    setModeError(result ? "" : "Could not save the sending mode. Try again.")
+    if (result) setConfirm(null)
   }
 
   const longestLead = Math.max(0, ...value.reminderRules.map(rule => rule.anchor === "before_due" ? rule.days : 0))
@@ -59,66 +65,79 @@ export default function ReminderSettings() {
   const combinedWithDue = resolved.some(item => item.rule.anchor === "due") && resolved.some(item => item.rule.anchor === "latest_start" && item.day === dates.due)
   const displayOrder = [...resolved.map(r => r.rule), ...value.reminderRules.filter(rule => !resolved.some(r => r.rule.id === rule.id))]
   const labels = new Map(displayOrder.map((rule, i) => [rule.id, ruleName(i)]))
-  const [adding, setAdding] = useState(false)
-  const add = (anchor: ReminderRuleAnchor) => {
-    const days = anchor === "before_due" ? 3 : anchor === "overdue" ? 1 : 0
-    const rule = { id: crypto.randomUUID(), anchor, days }
-    set(current => ({ ...current, reminderRules: [...current.reminderRules, rule] }), true)
-    setAdding(false)
-  }
+  const shownRule = rail?.detail?.kind === "reminderRule" ? rail.detail : null
+  const openRule = (id: string | null) => rail?.show({ kind: "reminderRule", id })
+  const setDetail = rail?.setWorkflowDetail
+  const closeDetail = rail?.closeDetail
+
+  useEffect(() => {
+    if (!shownRule || !setDetail) return
+    const rule = value.reminderRules.find(item => item.id === shownRule.id)
+    setDetail(<ReminderRuleDetails key={shownRule.id ?? "new"} rule={rule} rules={value.reminderRules}
+      readOnly={!!readOnly} label={rule ? labels.get(rule.id) : "Add a reminder"}
+      timingLabel={rule && resolved.find(item => item.rule.id === rule.id)?.day}
+      save={next => {
+        set(current => ({ ...current, reminderRules: rule ? current.reminderRules.map(item => item.id === rule.id ? next : item) : [...current.reminderRules, next] }), true)
+        if (!rule) closeDetail?.()
+      }}
+      remove={rule ? () => {
+        set(current => ({ ...current, reminderRules: current.reminderRules.filter(item => item.id !== rule.id) }), true)
+        closeDetail?.()
+      } : undefined} />)
+    return () => setDetail(null)
+  }, [shownRule, value.reminderRules, readOnly, dates.delay, setDetail, closeDetail])
+
   const changeOffset = (id: string, days: number) => {
     set(current => ({ ...current, reminderRules: current.reminderRules.map(rule => rule.id === id ? { ...rule, days } : rule) }), true)
   }
-  const remove = (id: string) => set(current => ({ ...current, reminderRules: current.reminderRules.filter(rule => rule.id !== id) }), true)
 
-  return <SettingsSection title="Reminders" status={status} readOnly={readOnly} testId="reminder-settings">
+  return <SettingsSection title="Reminders" status={status} readOnly={readOnly} keepBodyInteractive testId="reminder-settings">
     <div className="st-group" ref={switchGroup}>
-      <label className="switch">
-        <input type="checkbox" role="switch" checked={enabled} data-testid="settings-reminder-mode"
-          onChange={() => enabled ? saveMode(false) : setConfirm(true)} />
-        Send reminders automatically
-      </label>
-      <p className="st-line">{enabled ? "Preview records reminders automatically without sending email." : "Open a draft and send the email yourself."}</p>
-      {modeError && !confirm && <p role="alert">{modeError}</p>}
-      {confirm && !readOnly && <ConfirmDialog danger title="Turn on automatic reminders?"
-        message={modeError || "Reminders will run without your review. Preview records each reminder as a simulation."}
-        confirmLabel="Turn on automatic sending" onConfirm={() => saveMode(true)} onCancel={() => { setModeError(""); setConfirm(false) }} />}
+      <div className="rr-mode">
+        <div>
+          <h3>Automatic sending</h3>
+          <p className="st-line">{enabled ? "Preview records reminders automatically without sending email." : "Open a draft and send the email yourself."}</p>
+        </div>
+        <label className="switch">
+          <span className="sr-only">Send reminders automatically</span>
+          <input type="checkbox" role="switch" checked={enabled} data-testid="settings-reminder-mode"
+            disabled={!!readOnly} onChange={() => { setConfirm(!enabled); setModeError("") }} />
+        </label>
+      </div>
+      {confirm !== null && !readOnly && <ConfirmDialog danger={confirm} title={confirm ? "Turn on automatic reminders?" : "Turn off automatic reminders?"}
+        message={modeError || (confirm ? "Reminders will run without your review. Preview records each reminder as a simulation." : "Queued automatic reminders will stop. You can prepare and send reminders yourself.")}
+        confirmLabel={confirm ? "Turn on automatic sending" : "Turn off automatic sending"}
+        busy={savingMode} onConfirm={() => void saveMode(confirm)} onCancel={() => { if (!savingMode) { setModeError(""); setConfirm(null) } }} />}
       <p className="st-line" data-testid="reminder-plan-settings">Up to {PERSON_WEEKLY_EMAIL_LIMIT} reminder emails per person a week. <Link to="/">Review plan</Link></p>
     </div>
     <SettingsGroup title="Reminder timeline" testId="reminder-timeline-group">
       <div className="rr-buffer">
-        <label>Planning buffer <select value={value.planningBufferDays} onChange={e => {
+        <label>Planning buffer <select disabled={!!readOnly} value={value.planningBufferDays} onChange={e => {
           const days = Number(e.target.value)
           set(current => ({ ...current, planningBufferDays: days }), true)
         }}>
-          {Array.from({ length: CLUB_BUFFER_RANGE.max + 1 }, (_, days) => <option value={days} key={days}>{days} working {days === 1 ? "day" : "days"}</option>)}
+          {Array.from({ length: CLUB_BUFFER_RANGE.max + 1 }, (_, days) => <option value={days} key={days}>{days} {days === 1 ? "day" : "days"}</option>)}
         </select></label>
         <p className="st-line">Due {weekday(dates.due)} · Aim to finish {weekday(planningTarget(dates.due, value.planningBufferDays))}</p>
       </div>
       {dates.delay > 0 && <p className="st-line">Your latest-start reminder delay is {dates.delay} calendar {dates.delay === 1 ? "day" : "days"}. <Link to="/settings?tab=me">About Me</Link></p>}
-      <ReminderRuleTimeline dates={dates} resolved={resolved} labels={labels} changeOffset={changeOffset} readOnly={!!readOnly} />
-      {combinedWithDue && <p className="st-line">The due-day reminder also covers latest start on {weekday(dates.due)}.</p>}
-      <div className="rr-rules" aria-label="Reminder rules">
-        {displayOrder.map(rule => <div key={rule.id} className="rr-rule">
-          <span><b>{labels.get(rule.id)}</b> · {REMINDER_ANCHORS[rule.anchor]}{!resolved.some(item => item.rule.id === rule.id) && <small> · After the example due date</small>}</span>
-          {offsetAnchor(rule.anchor) && <select value={rule.days} aria-label={`${labels.get(rule.id)} offset`}
-            onChange={e => changeOffset(rule.id, Number(e.target.value))}>
-            {Array.from({ length: MAX_REMINDER_OFFSET }, (_, i) => i + 1).map(days => <option key={days} value={days}>{days} {days === 1 ? "day" : "days"}</option>)}
-          </select>}
-          <button className="btn small" type="button" aria-label={`Remove ${labels.get(rule.id)?.toLowerCase()}`} onClick={() => remove(rule.id)}>Remove</button>
-        </div>)}
+      <div className="rr-chart">
+        <div className="rr-chart-actions">
+          <button className="btn small" type="button" disabled={!!readOnly || value.reminderRules.length >= MAX_REMINDER_RULES}
+            onClick={() => openRule(null)}>Add a reminder</button>
+        </div>
+        <ReminderRuleTimeline dates={dates} resolved={resolved} labels={labels} changeOffset={changeOffset} readOnly={!!readOnly}
+          selected={shownRule?.id} onSelect={openRule} />
+        {displayOrder.filter(rule => !resolved.some(item => item.rule.id === rule.id)).map(rule =>
+          <button className="link rr-unscheduled" type="button" key={rule.id} onClick={() => openRule(rule.id)}>
+            {labels.get(rule.id)} · Outside this example
+          </button>)}
       </div>
-      {adding ? <div className="action-row">
-        <label>Reminder timing <select value="" onChange={event => add(event.target.value as ReminderRuleAnchor)}>
-          <option value="" disabled>Choose a time</option>
-          {anchorKeys.map(anchor => <option key={anchor} value={anchor} disabled={!offsetAnchor(anchor) && value.reminderRules.some(rule => rule.anchor === anchor)}>{REMINDER_ANCHORS[anchor]}</option>)}
-        </select></label>
-        <button className="btn small" type="button" onClick={() => setAdding(false)}>Cancel</button>
-      </div> : <button className="btn small" type="button" disabled={value.reminderRules.length >= MAX_REMINDER_RULES} onClick={() => setAdding(true)}>Add reminder</button>}
+      {combinedWithDue && <p className="st-line">The due-day reminder also covers latest start on {weekday(dates.due)}.</p>}
     </SettingsGroup>
     <details className="st-group">
       <summary>Task defaults</summary>
-      <label>Default due date for new tasks <select value={value.taskDueDays} onChange={event => {
+      <label>Default due date for new tasks <select disabled={!!readOnly} value={value.taskDueDays} onChange={event => {
         const days = Number(event.target.value)
         set(current => ({ ...current, taskDueDays: days }), true)
       }}>
@@ -126,4 +145,38 @@ export default function ReminderSettings() {
       </select></label>
     </details>
   </SettingsSection>
+}
+
+function ReminderRuleDetails({ rule, rules, label, timingLabel, readOnly, save, remove }: {
+  rule?: ReminderRule; rules: ReminderRule[]; label?: string; timingLabel?: string; readOnly: boolean
+  save: (rule: ReminderRule) => void; remove?: () => void
+}) {
+  const [anchor, setAnchor] = useState<ReminderRuleAnchor | "">(rule?.anchor ?? "")
+  const [days, setDays] = useState(rule?.days || 3)
+  useEffect(() => { setAnchor(rule?.anchor ?? ""); setDays(rule?.days || 3) }, [rule?.anchor, rule?.days])
+  const offset = anchor !== "" && offsetAnchor(anchor)
+  return <section className="form-stack" aria-label={label} data-testid="reminder-rule-details">
+    <h2>{label}</h2>
+    {rule && <p className="st-line">{timingLabel ? `Example · ${weekday(timingLabel)}` : "Outside this example"}</p>}
+    <form className="form-stack" onSubmit={event => {
+      event.preventDefault()
+      if (anchor && !readOnly) save({ id: rule?.id ?? crypto.randomUUID(), anchor, days: offset ? days : 0 })
+    }}>
+      <label>Reminder timing <select disabled={readOnly} value={anchor} onChange={event => {
+        const next = event.target.value as ReminderRuleAnchor
+        setAnchor(next)
+        setDays(next === "overdue" ? 1 : 3)
+      }}>
+        <option value="" disabled>Choose a time</option>
+        {anchorKeys.map(key => <option key={key} value={key} disabled={!offsetAnchor(key) && rules.some(item => item.id !== rule?.id && item.anchor === key)}>{REMINDER_ANCHORS[key]}</option>)}
+      </select></label>
+      {offset && <label>{label} offset <select disabled={readOnly} value={days} onChange={event => setDays(Number(event.target.value))}>
+        {Array.from({ length: MAX_REMINDER_OFFSET }, (_, i) => i + 1).map(n => <option key={n} value={n}>{n} {n === 1 ? "day" : "days"}</option>)}
+      </select></label>}
+      {!readOnly && <div className="action-row">
+        <button type="submit" className="btn btn-primary" disabled={!anchor}>{rule ? "Save reminder" : "Add reminder"}</button>
+        {remove && <button type="button" className="btn" onClick={remove}>Remove reminder</button>}
+      </div>}
+    </form>
+  </section>
 }

@@ -147,6 +147,7 @@ function DetailView() {
       body = (location.pathname === "/events" || (location.pathname === "/tasks" && new URLSearchParams(location.search).has("access"))) ? <PlanTaskPanel nodeId={d.id} /> : node ? <TaskDetail key={`${node.id}:${state.viewerId}`} node={node} actorId={person.id} initialReply={d.reply} /> : <Empty>This task no longer exists.</Empty>
       break
     }
+    case "reminderRule": body = rail.workflowDetail ?? <Empty>Choose a reminder on the timeline.</Empty>; break
     case "reminderHistory": body = <ReminderHistoryPanel />; break
     case "reminderItem": body = <BoardItemDetail id={d.id} />; break
     case "funding": body = <FundingDetail eventId={d.eventId} />; break

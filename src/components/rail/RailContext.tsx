@@ -15,6 +15,7 @@ export type Detail =
   | { kind: "nudge"; id: string }
   /** Recorded reminder emails, replies and no-reply follow-ups. Follow up opens the person's row on the home page (step 0). */
   | { kind: "reminderHistory" }
+  | { kind: "reminderRule"; id: string | null }
   /** One tile of the home page's traffic-light board (2026-12-02): `mail:`, `sent:`, `going:`, `held:` + person, `task:` or `fix:` + task. */
   | { kind: "reminderItem"; id: string }
   | { kind: "funding"; eventId: string }

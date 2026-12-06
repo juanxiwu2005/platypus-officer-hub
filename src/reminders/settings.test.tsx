@@ -2,17 +2,20 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { MemoryRouter } from "react-router-dom"
 import Settings from "../pages/Settings"
+import { RailProvider, useRail } from "../components/rail/RailContext"
+import { planningTarget } from "./timing"
 import { seedDemo } from "../data/seed"
 import { reducer, STORAGE_KEY, StoreProvider, useStore } from "../data/store"
 import type { DemoState } from "../data/types"
 
 let current: ReturnType<typeof useStore>
 function Probe() { current = useStore(); return null }
+function Details() { return <aside>{useRail().workflowDetail}</aside> }
 function fixture(): DemoState {
   const s = seedDemo(undefined, "v2")
   return reducer({ ...s, nodes: [], nudges: [], protocolLog: [] }, { type: "upgradeReminderPlan" })
 }
-const show = (state = fixture()) => render(<MemoryRouter initialEntries={["/settings?tab=reminders"]}><StoreProvider initial={state}><Probe /><Settings /></StoreProvider></MemoryRouter>)
+const show = (state = fixture()) => render(<MemoryRouter initialEntries={["/settings?tab=reminders"]}><StoreProvider initial={state}><RailProvider><Probe /><Settings /><Details /></RailProvider></StoreProvider></MemoryRouter>)
 const settings = () => current.state.org.settings
 const toggle = () => screen.findByRole("switch", { name: "Send reminders automatically" }) as Promise<HTMLInputElement>
 const approve = () => screen.getByRole("button", { name: "Turn on automatic sending" })
@@ -35,9 +38,16 @@ describe("automatic reminder settings", () => {
     fireEvent.click(control)
     const before = Date.now()
     fireEvent.click(approve())
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
     expect(control.checked).toBe(true)
     expect(settings().automaticReminderActivation?.notBefore).toBeGreaterThanOrEqual(before + 30_000)
     fireEvent.click(control)
+    expect(control.checked).toBe(true)
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }))
+    expect(settings().automaticReminderActivation?.generation).toBe(1)
+    fireEvent.click(control)
+    fireEvent.click(screen.getByRole("button", { name: "Turn off automatic sending" }))
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
     expect(settings().automaticReminderActivation).toEqual({ generation: 2, notBefore: null })
     expect(control.checked).toBe(false)
   })
@@ -55,13 +65,19 @@ describe("automatic reminder settings", () => {
     fireEvent.click(approve())
     expect(settings().automaticReminderActivation).toBeUndefined()
     expect(screen.getByRole("dialog")).toBeTruthy()
+    await screen.findByText("Could not save the sending mode. Try again.")
     failure.mockRestore()
     fireEvent.click(approve())
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
     expect(control.checked).toBe(true)
   })
 })
 
 describe("weekday timeline", () => {
+  it("counts planning days through a weekend", () => {
+    expect(planningTarget("2026-10-19", 1)).toBe("2026-10-18")
+    expect(planningTarget("2026-10-19", 2)).toBe("2026-10-17")
+  })
   it("reflects the personal calendar-day delay in the same chart as the club schedule", async () => {
     const s = fixture()
     show({ ...s, people: s.people.map(p => p.id === s.viewerId ? { ...p, latestStartReminderDelay: 1 } : p) })
@@ -75,13 +91,15 @@ describe("weekday timeline", () => {
   it("adds a rule, moves it by keyboard, removes it and undoes the removal", async () => {
     show()
     const chart = within(await screen.findByTestId("reminder-timeline"))
-    fireEvent.click(screen.getByRole("button", { name: "Add reminder" }))
+    fireEvent.click(screen.getByRole("button", { name: "Add a reminder" }))
     fireEvent.change(screen.getByLabelText("Reminder timing"), { target: { value: "created" } })
+    fireEvent.click(screen.getByRole("button", { name: "Add reminder", exact: true }))
     expect(chart.getByLabelText(/Monday · When the task is created/)).toBeTruthy()
     const overdue = chart.getByRole("button", { name: /After the due date/ })
     fireEvent.keyDown(overdue, { key: "ArrowRight" })
     expect(settings().reminderRules?.find(r => r.anchor === "overdue")?.days).toBe(4)
-    fireEvent.click(screen.getByRole("button", { name: "Remove first reminder" }))
+    fireEvent.click(chart.getByRole("button", { name: /Monday · When the task is created/ }))
+    fireEvent.click(screen.getByRole("button", { name: "Remove reminder" }))
     expect(settings().reminderRules?.some(r => r.anchor === "created")).toBe(false)
     fireEvent.click(screen.getByRole("button", { name: "Undo" }))
     expect(settings().reminderRules?.some(r => r.anchor === "created")).toBe(true)
@@ -90,7 +108,9 @@ describe("weekday timeline", () => {
   it("keeps a long before-due rule visible and editable on the chart", async () => {
     show()
     const chart = within(await screen.findByTestId("reminder-timeline"))
+    fireEvent.click(chart.getByRole("button", { name: /Before the due date/ }))
     fireEvent.change(screen.getByLabelText(/Second reminder offset|First reminder offset/), { target: { value: "20" } })
+    fireEvent.click(screen.getByRole("button", { name: "Save reminder" }))
     expect(chart.getByRole("button", { name: /Wednesday · Before the due date/ })).toBeTruthy()
     expect(chart.getByLabelText(/Friday · Latest start/)).toBeTruthy()
   })
@@ -112,6 +132,8 @@ describe("weekday timeline", () => {
     show({ ...fixture(), viewerId: "jordan" })
     expect((await toggle()).matches(":disabled")).toBe(true)
     expect(screen.getByTestId("reminder-timeline")).toBeTruthy()
-    expect(screen.getByRole("button", { name: "Add reminder" }).matches(":disabled")).toBe(true)
+    expect(screen.getByRole("button", { name: "Add a reminder" }).matches(":disabled")).toBe(true)
+    fireEvent.click(screen.getByRole("button", { name: /Latest start/ }))
+    expect(screen.getByLabelText("Reminder timing").matches(":disabled")).toBe(true)
   })
 })

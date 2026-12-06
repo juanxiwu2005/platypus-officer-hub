@@ -118,7 +118,7 @@ export function validateDefaults(d: OrgSettings, s?: Pick<DemoState, "reminderRu
   if (!s?.reminderRuntime && (!Array.isArray(p.nudgeDays) || p.nudgeDays.length !== 2 || !p.nudgeDays.every(day) || !(p.nudgeDays[0] < p.nudgeDays[1] && p.nudgeDays[1] < p.presidentDay))) return `Follow-up days must increase: private check (after day ${Array.isArray(p.nudgeDays) ? p.nudgeDays[1] : "5"}), temporary owner, recovery.`
   if (!Number.isInteger(d.maxRemindersPerTask) || d.maxRemindersPerTask < REMINDER_CAP_RANGE.min || d.maxRemindersPerTask > REMINDER_CAP_RANGE.max) return "Keep the reminder limit between one and three."
   if (d.taskDueDays !== undefined && !validTaskDueDays(d.taskDueDays)) return `Choose ${TASK_DUE_RANGE.min} to ${TASK_DUE_RANGE.max} days for a usual task.`
-  if (d.planningBufferDays !== undefined && !validClubBuffer(d.planningBufferDays)) return "Planning buffer must be zero to ten working days."
+  if (d.planningBufferDays !== undefined && !validClubBuffer(d.planningBufferDays)) return "Planning buffer must be zero to ten days."
   if (d.reminderRules !== undefined) { const problem = reminderRulesProblem(d.reminderRules); if (problem) return problem }
   if (d.reminderTimeline !== undefined) { const problem = reminderTimelineProblem(d.reminderTimeline, d.reminderRules === undefined ? clubTaskDueDays(d) : TASK_DUE_RANGE.max); if (problem) return problem }
   if (d.reminderMode !== undefined && !isReminderMode(d.reminderMode)) return "Choose how reminders go out."
