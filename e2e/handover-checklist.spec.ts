@@ -211,6 +211,7 @@ test("Onboarding never changes an open handover's copy silently: Update Taylor's
 
   await page.goto("/#/settings?tab=onboarding")
   await closeRail(page)
+  await page.getByRole("button", { name: /One-on-one with the president/ }).click()
   const note = page.getByTestId("onboarding-copy-note")
   await expect(note).toHaveCount(1)
   await expect(note).toHaveText("Taylor Example's handover (Treasurer) already has its own copy. Changes here apply to the next person you name.")
