@@ -4,7 +4,6 @@
 .wfdv-heading { display: grid; gap: var(--s1); min-width: 0; }
 .wfdv-title { font-size: var(--fs-xl); }
 .wfdv-sub { margin: 0; color: var(--muted); font-size: var(--fs-sm); overflow-wrap: anywhere; }
-.wfdv-pill { padding: var(--s1) var(--s4); border-radius: var(--r-pill); background: var(--surface-2); color: var(--muted); font-size: var(--fs-xs); font-weight: 600; }
 .wfdv-controls { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3); }
 .wfdv-filter { position: relative; }
 .wfdv-filter summary { list-style: none; }
