@@ -6,7 +6,7 @@ import { computeSchedule } from "./schedule"
 import { ensureWorkflowPresetTeams } from "../data/workflowTeamDefaults"
 import { isAsuStep } from "./workflowPolicy"
 import { createWorkflowMilestoneGraph, taskCalendarOffset, workflowMilestoneGraphError, workflowMilestoneSteps, workflowMilestoneTaskDate, withEventDayCount } from "./workflowMilestones"
-import { addDeadlineGroup, adoptDeadlineGroups, deadlineConflicts, deadlineGroupOf, deadlineTaskBinding, DEFAULT_DEADLINE_GROUP_OFFSETS, MAX_DEADLINE_GROUPS, moveDeadlineGroup, removeDeadlineGroup, setTaskDeadlineGroup, snapToDeadlineGroup, sortedDeadlineGroups, taskClusters } from "./deadlineGroups"
+import { addDeadlineGroup, adoptDeadlineGroups, deadlineConflicts, deadlineGroupOf, deadlineTaskBinding, DEFAULT_DEADLINE_GROUP_OFFSETS, MAX_DEADLINE_GROUPS, moveDeadlineGroup, removeDeadlineGroup, setTaskDeadlineGroup, snapToDeadlineGroup, sortedDeadlineGroups, taskClusters, withDefaultDeadlineGroups } from "./deadlineGroups"
 
 const EVENT = "2027-03-04"
 function standard() {
@@ -18,6 +18,17 @@ function standard() {
 describe("deadline groups: adopting the standard General event workflow", () => {
   const { steps, graph, stepTeams, teamIds } = standard()
   const adopted = adoptDeadlineGroups(steps, graph)
+
+  it("defaults legacy editors to groups without shifting exact or business-day anchors and route dependencies", () => {
+    const original = Object.fromEntries(steps.map(step => [step.key, workflowMilestoneTaskDate(graph, step.key, EVENT)]))
+    const grouped = withDefaultDeadlineGroups(graph)
+    expect(grouped.deadlineGroups).toBeDefined()
+    expect(grouped.taskAnchors).toBe(graph.taskAnchors)
+    expect(grouped.routeDependencies).toBe(graph.routeDependencies)
+    expect(workflowMilestoneSteps(steps, grouped)).toEqual(workflowMilestoneSteps(steps, graph))
+    expect(Object.fromEntries(steps.map(step => [step.key, workflowMilestoneTaskDate(grouped, step.key, EVENT)]))).toEqual(original)
+    expect(workflowMilestoneGraphError(grouped, steps, teamIds)).toBeNull()
+  })
 
   it("produces a valid graph with the default groups, display-only routes and no more than 8 groups", () => {
     expect(workflowMilestoneGraphError(adopted.graph, adopted.steps, teamIds)).toBeNull()

@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test"
 import AxeBuilder from "@axe-core/playwright"
 import { closeRail } from "./helpers"
-import { insertedKey, openWorkflow, openWorkflowStep, savedWorkflow, savedWorkflowStep } from "./workflowLegacyHelpers"
+import { openWorkflow, openWorkflowStep, savedWorkflow, savedWorkflowStep } from "./workflowLegacyHelpers"
 
 async function eventCoordinate(page: Page, key: string) {
   return page.getByTestId(`flow-node-${key}`).evaluate((element, mobile) => Number.parseFloat((element.parentElement as HTMLElement).style.getPropertyValue(mobile ? "--y" : "--x")), test.info().project.name === "mobile")
@@ -26,15 +26,16 @@ test("event workflow keyboard move changes visible order and saved dependencies"
   expect(await eventCoordinate(page, "promotionItems")).toBeLessThan(await eventCoordinate(page, "contentCreation"))
 })
 
-test("before the first speaker node keeps its branch and scope", async ({ page }) => {
+test("editing a speaker task keeps its saved branch and condition", async ({ page }) => {
   await openWorkflow(page)
-  const keys = (await savedWorkflow(page)).steps.map(step => step.key)
+  const before = (await savedWorkflowStep(page, "partner"))!
   const panel = await openWorkflowStep(page, "partner")
-  await panel.getByRole("button", { name: "Add before", exact: true }).click()
-  const key = await insertedKey(page, keys)
-  expect((await savedWorkflowStep(page, key))?.placement?.branchId).toBe("speaker")
-  expect((await savedWorkflowStep(page, key))?.cond).toBe("externalGuest")
-  expect((await savedWorkflowStep(page, "partner"))?.dependsOn).toContain(key)
+  await panel.getByLabel("Task name", { exact: true }).fill("Confirm the visiting partner")
+  await expect.poll(async () => (await savedWorkflowStep(page, "partner"))?.title).toBe("Confirm the visiting partner")
+  const after = (await savedWorkflowStep(page, "partner"))!
+  expect(after.placement).toEqual(before.placement)
+  expect(after.cond).toBe(before.cond)
+  expect(after.dependsOn).toEqual(before.dependsOn)
 })
 
 test("workflow workdays reject empty and out of range drafts then persist an intentional edit", async ({ page }) => {

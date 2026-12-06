@@ -1,10 +1,11 @@
 import { expect, test, type Page } from "@playwright/test"
 import AxeBuilder from "@axe-core/playwright"
-import { deadlineGroupOf, type DeadlineGroup } from "../src/engine/deadlineGroups"
+import { deadlineGroupOf, withDefaultDeadlineGroups, type DeadlineGroup } from "../src/engine/deadlineGroups"
+import { createDisplayMilestoneGraph } from "../src/engine/workflowMilestones"
 import type { WorkflowTemplateContent } from "../src/data/types"
-import { closeRail, noOverflow } from "./helpers"
+import { ask, closeRail, noOverflow } from "./helpers"
 import { centerInCanvas, dragInput } from "./workflowDrag"
-import { savedWorkflow, waitForDraftSave } from "./workflowLegacyHelpers"
+import { openMenu, readWorkflowState, savedWorkflow, waitForDraftSave } from "./workflowLegacyHelpers"
 
 test.beforeEach(async ({ page }) => {
   await page.route("**/api/**", route => route.fulfill({ status: 503, json: { configured: false, message: "Offline deadline views" } }))
@@ -15,13 +16,16 @@ async function openGroupedWorkflow(page: Page) {
   await closeRail(page)
   await page.getByRole("button", { name: "Event workflows", exact: true }).click()
   const builder = page.getByTestId("workflow-builder")
-  await builder.getByRole("button", { name: "Use deadline groups" }).click()
+  await expect(builder.getByRole("button", { name: "Use deadline groups" })).toHaveCount(0)
   await expect(builder.getByRole("button", { name: "Milestones", exact: true })).toHaveAttribute("aria-pressed", "true")
   await waitForDraftSave(page)
   return builder
 }
 
-const loaded = async (page: Page) => await savedWorkflow(page) as WorkflowTemplateContent
+const loaded = async (page: Page) => {
+  const definition = await savedWorkflow(page) as WorkflowTemplateContent
+  return { ...definition, milestoneGraph: withDefaultDeadlineGroups(definition.milestoneGraph ?? createDisplayMilestoneGraph(definition.steps, definition.teamMap?.stepTeams ?? {})) }
+}
 
 test("Milestones and Lanes preserve selection and show the real time order, with a shared filter", async ({ page }) => {
   const builder = await openGroupedWorkflow(page)
@@ -102,7 +106,7 @@ test("a Milestones task moves to another date from its card or its touch handle"
   const builder = await openGroupedWorkflow(page)
   const before = await loaded(page)
   const later = before.milestoneGraph!.deadlineGroups!.find(group => group.offsetDays === 7)!
-  await builder.getByRole("button", { name: "+ Task at Event day", exact: true }).click()
+  await builder.getByRole("button", { name: "Add task for Club leadership, Event day", exact: true }).click()
   await expect(page.getByTestId("workflow-builder-details").getByRole("textbox", { name: "Task name" })).toHaveValue("New task")
   await closeRail(page)
   await waitForDraftSave(page)
@@ -126,4 +130,86 @@ test("a Milestones task moves to another date from its card or its touch handle"
   const after = await loaded(page)
   expect(deadlineGroupOf(after.milestoneGraph!, added.key)?.id).toBe(later.id)
   expect(after.teamMap!.stepTeams[added.key]).toBe("workflow-leadership")
+})
+
+test("per-team Add and keyboard reorder persist across views and Undo preserves deadlines and ownership", async ({ page }) => {
+  const builder = await openGroupedWorkflow(page)
+  const add = () => builder.getByRole("button", { name: "Add task for Marketing, Event day", exact: true })
+  const initial = await loaded(page), initialKeys = new Set(initial.steps.map(step => step.key))
+  for (const title of ["First event update", "Second event update"]) {
+    await add().click()
+    const details = page.getByTestId("workflow-builder-details")
+    await expect(details.getByRole("textbox", { name: "Task name" })).toHaveValue("New task")
+    await details.getByRole("textbox", { name: "Task name" }).fill(title)
+    await closeRail(page)
+    await waitForDraftSave(page)
+  }
+  const baseline = await loaded(page)
+  const added = baseline.steps.filter(step => !initialKeys.has(step.key))
+  expect(added).toHaveLength(2)
+  expect(added.every(step => step.teamDefaultOwner && step.dependsOn?.length === 0 && baseline.teamMap?.stepTeams[step.key] === "workflow-marketing")).toBe(true)
+  expect(added.map(step => deadlineGroupOf(baseline.milestoneGraph, step.key)?.label)).toEqual(["Event day", "Event day"])
+  const [first, second] = added
+  const secondItem = builder.getByTestId(`workflow-task-${second.key}`)
+  await secondItem.press("Alt+ArrowUp")
+  await expect.poll(async () => {
+    const order = (await loaded(page)).milestoneGraph.taskDisplayOrder ?? []
+    return order.filter(key => key === first.key || key === second.key)
+  }).toEqual([second.key, first.key])
+  await builder.getByRole("button", { name: "Lanes", exact: true }).click()
+  const laneCell = builder.getByTestId(`workflow-lane-cell-workflow-marketing-${deadlineGroupOf(baseline.milestoneGraph, first.key)!.id}`)
+  const keys = [`workflow-task-${second.key}`, `workflow-task-${first.key}`]
+  expect(await laneCell.locator("[data-testid^='workflow-task-']").evaluateAll(items => items.map(item => item.getAttribute("data-testid"))).then(ids => ids.filter(id => id && keys.includes(id)))).toEqual(keys)
+  const ordered = await loaded(page)
+  expect(ordered.steps).toEqual(baseline.steps)
+  expect(ordered.teamMap).toEqual(baseline.teamMap)
+  expect(ordered.milestoneGraph.taskAnchors).toEqual(baseline.milestoneGraph.taskAnchors)
+  await builder.getByRole("button", { name: "Undo edit", exact: true }).click()
+  await expect.poll(async () => (await loaded(page)).milestoneGraph.taskDisplayOrder).toEqual(baseline.milestoneGraph.taskDisplayOrder)
+})
+
+test("chooses a confirmed default in Events and Ask, then recovers a deleted workflow", async ({ page }) => {
+  await openGroupedWorkflow(page)
+  await openMenu(page, "Workflow actions", "New workflow")
+  await page.getByLabel("Workflow name", { exact: true }).fill("Neighborhood workshop")
+  await page.getByRole("button", { name: "Add task for Operations, Event day", exact: true }).click()
+  await expect(page.getByLabel("Task name", { exact: true })).toHaveValue("New task")
+  await page.getByLabel("Task name", { exact: true }).fill("Book the room")
+  await closeRail(page)
+  await page.getByRole("button", { name: "Save version", exact: true }).click()
+  await expect(page.getByTestId("workflow-template-editor").getByText(/Version 1 saved/)).toBeVisible()
+  await openMenu(page, "Workflow actions", "Use by default")
+  const setDefault = page.getByRole("dialog", { name: "Use as default workflow?" })
+  await expect(setDefault).toBeVisible()
+  await setDefault.getByRole("button", { name: "Cancel" }).click()
+  expect((await readWorkflowState(page)).org.defaultWorkflowTemplateId).not.toBeTruthy()
+  await openMenu(page, "Workflow actions", "Use by default")
+  await setDefault.getByRole("button", { name: "Set default" }).click()
+  await expect(page.getByText("Default workflow saved")).toBeVisible()
+  const templateId = (await readWorkflowState(page)).org.defaultWorkflowTemplateId
+
+  await page.goto("/#/events")
+  await closeRail(page)
+  await page.getByTestId("new-event").click()
+  const eventPicker = page.getByTestId("plan-form").getByLabel("Workflow template", { exact: true })
+  await expect(eventPicker).toHaveValue(`${templateId}@1`)
+  await page.goto("/#/")
+  await ask(page, "Plan an event about March 3 for networking night with 50 people")
+  await expect(page.getByTestId("plan-form").last().getByLabel("Workflow template", { exact: true })).toHaveValue(`${templateId}@1`)
+
+  await openGroupedWorkflow(page)
+  await openMenu(page, "Workflow actions", "Delete workflow")
+  const remove = page.getByRole("dialog", { name: "Delete workflow?" })
+  await expect(remove.getByRole("button", { name: "Delete workflow" })).toBeDisabled()
+  await remove.getByLabel("Replacement default").selectOption("standard-event")
+  await remove.getByRole("button", { name: "Delete workflow" }).click()
+  await expect(page.getByRole("combobox", { name: "Saved workflow" })).toHaveValue("standard-event")
+  await expect(page.getByRole("combobox", { name: "Saved workflow" }).getByRole("option", { name: "Neighborhood workshop" })).toHaveCount(0)
+  await openMenu(page, "Workflow actions", "Manage versions")
+  await page.getByText("Deleted workflows (1)", { exact: true }).click()
+  await page.getByRole("button", { name: "Restore Neighborhood workshop", exact: true }).click()
+  await expect(page.getByRole("combobox", { name: "Saved workflow" })).toHaveValue(templateId)
+  await openMenu(page, "Workflow actions", "Manage versions")
+  await page.getByRole("button", { name: "Preview version 1", exact: true }).click()
+  await expect(page.getByRole("region", { name: "Preview version 1" }).getByText("Book the room")).toBeVisible()
 })

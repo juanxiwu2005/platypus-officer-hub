@@ -37,7 +37,7 @@ export function createWorkflowMilestoneGraph(steps: readonly StepTemplate[], ste
     teamBranches: [...groups.values()].map((group, index) => ({ id: `team-route-${index + 1}`, teamId: group.teamId, fromId: group.close ? after.at(-1) ?? days.at(-1)! : WORKFLOW_START, toId: group.close ? WORKFLOW_DONE : before[0] ?? days[0], stepIds: group.stepIds })),
     taskAnchors: Object.fromEntries(steps.map(step => {
       const timing = step.timing, anchor = step.anchor?.kind === "rule" || step.anchor?.kind === "target" ? step.anchor : undefined
-      return [step.key, { eventDayId: step.phase === "close" && !isAsuStep(step) ? days.at(-1)! : days[0], offsetDays: -(timing?.dueDays ?? anchor?.days ?? (step.phase === "close" ? -1 : 7)), unit: timing?.unit ?? anchor?.unit ?? "calendar" }]
+      return [step.key, { eventDayId: step.phase === "close" && !isAsuStep(step) ? days.at(-1)! : days[0], offsetDays: 0 - (timing?.dueDays ?? anchor?.days ?? (step.phase === "close" ? -1 : 7)), unit: timing?.unit ?? anchor?.unit ?? "calendar" }]
     })),
   }
 }

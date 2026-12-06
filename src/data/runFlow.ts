@@ -50,22 +50,23 @@ function planRunFlowEdit(state: DemoState, eventId: string, def: RunFlowDefiniti
   if (!def || !Array.isArray(def.steps) || !def.graph || typeof def.stepTeams !== "object" || def.stepTeams === null) return fail("The edited workflow is incomplete.")
   if (def.steps.length > MAX_STEPS) return fail(`A workflow can have up to ${MAX_STEPS} tasks.`)
   const teamIds = new Set(run.snapshot.teams.map(team => team.id))
-  const graphProblem = workflowMilestoneGraphError(def.graph, def.steps, teamIds)
-  if (graphProblem) return fail(graphProblem)
-  if (def.steps.some(step => !teamIds.has(def.stepTeams[step.key]))) return fail("Choose a team for every task.")
-
   const previousGraph = run.snapshot.milestoneGraph ?? createDisplayMilestoneGraph(run.snapshot.steps, run.snapshot.teamMap?.stepTeams ?? {})
   const { taskDisplayOrder: order, ...withoutOrder } = def.graph
   const { taskDisplayOrder: previousOrder, ...previousLayout } = withDefaultDeadlineGroups(previousGraph)
   const lastOrder = previousOrder ?? run.snapshot.taskDisplayOrder
-  if (sameJson(def.steps, run.snapshot.steps) && sameJson(def.stepTeams, run.snapshot.teamMap?.stepTeams ?? {})
+  const reorderOnly = !sameJson(order, lastOrder) && sameJson(def.steps, run.snapshot.steps)
+    && sameJson(def.stepTeams, run.snapshot.teamMap?.stepTeams ?? {})
     && (sameJson(withoutOrder, previousLayout) || sameJson(withoutOrder, previousGraph))
-    && !sameJson(order, lastOrder)) {
+  const graphProblem = workflowMilestoneGraphError(def.graph, def.steps, reorderOnly ? undefined : teamIds)
+  if (graphProblem) return fail(graphProblem)
+  if (reorderOnly) {
     const snapshot = run.snapshot.milestoneGraph
       ? { ...run.snapshot, milestoneGraph: { ...run.snapshot.milestoneGraph, taskDisplayOrder: order } }
       : { ...run.snapshot, taskDisplayOrder: order }
     return { error: null, next: { ...state, events: state.events.map(item => item.id === eventId ? { ...event, workflowRun: { ...run, snapshot } } : item) } }
   }
+  if (def.steps.some(step => !teamIds.has(def.stepTeams[step.key]))) return fail("Choose a team for every task.")
+
   const snapshot = { ...structuredClone(run.snapshot), steps: structuredClone(def.steps), milestoneGraph: structuredClone(def.graph), teamMap: { version: 1 as const, workflowId: run.templateId, ...run.snapshot.teamMap, stepTeams: { ...def.stepTeams } } }
   // A live copy can still reference an owner seat closed since the event was made.
   const previousByKey = new Map(run.snapshot.steps.map(step => [step.key, step]))

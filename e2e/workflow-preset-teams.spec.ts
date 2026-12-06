@@ -23,24 +23,17 @@ test("the original 46-step template opens fully grouped with four preset teams",
   await expect(builder.locator('[data-testid^="workflow-task-"]')).toHaveCount(46)
   const saved = await read(page)
   expect(saved.org.workflowTeams?.map(team => team.name)).toEqual(["Club leadership", "Operations", "Marketing", "Finance"])
-  // One lane per team branch: its pill names the team and counts its steps. Shared steps sit on the main line.
-  const pills = builder.locator('[data-testid^="workflow-branch-pill-"]')
-  const lanes = await pills.evaluateAll(elements => elements.map(element => ({ id: element.getAttribute("data-testid")!.replace("workflow-branch-pill-", ""), label: element.getAttribute("aria-label")! })))
-  expect(lanes.length).toBeGreaterThan(0)
-  expect(lanes.every(lane => /^.+ · \d+ steps?, edit branch$/.test(lane.label) && !lane.label.startsWith("Choose team"))).toBe(true)
-  const laneTeam = new Map(lanes.map(lane => [lane.id, lane.label.split(" · ")[0]]))
-  const dots = await builder.locator('[data-testid^="workflow-task-"]').evaluateAll(elements => elements.map(element => ({ key: element.getAttribute("data-testid")!.replace("workflow-task-", ""), branch: element.getAttribute("data-branch-id") })))
-  // Every branch dot sits in a lane that shows its pill; the lane's step count matches its dots.
-  for (const lane of lanes) expect(lane.label).toContain(`· ${dots.filter(dot => dot.branch === lane.id).length} step`)
+  await builder.getByRole("button", { name: "Lanes", exact: true }).click()
+  const lanes = builder.getByRole("region", { name: "Workflow deadlines and team lanes" })
+  await expect(lanes.getByRole("group")).toHaveCount(4)
   const maps = getWorkflowTemplates(saved)[0].versions[0].teamMap!.stepTeams
   for (const [key, count] of [["leadership", 1], ["operations", 25], ["marketing", 8], ["finance", 12]] as const) {
     const team = saved.org.workflowPresetTeamIds![key]!
     const name = saved.org.workflowTeams!.find(item => item.id === team)!.name
     expect(Object.values(maps).filter(id => id === team)).toHaveLength(count)
-    // Each mapped step is shown either in one of this team's lanes or on the shared main line.
-    const shown = dots.filter(dot => dot.branch ? laneTeam.get(dot.branch) === name : maps[dot.key] === team)
+    const shown = await lanes.getByRole("group", { name, exact: true }).locator('[data-testid^="workflow-task-"]').evaluateAll(elements => elements.map(element => element.getAttribute("data-testid")!.replace("workflow-task-", "")))
     expect(shown).toHaveLength(count)
-    expect(shown.every(dot => maps[dot.key] === team)).toBe(true)
+    expect(shown.every(key => maps[key] === team)).toBe(true)
   }
   expect(saved.nodes).toEqual(before.nodes)
   expect(EVENT_STEPS).toHaveLength(46)

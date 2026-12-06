@@ -18,7 +18,6 @@ export async function openWorkflow(page: Page) {
   await page.getByRole("button", { name: "Event workflows", exact: true }).click()
   await expect(page.getByTestId("workflow-builder")).toBeVisible()
   expect((await readWorkflowState(page)).org.workflowTeams?.length).toBeGreaterThan(0)
-  await openMenu(page, "Versions", "Apply role teams")
   await expect.poll(async () => Object.keys((await savedWorkflow(page))?.teamMap?.stepTeams ?? {}).length).toBeGreaterThan(0)
   await waitForDraftSave(page)
   return page.getByTestId("workflow-settings")

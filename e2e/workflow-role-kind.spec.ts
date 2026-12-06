@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test"
 import AxeBuilder from "@axe-core/playwright"
 import { closeRail } from "./helpers"
-import { insertedKey, openWorkflow, openWorkflowStep, savedWorkflow, savedWorkflowStep } from "./workflowLegacyHelpers"
+import { openWorkflow, openWorkflowStep, savedWorkflow, savedWorkflowStep } from "./workflowLegacyHelpers"
 
 test.beforeEach(async ({ page }) => {
   await page.route("**/api/**", route => route.fulfill({ status: 503, json: { message: "Offline workflow role check" } }))
@@ -39,7 +39,7 @@ test("changing the condition under Advanced updates the saved category and marke
   await panel.getByRole("button", { name: "Always", exact: true }).click()
   await expect.poll(async () => (await savedWorkflowStep(page, key))?.stepKind).toBe("core")
   await closeRail(page)
-  await expect(page.getByTestId(`workflow-task-${key}`)).not.toHaveClass(/\bis-situation\b/)
+  await expect(page.getByTestId(`workflow-task-${key}`)).not.toHaveClass(/\bis-conditional\b/)
   await page.reload(); await page.getByRole("button", { name: "Event workflows", exact: true }).click()
   const restored = await openWorkflowStep(page, key)
   await expect(restored.getByRole("button", { name: "Always", exact: true })).toHaveAttribute("aria-pressed", "true")
@@ -52,26 +52,18 @@ test("changing the condition under Advanced updates the saved category and marke
   await expect.poll(async () => (await savedWorkflowStep(page, key))?.stepKind).toBe("situation")
 })
 
-for (const { key, kind } of [{ key: "promotionItems", kind: "core" }, { key: "speakerPacket", kind: "situation" }]) {
-  for (const where of ["before", "after"]) {
-    test(`${where} a ${kind} step inherits its type, team and business branch`, async ({ page }) => {
-      await openWorkflow(page)
-      const before = (await savedWorkflow(page)).steps.map(step => step.key)
-      const team = (await savedWorkflow(page)).teamMap!.stepTeams[key]
-      const panel = await openWorkflowStep(page, key)
-      await panel.getByRole("button", { name: where === "before" ? "Add before" : "Add next", exact: true }).click()
-      const inserted = await insertedKey(page, before)
-      expect((await savedWorkflowStep(page, inserted))?.stepKind).toBe(kind)
-      expect((await savedWorkflowStep(page, inserted))?.placement?.branchId).toBe(kind === "core" ? "marketing" : "speaker")
-      expect((await savedWorkflow(page)).teamMap!.stepTeams[inserted]).toBe(team)
-      await closeRail(page)
-      // Core is the canvas default; only conditional (situation) steps carry a marker class.
-      const dot = page.getByTestId(`workflow-task-${inserted}`)
-      await expect(dot).toBeVisible()
-      if (kind === "core") await expect(dot).not.toHaveClass(/\bis-situation\b/)
-      else await expect(dot).toHaveClass(/\bis-situation\b/)
-      await page.getByRole("button", { name: "Undo edit", exact: true }).click()
-      await expect.poll(async () => !!(await savedWorkflowStep(page, inserted))).toBe(false)
-    })
-  }
-}
+
+test("adding to a team never copies the condition of another task in that team", async ({ page }) => {
+  await openWorkflow(page)
+  const initial = await savedWorkflow(page)
+  const original = await savedWorkflowStep(page, "speakerPacket")
+  await page.getByRole("button", { name: "Add task for Operations, T−14", exact: true }).click()
+  await expect(page.getByLabel("Task name", { exact: true })).toHaveValue("New task")
+  await expect.poll(async () => (await savedWorkflow(page)).steps.length).toBe(initial.steps.length + 1)
+  const fresh = (await savedWorkflow(page)).steps.find(item => !initial.steps.some(step => step.key === item.key))!
+  expect(fresh.stepKind).toBe("core")
+  expect(fresh.cond).toBeUndefined()
+  expect(fresh.customCond).toBeUndefined()
+  expect(fresh.dependsOn).toEqual([])
+  expect(await savedWorkflowStep(page, "speakerPacket")).toEqual(original)
+})

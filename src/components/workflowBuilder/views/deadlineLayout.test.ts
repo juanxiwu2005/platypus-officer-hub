@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest"
 import { addDeadlineGroup, deadlineGroupOf } from "../../../engine/deadlineGroups"
 import { workflowMilestoneGraphError } from "../../../engine/workflowMilestones"
 import { adaptiveWorkflowFixture, FIXTURE_TEAMS } from "../../../test/fixtures/adaptiveWorkflowFixture"
-import { cellId, milestoneSections, moveTasksToCell, NO_TEAM_ID, viewCells, viewColumns, viewRows } from "./deadlineLayout"
+import { cellId, milestoneSections, moveTasksToCell, reorderTaskInCell, NO_TEAM_ID, viewCells, viewColumns, viewRows } from "./deadlineLayout"
 
 const teams = FIXTURE_TEAMS
 const labels = (columns: { label: string }[]) => columns.map(column => column.label)
@@ -43,6 +43,19 @@ describe("deadline view layout", () => {
     expect(byLabel["T−45"]).toEqual([])
     expect(byLabel["T−14"]).toEqual(["Operations", "Finance", "Marketing"])
     expect(byLabel["T+7"]).toEqual(["Administration"])
+  })
+
+  it("keeps display ranks out of dates, teams, prerequisites and neighboring cells", () => {
+    const snapshot = adaptiveWorkflowFixture(), cell = cellId("team-ops", "group-60")
+    const keys = viewCells(snapshot, teams, []).get(cell)!
+    const next = reorderTaskInCell(snapshot, keys[1], keys[0], true)
+    expect(viewCells(next, teams, []).get(cell)).toEqual([keys[1], keys[0], ...keys.slice(2)])
+    expect(next.steps).toBe(snapshot.steps)
+    expect(next.stepTeams).toBe(snapshot.stepTeams)
+    expect(next.milestoneGraph?.taskAnchors).toBe(snapshot.milestoneGraph?.taskAnchors)
+    expect(next.milestoneGraph?.teamBranches).toBe(snapshot.milestoneGraph?.teamBranches)
+    expect(reorderTaskInCell(next, keys[1], keys[0], true)).toBe(next)
+    expect(reorderTaskInCell(next, keys[1], "ops-reservation", true)).toBe(next)
   })
 
   it("moves one task to another team and group as one snapshot, warning when it is later", () => {

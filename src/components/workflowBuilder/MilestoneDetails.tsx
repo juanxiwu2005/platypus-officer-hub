@@ -123,7 +123,8 @@ function TaskDetails({ step, graph, snapshot, state, teams, policy, eventDate, o
   const due = workflowMilestoneTaskDate(graph, step.key, eventDate)
   const teamId = (graph.deadlineGroups ? snapshot.stepTeams[step.key] : route?.teamId ?? snapshot.stepTeams[step.key]) ?? ""
   const groups = graph.deadlineGroups ? sortedDeadlineGroups(graph).flatMap(item => item.bindings) : null
-  const group = deadlineTaskBinding(graph, step.key) ?? deadlineGroupOf(graph, step.key)
+  const boundGroup = deadlineTaskBinding(graph, step.key)
+  const group = boundGroup ?? (locked ? deadlineGroupOf(graph, step.key) : null)
   const owners = ownerContext(state, teams), teamDefault = teamDefaultOwner(owners, teamId || undefined, event?.teamLeads?.[teamId])
   const ownerLabels = roleLabels(state.roles)
   const ownerOptions = ownerGroups(owners)
@@ -145,6 +146,7 @@ function TaskDetails({ step, graph, snapshot, state, teams, policy, eventDate, o
       {groups ? <>
         <div className="wfb-pills" role="group" aria-label="Deadline">{groups.map(item => <button type="button" className="chip" key={item.id} disabled={locked} aria-pressed={item.id === group?.id} onClick={() => { if (item.id !== group?.id) chooseGroup(item.id) }}>{item.label}</button>)}</div>
         {locked && <p className="small muted">School deadline: the rule engine sets this date.</p>}
+        {!locked && !boundGroup && <p className="small muted">This task keeps its original deadline. Choose a group to change it.</p>}
         {deadlineNote && <p className={`small ${deadlineNote.error ? "late-text" : "wfb-note"}`} role={deadlineNote.error ? "alert" : "status"}>{deadlineNote.text}</p>}
       </> : <>
         <label>Event day<select disabled={locked} value={anchor.eventDayId} onChange={event => anchorPatch({ eventDayId: event.target.value })}>{graph.eventDays.map((day, index) => <option value={day.id} key={day.id}>Day {index + 1} · {day.title}</option>)}</select></label>

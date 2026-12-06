@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 import type { DemoState } from "./types"
 import type { CommandOp } from "../lib/commands"
+import { withDefaultDeadlineGroups } from "../engine/deadlineGroups"
 import { sanitizeOps } from "../lib/commands"
 import { seedDemo } from "./seed"
 import { EVENT_CHECKLIST } from "./eventChecklist"
@@ -38,6 +39,23 @@ const definitionOf = (snapshot: BuilderSnapshot): RunFlowDefinition => ({ steps:
 const runNodes = (state: DemoState) => state.nodes.filter(node => node.eventId === "run-1")
 
 describe("editRunFlow", () => {
+  it("saves and undoes display order on old events without rebuilding any operational tasks", () => {
+    const { state, event } = templateEvent()
+    const before = builderOf(state)
+    const graph = withDefaultDeadlineGroups(before.milestoneGraph!)
+    expect(event.workflowRun!.snapshot.milestoneGraph).toBeUndefined()
+    const order = before.steps.slice(0, 2).map(step => step.key).reverse()
+    const ordered = editRunFlow(state, event.id, definitionOf({ ...before, milestoneGraph: { ...graph, taskDisplayOrder: order } }))
+    const snapshot = ordered.events.find(item => item.id === event.id)!.workflowRun!.snapshot
+    expect(snapshot.milestoneGraph).toBeUndefined()
+    expect(snapshot.taskDisplayOrder).toEqual(order)
+    expect(runMilestoneGraph(snapshot).taskDisplayOrder).toEqual(order)
+    expect(ordered.nodes).toBe(state.nodes)
+    const reverted = editRunFlow(ordered, event.id, definitionOf({ ...before, milestoneGraph: graph }))
+    expect(reverted.nodes).toBe(state.nodes)
+    expect(reverted.events.find(item => item.id === event.id)!.workflowRun!.snapshot).toEqual(event.workflowRun!.snapshot)
+  })
+
   it("moves a task to another team branch and keeps its id, owner, status and work", () => {
     const { state } = templateEvent()
     const before = builderOf(state), graph = before.milestoneGraph!
