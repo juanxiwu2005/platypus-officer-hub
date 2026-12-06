@@ -145,7 +145,7 @@ test("a short session is exported whole: walkthrough, a reminder, clicks, a rule
   i = find(i, e => e.type === "completeSetup" && e.applied, "the club was created")
   i = find(i, e => e.type === "ui.click" && p(e).name === c.founder.ready.today && p(e).to === "/", "Go to Reminders")
   i = find(i, e => e.type === "ui.click" && p(e).route === "/settings" && p(e).name === "Turn off automatic sending", "the reminder choice was confirmed in Settings")
-  i = find(i, e => e.type === "saveClubRules" && e.applied, "the confirmed reminder choice was saved")
+  i = find(i, e => e.type === "saveClubSettings" && e.applied, "the confirmed reminder choice was saved")
   i = find(i, e => e.type === "ui.ask" && p(e).question === "Remind Riley about the workshop checklist", "the reminder request")
   i = find(i, e => e.type === "ui.click" && p(e).name === "Open the draft" && p(e).area === "answer", "Open the draft")
   i = find(i, e => e.type === "ui.details" && p(e).action === "open" && p(e).kind === "nudge", "the reminder opened in Details")
