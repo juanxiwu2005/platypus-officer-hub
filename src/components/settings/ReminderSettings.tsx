@@ -52,6 +52,7 @@ export default function ReminderSettings() {
 
   const dates = { ...REMINDER_EXAMPLE, delay: personalDelay(person.latestStartReminderDelay) }
   const resolved = datedReminderRules(value.reminderRules, dates)
+  const combinedWithDue = resolved.some(item => item.rule.anchor === "due") && resolved.some(item => item.rule.anchor === "latest_start" && item.day === dates.due)
   const displayOrder = [...resolved.map(r => r.rule), ...value.reminderRules.filter(rule => !resolved.some(r => r.rule.id === rule.id))]
   const labels = new Map(displayOrder.map((rule, i) => [rule.id, ruleName(i)]))
   const [adding, setAdding] = useState(false)
@@ -92,9 +93,10 @@ export default function ReminderSettings() {
       </div>
       {dates.delay > 0 && <p className="st-line">Your latest-start reminder delay is {dates.delay} calendar {dates.delay === 1 ? "day" : "days"}. <Link to="/settings?tab=me">About Me</Link></p>}
       <ReminderRuleTimeline dates={dates} resolved={resolved} labels={labels} changeOffset={changeOffset} readOnly={!!readOnly} />
+      {combinedWithDue && <p className="st-line">The due-day reminder also covers latest start on {weekday(dates.due)}.</p>}
       <div className="rr-rules" aria-label="Reminder rules">
         {displayOrder.map(rule => <div key={rule.id} className="rr-rule">
-          <span><b>{labels.get(rule.id)}</b> · {REMINDER_ANCHORS[rule.anchor]}</span>
+          <span><b>{labels.get(rule.id)}</b> · {REMINDER_ANCHORS[rule.anchor]}{!resolved.some(item => item.rule.id === rule.id) && <small> · Outside this example</small>}</span>
           {offsetAnchor(rule.anchor) && <select value={rule.days} aria-label={`${labels.get(rule.id)} offset`}
             onChange={e => changeOffset(rule.id, Number(e.target.value))}>
             {Array.from({ length: MAX_REMINDER_OFFSET }, (_, i) => i + 1).map(days => <option key={days} value={days}>{days} {days === 1 ? "day" : "days"}</option>)}

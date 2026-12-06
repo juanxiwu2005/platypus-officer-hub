@@ -35,7 +35,7 @@ export function ReminderRuleTimeline({ dates, resolved, labels, changeOffset, re
         const active = drag?.id === rule.id ? drag : null
         const preview = active ? addDays(due, rule.anchor === "before_due" ? -active.offset : active.offset) : day
         const column = Math.max(1, Math.min(count, dateIndex(preview) + 1))
-        const label = `${labels.get(rule.id)} · ${weekday(preview)} · ${REMINDER_ANCHORS[rule.anchor]}`
+        const label = `${i + 1}. ${labels.get(rule.id)} · ${weekday(preview)} · ${REMINDER_ANCHORS[rule.anchor]}`
         return <div key={rule.id} className="rr-node" style={{ "--rr-column": column, "--rr-row": i + 2 } as CSSProperties}>
           {editable(rule) ? <button className="rr-dot" type="button" aria-label={label} title={label}
             onPointerDown={event => {
