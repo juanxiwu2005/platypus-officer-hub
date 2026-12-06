@@ -34,7 +34,7 @@ export function PersonRow({ p, mode, forecast, sendingAll, reveal = 0, onAction,
   const { state, getState, tryDispatch, persistenceFailed } = useStore()
   const [open, setOpen] = useState(standalone)
   const [busy, setBusy] = useState(false)
-  const [copied, setCopied] = useState(false)
+  const [copied, setCopied] = useState<string | null>(null)
   const [note, setNote] = useState("")
   const toggle = useRef<HTMLButtonElement>(null)
   // "I review, then Platypus sends" (and no mode yet, DECISIONS §7a): the lead records the email Platypus sends.
@@ -85,6 +85,7 @@ export function PersonRow({ p, mode, forecast, sendingAll, reveal = 0, onAction,
   const shown = open ? [note, problem].filter(Boolean).join(" ") : note || (blocker ?? "")
   const editing = editable && !!prepared && !!drafts && draft?.base.groupId === prepared.groupId ? draft : null
   const draftText = prepared && editable && !blocker ? ((editing && drafts?.draftEditFor(editing, prepared.digest)) || prepared.digest) : null
+  const draftBody = draftText ? `${draftText.subject}\n\n${draftText.body}` : null
   const address = prepared?.digest.intendedEmail
   const draftUrl = address && draftText ? `mailto:${encodeURIComponent(address)}?subject=${encodeURIComponent(draftText.subject)}&body=${encodeURIComponent(draftText.body)}` : null
   const preparing = !problem && !persistenceFailed && <p className="small muted" role="status">Preparing the email…</p>
@@ -116,9 +117,9 @@ export function PersonRow({ p, mode, forecast, sendingAll, reveal = 0, onAction,
           <Suspense fallback={preparing}><DraftEditor draft={editing} name={p.name} /></Suspense>
           <div className="action-row">
             {draftUrl && <a className="btn small" href={draftUrl}>Open email draft</a>}
-            {draftText && <button className="btn small" type="button" onClick={() => {
-              void navigator.clipboard?.writeText(`${draftText.subject}\n\n${draftText.body}`).then(() => setCopied(true), () => setNote("Could not copy the draft."))
-            }}>{copied ? "Copied" : "Copy draft"}</button>}
+            {draftBody && navigator.clipboard && <button className="btn small" type="button" onClick={() => {
+              void navigator.clipboard.writeText(draftBody).then(() => setCopied(draftBody), () => setNote("Could not copy the draft."))
+            }}>{copied === draftBody ? "Copied" : "Copy draft"}</button>}
             <button type="button" className="btn small" data-testid="rq-mark-sent" disabled={busy || sendingAll || persistenceFailed || !address || !draftText}
               onClick={event => record("manual", event.detail)}>{busy ? "Recording…" : "Mark as sent"}</button>
           </div>
