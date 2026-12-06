@@ -1,7 +1,8 @@
 import type { DemoState, Node, StepTemplate, WorkflowMilestoneGraph } from "./types"
-import { buildEventNodes } from "../engine/playbooks"
+import { buildEventNodes, stepsFor } from "../engine/playbooks"
+import { generationSteps } from "../engine/eventQuestions"
 import { applySchedule, topoOrder } from "../engine/schedule"
-import { workflowMilestoneGraphError, workflowMilestoneSteps } from "../engine/workflowMilestones"
+import { workflowMilestoneGraphError } from "../engine/workflowMilestones"
 import { cannotDelete } from "../lib/flowEdit"
 import { MAX_STEPS } from "../engine/workflow"
 import { lazyActions } from "./lazyActions"
@@ -12,9 +13,9 @@ import { lazyActions } from "./lazyActions"
  * event's chart keeps the Settings look and shows every edit. The template itself is never changed.
  *
  * Saving rebuilds the event's task structure from the edited copy and keeps every task's work: a task that stays keeps
- * its id, owner, status, notes, links and dates set by people; only its title, team, branch, dependencies and timing follow
- * the edit. A new step becomes a new task. A step taken out removes its task, unless the task has work on it or an
- * ASU rule needs it.
+ * its id, owner, status, notes, links and dates set by people. Definition changes apply to its title, team, branch, timing
+ * and authored prerequisites, keeping independent live dependency edits. A new step becomes a new task. A step taken out removes
+ * its task, unless the task has work on it or an ASU rule needs it.
  */
 export interface RunFlowDefinition { steps: StepTemplate[]; stepTeams: Record<string, string>; graph: WorkflowMilestoneGraph }
 
@@ -48,7 +49,7 @@ function planRunFlowEdit(state: DemoState, eventId: string, def: RunFlowDefiniti
 
   const snapshot = { ...structuredClone(run.snapshot), steps: structuredClone(def.steps), milestoneGraph: structuredClone(def.graph), teamMap: { version: 1 as const, workflowId: run.templateId, ...run.snapshot.teamMap, stepTeams: { ...def.stepTeams } } }
   const edited = { ...event, workflowRun: { ...run, snapshot } }
-  const generated = buildEventNodes(edited, state.roles, { steps: workflowMilestoneSteps(snapshot.steps, snapshot.milestoneGraph), branches: snapshot.branches, mode: snapshot.kind, explicitOwnersOnly: true, restoreMissingCore: false })
+  const generated = buildEventNodes(edited, state.roles, { steps: generationSteps(snapshot), branches: snapshot.branches, mode: snapshot.kind, explicitOwnersOnly: true, restoreMissingCore: false })
 
   const mine = state.nodes.filter(node => node.eventId === eventId)
   const ofRun = (node: Node) => node.workflowSource?.runId === run.id
@@ -63,20 +64,30 @@ function planRunFlowEdit(state: DemoState, eventId: string, def: RunFlowDefiniti
     if (hasWork(node)) return fail(`“${node.title}” has work on it, so it stays.`)
   }
 
+  // Compare the previous and edited definitions. A separate live change (for example, via Ask) stays in the event.
+  const gone = new Set(removed.map(node => node.id))
+  const previousSteps = stepsFor(event, generationSteps(run.snapshot), run.snapshot.branches, { requireCore: run.snapshot.kind !== "custom", restoreMissingCore: false })
+  const previousLinks = new Map(previousSteps.map(step => [
+    step.key, new Set((step.dependsOn ?? []).map(key => byStep.get(key)?.id).filter((id): id is string => !!id)),
+  ]))
   const rebuilt = generated.map(fresh => {
     const id = idOf.get(fresh.id)!
-    const dependsOn = fresh.dependsOn.map(dep => idOf.get(dep)).filter((dep): dep is string => !!dep)
+    const authored = fresh.dependsOn.map(dep => idOf.get(dep)).filter((dep): dep is string => !!dep)
     const teamId = snapshot.teamMap.stepTeams[fresh.stepKey!]
     const live = byStep.get(fresh.stepKey!)
     if (live) {
+      const previous = previousLinks.get(fresh.stepKey!)
+      const dependsOn = [...new Set([
+        ...live.dependsOn.filter(dep => !gone.has(dep) && (!previous?.has(dep) || authored.includes(dep))),
+        ...authored.filter(dep => !previous?.has(dep)),
+      ])]
       const structure = Object.fromEntries(STRUCTURE.map(key => [key, key === "dependsOn" ? dependsOn : key === "teamId" ? teamId : (fresh as unknown as Record<string, unknown>)[key]]))
       return { ...live, ...structure } as Node
     }
-    return { ...fresh, id, dependsOn, teamId, workflowSource: { runId: run.id, templateId: run.templateId, templateVersion: run.templateVersion, templateStepId: fresh.stepKey! }, assignedOn: state.today, ownerVersion: 0, acceptedOn: fresh.ownerId ? state.today : null } as Node
+    return { ...fresh, id, dependsOn: authored, teamId, workflowSource: { runId: run.id, templateId: run.templateId, templateVersion: run.templateVersion, templateStepId: fresh.stepKey! }, assignedOn: state.today, ownerVersion: 0, acceptedOn: fresh.ownerId ? state.today : null } as Node
   })
   if (rebuilt.some(node => state.nodes.some(other => other.id === node.id && other.eventId !== eventId))) return fail("A task with this ID already exists.")
   // Tasks of this event that are not part of the saved workflow (a linked club task, a step added another way) stay as they are.
-  const gone = new Set(removed.map(node => node.id))
   const others = mine.filter(node => !ofRun(node)).map(node => node.dependsOn.some(dep => gone.has(dep)) ? { ...node, dependsOn: node.dependsOn.filter(dep => !gone.has(dep)) } : node)
   const eventNodes = [...rebuilt, ...others]
   if (topoOrder(eventNodes).looped.length) return fail("A task cannot wait for itself through other tasks.")

@@ -40,6 +40,11 @@ export function createWorkflowMilestoneGraph(steps: readonly StepTemplate[], ste
   }
 }
 
+/** An event without an authored graph gets stations for display while its tasks retain their existing prerequisites. */
+export function createDisplayMilestoneGraph(steps: readonly StepTemplate[], stepTeams: Readonly<Record<string, string>>): WorkflowMilestoneGraph {
+  return { ...createWorkflowMilestoneGraph(steps, stepTeams), routeDependencies: false }
+}
+
 const object = (value: unknown): value is Record<string, unknown> => !!value && typeof value === "object" && !Array.isArray(value)
 const text = (value: unknown, max: number, empty = false): value is string => typeof value === "string" && (empty || !!value.trim()) && value.length <= max
 const endpoint = (value: unknown): boolean => object(value) && text(value.title, 120) && text(value.details, 2000, true)

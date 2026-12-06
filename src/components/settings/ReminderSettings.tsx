@@ -25,7 +25,7 @@ import {
  * control, because nothing reads them yet (REVIEW §2). Each officer's own extra days are in My preferences. The reminder centre's
  * "Choose how reminders go out" links here with ?reminders=1.
  */
-type Draft = { reminderMode: ClubRules["reminderMode"]; timeline: TimelineValues }
+type Draft = { reminderMode: ReminderMode | undefined; timeline: TimelineValues }
 
 const MODE_WARNING: Record<ReminderMode, string> = {
   auto_email: "Platypus will record scheduled reminders automatically, without a draft for approval. This preview does not send email.",
@@ -43,8 +43,12 @@ export default function ReminderSettings() {
   const { value, set, status } = useSectionSave<Draft>({
     saved,
     save: draft => {
-      const rules: Partial<ClubRules> = { ...(draft.reminderMode ? { reminderMode: draft.reminderMode } : {}), ...timelineRules(draft.timeline) }
-      const now = getState(), problem = validateDefaults(mergeRules(now.org.settings, rules), now)
+      const now = getState()
+      const modePatch = draft.reminderMode !== undefined || now.org.settings.reminderMode !== undefined
+        ? { reminderMode: draft.reminderMode ?? null }
+        : {}
+      const rules: Partial<ClubRules> = { ...timelineRules(draft.timeline), ...modePatch }
+      const problem = validateDefaults(mergeRules(now.org.settings, rules), now)
       return problem ? { ok: false, reason: "invalid", message: problem } : trySave({ type: "saveClubRules", rules })
     },
   })

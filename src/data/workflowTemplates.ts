@@ -7,7 +7,7 @@ import { isAsuStep } from "../engine/workflowPolicy"
 import { presetWorkflowStepTeams } from "./workflowTeamDefaults"
 import { sequenceTeamSteps, sequenceTeamStepsForDraft } from "../engine/workflowSequence"
 import { RULES } from "./rules"
-import { createWorkflowMilestoneGraph, withEventDayCount, workflowMilestoneGraphError, workflowMilestoneSteps } from "../engine/workflowMilestones"
+import { createDisplayMilestoneGraph, createWorkflowMilestoneGraph, withEventDayCount, workflowMilestoneGraphError, workflowMilestoneSteps } from "../engine/workflowMilestones"
 import { sameJson } from "../lib/sameJson"
 import { customConditionsError } from "../engine/eventQuestions"
 import { holdsSeat } from "./seats"
@@ -305,7 +305,7 @@ function executionTeamSnapshot(s: DemoState, version: WorkflowTemplateVersion) {
  */
 export function eventLengthChoices(s: DemoState, version: WorkflowTemplateVersion): (1 | 2)[] {
   const { teamIds, stepTeams } = executionTeamSnapshot(s, version)
-  const graph = version.milestoneGraph ?? createWorkflowMilestoneGraph(version.steps, stepTeams)
+  const graph = version.milestoneGraph ?? createDisplayMilestoneGraph(version.steps, stepTeams)
   return workflowMilestoneGraphError(withEventDayCount(version.steps, graph, 2), version.steps, teamIds) ? [1] : [1, 2]
 }
 
@@ -345,7 +345,7 @@ export function instantiateWorkflowTemplate(s: DemoState, event: Event, selectio
   // second day; one day on such a version leaves the copy as it always was.
   if (selection.eventDays !== undefined) {
     if (selection.eventDays !== 1 && selection.eventDays !== 2) return fail("An event lasts one or two days.")
-    const graph = snapshot.milestoneGraph ?? (selection.eventDays === 2 ? createWorkflowMilestoneGraph(snapshot.steps, stepTeams) : undefined)
+    const graph = snapshot.milestoneGraph ?? (selection.eventDays === 2 ? createDisplayMilestoneGraph(snapshot.steps, stepTeams) : undefined)
     if (graph) {
       snapshot.milestoneGraph = withEventDayCount(snapshot.steps, graph, selection.eventDays)
       if (snapshot.milestoneGraph.eventDays.length !== selection.eventDays || workflowMilestoneGraphError(snapshot.milestoneGraph, snapshot.steps, teamIds)) return fail("This workflow cannot be set to that event length.")

@@ -41,33 +41,36 @@ export interface HandoverStep {
   detail: string
 }
 
-const holderOf = (s: DemoState, fn: string) => s.roles.find(r => r.fn === fn)?.holderId ?? null
+const presidentId = (s: DemoState) => s.roles.find(r => r.fn === "president")?.holderId ?? null
+const vicePresidentIds = (s: DemoState): string[] => s.roles
+  .filter(role => role.fn === "vice_president" && s.people.some(person =>
+    person.id === role.holderId && person.roleId === role.id && !person.leftOn && !person.incomingFor))
+  .map(role => role.holderId!)
 const recordOf = (s: DemoState, roleId: string): RoleHandoff | undefined => s.handoffRoles.find(r => r.roleId === roleId)
 
 /**
  * The person who acts as "the president" for this role's handover (steps 1, 4 and 5): the president, except for the President
- * role itself, where the vice president acts, or the president when no vice president holds office.
+ * role itself, where the first vice president who holds office acts unless a vice president is the incoming successor.
  */
 export function handoverLeadId(s: DemoState, roleId: string): string | null {
   const role = s.roles.find(r => r.id === roleId)
-  const president = holderOf(s, "president")
+  const president = presidentId(s)
   if (role?.fn !== "president") return president
-  // Amendment §1.7a (2026-11-30): when the vice president is the named next president, the president leads instead, so nobody
-  // leads their own handover.
-  const vp = holderOf(s, "vice_president")
-  return vp && recordOf(s, roleId)?.incomingId !== vp ? vp : president
+  // Amendment §1.7a (2026-11-30): the president leads when a vice president is the named successor.
+  const vps = vicePresidentIds(s)
+  const incoming = recordOf(s, roleId)?.incomingId
+  return incoming && vps.includes(incoming) ? president : vps[0] ?? president
 }
 
 /**
  * Whether the viewer may name this person (a person id, or null for a new person) as the role's next officer (amendment §1.7a):
- * the lead may name anyone but themself; for the President role, only the president may name the vice president. The reducer and
+ * the lead may name anyone but themself; for the President role, only the president may name a vice president. The reducer and
  * the name step's list use the same rule.
  */
 export function mayNameSuccessor(s: DemoState, roleId: string, personId: string | null): boolean {
   const me = s.viewerId
   if (!me || personId === me) return false
-  const vp = holderOf(s, "vice_president")
-  if (s.roles.find(r => r.id === roleId)?.fn === "president" && vp && personId === vp) return holderOf(s, "president") === me
+  if (personId && s.roles.find(r => r.id === roleId)?.fn === "president" && vicePresidentIds(s).includes(personId)) return presidentId(s) === me
   return handoverLeadId(s, roleId) === me
 }
 
