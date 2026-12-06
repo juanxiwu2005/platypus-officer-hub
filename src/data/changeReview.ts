@@ -8,7 +8,7 @@ import { topoOrder } from "../engine/schedule"
 import { taskAnchor } from "../engine/taskDates"
 import { addNotices } from "./taskWorkflow"
 import { teamLeadsError, withTeamLeads } from "./teamLeads"
-import { findWorkflowTemplateVersion, instantiateWorkflowTemplate, publishedWorkflowTemplates, STANDARD_WORKFLOW_TEMPLATE_ID, workflowTemplateRunError } from "./workflowTemplates"
+import { findActiveWorkflowTemplateVersion, instantiateWorkflowTemplate, publishedWorkflowTemplates, STANDARD_WORKFLOW_TEMPLATE_ID, workflowTemplateRunError } from "./workflowTemplates"
 
 export { canLead }
 /**
@@ -78,8 +78,8 @@ export function validateReview(s: DemoState, raw: unknown, human: HumanInputs = 
   if ((op.op === "create_event" || (op.op === "add_node" && !op.eventId)) && human.date! < s.today) return "Pick a date from today on."
   if (op.op === "create_event") {
     const choice = eventWorkflowChoice(s, human)
-    const version = Number.isInteger(choice.templateVersion) ? findWorkflowTemplateVersion(s, choice.templateId, choice.templateVersion) : undefined
-    if (!version) return "Choose a saved workflow version before creating this event."
+    const version = Number.isInteger(choice.templateVersion) ? findActiveWorkflowTemplateVersion(s, choice.templateId, choice.templateVersion) : undefined
+    if (!version) return "Choose a saved workflow version from an active workflow before creating this event."
     const problem = workflowTemplateRunError(s, version)
     if (problem) return problem
     if (human.eventDays !== undefined) {
@@ -118,7 +118,7 @@ function newEvent(s: DemoState, op: Extract<CommandOp, { op: "create_event" }>, 
 export function draftEventNodes(s: DemoState, op: CommandOp, human: HumanInputs): Node[] {
   if (op.op !== "create_event" || !validDate(human.date ?? "")) return []
   const choice = eventWorkflowChoice(s, human)
-  if (!Number.isInteger(choice.templateVersion) || !findWorkflowTemplateVersion(s, choice.templateId, choice.templateVersion)) return []
+  if (!Number.isInteger(choice.templateVersion) || !findActiveWorkflowTemplateVersion(s, choice.templateId, choice.templateVersion)) return []
   const result = instantiateWorkflowTemplate(s, newEvent(s, op, "draft-event", human), { ...choice, runId: "draft-event" })
   return result.error ? [] : result.nodes
 }
@@ -143,7 +143,7 @@ export function newObjects(s: DemoState, op: CommandOp, id: string, human: Human
     if (s.events.some(event => event.id === id) || s.nodes.some(node => node.eventId === id)) return {}
     const event = newEvent(s, op, id, human)
     const choice = eventWorkflowChoice(s, human)
-    if (!Number.isInteger(choice.templateVersion) || !findWorkflowTemplateVersion(s, choice.templateId, choice.templateVersion)) return {}
+    if (!Number.isInteger(choice.templateVersion) || !findActiveWorkflowTemplateVersion(s, choice.templateId, choice.templateVersion)) return {}
     const result = instantiateWorkflowTemplate(s, event, choice)
     if (result.error) return {}
     // Team leads (option A, Juanxi 2026-11-28): only when the New event form chose them; other paths keep the workflow's owners.

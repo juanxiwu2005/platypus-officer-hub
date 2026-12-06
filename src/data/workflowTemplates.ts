@@ -81,6 +81,13 @@ export function findWorkflowTemplateVersion(s: DemoState, id: string, version?: 
   return version === undefined ? (template?.archivedOn || !template ? undefined : latestVersion(template)) : template?.versions.find(item => item.version === version)
 }
 
+/** Event creation uses active workflows. Historical views can still resolve archived versions. */
+export function findActiveWorkflowTemplateVersion(s: DemoState, id: string, version?: number): WorkflowTemplateVersion | undefined {
+  const template = getWorkflowTemplate(s, id)
+  if (!template || template.archivedOn) return undefined
+  return version === undefined ? latestVersion(template) : template.versions.find(item => item.version === version)
+}
+
 /** New UUID keys stay unchanged when task names, owners, time or canvas positions change. */
 export const newWorkflowStepId = (): string => crypto.randomUUID()
 export const newWorkflowTemplateId = (): string => crypto.randomUUID()
@@ -369,7 +376,7 @@ export function instantiateWorkflowTemplate(s: DemoState, event: Event, selectio
     return fail("This activity already exists. Its tasks were not replaced.")
   }
   if (s.events.some(candidate => candidate.workflowRun?.id === runId)) return fail("This workflow execution already belongs to another activity.")
-  const version = findWorkflowTemplateVersion(s, selection.templateId, selection.templateVersion)
+  const version = findActiveWorkflowTemplateVersion(s, selection.templateId, selection.templateVersion)
   if (!version) return fail("That saved workflow version is no longer available. Choose a saved workflow.")
   const problem = workflowTemplateRunError(s, version)
   if (problem) return fail(problem)
