@@ -1,6 +1,8 @@
 import { Suspense, lazy, useCallback, useEffect, useRef, useState } from "react"
 import { useSearchParams } from "react-router-dom"
 import { useStore } from "../data/store"
+import { pendingPlaybookReviewCount } from "../data/playbook"
+import { PlaybookReviewDot } from "../components/settings/PlaybookReviewDot"
 import { can } from "../data/capabilities"
 import { PageHead } from "../components/Page"
 import { SETTINGS_GROUPS, SETTINGS_TAB_LIST, SettingsNavContext, linkedSettingsTab, useSettingsNav, type SettingsGroup, type SettingsTab } from "../components/settings/settingsNav"
@@ -80,7 +82,7 @@ export default function Settings() {
   return <SettingsNavContext.Provider value={go}>
     <PageHead path="/settings" />
     <div className="settings">
-      <SettingsNav tabs={tabs} active={active} onChoose={go} />
+      <SettingsNav tabs={tabs} active={active} onChoose={go} pendingPlaybookReviews={pendingPlaybookReviewCount(state)} />
       <div className="settings-body"><SettingsSaves.Provider value={saves}><Suspense fallback={<Loading />}><TabBody tab={active} /></Suspense></SettingsSaves.Provider></div>
     </div>
   </SettingsNavContext.Provider>
@@ -118,7 +120,7 @@ function TeamsNote() {
  * The section list: a column beside the content on a computer; on a phone (720px and narrower) one row that scrolls sideways,
  * keeps the open section in view and fades at an edge that has more sections beyond it. Plain buttons, so Tab reaches each one.
  */
-function SettingsNav({ tabs, active, onChoose }: { tabs: readonly { id: SettingsTab; label: string; group: SettingsGroup }[]; active: SettingsTab; onChoose: (tab: SettingsTab) => void }) {
+function SettingsNav({ tabs, active, onChoose, pendingPlaybookReviews }: { tabs: readonly { id: SettingsTab; label: string; group: SettingsGroup }[]; active: SettingsTab; onChoose: (tab: SettingsTab) => void; pendingPlaybookReviews: number }) {
   const ref = useRef<HTMLElement>(null)
   const [edges, setEdges] = useState({ start: false, end: false })
   const measure = useCallback(() => {
@@ -150,7 +152,7 @@ function SettingsNav({ tabs, active, onChoose }: { tabs: readonly { id: Settings
       const id = `settings-group-${group.toLowerCase().replace(/\W+/g, "-")}`
       return <div key={group} className="settings-nav-group" role="group" aria-labelledby={id}>
         <span className="settings-nav-head" id={id}>{group}</span>
-        {inGroup.map(t => <button key={t.id} type="button" aria-current={active === t.id ? "page" : undefined} onClick={() => onChoose(t.id)}>{t.label}</button>)}
+        {inGroup.map(t => <button key={t.id} type="button" aria-current={active === t.id ? "page" : undefined} aria-describedby={t.id === "playbook" && pendingPlaybookReviews ? "settings-playbook-review" : undefined} onClick={() => onChoose(t.id)}>{t.label}{t.id === "playbook" && <PlaybookReviewDot count={pendingPlaybookReviews} testId="settings-playbook-review" />}</button>)}
       </div>
     })}
   </nav>

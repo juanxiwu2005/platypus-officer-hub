@@ -188,6 +188,7 @@ p { margin: 0; }
   .switch input::after { content: none; }
 }
 /* Buttons */
+.playbook-review-dot { display: inline-block; flex: none; width: var(--s3); height: var(--s3); margin-inline-start: var(--s2); border-radius: var(--r-circle); background: var(--late); vertical-align: middle; }
 .btn { display: inline-flex; align-items: center; gap: var(--s3); box-sizing: border-box; min-height: var(--control-h); padding: var(--s1) var(--control-px); border-radius: var(--control-r); border: 1px solid var(--line); background: var(--surface); cursor: pointer; font-size: var(--fs-md); line-height: 1.25; text-decoration: none; color: var(--ink); }
 .btn:hover { background: var(--surface-2); }
 .btn-primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }

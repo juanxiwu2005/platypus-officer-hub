@@ -153,13 +153,10 @@ test("mouse and touch can move a node to an empty branch without changing task f
   await moveToTeam(page, moved.key, branch.id, isMobile)
   await expect.poll(async () => (await current(page)).draft?.milestoneGraph?.teamBranches.find(item => item.id === branch.id)?.stepIds).toContain(moved.key)
   let changed = await save(page)
-  // §6a (Dec 5 2026): a task that still has its old team's default owner takes the new team's default (its lead, else
-  // its first role). Every other fact stays as it was.
-  const state = await read(page)
-  const newDefault = teams[1].leadRoleId ?? state.roles.find(role => role.fn !== "advisor" && state.org.workflowRoleTeams?.[role.id] === teams[1].id)!.id
+  // A new task follows its team when an event is created, without storing a fixed owner.
   const facts = (steps: typeof changed.steps) => steps.map(({ dependsOn: _pathEdge, ownerRoleId: _owner, fn: _fn, ...step }) => step)
   expect(facts(changed.steps)).toEqual(facts(original.steps))
-  expect(changed.steps.find(step => step.key === moved.key)?.ownerRoleId).toBe(newDefault)
+  expect(changed.steps.find(step => step.key === moved.key)).toMatchObject({ ownerRoleId: null, teamDefaultOwner: true })
   expect(changed.steps.find(step => step.key === original.steps[0].key)?.ownerRoleId).toBe(original.steps[0].ownerRoleId)
   expect(changed.milestoneGraph!.taskAnchors).toEqual(original.milestoneGraph!.taskAnchors)
   await expect(builder.getByTestId(`workflow-task-${moved.key}`)).toHaveAttribute("data-branch-id", branch.id)
@@ -171,7 +168,7 @@ test("mouse and touch can move a node to an empty branch without changing task f
   await page.getByRole("combobox", { name: "Team branch", exact: true }).selectOption(branch.id)
   changed = await save(page)
   expect(facts(changed.steps)).toEqual(facts(original.steps))
-  expect(changed.steps.find(step => step.key === moved.key)?.ownerRoleId).toBe(newDefault)
+  expect(changed.steps.find(step => step.key === moved.key)).toMatchObject({ ownerRoleId: null, teamDefaultOwner: true })
   expect(changed.teamMap?.stepTeams[moved.key]).toBe(teams[1].id)
   expect(await noOverflow(page)).toBeLessThanOrEqual(1)
 })

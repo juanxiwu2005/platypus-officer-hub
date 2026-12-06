@@ -8,6 +8,8 @@ import { sameJson } from "../lib/sameJson"
 import { cannotDelete } from "../lib/flowEdit"
 import { MAX_STEPS } from "../engine/workflow"
 import { retainedRuleError, workflowTemplateDraftError } from "./workflowTemplates"
+import { resolveTeamTaskOwners } from "./teamTaskOwner"
+import { holdsSeat } from "./seats"
 import { lazyActions } from "./lazyActions"
 
 /**
@@ -68,7 +70,8 @@ function planRunFlowEdit(state: DemoState, eventId: string, def: RunFlowDefiniti
     return fail("School deadlines come from the rule engine.")
   }
   const edited = { ...event, workflowRun: { ...run, snapshot } }
-  const generated = buildEventNodes(edited, state.roles, { steps: generationSteps(snapshot), branches: snapshot.branches, mode: snapshot.kind, explicitOwnersOnly: true, restoreMissingCore: false })
+  const steps = resolveTeamTaskOwners(state, generationSteps(snapshot), def.stepTeams, event.teamLeads)
+  const generated = buildEventNodes(edited, state.roles, { steps, branches: snapshot.branches, mode: snapshot.kind, explicitOwnersOnly: true, restoreMissingCore: false })
 
   const mine = state.nodes.filter(node => node.eventId === eventId)
   const ofRun = (node: Node) => node.workflowSource?.runId === run.id
@@ -103,7 +106,7 @@ function planRunFlowEdit(state: DemoState, eventId: string, def: RunFlowDefiniti
       const structure = Object.fromEntries(STRUCTURE.map(key => [key, key === "dependsOn" ? dependsOn : key === "teamId" ? teamId : (fresh as unknown as Record<string, unknown>)[key]]))
       return { ...live, ...structure } as Node
     }
-    return { ...fresh, id, dependsOn: authored, teamId, workflowSource: { runId: run.id, templateId: run.templateId, templateVersion: run.templateVersion, templateStepId: fresh.stepKey! }, assignedOn: state.today, ownerVersion: 0, acceptedOn: fresh.ownerId ? state.today : null } as Node
+    return { ...fresh, id, dependsOn: authored, teamId, workflowSource: { runId: run.id, templateId: run.templateId, templateVersion: run.templateVersion, templateStepId: fresh.stepKey! }, assignedOn: state.today, ownerVersion: 0, status: fresh.ownerId && holdsSeat(state, fresh.ownerId) ? "accepted" : "unclaimed", acceptedOn: fresh.ownerId && holdsSeat(state, fresh.ownerId) ? state.today : null } as Node
   })
   if (rebuilt.some(node => state.nodes.some(other => other.id === node.id && other.eventId !== eventId))) return fail("A task with this ID already exists.")
   // Tasks of this event that are not part of the saved workflow (a linked club task, a step added another way) stay as they are.

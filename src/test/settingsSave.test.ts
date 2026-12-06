@@ -18,6 +18,7 @@ import { linkKey, oldLinkKey, readCalendarLink, saveCalendarLink } from "../lib/
 import type { DemoState, LogEntry, OrgSettings } from "../data/types"
 
 /** Settings overhaul ④B and ⑥B (2026-12-02): one reducer per part of Settings, one home for defaults. Fictional seed club only. */
+import { applyForPerson } from "../server/core"
 const base = () => seedDemo("2026-10-22")
 const asMaya = (s: DemoState): DemoState => ({ ...s, viewerId: "maya" })
 afterEach(() => localStorage.clear())
@@ -297,5 +298,19 @@ describe("saveRoles and the role function (②B, wired at integration)", () => {
     const programs = vp.roles.find(r => r.fn === "programs")!
     const moved = vp.roles.map(r => r.id === programs.id ? { ...r, fn: "finance" as const } : r)
     expect(whyRefused(vp, { type: "saveRoles", roles: moved })).toMatchObject({ reason: "invalid" })
+  })
+})
+
+
+describe("About Me shares the officer directory", () => {
+  it("applies contact and preference deltas against the latest saved person", () => {
+    const initial = base()
+    const directory = applyForPerson(initial, "alex", [{ type: "saveDirectory", entries: [{ id: "maya", phone: "480-555-0107" }] }])
+    expect(directory.refused).toEqual([])
+    const own = { type: "saveProfile" as const, personId: "maya", fieldsOnly: true as const, patch: { email: "maya.fictional@example.org" } }
+    const merged = applyForPerson(directory.state, "maya", [own])
+    expect(merged.refused).toEqual([])
+    expect(merged.state.people.find(p => p.id === "maya")).toMatchObject({ phone: "480-555-0107", email: "maya.fictional@example.org" })
+    expect(applyForPerson(initial, "sam", [own]).refused).toEqual([0])
   })
 })

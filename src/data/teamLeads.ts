@@ -1,5 +1,6 @@
 import type { DemoState, Event, Node } from "./types"
 import { officers } from "./permissions"
+import { teamTaskOwner } from "./teamTaskOwner"
 import { holdsSeat } from "./seats"
 
 /**
@@ -25,7 +26,7 @@ const canLeadTeam = (choice: TeamLeadChoice, personId: string) => choice.members
 
 /**
  * The teams of a new event's tasks, with their members and the default lead: the officer of the team's lead role (People & teams),
- * else the member the workflow gives most of the team's tasks, else the first member. A team with no current member has no lead and keeps the workflow's owners.
+ * else the first eligible staffed role in team order. A team without an eligible officer has no default lead.
  * Only a member who holds their seat is a default lead (§11.5, src/data/seats.ts); one who has not joined yet can still be chosen.
  */
 export function teamLeadChoices(s: DemoState, nodes: Node[]): TeamLeadChoice[] {
@@ -35,11 +36,7 @@ export function teamLeadChoices(s: DemoState, nodes: Node[]): TeamLeadChoice[] {
     const work = nodes.filter(node => node.teamId === team.id)
     if (!work.length) return []
     const members = teamMembers(s, team.id)
-    const counts = new Map(members.map(id => [id, work.filter(node => node.ownerId === id).length]))
-    // The team's lead role, set in Settings › People & teams (DECISIONS §4), names the default when its officer holds their seat.
-    const named = s.roles.find(role => role.id === team.leadRoleId)?.holderId
-    const defaultLeadId = named && members.includes(named) && holdsSeat(s, named) ? named
-      : members.filter(id => holdsSeat(s, id)).reduce<string | null>((best, id) => best === null || counts.get(id)! > counts.get(best)! ? id : best, null)
+    const defaultLeadId = teamTaskOwner(s, team.id).role?.holderId ?? null
     return [{ teamId: team.id, name: team.name, steps: work.length, members, others: current.filter(id => !members.includes(id)), defaultLeadId }]
   })
 }
@@ -58,8 +55,8 @@ export function teamLeadsError(s: DemoState, nodes: Node[], leads: Record<string
 }
 
 /**
- * Every team gets a lead: the one chosen, else the default. Each task of a team with a lead goes to that lead, ready in their
- * To do (in Not claimed when the lead has not joined yet). Tasks without a team, or of a team with no current member, keep the workflow's owner.
+ * Each event gets its chosen or default team lead. Saved-workflow tasks follow that lead only when authored to use the team default.
+ * Legacy executions without a workflow snapshot keep their original team-lead workflow.
  */
 export function withTeamLeads(s: DemoState, event: Event, nodes: Node[], chosen: Record<string, string> | undefined): { event: Event; nodes: Node[] } {
   const leads: Record<string, string> = {}
@@ -69,10 +66,13 @@ export function withTeamLeads(s: DemoState, event: Event, nodes: Node[], chosen:
     if (lead) leads[choice.teamId] = lead
   }
   if (!Object.keys(leads).length) return { event, nodes }
+  const dynamic = event.workflowRun && new Set(event.workflowRun.snapshot.steps.filter(step => step.teamDefaultOwner).map(step => step.key))
   return {
     event: { ...event, teamLeads: leads },
     nodes: nodes.map(node => {
-      const lead = node.teamId ? leads[node.teamId] : undefined
+      if (dynamic && (!node.stepKey || !dynamic.has(node.stepKey))) return node
+      const lead = dynamic ? teamTaskOwner(s, node.teamId, node.teamId ? leads[node.teamId] : undefined).role?.holderId
+        : node.teamId ? leads[node.teamId] : undefined
       if (!lead || node.ownerId === lead) return node
       // A lead who has not joined yet is named, but the tasks wait in Not claimed until they accept them (§11.5).
       return holdsSeat(s, lead) ? { ...node, ownerId: lead, status: "accepted" as const, acceptedOn: s.today, assignedOn: s.today } : { ...node, ownerId: lead, status: "unclaimed" as const, acceptedOn: null, assignedOn: s.today }

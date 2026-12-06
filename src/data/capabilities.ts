@@ -67,18 +67,36 @@ export function withEventCreatorRoles(s: DemoState): DemoState {
 export const PERMISSION_RIGHTS: readonly PermissionRight[] = ["events.create", "events.editSteps", "budget.edit", "funding.advance", "changes.approve", "club.edit", "roles.edit", "invite", "workflow.edit", "reminders.edit", "onboarding.edit", "playbook.manage", "reports.review"]
 export interface PermissionBundle {
   id: string
+  module: string
   label: string
   rights: readonly PermissionRight[]
   where?: readonly SettingsTabId[]
 }
 export const PERMISSION_BUNDLES: readonly PermissionBundle[] = [
-  { id: "events", label: "Run events: create, edit, cancel or delete events, and edit steps and budgets", rights: ["events.create", "events.editSteps", "budget.edit"] },
-  { id: "funding", label: "Move funding requests forward", rights: ["funding.advance"] },
-  { id: "workflow", label: "Edit workflow templates and reminder rules, and send reminders", rights: ["workflow.edit", "reminders.edit"], where: ["workflow", "reminders"] },
-  { id: "club", label: "Set up the club: profile, teams, roles, the officer directory and onboarding", rights: ["club.edit", "roles.edit", "invite", "onboarding.edit"], where: ["club", "people", "onboarding"] },
-  { id: "playbook", label: "Edit and delete in the Playbook, and review reported answers", rights: ["playbook.manage", "reports.review"], where: ["playbook"] },
-  { id: "ask", label: "Approve changes Ask suggests", rights: ["changes.approve"] },
+  { id: "events", module: "Events", label: "Create, edit, cancel or delete events, and edit tasks and budgets", rights: ["events.create", "events.editSteps", "budget.edit"] },
+  { id: "funding", module: "Funding", label: "Advance funding requests from an event budget", rights: ["funding.advance"] },
+  { id: "workflow", module: "Event workflows and reminders", label: "Edit workflow templates and reminder rules, and send reminders", rights: ["workflow.edit", "reminders.edit"], where: ["workflow", "reminders"] },
+  { id: "club", module: "Club settings", label: "Manage the profile, teams, roles, officer directory, invites and onboarding", rights: ["club.edit", "roles.edit", "invite", "onboarding.edit"], where: ["club", "people", "onboarding"] },
+  { id: "playbook", module: "Playbook", label: "Manage club answers and tips, and review reports", rights: ["playbook.manage", "reports.review"], where: ["playbook"] },
+  { id: "ask", module: "Ask", label: "Approve suggested changes", rights: ["changes.approve"] },
 ]
+
+export const PERMISSION_RIGHT_LABELS: Readonly<Record<PermissionRight, string>> = {
+  "events.create": "Create, edit, cancel or delete events",
+  "events.editSteps": "Edit tasks in an event's flow",
+  "budget.edit": "Edit event budgets",
+  "funding.advance": "Advance funding requests",
+  "changes.approve": "Approve changes Ask suggests",
+  "club.edit": "Edit club profile",
+  "roles.edit": "Edit people and teams",
+  "invite": "Access officer invitation links",
+  "workflow.edit": "Edit event workflow templates",
+  "reminders.edit": "Edit reminder rules and send reminders",
+  "onboarding.edit": "Edit onboarding",
+  "playbook.manage": "Manage club answers and tips",
+  "reports.review": "Review reports",
+}
+
 const isRight = (value: unknown): value is PermissionRight => (PERMISSION_RIGHTS as readonly unknown[]).includes(value)
 /** Rights only the president's seat holds. They are not in the map and cannot be given to anyone, the VP included (DECISIONS §11.10). */
 export const PRESIDENT_ONLY: readonly Capability[] = ["roles.setFunction", "playbook.settings"]

@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEve
 import { createPortal } from "react-dom"
 import type { Person, Role, WorkflowTeam } from "../../data/types"
 import { ADVISOR_GROUP, NOT_IN_TEAM, TEAM_CHART, teamOrgChart, teamTone } from "../../engine/teamOrgChart"
+import { canMoveRoleToTeam } from "../../data/workflowTeamSettings"
 import { bossTitle, holderOf } from "../../data/roleEdits"
 
 export type RolesSelection = { kind: "role"; id: string } | { kind: "team"; id: string }
@@ -61,7 +62,7 @@ export function TeamOrgChart({ roles, people, teams, roleTeams, selected, onSele
     <div ref={scroller} className="rt-scroll" tabIndex={0} role="group" aria-label="Organization chart, scrolls sideways" onPointerDown={touch} onWheel={touch} onKeyDown={touch} onTouchStart={touch}>
       <div className="rt-canvas" style={{ width: chart.width, height: chart.height }}>
         <svg className="rt-lines" width={chart.width} height={chart.height} aria-hidden="true">
-          {chart.edges.map(e => <path key={`${e.from}-${e.to}`} className={e.kind === "advisory" ? "advisory" : undefined} d={e.d} />)}
+          {chart.edges.map(e => <path key={`${e.from}-${e.to}`} className={`${e.kind === "advisory" ? "advisory " : ""}${selected?.kind === "role" && selected.id === e.to ? "is-selected" : ""}`.trim() || undefined} d={e.d} />)}
         </svg>
         {chart.zones.map(z => {
           const label = z.name, pressed = selected?.kind === "team" && selected.id === z.teamId
@@ -75,14 +76,17 @@ export function TeamOrgChart({ roles, people, teams, roleTeams, selected, onSele
           const role = byId.get(n.id)!, who = officer(role), pressed = selected?.kind === "role" && selected.id === n.id, lead = isLead(role)
           const team = teamName(n.teamId) ?? NOT_IN_TEAM
           const title = n.title.trim() || "Untitled role"
-          const movable = !!onRoleTeam && !n.advisor
+          const movable = !!onRoleTeam && canMoveRoleToTeam(role)
+          const vicePresident = role.fn === "vice_president"
+          const labels = [vicePresident ? "Vice president" : "", lead ? "Team lead" : ""].filter(Boolean)
           return <div key={n.id} data-testid={`role-card-${n.id}`} data-role-team-drop={n.advisor ? undefined : n.teamId ?? ""} className={`rt-card ${n.tone === null ? "is-none" : `wfx-tone-${n.tone}`}${n.advisor ? " is-advisor" : ""}${role.holderId ? "" : " is-open"}${movable ? " has-menu" : ""}${pressed ? " is-selected" : ""}${drag?.roleId === n.id ? " is-dragging" : ""}`} style={{ left: n.x, top: n.y, width: C.cardW, height: n.height }}>
-            <button type="button" className="rt-card-main" aria-pressed={pressed} aria-label={`${title}, ${who}${lead ? " · Lead" : ""}`} title={`${title} · ${who}${lead ? " · Team lead" : ""}`}
+            <button type="button" className="rt-card-main" aria-pressed={pressed} aria-label={`${title}, ${who}${labels.length ? ` · ${labels.join(" · ")}` : ""}`} title={[title, who, ...labels].join(" · ")}
               onPointerDown={movable ? event => dragStart(event, n.id, n.teamId ?? "", title, who, n.tone) : undefined}
               onClick={event => { if (event.detail === 0 || !skipClick(n.id)) onSelect({ kind: "role", id: n.id }) }}>
-              <strong>{title}</strong>{" "}<span>{who}{lead && <b className="rt-lead"> · Lead</b>}</span>
+              <strong>{title}</strong>{" "}<span>{who}</span>
+              {labels.length > 0 && <div className="rt-card-badges" aria-hidden="true">{labels.map(label => <b className={label === "Vice president" ? "rt-designation" : "rt-lead"} key={label}>{label}</b>)}</div>}
             </button>
-            {onRoleTeam && !n.advisor && <button type="button" className="rt-card-team" data-testid="team-menu-button" aria-haspopup="menu" aria-expanded={menu?.roleId === n.id} aria-label={`Team for ${title}: ${team}`} title={`Team: ${team}`} onClick={event => { const anchor = event.currentTarget; setMenu(open => open?.roleId === n.id ? null : { roleId: n.id, anchor }) }}>
+            {onRoleTeam && movable && <button type="button" className="rt-card-team" data-testid="team-menu-button" aria-haspopup="menu" aria-expanded={menu?.roleId === n.id} aria-label={`Team for ${title}: ${team}`} title={`Team: ${team}`} onClick={event => { const anchor = event.currentTarget; setMenu(open => open?.roleId === n.id ? null : { roleId: n.id, anchor }) }}>
               <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M4 6l4 4 4-4" /></svg>
             </button>}
           </div>

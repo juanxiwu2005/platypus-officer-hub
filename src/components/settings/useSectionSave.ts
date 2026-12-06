@@ -32,7 +32,14 @@ export function rebaseDraft<T>(draft: T, base: T, saved: T): T {
   return merged as T
 }
 
-export function useSectionSave<T>({ saved, save, delay = 500 }: { saved: T; save: (value: T) => SaveResult; delay?: number }) {
+/** Only values edited in a draft, for a partial write and a scoped Undo. */
+export function changedFields<T extends object>(before: T, next: T): Partial<T> {
+  return Object.fromEntries(Object.entries(next).filter(([key, value]) => !same(value, before[key as keyof T]))) as Partial<T>
+}
+
+export function useSectionSave<T>({ saved, save, delay = 500, rebase = rebaseDraft }: {
+  saved: T; save: (value: T, before: T) => SaveResult; delay?: number; rebase?: (draft: T, base: T, saved: T) => T
+}) {
   const saves = useContext(SettingsSaves)
   const [value, setValue] = useState<T>(() => structuredClone(saved))
   const [status, setStatus] = useState<SaveState>({ kind: "idle" })
@@ -58,14 +65,14 @@ export function useSectionSave<T>({ saved, save, delay = 500 }: { saved: T; save
     retryStorage.current = null
     const before = latest.current.saved
     if (same(next, before)) { dirty.current = false; setStatus({ kind: "idle" }); return true }
-    const result = latest.current.save(next)
+    const result = latest.current.save(next, before)
     if (result.ok) {
       dirty.current = false
       own.current = { sent: next }
       const undo = (): boolean => {
         retryStorage.current = null
-        const back = latest.current.save(before)
-        if (back.ok) { own.current = null; dirty.current = false; put(structuredClone(before)); setStatus({ kind: "idle" }) }
+        const back = latest.current.save(before, next)
+        if (back.ok) { own.current = null; dirty.current = false; put(structuredClone(rebase(before, next, latest.current.saved))); setStatus({ kind: "idle" }) }
         else if (back.reason === "storage") { retryStorage.current = undo; setStatus({ kind: "failed", message: back.message, retry: undo }); return false }
         else setStatus({ kind: "refused", message: back.message })
         return true
@@ -82,7 +89,7 @@ export function useSectionSave<T>({ saved, save, delay = 500 }: { saved: T; save
       setStatus({ kind: "refused", message: result.message })
     }
     return true
-  }, [put])
+  }, [put, rebase])
 
   const flush = useCallback(() => {
     if (pending.current) return commit(latest.current.value)
@@ -111,7 +118,7 @@ export function useSectionSave<T>({ saved, save, delay = 500 }: { saved: T; save
     own.current = null
     if (mine && same(trimmed(saved), trimmed(mine.sent))) return
     const current = latest.current.value
-    const next = dirty.current ? rebaseDraft(current, from, saved) : saved
+    const next = dirty.current ? rebase(current, from, saved) : saved
     if (!same(current, next)) put(structuredClone(next))
   }, [savedKey])
   // Never drop a pending save: flush on unmount and when the page is hidden.

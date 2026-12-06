@@ -59,6 +59,7 @@ export type PlaybookAction =
   | { kind: "setSettings"; managers?: PlaybookSettings["managers"]; ownTips?: boolean }
   /** "This is wrong" on an answer: any current officer, once per answer. */
   | { kind: "report"; id: string; answerId: string; reason: PlaybookReportReason; note?: string }
+  | { kind: "reviewReport"; reportId: string }
   /** Undo right after a delete: puts the deleted answer back (whoever may delete it). Its reports do not come back. */
   | { kind: "restoreAnswer"; answer: PlaybookAnswer }
 
@@ -239,7 +240,7 @@ function sanitize(raw: Playbook, people: Person[]): Playbook {
     // One report per officer per answer, on an answer that is still there, by someone the club knows, with a known reason.
     const aids = new Set(answers.map(x => x.id)), ok = (x: PlaybookReport) => !!x && typeof x === "object" && typeof x.id === "string" && ID.test(x.id) && aids.has(x.answerId) && known.has(x.by) && REASONS.has(x.reason)
     reports = (r.reports as PlaybookReport[]).filter((x, i, all) => ok(x) && all.findIndex(y => ok(y) && (y.id === x.id || (y.answerId === x.answerId && y.by === x.by))) === i).slice(0, MAX_REPORTS)
-      .map(x => { const note = str(x.note, MAX_REPORT_NOTE); return keepIfSame<PlaybookReport>(x, { id: x.id, answerId: x.answerId, reason: x.reason, ...(note ? { note } : {}), by: x.by, on: date(x.on) }) })
+      .map(x => { const note = str(x.note, MAX_REPORT_NOTE); return keepIfSame<PlaybookReport>(x, { id: x.id, answerId: x.answerId, reason: x.reason, ...(note ? { note } : {}), by: x.by, on: date(x.on), ...(date(x.reviewedOn) ? { reviewedOn: date(x.reviewedOn) } : {}) }) })
   }
 
 
@@ -338,10 +339,27 @@ export function canEditAnswer(s: DemoState, a: PlaybookAnswer): boolean {
 }
 /** May the viewer delete this answer? The managers, for any answer except a school rule. */
 export const canDeleteAnswer = (s: DemoState, a: PlaybookAnswer): boolean => a.kind !== "rule" && playbookRights(s).manage
-/** The open reports on an answer, oldest first. */
-export const reportsOn = (s: DemoState, answerId: string): PlaybookReport[] => (playbookOf(s).reports ?? []).filter(x => x.answerId === answerId)
-/** May the viewer say "This is wrong"? Any current officer, once per answer. */
-export const canReport = (s: DemoState, a: PlaybookAnswer): boolean => playbookRights(s).write && !reportsOn(s, a.id).some(x => x.by === s.viewerId)
+/** A report is recorded once per officer and answer, including after review. */
+export const ownReportOn = (s: DemoState, answerId: string) => (playbookOf(s).reports ?? []).find(x => x.answerId === answerId && x.by === s.viewerId)
+/** Pending reports on one answer, oldest first. */
+export const reportsOn = (s: DemoState, answerId: string): PlaybookReport[] => (playbookOf(s).reports ?? []).filter(x => x.answerId === answerId && !x.reviewedOn)
+export const canReport = (s: DemoState, a: PlaybookAnswer): boolean => playbookRights(s).write && !ownReportOn(s, a.id)
+
+export function playbookReviewItems(s: DemoState) {
+  if (!can(s, "reports.review")) return []
+  const p = playbookOf(s)
+  return (p.reports ?? []).flatMap(report => {
+    const answer = p.answers.find(a => a.id === report.answerId)
+    return answer ? [{ report, answer }] : []
+  })
+}
+
+export function pendingPlaybookReviewCount(s: DemoState): number {
+  if (!can(s, "reports.review")) return 0
+  return playbookReviewItems(s).filter(({ report, answer }) => answer.kind !== "rule" && !report.reviewedOn).length
+    + s.feedback.filter(f => !f.resolved).length
+}
+
 /** May the viewer delete this question (with all its answers)? The president or VP. */
 export const canDeleteQuestion = (s: DemoState, q: PlaybookQuestion): boolean => !q.mergedInto && playbookRights(s).lead
 /** May the viewer edit this question? Its creator (a current officer) or the president or VP. */
@@ -494,6 +512,13 @@ export function changePlaybook(s: DemoState, a: PlaybookAction): DemoState {
       const reports = p.reports ?? []
       if (reports.length >= MAX_REPORTS || reports.some(x => x.id === a.id)) return s
       return put({ ...p, reports: [...reports, { id: a.id, answerId: ans.id, reason: a.reason, ...(note ? { note } : {}), by: me, on: s.today }] })
+    }
+    case "reviewReport": {
+      if (!can(s, "reports.review")) return s
+      const report = p.reports?.find(item => item.id === a.reportId)
+      const reportedAnswer = report && answer(report.answerId)
+      if (!report || report.reviewedOn || !reportedAnswer || reportedAnswer.kind === "rule") return s
+      return put({ ...p, reports: p.reports!.map(item => item.id === report.id ? { ...item, reviewedOn: s.today } : item) })
     }
     case "restoreAnswer": {
       // Read through the same sanitizer as a stored Playbook, so an undo can only bring back a club rule or tip as it was.

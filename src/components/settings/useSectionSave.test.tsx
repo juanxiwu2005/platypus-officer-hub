@@ -28,11 +28,11 @@ describe("useSectionSave", () => {
     act(() => { vi.advanceTimersByTime(499) })
     expect(save).not.toHaveBeenCalled()
     act(() => { vi.advanceTimersByTime(1) })
-    expect(save).toHaveBeenCalledWith({ name: "Club A", mission: "M" })
+    expect(save).toHaveBeenCalledWith({ name: "Club A", mission: "M" }, { name: "Club", mission: "M" })
     sync()
     expect(hook.result.current.status.kind).toBe("saved")
     act(() => hook.result.current.set(v => ({ ...v, mission: "N" }), true))
-    expect(save).toHaveBeenLastCalledWith({ name: "Club A", mission: "N" })
+    expect(save).toHaveBeenLastCalledWith({ name: "Club A", mission: "N" }, { name: "Club A", mission: "M" })
   })
 
   it("flushes a pending save when the section unmounts", () => {
@@ -41,7 +41,7 @@ describe("useSectionSave", () => {
     act(() => hook.result.current.set(v => ({ ...v, name: "Typed then left" })))
     hook.unmount()
     expect(save).toHaveBeenCalledTimes(1)
-    expect(save).toHaveBeenCalledWith({ name: "Typed then left", mission: "M" })
+    expect(save).toHaveBeenCalledWith({ name: "Typed then left", mission: "M" }, { name: "Club", mission: "M" })
     act(() => { vi.advanceTimersByTime(1000) })
     expect(save).toHaveBeenCalledTimes(1)
   })
@@ -51,7 +51,7 @@ describe("useSectionSave", () => {
     const { save, hook } = setup({ name: "Club", mission: "M" })
     act(() => hook.result.current.set(v => ({ ...v, name: "Closing the tab" })))
     act(() => { window.dispatchEvent(new Event("pagehide")) })
-    expect(save).toHaveBeenCalledWith({ name: "Closing the tab", mission: "M" })
+    expect(save).toHaveBeenCalledWith({ name: "Closing the tab", mission: "M" }, { name: "Club", mission: "M" })
     expect(hook.result.current.status.kind).toBe("saved")
   })
 
@@ -64,7 +64,7 @@ describe("useSectionSave", () => {
     store.stored = { name: "Renamed again", mission: "M" }; sync()
     expect(hook.result.current.value).toEqual({ name: "Renamed again", mission: "Typing here" })
     act(() => { vi.advanceTimersByTime(500) })
-    expect(save).toHaveBeenLastCalledWith({ name: "Renamed again", mission: "Typing here" })
+    expect(save).toHaveBeenLastCalledWith({ name: "Renamed again", mission: "Typing here" }, { name: "Renamed again", mission: "M" })
   })
 
   it("does not replace what is being typed when its own save comes back tidied (a trimmed name)", () => {

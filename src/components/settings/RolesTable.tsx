@@ -27,7 +27,7 @@ export function RolesTable({ roles, people, teamOf, selected, onSelect }: {
       <tbody role="rowgroup">{roles.map(role => {
         const person = holderOf(people, role), team = teamOf(role.id)
         return <tr key={role.id} role="row" className={selected === role.id ? "is-selected" : undefined}>
-          <td role="cell"><button type="button" className="rt-directory-open" aria-pressed={selected === role.id} onClick={() => onSelect(role.id)}>{role.displayName.trim() || "Untitled role"}</button></td>
+          <td role="cell"><button type="button" className="rt-directory-open" aria-pressed={selected === role.id} onClick={() => onSelect(role.id)}>{role.displayName.trim() || "Untitled role"}</button>{role.fn === "vice_president" && <span className="rt-designation">Vice president</span>}</td>
           <td role="cell"><span className="rt-directory-label" aria-hidden="true">Officer</span><span>{person?.name || "Open position"}</span></td>
           <td role="cell"><span className="rt-directory-label" aria-hidden="true">Team</span><span className={team ? `rt-tag wfx-tone-${team.tone}` : "rt-tag is-none"}>{team?.name ?? (role.fn === "advisor" ? ADVISOR_GROUP : NOT_IN_TEAM)}</span></td>
           <td role="cell"><span className="rt-directory-label" aria-hidden="true">Email</span><span>{person?.email || "—"}</span></td>

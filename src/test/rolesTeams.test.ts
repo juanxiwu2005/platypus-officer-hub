@@ -14,6 +14,20 @@ const event: Event = { id: "team-visit", name: "Fictional speaker event", date: 
 const ids = { lead: "workflow-leadership", ops: "workflow-operations", mkt: "workflow-marketing", fin: "workflow-finance" }
 
 describe("Roles & teams: deleting a team (DECISIONS §4, §11.6, §11.17)", () => {
+  it("locks the President's team by its saved ID in UI edits, server saves and deletion", () => {
+    const s = demo(), snapshot = teamSnapshot(s)
+    expect(withRoleTeam(snapshot, s.roles, "r-pres", ids.fin)).toBeNull()
+    expect(deleteTeamProblem(s, ids.lead, ids.ops, ids.ops)).toBe("The President stays on this team.")
+    const move = { type: "saveRoles" as const, roles: s.roles, teams: snapshot.teams, roleTeams: { ...snapshot.roleTeams, "r-pres": ids.fin } }
+    expect(applyForPerson(s, "alex", [move]).refused).toEqual([0])
+    expect(reducer(s, move).org.workflowRoleTeams).toEqual(s.org.workflowRoleTeams)
+    const teams = snapshot.teams.map(team => team.id === ids.lead ? { ...team, name: "Board" } : team)
+    expect(reducer(s, { ...move, teams, roleTeams: snapshot.roleTeams }).org.workflowTeams?.find(team => team.id === ids.lead)?.name).toBe("Board")
+    const custom = { ...s, org: { ...s.org, workflowRoleTeams: { ...snapshot.roleTeams, "r-pres": ids.fin } } }
+    expect(deleteTeamProblem(custom, ids.fin, ids.ops, ids.ops)).toBe("The President stays on this team.")
+    expect(deleteTeamProblem(custom, ids.lead, ids.ops, ids.ops)).toBeNull()
+  })
+
   it("deletes a preset team: its roles and its steps move, a new workflow version is saved after the old one", () => {
     const s = demo()
     const before = getWorkflowTemplates(s).find(t => t.id === STANDARD_WORKFLOW_TEMPLATE_ID)!

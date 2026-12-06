@@ -91,7 +91,7 @@ test("Settings: the usual task length sets the new task's due date, and the pres
   const permissions = page.getByTestId("permissions-settings")
   // Grant the whole event bundle to every role. Each of the three rights is saved as "everyone".
   for (const role of ["Treasurer", "Events lead", "Marketing lead", "Secretary"]) {
-    await permissions.getByRole("checkbox", { name: new RegExp(`^${role}: Run events`) }).check()
+    await permissions.getByRole("checkbox", { name: new RegExp(`^${role}: Events`) }).check()
   }
   await expect(permissions.getByRole("status")).toContainText("Saved")
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem("platypus.v1.demo")!).org.settings)).toMatchObject({

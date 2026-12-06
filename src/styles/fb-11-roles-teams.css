@@ -42,23 +42,26 @@
 .rt-scroll { min-width: 0; max-width: 100%; overflow-x: auto; padding: var(--s5); border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface-2); overscroll-behavior-x: contain; }
 .rt-scroll:focus-visible { outline: 2px solid var(--accent); outline-offset: var(--s1); }
 .rt-canvas { position: relative; margin: 0 auto; }
-.rt-lines { position: absolute; inset: 0; z-index: var(--z-base); pointer-events: none; overflow: visible; }
+.rt-lines { position: absolute; inset: 0; z-index: var(--z-raised); pointer-events: none; overflow: visible; }
 .rt-lines path { fill: none; stroke: var(--edge); stroke-width: 1.5; }
+.rt-lines path.is-selected { stroke: var(--accent); stroke-width: 2; }
 .rt-lines path.advisory { stroke-dasharray: 5 4; }
 
-/* A team's area: the same tint and edge as a Workflow lane. Opaque, so lines show only between levels. */
+/* Background, lines and card controls are separate layers so the connector reaches the card edge. */
 .rt-zone[data-team-id]:not([data-team-id=""]) { cursor: pointer; }
-.rt-zone { position: absolute; z-index: var(--z-raised); box-sizing: border-box; border: 1px solid color-mix(in srgb, var(--wfx-team) 22%, transparent); border-radius: var(--r-lg); background: color-mix(in srgb, var(--wfx-team) 11%, var(--surface)); }
-.rt-zone.is-none { --wfx-team: var(--muted); border: 1px dashed var(--edge); background: color-mix(in srgb, var(--muted) 5%, var(--surface)); }
+.rt-zone { position: absolute; border-radius: var(--r-lg); }
+.rt-zone::before { content: ""; position: absolute; inset: 0; z-index: var(--z-base); box-sizing: border-box; border: 1px solid color-mix(in srgb, var(--wfx-team) 22%, transparent); border-radius: inherit; background: color-mix(in srgb, var(--wfx-team) 11%, var(--surface)); }
+.rt-zone.is-none { --wfx-team: var(--muted); }
+.rt-zone.is-none::before { border: 1px dashed var(--edge); background: color-mix(in srgb, var(--muted) 5%, var(--surface)); }
 .rt-zone.is-selected { outline: 2px solid var(--accent); outline-offset: var(--s1); }
-.rt-pill { position: absolute; top: var(--s4); left: var(--s4); box-sizing: border-box; display: -webkit-box; max-width: calc(100% - 2 * var(--s4)); min-height: var(--control-h-sm); padding: var(--s2) var(--s4); border: 0; border-radius: var(--r-pill); background: color-mix(in srgb, var(--wfx-team) 20%, var(--surface)); color: color-mix(in srgb, var(--wfx-team) 72%, var(--ink)); font-size: var(--fs-sm); font-weight: 600; line-height: 1.25; align-content: center; text-align: left; overflow-wrap: anywhere; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.rt-pill { position: absolute; z-index: var(--z-sticky); top: var(--s4); left: var(--s4); box-sizing: border-box; display: -webkit-box; max-width: calc(100% - 2 * var(--s4)); min-height: var(--control-h-sm); padding: var(--s2) var(--s4); border: 0; border-radius: var(--r-pill); background: color-mix(in srgb, var(--wfx-team) 20%, var(--surface)); color: color-mix(in srgb, var(--wfx-team) 72%, var(--ink)); font-size: var(--fs-sm); font-weight: 600; line-height: 1.25; align-content: center; text-align: left; overflow-wrap: anywhere; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 button.rt-pill { cursor: pointer; }
 button.rt-pill:hover { background: color-mix(in srgb, var(--wfx-team) 28%, var(--surface)); }
 .rt-pill:focus-visible { outline: 2px solid var(--accent); outline-offset: var(--s1); }
 .rt-zone.is-none .rt-pill { background: transparent; color: var(--muted); }
 
 /* A role: title and officer, edged in its team's colour; with the team menu button at its right end for whoever may change teams. */
-.rt-card { position: absolute; z-index: var(--z-sticky); box-sizing: border-box; display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; border: 2px solid var(--wfx-team); border-radius: var(--r-md); background: var(--surface); color: var(--ink); }
+.rt-card { position: absolute; z-index: var(--z-sticky-hi); box-sizing: border-box; display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; border: 2px solid var(--wfx-team); border-radius: var(--r-md); background: var(--surface); color: var(--ink); }
 .rt-card.has-menu { grid-template-columns: minmax(0, 1fr) 32px; }
 .rt-card.is-none { --wfx-team: var(--edge); }
 .rt-card.is-advisor { border-style: dashed; }
@@ -70,6 +73,9 @@ button.rt-pill:hover { background: color-mix(in srgb, var(--wfx-team) 28%, var(-
 .rt-card.has-menu .rt-card-main { cursor: grab; user-select: none; -webkit-touch-callout: none; }
 .rt-card.is-dragging { opacity: 0.55; }
 .rt-card.is-open .rt-card-main > span { font-style: italic; }
+.rt-designation { display: inline-block; width: fit-content; color: var(--accent-ink); font-size: var(--fs-xs); font-weight: 600; overflow-wrap: anywhere; }
+.rt-card-badges { display: grid; justify-items: center; font-size: var(--fs-xs); line-height: 1.2; }
+.rt-directory-table td:first-child > .rt-designation { display: block; }
 .rt-lead { font-style: normal; font-weight: 600; color: color-mix(in srgb, var(--wfx-team) 72%, var(--ink)); }
 .rt-card-main:hover, .rt-card-team:hover, .rt-card-team[aria-expanded="true"] { background: color-mix(in srgb, var(--wfx-team) 8%, var(--surface)); }
 .rt-card-main:focus-visible, .rt-card-team:focus-visible { outline: 2px solid var(--accent); outline-offset: var(--s1); }

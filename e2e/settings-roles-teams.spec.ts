@@ -89,7 +89,7 @@ test("+ Team adds a team that is renamed, recoloured and given a lead in Details
   }
   await inspector(page).getByLabel("Team lead", { exact: true }).selectOption("r-sec")
   await expect.poll(async () => (await read(page)).org.workflowTeams!.at(-1)!.leadRoleId).toBe("r-sec")
-  await expect(page.getByRole("button", { name: "Secretary, Priya Nair · Lead", exact: true })).toBeVisible()
+  await expect(page.getByRole("button", { name: "Secretary, Priya Nair · Team lead", exact: true })).toBeVisible()
   expect(await serious(page, "[data-testid='roles-inspector']")).toEqual([])
 })
 
@@ -148,7 +148,7 @@ test("drags a role to an empty team, then Undo restores its previous team", asyn
   const teamId = (await read(page)).org.workflowTeams!.at(-1)!.id
   await page.keyboard.press("Escape")
   await expect(inspector(page)).toHaveCount(0)
-  const role = page.getByRole("button", { name: "President, Alex Rivera", exact: true })
+  const role = page.getByRole("button", { name: "Secretary, Priya Nair", exact: true })
   const target = page.getByRole("button", { name: "New team, 0 roles, edit team" })
   await page.getByTestId("org-chart").scrollIntoViewIfNeeded()
   await role.scrollIntoViewIfNeeded()
@@ -172,10 +172,10 @@ test("drags a role to an empty team, then Undo restores its previous team", asyn
     await expect(target).toHaveClass(/is-drop-target/)
     await page.mouse.up()
   }
-  await expect.poll(async () => (await read(page)).org.workflowRoleTeams!["r-pres"]).toBe(teamId)
+  await expect.poll(async () => (await read(page)).org.workflowRoleTeams!["r-sec"]).toBe(teamId)
   await expect(page.getByTestId("roles-inspector")).toHaveCount(0)
   const status = page.getByTestId("role-move-status")
-  await expect(status).toContainText("Moved President to New team.")
+  await expect(status).toContainText("Moved Secretary to New team.")
   await status.getByRole("button", { name: "Undo" }).click()
-  await expect.poll(async () => (await read(page)).org.workflowRoleTeams!["r-pres"]).toBe("workflow-leadership")
+  await expect.poll(async () => (await read(page)).org.workflowRoleTeams!["r-sec"]).toBe("workflow-operations")
 })

@@ -37,7 +37,7 @@ import { advanceClock } from "../engine/followup"
 import { addNotices, claimTask, closeSilence, replyToTask, reviewExtension, type ReplyInput, type TaskReply } from "./taskWorkflow"
 import { usableGrant } from "../lib/officerLinks"
 import type { OfficerGrant } from "./types"
-import { clubDraft, startWorkspace, resetWorkflow, saveClubSettings, saveProfile, saveWorkflow, applySectionSave, whyRefused, withLocalCalendarLinks, type ClubDraft, type ProfilePatch, type SaveAction, type SectionSaveAction } from "./settings"
+import { clubDraft, startWorkspace, resetWorkflow, saveClubSettings, saveProfile, saveWorkflow, applySectionSave, whyRefused, withLocalCalendarLinks, type ClubDraft, type ProfileSaveAction, type SaveAction, type SectionSaveAction } from "./settings"
 import { withSettingsDefaults } from "./settingsDefaults"
 import type { LegacyReminderMode, NodeStatus, OrgSettings, ReminderMode } from "./types"
 import { canMoveTask, moveTask } from "./board"
@@ -218,8 +218,7 @@ export type Action =
   | { type: "issueOfficerGrant"; grant: OfficerGrant }
   | { type: "officerAction"; token: string; reply: TaskReply | "claim"; input?: ReplyInput }
   | { type: "saveClubSettings"; draft: ClubDraft; defaults: OrgSettings }
-  | { type: "saveReminderDelay"; personId: string; days: number }
-  | { type: "saveProfile"; personId: string; patch: ProfilePatch; invite?: string }
+  | ProfileSaveAction
   // Settings overhaul ④B: each part of Settings saves on its own (src/data/settings.ts).
   | SectionSaveAction
   | { type: "completeSetup"; draft: ClubDraft; event: unknown; date: string; inviteCode: string; taskDueDays?: number; clubBufferBusinessDays?: number; workflow?: StepTemplate[]; workflowBranches?: WorkflowBranch[]; /** The withdrawn "review_then_self" is accepted and stored as "review_then_auto" (DECISIONS §7a). */ reminderMode?: ReminderMode | LegacyReminderMode | null; teams?: { teams: WorkflowTeam[]; roleTeams: Record<string, string> }; /** false: no fictional sample scenario (a real club on the server, docs/server-migration/PLAN.md). */ sample?: boolean }
@@ -749,7 +748,7 @@ function baseReducer(state: DemoState, action: Action): DemoState {
       return { ...next, officerGrants: next.officerGrants.map(g => g.id === grant.id ? { ...g, usedOn: state.today } : g) }
     }
     case "saveClubSettings": return saveClubSettings(state, action.draft, action.defaults)
-    case "saveProfile": return saveProfile(state, action.personId, action.patch, action.invite)
+    case "saveProfile": return saveProfile(state, action)
     case "saveClubProfile": case "saveRoles": case "saveDirectory": case "saveClubRules": case "saveReminderDelay": case "saveAvailability": case "saveCalendarLink": case "savePermissions": return applySectionSave(state, action)
     case "completeSetup": {
       const next = startWorkspace(state, action.draft, action.event, action.date, action.inviteCode, action.taskDueDays, action.clubBufferBusinessDays, action.workflow, action.reminderMode, action.workflowBranches, action.sample !== false)

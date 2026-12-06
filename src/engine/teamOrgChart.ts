@@ -15,7 +15,7 @@ import { reportingStructure } from "./orgChart"
  */
 export const TEAM_CHART = {
   cardW: 168, cardH: 52,
-  titleLine: 18, officerLine: 16, titleMaxLines: 3, officerMaxLines: 2,
+  titleLine: 18, officerLine: 16, badgeLine: 16, titleMaxLines: 3, officerMaxLines: 2,
   cardTextInset: 16,
   /** The team menu button at the right end of a card (the 32px target of AGENTS.md §6). */
   menuW: 32,
@@ -132,8 +132,9 @@ export function teamOrgChart(roles: Role[], teams: readonly WorkflowTeam[], role
   const cardHeight = (r: Role) => {
     const title = linesOf(r.displayName || "Untitled role", textWidth, C.pillChar + 0.6, C.titleMaxLines)
     const name = (r.holderId && names.get(r.holderId)?.trim()) || "Open position"
-    const officer = linesOf(name + (leadRoles.has(r.id) ? " · Lead" : ""), textWidth, C.pillChar, C.officerMaxLines)
-    return C.cardH + (title - 1) * C.titleLine + (officer - 1) * C.officerLine
+    const officer = linesOf(name, textWidth, C.pillChar, C.officerMaxLines)
+    const badges = Number(leadRoles.has(r.id)) + Number(r.fn === "vice_president")
+    return C.cardH + (title - 1) * C.titleLine + (officer - 1) * C.officerLine + badges * C.badgeLine
   }
   const cardHeights = rows.map(row => Math.max(C.cardH, ...row.map(cardHeight)))
   const rowHeights = cardHeights.map(height => C.head + height + C.pad)
@@ -151,11 +152,18 @@ export function teamOrgChart(roles: Role[], teams: readonly WorkflowTeam[], role
     return { id: r.id, title: r.displayName, holderId: r.holderId, level: row, x: x.get(r.id)! + shift, y: rowTops[row] + C.head, height: cardHeights[row], teamId, tone: teamTone(teams, teamId), advisor: r.fn === "advisor" }
   })
   const at = new Map(nodes.map(n => [n.id, n]))
+  const zoneOf = new Map(zones.flatMap(zone => zone.roleIds.map(id => [id, zone] as const)))
   const edges: TeamChartEdge[] = []
   for (const [boss, list] of below) for (const k of list) {
     const a = at.get(boss)!, b = at.get(k.id)!
     const x1 = a.x + C.cardW / 2, y1 = a.y + a.height, mid = rowTops[a.level] + rowHeights[a.level] + C.gapY / 2, x2 = b.x + C.cardW / 2
-    edges.push({ from: boss, to: k.id, d: `M${x1} ${y1} V${mid} H${x2} V${b.y}` })
+    const zone = zoneOf.get(k.id)!
+    const pillEnd = zone.x + C.pillInset + Math.min(zone.width - 2 * C.pillInset, zone.name.length * C.pillChar + C.pillExtra)
+    // A long heading can sit over the card centre. Enter on its right and turn below it.
+    const bend = x2 <= pillEnd && x2 >= zone.x + C.pillInset
+      ? `H${zone.x + zone.width - C.pillInset / 2} V${b.y - C.pillInset} H${x2}`
+      : `H${x2}`
+    edges.push({ from: boss, to: k.id, d: `M${x1} ${y1} V${mid} ${bend} V${b.y}` })
   }
   const pres = president ? at.get(president.id) : undefined
   if (pres) for (const adv of beside) {

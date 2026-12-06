@@ -52,7 +52,7 @@ test("switching from the president to a regular officer keeps the mounted chart 
   await nav(page).getByRole("button", { name: "Permissions", exact: true }).click()
   const permissions = page.getByTestId("permissions-settings")
   await expect(permissions.getByTestId("settings-read-only")).toHaveText("Only the president (Alex Rivera) can change permissions.")
-  await expect(permissions.getByRole("checkbox", { name: /^Treasurer: Run events/ })).toBeDisabled()
+  await expect(permissions.getByRole("checkbox", { name: /^Treasurer: Events/ })).toBeDisabled()
   await expect(permissions.getByTestId("capability-club").getByRole("link", { name: "People & teams" })).toBeVisible()
   await nav(page).getByRole("button", { name: "People & teams", exact: true }).click()
   await viewAs(page, "alex")

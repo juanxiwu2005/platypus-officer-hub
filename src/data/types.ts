@@ -144,6 +144,8 @@ export interface StepTemplate {
   fn: RoleFunction
   /** The specific role that does this step, once the club has chosen one. Otherwise the first role with the right function. */
   ownerRoleId?: string | null
+  /** The task follows the staffed team default at creation, instead of a fixed role. */
+  teamDefaultOwner?: true
   phase: Phase
   anchor?: Anchor
   estDays: number
@@ -1065,4 +1067,4 @@ export interface PlaybookSettings {
   ownTips: boolean
 }
 export type PlaybookReportReason = "outdated" | "untrue" | "missing" | "other"
-export interface PlaybookReport { id: string; answerId: string; reason: PlaybookReportReason; note?: string; by: string; on: string }
+export interface PlaybookReport { id: string; answerId: string; reason: PlaybookReportReason; note?: string; by: string; on: string; reviewedOn?: string }

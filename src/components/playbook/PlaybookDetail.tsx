@@ -1,13 +1,13 @@
 import { useEffect, useId, useRef, useState } from "react"
 import { useStore } from "../../data/store"
-import { answerSet, canDeleteAnswer, canEditAnswer, canReport, liveQuestion, MAX_QUESTION_TEXT, MAX_REPORT_NOTE, newPlaybookId, playbookOf, REPORT_REASONS, reportsOn, type PlaybookAction } from "../../data/playbook"
+import { answerSet, canDeleteAnswer, canEditAnswer, canReport, liveQuestion, MAX_QUESTION_TEXT, MAX_REPORT_NOTE, newPlaybookId, ownReportOn, playbookOf, REPORT_REASONS, reportsOn, type PlaybookAction } from "../../data/playbook"
 import { policySourceById } from "../../data/policyCatalog"
 import { sourceName } from "../../lib/sourceNames"
 import { similarQuestions } from "../../lib/playbookMatch"
 import type { DemoState, PlaybookAnswer, PlaybookQuestion, PlaybookReportReason } from "../../data/types"
 import { useRail, type Detail } from "../rail/RailContext"
 import { AnswerFields } from "./AnswerFields"
-import { capital, CategorySelect, categoriesOf, dayLabel, KIND_LABEL, managerWho, permissionLine, playbookDispatch, playbookViewer, previewPlaybook, REASON_LABEL, showInPlaybook, ThumbDown, ThumbUp, type PlaybookViewer } from "./shared"
+import { CategorySelect, categoriesOf, dayLabel, KIND_LABEL, managerWho, permissionLine, playbookDispatch, playbookViewer, previewPlaybook, REASON_LABEL, showInPlaybook, ThumbDown, ThumbUp, type PlaybookViewer } from "./shared"
 import "../../styles/pb-01-playbook.css"
 
 /*
@@ -83,7 +83,7 @@ export function PlaybookAnswerDetail({ questionId, answerId, compose }: { questi
 function AnswerFacts({ a, viewer, onDown }: { a: PlaybookAnswer; viewer: PlaybookViewer; onDown: (asked: boolean) => void }) {
   const { state, dispatch } = useStore()
   const reports = reportsOn(state, a.id)
-  const mine = reports.find(r => r.by === viewer.id)
+  const mine = ownReportOn(state, a.id)
   // One vote per officer: thumbs up and thumbs down are one choice, so pressing the other moves the vote and pressing it again takes it back.
   const up = a.votes.up.includes(viewer.id), down = a.votes.down.includes(viewer.id), ups = a.votes.up.length, downs = a.votes.down.length
   const vote = (v: 1 | -1 | 0) => { dispatch(playbookDispatch({ kind: "vote", answerId: a.id, vote: v })); onDown(v === -1) }
@@ -103,7 +103,7 @@ function AnswerFacts({ a, viewer, onDown }: { a: PlaybookAnswer; viewer: Playboo
     <p className="small muted pb-detail-rights" data-testid="pb-rights">{permissionLine(state, a.kind)}</p>
     {mine && <div className="mini-card" role="status" data-testid="pb-my-report">
       <b>You reported this: {REASON_LABEL[mine.reason]}</b>
-      <span className="small muted">{a.kind === "rule" ? "The Platypus team will check the school document. The answer shows Reported until then." : `${capital(managerWho(state))} sees it on this answer and can edit or delete it.`}</span>
+      <span className="small muted">{a.kind === "rule" ? "Recorded here. School report delivery is not connected." : mine.reviewedOn ? "Reviewed by the club." : "The club can review it in Settings → Playbook."}</span>
     </div>}
   </>
 }
@@ -157,19 +157,22 @@ export function ReasonChoices({ name, value, onChange }: { name: string; value: 
 }
 
 function ReportForm({ a, onDone }: { a: PlaybookAnswer; onDone: () => void }) {
-  const { state, dispatch } = useStore()
+  const { state, tryDispatch, saveProblem } = useStore()
   const id = useId()
   const [reason, setReason] = useState<PlaybookReportReason>("outdated")
   const [note, setNote] = useState("")
+  const [error, setError] = useState<string | null>(null)
   return <form className="event-confirm" aria-label="What is wrong?" data-testid="pb-report-form" onSubmit={e => {
     e.preventDefault()
-    dispatch(playbookDispatch({ kind: "report", id: newPlaybookId(state, "pr-"), answerId: a.id, reason, ...(note.trim() ? { note } : {}) }))
-    onDone()
+    const saved = tryDispatch(playbookDispatch({ kind: "report", id: newPlaybookId(state, "pr-"), answerId: a.id, reason, ...(note.trim() ? { note } : {}) }))
+    if (saved) onDone()
+    else setError(saveProblem() ? "Report could not be saved. Try again." : "This report can no longer be saved.")
   }}>
     <b>What is wrong?</b>
-    <span className="small muted">{a.kind === "rule" ? "It goes to the Platypus team, who check the school document. A fix reaches every club." : `It goes to ${managerWho(state)}, who can edit or delete it.`}</span>
+    <span className="small muted">{a.kind === "rule" ? "School reports are recorded here. Delivery is not connected." : "Club reviewers can see this report in Settings."}</span>
     <ReasonChoices name={`${id}-reason`} value={reason} onChange={setReason} />
     <label className="field"><span>What should it say? (optional)</span><textarea rows={3} maxLength={MAX_REPORT_NOTE} value={note} onChange={e => setNote(e.target.value)} /></label>
+    {error && <p role="alert" className="small late-text">{error}</p>}
     <div className="action-row"><button type="submit" className="btn btn-primary" data-testid="pb-report-send">Send report</button><button type="button" className="btn" onClick={onDone}>Go back</button></div>
   </form>
 }

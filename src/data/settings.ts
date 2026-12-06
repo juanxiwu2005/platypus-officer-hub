@@ -162,7 +162,10 @@ export type SectionSaveAction =
   | { type: "saveCalendarLink"; personId: string; link: string }
   /** Settings › Permissions: the whole map, or null for the recommended seats. The president only (DECISIONS §1.1). */
   | { type: "savePermissions"; permissions: PermissionMap | null; explicitOverrides?: true }
-export type ProfileSaveAction = { type: "saveProfile"; personId: string; patch: ProfilePatch; invite?: string }
+export type ProfileSaveAction = { type: "saveProfile"; personId: string } & (
+  { patch: ProfilePatch; invite?: string; fieldsOnly?: false }
+  | { patch: Partial<ProfilePatch>; invite?: undefined; fieldsOnly: true }
+)
 /** What trySave accepts: the five part saves and a person's own preferences. */
 export type SaveAction = SectionSaveAction | ProfileSaveAction
 export const SECTION_SAVE_TYPES = ["saveClubProfile", "saveRoles", "saveDirectory", "saveClubRules", "saveReminderDelay", "saveAvailability", "saveCalendarLink", "savePermissions"] as const satisfies readonly SectionSaveAction["type"][]
@@ -285,11 +288,14 @@ export function whyRefused(s: DemoState, a: SaveAction): SaveRefusal | null {
     return validPersonalDelay(a.days) ? null : invalid("Choose zero to fourteen calendar days.")
   }
   if (a.type === "saveProfile") {
-    if (a.personId !== s.viewerId && a.invite !== s.org.inviteCode) return { reason: "denied", message: "You can change only your own preferences." }
-    if (!s.people.some(p => p.id === a.personId)) return invalid("That person is no longer in the club.")
-    const error = a.patch && typeof a.patch === "object" ? validateProfile(a.patch) : "Nothing to save."
+    if (a.personId !== s.viewerId && (a.fieldsOnly || !a.invite || a.invite !== s.org.inviteCode)) return { reason: "denied", message: "You can change only your own preferences." }
+    const person = s.people.find(p => p.id === a.personId)
+    if (!person) return invalid("That person is no longer in the club.")
+    if (!a.patch || typeof a.patch !== "object" || Array.isArray(a.patch)) return invalid("Nothing to save.")
+    const patch = a.fieldsOnly ? { ...profilePatch(person), ...defined(a.patch) } : a.patch
+    const error = validateProfile(patch)
     if (error) return invalid(error)
-    return invalid(s.people.some(p => p.id !== a.personId && p.name.toLowerCase() === a.patch.name.trim().toLowerCase()) ? "Choose a distinct fictional name." : null)
+    return invalid(s.people.some(p => p.id !== a.personId && p.name.toLowerCase() === patch.name.trim().toLowerCase()) ? "Choose a distinct fictional name." : null)
   }
   if (a.type === "saveAvailability") {
     if (a.personId !== s.viewerId || !s.people.some(p => p.id === a.personId)) return { reason: "denied", message: "You can change only your own free times." }
@@ -479,10 +485,20 @@ export function resetWorkflow(s: DemoState): DemoState {
 }
 
 /** A person's own preferences (or, with the club's invite code, a joining member's). One-off availability is saveAvailability's and is kept. */
-export function saveProfile(s: DemoState, personId: string, patch: ProfilePatch, invite?: string): DemoState {
-  if (whyRefused(s, { type: "saveProfile", personId, patch, invite })) return s
-  const clean: ProfilePatch = { asuId: patch.asuId ?? "", name: patch.name.trim(), email: patch.email.trim(), phone: patch.phone.trim(), channels: patch.channels, remindAt: patch.remindAt, busyWeeks: [...new Set(patch.busyWeeks)], careerGoal: patch.careerGoal, interests: patch.interests, expectations: patch.expectations, personalBufferDays: patch.personalBufferDays, personalBufferEnabled: patch.personalBufferEnabled, freeSlots: patch.freeSlots, weeklyAvailabilityHistory: patch.weeklyAvailabilityHistory ?? [] }
-  return applySchedule({ ...s, people: s.people.map(p => p.id === personId ? { ...p, ...clean, setupCompletedOn: s.today } : p) })
+export function saveProfile(s: DemoState, action: ProfileSaveAction): DemoState
+export function saveProfile(s: DemoState, personId: string, patch: ProfilePatch, invite?: string): DemoState
+export function saveProfile(s: DemoState, input: ProfileSaveAction | string, full?: ProfilePatch, invite?: string): DemoState {
+  const action: ProfileSaveAction = typeof input === "string" ? { type: "saveProfile", personId: input, patch: full!, invite } : input
+  if (whyRefused(s, action)) return s
+  const { personId, patch } = action
+  const person = s.people.find(p => p.id === personId)!
+  const filled = action.fieldsOnly ? { ...profilePatch(person), ...defined(patch) } : action.patch
+  const clean: ProfilePatch = { asuId: filled.asuId ?? "", name: filled.name.trim(), email: filled.email.trim(), phone: filled.phone.trim(), channels: filled.channels, remindAt: filled.remindAt, busyWeeks: [...new Set(filled.busyWeeks)], careerGoal: filled.careerGoal, interests: filled.interests, expectations: filled.expectations, personalBufferDays: filled.personalBufferDays, personalBufferEnabled: filled.personalBufferEnabled, freeSlots: filled.freeSlots, weeklyAvailabilityHistory: filled.weeklyAvailabilityHistory ?? [] }
+  const changed = action.fieldsOnly
+    ? Object.fromEntries(Object.keys(defined(patch)).filter(key => Object.hasOwn(clean, key)).map(key => [key, clean[key as keyof ProfilePatch]]))
+    : { ...clean, setupCompletedOn: s.today }
+  if (action.fieldsOnly && Object.entries(changed).every(([key, value]) => sameJson(person[key as keyof Person], value))) return s
+  return applySchedule({ ...s, people: s.people.map(p => p.id === personId ? { ...p, ...changed } : p) })
 }
 
 /**

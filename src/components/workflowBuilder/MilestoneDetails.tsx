@@ -122,7 +122,7 @@ function TaskDetails({ step, graph, snapshot, state, teams, policy, eventDate, o
   const teamId = (graph.deadlineGroups ? snapshot.stepTeams[step.key] : route?.teamId ?? snapshot.stepTeams[step.key]) ?? ""
   const groups = graph.deadlineGroups ? sortedDeadlineGroups(graph).flatMap(item => item.bindings) : null
   const group = deadlineTaskBinding(graph, step.key) ?? deadlineGroupOf(graph, step.key)
-  const owners = ownerContext(state, teams), teamDefault = teamDefaultOwner(owners, teamId || undefined)
+  const owners = ownerContext(state, teams), teamDefault = teamDefaultOwner(owners, teamId || undefined, event?.teamLeads?.[teamId])
   const ownerLabels = roleLabels(state.roles)
   const ownerOptions = ownerGroups(owners)
   const listedOwner = !step.ownerRoleId || ownerOptions.some(item => item.roleIds.includes(step.ownerRoleId!))
@@ -152,12 +152,20 @@ function TaskDetails({ step, graph, snapshot, state, teams, policy, eventDate, o
       {due && <p className="small muted">Preview target: {fmtLong(due)}.</p>}
     </div>
     <div className="form-stack tight">
-      <label>Who does it<select value={step.ownerRoleId ?? ""} onChange={event => { const role = state.roles.find(candidate => candidate.id === event.target.value); patch({ ownerRoleId: role?.id ?? null, ...(role ? { fn: role.fn } : {}) }) }}>
-        {!step.ownerRoleId && <option value="">Not set</option>}
+      <label>Who does it<select value={step.teamDefaultOwner ? "__team_default__" : step.ownerRoleId ?? ""} onChange={event => {
+        const value = event.target.value
+        const role = state.roles.find(candidate => candidate.id === value)
+        patch({ ownerRoleId: role?.id ?? null, teamDefaultOwner: value === "__team_default__" ? true : undefined, ...(role ? { fn: role.fn } : {}) })
+      }}>
+        <option value="">Not set</option>
+        {(teamId || step.teamDefaultOwner) && <option value="__team_default__">Team default</option>}
         {!listedOwner && <option value={step.ownerRoleId!}>{ownerOptionLabel(state, step.ownerRoleId!, ownerLabels)}</option>}
         {ownerOptions.map(item => <optgroup key={item.label} label={item.label}>{item.roleIds.map(roleId => <option key={roleId} value={roleId}>{ownerOptionLabel(state, roleId, ownerLabels)}</option>)}</optgroup>)}
       </select></label>
-      {teamId && !teamDefault.hasLead && step.ownerRoleId === teamDefault.roleId && <p className="small muted"><span className="tag warn">No lead set</span> This team has no lead, so its first role does the task.</p>}
+      {step.teamDefaultOwner && <p className="small muted">{teamDefault.roleId
+        ? `${teamDefault.hasLead ? "Team lead" : "Staffed team fallback"}: ${ownerOptionLabel(state, teamDefault.roleId, ownerLabels)}.`
+        : "No eligible team officer. New tasks stay unassigned."}</p>}
+
     </div>
     <WorkflowEffortInput value={step.estDays} onCommit={patch} />
     {WORKFLOW_DEPENDENCIES_VISIBLE && <WaitsForFields step={step} graph={graph} snapshot={snapshot} teams={teams} eventDate={eventDate} patch={patch} />}

@@ -10,6 +10,7 @@ import { RULES } from "./rules"
 import { createDisplayMilestoneGraph, createWorkflowMilestoneGraph, EVENT_DAY_COUNTS, isEventDayCount, withEventDayCount, workflowMilestoneGraphError, workflowMilestoneSteps } from "../engine/workflowMilestones"
 import { sameJson } from "../lib/sameJson"
 import { customConditionsError } from "../engine/eventQuestions"
+import { resolveTeamTaskOwners } from "./teamTaskOwner"
 import { holdsSeat } from "./seats"
 
 /** This built-in identity is scoped by Org.id; user-created templates use generated IDs. */
@@ -96,6 +97,7 @@ export function workflowTemplateDraftError(draft: WorkflowTemplateContent, roles
     if (!step || !text(step.key, 40) || !/^[a-zA-Z0-9_-]+$/.test(step.key) || keys.has(step.key)) return "Every task needs a different stable ID."
     keys.add(step.key)
     if (!text(step.title, 120, !publishing) || !text(step.why, 400, true) || !text(step.source, 400, true) || !PHASE_LIST.includes(step.phase) || !["president", "vice_president", "finance", "programs", "marketing", "outreach", "secretary", "membership", "advisor"].includes(step.fn) || !Number.isInteger(step.estDays) || step.estDays < 0 || step.estDays > 30 || !["light", "medium", "heavy"].includes(step.tier)) return "Use a task name and 0 to 30 whole workdays."
+    if (step.teamDefaultOwner !== undefined && (step.teamDefaultOwner !== true || !!step.ownerRoleId)) return "Choose either the team default or a fixed owner."
     if (step.ownerRoleId && !roles.some(role => role.id === step.ownerRoleId && role.fn !== "advisor")) return `Choose an existing owner role for “${step.title || "this task"}”.`
     if (step.cond !== undefined && !isWorkflowCondition(step.cond)) return "Choose an existing situation for each conditional task."
     if (step.customCond !== undefined && (typeof step.customCond !== "string" || !customIds.has(step.customCond))) return "Choose an existing custom condition for each conditional task."
@@ -360,7 +362,9 @@ export function instantiateWorkflowTemplate(s: DemoState, event: Event, selectio
   const { customChecks: _answers, ...facts } = event
   void _answers
   const withRun: Event = { ...facts, ...(Object.keys(customChecks).length ? { customChecks } : {}), ...(snapshot.branches ? { workflowBranches: copy(snapshot.branches) } : {}), workflowRun: { id: runId, templateId: selection.templateId, templateVersion: version.version, templateName: version.name, snapshot } }
-  const generated = buildEventNodes(withRun, s.roles, { steps: snapshot.milestoneGraph ? workflowMilestoneSteps(snapshot.steps, snapshot.milestoneGraph) : snapshot.steps, branches: snapshot.branches, mode: snapshot.kind, explicitOwnersOnly: true, restoreMissingCore: false })
+  const definition = snapshot.milestoneGraph ? workflowMilestoneSteps(snapshot.steps, snapshot.milestoneGraph) : snapshot.steps
+  const steps = resolveTeamTaskOwners(s, definition, stepTeams, withRun.teamLeads)
+  const generated = buildEventNodes(withRun, s.roles, { steps, branches: snapshot.branches, mode: snapshot.kind, explicitOwnersOnly: true, restoreMissingCore: false })
   const ids = new Map(generated.map(node => [node.id, `${runId}:${node.stepKey}`]))
   // Only someone who holds their seat is an accepted assignee (§11.5): a task for a seat nobody holds yet waits in Not claimed, named to them.
   const ready = (ownerId: string | null) => ownerId !== null && holdsSeat(s, ownerId)

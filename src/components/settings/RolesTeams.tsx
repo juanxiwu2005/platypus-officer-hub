@@ -5,8 +5,9 @@ import type { Person, Role, WorkflowTeam } from "../../data/types"
 import { MAX_DUTIES, dutiesOf } from "../../data/structure"
 import { addRole, asuDigits, bossTitle, canAddRole, canRemoveRole, holderOf, patchRole, removeRole, reportsToChoices, type PersonPatch } from "../../data/roleEdits"
 import { can } from "../../data/capabilities"
+import { teamTaskOwner } from "../../data/teamTaskOwner"
 import { roleInUse, type DirectoryEntry } from "../../data/settings"
-import { MAX_WORKFLOW_TEAMS, newTeam, teamNameError, teamOfRole, teamSnapshot, teamWorkflowUse, withRoleTeam, type TeamSnapshot } from "../../data/workflowTeamSettings"
+import { canMoveRoleToTeam, deleteTeamProblem, MAX_WORKFLOW_TEAMS, newTeam, teamNameError, teamOfRole, teamSnapshot, teamWorkflowUse, withRoleTeam, type TeamSnapshot } from "../../data/workflowTeamSettings"
 import { ADVISOR_GROUP, NOT_IN_TEAM, teamTone } from "../../engine/teamOrgChart"
 import { isolateDialog, trapTabKey } from "../../lib/focus"
 import { useRail } from "../rail/RailContext"
@@ -79,7 +80,7 @@ export function PeopleChart({ roles, people, teams: teamsIn, roleTeams: roleTeam
   }
   const moveRole = (roleId: string, teamId: string) => {
     const role = roles.find(r => r.id === roleId)
-    if (!editTeams || !role || teamId === (placed[roleId] ?? "")) return
+    if (!editTeams || !role || !canMoveRoleToTeam(role) || teamId === (placed[roleId] ?? "")) return
     const next = withRoleTeam(snapshot, roles, roleId, teamId)
     if (!next) return
     const title = role.displayName.trim() || "Untitled role"
@@ -155,6 +156,7 @@ function RoleInspector({ role, roles, people, teams, teamId, onRoles, onVicePres
   const team = teams.find(t => t.id === teamId)
   const lead = !!team && team.leadRoleId === role.id
   const teamLine = role.fn === "advisor" ? ADVISOR_GROUP : team ? <>{team.name}{lead ? " (team lead)" : ""}</> : NOT_IN_TEAM
+  const designation = role.fn === "vice_president" ? <span className="rt-designation">Vice president</span> : null
   const isVicePresident = role.fn === "vice_president"
   const canDesignate = !!saved && !!onVicePresident && can(state, "roles.setFunction") && !readOnly
     && role.fn !== "president" && role.fn !== "finance" && role.fn !== "advisor"
@@ -167,21 +169,22 @@ function RoleInspector({ role, roles, people, teams, teamId, onRoles, onVicePres
 
   if (readOnly) return <>
     <h3 id="rt-inspector-title" className="rt-inspector-title">{title}</h3>
+    {designation}
     <Field label="Officer">{person?.name || "Open position"}</Field>
     <Field label="Team">{teamLine}</Field>
     <Field label="Reports to">{bossTitle(roles, role)}</Field>
     {person && <Field label="Email">{person.email || "—"}</Field>}
     {person?.phone && <Field label="Phone">{person.phone}</Field>}
     <Field label="Duties">{dutiesOf(role)}</Field>
-    {isVicePresident && <Field label="Club leadership">Vice president</Field>}
   </>
   return <>
     <h3 id="rt-inspector-title" className="rt-inspector-title">{title}</h3>
+    {designation}
     <label>Title<textarea aria-label="Title" className="rt-text" rows={1} value={role.displayName} maxLength={60} onChange={e => onRoles(patchRole(roles, role.id, { displayName: e.target.value.replace(/\n/g, " ") }))} /></label>
     {person
       ? <><label>Officer name<textarea aria-label="Officer name" className="rt-text" rows={1} value={person.name} maxLength={80} {...errorOf("name")} onChange={e => onPerson(person.id, { name: e.target.value.replace(/\n/g, " ") })} /></label><FieldMessage fieldError={fieldError} personId={person.id} field="name" /></>
       : <Field label="Officer">Open position</Field>}
-    {onTeam && role.fn !== "advisor"
+    {onTeam && canMoveRoleToTeam(role)
       ? <div className="form-stack tight" data-testid="role-team">
         <label>Team<select aria-label="Team" value={teamId} onChange={e => onTeam(e.target.value)}>{teams.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}<option value="">{NOT_IN_TEAM}</option></select></label>
         {lead && <p className="small muted">Team lead</p>}
@@ -208,7 +211,7 @@ function RoleInspector({ role, roles, people, teams, teamId, onRoles, onVicePres
           <button type="button" className="btn small" ref={cancelDesignation} onClick={closeDesignation}>Cancel</button>
         </div>
       </div>}
-    </div> : isVicePresident && <Field label="Club leadership">Vice president</Field>}
+    </div> : null}
     {saved && tools?.(role.id)}
     {removable
       ? <div className="action-row"><button type="button" className="btn small btn-quiet" aria-label={`Remove ${role.displayName}`} onClick={() => { onRoles(removeRole(roles, role.id), true); onRemoved() }}>Remove role</button></div>
@@ -250,17 +253,20 @@ function TeamEditor({ team, roles, people, snapshot, placed, onTeams, onDelete, 
   deleteBlocked: string | null; onSelectRole: (id: string) => void
 }) {
   const { teams } = snapshot
+  const { state } = useStore()
   const [deleting, setDeleting] = useState(false)
   const members = membersOf(roles, placed, team.id)
-  const others = roles.filter(r => r.fn !== "advisor" && placed[r.id] !== team.id)
+  const others = roles.filter(r => canMoveRoleToTeam(r) && placed[r.id] !== team.id)
   const tone = teamTone(teams, team.id)!
   const nameError = teamNameError(teams, team.id, team.name)
   const patch = (change: Partial<WorkflowTeam>, now: boolean) => onTeams({ ...snapshot, teams: teams.map(t => t.id === team.id ? { ...t, ...change } : t) }, now)
   const setLead = (roleId: string) => onTeams({ ...snapshot, teams: teams.map(t => { if (t.id !== team.id) return t; const { leadRoleId: _old, ...rest } = t; void _old; return roleId ? { ...rest, leadRoleId: roleId } : rest }) }, true)
   const move = (roleId: string, teamId: string) => { const next = withRoleTeam(snapshot, roles, roleId, teamId); if (next) onTeams(next, true) }
   const lead = members.some(r => r.id === team.leadRoleId) ? team.leadRoleId! : ""
+  const resolvedLead = teamTaskOwner(state, team.id)
   const nameOf = (teamId: string) => teams.find(t => t.id === teamId)?.name ?? NOT_IN_TEAM
-  const deleteNote = deleteBlocked ?? (teams.length <= 1 ? "Keep at least one team." : null)
+  const presidentHere = members.some(r => r.fn === "president")
+  const deleteNote = deleteBlocked ?? (presidentHere ? deleteTeamProblem(state, team.id, "", "") : teams.length <= 1 ? "Keep at least one team." : null)
   return <>
     <h3 id="rt-inspector-title" className="rt-inspector-title">{team.name.trim() || "Team"}</h3>
     <div className="form-stack tight">
@@ -275,14 +281,14 @@ function TeamEditor({ team, roles, people, snapshot, placed, onTeams, onDelete, 
       <label>Team lead<select aria-label="Team lead" value={lead} disabled={!members.length} aria-describedby="rt-team-lead-note" onChange={e => setLead(e.target.value)}>
         {members.map(r => <option key={r.id} value={r.id}>{who(people, r)}</option>)}<option value="">No lead</option>
       </select></label>
-      <p className="small muted" id="rt-team-lead-note">{members.length ? "In a new event, the officer in this role leads the team's tasks." : "Add a role first."}</p>
+      <p className="small muted" id="rt-team-lead-note">{!members.length ? "Add a role first." : !lead ? "New tasks use the first eligible officer in this team, if available." : resolvedLead.source !== "club" ? "This lead is unavailable. New tasks use an eligible officer in this team, if available." : "New tasks use this officer when they follow the team lead."}</p>
     </div>
     <div className="form-stack tight only-covered">
       <span className="cap" id="rt-team-roles">Roles</span>
       {members.length
         ? <ul className="rt-team-roles" aria-labelledby="rt-team-roles">{members.map(r => <li key={r.id} className="rt-team-role">
           <button type="button" className="link" onClick={() => onSelectRole(r.id)}>{who(people, r)}</button>
-          <button type="button" className="btn small btn-quiet" aria-label={`Remove ${r.displayName.trim() || "Untitled role"} from ${team.name}`} onClick={() => move(r.id, "")}>Remove</button>
+          {canMoveRoleToTeam(r) && <button type="button" className="btn small btn-quiet" aria-label={`Remove ${r.displayName.trim() || "Untitled role"} from ${team.name}`} onClick={() => move(r.id, "")}>Remove</button>}
         </li>)}</ul>
         : <p className="small muted">No roles in this team.</p>}
       {others.length > 0 && <label>Add a role<select aria-label="Add a role" value="" onChange={e => { if (e.target.value) move(e.target.value, team.id) }}>

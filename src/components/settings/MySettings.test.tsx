@@ -10,10 +10,10 @@ const heading = (name: string | RegExp) => within(mine()).queryByRole("heading",
 
 describe("Settings › My preferences by status", () => {
   // DECISIONS §9a, §9b, §11.4, §11.19: no channel, busy weeks or reminder time here; their stored values are kept on save.
-  it("a current officer sees Calendar sync first; changes save for real, with Undo, and keep the stored channel, time and busy weeks", async () => {
+  it("a current officer sees About Me first; changes save for real, with Undo, and keep the stored channel, time and busy weeks", async () => {
     show(base("maya"), <MySettings />)
     const before = current.people.find(p => p.id === "maya")!
-    expect(within(mine()).getAllByRole("heading", { level: 3 }).map(h => h.textContent)[0]).toBe("Calendar sync")
+    expect(within(mine()).getAllByRole("heading", { level: 3 }).map(h => h.textContent).slice(0, 3)).toEqual(["About Me", "Schedule", "Calendar sync"])
     expect(within(screen.getByTestId("calendar-sync")).getByRole("button", { name: "Connect calendar" })).toBeTruthy()
     expect(within(mine()).getByTestId("role-card").textContent).toContain("Treasurer · reports to President")
     fireEvent.change(within(mine()).getByLabelText("Demo phone (optional)"), { target: { value: "480-555-0199" } })
@@ -30,7 +30,7 @@ describe("Settings › My preferences by status", () => {
     // Extra days is one group.
     expect(within(mine()).getAllByText(/extra days/i).filter(e => e.tagName === "H4")).toHaveLength(1)
     expect(within(screen.getByTestId("my-extra-days")).getByTestId("my-buffer").textContent).toMatch(/^Private: \d extra days?\.$/)
-    expect(within(screen.getByTestId("my-extra-days")).getByLabelText(/Keep my extra days when I hand off/)).toBeTruthy()
+    expect(within(screen.getByTestId("my-extra-days")).queryByLabelText(/Keep my extra days when I hand off/)).toBeNull()
     // Free weekly times are set in Team › Meeting time.
     expect(screen.getByTestId("my-free-times").getAttribute("href")).toBe("/team")
   })
@@ -54,7 +54,7 @@ describe("Settings › My preferences by status", () => {
     show(withFormer(base("casey")), <MySettings />)
     expect(screen.getByTestId("my-read-only").textContent).toBe("Only current officers can change preferences.")
     expect(within(mine()).getByTestId("role-card").textContent).toBe("Former Secretary · until Tue, Oct 20")
-    expect(within(mine()).getAllByRole("heading", { level: 3 }).map(h => h.textContent)).toEqual(["Profile", "Data"])
+    expect(within(mine()).getAllByRole("heading", { level: 3 }).map(h => h.textContent)).toEqual(["About Me", "Data"])
     expect(screen.queryByTestId("settings-appearance")).toBeNull()
     expect(within(mine()).getByLabelText("Fictional name").matches(":disabled")).toBe(true)
     expect(screen.getByTestId("export-data").matches(":disabled")).toBe(false)

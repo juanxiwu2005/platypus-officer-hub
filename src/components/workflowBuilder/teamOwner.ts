@@ -1,27 +1,17 @@
-import type { DemoState, Role, StepTemplate } from "../../data/types"
+import type { DemoState, Role } from "../../data/types"
+import { teamTaskOwner } from "../../data/teamTaskOwner"
 import { roleLabels } from "../../data/structure"
 import type { BuilderSnapshot, BuilderTeam } from "./model"
 
-/**
- * Who does a task by default (DECISIONS §6a): a task in a team's row belongs to that team's lead role, else to the team's
- * first role. Moving a task to another team changes its owner only while it still has the old team's default, so an owner
- * someone picked by hand never changes behind their back.
- */
 export interface OwnerContext {
+  state: DemoState
   roles: readonly Role[]
-  /** Role id → team id (Settings › People & teams). */
   roleTeams: Readonly<Record<string, string>>
   teams: readonly BuilderTeam[]
 }
 
-export function ownerContext(state: Pick<DemoState, "roles" | "org">, teams: readonly BuilderTeam[]): OwnerContext {
-  // An event's own copy of its teams may predate team leads; the club's teams name the lead today.
-  const live = state.org.workflowTeams ?? []
-  return {
-    roles: state.roles,
-    roleTeams: state.org.workflowRoleTeams ?? {},
-    teams: teams.map(team => team.leadRoleId !== undefined ? team : { ...team, leadRoleId: live.find(item => item.id === team.id)?.leadRoleId }),
-  }
+export function ownerContext(state: DemoState, teams: readonly BuilderTeam[]): OwnerContext {
+  return { state, roles: state.roles, roleTeams: state.org.workflowRoleTeams ?? {}, teams }
 }
 
 /** The roles on a team, in role order. Advisors never own workflow tasks. */
@@ -31,44 +21,20 @@ export function teamRoles(context: OwnerContext, teamId: string): Role[] {
 
 export interface TeamDefaultOwner { roleId: string | null; hasLead: boolean }
 
-/** The team's lead role when it still exists; else the team's first role; else nobody. */
-export function teamDefaultOwner(context: OwnerContext, teamId: string | undefined): TeamDefaultOwner {
-  if (!teamId) return { roleId: null, hasLead: false }
-  const lead = context.teams.find(team => team.id === teamId)?.leadRoleId
-  if (lead && context.roles.some(role => role.id === lead && role.fn !== "advisor")) return { roleId: lead, hasLead: true }
-  return { roleId: teamRoles(context, teamId)[0]?.id ?? null, hasLead: false }
+/** The current staffed lead, a staffed fallback role, or nobody. */
+export function teamDefaultOwner(context: OwnerContext, teamId: string | undefined, eventLead?: string): TeamDefaultOwner {
+  const { role, source } = teamTaskOwner(context.state, teamId, eventLead)
+  return { roleId: role?.id ?? null, hasLead: source === "club" || source === "event" }
 }
 
-const withOwner = (step: StepTemplate, roleId: string, context: OwnerContext): StepTemplate => {
-  const role = context.roles.find(item => item.id === roleId)
-  return { ...step, ownerRoleId: roleId, ...(role ? { fn: role.fn } : {}) }
-}
-
-/**
- * Applies the default-owner rules to one edit. A new task with no owner gets its team's default. A task whose team changed gets
- * the new team's default only if this edit did not also change its owner and its owner was the old team's default.
- */
+/** Mark new team tasks as dynamic. An older fixed owner remains fixed even if it matches the current team lead. */
 export function withTeamOwners(before: BuilderSnapshot, next: BuilderSnapshot, context: OwnerContext): BuilderSnapshot {
-  const previous = new Map(before.steps.map(step => [step.key, step]))
-  let changed = false
-  const steps = next.steps.map(step => {
-    const old = previous.get(step.key), team = next.stepTeams[step.key]
-    if (!old) {
-      if (step.ownerRoleId || !team) return step
-      const fallback = teamDefaultOwner(context, team).roleId
-      if (!fallback) return step
-      changed = true
-      return withOwner(step, fallback, context)
-    }
-    const oldTeam = before.stepTeams[step.key]
-    if (!team || team === oldTeam || step.ownerRoleId !== old.ownerRoleId || !old.ownerRoleId) return step
-    if (old.ownerRoleId !== teamDefaultOwner(context, oldTeam).roleId) return step
-    const fallback = teamDefaultOwner(context, team).roleId
-    if (!fallback || fallback === step.ownerRoleId) return step
-    changed = true
-    return withOwner(step, fallback, context)
-  })
-  return changed ? { ...next, steps } : next
+  const previous = new Set(before.steps.map(step => step.key))
+  const teamIds = new Set(context.teams.map(team => team.id))
+  const steps = next.steps.map(step => previous.has(step.key) || !teamIds.has(next.stepTeams[step.key])
+    ? step
+    : { ...step, ownerRoleId: null, teamDefaultOwner: true as const })
+  return steps.every((step, i) => step === next.steps[i]) ? next : { ...next, steps }
 }
 
 /** "Jordan Patel (Events lead)"; an empty seat reads "Open seat (Vice president)". */

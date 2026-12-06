@@ -11,11 +11,25 @@ import { InviteLink } from "./InviteLink"
 import { useManagedBy } from "./ManagedBy"
 import { PeopleChart } from "./RolesTeams"
 import { SettingsSection } from "./SettingsSection"
-import { useSectionSave, type SaveState } from "./useSectionSave"
+import { changedFields, useSectionSave, type SaveState } from "./useSectionSave"
 
 /** The officer directory: the contact fields of everyone who holds a role now. */
 export const directoryOf = (s: Pick<DemoState, "people" | "roles">): DirectoryEntry[] =>
   s.people.filter(p => isOfficer(p) && s.roles.some(r => r.holderId === p.id)).map(p => ({ id: p.id, name: p.name, email: p.email, phone: p.phone, asuId: p.asuId ?? "" }))
+
+const directoryEdits = (before: DirectoryEntry[], next: DirectoryEntry[]): DirectoryEntry[] => {
+  const old = new Map(before.map(entry => [entry.id, entry]))
+  return next.flatMap(entry => {
+    const was = old.get(entry.id)
+    if (!was) return []
+    const patch = changedFields(was, entry)
+    return Object.keys(patch).length ? [{ ...patch, id: entry.id }] : []
+  })
+}
+const rebaseDirectory = (draft: DirectoryEntry[], base: DirectoryEntry[], saved: DirectoryEntry[]): DirectoryEntry[] => {
+  const edits = new Map(directoryEdits(base, draft).map(entry => [entry.id, entry]))
+  return saved.map(entry => ({ ...entry, ...edits.get(entry.id) }))
+}
 
 const trouble = (s: SaveState) => s.kind === "refused" || s.kind === "failed"
 /** One save line for two saves: the most recent one, unless the other is still refused or failed (that stays visible until fixed). */
@@ -43,13 +57,13 @@ export default function PeopleSettings() {
   const managedBy = useManagedBy("roles.edit")
   const readOnly = !!managedBy
   const structure = useSectionSave<Structure>({ saved: structureOf(state), save: next => trySave(saveRolesAction(getState(), next)) })
-  const directory = useSectionSave<DirectoryEntry[]>({ saved: directoryOf(state), save: entries => trySave({ type: "saveDirectory", entries }) })
+  const directory = useSectionSave<DirectoryEntry[]>({ saved: directoryOf(state), rebase: rebaseDirectory, save: (entries, before) => trySave({ type: "saveDirectory", entries: directoryEdits(before, entries) }) })
   const [last, setLast] = useState<"roles" | "directory" | "delete">("roles")
   const [moveMessage, setMoveMessage] = useState<string | null>(null)
   const [deleted, setDeleted] = useState<{ teamId: string; name: string; failed?: boolean } | null>(null)
   const status = last === "roles" ? combinedStatus(structure.status, directory.status) : combinedStatus(directory.status, structure.status)
   const people = state.people.map(p => { const e = directory.value.find(x => x.id === p.id); return e ? { ...p, ...e } : p })
-  const problem = directoryProblem(state, directory.value)
+  const problem = directoryProblem(state, directoryEdits(directoryOf(state), directory.value))
   const { set: setStructure, flush: flushStructure } = structure
   const draft = useRef(structure.value)
   draft.current = structure.value

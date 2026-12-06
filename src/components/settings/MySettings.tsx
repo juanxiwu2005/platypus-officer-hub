@@ -7,7 +7,7 @@ import CalendarSync from "./CalendarSync"
 import { ProfileFields, myFields, type MyFields } from "./MyPreferencesForm"
 import { MySchedule } from "./MySchedule"
 import { SettingsSection } from "./SettingsSection"
-import { useSectionSave } from "./useSectionSave"
+import { changedFields, useSectionSave } from "./useSectionSave"
 
 /**
  * Which parts of My preferences a person sees, and whether they can change them (Settings overhaul ③B, "Tabs"). Calendar sync and the
@@ -38,8 +38,7 @@ function MyPreferences() {
   const editable = can(state, "profile.editOwn")
   const { value, set, status } = useSectionSave<MyFields>({
     saved: myFields(profilePatch(person)),
-    // Only these fields change; everything else in the profile (channels, reminder time, busy weeks, free times, notes) is taken as saved right now.
-    save: fields => trySave({ type: "saveProfile", personId: person.id, patch: { ...profilePatch(state.people.find(p => p.id === person.id) ?? person), ...fields } }),
+    save: (fields, before) => trySave({ type: "saveProfile", personId: person.id, patch: changedFields(before, fields), fieldsOnly: true }),
   })
   const change = (patch: Partial<MyFields>) => set(v => ({ ...v, ...patch }))
   const props = { value, set: change }

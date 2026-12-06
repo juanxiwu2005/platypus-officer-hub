@@ -17,7 +17,12 @@ describe("Roles & teams chart layout", () => {
     expect(Object.fromEntries(chart.nodes.map(n => [n.id, n.level]))).toEqual({ pres: 0, fin: 1, events: 1, mkt: 1, sec: 1, helper: 2 })
     expect(chart.edges.filter(e => !e.kind).map(e => `${e.from}>${e.to}`).sort()).toEqual(["events>helper", "pres>events", "pres>fin", "pres>mkt", "pres>sec"])
     // Lines are orthogonal: down, across, down.
-    expect(chart.edges.every(e => /^M[\d.]+ [\d.]+ V[\d.]+ H[\d.]+ V[\d.]+$/.test(e.d))).toBe(true)
+    expect(chart.edges.every(e => /^M[\d.]+ [\d.]+(?: [VH][\d.]+)+$/.test(e.d))).toBe(true)
+    for (const edge of chart.edges) {
+      const from = chart.nodes.find(node => node.id === edge.from)!, to = chart.nodes.find(node => node.id === edge.to)!
+      expect(edge.d.startsWith(`M${from.x + TEAM_CHART.cardW / 2} ${from.y + from.height} `)).toBe(true)
+      expect(edge.d.endsWith(` H${to.x + TEAM_CHART.cardW / 2} V${to.y}`)).toBe(true)
+    }
     // Every card is inside the canvas.
     expect(chart.nodes.every(n => n.x >= 0 && n.x + TEAM_CHART.cardW <= chart.width && n.y + n.height <= chart.height)).toBe(true)
   })
@@ -70,6 +75,7 @@ describe("Roles & teams chart layout", () => {
     const finance = chart.zones.find(z => z.teamId === "fin")!
     expect(finance.name).toBe("A much longer finance and accounting team label")
     expect(finance.width).toBeGreaterThan(TEAM_CHART.cardW + 2 * TEAM_CHART.pad)
+    expect(chart.edges.find(edge => edge.to === "fin")?.d.match(/ H/g)).toHaveLength(2)
     const officers = chart.nodes.filter(n => n.level === 1)
     expect(officers.every(n => n.height === TEAM_CHART.cardH + 2 * TEAM_CHART.titleLine + TEAM_CHART.officerLine)).toBe(true)
     const helper = chart.nodes.find(n => n.id === "helper")!

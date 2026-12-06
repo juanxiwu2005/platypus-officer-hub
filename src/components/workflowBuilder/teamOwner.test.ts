@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest"
+import { resolveTeamTaskOwners } from "../../data/teamTaskOwner"
 import type { StepTemplate } from "../../data/types"
 import { seedDemo } from "../../data/seed"
 import type { BuilderSnapshot } from "./model"
@@ -21,18 +22,19 @@ describe("team default owner (DECISIONS §6a)", () => {
     expect(teamDefaultOwner(gone, "ops")).toEqual({ roleId: "r-events", hasLead: false })
   })
 
-  it("gives a new task with no owner its team's default, and keeps an owner it came with", () => {
-    const before = snap([], {})
-    const next = withTeamOwners(before, snap([step("a", null), step("b", "r-sec"), step("c", null)], { a: "fin", b: "ops" }), context)
-    expect(next.steps.map(item => [item.ownerRoleId, item.fn])).toEqual([["r-fin", "finance"], ["r-sec", "programs"], [null, "programs"]])
+  it("marks newly authored team tasks and resolves eligible event leads, club leads, and staffed fallbacks", () => {
+    const next = withTeamOwners(snap([], {}), snap([step("a", null), step("b", "r-sec"), step("c", null)], { a: "fin", b: "ops", c: "empty" }), context)
+    expect(next.steps.map(item => [item.ownerRoleId, item.teamDefaultOwner])).toEqual([[null, true], [null, true], [null, true]])
+    expect(resolveTeamTaskOwners(state, next.steps, next.stepTeams, { fin: "sam" }).map(item => item.ownerRoleId)).toEqual(["r-mkt", "r-events", null])
+    const stale = { ...state, people: state.people.map(person => person.id === "jordan" ? { ...person, leftOn: state.today } : person) }
+    expect(resolveTeamTaskOwners(stale, next.steps, next.stepTeams).map(item => item.ownerRoleId)).toEqual(["r-fin", "r-sec", null])
   })
 
-  it("re-defaults a moved task only while it still has the old team's default and this edit did not pick an owner", () => {
-    const before = snap([step("lead", "r-events"), step("picked", "r-sec"), step("empty", null), step("both", "r-events")], { lead: "ops", picked: "ops", empty: "ops", both: "ops" })
-    const moved = snap([step("lead", "r-events"), step("picked", "r-sec"), step("empty", null), step("both", "r-mkt")], { lead: "fin", picked: "fin", empty: "fin", both: "fin" })
-    expect(withTeamOwners(before, moved, context).steps.map(item => item.ownerRoleId)).toEqual(["r-fin", "r-sec", null, "r-mkt"])
-    // Nothing changes when no team changed.
-    expect(withTeamOwners(before, before, context)).toBe(before)
+  it("preserves explicit owners even if they match the old team's current lead", () => {
+    const before = snap([step("fixed", "r-events"), { ...step("dynamic", null), teamDefaultOwner: true }], { fixed: "ops", dynamic: "ops" })
+    const moved = snap(before.steps, { fixed: "fin", dynamic: "fin" })
+    expect(withTeamOwners(before, moved, context)).toBe(moved)
+    expect(resolveTeamTaskOwners(state, moved.steps, moved.stepTeams).map(item => item.ownerRoleId)).toEqual(["r-events", "r-fin"])
   })
 
   it("labels each choice with the person and the role, grouped by team", () => {

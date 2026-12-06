@@ -40,7 +40,7 @@ describe("Settings › People & teams: vice president designation", () => {
 
   it("keeps existing leadership and finance seats and never offers the designation to a non-president", () => {
     show(withVicePresident(base("jordan")), <PeopleSettings />)
-    pick("Vice President, Jordan Patel")
+    pick("Vice President, Jordan Patel · Vice president")
     expect(inspector().textContent).toContain("Vice president")
     expect(within(inspector()).queryByRole("button", { name: "Remove vice president designation" })).toBeNull()
     pick("Treasurer, Maya Chen")

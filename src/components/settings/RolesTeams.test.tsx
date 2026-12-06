@@ -145,7 +145,7 @@ describe("Settings › People & teams: teams are edited on the Chart (DECISIONS 
     expect(current.org.workflowRoleTeams!["r-mkt"]).toBe(added.id)
     fireEvent.change(within(inspector()).getByLabelText("Team lead"), { target: { value: "r-mkt" } })
     expect(current.org.workflowTeams!.at(-1)!.leadRoleId).toBe("r-mkt")
-    expect(screen.getByRole("button", { name: "Marketing lead, Sam Okafor · Lead" })).toBeTruthy()
+    expect(screen.getByRole("button", { name: "Marketing lead, Sam Okafor · Team lead" })).toBeTruthy()
     fireEvent.click(within(inspector()).getByRole("button", { name: "Remove Marketing lead from Outreach" }))
     expect(current.org.workflowRoleTeams!["r-mkt"]).toBe("")
     expect(current.org.workflowTeams!.at(-1)!.leadRoleId).toBeUndefined()

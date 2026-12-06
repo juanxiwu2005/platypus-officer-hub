@@ -5,8 +5,6 @@
 .st-section:has(.pm-table) { --pm-right-w: 300px; gap: var(--s5); }
 .st-section:has(.pm-table) .st-body { gap: var(--s5); }
 .st-section:has(.pm-table) .st-intro { margin-top: calc(var(--s3) * -1); }
-.pm-diff { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s4); min-height: 20px; margin: 0; color: var(--muted); font-size: var(--fs-sm); }
-.pm-dot { display: inline-block; width: 8px; height: 8px; border-radius: var(--r-circle); background: var(--warn); }
 .pm-wrap { margin: 0; scroll-padding-inline-start: var(--pm-right-w); }
 .pm-table { width: max-content; min-width: 100%; font-size: var(--fs-sm); }
 .pm-table th, .pm-table td { height: auto; padding: var(--s1) var(--s2); vertical-align: middle; }
@@ -15,25 +13,25 @@
    of widening the column, and the wrap's scroll padding keeps a checkbox brought into view (Tab, or a click) clear of the column. */
 .pm-table .pm-right { position: sticky; left: 0; z-index: var(--z-raised); width: var(--pm-right-w); min-width: var(--pm-right-w); max-width: var(--pm-right-w); height: 36px; padding: var(--s1) var(--s4) var(--s1) var(--s5); background: var(--surface); color: var(--ink); font-size: var(--fs-sm); line-height: 1.25; font-weight: 500; white-space: normal; text-align: left; }
 .pm-table thead .pm-right { background: var(--surface-2); color: var(--muted); }
+.pm-description { display: block; }
+.pm-actions { display: flex; justify-content: flex-end; }
 .pm-links { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s3); font-size: var(--fs-xs); font-weight: 400; padding-block-start: var(--s1); }
 .pm-table .pm-col { width: 88px; min-width: 72px; text-align: center; white-space: normal; }
-.pm-rn, .pm-rh { overflow-wrap: anywhere; }
+.pm-rn, .pm-rh, .pm-seat { overflow-wrap: anywhere; }
 .pm-rn { display: block; color: var(--ink); font-size: var(--fs-sm); line-height: 1.25; }
 .pm-rh { display: block; margin-top: var(--s1); color: var(--muted); font-size: var(--fs-xs); font-weight: 400; }
 .pm-table tbody tr:hover > * { background: var(--lane); }
-.pm-cell { position: relative; display: inline-grid; place-items: center; width: 32px; height: 32px; border-radius: var(--r-sm); cursor: pointer; }
+.pm-seat { display: block; color: var(--accent-ink); font-size: var(--fs-xs); line-height: 1.25; }
+.pm-cell { display: grid; margin-inline: auto; place-items: center; width: 32px; height: 32px; border-radius: var(--r-sm); cursor: pointer; }
+.pm-review { display: block; max-width: 100%; min-height: var(--control-h-sm); margin-inline: auto; font-size: var(--fs-xs); overflow-wrap: anywhere; }
 .pm-cell input { margin: 0; cursor: inherit; }
 .pm-cell input:disabled { cursor: default; }
-.pm-cell .pm-dot { position: absolute; top: var(--s1); right: var(--s1); width: 7px; height: 7px; }
 .st-body:disabled .pm-cell { cursor: default; }
-.pm-fixed { display: grid; gap: var(--s3); }
-.pm-fixed ul { display: flex; flex-wrap: wrap; gap: var(--s2) var(--s6); margin: 0; padding-left: var(--s6); color: var(--ink); font-size: var(--fs-sm); }
 @media (max-width: 560px) {
   /* A fixed width, so a long rule name wraps instead of widening the sticky column past the screen and covering the role columns. */
   .st-section:has(.pm-table) { --pm-right-w: 168px; padding: var(--s5); }
   .pm-table .pm-right { padding-left: var(--s4); }
   .pm-table .pm-col { width: 64px; min-width: 56px; }
-  .pm-fixed ul { display: grid; }
 }
 
 /* ---- My preferences: one group per kind of setting, divided by a line ---- */

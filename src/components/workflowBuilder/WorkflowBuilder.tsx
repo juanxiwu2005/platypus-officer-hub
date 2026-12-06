@@ -67,7 +67,7 @@ export function WorkflowBuilder({ state, steps, branches, stepTeams, graph: inpu
   }, [chosenTeamIds, snapshot, teams])
   const owners = useMemo(() => ownerContext(state, teams), [state, teams])
   const commit = (value: BuilderSnapshot): boolean => {
-    // A new task gets its team's lead role; a task moved to another team follows only while it has the old team's default (§6a).
+    // New team tasks follow the team default. Explicit owners stay fixed across moves.
     const next = withTeamOwners(snapshot, syncMilestoneSnapshot(snapshot, value), owners)
     const invalid = graphError(next.steps) ?? customConditionsError(next.customConditions) ?? (next.milestoneGraph ? workflowMilestoneGraphError(next.milestoneGraph, next.steps) ?? graphError(workflowMilestoneSteps(next.steps, next.milestoneGraph)) : "Keep the workflow stations and team branches.")
     if (invalid) { setError(invalid); return false }

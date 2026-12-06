@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react"
+import { useSearchParams } from "react-router-dom"
 import { PageHead } from "../components/Page"
 import { QuestionRow } from "../components/playbook/QuestionRow"
-import { focusSoon, PLAYBOOK_SHOW, playbookDispatch, playbookViewer, rowButton, type PlaybookShowDetail } from "../components/playbook/shared"
+import { focusSoon, PLAYBOOK_SHOW, playbookDispatch, playbookViewer, rowButton, showInPlaybook, type PlaybookShowDetail } from "../components/playbook/shared"
 import { useRail } from "../components/rail/RailContext"
 import { answerSet, isRead, liveQuestion, PLAYBOOK_CATEGORIES, playbookOf, QUESTIONS_PER_VIEW, questionsFor } from "../data/playbook"
 import { starterPlaybook } from "../data/playbookStarter"
@@ -30,6 +31,8 @@ export default function Playbook() {
   const [moreCategories, setMoreCategories] = useState(false)
   const addButton = useRef<HTMLButtonElement>(null)
   const rail = useRail()
+  const [params, setParams] = useSearchParams()
+  const linkedAnswer = params.get("answer")
   const presses = useRef(0)
   const detail = rail.detail?.kind === "playbookAnswer" ? rail.detail : null
   const selectedId = detail && rail.open && rail.tab === "details" ? detail.answerId ?? null : null
@@ -75,6 +78,16 @@ export default function Playbook() {
       window.removeEventListener(PLAYBOOK_SHOW, onShow)
     }
   }, [dispatch, getState])
+
+  useEffect(() => {
+    if (!linkedAnswer) return
+    const answer = playbookOf(getState()).answers.find(item => item.id === linkedAnswer)
+    if (answer) {
+      showInPlaybook({ questionId: answer.questionId, answerId: answer.id })
+      rail.show({ kind: "playbookAnswer", questionId: answer.questionId, answerId: answer.id })
+    }
+    setParams(previous => { const next = new URLSearchParams(previous); next.delete("answer"); return next }, { replace: true })
+  }, [linkedAnswer, getState, setParams])
 
   const total = questionsFor(state).length
   const questions = questionsFor(state, { category: category === "all" ? null : category })

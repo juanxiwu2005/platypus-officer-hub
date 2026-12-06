@@ -25,6 +25,16 @@ export function teamOfRole(state: DemoState, snapshot: TeamSnapshot, role: Pick<
   return chosen && snapshot.teams.some(team => team.id === chosen) ? chosen : ""
 }
 
+export function canMoveRoleToTeam(role: Pick<Role, "fn">): boolean {
+  return role.fn !== "president" && role.fn !== "advisor"
+}
+
+const presidentTeam = (state: DemoState, snapshot = teamSnapshot(state)) => {
+  const role = state.roles.find(r => r.fn === "president")
+  return role ? teamOfRole(state, snapshot, role) : ""
+}
+export const PRESIDENT_TEAM_LOCKED = "The President stays on this team."
+
 const withoutLead = (team: WorkflowTeam): WorkflowTeam => { const { leadRoleId: _lead, ...rest } = team; void _lead; return rest }
 /**
  * Move one role to a team ("" = no team). Its old team loses it as lead. Null when the role cannot join a team (an advisor, an
@@ -32,7 +42,7 @@ const withoutLead = (team: WorkflowTeam): WorkflowTeam => { const { leadRoleId: 
  */
 export function withRoleTeam(snapshot: TeamSnapshot, roles: readonly Role[], roleId: string, teamId: string): TeamSnapshot | null {
   const role = roles.find(r => r.id === roleId)
-  if (!role || role.fn === "advisor" || (teamId !== "" && !snapshot.teams.some(team => team.id === teamId))) return null
+  if (!role || !canMoveRoleToTeam(role) || (teamId !== "" && !snapshot.teams.some(team => team.id === teamId))) return null
   const teams = snapshot.teams.map(team => team.leadRoleId === roleId && team.id !== teamId ? withoutLead(team) : team)
   return { teams, roleTeams: { ...snapshot.roleTeams, [roleId]: teamId } }
 }
@@ -105,6 +115,7 @@ export function teamsProblem(state: DemoState, roles: readonly Role[], teams: un
   if (!roleTeams || typeof roleTeams !== "object" || Array.isArray(roleTeams)) return "Choose a team for each role."
   const members = new Set(roles.filter(role => role.fn !== "advisor").map(role => role.id))
   if (Object.entries(roleTeams as Record<string, unknown>).some(([role, team]) => !members.has(role) || typeof team !== "string" || (team !== "" && !ids.has(team)))) return "Choose a team for each role."
+  if (presidentTeam(state, { teams: teams as WorkflowTeam[], roleTeams: roleTeams as Record<string, string> }) !== presidentTeam(state)) return PRESIDENT_TEAM_LOCKED
   for (const old of state.org.workflowTeams ?? []) {
     if (!ids.has(old.id) && teamWorkflowUse(state, old.id).workflows) return `${old.name} has tasks in a workflow. Use Delete team to move them.`
   }
@@ -147,6 +158,7 @@ export function deleteTeamProblem(state: DemoState, teamId: string, rolesTo: str
   const teams = state.org.workflowTeams ?? []
   if (!teams.some(team => team.id === teamId)) return "This team is no longer there."
   if (teams.length <= 1) return "Keep at least one team."
+  if (presidentTeam(state) === teamId) return PRESIDENT_TEAM_LOCKED
   const other = (id: unknown) => typeof id === "string" && id !== teamId && teams.some(team => team.id === id)
   if (rolesTo !== "" && !other(rolesTo)) return "Choose where its roles go."
   if (teamWorkflowUse(state, teamId).workflows && !other(tasksTo)) return "Choose a team for its tasks."
@@ -218,7 +230,7 @@ export function undoDeleteTeam(state: DemoState, teamId: string): DemoState {
   const teams = state.org.workflowTeams ?? []
   if (!can(state, "roles.edit") || !record || record.team.id !== teamId || teams.length >= MAX_WORKFLOW_TEAMS) return state
   if (teams.some(team => team.id === teamId || team.name.trim().toLowerCase() === record.team.name.trim().toLowerCase())) return state
-  const roles = new Set(state.roles.map(role => role.id))
+  const roles = new Set(state.roles.filter(canMoveRoleToTeam).map(role => role.id))
   const back = record.roleIds.filter(id => roles.has(id) && (state.org.workflowRoleTeams?.[id] ?? "") === record.rolesTo)
   const lead = record.team.leadRoleId && back.includes(record.team.leadRoleId) ? record.team.leadRoleId : undefined
   const list = [...teams]

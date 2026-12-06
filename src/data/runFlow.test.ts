@@ -115,6 +115,17 @@ describe("editRunFlow", () => {
     expect(runNodes(back)).toHaveLength(runNodes(state).length)
   })
 
+  it("uses the event's eligible team lead only for a newly added dynamic task", () => {
+    const { state, event } = templateEvent()
+    const before = builderOf(state), branch = before.milestoneGraph!.teamBranches[0]
+    const appointed = { ...state, events: state.events.map(item => item.id === event.id ? { ...item, teamLeads: { [branch.teamId]: "maya" } } : item) }
+    const raw = addMilestoneTask(before, branch.id, "extra-dynamic")
+    const added = { ...raw, steps: raw.steps.map(step => step.key === "extra-dynamic" ? { ...step, ownerRoleId: null, teamDefaultOwner: true as const } : step) }
+    const next = editRunFlow(appointed, event.id, definitionOf(added))
+    expect(next.nodes.find(node => node.stepKey === "extra-dynamic")).toMatchObject({ ownerId: "maya", status: "accepted" })
+    for (const old of runNodes(state)) expect(next.nodes.find(node => node.id === old.id)?.ownerId).toBe(old.ownerId)
+  })
+
   it("refuses to take out a task that has work on it, and changes nothing", () => {
     const { state } = templateEvent()
     const before = builderOf(state)
