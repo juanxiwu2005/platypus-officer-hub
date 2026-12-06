@@ -1,6 +1,6 @@
 # Settings redesign: acceptance round 1 fix plan
 
-Status: **plan only, waiting for Juanxi's review.** No code changes start until he approves this plan (his words, 2026-12-06: "等我审核通过之后再开始执行").
+Status: **approved with adjustments.** See the approval in `DECISIONS.md` §13 for the final choices and release authorization.
 
 Source: Juanxi's acceptance walk-through of Preview 24 (2026-12-06, 06:01 UTC), checked against the code at `7784d38` (Preview 24) / `eaeaa85` (work branch `claude/bold-mendel-5muso7`). His decisions are recorded as binding in `DECISIONS.md` §13; this file says how to carry them out.
 
@@ -128,8 +128,8 @@ Code today: `WorkflowBuilder.tsx` renders `views/DeadlineWorkflowViews.tsx` for 
 - The team filter becomes multi-select: a button "Teams: All" opening a small checkbox list (all teams, plus "All"). `deadlineLayout.ts` functions take `filter: readonly string[]` (empty = all) instead of `string | null`.
 - Within a countdown point, team blocks are sorted by the team order and tasks keep their stored order. Drag a task to another point to change its deadline group, or onto another team's block to change its team (existing `moveTasksToCell`).
 
-**W4. Bring back the lane diagram (甬道图) and its editor from Preview 21.** The editor still exists (`MilestoneWorkflowCanvas.tsx`, `laneLayout.ts`, `lane-editor.css`), but its layout is sequential: each team branch is a line of dots in step order between two main-line stations.
-- New layout mode in `laneLayout.ts`, `buildDeadlineLaneLayout(steps, graph, options)`: one horizontal lane per team (team colour, team name pill as today), and columns for the deadline groups sorted left to right (earliest countdown first, event day last). A team's tasks in a column are stacked dots, top to bottom in stored order, with titles beside them (wrapping, P4 rule). The main line carries the countdown points as stations. Lines in a lane join that team's columns that have tasks, only to show the lane; they do not mean "waits for".
+**W4. Bring back the lane diagram and its editor from Preview 21.** The editor still exists (`MilestoneWorkflowCanvas.tsx`, `laneLayout.ts`, `lane-editor.css`), but its layout is sequential: each team branch is a line of dots in step order between two main-line stations.
+- New layout mode in `laneLayout.ts`, `buildDeadlineLaneLayout(steps, graph, options)`: one horizontal lane per team (team colour, team name pill as today), and columns for the deadline groups sorted from earliest to latest, including deadlines after the event. A team's tasks in a column are stacked dots, top to bottom in stored order, with titles beside them (wrapping, P4 rule). The main line carries the countdown points as stations. Lines in a lane join that team's columns that have tasks, only to show the lane; they do not mean "waits for".
 - `MilestoneWorkflowCanvas.tsx` gets a `mode: "sequence" | "deadline"` prop (sequence = today's behaviour for workflows without groups). In deadline mode: dragging a dot to another column changes its group, to another lane changes its team (both through `moveTasksToCell`); each lane has "+" per column to add a task there; lane up/down arrows and zoom work as today.
 - The Lanes view is the same component, so there is one lane editor, not two.
 
@@ -214,5 +214,5 @@ Accessibility: the axe checks the specs already run must stay clean (wrapped tex
 2. After Juanxi approves: start A, B, C, D1, D2 in parallel.
 3. Merge into the work branch in this order, running the four local checks after each: **C → A → B → D2 → D1** (C first for `SettingsTabId`; B right after A; D1 last because it wires D2's Lanes).
 4. Integration pass: run every e2e spec that the five agents touched by reading them against the new test ids (Playwright cannot run locally), fix the obvious ones, update `PROGRESS.md`.
-5. Ask Juanxi once before pushing to Preview 24. After the push, fixes for failing GitHub tests follow his earlier "推到全绿为止" rule only if he says it still applies to this round.
+5. For this round Juanxi authorized a direct update to Preview 24 after the work branch passes its checks and receives an independent review. Verify the resulting checks on PR #24.
 6. Juanxi's second acceptance walk-through on Preview 24. `main` only on his explicit word.

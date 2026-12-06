@@ -24,15 +24,16 @@ async function fresh(page: Page, width: number, hash: string, panel: "open" | "c
   }
 }
 
-const SETTINGS_TABS = ["Start here", "Club profile", "People & teams", "Permissions", "Event workflows", "Reminders", "Playbook", "My preferences"]
+const SETTINGS_TABS = ["Start here", "Club profile", "People & teams", "Onboarding", "Permissions", "Event workflows", "Reminders", "Playbook", "My preferences"]
 async function openSettingsTab(page: Page, name: string) {
   const nav = page.getByRole("navigation", { name: "Settings sections" })
   await nav.getByRole("button", { name, exact: true }).click()
   await expect(nav.getByRole("button", { name, exact: true })).toHaveAttribute("aria-current", "page")
-  // Workflow loads its own code (New officers too, inside People & teams): wait until the section itself is on screen.
+  // Wait for lazy Settings sections to render before measuring the frame.
   await expect(page.locator(".settings-body").getByText(/^Loading (workflows|checklist)…$/)).toHaveCount(0)
   if (name === "Event workflows") await expect(page.getByTestId("workflow-settings")).toBeVisible()
   if (name === "People & teams") await expect(page.getByTestId("org-chart")).toBeVisible()
+  if (name === "Onboarding") await expect(page.getByTestId("onboarding-tab")).toBeVisible()
 }
 
 const HEADINGS: Record<string, string> = { "/": "Reminders", "/events": "Events", "/tasks": "Tasks", "/team": "Team", "/playbook": "Playbook", "/handoff": "Handoff", "/rules": "Rules", "/settings": "Settings" }
@@ -148,17 +149,17 @@ test.describe("computer", () => {
     }
   })
 
-  test("Settings → People & teams: Chart and Contact list keep the card where it was", async ({ page }) => {
+  test("Settings → People & teams: the legacy list link opens the combined chart and directory at the same x", async ({ page }) => {
     await fresh(page, 1780, "/settings", "closed")
     await openSettingsTab(page, "People & teams")
-    const views = page.getByRole("group", { name: "Roles view" })
-    const card = page.locator(".rt-main")
-    const start = { card: await x(card), list: await x(views.getByRole("button", { name: "Contact list", exact: true })) }
-    await views.getByRole("button", { name: "Contact list", exact: true }).click()
-    await expect(views.getByRole("button", { name: "Contact list", exact: true })).toHaveAttribute("aria-pressed", "true")
-    expect({ card: await x(card), list: await x(views.getByRole("button", { name: "Contact list", exact: true })) }).toEqual(start)
-    await views.getByRole("button", { name: "Chart", exact: true }).click()
-    expect({ card: await x(card), list: await x(views.getByRole("button", { name: "Contact list", exact: true })) }).toEqual(start)
+    const chart = page.getByTestId("org-chart")
+    const directory = page.getByRole("heading", { name: "Officer directory" })
+    await expect(directory).toBeVisible()
+    const start = { chart: await x(chart), directory: await x(directory) }
+    await page.goto("/#/settings?tab=people&view=list")
+    await expect(chart).toBeVisible()
+    await expect(directory).toBeVisible()
+    expect({ chart: await x(chart), directory: await x(directory) }).toEqual(start)
   })
 })
 

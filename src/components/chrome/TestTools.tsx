@@ -7,6 +7,7 @@ import { currentTask, routeOf, STUDY_TASKS, taskMarks } from "../../lib/uiLog"
 import { useServerSession } from "../../server/session"
 import { useBts } from "../Bts"
 import { Avatar } from "../ui"
+import { Switch } from "../ui/Switch"
 import { useViewAs } from "./useViewAs"
 import { viewAsPeople, viewerRole } from "./viewAs"
 
@@ -182,10 +183,8 @@ export function TestTools({ onNotice }: { onNotice: (message: string) => void })
         </div>
       </section>}
 
-      {demo && <label className="switch">
-        <input type="checkbox" checked={state.aiEnabled} onChange={e => { dispatch({ type: "setAi", enabled: e.target.checked }); done() }} />
-        AI features
-      </label>}
+      {demo && <Switch label="AI features" checked={state.aiEnabled}
+        onChange={enabled => { dispatch({ type: "setAi", enabled }); done() }} />}
 
       {clubTools && <section className="test-sec" aria-labelledby="test-data-h">
         <p className="test-h" id="test-data-h">{words.data}</p>
@@ -242,7 +241,7 @@ export function TestTools({ onNotice }: { onNotice: (message: string) => void })
         </div>}
         {open && canNudge && <Suspense fallback={null}><WorkspaceRecovery done={done} /></Suspense>}
         <div className="menu-row">
-          <label className="switch"><input type="checkbox" checked={bts.on} onChange={e => bts.setOn(e.target.checked)} data-testid="bts-toggle" />Behind the scenes</label>
+          <Switch label="Behind the scenes" checked={bts.on} onChange={bts.setOn} testId="bts-toggle" />
         </div>
       </>}
     </div>

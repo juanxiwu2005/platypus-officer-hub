@@ -191,7 +191,7 @@ test.describe("Constitution (on Start)", () => {
     await mockAi(page)
     await page.goto("/#/")
     await openMore(page)
-    await page.getByRole("checkbox", { name: "AI features" }).uncheck()
+    await page.getByRole("switch", { name: "AI features" }).uncheck()
     await page.evaluate(() => { location.hash = "#/welcome/founder/start" })
     await openConstitution(page)
     await page.getByRole("button", { name: /Use sample/ }).click()

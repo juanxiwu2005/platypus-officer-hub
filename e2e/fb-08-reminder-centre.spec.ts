@@ -106,7 +106,18 @@ test("no mode reads as review, then simulate: today's tasks are one email for Jo
   await expect(choice.getByRole("radio", { name: "I review, then Platypus sends" })).toBeChecked()
   expect((await demo(page)).org.settings.reminderMode).toBeUndefined()
   await choice.getByRole("radio", { name: "Send automatically" }).check()
+  const confirm = page.getByTestId("reminder-mode-confirm")
+  await expect(confirm).toContainText("does not send email")
+  expect((await demo(page)).org.settings.reminderMode).toBeUndefined()
+  await confirm.getByRole("button", { name: "Cancel" }).click()
+  await expect(choice.getByRole("radio", { name: "I review, then Platypus sends" })).toBeChecked()
+  await choice.getByRole("radio", { name: "Send automatically" }).check()
+  await confirm.getByRole("button", { name: "Switch" }).click()
   await expect.poll(async () => (await demo(page)).org.settings.reminderMode).toBe("auto_email")
+  await choice.getByRole("radio", { name: "I review, then Platypus sends" }).check()
+  await confirm.getByRole("button", { name: "Cancel" }).press("Escape")
+  await expect(choice.getByRole("radio", { name: "Send automatically" })).toBeChecked()
+  expect((await demo(page)).org.settings.reminderMode).toBe("auto_email")
 })
 
 test("an old saved \"I review, then I send\" loads as review, then simulate: no Gmail draft and no \"I sent this\"", async ({ page }) => {

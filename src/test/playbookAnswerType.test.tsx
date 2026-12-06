@@ -41,11 +41,10 @@ const STRETCH = (prop: string, value: string) =>
   (prop === "width" || prop === "flex-basis" || prop === "inline-size") && /%|fill|stretch/.test(value) || prop === "flex" && /^\d/.test(value) && !/^0\b|none/.test(value)
 
 describe("Playbook answer type", () => {
-  it("no stylesheet stretches the report reason radios or the Settings › Playbook checkbox", () => {
+  it("no stylesheet stretches the report reason radios or the Settings › Playbook switch", () => {
     render(<Harness />)
-    const radios = [...screen.getAllByRole("radio"), ...screen.getAllByRole("checkbox")]
-    // Four report reasons and the own-tips checkbox. The three "who manages club rules" radios moved to Settings › Permissions (DECISIONS §5).
-    expect(radios).toHaveLength(5)
+    const controls = [...screen.getAllByRole("radio"), screen.getByRole("switch", { name: "Officers can edit their own tips" })]
+    expect(controls).toHaveLength(5)
     const offenders: string[] = []
     for (const file of cssFiles(path.join(root, "src"))) {
       postcss.parse(readFileSync(file, "utf8")).walkRules(rule => {
@@ -54,7 +53,7 @@ describe("Playbook answer type", () => {
         if (!decl) return
         for (const selector of rule.selectors) {
           if (selector.includes("::")) continue // pseudo-elements are not the input itself
-          if (radios.some(r => r.matches(selector))) offenders.push(`${path.relative(root, file)}:${rule.source?.start?.line} ${selector} { ${decl.prop}: ${decl.value} }`)
+          if (controls.some(control => control.matches(selector))) offenders.push(`${path.relative(root, file)}:${rule.source?.start?.line} ${selector} { ${decl.prop}: ${decl.value} }`)
         }
       })
     }

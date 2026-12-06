@@ -61,7 +61,7 @@ test("plans an event from one sentence: form, Create event, flow chart; persists
 test("AI off: a command becomes a labelled change set; owner edits apply and rejects stick", async ({ page }) => {
   await enableUpdatedReminders(page)
   await openMore(page)
-  await page.getByRole("checkbox", { name: "AI features" }).uncheck()
+  await page.getByRole("switch", { name: "AI features" }).uncheck()
   await ask(page, "Assign Send the October newsletter to Priya")
   // Review option B: one row per change; Edit opens its fields and Apply applies the ticked rows.
   const card = page.getByTestId("change-set").last()
@@ -121,7 +121,7 @@ test("top tasks and the reminder centre's risk marks come from the app; a person
 test("officers cannot prepare a reminder or approve a change", async ({ page }) => {
   await page.goto("/#/")
   await openMore(page)
-  await page.getByRole("checkbox", { name: "AI features" }).uncheck()
+  await page.getByRole("switch", { name: "AI features" }).uncheck()
   await viewAs(page, "maya")
   await expect(page.getByRole("button", { name: "Remind" })).toHaveCount(0)
   await expect(page.getByRole("button", { name: "Review & open draft" })).toHaveCount(0)   // FB-8: an officer's home is read-only

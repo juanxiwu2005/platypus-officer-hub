@@ -14,14 +14,14 @@ describe("Settings › Permissions", () => {
     show(withVicePresident(base()), <PermissionsSettings />)
     const head = within(screen.getByTestId("capability-table")).getAllByRole("columnheader").map(h => h.textContent)
     expect(head).toEqual(["Who can", "PresidentAlex", "TreasurerMaya", "Vice PresidentJordan", "Marketing leadSam", "SecretaryPriya"])
-    expect(cell("roles.edit", /^President:/).matches(":checked:disabled")).toBe(true)
-    expect(cell("roles.edit", /^Vice President:/).matches(":checked")).toBe(true)
-    expect(cell("roles.edit", /^Treasurer:/).matches(":checked")).toBe(false)
-    expect(within(screen.getByTestId("capability-roles.edit")).getByRole("link", { name: "People & teams" }).getAttribute("href")).toBe("/settings?tab=people")
-    // Event rights and budgets are set right here: no link to another tab. Reported AI answers stay on the Playbook (§11.11).
-    expect(within(screen.getByTestId("capability-events.create")).queryByRole("link")).toBeNull()
-    expect(within(screen.getByTestId("capability-budget.edit")).queryByRole("link")).toBeNull()
-    expect(within(screen.getByTestId("capability-reports.review")).getByRole("link").getAttribute("href")).toBe("/settings?tab=playbook")
+    expect(cell("club", /^President:/).matches(":checked:disabled")).toBe(true)
+    expect(cell("club", /^Vice President:/).matches(":checked")).toBe(true)
+    expect(cell("club", /^Treasurer:/).matches(":checked")).toBe(false)
+    expect(within(screen.getByTestId("capability-club")).getByRole("link", { name: "People & teams" }).getAttribute("href")).toBe("/settings?tab=people")
+    expect(within(screen.getByTestId("capability-club")).getByRole("link", { name: "Onboarding" }).getAttribute("href")).toBe("/settings?tab=onboarding")
+    expect(within(screen.getByTestId("capability-events")).queryByRole("link")).toBeNull()
+    expect(within(screen.getByTestId("capability-playbook")).getByRole("link").getAttribute("href")).toBe("/settings?tab=playbook")
+    expect(within(screen.getByTestId("capability-table")).getAllByRole("row")).toHaveLength(7)
     // No presets, no radios, and changing permissions is not a row: it is listed under "Only the president".
     expect(screen.queryAllByRole("radio")).toEqual([])
     expect(screen.queryByText(/preset/i)).toBeNull()
@@ -31,15 +31,17 @@ describe("Settings › Permissions", () => {
     expect(screen.queryByTestId("permissions-reset")).toBeNull()
   })
 
-  it("the president turns a right on for a role; it saves at once, is counted, and resets to recommended", () => {
+  it("the president grants every right in a bundle in one save, then can undo or reset", () => {
     show(withVicePresident(base()), <PermissionsSettings />)
-    fireEvent.click(cell("roles.edit", /^Treasurer:/))
-    expect(current.org.settings.permissions).toEqual({ "roles.edit": ["r-fin", "r-events"] })
-    // The right follows the seat, not the person.
-    expect(can(current, "roles.edit", "maya")).toBe(true)
+    fireEvent.click(cell("events", /^Treasurer:/))
+    expect(current.org.settings.permissions).toEqual({ "events.create": ["r-fin", "r-events"], "events.editSteps": ["r-fin", "r-events"], "budget.edit": ["r-fin", "r-events"] })
+    expect(can(current, "events.change", "maya")).toBe(true)
     expect(screen.getByRole("status").textContent).toContain("Saved")
-    expect(cell("roles.edit", /^Treasurer:/).getAttribute("aria-label")).toBe("Treasurer: Edit roles and the officer directory, changed from recommended")
-    fireEvent.click(cell("club.edit", /^Vice President:/))
+    expect(cell("events", /^Treasurer:/).getAttribute("aria-label")).toContain("changed from recommended")
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }))
+    expect(can(current, "events.change", "maya")).toBe(false)
+    fireEvent.click(cell("events", /^Treasurer:/))
+    fireEvent.click(cell("club", /^Vice President:/))
     expect(screen.getByTestId("permissions-diff").textContent).toBe("2 changes from recommended·Reset to recommended")
     fireEvent.click(screen.getByTestId("permissions-reset"))
     expect(current.org.settings.permissions).toEqual({})
@@ -47,18 +49,40 @@ describe("Settings › Permissions", () => {
     expect(screen.getByTestId("permissions-diff").textContent).toBe("Matches recommended")
   })
 
-  it("a right on for every role besides the president's is saved as every officer", () => {
+  it("a bundle granted to every role is saved as every officer", () => {
     show(withVicePresident(base()), <PermissionsSettings />)
-    for (const role of [/^Treasurer:/, /^Marketing lead:/, /^Secretary:/]) fireEvent.click(cell("workflow.edit", role))
-    expect(current.org.settings.permissions).toEqual({ "workflow.edit": "everyone" })
+    for (const role of [/^Treasurer:/, /^Marketing lead:/, /^Secretary:/]) fireEvent.click(cell("workflow", role))
+    expect(current.org.settings.permissions).toEqual({ "workflow.edit": "everyone", "reminders.edit": "everyone" })
+  })
+
+  it("keeps old partial grants until the president changes the mixed cell", () => {
+    const initial = withVicePresident(base())
+    initial.org.settings.permissions = { "budget.edit": ["r-events", "r-fin"], "reports.review": ["r-sec"] }
+    show(initial, <PermissionsSettings />)
+    const events = cell("events", /^Treasurer:/) as HTMLInputElement
+    expect(events.indeterminate).toBe(true)
+    expect(events.getAttribute("aria-checked")).toBe("mixed")
+    expect(events.getAttribute("aria-label")).toContain("some of these")
+    expect(can(current, "budget.edit", "maya")).toBe(true)
+    expect(can(current, "events.create", "maya")).toBe(false)
+    fireEvent.click(cell("funding", /^Secretary:/))
+    expect(events.indeterminate).toBe(true)
+    fireEvent.click(events)
+    expect(events.indeterminate).toBe(false)
+    expect(events.checked).toBe(true)
+    expect(can(current, "events.create", "maya")).toBe(true)
+    fireEvent.click(events)
+    expect(can(current, "events.create", "maya")).toBe(false)
+    expect(can(current, "budget.edit", "maya")).toBe(false)
+    expect(current.org.settings.permissions?.["reports.review"]).toEqual(["r-sec"])
   })
 
   it.each([["a regular officer", "sam"], ["the vice president", "jordan"]])("is read-only for %s, with a line naming who can change it", (_who, viewer) => {
     show(withVicePresident(base(viewer)), <PermissionsSettings />)
     expect(screen.getByTestId("settings-read-only").textContent).toBe("Only the president (Alex Rivera) can change permissions.")
-    expect(cell("roles.edit", /^Treasurer:/).matches(":disabled")).toBe(true)
+    expect(cell("club", /^Treasurer:/).matches(":disabled")).toBe(true)
     expect(screen.queryByTestId("permissions-reset")).toBeNull()
     // The table's links stay usable.
-    expect(within(screen.getByTestId("capability-roles.edit")).getByRole("link", { name: "People & teams" })).toBeTruthy()
+    expect(within(screen.getByTestId("capability-club")).getByRole("link", { name: "People & teams" })).toBeTruthy()
   })
 })

@@ -1,3 +1,5 @@
+> **December 6, 2026 (UTC) · Codex · Settings acceptance round 1 in progress from `1c9dd20`.** Juanxi approved the worktree fixes, an independent review, and updating Preview 24 after passing checks. The four decisions and the release scope are in `docs/settings-redesign/DECISIONS.md` §13.
+
 > **December 6, 2026 (UTC) · Claude · Settings redesign acceptance round 1: plan written, waiting for Juanxi's approval.** Juanxi walked through Preview 24 and gave 23 decisions (People & teams, a separate Onboarding tab with a spreadsheet-like checklist, six merged permissions, Milestones plus the restored lane diagram in Event workflows, a confirm on the reminder mode, a switch in Playbook) and one design rule (show things once on desktop; names wrap). Recorded in `docs/settings-redesign/DECISIONS.md` §13 and `docs/DESIGN_TOKENS.md` §16; the plan with five worktree agents, file ownership, merge order and tests is `docs/settings-redesign/ACCEPTANCE_FIX_PLAN.md`. Docs only; no code changed, nothing pushed to Preview 24, `main` untouched. Thesis backup sync pending (no access to Juanxi's computer).
 
 > **December 5, 2026 (UTC) · Claude · Settings redesign app wave 3 (C1–C3) merged into `claude/bold-mendel-5muso7`; waves 2 and 3 wait for one push to Preview 24 (Juanxi chose to push them together and to be asked first). Handoff: `docs/settings-redesign/PROGRESS.md`.**
@@ -472,4 +474,3 @@
 - Ask Marcie whether “cloud-Excel-based” in the thesis title should change, and whether the account of in-depth interviews as design evidence is appropriate.
 
 > **Archived on November 22, 2026 (S1):** the handoff log (entries from November 18, 2026 and earlier) was moved unchanged to [the progress archive](history/PROGRESS_ARCHIVE_2026-10_to_2026-11-18.md), part 3. New handoffs go at the top of this file.
-

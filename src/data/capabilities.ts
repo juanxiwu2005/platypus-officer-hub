@@ -14,7 +14,7 @@ import { DEFAULT_EVENT_CREATORS } from "./settingsDefaults"
 export type Capability = PermissionRight | "events.change" | "roles.setFunction" | "playbook.settings" | "profile.editOwn"
 
 /** The Settings tabs of the overhaul (plan, "Tabs"). A capability row links to the tab where it is done or decided. */
-export type SettingsTabId = "start" | "club" | "people" | "reminders" | "permissions" | "workflow" | "playbook" | "me"
+export type SettingsTabId = "start" | "club" | "people" | "onboarding" | "reminders" | "permissions" | "workflow" | "playbook" | "me"
 
 type View = Pick<DemoState, "people" | "roles">
 
@@ -63,8 +63,22 @@ export function withEventCreatorRoles(s: DemoState): DemoState {
 
 /* ───────────── The permissions map (DECISIONS §5, REVIEW §1) ───────────── */
 
-/** The grantable rights, in the order the Permissions page lists them. */
+/** The grantable rights stored on the club, and checked by the browser and server reducers. */
 export const PERMISSION_RIGHTS: readonly PermissionRight[] = ["events.create", "events.editSteps", "budget.edit", "funding.advance", "changes.approve", "club.edit", "roles.edit", "invite", "workflow.edit", "reminders.edit", "onboarding.edit", "playbook.manage", "reports.review"]
+export interface PermissionBundle {
+  id: string
+  label: string
+  rights: readonly PermissionRight[]
+  where?: readonly SettingsTabId[]
+}
+export const PERMISSION_BUNDLES: readonly PermissionBundle[] = [
+  { id: "events", label: "Run events: create, edit, cancel or delete events, and edit steps and budgets", rights: ["events.create", "events.editSteps", "budget.edit"] },
+  { id: "funding", label: "Move funding requests forward", rights: ["funding.advance"] },
+  { id: "workflow", label: "Edit workflow templates and reminder rules, and send reminders", rights: ["workflow.edit", "reminders.edit"], where: ["workflow", "reminders"] },
+  { id: "club", label: "Set up the club: profile, teams, roles, the officer directory and onboarding", rights: ["club.edit", "roles.edit", "invite", "onboarding.edit"], where: ["club", "people", "onboarding"] },
+  { id: "playbook", label: "Edit and delete in the Playbook, and review reported answers", rights: ["playbook.manage", "reports.review"], where: ["playbook"] },
+  { id: "ask", label: "Approve changes Ask suggests", rights: ["changes.approve"] },
+]
 const isRight = (value: unknown): value is PermissionRight => (PERMISSION_RIGHTS as readonly unknown[]).includes(value)
 /** Rights only the president's seat holds. They are not in the map and cannot be given to anyone, the VP included (DECISIONS §11.10). */
 export const PRESIDENT_ONLY: readonly Capability[] = ["roles.setFunction", "playbook.settings"]
@@ -74,7 +88,7 @@ export const PRESIDENT_ONLY: readonly Capability[] = ["roles.setFunction", "play
  * "leads" is the president and VP, "finance" adds the finance roles, "everyone" is every current officer.
  */
 const RECOMMENDED: Record<PermissionRight, "leads" | "finance" | "everyone"> = {
-  "events.create": "leads", "events.editSteps": "leads", "budget.edit": "everyone", "funding.advance": "finance", "changes.approve": "leads",
+  "events.create": "leads", "events.editSteps": "leads", "budget.edit": "leads", "funding.advance": "finance", "changes.approve": "leads",
   "club.edit": "leads", "roles.edit": "leads", "invite": "leads", "workflow.edit": "leads", "reminders.edit": "leads", "onboarding.edit": "leads",
   "playbook.manage": "leads", "reports.review": "leads",
 }
@@ -166,29 +180,32 @@ const sameSeats = (s: DemoState, a: PermissionSeats, b: PermissionSeats): boolea
   return x.size === y.size && [...x].every(id => y.has(id))
 }
 const seatHolds = (seats: PermissionSeats, role: Role) => seats === "everyone" || seats.includes(role.id)
-/** How many (right, role) cells differ from the recommended seats. The president's column never differs. */
+export const bundleDiffers = (s: DemoState, bundle: PermissionBundle, role: Role): boolean =>
+  bundle.rights.some(right => roleHolds(s, right, role) !== seatHolds(recommendedSeats(s, right), role))
+
+/** Count each changed bundle once per role. The president's column always has every right. */
 export const changesFromRecommended = (s: DemoState): number =>
-  PERMISSION_RIGHTS.reduce((n, right) => n + grantableRoles(s).filter(r => roleHolds(s, right, r) !== seatHolds(recommendedSeats(s, right), r)).length, 0)
+  PERMISSION_BUNDLES.reduce((n, bundle) => n + grantableRoles(s).filter(role => bundleDiffers(s, bundle, role)).length, 0)
 
 /** The most role ids one right may list (a club has at most this many roles; structure.ts MAX_ROLES is 30). */
 const MAX_SEATS = 60
 /**
  * A permissions map as it would be saved, or null when it is not one: only known rights, each "everyone" or a list of this club's role
- * ids. The president's role is dropped (it always holds every right), a list naming every other role becomes "everyone", and a right
- * set to its recommended seats is left out, so it keeps following the recommended rule as roles change.
+ * ids. The president's role is dropped, and a right set to its recommended seats is left out. A list naming every other role
+ * otherwise becomes "everyone". A stored "everyone" grant remains distinct from a leads-only rule even when all seats are leads.
  */
 export function cleanPermissionMap(s: DemoState, raw: unknown): PermissionMap | null {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null
   const map: PermissionMap = {}
   for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
     if (!isRight(key)) return null
-    let seats: PermissionSeats
-    if (value === "everyone") seats = "everyone"
-    else if (Array.isArray(value) && value.length <= MAX_SEATS && value.every(id => typeof id === "string" && s.roles.some(r => r.id === id))) {
+    const recommended = recommendedSeats(s, key)
+    if (value === "everyone") {
+      if (recommended !== "everyone") map[key] = "everyone"
+    } else if (Array.isArray(value) && value.length <= MAX_SEATS && value.every(id => typeof id === "string" && s.roles.some(r => r.id === id))) {
       const ids = grantableRoles(s).filter(r => value.includes(r.id)).map(r => r.id)
-      seats = ids.length && ids.length === grantableRoles(s).length ? "everyone" : ids
+      if (!sameSeats(s, ids, recommended)) map[key] = ids.length && ids.length === grantableRoles(s).length ? "everyone" : ids
     } else return null
-    if (!sameSeats(s, seats, recommendedSeats(s, key))) map[key] = seats
   }
   return map
 }
@@ -202,7 +219,7 @@ export function can(s: DemoState, capability: Capability, personId: string = s.v
   if (PRESIDENT_ONLY.includes(capability)) return role?.fn === "president"
   const right = rightOf(capability)
   if (!right) return false
-  // "everyone" reaches every current officer, as budgets always did, even one whose role record is out of step.
+  // "everyone" reaches every current officer, even one whose role record is out of step.
   return seatsOf(s, right) === "everyone" || (!!role && roleHolds(s, right, role))
 }
 
@@ -256,41 +273,8 @@ export function managingRoles(s: DemoState, capability: Capability): Role[] {
   return holderRoles(s, right)
 }
 
-/** The sections of the Permissions matrix. */
-export type PermissionGroup = "Events" | "Money" | "Ask" | "Club setup" | "Playbook"
-/** A view inside a Settings tab that a Permissions row can open: People & teams › New officers (DECISIONS §8). */
-export type SettingsViewId = "officers"
-export interface CapabilityRow { id: PermissionRight; label: string; group: PermissionGroup; who: string[]; where?: SettingsTabId; view?: SettingsViewId }
-/**
- * One row per grantable right. `where` is the Settings tab the right changes, when there is one (budgets and funding are changed on
- * the event), and `view` the view inside it.
- */
-const ROWS: { id: PermissionRight; label: string; group: PermissionGroup; where?: SettingsTabId; view?: SettingsViewId }[] = [
-  { id: "events.create", label: "Create, change, cancel and delete events", group: "Events" },
-  { id: "events.editSteps", label: "Edit an event's steps", group: "Events" },
-  { id: "budget.edit", label: "Edit event budgets", group: "Events" },
-  { id: "funding.advance", label: "Start and move funding requests", group: "Money" },
-  { id: "changes.approve", label: "Approve changes Ask suggests", group: "Ask" },
-  { id: "club.edit", label: "Edit the club profile", group: "Club setup", where: "club" },
-  { id: "roles.edit", label: "Edit roles and the officer directory", group: "Club setup", where: "people" },
-  { id: "invite", label: "See the officer invite link", group: "Club setup", where: "people" },
-  { id: "workflow.edit", label: "Edit event workflows and teams", group: "Club setup", where: "workflow" },
-  { id: "reminders.edit", label: "Edit reminder rules and send reminders", group: "Club setup", where: "reminders" },
-  { id: "onboarding.edit", label: "Edit new-officer onboarding", group: "Club setup", where: "people", view: "officers" },
-  { id: "playbook.manage", label: "Manage club rules in the Playbook", group: "Playbook", where: "playbook" },
-  { id: "reports.review", label: "Review reported AI answers", group: "Playbook", where: "playbook" },
-]
 /** What only the president does, listed under the matrix. Changing permissions is one of them and is not a right (DECISIONS §1.1). */
-export const PRESIDENT_ONLY_LABELS: readonly string[] = ["Make a role president, vice president or finance", "Change Playbook settings", "Change permissions"]
-
-/** The role titles that hold a right, or "Every current officer". */
-function whoList(s: DemoState, right: PermissionRight): string[] {
-  if (seatsOf(s, right) === "everyone") return ["Every current officer"]
-  return holderRoles(s, right).map(r => r.displayName.trim()).filter(Boolean)
-}
-
-/** The rows of the Permissions matrix, from the same map `can` reads. */
-export const capabilityRows = (s: DemoState): CapabilityRow[] => ROWS.map(row => ({ ...row, who: whoList(s, row.id) }))
+export const PRESIDENT_ONLY_LABELS: readonly string[] = ["Designate vice presidents in People & teams", "Change Playbook settings", "Change permissions"]
 
 /**
  * What the asker may do, for Ask's context (REVIEW §1): every capability with true or false, from `can`. It names rights only, so it

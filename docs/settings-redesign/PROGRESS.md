@@ -66,12 +66,12 @@ All recorded in `DECISIONS.md` §1–§11. In short:
 ## What is left
 
 ### PR #24 CI is green (done 2026-12-05)
-Waves 2 and 3 went to Preview 24 with Juanxi's yes, then four rounds of test fixes (Juanxi: "推到全绿为止", push test fixes until green). Every check on `7784d38` passed: 6 e2e shards, `e2e-result`, `check`, `language`. Fixes beyond spec updates: the Permissions rule column has a fixed width with scroll padding; New officers role headers and team chips put a space between name and count so the accessible name contains the visible text; `?tab=onboarding` redirects to People › Officers; the role card's team menu is placed before it takes focus, focuses without scrolling, and follows its button when the page or the chart scrolls (it closes once the button is out of sight).
+Waves 2 and 3 went to Preview 24 with Juanxi's yes, then four rounds of authorized test fixes brought the checks to green. Every check on `7784d38` passed: 6 e2e shards, `e2e-result`, `check`, `language`. Fixes beyond spec updates: the Permissions rule column has a fixed width with scroll padding; New officers role headers and team chips put a space between name and count so the accessible name contains the visible text; `?tab=onboarding` redirects to People › Officers; the role card's team menu is placed before it takes focus, focuses without scrolling, and follows its button when the page or the chart scrolls (it closes once the button is out of sight).
 
 Follow-up: at 1440 px the docked Ask rail (380 px) leaves the New officers matrix narrower than its content, so the frame scrolls sideways there.
 
-### Stage 6a: acceptance round 1 (next step)
-Juanxi's acceptance walk-through on 2026-12-06 produced 23 decisions (`DECISIONS.md` §13) and a general design rule (`docs/DESIGN_TOKENS.md` §16). `ACCEPTANCE_FIX_PLAN.md` says how each is done, which files each of five worktree agents owns, the merge order (C → A → B → D2 → D1), tests, and four open questions with recommendations (§2). **Wait for Juanxi to approve the plan (and answer or accept the recommendations for Q1–Q4) before starting any agent.** Then ask him once before pushing to Preview 24. `main` only on his explicit word. Thesis backup sync is pending (no access to Juanxi's computer).
+### Stage 6a: acceptance round 1 (in progress)
+Codex started the approved work from `1c9dd20` on 2026-12-06 UTC. Juanxi's four decisions and approval to update Preview 24 after verification are in `DECISIONS.md` §13. Thesis backup sync is pending.
 
 The 1440 px follow-up below goes away with the onboarding list (the matrix is replaced).
 

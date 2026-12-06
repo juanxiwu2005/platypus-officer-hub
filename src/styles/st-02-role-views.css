@@ -13,15 +13,14 @@
 .pm-table thead th { padding: var(--s3) var(--s2); vertical-align: bottom; background: var(--surface-2); }
 /* The rule names stay in view while the role columns scroll sideways. A fixed width, so a long rule name or tab link wraps instead
    of widening the column, and the wrap's scroll padding keeps a checkbox brought into view (Tab, or a click) clear of the column. */
-.pm-table .pm-right { position: sticky; left: 0; z-index: var(--z-raised); width: var(--pm-right-w); min-width: var(--pm-right-w); max-width: var(--pm-right-w); height: 36px; padding: var(--s1) var(--s4) var(--s1) var(--s5); background: var(--surface); color: var(--ink); font-size: var(--fs-sm); font-weight: 500; white-space: normal; text-align: left; }
+.pm-table .pm-right { position: sticky; left: 0; z-index: var(--z-raised); width: var(--pm-right-w); min-width: var(--pm-right-w); max-width: var(--pm-right-w); height: 36px; padding: var(--s1) var(--s4) var(--s1) var(--s5); background: var(--surface); color: var(--ink); font-size: var(--fs-sm); line-height: 1.25; font-weight: 500; white-space: normal; text-align: left; }
 .pm-table thead .pm-right { background: var(--surface-2); color: var(--muted); }
-.pm-table .pm-right > span { margin-right: var(--s4); }
-.pm-where { font-size: var(--fs-xs); font-weight: 400; white-space: nowrap; }
+.pm-links { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s3); font-size: var(--fs-xs); font-weight: 400; padding-block-start: var(--s1); }
 .pm-table .pm-col { width: 88px; min-width: 72px; text-align: center; white-space: normal; }
+.pm-rn, .pm-rh { overflow-wrap: anywhere; }
 .pm-rn { display: block; color: var(--ink); font-size: var(--fs-sm); line-height: 1.25; }
 .pm-rh { display: block; margin-top: var(--s1); color: var(--muted); font-size: var(--fs-xs); font-weight: 400; }
-.pm-table tr.pm-group th { height: auto; padding: var(--s3) var(--s5); background: var(--surface-2); color: var(--ink); font-size: var(--fs-sm); font-weight: 600; text-align: left; }
-.pm-table tbody tr:not(.pm-group):hover > * { background: var(--lane); }
+.pm-table tbody tr:hover > * { background: var(--lane); }
 .pm-cell { position: relative; display: inline-grid; place-items: center; width: 32px; height: 32px; border-radius: var(--r-sm); cursor: pointer; }
 .pm-cell input { margin: 0; cursor: inherit; }
 .pm-cell input:disabled { cursor: default; }

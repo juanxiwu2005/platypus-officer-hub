@@ -96,7 +96,7 @@ test("when on: Event Budget says where progress comes from; off removes it", asy
 test("when on: the new-task form explains its one date and the plan check says whether AI wrote it", async ({ page }) => {
   await page.goto("/#/")
   await openMore(page)
-  await page.getByRole("checkbox", { name: "AI features" }).uncheck()
+  await page.getByRole("switch", { name: "AI features" }).uncheck()
   await switchOn(page)
   await ask(page, "Add a task: order name tags")
   const form = page.getByTestId("task-form")

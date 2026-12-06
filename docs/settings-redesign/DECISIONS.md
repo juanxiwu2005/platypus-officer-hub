@@ -297,7 +297,7 @@ Event workflows:
 16. Remove the Detailed view and delete its code [W1].
 17. The Compact view looks nice but means nothing; remove it [W1].
 18. Keep the Milestone view, with two changes: each countdown point gets a button to add a task, and the team filter becomes multi-select (two or three teams at once) [W3].
-19. Bring back the lane diagram (甬道图) and its editor from Preview 21 [W4].
+19. Bring back the lane diagram and its editor from Preview 21 [W4].
 20. Tasks are not strictly in sequence. They are grouped by deadline (for example 60 days before, 30 days before) and sorted left to right [W4].
 21. No other extra features: the system emails reminders and shows "at risk" [W5].
 
@@ -307,5 +307,11 @@ Reminders:
 Playbook:
 23. "Officers can edit their own tips" becomes an iOS-style switch instead of a checkbox [B1].
 
-Open points, with the recommended answers in `ACCEPTANCE_FIX_PLAN.md` §2: advisors without the Function select (Q1), what the checkbox means in Settings › Onboarding (Q2), the default seats of the merged "Run events" right (Q3), and hiding Waits for (Q4).
+### Acceptance round 1 approval (Juanxi, 2026-12-06 UTC)
+
+- Q1: Existing advisors appear together in a separate Advisor group. Settings adds ordinary roles without a team. Each new role keeps the internal neutral `programs` function independently of its title.
+- Q2: The Settings checkbox is an interactive preview. It never persists or changes the one-on-one checklist. The one-on-one remains where completion is recorded.
+- Q3: Recommended event rights go to the president and vice presidents. People & teams must let the president designate vice presidents. Existing custom grants remain visible as partial grants where applicable.
+- Q4: Hide dependency editing and indicators in the updated workflow views while retaining stored links and current scheduling behavior. Lanes follow actual chronological order, including groups after the event.
+- Complete the fixes in separate worktrees, have a separate advanced agent review and fix the integrated changes, and pass the checks on the working branch. Juanxi authorized updating Preview 24 directly after verification. Production requires separate approval.
 

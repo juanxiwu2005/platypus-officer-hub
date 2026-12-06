@@ -8,6 +8,11 @@ import { fundingDecisionDate } from "../engine/schedule"
 describe("Event Budget", () => {
   beforeEach(() => window.localStorage.clear())
 
+  const grantBudget = (state: ReturnType<typeof seedDemo>) => ({
+    ...state,
+    org: { ...state.org, settings: { ...state.org.settings, permissions: { "budget.edit": ["r-mkt"] } } },
+  })
+
   it("calculates each line and the finance flow from applicable line-item status", () => {
     let state = seedDemo(undefined, "v2")
     const eventId = "e-speaker"
@@ -22,9 +27,11 @@ describe("Event Budget", () => {
     expect(state.nodes.find(node => node.eventId === eventId && node.stepKey === "foodCompliance")!.status).toBe("done")
   })
 
-  it("allows every current officer to add, edit and remove a budget line", () => {
+  it("allows an officer with an explicit grant to add, edit and remove a budget line", () => {
     const state = { ...seedDemo(undefined, "v2"), viewerId: "sam" }
-    const added = reducer(state, { type: "budgetLineAdd", eventId: "e-speaker" })
+    const action = { type: "budgetLineAdd", eventId: "e-speaker" } as const
+    expect(reducer(state, action)).toBe(state)
+    const added = reducer(grantBudget(state), action)
     const line = added.events.find(event => event.id === "e-speaker")!.budgetItems!.at(-1)!
     const edited = reducer(added, { type: "budgetLineUpdate", eventId: "e-speaker", id: line.id, patch: { item: "Printing", quantity: 2 } })
     expect(edited.events.find(event => event.id === "e-speaker")!.budgetItems!.at(-1)).toMatchObject({ item: "Printing", quantity: 2 })
@@ -33,7 +40,7 @@ describe("Event Budget", () => {
 
   it("adds all edited values in one action and still rejects writes from an incoming officer", () => {
     const eventId = "e-speaker"
-    const state = { ...seedDemo(undefined, "v2"), viewerId: "sam" }
+    const state = grantBudget({ ...seedDemo(undefined, "v2"), viewerId: "sam" })
     const action = { type: "budgetLineAdd", eventId, initial: { item: "  Fictional signs  ", quantity: 3, pricePerUnit: 12.5, category: "general", source: "sponsor", status: "quote_gather" } } as const
     const added = reducer(state, action)
     const lines = added.events.find(event => event.id === eventId)!.budgetItems!

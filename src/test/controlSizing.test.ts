@@ -53,7 +53,7 @@ const ALLOWED: Record<string, string> = {
   "src/styles.css|.btn": "the base button rule itself: its line-height centres one line of label in the tier height",
   "src/styles.css|.switch input": "a toggle switch, drawn as a track and knob",
   "src/styles.css|.switch input::after": "the knob of a toggle switch",
-  "src/styles.css|.check-label input": "a checkbox",
+  "src/styles.css|.check-label:not(.switch) input": "a standard checkbox outside a switch",
   "src/styles.css|.command textarea": "the Ask composer: a multi-line message box, not a form field",
   "src/styles.css|.ask-form textarea": "the Ask composer: a multi-line message box, not a form field",
   "src/styles.css|.owner-picker input": "the inner field of a composite picker; its wrapper takes the field size",

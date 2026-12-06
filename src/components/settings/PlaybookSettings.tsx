@@ -6,6 +6,7 @@ import { playbookSettings } from "../../data/playbook"
 import type { PlaybookSettings as Settings } from "../../data/types"
 import { managerWho, playbookDispatch } from "../playbook/shared"
 import { Empty, Info } from "../ui"
+import { Switch } from "../ui/Switch"
 import { useManagedBy } from "./ManagedBy"
 import { SettingsGroup, SettingsSection } from "./SettingsSection"
 import type { SaveState } from "./useSectionSave"
@@ -40,10 +41,8 @@ export default function PlaybookSettings() {
     <p className="st-line" data-testid="playbook-managers">Club rules are managed by {managerWho(state)}. <Info label="What managers do">They add, edit and delete club rules, delete any tip and get the reports.</Info> <Link to="/settings?tab=permissions">Change in Permissions</Link></p>
     <fieldset className="st-options" disabled={!!blocked}>
       <legend>Tips</legend>
-      <label className="st-option">
-        <input type="checkbox" data-testid="playbook-own-tips" checked={now.ownTips} onChange={e => change({ ownTips: e.target.checked })} />
-        <span>Officers can edit their own tips<small>Off: only {managerWho(state)} can edit tips.</small></span>
-      </label>
+      <Switch label="Officers can edit their own tips" hint={<>Off: only {managerWho(state)} can edit tips.</>}
+        checked={now.ownTips} onChange={ownTips => change({ ownTips })} testId="playbook-own-tips" />
     </fieldset>
   </SettingsSection>
 }

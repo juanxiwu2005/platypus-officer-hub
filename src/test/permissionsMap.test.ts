@@ -64,9 +64,9 @@ describe("can() reads the permissions map", () => {
     expect(can(as("alex", s), "roles.setFunction")).toBe(true)
   })
 
-  it("counts the changes from recommended, cell by cell", () => {
+  it("counts a role once per changed bundle, including grants that hold only some rights", () => {
     expect(changesFromRecommended(withMap({}))).toBe(0)
-    expect(changesFromRecommended(withMap({ "club.edit": ["r-events", "r-fin"], "budget.edit": ["r-events"] }))).toBe(1 + 3)
+    expect(changesFromRecommended(withMap({ "club.edit": ["r-events", "r-fin"], "roles.edit": ["r-events", "r-fin"], "budget.edit": ["r-events", "r-fin"] }))).toBe(2)
   })
 
   it("the AI context's you.can says the same as can() for the asker", () => {
@@ -111,11 +111,28 @@ describe("reducers deny what the map denies, and allow what it grants", () => {
 describe("only the president changes permissions (DECISIONS §1.1, §11.10)", () => {
   const map: PermissionMap = { "club.edit": ["r-fin"] }
   it("the president saves the map; a right set to its recommended seats is left out", () => {
-    const s = savePermissions(as("alex", vp), { ...map, "roles.edit": ["r-events"], "budget.edit": ["r-events", "r-fin", "r-mkt", "r-sec"] })
+    const s = savePermissions(as("alex", vp), { ...map, "roles.edit": ["r-events"], "budget.edit": ["r-events"] })
     expect(s.org.settings.permissions).toEqual({ "club.edit": ["r-fin"] })
     expect(can(as("maya", s), "club.edit")).toBe(true)
     // Null goes back to recommended.
     expect(savePermissions(s, null).org.settings.permissions).toEqual({})
+  })
+
+  it("uses the leads-only default in server mode and keeps an explicit legacy budget grant", () => {
+    const event = base.events.find(candidate => candidate.id === "e-night")!
+    expect(can(withMap({}, vp), "budget.edit", "maya")).toBe(false)
+    expect(can(withMap({ "budget.edit": "everyone" }, vp), "budget.edit", "maya")).toBe(true)
+    const action = { type: "savePermissions" as const, permissions: { "budget.edit": "everyone" as const, "workflow.edit": ["r-fin"] } }
+    const saved = applyForPerson(withMap({ "budget.edit": "everyone" }, vp), "alex", [action])
+    expect(saved.refused).toEqual([])
+    expect(saved.state.org.settings.permissions).toMatchObject(action.permissions)
+    expect(saved.state.events.find(candidate => candidate.id === event.id)).toEqual(event)
+  })
+
+  it("keeps an explicit all-officers grant distinct from the recommended lead list in a club with only leads", () => {
+    const leads = { ...vp, roles: vp.roles.filter(role => role.fn === "president" || role.fn === "vice_president") }
+    expect(cleanPermissionMap(leads, { "budget.edit": "everyone" })).toEqual({ "budget.edit": "everyone" })
+    expect(cleanPermissionMap(leads, { "budget.edit": ["r-events"] })).toEqual({})
   })
 
   it("the VP and every other seat are refused, even when the map was edited by hand to give them every right", () => {
