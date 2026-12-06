@@ -149,7 +149,7 @@ test("the default standard workflow draws its Settings branches and main line as
   await closeRail(page)
   await editor.getByRole("button", { name: "Use deadline groups" }).click()
   await editor.getByRole("button", { name: "Lanes", exact: true }).click()
-  await editor.getByRole("button", { name: "Add task for Operations, Event day" }).click()
+  await editor.getByRole("button", { name: "Add task for Operations, Event day", exact: true }).click()
   await expect.poll(async () => (await read(page)).nodes.filter(node => node.eventId === event.id).length).toBe(tasks.length + 2)
   await closeRail(page)
   await page.getByTestId("flow-edit-toggle").click()

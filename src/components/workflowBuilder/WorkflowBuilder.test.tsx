@@ -450,6 +450,24 @@ describe("manual workflow builder", () => {
     expect(screen.queryByTestId("workflow-builder-details")).toBeNull()
   })
 
+  it("reorders and restores Lanes without writing the workflow", () => {
+    show()
+    fireEvent.click(screen.getByRole("button", { name: "Use deadline groups" }))
+    const grouped = structuredClone(latest)
+    const switchView = (name: "Milestones" | "Lanes") => fireEvent.click(screen.getByRole("button", { name, exact: true }))
+    const laneNames = () => within(screen.getByRole("region", { name: "Workflow deadlines and team lanes" })).getAllByRole("group").map(lane => lane.getAttribute("aria-label"))
+    switchView("Lanes")
+    expect(laneNames()).toEqual(["Events team", "Marketing team"])
+    fireEvent.click(screen.getByRole("button", { name: "Move Marketing team lane up" }))
+    expect(laneNames()).toEqual(["Marketing team", "Events team"])
+    switchView("Milestones")
+    switchView("Lanes")
+    expect(laneNames()).toEqual(["Marketing team", "Events team"])
+    fireEvent.click(screen.getByRole("button", { name: "Auto-arrange lanes" }))
+    expect(laneNames()).toEqual(["Events team", "Marketing team"])
+    expect(latest).toEqual(grouped)
+  })
+
   it("shares the selected task, team filter and Undo across the deadline views", () => {
     show()
     fireEvent.click(screen.getByRole("button", { name: "Use deadline groups" }))

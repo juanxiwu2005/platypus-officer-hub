@@ -92,22 +92,24 @@ export function MilestoneWorkflowCanvas(props: MilestoneWorkflowCanvasProps) {
     const escape = (event: KeyboardEvent) => { if (event.key === "Escape" && gesture.current) { event.preventDefault(); event.stopPropagation(); suppressClick.current = true; cancel() } }
     window.addEventListener("keydown", escape, true); return () => window.removeEventListener("keydown", escape, true)
   }, [])
+  const selectedLane = layout?.lanes.find(item => `branch:${item.branch.id}` === selected)
+  const selectedPoint = calendar
+    ? calendar.stations.find(station => `group:${station.id}` === selected)
+      ?? calendar.lanes.flatMap(row => row.cells.flatMap(cell => cell.points)).find(point => point.step.key === selected)
+    : layout?.stations.find(station => station.id === selected) ?? layout?.points.find(point => point.step.key === selected)
+      ?? (selectedLane ? { x: selectedLane.x + selectedLane.width / 2, y: selectedLane.y + 20 } : null)
+  const selectedX = selectedPoint?.x, selectedY = selectedPoint?.y
   useEffect(() => {
     const element = viewport.current
     if (!element) return
-    const lane = layout?.lanes.find(item => `branch:${item.branch.id}` === selected)
-    const points = calendar?.lanes.flatMap(row => row.cells.flatMap(cell => cell.points)) ?? layout?.points ?? []
-    const stations = calendar?.stations.map(item => ({ ...item, id: `group:${item.id}` })) ?? layout?.stations ?? []
-    const point = [...stations, ...points.map(item => ({ id: item.step.key, x: item.x, y: item.y }))].find(item => item.id === selected)
-      ?? (lane ? { x: lane.x + lane.width / 2, y: lane.y + 20 } : null)
-    if (!point) {
-      if (!selected && layout) element.scrollTop = Math.max(0, (scene.mainY * scale) - (element.clientHeight || 560) / 2)
+    if (selectedX === undefined || selectedY === undefined) {
+      if (!selected && !isDeadline) element.scrollTop = Math.max(0, scene.mainY * scale - (element.clientHeight || 560) / 2)
       return
     }
-    const x = point.x * scale, y = point.y * scale
+    const x = selectedX * scale, y = selectedY * scale
     if (x < element.scrollLeft + 60 || x > element.scrollLeft + element.clientWidth - 60) element.scrollLeft = Math.max(0, x - element.clientWidth / 2)
     if (y < element.scrollTop + 60 || y > element.scrollTop + element.clientHeight - 100) element.scrollTop = Math.max(0, y - element.clientHeight / 2)
-  }, [selected, layout, calendar, scene.mainY, scale])
+  }, [selected, selectedX, selectedY, isDeadline, scene.mainY, scale])
 
   // Tasks in a lane and tasks on the main line drag the same way; event days, Start and Done stay put.
   const begin = (event: PointerEvent<HTMLButtonElement>, stepId: string, x: number, y: number) => {
