@@ -85,7 +85,7 @@ describe("creating an event with team leads", () => {
     const setup = {
       ...base,
       org: { ...base.org, setupCompletedOn: base.today },
-      people: [...base.people.map(person => ({ ...person, setupCompletedOn: person.id === "maya" ? undefined : base.today })), advisor],
+      people: [...base.people.map(person => ({ ...person, setupCompletedOn: person.id === "maya" ? null : base.today })), advisor],
       roles: [...base.roles, { id: advisor.roleId, displayName: "Faculty Advisor", fn: "advisor" as const, holderId: advisor.id, reportsToId: null, duties: "Advise the fictional club" }],
     }
     const op = sanitizeOps([{ name: "Pitch Workshop", op: "create_event" }], setup)[0]
