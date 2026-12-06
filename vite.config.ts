@@ -32,7 +32,7 @@ export default defineConfig({
           // This pure dependency closure has no store or React imports, so its initializers cannot
           // depend on the entry module. It remains an eager shared download: splitting improves cache
           // boundaries and entry artifact size, not the total JavaScript needed or parsed by Today.
-          if (/\/src\/(?:data\/workflowTemplates|engine\/(?:playbooks|schedule|calendar|workflow(?:Branches|Policy)?)|lib\/(?:flowEdit|flowOrder|stepOrder|workflowEffort)|components\/flow\/metro)\.ts$/.test(id)) return "workflow-rules"
+          if (/\/src\/(?:data\/(?:capabilities|presidentHandoff|seats|teamTaskOwner|workflowTemplates|workflowTeamDefaults)|engine\/(?:playbooks|schedule|calendar|workflow(?:Branches|Policy)?)|lib\/(?:flowEdit|flowOrder|stepOrder|workflowEffort)|components\/flow\/metro)\.ts$/.test(id)) return "workflow-rules"
           // The five-step handover's rules and the saved learning progress they count (ids only, no card content). Same reasoning:
           // a closed set of pure modules that import only each other at runtime (types are erased), with no store or React import,
           // so the entry imports the chunk and the chunk never imports the entry. Also an eager shared download, for cache
