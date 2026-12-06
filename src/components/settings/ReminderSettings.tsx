@@ -104,7 +104,7 @@ export default function ReminderSettings() {
             disabled={!!readOnly} onChange={() => { setConfirm(!enabled); setModeError("") }} />
         </label>
       </div>
-      {confirm !== null && !readOnly && <ConfirmDialog danger={confirm} title={confirm ? "Turn on automatic reminders?" : "Turn off automatic reminders?"}
+      {confirm !== null && !readOnly && <ConfirmDialog danger title={confirm ? "Turn on automatic reminders?" : "Turn off automatic reminders?"}
         message={modeError || (confirm ? "Reminders will run without your review. Preview records each reminder as a simulation." : "Queued automatic reminders will stop. You can prepare and send reminders yourself.")}
         confirmLabel={confirm ? "Turn on automatic sending" : "Turn off automatic sending"}
         busy={savingMode} onConfirm={() => void saveMode(confirm)} onCancel={() => { if (!savingMode) { setModeError(""); setConfirm(null) } }} />}

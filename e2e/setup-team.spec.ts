@@ -143,12 +143,17 @@ test("my availability: view-only until Edit, drag every week, Only this week in 
 
 test("a next-day overdue reminder saves and an expired invitation cannot change the local demo", async ({ page }) => {
   await page.goto("/#/settings?tab=reminders")
-  const rules = page.getByTestId("reminder-settings")
-  const overdue = rules.getByLabel("Reminder rules").locator(".rr-rule").filter({ hasText: /After the due date/ }).getByRole("combobox")
-  await overdue.selectOption("1")
+  const overdueMarker = page.getByTestId("reminder-timeline").getByRole("button", { name: /After the due date/ })
+  const details = page.getByTestId("reminder-rule-details")
+  const offset = details.getByRole("combobox", { name: /offset/ })
+  await overdueMarker.click()
+  await offset.selectOption("1")
+  await details.getByRole("button", { name: "Save reminder", exact: true }).click()
   await expect.poll(async () => await page.evaluate(() => JSON.parse(localStorage.getItem("platypus.v1.demo")!).org.settings.reminderRules?.find((rule: { anchor: string }) => rule.anchor === "overdue")?.days)).toBe(1)
   await page.reload()
-  await expect(overdue).toHaveValue("1")
+  await overdueMarker.click()
+  await expect(offset).toHaveValue("1")
+  await closeRail(page)
   // The invitation lives in People & teams.
   await page.getByRole("button", { name: "People & teams", exact: true }).click()
   const people = page.getByTestId("people-settings")
