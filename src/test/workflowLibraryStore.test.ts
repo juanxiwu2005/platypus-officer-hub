@@ -15,13 +15,14 @@ describe("workflow library integration and team ownership", () => {
 
   it("keeps role/person records and existing event/task references untouched when grouping teams", () => {
     const state = base()
-    const grouped = saveWorkflowTeams(state, [{ id: "operations", name: "Operations" }], { [state.roles[0].id]: "operations" })
+    const secretary = state.roles.find(role => role.fn === "secretary")!
+    const grouped = saveWorkflowTeams(state, [...(state.org.workflowTeams ?? []), { id: "office-support", name: "Office support" }], { ...state.org.workflowRoleTeams, [secretary.id]: "office-support" })
     expect(grouped).not.toBe(state)
     expect(grouped.roles).toBe(state.roles)
     expect(grouped.people).toBe(state.people)
     expect(grouped.events).toBe(state.events)
     expect(grouped.nodes).toBe(state.nodes)
-    expect(grouped.org.workflowRoleTeams?.[state.roles[0].id]).toBe("operations")
+    expect(grouped.org.workflowRoleTeams?.[secretary.id]).toBe("office-support")
   })
 
   it("rejects invalid grouping and enforces lead permissions", () => {
