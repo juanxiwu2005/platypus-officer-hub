@@ -326,7 +326,7 @@ describe("manual workflow builder", () => {
     expect(workflowMilestoneSteps(steps, graph).find(step => step.key === "B")?.dependsOn).toEqual(["A"])
     show(steps, seeded, { stepTeams, milestoneGraph: graph })
 
-    fireEvent.click(screen.getByRole("button", { name: "Add task for Events team, T−7", exact: true }))
+    fireEvent.click(screen.getByRole("button", { name: "Add task for Events team, T−7" }))
     expect(latest.steps).toHaveLength(4)
     expect(latest.steps.find(step => step.key === "B")?.dependsOn).toEqual([])
     expect(latest.steps.find(step => step.key === "C")?.dependsOn).toEqual(["A"])
