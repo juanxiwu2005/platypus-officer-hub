@@ -44,14 +44,14 @@ describe("naming the next officer copies the role's checklist", () => {
     const named = nameTaylor(s)
     const list = rec(named).checklist!
     expect(list).toEqual(checklistSnapshot(s, "r-fin"))
-    expect(list.length).toBe(15)
+    expect(list.length).toBe(21)
     expect(list.every(i => !i.doneOn && !i.doneBy)).toBe(true)
     // Someone already in the club gets the same copy.
     expect(rec(act(s, { kind: "setIncoming", roleId: "r-fin", successor: { kind: "existing", personId: "jordan" } })).checklist).toEqual(list)
-    // Another role gets its own items.
+    // Another role gets the same template in its own copy.
     const riley = act(named, { kind: "setIncoming", roleId: "r-mkt", successor: { kind: "new", name: "Riley Example" } })
     expect(rec(riley, "r-mkt").checklist).toEqual(checklistSnapshot(s, "r-mkt"))
-    expect(rec(riley, "r-mkt").checklist).not.toEqual(list)
+    expect(rec(riley, "r-mkt").checklist).toEqual(list)
   })
 
   it("is a copy: editing the template later does not change the handover", () => {
@@ -63,15 +63,15 @@ describe("naming the next officer copies the role's checklist", () => {
     expect(rec(after).checklist![0].title).toBe(before![0].title)
   })
 
-  it("leaves the field absent without a template, or when the template gives the role nothing", () => {
+  it("has no copy without a template and copies all items from a role-filtered template", () => {
     const bare = nameTaylor(noTemplate(base()))
     expect(rec(bare).incomingId).toBeTruthy()
     expect("checklist" in rec(bare)).toBe(false)
     const s = base()
     const others: OnboardingChecklist = { ...s.org.onboardingChecklist!, modules: s.org.onboardingChecklist!.modules.map(m => ({ ...m, items: m.items.filter(i => !i.everyone && !i.roleIds.includes("r-fin")) })) }
     const elsewhere = { ...s, org: { ...s.org, onboardingChecklist: others } }
-    expect(checklistSnapshot(elsewhere, "r-fin")).toEqual([])
-    expect("checklist" in rec(nameTaylor(elsewhere))).toBe(false)
+    expect(checklistSnapshot(elsewhere, "r-fin").length).toBeGreaterThan(0)
+    expect(rec(nameTaylor(elsewhere)).checklist).toEqual(checklistSnapshot(elsewhere, "r-fin"))
   })
 
   it("a refused naming changes nothing", () => {

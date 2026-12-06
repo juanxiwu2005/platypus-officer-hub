@@ -199,7 +199,7 @@ export function describeClick(target: EventTarget | null, route: string, origin:
  */
 export function describeChange(target: EventTarget | null, route: string): UiEvent | null {
   const el = target as Element | null
-  if (!el || !el.tagName) return null
+  if (!el?.tagName || el.closest("[data-ui-log='skip']")) return null
   if (el instanceof HTMLInputElement) {
     if (el.type !== "checkbox" && el.type !== "radio") return null
     const payload = common(el, route)

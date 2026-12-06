@@ -63,7 +63,7 @@ export function changeHandoff(s:DemoState,a:HandoffAction):DemoState{
   const ticked:HandoverChecklistItem=a.done?{...open,doneOn:s.today,doneBy:s.viewerId}:open
   return update({checklist:list.map(i=>i===item?ticked:i)})
  }
- // Never silent: only this action, pressed in Settings › People & teams › New officers, changes an open handover's copy.
+ // Never silent: only this action, pressed in Settings › Onboarding, changes an open handover's copy.
  if(a.kind==="checklistCopyUpdate"){
   if(!record?.incomingId||record.completed||!can(s,"onboarding.edit"))return s
   const copy=record.checklist??[]

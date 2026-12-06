@@ -1,0 +1,79 @@
+/* Settings › Onboarding. Thin separators and compact controls keep the deadlines and their items easy to scan. */
+.ck-root { --control-h: max(32px, var(--control-h-sm)); min-width: 0; }
+.ck-root :is(h3, h4, p) { margin: 0; }
+.ck-head { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: var(--s2) var(--s5); }
+.ck-affects, .ck-preview-hint { color: var(--muted); font-size: var(--fs-sm); }
+.ck-affects { grid-column: 1 / -1; }
+.ck-affects b { color: var(--ink); font-weight: 600; }
+.ck-preview-hint { grid-column: 1 / -1; }
+
+/* A reserved line beside the heading. Save messages and Undo never shift the list. */
+.ck-status { display: flex; justify-content: end; align-items: center; gap: var(--s3); height: var(--control-h); min-width: 0; color: var(--muted); font-size: var(--fs-sm); }
+.ck-status > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ck-status .link { flex: none; min-height: var(--control-h); }
+.ck-status.is-err { color: var(--late); }
+.ck-empty { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s4) var(--s5); padding: var(--s5) var(--s6); border: 1px dashed var(--control-line); border-radius: var(--r-md); color: var(--muted); font-size: var(--fs-md); }
+.ck-empty .ck-unreadable { flex-basis: 100%; color: var(--warn); }
+
+.ck-list { min-width: 0; }
+.ck-group { border-top: 1px solid var(--line); }
+.ck-group:last-child { border-bottom: 1px solid var(--line); }
+.ck-group-heading { padding: var(--s3) var(--s4); border-bottom: 1px solid var(--line); color: var(--muted); font-size: var(--fs-sm); font-weight: 600; }
+.ck-items { margin: 0; padding: 0; list-style: none; }
+.ck-item, .ck-add-row { position: relative; min-width: 0; }
+.ck-item { border-bottom: 1px solid var(--line); }
+.ck-item-controls { display: flex; align-items: center; min-height: var(--control-h); gap: var(--s2); }
+.ck-item-controls[aria-hidden="true"] { visibility: hidden; }
+.ck-grip, .ck-del {
+  display: inline-grid; flex: none; place-items: center; width: var(--control-h); height: var(--control-h); padding: 0;
+  border: 0; border-radius: var(--r-sm); background: transparent; color: var(--muted); font-size: var(--fs-lg); line-height: 1;
+}
+.ck-grip { cursor: grab; touch-action: none; }
+.ck-grip:active { cursor: grabbing; }
+.ck-del { cursor: pointer; }
+@media (hover: hover) {
+  .ck-item:not(:hover, :focus-within) .ck-del { opacity: 0; }
+}
+.ck-root :is(.ck-grip, .ck-check, .ck-del, .ck-addb):hover { background: var(--surface-2); color: var(--ink); }
+.ck-root :is(.ck-grip, .ck-del, .ck-addb):focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.ck-check { display: grid; flex: none; place-items: center; width: var(--control-h); height: var(--control-h); justify-content: center; margin: 0; cursor: pointer; }
+.ck-check input[type="checkbox"] { margin: 0; accent-color: var(--accent); cursor: pointer; }
+.ck-check:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: -2px; }
+.ck-title { display: grid; flex: 1; min-width: 0; }
+.ck-title :is(textarea, .ck-title-sizer) {
+  grid-area: 1 / 1; box-sizing: border-box; width: 100%; min-height: var(--control-h); margin: 0; padding: calc((var(--control-h) - 1.5em - 2px) / 2) var(--field-px);
+  border: 1px solid transparent; border-radius: var(--control-r); background-color: transparent; color: var(--ink); font-size: var(--fs-md);
+  overflow-wrap: anywhere; white-space: pre-wrap;
+}
+.ck-title .ck-title-sizer { visibility: hidden; }
+.ck-root .ck-title textarea { align-self: stretch; overflow: hidden; resize: none; }
+.ck-title-sizer { line-height: 1.5; }
+.ck-root .ck-title textarea:focus { border-color: var(--accent); outline: none; background: var(--surface); }
+.ck-title-read { flex: 1; min-width: 0; padding: var(--s3) var(--s2); overflow-wrap: anywhere; }
+.ck-root .ck-deadline { flex: none; width: auto; margin: 0; color: var(--muted); font-size: var(--fs-sm); }
+.ck-root select.ck-deadline { min-height: var(--control-h); }
+.ck-source { flex: none; margin-inline-end: var(--s2); color: var(--muted); font-size: var(--fs-xs); white-space: nowrap; }
+
+.ck-confirm { position: absolute; inset: 0; display: flex; align-items: center; justify-content: end; gap: var(--s3); padding-inline: var(--s3); }
+.ck-confirm > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ck-confirm button { flex: none; }
+.ck-item.is-moving { opacity: .55; }
+.ck-list .is-drop-before::before { position: absolute; z-index: var(--z-raised); inset: -1px 0 auto; height: 2px; background: var(--accent); content: ""; pointer-events: none; }
+.ck-add-row { min-height: var(--control-h); }
+.ck-addb { min-height: var(--control-h); padding: 0 var(--s4); border: 0; border-radius: var(--r-sm); background: transparent; color: var(--accent-ink); font: inherit; cursor: pointer; }
+.ck-root .ck-add-row input { min-height: var(--control-h); }
+
+.ck-root p.ck-copy { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s5); color: var(--muted); font-size: var(--fs-sm); }
+.ck-copy b { color: var(--ink); font-weight: 600; }
+.ck-copy .ck-copy-b { min-height: var(--control-h); }
+
+@media (max-width: 560px) {
+  .ck-head { grid-template-columns: minmax(0, 1fr); }
+  .ck-status { justify-content: start; }
+  .ck-source { white-space: normal; }
+  .ck-root .ck-deadline { max-width: 7.5em; }
+}
+
+@media (pointer: coarse) {
+  .ck-title .ck-title-sizer { font-size: var(--fs-input); }
+}

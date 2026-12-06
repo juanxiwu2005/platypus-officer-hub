@@ -9,7 +9,7 @@ import "../../styles/fb-12-handover.css"
 
 /**
  * The club checklist inside the handover (option A, Juanxi 2026-11-30; docs/feedback-fix/HANDOVER_CHECKLIST_CONTRACT.md §4): the
- * role's items from the Settings › People & teams › New officers template, as the one-on-one's outline ("Go through these together") in step 4. It
+ * shared items from the Settings › Onboarding template, as the one-on-one's outline ("Go through these together") in step 4. It
  * stays in step 4 when the step is done and after the handover (reopen step 4), and ticking is optional and never blocks a step.
  * A handover with no copy yet shows the template's items live; the first tick saves the copy (checklistItems).
  *
@@ -37,9 +37,9 @@ export function ClubChecklist({ roleId }: { roleId: string }) {
   const list = checklistItems(state, roleId)
   if (!r?.incomingId) return null
   if (!list.length) {
-    // The template gives this role nothing: only the lead is told where it lives. The next officer sees nothing.
+    // Only the lead is told where the club's template lives.
     const isLead = !!state.viewerId && state.viewerId === handoverLeadId(state, roleId)
-    return isLead ? <p className="small muted" data-testid="club-checklist-setup">Set up a club checklist in <Link to="/settings?tab=people&view=officers">Settings → New officers</Link>.</p> : null
+    return isLead ? <p className="small muted" data-testid="club-checklist-setup">Set up a club checklist in <Link to="/settings?tab=onboarding">Settings → Onboarding</Link>.</p> : null
   }
   if (!mayTickChecklist(state, roleId)) return null
 

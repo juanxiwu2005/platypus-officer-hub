@@ -5,7 +5,7 @@ import { handoverLeadId } from "./handoverSteps"
 
 /**
  * The club checklist inside a handover (option A, Juanxi 2026-11-30; docs/feedback-fix/HANDOVER_CHECKLIST_CONTRACT.md). When the
- * next officer is named, the role's items from the Settings → Onboarding template are copied into the handover record. The list
+ * next officer is named, the items from the Settings → Onboarding template are copied into the handover record. The list
  * shows in step 4 (the one-on-one) as the conversation's outline, and it never blocks a step: handoverBlockers does not read it.
  *
  * Pure functions over DemoState, frozen in Stage A: no store and no React. This file joins the entry bundle (the store imports it),
@@ -32,7 +32,7 @@ export function checklistItems(s: DemoState, roleId: string): HandoverChecklistI
 
 /**
  * "Update <first name>'s copy too" (DECISIONS §11.18): an open handover with a named next officer keeps its own copy of the role's
- * items, made when they were named, and Settings › People & teams › New officers offers to bring that copy up to date; it is never
+ * items, made when they were named, and Settings › Onboarding offers to bring that copy up to date; it is never
  * updated silently. Only a round in progress (named, not finished) with its own copy counts.
  */
 function openCopy(s: DemoState, roleId: string): HandoverChecklistItem[] | null {
@@ -46,13 +46,16 @@ export const handoverCopies = (s: DemoState): string[] => s.roles.map(r => r.id)
 
 /**
  * How many of the template's items for the role differ from the handover's copy: items added or changed (title, module or When) in
- * the template, plus items the template dropped that nobody ticked yet. Order alone is not a change. 0 without an open copy.
+ * the template, plus unticked items it dropped. A new order of the shared items counts as one change. 0 without an open copy.
  */
 export function copyChanges(s: DemoState, roleId: string): number {
   const copy = openCopy(s, roleId)
   if (!copy) return 0
   const fresh = checklistSnapshot(s, roleId), old = new Map(copy.map(i => [i.id, i])), ids = new Set(fresh.map(i => i.id))
-  return fresh.filter(i => { const o = old.get(i.id); return !o || !sameItem(o, i) }).length + copy.filter(i => !ids.has(i.id) && !i.doneOn).length
+  const oldOrder = copy.filter(i => ids.has(i.id)).map(i => i.id)
+  const reordered = fresh.filter(i => old.has(i.id)).some((i, index) => i.id !== oldOrder[index])
+  return fresh.filter(i => { const o = old.get(i.id); return !o || !sameItem(o, i) }).length
+    + copy.filter(i => !ids.has(i.id) && !i.doneOn).length + Number(reordered)
 }
 
 /**

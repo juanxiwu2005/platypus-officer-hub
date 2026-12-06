@@ -2,7 +2,7 @@ import type { ChecklistItem, ChecklistModule, ChecklistWhen, OnboardingChecklist
 import { nextCounter } from "./ids"
 
 /**
- * The onboarding checklist matrix (Settings › People & teams › New officers; option C, docs/feedback-fix/CHECKLIST_MATRIX_CONTRACT.md).
+ * The onboarding checklist (Settings › Onboarding, DECISIONS §13). Older role-specific settings remain in storage.
  * Pure functions only: no React and no store, so the editor, the store and the tests share one definition.
  * The store imports this file, so it ships in the entry bundle: the paste and shorthand parser lives in
  * src/lib/checklistParse.ts, which only the lazy editor imports.
@@ -83,9 +83,12 @@ export const countEveryone = (c: OnboardingChecklist, roleIds: readonly string[]
 /** Items in the whole checklist. */
 export const countItems = (c: OnboardingChecklist) => c.modules.reduce((n, m) => n + m.items.length, 0)
 
+/** Keep the old role filters available while handing every officer the same checklist. */
+export const PER_ROLE_ONBOARDING = false
+
 /** The role's items, in checklist order, each with its module (for the module's when). */
 export function itemsForRole(c: OnboardingChecklist, roleId: string): { module: ChecklistModule; item: ChecklistItem }[] {
-  return c.modules.flatMap(module => module.items.filter(item => getsItem(item, roleId)).map(item => ({ module, item })))
+  return c.modules.flatMap(module => module.items.filter(item => !PER_ROLE_ONBOARDING || getsItem(item, roleId)).map(item => ({ module, item })))
 }
 
 /** JSON with object keys sorted, so two equal checklists compare equal whatever order their fields were written in. */
@@ -99,8 +102,8 @@ export const sameChecklist = (a: OnboardingChecklist, b: OnboardingChecklist) =>
  * Ids "ck-N" that do not collide with any id already in the checklist (src/lib/ids.ts). Callers pass the returned function
  * as `makeId`; tests pass their own counter instead, so every function here stays deterministic.
  */
-export function checklistIdMaker(c?: OnboardingChecklist | null): () => string {
-  const ids = (c?.modules ?? []).flatMap(m => [m.id, ...m.items.map(i => i.id)])
+export function checklistIdMaker(c?: OnboardingChecklist | null, reservedIds: readonly string[] = []): () => string {
+  const ids = [...reservedIds, ...(c?.modules ?? []).flatMap(m => [m.id, ...m.items.map(i => i.id)])]
   let next = nextCounter(ids, /^ck-(\d+)$/)
   return () => `ck-${next++}`
 }

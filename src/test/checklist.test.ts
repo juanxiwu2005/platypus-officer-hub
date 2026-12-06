@@ -96,7 +96,8 @@ describe("reading the matrix", () => {
     expect(countForRole(c, "r-fin")).toBe(2)
     expect(countForRole(c, "r-mkt")).toBe(2)
     expect(countForRole({ ...c, modules: [c.modules[1]] }, "r-mkt")).toBe(0)
-    expect(itemsForRole(c, "r-fin").map(x => [x.module.id, x.item.id])).toEqual([["m1", "a"], ["m2", "c"]])
+    const shared = [["m1", "a"], ["m1", "b"], ["m2", "c"], ["m2", "d"]]
+    for (const id of ROLES) expect(itemsForRole(c, id).map(x => [x.module.id, x.item.id])).toEqual(shared)
   })
 
   it("compares checklists without updatedOn", () => {

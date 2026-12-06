@@ -1,13 +1,11 @@
 import type { ChecklistItem, ChecklistModule, ChecklistWhen, OnboardingChecklist } from "../../../data/types"
 import {
-  CHECKLIST_WHEN, MAX_CHECKLIST_ITEMS, MAX_CHECKLIST_MODULES, MAX_ITEM_TITLE, MAX_MODULE_ITEMS, MAX_MODULE_TITLE, WHEN_LABEL, capText, countItems, effectiveWhen,
+  CHECKLIST_WHEN, checklistIdMaker, MAX_CHECKLIST_ITEMS, MAX_CHECKLIST_MODULES, MAX_ITEM_TITLE, MAX_MODULE_ITEMS, MAX_MODULE_TITLE, WHEN_LABEL, capText, countItems, effectiveWhen,
 } from "../../../lib/checklist"
 import type { PastedItem } from "../../../lib/checklistParse"
 
 /**
- * Immutable edits for the onboarding matrix editor (Settings › People & teams › New officers). They only build the next
- * checklist: validation stays in sanitizeChecklist, which the store runs on every save. Since the Settings redesign
- * (DECISIONS §8a, 2026-12-05) the editor groups rows by When and shows no modules, drag handles or paste panel.
+ * Immutable edits for Settings › Onboarding. These build the next checklist; validation stays in sanitizeChecklist.
  */
 
 /** A new item for every role, from a typed or pasted line. The title is capped like a saved one (MAX_ITEM_TITLE). */
@@ -54,11 +52,11 @@ export const removeModule = (c: OnboardingChecklist, moduleId: string) => withMo
 
 /* ───────────── Rows grouped by When (DECISIONS §8a) ───────────── */
 
-/** One group of the matrix: the items whose effective "when" is `when`, in checklist order, each with its module. */
+/** One deadline group of the list: the items whose effective "when" is `when`, in checklist order, each with its module. */
 export interface WhenGroup { when: ChecklistWhen; rows: { module: ChecklistModule; item: ChecklistItem }[] }
 
 /**
- * The matrix's rows grouped by When (Day 1 … No deadline), one group per value in CHECKLIST_WHEN order, empty ones included.
+ * Rows grouped by When (Day 1 … No deadline), one group per value in CHECKLIST_WHEN order, empty ones included.
  * Modules still hold the items in storage (the handover copies their names), but the editor no longer shows them.
  */
 export const whenGroups = (c: OnboardingChecklist | null): WhenGroup[] => CHECKLIST_WHEN.map(when => ({
@@ -72,12 +70,49 @@ function withWhen(m: ChecklistModule, i: ChecklistItem, when: ChecklistWhen): Ch
   return when === m.when ? rest : { ...rest, when }
 }
 
-/** Moves an item to another When group. The same checklist when the item is unknown or already there. */
-export function setItemWhen(c: OnboardingChecklist, itemId: string, when: ChecklistWhen): OnboardingChecklist {
+/** Move a row before another row in its deadline group, or to the end when there is no anchor. */
+export function moveItem(c: OnboardingChecklist, itemId: string, toWhen: ChecklistWhen, beforeItemId: string | null): OnboardingChecklist {
   const at = locate(c, itemId)
-  if (!at) return c
-  const m = c.modules[at.mi], item = m.items[at.ii]
-  return effectiveWhen(m, item) === when ? c : mapItem(c, itemId, i => withWhen(m, i, when))
+  if (!at || beforeItemId === itemId) return c
+  const { mi, ii } = at
+  const original = c.modules[mi], item = original.items[ii]
+  const rows = whenGroups(c).find(group => group.when === toWhen)!.rows
+  const current = rows.findIndex(row => row.item.id === itemId)
+  if (current >= 0 && (rows[current + 1]?.item.id ?? null) === beforeItemId) return c
+  const remaining = rows.filter(row => row.item.id !== itemId)
+  const anchor = beforeItemId ? remaining.find(row => row.item.id === beforeItemId) : remaining.at(-1)
+  if (!anchor) return beforeItemId ? c : mapItem(c, itemId, i => withWhen(original, i, toWhen))
+
+  const { modules } = removeItem(c, itemId)
+  const target = modules.findIndex(module => module.id === anchor.module.id)
+  const targetModule = modules[target]
+  const index = targetModule.items.findIndex(i => i.id === anchor.item.id) + (beforeItemId ? 0 : 1)
+  const items = [...targetModule.items]
+  items.splice(index, 0, withWhen(targetModule, item, toWhen))
+  modules[target] = { ...targetModule, items }
+
+  // A full destination needs a slot. A spare module preserves the existing visible module name and deadlines.
+  if (items.length <= MAX_MODULE_ITEMS) return withModules(c, modules)
+  if (canAddModule(c)) {
+    const overflow = items.splice(MAX_MODULE_ITEMS)
+    modules.splice(target + 1, 0, { ...targetModule, id: checklistIdMaker(c)(), items: overflow })
+    return withModules(c, modules)
+  }
+
+  // At the module limit, carry the boundary item towards the slot freed by the move. Whole checklist order
+  // and effective deadlines are preserved even when the adjacent modules use different defaults.
+  const direction = mi > target ? 1 : -1
+  for (let i = target; modules[i].items.length > MAX_MODULE_ITEMS; i += direction) {
+    const from = modules[i], to = modules[i + direction]
+    const fromItems = [...from.items], toItems = [...to.items]
+    const transferred = direction === 1 ? fromItems.pop()! : fromItems.shift()!
+    const pinned = withWhen(to, transferred, effectiveWhen(from, transferred))
+    if (direction === 1) toItems.unshift(pinned)
+    else toItems.push(pinned)
+    modules[i] = { ...from, items: fromItems }
+    modules[i + direction] = { ...to, items: toItems }
+  }
+  return withModules(c, modules)
 }
 
 /**
@@ -89,8 +124,8 @@ export function addToWhen(c: OnboardingChecklist | null, when: ChecklistWhen, ti
   const base: OnboardingChecklist = c ?? { version: 1, modules: [], updatedOn: "" }
   const id = makeId()
   const last = whenGroups(base).find(g => g.when === when)!.rows.at(-1)?.module
-  const own = [...base.modules].reverse().filter(m => m.when === when)
-  const target = [last, ...own].find(m => m && roomIn(base, m) > 0)
+  const candidates = last ? base.modules.slice(base.modules.indexOf(last)) : base.modules
+  const target = candidates.find(m => roomIn(base, m) > 0 && (last || m.when === when))
   if (target) {
     const checklist = insertItems(base, target.id, target.items.length, [withWhen(target, newItem(id, { title }), when)])
     return { checklist, requested: 1, added: 1, limit: null, id }

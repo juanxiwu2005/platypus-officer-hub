@@ -7,12 +7,12 @@ import "../../styles/hr-01-handover-readings.css"
 import { sameJson } from "../../lib/sameJson"
 
 /**
- * Settings › People & teams › New officers › Handover readings (Juanxi 2026-11-30): the list the next officer opens and reads in the handover's step 2
+ * Settings › Onboarding › Handover readings (Juanxi 2026-11-30): the list the next officer opens and reads in the handover's step 2
  * (and in Rules → Study). A lead (the president or the VP) adds, edits, removes and reorders links, for example the club's website
  * or its own handoff document, or restores the six school documents. Each change saves at once through the store's validated
  * `saveHandoverReadings`; a row's Edit form saves on Save. Undo walks back the last 30 saved versions made here, like the onboarding
  * checklist. When the saved list changes from outside (Reset demo, an import), the editor takes it and clears its Undo history.
- * Since the Settings redesign (DECISIONS §8a, 2026-12-05) it lives in People & teams › New officers, above the checklist, always
+ * In Settings (DECISIONS §13) it lives in Onboarding, above the checklist, always
  * open, with the "Required before handover step 2" marker: the readings gate step 2, the checklist never does.
  * Club text never reaches the research log: rows and buttons carry fixed `data-log-name`s, and links `data-log-href="omit"`.
  * Loaded lazily inside the Settings chunk (entry budget).
@@ -131,7 +131,7 @@ export default function HandoverReadings() {
     </div>
   </form>
 
-  // A sub-group of People & teams › New officers. Someone who cannot edit sees it read-only (the view's fieldset is disabled).
+  // A sub-group of Onboarding. Someone who cannot edit sees it read-only (the view's fieldset is disabled).
   return <section className="st-group form-stack hr-root" aria-labelledby="hr-heading" data-testid="handover-readings">
     <div className="hr-head">
       <h3 id="hr-heading" className="st-subhead">Handover readings</h3>

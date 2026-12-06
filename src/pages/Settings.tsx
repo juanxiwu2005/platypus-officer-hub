@@ -3,8 +3,7 @@ import { useSearchParams } from "react-router-dom"
 import { useStore } from "../data/store"
 import { can } from "../data/capabilities"
 import { PageHead } from "../components/Page"
-import { SETTINGS_GROUPS, SETTINGS_TAB_LIST, SettingsNavContext, linkedPeopleView, linkedSettingsTab, useSettingsNav, type SettingsGroup, type SettingsTab } from "../components/settings/settingsNav"
-import type { PeopleView } from "../components/settings/RolesTeams"
+import { SETTINGS_GROUPS, SETTINGS_TAB_LIST, SettingsNavContext, linkedSettingsTab, useSettingsNav, type SettingsGroup, type SettingsTab } from "../components/settings/settingsNav"
 import { SettingsSection } from "../components/settings/SettingsSection"
 import { useManagedBy } from "../components/settings/ManagedBy"
 import StartHere from "../components/settings/StartHere"
@@ -15,12 +14,13 @@ import "../styles/st-01-settings.css"
  * Settings (Settings overhaul ⑥B, docs/feedback-fix/SETTINGS_OVERHAUL_PLAN.md, "Tabs"; grouped by the Settings redesign, DECISIONS.md §2):
  * the shell only. The section list comes from SETTINGS_TAB_LIST, in its three groups (Event workflows only for those who may change it);
  * every other tab shows to every officer, read-only where they cannot change it. Start here opens first. The open tab lives in `?tab=` (replaced on each change, so Back leaves Settings and a reload stays put); old
- * ids open the tab that now holds their content (`?tab=onboarding` opens People & teams › New officers). People & teams keeps its view in `?view=`. Each tab is its own component and, apart from the first, its own chunk, loaded
+ * ids open the tab that now holds their content. Each tab is its own component and, apart from the first, its own chunk, loaded
  * when opened. Leaving a tab unmounts it, which saves anything still waiting to be saved (useSectionSave).
  */
 const ClubSettings = lazy(() => import("../components/settings/ClubSettings"))
 const ReminderSettings = lazy(() => import("../components/settings/ReminderSettings"))
 const PeopleSettings = lazy(() => import("../components/settings/PeopleSettings"))
+const OnboardingSettings = lazy(() => import("../components/settings/OnboardingSettings"))
 const PermissionsSettings = lazy(() => import("../components/settings/PermissionsSettings"))
 const MySettings = lazy(() => import("../components/settings/MySettings"))
 const PlaybookSettings = lazy(() => import("../components/settings/PlaybookSettings"))
@@ -33,13 +33,19 @@ export default function Settings() {
   const [saves] = useState(() => new Set<() => boolean>())
   const tabs = SETTINGS_TAB_LIST.filter(t => !t.lead || can(state, "workflow.edit"))
   const [params, setParams] = useSearchParams()
-  const linked = linkedSettingsTab(params.get("tab"), params.has("reminders"))
+  const tab = params.get("tab"), view = params.get("view")
+  const linked = linkedSettingsTab(tab, params.has("reminders"), view)
   const active: SettingsTab = linked && tabs.some(t => t.id === linked) ? linked : tabs[0].id
-  // The old Onboarding tab's address opens People & teams › New officers, and the address is rewritten to say so (DECISIONS §8).
-  const legacyOnboarding = params.get("tab") === "onboarding"
+  const legacyPeopleView = (tab === "people" || tab === "roles") && (view === "officers" || view === "list" || view === "chart")
   useEffect(() => {
-    if (legacyOnboarding) setParams(current => { const copy = new URLSearchParams(current); copy.set("tab", "people"); copy.set("view", "officers"); return copy }, { replace: true })
-  }, [legacyOnboarding, setParams])
+    if (!legacyPeopleView) return
+    setParams(current => {
+      const copy = new URLSearchParams(current)
+      copy.set("tab", view === "officers" ? "onboarding" : "people")
+      copy.delete("view")
+      return copy
+    }, { replace: true })
+  }, [legacyPeopleView, view, setParams])
   const flush = useCallback(() => {
     let saved = true
     for (const save of saves) if (!save()) saved = false
@@ -71,24 +77,21 @@ export default function Settings() {
     if (!flush()) return
     setParams(current => { const copy = new URLSearchParams(current); copy.set("tab", next); copy.delete("reminders"); copy.delete("view"); return copy }, { replace: true })
   }, [flush, setParams])
-  const peopleView = linkedPeopleView(params.get("tab"), params.get("view"))
-  const showPeopleView = useCallback((view: PeopleView) => {
-    setParams(current => { const copy = new URLSearchParams(current); copy.set("tab", "people"); if (view === "chart") copy.delete("view"); else copy.set("view", view); return copy }, { replace: true })
-  }, [setParams])
   return <SettingsNavContext.Provider value={go}>
     <PageHead path="/settings" />
     <div className="settings">
       <SettingsNav tabs={tabs} active={active} onChoose={go} />
-      <div className="settings-body"><SettingsSaves.Provider value={saves}><Suspense fallback={<Loading />}><TabBody tab={active} peopleView={peopleView} onPeopleView={showPeopleView} /></Suspense></SettingsSaves.Provider></div>
+      <div className="settings-body"><SettingsSaves.Provider value={saves}><Suspense fallback={<Loading />}><TabBody tab={active} /></Suspense></SettingsSaves.Provider></div>
     </div>
   </SettingsNavContext.Provider>
 }
 
-function TabBody({ tab, peopleView, onPeopleView }: { tab: SettingsTab; peopleView: PeopleView; onPeopleView: (view: PeopleView) => void }) {
+function TabBody({ tab }: { tab: SettingsTab }) {
   switch (tab) {
     case "start": return <StartHere />
     case "club": return <ClubSettings />
-    case "people": return <PeopleSettings view={peopleView} onView={onPeopleView} />
+    case "people": return <PeopleSettings />
+    case "onboarding": return <OnboardingSettings />
     case "reminders": return <ReminderSettings />
     case "permissions": return <PermissionsSettings />
     case "workflow": return <WorkflowTab />

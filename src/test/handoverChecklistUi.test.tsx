@@ -180,12 +180,12 @@ describe("the interaction log", () => {
 })
 
 describe("step 4 without a checklist", () => {
-  it("named before the template had items: step 4 shows the role's Settings → New officers items live, for the lead and the next officer", async () => {
+  it("named before the template had items: step 4 shows the role's Settings → Onboarding items live, for the lead and the next officer", async () => {
     // Juanxi 2026-11-30 (preview 21): the President handover's one-on-one showed no checklist, because Tony was named first.
     const s = withTemplate(atMeet(null))
     const { unmount } = rolePage(s)
     const block = within(screen.getByTestId("step-meet")).getByTestId("club-checklist")
-    expect(within(block).getByTestId("club-checklist-count").textContent).toBe("0 of 15")
+    expect(within(block).getByTestId("club-checklist-count").textContent).toBe("0 of 21")
     expect(within(block).getByRole("checkbox", { name: "Get added as a bank co-signer" })).toBeTruthy()
     expect(screen.queryByRole("button", { name: "Add the club checklist" })).toBeNull()
     fireEvent.click(within(block).getByRole("checkbox", { name: "Join the officer group chat" }))
@@ -193,16 +193,16 @@ describe("step 4 without a checklist", () => {
     unmount()
     rolePage(as(s, taylor(s)))
     await screen.findByTestId("learn-meet")
-    expect(within(screen.getByTestId("learn-meet")).getByTestId("club-checklist-count").textContent).toBe("0 of 15")
+    expect(within(screen.getByTestId("learn-meet")).getByTestId("club-checklist-count").textContent).toBe("0 of 21")
     expect(screen.queryByTestId("club-checklist-setup")).toBeNull()
   })
 
-  it("with no items for the role, the lead gets one line linking to Settings → New officers; the next officer sees nothing", async () => {
+  it("without a template, the lead gets one line linking to Settings → Onboarding; the next officer sees nothing", async () => {
     const s = atMeet(null)
     const { unmount } = rolePage(s)
     const line = within(screen.getByTestId("step-meet")).getByTestId("club-checklist-setup")
-    expect(line.textContent).toBe("Set up a club checklist in Settings → New officers.")
-    expect(within(line).getByRole("link", { name: "Settings → New officers" }).getAttribute("href")).toBe("/settings?tab=people&view=officers")
+    expect(line.textContent).toBe("Set up a club checklist in Settings → Onboarding.")
+    expect(within(line).getByRole("link", { name: "Settings → Onboarding" }).getAttribute("href")).toBe("/settings?tab=onboarding")
     expect(screen.queryByRole("button", { name: "Add the club checklist" })).toBeNull()
     unmount()
     rolePage(as(s, taylor(s)))
@@ -214,13 +214,13 @@ describe("step 4 without a checklist", () => {
     expect(screen.queryByTestId("club-checklist-setup")).toBeNull()
   })
 
-  it("a template that gives the role nothing counts as no items", () => {
+  it("the shared checklist includes items formerly hidden from all roles", () => {
     const t = withTemplate(atMeet(null))
     const c = t.org.onboardingChecklist!
     const none = { ...t, org: { ...t.org, onboardingChecklist: { ...c, modules: c.modules.map(m => ({ ...m, items: m.items.map(i => ({ ...i, everyone: false, roleIds: [], hiddenFor: [] })) })) } } }
     rolePage(none)
-    expect(screen.getByTestId("club-checklist-setup")).toBeTruthy()
-    expect(screen.queryByRole("button", { name: "Add the club checklist" })).toBeNull()
+    expect(screen.queryByTestId("club-checklist-setup")).toBeNull()
+    expect(screen.getByTestId("club-checklist-count").textContent).toBe("0 of 21")
   })
 })
 
