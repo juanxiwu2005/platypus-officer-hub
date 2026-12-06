@@ -397,6 +397,16 @@ describe("editable reminder rules", () => {
     expect(planReminders(changed).ready).toEqual([])
   })
 
+  it("explains the actual rule and drops a missed latest-start reminder once the task is overdue", () => {
+    const before = planned(fri, { createdOn: "2027-03-25" })
+    const stage = before.stages!
+    const replaced = { ...before, stages: { ...stage, rules: [{ id: "early", anchor: "before_due" as const, days: 3 }, rules[1]] } }
+    expect(planReminders(replaced).ready[0]).toMatchObject({ reason: "before_due", explanation: "The due date is coming up." })
+    const late = { ...replaced, today: "2027-04-06", stages: { ...stage, rules: [rules[1]] } }
+    expect(planReminders(late).ready).toEqual([])
+    expect(planReminders({ ...late, today: sat }).ready[0]).toMatchObject({ reason: "start", explanation: "A check-in about the planned start. Can we help?" })
+  })
+
   it("does not invent creation provenance or schedule a latest start beyond the due date", () => {
     expect(planReminders(planned(fri, { due: sat, startDelay: 2 })).upcoming.map(c => c.reason)).toEqual(["due"])
     expect(planReminders(planned(fri, { createdOn: fri })).ready[0]?.reason).toBe("created")

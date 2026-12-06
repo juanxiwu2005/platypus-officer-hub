@@ -87,6 +87,14 @@ describe("weekday timeline", () => {
     expect(settings().reminderRules?.some(r => r.anchor === "created")).toBe(true)
   })
 
+  it("keeps a long before-due rule visible and editable on the chart", async () => {
+    show()
+    const chart = within(await screen.findByTestId("reminder-timeline"))
+    fireEvent.change(screen.getByLabelText(/Second reminder offset|First reminder offset/), { target: { value: "20" } })
+    expect(chart.getByRole("button", { name: /Wednesday · Before the due date/ })).toBeTruthy()
+    expect(chart.getByLabelText(/Friday · Latest start/)).toBeTruthy()
+  })
+
   it("shows saved legacy rules without saving, and leaves follow-up settings intact", async () => {
     const s = fixture()
     const t = { nudgeDays: 2, checkDays: 2, overdueDays: 4, stages: { start: true, nudge: false, club: true, check: false, over: true } }

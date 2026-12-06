@@ -4,6 +4,7 @@ import { useStore, useViewer } from "../../data/store"
 import type { ReminderRule, ReminderRuleAnchor } from "../../data/types"
 import { CLUB_BUFFER_RANGE, PERSON_WEEKLY_EMAIL_LIMIT, TASK_DUE_RANGE, clubTaskDueDays } from "../../data/settingsDefaults"
 import { ConfirmDialog } from "../workflowLibrary/ConfirmDialog"
+import { addDays } from "../../lib/dates"
 import {
   datedReminderRules, MAX_REMINDER_OFFSET, MAX_REMINDER_RULES, personalDelay, planningTarget, REMINDER_ANCHORS, REMINDER_EXAMPLE,
   reminderRulesOf, weekday,
@@ -50,7 +51,10 @@ export default function ReminderSettings() {
     if (result.ok || !on) setConfirm(false)
   }
 
-  const dates = { ...REMINDER_EXAMPLE, delay: personalDelay(person.latestStartReminderDelay) }
+  const longestLead = Math.max(0, ...value.reminderRules.map(rule => rule.anchor === "before_due" ? rule.days : 0))
+  const firstReminder = addDays(REMINDER_EXAMPLE.due, -longestLead)
+  const created = firstReminder < REMINDER_EXAMPLE.created ? firstReminder : REMINDER_EXAMPLE.created
+  const dates = { ...REMINDER_EXAMPLE, created, delay: personalDelay(person.latestStartReminderDelay) }
   const resolved = datedReminderRules(value.reminderRules, dates)
   const combinedWithDue = resolved.some(item => item.rule.anchor === "due") && resolved.some(item => item.rule.anchor === "latest_start" && item.day === dates.due)
   const displayOrder = [...resolved.map(r => r.rule), ...value.reminderRules.filter(rule => !resolved.some(r => r.rule.id === rule.id))]
@@ -96,7 +100,7 @@ export default function ReminderSettings() {
       {combinedWithDue && <p className="st-line">The due-day reminder also covers latest start on {weekday(dates.due)}.</p>}
       <div className="rr-rules" aria-label="Reminder rules">
         {displayOrder.map(rule => <div key={rule.id} className="rr-rule">
-          <span><b>{labels.get(rule.id)}</b> · {REMINDER_ANCHORS[rule.anchor]}{!resolved.some(item => item.rule.id === rule.id) && <small> · Outside this example</small>}</span>
+          <span><b>{labels.get(rule.id)}</b> · {REMINDER_ANCHORS[rule.anchor]}{!resolved.some(item => item.rule.id === rule.id) && <small> · After the example due date</small>}</span>
           {offsetAnchor(rule.anchor) && <select value={rule.days} aria-label={`${labels.get(rule.id)} offset`}
             onChange={e => changeOffset(rule.id, Number(e.target.value))}>
             {Array.from({ length: MAX_REMINDER_OFFSET }, (_, i) => i + 1).map(days => <option key={days} value={days}>{days} {days === 1 ? "day" : "days"}</option>)}

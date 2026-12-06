@@ -85,16 +85,14 @@ const candidateOrder = (a: ReminderCandidate, b: ReminderCandidate) => a.schedul
   || a.nodeId.localeCompare(b.nodeId) || a.recipientId.localeCompare(b.recipientId) || a.id.localeCompare(b.id)
 
 function explanation(reason: ReminderReason, today: string, scheduledOn: string, overdueDays: number) {
+  if (reason === "created") return "This task was added to your plan."
+  if (reason === "before_due" && overdueDays === 0) return "The due date is coming up."
   if (scheduledOn > today) {
-    if (reason === "created") return "This task was added to your plan."
-  if (reason === "before_due") return "The due date is coming up."
-  if (reason === "start") return "We will check in at the planned start."
+    if (reason === "start") return "We will check in about the planned start."
     if (reason === "due") return "We will check for completion when due."
     return "We will follow up if still incomplete."
   }
-  if (reason === "start") return today === scheduledOn
-    ? "Today is our planned start. Can we help?"
-    : "The planned start has passed. Can we help?"
+  if (reason === "start") return "A check-in about the planned start. Can we help?"
   if (overdueDays > 0) return `${overdueDays} day${overdueDays === 1 ? "" : "s"} overdue. Can we help?`
   return "Due today; no completion update yet. Can we help?"
 }
@@ -208,7 +206,7 @@ export function planReminders(input: ReminderInput): ReminderPlan {
         const delayedStart = latestStartReminder(dates)
         candidates = datedReminderRules(stages.rules, dates).flatMap(({ rule, day }) => {
           const reason = rule.anchor === "latest_start" ? "start" : rule.anchor
-          if (reason === "start" && (task.status === "in_progress" || hasStartReply(task.startOn))) return []
+          if (reason === "start" && (task.status === "in_progress" || hasStartReply(task.startOn) || task.due && input.today > task.due)) return []
           const candidate = taskCandidate(task, reason, day, input.today, reason === "before_due" || reason === "overdue" ? rule.id : undefined)
           return [reason === "due" && includesLatestStart && delayedStart === day ? { ...candidate, consumesLatestStart: true } : candidate]
         })
