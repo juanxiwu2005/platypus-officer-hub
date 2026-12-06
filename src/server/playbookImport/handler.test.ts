@@ -61,7 +61,8 @@ function database() {
   }
   const queue = vi.fn<ImportServices["queue"]>(async () => {})
   const services: ImportServices = { db, queue, digest: async bytes => digest(bytes), readDrive: async () => { throw new Error("unexpected") } }
-  const post = (token: string | null, body: unknown) => handlePlaybookImport({ method: "POST", token, query: new URLSearchParams(), body, now }, services)
+  const post = (token: string | null, body: unknown, at = now) =>
+    handlePlaybookImport({ method: "POST", token, query: new URLSearchParams(), body, now: at }, services)
   const get = (token: string | null, query: Record<string, string>, at = now) =>
     handlePlaybookImport({ method: "GET", token, query: new URLSearchParams(query), now: at }, services)
   const submit = (token = "member-account") => post(token, { clubId, id, op: "submit", approved: true, source: { kind: "text", name: documentName, text: handoff } })
@@ -171,16 +172,36 @@ describe("Private Playbook imports", () => {
     expect((await s.get("treasurer-account", { club: clubId, id })).status).toBe(404)
   })
 
-  it("keeps the archived batch recoverable if the browser cannot dispatch", async () => {
-    const s = database()
-    s.queue.mockImplementation((clubId, id, revision) => queueImport(null, "mock-service-key", clubId, id, revision))
-    const call: ImportRequest = async <T>(_path: string, body?: unknown) => (await s.post("member-account", body)).body as T
-    const blocked = vi.fn<typeof fetch>(async () => new Response(null, { status: 403 }))
-    const client = playbookImportClient(call, () => clubId, async () => {}, blocked)
+  it("dispatches a replacement ticket after a blocked browser attempt and ignores replays", async () => {
+    const s = database(), secret = "mock-service-key"
+    s.queue.mockImplementation((clubId, id, revision) => queueImport(null, secret, clubId, id, revision))
+    let requestTime = now
+    const call: ImportRequest = async <T>(_path: string, body?: unknown) => (await s.post("member-account", body, requestTime)).body as T
+    const read = async (item: StoredImport) => s.originals.get(item.id)!
+    let first: ReturnType<typeof verifyImportJob> = null
+    const browser = vi.fn<typeof fetch>().mockImplementationOnce(async (_path, request) => {
+      first = verifyImportJob(secret, String(request?.body), new Headers(request?.headers).get("x-playbook-job")!)
+      expect(first).toMatchObject({ clubId, id, revision: 2 })
+      return new Response(null, { status: 403 })
+    }).mockImplementationOnce(async (_path, request) => {
+      const next = verifyImportJob(secret, String(request?.body), new Headers(request?.headers).get("x-playbook-job")!)
+      expect(next).toMatchObject({ clubId, id, revision: 3 })
+      const run = (job: NonNullable<typeof next>) => runPlaybookImportJob(job, s.db, read, documentSections, s.generator)
+      await Promise.all([run(first!), run(next!), run(next!)])
+      return new Response(null, { status: 202 })
+    })
+    const client = playbookImportClient(call, () => clubId, async () => {}, browser)
     expect(await client.submit(id, { kind: "text", name: documentName, text: handoff }))
       .toMatchObject({ batch: { status: "staged", error: "Processing could not start. Retry when this batch is ready." } })
-    const afterGrace = (await s.get("member-account", { club: clubId, id }, now + 66_000)).body as ImportBatchResult
+    expect(await client.retry(id)).toMatchObject({ batch: { status: "staged", retryable: false } })
+    expect(browser).toHaveBeenCalledTimes(1)
+    requestTime = now + 66_000
+    const afterGrace = (await s.get("member-account", { club: clubId, id }, requestTime)).body as ImportBatchResult
     expect(afterGrace.batch).toMatchObject({ status: "staged", archiveReady: true, retryable: true })
+    await client.retry(id)
+    expect(browser).toHaveBeenCalledTimes(2)
+    expect(s.generator).toHaveBeenCalledTimes(1)
+    expect(s.items.get(id)).toMatchObject({ status: "review", attempts: 1 })
   })
 
   it("surfaces missing originals, stalled dispatch, and exhausted worker leases", async () => {
