@@ -85,13 +85,13 @@ async function dragToBranch(page: Page, sourceKey: string, targetBranch: string,
   await dragToSlot(page, `workflow-task-${sourceKey}`, slot => slot.branchId === targetBranch, touch)
 }
 
-test("only one-day and two-day workflows exist and every boundary, date and shared task edits in Details", async ({ page }) => {
+test("one to three days are available and every boundary, date and shared task edits in Details", async ({ page }) => {
   const builder = await open(page)
   await openMenu(page, "New workflow", "Blank workflow")
   await page.getByLabel("Workflow name", { exact: true }).fill("Editable milestone stations")
   // REVIEW §4: the template header says how long its events usually last.
   const length = builder.getByRole("group", { name: "Usually lasts", exact: true })
-  expect(await length.getByRole("button").allTextContents()).toEqual(["1 day", "2 days"])
+  expect(await length.getByRole("button").allTextContents()).toEqual(["1 day", "2 days", "3 days"])
   await expect(length.getByRole("button", { name: "1 day", exact: true })).toHaveAttribute("aria-pressed", "true")
   await length.getByRole("button", { name: "2 days", exact: true }).click()
   await expect(length.getByRole("button", { name: "2 days", exact: true })).toHaveAttribute("aria-pressed", "true")
@@ -112,18 +112,25 @@ test("only one-day and two-day workflows exist and every boundary, date and shar
     if (index === 2) await page.getByLabel("Days after Day 1", { exact: true }).fill("3")
     await closeRail(page)
   }
+  await length.getByRole("button", { name: "3 days", exact: true }).click()
+  await builder.getByTestId("workflow-event-day-3").click()
+  await expect(page.getByTestId("workflow-builder-details")).toHaveAttribute("aria-label", "Details: Day 3")
+  await page.getByLabel("Event day name", { exact: true }).fill("Follow-through day")
+  await expect(page.getByLabel("Days after Day 1", { exact: true })).toHaveValue("4")
+  await closeRail(page)
   await openMenu(page, "Add", "Full check")
   await page.getByLabel("Task name", { exact: true }).fill("Shared readiness review")
   await openAdvanced(page.getByTestId("workflow-builder-details"))
   await page.getByTestId("workflow-builder-details").getByRole("textbox", { name: "Details", exact: true }).fill("Review the same materials together.")
   const saved = await save(page), id = (await current(page)).id
-  expect(saved.milestoneGraph!.eventDays.map(day => [day.title, day.offsetDays, day.details])).toEqual([["Opening day", 0, "Opening day program"], ["Closing day", 3, "Closing day program"]])
+  expect(saved.milestoneGraph!.eventDays.map(day => [day.title, day.offsetDays, day.details])).toEqual([["Opening day", 0, "Opening day program"], ["Closing day", 3, "Closing day program"], ["Follow-through day", 4, ""]])
   expect(saved.milestoneGraph!.start).toEqual({ title: "Preparation starts", details: "Preparation starts description" })
   expect(saved.milestoneGraph!.done).toEqual({ title: "Records complete", details: "Records complete description" })
   const shared = saved.steps.find(step => step.title === "Shared readiness review")!
   expect(saved.milestoneGraph!.spine).toContain(shared.key)
   await page.reload(); await open(page, id)
   await expect(builder.getByRole("button", { name: "Edit Closing day", exact: true })).toBeVisible()
+  await expect(builder.getByRole("button", { name: "Edit Follow-through day", exact: true })).toBeVisible()
   await builder.getByRole("button", { name: "Edit Shared readiness review", exact: true }).click()
   await expect(page.getByLabel("Task name", { exact: true })).toHaveValue("Shared readiness review")
   await openAdvanced(page.getByTestId("workflow-builder-details"))
