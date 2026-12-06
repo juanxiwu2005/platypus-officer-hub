@@ -1,9 +1,9 @@
-import { useEffect, useRef, useState, type DragEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react"
+import { useEffect, useRef, useState, type CSSProperties, type DragEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react"
 import { workflowStepKind } from "../../../engine/workflowStepKind"
 import { isAsuStep } from "../../../engine/workflowPolicy"
 import { MAX_STEPS } from "../../../engine/workflow"
 import type { BuilderSnapshot } from "../model"
-import { cellId, milestoneSections, NO_TEAM_ID, viewRows, type ViewTeam } from "./deadlineLayout"
+import { cellId, milestoneSections, NO_TEAM_ID, taskOrderArrow, viewRows, type ViewTeam } from "./deadlineLayout"
 
 /** Passed to onSelectGroup by "+ Deadline group": the host opens its new-group editor. */
 export const NEW_DEADLINE_GROUP = "__new_group__"
@@ -83,20 +83,49 @@ interface MilestonesProps {
   filter: readonly string[]
   onSelect: (id: string) => void
   onMove: (keys: string[], teamId: string | null, groupId: string) => void
+  onReorder?: (key: string, target: string, before: boolean) => void
   onAddTask: (teamId: string, groupId: string) => void
   onSelectGroup: (groupId: string) => void
 }
 
-export function DeadlineMilestones({ snapshot, teams, selected, filter, onSelect, onMove, onAddTask, onSelectGroup }: MilestonesProps) {
+export function DeadlineMilestones({ snapshot, teams, selected, filter, onSelect, onMove, onReorder, onAddTask, onSelectGroup }: MilestonesProps) {
   const drag = useRef<string | null>(null)
   const touch = useRef<{ pointerId: number; key: string; x: number; y: number } | null>(null)
   const [dropTarget, setDropTarget] = useState<string | null>(null)
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set())
   const sections = milestoneSections(snapshot, teams, filter)
   const byKey = new Map(snapshot.steps.map(step => [step.key, step]))
-  const firstTeam = filter.length ? filter.find(id => teams.some(team => team.id === id)) : teams[0]?.id
-  const canAdd = !!firstTeam && snapshot.steps.length < MAX_STEPS
-  const endDrag = () => { drag.current = null; touch.current = null; setDropTarget(null) }
+  const rows = viewRows(snapshot, teams, filter)
+  const canAdd = snapshot.steps.length < MAX_STEPS
+  const [reorderTarget, setReorderTarget] = useState<{ key: string; target: string; before: boolean } | null>(null)
+  const taskRows = useRef(new Map<string, HTMLLIElement>())
+  const endDrag = () => { drag.current = null; touch.current = null; setDropTarget(null); setReorderTarget(null) }
+  const orderAt = (id: string, clientY: number) => {
+    const key = drag.current
+    const source = key && taskRows.current.get(key), block = source && source.closest<HTMLElement>(".wfdv-block")
+    if (!key || !block || cellId(block.dataset.wfdvDropTeam ?? NO_TEAM_ID, block.dataset.wfdvDropGroup ?? "") !== id) return null
+    const choices = [...block.querySelectorAll<HTMLLIElement>("[data-wfdv-task-key]")]
+    const target = choices.find(item => clientY < item.getBoundingClientRect().bottom) ?? choices.at(-1)
+    if (!target || target === source) return null
+    const rect = target.getBoundingClientRect()
+    return { key, target: target.dataset.wfdvTaskKey!, before: clientY < (rect.top + rect.bottom) / 2 }
+  }
+  const finishDrop = (id: string, teamId: string | null, groupId: string, key: string, clientY: number) => {
+    const reorder = orderAt(id, clientY)
+    endDrag()
+    if (reorder) onReorder?.(key, reorder.target, reorder.before)
+    else onMove([key], teamId, groupId)
+  }
+  const shift = (key: string, keys: string[]) => {
+    if (!reorderTarget) return 0
+    const start = keys.indexOf(reorderTarget.key), end = keys.indexOf(reorderTarget.target), current = keys.indexOf(key)
+    if (start < 0 || end < 0) return 0
+    const insertion = end + (reorderTarget.before ? 0 : 1)
+    const pixels = (taskRows.current.get(reorderTarget.key)?.offsetHeight ?? 0) + 4
+    if (start < current && current < insertion) return -pixels
+    if (insertion <= current && current < start) return pixels
+    return 0
+  }
   const hit = (event: ReactPointerEvent) => {
     const target = document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLElement>("[data-wfdv-drop-group]")
     const groupId = target?.dataset.wfdvDropGroup
@@ -117,13 +146,15 @@ export function DeadlineMilestones({ snapshot, teams, selected, filter, onSelect
       const edge = 36
       if (event.clientY < edge) window.scrollBy(0, -14)
       else if (event.clientY > window.innerHeight - edge) window.scrollBy(0, 14)
-      setDropTarget(hit(event)?.id ?? null)
+      const target = hit(event)
+      setDropTarget(target?.id ?? null)
+      setReorderTarget(target ? orderAt(target.id, event.clientY) : null)
     },
     onPointerUp: (event: ReactPointerEvent<HTMLSpanElement>) => {
       if (touch.current?.pointerId !== event.pointerId) return
       const target = drag.current && hit(event)
-      endDrag()
-      if (target) onMove([key], target.teamId, target.groupId)
+      if (target) finishDrop(target.id, target.teamId, target.groupId, key, event.clientY)
+      else endDrag()
     },
     onPointerCancel: (event: ReactPointerEvent<HTMLSpanElement>) => { if (touch.current?.pointerId === event.pointerId) endDrag() },
     onLostPointerCapture: (event: ReactPointerEvent<HTMLSpanElement>) => { if (touch.current?.pointerId === event.pointerId) endDrag() },
@@ -131,7 +162,7 @@ export function DeadlineMilestones({ snapshot, teams, selected, filter, onSelect
   const dropZone = (id: string, teamId: string | null, groupId: string) => ({
     "data-wfdv-drop-group": groupId,
     "data-wfdv-drop-team": teamId ?? undefined,
-    onDragOver: (event: DragEvent) => { if (!drag.current) return; event.preventDefault(); event.stopPropagation(); setDropTarget(id) },
+    onDragOver: (event: DragEvent) => { if (!drag.current) return; event.preventDefault(); event.stopPropagation(); setDropTarget(id); setReorderTarget(orderAt(id, event.clientY)) },
     onDragLeave: (event: DragEvent) => {
       if (event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget)) return
       setDropTarget(current => current === id ? null : current)
@@ -140,8 +171,7 @@ export function DeadlineMilestones({ snapshot, teams, selected, filter, onSelect
       if (!drag.current) return
       event.preventDefault(); event.stopPropagation()
       const key = drag.current
-      endDrag()
-      onMove([key], teamId, groupId)
+      finishDrop(id, teamId, groupId, key, event.clientY)
     },
   })
   const blockIds = sections.flatMap(({ column, blocks }) => blocks.map(block => cellId(block.row.id, column.group.id)))
@@ -162,19 +192,22 @@ export function DeadlineMilestones({ snapshot, teams, selected, filter, onSelect
             // The unassigned lane can show and move its tasks to a date, while real team blocks change the team too.
             const teamId = row.id === NO_TEAM_ID ? null : row.id
             return <section key={row.id} className={`wfdv-block wfx-tone-${row.tone}${dropTarget === id ? " is-drop" : ""}`} data-testid={`wfdv-block-${row.id}-${groupId}`} {...dropZone(id, teamId, groupId)}>
-              <button type="button" className="wfdv-block-head" aria-expanded={open} onClick={() => setCollapsed(previous => {
+              <div className="wfdv-block-controls"><button type="button" className="wfdv-block-head" aria-expanded={open} onClick={() => setCollapsed(previous => {
                 const next = new Set(previous)
                 if (open) next.add(id)
                 else next.delete(id)
                 return next
               })}><span className="wfdv-team">{row.name}</span><span className="wfdv-count">{count} {count === 1 ? "task" : "tasks"}</span></button>
+                {teamId && <button type="button" className="btn small wfdv-cell-add" aria-label={`Add task for ${row.name}, ${column.label}`} disabled={!canAdd} onClick={() => onAddTask(teamId, groupId)}>+</button>}
+              </div>
               {open && <ul className="wfdv-block-tasks">{stepKeys.map(key => {
                 const step = byKey.get(key)!
                 const conditional = workflowStepKind(step, snapshot.branches) === "situation"
-                return <li key={key}>
+                return <li key={key} data-wfdv-task-key={key} ref={element => { if (element) taskRows.current.set(key, element); else taskRows.current.delete(key) }}>
+                  <div className="wfdv-task-position" style={{ "--wfdv-shift": `${shift(key, stepKeys)}px` } as CSSProperties}>
                   <span className="wfdv-touch-handle" aria-hidden="true" data-testid={`workflow-task-handle-${key}`} {...touchHandle(key)} />
                   <button type="button" className={`wfdv-item${conditional ? " is-conditional" : ""}`} draggable aria-pressed={selected === key} data-testid={`workflow-task-${key}`} title={step.title}
-                  onClick={() => onSelect(key)} onDragStart={event => {
+                  onClick={() => onSelect(key)} aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown" onKeyDown={event => taskOrderArrow(event, stepKeys, key, onReorder)} onDragStart={event => {
                     drag.current = key
                     event.dataTransfer?.setData("text/plain", key)
                     if (event.dataTransfer) event.dataTransfer.effectAllowed = "move"
@@ -182,11 +215,13 @@ export function DeadlineMilestones({ snapshot, teams, selected, filter, onSelect
                   <span className="wfdv-task-title">{step.title || "Untitled task"}</span>
                   {isAsuStep(step) && <span className="wfdv-tag">ASU</span>}
                   {conditional && <span className="wfdv-tag">If needed</span>}
-                </button></li>
+                </button></div></li>
               })}</ul>}
             </section>
           })}
-          <button type="button" className="btn small wfdv-add-task" disabled={!canAdd} aria-label={`+ Task at ${column.label}`} title={firstTeam ? `Add to ${teams.find(team => team.id === firstTeam)?.name}` : "Choose a team first"} onClick={() => { if (firstTeam) onAddTask(firstTeam, groupId) }}>+ Task</button>
+          <div className="wfdv-empty-teams">
+            {rows.filter(row => row.id && !blocks.some(block => block.row.id === row.id)).map(row => <button key={row.id} type="button" className={`chip wfdv-cell-empty wfx-tone-${row.tone}`} disabled={!canAdd} aria-label={`Add task for ${row.name}, ${column.label}`} {...dropZone(cellId(row.id, groupId), row.id, groupId)} onClick={() => onAddTask(row.id, groupId)}><span aria-hidden="true">+</span> {row.name}</button>)}
+          </div>
         </div>
       </li>
     })}</ol>

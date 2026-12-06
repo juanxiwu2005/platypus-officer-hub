@@ -27,15 +27,30 @@ export interface TaskCluster { teamId: string; groupId: string; offsetDays: numb
 /** Team × Deadline Group, in group order, then team order as given (unknown teams last). Empty clusters are omitted. */
 export function taskClusters(steps: readonly StepTemplate[], graph: WorkflowMilestoneGraph, stepTeams: Readonly<Record<string, string>>, teamOrder: readonly string[] = []): TaskCluster[] {
   const clusters = new Map<string, TaskCluster>()
-  for (const step of steps) {
-    const group = deadlineGroupOf(graph, step.key)
+  for (const stepKey of displayTaskOrder(steps, graph)) {
+    const group = deadlineGroupOf(graph, stepKey)
     if (!group) continue
-    const teamId = stepTeams[step.key] ?? "", id = `${group.id}\u0000${teamId}`
+    const teamId = stepTeams[stepKey] ?? "", id = `${group.id}\u0000${teamId}`
     const cluster = clusters.get(id) ?? { teamId, groupId: group.id, offsetDays: group.offsetDays, stepKeys: [] }
-    cluster.stepKeys.push(step.key); clusters.set(id, cluster)
+    cluster.stepKeys.push(stepKey); clusters.set(id, cluster)
   }
   const rank = (teamId: string) => { const at = teamOrder.indexOf(teamId); return at < 0 ? teamOrder.length : at }
   return [...clusters.values()].sort((a, b) => a.offsetDays - b.offsetDays || rank(a.teamId) - rank(b.teamId) || a.teamId.localeCompare(b.teamId))
+}
+
+/** Default groups organize older anchors without modifying their dates or prerequisites. */
+export function withDefaultDeadlineGroups(graph: WorkflowMilestoneGraph, preserve = true): WorkflowMilestoneGraph {
+  if (graph.deadlineGroups) return graph
+  let n = 0
+  const deadlineGroups = DEFAULT_DEADLINE_GROUP_OFFSETS.map(offsetDays => ({
+    id: offsetDays === 0 ? EVENT_DAY_GROUP_ID : `group-${++n}`, offsetDays,
+  }))
+  return { ...graph, deadlineGroups, ...(preserve ? { preserveDeadlineAnchors: true as const } : { routeDependencies: false as const, routeLinksCleared: true as const }) }
+}
+
+export function displayTaskOrder(steps: readonly StepTemplate[], graph: WorkflowMilestoneGraph): string[] {
+  const ranks = new Set(graph.taskDisplayOrder)
+  return [...ranks, ...steps.filter(step => !ranks.has(step.key)).map(step => step.key)]
 }
 
 export interface DeadlineGroupAdoption {
@@ -82,7 +97,7 @@ export function adoptDeadlineGroups(steps: readonly StepTemplate[], graph: Workf
 /** Puts every non-ASU task that is off a group onto the latest group at or before it (used after structural edits). */
 export function snapAnchorsToGroups(steps: readonly StepTemplate[], graph: WorkflowMilestoneGraph): WorkflowMilestoneGraph {
   const groups = deadlinePositions(graph)
-  if (!groups.length) return graph
+  if (!groups.length || graph.preserveDeadlineAnchors) return graph
   const offsets = new Set(groups.map(group => group.offsetDays))
   let taskAnchors: WorkflowMilestoneGraph["taskAnchors"] | null = null
   for (const step of steps) {

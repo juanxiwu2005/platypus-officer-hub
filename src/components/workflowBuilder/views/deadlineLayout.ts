@@ -1,5 +1,5 @@
 import type { StepTemplate, WorkflowMilestoneGraph } from "../../../data/types"
-import { deadlineBinding, deadlineGroupOf, setTaskDeadlineGroup, sortedDeadlineGroups, taskClusters } from "../../../engine/deadlineGroups"
+import { deadlineBinding, deadlineGroupOf, displayTaskOrder, setTaskDeadlineGroup, sortedDeadlineGroups, taskClusters } from "../../../engine/deadlineGroups"
 import { isAsuStep } from "../../../engine/workflowPolicy"
 import type { BuilderSnapshot } from "../model"
 import { setMilestoneTaskTeam } from "../milestoneCommands"
@@ -56,6 +56,26 @@ export function milestoneSections(snapshot: BuilderSnapshot, teams: readonly Vie
     column,
     blocks: rows.flatMap(row => { const stepKeys = cells.get(cellId(row.id, column.group.id)) ?? []; return stepKeys.length ? [{ row, stepKeys }] : [] }),
   }))
+}
+
+export function taskOrderArrow(event: { altKey: boolean; key: string; preventDefault: () => void }, order: readonly string[], task: string, reorder?: (key: string, target: string, before: boolean) => void) {
+  if (!event.altKey || !["ArrowUp", "ArrowDown"].includes(event.key) || !reorder) return
+  const before = event.key === "ArrowUp"
+  const target = order[order.indexOf(task) + (before ? -1 : 1)]
+  if (target) { event.preventDefault(); reorder(task, target, before) }
+}
+
+export function reorderTaskInCell(snapshot: BuilderSnapshot, key: string, target: string, before: boolean): BuilderSnapshot {
+  const graph = snapshot.milestoneGraph
+  if (!graph || key === target || (snapshot.stepTeams[key] ?? "") !== (snapshot.stepTeams[target] ?? "")) return snapshot
+  const group = deadlineGroupOf(graph, key)
+  if (!group || group.id !== deadlineGroupOf(graph, target)?.id) return snapshot
+  const previous = displayTaskOrder(snapshot.steps, graph)
+  const order = previous.filter(item => item !== key)
+  order.splice(order.indexOf(target) + (before ? 0 : 1), 0, key)
+  const keys = previous.filter(item => (snapshot.stepTeams[item] ?? "") === (snapshot.stepTeams[key] ?? "") && deadlineGroupOf(graph, item)?.id === group.id)
+  const nextKeys = order.filter(item => keys.includes(item))
+  return nextKeys.every((item, index) => item === keys[index]) ? snapshot : { ...snapshot, milestoneGraph: { ...graph, taskDisplayOrder: order } }
 }
 
 export interface MoveResult { snapshot: BuilderSnapshot; error: string | null; warning: string | null; changed: boolean }

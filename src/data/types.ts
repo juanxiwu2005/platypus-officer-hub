@@ -204,6 +204,10 @@ export interface WorkflowMilestoneGraph {
   /** Authored deadlines. Existing offsets count from Day 1; a new post-event group counts from the final event day.
       The fixed event days are also deadline positions. ASU task dates stay on their rule anchors. */
   deadlineGroups?: { id: string; offsetDays: number; anchor?: "event-end" }[]
+  /** Legacy exact and business-day anchors can appear in nearby groups without changing their dates. */
+  preserveDeadlineAnchors?: true
+  /** Shared Milestones/Lanes display order. Operational task order is stored separately. */
+  taskDisplayOrder?: string[]
   /** `false`: team routes and the main line are display only and never add prerequisites; every dependency is an explicit
       Waits for. Absent: the older behavior, where each route's order also chained its tasks. */
   routeDependencies?: false
@@ -235,6 +239,7 @@ export interface WorkflowTemplate {
   versions: WorkflowTemplateVersion[]
   draft?: WorkflowTemplateDraft
   updatedOn: string
+  archivedOn?: string
   copiedFrom?: { templateId: string; templateVersion: number }
 }
 export type WorkflowPresetTeam = "leadership" | "operations" | "marketing" | "finance"
@@ -259,7 +264,7 @@ export interface WorkflowRun {
   templateVersion: number
   templateName: string
   /** This event's own copy of the workflow and its team names: it starts as the template version and changes only through Plan's Edit flow (runFlow.ts), never the template. Actual work lives only on the generated Nodes. */
-  snapshot: WorkflowTemplateVersion & { teams: WorkflowTeam[] }
+  snapshot: WorkflowTemplateVersion & { teams: WorkflowTeam[]; taskDisplayOrder?: string[] }
 }
 
 export interface Org {

@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef } from "react"
+import { useEffect, useId, useRef, type ReactNode } from "react"
 import { createPortal } from "react-dom"
 import { isolateDialog, trapTabKey } from "../../lib/focus"
 import "./workflowLibrary.css"
@@ -9,12 +9,14 @@ interface Props {
   confirmLabel: string
   danger?: boolean
   busy?: boolean
+  children?: ReactNode
+  confirmDisabled?: boolean
   onConfirm: () => void
   onCancel: () => void
 }
 
 /** Small modal confirmation: focus moves in, Tab stays inside, Escape cancels and focus returns to the opener. */
-export function ConfirmDialog({ title, message, confirmLabel, danger = false, busy = false, onConfirm, onCancel }: Props) {
+export function ConfirmDialog({ title, message, confirmLabel, danger = false, busy = false, children, confirmDisabled, onConfirm, onCancel }: Props) {
   const box = useRef<HTMLDivElement>(null), cancelButton = useRef<HTMLButtonElement>(null)
   const id = useId()
   const cancel = useRef(onCancel)
@@ -37,9 +39,10 @@ export function ConfirmDialog({ title, message, confirmLabel, danger = false, bu
     <div className="wfl-dialog card" ref={box} role="dialog" aria-modal="true" aria-labelledby={`${id}-title`} aria-describedby={`${id}-text`}>
       <h3 id={`${id}-title`}>{title}</h3>
       <p id={`${id}-text`}>{message}</p>
+      {children}
       <div className="action-row wfl-dialog-actions">
-        <button type="button" className={danger ? "btn btn-danger" : "btn btn-primary"} onClick={onConfirm} disabled={busy}>{confirmLabel}</button>
-        <button type="button" className="btn" ref={cancelButton} onClick={onCancel} disabled={busy}>Cancel</button>
+        <button type="button" className={danger ? "btn btn-danger" : "btn btn-primary"} disabled={busy || confirmDisabled} onClick={onConfirm}>{confirmLabel}</button>
+        <button type="button" className="btn" ref={cancelButton} disabled={busy} onClick={onCancel}>Cancel</button>
       </div>
     </div>
   </div>, document.body)

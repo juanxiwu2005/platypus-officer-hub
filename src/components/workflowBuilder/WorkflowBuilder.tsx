@@ -2,7 +2,7 @@ import { useEffect, useId, useMemo, useState } from "react"
 import type { DemoState, Event, EventDayCount, StepTemplate, WorkflowBranch, WorkflowMilestoneGraph } from "../../data/types"
 import { MAX_STEPS } from "../../engine/workflow"
 import { createWorkflowMilestoneGraph, EVENT_DAY_COUNTS, taskCalendarOffset, workflowMilestoneGraphError, workflowMilestoneSteps, WORKFLOW_START, WORKFLOW_DAY_ONE } from "../../engine/workflowMilestones"
-import { adoptDeadlineGroups, deadlineBinding, setTaskDeadlineGroup } from "../../engine/deadlineGroups"
+import { adoptDeadlineGroups, deadlineBinding, setTaskDeadlineGroup, withDefaultDeadlineGroups } from "../../engine/deadlineGroups"
 import { addDays } from "../../lib/dates"
 import { useRail } from "../rail/RailContext"
 import { customConditionsError } from "../../engine/eventQuestions"
@@ -13,7 +13,7 @@ import { MilestoneDetails } from "./MilestoneDetails"
 import { MenuButton } from "../workflowLibrary/MenuButton"
 import { ConfirmDialog } from "../workflowLibrary/ConfirmDialog"
 import { DeadlineMilestones, DeadlineWorkflowViews, NEW_DEADLINE_GROUP, type DeadlineView } from "./views/DeadlineWorkflowViews"
-import { moveTasksToCell, viewRows } from "./views/deadlineLayout"
+import { moveTasksToCell, reorderTaskInCell, viewRows } from "./views/deadlineLayout"
 import { ownerContext, withTeamOwners } from "./teamOwner"
 import { plainTask } from "./pasteTasks"
 import { PasteTasksDialog } from "./PasteTasksDialog"
@@ -35,11 +35,12 @@ export interface WorkflowBuilderProps {
   /** The template's own conditions. Omit to hide custom-condition editing (run flows). */
   customConditions?: CustomCondition[]
   event?: Event
+  defaultGroups?: boolean
   onChange: (steps: StepTemplate[], branches: WorkflowBranch[] | undefined, stepTeams: Record<string, string>, graph?: WorkflowMilestoneGraph, customConditions?: CustomCondition[]) => void | boolean
 }
 
 /** Definitions are edited here; the preview never creates executable activity tasks. */
-export function WorkflowBuilder({ state, steps, branches, stepTeams, graph: inputGraph, teams, policy, eventDate: initialEventDate, templateName, customConditions, event, onChange }: WorkflowBuilderProps) {
+export function WorkflowBuilder({ state, steps, branches, stepTeams, graph: inputGraph, teams, policy, eventDate: initialEventDate, templateName, customConditions, event, defaultGroups, onChange }: WorkflowBuilderProps) {
   const [selected, setSelected] = useState<string | null>(null)
   const [history, setHistory] = useState<BuilderSnapshot[]>([])
   const [error, setError] = useState<string | null>(null)
@@ -56,7 +57,10 @@ export function WorkflowBuilder({ state, steps, branches, stepTeams, graph: inpu
   const [chosenTeamIds, setChosenTeamIds] = useState<string[]>([])
   const [deadlineLaneOrder, setDeadlineLaneOrder] = useState<string[]>([])
   const rail = useRail()
-  const graph = useMemo(() => inputGraph ?? createWorkflowMilestoneGraph(steps, stepTeams), [inputGraph, steps, stepTeams])
+  const graph = useMemo(() => {
+    const base = inputGraph ?? createWorkflowMilestoneGraph(steps, stepTeams)
+    return defaultGroups ? withDefaultDeadlineGroups(base) : base
+  }, [inputGraph, steps, stepTeams, defaultGroups])
   const snapshot = useMemo<BuilderSnapshot>(() => ({ steps, branches, stepTeams, milestoneGraph: graph, ...(customConditions ? { customConditions } : {}) }), [steps, branches, stepTeams, graph, customConditions])
   const teamIds = new Set(teams.map(team => team.id))
   const unmapped = steps.filter(step => !teamIds.has(stepTeams[step.key]))
@@ -68,7 +72,20 @@ export function WorkflowBuilder({ state, steps, branches, stepTeams, graph: inpu
   const owners = useMemo(() => ownerContext(state, teams), [state, teams])
   const commit = (value: BuilderSnapshot): boolean => {
     // New team tasks follow the team default. Explicit owners stay fixed across moves.
-    const next = withTeamOwners(snapshot, syncMilestoneSnapshot(snapshot, value), owners)
+    const synced = syncMilestoneSnapshot(snapshot, value)
+    const nextGraph = synced.milestoneGraph
+    // The legacy chart's implied prerequisites become explicit only when its route structure is edited.
+    // Displaying, sorting or editing dates alone keeps the original route data untouched.
+    const rerouted = nextGraph?.preserveDeadlineAnchors && graph.routeDependencies !== false
+      && (!sameJson(graph.spine, nextGraph.spine) || !sameJson(graph.teamBranches, nextGraph.teamBranches))
+    const keys = new Set(synced.steps.map(step => step.key))
+    const oldLinks = rerouted ? new Map(workflowMilestoneSteps(steps, graph).map(item => [item.key, item.dependsOn ?? []])) : null
+    const edited = oldLinks ? {
+      ...synced,
+      steps: synced.steps.map(item => ({ ...item, dependsOn: [...new Set([...(item.dependsOn ?? []), ...(oldLinks.get(item.key) ?? []).filter(key => keys.has(key))])] })),
+      milestoneGraph: { ...nextGraph!, routeDependencies: false as const, routeLinksCleared: true as const },
+    } : synced
+    const next = withTeamOwners(snapshot, edited, owners)
     const invalid = graphError(next.steps) ?? customConditionsError(next.customConditions) ?? (next.milestoneGraph ? workflowMilestoneGraphError(next.milestoneGraph, next.steps) ?? graphError(workflowMilestoneSteps(next.steps, next.milestoneGraph)) : "Keep the workflow stations and team branches.")
     if (invalid) { setError(invalid); return false }
     const problem = editError(snapshot, next, policy, state.roles)
@@ -182,6 +199,10 @@ export function WorkflowBuilder({ state, steps, branches, stepTeams, graph: inpu
     setNotice(null)
     if (result.changed && commit(result.snapshot)) setNotice(result.warning)
   }
+  const reorderDeadlineTask = (key: string, target: string, before: boolean) => {
+    const next = reorderTaskInCell(snapshot, key, target, before)
+    if (next !== snapshot && commit(next)) setNotice("Task order saved.")
+  }
   const selectDeadlineGroup = (id: string) => openNode(id === NEW_DEADLINE_GROUP ? id : `group:${id}`)
   const adoptGroups = () => {
     const adoption = adoptDeadlineGroups(steps, graph)
@@ -247,9 +268,9 @@ export function WorkflowBuilder({ state, steps, branches, stepTeams, graph: inpu
       onAdd={(next, keys) => { if (!commit(next)) return false; setNotice(`Added ${keys.length} task${keys.length === 1 ? "" : "s"}.`); return true }} />}
     {graph.deadlineGroups ? <DeadlineWorkflowViews snapshot={snapshot} teams={teams} templateName={templateName ?? "Workflow"} view={deadlineView} onView={setDeadlineView} filter={teamFilter} onFilter={setChosenTeamIds} duration={duration} actions={actions}>
       {deadlineView === "milestones"
-        ? <DeadlineMilestones snapshot={snapshot} teams={teams} selected={selected} filter={teamFilter} onSelect={select} onMove={moveDeadlineTask} onAddTask={addGroupTask} onSelectGroup={selectDeadlineGroup} />
+        ? <DeadlineMilestones snapshot={snapshot} teams={teams} selected={selected} filter={teamFilter} onSelect={select} onMove={moveDeadlineTask} onReorder={reorderDeadlineTask} onAddTask={addGroupTask} onSelectGroup={selectDeadlineGroup} />
         : <MilestoneWorkflowCanvas mode="deadline" steps={steps} graph={graph} teams={teams} eventDate={eventDate} selected={selected} stepTeams={stepTeams} teamFilter={teamFilter} laneOrder={deadlineLaneOrder} onLaneOrder={setDeadlineLaneOrder}
-          onSelect={select} onAddTask={addGroupTask} onMoveToCell={moveDeadlineTask} onSelectGroup={selectDeadlineGroup} />}
+          onSelect={select} onAddTask={addGroupTask} onMoveToCell={moveDeadlineTask} onReorder={reorderDeadlineTask} onSelectGroup={selectDeadlineGroup} />}
     </DeadlineWorkflowViews>
     : <MilestoneWorkflowCanvas mode="sequence" steps={steps} graph={graph} teams={teams} eventDate={eventDate} selected={selected} selectMode={selectMode} checked={checked} onSelect={select} onToggleCheck={toggleCheck} onAddTask={addTask} onMove={(key, branchId, targetId, before) => commit(moveMilestoneTask(snapshot, key, branchId, targetId, before))} onLaneOrder={milestoneGraph => commit({ ...snapshot, milestoneGraph })} />}
     </div>

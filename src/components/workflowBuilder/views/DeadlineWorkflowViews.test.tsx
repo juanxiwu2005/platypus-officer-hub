@@ -49,14 +49,14 @@ describe("deadline workflow views", () => {
     expect(screen.getByTestId("workflow-task-ops-book")).toBeTruthy()
   })
 
-  it("adds a task at the chosen group, for the first filtered team or the first team overall", () => {
+  it("adds a task to each chosen team and group, including an empty cell", () => {
     const onAddTask = vi.fn(), onSelectGroup = vi.fn()
     render(<Host onAddTask={onAddTask} onSelectGroup={onSelectGroup} />)
-    fireEvent.click(screen.getByRole("button", { name: "+ Task at T−45" }))
+    fireEvent.click(screen.getByRole("button", { name: "Add task for Operations, T−45" }))
     expect(onAddTask).toHaveBeenLastCalledWith("team-ops", "group-45")
     fireEvent.click(screen.getByRole("button", { name: "Marketing" }))
     fireEvent.click(screen.getByRole("button", { name: "Finance" }))
-    fireEvent.click(screen.getByRole("button", { name: "+ Task at T+7" }))
+    fireEvent.click(screen.getByRole("button", { name: "Add task for Marketing, T+7" }))
     expect(onAddTask).toHaveBeenLastCalledWith("team-marketing", "group-plus-7")
     fireEvent.click(screen.getByRole("button", { name: "Edit deadline group T−45" }))
     fireEvent.click(screen.getByRole("button", { name: "+ Deadline group" }))

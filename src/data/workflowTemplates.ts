@@ -8,6 +8,7 @@ import { presetWorkflowStepTeams } from "./workflowTeamDefaults"
 import { sequenceTeamSteps, sequenceTeamStepsForDraft } from "../engine/workflowSequence"
 import { RULES } from "./rules"
 import { createDisplayMilestoneGraph, createWorkflowMilestoneGraph, EVENT_DAY_COUNTS, isEventDayCount, withEventDayCount, workflowMilestoneGraphError, workflowMilestoneSteps } from "../engine/workflowMilestones"
+import { withDefaultDeadlineGroups } from "../engine/deadlineGroups"
 import { sameJson } from "../lib/sameJson"
 import { customConditionsError } from "../engine/eventQuestions"
 import { resolveTeamTaskOwners } from "./teamTaskOwner"
@@ -71,13 +72,13 @@ export function getWorkflowTemplate(s: DemoState, id: string): WorkflowTemplate 
 export function publishedWorkflowTemplates(s: DemoState): { id: string; name: string; version: number }[] {
   return getWorkflowTemplates(s).flatMap(template => {
     const version = latestVersion(template)
-    return version ? [{ id: template.id, name: version.name, version: version.version }] : []
+    return version && !template.archivedOn ? [{ id: template.id, name: version.name, version: version.version }] : []
   })
 }
 
 export function findWorkflowTemplateVersion(s: DemoState, id: string, version?: number): WorkflowTemplateVersion | undefined {
   const template = getWorkflowTemplate(s, id)
-  return template ? version === undefined ? latestVersion(template) : template.versions.find(item => item.version === version) : undefined
+  return version === undefined ? (template?.archivedOn || !template ? undefined : latestVersion(template)) : template?.versions.find(item => item.version === version)
 }
 
 /** New UUID keys stay unchanged when task names, owners, time or canvas positions change. */
@@ -168,7 +169,7 @@ function replaceTemplate(s: DemoState, template: WorkflowTemplate): DemoState {
 
 export function newWorkflowTemplate(s: DemoState, id: string, name = "Untitled workflow"): DemoState {
   if (!can(s, "workflow.edit") || !text(id, 100) || !text(name, 100) || getWorkflowTemplate(s, id) || getWorkflowTemplates(s).length >= MAX_WORKFLOW_TEMPLATES) return s
-  const template: WorkflowTemplate = { id, versions: [], draft: { name: name.trim(), kind: "custom", teamExecution: "dependencies", steps: [], baseVersion: 0, teamMap: { version: 1, workflowId: id, stepTeams: {} }, milestoneGraph: createWorkflowMilestoneGraph([], {}) }, updatedOn: s.today }
+  const template: WorkflowTemplate = { id, versions: [], draft: { name: name.trim(), kind: "custom", teamExecution: "dependencies", steps: [], baseVersion: 0, teamMap: { version: 1, workflowId: id, stepTeams: {} }, milestoneGraph: withDefaultDeadlineGroups(createWorkflowMilestoneGraph([], {}), false) }, updatedOn: s.today }
   return { ...s, org: { ...s.org, workflowTemplates: [...getWorkflowTemplates(s), template] } }
 }
 
@@ -177,7 +178,7 @@ export function saveWorkflowTemplateDraft(s: DemoState, id: string, draft: Workf
   if (workflowTemplateDraftError(draft, s.roles)) return s
   if (draft.teamExecution === "sequential") draft = { ...draft, steps: sequenceTeamStepsForDraft(s, draft.steps, draft.teamMap?.stepTeams ?? {}, draft.branches, draft.kind) }
   const template = getWorkflowTemplate(s, id)
-  if (!template || draft.baseVersion !== (latestVersion(template)?.version ?? 0) || workflowTemplateDraftError(draft, s.roles) || draft.kind !== (template.draft?.kind ?? latestVersion(template)?.kind) || (draft.teamMap && draft.teamMap.workflowId !== id)) return s
+  if (!template || template.archivedOn || draft.baseVersion !== (latestVersion(template)?.version ?? 0) || workflowTemplateDraftError(draft, s.roles) || draft.kind !== (template.draft?.kind ?? latestVersion(template)?.kind) || (draft.teamMap && draft.teamMap.workflowId !== id)) return s
   // Draft-only inserts must remain undoable; required ancestry comes from the
   // immutable saved definition, never from the immediately preceding edit.
   if (retainedRuleError(latestVersion(template), draft)) return s
@@ -188,7 +189,7 @@ export function saveWorkflowTemplateDraft(s: DemoState, id: string, draft: Workf
 export function workflowTemplatePublishError(s: DemoState, id: string): string | null {
   if (!can(s, "workflow.edit")) return blockedReason(s, "workflow.edit")
   const template = getWorkflowTemplate(s, id)
-  if (!template) return "This workflow no longer exists."
+  if (!template || template.archivedOn) return "This workflow is unavailable."
   const draft = template.draft
   if (!draft) return latestVersion(template) ? null : "Add a task before saving this workflow."
   if (draft.baseVersion !== (latestVersion(template)?.version ?? 0)) return "This workflow has a newer saved version. Reopen it before saving."
@@ -223,7 +224,7 @@ export function duplicateWorkflowTemplate(s: DemoState, sourceId: string, id: st
   if (!can(s, "workflow.edit") || !text(id, 100) || !text(name, 100) || getWorkflowTemplate(s, id) || getWorkflowTemplates(s).length >= MAX_WORKFLOW_TEMPLATES) return s
   const source = getWorkflowTemplate(s, sourceId)
   const original = source?.draft ?? (source ? latestVersion(source) : undefined)
-  if (!source || !original) return s
+  if (!source || source.archivedOn || !original) return s
   // Standard keys carry school/purchasing semantics. Their identity is (templateId,key); keep that meaning.
   const keys = new Map(original.steps.map(step => [step.key, original.kind === "standard" ? step.key : keyFactory()]))
   const steps = original.steps.map(step => ({ ...copy(step), key: keys.get(step.key)!, dependsOn: (step.dependsOn ?? []).map(key => keys.get(key)!).filter(Boolean) }))
@@ -231,8 +232,9 @@ export function duplicateWorkflowTemplate(s: DemoState, sourceId: string, id: st
   const draft: WorkflowTemplateDraft = { ...contentOf(original), name: name.trim(), steps, baseVersion: 0, teamMap: { version: 1, workflowId: id, stepTeams } }
   if (draft.milestoneGraph) {
     const graph = draft.milestoneGraph, remap = (key: string) => keys.get(key) ?? key
-    draft.milestoneGraph = { ...graph, spine: graph.spine.map(remap), teamBranches: graph.teamBranches.map(branch => ({ ...branch, fromId: remap(branch.fromId), toId: remap(branch.toId), stepIds: branch.stepIds.map(remap) })), taskAnchors: Object.fromEntries(Object.entries(graph.taskAnchors).map(([key, anchor]) => [remap(key), anchor])) }
+    draft.milestoneGraph = { ...graph, spine: graph.spine.map(remap), teamBranches: graph.teamBranches.map(branch => ({ ...branch, fromId: remap(branch.fromId), toId: remap(branch.toId), stepIds: branch.stepIds.map(remap) })), taskAnchors: Object.fromEntries(Object.entries(graph.taskAnchors).map(([key, anchor]) => [remap(key), anchor])), ...(graph.taskDisplayOrder ? { taskDisplayOrder: graph.taskDisplayOrder.map(remap) } : {}) }
   }
+  draft.milestoneGraph = withDefaultDeadlineGroups(draft.milestoneGraph ?? createDisplayMilestoneGraph(steps, stepTeams))
   if (workflowTemplateDraftError(draft, s.roles)) return s
   const template: WorkflowTemplate = { id, versions: [], draft, updatedOn: s.today, copiedFrom: { templateId: sourceId, templateVersion: latestVersion(source)?.version ?? 0 } }
   return { ...s, org: { ...s.org, workflowTemplates: [...getWorkflowTemplates(s), template] } }
@@ -242,7 +244,7 @@ export function duplicateWorkflowTemplate(s: DemoState, sourceId: string, id: st
 export function discardWorkflowTemplateDraft(s: DemoState, id: string): DemoState {
   if (!can(s, "workflow.edit")) return s
   const template = getWorkflowTemplate(s, id)
-  if (!template?.draft || !latestVersion(template)) return s
+  if (!template?.draft || template.archivedOn || !latestVersion(template)) return s
   const { draft: _draft, ...rest } = template
   return replaceTemplate(s, { ...rest, updatedOn: s.today })
 }
@@ -251,7 +253,7 @@ export function discardWorkflowTemplateDraft(s: DemoState, id: string): DemoStat
 export function originalWorkflowPreset(s: DemoState, baseVersion: number): WorkflowTemplateDraft {
   const steps = withOwners(copy(EVENT_STEPS), s.roles)
   const stepTeams = presetWorkflowStepTeams(s, steps)
-  return { name: STANDARD_WORKFLOW_TEMPLATE_NAME, description: "Standard organization event workflow.", kind: "standard", teamExecution: "dependencies", steps, baseVersion, teamMap: { version: 1, workflowId: STANDARD_WORKFLOW_TEMPLATE_ID, stepTeams }, milestoneGraph: createWorkflowMilestoneGraph(steps, stepTeams) }
+  return { name: STANDARD_WORKFLOW_TEMPLATE_NAME, description: "Standard organization event workflow.", kind: "standard", teamExecution: "dependencies", steps, baseVersion, teamMap: { version: 1, workflowId: STANDARD_WORKFLOW_TEMPLATE_ID, stepTeams }, milestoneGraph: withDefaultDeadlineGroups(createDisplayMilestoneGraph(steps, stepTeams)) }
 }
 
 /** Replace the preset's draft with the original Platypus preset. It becomes a new version only when saved; saved versions and activities are not touched. */
@@ -268,6 +270,33 @@ export function restoreWorkflowPreset(s: DemoState, id: string): DemoState {
 export function setDefaultWorkflowTemplate(s: DemoState, id: string): DemoState {
   if (!can(s, "workflow.edit") || !findWorkflowTemplateVersion(s, id) || s.org.defaultWorkflowTemplateId === id) return s
   return { ...s, org: { ...s.org, defaultWorkflowTemplateId: id } }
+}
+
+/** Archive and switch a deleted default in one validated update. Published versions remain addressable by ID/version. */
+export function archiveWorkflowTemplate(s: DemoState, id: string, replacementId?: string): DemoState {
+  if (!can(s, "workflow.edit") || id === STANDARD_WORKFLOW_TEMPLATE_ID) return s
+  const template = getWorkflowTemplate(s, id)
+  if (!template || template.archivedOn) return s
+  const replacesDefault = s.org.defaultWorkflowTemplateId === id
+  if (replacesDefault && (!replacementId || replacementId === id || !findWorkflowTemplateVersion(s, replacementId))) return s
+  const archived = replaceTemplate(s, { ...template, archivedOn: s.today, updatedOn: s.today })
+  return replacesDefault ? { ...archived, org: { ...archived.org, defaultWorkflowTemplateId: replacementId } } : archived
+}
+
+export function restoreArchivedWorkflowTemplate(s: DemoState, id: string): DemoState {
+  if (!can(s, "workflow.edit")) return s
+  const template = getWorkflowTemplate(s, id)
+  if (!template?.archivedOn) return s
+  const { archivedOn: _archivedOn, ...rest } = template
+  return replaceTemplate(s, { ...rest, updatedOn: s.today })
+}
+
+/** Recover a saved version to the draft. A separate Save version publishes it. */
+export function restoreWorkflowTemplateVersion(s: DemoState, id: string, version: number): DemoState {
+  const template = getWorkflowTemplate(s, id)
+  const source = template?.versions.find(item => item.version === version)
+  if (!template || !source || template.archivedOn) return s
+  return saveWorkflowTemplateDraft(s, id, { ...contentOf(source), baseVersion: latestVersion(template)!.version })
 }
 
 /**

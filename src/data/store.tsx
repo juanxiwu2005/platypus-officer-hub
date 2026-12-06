@@ -21,7 +21,7 @@ import { clearLocalDocs } from "../lib/localDocs"
 import { readCalendarLink } from "../lib/calendarLink"
 import { applySchedule, computeSchedule, topoOrder, type Schedule } from "../engine/schedule"
 import { buildEventNodes, CORE_EVENT_STEP_KEYS, EVENT_STEPS, orgSteps } from "../engine/playbooks"
-import { newWorkflowTemplate, saveWorkflowTemplateDraft, publishWorkflowTemplate, duplicateWorkflowTemplate, setDefaultWorkflowTemplate, discardWorkflowTemplateDraft, restoreWorkflowPreset, withStandardTemplateName } from "./workflowTemplates"
+import { archiveWorkflowTemplate, restoreArchivedWorkflowTemplate, restoreWorkflowTemplateVersion, newWorkflowTemplate, saveWorkflowTemplateDraft, publishWorkflowTemplate, duplicateWorkflowTemplate, setDefaultWorkflowTemplate, discardWorkflowTemplateDraft, restoreWorkflowPreset, withStandardTemplateName } from "./workflowTemplates"
 import { applySetupTeams, ensureWorkflowPresetTeams, withWorkflowTeams } from "./workflowTeamDefaults"
 import { withoutRouteDerivedDependencies } from "./routeDependencyCleanup"
 import { deleteTeam, undoDeleteTeam } from "./workflowTeamSettings"
@@ -231,6 +231,9 @@ export type Action =
   | { type: "setDefaultWorkflowTemplate"; id: string }
   | { type: "discardWorkflowTemplateDraft"; id: string }
   | { type: "restoreWorkflowPreset"; id: string }
+  | { type: "archiveWorkflowTemplate"; id: string; replacementId?: string }
+  | { type: "restoreArchivedWorkflowTemplate"; id: string }
+  | { type: "restoreWorkflowTemplateVersion"; id: string; version: number }
   /** Settings › People & teams: delete a team, moving its roles to `rolesTo` ("" = no team) and its workflow tasks to `tasksTo` (§4, §11.6). */
   | { type: "deleteTeam"; teamId: string; rolesTo: string; tasksTo: string }
   /** Undo the last deleteTeam (§11.17). */
@@ -762,6 +765,9 @@ function baseReducer(state: DemoState, action: Action): DemoState {
     case "setDefaultWorkflowTemplate": return setDefaultWorkflowTemplate(state, action.id)
     case "discardWorkflowTemplateDraft": return discardWorkflowTemplateDraft(state, action.id)
     case "restoreWorkflowPreset": return restoreWorkflowPreset(state, action.id)
+    case "archiveWorkflowTemplate": return archiveWorkflowTemplate(state, action.id, action.replacementId)
+    case "restoreArchivedWorkflowTemplate": return restoreArchivedWorkflowTemplate(state, action.id)
+    case "restoreWorkflowTemplateVersion": return restoreWorkflowTemplateVersion(state, action.id, action.version)
     case "deleteTeam": return deleteTeam(state, action.teamId, action.rolesTo, action.tasksTo)
     case "undoDeleteTeam": return undoDeleteTeam(state, action.teamId)
     case "saveOnboardingChecklist": return saveOnboardingChecklist(state, action.checklist)
@@ -1090,7 +1096,7 @@ function beforeOf(s: DemoState, a: Action): unknown {
     case "setAi": out = { aiEnabled: s.aiEnabled }; break
     case "advanceClock": out = { today: s.today }; break
     case "removeEventStep": out = fields(node(a.nodeId), ["title", "dependsOn", "status", "estDays", "ownerId"]); break
-    case "newWorkflowTemplate": case "saveWorkflowTemplateDraft": case "publishWorkflowTemplate": case "duplicateWorkflowTemplate": case "setDefaultWorkflowTemplate": case "discardWorkflowTemplateDraft": case "restoreWorkflowPreset": out = { templateIds: s.org.workflowTemplates?.map(template => template.id), defaultWorkflowTemplateId: s.org.defaultWorkflowTemplateId }; break
+    case "newWorkflowTemplate": case "saveWorkflowTemplateDraft": case "publishWorkflowTemplate": case "duplicateWorkflowTemplate": case "setDefaultWorkflowTemplate": case "discardWorkflowTemplateDraft": case "restoreWorkflowPreset": case "archiveWorkflowTemplate": case "restoreArchivedWorkflowTemplate": case "restoreWorkflowTemplateVersion": out = { templateIds: s.org.workflowTemplates?.map(template => template.id), defaultWorkflowTemplateId: s.org.defaultWorkflowTemplateId }; break
     case "deleteTeam": case "undoDeleteTeam": out = { workflowTeams: s.org.workflowTeams, workflowRoleTeams: s.org.workflowRoleTeams, templateIds: s.org.workflowTemplates?.map(template => template.id) }; break
     // Counts only: checklist titles are club text the log does not need. Guarded: an imported state may hold a damaged checklist.
     case "playbookAction": { const p = playbookOf(s); out = { playbookQuestions: p.questions.length, playbookAnswers: p.answers.length }; break }

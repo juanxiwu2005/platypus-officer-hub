@@ -69,6 +69,7 @@ function syncMilestoneGraph(before: BuilderSnapshot, next: BuilderSnapshot): Bui
   if (!removed.size && !added.length) return next.milestoneGraph === original ? next : { ...next, milestoneGraph: original }
   const graph = copy(original), oldSpine = [...graph.spine]
   graph.spine = graph.spine.filter(id => !removed.has(id))
+  if (graph.taskDisplayOrder) graph.taskDisplayOrder = graph.taskDisplayOrder.filter(id => !removed.has(id))
   const survivingEndpoint = (id: string, direction: -1 | 1) => {
     const index = oldSpine.indexOf(id)
     if (index < 0) return id

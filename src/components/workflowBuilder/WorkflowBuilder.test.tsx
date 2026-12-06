@@ -354,7 +354,7 @@ describe("manual workflow builder", () => {
     fireEvent.click(screen.getByRole("button", { name: "Add group" }))
     expect(latest.milestoneGraph?.deadlineGroups).toHaveLength(7)
     fireEvent.click(within(screen.getByRole("group", { name: "Team filter" })).getByRole("button", { name: "Marketing team" }))
-    fireEvent.click(screen.getByRole("button", { name: "+ Task at T−90" }))
+    fireEvent.click(screen.getByRole("button", { name: "Add task for Marketing team, T−90" }))
     const fresh = latest.steps.find(item => !["A", "B"].includes(item.key))!
     expect(latest.stepTeams[fresh.key]).toBe("marketing")
     expect(latest.milestoneGraph?.taskAnchors[fresh.key]).toMatchObject({ offsetDays: -90, unit: "calendar" })
@@ -438,7 +438,7 @@ describe("manual workflow builder", () => {
     it("a task added in a team's row is owned by the team's lead, shown by name", () => {
       show([owned("A", "r-sec", "secretary")], led)
       fireEvent.click(screen.getByRole("button", { name: "Use deadline groups" }))
-      fireEvent.click(screen.getByRole("button", { name: "+ Task at T−7" }))
+      fireEvent.click(screen.getByRole("button", { name: "Add task for Events team, T−7" }))
       const fresh = latest.steps.find(step => step.key !== "A")!
       // Not copied from the row's last task (Secretary), and not left empty.
       expect(fresh).toMatchObject({ ownerRoleId: null, teamDefaultOwner: true, dependsOn: [] })

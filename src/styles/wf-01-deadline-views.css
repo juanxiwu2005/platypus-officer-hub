@@ -35,7 +35,13 @@
 .wfdv-item.is-conditional .wfdv-task-title { text-decoration: underline dashed var(--edge); text-underline-offset: 3px; }
 .wfdv-tag { margin-left: var(--s2); padding: 0 var(--s2); border-radius: var(--r-xs); background: var(--surface); color: var(--muted); font-size: var(--fs-xs); white-space: nowrap; }
 .wfdv-touch-handle { display: none; }
-.wfdv-add-task { justify-self: start; }
+.wfdv-block-controls { display: flex; align-items: center; gap: var(--s3); }
+.wfdv-cell-add { flex: 0 0 auto; min-width: var(--control-h-sm); }
+.wfdv-empty-teams { display: flex; flex-wrap: wrap; gap: var(--s2); }
+.wfdv-empty-teams:empty { display: none; }
+.wfdv-cell-empty { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+.wfdv-cell-empty span { color: var(--wfx-team); }
+.wfdv-task-position { transform: translateY(var(--wfdv-shift, 0)); transition: transform var(--dur-fast) var(--ease-out); }
 .wfdv-ms-group.is-drop, .wfdv-block.is-drop { background: var(--accent-soft); }
 
 @media (max-width: 600px) {
@@ -46,7 +52,9 @@
 
 
 @media (pointer: coarse) {
-  .wfdv-block-tasks li { display: flex; }
+  .wfdv-task-position { display: flex; }
   .wfdv-touch-handle { display: grid; flex-shrink: 0; place-items: center; width: var(--control-h-sm); min-height: var(--control-h-sm); touch-action: none; user-select: none; }
   .wfdv-touch-handle::before { content: ""; width: 10px; height: 15px; background: radial-gradient(circle at center, var(--muted) 1px, transparent 1.5px) 0 0 / 5px 5px; }
 }
+
+@media (prefers-reduced-motion: reduce) { .wfdv-task-position { transition: none; } }

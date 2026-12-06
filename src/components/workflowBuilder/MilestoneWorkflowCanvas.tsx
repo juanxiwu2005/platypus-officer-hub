@@ -6,7 +6,7 @@ import { fmtShort } from "../../lib/dates"
 import { buildDeadlineLaneLayout, buildLaneLayout, deadlineLaneTarget, clearLaneOrder, hasLaneOrder, laneDropSlots, moveLane, nearestDropSlot, type DeadlineLaneCell, type Lane, type LaneDropSlot, type LaneStation } from "./laneLayout"
 import "./lane-editor.css"
 import { teamTone } from "../../engine/teamOrgChart"
-import type { ViewTeam } from "./views/deadlineLayout"
+import { taskOrderArrow, type ViewTeam } from "./views/deadlineLayout"
 import { MAX_STEPS } from "../../engine/workflow"
 
 interface CanvasProps {
@@ -34,13 +34,14 @@ interface DeadlineProps extends CanvasProps {
   onLaneOrder: (ids: string[]) => void
   onMoveToCell: (keys: string[], teamId: string | null, groupId: string) => void
   onAddTask: (teamId: string, groupId: string) => void
+  onReorder?: (key: string, target: string, before: boolean) => void
   onSelectGroup: (groupId: string) => void
 }
 
 export type MilestoneWorkflowCanvasProps = SequenceProps | DeadlineProps
 type DropTarget = LaneDropSlot | DeadlineLaneCell
-interface Gesture { pointerId: number; stepId: string; x: number; y: number; clientX: number; clientY: number; scrollLeft: number; scrollTop: number; active: boolean; slots: LaneDropSlot[] }
-interface Moving { stepId: string; x: number; y: number; slots: LaneDropSlot[]; near: DropTarget | null }
+interface Gesture { pointerId: number; stepId: string; x: number; y: number; clientX: number; clientY: number; scrollLeft: number; scrollTop: number; active: boolean; slots: LaneDropSlot[]; startCell?: string }
+interface Moving { stepId: string; x: number; y: number; slots: LaneDropSlot[]; near: DropTarget | null; order?: { target: string; before: boolean } }
 /** A drop counts when the pointer is this close to a diamond, in screen pixels. */
 const SNAP_PX = 48
 const MISSED_DROP = "Dropped away from a diamond, so nothing changed. Drop a step on a diamond."
@@ -112,10 +113,10 @@ export function MilestoneWorkflowCanvas(props: MilestoneWorkflowCanvasProps) {
   }, [selected, selectedX, selectedY, isDeadline, scene.mainY, scale])
 
   // Tasks in a lane and tasks on the main line drag the same way; event days, Start and Done stay put.
-  const begin = (event: PointerEvent<HTMLButtonElement>, stepId: string, x: number, y: number) => {
+  const begin = (event: PointerEvent<HTMLButtonElement>, stepId: string, x: number, y: number, startCell?: string) => {
     if (event.button !== 0 || gesture.current) return
     suppressClick.current = false
-    gesture.current = { pointerId: event.pointerId, stepId, x, y, clientX: event.clientX, clientY: event.clientY, scrollLeft: viewport.current?.scrollLeft ?? 0, scrollTop: viewport.current?.scrollTop ?? 0, active: false, slots: [] }
+    gesture.current = { pointerId: event.pointerId, stepId, x, y, clientX: event.clientX, clientY: event.clientY, scrollLeft: viewport.current?.scrollLeft ?? 0, scrollTop: viewport.current?.scrollTop ?? 0, active: false, slots: [], startCell }
     event.currentTarget.setPointerCapture?.(event.pointerId)
   }
   const position = (event: PointerEvent<HTMLButtonElement>, active: Gesture) => ({ x: active.x + (event.clientX - active.clientX + (viewport.current?.scrollLeft ?? 0) - active.scrollLeft) / scale, y: active.y + (event.clientY - active.clientY + (viewport.current?.scrollTop ?? 0) - active.scrollTop) / scale })
@@ -127,6 +128,22 @@ export function MilestoneWorkflowCanvas(props: MilestoneWorkflowCanvasProps) {
     }
     return nearestDropSlot(active.slots, point.x, point.y, SNAP_PX / scale)
   }
+  const orderAt = (active: Gesture, slot: DropTarget | null, clientY: number) => {
+    if (!stage.current || !slot || !("groupId" in slot) || slot.id !== active.startCell) return
+    const y = (clientY - stage.current.getBoundingClientRect().top) / scale
+    const target = slot.points.find(point => y < point.y + 30) ?? slot.points.at(-1)
+    if (!target || target.step.key === active.stepId) return
+    return { target: target.step.key, before: y < target.y }
+  }
+  const shiftTask = (cell: DeadlineLaneCell, key: string) => {
+    if (moving?.near?.id !== cell.id || !moving.order) return 0
+    const keys = cell.points.map(point => point.step.key)
+    const start = keys.indexOf(moving.stepId), current = keys.indexOf(key)
+    const end = keys.indexOf(moving.order.target) + (moving.order.before ? 0 : 1)
+    if (start < current && current < end) return -60
+    if (end <= current && current < start) return 60
+    return 0
+  }
   const move = (event: PointerEvent<HTMLButtonElement>) => {
     const active = gesture.current
     if (!active || active.pointerId !== event.pointerId) return
@@ -134,7 +151,8 @@ export function MilestoneWorkflowCanvas(props: MilestoneWorkflowCanvasProps) {
     if (!active.active) { active.active = true; active.slots = layout ? laneDropSlots(layout, active.stepId) : []; setDropNote("") }
     suppressClick.current = true; event.preventDefault()
     const point = position(event, active)
-    setMoving({ stepId: active.stepId, ...point, slots: active.slots, near: target(event, active, point) })
+    const near = target(event, active, point)
+    setMoving({ stepId: active.stepId, ...point, slots: active.slots, near, order: orderAt(active, near, event.clientY) })
     const element = viewport.current
     if (element && element.clientWidth > 0) {
       const bounds = element.getBoundingClientRect()
@@ -148,14 +166,16 @@ export function MilestoneWorkflowCanvas(props: MilestoneWorkflowCanvasProps) {
     const active = gesture.current
     if (!active || active.pointerId !== event.pointerId) return
     const point = position(event, active), slot = active.active ? target(event, active, point) : null
+    const order = orderAt(active, slot, event.clientY)
     cancel()
     if (event.currentTarget.hasPointerCapture?.(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId)
-    if (slot && "groupId" in slot) deadline?.onMoveToCell([active.stepId], slot.teamId || null, slot.groupId)
+    if (order) deadline?.onReorder?.(active.stepId, order.target, order.before)
+    else if (slot && "groupId" in slot) deadline?.onMoveToCell([active.stepId], slot.teamId || null, slot.groupId)
     else if (slot) sequence?.onMove(active.stepId, slot.branchId, slot.targetId, slot.before)
     else if (active.active) setDropNote(deadline ? "Drop a task in a team and deadline cell." : MISSED_DROP)
   }
-  const dragHandlers = (stepId: string, x: number, y: number) => ({
-    onPointerDown: (event: PointerEvent<HTMLButtonElement>) => begin(event, stepId, x, y), onPointerMove: move, onPointerUp: finish,
+  const dragHandlers = (stepId: string, x: number, y: number, cellId?: string) => ({
+    onPointerDown: (event: PointerEvent<HTMLButtonElement>) => begin(event, stepId, x, y, cellId), onPointerMove: move, onPointerUp: finish,
     onPointerCancel: () => { suppressClick.current = true; cancel() }, onLostPointerCapture: cancel, onDragStart: (event: { preventDefault: () => void }) => event.preventDefault(),
   })
   /** A click right after a drag is the drag's own release, not a selection. */
@@ -246,8 +266,11 @@ export function MilestoneWorkflowCanvas(props: MilestoneWorkflowCanvasProps) {
                   {cell.points.map(({ step, x, y }) => {
                     const dragging = moving?.stepId === step.key
                     return <button key={step.key} type="button" className={`wfx-task wfx-deadline-task${workflowStepKind(step) === "situation" ? " is-situation" : ""}${selected === step.key ? " is-selected" : ""}${dragging ? " is-dragging" : ""}`} data-testid={`workflow-task-${step.key}`} aria-pressed={selected === step.key} title={step.title} aria-label={`Edit ${step.title || "Untitled task"}`} style={{
-                      left: (dragging ? moving.x : x) - cell.x, top: (dragging ? moving.y : y) - cell.y, width: cell.width - 36,
-                    }} {...dragHandlers(step.key, x, y)} onClick={event => clickTask(event, step.key)}>
+                      left: x - cell.x, top: y - cell.y, width: cell.width - 36,
+                      "--wfx-shift-x": dragging ? `${moving.x - x}px` : "0px",
+                      "--wfx-shift-y": `${dragging ? moving.y - y : shiftTask(cell, step.key)}px`,
+                    } as CSSProperties} {...dragHandlers(step.key, x, y, cell.id)} onClick={event => clickTask(event, step.key)}
+                      aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown" onKeyDown={event => taskOrderArrow(event, cell.points.map(point => point.step.key), step.key, deadline.onReorder)}>
                       <i aria-hidden="true" /><strong>{step.title || "Untitled task"}</strong>
                     </button>
                   })}

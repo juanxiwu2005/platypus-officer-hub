@@ -2,6 +2,7 @@ import type { DemoState, Node, StepTemplate, WorkflowMilestoneGraph } from "./ty
 import { buildEventNodes, stepsFor } from "../engine/playbooks"
 import { generationSteps } from "../engine/eventQuestions"
 import { applySchedule, topoOrder } from "../engine/schedule"
+import { withDefaultDeadlineGroups } from "../engine/deadlineGroups"
 import { createDisplayMilestoneGraph, workflowMilestoneGraphError } from "../engine/workflowMilestones"
 import { isAsuStep } from "../engine/workflowPolicy"
 import { resolveBranches, scopeKey } from "../engine/workflowBranches"
@@ -53,6 +54,18 @@ function planRunFlowEdit(state: DemoState, eventId: string, def: RunFlowDefiniti
   if (graphProblem) return fail(graphProblem)
   if (def.steps.some(step => !teamIds.has(def.stepTeams[step.key]))) return fail("Choose a team for every task.")
 
+  const previousGraph = run.snapshot.milestoneGraph ?? createDisplayMilestoneGraph(run.snapshot.steps, run.snapshot.teamMap?.stepTeams ?? {})
+  const { taskDisplayOrder: order, ...withoutOrder } = def.graph
+  const { taskDisplayOrder: previousOrder, ...previousLayout } = withDefaultDeadlineGroups(previousGraph)
+  const lastOrder = previousOrder ?? run.snapshot.taskDisplayOrder
+  if (sameJson(def.steps, run.snapshot.steps) && sameJson(def.stepTeams, run.snapshot.teamMap?.stepTeams ?? {})
+    && (sameJson(withoutOrder, previousLayout) || sameJson(withoutOrder, previousGraph))
+    && !sameJson(order, lastOrder)) {
+    const snapshot = run.snapshot.milestoneGraph
+      ? { ...run.snapshot, milestoneGraph: { ...run.snapshot.milestoneGraph, taskDisplayOrder: order } }
+      : { ...run.snapshot, taskDisplayOrder: order }
+    return { error: null, next: { ...state, events: state.events.map(item => item.id === eventId ? { ...event, workflowRun: { ...run, snapshot } } : item) } }
+  }
   const snapshot = { ...structuredClone(run.snapshot), steps: structuredClone(def.steps), milestoneGraph: structuredClone(def.graph), teamMap: { version: 1 as const, workflowId: run.templateId, ...run.snapshot.teamMap, stepTeams: { ...def.stepTeams } } }
   // A live copy can still reference an owner seat closed since the event was made.
   const previousByKey = new Map(run.snapshot.steps.map(step => [step.key, step]))
@@ -72,7 +85,6 @@ function planRunFlowEdit(state: DemoState, eventId: string, def: RunFlowDefiniti
     const before = previousByKey.get(step.key)
     return before && (step.customCond !== before.customCond || scopeKey(step, afterBranches) !== scopeKey(before, beforeBranches))
   })) return fail("Edit task conditions in the workflow template for future events.")
-  const previousGraph = run.snapshot.milestoneGraph ?? createDisplayMilestoneGraph(run.snapshot.steps, run.snapshot.teamMap?.stepTeams ?? {})
   if (run.snapshot.steps.some(step => isAsuStep(step) && !sameJson(previousGraph.taskAnchors[step.key], def.graph.taskAnchors[step.key]))) {
     return fail("School deadlines come from the rule engine.")
   }

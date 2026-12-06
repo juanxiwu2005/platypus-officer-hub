@@ -18,7 +18,9 @@ export interface MilestoneExecutionProjection {
  * edited). Display only: it never adds dependencies to the run's tasks or changes their dates.
  */
 export function runMilestoneGraph(snapshot: WorkflowRun["snapshot"]): WorkflowMilestoneGraph {
-  return snapshot.milestoneGraph ?? createDisplayMilestoneGraph(snapshot.steps, snapshot.teamMap?.stepTeams ?? {})
+  if (snapshot.milestoneGraph) return snapshot.milestoneGraph
+  const graph = createDisplayMilestoneGraph(snapshot.steps, snapshot.teamMap?.stepTeams ?? {})
+  return snapshot.taskDisplayOrder ? { ...graph, taskDisplayOrder: snapshot.taskDisplayOrder } : graph
 }
 
 export type FlowChartKind = "template-graph" | "branch-metro"
@@ -70,6 +72,7 @@ export function projectMilestoneExecution(event: Event, nodes: Node[]): Mileston
     spine,
     teamBranches: graph.teamBranches.map(branch => ({ ...branch, fromId: boundary(branch.fromId, -1), toId: boundary(branch.toId, 1), stepIds: branch.stepIds.filter(key => visible.has(key)) })),
     taskAnchors: Object.fromEntries(Object.entries(graph.taskAnchors).filter(([key]) => visible.has(key))),
+    ...(graph.taskDisplayOrder ? { taskDisplayOrder: graph.taskDisplayOrder.filter(key => visible.has(key)) } : {}),
   }
   return {
     graph: projected,

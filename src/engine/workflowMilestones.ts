@@ -82,6 +82,8 @@ export function workflowMilestoneGraphError(value: unknown, steps: readonly Step
   }
   if (graph.routeDependencies !== undefined && graph.routeDependencies !== false) return "Use a supported dependency mode."
   if (graph.routeLinksCleared !== undefined && (graph.routeLinksCleared !== true || graph.routeDependencies !== false)) return "Use a supported dependency mode."
+  if (graph.preserveDeadlineAnchors !== undefined && (graph.preserveDeadlineAnchors !== true || !graph.deadlineGroups)) return "Choose a supported deadline group mode."
+  if (graph.taskDisplayOrder !== undefined && (!Array.isArray(graph.taskDisplayOrder) || graph.taskDisplayOrder.length > keys.size || new Set(graph.taskDisplayOrder).size !== graph.taskDisplayOrder.length || graph.taskDisplayOrder.some(key => !keys.has(key)))) return "Use distinct existing tasks for display order."
   if (graph.deadlineGroups !== undefined) {
     const problem = deadlineGroupsError(graph, steps)
     if (problem) return problem
@@ -133,9 +135,11 @@ function deadlineGroupsError(graph: WorkflowMilestoneGraph, steps: readonly Step
       if (anchor.deadlineGroupId !== undefined) return "School deadlines come from the rule engine."
       continue
     }
-    const actual = taskCalendarOffset(graph, step.key)
-    if ((anchor.unit ?? "calendar") !== "calendar" || !calendarDates.has(actual ?? NaN)) return "Put each task on one of the deadline groups."
-    if (anchor.deadlineGroupId !== undefined && byId.get(anchor.deadlineGroupId)?.offsetDays !== actual) return "Keep tasks on their chosen deadline group."
+    if (anchor.deadlineGroupId !== undefined) {
+      const binding = byId.get(anchor.deadlineGroupId)
+      if (!binding || anchor.unit === "business" || binding.eventDayId !== anchor.eventDayId || binding.relativeOffset !== anchor.offsetDays) return "Keep tasks on their chosen deadline group."
+    }
+    if (!graph.preserveDeadlineAnchors && (anchor.unit === "business" || !calendarDates.has(taskCalendarOffset(graph, step.key) ?? NaN))) return "Put each task on one of the deadline groups."
   }
   return null
 }
