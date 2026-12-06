@@ -64,7 +64,7 @@ describe("the engine follows the club's reminder timeline (DECISIONS §7b)", () 
     const s = seedDemo(undefined, "v2")
     const t = { ...DEFAULT_REMINDER_TIMELINE, overdueDays: 5, stages: { ...DEFAULT_REMINDER_TIMELINE.stages, nudge: false } }
     const next = { ...s, org: { ...s.org, settings: { ...s.org.settings, taskDueDays: 9, reminderTimeline: t } } }
-    expect(buildReminderInput(next, createReminderRuntime(s.today)).stages).toEqual({ startDays: 9, nudgeDays: 3, overdueDays: 5, on: { start: true, nudge: false, club: true, over: true } })
+    expect(buildReminderInput(next, createReminderRuntime(s.today)).stages).toMatchObject({ startDays: 9, nudgeDays: 3, overdueDays: 5, on: { start: true, nudge: false, club: true, over: true } })
   })
 })
 
@@ -174,8 +174,7 @@ describe("sending reminders and the temporary owner use the reminders right, in 
     const action = { type: "confirmPlannedReminder", candidateId: candidate.id, via: "platypus", message: { ...mail, channel: "email", preparedOn: s.today, accessId: grant.id } } as const
     expect(reducer({ ...s, viewerId: "maya" }, action).reminderRuntime!.deliveries).toEqual(s.reminderRuntime!.deliveries)
     expect(reducer(withRight, action).reminderRuntime!.deliveries.length).toBe(s.reminderRuntime!.deliveries.length + 1)
-    // A manual send is refused even with the right (DECISIONS §7a).
-    expect(reducer(withRight, { ...action, via: "manual" }).reminderRuntime!.deliveries).toEqual(s.reminderRuntime!.deliveries)
+    expect(reducer(withRight, { ...action, via: "manual" }).reminderRuntime!.deliveries.at(-1)?.outcome).toBe("recorded_by_sender")
   })
   it("the suggested cover is approved with the reminders right, not by being a lead", () => {
     const quiet = runTo(club(), "2026-11-10")

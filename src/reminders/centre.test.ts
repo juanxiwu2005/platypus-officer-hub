@@ -91,7 +91,7 @@ describe("shared reminder centre presentation", () => {
   it("shows the next planned check for a no-reply task as a readable date, not an ISO date", () => {
     const s = base(), saved = withLedger(s, [delivery(s)])
     const active: DemoState = { ...saved, today: addDays(s.today, 2), reminderRuntime: { ...saved.reminderRuntime!, version: 2, mailRequiredAfter: 1 } as ReminderRuntime }
-    const q = reminderCentre(active)
+    const q = reminderCentre({ ...active, org: { ...active.org, settings: { ...active.org.settings, reminderRules: [{ id: "due", anchor: "due", days: 0 }] } } })
     expect(q.runtimeState).toBe("active")
     const next = q.thisWeek.find(x => x.nodeId === NODE)!.scheduledOn!
     expect(q.noReply[0].blockedReason).toBe(`Next check: ${fmtLong(next)}. You can review the task now.`)

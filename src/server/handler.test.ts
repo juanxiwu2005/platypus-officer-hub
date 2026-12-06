@@ -6,7 +6,9 @@ import { createDisplayMilestoneGraph } from "../engine/workflowMilestones"
 import { isAsuStep } from "../engine/workflowPolicy"
 import { clubDraft, type ClubDraft } from "../data/settings"
 import { blankPerson, demoEmail, DUTY_TEMPLATES } from "../data/structure"
-import type { Action } from "../data/store"
+import { reducer, type Action } from "../data/store"
+import { planReminderDigests, prepareReminderDigest } from "../reminders/digest"
+import { reminderBatchContext } from "../reminders/deliveryContracts"
 import type { DemoState, Role, RoleFunction } from "../data/types"
 import type { ActionsResponse, ClubSnapshot, LoadResponse, MeResponse, TestToolResponse } from "./contract"
 import { arizonaToday, catchUpToday, dateIn, newClub } from "./core"
@@ -603,5 +605,45 @@ describe("the President's post-handover checklist", () => {
     expect((loaded.body as { snapshot: ClubSnapshot }).snapshot.state.presidentHandoffReviews).toEqual([{ roundId, completedOn: TODAY, checked: ["teams"] }])
     const former = await call(db, "load", "t-pres", undefined, { club: clubId })
     expect((former.body as { snapshot: ClubSnapshot }).snapshot.state).not.toHaveProperty("presidentHandoffReviews")
+  })
+})
+
+describe("automatic reminder activation", () => {
+  it("uses the server clock, rejects an old activation, and persists only one simulated digest through a race", async () => {
+    const { db, clubId } = await withClub()
+    const row = db.clubs.get(clubId)!
+    const demo = seedDemo(undefined, "v2")
+    const room = demo.nodes.find(n => n.id === "t-room")!
+    row.state = reducer({
+      ...demo, today: TODAY,
+      org: { ...demo.org, settings: { ...demo.org.settings, reminderMode: "review_then_auto" } },
+      nodes: [{ ...room, eventId: null, status: "accepted", dependsOn: [], clubDeadline: "2026-12-07", latestStart: TODAY, ownerVersion: 0 }],
+      events: [], nudges: [], protocolLog: [], silenceCases: [],
+    }, { type: "upgradeReminderPlan" })
+    db.members[0].person_id = demo.viewerId
+    const post = (actions: Action[], now: number) => call(db, "actions", "t-pres", { clubId, actions }, undefined, now)
+    const enable: Action = { type: "saveClubRules", rules: { reminderMode: "auto_email" } }
+    const disable: Action = { type: "saveClubRules", rules: { reminderMode: "review_then_auto" } }
+    const attempt = async (preparedAt: number) => {
+      const stored = db.clubs.get(clubId)!.state
+      const group = planReminderDigests(stored).groups[0]
+      expect(group).toBeTruthy()
+      const digest = await prepareReminderDigest({ getState: () => stored, tryDispatch: () => false }, group.id, "https://preview.example.org", "automatic")
+      if ("error" in digest) throw Error(digest.error)
+      const action: Action = { type: "recordReminderDigests", via: "automatic", context: reminderBatchContext(stored), digests: [digest] }
+      expect((await post([action], preparedAt)).body).toMatchObject({ refused: [0] })
+      return action
+    }
+
+    expect((await post([enable], NOW)).body).toMatchObject({ refused: [] })
+    const stale = await attempt(NOW + 29_999)
+    expect(db.clubs.get(clubId)!.state.reminderRuntime!.deliveries).toEqual([])
+    expect((await post([disable, enable], NOW + 30_000)).body).toMatchObject({ refused: [] })
+    const current = await attempt(NOW + 59_999)
+    expect((await post([stale], NOW + 60_000)).body).toMatchObject({ refused: [0] })
+    db.loseRaces = 1
+    const results = await Promise.all([post([current], NOW + 60_000), post([current], NOW + 60_000)])
+    expect(results.map(result => (result.body as ActionsResponse).refused.length).sort()).toEqual([0, 1])
+    expect(db.clubs.get(clubId)!.state.reminderRuntime!.deliveries).toMatchObject([{ outcome: "simulated", via: "automatic" }])
   })
 })

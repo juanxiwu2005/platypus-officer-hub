@@ -60,17 +60,13 @@ describe("slimmer Settings", () => {
     expect(within(club).getByText("Set by your school")).toBeTruthy()
     fireEvent.click(tab("Reminders"))
     const rules = await screen.findByTestId("reminder-settings")
-    expect(rules.querySelector("details")).toBeNull()
-    // DECISIONS §7b: the reminder numbers are the timeline's handles and the list's number fields, all shown at once.
-    expect(within(rules).getAllByRole("slider").map(h => h.getAttribute("aria-label"))).toEqual(["Start reminder", "Nudge", "Club deadline", "Check-in", "Overdue"])
-    expect(within(rules).getAllByRole("spinbutton")).toHaveLength(5)
-    for (const label of ["Reminder limit per task", "Private check day", "Temporary owner day", "Recovery day"]) expect(within(rules).queryByLabelText(label)).toBeNull()
-    expect(within(rules).getByTestId("settings-reminder-mode")).toBeTruthy()
+    expect(within(rules).getByText("Task defaults")).toBeTruthy()
+    expect(within(rules).getByLabelText("Planning buffer")).toBeTruthy()
+    expect(within(rules).getByTestId("reminder-timeline")).toBeTruthy()
     expect(within(rules).queryByText("Who can create events")).toBeNull()
-    // Only the chosen sending mode shows its line, and the line is not part of the radio's name (DECISIONS §7a: two modes).
-    const chosen = within(rules).getByRole("radio", { name: "I review, then Platypus sends" }) as HTMLInputElement
-    expect(chosen.checked).toBe(true)
-    expect(within(rules).getAllByRole("radio").map(r => (r as HTMLInputElement).getAttribute("aria-describedby") !== null)).toEqual([false, true])
+    for (const label of ["Reminder limit per task", "Private check day", "Temporary owner day", "Recovery day"]) expect(within(rules).queryByLabelText(label)).toBeNull()
+    const mode = within(rules).getByRole("switch", { name: "Send reminders automatically" }) as HTMLInputElement
+    expect(mode.checked).toBe(false)
   })
 
   it("keeps the open tab in ?tab= and maps old links to the tab that now holds their content", async () => {
@@ -190,7 +186,7 @@ describe("slimmer Settings", () => {
     const s = seedDemo(undefined, "v2")
     show(s, "/settings?tab=me")
     const mine = await screen.findByTestId("my-settings")
-    expect(mine.textContent).not.toMatch(/\d · /)
+    expect(within(mine).getByRole("heading", { level: 3, name: "About Me" })).toBeTruthy()
     expect(within(mine).queryByLabelText("Career goal")).toBeNull()
     expect(within(mine).queryByLabelText("Interests")).toBeNull()
     expect(within(mine).queryByLabelText("Expectations for this role")).toBeNull()

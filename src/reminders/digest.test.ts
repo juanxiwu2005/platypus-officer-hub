@@ -216,18 +216,16 @@ describe("recording person digests", () => {
     expect(api.getState().reminderRuntime!.deliveries).toEqual([])
     expect(recordReminderDigests(api, [group], "platypus").recordedGroupIds).toEqual([group.groupId])
   })
-  // DECISIONS §7a: "I review, then I send" is withdrawn. No mode accepts a manual send; an old stored manual choice reads as review.
-  it("manual sending is refused in every mode, and an old manual choice reviews through Platypus", async () => {
-    for (const mode of ["review_then_auto", "auto_email"] as const) {
-      const api = memory(seed(mode))
-      expect(await prepareReminderDigest(api, groupOf(api.getState(), "jordan").id, ORIGIN, "manual")).toHaveProperty("error")
+  it("manual drafts record only on explicit confirmation, and are unavailable in automatic mode", async () => {
+    const automatic = memory(seed("auto_email"))
+    expect(await prepareReminderDigest(automatic, groupOf(automatic.getState(), "jordan").id, ORIGIN, "manual")).toHaveProperty("error")
+    for (const mode of ["review_then_auto", "review_then_self"] as const) {
+      const api = memory(seed(mode as ReminderMode))
+      const group = await prepared(api, "jordan", "manual")
       expect(api.getState().reminderRuntime!.deliveries).toEqual([])
+      expect(recordReminderDigests(api, [group], "manual").recordedGroupIds).toEqual([group.groupId])
+      expect(api.getState().reminderRuntime!.deliveries.every(d => d.outcome === "recorded_by_sender")).toBe(true)
     }
-    const old = memory(seed("review_then_self" as ReminderMode))
-    expect(await prepareReminderDigest(old, groupOf(old.getState(), "jordan").id, ORIGIN, "manual")).toHaveProperty("error")
-    const group = await prepared(old, "jordan", "platypus")
-    expect(recordReminderDigests(old, [group], "platypus").recordedGroupIds).toEqual([group.groupId])
-    expect(old.getState().reminderRuntime!.deliveries.every(d => d.via === "platypus" && d.outcome === "simulated")).toBe(true)
   })
   it("automatic is only for auto_email and needs no lead; platypus also works there for a lead", async () => {
     const review = memory(seed("review_then_auto"))

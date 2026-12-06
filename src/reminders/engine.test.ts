@@ -289,8 +289,7 @@ describe("waiting-object follow-ups", () => {
 
 describe("durable delivery, modes and limits", () => {
   it.each([
-    // DECISIONS §7a: no mode accepts a manual send any more; with no mode saved, reminders are reviewed and go through Platypus.
-    [null, ["platypus"]], ["review_then_auto", ["platypus"]], ["auto_email", ["automatic", "platypus"]],
+    [null, ["manual", "platypus"]], ["review_then_auto", ["manual", "platypus"]], ["auto_email", ["automatic", "platypus"]],
   ] as const)("enforces the selected delivery mode %s at confirmation", (mode, allowed) => {
     const value = input({ mode }), candidateId = planReminders(value).ready[0].id
     for (const via of ["manual", "platypus", "automatic"] as const) {
@@ -314,10 +313,10 @@ describe("durable delivery, modes and limits", () => {
     expect(runAutomaticReminders({ ...value, runtime })).toBe(runtime)
     expect(runtime.deliveries[0].reason).toBe("overdue")
   })
-  it("records an approved send through Platypus as simulated and refuses a manual one", () => {
+  it("distinguishes a simulated approval from a recorded manual send", () => {
     expect(send(input()).deliveries[0].outcome).toBe("simulated")
     const value = input(), id = planReminders(value).ready[0].id
-    expect(confirmReminderDelivery(value, id, "manual")).toBe(value.runtime)
+    expect(confirmReminderDelivery(value, id, "manual").deliveries[0].outcome).toBe("recorded_by_sender")
   })
   it("retains immutable snapshots through completion, mode changes and reassignment", () => {
     const value = input(), runtime = send(value)
@@ -367,5 +366,39 @@ describe("durable delivery, modes and limits", () => {
     const runtime = send({ ...value, tasks: [nextTask], runtime: frozen(transitioned) })
     expect(runtime.deliveries).toHaveLength(1)
     expect(transitioned.deliveries).toEqual([])
+  })
+})
+
+describe("editable reminder rules", () => {
+  const fri = "2027-04-02", sat = "2027-04-03", mon = "2027-04-05"
+  const rules = [
+    { id: "created", anchor: "created", days: 0 },
+    { id: "latest", anchor: "latest_start", days: 0 },
+    { id: "due", anchor: "due", days: 0 },
+  ] as const
+  const planned = (today: string, patch: Partial<ReminderTaskFacts> = {}, runtime = createReminderRuntime(fri)) =>
+    input({ today, tasks: [task({ startOn: fri, due: mon, startDelay: 1, ...patch })], runtime,
+      stages: { ...input().stages, rules: [...rules], nudgeDays: 3, overdueDays: 3, on: { start: true, nudge: true, club: true, over: true } } })
+
+  it("delays Friday to Saturday, and a later preference edit cannot re-send the same reminder", () => {
+    expect(planReminders(planned(fri)).ready).toEqual([])
+    expect(planReminders(planned(fri)).upcoming[0]).toMatchObject({ reason: "start", scheduledOn: sat })
+    const sent = send(planned(sat), "manual")
+    expect(sent.deliveries).toHaveLength(1)
+    expect(planReminders(planned("2027-04-04", { startDelay: 2 }, sent)).ready).toEqual([])
+    expect(planReminders(planned("2027-04-04", { startDelay: 2, ownerVersion: 1 }, sent)).ready[0]?.reason).toBe("start")
+  })
+
+  it("records the due reminder once when latest start has moved onto the same day", () => {
+    const same = planned(sat, { due: sat })
+    expect(planReminders(same).ready[0]).toMatchObject({ scheduledOn: sat, reason: "due", consumesLatestStart: true })
+    const sent = send(same)
+    const changed = planned("2027-04-04", { due: mon, startDelay: 2 }, sent)
+    expect(planReminders(changed).ready).toEqual([])
+  })
+
+  it("does not invent creation provenance or schedule a latest start beyond the due date", () => {
+    expect(planReminders(planned(fri, { due: sat, startDelay: 2 })).upcoming.map(c => c.reason)).toEqual(["due"])
+    expect(planReminders(planned(fri, { createdOn: fri })).ready[0]?.reason).toBe("created")
   })
 })

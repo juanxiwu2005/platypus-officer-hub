@@ -198,7 +198,9 @@ describe("reminder centre (concept F): one email per person", () => {
     const body = (email.getByRole("textbox", { name: "Message" }) as HTMLTextAreaElement).value
     expect(body.match(/\[Open task: [^\]]+\]/g)).toHaveLength(1)
     expect(body).not.toMatch(/https?:/)
-    expect(prepare.mock.calls[0][3]).toBe("platypus")
+    expect(prepare.mock.calls[0][3]).toBe("manual")
+    expect(email.getByRole("link", { name: "Open email draft" }).getAttribute("href")).toContain("mailto:maya%40example.org")
+    expect(email.getByRole("button", { name: "Mark as sent" })).toBeTruthy()
     closeDetails()
     expect(screen.queryByTestId("board-detail")).toBeNull()
   })
