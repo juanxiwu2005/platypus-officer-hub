@@ -77,17 +77,19 @@ export function WorkflowBuilder({ state, steps, branches, stepTeams, graph: inpu
     // New team tasks follow the team default. Explicit owners stay fixed across moves.
     const synced = syncMilestoneSnapshot(snapshot, value)
     const nextGraph = synced.milestoneGraph
-    // The legacy chart's implied prerequisites become explicit only when its route structure is edited.
-    // Displaying, sorting or editing dates alone keeps the original route data untouched.
+    // When editing an old route, new template versions keep authored Waits for links. An existing
+    // event also keeps the dependencies of its in-progress tasks as the route becomes display-only.
     const rerouted = nextGraph?.preserveDeadlineAnchors && graph.routeDependencies !== false
       && (!sameJson(graph.spine, nextGraph.spine) || !sameJson(graph.teamBranches, nextGraph.teamBranches))
-    const keys = new Set(synced.steps.map(step => step.key))
-    const oldLinks = rerouted ? new Map(workflowMilestoneSteps(steps, graph).map(item => [item.key, item.dependsOn ?? []])) : null
-    const edited = oldLinks ? {
-      ...synced,
-      steps: synced.steps.map(item => ({ ...item, dependsOn: [...new Set([...(item.dependsOn ?? []), ...(oldLinks.get(item.key) ?? []).filter(key => keys.has(key))])] })),
-      milestoneGraph: { ...nextGraph!, routeDependencies: false as const, routeLinksCleared: true as const },
-    } : synced
+    let edited = synced
+    if (rerouted) {
+      edited = { ...synced, milestoneGraph: { ...nextGraph, routeDependencies: false, routeLinksCleared: true } }
+      if (event) {
+        const keys = new Set(synced.steps.map(step => step.key))
+        const oldLinks = new Map(workflowMilestoneSteps(steps, graph).map(item => [item.key, item.dependsOn ?? []]))
+        edited.steps = synced.steps.map(item => ({ ...item, dependsOn: [...new Set([...(item.dependsOn ?? []), ...(oldLinks.get(item.key) ?? []).filter(key => keys.has(key))])] }))
+      }
+    }
     const next = withTeamOwners(snapshot, edited, owners)
     const invalid = graphError(next.steps) ?? customConditionsError(next.customConditions) ?? workflowQuestionSettingsError(next) ?? (next.milestoneGraph ? workflowMilestoneGraphError(next.milestoneGraph, next.steps) ?? graphError(workflowMilestoneSteps(next.steps, next.milestoneGraph)) : "Keep the workflow stations and team branches.")
     if (invalid) { setError(invalid); return false }

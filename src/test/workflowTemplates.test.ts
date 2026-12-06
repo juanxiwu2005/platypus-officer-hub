@@ -133,7 +133,9 @@ describe("workflow template identities and versions", () => {
     expect(publishedWorkflowTemplates(archived).map(item => item.id)).not.toContain("visit-template")
     expect(findWorkflowTemplateVersion(archived, "visit-template")).toBeUndefined()
     expect(findWorkflowTemplateVersion(archived, "visit-template", 1)).toEqual(initial.event.workflowRun && findWorkflowTemplateVersion(live, "visit-template", 1))
-    expect(instantiateWorkflowTemplate(archived, event("opened-form"), { templateId: "visit-template", templateVersion: 1 }).error).toBeUndefined()
+    const selection = { templateId: "visit-template", templateVersion: 1 }
+    expect(instantiateWorkflowTemplate(archived, event("opened-form"), selection).error).toMatch(/no longer available/)
+    expect(instantiateWorkflowTemplate(archived, initial.event, selection)).toEqual({ event: initial.event, nodes: [] })
     expect(archived.events).toBe(live.events)
     expect(archived.nodes).toBe(live.nodes)
     const restored = restoreArchivedWorkflowTemplate(archived, "visit-template")

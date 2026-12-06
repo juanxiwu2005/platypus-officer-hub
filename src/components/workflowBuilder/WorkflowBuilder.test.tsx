@@ -5,8 +5,8 @@ import type { DemoState, StepTemplate } from "../../data/types"
 import { seedDemo } from "../../data/seed"
 import { RailProvider, useRail } from "../rail/RailContext"
 import { WorkflowBuilder } from "./WorkflowBuilder"
-import { adoptDeadlineGroups } from "../../engine/deadlineGroups"
-import { createWorkflowMilestoneGraph } from "../../engine/workflowMilestones"
+import { adoptDeadlineGroups, withDefaultDeadlineGroups } from "../../engine/deadlineGroups"
+import { createWorkflowMilestoneGraph, workflowMilestoneSteps } from "../../engine/workflowMilestones"
 import type { BuilderSnapshot } from "./model"
 
 const teams = [{ id: "events", name: "Events team" }, { id: "marketing", name: "Marketing team" }]
@@ -317,6 +317,21 @@ describe("manual workflow builder", () => {
     expect(latest.milestoneGraph).toEqual(graph)
     expect(latest.steps).toEqual(before.steps)
     expect(screen.getByRole("button", { name: "Use deadline groups" })).toBeTruthy()
+  })
+
+  it("keeps only authored dependencies when an old template gets a new task in a grouped cell", () => {
+    const steps = [task("A"), task("B"), task("C", ["A"])]
+    const stepTeams = { A: "events", B: "events", C: "events" }
+    const graph = withDefaultDeadlineGroups(createWorkflowMilestoneGraph(steps, stepTeams))
+    expect(workflowMilestoneSteps(steps, graph).find(step => step.key === "B")?.dependsOn).toEqual(["A"])
+    show(steps, seeded, { stepTeams, milestoneGraph: graph })
+
+    fireEvent.click(screen.getByRole("button", { name: "Add task for Events team, T−7", exact: true }))
+    expect(latest.steps).toHaveLength(4)
+    expect(latest.steps.find(step => step.key === "B")?.dependsOn).toEqual([])
+    expect(latest.steps.find(step => step.key === "C")?.dependsOn).toEqual(["A"])
+    expect(latest.milestoneGraph?.routeDependencies).toBe(false)
+    expect(latest.milestoneGraph?.taskAnchors.B).toEqual(graph.taskAnchors.B)
   })
 
   it("picks a deadline group with pills, warns when it gives less time, and leaves school deadlines to the rule engine", () => {
