@@ -2,9 +2,12 @@ import type { DemoState, Node, StepTemplate, WorkflowMilestoneGraph } from "./ty
 import { buildEventNodes, stepsFor } from "../engine/playbooks"
 import { generationSteps } from "../engine/eventQuestions"
 import { applySchedule, topoOrder } from "../engine/schedule"
-import { workflowMilestoneGraphError } from "../engine/workflowMilestones"
+import { createDisplayMilestoneGraph, workflowMilestoneGraphError } from "../engine/workflowMilestones"
+import { isAsuStep } from "../engine/workflowPolicy"
+import { sameJson } from "../lib/sameJson"
 import { cannotDelete } from "../lib/flowEdit"
 import { MAX_STEPS } from "../engine/workflow"
+import { retainedRuleError, workflowTemplateDraftError } from "./workflowTemplates"
 import { lazyActions } from "./lazyActions"
 
 /**
@@ -48,6 +51,22 @@ function planRunFlowEdit(state: DemoState, eventId: string, def: RunFlowDefiniti
   if (def.steps.some(step => !teamIds.has(def.stepTeams[step.key]))) return fail("Choose a team for every task.")
 
   const snapshot = { ...structuredClone(run.snapshot), steps: structuredClone(def.steps), milestoneGraph: structuredClone(def.graph), teamMap: { version: 1 as const, workflowId: run.templateId, ...run.snapshot.teamMap, stepTeams: { ...def.stepTeams } } }
+  // A live copy can still reference an owner seat closed since the event was made.
+  const previousByKey = new Map(run.snapshot.steps.map(step => [step.key, step]))
+  const validOwners = new Set(state.roles.filter(role => role.fn !== "advisor").map(role => role.id))
+  const checkedSteps = snapshot.steps.map(step => {
+    const owner = step.ownerRoleId
+    return owner && !validOwners.has(owner) && previousByKey.get(step.key)?.ownerRoleId === owner
+      ? { ...step, ownerRoleId: null }
+      : step
+  })
+  const definitionProblem = workflowTemplateDraftError({ ...snapshot, steps: checkedSteps }, state.roles)
+    ?? retainedRuleError(run.snapshot, snapshot)
+  if (definitionProblem) return fail(definitionProblem)
+  const previousGraph = run.snapshot.milestoneGraph ?? createDisplayMilestoneGraph(run.snapshot.steps, run.snapshot.teamMap?.stepTeams ?? {})
+  if (run.snapshot.steps.some(step => isAsuStep(step) && !sameJson(previousGraph.taskAnchors[step.key], def.graph.taskAnchors[step.key]))) {
+    return fail("School deadlines come from the rule engine.")
+  }
   const edited = { ...event, workflowRun: { ...run, snapshot } }
   const generated = buildEventNodes(edited, state.roles, { steps: generationSteps(snapshot), branches: snapshot.branches, mode: snapshot.kind, explicitOwnersOnly: true, restoreMissingCore: false })
 

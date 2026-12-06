@@ -1,3 +1,4 @@
+import "../data/runFlow" // Register the event editor reducer in this server entry too.
 import type { DemoState } from "../data/types"
 import type { TestToolKind } from "../data/store"
 import type { ActionsResponse, ClubError, ClubErrorReason, ClubSnapshot, LoadResponse, MeResponse, SeatsResponse, TestToolResponse } from "./contract"
