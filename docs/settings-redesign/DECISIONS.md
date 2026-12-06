@@ -18,6 +18,7 @@ Juanxi reviewed the nine prototypes and gave these decisions in Chinese on 2026-
 - §10 Testing tools
 - §11 Answers to the open questions
 - §12 Order of work
+- §13 Acceptance round 1 (Juanxi, 2026-12-06)
 
 Each section lists Juanxi's decision and the changes it requires. "Prototype" means `prototypes/<folder>/index.html`. "App" means the React code under `src/`.
 
@@ -264,3 +265,47 @@ After reviewing the stage-2 prototypes, Juanxi agreed with the lead assistant's 
    - `npm run lint:english`;
    - a `docs/PROGRESS.md` entry.
 4. Do not merge to `main` without Juanxi's approval.
+
+## §13 Acceptance round 1 (Juanxi, 2026-12-06)
+
+Juanxi walked through Preview 24 and gave these decisions in Chinese on 2026-12-06. They override §1–§12 where they differ. How each is carried out: `ACCEPTANCE_FIX_PLAN.md` (section numbers in brackets). Nothing is built until he approves that plan.
+
+**General rule (written into `docs/DESIGN_TOKENS.md` §16):** on desktop, where everything is already on screen, do not show the same information twice. Show it only where a phone or a covering panel might hide it.
+
+People & teams:
+1. Remove the step counts from the chart ("Operations · 25 steps") [P1].
+2. "Function" and "team" are one idea: a new team is a new function. The system only needs to know that it is a team and which workflow tasks belong to it [P2].
+3. Turn off "Change this role", but keep its code for a later stage [P3].
+4. Hide "Starter questions", keep the code [P3].
+5. Long titles and names must be handled: wrap fully, or another approach thought through [P4].
+6. Role cards on the chart can be dragged to another team. Teams themselves are not draggable [P5].
+7. The team editor shows "Roles" and "Add a role" on phones only (where Details covers the chart) [P6].
+8. The officer directory (contact list) moves under the chart. Clicking a row opens it in Details, where it is edited [P7].
+
+Onboarding:
+9. New officers becomes its own secondary tab, "Onboarding" [O1].
+10. Bug: in "Checklist for the one-on-one", unticking shows an Undo message that disappears at once and makes the table jump. The table must stay put [O4].
+11. One complete onboarding checklist, used in the one-on-one. Differences per role are not important now [O2].
+12. A Google Docs-style list with only three elements: a checkbox (with a three-line drag handle on its left to move the item up and down), the item text, and the deadline [O3].
+13. Grouped by time (Day 1, Week 1 …) with very small spacing and thin lines between them, so it reads like a spreadsheet [O3].
+14. Deleting an item asks to confirm, and then offers Undo [O5].
+
+Permissions:
+15. The list of rights is too long and too fine. Merge it into a few rights people understand, for example: edit everything about an event (its workflow while it runs, its budget); edit the workflow templates; set teams, roles and the officer directory; edit and delete in the Playbook, not only post. Keep the role columns [R1].
+
+Event workflows:
+16. Remove the Detailed view and delete its code [W1].
+17. The Compact view looks nice but means nothing; remove it [W1].
+18. Keep the Milestone view, with two changes: each countdown point gets a button to add a task, and the team filter becomes multi-select (two or three teams at once) [W3].
+19. Bring back the lane diagram (甬道图) and its editor from Preview 21 [W4].
+20. Tasks are not strictly in sequence. They are grouped by deadline (for example 60 days before, 30 days before) and sorted left to right [W4].
+21. No other extra features: the system emails reminders and shows "at risk" [W5].
+
+Reminders:
+22. Switching "How reminders go out" shows a warning and asks to confirm [M1].
+
+Playbook:
+23. "Officers can edit their own tips" becomes an iOS-style switch instead of a checkbox [B1].
+
+Open points, with the recommended answers in `ACCEPTANCE_FIX_PLAN.md` §2: advisors without the Function select (Q1), what the checkbox means in Settings › Onboarding (Q2), the default seats of the merged "Run events" right (Q3), and hiding Waits for (Q4).
+

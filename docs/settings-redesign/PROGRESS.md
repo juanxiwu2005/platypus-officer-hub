@@ -1,6 +1,6 @@
 # Settings redesign: handoff and progress
 
-This file lets any new AI session (or person) pick the Settings redesign up without the original conversation. Keep it current: update it after every wave. Last updated: **2026-12-05, after app wave 3 was merged into `claude/bold-mendel-5muso7`. Waves 2 and 3 are not yet on Preview 24: Juanxi chose to push them together, and wants to be asked once before that push.**
+This file lets any new AI session (or person) pick the Settings redesign up without the original conversation. Keep it current: update it after every wave. Last updated: **2026-12-06. Juanxi did his acceptance walk-through of Preview 24 and gave 23 decisions (`DECISIONS.md` §13). The fix plan is `ACCEPTANCE_FIX_PLAN.md`; it waits for his approval, and no code changes start before he approves it.**
 
 Read first, in this order: `AGENTS.md`, `CLAUDE.md`, this file, `docs/settings-redesign/DECISIONS.md` (it overrides everything else, including `REVIEW.md` and the prototypes), then the `REVIEW.md` sections named below.
 
@@ -27,7 +27,8 @@ Read first, in this order: `AGENTS.md`, `CLAUDE.md`, this file, `docs/settings-r
 | 3 | App wave 1: A1 test tools, A2 permissions, A3 one club per account, A4 route-dependency cleanup, A5 new-event bug batch | **Done**, on Preview 24, CI green at `d673f9e` |
 | 4 | App wave 2: B1 teams into People & teams, B2 reminders timeline, B3 navigation + Start here + Club profile + My preferences | **Merged into the work branch**; to be pushed with wave 3 |
 | 5 | App wave 3: C1 New officers matrix, C2 event workflows, C3 two left-over decisions (§11.14, §11.18) | **Merged into the work branch, not yet on Preview 24** (ask Juanxi once, then push waves 2 and 3 together) |
-| 6 | Full checks, CI on Preview 24, Juanxi's acceptance, then ask him about `main` | Not started |
+| 6 | Full checks, CI on Preview 24, Juanxi's acceptance, then ask him about `main` | CI green on `7784d38`; acceptance round 1 done 2026-12-06 with 23 changes (`DECISIONS.md` §13) |
+| 6a | Acceptance round 1 fixes: plan `ACCEPTANCE_FIX_PLAN.md`, five agents (A People, B Onboarding, C Permissions/Reminders/Playbook, D1 Milestones, D2 Lanes) | **Plan written, waiting for Juanxi's approval** |
 
 ## What is done
 
@@ -69,8 +70,10 @@ Waves 2 and 3 went to Preview 24 with Juanxi's yes, then four rounds of test fix
 
 Follow-up: at 1440 px the docked Ask rail (380 px) leaves the New officers matrix narrower than its content, so the frame scrolls sideways there.
 
-### Stage 6 (next step)
-Juanxi's acceptance walk-through, then ask him whether to merge to `main`. Thesis backup sync is pending (no access to Juanxi's computer).
+### Stage 6a: acceptance round 1 (next step)
+Juanxi's acceptance walk-through on 2026-12-06 produced 23 decisions (`DECISIONS.md` §13) and a general design rule (`docs/DESIGN_TOKENS.md` §16). `ACCEPTANCE_FIX_PLAN.md` says how each is done, which files each of five worktree agents owns, the merge order (C → A → B → D2 → D1), tests, and four open questions with recommendations (§2). **Wait for Juanxi to approve the plan (and answer or accept the recommendations for Q1–Q4) before starting any agent.** Then ask him once before pushing to Preview 24. `main` only on his explicit word. Thesis backup sync is pending (no access to Juanxi's computer).
+
+The 1440 px follow-up below goes away with the onboarding list (the matrix is replaced).
 
 ### Known follow-ups (not yet decided or not yet done)
 - Funding question on new events is unticked by default (ask Juanxi if that is right).
