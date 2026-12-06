@@ -93,7 +93,7 @@ describe("weekday timeline", () => {
     const chart = within(await screen.findByTestId("reminder-timeline"))
     fireEvent.click(screen.getByRole("button", { name: "Add a reminder" }))
     fireEvent.change(screen.getByLabelText("Reminder timing"), { target: { value: "created" } })
-    fireEvent.click(screen.getByRole("button", { name: "Add reminder", exact: true }))
+    fireEvent.click(screen.getByRole("button", { name: /^Add reminder$/ }))
     expect(chart.getByLabelText(/Monday · When the task is created/)).toBeTruthy()
     const overdue = chart.getByRole("button", { name: /After the due date/ })
     fireEvent.keyDown(overdue, { key: "ArrowRight" })

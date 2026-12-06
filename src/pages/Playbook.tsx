@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from "react"
 import { useSearchParams } from "react-router-dom"
 import { PageHead } from "../components/Page"
+import { PlaybookImportActions } from "../components/playbook/PlaybookImport"
 import { QuestionRow } from "../components/playbook/QuestionRow"
-import { focusSoon, PLAYBOOK_SHOW, playbookDispatch, playbookViewer, rowButton, showInPlaybook, type PlaybookShowDetail } from "../components/playbook/shared"
+import { categoriesOf, focusSoon, PLAYBOOK_SHOW, playbookDispatch, playbookViewer, rowButton, showInPlaybook, type PlaybookShowDetail } from "../components/playbook/shared"
 import { useRail } from "../components/rail/RailContext"
 import { answerSet, isRead, liveQuestion, PLAYBOOK_CATEGORIES, playbookOf, QUESTIONS_PER_VIEW, questionsFor } from "../data/playbook"
 import { starterPlaybook } from "../data/playbookStarter"
 import { useStore } from "../data/store"
+import { useServerSession } from "../server/session"
 import "../styles/pb-01-playbook.css"
 
 /**
@@ -22,6 +24,7 @@ import "../styles/pb-01-playbook.css"
 export default function Playbook() {
   const { state, dispatch, getState } = useStore()
   const viewer = playbookViewer(state)
+  const session = useServerSession()
   const [category, setCategory] = useState<string>("all")
   const [start, setStart] = useState(0)
   const [limit, setLimit] = useState(QUESTIONS_PER_VIEW)
@@ -137,7 +140,11 @@ export default function Playbook() {
   const chip = (c: { id: string; label: string }) => <button key={c.id} type="button" aria-pressed={category === c.id} onClick={() => filter(c.id)}>{c.label}</button>
 
   return <>
-    <PageHead path="/playbook" actions={viewer.officer && total > 0 && <button ref={addButton} type="button" className="btn btn-primary small" onClick={openNew} data-testid="pb-add-open">+ Add experience</button>} />
+    <PageHead path="/playbook" actions={<>
+      {session?.playbookImport && session.test?.ownPersonId === state.viewerId && <PlaybookImportActions client={session.playbookImport}
+        categories={categoriesOf(state)} questions={questionsFor(state).map(question => ({ id: question.id, label: question.text }))} />}
+      {viewer.officer && total > 0 && <button ref={addButton} type="button" className="btn btn-primary small" onClick={openNew} data-testid="pb-add-open">+ Add experience</button>}
+    </>} />
     {total === 0
       ? <section className="card pb-empty" data-testid="pb-empty">
         <p>No questions yet.</p>
