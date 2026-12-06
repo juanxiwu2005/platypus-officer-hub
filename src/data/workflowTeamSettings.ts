@@ -1,7 +1,7 @@
 import type { DemoState, Role, TeamDeletion, WorkflowPresetTeam, WorkflowTeam, WorkflowTemplate, WorkflowTemplateContent, WorkflowTemplateVersion } from "./types"
 import { can } from "./capabilities"
-import { effectiveStepTeams, getWorkflowTemplates, STANDARD_WORKFLOW_TEMPLATE_ID } from "./workflowTemplates"
-import { defaultTeamFor, presetWorkflowStepTeams } from "./workflowTeamDefaults"
+import { effectiveStepTeams, getWorkflowTemplates } from "./workflowTemplates"
+import { defaultTeamFor } from "./workflowTeamDefaults"
 import { TEAM_TONES, teamTone } from "../engine/teamOrgChart"
 import { sameJson } from "../lib/sameJson"
 
@@ -59,21 +59,6 @@ export function teamNameError(teams: readonly WorkflowTeam[], teamId: string, na
   if (name.length > 80) return "Keep the team name under 80 characters."
   if (teams.some(team => team.id !== teamId && team.name.trim().toLowerCase() === name.trim().toLowerCase())) return "Another team has this name."
   return null
-}
-
-/**
- * The workflow the club starts events from (the default template): its name, and how many of its steps each team owns.
- * Counted from the latest saved version, else the draft, else the preset grouping of its steps.
- */
-export function teamStepCounts(state: DemoState): { templateName: string; counts: Record<string, number> } {
-  const templates = getWorkflowTemplates(state)
-  const template = templates.find(t => t.id === (state.org.defaultWorkflowTemplateId ?? STANDARD_WORKFLOW_TEMPLATE_ID)) ?? templates[0]
-  const source = template?.versions[template.versions.length - 1] ?? template?.draft
-  if (!source) return { templateName: "the workflow", counts: {} }
-  const stepTeams = source.teamMap?.stepTeams ?? presetWorkflowStepTeams(state, source.steps)
-  const counts: Record<string, number> = {}
-  for (const step of source.steps) { const team = stepTeams[step.key]; if (team) counts[team] = (counts[team] ?? 0) + 1 }
-  return { templateName: source.name || "Untitled workflow", counts }
 }
 
 const latestOf = (template: WorkflowTemplate) => template.versions[template.versions.length - 1] as WorkflowTemplateVersion | undefined

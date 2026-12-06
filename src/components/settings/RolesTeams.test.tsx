@@ -13,7 +13,7 @@ afterEach(() => { cleanup(); localStorage.clear(); vi.clearAllMocks() })
 
 const chart = (state: DemoState = base()) => {
   const onRoles = vi.fn(), onPerson = vi.fn()
-  render(<MemoryRouter><StoreProvider initial={state}><RailProvider><PeopleChart roles={state.roles} people={state.people} onRoles={onRoles} onPerson={onPerson} readOnly={false} /><Details /></RailProvider></StoreProvider></MemoryRouter>)
+  render(<MemoryRouter><StoreProvider initial={state}><RailProvider><PeopleChart roles={state.roles} people={state.people} onRoles={onRoles} onAddRole={vi.fn()} onPerson={onPerson} readOnly={false} /><Details /></RailProvider></StoreProvider></MemoryRouter>)
   return { onRoles, onPerson }
 }
 const inspector = () => screen.getByTestId("roles-inspector")
@@ -31,7 +31,7 @@ describe("People & teams chart", () => {
     fireEvent.click(screen.getByRole("button", { name: "Close details" }))
     expect(screen.queryByTestId("roles-inspector")).toBeNull()
     expect(president.getAttribute("aria-pressed")).toBe("false")
-    for (const name of ["Club leadership · 1 step", "Operations · 25 steps", "Marketing · 8 steps", "Finance · 12 steps"]) expect(screen.getByRole("button", { name: `${name}, show team` })).toBeTruthy()
+    for (const name of ["Club leadership", "Operations", "Marketing", "Finance"]) expect(screen.getByRole("button", { name: `${name}, show team` })).toBeTruthy()
   })
 
   it("edits role fields through the drafts: contact fields per person, duties on the role", () => {
@@ -48,7 +48,7 @@ describe("People & teams chart", () => {
   it("without team editing, a team area or chip opens a read-only team summary and cards have no team menu", () => {
     chart()
     expect(screen.queryByTestId("team-menu-button")).toBeNull()
-    fireEvent.click(screen.getByRole("button", { name: "Finance · 12 steps, show team" }))
+    fireEvent.click(screen.getByRole("button", { name: "Finance, show team" }))
     expect(within(inspector()).getByRole("heading", { level: 3 }).textContent).toBe("Finance")
     expect(within(inspector()).queryByRole("textbox")).toBeNull()
     expect(within(inspector()).queryByRole("button", { name: "Delete team" })).toBeNull()
@@ -57,14 +57,48 @@ describe("People & teams chart", () => {
     expect(within(inspector()).getByRole("heading", { level: 3 }).textContent).toBe("Operations")
   })
 
-  it("shows the contact list with a Team column", () => {
+  it("opens the same Details from the officer directory under the chart", () => {
     chart()
-    fireEvent.click(screen.getByRole("button", { name: "Secretary, Priya Nair" }))
-    fireEvent.click(screen.getByRole("button", { name: "Contact list" }))
-    expect(screen.queryByTestId("roles-inspector")).toBeNull()
-    expect(screen.getByRole("columnheader", { name: "Team" })).toBeTruthy()
-    expect(screen.getByRole("row", { name: /Secretary/ }).textContent).toContain("Operations")
+    const directory = screen.getByTestId("officer-directory")
+    const rowButton = within(directory).getByRole("button", { name: "Secretary" })
+    fireEvent.click(rowButton)
+    expect(rowButton.getAttribute("aria-pressed")).toBe("true")
+    expect(screen.getByRole("button", { name: "Secretary, Priya Nair" }).getAttribute("aria-pressed")).toBe("true")
+    expect(within(inspector()).getByRole("heading", { name: "Secretary" })).toBeTruthy()
+    expect(within(directory).getByRole("columnheader", { name: "Team" })).toBeTruthy()
+    expect(within(directory).getByRole("row", { name: /Secretary/ }).textContent).toContain("Operations")
   })
+
+  it("moves a role from the chart only after crossing the pointer threshold and ignores canceled drops", () => {
+    show(base(), <PeopleSettings />)
+    const role = screen.getByRole("button", { name: "Treasurer, Maya Chen" })
+    const marketing = screen.getByRole("button", { name: "Marketing, 1 role, edit team" })
+    const hit = vi.fn(() => marketing)
+    Object.defineProperty(document, "elementFromPoint", { value: hit, configurable: true })
+    try {
+      fireEvent.pointerDown(role, { pointerId: 1, button: 0, isPrimary: true, clientX: 10, clientY: 10 })
+      fireEvent.pointerMove(role, { pointerId: 1, clientX: 14, clientY: 10 })
+      fireEvent.pointerUp(role, { pointerId: 1, clientX: 14, clientY: 10 })
+      fireEvent.click(role, { detail: 1 })
+      expect(within(inspector()).getByRole("heading", { name: "Treasurer" })).toBeTruthy()
+      expect(current.org.workflowRoleTeams!["r-fin"]).toBe("workflow-finance")
+
+      fireEvent.pointerDown(role, { pointerId: 2, button: 0, isPrimary: true, clientX: 10, clientY: 10 })
+      fireEvent.pointerMove(role, { pointerId: 2, clientX: 42, clientY: 10 })
+      expect(screen.getByTestId("role-drag-preview")).toBeTruthy()
+      fireEvent.keyDown(window, { key: "Escape" })
+      fireEvent.pointerUp(role, { pointerId: 2, clientX: 42, clientY: 10 })
+      expect(current.org.workflowRoleTeams!["r-fin"]).toBe("workflow-finance")
+      expect(screen.queryByTestId("role-drag-preview")).toBeNull()
+
+      fireEvent.pointerDown(role, { pointerId: 3, button: 0, isPrimary: true, clientX: 10, clientY: 10 })
+      fireEvent.pointerMove(role, { pointerId: 3, clientX: 42, clientY: 10 })
+      fireEvent.pointerUp(role, { pointerId: 3, clientX: 42, clientY: 10 })
+      expect(current.org.workflowRoleTeams!["r-fin"]).toBe("workflow-marketing")
+      expect(screen.getByTestId("role-move-status").textContent).toContain("Moved Treasurer to Marketing.")
+    } finally { Reflect.deleteProperty(document, "elementFromPoint") }
+  })
+
 })
 
 describe("Settings › People & teams: teams are edited on the Chart (DECISIONS §4)", () => {
@@ -81,7 +115,7 @@ describe("Settings › People & teams: teams are edited on the Chart (DECISIONS 
     expect(screen.queryByRole("menu")).toBeNull()
     expect(current.org.workflowRoleTeams!["r-sec"]).toBe("workflow-marketing")
     expect(within(zone("workflow-marketing")).queryByRole("button")).toBeTruthy()
-    fireEvent.click(within(screen.getByRole("status")).getByRole("button", { name: "Undo" }))
+    fireEvent.click(within(screen.getByTestId("role-move-status")).getByRole("button", { name: "Undo" }))
     expect(current.org.workflowRoleTeams!["r-sec"]).toBe("workflow-operations")
     // Escape closes the menu and returns to its button; "Edit Operations" opens the team.
     const button = screen.getByRole("button", { name: "Team for Secretary: Operations" })
@@ -119,7 +153,7 @@ describe("Settings › People & teams: teams are edited on the Chart (DECISIONS 
 
   it("deletes a preset team with the move dialog, saving a workflow version, and Undo brings it back", () => {
     show(base(), <PeopleSettings />)
-    fireEvent.click(screen.getByRole("button", { name: "Finance · 12 steps, edit team" }))
+    fireEvent.click(screen.getByRole("button", { name: "Finance, edit team" }))
     fireEvent.click(within(inspector()).getByRole("button", { name: "Delete team" }))
     const dialog = screen.getByRole("dialog", { name: "Delete Finance?" })
     expect(dialog.textContent).toContain("Events already made keep their own copy.")
@@ -129,17 +163,17 @@ describe("Settings › People & teams: teams are edited on the Chart (DECISIONS 
     expect(screen.queryByRole("dialog")).toBeNull()
     expect(current.org.workflowTeams!.map(t => t.name)).toEqual(["Club leadership", "Operations", "Marketing"])
     expect(current.org.workflowRoleTeams!["r-fin"]).toBe("workflow-operations")
-    expect(screen.getByRole("button", { name: "Club leadership · 13 steps, edit team" })).toBeTruthy()
+    expect(screen.getByRole("button", { name: "Club leadership, edit team" })).toBeTruthy()
     expect(screen.queryByTestId("roles-inspector")).toBeNull()
     fireEvent.click(within(screen.getByTestId("team-deleted")).getByRole("button", { name: "Undo" }))
     expect(current.org.workflowTeams!.map(t => t.name)).toEqual(["Club leadership", "Operations", "Marketing", "Finance"])
     expect(current.org.workflowRoleTeams!["r-fin"]).toBe("workflow-finance")
-    expect(screen.getByRole("button", { name: "Finance · 12 steps, edit team" })).toBeTruthy()
+    expect(screen.getByRole("button", { name: "Finance, edit team" })).toBeTruthy()
   })
 
   it("Escape closes the delete dialog without deleting", () => {
     show(base(), <PeopleSettings />)
-    fireEvent.click(screen.getByRole("button", { name: "Marketing · 8 steps, edit team" }))
+    fireEvent.click(screen.getByRole("button", { name: "Marketing, edit team" }))
     fireEvent.click(within(inspector()).getByRole("button", { name: "Delete team" }))
     fireEvent.keyDown(document, { key: "Escape" })
     expect(screen.queryByRole("dialog")).toBeNull()
@@ -150,7 +184,7 @@ describe("Settings › People & teams: teams are edited on the Chart (DECISIONS 
     show(base("sam"), <PeopleSettings />)
     expect(screen.queryByRole("button", { name: "+ Team" })).toBeNull()
     expect(screen.queryByTestId("team-menu-button")).toBeNull()
-    fireEvent.click(screen.getByRole("button", { name: "Finance · 12 steps, show team" }))
+    fireEvent.click(screen.getByRole("button", { name: "Finance, show team" }))
     expect(within(inspector()).queryByRole("textbox")).toBeNull()
     expect(within(inspector()).queryByRole("button", { name: "Delete team" })).toBeNull()
   })

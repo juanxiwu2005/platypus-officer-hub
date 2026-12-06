@@ -3,7 +3,7 @@ import { seedDemo } from "../data/seed"
 import { reducer } from "../data/store"
 import { whyRefused } from "../data/settings"
 import { defaultTeamFor, ensureWorkflowPresetTeams, withWorkflowTeams } from "../data/workflowTeamDefaults"
-import { currentRunTeams, deleteTeamProblem, newTeam, nextTeamName, teamNameError, teamSnapshot, teamStepCounts, teamWorkflowUse, withRoleTeam } from "../data/workflowTeamSettings"
+import { currentRunTeams, deleteTeamProblem, newTeam, nextTeamName, teamNameError, teamSnapshot, teamWorkflowUse, withRoleTeam } from "../data/workflowTeamSettings"
 import { getWorkflowTemplates, instantiateWorkflowTemplate, STANDARD_WORKFLOW_TEMPLATE_ID } from "../data/workflowTemplates"
 import { addRole, canRemoveRole, reportsToChoices } from "../data/roleEdits"
 import { applyForPerson } from "../server/core"
@@ -12,20 +12,6 @@ import type { DemoState, Event, WorkflowTeam, WorkflowTemplate } from "../data/t
 const demo = (): DemoState => ensureWorkflowPresetTeams(seedDemo(undefined, "v2"))
 const event: Event = { id: "team-visit", name: "Fictional speaker event", date: "2027-04-12", type: "speaker", headcount: 30, venue: "campus", food: "none", funding: "none", speaker: true, checks: { speaker: true }, goalId: null, playbookId: "seo-event" }
 const ids = { lead: "workflow-leadership", ops: "workflow-operations", mkt: "workflow-marketing", fin: "workflow-finance" }
-
-describe("Roles & teams: step counts", () => {
-  it("counts the default template's steps per team (preset grouping of General event)", () => {
-    expect(teamStepCounts(demo())).toEqual({ templateName: "General event", counts: { [ids.lead]: 1, [ids.ops]: 25, [ids.mkt]: 8, [ids.fin]: 12 } })
-  })
-  it("uses the latest saved version of the default template before its draft", () => {
-    const s = demo()
-    const step = { key: "only", title: "Only task", why: "", source: "", phase: "plan", fn: "programs", estDays: 1, tier: "light" } as WorkflowTemplate["versions"][number]["steps"][number]
-    const template: WorkflowTemplate = { id: "custom", updatedOn: s.today, versions: [{ version: 1, savedOn: s.today, name: "Mixer", kind: "custom", steps: [step], teamMap: { version: 1, workflowId: "custom", stepTeams: { only: ids.mkt } } }], draft: { baseVersion: 1, name: "Mixer draft", kind: "custom", steps: [step], teamMap: { version: 1, workflowId: "custom", stepTeams: { only: ids.fin } } } }
-    const withCustom = { ...s, org: { ...s.org, workflowTemplates: [template], defaultWorkflowTemplateId: "custom" } }
-    expect(teamStepCounts(withCustom)).toEqual({ templateName: "Mixer", counts: { [ids.mkt]: 1 } })
-    expect(teamStepCounts({ ...withCustom, org: { ...withCustom.org, workflowTemplates: [{ ...template, versions: [] }] } })).toEqual({ templateName: "Mixer draft", counts: { [ids.fin]: 1 } })
-  })
-})
 
 describe("Roles & teams: deleting a team (DECISIONS §4, §11.6, §11.17)", () => {
   it("deletes a preset team: its roles and its steps move, a new workflow version is saved after the old one", () => {
@@ -46,7 +32,7 @@ describe("Roles & teams: deleting a team (DECISIONS §4, §11.6, §11.17)", () =
     expect(Object.values(latest.teamMap!.stepTeams).filter(id => id === ids.lead)).toHaveLength(13)
     expect(Object.values(latest.teamMap!.stepTeams)).not.toContain(ids.fin)
     expect(teamWorkflowUse(gone, ids.fin)).toEqual({ tasks: 0, workflows: 0 })
-    expect(teamStepCounts(gone).counts).toEqual({ [ids.lead]: 13, [ids.ops]: 25, [ids.mkt]: 8 })
+    expect([ids.lead, ids.ops, ids.mkt].map(team => teamWorkflowUse(gone, team).tasks)).toEqual([13, 25, 8])
     // A new event uses the new version and runs with the teams that are left.
     expect(instantiateWorkflowTemplate(gone, event, { templateId: STANDARD_WORKFLOW_TEMPLATE_ID }).error).toBeUndefined()
     // The load migration does not bring the deleted preset team back.
@@ -91,7 +77,7 @@ describe("Roles & teams: deleting a team (DECISIONS §4, §11.6, §11.17)", () =
     // The version before the deletion is saved again as the newest one; every version stays in the history.
     expect(latest(back).version).toBe(latest(gone).version + 1)
     expect(latest(back).teamMap!.stepTeams).toEqual(latest(led).teamMap!.stepTeams)
-    expect(teamStepCounts(back).counts).toEqual(teamStepCounts(led).counts)
+    expect(teamWorkflowUse(back, ids.fin)).toEqual(teamWorkflowUse(led, ids.fin))
     // Nothing more to undo; a team that took its name since blocks it.
     expect(reducer(back, { type: "undoDeleteTeam", teamId: ids.fin })).toBe(back)
     const taken = reducer(gone, { type: "saveRoles", roles: gone.roles, teams: [...gone.org.workflowTeams!, { id: "other", name: "Finance" }], roleTeams: gone.org.workflowRoleTeams! })

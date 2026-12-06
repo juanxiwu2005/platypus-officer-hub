@@ -1,19 +1,17 @@
-import { Suspense, lazy, useCallback, useRef, useState } from "react"
+import { useCallback, useRef, useState } from "react"
 import { useStore } from "../../data/store"
 import { can, isOfficer } from "../../data/capabilities"
 import { directoryProblem, type DirectoryEntry } from "../../data/settings"
 import type { DemoState, Role, WorkflowTeam } from "../../data/types"
-import { deleteTeamProblem, teamNameError, type TeamSnapshot } from "../../data/workflowTeamSettings"
+import { deleteTeamProblem, teamNameError, teamOfRole, type TeamSnapshot } from "../../data/workflowTeamSettings"
 import { sameJson } from "../../lib/sameJson"
-import type { PersonPatch } from "../../data/roleEdits"
-import { ClosedRoles, RoleTools } from "../../pages/HandoffRoleChanges"
+import { patchRole, type PersonPatch } from "../../data/roleEdits"
+import { ClosedRoles, ROLE_TOOLS_ENABLED, RoleTools } from "../../pages/HandoffRoleChanges"
 import { InviteLink } from "./InviteLink"
 import { useManagedBy } from "./ManagedBy"
-import { PeopleChart, type PeopleView } from "./RolesTeams"
+import { PeopleChart } from "./RolesTeams"
 import { SettingsSection } from "./SettingsSection"
 import { useSectionSave, type SaveState } from "./useSectionSave"
-
-const NewOfficers = lazy(() => import("./NewOfficers"))
 
 /** The officer directory: the contact fields of everyone who holds a role now. */
 export const directoryOf = (s: Pick<DemoState, "people" | "roles">): DirectoryEntry[] =>
@@ -39,28 +37,15 @@ export function saveRolesAction(saved: Pick<DemoState, "roles" | "org">, draft: 
   return { type: "saveRoles" as const, roles: draft.roles, ...(teamsChanged ? { teams: draft.teams, roleTeams } : {}) }
 }
 
-/**
- * Settings › People & teams (DECISIONS §4; Settings overhaul ②B/③B): the chart or contact list with its editor, closed roles, and
- * the invite link. Roles and teams save together with saveRoles, officers' contact fields with saveDirectory, each through
- * useSectionSave; the section shows one save line. Deleting a team saves at once (deleteTeam) and offers Undo (undoDeleteTeam).
- * Everyone can explore it. Whoever may change roles (`roles.edit`) can change it.
- * "Change this role" (move work, close the role) saves at once, so a pending rename is saved first: closing a role just renamed closes it
- * under its new title. Deleting a team saves pending changes first, the same way.
- * Its third view, New officers (DECISIONS §8), holds the handover readings and the onboarding checklist, which save themselves and
- * follow `onboarding.edit`; the section's save line and read-only line belong to the Chart and Contact list. Settings keeps the
- * open view in `?view=` (`view`, `onView`); without them the view is kept here.
- */
-export default function PeopleSettings({ view: viewIn, onView }: { view?: PeopleView; onView?: (view: PeopleView) => void } = {}) {
+/** Save the organization chart and directory edits, with a shared status and Undo. */
+export default function PeopleSettings() {
   const { state, trySave, tryDispatch, getState } = useStore()
-  const [ownView, setOwnView] = useState<PeopleView>("chart")
-  const view = viewIn ?? ownView
-  const showView = useCallback((next: PeopleView) => { if (onView) onView(next); else setOwnView(next) }, [onView])
-  const officers = view === "officers"
   const managedBy = useManagedBy("roles.edit")
   const readOnly = !!managedBy
   const structure = useSectionSave<Structure>({ saved: structureOf(state), save: next => trySave(saveRolesAction(getState(), next)) })
   const directory = useSectionSave<DirectoryEntry[]>({ saved: directoryOf(state), save: entries => trySave({ type: "saveDirectory", entries }) })
   const [last, setLast] = useState<"roles" | "directory" | "delete">("roles")
+  const [moveMessage, setMoveMessage] = useState<string | null>(null)
   const [deleted, setDeleted] = useState<{ teamId: string; name: string; failed?: boolean } | null>(null)
   const status = last === "roles" ? combinedStatus(structure.status, directory.status) : combinedStatus(directory.status, structure.status)
   const people = state.people.map(p => { const e = directory.value.find(x => x.id === p.id); return e ? { ...p, ...e } : p })
@@ -68,9 +53,29 @@ export default function PeopleSettings({ view: viewIn, onView }: { view?: People
   const { set: setStructure, flush: flushStructure } = structure
   const draft = useRef(structure.value)
   draft.current = structure.value
-  const onRoles = useCallback((next: Role[], now = false) => { setLast("roles"); setDeleted(null); setStructure(v => ({ ...v, roles: next }), now) }, [setStructure])
-  const onTeams = useCallback((next: TeamSnapshot, now = false) => { setLast("roles"); setDeleted(null); setStructure(v => ({ ...v, teams: next.teams, roleTeams: next.roleTeams }), now) }, [setStructure])
-  const onPerson = (personId: string, patch: PersonPatch) => { setLast("directory"); setDeleted(null); directory.set(entries => entries.map(e => e.id === personId ? { ...e, ...patch } : e)) }
+  const startStructureEdit = useCallback((message: string | null = null) => { setLast("roles"); setDeleted(null); setMoveMessage(message) }, [])
+  const onRoles = useCallback((next: Role[], now = false) => { startStructureEdit(); setStructure(v => ({ ...v, roles: next }), now) }, [setStructure, startStructureEdit])
+  const onAddRole = useCallback((role: Role) => {
+    startStructureEdit()
+    setStructure(v => ({ ...v, roles: [...v.roles, role], roleTeams: { ...v.roleTeams, [role.id]: "" } }), true)
+  }, [setStructure, startStructureEdit])
+  const designate = useCallback((roleId: string, enabled: boolean) => {
+    const current = getState()
+    if (!can(current, "roles.setFunction")) return
+    const role = draft.current.roles.find(r => r.id === roleId)
+    if (!role || (enabled ? ["president", "finance", "advisor", "vice_president"].includes(role.fn) : role.fn !== "vice_president")) return
+    startStructureEdit()
+    setStructure(v => ({
+      ...v,
+      roles: patchRole(v.roles, roleId, { fn: enabled ? "vice_president" : "programs" }),
+      roleTeams: { ...v.roleTeams, [role.id]: teamOfRole(current, v, role) },
+    }), true)
+  }, [getState, setStructure, startStructureEdit])
+  const onTeams = useCallback((next: TeamSnapshot, now = false, message?: string) => {
+    startStructureEdit(message)
+    setStructure(v => ({ ...v, teams: next.teams, roleTeams: next.roleTeams }), now)
+  }, [setStructure, startStructureEdit])
+  const onPerson = (personId: string, patch: PersonPatch) => { setLast("directory"); setDeleted(null); setMoveMessage(null); directory.set(entries => entries.map(e => e.id === personId ? { ...e, ...patch } : e)) }
   // A change that was refused or not stored must be fixed first: deleting a team next to it could bring the team back on its next save.
   const deleteBlocked = structure.status.kind === "refused" || structure.status.kind === "failed" ? "Fix or undo the change above first." : null
   const onDeleteTeam = useCallback((teamId: string, rolesTo: string, tasksTo: string): string | null => {
@@ -86,7 +91,7 @@ export default function PeopleSettings({ view: viewIn, onView }: { view?: People
     const why = deleteTeamProblem(saved, teamId, rolesTo, tasksTo)
     if (why) return why
     if (!tryDispatch({ type: "deleteTeam", teamId, rolesTo, tasksTo })) return "The team could not be deleted. Try again."
-    setLast("delete"); setDeleted({ teamId, name })
+    setLast("delete"); setMoveMessage(null); setDeleted({ teamId, name })
     return null
   }, [flushStructure, getState, setStructure, tryDispatch])
   const undoDelete = () => {
@@ -100,10 +105,14 @@ export default function PeopleSettings({ view: viewIn, onView }: { view?: People
   const invite = can(state, "invite") && <details className="rt-invite" data-testid="invite-officers"><summary className="btn small">Officer setup preview</summary><div className="rt-invite-panel"><InviteLink code={state.org.inviteCode} /></div></details>
   const roleTools = useCallback((roleId: string) => <div className="form-stack" onClickCapture={flushStructure}><RoleTools roleId={roleId} /></div>, [flushStructure])
 
-  return <SettingsSection title="People & teams" testId="people-settings" status={readOnly || deleteLine || officers ? undefined : status} actions={(invite || deleteLine) ? <>{deleteLine}{invite}</> : undefined} readOnly={officers ? null : managedBy} keepBodyInteractive>
+  const moved = last === "roles" && moveMessage && structure.status.kind === "saved" ? structure.status : null
+  const moveStatus = <div className="rt-move-status" role="status" data-testid="role-move-status">
+    {moved && <>{moveMessage} <button type="button" className="link" onClick={moved.undo}>Undo</button></>}
+  </div>
+  return <SettingsSection title="People & teams" testId="people-settings" status={readOnly || deleteLine || moved ? undefined : status} actions={(invite || deleteLine) ? <>{deleteLine}{invite}</> : undefined} readOnly={managedBy} keepBodyInteractive>
     <div className="pp-body">
-      <PeopleChart view={view} onView={showView} officers={<Suspense fallback={<p className="st-loading">Loading checklist…</p>}><NewOfficers /></Suspense>} roles={structure.value.roles} teams={structure.value.teams} roleTeams={structure.value.roleTeams} people={people} onRoles={onRoles} onTeams={onTeams} onDeleteTeam={onDeleteTeam} deleteBlocked={deleteBlocked} onPerson={onPerson} readOnly={readOnly} fieldError={problem} roleTools={roleTools} />
-      {!officers && <ClosedRoles />}
+      <PeopleChart roles={structure.value.roles} teams={structure.value.teams} roleTeams={structure.value.roleTeams} people={people} onRoles={onRoles} onAddRole={onAddRole} onVicePresident={designate} onTeams={onTeams} onDeleteTeam={onDeleteTeam} deleteBlocked={deleteBlocked} onPerson={onPerson} readOnly={readOnly} fieldError={problem} roleTools={ROLE_TOOLS_ENABLED ? roleTools : undefined} moveStatus={moveStatus} />
+      <ClosedRoles />
     </div>
   </SettingsSection>
 }
