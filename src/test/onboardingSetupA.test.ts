@@ -3,7 +3,7 @@ import { seedDemo } from "../data/seed"
 import { reducer } from "../data/store"
 import type { Role } from "../data/types"
 import { WORKFLOW_PRESET_TEAMS, applySetupTeams } from "../data/workflowTeamDefaults"
-import { teamSnapshot, teamStepCounts } from "../data/workflowTeamSettings"
+import { teamSnapshot, teamWorkflowUse } from "../data/workflowTeamSettings"
 import { freshDraft } from "../onboarding/draft"
 import { chartLayout, nextRoleId } from "../onboarding/founder/setup/chart"
 import { addGroup, addRoleUnder, defaultGroup, groupOf, groupsError, isPresetGroup, presetGroups, removeGroup, rolesForStart, sampleNames, setupRoleTeams } from "../onboarding/founder/setup/groups"
@@ -121,9 +121,8 @@ describe("Continue on Who does what: the club the rest of the app reads", () => 
   })
   it("keeps the standard event steps with the renamed preset groups (Settings → Workflow counts them)", () => {
     const { next } = setUp()
-    const { counts } = teamStepCounts(next)
-    expect(counts["workflow-marketing"]).toBeGreaterThan(0)
-    expect(counts["workflow-finance"]).toBeGreaterThan(0)
+    expect(teamWorkflowUse(next, "workflow-marketing").tasks).toBeGreaterThan(0)
+    expect(teamWorkflowUse(next, "workflow-finance").tasks).toBeGreaterThan(0)
   })
   it("starts reminders on automatic sending and creates no first event", () => {
     const { next } = setUp()

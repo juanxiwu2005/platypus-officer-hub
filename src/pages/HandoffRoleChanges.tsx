@@ -51,13 +51,16 @@ export function StarterQuestions({ roleId }: { roleId: string }) {
   </div>
 }
 
+// Settings redesign acceptance round 1 (ACCEPTANCE_FIX_PLAN.md §1.1 P3).
+export const ROLE_TOOLS_ENABLED = false
+
 /**
  * Settings → Roles & teams, under the selected role in the inspector (Juanxi, 2026-11-29): change the role, and for a role
  * with no history yet, its starter questions. Both stay folded so the inspector stays short. Presidents and vice presidents only.
  */
 export function RoleTools({ roleId }: { roleId: string }) {
   const { state } = useStore(); const { canNudge } = useViewer()
-  if (!canNudge || !state.roles.some(r => r.id === roleId)) return null
+  if (!ROLE_TOOLS_ENABLED || !canNudge || !state.roles.some(r => r.id === roleId)) return null
   const d = roleDossier(state, roleId)
   const fresh = !d.blocks.inFlight.length && !d.blocks.people.length
   return <>

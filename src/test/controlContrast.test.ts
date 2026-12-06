@@ -171,9 +171,4 @@ describe("form-control borders", () => {
     expect(controlBorders).toBeGreaterThan(6)
     expect(offenders).toEqual([])
   })
-  it("Settings > Roles & teams inline cells show a border on hover and an inner accent ring on focus", () => {
-    expect(stylesCss).toContain(".tbl.roles-table :is(input, select):hover { border-color: var(--control-line);")
-    expect(stylesCss).toContain(".tbl.roles-table :is(input, select):focus { box-shadow: inset 0 0 0 2px var(--accent); }")
-    expect(stylesCss).not.toMatch(/\.tbl\.roles-table :is\(input, select\) \{[^}]*border: 0;/)
-  })
 })

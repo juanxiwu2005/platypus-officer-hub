@@ -377,33 +377,6 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); }
 .contribution-board { padding: 0; margin: 0; list-style: none; }
 .contribution-board > li { border-bottom: 1px solid var(--line); padding-block: 12px; display: grid; gap: 8px; }
 .notice { padding: 12px 14px; border-radius: var(--r-md); background: var(--accent-soft); color: var(--accent-ink); font-size: var(--fs-sm); }
-.roles-manager { display: grid; gap: var(--s5); min-width: 0; }
-.roles-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s5); }
-.roles-actions > p { margin: 0; }
-/* Contain the wide table's sticky cells inside its own scroller. Without this,
-   Chromium expands the mobile layout viewport to the table's off-screen width. */
-.roles-table-wrap { min-width: 0; max-width: 100%; overflow-x: auto; contain: paint; container-type: inline-size; border: 1px solid var(--line); border-radius: var(--r-md); }
-.roles-table { width: max-content; min-width: 100%; margin: 0; table-layout: auto; }
-.roles-table th, .roles-table td { white-space: nowrap; }
-.roles-table th:first-child, .roles-table td:first-child { position: sticky; left: 0; z-index: var(--z-raised); background: var(--surface); box-shadow: 1px 0 0 var(--line); }
-.roles-table th:first-child { z-index: var(--z-sticky); background: var(--surface-2); }
-/* Inline cells: no visible border at rest; a transparent 1px border (padding 1px smaller, so the box keeps its size) turns
-   --control-line on hover to show the cell is editable. The outer focus ring would be clipped by the scrolling wrapper,
-   so focus is an inner 2px --accent ring (as in src/reminders/draft-editor.css). :focus, like the shared field rule. */
-.tbl.roles-table :is(input, select) { box-sizing: border-box; max-width: 30ch; border: 1px solid transparent; background-color: transparent; color: var(--ink); }
-.tbl.roles-table :is(input, select):hover { border-color: var(--control-line); background-color: transparent; }
-.tbl.roles-table :is(input, select):focus { box-shadow: inset 0 0 0 2px var(--accent); }
-.roles-table input[type="tel"] { max-width: 18ch; }
-.roles-table input[inputmode="numeric"] { max-width: 12ch; }
-.roles-table tr.is-open td { border-bottom-color: transparent; }
-.role-name { display: block; color: var(--ink); font-weight: 600; }
-.role-value { display: block; max-width: 30ch; overflow: hidden; text-overflow: ellipsis; }
-.role-actions-cell { white-space: nowrap; }
-.role-actions-cell .btn + .btn { margin-left: var(--s2); }
-.role-detail td { position: static !important; padding: 0 !important; white-space: normal; background: var(--surface-2) !important; box-shadow: none !important; }
-/* The duties panel stays in the visible part of a sideways-scrolled table: pinned left, as wide as the table window. */
-.role-detail > td > div { position: sticky; left: 0; box-sizing: border-box; width: 100cqi; display: grid; gap: var(--s3); padding: var(--s5) var(--s6); border-top: 1px solid var(--line); }
-.role-detail p { margin: 0; max-width: 78ch; }
 .role-rows { display: grid; gap: var(--s5); container-type: inline-size; }
 .form-stack fieldset.role-row { position: relative; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: var(--s4); align-items: end; padding: var(--s5); }
 .role-row .role-duties { grid-column: 1 / -1; }
