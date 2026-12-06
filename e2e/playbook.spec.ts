@@ -497,7 +497,22 @@ test("only the president or VP can delete; an author keeps Edit on their own tip
   await r.locator("[data-kind=club]").click()
   await expect(detail(page).getByTestId("pb-detail-foot").getByRole("button")).toHaveText(["This is wrong"])
   await detail(page).getByTestId("pb-report").click()
-  await detail(page).getByTestId("pb-report-form").getByLabel("Out of date").check()
+  const form = detail(page).getByTestId("pb-report-form")
+  await form.getByLabel("Out of date").check()
+  await form.getByRole("textbox").fill("Check the current deadline.")
+  await page.evaluate(() => {
+    const write = Storage.prototype.setItem
+    Storage.prototype.setItem = function (key, value) {
+      if (key === "platypus.v1.demo" && value.includes('"answerId":"pa-2","reason":"outdated"')) {
+        Storage.prototype.setItem = write
+        throw new DOMException("Simulated report save refusal", "QuotaExceededError")
+      }
+      write.call(this, key, value)
+    }
+  })
+  await detail(page).getByTestId("pb-report-send").click()
+  await expect(form.getByRole("alert")).toHaveText("The report could not be saved. Try again.")
+  await expect(form.getByRole("textbox")).toHaveValue("Check the current deadline.")
   await detail(page).getByTestId("pb-report-send").click()
   await expect(detail(page).getByTestId("pb-my-report")).toBeVisible()
   await expect(detail(page).getByTestId("pb-report")).toHaveCount(0)
@@ -517,6 +532,7 @@ test("only the president or VP can delete; an author keeps Edit on their own tip
   await expect(reports).toContainText("Out of date")
   await reports.getByRole("link", { name: "Open answer" }).click()
   await expect(detail(page).getByTestId("pb-reports")).toContainText("1 open")
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - (visualViewport?.width ?? innerWidth))).toBeLessThanOrEqual(1)
   await detail(page).getByRole("button", { name: "Delete", exact: true }).click()
   await detail(page).getByTestId("pb-delete-yes").click()
   await page.getByRole("button", { name: "Close details" }).click()
