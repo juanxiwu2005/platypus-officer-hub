@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState, type MutableRefObject, type ReactNode } from "react"
+import { useCallback, useEffect, useRef, useState, type MutableRefObject, type ReactNode } from "react"
 import { useStore } from "../../data/store"
 import type { StepTemplate, WorkflowBranch, WorkflowTemplate, WorkflowTemplateDraft, WorkflowMilestoneGraph, WorkflowQuestionSetting, DemoState } from "../../data/types"
 import { getWorkflowTemplates, originalWorkflowPreset, publishedWorkflowTemplates, STANDARD_WORKFLOW_TEMPLATE_ID, workflowTemplatePublishError } from "../../data/workflowTemplates"
@@ -81,11 +81,6 @@ function TemplateEditor({ template, archived, picker, badges, onSelect, flush, n
   const [versionToRestore, setVersionToRestore] = useState<number | null>(null)
   const [replacement, setReplacement] = useState("")
   const [savingAction, setSavingAction] = useState(false)
-  const managerTitle = useId()
-  const actionsRef = useRef<HTMLDivElement>(null)
-  const managerHeading = useRef<HTMLHeadingElement>(null)
-  const closeManager = () => { setManaging(false); actionsRef.current?.querySelector<HTMLButtonElement>('[aria-haspopup="menu"]')?.focus() }
-  useEffect(() => { if (managing) managerHeading.current?.focus() }, [managing])
   // After Discard draft / Restore preset the reloaded editor content is not an edit: autosave must not write it back.
   const reloaded = useRef<string | null>(JSON.stringify(draft))
   const saved = rawDraftOf(template)
@@ -204,7 +199,7 @@ function TemplateEditor({ template, archived, picker, badges, onSelect, flush, n
   return <div className="form-stack wfl-editor" data-testid="workflow-template-editor">
     <header className="wfl-header">
       {picker}
-      <div className="wfl-actions" ref={actionsRef}>
+      <div className="wfl-actions">
         <MenuButton label="Workflow actions" items={[
           ...newWorkflowActions,
           { label: "Duplicate workflow", onSelect: duplicate },
@@ -223,11 +218,7 @@ function TemplateEditor({ template, archived, picker, badges, onSelect, flush, n
     {/* REVIEW §4 save hint: drafts save on their own, but only a saved version reaches new events. */}
     <p className="small muted wfl-save-hint">New events use the last saved version{latest ? ` (Version ${latest.version})` : ""}. Save version to use these changes.</p>
     {error && <p role="alert">{error}{saveFailed && <> <button type="button" className="link" onClick={() => save()}>Retry saving</button></>}</p>}
-    {managing && <section className="wfl-versions form-stack" aria-labelledby={managerTitle} onKeyDown={event => {
-      if (event.key === "Escape") { event.stopPropagation(); closeManager() }
-    }}>
-      <div className="wfl-version-row"><h3 id={managerTitle} tabIndex={-1} ref={managerHeading}>Manage versions</h3>
-        <button type="button" className="btn small" onClick={closeManager}>Close versions</button></div>
+    {managing && <ConfirmDialog title="Manage versions" cancelLabel="Close versions" wide onCancel={() => setManaging(false)}>
       <p className="small muted">{canDiscard ? "Draft in progress" : "No draft"} · {isDefault ? "Default workflow" : "Available to choose"} · Used by {eventsUsing()} {eventsUsing() === 1 ? "event" : "events"}</p>
       {template.versions.length > 0 && <ul className="wfl-version-list">
         {[...template.versions].reverse().map(version => <li className="wfl-version-row" key={version.version}>
@@ -250,7 +241,7 @@ function TemplateEditor({ template, archived, picker, badges, onSelect, flush, n
           <button type="button" className="btn small" aria-label={`Restore ${templateName(item)}`} disabled={savingAction} onClick={() => void restoreArchived(item.id)}>Restore</button>
         </li>)}</ul>
       </details>}
-    </section>}
+    </ConfirmDialog>}
     {confirming === "default" && <ConfirmDialog title="Use as default workflow?" message={`New event forms will start with the latest saved version of ${latest?.name ?? draft.name}. Open forms retain their selected version.`} confirmLabel="Set default" confirmDisabled={savingAction} onConfirm={() => void useByDefault()} onCancel={() => { if (!savingAction) setConfirming(null) }} />}
     {confirming === "delete" && <ConfirmDialog title="Delete workflow?" message={`Remove ${draft.name || "this workflow"} from new event choices? Existing events keep their saved version. You can restore it in Manage versions.`} confirmLabel="Delete workflow" danger confirmDisabled={savingAction || (isDefault && !replacement)} onConfirm={() => void archive()} onCancel={() => { if (!savingAction) setConfirming(null) }}>
       {isDefault && <label>Replacement default<select aria-label="Replacement default" value={replacement} onChange={event => setReplacement(event.target.value)}>

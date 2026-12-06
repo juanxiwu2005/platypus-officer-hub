@@ -38,7 +38,9 @@ test("the preset can lose Check-in, save a version, restore the original preset 
   expect((await preset(page)).versions.at(-1)!.steps.some(step => step.key === "checkin")).toBe(false)
 
   await openMenu(page, "Workflow actions", "Manage versions")
-  const restoreAction = settings.getByRole("button", { name: "Restore Platypus preset", exact: true })
+  const manager = page.getByRole("dialog", { name: "Manage versions" })
+  await expect(manager.getByRole("heading", { name: "Manage versions" })).toBeFocused()
+  const restoreAction = manager.getByRole("button", { name: "Restore Platypus preset", exact: true })
   await restoreAction.click()
   const restore = page.getByRole("dialog", { name: "Restore preset" })
   await expect(restore).toContainText("Restore the original Platypus preset? This replaces the current draft. Saved versions and activities are not changed. Save version to keep it.")
@@ -56,7 +58,7 @@ test("the preset can lose Check-in, save a version, restore the original preset 
   await expect.poll(async () => (await preset(page)).draft?.steps.some(step => step.key === "checkin")).toBe(true)
   expect((await preset(page)).versions).toHaveLength(2)
 
-  await settings.getByRole("button", { name: "Discard draft", exact: true }).click()
+  await manager.getByRole("button", { name: "Discard draft", exact: true }).click()
   const discard = page.getByRole("dialog", { name: "Discard draft" })
   await expect(discard).toContainText("Discard this draft? The editor goes back to Version 2. Saved versions and activities are not changed.")
   await discard.getByRole("button", { name: "Discard draft", exact: true }).click()
@@ -66,7 +68,10 @@ test("the preset can lose Check-in, save a version, restore the original preset 
   await page.waitForTimeout(900)
   expect((await preset(page)).draft).toBeUndefined()
   await expect(settings.getByRole("list", { name: "Template status" })).not.toContainText("Draft")
-  await expect(settings.getByRole("button", { name: "Discard draft", exact: true })).toHaveCount(0)
+  await expect(manager.getByRole("button", { name: "Discard draft", exact: true })).toHaveCount(0)
+  await page.keyboard.press("Escape")
+  await expect(manager).toHaveCount(0)
+  await expect(settings.getByRole("button", { name: "Workflow actions", exact: true })).toBeFocused()
 })
 
 test("dropping outside any deadline cell keeps the workflow intact", async ({ page, isMobile }) => {
