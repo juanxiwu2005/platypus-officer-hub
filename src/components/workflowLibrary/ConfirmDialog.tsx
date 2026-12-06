@@ -31,7 +31,8 @@ export function ConfirmDialog({ title, message, confirmLabel, cancelLabel = "Can
     if (confirmLabel) cancelButton.current?.focus()
     else heading.current?.focus()
     const keys = (event: KeyboardEvent) => {
-      if (dialog.closest("[inert]")) return
+      const front = [...document.querySelectorAll("[aria-modal='true'].wfl-dialog")].at(-1)
+      if (front !== dialog) return
       trapTabKey(event, dialog)
       if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); cancel.current() }
     }

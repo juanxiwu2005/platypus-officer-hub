@@ -48,29 +48,12 @@ export async function insertedKey(page: Page, before: string[]) {
   return (await savedWorkflow(page)).steps.find(step => !before.includes(step.key))!.key
 }
 
-export const menuTrigger = (page: Page, trigger: string) => page.getByTestId("workflow-settings").getByRole("button", { name: ["New workflow", "Versions"].includes(trigger) ? "Workflow actions" : trigger, exact: true }).and(page.locator("[aria-haspopup=menu]"))
+export const menuTrigger = (page: Page, trigger: string) => page.getByTestId("workflow-settings").getByRole("button", { name: trigger, exact: true }).and(page.locator("[aria-haspopup=menu]"))
 /** Header and toolbar actions live in disclosure menus ("Workflow actions", "Add"); items are role="menuitem". */
 export async function openMenu(page: Page, trigger: string, item: string) {
   const settings = page.getByTestId("workflow-settings")
   await menuTrigger(page, trigger).click()
   await settings.getByRole("menu").getByRole("menuitem", { name: item, exact: true }).click()
-}
-/** Each lane has a team pill ("<Team> · N steps, edit branch") with a stable testid. */
-export const branchPill = (page: Page, branchId: string) => page.getByTestId(`workflow-branch-pill-${branchId}`)
-export async function openBranch(page: Page, branchId: string) {
-  await branchPill(page, branchId).click()
-  return page.getByTestId("workflow-builder-details")
-}
-/** The canvas no longer has a team select: open the branch and choose its team in Details. */
-export async function setBranchTeam(page: Page, branchId: string, teamId: string) {
-  const details = await openBranch(page, branchId)
-  await details.getByRole("combobox", { name: "Team", exact: true }).selectOption(teamId)
-  return details
-}
-/** The selected value of a branch's Details "Team" select. */
-export async function branchTeamValue(page: Page, branchId: string) {
-  const details = await openBranch(page, branchId)
-  return details.getByRole("combobox", { name: "Team", exact: true })
 }
 /**
  * "Paste tasks" (REVIEW §4, Dec 5 2026) replaced Quick entry: one task per line, one team and one deadline. It adds no

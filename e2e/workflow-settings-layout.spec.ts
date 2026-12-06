@@ -55,7 +55,7 @@ test("task labels wrap at word boundaries or existing hyphens", async ({ page })
   expect(broken).toEqual([])
 })
 
-test("the header groups saved workflows, the Versions menu closes with Escape back to its button, and there is no Save draft or Teams", async ({ page }) => {
+test("the header groups saved workflows and Workflow actions closes with Escape back to its button", async ({ page }) => {
   await open(page)
   await openMenu(page, "Workflow actions", "New workflow")
   await expect(page.getByLabel("Workflow name", { exact: true })).toHaveValue("Untitled workflow")
@@ -64,7 +64,7 @@ test("the header groups saved workflows, the Versions menu closes with Escape ba
   await expect(picker.locator('optgroup[label="Platypus preset"] option')).toHaveText([/^General event( · Draft)?$/])
   await expect(picker.locator('optgroup[label="Your organization"] option')).toContainText(["Untitled workflow · Draft"])
   await expect(page.getByTestId("workflow-settings").getByRole("button", { name: "Save draft", exact: true })).toHaveCount(0)
-  const more = menuTrigger(page, "Versions")
+  const more = menuTrigger(page, "Workflow actions")
   await more.click()
   await expect(more).toHaveAttribute("aria-expanded", "true")
   const menu = page.getByTestId("workflow-settings").getByRole("menu")
