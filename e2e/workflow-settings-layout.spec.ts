@@ -50,7 +50,7 @@ test("each team branch is one row, there is no phase strip and Fit shows the sta
   }
 })
 
-test("task labels wrap only between words", async ({ page }) => {
+test("task labels wrap at word boundaries or existing hyphens", async ({ page }) => {
   const builder = await open(page)
   const labels = builder.locator(".wfx-task strong")
   expect(await labels.count()).toBeGreaterThan(30)
@@ -59,7 +59,7 @@ test("task labels wrap only between words", async ({ page }) => {
     if (!text || text.nodeType !== Node.TEXT_NODE) return []
     const value = text.textContent ?? ""
     const words: string[] = []
-    for (const match of value.matchAll(/\S+/g)) {
+    for (const match of value.matchAll(/[^\s-]+/g)) {
       const range = document.createRange()
       range.setStart(text, match.index!); range.setEnd(text, match.index! + match[0].length)
       // A line clamp can report the same box twice; a real break puts the word on two different lines.

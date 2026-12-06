@@ -126,7 +126,7 @@ test("Reset demo clears an unsent edit: Maya's row opens with the rule-written e
   const body = draft.getByRole("textbox", { name: "Message" })
   const original = await body.inputValue()
   await body.click()
-  await body.press("Control+End")
+  await body.evaluate((input: HTMLTextAreaElement) => input.setSelectionRange(input.value.length, input.value.length))
   await page.keyboard.type(`\n${LINE}`)
   await expect(body).toHaveValue(new RegExp(`${LINE.replace(/[.?]/g, "\\$&")}$`))
   await closeRail(page)
