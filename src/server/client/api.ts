@@ -25,6 +25,7 @@ export interface ClubApi {
 }
 
 const WAIT_MS = 20_000
+const IMPORT_WAIT_MS = 35_000
 
 /**
  * `refresh` (optional) renews the access token. A request the server answers with 401 is sent once more after a successful
@@ -41,13 +42,14 @@ export function clubApi(token: () => Promise<string | null>, base = "/api/club",
       if (r === "ok") t = await token()
     }
     if (!t && !anonymous) throw new ClubApiError(401, "signin", "Sign in again to continue.")
+    const isPlaybookImport = path.startsWith("playbook-import")
     let res: Response
     try {
       res = await fetch(`${base}/${path}`, {
         method: body === undefined ? "GET" : "POST",
         headers: { ...(t ? { authorization: `Bearer ${t}` } : {}), ...(body === undefined ? {} : { "content-type": "application/json" }) },
         body: body === undefined ? undefined : JSON.stringify(body),
-        signal: AbortSignal.timeout(WAIT_MS),
+        signal: AbortSignal.timeout(isPlaybookImport ? IMPORT_WAIT_MS : WAIT_MS),
       })
     } catch {
       throw offline()
@@ -61,7 +63,7 @@ export function clubApi(token: () => Promise<string | null>, base = "/api/club",
     try { data = await res.json() } catch { /* not JSON: handled below */ }
     if (res.ok && data && typeof data === "object" && (data as { ok?: unknown }).ok === true) return data as T
     const e = (data ?? {}) as Partial<ClubError> & { reason?: string; conflicts?: unknown }
-    if (path.startsWith("playbook-import")) throw new PlaybookImportError({ ok: false, reason: e.reason ?? "unavailable",
+    if (isPlaybookImport) throw new PlaybookImportError({ ok: false, reason: e.reason ?? "unavailable",
       message: typeof e.message === "string" ? e.message : "The import service could not answer. Try again.",
       ...(Array.isArray(e.conflicts) ? { conflicts: e.conflicts.filter((entry): entry is string => typeof entry === "string") } : {}),
     })
