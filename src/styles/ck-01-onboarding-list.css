@@ -36,18 +36,24 @@
 }
 .ck-root :is(.ck-grip, .ck-check, .ck-del, .ck-addb):hover { background: var(--surface-2); color: var(--ink); }
 .ck-root :is(.ck-grip, .ck-del, .ck-addb):focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-.ck-check { display: grid; flex: none; place-items: center; width: var(--control-h); height: var(--control-h); justify-content: center; margin: 0; cursor: pointer; }
-.ck-check input[type="checkbox"] { margin: 0; accent-color: var(--accent); cursor: pointer; }
+.ck-check { position: relative; flex: none; width: var(--control-h); height: var(--control-h); justify-content: center; margin: 0; cursor: pointer; }
+.ck-root .ck-check input[type="checkbox"] { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.ck-check-mark { display: grid; place-items: center; width: 18px; height: 18px; border: 1px solid var(--control-line); border-radius: var(--r-sm); background: var(--surface); pointer-events: none; }
+.ck-check input:checked + .ck-check-mark { border-color: var(--accent-ink); background: var(--accent-ink); }
+.ck-check input:checked + .ck-check-mark::after { width: 5px; height: 9px; border-right: 2px solid var(--surface); border-bottom: 2px solid var(--surface); transform: translateY(-1px) rotate(45deg); content: ""; }
 .ck-check:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: -2px; }
-.ck-title { display: grid; flex: 1; min-width: 0; }
+@media (forced-colors: active) {
+  .ck-root .ck-check input[type="checkbox"] { opacity: 1; }
+  .ck-check-mark { visibility: hidden; }
+}
+.ck-title { --control-line-height: 1.55; display: grid; flex: 1; min-width: 0; }
 .ck-title :is(textarea, .ck-title-sizer) {
-  grid-area: 1 / 1; box-sizing: border-box; width: 100%; min-height: var(--control-h); margin: 0; padding: calc((var(--control-h) - 1.5em - 2px) / 2) var(--field-px);
-  border: 1px solid transparent; border-radius: var(--control-r); background-color: transparent; color: var(--ink); font-size: var(--fs-md);
+  grid-area: 1 / 1; box-sizing: border-box; width: 100%; min-height: var(--control-h); margin: 0; padding: calc((var(--control-h) - var(--control-line-height) * 1em - 2px) / 2) var(--field-px);
+  border: 1px solid transparent; border-radius: var(--control-r); background-color: transparent; color: var(--ink); font-size: var(--fs-md); line-height: var(--control-line-height);
   overflow-wrap: anywhere; white-space: pre-wrap;
 }
 .ck-title .ck-title-sizer { visibility: hidden; }
 .ck-root .ck-title textarea { align-self: stretch; overflow: hidden; resize: none; }
-.ck-title-sizer { line-height: 1.5; }
 .ck-root .ck-title textarea:focus { border-color: var(--accent); outline: none; background: var(--surface); }
 .ck-title-read { flex: 1; min-width: 0; padding: var(--s3) var(--s2); overflow-wrap: anywhere; }
 .ck-root .ck-deadline { flex: none; width: auto; margin: 0; color: var(--muted); font-size: var(--fs-sm); }

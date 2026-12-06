@@ -47,7 +47,6 @@ export default function OnboardingChecklist() {
   const addingRef = useRef<Adding | null>(null)
   const [confirm, setConfirm] = useState<string | null>(null)
   const [previewTicks, setPreviewTicks] = useState<ReadonlySet<string>>(() => new Set())
-  useEffect(() => { setPreviewTicks(new Set()) }, [state.viewerId])
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const focusNext = useRef<string | null>(null)
   const [, setFocusTick] = useState(0)
@@ -136,6 +135,9 @@ export default function OnboardingChecklist() {
     stopTimer(); setHistory([]); setEdit(null); setAdding(null)
     setConfirm(null); setPreviewTicks(new Set()); setFailed(false); setNote(null)
   }, [raw])
+  useEffect(() => {
+    setPreviewTicks(new Set()); setConfirm(null); setHistory([]); setFailed(false); setNote(null)
+  }, [state.viewerId])
   useLayoutEffect(() => {
     const id = focusNext.current
     focusNext.current = null
@@ -218,7 +220,7 @@ export default function OnboardingChecklist() {
       <h3 id="ck-heading" className="st-subhead">Checklist for the one-on-one</h3>
       <p className={`ck-status${failed ? " is-err" : ""}`} id="onboarding-status" tabIndex={-1} role="status" data-testid="onboarding-status">
         <span>{failed ? "Saving failed. Nothing was changed." : note}</span>
-        {undoCount > 0 && !failed && <><span aria-hidden="true">·</span><button type="button" className="link" onClick={undo}>Undo</button></>}
+        {editable && undoCount > 0 && !failed && <><span aria-hidden="true">·</span><button type="button" className="link" onClick={undo}>Undo</button></>}
       </p>
       <p className="ck-affects" data-testid="onboarding-affects"><b>Shows on:</b> Handover step 4 · Handoffs board</p>
       <p id="ck-preview-hint" className="ck-preview-hint">Checkmarks here are only a preview.</p>
@@ -234,7 +236,7 @@ export default function OnboardingChecklist() {
         <ul className="ck-items">
           {group.rows.map(({ item }) => {
             const title = edit?.id === item.id ? edit.title : item.title
-            const confirming = confirm === item.id
+            const confirming = editable && confirm === item.id
             return <li key={item.id} data-testid="onboarding-item" data-item-id={item.id}
               className={`ck-item${confirming ? " is-confirming" : ""}${drag.itemId === item.id ? " is-moving" : ""}${drag.target?.when === group.when && drag.target.beforeItemId === item.id ? " is-drop-before" : ""}`}>
               <div className="ck-item-controls" aria-hidden={confirming || undefined}>
@@ -244,7 +246,7 @@ export default function OnboardingChecklist() {
                   data-ui-log="skip" checked={previewTicks.has(item.id)} onChange={event => {
                     const checked = event.target.checked
                     setPreviewTicks(previous => { const next = new Set(previous); if (checked) next.add(item.id); else next.delete(item.id); return next })
-                  }} /></label>
+                  }} /><span aria-hidden="true" className="ck-check-mark" /></label>
                 {editable ? <div className="ck-title">
                   <span className="ck-title-sizer" aria-hidden="true">{title}{"\u200b"}</span>
                   <textarea rows={1} value={title} maxLength={MAX_ITEM_TITLE} aria-label={`Item: ${item.title}`} data-log-name="Onboarding item text"
