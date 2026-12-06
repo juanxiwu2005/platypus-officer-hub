@@ -62,8 +62,8 @@ describe("LearnSteps: meetIncoming", () => {
 
   it("for the President role, the vice president acts as the president and is named", () => {
     const s = withMeeting({ presidentOn: "2026-11-05" }, "jordan", "r-pres")
-    const vp: Role = { ...s.roles.find(r => r.id === "r-sec")!, id: "r-vp", displayName: "Vice president", fn: "vice_president" }
-    show({ ...s, roles: [...s.roles, vp] }, "r-pres")
+    const roles = s.roles.map((r): Role => r.id === "r-sec" ? { ...r, displayName: "Vice president", fn: "vice_president" } : r)
+    show({ ...s, roles }, "r-pres")
     expect(text("learn-meet-state")).toBe("Priya marked it done on Thu, Nov 5. Confirm that you talked.")
   })
 })
