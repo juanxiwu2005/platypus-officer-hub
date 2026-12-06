@@ -112,12 +112,6 @@ export function PlanForm({ card, onDone, mode }: { card: FormCard; onDone: PlanD
   const [pickedDays, setPickedDays] = useState<EventDayCount | null>(null)
   const lengths = useMemo(() => version ? eventLengthChoices(state, version) : [], [state, version])
   const eventDays = version && lengths.length > 1 ? (pickedDays && lengths.includes(pickedDays) ? pickedDays : usualEventDays(version)) : undefined
-  const deadlinesMoving = useMemo(() => {
-    const graph = version?.milestoneGraph
-    if (!version || !graph?.deadlineGroups || !eventDays || eventDays === graph.eventDays.length) return 0
-    const adjusted = withEventDayCount(version.steps, graph, eventDays)
-    return version.steps.filter(step => taskCalendarOffset(graph, step.key) !== taskCalendarOffset(adjusted, step.key)).length
-  }, [version, eventDays])
   const scopedChecks = useRef(new Map<string, Record<string, boolean>>())
   const changeWorkflow = (next: WorkflowChoice) => {
     const key = (choice: WorkflowChoice) => JSON.stringify([choice.templateId, choice.templateVersion])
@@ -138,6 +132,12 @@ export function PlanForm({ card, onDone, mode }: { card: FormCard; onDone: PlanD
   }, [state, f, answers, date, workflowChoice, eventDays])
   // What these answers make from the chosen version: tasks, tasks not needed, and the waits that skip a task (skip-through).
   const plan = useMemo<EventTaskPlan | null>(() => version ? eventTaskPlan(version, { ...f, ...answers, id: "draft-event", name: f.name, date, goalId: null, playbookId: "seo-event", createdOn: state.today }) : null, [version, f, answers, date, state.today])
+  const deadlinesMoving = useMemo(() => {
+    const graph = version?.milestoneGraph
+    if (!version || !graph?.deadlineGroups || !eventDays || eventDays === graph.eventDays.length || !plan) return 0
+    const adjusted = withEventDayCount(version.steps, graph, eventDays)
+    return plan.tasks.filter(task => taskCalendarOffset(graph, task.key) !== taskCalendarOffset(adjusted, task.key)).length
+  }, [version, eventDays, plan])
   // What Create event would make, for the form in Details: the same preview the change list shows.
   const preview = useMemo(() => {
     if (!mode || !workflowChoice || !f.name.trim() || !/^\d{4}-\d{2}-\d{2}$/.test(date) || date < state.today) return null

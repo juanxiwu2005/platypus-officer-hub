@@ -297,7 +297,9 @@ export function buildDeadlineLaneLayout(steps: StepTemplate[], graph: WorkflowMi
     const track = `M${DEADLINE_TEAM_WIDTH} ${y + 30} H${width - DEADLINE_TRACK_GAP}`
     const tasksTrack = ownCells.flatMap(cell => {
       const first = cell.points[0], last = cell.points.at(-1)
-      return first && last && first !== last ? [`M${first.x} ${first.y} V${last.y}`] : []
+      if (!first || !last) return []
+      const occupied = `M${cell.x + DEADLINE_TRACK_GAP} ${first.y} H${cell.x + cell.width - DEADLINE_TRACK_GAP}`
+      return first === last ? [occupied] : [occupied, `M${first.x} ${first.y} V${last.y}`]
     }).join(" ")
     const lane = { team, y, height, track, tasksTrack, cells: ownCells }
     y += height + DEADLINE_TRACK_GAP
