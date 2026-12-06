@@ -138,13 +138,18 @@ export function PlanForm({ card, onDone, mode }: { card: FormCard; onDone: PlanD
     const adjusted = withEventDayCount(version.steps, graph, eventDays)
     return plan.tasks.filter(task => taskCalendarOffset(graph, task.key) !== taskCalendarOffset(adjusted, task.key)).length
   }, [version, eventDays, plan])
+  const chosenLeads = useMemo(() => Object.fromEntries(teams.flatMap(team => {
+    const picked = leads[team.teamId]
+    const lead = picked && (team.members.includes(picked) || team.others.includes(picked)) ? picked : team.defaultLeadId
+    return lead ? [[team.teamId, lead]] : []
+  })), [teams, leads])
   // What Create event would make, for the form in Details: the same preview the change list shows.
   const preview = useMemo(() => {
     if (!mode || !workflowChoice || !f.name.trim() || !/^\d{4}-\d{2}-\d{2}$/.test(date) || date < state.today) return null
     const op = sanitizeOps([{ ...f, ...answers, name: f.name.trim(), details: undefined, op: "create_event" }], state)[0]
-    const human: HumanInputs = { date, workflowTemplateId: workflowChoice.templateId, workflowTemplateVersion: workflowChoice.templateVersion, ...(eventDays ? { eventDays } : {}) }
+    const human: HumanInputs = { date, workflowTemplateId: workflowChoice.templateId, workflowTemplateVersion: workflowChoice.templateVersion, ...(eventDays ? { eventDays } : {}), teamLeads: chosenLeads }
     return op && !validateReview(state, op, human) ? previewNewEvent(state, op, human) : null
-  }, [mode, state, f, answers, date, workflowChoice, eventDays])
+  }, [mode, state, f, answers, date, workflowChoice, eventDays, chosenLeads])
   if (card.done) return <div className="mini-card done"><b>{card.prefill.name}</b><span className="small muted">Sent for review · {fmtLong(card.date)}</span></div>
   const answer = (question: Question, value: string | boolean) => {
     const next = answerQuestion(f, question, value)
@@ -162,9 +167,6 @@ export function PlanForm({ card, onDone, mode }: { card: FormCard; onDone: PlanD
   const flaggedKeys = new Set(plan?.flagged.map(waitKey))
   const rewired = plan?.rewired.filter(item => !flaggedKeys.has(waitKey(item))) ?? []
   const finals = /^\d{4}-\d{2}-\d{2}$/.test(date) ? findPeriod(date, FINALS) : null
-  const teamChoices = teams
-  const leadOf = (teamId: string, fallback: string | null) => { const t = teamChoices.find(item => item.teamId === teamId); return leads[teamId] && t && (t.members.includes(leads[teamId]) || t.others.includes(leads[teamId])) ? leads[teamId] : fallback }
-  const chosenLeads = Object.fromEntries(teamChoices.flatMap(t => { const lead = leadOf(t.teamId, t.defaultLeadId); return lead ? [[t.teamId, lead]] : [] }))
   const nameOf = (id: string) => state.people.find(p => p.id === id)?.name ?? "Unknown"
   return <form className="mini-card plan-form" data-testid="plan-form" data-form-id={card.id} autoComplete="off" onSubmit={e => {
     e.preventDefault()
@@ -216,13 +218,13 @@ export function PlanForm({ card, onDone, mode }: { card: FormCard; onDone: PlanD
       {plan.flagged.length > 0 && <ul className="warn-text" data-testid="flagged-waits">{plan.flagged.map(item => <li key={waitKey(item)}>{`${item.task.title} waited for ${item.skipped.title}, ${item.reason === "asu" ? "a school-required task" : "an approval"} this event skips. Check before you create.`}</li>)}</ul>}
       {rewired.length > 0 && <ul className="muted" data-testid="rewired-waits">{rewired.map(item => <li key={waitKey(item)}>{item.waitsFor.length ? `${item.task.title} waits for ${titles(item.waitsFor)} instead of ${item.skipped.title}.` : `${item.task.title} no longer waits for ${item.skipped.title}.`}</li>)}</ul>}
     </div>}
-    {teamChoices.length > 0 && <fieldset className="team-leads" data-testid="team-leads">
+    {teams.length > 0 && <fieldset className="team-leads" data-testid="team-leads">
       <legend>Team leads</legend>
-      {teamChoices.map(t => <div key={t.teamId} className="team-lead-row">
+      {teams.map(t => <div key={t.teamId} className="team-lead-row">
         {/* The name only: the step count does not help choose a lead (Juanxi 2026-12-02). */}
         <span className="team-lead-name">{t.name}</span>
-        {/* Always a dropdown (Juanxi 2026-12-02): the team's members first, then any other current officer. */}
-        <label><span className="sr-only">{t.name} lead</span><select aria-label={`${t.name} lead`} value={leadOf(t.teamId, t.defaultLeadId) ?? ""} onChange={e => setLeads(prev => { const next = { ...prev }; if (e.target.value) next[t.teamId] = e.target.value; else delete next[t.teamId]; return next })}>
+        {/* Always a dropdown (Juanxi 2026-12-02): eligible officers on the team first, then other eligible officers. */}
+        <label><span className="sr-only">{t.name} lead</span><select aria-label={`${t.name} lead`} value={chosenLeads[t.teamId] ?? ""} onChange={e => setLeads(prev => { const next = { ...prev }; if (e.target.value) next[t.teamId] = e.target.value; else delete next[t.teamId]; return next })}>
           {!t.defaultLeadId && <option value="">No lead yet</option>}
           {t.members.length > 0 && <optgroup label={`On ${t.name}`}>{t.members.map(id => <option key={id} value={id}>{nameOf(id)}</option>)}</optgroup>}
           {t.others.length > 0 && <optgroup label="Other officers">{t.others.map(id => <option key={id} value={id}>{nameOf(id)}</option>)}</optgroup>}

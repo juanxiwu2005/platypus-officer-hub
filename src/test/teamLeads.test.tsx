@@ -7,7 +7,7 @@ import { addDays } from "../lib/dates"
 import { draftEventNodes, validateReview, type HumanInputs } from "../data/changeReview"
 import { sanitizeOps } from "../lib/commands"
 import { getWorkflowTemplates } from "../data/workflowTemplates"
-import { teamLeadChoices, teamMembers } from "../data/teamLeads"
+import { teamLeadChoices, teamLeadOf, teamMembers } from "../data/teamLeads"
 import type { DemoState } from "../data/types"
 import type { ChatCard } from "../lib/assistant"
 
@@ -80,7 +80,26 @@ describe("creating an event with team leads", () => {
     expect(next.events.find(item => item.id === "made:0")!.teamLeads).toBeUndefined()
     expect(new Set(tasksOf(next, ops).map(node => node.ownerId))).toEqual(new Set(["jordan", "priya"]))
   })
-  it("takes any current officer as a team's lead, refuses anyone else, before anything is drafted", () => {
+  it("offers and accepts the same lead choices as the saved-workflow resolver", () => {
+    const advisor = { ...base.people.find(person => person.id === "maya")!, id: "fixture-advisor", roleId: "fixture-advisor-role", name: "Fictional Advisor", setupCompletedOn: base.today }
+    const setup = {
+      ...base,
+      org: { ...base.org, setupCompletedOn: base.today },
+      people: [...base.people.map(person => ({ ...person, setupCompletedOn: person.id === "maya" ? undefined : base.today })), advisor],
+      roles: [...base.roles, { id: advisor.roleId, displayName: "Faculty Advisor", fn: "advisor" as const, holderId: advisor.id, reportsToId: null, duties: [] }],
+    }
+    const op = sanitizeOps([{ name: "Pitch Workshop", op: "create_event" }], setup)[0]
+    const human: HumanInputs = { date, workflowTemplateId: "standard-event", workflowTemplateVersion: 1 }
+    const operations = teamLeadChoices(setup, draftEventNodes(setup, op, human)).find(item => item.teamId === ops)!
+    expect(operations.others).not.toContain("maya")
+    expect(operations.others).not.toContain(advisor.id)
+    expect(validateReview(setup, op, { ...human, teamLeads: { [ops]: "maya" } })).toMatch(/Choose a current officer/)
+    expect(validateReview(setup, op, { ...human, teamLeads: { [ops]: advisor.id } })).toMatch(/Choose a current officer/)
+    const next = create(setup, { [ops]: "priya" })
+    const task = tasksOf(next, ops)[0]
+    expect(teamLeadOf(next, task)).toBe("priya")
+  })
+  it("takes eligible officers from other teams as a team's lead, refuses anyone else, before anything is drafted", () => {
     const next = create(base, { [ops]: "maya" })
     expect(next.events.find(item => item.id === "made:0")!.teamLeads?.[ops]).toBe("maya")
     expect(tasksOf(next, ops).every(node => node.ownerId === "jordan" || node.ownerId === "priya")).toBe(true)

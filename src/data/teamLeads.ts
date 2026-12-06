@@ -1,6 +1,6 @@
 import type { DemoState, Event, Node } from "./types"
 import { officers } from "./permissions"
-import { teamTaskOwner } from "./teamTaskOwner"
+import { eligibleEventTeamLeads, teamTaskOwner } from "./teamTaskOwner"
 import { holdsSeat } from "./seats"
 
 /**
@@ -8,7 +8,7 @@ import { holdsSeat } from "./seats"
  * the event gets one lead for this event. Workflow tasks that use the team default prefer their staffed event lead.
  * Leads are chosen only by someone who may create events. A lead can reassign their team's open tasks to people on that team.
  * Every team's lead is a dropdown (Juanxi 2026-12-02): the team's members come first, and any other current officer can be
- * picked too, so a team with one member or none still offers a choice.
+ * picked too, so a team with one member or none still offers a choice. Saved workflows require a staffed, non-advisor seat.
  */
 
 /** Current officers on an organization team, through the roles mapped to it in Settings → Roles & teams, in role order. */
@@ -26,15 +26,16 @@ const canLeadTeam = (choice: TeamLeadChoice, personId: string) => choice.members
 /**
  * The teams of a new event's tasks, with their members and the default lead: the officer of the team's lead role (People & teams),
  * else the first eligible staffed role in team order. A team without an eligible officer has no default lead.
- * Only a member who holds their seat is a default lead (§11.5, src/data/seats.ts); one who has not joined yet can still be chosen.
+ * A saved workflow offers only the officers its resolver can assign to. Earlier events without a snapshot keep their legacy options.
  */
 export function teamLeadChoices(s: DemoState, nodes: Node[]): TeamLeadChoice[] {
   const teams = s.org.workflowTeams ?? []
-  const current = officers(s).map(person => person.id)
+  const current = nodes.some(node => node.workflowSource) ? eligibleEventTeamLeads(s) : officers(s).map(person => person.id)
+  const eligible = new Set(current)
   return teams.flatMap(team => {
     const work = nodes.filter(node => node.teamId === team.id)
     if (!work.length) return []
-    const members = teamMembers(s, team.id)
+    const members = teamMembers(s, team.id).filter(id => eligible.has(id))
     const defaultLeadId = teamTaskOwner(s, team.id).role?.holderId ?? null
     return [{ teamId: team.id, name: team.name, steps: work.length, members, others: current.filter(id => !members.includes(id)), defaultLeadId }]
   })
@@ -82,7 +83,10 @@ export function withTeamLeads(s: DemoState, event: Event, nodes: Node[], chosen:
 /** The lead of this task's team in its event, if any. */
 export function teamLeadOf(s: DemoState, node: Node): string | undefined {
   if (!node.eventId || !node.teamId) return undefined
-  return s.events.find(event => event.id === node.eventId)?.teamLeads?.[node.teamId]
+  const event = s.events.find(item => item.id === node.eventId)
+  const lead = event?.teamLeads?.[node.teamId]
+  if (lead && event?.workflowRun && !eligibleEventTeamLeads(s).includes(lead)) return undefined
+  return lead
 }
 
 /** Why the viewer cannot give this task to this person as its team lead; null when they can. */

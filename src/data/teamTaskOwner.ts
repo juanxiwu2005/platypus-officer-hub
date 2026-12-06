@@ -7,6 +7,10 @@ const staffed = (s: DemoState, role: Role) => role.fn !== "advisor" && !!role.ho
   && s.people.some(person => person.id === role.holderId && person.roleId === role.id && isOfficer(person))
   && holdsSeat(s, role.holderId)
 
+export function eligibleEventTeamLeads(s: DemoState): string[] {
+  return s.roles.filter(role => staffed(s, role)).map(role => role.holderId!)
+}
+
 export function teamTaskOwner(s: DemoState, teamId: string | undefined, eventLead?: string) {
   if (!teamId) return { role: null, source: null } as const
   const appointed = eventLead && s.roles.find(role => role.holderId === eventLead && staffed(s, role))
