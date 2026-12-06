@@ -8,6 +8,7 @@ import type { DemoState } from "../data/types"
 import { withStandardTemplateName } from "../data/workflowTemplates"
 import { validDate } from "../lib/commands"
 import { daysBetween } from "../lib/dates"
+import { automaticReminderEligible, stampAutomaticActivation } from "../reminders/activation"
 import { MAX_ACTIONS_PER_REQUEST, MAX_CLOCK_DAYS, SERVER_REFUSED_ACTIONS, type CreateRequest } from "./contract"
 
 /**
@@ -71,7 +72,7 @@ export const isAction = (value: unknown): value is Action => typeof value === "o
  * and its index reported in `refused`. A club stored before the permissions map is migrated first (withPermissionMap), so the
  * rights it runs with are exactly the ones it had. The stored viewerId is not meaningful on the server; the result keeps the person's id.
  */
-export function applyForPerson(state: DemoState, personId: string, actions: readonly Action[]): { state: DemoState; refused: number[] } {
+export function applyForPerson(state: DemoState, personId: string, actions: readonly Action[], now = 0): { state: DemoState; refused: number[] } {
   // A club saved before the permissions map gets it first, from its older fields, as the browser does on load (capabilities.ts).
   // Stored data from an older build: the browser's load path runs the same migrations (store.tsx normalizeLoadedDemo).
   // Teams: the same one-time migration as the browser's load (withWorkflowTeams), so both modes place roles alike (REVIEW §3).
@@ -81,8 +82,11 @@ export function applyForPerson(state: DemoState, personId: string, actions: read
   const refused: number[] = []
   actions.forEach((raw, index) => {
     if (!isAction(raw) || SERVER_REFUSED_ACTIONS.has(raw.type)) { refused.push(index); return }
+    if ((raw.type === "recordReminderBatch" || raw.type === "recordReminderDigests") && raw.via === "automatic"
+      && !automaticReminderEligible(current, now, raw.context?.activationGeneration)) { refused.push(index); return }
     let next: DemoState
     try { next = reducer(current, serverAction(raw)) } catch { refused.push(index); return }
+    next = stampAutomaticActivation(current, next, now)
     if (next === current) { refused.push(index); return }
     // A reducer path that changes who is viewing would act for someone else next time.
     current = { ...next, viewerId: personId }

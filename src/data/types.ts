@@ -62,6 +62,11 @@ export interface OrgSettings {
    * data from before the timeline (settingsDefaults.ts, withSettingsDefaults); readers use reminderTimelineOf, which fills it the same way.
    */
   reminderTimeline?: ReminderTimeline
+  /** Owner-facing reminder rules and planning buffer. Older dates and private follow-ups keep their saved configuration. */
+  reminderRules?: ReminderRule[]
+  planningBufferDays?: number
+  /** Server-stamped time gate and generation for automatic reminders. */
+  automaticReminderActivation?: { generation: number; notBefore: number | null }
   /**
    * Who holds each grantable right (Settings › Permissions; DECISIONS §5, REVIEW §1): the role ids that hold it, or "everyone" for
    * every current officer. A right follows the seat, so it passes to whoever holds the role next. The president's role always holds
@@ -98,6 +103,9 @@ export interface ReminderTimeline {
   overdueDays: number
   stages: Record<ReminderStage, boolean>
 }
+
+export type ReminderRuleAnchor = "created" | "latest_start" | "before_due" | "due" | "overdue"
+export interface ReminderRule { id: string; anchor: ReminderRuleAnchor; days: number }
 
 /** Which events a workflow step applies to. Names, not functions, so a workflow can be saved with the club. */
 export type EventCheck = "funding" | "food" | "externalFood" | "onsiteFood" | "speaker" | "partner" | "travel" | "parking" | "advisor" | "access" | "safety" | "outdoor" | "alcohol" | "drone" | "media" | "prize" | "schoolApproval" | "content" | "rsvp"
@@ -396,6 +404,7 @@ export interface Person {
   /** Personal buffer in days. Visible only to the person and used only for scheduling (plan §9). */
   personalBufferDays: number
   personalBufferEnabled: boolean
+  latestStartReminderDelay?: number
   retainBufferAtHandoff?: boolean
   bufferHistoryFrom?: string
   /**
@@ -570,6 +579,7 @@ export interface Node {
   /** Where the step comes from, e.g. "OA101 step 20" or "SEO T-14 checklist". */
   source: string
   lastUpdate: string | null
+  createdOn?: string
   assignedOn?: string
   completedOn?: string
   recoveryFrom?: string

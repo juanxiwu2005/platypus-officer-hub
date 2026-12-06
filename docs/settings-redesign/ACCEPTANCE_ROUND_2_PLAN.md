@@ -2,6 +2,10 @@
 
 **For Juanxi's review.** This plan records the December 6, 2026 feedback and proposes implementation and acceptance criteria. Product implementation starts after Juanxi approves the plan and the decisions below. The reviewed Preview 24 and work branch both pointed to `ef40e2f3c305651824578c52bed24f78276a0f51`. The screenshot shows the current Teams popover and is a visual reference. [Preview 24 source and checks](https://github.com/juanxiwu2005/platypus-officer-hub/pull/24/checks)
 
+### Approved scope (December 6, 2026)
+
+Juanxi approved D1–D8 with these additions. D3 covers the current modules. D4 supports one to three days, with each event day available as a fixed deadline group. D7 counts personal latest-start reminder delays in calendar days across weekends and holidays and shows the resulting date in the chart. The planning margin and the reminder delay stay separate. Preview 24 can be updated after independent review and passing tests.
+
 ## 1. Start here and Onboarding
 
 ### S1. Give the president a post-handover checklist

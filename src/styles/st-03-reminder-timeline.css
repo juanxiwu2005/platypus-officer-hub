@@ -1,69 +1,14 @@
-/* Settings › Reminders: the timeline editor and the stage list under it (Settings redesign, DECISIONS §7b; prototype
-   docs/settings-redesign/prototypes/reminders/index.html). Tokens only (docs/DESIGN_TOKENS.md). No motion: handles and labels move
-   by position only, with no transition, so reduced motion needs nothing more. Positions come from the data as percentages of the
-   timeline; each day is at least 36 px wide and the box scrolls sideways on a narrow screen. Every target is at least 32 px. */
-
-.rt-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s6); }
-.rt-reset { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3); margin: 0 0 0 auto; color: var(--muted); font-size: var(--fs-sm); }
-.rt-reset .link { min-height: 32px; font-size: var(--fs-sm); }
-
-.rt-scroll { overflow-x: auto; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); overscroll-behavior-x: contain; }
-.rt { position: relative; width: 100%; min-width: calc(var(--rt-days) * 36px); font-size: var(--fs-xs); user-select: none; -webkit-user-select: none; }
-
-/* Day columns: weekday, date, and the month on the first day shown and on the 1st. Weekends are shaded. */
-.rt-col { position: absolute; top: 0; bottom: 0; background: var(--surface-2); }
-.rt-day { position: absolute; top: var(--s2); transform: translateX(-50%); color: var(--muted); line-height: 1.15; text-align: center; white-space: nowrap; }
-.rt-day i { display: block; height: 13px; color: var(--ink); font-style: normal; font-weight: 600; }
-.rt-day b { display: block; color: var(--ink); font-size: var(--fs-sm); font-weight: 600; }
-.rt-day.rt-we b { color: var(--muted); font-weight: 500; }
-.rt-asu { position: absolute; top: 0; bottom: 0; width: 0; border-left: 2px solid var(--late); }
-.rt-stem { position: absolute; width: 0; border-left: 1px dashed var(--control-line); }
-
-/* Stage names: a button each that switches the stage on or off. */
-.rt-lbl { position: absolute; display: inline-flex; align-items: center; min-height: 32px; padding: 0 var(--s5); transform: translateX(-50%); border: 1px solid var(--line); border-radius: var(--r-pill); background: var(--surface); color: var(--ink); font: inherit; font-weight: 600; white-space: nowrap; cursor: pointer; }
-.rt-lbl[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-ink); }
-.rt-lbl[aria-pressed="false"] { border-style: dashed; color: var(--muted); text-decoration: line-through; }
-.rt-lbl:disabled { cursor: default; }
-.rt-lbl-fixed { border-style: dashed; background: var(--surface-2); color: var(--muted); font-weight: 500; cursor: default; }
-.rt-lbl-fixed.off { text-decoration: line-through; }
-.rt-lbl-asu { border-color: transparent; background: var(--late-soft); color: var(--late); cursor: default; }
-
-/* The axis, its ticks, the work span (start to club deadline) and the handles. */
-.rt-axis { position: absolute; left: 0; right: 0; height: 40px; }
-.rt-line { position: absolute; left: 0; right: 0; top: 19px; border-top: 2px solid var(--line); }
-.rt-tick { position: absolute; top: 14px; height: 12px; border-left: 1px solid var(--control-line); }
-.rt-track { position: absolute; top: 16px; height: 8px; border-radius: var(--r-xs); background: var(--accent-soft); }
-.rt-fixed { position: absolute; top: 13px; width: 14px; height: 14px; margin-left: -7px; border: 2px dashed var(--control-line); border-radius: var(--r-circle); background: var(--surface); }
-.rt-fixed.off { opacity: .5; }
-.rt-handle { position: absolute; top: var(--s2); box-sizing: border-box; width: 32px; height: 32px; margin-left: -16px; border: 2px solid var(--surface); border-radius: var(--r-circle); background: var(--accent); cursor: grab; touch-action: none; }
-.rt-handle.rt-club { border-radius: var(--r-sm); background: var(--accent-ink); }
-.rt-handle.rt-check { background: var(--info); }
-.rt-handle.rt-over { background: var(--warn); }
-.rt-handle.off { border: 2px dashed var(--control-line); background: var(--surface); }
-.rt-handle.dragging { cursor: grabbing; box-shadow: 0 0 0 4px var(--accent-soft); }
-.rt-handle[aria-disabled="true"] { cursor: default; }
-.rt-handle:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
-
-/* The date under each handle. */
-.rt-date { position: absolute; padding: 0 var(--s2); transform: translateX(-50%); border-radius: var(--r-xs); background: var(--surface); color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.rt-date.late { color: var(--late); }
-.rt-date.off { color: var(--muted); font-weight: 500; text-decoration: line-through; }
-
-.rt-warn { margin: 0; padding: var(--s3) var(--s5); border-radius: var(--r-sm); background: var(--warn-soft); color: var(--warn); font-size: var(--fs-sm); }
-
-/* The list: the same state as the diagram, one row per stage. */
-.rt-rows { display: grid; }
-.rt-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s3) var(--s6); padding: var(--s4) 0; border-top: 1px solid var(--line); }
-.rt-row:first-child { border-top: 0; }
-.rt-row-text { display: grid; gap: var(--s1); min-width: 0; }
-.rt-row-name { color: var(--ink); font-size: var(--fs-md); font-weight: 600; }
-.rt-row-name small { color: var(--muted); font-size: var(--fs-sm); font-weight: 400; }
-.rt-row-when { color: var(--muted); font-size: var(--fs-sm); }
-.rt-row-when b { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
-.rt-row-when b.late { color: var(--late); }
-.rt-row.off .rt-row-name { color: var(--muted); }
-.rt-row-controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--s4) var(--s5); margin-left: auto; }
-.st-body label.rt-switch { display: inline-flex; min-width: 32px; min-height: 32px; }
-.st-section .rt-num { width: 4.5em; }
-.rt-unit { color: var(--muted); font-size: var(--fs-sm); }
-@media (max-width: 560px) { .rt-row-controls { justify-content: flex-start; margin-left: 0; } }
+/* Settings reminder rules and weekday timeline. */
+.rr-buffer { display: grid; gap: var(--s2); margin-bottom: var(--s5); }
+.rr-buffer label, .rr-rule { display: flex; gap: var(--s4); align-items: center; flex-wrap: wrap; }
+.rr-scroll { overflow: auto; border: 1px solid var(--line); border-radius: var(--r-sm); }
+.rr-axis { display: grid; grid-template-columns: repeat(var(--rr-columns), minmax(4.5rem, 1fr)); width: max-content; min-width: 100%; padding: var(--s4) 0; }
+.rr-axis > * { grid-column: var(--rr-column); grid-row: var(--rr-row); }
+.rr-day { padding: var(--s3); color: var(--muted); text-align: center; font-size: var(--fs-xs); }
+.rr-day small { display: block; }
+.rr-node { display: grid; place-items: center; min-height: var(--control-h-sm); }
+.rr-dot { display: grid; place-items: center; width: 2rem; height: 2rem; border: 1px solid var(--accent); border-radius: var(--r-pill); color: var(--accent); background: var(--surface); font: inherit; font-size: var(--fs-sm); }
+button.rr-dot { cursor: ew-resize; touch-action: pan-y; }
+.rr-deadline { text-align: center; color: var(--ink); font-size: var(--fs-xs); font-weight: 650; padding: var(--s3); }
+.rr-rules { display: grid; gap: var(--s4); margin: var(--s5) 0; }
+.rr-rule > span { flex: 1 1 12rem; }

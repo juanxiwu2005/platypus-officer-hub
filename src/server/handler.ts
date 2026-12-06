@@ -1,3 +1,4 @@
+import { stampAutomaticActivation } from "../reminders/activation"
 import "../data/runFlow" // Register the event editor reducer in this server entry too.
 import type { DemoState } from "../data/types"
 import type { TestToolKind } from "../data/store"
@@ -153,7 +154,7 @@ export async function handleClub(req: ClubRequest, db: ClubDb): Promise<Reply> {
         // Test-mode member switching: an actAs the server does not allow refuses the whole request rather than running as the seat.
         seen.actor = actorFor(state, member.person_id, body.actAs, gateFor(req, row))
         if (!seen.actor.ok) return null
-        const r = applyForPerson(state, seen.actor.personId, actions)
+        const r = applyForPerson(state, seen.actor.personId, actions, req.now)
         refused = r.refused
         return r.state
       }, req.now, () => note(member.person_id, actions.map(a => a.type), seen.actor))
@@ -166,10 +167,11 @@ export async function handleClub(req: ClubRequest, db: ClubDb): Promise<Reply> {
       if (!club.ok) return fail("invalid")
       // One club per account: checked here first, and again by create_club in the same transaction as the insert.
       if ((await db.memberships(user.id)).length) return fail("already_in_other_club")
-      const created = await db.createClub(user.id, club.name, club.invite, club.personId, club.state)
+      const state = stampAutomaticActivation(null, club.state, req.now)
+      const created = await db.createClub(user.id, club.name, club.invite, club.personId, state)
       if (created.outcome !== "created") return fail(created.outcome)
       // A new club is never a test club: the owner marks one in the database.
-      return ok({ ok: true, snapshot: snapshot({ id: created.clubId, version: 1, state: club.state }, club.personId, gateFor(req, null), { ok: true, personId: club.personId }) })
+      return ok({ ok: true, snapshot: snapshot({ id: created.clubId, version: 1, state }, club.personId, gateFor(req, null), { ok: true, personId: club.personId }) })
     }
     case "join": {
       const body = req.body as { invite?: unknown; person?: unknown } | undefined

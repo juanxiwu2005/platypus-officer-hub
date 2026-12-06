@@ -12,6 +12,7 @@ import type { PreparedDigest } from "../reminders/digestContracts"
 import { bands, boardItems } from "../reminders/board"
 import { useSeen } from "../reminders/seen"
 import { TrafficBoard } from "../reminders/TrafficBoard"
+import { serverBuild } from "../server/session"
 import { REMINDER_MODE_COPY } from "../data/reminderMode"
 import { YourReminders } from "../reminders/YourReminders"
 import { WeeklyLine } from "../components/cheers/WeeklyLine"
@@ -85,7 +86,7 @@ function ReminderCentre({ q }: { q: Centre }) {
   const said = feedback && feedback !== sendBlocker ? [feedback, sendBlocker].filter(Boolean).join(" ") : sendBlocker ?? feedback
   const status = <p role="status" id={statusId} className="dg-top-note dg-feedback" data-testid="rq-feedback">{automaticReminders.busy ? "Preparing automatic reminders…" : said}</p>
   // A club without a saved sending choice reviews its reminders (DECISIONS §7a), so there is always a mode here.
-  const action = !ready ? null
+  const action = !ready || serverBuild() ? null
     : q.mode === "review_then_auto" && n > 0 ? <button type="button" className="btn btn-primary small" data-testid="send-all-digests" disabled={busy || persistenceFailed || !!sendBlocker} aria-describedby={sendBlocker ? statusId : undefined} onClick={sendAll}>{busy ? "Recording…" : `Simulate ${n} email${n === 1 ? "" : "s"}`}</button>
     : null
   const selected = rail.open && rail.tab === "details" && rail.detail?.kind === "reminderItem" ? rail.detail.id : null
@@ -108,7 +109,7 @@ function ReminderCentre({ q }: { q: Centre }) {
     {/* Cheers (R1, F7): president and VP, Monday to Wednesday. */}
     <WeeklyLine />
     {ready && <>
-      <p className="tb-mode small muted" data-testid="rq-mode">{q.mode ? <>Demo emails: {REMINDER_MODE_COPY.options[q.mode].title}. </> : null}<Link to="/settings?reminders=1">{q.mode ? "Change" : "Choose a reminder mode"}</Link></p>
+      <p className="tb-mode small muted" data-testid="rq-mode">{serverBuild() ? (auto ? "Automatic reminder simulations. " : "Send reminders yourself. ") : q.mode ? <>Demo emails: {REMINDER_MODE_COPY.options[q.mode].title}. </> : null}<Link to="/settings?reminders=1">{q.mode ? "Change" : "Choose a reminder mode"}</Link></p>
       <TrafficBoard bands={lights} seen={seen} selected={selected} onPick={id => { setFeedback(""); rail.show({ kind: "reminderItem", id }) }} action={action} summaryRef={summary} />
       {notSent.length > 0 && <p className="dg-top-note" data-testid="rq-auto-failed">Simulation not recorded: {notSent.join(", ")}</p>}
       {status}

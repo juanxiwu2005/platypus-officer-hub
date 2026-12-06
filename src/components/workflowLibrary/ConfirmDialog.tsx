@@ -7,12 +7,13 @@ interface Props {
   title: string
   message: string
   confirmLabel: string
+  danger?: boolean
   onConfirm: () => void
   onCancel: () => void
 }
 
 /** Small modal confirmation: focus moves in, Tab stays inside, Escape cancels and focus returns to the opener. */
-export function ConfirmDialog({ title, message, confirmLabel, onConfirm, onCancel }: Props) {
+export function ConfirmDialog({ title, message, confirmLabel, danger = false, onConfirm, onCancel }: Props) {
   const box = useRef<HTMLDivElement>(null), cancelButton = useRef<HTMLButtonElement>(null)
   const id = useId()
   const cancel = useRef(onCancel)
@@ -36,7 +37,7 @@ export function ConfirmDialog({ title, message, confirmLabel, onConfirm, onCance
       <h3 id={`${id}-title`}>{title}</h3>
       <p id={`${id}-text`}>{message}</p>
       <div className="action-row wfl-dialog-actions">
-        <button type="button" className="btn btn-primary" onClick={onConfirm}>{confirmLabel}</button>
+        <button type="button" className={danger ? "btn btn-danger" : "btn btn-primary"} onClick={onConfirm}>{confirmLabel}</button>
         <button type="button" className="btn" ref={cancelButton} onClick={onCancel}>Cancel</button>
       </div>
     </div>

@@ -30,7 +30,7 @@ export function Mail({ to, subject, body, label = "Email preview" }: { to: strin
 
 /** How a lead's action records an email in each sending mode. */
 export const digestVia = (mode: string | null | undefined): ReminderDelivery["via"] =>
-  mode === "auto_email" ? "automatic" : "platypus"
+  mode === "auto_email" ? "automatic" : "manual"
 
 /**
  * Prepare one person's email for review while `group` is given. Preparing saves each task's link first,

@@ -246,6 +246,8 @@ export function reasonChip(c: ReminderCandidate, today: string): { label: string
   if (c.reason === "no_reply") return { label: "Follow-up", tone: "info" }
   if (c.overdueDays > 0) return { label: `${c.overdueDays} day${c.overdueDays === 1 ? "" : "s"} overdue`, tone: "late" }
   if (c.reason === "overdue") return { label: "Overdue", tone: "late" }
+  if (c.reason === "created") return { label: "New task", tone: "info" }
+  if (c.reason === "before_due") return { label: "Due soon", tone: "warn" }
   if (c.reason === "due") return { label: "Due today", tone: "warn" }
   // R-S0: factual wording (REMINDER_EMAIL_RESEARCH_2026-11-18.md): no start update is recorded, not a judgement.
   return { label: c.scheduledOn < today ? "No start update" : "Starts today", tone: "warn" }

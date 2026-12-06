@@ -15,6 +15,7 @@ import { seedDemo } from "./seed"
 import { withSampleScenario } from "./sampleScenario"
 import { sameJson } from "../lib/sameJson"
 import { teamsProblem, withDefaultTeams, withTeams } from "./workflowTeamSettings"
+import { reminderRulesProblem, validPersonalDelay } from "../reminders/timing"
 import { looksLikeCalendarLink } from "../lib/calendarLink"
 
 export const ROLE_FUNCTIONS: { value: RoleFunction; label: string }[] = [
@@ -116,7 +117,9 @@ export function validateDefaults(d: OrgSettings, s?: Pick<DemoState, "reminderRu
   if (!p || ![p.presidentDay, p.reassignDay, p.retroDay].every(day) || !(p.presidentDay < p.reassignDay && p.reassignDay < p.retroDay)) return "Follow-up days must increase: private check, temporary owner, recovery (each 1 to 30)."
   if (!s?.reminderRuntime && (!Array.isArray(p.nudgeDays) || p.nudgeDays.length !== 2 || !p.nudgeDays.every(day) || !(p.nudgeDays[0] < p.nudgeDays[1] && p.nudgeDays[1] < p.presidentDay))) return `Follow-up days must increase: private check (after day ${Array.isArray(p.nudgeDays) ? p.nudgeDays[1] : "5"}), temporary owner, recovery.`
   if (!Number.isInteger(d.maxRemindersPerTask) || d.maxRemindersPerTask < REMINDER_CAP_RANGE.min || d.maxRemindersPerTask > REMINDER_CAP_RANGE.max) return "Keep the reminder limit between one and three."
-  if (d.taskDueDays !== undefined && !validTaskDueDays(d.taskDueDays)) return `Choose ${TASK_DUE_RANGE.min} to ${TASK_DUE_RANGE.max} days for a usual task (the start reminder).`
+  if (d.taskDueDays !== undefined && !validTaskDueDays(d.taskDueDays)) return `Choose ${TASK_DUE_RANGE.min} to ${TASK_DUE_RANGE.max} days for a usual task.`
+  if (d.planningBufferDays !== undefined && !validClubBuffer(d.planningBufferDays)) return "Planning buffer must be zero to ten working days."
+  if (d.reminderRules !== undefined) { const problem = reminderRulesProblem(d.reminderRules); if (problem) return problem }
   if (d.reminderTimeline !== undefined) { const problem = reminderTimelineProblem(d.reminderTimeline, clubTaskDueDays(d)); if (problem) return problem }
   if (d.reminderMode !== undefined && !isReminderMode(d.reminderMode)) return "Choose how reminders go out."
   if (d.eventCreators !== undefined && !(EVENT_CREATOR_CHOICES as readonly string[]).includes(d.eventCreators)) return "Choose who can create events."
@@ -135,11 +138,11 @@ export type DirectoryEntry = { id: string } & Partial<Pick<Person, "name" | "ema
  * Settings → Reminders: the club rules. Only the fields given change; `silenceProtocol` merges field by field. Who can create
  * events is no longer a club rule: it is a right in the permissions map, which only the president changes (savePermissions).
  */
-export type ClubRules = Pick<OrgSettings, "clubBufferBusinessDays" | "maxRemindersPerTask" | "taskDueDays" | "reminderTimeline"> & {
+export type ClubRules = Pick<OrgSettings, "clubBufferBusinessDays" | "maxRemindersPerTask" | "taskDueDays" | "reminderTimeline" | "reminderRules" | "planningBufferDays"> & {
   reminderMode?: OrgSettings["reminderMode"] | null
   silenceProtocol: Partial<OrgSettings["silenceProtocol"]>
 }
-export const CLUB_RULE_KEYS = ["clubBufferBusinessDays", "maxRemindersPerTask", "taskDueDays", "reminderMode", "reminderTimeline"] as const satisfies readonly (keyof ClubRules)[]
+export const CLUB_RULE_KEYS = ["clubBufferBusinessDays", "maxRemindersPerTask", "taskDueDays", "reminderMode", "reminderTimeline", "reminderRules", "planningBufferDays"] as const satisfies readonly (keyof ClubRules)[]
 /** Fields a club-rules save must not carry: who can do what is set only in Permissions, by the president. */
 const PERMISSION_KEYS = ["eventCreators", "eventCreatorIds", "eventCreatorRoleIds", "permissions"] as const
 
@@ -153,6 +156,7 @@ export type SectionSaveAction =
   | { type: "saveRoles"; roles: Role[]; teams?: WorkflowTeam[]; roleTeams?: Record<string, string> }
   | { type: "saveDirectory"; entries: DirectoryEntry[] }
   | { type: "saveClubRules"; rules: Partial<ClubRules> }
+  | { type: "saveReminderDelay"; personId: string; days: number }
   | { type: "saveAvailability"; personId: string; overrides: Record<string, boolean> }
   /** Settings › My preferences › Calendar sync: the viewer's own calendar link, or "" to remove it (DECISIONS §9c). */
   | { type: "saveCalendarLink"; personId: string; link: string }
@@ -161,7 +165,7 @@ export type SectionSaveAction =
 export type ProfileSaveAction = { type: "saveProfile"; personId: string; patch: ProfilePatch; invite?: string }
 /** What trySave accepts: the five part saves and a person's own preferences. */
 export type SaveAction = SectionSaveAction | ProfileSaveAction
-export const SECTION_SAVE_TYPES = ["saveClubProfile", "saveRoles", "saveDirectory", "saveClubRules", "saveAvailability", "saveCalendarLink", "savePermissions"] as const satisfies readonly SectionSaveAction["type"][]
+export const SECTION_SAVE_TYPES = ["saveClubProfile", "saveRoles", "saveDirectory", "saveClubRules", "saveReminderDelay", "saveAvailability", "saveCalendarLink", "savePermissions"] as const satisfies readonly SectionSaveAction["type"][]
 
 /** Why a save was refused. "denied": the viewer may not change this. "invalid": a field needs another value (the message says which). */
 export type SaveRefusal = { reason: "denied" | "invalid"; message: string }
@@ -276,6 +280,10 @@ export function whyRefused(s: DemoState, a: SaveAction): SaveRefusal | null {
   // The reducer refuses every Settings save from an incoming or former officer (coreReducer); say so, never "Saved".
   const viewer = s.people.find(p => p.id === s.viewerId)
   if (viewer && !isOfficer(viewer)) return { reason: "denied", message: viewer.leftOn ? "Former officers can no longer change Settings." : "You can change these after your handover." }
+  if (a.type === "saveReminderDelay") {
+    if (!viewer || a.personId !== viewer.id) return { reason: "denied", message: "Change your own reminder delay." }
+    return validPersonalDelay(a.days) ? null : invalid("Choose zero to fourteen calendar days.")
+  }
   if (a.type === "saveProfile") {
     if (a.personId !== s.viewerId && a.invite !== s.org.inviteCode) return { reason: "denied", message: "You can change only your own preferences." }
     if (!s.people.some(p => p.id === a.personId)) return invalid("That person is no longer in the club.")
@@ -428,6 +436,9 @@ export function applySectionSave(s: DemoState, a: SectionSaveAction): DemoState 
     case "saveRoles": return saveRoles(s, a.roles, a.teams, a.roleTeams)
     case "saveDirectory": return saveDirectory(s, a.entries)
     case "saveClubRules": return saveClubRules(s, a.rules)
+    case "saveReminderDelay":
+      if (whyRefused(s, a)) return s
+      return { ...s, people: s.people.map(p => p.id === a.personId ? { ...p, latestStartReminderDelay: a.days } : p) }
     case "saveAvailability": return saveAvailability(s, a.personId, a.overrides)
     case "saveCalendarLink": return saveCalendarLinkFor(s, a.personId, a.link)
     case "savePermissions": return savePermissions(s, a.permissions, a.explicitOverrides)

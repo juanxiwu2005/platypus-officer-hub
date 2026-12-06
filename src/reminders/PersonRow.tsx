@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react"
+import { serverBuild } from "../server/session"
 import { useStore } from "../data/store"
 import type { ReminderMode } from "../data/types"
 import type { Forecast } from "../engine/forecast"
@@ -33,6 +34,7 @@ export function PersonRow({ p, mode, forecast, sendingAll, reveal = 0, onAction,
   const { state, getState, tryDispatch, persistenceFailed } = useStore()
   const [open, setOpen] = useState(standalone)
   const [busy, setBusy] = useState(false)
+  const [copied, setCopied] = useState(false)
   const [note, setNote] = useState("")
   const toggle = useRef<HTMLButtonElement>(null)
   // "I review, then Platypus sends" (and no mode yet, DECISIONS §7a): the lead records the email Platypus sends.
@@ -65,7 +67,7 @@ export function PersonRow({ p, mode, forecast, sendingAll, reveal = 0, onAction,
     try {
       const ready = prepared ?? await prepareReminderDigest({ getState, tryDispatch }, p.group.id, window.location.origin, how)
       if ("error" in ready) { setNote(ready.error); return }
-      if (!ready.digest.intendedEmail) { setNote("Add a valid email address for this person before recording the simulation."); return }
+      if (!ready.digest.intendedEmail) { setNote("Add a valid email address for this person."); return }
       // The person's current draft, checked against the email just prepared (the same stale rule as an open row, also for a
       // collapsed row); one that cannot go out stops here and says why.
       const loadedDrafts = editable ? loadedDraftModule() : null
@@ -75,13 +77,16 @@ export function PersonRow({ p, mode, forecast, sendingAll, reveal = 0, onAction,
       const result = recordReminderDigests({ getState, tryDispatch }, [ready], how, edit ? { [ready.groupId]: edit } : undefined)
       if (!result.recordedGroupIds.includes(ready.groupId)) { setNote(result.error ?? "This email changed. Review the new version, then try again."); retry(); return }
       loadedDrafts?.dropDrafts([ready.groupId])
-      onSent?.(`Simulated reminder recorded for ${first}.`)
+      onSent?.(how === "manual" ? `Marked as sent to ${first}.` : `Simulated reminder recorded for ${first}.`)
       toggle.current?.focus()
     } catch { setNote("This reminder was not recorded. Please try again.") }
     finally { setBusy(false) }
   }
   const shown = open ? [note, problem].filter(Boolean).join(" ") : note || (blocker ?? "")
   const editing = editable && !!prepared && !!drafts && draft?.base.groupId === prepared.groupId ? draft : null
+  const draftText = prepared && editable && !blocker ? ((editing && drafts?.draftEditFor(editing, prepared.digest)) || prepared.digest) : null
+  const address = prepared?.digest.intendedEmail
+  const draftUrl = address && draftText ? `mailto:${encodeURIComponent(address)}?subject=${encodeURIComponent(draftText.subject)}&body=${encodeURIComponent(draftText.body)}` : null
   const preparing = !problem && !persistenceFailed && <p className="small muted" role="status">Preparing the email…</p>
   return <li className={`dg-person${standalone ? " dg-person-standalone" : ""}`} data-testid="rq-person" data-recipient={p.recipientId} data-state={status} data-open={open || undefined}>
     <div className="dg-person-head">
@@ -95,8 +100,10 @@ export function PersonRow({ p, mode, forecast, sendingAll, reveal = 0, onAction,
       </h3>
       {p.held > 0 && <span className="dg-state" data-testid="rq-person-held">+{p.held} in the next email</span>}
       {status === "sent" ? <span className="dg-state sent">{Icons.check}{reminderRecordLabel(p.sent?.via)}</span>
-        : status === "next" && mode === "review_then_auto" ? <button type="button" className="btn small" data-testid="rq-person-send" aria-label={`Simulate email for ${first}`} disabled={busy || sendingAll || persistenceFailed || !!blocker} onClick={event => record("platypus", event.detail)}>{busy ? "Recording…" : "Simulate email"}</button>
-        : null}
+        : !serverBuild() && status === "next" && mode === "review_then_auto"
+          ? <button type="button" className="btn small" data-testid="rq-person-send" aria-label={`Simulate email for ${first}`}
+              disabled={busy || sendingAll || persistenceFailed || !!blocker} onClick={event => record("platypus", event.detail)}>{busy ? "Recording…" : "Simulate email"}</button>
+          : null}
     </div>
     {/* R-S0 W2: the full title wraps (never cut); "At risk" is plain text read after it, not a red mark or a tab stop. */}
     <ul className="dg-tasks">{p.tasks.map(t => <li key={t.id} className="dg-task" data-testid="rq-person-task" data-node={t.nodeId}>
@@ -105,7 +112,17 @@ export function PersonRow({ p, mode, forecast, sendingAll, reveal = 0, onAction,
     </li>)}</ul>
     <div id={region} className="dg-inline" data-testid="rq-person-email" hidden={!open}>
       {open && (p.group ? editable
-        ? editing ? <Suspense fallback={preparing}><DraftEditor draft={editing} name={p.name} /></Suspense> : preparing
+        ? editing ? <>
+          <Suspense fallback={preparing}><DraftEditor draft={editing} name={p.name} /></Suspense>
+          <div className="action-row">
+            {draftUrl && <a className="btn small" href={draftUrl}>Open email draft</a>}
+            {draftText && <button className="btn small" type="button" onClick={() => {
+              void navigator.clipboard?.writeText(`${draftText.subject}\n\n${draftText.body}`).then(() => setCopied(true), () => setNote("Could not copy the draft."))
+            }}>{copied ? "Copied" : "Copy draft"}</button>}
+            <button type="button" className="btn small" data-testid="rq-mark-sent" disabled={busy || sendingAll || persistenceFailed || !address || !draftText}
+              onClick={event => record("manual", event.detail)}>{busy ? "Recording…" : "Mark as sent"}</button>
+          </div>
+        </> : preparing
         : <>
           {prepared ? <Mail label={`Email to ${p.name}`} to={prepared.digest.intendedEmail} subject={prepared.digest.subject} body={prepared.digest.body} /> : preparing}
         </> : p.sent && <Mail label={`Email to ${p.name}`} to={p.sent.intendedEmail} subject={p.sent.subject} body={p.sent.body} />)}

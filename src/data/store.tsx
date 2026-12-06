@@ -59,6 +59,7 @@ import { advancePlannedClock, afterReminderAction, confirmLegacyPlannedReminder,
 import { recordReminderBatch } from "../reminders/batch"
 import type { ReminderBatch } from "../reminders/deliveryContracts"
 import { applyReminderDigests, withoutEditedText, type ReminderDigestBatch } from "../reminders/digest"
+import { stampAutomaticActivation } from "../reminders/activation"
 import { useAutomaticReminders } from "../reminders/useAutomaticReminders"
 import { draftsAfterAction } from "../reminders/draftLoader"
 import type { ReminderMailSnapshot, TaskAccessGrant, TaskAccessUpdate } from "../reminders/accessContracts"
@@ -215,6 +216,7 @@ export type Action =
   | { type: "issueOfficerGrant"; grant: OfficerGrant }
   | { type: "officerAction"; token: string; reply: TaskReply | "claim"; input?: ReplyInput }
   | { type: "saveClubSettings"; draft: ClubDraft; defaults: OrgSettings }
+  | { type: "saveReminderDelay"; personId: string; days: number }
   | { type: "saveProfile"; personId: string; patch: ProfilePatch; invite?: string }
   // Settings overhaul ④B: each part of Settings saves on its own (src/data/settings.ts).
   | SectionSaveAction
@@ -456,6 +458,12 @@ function coreReducer(state: DemoState, action: Action): DemoState {
     void _previousReminders; void _previousAccess
     next = workspace
   }
+  if (next.nodes !== state.nodes && !["reset", "replace", "advanceClock"].includes(action.type)) {
+    const previous = new Set(action.type === "completeSetup" ? [] : state.nodes.map(node => node.id))
+    if (next.nodes.some(node => !node.createdOn && !previous.has(node.id))) {
+      next = { ...next, nodes: next.nodes.map(node => node.createdOn || previous.has(node.id) ? node : { ...node, createdOn: next.today }) }
+    }
+  }
   if (action.type === "completeSetup") return enableReminderPlan(next)
   // A reset demo or an imported file starts on the current reminder plan, like a loaded save (withCurrentReminders).
   if (action.type === "reset" || action.type === "replace") return withCurrentReminders(next)
@@ -690,7 +698,7 @@ function baseReducer(state: DemoState, action: Action): DemoState {
     }
     // Sending reminders, and the follow-up steps below (a temporary owner, the recovery plan, task links), are the reminders right
     // (Settings › Permissions), checked here so the server follows through applyForPerson.
-    case "confirmPlannedReminder": return can(state, "reminders.edit") ? confirmPlannedReminder(state, action.candidateId, action.via, action.message) : state
+    case "confirmPlannedReminder": return (action.via === "manual" || action.via === "platypus") && can(state, "reminders.edit") ? confirmPlannedReminder(state, action.candidateId, action.via, action.message) : state
     case "confirmNudgeSent": {
       if (state.reminderRuntime !== undefined) return can(state, "reminders.edit") ? confirmLegacyPlannedReminder(state, action.nodeId, action.via, action.message) : state
       const n = state.nodes.find(n => n.id === action.nodeId)
@@ -739,7 +747,7 @@ function baseReducer(state: DemoState, action: Action): DemoState {
     }
     case "saveClubSettings": return saveClubSettings(state, action.draft, action.defaults)
     case "saveProfile": return saveProfile(state, action.personId, action.patch, action.invite)
-    case "saveClubProfile": case "saveRoles": case "saveDirectory": case "saveClubRules": case "saveAvailability": case "saveCalendarLink": case "savePermissions": return applySectionSave(state, action)
+    case "saveClubProfile": case "saveRoles": case "saveDirectory": case "saveClubRules": case "saveReminderDelay": case "saveAvailability": case "saveCalendarLink": case "savePermissions": return applySectionSave(state, action)
     case "completeSetup": {
       const next = startWorkspace(state, action.draft, action.event, action.date, action.inviteCode, action.taskDueDays, action.clubBufferBusinessDays, action.workflow, action.reminderMode, action.workflowBranches, action.sample !== false)
       // ob-7: the work groups named in setup are stored first; the preset check then only fills what is missing.
@@ -1137,7 +1145,9 @@ type Msg = { action: Action; at: number; session?: string | null }
 
 /** The app reducer plus the log: every action goes through here, so every action leaves a line. */
 export function loggedReducer(root: Root, msg: Msg): Root {
-  const app = reducer(root.app, msg.action)
+  const reduced = reducer(root.app, msg.action)
+  const app = reduced === root.app || msg.action.type === "reset" || msg.action.type === "replace"
+    ? reduced : stampAutomaticActivation(msg.action.type === "completeSetup" ? null : root.app, reduced, msg.at)
   return { app, log: appendLog(root.log, root.app, app, msg.action, msg.at, msg.session) }
 }
 

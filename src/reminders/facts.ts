@@ -2,6 +2,7 @@ import { inactiveEventIds, onInactiveEvent } from "../data/eventLifecycle"
 import type { DemoState, Event, Node } from "../data/types"
 import { isOfficer } from "../data/permissions"
 import { can, isLead } from "../data/capabilities"
+import { personalDelay, reminderRulesOf } from "./timing"
 import { clubTaskDueDays, effectiveReminderMode, reminderTimelineOf } from "../data/settingsDefaults"
 import { fmtShort, fromISO, toISO } from "../lib/dates"
 import { taskActionLink } from "./actionLinks"
@@ -71,6 +72,7 @@ export function buildReminderFacts(state: DemoState, nodeId: string): ReminderTa
   if (!node) return null
   const event = state.events.find(e => e.id === node.eventId)
   // Campus routing does not apply to off-campus venues.
+  const delay = personalDelay(state.people.find(p => p.id === node.ownerId)?.latestStartReminderDelay)
   const actionLink = node.stepKey === "venue" && event?.venue === "offcampus" ? null : taskActionLink(node)
   return {
     nodeId: node.id,
@@ -86,11 +88,13 @@ export function buildReminderFacts(state: DemoState, nodeId: string): ReminderTa
     status: node.status,
     due: node.clubDeadline,
     startOn: node.latestStart,
+    startDelay: delay,
+    createdOn: node.createdOn ?? null,
     waitingOn: node.waitingOn,
     waitingOnPersonId: node.waitingOnPersonId ?? null,
     actionLink,
     source: node.source,
-    planKey: JSON.stringify([node.id, node.ownerId, node.ownerVersion ?? 0, node.clubDeadline, node.latestStart]),
+    planKey: JSON.stringify([node.id, node.ownerId, node.ownerVersion ?? 0, node.clubDeadline, node.latestStart, ...(delay ? [delay] : [])]),
   }
 }
 
@@ -118,7 +122,7 @@ export function reminderSenderName(state: DemoState, via?: ReminderDelivery["via
 /** The club's reminder timeline as the engine reads it (DECISIONS §7b): the start reminder's offset is the task length. */
 export function reminderStagePlan(state: Pick<DemoState, "org">): ReminderStagePlan {
   const t = reminderTimelineOf(state.org.settings)
-  return { startDays: clubTaskDueDays(state.org.settings), nudgeDays: t.nudgeDays, overdueDays: t.overdueDays,
+  return { rules: reminderRulesOf(state.org.settings), startDays: clubTaskDueDays(state.org.settings), nudgeDays: t.nudgeDays, overdueDays: t.overdueDays,
     on: { start: t.stages.start, nudge: t.stages.nudge, club: t.stages.club, over: t.stages.over } }
 }
 

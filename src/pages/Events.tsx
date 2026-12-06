@@ -199,7 +199,7 @@ export default function Events() {
         {evIssues.length > 0 && <ul className="issues" data-testid="event-issues">{evIssues.map(i => <li key={i.code} className={`issue ${SEVERITY_TONE[i.severity]}`}>{i.text}</li>)}</ul>}
         <BtsRow>
           <Bts label="Data">The event date is the one date a person sets. Every step date below is computed from it.</Bts>
-          <Bts label="Rule engine">Each step has an ASU deadline (where a rule sets one), a club deadline and a Start by day, worked out backwards from the event date. Warnings come from the same schedule.</Bts>
+          <Bts label="Rule engine">Due dates and start days come from the workflow and the event date. School rules still apply.</Bts>
           <Bts label="Computed">Days left = event date minus today (calendar days). At risk = unfinished steps with a schedule error, a red forecast, Stuck status, or a passed club deadline.</Bts>
         </BtsRow>
       </section>

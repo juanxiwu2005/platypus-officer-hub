@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react"
 import type { Action } from "../data/store"
 import type { DemoState } from "../data/types"
+import { automaticReminderEligible } from "./activation"
 import { isReminderRuntime } from "./runtime"
 import { planReminderDigests, sendReminderDigests } from "./digest"
 
@@ -11,6 +12,14 @@ export function useAutomaticReminders(state: DemoState, suspended: boolean, getS
   useEffect(() => {
     let current = true
     if (suspended || state.org.settings.reminderMode !== "auto_email" || !isReminderRuntime(state.reminderRuntime) || state.reminderRuntime.version !== 2) { setBusy(false); setError(null); return }
+    const activation = state.org.settings.automaticReminderActivation
+    if (!automaticReminderEligible(state, Date.now(), activation?.generation)) {
+      setBusy(false); setError(null)
+      // The client schedules an attempt. The server still checks its own clock and generation before recording.
+      if (activation?.notBefore == null) return
+      const timer = setTimeout(retry, Math.max(50, activation.notBefore - Date.now() + 200))
+      return () => clearTimeout(timer)
+    }
     // One email per person today (person digest); each group is recorded all-or-nothing in one store action.
     const ids = planReminderDigests(state).groups.map(g => g.id)
     if (!ids.length) { setBusy(false); setError(null); return }
@@ -20,6 +29,6 @@ export function useAutomaticReminders(state: DemoState, suspended: boolean, getS
       .catch(() => { if (current) setError("Automatic reminders were not recorded. Please try again.") })
       .finally(() => { if (current) setBusy(false) })
     return () => { current = false }
-  }, [state, suspended, getState, tryDispatch, attempt])
+  }, [state, suspended, getState, tryDispatch, attempt, retry])
   return useMemo(() => ({ busy, error, retry }), [busy, error, retry])
 }
