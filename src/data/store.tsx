@@ -60,7 +60,7 @@ import { advancePlannedClock, afterReminderAction, confirmLegacyPlannedReminder,
 import { recordReminderBatch } from "../reminders/batch"
 import type { ReminderBatch } from "../reminders/deliveryContracts"
 import { applyReminderDigests, withoutEditedText, type ReminderDigestBatch } from "../reminders/digest"
-import { stampAutomaticActivation } from "../reminders/activation"
+import { reminderActionEligible, stampAutomaticActivation } from "../reminders/activation"
 import { useAutomaticReminders } from "../reminders/useAutomaticReminders"
 import { draftsAfterAction } from "../reminders/draftLoader"
 import type { ReminderMailSnapshot, TaskAccessGrant, TaskAccessUpdate } from "../reminders/accessContracts"
@@ -1144,11 +1144,12 @@ export function keepSitting(log: LogEntry[], keep: Keep): { log: LogEntry[]; cle
 
 interface Root { app: DemoState; log: LogEntry[] }
 /** `session`: the study session the entry belongs to (none when no session is running). */
-type Msg = { action: Action; at: number; session?: string | null }
+type Msg = { action: Action; at: number; session?: string | null; automaticNow?: number | null }
 
 /** The app reducer plus the log: every action goes through here, so every action leaves a line. */
 export function loggedReducer(root: Root, msg: Msg): Root {
-  const reduced = reducer(root.app, msg.action)
+  const clock = msg.automaticNow === undefined ? msg.at : msg.automaticNow
+  const reduced = reminderActionEligible(root.app, msg.action, clock) ? reducer(root.app, msg.action) : root.app
   const app = reduced === root.app || msg.action.type === "reset" || msg.action.type === "replace"
     ? reduced : stampAutomaticActivation(msg.action.type === "completeSetup" ? null : root.app, reduced, msg.at)
   return { app, log: appendLog(root.log, root.app, app, msg.action, msg.at, msg.session) }
@@ -1361,6 +1362,7 @@ const DEMO_CLOCK_MAX_DAYS = 366
  */
 export interface RemoteStore {
   send(actions: readonly Action[]): void
+  automaticReminderNow?(): number | null
   attach(apply: (state: DemoState) => void): () => void
   testTool?(request: TestToolRequest): Promise<TestToolResult>
 }
@@ -1444,12 +1446,13 @@ export function StoreProvider({ children, initial, initialLog, remote }: { child
     if (log !== r.log) commit({ app: r.app, log })
     return { cleared, kept: log.length }
   }), [commit])
+  const automaticNow = useCallback(() => remote?.automaticReminderNow ? remote.automaticReminderNow() : Date.now(), [remote])
   // The real clock is read here, once per action, and travels with it into the log.
   const dispatch = useCallback((action: Action) => {
     if ((held && boot.notice?.kind === "migration_blocked") || !storageUnchanged(true)) return
     const before = rootRef.current!
     if (["completeSetup", "replace"].includes(action.type) && before.app.matching && !backUp(JSON.stringify(before.app), `matching-${before.app.org.matchingWorkspaceId ?? "prior"}`)) { setSaveFailed(true); return }
-    const at = Date.now(), next = loggedReducer(before, { action, at, session: sessionAt(at) })
+    const at = Date.now(), next = loggedReducer(before, { action, at, session: sessionAt(at), automaticNow: remote?.automaticReminderNow?.() })
     commit(next)
     if (next.app !== before.app) remote?.send([action])
     // Unsent reminder drafts belong to this club, viewer and sending mode (R-S0): reset, import and View as clear them.
@@ -1458,7 +1461,7 @@ export function StoreProvider({ children, initial, initialLog, remote }: { child
   // Persist first, then publish. "unchanged": the reducer refused or there was nothing to change; "storage": the write was refused or held back.
   const persistAction = useCallback((action: Action): "saved" | "unchanged" | "storage" => {
     if (held || !storageUnchanged()) return "storage"
-    const before = rootRef.current!, at = Date.now(), next = loggedReducer(before, { action, at, session: sessionAt(at) })
+    const before = rootRef.current!, at = Date.now(), next = loggedReducer(before, { action, at, session: sessionAt(at), automaticNow: remote?.automaticReminderNow?.() })
     if (["completeSetup", "replace"].includes(action.type) && before.app.matching && !backUp(JSON.stringify(before.app), `matching-${before.app.org.matchingWorkspaceId ?? "prior"}`)) { setSaveFailed(true); return "storage" }
     if (next.app === before.app) return "unchanged"
     if (!persistApp(next.app)) { saved.current.app = false; setSaveFailed(true); return "storage" }
@@ -1543,7 +1546,7 @@ export function StoreProvider({ children, initial, initialLog, remote }: { child
     return { ok: true }
   }, [remote, resetHere, persistAction])
   const persistenceFailed = saveFailed || held
-  const automaticReminders = useAutomaticReminders(root.app, held, getState, tryDispatch)
+  const automaticReminders = useAutomaticReminders(root.app, held, getState, tryDispatch, automaticNow)
   // The log is left out of the value on purpose: a click must not re-render every screen that reads the store.
   const value = useMemo(() => ({ state: root.app, persistenceFailed, automaticReminders, dispatch, tryDispatch, tryCommitPlan, trySave, registerSettingsSave, saveProblem, getState, reset, testTool, getLog, logUi, exportData }), [root.app, persistenceFailed, automaticReminders, dispatch, tryDispatch, tryCommitPlan, trySave, registerSettingsSave, saveProblem, getState, reset, testTool, getLog, logUi, exportData])
   const shown: StorageNotice | null = notice?.kind === "storage_conflict" ? notice : saveFailed ? { kind: "save_failed" } : notice

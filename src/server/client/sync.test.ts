@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 import { seedDemo } from "../../data/seed"
 import { reducer, type Action } from "../../data/store"
 import type { DemoState } from "../../data/types"
@@ -53,6 +53,34 @@ describe("ClubSync", () => {
     await tick()
     expect(sync.version).toBe(3)
     expect(sync.status).toEqual({ kind: "saved" })
+  })
+
+  it("schedules automatic reminders from confirmed server time across device clock drift and mode saves", async () => {
+    const { api, calls } = scriptedApi()
+    const start = base()
+    const online: DemoState = { ...start, org: { ...start.org, settings: { ...start.org.settings, reminderMode: "auto_email" } } }
+    const oldClock = vi.spyOn(Date, "now").mockReturnValue(999_999_999)
+    const elapsed = vi.spyOn(performance, "now").mockReturnValue(5_000)
+    try {
+      const sync = new ClubSync(api, { ...snap(online, 1), serverNow: 20_000 })
+      expect(sync.automaticReminderNow()).toBe(20_000)
+      elapsed.mockReturnValue(34_999)
+      expect(sync.automaticReminderNow()).toBe(49_999)
+      sync.send([{ type: "saveClubRules", rules: { reminderMode: "review_then_auto" } }])
+      expect(sync.automaticReminderNow()).toBeNull()
+      calls[0].resolve({ ok: true, snapshot: { ...snap(start, 2), serverNow: 50_000 }, refused: [] })
+      await tick()
+      expect(sync.automaticReminderNow()).toBeNull()
+      sync.send([{ type: "saveClubRules", rules: { reminderMode: "auto_email" } }])
+      expect(sync.automaticReminderNow()).toBeNull()
+      calls[1].resolve({ ok: true, snapshot: { ...snap(online, 3), serverNow: 51_000 }, refused: [] })
+      await tick()
+      elapsed.mockReturnValue(64_999)
+      expect(sync.automaticReminderNow()).toBe(81_000)
+    } finally {
+      elapsed.mockRestore()
+      oldClock.mockRestore()
+    }
   })
 
   it("rolls back a change the server refused and says so", async () => {

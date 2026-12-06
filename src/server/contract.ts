@@ -10,6 +10,8 @@ import type { DemoState } from "../data/types"
 export interface ClubSnapshot {
   clubId: string
   version: number
+  /** Server time at the request, used to schedule reminder attempts without depending on the device clock. */
+  serverNow?: number
   /** The signed-in account's own seat. */
   personId: string
   /** The club with viewerId set to the person the request ran as: `actingAs` when testing as another member, else personId. */

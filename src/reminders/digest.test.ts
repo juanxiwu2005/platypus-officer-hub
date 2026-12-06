@@ -1,11 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { webcrypto } from "node:crypto"
 import { seedDemo } from "../data/seed"
-import { appendLog, reducer, type Action } from "../data/store"
+import { appendLog, loggedReducer, reducer, type Action } from "../data/store"
 import type { DemoState, ReminderMode } from "../data/types"
 import { addDays } from "../lib/dates"
 import type { ReminderDelivery, ReminderInput, ReminderRuntime, ReminderTaskFacts } from "./contracts"
 import type { PreparedDigest } from "./digestContracts"
+import { reminderBatchContext } from "./deliveryContracts"
 import { planReminderDigests, prepareReminderDigest, recordReminderDigests, sendReminderDigests } from "./digest"
 import { confirmReminderDelivery, createReminderRuntime, planReminders } from "./engine"
 import { buildReminderFacts, buildReminderInput, reminderPeople } from "./facts"
@@ -65,6 +66,19 @@ describe("B1: the seed plan records exactly what it shows", () => {
     expect((await sendReminderDigests(api, plan.groups.map(g => g.id), ORIGIN, "platypus")).recordedGroupIds).toEqual([])
     expect(api.getState().reminderRuntime!.deliveries).toHaveLength(5)
   })
+})
+
+it("guards automatic browser records at the store boundary", async () => {
+  const at = 10_000
+  const root = loggedReducer({ app: seed(), log: [] }, { action: { type: "saveClubRules", rules: { reminderMode: "auto_email" } }, at })
+  const digest = await prepared(memory(root.app), "maya", "automatic")
+  const action: Action = { type: "recordReminderDigests", via: "automatic", context: reminderBatchContext(root.app), digests: [digest] }
+
+  const refused = loggedReducer(root, { action, at: at + 29_999 })
+  expect(refused.app).toBe(root.app)
+  expect(refused.app.taskAccessGrants).toBe(root.app.taskAccessGrants)
+  const accepted = loggedReducer(root, { action, at: at + 30_000 })
+  expect(accepted.app.reminderRuntime?.digests).toMatchObject([{ groupId: digest.groupId, via: "automatic" }])
 })
 
 /* ---------- Engine limits per email (pure input, fictional people). ---------- */

@@ -609,6 +609,19 @@ describe("the President's post-handover checklist", () => {
 })
 
 describe("automatic reminder activation", () => {
+  it("issues a new activation after rebuilding an automatic test club", async () => {
+    const { db, clubId } = await withClub()
+    db.clubs.get(clubId)!.is_test = true
+    const first = db.clubs.get(clubId)!.state.org.settings.automaticReminderActivation
+    expect(first).toEqual({ generation: 1, notBefore: NOW + 30_000 })
+    const now = NOW + 40_000
+    const rebuilt = await call(db, "test_reset", "t-pres", { clubId }, undefined, now, false, true)
+    expect(rebuilt.status).toBe(200)
+    expect((rebuilt.body as TestToolResponse).snapshot).toMatchObject({
+      serverNow: now, state: { org: { settings: { automaticReminderActivation: { generation: 2, notBefore: now + 30_000 } } } },
+    })
+  })
+
   it("uses the server clock, rejects an old activation, and persists only one simulated digest through a race", async () => {
     const { db, clubId } = await withClub()
     const row = db.clubs.get(clubId)!

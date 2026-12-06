@@ -9,7 +9,7 @@ import type { DemoState } from "../data/types"
 import { withStandardTemplateName } from "../data/workflowTemplates"
 import { validDate } from "../lib/commands"
 import { daysBetween } from "../lib/dates"
-import { automaticReminderEligible, stampAutomaticActivation } from "../reminders/activation"
+import { reminderActionEligible, stampAutomaticActivation } from "../reminders/activation"
 import { MAX_ACTIONS_PER_REQUEST, MAX_CLOCK_DAYS, SERVER_REFUSED_ACTIONS, type CreateRequest } from "./contract"
 
 /**
@@ -83,8 +83,7 @@ export function applyForPerson(state: DemoState, personId: string, actions: read
   const refused: number[] = []
   actions.forEach((raw, index) => {
     if (!isAction(raw) || SERVER_REFUSED_ACTIONS.has(raw.type)) { refused.push(index); return }
-    if ((raw.type === "recordReminderBatch" || raw.type === "recordReminderDigests") && raw.via === "automatic"
-      && !automaticReminderEligible(current, now, raw.context?.activationGeneration)) { refused.push(index); return }
+    if (!reminderActionEligible(current, raw, now)) { refused.push(index); return }
     let next: DemoState
     try { next = reducer(current, serverAction(raw)) } catch { refused.push(index); return }
     next = stampAutomaticActivation(current, next, now)

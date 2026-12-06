@@ -139,7 +139,7 @@ export async function handleClub(req: ClubRequest, db: ClubDb): Promise<Reply> {
       if (!saved || saved === "refused") return fail("busy")
       const since = Number(req.query?.get("since"))
       if (Number.isInteger(since) && since === saved.row.version) return ok({ ok: true, unchanged: true, version: since } satisfies LoadResponse)
-      return ok({ ok: true, snapshot: snapshot(saved.row, member.person_id, gateFor(req, saved.row), seen.actor) } satisfies LoadResponse)
+      return ok({ ok: true, snapshot: snapshot(saved.row, member.person_id, gateFor(req, saved.row), seen.actor, req.now) } satisfies LoadResponse)
     }
     case "actions": {
       const body = req.body as { clubId?: unknown; actions?: unknown; actAs?: unknown } | undefined
@@ -160,7 +160,7 @@ export async function handleClub(req: ClubRequest, db: ClubDb): Promise<Reply> {
       }, req.now, () => note(member.person_id, actions.map(a => a.type), seen.actor))
       if (saved === "refused") return fail("invalid")
       if (!saved) return fail("busy")
-      return ok({ ok: true, snapshot: snapshot(saved.row, member.person_id, gateFor(req, saved.row), seen.actor), refused } satisfies ActionsResponse)
+      return ok({ ok: true, snapshot: snapshot(saved.row, member.person_id, gateFor(req, saved.row), seen.actor, req.now), refused } satisfies ActionsResponse)
     }
     case "create": {
       const club = newClub(req.body as never, dateIn(DEFAULT_TIME_ZONE, req.now))
@@ -171,7 +171,7 @@ export async function handleClub(req: ClubRequest, db: ClubDb): Promise<Reply> {
       const created = await db.createClub(user.id, club.name, club.invite, club.personId, state)
       if (created.outcome !== "created") return fail(created.outcome)
       // A new club is never a test club: the owner marks one in the database.
-      return ok({ ok: true, snapshot: snapshot({ id: created.clubId, version: 1, state }, club.personId, gateFor(req, null), { ok: true, personId: club.personId }) })
+      return ok({ ok: true, snapshot: snapshot({ id: created.clubId, version: 1, state }, club.personId, gateFor(req, null), { ok: true, personId: club.personId }, req.now) })
     }
     case "join": {
       const body = req.body as { invite?: unknown; person?: unknown } | undefined
@@ -185,7 +185,7 @@ export async function handleClub(req: ClubRequest, db: ClubDb): Promise<Reply> {
       if (clubs.length && !clubs.some(m => m.club_id === club.id)) return fail("already_in_other_club")
       const outcome = await db.joinClub(user.id, invite, person)
       if (outcome !== "joined") return fail(outcome)
-      return ok({ ok: true, snapshot: snapshot(club, person, gateFor(req, club), { ok: true, personId: person }) })
+      return ok({ ok: true, snapshot: snapshot(club, person, gateFor(req, club), { ok: true, personId: person }, req.now) })
     }
     case "test_reset": case "test_fresh": case "test_clock":
       return testTool(req, db, user.id)
@@ -213,23 +213,24 @@ async function testTool(req: ClubRequest, db: ClubDb, userId: string): Promise<R
     const gate = gateFor(req, row)
     if (!mayUseTestTools(row.state, member.person_id, gate)) return fail("not_allowed")
     const dated = catchUpToday(row.state, dateIn(row.timezone, req.now))
-    const next = tool === "clock" ? moveClubClock(dated, body?.date) : rebuildClub(dated, member.person_id, tool === "reset")
-    if (!next) return fail("invalid")
+    const changed = tool === "clock" ? moveClubClock(dated, body?.date) : rebuildClub(dated, member.person_id, tool === "reset")
+    if (!changed) return fail("invalid")
+    const next = tool === "clock" ? changed : stampAutomaticActivation(dated, changed, req.now, true)
     const name = next.org.name.trim() || row.name
     const audit: TestAuditNote = { userId, personId: member.person_id, tool, ...(tool === "clock" ? { date: next.today } : {}) }
     if (await db.saveTestChange(clubId, row.version, next, name, audit)) {
       const saved: ClubRow = { ...row, state: next, name, version: row.version + 1 }
-      return ok({ ok: true, snapshot: snapshot(saved, member.person_id, gate, { ok: true, personId: member.person_id }) } satisfies TestToolResponse)
+      return ok({ ok: true, snapshot: snapshot(saved, member.person_id, gate, { ok: true, personId: member.person_id }, req.now) } satisfies TestToolResponse)
     }
   }
   return fail("busy")
 }
 
 /** The club for one member. With an actor acting as someone else, the state is that person's view and `actingAs` names them. */
-function snapshot(row: Pick<ClubRow, "id" | "version" | "state">, personId: string, gate: TestGate, actor: Actor): ClubSnapshot {
+function snapshot(row: Pick<ClubRow, "id" | "version" | "state">, personId: string, gate: TestGate, actor: Actor, serverNow: number): ClubSnapshot {
   const actingAs = actor.ok ? actor.actingAs : undefined
   return {
-    clubId: row.id, version: row.version, personId, state: personalize(row.state, actingAs ?? personId, personId),
+    clubId: row.id, version: row.version, serverNow, personId, state: personalize(row.state, actingAs ?? personId, personId),
     ...(actingAs ? { actingAs } : {}),
     ...(mayTestViewAs(row.state, personId, gate) ? { testViewAs: true } : {}),
     ...(mayUseTestTools(row.state, personId, gate) ? { testTools: true } : {}),

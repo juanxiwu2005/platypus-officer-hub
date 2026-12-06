@@ -1,5 +1,6 @@
 import { reducer, TEST_TOOL_MESSAGES, type Action, type RemoteStore, type TestToolRequest, type TestToolResult } from "../../data/store"
 import type { DemoState } from "../../data/types"
+import { reminderActionEligible } from "../../reminders/activation"
 import type { ClubSnapshot } from "../contract"
 import { MAX_ACTIONS_PER_REQUEST } from "../contract"
 import { ClubApiError, type ClubApi } from "./api"
@@ -36,8 +37,13 @@ export const POLL_MS = 15_000
 export const TEST_TOOL_WAIT = "Your last changes are still saving. Try again in a moment."
 const RETRY_MS = [1_000, 2_000, 5_000, 10_000, 30_000]
 
+const writesReminderMode = ({ action }: Queued) =>
+  action.type === "completeSetup" || action.type === "saveClubSettings"
+  || action.type === "saveClubRules" && Object.hasOwn(action.rules, "reminderMode")
+
 export class ClubSync implements RemoteStore {
   private confirmed: ClubSnapshot | null
+  private receivedAt = performance.now()
   private pending: Queued[] = []
   private inflight: Queued[] = []
   private acting: string | null = null
@@ -65,6 +71,15 @@ export class ClubSync implements RemoteStore {
   get actingAs(): string | null { return this.acting }
   /** Whether the server allows the test tools (reset, start fresh, move clock) for this account in this club. */
   get testTools(): boolean { return this.confirmed?.testTools === true }
+
+  /** Start from the server timestamp and use elapsed time so a different device clock cannot trigger an early attempt. */
+  automaticReminderNow(): number | null {
+    if (!this.confirmed || this.stopped || this.confirmed.state.org.settings.reminderMode !== "auto_email"
+      || this.inflight.some(writesReminderMode) || this.pending.some(writesReminderMode)) return null
+    const serverNow = this.confirmed.serverNow
+    return serverNow === undefined ? Date.now() : serverNow + performance.now() - this.receivedAt
+  }
+
 
   /**
    * Run a test tool on the server. Refused while changes are still being saved (their club would be replaced underneath them).
@@ -207,6 +222,7 @@ export class ClubSync implements RemoteStore {
   }
 
   private take(snapshot: ClubSnapshot) {
+    this.receivedAt = performance.now()
     this.confirmed = snapshot
     // The server no longer allows test-mode member switching, or the member left the club: back to the own seat.
     if (this.acting !== null && (!snapshot.testViewAs || !snapshot.state.people.some(p => p.id === this.acting))) this.setActing(null)
@@ -222,7 +238,9 @@ export class ClubSync implements RemoteStore {
     const own = this.confirmed.personId
     const as = (person: string, state: DemoState) => state.viewerId === person ? state : { ...state, viewerId: person }
     let state = this.confirmed.state
-    for (const q of [...this.inflight, ...this.pending]) state = reducer(as(q.actAs ?? own, state), q.action)
+    for (const q of [...this.inflight, ...this.pending]) {
+      if (reminderActionEligible(state, q.action, this.automaticReminderNow())) state = reducer(as(q.actAs ?? own, state), q.action)
+    }
     this.apply(as(this.acting ?? own, state))
   }
 
