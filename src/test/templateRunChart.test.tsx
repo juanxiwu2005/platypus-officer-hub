@@ -9,6 +9,7 @@ import { ensureWorkflowPresetTeams } from "../data/workflowTeamDefaults"
 import { newObjects, validateReview } from "../data/changeReview"
 import { duplicateWorkflowTemplate, findWorkflowTemplateVersion, getWorkflowTemplate, getWorkflowTemplates, newWorkflowTemplate, publishWorkflowTemplate, restoreWorkflowPreset, saveWorkflowTemplateDraft, STANDARD_WORKFLOW_TEMPLATE_ID } from "../data/workflowTemplates"
 import { WORKFLOW_DAY_ONE, WORKFLOW_DONE, WORKFLOW_START } from "../engine/workflowMilestones"
+import { setTaskDeadlineGroup } from "../engine/deadlineGroups"
 import { computeSchedule } from "../engine/schedule"
 import { placementOf } from "../engine/workflowBranches"
 import { draftOf } from "../components/workflowLibrary/WorkflowLibrary"
@@ -153,12 +154,18 @@ describe("events created from saved workflow templates draw like the template in
     expect(placementOf(nodes.find(node => node.stepKey === "rsvp")!).branchId).toBe("marketing")
   })
 
-  it("covers a custom workflow authored on the Settings canvas", () => {
+  it("covers a custom workflow authored in a Settings deadline group", () => {
     let state = newWorkflowTemplate(appState(), "visit", "Company visit")
     const draft = getWorkflowTemplate(state, "visit")!.draft!
     const team = state.org.workflowTeams![1].id
     let snapshot = addMilestoneBranch({ steps: draft.steps, branches: draft.branches, stepTeams: draft.teamMap!.stepTeams, milestoneGraph: draft.milestoneGraph }, { teamId: team, fromId: WORKFLOW_START, toId: WORKFLOW_DAY_ONE }, "visit-route")
-    for (const key of ["agree", "transport", "briefing"]) snapshot = addMilestoneTask(snapshot, "visit-route", key)
+    const deadline = draft.milestoneGraph!.deadlineGroups!.find(group => group.offsetDays === -7)!
+    for (const key of ["agree", "transport", "briefing"]) {
+      snapshot = addMilestoneTask(snapshot, "visit-route", key)
+      const placement = setTaskDeadlineGroup(snapshot.steps, snapshot.milestoneGraph!, key, deadline.id)
+      expect(placement.error).toBeNull()
+      snapshot = { ...snapshot, milestoneGraph: placement.graph }
+    }
     state = saveWorkflowTemplateDraft(state, "visit", { ...draft, steps: snapshot.steps, teamMap: { version: 1, workflowId: "visit", stepTeams: snapshot.stepTeams }, milestoneGraph: snapshot.milestoneGraph })
     state = publishWorkflowTemplate(state, "visit")
     const { projection } = expectRunMatchesSettings(state, "visit")
