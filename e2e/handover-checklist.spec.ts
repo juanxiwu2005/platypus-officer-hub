@@ -3,13 +3,13 @@ import AxeBuilder from "@axe-core/playwright"
 import { closeRail, noOverflow, viewAs } from "./helpers"
 import { savedDemo } from "./demo-contract"
 import { confirmHandover, expectStep, incomingIdOf, meet, nameNext, openRolePage, openStep, setLearning, stepOf } from "./handoffHelpers"
-import { getsItem, itemsForRole } from "../src/lib/checklist"
+import { itemsForRole } from "../src/lib/checklist"
 import type { DemoState, HandoverChecklistItem } from "../src/data/types"
 
 /**
  * The club checklist inside the handover (option A, Juanxi 2026-11-30; docs/feedback-fix/HANDOVER_CHECKLIST_CONTRACT.md §4), end to
- * end on desktop and phone: the president loads the Platypus starter in Settings → People & teams → New officers and names a next officer for
- * Treasurer; the role's items are copied into the handover and show in step 4 as "Go through these together"; the president and
+ * end on desktop and phone: the president loads the Platypus starter in Settings → Onboarding and names a next officer for
+ * Treasurer; the shared items are copied into the handover and show in step 4 as "Go through these together"; the president and
  * the next officer each tick items; the board shows "Club n/m"; step 5 reminds but never blocks; after the handover the list is its
  * own section and still tickable; the outgoing officer never sees a checkbox. Fictional seed club only; no AI call.
  */
@@ -23,9 +23,9 @@ const serious = async (page: Page) => (await new AxeBuilder({ page }).withTags([
 const record = async (page: Page) => (await savedDemo(page)).handoffRoles.find(r => r.roleId === ROLE)
 const listOf = async (page: Page): Promise<HandoverChecklistItem[]> => (await record(page))?.checklist ?? []
 
-/** Settings → People & teams → New officers, as the president: start from the Platypus starter and wait until it is saved. Returns Treasurer's titles. */
+/** Settings → Onboarding, as the president: start from the Platypus starter and wait until it is saved. Returns Treasurer's titles. */
 async function loadStarter(page: Page): Promise<string[]> {
-  await page.goto("/#/settings?tab=people&view=officers")
+  await page.goto("/#/settings?tab=onboarding")
   await closeRail(page)
   await page.getByRole("button", { name: "Use the Platypus starter", exact: true }).click()
   await expect.poll(async () => (await savedDemo(page)).org.onboardingChecklist?.modules.length ?? 0).toBeGreaterThan(0)
@@ -61,13 +61,13 @@ async function noSidewaysScroll(page: Page) {
   await page.setViewportSize(size)
 }
 
-test("the club checklist from Settings → New officers, through step 4, the board, step 5 and after the handover", async ({ page }) => {
+test("the club checklist from Settings → Onboarding, through step 4, the board, step 5 and after the handover", async ({ page }) => {
   test.setTimeout(150_000)
   await page.goto("/#/handoff")
   const titles = await loadStarter(page)
   const total = titles.length
 
-  // Naming copies the role's items into the handover (none ticked).
+  // Naming copies the shared items into the handover (none ticked).
   await openRolePage(page, ROLE, "Treasurer")
   await nameNext(page, { name: "Taylor Example" })
   const taylor = await incomingIdOf(page, ROLE)
@@ -169,23 +169,23 @@ test("a handover named before the template: step 4 shows the role's template ite
   const taylor = await incomingIdOf(page, ROLE)
   expect((await record(page))?.checklist).toBeUndefined()
 
-  // No template yet: one line pointing to Settings → New officers; the next officer sees nothing.
+  // No template yet: one line pointing to Settings → Onboarding; the next officer sees nothing.
   await setLearning(page, taylor)
   await closeRail(page)
   const step4 = await openStep(page, "meet")
   const line = step4.getByTestId("club-checklist-setup")
-  await expect(line).toHaveText("Set up a club checklist in Settings → New officers.")
+  await expect(line).toHaveText("Set up a club checklist in Settings → Onboarding.")
   await viewAs(page, taylor)
   await openStep(page, "meet")
   await expect(page.getByTestId("club-checklist-setup")).toHaveCount(0)
   await expect(page.getByRole("button", { name: "Add the club checklist" })).toHaveCount(0)
 
-  // The link opens People & teams on the New officers view; after the starter, the president adds the list to the handover.
+  // The link opens the Onboarding tab; after the starter, the president adds the list to the handover.
   await viewAs(page, "alex")
   await openStep(page, "meet")
-  await stepOf(page, "meet").getByRole("link", { name: "Settings → New officers" }).click()
-  await expect(page).toHaveURL(/#\/settings\?tab=people&view=officers/)
-  await expect(page.getByTestId("new-officers")).toBeVisible()
+  await stepOf(page, "meet").getByRole("link", { name: "Settings → Onboarding" }).click()
+  await expect(page).toHaveURL(/#\/settings\?tab=onboarding/)
+  await expect(page.getByTestId("onboarding-tab")).toBeVisible()
   const titles = await loadStarter(page)
   await openRolePage(page, ROLE, "Treasurer")
   await openStep(page, "meet")
@@ -201,14 +201,14 @@ test("a handover named before the template: step 4 shows the role's template ite
   await expect(block(page).getByTestId("club-checklist-count")).toHaveText(`1 of ${titles.length}`)
 })
 
-test("New officers never changes an open handover's copy silently: Update Taylor's copy too does it, with Undo (DECISIONS §11.18)", async ({ page }) => {
+test("Onboarding never changes an open handover's copy silently: Update Taylor's copy too does it, with Undo (DECISIONS §11.18)", async ({ page }) => {
   await page.goto("/#/handoff")
   const titles = await loadStarter(page)
   await openRolePage(page, ROLE, "Treasurer")
   await nameNext(page, { name: "Taylor Example" })
   await expect.poll(async () => (await listOf(page)).map(i => i.title)).toEqual(titles)
 
-  await page.goto("/#/settings?tab=people&view=officers")
+  await page.goto("/#/settings?tab=onboarding")
   await closeRail(page)
   const note = page.getByTestId("onboarding-copy-note")
   await expect(note).toHaveCount(1)
@@ -216,17 +216,18 @@ test("New officers never changes an open handover's copy silently: Update Taylor
   const update = note.getByRole("button", { name: "Update Taylor's copy too", exact: true })
   await expect(update).toHaveCount(0)
 
-  // Give Treasurer one more item: the template changes, the handover's copy does not.
-  const s: DemoState = await savedDemo(page)
-  const missing = s.org.onboardingChecklist!.modules.flatMap(m => m.items).find(i => !getsItem(i, ROLE))!
-  // On a phone the matrix shows one role at a time (DECISIONS §8a): pick Treasurer first.
-  if (test.info().project.name === "mobile") await page.getByTestId("onboarding-role-pick").selectOption(ROLE)
-  await page.getByRole("checkbox", { name: `Treasurer gets ${missing.title}`, exact: true }).check()
+  // Add a shared item to the template. The open handover's copy keeps its own items until explicitly updated.
+  const title = "Add the spring budget deadline"
+  await page.getByRole("button", { name: "Add item to Day 1", exact: true }).click()
+  const add = page.getByRole("textbox", { name: "New item for Day 1", exact: true })
+  await add.fill(title)
+  await add.press("Enter")
+  await add.press("Escape")
   await expect(note).toContainText("1 change not in that copy.")
   expect((await listOf(page)).map(i => i.title)).toEqual(titles)
 
   await update.click()
-  await expect.poll(async () => (await listOf(page)).map(i => i.title)).toContain(missing.title)
+  await expect.poll(async () => (await listOf(page)).map(i => i.title)).toContain(title)
   await expect(page.getByTestId("onboarding-status")).toContainText(`Taylor Example's handover now has ${titles.length + 1} items`)
   await expect(update).toHaveCount(0)
   await page.getByTestId("onboarding-status").getByRole("button", { name: "Undo", exact: true }).click()

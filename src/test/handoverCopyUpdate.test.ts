@@ -4,6 +4,8 @@ import { starterChecklist } from "../data/checklistStarter"
 import { appendLog, reducer } from "../data/store"
 import { applyForPerson } from "../server/core"
 import { can } from "../data/capabilities"
+import { moveItem } from "../components/settings/onboarding/edit"
+import { effectiveWhen } from "../lib/checklist"
 import { checklistSnapshot, copyChanges, handoverCopies, updatedCopy } from "../lib/handoverChecklist"
 import { act, as } from "./handoverHelpers"
 import type { DemoState, HandoverChecklistItem, OnboardingChecklist } from "../data/types"
@@ -122,6 +124,21 @@ describe("an open handover's own copy (DECISIONS §11.18)", () => {
     const refused = applyForPerson(after, "jordan", [{ type: "handoffAction", action: { kind: "checklistCopyUpdate", roleId: "r-fin" } }])
     expect(refused.refused).toEqual([0])
     expect(copy(refused.state)).toBe(copy(after))
+  })
+
+  it("persists a moved item and its changed deadline together through the server save", () => {
+    const s = named(), template = s.org.onboardingChecklist!
+    const first = template.modules[0].items[0]
+    const target = template.modules[2]
+    const when = effectiveWhen(target, target.items[0])
+    const next = moveItem(template, first.id, when, target.items[0].id)
+    const served = applyForPerson(s, "alex", [{ type: "saveOnboardingChecklist", checklist: next }])
+    expect(served.refused).toEqual([])
+    const stored = served.state.org.onboardingChecklist!
+    const module = stored.modules.find(m => m.id === target.id)!
+    expect(module.items.slice(0, 2).map(i => i.id)).toEqual([first.id, target.items[0].id])
+    expect(effectiveWhen(module, module.items[0])).toBe(when)
+    expect(copy(served.state)).toBe(copy(s))
   })
 
   it("never writes an item title into the interaction log", () => {
