@@ -141,17 +141,15 @@ test("my availability: view-only until Edit, drag every week, Only this week in 
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1)
 })
 
-test("invalid defaults and expired invitations cannot change the local demo", async ({ page }) => {
+test("a next-day overdue reminder saves and an expired invitation cannot change the local demo", async ({ page }) => {
   await page.goto("/#/settings?tab=reminders")
   const rules = page.getByTestId("reminder-settings")
-  // Settings redesign §7b: the timeline handles cannot cross. Overdue 1 would come before Check-in (2), so it is not saved.
-  const overdue = rules.getByTestId("reminder-stage-days-over")
-  await overdue.fill("1")
-  await overdue.blur()
-  await expect(overdue).toHaveValue("3")
-  expect(await page.evaluate(() => JSON.parse(localStorage.getItem("platypus.v1.demo")!).org.settings.reminderTimeline?.overdueDays ?? 3)).toBe(3)
-  // The invitation now lives in People & teams; the steps below follow that tab's own test updates.
-  const settings = page.getByTestId("club-settings")
+  const overdue = rules.getByLabel("Reminder rules").locator(".rr-rule").filter({ hasText: /After the due date/ }).getByRole("combobox")
+  await overdue.selectOption("1")
+  await expect.poll(async () => await page.evaluate(() => JSON.parse(localStorage.getItem("platypus.v1.demo")!).org.settings.reminderRules?.find((rule: { anchor: string }) => rule.anchor === "overdue")?.days)).toBe(1)
+  await page.reload()
+  await expect(overdue).toHaveValue("1")
+  // The invitation lives in People & teams.
   await page.getByRole("button", { name: "People & teams", exact: true }).click()
   const people = page.getByTestId("people-settings")
   await people.getByText("Officer setup preview", { exact: true }).click()

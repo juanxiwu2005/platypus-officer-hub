@@ -84,8 +84,8 @@ test("Settings: the usual task length sets the new task's due date, and the pres
   // Since the Settings overhaul the task length is in Reminders and who creates events is in Permissions.
   await page.goto("/#/settings?tab=reminders")
   const reminders = page.getByTestId("reminder-settings")
-  // Settings redesign §7b: the task length is the Start reminder's number on the reminder timeline.
-  await reminders.getByTestId("reminder-stage-days-start").fill("7")
+  await reminders.getByText("Task defaults", { exact: true }).click()
+  await reminders.getByLabel("Default due date for new tasks").selectOption("7")
   await expect(reminders.getByRole("status")).toContainText("Saved")
   await page.getByRole("button", { name: "Permissions", exact: true }).click()
   const permissions = page.getByTestId("permissions-settings")

@@ -1,58 +1,117 @@
 import { expect, test } from "@playwright/test"
-import { closeRail } from "./helpers"
+import AxeBuilder from "@axe-core/playwright"
+import { closeRail, demoClock, noOverflow } from "./helpers"
+import { applySchedule } from "../src/engine/schedule"
 import { savedDemo } from "./demo-contract"
 
-// Settings redesign §7b (docs/settings-redesign/DECISIONS.md; prototype prototypes/reminders/index.html): the reminder timeline is the
-// editor. Fixed fictional example dates (ASU deadline Fri Jan 29 2027), never the wall clock. Fictional seed club only.
 test.beforeEach(async ({ page }) => {
   await page.route("**/api/**", route => route.fulfill({ status: 503, json: { configured: false, message: "Offline reminder timeline check" } }))
 })
 
-test("the timeline shows the worked example, moves by keyboard and number, keeps one state, and resets", async ({ page }) => {
+test("the weekday timeline and editor keep one list of rules with keyboard, select, add and remove", async ({ page }, { project }) => {
   await page.goto("/#/settings?tab=reminders")
   await closeRail(page)
-  const rules = page.getByTestId("reminder-settings")
-  const dates = { start: "Jan 21", nudge: "Jan 23", club: "Jan 26", check: "Jan 28", over: "Jan 29", recovery: "Jan 31" }
-  for (const [k, day] of Object.entries(dates)) await expect(rules.getByTestId(`timeline-date-${k}`)).toContainText(day)
-  await expect(rules.getByTestId("reminder-timeline-reset-line")).toHaveText("Recommended settings")
-  // Arrow keys move a focused handle one day; the number below follows.
-  const start = rules.getByRole("slider", { name: "Start reminder" })
-  await start.focus()
-  await page.keyboard.press("ArrowLeft")
-  await expect(start).toHaveAttribute("aria-valuetext", /Jan 20/)
-  await expect(rules.getByTestId("reminder-stage-days-start")).toHaveValue("6")
-  // The number moves the handle.
-  await rules.getByTestId("reminder-stage-days-over").fill("5")
-  await expect(rules.getByTestId("timeline-date-over")).toContainText("Jan 31")
-  await expect(rules.getByTestId("timeline-date-recovery")).toContainText("Feb 2")
-  // Handles cannot cross: Check-in stops the day before Overdue.
-  const check = rules.getByRole("slider", { name: "Check-in" })
-  await check.focus()
-  for (let i = 0; i < 6; i++) await page.keyboard.press("ArrowRight")
-  await expect(rules.getByTestId("reminder-stage-days-check")).toHaveValue("4")
-  // A stage switch turns a stage off in both views.
-  await rules.getByTestId("reminder-stage-switch-nudge").uncheck()
-  await expect(rules.getByTestId("timeline-stage-nudge")).toHaveAttribute("aria-pressed", "false")
-  await expect.poll(async () => (await savedDemo(page)).org.settings.reminderTimeline).toMatchObject({ nudgeDays: 3, checkDays: 4, overdueDays: 5, stages: { nudge: false } })
-  expect((await savedDemo(page)).org.settings.taskDueDays).toBe(6)
-  await expect(rules.getByTestId("reminder-timeline-reset-line")).toContainText("4 changes from recommended")
-  await rules.getByTestId("reminder-timeline-reset").click()
-  await expect(rules.getByTestId("reminder-timeline-reset-line")).toHaveText("Recommended settings")
-  await expect.poll(async () => (await savedDemo(page)).org.settings.reminderTimeline?.overdueDays).toBe(3)
-  // No controls for the stored but unwired send time and quiet hours (REVIEW §2).
-  await expect(rules.getByText(/quiet hours|send time/i)).toHaveCount(0)
+  const settings = page.getByTestId("reminder-settings")
+  const timeline = settings.getByTestId("reminder-timeline")
+  const rules = settings.getByLabel("Reminder rules")
+  const beforeDueOffset = rules.locator(".rr-rule").filter({ hasText: /Before the due date/ }).getByRole("combobox")
+  const early = timeline.getByRole("button", { name: /Saturday · Before the due date/ })
+  await expect(timeline.getByText("Monday", { exact: false }).first()).toBeVisible()
+  await expect(timeline.getByText("Sunday", { exact: true }).first()).toBeVisible()
+  await expect(timeline).not.toContainText(/January|October|Oct 20/)
+  await expect(timeline.getByLabel(/Friday · Latest start/)).toBeVisible()
+  await early.press("ArrowLeft")
+  await expect(timeline.getByRole("button", { name: /Friday · Before the due date/ })).toBeVisible()
+  await expect(beforeDueOffset).toHaveValue("4")
+  await expect.poll(async () => (await savedDemo(page)).org.settings.reminderRules?.find(rule => rule.anchor === "before_due")?.days).toBe(4)
+  await beforeDueOffset.selectOption("5")
+  await expect(timeline.getByRole("button", { name: /Thursday · Before the due date/ })).toBeVisible()
+
+  if (project.name === "desktop") {
+    const marker = timeline.getByRole("button", { name: /Thursday · Before the due date/ })
+    await marker.scrollIntoViewIfNeeded()
+    const dot = (await marker.boundingBox())!
+    const day = (await timeline.getByText("Thursday", { exact: true }).first().boundingBox())!
+    await page.mouse.move(dot.x + dot.width / 2, dot.y + dot.height / 2)
+    await page.mouse.down()
+    await page.mouse.move(dot.x + dot.width / 2 + day.width, dot.y + dot.height / 2, { steps: 5 })
+    await page.mouse.up()
+    await expect(beforeDueOffset).toHaveValue("4")
+  }
+
+  await settings.getByRole("button", { name: "Add reminder" }).click()
+  await settings.getByLabel("Reminder timing").selectOption("created")
+  await expect(timeline.getByLabel(/First reminder · Monday · When the task is created/)).toBeVisible()
+  await expect.poll(async () => (await savedDemo(page)).org.settings.reminderRules?.filter(rule => rule.anchor === "created").length).toBe(1)
+  await page.reload()
+  await closeRail(page)
+  await expect(timeline.getByLabel(/First reminder · Monday · When the task is created/)).toBeVisible()
+  await rules.locator(".rr-rule").filter({ hasText: /When the task is created/ }).getByRole("button", { name: "Remove first reminder" }).click()
+  await expect(timeline.getByLabel(/When the task is created/)).toHaveCount(0)
+  await expect.poll(async () => (await savedDemo(page)).org.settings.reminderRules?.some(rule => rule.anchor === "created")).toBe(false)
+  await expect(settings.getByText(/quiet hours|send time/i)).toHaveCount(0)
 })
 
-test("the timeline fits a 400 px wide screen with 32 px handles", async ({ page }) => {
+test("one personal calendar day shifts the latest-start marker from Friday to Saturday without changing the club due date", async ({ page }) => {
   await page.setViewportSize({ width: 400, height: 800 })
   await page.goto("/#/settings?tab=reminders")
   await closeRail(page)
-  const rules = page.getByTestId("reminder-settings")
-  await expect(rules.getByTestId("reminder-timeline")).toBeVisible()
-  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0)
-  for (const k of ["start", "nudge", "club", "check", "over"]) {
-    const box = await rules.getByTestId(`timeline-handle-${k}`).boundingBox()
-    expect(box!.width).toBeGreaterThanOrEqual(32)
-    expect(box!.height).toBeGreaterThanOrEqual(32)
+  const settings = page.getByTestId("reminder-settings")
+  const chart = settings.getByTestId("reminder-timeline")
+  await expect(chart.getByLabel(/Friday · Latest start/)).toBeVisible()
+  await expect(settings.getByText(/Due Tuesday · Aim to finish/)).toBeVisible()
+  await page.getByRole("button", { name: "My preferences", exact: true }).click()
+  await page.getByLabel("Latest-start reminder delay").selectOption("1")
+  await expect.poll(async () => (await savedDemo(page)).people.find(person => person.id === "alex")?.latestStartReminderDelay).toBe(1)
+  await page.getByRole("link", { name: "Reminder timeline" }).click()
+  await expect(chart.getByLabel(/Saturday · Latest start/)).toHaveCount(1)
+  await expect(chart.getByLabel(/Friday · Latest start/)).toHaveCount(0)
+  await expect(settings.getByText(/Due Tuesday · Aim to finish/)).toBeVisible()
+  expect(await noOverflow(page)).toBeLessThanOrEqual(0)
+  const handles = await chart.getByRole("button").all()
+  for (const handle of handles) {
+    const box = (await handle.boundingBox())!
+    expect(box.width).toBeGreaterThanOrEqual(32)
+    expect(box.height).toBeGreaterThanOrEqual(32)
   }
+  const { violations } = await new AxeBuilder({ page }).include('[data-testid="reminder-settings"]')
+    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze()
+  expect(violations.map(violation => ({ id: violation.id, targets: violation.nodes.map(node => node.target) }))).toEqual([])
+})
+
+
+test("automatic simulation records one latest-start reminder on Saturday and none on Friday or Sunday", async ({ page }) => {
+  const friday = "2026-10-16", saturday = "2026-10-17", due = "2026-10-20"
+  await page.goto("/#/")
+  const seed = await savedDemo(page)
+  const task = seed.nodes.find(node => node.id === "t-room")!
+  const state = applySchedule({
+    ...seed,
+    viewerId: "alex",
+    today: friday,
+    events: [],
+    nodes: [{
+      ...task, title: "Check the workshop room", dependsOn: [], ownerId: "jordan", status: "accepted",
+      estDays: 1, startPolicy: undefined, clubDeadlineOverride: null, anchor: { kind: "fixed", official: null, club: due },
+    }],
+    people: seed.people.map(person => person.id === "jordan"
+      ? { ...person, busyWeeks: [], personalBufferEnabled: false, latestStartReminderDelay: 1 }
+      : person),
+    org: { ...seed.org, settings: { ...seed.org.settings, reminderMode: "auto_email", automaticReminderActivation: undefined,
+      reminderRules: [{ id: "latest-start", anchor: "latest_start", days: 0 }] } },
+    nudges: [], silenceCases: [], notifications: [], protocolLog: [], taskAccessGrants: [], reminderRuntime: undefined,
+  })
+  expect(state.nodes[0].latestStart).toBe(friday)
+  await page.evaluate(value => localStorage.setItem("platypus.v1.demo", JSON.stringify(value)), state)
+  await page.reload()
+  await expect(page.getByTestId("reminder-centre")).toBeVisible()
+  await expect.poll(async () => (await savedDemo(page)).reminderRuntime?.version).toBe(2)
+  expect((await savedDemo(page)).reminderRuntime?.deliveries).toHaveLength(0)
+  await demoClock(page, 1)
+  const expected = [{ nodeId: task.id, recipientId: "jordan", reason: "start", scheduledOn: saturday, sentOn: saturday, via: "automatic" }]
+  await expect.poll(async () => (await savedDemo(page)).reminderRuntime?.deliveries).toMatchObject(expected)
+  await demoClock(page, 1)
+  await page.reload()
+  await expect(page.getByTestId("reminder-centre")).toBeVisible()
+  expect((await savedDemo(page)).reminderRuntime?.deliveries).toMatchObject(expected)
 })
