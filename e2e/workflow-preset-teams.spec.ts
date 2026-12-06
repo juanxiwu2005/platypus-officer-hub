@@ -20,7 +20,7 @@ test("the original 46-step template opens fully grouped with four preset teams",
   await page.getByRole("button", { name: "Event workflows", exact: true }).click()
   const builder = page.getByTestId("workflow-builder")
   await expect(builder).toBeVisible()
-  await expect(builder.locator('[data-testid^="workflow-task-"]')).toHaveCount(46)
+  await expect(builder.locator('button[data-testid^="workflow-task-"]')).toHaveCount(46)
   const saved = await read(page)
   expect(saved.org.workflowTeams?.map(team => team.name)).toEqual(["Club leadership", "Operations", "Marketing", "Finance"])
   await builder.getByRole("button", { name: "Lanes", exact: true }).click()
@@ -31,7 +31,7 @@ test("the original 46-step template opens fully grouped with four preset teams",
     const team = saved.org.workflowPresetTeamIds![key]!
     const name = saved.org.workflowTeams!.find(item => item.id === team)!.name
     expect(Object.values(maps).filter(id => id === team)).toHaveLength(count)
-    const shown = await lanes.getByRole("group", { name, exact: true }).locator('[data-testid^="workflow-task-"]').evaluateAll(elements => elements.map(element => element.getAttribute("data-testid")!.replace("workflow-task-", "")))
+    const shown = await lanes.getByRole("group", { name, exact: true }).locator('button[data-testid^="workflow-task-"]').evaluateAll(elements => elements.map(element => element.getAttribute("data-testid")!.replace("workflow-task-", "")))
     expect(shown).toHaveLength(count)
     expect(shown.every(key => maps[key] === team)).toBe(true)
   }
@@ -61,7 +61,7 @@ test("arbitrary team names survive reload and the preset still creates grouped P
   await expect.poll(async () => (await read(page)).org.workflowTeams?.map(team => team.name)).toEqual(renamed)
   await page.reload()
   await page.getByRole("button", { name: "Event workflows", exact: true }).click()
-  await expect(page.getByTestId("workflow-builder").locator('[data-testid^="workflow-task-"]')).toHaveCount(46)
+  await expect(page.getByTestId("workflow-builder").locator('button[data-testid^="workflow-task-"]')).toHaveCount(46)
   let saved = await read(page)
   expect(saved.org.workflowTeams?.map(team => team.id)).toEqual(before.org.workflowTeams?.map(team => team.id))
   expect(saved.org.workflowPresetTeamIds).toEqual(before.org.workflowPresetTeamIds)

@@ -200,7 +200,7 @@ test("adding to a task's team and date creates an independent task; Undo removes
   const template = await createTemplate(page, "Insertion trial", names.slice(0, 2))
   const original = template.versions[0]
   const builder = page.getByTestId("workflow-builder")
-  const currentTasks = await builder.locator('[data-testid^="workflow-task-"]').count()
+  const currentTasks = await builder.locator('button[data-testid^="workflow-task-"]').count()
   await builder.getByRole("button", { name: "Add task for Club leadership, T−7", exact: true }).click()
   await expect(page.getByLabel("Task name", { exact: true })).toHaveValue("New task")
   await closeRail(page)
@@ -212,7 +212,7 @@ test("adding to a task's team and date creates an independent task; Undo removes
   expect(draft.milestoneGraph?.taskAnchors[fresh.key].offsetDays).toBe(-7)
   expect(draft.steps.filter(step => step.key !== fresh.key)).toEqual(original.steps)
   await builder.getByRole("button", { name: "Undo edit", exact: true }).click()
-  await expect(builder.locator('[data-testid^="workflow-task-"]')).toHaveCount(currentTasks)
+  await expect(builder.locator('button[data-testid^="workflow-task-"]')).toHaveCount(currentTasks)
   await expect.poll(async () => (await templateByName(page, "Insertion trial")).draft?.steps.length ?? original.steps.length).toBe(2)
 })
 

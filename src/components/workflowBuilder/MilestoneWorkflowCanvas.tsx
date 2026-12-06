@@ -192,7 +192,7 @@ export function MilestoneWorkflowCanvas(props: MilestoneWorkflowCanvasProps) {
   }
   const clickStation = (event: MouseEvent<HTMLButtonElement>, id: string) => { if (!swallowDragClick(event)) onSelect(id) }
 
-  return <div className={`wfx is-compact${deadline ? " is-deadline" : ""}`} data-testid="workflow-dot-canvas">
+  return <div className={`wfx is-compact${deadline ? " is-deadline" : ""}${moving?.order ? " is-reordering" : ""}`} data-testid="workflow-dot-canvas">
     <div className="wfx-controls">
       <div className="wfx-zoom" role="group" aria-label="Canvas zoom">
         <button type="button" className="btn small" aria-label="Zoom out" disabled={scale <= MIN_ZOOM} onClick={() => setZoom(Math.max(MIN_ZOOM, scale - ZOOM_STEP))}>−</button>

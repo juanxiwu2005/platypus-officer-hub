@@ -78,7 +78,9 @@ test("dropping outside any deadline cell keeps the workflow intact", async ({ pa
   const builder = await open(page)
   await builder.getByRole("button", { name: "Lanes", exact: true }).click()
   const before = await savedWorkflow(page)
-  const task = builder.getByTestId("workflow-task-checkin")
+  const laneRegion = builder.getByRole("region", { name: "Workflow deadlines and team lanes", exact: true })
+  await laneRegion.evaluate(node => node.scrollIntoView({ block: "center" }))
+  const task = builder.getByTestId("workflow-task-budget")
   await centerInCanvas(task)
   const dot = (await task.locator("i").boundingBox())!
   const x = dot.x + dot.width / 2, y = dot.y + dot.height / 2
@@ -86,9 +88,8 @@ test("dropping outside any deadline cell keeps the workflow intact", async ({ pa
   await input.down(x, y)
   await input.move(x + 9, y + 9)
   await expect(task).toHaveClass(/is-dragging/)
-  const region = (await builder.getByRole("region", { name: "Workflow deadlines and team lanes", exact: true }).boundingBox())!
-  const awayY = region.y > 85 ? region.y - 18 : region.y + region.height + 18
-  await input.move(region.x + 18, awayY)
+  const region = (await laneRegion.boundingBox())!
+  await input.move(region.x + 18, region.y + 8)
   await input.up()
   await expect(builder.getByTestId("workflow-drop-note")).toHaveText("Drop a task in a team and deadline cell.")
   await expect(builder.getByRole("button", { name: "Undo edit", exact: true })).toBeDisabled()

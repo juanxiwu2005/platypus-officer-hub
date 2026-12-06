@@ -66,8 +66,8 @@ for (const view of ["Milestones", "Lanes"]) {
     await page.reload()
     await page.getByRole("button", { name: "Event workflows", exact: true }).click()
     await page.getByRole("combobox", { name: "Saved workflow" }).selectOption((await saved(page)).id)
-    await expect(builder.locator('[data-testid^="workflow-task-"]')).toHaveCount(3)
-    expect(await builder.locator('[data-testid^="workflow-task-"]').evaluateAll(items => items.map(item => item.getAttribute("data-testid")))).toEqual(order.map(key => `workflow-task-${key}`))
+    await expect(builder.locator('button[data-testid^="workflow-task-"]')).toHaveCount(3)
+    expect(await builder.locator('button[data-testid^="workflow-task-"]').evaluateAll(items => items.map(item => item.getAttribute("data-testid")))).toEqual(order.map(key => `workflow-task-${key}`))
   })
 }
 

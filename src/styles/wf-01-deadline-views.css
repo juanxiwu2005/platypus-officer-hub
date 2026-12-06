@@ -26,7 +26,8 @@
 .wfdv-ms-empty { margin: 0; color: var(--muted); font-size: var(--fs-sm); }
 .wfdv-block { background: var(--surface-2); border-radius: var(--r-md); padding: var(--s4) var(--s5); display: grid; gap: var(--s3); }
 .wfdv-block-head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--s4); border: 0; background: transparent; padding: 0; width: 100%; cursor: pointer; font: inherit; min-height: var(--control-h-sm); }
-.wfdv-team { color: var(--wfx-team); font-weight: 600; font-size: var(--fs-sm); text-align: left; overflow-wrap: anywhere; }
+.wfdv-team { color: var(--ink); font-weight: 600; font-size: var(--fs-sm); text-align: left; overflow-wrap: anywhere; }
+.wfdv-team::before { content: ""; display: inline-block; width: var(--s2); height: var(--s2); margin-inline-end: var(--s2); border-radius: var(--r-circle); background: var(--wfx-team); vertical-align: middle; }
 .wfdv-count { color: var(--muted); font-size: var(--fs-xs); white-space: nowrap; }
 .wfdv-block-tasks { display: grid; gap: var(--s2); margin: 0; padding: 0; list-style: none; }
 .wfdv-item { display: block; width: 100%; text-align: left; border: 0; background: transparent; color: var(--ink); padding: var(--s1) var(--s3); border-radius: var(--r-sm); font-size: var(--fs-sm); cursor: grab; min-height: var(--control-h-sm); overflow-wrap: anywhere; }
@@ -40,8 +41,9 @@
 .wfdv-empty-teams { display: flex; flex-wrap: wrap; gap: var(--s2); }
 .wfdv-empty-teams:empty { display: none; }
 .wfdv-cell-empty { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
-.wfdv-cell-empty span { color: var(--wfx-team); }
-.wfdv-task-position { transform: translateY(var(--wfdv-shift, 0)); transition: transform var(--dur-fast) var(--ease-out); }
+.wfdv-task-position { transform: translate(var(--wfdv-shift-x, 0px), var(--wfdv-shift, 0px)); }
+.wfdv-ms.is-dragging .wfdv-task-position:not(.is-dragging) { transition: transform var(--dur-fast) var(--ease-out); }
+.wfdv-task-position.is-dragging { position: relative; z-index: var(--z-raised); pointer-events: none; transition: none; background: var(--surface); box-shadow: var(--elev-2); }
 .wfdv-ms-group.is-drop, .wfdv-block.is-drop { background: var(--accent-soft); }
 
 @media (max-width: 600px) {
@@ -57,4 +59,4 @@
   .wfdv-touch-handle::before { content: ""; width: 10px; height: 15px; background: radial-gradient(circle at center, var(--muted) 1px, transparent 1.5px) 0 0 / 5px 5px; }
 }
 
-@media (prefers-reduced-motion: reduce) { .wfdv-task-position { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .wfdv-ms.is-dragging .wfdv-task-position:not(.is-dragging) { transition: none; } }

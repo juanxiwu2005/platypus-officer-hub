@@ -23,7 +23,7 @@ test("a blank workflow starts with date groups and offers an empty cell for each
   await expect(builder.getByTestId("wfdv-milestone").getByText("No tasks yet", { exact: true })).toHaveCount(6)
   await builder.getByRole("button", { name: "Add task for Marketing, Event day", exact: true }).click()
   await expect(page.getByLabel("Task name", { exact: true })).toHaveValue("New task")
-  await expect(page.getByLabel("Who does it", { exact: true })).toHaveValue("__team_default__")
+  await expect(page.getByRole("combobox", { name: "Who does it", exact: true })).toHaveValue("__team_default__")
   await closeRail(page)
   await waitForDraftSave(page)
   const { draft } = (await readWorkflowState(page)).org.workflowTemplates.at(-1)
@@ -33,7 +33,7 @@ test("a blank workflow starts with date groups and offers an empty cell for each
   expect(draft.milestoneGraph.taskAnchors[task.key].offsetDays).toBe(0)
   expect(task.dependsOn).toEqual([])
   await builder.getByRole("button", { name: "Undo edit", exact: true }).click()
-  await expect(builder.locator('[data-testid^="workflow-task-"]')).toHaveCount(0)
+  await expect(builder.locator('button[data-testid^="workflow-task-"]')).toHaveCount(0)
 })
 
 test("a second event date is fixed and repeated Full checks remain independent tasks", async ({ page }) => {
@@ -57,7 +57,7 @@ test("a second event date is fixed and repeated Full checks remain independent t
 test("the dense preset has accessible dates and tasks in both themes without widening the page", async ({ page }, info) => {
   const builder = await open(page)
   const before = await readWorkflowState(page)
-  await expect(builder.locator('[data-testid^="workflow-task-"]')).toHaveCount(46)
+  await expect(builder.locator('button[data-testid^="workflow-task-"]')).toHaveCount(46)
   await builder.getByRole("button", { name: "Lanes", exact: true }).click()
   for (const colorScheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme })

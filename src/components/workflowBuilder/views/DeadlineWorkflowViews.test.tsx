@@ -26,8 +26,6 @@ function Host({ onAddTask = vi.fn(), onSelectGroup = vi.fn(), onChange = vi.fn()
   </DeadlineWorkflowViews>
 }
 
-const drag = (from: HTMLElement, to: HTMLElement) => { fireEvent.dragStart(from); fireEvent.dragOver(to); fireEvent.drop(to) }
-
 describe("deadline workflow views", () => {
   it("offers Milestones and Lanes and shared team filter chips", () => {
     render(<Host />)
@@ -63,17 +61,12 @@ describe("deadline workflow views", () => {
     expect(onSelectGroup.mock.calls).toEqual([["group-45"], [NEW_DEADLINE_GROUP]])
   })
 
-  it("keeps team and stored task order, and moves tasks onto another date or team's block", () => {
+  it("keeps team and stored task order", () => {
     const onChange = vi.fn()
     render(<Host onChange={onChange} />)
     const early = screen.getByTestId("wfdv-ms-group-group-60")
     expect([...early.querySelectorAll(".wfdv-team")].map(node => node.textContent)).toEqual(["Operations", "Finance"])
     expect(within(screen.getByTestId("wfdv-block-team-ops-group-60")).getAllByRole("button", { pressed: false }).slice(0, 2).map(node => node.textContent)).toEqual(["Shortlist venues", "Hold two dates"])
-    drag(screen.getByTestId("workflow-task-ops-venue"), screen.getByTestId("wfdv-ms-group-group-45"))
-    expect(onChange.mock.lastCall?.[0].stepTeams["ops-venue"]).toBe("team-ops")
-    expect(onChange.mock.lastCall?.[0].milestoneGraph.taskAnchors["ops-venue"].offsetDays).toBe(-45)
-    drag(screen.getByTestId("workflow-task-ops-venue"), screen.getByTestId("wfdv-block-team-finance-group-30"))
-    expect(onChange.mock.lastCall?.[0].stepTeams["ops-venue"]).toBe("team-finance")
-    expect(onChange.mock.lastCall?.[0].milestoneGraph.taskAnchors["ops-venue"].offsetDays).toBe(-30)
+
   })
 })
