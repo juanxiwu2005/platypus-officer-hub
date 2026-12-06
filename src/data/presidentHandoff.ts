@@ -16,7 +16,7 @@ export interface PresidentHandoffReview {
 function completedReview(s: DemoState): PresidentHandoffReview | null {
   const round = s.handoff
   if (!round?.roleIds.length) return null
-  const confirmed = []
+  const confirmed: DemoState["handoffRoles"] = []
   for (const roleId of round.roleIds) {
     const record = s.handoffRoles.find(entry => entry.roleId === roleId)
     const role = s.roles.find(entry => entry.id === roleId)
