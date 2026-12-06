@@ -1,14 +1,11 @@
-import { useState } from "react"
-import { Link } from "react-router-dom"
 import { useStore, useViewer } from "../../data/store"
 import { blockedReason, can } from "../../data/capabilities"
 import { profilePatch } from "../../data/settings"
-import { personalBuffer } from "../../engine/schedule"
 import { RoleCard } from "../SettingsForms"
-import { Info } from "../ui"
 import { AppearanceSetting } from "./AppearanceSetting"
 import CalendarSync from "./CalendarSync"
-import { ExtraDaysFields, ProfileFields, myFields, type MyFields } from "./MyPreferencesForm"
+import { ProfileFields, myFields, type MyFields } from "./MyPreferencesForm"
+import { MySchedule } from "./MySchedule"
 import { SettingsSection } from "./SettingsSection"
 import { useSectionSave } from "./useSectionSave"
 
@@ -23,7 +20,7 @@ export function myView(person: { incomingFor?: string; leftOn?: string | null },
 export const AFTER_HANDOVER = "You can change these after your handover."
 
 /**
- * Settings › My preferences: Calendar sync (open, near the top: DECISIONS.md §9c), Profile, Schedule, Appearance and Data. Profile and
+ * Settings › My preferences: About Me, Schedule, Calendar sync, Appearance and Data. Profile and
  * Schedule save with saveProfile through useSectionSave; the calendar link saves on its own (saveCalendarLink).
  * Removed on 2026-12-05 and kept as stored: "Messages from officers reach me by" (§9a), Busy weeks (§9b, §11.4) and the reminder time
  * (§11.19). Only the parts that apply are shown: an incoming officer reads Profile (the reducer refuses their changes until the handover),
@@ -35,7 +32,7 @@ export default function MySettings() {
 }
 
 function MyPreferences() {
-  const { state, trySave, tryDispatch, exportData } = useStore()
+  const { state, trySave, exportData } = useStore()
   const { person, role } = useViewer()
   const view = myView(person, role?.fn)
   const editable = can(state, "profile.editOwn")
@@ -47,28 +44,15 @@ function MyPreferences() {
   const change = (patch: Partial<MyFields>) => set(v => ({ ...v, ...patch }))
   const props = { value, set: change }
   const note = view.incoming ? AFTER_HANDOVER : editable ? null : blockedReason(state, "profile.editOwn")
-  const [keepFailed, setKeepFailed] = useState(false)
-  const bufferDays = personalBuffer(state, person).days   // the engine's number; only this officer sees it
-
   return <SettingsSection title="My preferences" testId="my-settings" status={editable ? status : undefined}>
     {note && <p className="st-readonly" data-testid="my-read-only">{note}</p>}
-    {view.schedule && <CalendarSync disabled={!editable} />}
-    <fieldset className="my-group form-stack" disabled={!editable} aria-label="Profile">
-      <h3>Profile</h3>
+    <fieldset className="my-group form-stack" disabled={!editable} aria-label="About Me">
+      <h3>About Me</h3>
       <RoleCard state={state} personId={person.id} />
       <ProfileFields {...props} />
     </fieldset>
-    {view.schedule && <fieldset className="my-group form-stack" disabled={!editable} aria-label="Schedule">
-      <h3>Schedule</h3>
-      {view.buffer && <div className="form-stack tight" data-testid="my-extra-days">
-        <h4>Extra days <Info label="About extra days">Private planning time added before your own tasks. Only you see it; it never counts against you.</Info></h4>
-        <ExtraDaysFields {...props} />
-        <p className="small" data-testid="my-buffer">Private: {bufferDays} extra {bufferDays === 1 ? "day" : "days"}.</p>
-        <label className="check-label"><input type="checkbox" checked={person.retainBufferAtHandoff ?? false} onChange={e => setKeepFailed(!tryDispatch({ type: "handoffAction", action: { kind: "retainBuffer", keep: e.target.checked } }))} />Keep my extra days when I hand off ({role?.displayName})</label>
-        {keepFailed && <p role="status" className="save-status err">Could not save this choice.</p>}
-      </div>}
-      <p className="small">Free weekly times: <Link to="/team" data-testid="my-free-times">set them in Team › Meeting time</Link></p>
-    </fieldset>}
+    {view.schedule && <MySchedule {...props} editable={editable} showBuffer={view.buffer} />}
+    {view.schedule && <CalendarSync disabled={!editable} />}
     {view.appearance && <div className="my-group form-stack"><AppearanceSetting /></div>}
     <div className="my-group form-stack">
       <h3>Data</h3>
