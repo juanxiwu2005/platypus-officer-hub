@@ -1,6 +1,9 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest"
 import { seedDemo } from "../data/seed"
+import { instantiateWorkflowTemplate, STANDARD_WORKFLOW_TEMPLATE_ID } from "../data/workflowTemplates"
+import { createDisplayMilestoneGraph } from "../engine/workflowMilestones"
+import { isAsuStep } from "../engine/workflowPolicy"
 import { clubDraft, type ClubDraft } from "../data/settings"
 import { blankPerson, demoEmail, DUTY_TEMPLATES } from "../data/structure"
 import type { Action } from "../data/store"
@@ -189,6 +192,42 @@ describe("club API", () => {
     expect(asPresident.snapshot.version).toBe(2)
     expect(db.clubs.get(clubId)!.name).toBe("Renamed Guild")
     expect((await call(db, "me", "t-emery")).body).toMatchObject({ clubs: [{ name: "Renamed Guild" }] })
+  })
+
+  it("saves event-copy changes for a granted officer and protects the saved school deadlines", async () => {
+    const { db, clubId } = await withClub()
+    await call(db, "join", "t-emery", { invite: INVITE, person: "p-c-doe" })
+    const row = db.clubs.get(clubId)!
+    const run = instantiateWorkflowTemplate(row.state, { ...seedDemo(TODAY, "v2").events[0], id: "preview-event", date: "2027-04-15" }, { templateId: STANDARD_WORKFLOW_TEMPLATE_ID })
+    expect(run.error).toBeUndefined()
+    const snapshot = run.event.workflowRun!.snapshot
+    const stepTeams = snapshot.teamMap!.stepTeams
+    const graph = snapshot.milestoneGraph ?? createDisplayMilestoneGraph(snapshot.steps, stepTeams)
+    const task = run.nodes.find(node => node.stepKey === "plan")!
+    const school = snapshot.steps.find(isAsuStep)!
+    const state = { ...row.state, events: [run.event], nodes: run.nodes }
+    db.clubs.set(clubId, { ...row, state })
+    const update: Action = {
+      type: "editRunFlow", eventId: run.event.id,
+      definition: { steps: snapshot.steps.map(step => step.key === task.stepKey ? { ...step, title: "Review event plan" } : step), stepTeams, graph },
+    }
+
+    const denied = (await call(db, "actions", "t-emery", { clubId, actions: [update] })).body as ActionsResponse
+    expect(denied.refused).toEqual([0])
+    expect(db.writes).toBe(0)
+
+    const grant: Action = { type: "savePermissions", permissions: { "events.editSteps": ["c-doe"] } }
+    expect(((await call(db, "actions", "t-pres", { clubId, actions: [grant] })).body as ActionsResponse).refused).toEqual([])
+    const saved = (await call(db, "actions", "t-emery", { clubId, actions: [update] })).body as ActionsResponse
+    expect(saved.refused).toEqual([])
+    expect(saved.snapshot.state.nodes.find(node => node.id === task.id)?.title).toBe("Review event plan")
+    expect(saved.snapshot.state.org.workflowTemplates).toEqual(state.org.workflowTemplates)
+
+    const invalid = structuredClone(update)
+    invalid.definition.graph.taskAnchors[school.key].offsetDays += 1
+    const refused = (await call(db, "actions", "t-emery", { clubId, actions: [invalid] })).body as ActionsResponse
+    expect(refused.refused).toEqual([0])
+    expect(refused.snapshot.version).toBe(saved.snapshot.version)
   })
 
   it("refuses view-as, reset, import, the simulated clock and link actions", async () => {

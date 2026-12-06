@@ -141,7 +141,8 @@ export function workflowTemplateDraftError(draft: WorkflowTemplateContent, roles
   return null
 }
 
-function retainedRuleError(before: WorkflowTemplateContent | undefined, after: WorkflowTemplateContent): string | null {
+/** Protect school-required steps when editing any workflow definition or making it a saved version. */
+export function retainedRuleError(before: WorkflowTemplateContent | undefined, after: WorkflowTemplateContent): string | null {
   const byKey = new Map(after.steps.map(step => [step.key, step]))
   const beforeBranches = before ? resolveBranches(before.steps, before.branches) : []
   const afterBranches = resolveBranches(after.steps, after.branches)
