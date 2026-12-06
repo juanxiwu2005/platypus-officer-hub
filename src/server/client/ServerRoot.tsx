@@ -12,6 +12,7 @@ import { arizonaToday } from "../core"
 import { ServerSessionContext } from "../session"
 import { AccountFlow, AuthLayout, JoinSeats, OneClub, SetPassword, StartChoice, type AccountView } from "./AccountScreens"
 import { ClubApiError, clubApi } from "./api"
+import { playbookImportClient, type ImportRequest } from "./playbookImport"
 import { createAuth, restorePage } from "./auth"
 import type { ServerConfig } from "./config"
 import { fill, serverCopy as c } from "./copy"
@@ -190,11 +191,11 @@ export function ServerRoot({ config }: { config: ServerConfig }) {
       }
       try { await joinSeat(phase.invite, phase.person, phase.email, () => void begin()) } catch (e) { setPhase({ ...phase, error: shown(e) }) }
     }} />
-  return <Ready phase={phase} onSignOut={() => void signOut()} onSignInAgain={() => void signOut()}
+  return <Ready phase={phase} importRequest={api.playbookImport} onSignOut={() => void signOut()} onSignInAgain={() => void signOut()}
     onOtherClub={() => setPhase({ kind: "otherClub", email: phase.email, join: false })} />
 }
 
-function Ready({ phase, onSignOut, onSignInAgain, onOtherClub }: { phase: Extract<Phase, { kind: "ready" }>; onSignOut: () => void; onSignInAgain: () => void; onOtherClub: () => void }) {
+function Ready({ phase, importRequest, onSignOut, onSignInAgain, onOtherClub }: { phase: Extract<Phase, { kind: "ready" }>; importRequest?: ImportRequest; onSignOut: () => void; onSignInAgain: () => void; onOtherClub: () => void }) {
   const { sync } = phase
   const [status, setStatus] = useState<SyncStatus>(sync.status)
   useEffect(() => sync.onStatus(setStatus), [sync])
@@ -216,7 +217,9 @@ function Ready({ phase, onSignOut, onSignInAgain, onOtherClub }: { phase: Extrac
   }, [sync])
   const [dismissed, setDismissed] = useState<SyncStatus | null>(null)
   // The top bar's Test pill (components/chrome/TestTools.tsx) reads ClubSync and shows only what the server allows.
-  const session = useMemo(() => ({ email: phase.email, menu: <AccountMenu email={phase.email} onSignOut={onSignOut} />, test: sync }), [phase.email, onSignOut, sync])
+  const session = useMemo(() => ({ email: phase.email, menu: <AccountMenu email={phase.email} onSignOut={onSignOut} />, test: sync,
+    ...(importRequest ? { playbookImport: playbookImportClient(importRequest, () => sync.actingAs ? null : sync.clubId, () => sync.refresh()) } : {}),
+  }), [phase.email, onSignOut, sync, importRequest])
   return <ServerSessionContext.Provider value={session}>
     <StoreProvider initial={phase.state} initialLog={[]} remote={sync}>
       <MoveCalendarLink sync={sync} />

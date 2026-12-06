@@ -1,4 +1,5 @@
 import { createContext, useContext, type ReactNode } from "react"
+import type { PlaybookImportClient } from "./client/playbookImport"
 
 /**
  * What the top bar's Test tools need from server mode (DECISIONS.md §10): whether the server allows member switching and the test
@@ -22,6 +23,7 @@ export interface ServerSession {
   email: string | null
   menu: ReactNode
   test?: TestBridge
+  playbookImport?: PlaybookImportClient
 }
 
 export const ServerSessionContext = createContext<ServerSession | null>(null)

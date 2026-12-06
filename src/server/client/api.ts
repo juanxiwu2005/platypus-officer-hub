@@ -1,4 +1,5 @@
 import type { Action, TestToolKind } from "../../data/store"
+import { PlaybookImportError, type ImportRequest } from "./playbookImport"
 import type { ActionsResponse, ClubError, ClubSnapshot, CreateRequest, LoadResponse, MeResponse, SeatsResponse, TestToolResponse } from "../contract"
 
 /** The browser's calls to /api/club/* (server migration step 1). Each carries the signed-in account's access token. */
@@ -10,6 +11,7 @@ export class ClubApiError extends Error {
 }
 
 export interface ClubApi {
+  playbookImport?: ImportRequest
   me(): Promise<MeResponse>
   /** `actAs`: test-mode member switching, the person to load the club as (the server ignores it unless it allows it). */
   load(clubId: string, since?: number, actAs?: string): Promise<LoadResponse>
@@ -58,10 +60,15 @@ export function clubApi(token: () => Promise<string | null>, base = "/api/club",
     let data: unknown = null
     try { data = await res.json() } catch { /* not JSON: handled below */ }
     if (res.ok && data && typeof data === "object" && (data as { ok?: unknown }).ok === true) return data as T
-    const e = (data ?? {}) as Partial<ClubError>
+    const e = (data ?? {}) as Partial<ClubError> & { reason?: string; conflicts?: unknown }
+    if (path.startsWith("playbook-import")) throw new PlaybookImportError({ ok: false, reason: e.reason ?? "unavailable",
+      message: typeof e.message === "string" ? e.message : "The import service could not answer. Try again.",
+      ...(Array.isArray(e.conflicts) ? { conflicts: e.conflicts.filter((entry): entry is string => typeof entry === "string") } : {}),
+    })
     throw new ClubApiError(res.status, e.reason ?? (res.status === 401 ? "signin" : "unavailable"), typeof e.message === "string" ? e.message : "The server could not answer. Try again in a moment.")
   }
   return {
+    playbookImport: (path, body) => call(path, body),
     me: () => call("me"),
     load: (clubId, since, actAs) => call(`load?club=${encodeURIComponent(clubId)}${since === undefined ? "" : `&since=${since}`}${actAs ? `&actAs=${encodeURIComponent(actAs)}` : ""}`),
     actions: (clubId, actions, actAs) => call("actions", actAs ? { clubId, actions, actAs } : { clubId, actions }),
