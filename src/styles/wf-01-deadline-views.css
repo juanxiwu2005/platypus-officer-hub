@@ -1,94 +1,49 @@
-/* WF-01: the three deadline views of one workflow (Compact, Detailed, Milestone; Juanxi 2026-12-03).
-   Team colour comes from fb-10-team-tones.css (--wfx-team on .wfx-tone-*). Tokens only; motion is opacity alone. */
-.wfdv { --wfdv-team-w: 8.5rem; --wfdv-col-min: 8.5rem; display: grid; gap: var(--s5); padding: var(--s6); border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); min-width: 0; }
+/* Milestones and Lanes share the workflow controls. */
+.wfdv { display: grid; gap: var(--s5); padding: var(--s6); border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); min-width: 0; }
 .wfdv-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--s5); }
 .wfdv-heading { display: grid; gap: var(--s1); min-width: 0; }
 .wfdv-title { font-size: var(--fs-xl); }
-.wfdv-sub { margin: 0; color: var(--muted); font-size: var(--fs-sm); }
-.wfdv-pill { padding: var(--s1) var(--s4); border-radius: var(--r-pill); background: var(--surface-2); color: var(--muted); font-size: var(--fs-xs); font-weight: 600; white-space: nowrap; }
+.wfdv-sub { margin: 0; color: var(--muted); font-size: var(--fs-sm); overflow-wrap: anywhere; }
+.wfdv-pill { padding: var(--s1) var(--s4); border-radius: var(--r-pill); background: var(--surface-2); color: var(--muted); font-size: var(--fs-xs); font-weight: 600; }
+.wfdv-controls { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3); }
+.wfdv-filter { position: relative; }
+.wfdv-filter summary { list-style: none; }
+.wfdv-filter summary::-webkit-details-marker { display: none; }
+.wfdv-filter fieldset { position: absolute; z-index: var(--z-menu); inset-block-start: calc(100% + var(--s2)); inset-inline-start: 0; min-width: 10rem; max-width: 15rem; max-height: 50vh; overflow-y: auto; padding: var(--s3); margin: 0; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); box-shadow: var(--elev-2); }
+.wfdv-filter label { display: flex; flex-direction: row; align-items: center; gap: var(--s3); min-height: var(--control-h-sm); overflow-wrap: anywhere; cursor: pointer; }
+.wfdv-filter input { flex-shrink: 0; }
 
-/* View switch: plain text buttons; the chosen one is a soft filled pill. */
-.wfdv-controls { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: var(--s5); }
-.wfdv-seg { display: inline-flex; gap: var(--s2); }
-.wfdv-seg button { border: 0; background: transparent; color: var(--muted); font-size: var(--fs-md); padding: var(--s2) var(--s5); border-radius: var(--r-pill); cursor: pointer; min-height: 28px; }
-.wfdv-seg button:hover { color: var(--ink); }
-.wfdv-seg button[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-ink); }
-.wfdv-filter { width: 100%; }
-@media (max-width: 600px) { .wfdv-controls { grid-template-columns: 1fr; } }
-
-.wfdv-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s4); font-size: var(--fs-sm); }
-.wfdv-toggle { display: inline-flex; align-items: center; gap: var(--s3); color: var(--ink); cursor: pointer; }
-.wfdv-conflict { border: 1px solid var(--warn); background: var(--warn-soft); color: var(--warn); border-radius: var(--r-pill); padding: var(--s1) var(--s4); font-size: var(--fs-xs); font-weight: 600; cursor: pointer; min-height: 24px; }
-.wfdv-legend { display: inline-flex; flex-wrap: wrap; gap: var(--s5); margin: 0 0 0 auto; padding: 0; list-style: none; color: var(--muted); font-size: var(--fs-xs); }
-.wfdv-legend li { display: inline-flex; align-items: center; gap: var(--s2); }
-.wfdv-swatch { display: inline-block; width: 14px; height: 10px; border-radius: var(--r-xs); background: var(--surface-2); }
-.wfdv-divider { border: 0; border-top: 1px solid var(--line); margin: 0; width: 100%; }
-.wfdv-status { margin: 0; min-height: 1.2em; font-size: var(--fs-sm); color: var(--muted); }
-.wfdv-status.is-warn { color: var(--warn); }
-.wfdv-status.is-error { color: var(--late); }
-.wfdv-empty, .wfdv-ms-empty { margin: 0; color: var(--muted); font-size: var(--fs-sm); }
-
-.wfdv-scroll { overflow-x: auto; min-width: 0; }
-.wfdv-team { color: var(--wfx-team); font-weight: 600; font-size: var(--fs-sm); text-align: left; }
-.wfdv-corner { color: var(--muted); font-size: var(--fs-xs); font-weight: 600; text-align: left; }
-.wfdv-group { border: 0; background: transparent; padding: var(--s1) var(--s3); border-radius: var(--r-sm); color: var(--muted); font-size: var(--fs-xs); font-weight: 600; cursor: pointer; min-height: 24px; }
-.wfdv-group:hover { background: var(--surface-2); color: var(--ink); }
-.wfdv-tag { margin-left: var(--s2); padding: 0 var(--s2); border-radius: var(--r-xs); background: var(--surface); color: var(--muted); font-size: var(--fs-xs); white-space: nowrap; }
-
-/* Relation to the selected task (legend: Selected, Waits for / unlocks); everything else fades. Only the selection is solid, so
-   one click never looks like several selected tasks (REVIEW §4); related tasks get a dashed outline and, on cards, a small tag. */
-.is-rel-selected { box-shadow: inset 0 0 0 2px var(--accent); background: var(--accent-soft); }
-.is-rel-waits-for, .is-rel-unlocks { outline: 2px dashed var(--info); outline-offset: -2px; }
-.wfdv-rtag { display: inline-block; margin-right: var(--s2); padding: 0 var(--s2); border-radius: var(--r-pill); border: 1px solid var(--control-line); background: var(--surface); color: var(--muted); font-size: var(--fs-xs); white-space: nowrap; }
-.is-rel-dimmed { opacity: .4; }
-.wfdv-card, .wfdv-item, .wfdv-station { transition: opacity var(--dur-fast) var(--ease-out); }
-
-/* Detailed: a team × deadline group matrix. */
-.wfdv-matrix { width: 100%; border-collapse: separate; border-spacing: var(--s2); table-layout: fixed; min-width: calc(var(--wfdv-team-w) + 6 * var(--wfdv-col-min)); }
-.wfdv-matrix th:first-child { width: var(--wfdv-team-w); }
-.wfdv-matrix thead th { text-align: left; }
-.wfdv-matrix tbody th { vertical-align: top; padding-top: var(--s3); }
-.wfdv-matrix th.is-event-day .wfdv-group, .wfdv-metro-col.is-event-day .wfdv-group { color: var(--accent-ink); }
-.wfdv-cell { position: relative; vertical-align: top; padding: var(--s2); border-radius: var(--r-md); min-height: 48px; }
-.wfdv-cell.is-drop, .wfdv-stop.is-drop, .wfdv-ms-group.is-drop, .wfdv-block.is-drop { background: var(--accent-soft); }
-.wfdv-cards, .wfdv-block-tasks { display: grid; gap: var(--s2); margin: 0; padding: 0; list-style: none; }
-.wfdv-card { width: 100%; display: block; text-align: left; border: 1px solid transparent; background: var(--surface-2); color: var(--ink); border-radius: var(--r-md); padding: var(--s3) var(--s4); font-size: var(--fs-sm); line-height: 1.3; cursor: grab; min-width: 0; overflow: hidden; overflow-wrap: anywhere; }
-.wfdv-card.is-conditional { border-style: dashed; border-color: var(--edge); }
-.wfdv-card[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--accent); }
-.wfdv-more { display: block; margin: var(--s2) auto 0; border: 0; background: transparent; color: var(--muted); font-size: var(--fs-xs); cursor: pointer; padding: var(--s1) var(--s3); border-radius: var(--r-sm); min-height: 24px; }
-.wfdv-more:hover { color: var(--ink); background: var(--surface-2); }
-.wfdv-add { display: block; margin: var(--s2) auto 0; border: 1px dashed var(--control-line); background: var(--surface); color: var(--accent-ink); font-size: var(--fs-xs); cursor: pointer; padding: var(--s1) var(--s3); border-radius: var(--r-sm); min-height: 24px; opacity: 0; transition: opacity var(--dur-fast) var(--ease-out); }
-.wfdv-cell:hover .wfdv-add, .wfdv-add:focus-visible { opacity: 1; }
-@media (hover: none) { .wfdv-add { opacity: 1; } }
-
-/* Milestone: a vertical rail per deadline group with one soft block per team. */
+.wfdv-expand { justify-self: start; }
 .wfdv-ms { display: grid; gap: var(--s6); margin: 0; padding: 0; list-style: none; }
 .wfdv-ms-group { display: grid; grid-template-columns: 5.5rem 4px minmax(0, 1fr); gap: var(--s5); align-items: stretch; border-radius: var(--r-md); }
-.wfdv-ms-label { align-self: start; border: 0; background: transparent; padding: 0; text-align: left; font-family: var(--serif); font-size: var(--fs-2xl); font-weight: 600; color: var(--ink); cursor: pointer; }
+.wfdv-ms-label { align-self: start; border: 0; background: transparent; padding: 0; min-height: var(--control-h-sm); text-align: left; font-family: var(--serif); font-size: var(--fs-2xl); font-weight: 600; color: var(--ink); cursor: pointer; }
 .wfdv-ms-group.is-event-day .wfdv-ms-label { color: var(--accent-ink); }
 .wfdv-ms-rail { background: var(--accent); border-radius: var(--r-pill); }
 .wfdv-ms-blocks { display: grid; gap: var(--s4); min-width: 0; }
+.wfdv-ms-empty { margin: 0; color: var(--muted); font-size: var(--fs-sm); }
 .wfdv-block { background: var(--surface-2); border-radius: var(--r-md); padding: var(--s4) var(--s5); display: grid; gap: var(--s3); }
-.wfdv-block-head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--s4); border: 0; background: transparent; padding: 0; width: 100%; cursor: pointer; font: inherit; min-height: 24px; }
-.wfdv-count { color: var(--muted); font-size: var(--fs-xs); }
-.wfdv-item { display: block; width: 100%; text-align: left; border: 0; background: transparent; color: var(--ink); padding: var(--s1) var(--s3); border-radius: var(--r-sm); font-size: var(--fs-sm); cursor: grab; min-height: 24px; }
+.wfdv-block-head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--s4); border: 0; background: transparent; padding: 0; width: 100%; cursor: pointer; font: inherit; min-height: var(--control-h-sm); }
+.wfdv-team { color: var(--wfx-team); font-weight: 600; font-size: var(--fs-sm); text-align: left; overflow-wrap: anywhere; }
+.wfdv-count { color: var(--muted); font-size: var(--fs-xs); white-space: nowrap; }
+.wfdv-block-tasks { display: grid; gap: var(--s2); margin: 0; padding: 0; list-style: none; }
+.wfdv-item { display: block; width: 100%; text-align: left; border: 0; background: transparent; color: var(--ink); padding: var(--s1) var(--s3); border-radius: var(--r-sm); font-size: var(--fs-sm); cursor: grab; min-height: var(--control-h-sm); overflow-wrap: anywhere; }
 .wfdv-item:hover { background: var(--surface); }
+.wfdv-item[aria-pressed="true"], .wfdv-ms-label[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--accent); border-radius: var(--r-sm); }
 .wfdv-item.is-conditional .wfdv-task-title { text-decoration: underline dashed var(--edge); text-underline-offset: 3px; }
+.wfdv-tag { margin-left: var(--s2); padding: 0 var(--s2); border-radius: var(--r-xs); background: var(--surface); color: var(--muted); font-size: var(--fs-xs); white-space: nowrap; }
+.wfdv-touch-handle { display: none; }
+.wfdv-add-task { justify-self: start; }
+.wfdv-ms-group.is-drop, .wfdv-block.is-drop { background: var(--accent-soft); }
 
-/* Compact: a metro map. Rows are teams, stations hold the task count, the team line runs from first to last station. */
-.wfdv-metro { display: grid; gap: var(--s3); min-width: calc(var(--wfdv-team-w) + var(--wfdv-cols) * var(--wfdv-col-min)); }
-.wfdv-metro-row { display: grid; grid-template-columns: var(--wfdv-team-w) repeat(var(--wfdv-cols), minmax(var(--wfdv-col-min), 1fr)); align-items: center; min-height: 44px; }
-.wfdv-metro-head { min-height: 0; }
-.wfdv-metro-col { text-align: center; }
-.wfdv-stop { position: relative; display: flex; justify-content: center; align-items: center; min-height: 44px; border-radius: var(--r-md); }
-.wfdv-stop.is-event-day { background: linear-gradient(var(--line), var(--line)) center / 2px 100% no-repeat; }
-.wfdv-stop[data-line]::before { content: ""; position: absolute; top: 50%; height: 4px; margin-top: -2px; background: var(--wfx-team); z-index: var(--z-base); }
-.wfdv-stop[data-line="start"]::before { left: 50%; right: 0; }
-.wfdv-stop[data-line="mid"]::before { left: 0; right: 0; }
-.wfdv-stop[data-line="end"]::before { left: 0; right: 50%; }
-.wfdv-station { position: relative; z-index: var(--z-raised); width: 32px; height: 32px; border-radius: var(--r-circle); border: 3px solid var(--wfx-team); background: color-mix(in srgb, var(--wfx-team) 18%, var(--surface)); color: var(--ink); font-size: var(--fs-sm); font-weight: 700; cursor: grab; display: inline-flex; align-items: center; justify-content: center; padding: 0; }
-.wfdv-station.is-conditional { background: var(--surface); color: var(--wfx-team); border-style: dashed; }
-.wfdv-station.is-rel-selected { box-shadow: 0 0 0 3px var(--surface), 0 0 0 5px var(--accent); }
-.wfdv-station.is-rel-dimmed { opacity: 1; background: var(--surface); color: var(--muted); border-color: color-mix(in srgb, var(--wfx-team) 35%, var(--surface)); }
-.wfdv-station.is-rel-waits-for, .wfdv-station.is-rel-unlocks { outline: 2px dashed var(--info); outline-offset: 3px; }
-.wfdv-asu-dot { position: absolute; top: -4px; right: -4px; width: 10px; height: 10px; border-radius: var(--r-circle); background: var(--ink); border: 2px solid var(--surface); }
+@media (max-width: 600px) {
+  .wfdv-ms-group { grid-template-columns: 2.8rem 3px minmax(0, 1fr); gap: var(--s3); }
+  .wfdv-ms-label { font-size: var(--fs-lg); }
+  .wfdv-filter fieldset { position: static; margin-top: var(--s2); }
+}
+
+
+@media (pointer: coarse) {
+  .wfdv-block-tasks li { display: flex; }
+  .wfdv-touch-handle { display: grid; flex-shrink: 0; place-items: center; width: var(--control-h-sm); min-height: var(--control-h-sm); touch-action: none; user-select: none; }
+  .wfdv-touch-handle::before { content: ""; width: 10px; height: 15px; background: radial-gradient(circle at center, var(--muted) 1px, transparent 1.5px) 0 0 / 5px 5px; }
+}

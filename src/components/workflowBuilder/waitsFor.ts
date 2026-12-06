@@ -3,6 +3,9 @@ import { taskCalendarOffset, workflowMilestoneSteps } from "../../engine/workflo
 import { addDays, fmtShort } from "../../lib/dates"
 import { graphError, type BuilderSnapshot, type BuilderTeam } from "./model"
 
+/** Settings acceptance round 1 hides dependency authoring while stored links still drive the engine. */
+export const WORKFLOW_DEPENDENCIES_VISIBLE: boolean = false
+
 /** One task the selected task could wait for, in the "Waits for" search (DECISIONS §6b). */
 export interface WaitOption {
   key: string

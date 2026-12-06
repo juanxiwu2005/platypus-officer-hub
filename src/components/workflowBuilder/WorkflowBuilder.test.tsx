@@ -5,6 +5,7 @@ import type { DemoState, StepTemplate } from "../../data/types"
 import { seedDemo } from "../../data/seed"
 import { RailProvider, useRail } from "../rail/RailContext"
 import { WorkflowBuilder } from "./WorkflowBuilder"
+import { adoptDeadlineGroups } from "../../engine/deadlineGroups"
 import { createWorkflowMilestoneGraph } from "../../engine/workflowMilestones"
 import type { BuilderSnapshot } from "./model"
 
@@ -13,10 +14,13 @@ const task = (key: string, dependsOn: string[] = []): StepTemplate => ({ key, ti
 let latest: BuilderSnapshot
 function Details() { return <aside>{useRail().workflowDetail}</aside> }
 const seeded = seedDemo(undefined, "v2")
-function App({ initial, state = seeded }: { initial: BuilderSnapshot; state?: DemoState }) {
+function App({ initial, state = seeded, allowSave = () => true }: { initial: BuilderSnapshot; state?: DemoState; allowSave?: () => boolean }) {
   const [snapshot, setSnapshot] = useState(initial)
   latest = snapshot
-  return <RailProvider><WorkflowBuilder state={state} steps={snapshot.steps} branches={snapshot.branches} stepTeams={snapshot.stepTeams} graph={snapshot.milestoneGraph} teams={teams} policy="custom" customConditions={snapshot.customConditions} onChange={(steps, branches, stepTeams, milestoneGraph, customConditions) => setSnapshot({ steps, branches, stepTeams, milestoneGraph, ...(customConditions ? { customConditions } : {}) })} /><Details /></RailProvider>
+  return <RailProvider><WorkflowBuilder state={state} steps={snapshot.steps} branches={snapshot.branches} stepTeams={snapshot.stepTeams} graph={snapshot.milestoneGraph} teams={teams} policy="custom" customConditions={snapshot.customConditions} onChange={(steps, branches, stepTeams, milestoneGraph, customConditions) => {
+    if (!allowSave()) return false
+    setSnapshot({ steps, branches, stepTeams, milestoneGraph, ...(customConditions ? { customConditions } : {}) })
+  }} /><Details /></RailProvider>
 }
 const show = (steps = [task("A"), task("B", ["A"])], state?: DemoState, extra: Partial<BuilderSnapshot> = {}) => render(<App state={state} initial={{ steps, branches: [{ id: "speaker", title: "Speaker", side: "before_event", order: 1, conditions: ["speaker"] }], stepTeams: Object.fromEntries(steps.map(step => [step.key, "events"])), ...extra }} />)
 /** Opens the Task Details "Advanced" section, where the less common task fields live. */
@@ -102,16 +106,15 @@ describe("manual workflow builder", () => {
     expect(latest.stepTeams[fresh.key]).toBeUndefined()
   })
 
-  it("refuses a cycle through Connect and leaves double-clicking a connection inert", () => {
+  it("hides dependency authoring in the legacy workflow and leaves the saved graph intact", () => {
     show()
     const original = structuredClone(latest)
     fireEvent.doubleClick(screen.getByTestId("workflow-main-track"))
-    expect(latest).toEqual(original)
     fireEvent.click(screen.getByRole("button", { name: "Edit B" }))
     advanced()
-    fireEvent.click(screen.getByRole("button", { name: "Connect on canvas" }))
-    fireEvent.click(screen.getByRole("button", { name: "Edit A" }))
-    expect(screen.getByRole("alert").textContent).toContain("loop")
+    expect(screen.queryByRole("combobox", { name: "Waits for" })).toBeNull()
+    expect(screen.queryByRole("button", { name: "Connect on canvas" })).toBeNull()
+    expect(screen.queryByText(/^Unlocks:/)).toBeNull()
     expect(latest).toEqual(original)
   })
 
@@ -251,7 +254,7 @@ describe("manual workflow builder", () => {
     fireEvent.change(screen.getByLabelText("Team"), { target: { value: "marketing" } })
     expect(screen.getByText("No roles mapped to this team yet. Map roles in Teams.")).toBeTruthy()
   })
-  it("orders the task fields name, team, deadline, who does it, days, waits for, condition, and keeps the rest in Advanced", () => {
+  it("orders the task fields name, team, deadline, who does it, days, condition, and keeps the rest in Advanced", () => {
     show()
     fireEvent.click(screen.getByRole("button", { name: "Edit B" }))
     const details = screen.getByTestId("workflow-builder-details")
@@ -259,14 +262,14 @@ describe("manual workflow builder", () => {
     expect(advancedSection.open).toBe(false)
     const ordered = [
       within(details).getByLabelText("Task name"), within(details).getByRole("group", { name: "Team" }), within(details).getByLabelText("Finish by (T±)"),
-      within(details).getByLabelText("Who does it"), within(details).getByLabelText("Days of work"), within(details).getByRole("combobox", { name: "Waits for" }),
+      within(details).getByLabelText("Who does it"), within(details).getByLabelText("Days of work"),
       within(details).getByRole("group", { name: "Create this task" }),
     ]
     for (const element of ordered) expect(advancedSection.contains(element)).toBe(false)
     for (let index = 1; index < ordered.length; index++) expect(ordered[index - 1].compareDocumentPosition(ordered[index]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(within(details).getByText(/^Preview target: /)).toBeTruthy()
     for (const label of ["Step type", "Team branch", "Details"]) expect(advancedSection.contains(within(details).getByLabelText(label))).toBe(true)
-    for (const name of ["Connect on canvas", "Add before", "Add next", "Delete task"]) expect(advancedSection.contains(within(details).getByRole("button", { name }))).toBe(true)
+    for (const name of ["Add before", "Add next", "Delete task"]) expect(advancedSection.contains(within(details).getByRole("button", { name }))).toBe(true)
     // B sits in the Speaker situation: "Only if …" Speaker, merged from the former "Required when".
     const create = within(details).getByRole("group", { name: "Create this task" })
     expect(within(create).getByRole("button", { name: "Only if …" }).getAttribute("aria-pressed")).toBe("true")
@@ -305,7 +308,7 @@ describe("manual workflow builder", () => {
     fireEvent.click(screen.getByRole("button", { name: "Use deadline groups" }))
     expect(latest.milestoneGraph?.deadlineGroups?.map(group => group.offsetDays)).toEqual([-60, -30, -14, -7, 0, 7])
     expect(latest.milestoneGraph?.routeDependencies).toBe(false)
-    expect(screen.getByText(/^Moved \d+ deadlines? earlier;/).textContent).toMatch(/^Moved \d+ deadlines? earlier; \d+ route links? no longer counts? as Waits for\.$/)
+    expect(screen.getByText("Deadline groups are ready.")).toBeTruthy()
     expect(screen.queryByRole("button", { name: "Use deadline groups" })).toBeNull()
     expect(screen.queryByLabelText("Finish by (T±)")).toBeNull()
     fireEvent.click(screen.getByRole("button", { name: "Undo edit" }))
@@ -317,9 +320,6 @@ describe("manual workflow builder", () => {
   it("picks a deadline group with pills, warns when it gives less time, and leaves school deadlines to the rule engine", () => {
     show([task("A"), task("B", ["A"]), { ...task("School"), ruleIds: ["R03"] }])
     fireEvent.click(screen.getByRole("button", { name: "Use deadline groups" }))
-    // With deadline groups the Flow view is the three deadline views; Detailed shows each task as a card.
-    fireEvent.click(screen.getByRole("button", { name: "Detailed" }))
-    fireEvent.click(screen.getByRole("button", { name: "Expand all" }))
     fireEvent.click(screen.getByRole("button", { name: /^B/ }))
     const pills = () => within(screen.getByRole("group", { name: "Deadline" })).getAllByRole("button")
     expect(pills().map(button => button.textContent)).toEqual(["T−60", "T−30", "T−14", "T−7", "T0", "T+7"])
@@ -338,7 +338,6 @@ describe("manual workflow builder", () => {
   it("edits deadline groups from the views: later warns, earlier does not, a new group fits the 8-group limit, and a cell adds a task there", () => {
     show()
     fireEvent.click(screen.getByRole("button", { name: "Use deadline groups" }))
-    fireEvent.click(screen.getByRole("button", { name: "Detailed" }))
     fireEvent.click(screen.getByRole("button", { name: "Edit deadline group T−7" }))
     const days = () => screen.getByLabelText("Days")
     fireEvent.change(days(), { target: { value: "5" } })
@@ -352,7 +351,9 @@ describe("manual workflow builder", () => {
     fireEvent.change(days(), { target: { value: "90" } })
     fireEvent.click(screen.getByRole("button", { name: "Add group" }))
     expect(latest.milestoneGraph?.deadlineGroups).toHaveLength(7)
-    fireEvent.click(screen.getByRole("button", { name: "Add task for Marketing team at T−90" }))
+    fireEvent.click(screen.getByText("Teams: All"))
+    fireEvent.click(screen.getByRole("checkbox", { name: "Marketing team" }))
+    fireEvent.click(screen.getByRole("button", { name: "+ Task at T−90" }))
     const fresh = latest.steps.find(item => !["A", "B"].includes(item.key))!
     expect(latest.stepTeams[fresh.key]).toBe("marketing")
     expect(latest.milestoneGraph?.taskAnchors[fresh.key]).toMatchObject({ offsetDays: -90, unit: "calendar" })
@@ -397,8 +398,7 @@ describe("manual workflow builder", () => {
     it("a task added in a team's row is owned by the team's lead, shown by name", () => {
       show([owned("A", "r-sec", "secretary")], led)
       fireEvent.click(screen.getByRole("button", { name: "Use deadline groups" }))
-      fireEvent.click(screen.getByRole("button", { name: "Detailed" }))
-      fireEvent.click(screen.getByRole("button", { name: "Add task for Events team at T−7" }))
+      fireEvent.click(screen.getByRole("button", { name: "+ Task at T−7" }))
       const fresh = latest.steps.find(step => step.key !== "A")!
       // Not copied from the row's last task (Secretary), and not left empty.
       expect(fresh).toMatchObject({ ownerRoleId: "r-events", fn: "programs", dependsOn: [] })
@@ -438,68 +438,38 @@ describe("manual workflow builder", () => {
     })
   })
 
-  describe("Waits for search (DECISIONS §6b)", () => {
-    const grouped = () => {
-      show([task("Book the room"), task("Design the flyer"), task("Order food", ["Book the room"]), task("Final check")])
-      fireEvent.click(screen.getByRole("button", { name: "Use deadline groups" }))
-      fireEvent.click(screen.getByRole("button", { name: "Detailed" }))
-      fireEvent.click(screen.getByRole("button", { name: "Expand all" }))
-    }
-    it("filters by title, team and deadline, adds with the keyboard and closes with Escape", () => {
-      grouped()
-      fireEvent.click(screen.getByRole("button", { name: /^Final check/ }))
-      const input = screen.getByRole("combobox", { name: "Waits for" })
-      expect(input.getAttribute("aria-expanded")).toBe("false")
-      fireEvent.focus(input)
-      const list = screen.getByRole("listbox", { name: "Tasks this can wait for" })
-      expect(input.getAttribute("aria-expanded")).toBe("true")
-      expect(input.getAttribute("aria-controls")).toBe(list.id)
-      expect(within(list).getAllByRole("option").map(option => option.textContent)).toEqual(["Book the roomEvents team", "Design the flyerEvents team", "Order foodEvents team"])
-      expect(within(list).getAllByRole("group")).toHaveLength(1)
-      fireEvent.change(input, { target: { value: "events t-7" } })
-      expect(within(list).getAllByRole("option")).toHaveLength(3)
-      fireEvent.change(input, { target: { value: "flyer" } })
-      expect(within(list).getAllByRole("option").map(option => option.textContent)).toEqual(["Design the flyerEvents team"])
-      expect(input.getAttribute("aria-activedescendant")).toBe(within(list).getByRole("option").id)
-      fireEvent.keyDown(input, { key: "Enter" })
-      expect(latest.steps.find(step => step.key === "Final check")?.dependsOn).toEqual(["Design the flyer"])
-      expect((input as HTMLInputElement).value).toBe("")
-      fireEvent.focus(input)
-      fireEvent.keyDown(input, { key: "ArrowDown" })
-      fireEvent.keyDown(input, { key: "Escape" })
-      expect(input.getAttribute("aria-expanded")).toBe("false")
-      // The panel is still open: Escape closed only the list.
-      expect(screen.getByTestId("workflow-builder-details")).toBeTruthy()
-    })
-    it("lists loops and later tasks disabled, with the reason, and never adds them", () => {
-      grouped()
-      fireEvent.click(screen.getByRole("button", { name: /^Book the room/ }))
-      fireEvent.click(screen.getByRole("button", { name: "T−30" }))
-      const input = screen.getByRole("combobox", { name: "Waits for" })
-      fireEvent.focus(input)
-      const option = (title: string) => within(screen.getByRole("listbox")).getAllByRole("option").find(item => item.textContent!.startsWith(title))!
-      expect(option("Order food").getAttribute("aria-disabled")).toBe("true")
-      expect(option("Order food").textContent).toContain("Would make a loop")
-      expect(option("Final check").getAttribute("aria-disabled")).toBe("true")
-      expect(option("Final check").textContent).toContain("Due after this task")
-      fireEvent.click(option("Order food"))
-      expect(latest.steps.find(step => step.key === "Book the room")?.dependsOn).toEqual([])
-      fireEvent.change(input, { target: { value: "order" } })
-      fireEvent.keyDown(input, { key: "Enter" })
-      expect(latest.steps.find(step => step.key === "Book the room")?.dependsOn).toEqual([])
-    })
+  it("keeps a refused event-flow edit out of the shared Undo history", () => {
+    const steps = [task("A")], stepTeams = { A: "events" }
+    const milestoneGraph = adoptDeadlineGroups(steps, createWorkflowMilestoneGraph(steps, stepTeams)).graph
+    const initial = { steps, stepTeams, milestoneGraph }
+    render(<App initial={initial} allowSave={() => false} />)
+    fireEvent.click(screen.getByRole("button", { name: "Lanes" }))
+    fireEvent.click(screen.getByRole("button", { name: "Add task for Marketing team, Event day" }))
+    expect(latest).toEqual(initial)
+    expect((screen.getByRole("button", { name: "Undo edit" }) as HTMLButtonElement).disabled).toBe(true)
+    expect(screen.queryByTestId("workflow-builder-details")).toBeNull()
   })
 
-  it("Connect on canvas works in the deadline views (REVIEW §4)", () => {
-    show([task("Alpha"), task("Beta")])
+  it("shares the selected task, team filter and Undo across the deadline views", () => {
+    show()
     fireEvent.click(screen.getByRole("button", { name: "Use deadline groups" }))
-    fireEvent.click(screen.getByRole("button", { name: "Detailed" }))
-    fireEvent.click(screen.getByRole("button", { name: /^Beta/ }))
-    advanced()
-    fireEvent.click(screen.getByRole("button", { name: "Connect on canvas" }))
-    expect(screen.getByText(/^Choose the task that waits for “Beta”\./)).toBeTruthy()
-    fireEvent.click(screen.getByRole("button", { name: /^Alpha/ }))
-    expect(latest.steps.find(step => step.key === "Alpha")?.dependsOn).toEqual(["Beta"])
-    expect(screen.queryByText(/^Choose the task that waits for/)).toBeNull()
+    fireEvent.click(screen.getByTestId("workflow-task-B"))
+    fireEvent.click(screen.getByText("Teams: All"))
+    fireEvent.click(screen.getByRole("checkbox", { name: "Events team" }))
+    fireEvent.click(screen.getByRole("checkbox", { name: "Marketing team" }))
+    expect(screen.getByText("Teams: 2")).toBeTruthy()
+    fireEvent.click(screen.getByRole("button", { name: "Lanes" }))
+    expect(screen.getByTestId("workflow-task-B").getAttribute("aria-pressed")).toBe("true")
+    expect(screen.getByTestId("workflow-builder-details").getAttribute("aria-label")).toBe("Details: B")
+    fireEvent.click(screen.getByRole("button", { name: "Add task for Marketing team, Event day" }))
+    const fresh = latest.steps.find(step => step.title === "New task")!
+    expect(latest.stepTeams[fresh.key]).toBe("marketing")
+    expect(latest.milestoneGraph?.taskAnchors[fresh.key].offsetDays).toBe(0)
+    expect(latest.steps.find(step => step.key === "B")?.dependsOn).toEqual(["A"])
+    fireEvent.click(screen.getByRole("button", { name: "Milestones" }))
+    expect(screen.getByText("Teams: 2")).toBeTruthy()
+    expect(screen.getByTestId(`workflow-task-${fresh.key}`).getAttribute("aria-pressed")).toBe("true")
+    fireEvent.click(screen.getByRole("button", { name: "Undo edit" }))
+    expect(latest.steps.map(step => step.key)).toEqual(["A", "B"])
   })
 })

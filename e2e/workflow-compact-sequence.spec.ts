@@ -216,19 +216,19 @@ test("reordering through a cross-team dependency loop is refused without changin
   const operations = state.org.workflowPresetTeamIds!.operations!, marketing = state.org.workflowPresetTeamIds!.marketing!
   await addTasks(page, ["Agree partner visit", "Confirm partner arrival"], operations)
   await addTasks(page, ["Publish partner announcement"], marketing)
-  let current = await draft(page, id)
-  const [a, c, b] = current.steps
-  await builder.getByRole("button", { name: `Edit ${b.title}`, exact: true }).click()
-  // Waits for is a search box (§6b): type the task's name and press Enter on the first match.
-  await page.getByRole("combobox", { name: "Waits for", exact: true }).fill(a.title)
-  await page.getByRole("combobox", { name: "Waits for", exact: true }).press("Enter")
-  await closeRail(page)
-  await builder.getByRole("button", { name: `Edit ${c.title}`, exact: true }).click()
-  await page.getByRole("combobox", { name: "Waits for", exact: true }).fill(b.title)
-  await page.getByRole("combobox", { name: "Waits for", exact: true }).press("Enter")
-  await closeRail(page)
-  await waitForDraftSave(page)
-  current = await draft(page, id)
+  // Load a legacy draft with explicit cross-team links; current Settings hides the dependency editor.
+  const [a, c, b] = (await draft(page, id)).steps
+  await page.evaluate(({ templateId, first, crossTeam, last }) => {
+    const state: DemoState = JSON.parse(localStorage.getItem("platypus.v1.demo")!)
+    const steps = state.org.workflowTemplates!.find(template => template.id === templateId)!.draft!.steps
+    steps.find(step => step.key === crossTeam)!.dependsOn = [first]
+    steps.find(step => step.key === last)!.dependsOn = [crossTeam]
+    localStorage.setItem("platypus.v1.demo", JSON.stringify(state))
+  }, { templateId: id, first: a.key, crossTeam: b.key, last: c.key })
+  await page.reload()
+  await open(page)
+  await page.getByRole("combobox", { name: "Saved workflow", exact: true }).selectOption(id)
+  const current = await draft(page, id)
   expect(ancestors(current.steps, c.key).has(b.key)).toBe(true)
   await dragBefore(page, c.key, a.key, isMobile)
   await expect(builder.getByRole("alert")).toContainText(/loop|cycle|cannot|keep/i)

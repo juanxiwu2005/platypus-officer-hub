@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest"
 import type { Phase, StepTemplate, WorkflowMilestoneGraph } from "../../data/types"
-import { buildLaneLayout, clearLaneOrder, hasLaneOrder, laneDropSlots, laneDropTarget, laneOrder, moveLane, nearestDropSlot, LANE_DOT_Y, LANE_HEIGHT, LANE_MAX, MAIN_LINE } from "./laneLayout"
+import { buildDeadlineLaneLayout, deadlineLaneTarget, buildLaneLayout, clearLaneOrder, hasLaneOrder, laneDropSlots, laneDropTarget, laneOrder, moveLane, nearestDropSlot, LANE_DOT_Y, LANE_HEIGHT, LANE_MAX } from "./laneLayout"
+import { MAIN_LINE } from "./milestoneCommands"
+import { adaptiveWorkflowFixture, FIXTURE_TEAMS } from "../../test/fixtures/adaptiveWorkflowFixture"
 
 const task = (key: string, phase: Phase = "prepare"): StepTemplate => ({ key, title: `Task ${key}`, fn: "programs", phase, estDays: 1, tier: "light", dependsOn: [], why: "Saved details", source: "Fictional test" })
 
@@ -243,5 +245,34 @@ describe("hand-set lane order", () => {
     const after = preOrder(steps, extra).map(item => item.id)
     expect(after.filter(id => id !== "pre-new")).toEqual(before)
     expect([after[0], after.at(-1)]).toContain("pre-new")
+  })
+})
+
+describe("deadline lane layout", () => {
+  it("uses actual deadline order and stacks tasks within one team's cells", () => {
+    const snapshot = adaptiveWorkflowFixture(), graph = snapshot.milestoneGraph!
+    const layout = buildDeadlineLaneLayout(snapshot.steps, graph, { teams: FIXTURE_TEAMS, stepTeams: snapshot.stepTeams, filter: [] })
+    expect(layout.stations.map(station => station.title)).toEqual(["60 days before", "45 days before", "30 days before", "14 days before", "7 days before", "Event day", "7 days after"])
+    expect(layout.lanes.map(lane => lane.team.id)).toEqual(FIXTURE_TEAMS.map(team => team.id))
+    const [operations] = layout.lanes
+    const [firstCell, empty] = operations.cells
+    expect(firstCell.points).toHaveLength(11)
+    expect(firstCell.points.slice(0, 2).map(point => point.step.key)).toEqual(["ops-venue", "ops-date"])
+    expect(firstCell.points[0].x).toBe(firstCell.points[1].x)
+    expect(firstCell.points[0].y).toBeLessThan(firstCell.points[1].y)
+    expect(operations.track).toMatch(/^M.+ H/)
+    expect(empty.points).toEqual([])
+    expect(deadlineLaneTarget(layout, empty.x + empty.width / 2, empty.y + empty.height / 2)?.groupId).toBe("group-45")
+    expect(deadlineLaneTarget(layout, 0, 0)).toBeNull()
+  })
+
+  it("uses one row per team, supports a filter and keeps assigned cells for every filtered team", () => {
+    const snapshot = adaptiveWorkflowFixture()
+    const layout = buildDeadlineLaneLayout(snapshot.steps, snapshot.milestoneGraph!, {
+      teams: FIXTURE_TEAMS, stepTeams: snapshot.stepTeams, filter: ["team-admin", "team-finance"], order: ["team-admin"],
+    })
+    expect(layout.lanes.map(lane => lane.team.id)).toEqual(["team-admin", "team-finance"])
+    expect(layout.lanes[0].cells).toHaveLength(layout.stations.length)
+    expect(layout.lanes[0].cells.filter(cell => cell.points.length).map(cell => cell.groupId)).toEqual(["group-plus-7"])
   })
 })
