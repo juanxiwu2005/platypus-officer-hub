@@ -40,7 +40,7 @@ export function playbookImportClient(call: ImportRequest, getClubId: () => strin
         for (let i = 0; i < bytes.length; i += 0x4000) contents += String.fromCharCode(...bytes.subarray(i, i + 0x4000))
         wire = { kind: "file", name: source.file.name, mime: source.file.type, contentBase64: btoa(contents) }
       }
-      return post("submit", id, { source: wire })
+      return post("submit", id, { source: wire, approved: true })
     },
     retry: id => post("retry", id),
     async publish(id, candidates) {

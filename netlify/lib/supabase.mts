@@ -17,7 +17,7 @@ export function supabaseConfig(env: (name: string) => string | undefined = name 
 }
 
 /** A legacy service-role key is a JWT and is also sent as the bearer; a new secret key (sb_secret_...) must not be. */
-const serverHeaders = (c: SupabaseConfig, extra: Record<string, string> = {}): Record<string, string> => ({
+export const serverHeaders = (c: SupabaseConfig, extra: Record<string, string> = {}): Record<string, string> => ({
   apikey: c.key,
   ...(c.key.startsWith("eyJ") ? { authorization: `Bearer ${c.key}` } : {}),
   "content-type": "application/json",
@@ -26,14 +26,14 @@ const serverHeaders = (c: SupabaseConfig, extra: Record<string, string> = {}): R
 
 export class SupabaseError extends Error {}
 
-async function rest<T>(c: SupabaseConfig, path: string, init: RequestInit = {}): Promise<T> {
+export async function rest<T>(c: SupabaseConfig, path: string, init: RequestInit = {}): Promise<T> {
   const res = await fetch(`${c.url}/rest/v1/${path}`, { ...init, headers: { ...serverHeaders(c), ...(init.headers as Record<string, string> | undefined) } })
   if (!res.ok) throw new SupabaseError(`Supabase REST ${res.status}`)
   const text = await res.text()
   return (text ? JSON.parse(text) : null) as T
 }
 
-const eq = (value: string) => `eq.${encodeURIComponent(value)}`
+export const eq = (value: string) => `eq.${encodeURIComponent(value)}`
 
 /**
  * `testTools`: PLATYPUS_TEST_TOOLS is on, so clubs are read with their `is_test` mark. Off, the column is not asked for, so the

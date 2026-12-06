@@ -22,10 +22,12 @@ export interface ImportSummary {
   name: string
   status: ImportStatus
   createdOn: string
+  archiveReady: boolean
+  retryable: boolean
   publishedCount?: number
   error?: string
 }
-export interface ImportBatch extends ImportSummary { candidates: ImportCandidate[] }
+export interface ImportBatch extends ImportSummary { candidates: ImportCandidate[]; canResubmit: boolean }
 export interface ImportSelection { id: string; question: string; category: string; experience: string; questionId?: string }
 
 export type ImportSource =
