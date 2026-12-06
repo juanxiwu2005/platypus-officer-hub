@@ -1,0 +1,28 @@
+/* Settings: the President's post-handover checklist and the five-step Onboarding overview. */
+.sh-review { display: grid; gap: var(--s5); }
+.sh-review-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--s4); }
+.sh-review-head select { min-width: 11em; }
+.sh-review-list { display: grid; margin: 0; padding: 0; list-style: none; }
+.sh-review-list li { display: flex; align-items: center; justify-content: space-between; gap: var(--s4); min-height: var(--control-h); border-top: 1px solid var(--line); }
+.sh-review-list .check-label { padding-block: var(--s3); }
+.st-handover-steps { margin: 0; padding: 0; list-style: none; border: 1px solid var(--line); border-radius: var(--r-md); }
+.st-handover-steps li + li { border-top: 1px solid var(--line); }
+.st-handover-step { display: flex; align-items: center; justify-content: space-between; gap: var(--s4); padding-inline: var(--s4); }
+.st-handover-step > .link { flex: none; }
+.st-handover-disclosure { display: flex; flex: 1; align-items: center; text-align: start; gap: var(--s3); min-height: var(--control-h); padding: var(--s2); border: 0; border-radius: var(--r-sm); background: transparent; color: var(--ink); font: inherit; cursor: pointer; }
+.st-handover-disclosure:hover { background: var(--surface-2); }
+.st-handover-index { display: grid; place-items: center; flex: none; width: var(--s7); height: var(--s7); border-radius: var(--r-circle); background: var(--surface-2); color: var(--muted); font-size: var(--fs-sm); }
+.st-handover-actor { margin-inline-start: auto; color: var(--muted); font-size: var(--fs-sm); }
+.st-handover-chevron { flex: none; width: var(--s3); height: var(--s3); margin-inline: var(--s2); border-right: 1px solid; border-bottom: 1px solid; transform: rotate(45deg); }
+.st-handover-disclosure[aria-expanded="true"] .st-handover-chevron { transform: rotate(225deg); }
+.st-handover-preview { padding: var(--s3) var(--s5) var(--s4); color: var(--muted); font-size: var(--fs-md); }
+.st-handover-preview > * + * { margin-top: var(--s3); }
+.st-handover-preview .link { display: inline-block; }
+.st-handover-preview summary { cursor: pointer; }
+
+@media (max-width: 560px) {
+  .st-handover-disclosure { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: var(--s3); row-gap: 0; }
+  .st-handover-index { grid-column: 1; grid-row: span 2; }
+  .st-handover-actor { grid-column: 2; grid-row: 2; margin: 0; }
+  .st-handover-chevron { grid-column: 3; grid-row: 1 / span 2; }
+}

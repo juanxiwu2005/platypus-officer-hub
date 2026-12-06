@@ -6,6 +6,7 @@ import { addNotices } from "./taskWorkflow"
 import { handoverLeadId, handoverLearning, mayNameSuccessor, meetingDone } from "../lib/handoverSteps"
 import { checklistItems, checklistSnapshot, copyChanges, keepTicks, mayAddChecklist, mayTickChecklist, sanitizeHandoverChecklist, updatedCopy } from "../lib/handoverChecklist"
 import { can } from "./capabilities"
+import { recordCompletedPresidentHandoff } from "./presidentHandoff"
 /** Who takes the role over: a new person, someone already in the club (an officer or a former officer), or nobody yet (the role stays open). */
 export type Successor=|{kind:"new";name:string;email?:string}|{kind:"existing";personId:string}|{kind:"vacant"}
 /**
@@ -131,7 +132,16 @@ function openRole(s:DemoState,roleId:string):DemoState|null{
  const old=s.handoffRoles.find(h=>h.roleId===role.id)
  // What earlier new officers said was missing (accepted by the president) stays with the role for the next round.
  const fresh={...seasonRecord(role),...(old?.reviews?.some(x=>x.accepted)?{reviews:old.reviews.filter(x=>x.accepted)}:{})}
- if(!s.handoff)return {...keepHistory(s,s.handoffRoles),handoff:{id:`season:${s.today}`,from:s.today,to:handoffDates(s.today).review,roleIds:[role.id],partial:true},handoffRoles:[fresh]}
+ const reviewed=recordCompletedPresidentHandoff(s)
+ const finished=reviewed.presidentHandoffReviews?.some(entry=>entry.roundId===s.handoff?.id)
+ if(!s.handoff||finished){
+  const archived=keepHistory(reviewed,s.handoffRoles)
+  const used=new Set([...(archived.handoffHistory??[]).map(h=>h.season),...(archived.presidentHandoffReviews??[]).map(entry=>entry.roundId)])
+  const base=`season:${s.today}`
+  let id=base
+  for(let i=2;used.has(id);i++)id=`${base}:${i}`
+  return {...archived,handoff:{id,from:s.today,to:handoffDates(s.today).review,roleIds:[role.id],partial:true},handoffRoles:[fresh]}
+ }
  if(old&&!old.completed)return null
  // A role left open at its last handoff is reopened with the interview and handbook it already has; a role handed to someone starts a new round.
  // A new round never starts with a checklist: naming copies the template (the finished round keeps its list in handoffHistory).
@@ -252,7 +262,7 @@ function completeHandoff(s:DemoState,record:RoleHandoff,given:Successor|undefine
   silenceCases:s.silenceCases.map(c=>!c.closedOn&&moved.has(c.nodeId)?{...c,closedOn:s.today}:c)})
  const first=[...moved][0]
  if(incoming&&first)next=addNotices(next,first,[incoming.id],"info",`${moved.size} open task${moved.size===1?"":"s"} from ${role.displayName} ${moved.size===1?"is":"are"} now yours.`,`handoff:${s.handoff.id}:${role.id}:${incoming.id}`)
- return next
+ return recordCompletedPresidentHandoff(next)
 }
 
 /**

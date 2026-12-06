@@ -528,6 +528,7 @@ export function completeSetup(s: DemoState, d: ClubDraft, rawEvent: unknown, eve
   // (they would feed "Start from your handoff notes") or its onboarding checklist (role IDs). Role terms restart from the new holders.
   delete cleanWorkspace.playbook
   delete cleanWorkspace.handoffHistory
+  delete cleanWorkspace.presidentHandoffReviews
   delete cleanOrg.onboardingChecklist
   // A new club starts with the default handover reading list (the six school documents), not the prior club's links.
   delete cleanOrg.handoverReadings

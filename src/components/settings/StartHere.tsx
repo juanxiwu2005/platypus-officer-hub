@@ -1,4 +1,5 @@
-import type { CSSProperties } from "react"
+import { useState, type CSSProperties } from "react"
+import { Link } from "react-router-dom"
 import { useStore, useViewer } from "../../data/store"
 import { can, changesFromRecommended, isOfficer } from "../../data/capabilities"
 import { effectiveReminderMode } from "../../data/settingsDefaults"
@@ -6,6 +7,10 @@ import { REMINDER_MODE_COPY } from "../../data/reminderMode"
 import type { DemoState, Person } from "../../data/types"
 import { publishedWorkflowTemplates } from "../../data/workflowTemplates"
 import { calendarProvider } from "../../lib/calendarLink"
+import { presidentHandoffReviews, type PresidentHandoffItem, type PresidentHandoffReview } from "../../data/presidentHandoff"
+import { fmtShort } from "../../lib/dates"
+import { useServerSession } from "../../server/session"
+import "../../styles/st-04-handoff-review.css"
 import { SettingsSection } from "./SettingsSection"
 import { useSettingsNav, type SettingsTab } from "./settingsNav"
 
@@ -56,6 +61,62 @@ const Check = () => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" s
  * The next step left to do has the primary button. No "Where did it go?" table, no "Also here" card (§2b, §2d).
  */
 export default function StartHere() {
+  const { state } = useStore()
+  const server = useServerSession()
+  const reviews = !server || server.test?.ownPersonId === state.viewerId ? presidentHandoffReviews(state) : []
+  return reviews.length ? <HandoffReview reviews={reviews} /> : <SetupPath />
+}
+
+const REVIEW_ITEMS: readonly { id: PresidentHandoffItem; title: string; tab?: SettingsTab }[] = [
+  { id: "club", title: "Review the club profile", tab: "club" },
+  { id: "handoff", title: "Verify outgoing and incoming roles" },
+  { id: "teams", title: "Confirm team leads", tab: "people" },
+  { id: "permissions", title: "Review permissions", tab: "permissions" },
+  { id: "workflow", title: "Review the event workflow", tab: "workflow" },
+  { id: "reminders", title: "Check reminder settings", tab: "reminders" },
+]
+
+function HandoffReview({ reviews }: { reviews: PresidentHandoffReview[] }) {
+  const { tryDispatch, saveProblem } = useStore()
+  const go = useSettingsNav()
+  const [roundId, chooseRound] = useState<string>()
+  const [failed, setFailed] = useState(false)
+  const review = reviews.find(entry => entry.roundId === roundId) ?? reviews[reviews.length - 1]
+  const tick = (item: PresidentHandoffItem, done: boolean) => {
+    const saved = tryDispatch({ type: "tickPresidentHandoff", roundId: review.roundId, item, done })
+    setFailed(!saved && !!saveProblem())
+  }
+  return <SettingsSection title="Start here" testId="start-here">
+    <section className="sh-review" aria-labelledby="sh-review-title" data-testid="president-handoff-review" data-ui-log="skip">
+      <div className="sh-review-head">
+        <div>
+          <h3 className="st-subhead" id="sh-review-title">Post-handover checklist</h3>
+          <p className="st-line">
+            {reviews.length === 1 && <><time dateTime={review.completedOn}>{fmtShort(review.completedOn)}</time> · </>}
+            {review.checked.length} of {REVIEW_ITEMS.length} reviewed
+          </p>
+        </div>
+        {reviews.length > 1 && <label className="sh-round">
+          Handover round
+          <select value={review.roundId} onChange={e => { chooseRound(e.currentTarget.value); setFailed(false) }}>
+            {reviews.map((entry, i) => <option key={entry.roundId} value={entry.roundId}>{fmtShort(entry.completedOn)} · Round {i + 1}</option>)}
+          </select>
+        </label>}
+      </div>
+      <ul className="sh-review-list">
+        {REVIEW_ITEMS.map(({ id, title, tab }) => <li key={id}>
+          <label className="check-label"><input type="checkbox" checked={review.checked.includes(id)} onChange={e => tick(id, e.currentTarget.checked)} />{title}</label>
+          {tab
+            ? <button type="button" className="link" aria-label={`Open: ${title}`} onClick={() => go(tab)}>Open</button>
+            : <Link to="/handoff" className="link" aria-label="Open Handoff">Open</Link>}
+        </li>)}
+      </ul>
+      {failed && <p role="status" className="st-line">Could not save this change. Try again.</p>}
+    </section>
+  </SettingsSection>
+}
+
+function SetupPath() {
   const { state } = useStore()
   const { person } = useViewer()
   const go = useSettingsNav()

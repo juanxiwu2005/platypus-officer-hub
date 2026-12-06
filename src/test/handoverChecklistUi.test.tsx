@@ -202,7 +202,7 @@ describe("step 4 without a checklist", () => {
     const { unmount } = rolePage(s)
     const line = within(screen.getByTestId("step-meet")).getByTestId("club-checklist-setup")
     expect(line.textContent).toBe("Set up a club checklist in Settings → Onboarding.")
-    expect(within(line).getByRole("link", { name: "Settings → Onboarding" }).getAttribute("href")).toBe("/settings?tab=onboarding")
+    expect(within(line).getByRole("link", { name: "Settings → Onboarding" }).getAttribute("href")).toBe("/settings?tab=onboarding&role=r-fin")
     expect(screen.queryByRole("button", { name: "Add the club checklist" })).toBeNull()
     unmount()
     rolePage(as(s, taylor(s)))

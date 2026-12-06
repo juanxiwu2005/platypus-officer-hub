@@ -39,7 +39,7 @@ export function ClubChecklist({ roleId }: { roleId: string }) {
   if (!list.length) {
     // Only the lead is told where the club's template lives.
     const isLead = !!state.viewerId && state.viewerId === handoverLeadId(state, roleId)
-    return isLead ? <p className="small muted" data-testid="club-checklist-setup">Set up a club checklist in <Link to="/settings?tab=onboarding">Settings → Onboarding</Link>.</p> : null
+    return isLead ? <p className="small muted" data-testid="club-checklist-setup">Set up a club checklist in <Link to={`/settings?tab=onboarding&role=${encodeURIComponent(roleId)}`}>Settings → Onboarding</Link>.</p> : null
   }
   if (!mayTickChecklist(state, roleId)) return null
 

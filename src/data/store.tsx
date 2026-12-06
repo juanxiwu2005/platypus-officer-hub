@@ -1,3 +1,4 @@
+import { tickPresidentHandoff, withoutPresidentHandoffReviews, type PresidentHandoffItem } from "./presidentHandoff"
 import { changeHandoff, repairLegacyHandoff, withSanitizedChecklists, withSanitizedMeetings, type HandoffAction } from "./handoff"
 import { changePlaybook, playbookOf, type PlaybookAction } from "./playbook"
 import { changeCheers, withSanitizedCheers, type CheerAction } from "./cheers"
@@ -51,7 +52,7 @@ import { BUILD_INFO } from "../lib/buildInfo"
 import { normalizeTerms } from "./roleTerms"
 import { withActivity } from "./activity"
 import { withActivityBackfill } from "./activityBackfill"
-import { isOfficer } from "./permissions"
+import { isOfficer, isPresident } from "./permissions"
 import { can, withEventCreatorRoles, withPermissionMap } from "./capabilities"
 import { archiveEvent, cancelEvent, deleteEvent, forgetDeletedEvent, restoreEvent, unarchiveEvent, undoDeleteEvent } from "./eventLifecycle"
 import { changeRole, type RoleChange } from "./roleChanges"
@@ -137,6 +138,7 @@ export const EVENT_FOODS: Event["food"][] = ["none", "dining", "offsite", "onsit
 
 export type Action =
   | { type: "handoffAction"; action:HandoffAction }
+  | { type: "tickPresidentHandoff"; roundId: string; item: PresidentHandoffItem; done: boolean }
   | { type: "cheerAction"; action: CheerAction }
   /** Learning path (option B): the viewer marks a required reading or a rule card. Changes only the viewer's own progress. */
   | { type: "learnAction"; action: LearningAction }
@@ -482,6 +484,7 @@ const READ_ONLY_OK = new Set<Action["type"]>(["handoffAction", "cheerAction", "l
 function baseReducer(state: DemoState, action: Action): DemoState {
   switch (action.type) {
     case "handoffAction": return changeHandoff(state,action.action)
+    case "tickPresidentHandoff": return tickPresidentHandoff(state, action.roundId, action.item, action.done)
     // Cheers (R1): who may send, withdraw or mark seen is checked in changeCheers (incoming officers may only mark their cards seen).
     case "cheerAction": return changeCheers(state, action.action, state.viewerId)
     // Learning path (option B): everyone studies, a next officer before they take the role included; only their own entry changes.
@@ -1125,6 +1128,7 @@ function beforeOf(s: DemoState, a: Action): unknown {
 
 /** Append one entry, dropping the oldest when the log is full. Pure: the caller supplies the real time and the study session (if any). */
 export function appendLog(log: LogEntry[], before: DemoState, after: DemoState, action: Action, at: number, session?: string | null): LogEntry[] {
+  if (action.type === "tickPresidentHandoff") return log // This checklist is private to the current President.
   const prior = beforeOf(before, action)
   const entry: LogEntry = {
     seq: (log[log.length - 1]?.seq ?? 0) + 1, at, actor: (action.type === "saveTaskWork" || action.type === "updateTaskTarget") ? taskWorkActor(before, action.nodeId, action.authorization) ?? before.viewerId : (action.type === "recordReminderBatch" || action.type === "recordReminderDigests") && action.via === "automatic" ? "system:reminders" : action.type === "taskAccessAction" ? usableTaskAccessGrant(before, action.token)?.recipientId ?? before.viewerId : before.viewerId, type: action.type,
@@ -1253,7 +1257,7 @@ export function buildExport(state: DemoState, log: LogEntry[], exportedAt: numbe
     sessions,
     // R-S0: an edited reminder email is counted (`edited: true`), never exported with what the lead typed.
     // A calendar link is a secret (DECISIONS §9c): the export says only that one is set.
-    state: { ...withoutCalendarLinks(withoutEditedText(state)), demoLinkKey: "[omitted]" },
+    state: { ...withoutCalendarLinks(withoutEditedText(isPresident(state) ? state : withoutPresidentHandoffReviews(state))), demoLinkKey: "[omitted]" },
     onboarding: record,
     interactionLog: { limit: LOG_LIMIT, count: entries.length, firstSeq, lastSeq: entries[entries.length - 1]?.seq ?? null, droppedEarlier: capDropped, entries },
     timeline: buildTimeline(entries, record, listed),

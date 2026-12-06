@@ -1,3 +1,4 @@
+import { withoutPresidentHandoffReviews } from "../data/presidentHandoff"
 import { reducer, withOrgSettingsDefaults, type Action } from "../data/store"
 import { seedDemo } from "../data/seed"
 import { clubDraft } from "../data/settings"
@@ -167,6 +168,7 @@ export function validActions(value: unknown): value is Action[] {
 /**
  * The club as one member sees it: the same record with viewerId set to their person. A calendar link is a secret (DECISIONS §9c):
  * each account receives only its own (`ownerId`, the signed-in seat, also while viewing as someone else in a test club).
+ * The post-handover checklist belongs to the sitting President, including when the office passes to a different account.
  */
 export function personalize(state: DemoState, personId: string, ownerId: string = personId): DemoState {
   const people = state.people.some(p => p.calendarLink !== undefined && p.id !== ownerId)
@@ -177,7 +179,8 @@ export function personalize(state: DemoState, personId: string, ownerId: string 
       return rest
     })
     : state.people
-  return { ...state, people, viewerId: personId }
+  const view = personId === ownerId && isPresident(state, personId) ? state : withoutPresidentHandoffReviews(state)
+  return { ...view, people, viewerId: personId }
 }
 
 /** Whether `personId` is a seat an invite may claim: a current officer in the club's record. */

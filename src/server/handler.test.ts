@@ -579,3 +579,29 @@ describe("test tools (DECISIONS.md §10)", () => {
     expect(db.backups).toHaveLength(1)
   })
 })
+
+describe("the President's post-handover checklist", () => {
+  it("saves for the legitimate successor after the transfer and redacts every other account", async () => {
+    const { readyToHandOver } = await import("../test/handoverHelpers")
+    const { db, clubId } = await withClub()
+    expect((await call(db, "join", "t-successor", { invite: INVITE, person: "p-c-vpf" })).status).toBe(200)
+    expect((await call(db, "join", "t-officer", { invite: INVITE, person: "p-c-doe" })).status).toBe(200)
+    const row = db.clubs.get(clubId)!
+    row.state = readyToHandOver(row.state, "c-pres", { kind: "existing", personId: "p-c-vpf" })
+    const roundId = row.state.handoff!.id
+    const complete = await call(db, "actions", "t-pres", { clubId, actions: [{ type: "handoffAction", action: { kind: "complete", roleId: "c-pres" } }] })
+    expect((complete.body as ActionsResponse).refused).toEqual([])
+    expect((complete.body as ActionsResponse).snapshot.state).not.toHaveProperty("presidentHandoffReviews")
+    const tick: Action = { type: "tickPresidentHandoff", roundId, item: "teams", done: true }
+    const refused = await call(db, "actions", "t-officer", { clubId, actions: [tick] })
+    expect((refused.body as ActionsResponse).refused).toEqual([0])
+    expect((refused.body as ActionsResponse).snapshot.state).not.toHaveProperty("presidentHandoffReviews")
+    db.loseRaces = 1
+    const allowed = await call(db, "actions", "t-successor", { clubId, actions: [tick] })
+    expect((allowed.body as ActionsResponse).refused).toEqual([])
+    const loaded = await call(db, "load", "t-successor", undefined, { club: clubId })
+    expect((loaded.body as { snapshot: ClubSnapshot }).snapshot.state.presidentHandoffReviews).toEqual([{ roundId, completedOn: TODAY, checked: ["teams"] }])
+    const former = await call(db, "load", "t-pres", undefined, { club: clubId })
+    expect((former.body as { snapshot: ClubSnapshot }).snapshot.state).not.toHaveProperty("presidentHandoffReviews")
+  })
+})

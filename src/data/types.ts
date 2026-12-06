@@ -854,6 +854,8 @@ export interface DemoState {
   handoffRoles: RoleHandoff[]
   /** Earlier rounds of role handoffs, kept when a role is handed over again or a new season starts (never erased). Optional: absent in older saves. */
   handoffHistory?: (RoleHandoff & { season: string | null })[]
+  /** Private follow-up checklists, one for each completed club handover round. */
+  presidentHandoffReviews?: import("./presidentHandoff").PresidentHandoffReview[]
   /** The club's Playbook: question-first experience library (Playbook phase 1, 2026-11-25). Optional: absent in older saves, read as empty. */
   playbook?: Playbook
   /** Who held which role, and when (Handoff stage 3). Maintained by normalizeTerms. */
