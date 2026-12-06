@@ -1,6 +1,6 @@
 # Settings redesign: handoff and progress
 
-This file lets any new AI session (or person) pick the Settings redesign up without the original conversation. Keep it current after each wave. Last updated: **2026-12-06 (America/Phoenix). Round 3 is verified on the work branch at `da34ffe7`. See the [round 3 record](ACCEPTANCE_ROUND_3.md) for the approved fixes and hosted import requirements.**
+This file lets any new AI session (or person) pick the Settings redesign up without the original conversation. Keep it current after each wave. Last updated: **2026-12-06 (America/Phoenix). Round 3 is verified on the work branch through `ce1249eb`. See the [round 3 record](ACCEPTANCE_ROUND_3.md) for the approved fixes and hosted import requirements.**
 
 Read first, in this order: `AGENTS.md`, `CLAUDE.md`, this file, `docs/settings-redesign/DECISIONS.md` (it overrides everything else, including `REVIEW.md` and the prototypes), then the `REVIEW.md` sections named below.
 
@@ -67,7 +67,7 @@ All recorded in `DECISIONS.md` §1–§11. In short:
 
 Juanxi approved the [round 3 record](ACCEPTANCE_ROUND_3.md) and the direct Preview 24 update upon verification. The round covers People & teams connectors, an expandable Onboarding flow, Tips permissions, grouped workflows and conditions, version management, and the reminder timeline. The Playbook adds member submissions, review by the current President, private source archival, and publication withdrawal.
 
-A dedicated senior worktree reviewed the integrated interface, migration and server paths. Regression fixes protect current-event versions, keep authored and live prerequisites, route People lines to their rendered cards, preserve import editor focus, and make simultaneous publications converge or conflict explicitly. The protected-preview worker dispatch also passed retry and replay checks.
+A dedicated senior worktree reviewed the integrated interface, migration and server paths. Regression fixes protect current-event versions, keep authored and live prerequisites, route People lines to their rendered cards, preserve import editor focus, and make simultaneous publications converge or conflict explicitly. The protected-preview worker dispatch also passed retry and replay checks. A follow-up corrected Lanes title wrapping on Linux and added a narrow-label regression for both browser projects.
 
 The [main progress log](../PROGRESS.md) records the verified work-branch revision and check counts. The [Playbook import deployment record](PLAYBOOK_IMPORT.md) lists the hosted activation requirements.
 
