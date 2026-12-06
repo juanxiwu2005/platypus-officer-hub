@@ -314,4 +314,3 @@ Playbook:
 - Q3: Recommended event rights go to the president and vice presidents. People & teams must let the president designate vice presidents. Existing custom grants remain visible as partial grants where applicable.
 - Q4: Hide dependency editing and indicators in the updated workflow views while retaining stored links and current scheduling behavior. Lanes follow actual chronological order, including groups after the event.
 - Complete the fixes in separate worktrees, have a separate advanced agent review and fix the integrated changes, and pass the checks on the working branch. Juanxi authorized updating Preview 24 directly after verification. Production requires separate approval.
-

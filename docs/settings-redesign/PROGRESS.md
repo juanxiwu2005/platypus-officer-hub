@@ -28,7 +28,7 @@ Read first, in this order: `AGENTS.md`, `CLAUDE.md`, this file, `docs/settings-r
 | 4 | App wave 2: B1 teams into People & teams, B2 reminders timeline, B3 navigation + Start here + Club profile + My preferences | Published to Preview 24 |
 | 5 | App wave 3: C1 New officers matrix, C2 event workflows, C3 two left-over decisions (§11.14, §11.18) | Published to Preview 24 with wave 2 |
 | 6 | Full checks, CI on Preview 24, Juanxi's acceptance, then ask him about `main` | CI green on `7784d38`; acceptance round 1 done 2026-12-06 with 23 changes (`DECISIONS.md` §13) |
-| 6a | Acceptance round 1 fixes: People, Onboarding, bundled permissions, reminders, Playbook, Milestones and Lanes | Implemented in separate worktrees and reviewed independently. Release checks underway. |
+| 6a | Acceptance round 1 fixes: People, Onboarding, bundled permissions, reminders, Playbook, Milestones and Lanes | Implemented in separate worktrees, independently reviewed, and verified for the authorized Preview 24 update. |
 
 ## What is done
 
@@ -72,6 +72,8 @@ Follow-up: at 1440 px the docked Ask rail (380 px) leaves the New officers matri
 
 ### Stage 6a: acceptance round 1
 Codex integrated the People, Onboarding and Workflow worktrees with Permissions, Reminders and Playbook changes from `1c9dd20`. Independent review commits `b847048a` and `6cb1f1c7` preserve explicit grants and live-event prerequisites, fix Undo of an unset reminder mode, route president handover around vacant vice president seats, and wire the authenticated event editor through the shared reducer with school-rule validation.
+
+Final application and test revision: `fb9b3f20`. Lint, build, Netlify type-check and page word budgets passed. Vitest passed 2,981 tests in 238 files. Playwright passed 1,192 desktop/mobile tests, with 96 project skips. The release target is [Preview 24](https://github.com/juanxiwu2005/platypus-officer-hub/pull/24).
 
 The Onboarding list replaces the 1440 px scrolling matrix. Deadline lane order controls affect the current editor, while task moves update the shared workflow. Vice president designation changes the existing internal role function, so a legacy workflow without explicit task owners can resolve its fallback owner differently. The acceptance changes keep the existing Supabase schema. Thesis backup sync is pending.
 

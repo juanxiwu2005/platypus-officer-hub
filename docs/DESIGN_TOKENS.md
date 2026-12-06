@@ -339,4 +339,3 @@ Checked and already stable: Reminders (one page, its Fix first column only adds 
 **Rule 2: names and titles wrap.** A role title, a person's name, a team name or an item text is never cut to one line in a list, a table, an editor or a header: it wraps (`overflow-wrap: anywhere` for long single words). Only fixed-size drawings (a chart card, a lane label) may cap the number of lines, with `-webkit-line-clamp`, and then the full text is in the accessible name, the hover title and the item's Details. Fixed-size layouts that hold such text size themselves from it (for example the People & teams chart sizes each row of cards from its longest title) instead of assuming one line.
 
 Sources: Juanxi's acceptance notes on Preview 24 (2026-12-06), recorded in `docs/settings-redesign/DECISIONS.md` §13; the plan that applies them is `docs/settings-redesign/ACCEPTANCE_FIX_PLAN.md`.
-
