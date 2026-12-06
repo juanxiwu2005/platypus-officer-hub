@@ -58,8 +58,10 @@ export function WorkflowBuilder({ state, steps, branches, stepTeams, graph: inpu
   const teamIds = new Set(teams.map(team => team.id))
   const unmapped = steps.filter(step => !teamIds.has(stepTeams[step.key]))
   const step = steps.find(candidate => candidate.key === selected)
-  const viewTeamIds = new Set(viewRows(snapshot, teams, []).map(row => row.id))
-  const teamFilter = chosenTeamIds.filter(id => viewTeamIds.has(id))
+  const teamFilter = useMemo(() => {
+    const viewTeamIds = new Set(viewRows(snapshot, teams, []).map(row => row.id))
+    return chosenTeamIds.filter(id => viewTeamIds.has(id))
+  }, [chosenTeamIds, snapshot, teams])
   const owners = useMemo(() => ownerContext(state, teams), [state, teams])
   const commit = (value: BuilderSnapshot): boolean => {
     // A new task gets its team's lead role; a task moved to another team follows only while it has the old team's default (§6a).
