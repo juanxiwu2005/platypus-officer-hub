@@ -1,9 +1,15 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react"
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { PlaybookImportActions } from "./PlaybookImport"
-import { driveFileId } from "./googleDrivePicker"
+import { driveFileId, loadDrivePicker } from "./googleDrivePicker"
 import type { ImportBatch, PlaybookImportClient } from "../../server/client/playbookImport"
+
+vi.mock("./googleDrivePicker", async importOriginal => ({
+  ...await importOriginal<typeof import("./googleDrivePicker")>(),
+  driveConfigured: true,
+  loadDrivePicker: vi.fn(),
+}))
 
 afterEach(cleanup)
 
@@ -88,6 +94,54 @@ describe("Playbook handoff import", () => {
     await history.findByText("The private original is still archived.")
     fireEvent.click(history.getByRole("button", { name: "Get private original" }))
     expect((await history.findByRole("link", { name: "Download private original" })).getAttribute("href")).toBe("https://example.org/private-download")
+  })
+
+  it("keeps changes when the initial list answers after a publication", async () => {
+    const client = fake(true)
+    let finishInitial!: (result: Awaited<ReturnType<PlaybookImportClient["list"]>>) => void
+    client.list.mockImplementationOnce(() => new Promise(resolve => { finishInitial = resolve }))
+    render(<PlaybookImportActions client={client} {...choices} />)
+    fireEvent.click(screen.getByRole("button", { name: "Import handoff" }))
+    const dialog = within(screen.getByRole("dialog"))
+    fireEvent.change(dialog.getByLabelText("Document name"), { target: { value: "Operations notes" } })
+    fireEvent.change(dialog.getByLabelText("Handoff text"), { target: { value: "Ask for the room a month early." } })
+    fireEvent.click(dialog.getByRole("checkbox", { name: /I have permission/ }))
+    fireEvent.click(dialog.getByRole("button", { name: "Submit for review" }))
+    await dialog.findByLabelText("Experience")
+    expect(document.activeElement).toBe(dialog.getByRole("heading", { name: batch.name }))
+    fireEvent.click(dialog.getByRole("button", { name: "Publish 2 experiences" }))
+    await dialog.findByText("Published · 2 experiences")
+    fireEvent.click(dialog.getByRole("button", { name: "Close" }))
+    await screen.findByRole("button", { name: "Undo import" })
+    await act(async () => finishInitial({ ok: true, imports: [], canPublish: false }))
+    expect(screen.getByRole("button", { name: "Undo import" })).toBeTruthy()
+  })
+
+  it("lets the Google picker take focus and restores the submit control on cancel", async () => {
+    const client = fake(false)
+    let cancel!: (result: null) => void
+    const selectFile = vi.fn(() => new Promise<null>(resolve => { cancel = resolve }))
+    vi.mocked(loadDrivePicker).mockResolvedValue(selectFile)
+    render(<PlaybookImportActions client={client} {...choices} />)
+    fireEvent.click(screen.getByRole("button", { name: "Import handoff" }))
+    const modal = screen.getByRole("dialog")
+    const dialog = within(modal)
+    fireEvent.click(dialog.getByRole("checkbox", { name: /I have permission/ }))
+    fireEvent.click(dialog.getByRole("button", { name: "Google Drive link" }))
+    fireEvent.change(dialog.getByLabelText("Google Drive link"), { target: { value: "https://drive.google.com/file/d/fixture_ID_001/view" } })
+    const consent = dialog.getByRole<HTMLInputElement>("checkbox", { name: /I have permission/ })
+    expect(consent.checked).toBe(false)
+    fireEvent.click(consent)
+    const submit = dialog.getByRole<HTMLButtonElement>("button", { name: "Choose file and submit" })
+    await waitFor(() => expect(submit.disabled).toBe(false))
+    fireEvent.click(submit)
+    expect(selectFile).toHaveBeenCalledWith("fixture_ID_001")
+    expect(modal.closest("[hidden]")).toBeTruthy()
+    expect(fireEvent.keyDown(document, { key: "Tab" })).toBe(true)
+    await act(async () => cancel(null))
+    expect(modal.closest("[hidden]")).toBeNull()
+    expect(document.activeElement).toBe(submit)
+    expect(client.submit).not.toHaveBeenCalled()
   })
 
   it("accepts document links from Google's known file hosts only", () => {

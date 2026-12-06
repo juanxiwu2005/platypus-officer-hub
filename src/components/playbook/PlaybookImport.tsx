@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type RefObject } from "react"
+import { useCallback, useEffect, useId, useRef, useState, type RefObject } from "react"
 import { createPortal } from "react-dom"
 import { MAX_ANSWER_TEXT, MAX_QUESTION_TEXT } from "../../data/playbook"
 import { isolateDialog, trapTabKey } from "../../lib/focus"
@@ -34,20 +34,20 @@ export function PlaybookImportActions({ client, ...choices }: Props) {
   const [undo, setUndo] = useState<ImportSummary | null>(null)
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState("")
-  const sync = async () => {
+  const listRequest = useRef(0)
+  const sync = useCallback(async () => {
+    const request = ++listRequest.current
     const result = await client.list()
-    setImports(result.imports)
-    setCanPublish(result.canPublish)
-    return result
-  }
+    if (request === listRequest.current) {
+      setImports(result.imports)
+      setCanPublish(result.canPublish)
+    }
+  }, [client])
 
   useEffect(() => {
-    let active = true
-    void client.list().then(result => {
-      if (active) { setImports(result.imports); setCanPublish(result.canPublish) }
-    }).catch(() => { /* The editor can retry and display errors on demand. */ })
-    return () => { active = false }
-  }, [client])
+    void sync().catch(() => { /* The editor can retry and display errors on demand. */ })
+    return () => { listRequest.current++ }
+  }, [sync])
 
   const latest = imports.find(item => item.status === "published")
   const withdraw = async () => {
@@ -56,6 +56,7 @@ export function PlaybookImportActions({ client, ...choices }: Props) {
     try {
       await client.undo(undo.id)
       setImports(items => items.map(item => item.id === undo.id ? { ...item, status: "withdrawn" } : item))
+      void sync().catch(() => undefined)
       setUndo(null)
       setNotice("Imported experiences withdrawn. The private original is still archived.")
     } catch (error) {
@@ -73,11 +74,15 @@ export function PlaybookImportActions({ client, ...choices }: Props) {
   </>
 }
 
-type Sync = () => ReturnType<PlaybookImportClient["list"]>
+type Sync = () => Promise<void>
 
 function ImportEditor({ client, categories, questions, onClose, returnFocus, sync }: Props & { onClose: () => void; returnFocus: RefObject<HTMLButtonElement>; sync: Sync }) {
   const box = useRef<HTMLDivElement>(null)
   const closeButton = useRef<HTMLButtonElement>(null)
+  const batchHeading = useRef<HTMLHeadingElement>(null)
+  const originalLink = useRef<HTMLAnchorElement>(null)
+  const externalPicker = useRef(false)
+  const [outside, setOutside] = useState(false)
   const title = useId()
   const [imports, setImports] = useState<ImportSummary[]>([])
   const [canPublish, setCanPublish] = useState(false)
@@ -102,7 +107,7 @@ function ImportEditor({ client, categories, questions, onClose, returnFocus, syn
     document.body.style.overflow = "hidden"
     closeButton.current?.focus()
     const keys = (event: KeyboardEvent) => {
-      if (dialog.inert) return
+      if (dialog.inert || externalPicker.current) return
       trapTabKey(event, dialog)
       if (event.key === "Escape") { event.preventDefault(); event.stopImmediatePropagation(); closeButton.current?.click() }
     }
@@ -116,12 +121,16 @@ function ImportEditor({ client, categories, questions, onClose, returnFocus, syn
   }, [returnFocus])
 
   useEffect(() => {
+    if (tab !== "history" || batchId) return
     let active = true
     void client.list().then(result => {
       if (active) { setImports(result.imports); setCanPublish(result.canPublish) }
     }).catch(failure => { if (active) setError(errorMessage(failure)) })
     return () => { active = false }
-  }, [client])
+  }, [client, tab, batchId])
+
+  useEffect(() => { if (batchId) batchHeading.current?.focus() }, [batchId])
+  useEffect(() => { if (originalUrl) originalLink.current?.focus() }, [originalUrl])
 
   useEffect(() => {
     if (!batchId || !awaitingReview) return
@@ -182,7 +191,7 @@ function ImportEditor({ client, categories, questions, onClose, returnFocus, syn
   const publishable = included.length > 0 && included.every(draft => (draft.questionId || draft.question.trim()) && draft.experience.trim())
   const update = (draft: Draft) => setDrafts(previous => ({ ...previous, [draft.id]: draft }))
 
-  return createPortal(<div className="pbi-backdrop">
+  return createPortal(<div className="pbi-backdrop" hidden={outside}>
     <div className="pbi-panel" role="dialog" aria-modal="true" aria-labelledby={title} ref={box} data-ui-log="skip">
       <header className="pbi-header">
         <h2 id={title}>Import handoff</h2>
@@ -194,7 +203,10 @@ function ImportEditor({ client, categories, questions, onClose, returnFocus, syn
       </nav>
       <main className="pbi-content" aria-busy={busy}>
         {error && <p className="pbi-error" role="alert">{error}</p>}
-        {!batch && tab === "new" && <SourceForm busy={busy} onPreparing={setChoosingSource} submit={(id, source) => run(() => client.submit(id, source), true)} />}
+        {!batch && tab === "new" && <SourceForm busy={busy} onPreparing={setChoosingSource} onPicker={visible => {
+          externalPicker.current = visible
+          setOutside(visible)
+        }} submit={(id, source) => run(() => client.submit(id, source), true)} />}
         {!batch && tab === "history" && (imports.length ? <ul className="pbi-history">
           {imports.map(item => <li key={item.id}>
             <button type="button" className="btn pbi-history-row" disabled={busy} onClick={() => void run(() => client.load(item.id))}>
@@ -204,8 +216,8 @@ function ImportEditor({ client, categories, questions, onClose, returnFocus, syn
         </ul> : <p>No imports yet.</p>)}
         {batch && <>
           <div className="pbi-batch-head">
-            <div><h3>{batch.name}</h3><p role="status">{labels[batch.status]}{batch.publishedCount && batch.status === "published" ? ` · ${batch.publishedCount} ${batch.publishedCount === 1 ? "experience" : "experiences"}` : ""}</p></div>
-            {originalUrl ? <a className="btn small" href={originalUrl} target="_blank" rel="noopener noreferrer">Download private original</a>
+            <div><h3 ref={batchHeading} tabIndex={-1}>{batch.name}</h3><p role="status">{labels[batch.status]}{batch.publishedCount && batch.status === "published" ? ` · ${batch.publishedCount} ${batch.publishedCount === 1 ? "experience" : "experiences"}` : ""}</p></div>
+            {originalUrl ? <a className="btn small" ref={originalLink} href={originalUrl} target="_blank" rel="noopener noreferrer">Download private original</a>
               : <button type="button" className="btn small" disabled={busy} onClick={() => {
                 setBusy(true); setError("")
                 void client.original(batch.id).then(result => setOriginalUrl(result.url)).catch(failure => setError(errorMessage(failure))).finally(() => setBusy(false))
@@ -249,7 +261,10 @@ function ImportEditor({ client, categories, questions, onClose, returnFocus, syn
   </div>, document.body)
 }
 
-function SourceForm({ busy, submit, onPreparing }: { busy: boolean; submit: (id: string, source: ImportSource) => Promise<void>; onPreparing: (busy: boolean) => void }) {
+function SourceForm({ busy, submit, onPreparing, onPicker }: {
+  busy: boolean; submit: (id: string, source: ImportSource) => Promise<void>
+  onPreparing: (busy: boolean) => void; onPicker: (visible: boolean) => void
+}) {
   const [kind, setKind] = useState<ImportSource["kind"]>("text")
   const [name, setName] = useState("")
   const [text, setText] = useState("")
@@ -260,18 +275,30 @@ function SourceForm({ busy, submit, onPreparing }: { busy: boolean; submit: (id:
   const [consent, setConsent] = useState(false)
   const [error, setError] = useState("")
   const id = useRef<string | null>(null)
+  const kindRequest = useRef(0)
+  const focusAfterPicker = useRef(false)
+  const submitButton = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    if (!busy && !preparing && focusAfterPicker.current) {
+      focusAfterPicker.current = false
+      submitButton.current?.focus()
+    }
+  }, [busy, preparing])
   const validFile = !!file && /\.(pdf|docx?)$/i.test(file.name) && file.size > 0 && file.size <= IMPORT_FILE_BYTES
   const driveId = kind === "drive" ? driveFileId(link) : null
   const ready = kind === "text" ? !!name.trim() && !!text.trim() : kind === "file" ? validFile : !!driveId && !!drivePicker
-  const changeSource = () => { id.current = null; setError("") }
+  const changeSource = () => { id.current = null; setConsent(false); setError("") }
 
   async function changeKind(next: ImportSource["kind"]) {
-    changeSource()
-    setKind(next)
-    setFile(null)
+    const request = ++kindRequest.current
+    if (next !== kind) {
+      changeSource()
+      setKind(next)
+      setFile(null)
+    }
     if (next === "drive" && driveConfigured && !drivePicker) {
       try { const picker = await loadDrivePicker(); setDrivePicker(() => picker) }
-      catch (failure) { setError(errorMessage(failure)) }
+      catch (failure) { if (request === kindRequest.current) setError(errorMessage(failure)) }
     }
   }
 
@@ -285,7 +312,11 @@ function SourceForm({ busy, submit, onPreparing }: { busy: boolean; submit: (id:
       if (kind === "text") source = { kind, name: name.trim(), text: text.trim() }
       else if (kind === "file" && file) source = { kind, file }
       else if (driveId && drivePicker) {
-        const accessToken = await drivePicker(driveId)
+        let accessToken: string | null
+        focusAfterPicker.current = true
+        onPicker(true)
+        try { accessToken = await drivePicker(driveId) }
+        finally { onPicker(false) }
         if (!accessToken) return
         source = { kind: "drive", url: link.trim(), accessToken }
       } else return
@@ -320,7 +351,7 @@ function SourceForm({ busy, submit, onPreparing }: { busy: boolean; submit: (id:
         <span>I have permission to share this document and have removed sensitive information.</span></label>
       <p>ASU AI drafts experiences for your President to review. The source is kept in your club’s private archive.</p>
       {error && <p className="pbi-error" role="alert">{error}</p>}
-      <button type="submit" className="btn btn-primary" disabled={!ready || !consent || preparing || busy}>
+      <button type="submit" className="btn btn-primary" ref={submitButton} disabled={!ready || !consent || preparing || busy}>
         {kind === "drive" ? "Choose file and submit" : "Submit for review"}
       </button>
     </fieldset>

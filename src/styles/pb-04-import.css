@@ -1,4 +1,5 @@
 .pbi-backdrop { position: fixed; inset: 0; z-index: var(--z-tip); display: grid; place-items: center; padding: var(--s6); background: rgb(19 24 23 / .65); }
+.pbi-backdrop[hidden] { display: none; }
 .pbi-panel { width: min(100%, 70rem); height: min(90dvh, 54rem); display: flex; flex-direction: column; min-height: 0; border-radius: var(--r-lg); background: var(--surface); color: var(--ink); box-shadow: var(--shadow); overflow: hidden; }
 .pbi-header, .pbi-footer, .pbi-batch-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s4); flex-wrap: wrap; }
 .pbi-header, .pbi-footer { padding: var(--s5) var(--s7); }

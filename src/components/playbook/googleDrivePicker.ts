@@ -17,7 +17,7 @@ interface PickerBuilder {
   setTitle: (title: string) => PickerBuilder
   addView: (view: View) => PickerBuilder
   setCallback: (callback: (result: PickResult) => void) => PickerBuilder
-  build: () => { setVisible: (visible: boolean) => void }
+  build: () => { setVisible: (visible: boolean) => void; dispose: () => void }
 }
 interface GooglePicker {
   PickerBuilder: new () => PickerBuilder
@@ -87,16 +87,18 @@ async function prepare(): Promise<DrivePicker> {
         if (!token || response.error) { denied(); return }
         try {
           const view = new picker.DocsView().setIncludeFolders(false).setSelectFolderEnabled(false).setMimeTypes(MIME_TYPES)
-          new picker.PickerBuilder().setAppId(env.VITE_GOOGLE_PICKER_APP_ID!).setDeveloperKey(env.VITE_GOOGLE_PICKER_API_KEY!)
+          const dialog = new picker.PickerBuilder().setAppId(env.VITE_GOOGLE_PICKER_APP_ID!).setDeveloperKey(env.VITE_GOOGLE_PICKER_API_KEY!)
             .setOAuthToken(token).setOrigin(window.location.origin).setTitle("Select the file from your Drive link")
             .addView(view).setCallback(result => {
-              if (result.action === picker.Action.CANCEL) resolve(null)
-              if (result.action === picker.Action.ERROR) denied()
+              if (result.action === picker.Action.CANCEL) { dialog.dispose(); resolve(null) }
+              if (result.action === picker.Action.ERROR) { dialog.dispose(); denied() }
               if (result.action === picker.Action.PICKED) {
+                dialog.dispose()
                 if (result.docs?.[0]?.id === expected) resolve(token)
                 else reject(new Error("Choose the same document as the Drive link."))
               }
-            }).build().setVisible(true)
+            }).build()
+          dialog.setVisible(true)
         } catch { denied() }
       },
     })
