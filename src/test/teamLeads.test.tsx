@@ -86,7 +86,7 @@ describe("creating an event with team leads", () => {
       ...base,
       org: { ...base.org, setupCompletedOn: base.today },
       people: [...base.people.map(person => ({ ...person, setupCompletedOn: person.id === "maya" ? undefined : base.today })), advisor],
-      roles: [...base.roles, { id: advisor.roleId, displayName: "Faculty Advisor", fn: "advisor" as const, holderId: advisor.id, reportsToId: null, duties: [] }],
+      roles: [...base.roles, { id: advisor.roleId, displayName: "Faculty Advisor", fn: "advisor" as const, holderId: advisor.id, reportsToId: null, duties: "Advise the fictional club" }],
     }
     const op = sanitizeOps([{ name: "Pitch Workshop", op: "create_event" }], setup)[0]
     const human: HumanInputs = { date, workflowTemplateId: "standard-event", workflowTemplateVersion: 1 }
