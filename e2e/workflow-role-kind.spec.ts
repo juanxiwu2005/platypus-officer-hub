@@ -48,7 +48,7 @@ test("changing the condition under Advanced updates the saved category and marke
   expect(a11y.violations).toEqual([])
   await page.screenshot({ path: info.outputPath("workflow-condition.png") })
   await restored.getByRole("button", { name: "Only if …", exact: true }).click()
-  await restored.getByLabel("Only if", { exact: true }).selectOption("branch:speaker")
+  await restored.getByRole("combobox", { name: "Only if", exact: true }).selectOption({ label: "Speaker and partner checklist" })
   await expect.poll(async () => (await savedWorkflowStep(page, key))?.stepKind).toBe("situation")
 })
 
