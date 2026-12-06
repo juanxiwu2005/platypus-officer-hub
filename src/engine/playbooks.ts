@@ -243,9 +243,15 @@ export function roleFor(roles: Role[], fn: RoleFunction): Role | undefined {
   return roles[0]
 }
 
-/** These are never situation-based. Checklist conditions may add routes but may never remove them. */
+interface StepSelection {
+  requireCore?: boolean
+  restoreMissingCore?: boolean
+  /** A live event already decided which of its saved steps became tasks. */
+  stepInclusion?: ReadonlyMap<string, boolean>
+}
+
 /** The steps that apply to this event, with links to skipped steps passed through to their own links. */
-export function stepsFor(e: Event, steps?: StepTemplate[], branches?: readonly WorkflowBranch[], options: { requireCore?: boolean; restoreMissingCore?: boolean } = {}): StepTemplate[] {
+export function stepsFor(e: Event, steps?: StepTemplate[], branches?: readonly WorkflowBranch[], options: StepSelection = {}): StepTemplate[] {
   // Records saved before the structured v2 intake retain their former graph until store migration adds checks.
   // New and migrated activities always carry `checks` (including an empty object) and use the approved standard.
   const selectedSteps = steps ?? (e.checks === undefined ? LEGACY_EVENT_STEPS : EVENT_STEPS)
@@ -263,7 +269,9 @@ export function stepsFor(e: Event, steps?: StepTemplate[], branches?: readonly W
   const definitions = resolveBranches(normalizedSteps, branches)
   // A core step is always made, except the purchasing chain of a new event that needs no funding (§11.5, workflowPolicy.ts).
   const coreMet = (s: StepTemplate) => { const cond = e.createdOn !== undefined ? coreCondition(s) : undefined; return cond === undefined || CONDITIONS[cond](e) }
-  const included = new Map(normalizedSteps.filter(s => requiresCore && isCoreStep(s) ? coreMet(s) : (branchMatchesEvent(e, branchOf(s, definitions)) && (s.cond === undefined || (isWorkflowCondition(s.cond) && CONDITIONS[s.cond](e))) && customCondMet(s, e))).map(s => [s.key, s]))
+  const applies = (step: StepTemplate) => requiresCore && isCoreStep(step) ? coreMet(step)
+    : branchMatchesEvent(e, branchOf(step, definitions)) && (step.cond === undefined || (isWorkflowCondition(step.cond) && CONDITIONS[step.cond](e))) && customCondMet(step, e)
+  const included = new Map(normalizedSteps.filter(step => options.stepInclusion?.get(step.key) ?? applies(step)).map(step => [step.key, step]))
   const all = new Map(normalizedSteps.map(s => [s.key, s]))
   const resolve = (key: string, seen = new Set<string>()): string[] => {
     if (included.has(key)) return [key]
@@ -336,12 +344,12 @@ export function calibratedStep(s: StepTemplate): StepTemplate {
 
 /** Turn the playbook into nodes for one event. A normal workflow step is assigned
  * straight to its accountable officer; only work with no owner is unclaimed. */
-export function buildEventNodes(e: Event, roles: Role[], opts: { fundingAmount?: number; steps?: StepTemplate[]; branches?: readonly WorkflowBranch[]; mode?: "standard" | "custom"; explicitOwnersOnly?: boolean; restoreMissingCore?: boolean } = {}): Node[] {
+export function buildEventNodes(e: Event, roles: Role[], opts: { fundingAmount?: number; steps?: StepTemplate[]; branches?: readonly WorkflowBranch[]; mode?: "standard" | "custom"; explicitOwnersOnly?: boolean; restoreMissingCore?: boolean; stepInclusion?: StepSelection["stepInclusion"] } = {}): Node[] {
   const president = roleFor(roles, "president")
   const perHead = opts.fundingAmount && e.headcount ? opts.fundingAmount / e.headcount : 0
   // The legacy graph (pre-v1.0 records without checks) is never calibrated; the standard and club workflows are (FB-6).
   const calibrate = opts.mode !== "custom" && (!!opts.steps || e.checks !== undefined)
-  return stepsFor(e, opts.steps, opts.branches ?? e.workflowBranches, { ...(opts.mode === "custom" ? { requireCore: false } : {}), ...(opts.restoreMissingCore === false ? { restoreMissingCore: false } : {}) }).map(step => calibrate ? calibratedStep(step) : step).map(s => {
+  return stepsFor(e, opts.steps, opts.branches ?? e.workflowBranches, { ...(opts.mode === "custom" ? { requireCore: false } : {}), restoreMissingCore: opts.restoreMissingCore, stepInclusion: opts.stepInclusion }).map(step => calibrate ? calibratedStep(step) : step).map(s => {
     const explicitOwner = s.ownerRoleId ? roles.find(r => r.id === s.ownerRoleId) : undefined
     const role = opts.explicitOwnersOnly ? explicitOwner : explicitOwner ?? roleFor(roles, s.fn)
     const ruleIds = [...(s.ruleIds ?? [])]

@@ -7,7 +7,7 @@ import { EVENT_STEPS } from "../../engine/playbooks"
 import { branchConditions, conditionLabel, conditionsOf, placementOf, resolveBranches } from "../../engine/workflowBranches"
 import { taskCalendarOffset, workflowMilestoneDates, workflowMilestoneTaskDate, WORKFLOW_START, WORKFLOW_DONE } from "../../engine/workflowMilestones"
 import { addDeadlineGroup, deadlineBinding, deadlineGroupLabel, deadlineGroupOf, deadlineTaskBinding, MAX_DEADLINE_GROUPS, moveDeadlineGroup, removeDeadlineGroup, setTaskDeadlineGroup, sortedDeadlineGroups, type DeadlineRule } from "../../engine/deadlineGroups"
-import { conditionOptions, customConditionsError, eventTaskPlan, templateQuestions } from "../../engine/eventQuestions"
+import { conditionOptions, customConditionsError, templateQuestions } from "../../engine/eventQuestions"
 import { addDays, fmtLong } from "../../lib/dates"
 import { WorkflowEffortInput } from "../setup/WorkflowEffortInput"
 import { builderDeletionReason, deleteBuilderStep, type BuilderPolicy, type BuilderSnapshot, type BuilderTeam } from "./model"
@@ -172,7 +172,7 @@ function TaskDetails({ step, graph, snapshot, state, teams, policy, eventDate, o
     <details className="wfb-advanced">
       <summary>Advanced</summary>
       <div className="form-stack">
-        <ConditionField step={step} snapshot={snapshot} policy={policy} event={event} onChange={onChange} />
+        <ConditionField step={step} snapshot={snapshot} policy={policy} event={event} included={!!event && state.nodes.some(node => node.eventId === event.id && node.stepKey === step.key)} onChange={onChange} />
         {!groups && <label>Team branch<select value={route?.id ?? "__main__"} onChange={event => onChange(moveMilestoneTask(snapshot, step.key, event.target.value))}><option value="__main__">Main line</option>{graph.teamBranches.map(branch => <option key={branch.id} value={branch.id}>{teams.find(team => team.id === branch.teamId)?.name ?? "Choose team"} · {milestoneStationTitle(graph, steps, branch.fromId)} → {milestoneStationTitle(graph, steps, branch.toId)}</option>)}</select></label>}
         <label>Details<textarea aria-label="Details" rows={4} maxLength={400} value={step.why} onChange={event => patch({ why: event.target.value })} /></label>
         {locked && <p className="small muted">Locked by a school rule.</p>}
@@ -216,7 +216,7 @@ type CustomQuestion = NonNullable<BuilderSnapshot["customConditions"]>[number]
 const tidyQuestion = (label: string) => label.trim().replace(/\?+$/, "").trim()
 
 /** Only a deliberate editor action replaces an older step's combined predicates. */
-function ConditionField({ step, snapshot, policy, event, onChange }: { step: StepTemplate; snapshot: BuilderSnapshot; policy: BuilderPolicy; event?: Event; onChange: (next: BuilderSnapshot) => boolean }) {
+function ConditionField({ step, snapshot, policy, event, included, onChange }: { step: StepTemplate; snapshot: BuilderSnapshot; policy: BuilderPolicy; event?: Event; included: boolean; onChange: (next: BuilderSnapshot) => boolean }) {
   const { steps, branches } = snapshot
   const custom = snapshot.customConditions ?? []
   const definitions = resolveBranches(steps, branches)
@@ -286,7 +286,6 @@ function ConditionField({ step, snapshot, policy, event, onChange }: { step: Ste
   }
   const description = summary.length ? summary.join(" and ") : "Always"
   if (event || fixed(step)) {
-    const included = event && eventTaskPlan({ kind: policy, ...snapshot }, event).tasks.some(item => item.key === step.key)
     return <div className="form-stack tight">
       <strong className="small">When this task applies</strong>
       <span className="small">{isAsuStep(step) ? "School requirement" : !event ? `Fixed template rule · ${description}` : description}</span>

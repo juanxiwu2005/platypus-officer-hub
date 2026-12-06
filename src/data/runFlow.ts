@@ -4,6 +4,7 @@ import { generationSteps } from "../engine/eventQuestions"
 import { applySchedule, topoOrder } from "../engine/schedule"
 import { createDisplayMilestoneGraph, workflowMilestoneGraphError } from "../engine/workflowMilestones"
 import { isAsuStep } from "../engine/workflowPolicy"
+import { resolveBranches, scopeKey } from "../engine/workflowBranches"
 import { sameJson } from "../lib/sameJson"
 import { cannotDelete } from "../lib/flowEdit"
 import { MAX_STEPS } from "../engine/workflow"
@@ -65,17 +66,24 @@ function planRunFlowEdit(state: DemoState, eventId: string, def: RunFlowDefiniti
   const definitionProblem = workflowTemplateDraftError({ ...snapshot, steps: checkedSteps }, state.roles)
     ?? retainedRuleError(run.snapshot, snapshot)
   if (definitionProblem) return fail(definitionProblem)
+  const beforeBranches = resolveBranches(run.snapshot.steps, run.snapshot.branches)
+  const afterBranches = resolveBranches(snapshot.steps, snapshot.branches)
+  if (snapshot.steps.some(step => {
+    const before = previousByKey.get(step.key)
+    return before && (step.customCond !== before.customCond || scopeKey(step, afterBranches) !== scopeKey(before, beforeBranches))
+  })) return fail("Edit task conditions in the workflow template for future events.")
   const previousGraph = run.snapshot.milestoneGraph ?? createDisplayMilestoneGraph(run.snapshot.steps, run.snapshot.teamMap?.stepTeams ?? {})
   if (run.snapshot.steps.some(step => isAsuStep(step) && !sameJson(previousGraph.taskAnchors[step.key], def.graph.taskAnchors[step.key]))) {
     return fail("School deadlines come from the rule engine.")
   }
-  const edited = { ...event, workflowRun: { ...run, snapshot } }
-  const steps = resolveTeamTaskOwners(state, generationSteps(snapshot), def.stepTeams, event.teamLeads)
-  const generated = buildEventNodes(edited, state.roles, { steps, branches: snapshot.branches, mode: snapshot.kind, explicitOwnersOnly: true, restoreMissingCore: false })
-
   const mine = state.nodes.filter(node => node.eventId === eventId)
   const ofRun = (node: Node) => node.workflowSource?.runId === run.id
   const byStep = new Map(mine.filter(ofRun).map(node => [node.workflowSource!.templateStepId, node]))
+  // Editing event details can change its current facts. Only an explicit flow add or delete changes the existing task set.
+  const stepInclusion = new Map(run.snapshot.steps.map(step => [step.key, byStep.has(step.key)]))
+  const edited = { ...event, workflowRun: { ...run, snapshot } }
+  const steps = resolveTeamTaskOwners(state, generationSteps(snapshot), def.stepTeams, event.teamLeads)
+  const generated = buildEventNodes(edited, state.roles, { steps, branches: snapshot.branches, mode: snapshot.kind, explicitOwnersOnly: true, restoreMissingCore: false, stepInclusion })
   const idOf = new Map(generated.map(node => [node.id, byStep.get(node.stepKey!)?.id ?? `${run.id}:${node.stepKey}`]))
   const keep = new Set(generated.map(node => node.stepKey!))
 
@@ -88,7 +96,7 @@ function planRunFlowEdit(state: DemoState, eventId: string, def: RunFlowDefiniti
 
   // Compare the previous and edited definitions. A separate live change (for example, via Ask) stays in the event.
   const gone = new Set(removed.map(node => node.id))
-  const previousSteps = stepsFor(event, generationSteps(run.snapshot), run.snapshot.branches, { requireCore: run.snapshot.kind !== "custom", restoreMissingCore: false })
+  const previousSteps = stepsFor(event, generationSteps(run.snapshot), run.snapshot.branches, { requireCore: run.snapshot.kind !== "custom", restoreMissingCore: false, stepInclusion })
   const previousLinks = new Map(previousSteps.map(step => [
     step.key, new Set((step.dependsOn ?? []).map(key => byStep.get(key)?.id).filter((id): id is string => !!id)),
   ]))

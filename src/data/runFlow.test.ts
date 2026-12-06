@@ -9,6 +9,7 @@ import { newObjects, validateReview } from "./changeReview"
 import { findWorkflowTemplateVersion, getWorkflowTemplate, STANDARD_WORKFLOW_TEMPLATE_ID } from "./workflowTemplates"
 import { editRunFlow, runFlowEditError, type RunFlowDefinition } from "./runFlow"
 import { reducer } from "./store"
+import { applyForPerson } from "../server/core"
 import { addMilestoneTask, moveMilestoneTask } from "../components/workflowBuilder/milestoneCommands"
 import type { BuilderSnapshot } from "../components/workflowBuilder/model"
 import { flowChartKind, projectMilestoneExecution, runMilestoneGraph } from "../components/flow/milestoneExecution"
@@ -97,6 +98,38 @@ describe("editRunFlow", () => {
       steps: before.steps.map(step => step.key === "contentCreation" ? { ...step, dependsOn: ["budget"] } : step),
     }))
     expect(next.nodes.find(node => node.id === taskId)?.dependsOn).toEqual([liveParent, newParent])
+  })
+
+  it("keeps the saved task set when event details have changed a condition", () => {
+    const { state, event } = templateEvent()
+    const foodTask = runNodes(state).find(node => node.stepKey === "foodCompliance")!
+    expect(foodTask).toBeTruthy()
+    const updated = reducer(state, { type: "updateEvent", id: event.id, patch: { food: "none", headcount: 300 } })
+    expect(updated.events.find(item => item.id === event.id)?.food).toBe("none")
+
+    const before = builderOf(updated)
+    const definition = definitionOf({
+      ...before, steps: before.steps.map(step => step.key === "plan" ? { ...step, title: "Review the updated event plan" } : step),
+    })
+    const applied = applyForPerson(updated, updated.viewerId, [{ type: "editRunFlow", eventId: event.id, definition }])
+    expect(applied.refused).toEqual([])
+    expect(applied.state.nodes.find(node => node.stepKey === "plan" && node.eventId === event.id)?.title).toBe("Review the updated event plan")
+    expect(runNodes(applied.state).map(node => node.id).sort()).toEqual(runNodes(state).map(node => node.id).sort())
+    expect(applied.state.nodes.find(node => node.id === foodTask.id)?.ruleIds).toEqual(foodTask.ruleIds)
+  })
+
+  it("refuses edits to an existing live task's condition in an authenticated action", () => {
+    const { state, event } = templateEvent()
+    const before = builderOf(state)
+    expect(before.steps.find(step => step.key === "partner")?.cond).toBe("externalGuest")
+    const definition = definitionOf({
+      ...before, steps: before.steps.map(step => step.key === "partner" ? { ...step, cond: "offcampus" } : step),
+    })
+    expect(runFlowEditError(state, event.id, definition)).toMatch(/conditions in the workflow template/)
+    const rejected = applyForPerson(state, state.viewerId, [{ type: "editRunFlow", eventId: event.id, definition }])
+    expect(rejected.refused).toEqual([0])
+    expect(rejected.state.nodes).toBe(state.nodes)
+    expect(rejected.state.events).toBe(state.events)
   })
 
   it("adds a new task as a new activity task, and takes an untouched one out again", () => {
