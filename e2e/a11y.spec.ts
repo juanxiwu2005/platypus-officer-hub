@@ -189,7 +189,7 @@ for (const [name, path, trigger] of DETAIL_TRIGGERS) {
 test("keyboard: Settings sections open from the keyboard; an old Tasks link opens Start here and Links opens Club profile", async ({ page }) => {
   await page.goto("/#/settings?tab=tasks")
   const nav = page.getByRole("navigation", { name: "Settings sections" })
-  await expect(nav.getByRole("button")).toHaveText(["Start here", "Club profile", "People & teams", "Permissions", "Event workflows", "Reminders", "Playbook", "My preferences"])
+  await expect(nav.getByRole("button")).toHaveText(["Start here", "Club profile", "People & teams", "Onboarding", "Permissions", "Event workflows", "Reminders", "Playbook", "My preferences"])
   await expect(nav.getByRole("group")).toHaveCount(3)
   await expect(nav.getByRole("button", { name: "Start here", exact: true })).toHaveAttribute("aria-current", "page")
   await expect(page.getByTestId("board-settings")).toHaveCount(0)

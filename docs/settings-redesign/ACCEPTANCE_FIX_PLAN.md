@@ -30,9 +30,10 @@ Code today: `PeopleSettings.tsx` wraps `PeopleChart` (`RolesTeams.tsx`), which s
 - `RolesTable.tsx`: no function column (it has none today; check).
 - `Role.fn` stays in storage and in the engine, unseen. It still marks the president (one per club, fixed) and the advisor, and it is still the fallback owner key for old workflow steps (`roleFor(roles, s.fn)`) and the recommended permission seats. Rules:
   - A new role gets `fn: "programs"` (no rights of its own) whatever its title says: `addRole()` in `src/data/roleEdits.ts` sets `fn: "programs"` on the role it makes (`newRole()` in `structure.ts` is unchanged, so setup keeps its title-based defaults), and `RoleInspector`'s rename stops passing `reFn` to `patchRole()` (`src/data/roleEdits.ts`), so renaming a new role never re-derives a function.
-  - Existing roles keep their stored `fn`, so a club's current Vice president and Treasurer keep their rights. Rights are changed only on the Permissions page from now on.
-  - `roles.setFunction` stays in `capabilities.ts` (nothing calls it from the UI any more); keep it so the reducer still refuses a function change sent by an old client.
-- Advisors: today "Advisor" is a function. Keep advisors as they are (not in a team, dashed card); with the select gone, a new role cannot become an advisor. See question Q1.
+  - Existing roles retain their stored `fn` unless the president explicitly changes the vice president designation. Edit custom grants on the Permissions page.
+  - `roles.setFunction` continues to protect vice president designation and changes to privileged functions in the shared reducer.
+- Existing advisors share a separate Advisor group on the chart and have no editable team. A new ordinary role starts unassigned.
+- The president can explicitly designate or remove vice president status in role Details. The role's title and team are independent of the designation. Use the existing president-only validation.
 
 **P3. Turn off "Change this role" and "Starter questions", keep the code.**
 - `src/pages/HandoffRoleChanges.tsx` `RoleTools`: return `null` while a new constant `ROLE_TOOLS_ENABLED = false` (exported from the same file, with a comment pointing to this plan). `RoleChanges`, `StarterQuestions` and their tests stay.
@@ -76,7 +77,7 @@ Code today: `NewOfficers.tsx` (handover readings + `OnboardingChecklist.tsx`) is
 
 **O3. A Google Docs-style list, three elements per item.** Replace the matrix in `OnboardingChecklist.tsx` with a list:
 - Each row: a three-line drag handle (≡) on the left, then a checkbox, then the item text as an always-editable text field (saves after a pause and on Enter or blur, like other Settings text), then the deadline as a small select (Day 1, Day 3, Week 1, Week 2, Month 1, No deadline). A delete button (×) appears on hover and focus, at the row's far right.
-- The checkbox: see question Q2. Recommended: in Settings it is a preview of how the item looks in the one-on-one (disabled, never stores a tick); the one-on-one in handover step 4 is where items are ticked, as today.
+- The checkbox is an interactive preview in Settings and never saves completion. The one-on-one in handover step 4 is where completion is recorded.
 - Groups by deadline, in order, each with a small heading row ("Day 1", "Week 1" …) and "+ Add item" at its end. Rows are 32 px (`--control-h-sm`) with 1 px `--line` borders between rows and between groups, no zebra stripes and no card around each row, so the list reads like a spreadsheet. Changing an item's deadline moves it to the end of that group.
 - Reordering: drag the handle up or down (pointer events, works with touch). Dropping into another group changes the item's deadline. Keyboard: the handle is a button; ArrowUp / ArrowDown move the item one place (across a group boundary it changes the deadline), announced in the status line.
 - `onboarding/edit.ts`: add `moveItem(checklist, itemId, toWhen, beforeItemId | null)`; it moves the item inside the module that holds the target position and sets its `when`. Unit tests for: same group, across groups, to an empty group, first and last place.
@@ -138,8 +139,8 @@ Code today: `WorkflowBuilder.tsx` renders `views/DeadlineWorkflowViews.tsx` for 
 ### 1.5 Reminders (`tab=reminders`)
 
 **M1. Switching "How reminders go out" asks first.** `ReminderSettings.tsx`, `OptionCards` for `reminder-mode`: choosing the other mode does not save at once. A small confirm box opens under the choice:
-- To "Send automatically": "Platypus will email task owners on time by itself, without showing you a draft first. [Switch] [Cancel]"
-- To "I review, then Platypus sends": "Reminders will wait as drafts until you approve them. [Switch] [Cancel]"
+- To "Send automatically": explain that Platypus records scheduled reminders without a draft for approval.
+- To "I review, then Platypus sends": explain that reminders wait as drafts for approval. Both confirmations say the preview simulates delivery and offer Switch and Cancel.
 - Switch saves (same `useSectionSave`), Cancel puts the radio back. Escape cancels. The timeline preview below updates only after Switch. Exact words checked against `REMINDER_MODE_COPY` before writing.
 
 ### 1.6 Playbook (`tab=playbook`)
@@ -148,12 +149,12 @@ Code today: `WorkflowBuilder.tsx` renders `views/DeadlineWorkflowViews.tsx` for 
 
 ---
 
-## 2. Questions for Juanxi (each has a recommended answer; work can start with the recommendations)
+## 2. Decisions confirmed by Juanxi
 
-- **Q1. Advisors.** With the Function select gone, a new role cannot be marked as an advisor. Recommended: keep existing advisors as they are and, if a club needs a new one later, add a "Faculty advisor (not in a team)" checkbox in the role editor then.
-- **Q2. The checkbox in Settings › Onboarding.** Recommended: a preview only (it shows how the item will look in the one-on-one; ticking happens in handover step 4). Alternative: an on/off box meaning "use this item" (unticked items are kept but not shown in the one-on-one).
-- **Q3. Recommended seats for "Run events".** Today "Edit event budgets" is on for every officer by default, but creating events is leads only. In one bundle they must share a default. Recommended: leads only (President and Vice president) by default; a club that changed nothing sees its other officers lose "edit budgets", and the president can tick them back.
-- **Q4. Waits for.** Recommended: hide the Waits for field in Task Details and in Paste tasks too (keep the code and stored links, like Change this role), since tasks are grouped by deadline and not sequential.
+- **Q1. Advisors.** Keep existing advisors in a separate Advisor group.
+- **Q2. The checkbox in Settings › Onboarding.** It can be checked as a preview. Only ticks in handover step 4 record completion.
+- **Q3. Recommended seats for "Run events".** Default to the president and vice presidents. Existing custom grants are kept. An officer on the old default loses the budget grant unless the president explicitly grants it. People & teams offers the president a way to designate vice presidents.
+- **Q4. Waits for.** Hide the dependency authoring and indicators in Task Details and workflows, and remove the mention in Paste tasks. Keep stored links and the active scheduling rules. Sort deadline columns by actual time, including after the event.
 
 ---
 
@@ -202,7 +203,7 @@ Unit (vitest), per agent:
 - D1: multi-team filter in `deadlineLayout`, "+ Task" per countdown point, removed views are gone.
 - D2: `buildDeadlineLaneLayout` (columns sorted by countdown, stacked dots, empty columns), drag across column/lane.
 
-End-to-end (Playwright, runs on Preview 24's CI only): update the specs that use the removed test ids (`team-steps`, `function-confirm`, `role-starter`, `onboarding-role`, `onboarding-role-pick`, `wfdv-detailed`, `wfdv-compact`, `wfdv-station-*`, the Contact list view), plus `stable-page-frame.spec.ts` (People & teams has no view switch now; Onboarding is a new tab to check). Add one spec each for: drag a role card to another team (desktop and touch), onboarding reorder by handle and delete with Undo, permissions bundle, reminder mode confirm.
+End-to-end (Playwright locally and in Preview 24 CI): update the specs that use the removed test ids (`team-steps`, `function-confirm`, `role-starter`, `onboarding-role`, `onboarding-role-pick`, `wfdv-detailed`, `wfdv-compact`, `wfdv-station-*`, the Contact list view), plus `stable-page-frame.spec.ts` (People & teams has no view switch now; Onboarding is a new tab to check). Cover desktop and touch role moves, onboarding reorder and delete with Undo, permission bundles and reminder confirmation.
 
 Accessibility: the axe checks the specs already run must stay clean (wrapped text keeps the accessible name starting with the visible text; the switch has `role="switch"`; the drag handle and the delete confirm have names).
 
@@ -213,6 +214,6 @@ Accessibility: the axe checks the specs already run must stay clean (wrapped tex
 1. Coordinator: this plan, `DECISIONS.md` §13, design guide §16 (docs only, work branch). **Done with this commit.**
 2. After Juanxi approves: start A, B, C, D1, D2 in parallel.
 3. Merge into the work branch in this order, running the four local checks after each: **C → A → B → D2 → D1** (C first for `SettingsTabId`; B right after A; D1 last because it wires D2's Lanes).
-4. Integration pass: run every e2e spec that the five agents touched by reading them against the new test ids (Playwright cannot run locally), fix the obvious ones, update `PROGRESS.md`.
+4. After integration, an independent senior reviewer checks and repairs the combined diff. Run the local unit, build, language, type and browser checks, then update `PROGRESS.md`.
 5. For this round Juanxi authorized a direct update to Preview 24 after the work branch passes its checks and receives an independent review. Verify the resulting checks on PR #24.
 6. Juanxi's second acceptance walk-through on Preview 24. `main` only on his explicit word.
