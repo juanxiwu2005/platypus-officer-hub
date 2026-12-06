@@ -325,3 +325,11 @@ The second walk-through covers the Start here post-handover checklist, People & 
 - D4 supports up to three event days. Each event day is itself a fixed deadline group, available for task assignment. Dates appear in actual chronological order.
 - D7 keeps personal planning margin separate from the latest-start reminder delay. Show the adjusted reminder date in the chart. Count calendar days, including weekends and holidays. A one-day delay from Friday lands on Saturday.
 - Integrate separate worktrees, have an advanced agent review and fix the integrated result, and pass tests and key acceptance flows on the work branch. Juanxi authorized updating Preview 24 directly after verification. Production remains outside this approval.
+
+## §15 Preview 24 acceptance round 3 (Juanxi, 2026-12-06)
+
+The [round 3 record](ACCEPTANCE_ROUND_3.md) tracks the approved chart, onboarding, workflow, reminder and Playbook revisions.
+
+- Delete Workflow is recoverable from workflow management. An existing event can continue to use its pinned version.
+- Current members can submit handoff material. The actual current President can publish reviewed experiences and undo a publication. Undo withdraws the experiences from the active Playbook and retains the original in the club’s private archive.
+- Run independent worktrees, merge the changes, resolve the senior reviewer’s findings and pass the work-branch tests and key acceptance flows before updating Preview 24.
