@@ -15,6 +15,7 @@ afterEach(cleanup)
 
 const batch: ImportBatch = {
   id: "2b26b457-f127-4b95-8db4-db125b1d0206", name: "Operations notes", status: "review", createdOn: "2026-12-06",
+  archiveReady: true, retryable: false, canResubmit: false,
   candidates: [{ id: "a", question: "When should we reserve a room?", category: "venues", experience: "Ask for the room a month ahead.",
     sourceAnchors: [{ id: "1", label: "Page 1", text: "We got a room when we asked a month early." }], reviewFlags: [] },
   { id: "b", question: "Who keeps the key?", category: "venues", experience: "Keep the key with the event lead.", sourceAnchors: [], reviewFlags: [] }],
@@ -31,7 +32,7 @@ function fake(canPublish: boolean, initial: ImportBatch[] = []) {
     return result(next)
   }
   const client = {
-    list: vi.fn(async () => ({ ok: true as const, imports: [...imports], canPublish })),
+    list: vi.fn<PlaybookImportClient["list"]>(async () => ({ ok: true as const, imports: [...imports], canPublish })),
     load: vi.fn(async () => result(imports[0] ?? batch)),
     submit: vi.fn<PlaybookImportClient["submit"]>(async () => update(batch)),
     retry: vi.fn(async () => update(batch)),
@@ -141,6 +142,48 @@ describe("Playbook handoff import", () => {
     await act(async () => cancel(null))
     expect(modal.closest("[hidden]")).toBeNull()
     expect(document.activeElement).toBe(submit)
+    expect(client.submit).not.toHaveBeenCalled()
+  })
+
+  it("reopens an unfinished upload only for its submitter and keeps the original batch ID", async () => {
+    const reserved: ImportBatch = { ...batch, status: "staged", archiveReady: false, canResubmit: true, candidates: [] }
+    const submitter = fake(false, [reserved])
+    const view = render(<PlaybookImportActions client={submitter} {...choices} />)
+    const open = async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Import handoff" }))
+      const dialog = within(screen.getByRole("dialog"))
+      fireEvent.click(dialog.getByRole("button", { name: "Import history" }))
+      fireEvent.click(await dialog.findByRole("button", { name: /Operations notes/ }))
+      await dialog.findByRole("status")
+      return dialog
+    }
+    const dialog = await open()
+    expect(dialog.queryByRole("button", { name: "Get private original" })).toBeNull()
+    expect((dialog.getByLabelText("Document name") as HTMLInputElement).value).toBe("Operations notes")
+    fireEvent.change(dialog.getByLabelText("Handoff text"), { target: { value: "Ask for the room a month early." } })
+    fireEvent.click(dialog.getByRole("checkbox", { name: /I have permission/ }))
+    fireEvent.click(dialog.getByRole("button", { name: "Resume import" }))
+    await dialog.findByText(/Your President can review/)
+    expect(submitter.submit).toHaveBeenCalledWith(reserved.id, expect.objectContaining({ kind: "text" }))
+
+    view.unmount()
+    const president = fake(true, [{ ...reserved, canResubmit: false }])
+    render(<PlaybookImportActions client={president} {...choices} />)
+    const other = await open()
+    expect(other.getByText("Ask the original submitter to finish adding the source.")).toBeTruthy()
+    expect(other.queryByRole("button", { name: "Resume import" })).toBeNull()
+  })
+
+  it("offers a retry for a stale extraction without asking for the original again", async () => {
+    const client = fake(false, [{ ...batch, status: "processing", retryable: true, candidates: [] }])
+    render(<PlaybookImportActions client={client} {...choices} />)
+    fireEvent.click(screen.getByRole("button", { name: "Import handoff" }))
+    const dialog = within(screen.getByRole("dialog"))
+    fireEvent.click(dialog.getByRole("button", { name: "Import history" }))
+    fireEvent.click(await dialog.findByRole("button", { name: /Operations notes/ }))
+    fireEvent.click(await dialog.findByRole("button", { name: "Try reading again" }))
+    await dialog.findByText(/Your President can review/)
+    expect(client.retry).toHaveBeenCalledWith(batch.id)
     expect(client.submit).not.toHaveBeenCalled()
   })
 

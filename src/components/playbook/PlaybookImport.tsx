@@ -16,7 +16,8 @@ const labels: Record<ImportStatus, string> = {
   staged: "Queued", processing: "Reading document", review: "Ready for review",
   published: "Published", withdrawn: "Withdrawn", failed: "Needs attention",
 }
-const pending = (status: ImportStatus) => status === "staged" || status === "processing"
+const pending = (item: ImportSummary) => item.archiveReady && !item.retryable && (item.status === "staged" || item.status === "processing")
+const statusLabel = (item: ImportSummary) => !item.archiveReady ? "Original needed" : item.retryable ? "Ready to retry" : labels[item.status]
 const undoMessage = "Undo withdraws the experiences added by this import. The original stays in your club’s private archive."
 
 function errorMessage(error: unknown) {
@@ -96,7 +97,8 @@ function ImportEditor({ client, categories, questions, onClose, returnFocus, syn
   const [originalUrl, setOriginalUrl] = useState("")
   const [undo, setUndo] = useState(false)
   const batchId = batch?.id
-  const awaitingReview = !!batch && pending(batch.status)
+  const awaitingReview = !!batch && pending(batch)
+  const missingOriginal = batch && !batch.archiveReady ? batch : null
 
   useEffect(() => {
     const dialog = box.current
@@ -142,7 +144,7 @@ function ImportEditor({ client, categories, questions, onClose, returnFocus, syn
         if (!active) return
         setError("")
         accept(result.batch, result.canPublish)
-        if (pending(result.batch.status)) timer = setTimeout(poll, 2000)
+        if (pending(result.batch)) timer = setTimeout(poll, 2000)
       } catch (failure) {
         if (!active) return
         setError(errorMessage(failure))
@@ -203,31 +205,28 @@ function ImportEditor({ client, categories, questions, onClose, returnFocus, syn
       </nav>
       <main className="pbi-content" aria-busy={busy}>
         {error && <p className="pbi-error" role="alert">{error}</p>}
-        {!batch && tab === "new" && <SourceForm busy={busy} onPreparing={setChoosingSource} onPicker={visible => {
-          externalPicker.current = visible
-          setOutside(visible)
-        }} submit={(id, source) => run(() => client.submit(id, source), true)} />}
         {!batch && tab === "history" && (imports.length ? <ul className="pbi-history">
           {imports.map(item => <li key={item.id}>
             <button type="button" className="btn pbi-history-row" disabled={busy} onClick={() => void run(() => client.load(item.id))}>
-              <strong>{item.name}</strong><span>{labels[item.status]}</span>
+              <strong>{item.name}</strong><span>{statusLabel(item)}</span>
             </button>
           </li>)}
         </ul> : <p>No imports yet.</p>)}
         {batch && <>
           <div className="pbi-batch-head">
-            <div><h3 ref={batchHeading} tabIndex={-1}>{batch.name}</h3><p role="status">{labels[batch.status]}{batch.publishedCount && batch.status === "published" ? ` · ${batch.publishedCount} ${batch.publishedCount === 1 ? "experience" : "experiences"}` : ""}</p></div>
-            {originalUrl ? <a className="btn small" ref={originalLink} href={originalUrl} target="_blank" rel="noopener noreferrer">Download private original</a>
+            <div><h3 ref={batchHeading} tabIndex={-1}>{batch.name}</h3><p role="status">{statusLabel(batch)}{batch.publishedCount && batch.status === "published" ? ` · ${batch.publishedCount} ${batch.publishedCount === 1 ? "experience" : "experiences"}` : ""}</p></div>
+            {batch.archiveReady && (originalUrl ? <a className="btn small" ref={originalLink} href={originalUrl} target="_blank" rel="noopener noreferrer">Download private original</a>
               : <button type="button" className="btn small" disabled={busy} onClick={() => {
                 setBusy(true); setError("")
                 void client.original(batch.id).then(result => setOriginalUrl(result.url)).catch(failure => setError(errorMessage(failure))).finally(() => setBusy(false))
-              }}>Get private original</button>}
+              }}>Get private original</button>)}
           </div>
           {awaitingReview && <p>You can close this window. The result will appear in Import history.</p>}
-          {batch.status === "failed" && <div>
-            {batch.error && <p>{batch.error}</p>}
-            <button type="button" className="btn" disabled={busy} onClick={() => void run(() => client.retry(batch.id))}>Try reading again</button>
-          </div>}
+          {missingOriginal && <p>{missingOriginal.canResubmit
+            ? "The original did not finish saving. Submit the same source to resume this import."
+            : "Ask the original submitter to finish adding the source."}</p>}
+          {batch.error && <p>{batch.error}</p>}
+          {batch.retryable && <button type="button" className="btn" disabled={busy} onClick={() => void run(() => client.retry(batch.id))}>Try reading again</button>}
           {batch.status === "review" && <>
             <p>{canPublish ? "Check the source and edit each experience before publishing." : "Your President can review and publish this import."}</p>
             {batch.candidates.length === 0 && <p>No experiences were found in this document.</p>}
@@ -246,6 +245,11 @@ function ImportEditor({ client, categories, questions, onClose, returnFocus, syn
           </>}
           {batch.status === "withdrawn" && <p>The private original is still archived.</p>}
         </>}
+        {((!batch && tab === "new") || missingOriginal?.canResubmit) && <SourceForm
+          key={missingOriginal?.id ?? "new"} recovery={missingOriginal} busy={busy} onPreparing={setChoosingSource} onPicker={visible => {
+            externalPicker.current = visible
+            setOutside(visible)
+          }} submit={(id, source) => run(() => client.submit(id, source), true)} />}
       </main>
       {batch && canPublish && (batch.status === "review" || batch.status === "published") && <footer className="pbi-footer">
         {batch.status === "review"
@@ -261,12 +265,12 @@ function ImportEditor({ client, categories, questions, onClose, returnFocus, syn
   </div>, document.body)
 }
 
-function SourceForm({ busy, submit, onPreparing, onPicker }: {
-  busy: boolean; submit: (id: string, source: ImportSource) => Promise<void>
+function SourceForm({ busy, recovery, submit, onPreparing, onPicker }: {
+  busy: boolean; recovery: ImportBatch | null; submit: (id: string, source: ImportSource) => Promise<void>
   onPreparing: (busy: boolean) => void; onPicker: (visible: boolean) => void
 }) {
   const [kind, setKind] = useState<ImportSource["kind"]>("text")
-  const [name, setName] = useState("")
+  const [name, setName] = useState(recovery?.name ?? "")
   const [text, setText] = useState("")
   const [file, setFile] = useState<File | null>(null)
   const [link, setLink] = useState("")
@@ -286,7 +290,7 @@ function SourceForm({ busy, submit, onPreparing, onPicker }: {
   }, [busy, preparing])
   const validFile = !!file && /\.(pdf|docx?)$/i.test(file.name) && file.size > 0 && file.size <= IMPORT_FILE_BYTES
   const driveId = kind === "drive" ? driveFileId(link) : null
-  const ready = kind === "text" ? !!name.trim() && !!text.trim() : kind === "file" ? validFile : !!driveId && !!drivePicker
+  const ready = kind === "text" ? !!name.trim() && text.trim().length >= 25 : kind === "file" ? validFile : !!driveId && !!drivePicker
   const changeSource = () => { id.current = null; setConsent(false); setError("") }
 
   async function changeKind(next: ImportSource["kind"]) {
@@ -320,8 +324,8 @@ function SourceForm({ busy, submit, onPreparing, onPicker }: {
         if (!accessToken) return
         source = { kind: "drive", url: link.trim(), accessToken }
       } else return
-      id.current ??= crypto.randomUUID()
-      await submit(id.current, source)
+      const requestId = recovery?.id ?? (id.current ??= crypto.randomUUID())
+      await submit(requestId, source)
     } catch (failure) { setError(errorMessage(failure)) }
     finally { setPreparing(false); onPreparing(false) }
   }
@@ -335,7 +339,7 @@ function SourceForm({ busy, submit, onPreparing, onPicker }: {
       </div>
       {kind === "text" && <>
         <label className="field"><span>Document name</span><input value={name} maxLength={120} onChange={event => { changeSource(); setName(event.target.value) }} required /></label>
-        <label className="field"><span>Handoff text</span><textarea rows={9} value={text} maxLength={IMPORT_TEXT_CHARACTERS} onChange={event => { changeSource(); setText(event.target.value) }} required /></label>
+        <label className="field"><span>Handoff text</span><textarea rows={9} value={text} minLength={25} maxLength={IMPORT_TEXT_CHARACTERS} onChange={event => { changeSource(); setText(event.target.value) }} required /></label>
       </>}
       {kind === "file" && <>
         <label className="field"><span>Handoff file</span><input type="file" accept=".pdf,.doc,.docx" onChange={event => { changeSource(); setFile(event.target.files?.[0] ?? null) }} required /></label>
@@ -352,7 +356,7 @@ function SourceForm({ busy, submit, onPreparing, onPicker }: {
       <p>ASU AI drafts experiences for your President to review. The source is kept in your club’s private archive.</p>
       {error && <p className="pbi-error" role="alert">{error}</p>}
       <button type="submit" className="btn btn-primary" ref={submitButton} disabled={!ready || !consent || preparing || busy}>
-        {kind === "drive" ? "Choose file and submit" : "Submit for review"}
+        {kind === "drive" ? "Choose file and submit" : recovery ? "Resume import" : "Submit for review"}
       </button>
     </fieldset>
   </form>
