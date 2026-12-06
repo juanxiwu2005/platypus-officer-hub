@@ -1,6 +1,6 @@
 # Settings redesign: handoff and progress
 
-This file lets any new AI session (or person) pick the Settings redesign up without the original conversation. Keep it current after each wave. Last updated: **2026-12-06 (America/Phoenix). Round 1 is deployed at `ef40e2f3`. The [round 2 plan](ACCEPTANCE_ROUND_2_PLAN.md) is ready for Juanxi's review.**
+This file lets any new AI session (or person) pick the Settings redesign up without the original conversation. Keep it current after each wave. Last updated: **2026-12-06 (America/Phoenix). Round 3 is verified on the work branch at `da34ffe7`. See the [round 3 record](ACCEPTANCE_ROUND_3.md) for the approved fixes and hosted import requirements.**
 
 Read first, in this order: `AGENTS.md`, `CLAUDE.md`, this file, `docs/settings-redesign/DECISIONS.md` (it overrides everything else, including `REVIEW.md` and the prototypes), then the `REVIEW.md` sections named below.
 
@@ -62,6 +62,14 @@ All recorded in `DECISIONS.md` §1–§11. In short:
 - §11 items 1–9 (approved 2026-12-05): silence days count from the deadline; remove all permission presets; no third workflow point; hide Busy weeks and stop using them, keep data; fix the new-event bugs as one batch; preset teams deletable after moving; Supabase changes allowed after a rolled-back dry run; `PLATYPUS_TEST_TOOLS` for deploy previews only; each accepted wave is fast-forwarded into Preview 24, no per-area PRs, never `main` without approval.
 - §11 items 10–19: permissions stay president-only; "Review reported AI answers" stays in Playbook; hand-made tasks get no club deadline; "Suggest a cover" in recovery; ask event length at creation; task conditions are "Always" / "Only if …"; Plan-page task board deferred; deleting a team saves a workflow version first; "Update Jordan's copy too" is a button, never silent; Reminder time removed from My preferences, value kept.
 - Working rules from the conversation: reply to Juanxi in plain Chinese (he is not a programmer); repository text in English; ask before every push to Preview 24; save Netlify credits (no extra PRs or previews).
+
+## Stage 6c: acceptance round 3
+
+Juanxi approved the [round 3 record](ACCEPTANCE_ROUND_3.md) and the direct Preview 24 update upon verification. The round covers People & teams connectors, an expandable Onboarding flow, Tips permissions, grouped workflows and conditions, version management, and the reminder timeline. The Playbook adds member submissions, review by the current President, private source archival, and publication withdrawal.
+
+A dedicated senior worktree reviewed the integrated interface, migration and server paths. Regression fixes protect current-event versions, keep authored and live prerequisites, route People lines to their rendered cards, preserve import editor focus, and make simultaneous publications converge or conflict explicitly. The protected-preview worker dispatch also passed retry and replay checks.
+
+The [main progress log](../PROGRESS.md) records the verified work-branch revision and check counts. The [Playbook import deployment record](PLAYBOOK_IMPORT.md) lists the hosted activation requirements.
 
 ## What is left
 
