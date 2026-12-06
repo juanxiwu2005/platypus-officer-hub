@@ -1,13 +1,16 @@
 import { useEffect, useId, useRef, useState } from "react"
 import { createPortal } from "react-dom"
 import { Link } from "react-router-dom"
-import { useStore } from "../../data/store"
-import { grantableRoles, isPresidentAs, PERMISSION_BUNDLES, PERMISSION_RIGHT_LABELS, permissionOverrideFor, permissionOverridesOf, recommendedSeats, type PermissionBundle } from "../../data/capabilities"
+import { SAVE_MESSAGES, useStore } from "../../data/store"
+import { can, grantableRoles, isPresidentAs, PERMISSION_BUNDLES, PERMISSION_RIGHT_LABELS, permissionOverrideFor, permissionOverridesOf, recommendedSeats, type PermissionBundle } from "../../data/capabilities"
 import type { DemoState, PermissionMap, PermissionRight, PermissionSeats, Role } from "../../data/types"
 import { isolateDialog, trapTabKey } from "../../lib/focus"
-import { SettingsSection } from "./SettingsSection"
+import { playbookSettings } from "../../data/playbook"
+import { managerWho, playbookDispatch } from "../playbook/shared"
+import { Switch } from "../ui/Switch"
+import { SaveLine, SettingsGroup, SettingsSection } from "./SettingsSection"
 import { SETTINGS_TAB_LIST } from "./settingsNav"
-import { useSectionSave } from "./useSectionSave"
+import { useSectionSave, type SaveState } from "./useSectionSave"
 import "../workflowLibrary/workflowLibrary.css"
 
 const tabLabel = (id: string) => SETTINGS_TAB_LIST.find(t => t.id === id)?.label ?? id
@@ -80,10 +83,35 @@ export default function PermissionsSettings() {
       <thead><tr><th scope="col" className="pm-right">Module</th>{presidentRole && head(presidentRole)}{others.map(head)}</tr></thead>
       <tbody>{PERMISSION_BUNDLES.map(row)}</tbody>
     </table></div>
+    <PlaybookTipsPermission />
     {president && <p className="st-note" data-testid="president-only">Only the president can change permissions, designate vice presidents or change Playbook settings.</p>}
     {review && reviewedRole && <ExistingGrants role={reviewedRole} bundle={review.bundle} rights={grants(review.bundle, review.roleId)}
       onClose={() => setReview(null)} onChange={on => { toggle(review.bundle, review.roleId, on); setReview(null) }} />}
   </SettingsSection>
+}
+
+function PlaybookTipsPermission() {
+  const { state, tryDispatch, saveProblem } = useStore()
+  const { ownTips } = playbookSettings(state)
+  const id = useId()
+  const [status, setStatus] = useState<SaveState>({ kind: "idle" })
+  const apply = (value: boolean, previous: boolean, undoing = false) => {
+    if (tryDispatch(playbookDispatch({ kind: "setSettings", ownTips: value }))) {
+      setStatus(undoing ? { kind: "idle" } : { kind: "saved", undo: () => apply(previous, value, true) })
+      return
+    }
+    const problem = saveProblem()
+    setStatus(problem
+      ? { kind: "failed", message: problem === "other-tab" ? SAVE_MESSAGES.otherTab : SAVE_MESSAGES.storage, retry: () => apply(value, previous, undoing) }
+      : { kind: "refused", message: "Only the president can change Playbook permissions." })
+  }
+  return <SettingsGroup title={<span id={id}>Playbook tips</span>} className="st-open-group">
+    <fieldset className="st-body" disabled={!can(state, "playbook.settings")} aria-labelledby={id}>
+      <Switch label="Officers can edit their own tips" hint={<>Off: only {managerWho(state)} can edit tips.</>}
+        checked={ownTips} onChange={value => apply(value, ownTips)} testId="playbook-own-tips" />
+      <SaveLine status={status} />
+    </fieldset>
+  </SettingsGroup>
 }
 
 function ExistingGrants({ role, bundle, rights, onClose, onChange }: {

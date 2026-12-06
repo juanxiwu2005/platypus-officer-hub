@@ -12,8 +12,7 @@ import { sameJson } from "../../lib/sameJson"
  * or its own handoff document, or restores the six school documents. Each change saves at once through the store's validated
  * `saveHandoverReadings`; a row's Edit form saves on Save. Undo walks back the last 30 saved versions made here, like the onboarding
  * checklist. When the saved list changes from outside (Reset demo, an import), the editor takes it and clears its Undo history.
- * In Settings (DECISIONS §13) it lives in Onboarding, above the checklist, always
- * open, with the "Required before handover step 2" marker: the readings gate step 2, the checklist never does.
+ * In Settings it lives inside the "Read the documents" step. The readings gate handover step 2.
  * Club text never reaches the research log: rows and buttons carry fixed `data-log-name`s, and links `data-log-href="omit"`.
  * Loaded lazily inside the Settings chunk (entry budget).
  */

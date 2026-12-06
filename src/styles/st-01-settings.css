@@ -116,13 +116,7 @@
 /* A sub-group after the body (openGroups), e.g. Playbook › Reported answers. */
 .st-open-group { padding-top: var(--s6); border-top: 1px solid var(--line); }
 
-.st-playbook-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 240px); align-items: start; gap: var(--s6); }
-.st-playbook-layout .st-playbook-tips { min-width: 0; }
 .st-report-copy { display: grid; gap: var(--s2); min-width: 0; overflow-wrap: anywhere; }
-@media (max-width: 860px) {
-  .st-playbook-layout { grid-template-columns: minmax(0, 1fr); }
-  .st-playbook-layout > :empty { display: none; }
-}
 
 .form-stack .my-appearance { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 220px); align-items: center; gap: var(--s3); }
 @media (max-width: 560px) {

@@ -27,7 +27,7 @@ export default function OnboardingSettings() {
   const role = params.get("role")
   const handoff = role && visibleHandoverRoleIds(state).includes(role) ? `/handoff/${encodeURIComponent(role)}` : "/handoff"
   const readOnly = useManagedBy("onboarding.edit")
-  const [open, setOpen] = useState<Partial<Record<HandoverStepId, boolean>>>({ read: true, meet: true })
+  const [open, setOpen] = useState<Partial<Record<HandoverStepId, boolean>>>({})
   return <SettingsSection title="Onboarding" testId="onboarding-tab">
     <div className="form-stack" data-testid="new-officers">
       {readOnly && <p className="st-readonly" data-testid="new-officers-read-only">{readOnly}</p>}
@@ -45,19 +45,16 @@ export default function OnboardingSettings() {
               </button>
               {step === "name" && <Link to={handoff} className="link">Open Handoff</Link>}
             </div>
-            {preview && <div className="st-handover-preview" id={`${uid}-${step}`} hidden={!open[step]}>
-              {open[step] && <StepPreview step={step} handoff={handoff} />}
-            </div>}
+            <div className={preview ? "st-handover-preview" : "st-handover-editor"} id={`${uid}-${step}`} hidden={!open[step]}>
+              {preview
+                ? open[step] && <StepPreview step={step} handoff={handoff} />
+                : step === "read"
+                  ? <fieldset className="st-body" disabled={!!readOnly}><HandoverReadings /></fieldset>
+                  : <><p className="st-line">After the meeting, the handover lead marks it done and the next officer confirms.</p><OnboardingChecklist /></>}
+            </div>
           </li>
         })}
       </ol>
-      <div id={`${uid}-read`} hidden={!open.read}>
-        <fieldset className="st-body" disabled={!!readOnly}><HandoverReadings /></fieldset>
-      </div>
-      <div id={`${uid}-meet`} hidden={!open.meet}>
-        <p className="st-line">After the meeting, the handover lead marks it done and the next officer confirms.</p>
-        <OnboardingChecklist />
-      </div>
     </div>
   </SettingsSection>
 }

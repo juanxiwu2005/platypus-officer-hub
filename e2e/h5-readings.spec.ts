@@ -19,10 +19,11 @@ test.beforeEach(async ({ page }) => {
 
 const readings = (page: Page) => page.getByTestId("handover-readings")
 const savedList = async (page: Page) => (await savedDemo(page) as DemoState).org.handoverReadings?.map(r => r.id)
-/** Onboarding (DECISIONS §13): the readings sit unfolded above the checklist, marked as required before step 2. */
+/** Open the reading editor within the Onboarding step. */
 const openOnboarding = async (page: Page) => {
   await page.goto("/#/settings?tab=onboarding")
   await closeRail(page)
+  await page.getByRole("button", { name: /Read the documents/ }).click()
   await expect(readings(page).getByRole("heading", { name: "Handover readings" })).toBeVisible()
   await expect(readings(page).getByTestId("handover-readings-required")).toHaveText("Required before handover step 2")
 }
@@ -72,7 +73,7 @@ test("a lead edits the handover readings in Settings, and the next officer's ste
   await expect(page.getByRole("navigation", { name: "Settings sections" }).getByRole("button", { name: "Onboarding", exact: true })).toHaveAttribute("aria-current", "page")
   await expect(page).toHaveURL(/#\/settings\?tab=onboarding$/)
   await openOnboarding(page)
-  // Open from the start, with no toggle: every school document shows.
+  // Once the step opens, it shows all school documents.
   await expect(readings(page).getByRole("button", { name: "Handover readings" })).toHaveCount(0)
   await expect(readings(page).getByTestId("handover-reading-row")).toHaveCount(READING_IDS.length)
   expect(await serious(page)).toEqual([])

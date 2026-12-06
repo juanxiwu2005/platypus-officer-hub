@@ -54,7 +54,7 @@
 .rt-zone.is-none { --wfx-team: var(--muted); }
 .rt-zone.is-none::before { border: 1px dashed var(--edge); background: color-mix(in srgb, var(--muted) 5%, var(--surface)); }
 .rt-zone.is-selected { outline: 2px solid var(--accent); outline-offset: var(--s1); }
-.rt-pill { position: absolute; z-index: var(--z-sticky); top: var(--s4); left: var(--s4); box-sizing: border-box; display: -webkit-box; max-width: calc(100% - 2 * var(--s4)); min-height: var(--control-h-sm); padding: var(--s2) var(--s4); border: 0; border-radius: var(--r-pill); background: color-mix(in srgb, var(--wfx-team) 20%, var(--surface)); color: color-mix(in srgb, var(--wfx-team) 72%, var(--ink)); font-size: var(--fs-sm); font-weight: 600; line-height: 1.25; align-content: center; text-align: left; overflow-wrap: anywhere; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.rt-pill { position: absolute; z-index: var(--z-sticky); top: var(--s4); left: var(--s4); box-sizing: border-box; display: -webkit-box; max-width: min(calc(100% - 2 * var(--s4)), var(--rt-label-limit, 100%)); min-height: var(--control-h-sm); padding: var(--s2) var(--s4); border: 0; border-radius: var(--r-pill); background: color-mix(in srgb, var(--wfx-team) 20%, var(--surface)); color: color-mix(in srgb, var(--wfx-team) 72%, var(--ink)); font-size: var(--fs-sm); font-weight: 600; line-height: 1.25; align-content: center; text-align: left; overflow-wrap: anywhere; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 button.rt-pill { cursor: pointer; }
 button.rt-pill:hover { background: color-mix(in srgb, var(--wfx-team) 28%, var(--surface)); }
 .rt-pill:focus-visible { outline: 2px solid var(--accent); outline-offset: var(--s1); }

@@ -71,6 +71,32 @@ test("the chart shows each team name without step counts; a card's team menu mov
   expect(await serious(page)).toEqual([])
 })
 
+test("reporting branches stay straight and clear of long zone labels", async ({ page }) => {
+  const state = await read(page)
+  const advisor = { ...state.roles[0], id: "r-adv-example", displayName: "Faculty liaison", holderId: null, fn: "advisor" as const }
+  const longName = "Finance, procurement, accounting and administrative planning"
+  state.org.workflowTeams = state.org.workflowTeams!.map(team => team.id === "workflow-finance" ? { ...team, name: longName } : team)
+  state.roles.push({ ...advisor, reportsToId: null }, { ...advisor, id: "r-adv-explicit", displayName: "Faculty committee member", reportsToId: "r-fin" })
+  await page.evaluate(next => localStorage.setItem("platypus.v1.demo", JSON.stringify(next)), state)
+  await page.reload()
+  const chart = page.getByTestId("org-chart")
+  await expect(chart.locator('path[data-from="r-pres"][data-kind="trunk"]')).toHaveCount(1)
+  await expect(chart.locator('path[data-from="r-pres"][data-kind="advisory"]')).toHaveCount(1)
+  await expect(chart.locator('path[data-from="r-fin"][data-kind="branch"]')).toHaveCount(1)
+  const clear = await chart.evaluate(element => {
+    const canvas = element.querySelector(".rt-canvas")!.getBoundingClientRect()
+    const label = element.querySelector('[data-team-id="workflow-finance"] .rt-pill')!.getBoundingClientRect()
+    const card = element.querySelector('[data-testid="role-card-r-fin"]')!.getBoundingClientRect()
+    const endpoints = [...element.querySelectorAll<SVGPathElement>('path[data-kind="branch"]')].map(path => ({
+      head: path.getPointAtLength(0), tail: path.getPointAtLength(path.getTotalLength()),
+    }))
+    const branch = endpoints.find(({ tail }) => Math.abs(canvas.top + tail.y - card.top) <= 1 && canvas.left + tail.x > card.left && canvas.left + tail.x < card.right)
+    return !!branch && branch.head.x === branch.tail.x && label.right < canvas.left + branch.tail.x
+  })
+  expect(clear).toBe(true)
+  expect(await noOverflow(page)).toBeLessThanOrEqual(0)
+})
+
 test("+ Team adds a team that is renamed, recoloured and given a lead in Details", async ({ page }) => {
   await page.getByRole("button", { name: "+ Team", exact: true }).click()
   await expect.poll(async () => (await read(page)).org.workflowTeams!.map(t => t.name)).toEqual(["Club leadership", "Operations", "Marketing", "Finance", "New team"])

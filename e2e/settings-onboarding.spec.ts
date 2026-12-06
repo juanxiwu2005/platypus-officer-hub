@@ -24,12 +24,16 @@ async function serious(page: Page) {
   return violations.filter(v => v.impact === "serious" || v.impact === "critical").map(v => `${v.id}: ${v.nodes.map(n => n.target.join(" ")).slice(0, 3).join(" ; ")}`)
 }
 
-async function open(page: Page) {
+const meeting = (page: Page) => page.getByRole("button", { name: /One-on-one with the president/ })
+const documents = (page: Page) => page.getByRole("button", { name: /Read the documents/ })
+
+async function open(page: Page, showChecklist = true) {
   await page.route("**/api/**", route => route.fulfill({ status: 503, json: { configured: false, message: "Offline onboarding checklist" } }))
   await page.goto("/#/settings")
   await closeRail(page)
   await nav(page).getByRole("button", { name: "Onboarding", exact: true }).click()
   await expect(page.getByTestId("onboarding-tab")).toBeVisible()
+  if (showChecklist) await meeting(page).click()
 }
 
 async function startStarter(page: Page) {
@@ -62,16 +66,27 @@ async function dragBefore(page: Page, handle: Locator, target: Locator, isMobile
   await client.detach()
 }
 
-test("Onboarding is its own tab with readings first; both old Settings links still work", async ({ page }) => {
+test("Onboarding puts the editors inside collapsed steps 2 and 4, and both old Settings links still work", async ({ page }) => {
   await page.goto("/#/settings?tab=people&view=officers")
   await closeRail(page)
   await expect(page).toHaveURL(/#\/settings\?tab=onboarding$/)
   await expect(nav(page).getByRole("button", { name: "Onboarding", exact: true })).toHaveAttribute("aria-current", "page")
-  const readings = page.getByTestId("handover-readings"), checklistBlock = page.getByTestId("onboarding-settings")
-  await expect(readings.getByTestId("handover-readings-required")).toHaveText("Required before handover step 2")
+  const readings = page.getByTestId("onboarding-step-read").getByTestId("handover-readings")
+  const checklistBlock = page.getByTestId("onboarding-step-meet").getByTestId("onboarding-settings")
+  await expect(readings).toBeHidden()
+  await expect(checklistBlock).toBeHidden()
+  await documents(page).press("Enter")
   await expect(readings.getByTestId("handover-reading-row").first()).toBeVisible()
-  expect((await readings.boundingBox())!.y).toBeLessThan((await checklistBlock.boundingBox())!.y)
-  await expect(page.getByTestId("onboarding-affects")).toHaveText("Shows on: Handover step 4 · Handoffs board")
+  await expect(readings.getByTestId("handover-readings-required")).toHaveText("Required before handover step 2")
+  await readings.getByRole("button", { name: "Add a link" }).click()
+  await readings.getByLabel("Title", { exact: true }).fill("Fictional committee notes")
+  await documents(page).click()
+  await expect(readings).toBeHidden()
+  await documents(page).click()
+  await expect(readings.getByLabel("Title", { exact: true })).toHaveValue("Fictional committee notes")
+  await documents(page).click()
+  await meeting(page).click()
+  await expect(checklistBlock.getByTestId("onboarding-affects")).toHaveText("Shows on: Handover step 4 · Handoffs board")
   await page.goto("/#/settings?tab=people&view=list")
   await expect(page).toHaveURL(/#\/settings\?tab=people$/)
   await expect(page.getByTestId("org-chart")).toBeVisible()
@@ -85,6 +100,7 @@ test("the list groups all items by deadline, and its preview checkmarks affect n
   await expect(row(page, "Complete anti-hazing training").locator('[data-source-id="ASU-R-004"]')).toHaveText("ASU rule")
   await page.reload()
   await closeRail(page)
+  await meeting(page).click()
   await expect(status(page)).toBeEmpty()
   const before = await checklist(page)
   const box = checkbox(page, "Join the officer group chat")
@@ -93,6 +109,7 @@ test("the list groups all items by deadline, and its preview checkmarks affect n
   await expect(status(page)).toBeEmpty()
   expect(await checklist(page)).toEqual(before)
   await page.reload()
+  await meeting(page).click()
   await expect(box).not.toBeChecked()
   expect(await noOverflow(page)).toBeLessThanOrEqual(0)
   expect(await serious(page)).toEqual([])
@@ -128,6 +145,7 @@ test("adding and typing save; inline deletion leaves the list still and Undo res
   await item(page, "Read the constitution").fill("Read the club constitution")
   await page.reload()
   await closeRail(page)
+  await meeting(page).click()
   await expect(item(page, "Read the club constitution")).toBeVisible()
   await expect(status(page)).toBeEmpty()
   const top = () => list(page).evaluate(el => (el as HTMLElement).offsetTop)
@@ -158,6 +176,7 @@ test("switching to an officer saves pending text, leaves the readers' preview us
   await viewAs(page, "maya")
   await expect.poll(async () => titlesIn(await checklist(page))).toContain("Read the constitution twice")
   await expect(page.getByTestId("new-officers-read-only")).toHaveText("Managed by Alex Rivera (President).")
+  await documents(page).click()
   await expect(page.getByTestId("handover-reading-row").first().getByRole("button", { name: /^Edit: / })).toBeDisabled()
   const before = await checklist(page)
   await checkbox(page, "Meet your buddy").check()
@@ -183,9 +202,9 @@ test("long items stay inside the list in dark mode with the rail open", async ({
 })
 
 test("the five handover steps include read-only previews and the real Playbook Handoff link", async ({ page }) => {
-  await open(page)
+  await open(page, false)
   const sequence = page.getByRole("list", { name: "Handover steps" })
-  await expect(sequence.getByRole("listitem")).toHaveCount(5)
+  await expect(sequence.locator(":scope > li")).toHaveCount(5)
   await expect(sequence.getByRole("button")).toHaveText([
     /Name the next officer/, /Read the documents/, /Flip the rule cards/, /One-on-one with the president/, /Confirm the handover/,
   ])

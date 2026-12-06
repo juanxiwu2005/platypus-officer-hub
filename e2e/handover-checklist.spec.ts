@@ -27,6 +27,7 @@ const listOf = async (page: Page): Promise<HandoverChecklistItem[]> => (await re
 async function loadStarter(page: Page): Promise<string[]> {
   await page.goto("/#/settings?tab=onboarding")
   await closeRail(page)
+  await page.getByRole("button", { name: /One-on-one with the president/ }).click()
   await page.getByRole("button", { name: "Use the Platypus starter", exact: true }).click()
   await expect.poll(async () => (await savedDemo(page)).org.onboardingChecklist?.modules.length ?? 0).toBeGreaterThan(0)
   const s: DemoState = await savedDemo(page)

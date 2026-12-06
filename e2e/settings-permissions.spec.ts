@@ -26,9 +26,9 @@ test("Permissions: module labels, centered role controls, and a compact reset", 
 })
 
 test("the Playbook tips switch works from the keyboard and can be undone", async ({ page }) => {
-  await page.goto("/#/settings?tab=playbook")
+  await page.goto("/#/settings?tab=permissions")
   await closeRail(page)
-  const playbook = page.getByTestId("playbook-settings")
+  const playbook = page.getByTestId("permissions-settings")
   const tips = playbook.getByRole("switch", { name: "Officers can edit their own tips" })
   await expect(tips).toBeChecked()
   await tips.press("Space")

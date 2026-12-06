@@ -7,9 +7,7 @@ import { StoreProvider, useStore } from "../data/store"
 import type { DemoState } from "../data/types"
 import { changePlaybook, pendingPlaybookReviewCount, playbookOf, playbookSettings } from "../data/playbook"
 
-// Settings › Playbook (design A, Juanxi 2026-12-02): who manages club rules and whether officers edit their own tips. Since the
-// Settings overhaul (③B) every current officer sees the tab, read-only unless they are the president; the former Admin tab's
-// reported answers sit below it for those who review them.
+// The Playbook tab shows reports for authorized reviewers. Its author-permission switch lives in Permissions.
 let current: ReturnType<typeof useStore>
 function Probe() { current = useStore(); return null }
 const show = (state: DemoState) => render(<MemoryRouter initialEntries={["/settings?tab=playbook"]}><StoreProvider initial={state}><Probe /><Settings /></StoreProvider></MemoryRouter>)
@@ -22,19 +20,17 @@ beforeEach(() => localStorage.clear())
 afterEach(() => { cleanup(); localStorage.clear() })
 
 describe("Settings › Playbook", () => {
-  it("the president changes own tips, and Undo puts the last change back; who manages club rules links to Permissions", async () => {
+  it("the president changes and undoes the author permission in Permissions", async () => {
     show(seedDemo(undefined, "v2"))
     const page = await screen.findByTestId("playbook-settings")
-    expect(within(page).queryByTestId("playbook-settings-locked")).toBeNull()
-    // Settings redesign (DECISIONS §5): managers are a right in Settings › Permissions, named here with a link there.
-    const managers = within(page).getByTestId("playbook-managers")
-    expect(managers.textContent).toContain("Managed by the president or VP.")
-    expect(within(managers).getByRole("link", { name: "Change in Permissions" }).getAttribute("href")).toBe("/settings?tab=permissions")
-    fireEvent.click(within(page).getByTestId("playbook-own-tips"))
+    expect(within(page).queryByTestId("playbook-own-tips")).toBeNull()
+    fireEvent.click(within(nav()).getByRole("button", { name: "Permissions" }))
+    const permissions = await screen.findByTestId("permissions-settings")
+    fireEvent.click(within(permissions).getByRole("switch", { name: "Officers can edit their own tips" }))
     expect(playbookSettings(current.state)).toEqual({ managers: "lead", ownTips: false })
-    expect(within(page).getByText(/Off: only the president or VP can edit tips/)).toBeTruthy()
-    expect(within(page).getByRole("status").textContent).toBe("Saved·Undo")
-    fireEvent.click(within(page).getByRole("button", { name: "Undo" }))
+    expect(within(permissions).getByText(/Off: only the president or VP can edit tips/)).toBeTruthy()
+    expect(within(permissions).getByRole("status").textContent).toBe("Saved·Undo")
+    fireEvent.click(within(permissions).getByRole("button", { name: "Undo" }))
     expect(playbookSettings(current.state)).toEqual({ managers: "lead", ownTips: true })
   })
 
@@ -54,23 +50,24 @@ describe("Settings › Playbook", () => {
     expect(changePlaybook(as(current.state, "maya"), { kind: "report", id: "pr-repeat", answerId: tip.id, reason: "other" }).playbook).toBe(current.state.playbook)
   })
 
-  it("the VP sees the settings locked but reviews reported answers; an officer who is not president or VP reads the tab only", async () => {
+  it("the VP can review reports but the Tips switch is disabled, and ordinary officers cannot review", async () => {
     const vp = show(withReport(as(withVp(), "jordan")))
     const page = await screen.findByTestId("playbook-settings")
-    expect(within(page).getByTestId("playbook-settings-locked").textContent).toBe("Managed by Alex Rivera (President).")
-    expect(within(page).getByTestId("playbook-own-tips").matches(":disabled")).toBe(true)
     const reports = within(page).getByTestId("reported-answers")
     expect(within(reports).getByRole("heading", { name: "Reported answers" })).toBeTruthy()
     const review = within(reports).getByRole("button", { name: "Mark reviewed" })
     expect(review.matches(":disabled")).toBe(false)
     fireEvent.click(review)
     expect(current.state.feedback[0].resolved).toBe(true)
+    fireEvent.click(within(nav()).getByRole("button", { name: "Permissions" }))
+    const permissions = await screen.findByTestId("permissions-settings")
+    expect(within(permissions).getByRole("switch", { name: "Officers can edit their own tips" }).matches(":disabled")).toBe(true)
     vp.unmount()
     show(withReport(as(seedDemo(undefined, "v2"), "maya")))
     expect(within(nav()).getByRole("button", { name: "Playbook" }).getAttribute("aria-current")).toBe("page")
     const read = await screen.findByTestId("playbook-settings")
-    expect(within(read).getByTestId("playbook-settings-locked")).toBeTruthy()
-    expect(within(read).getByTestId("playbook-own-tips").matches(":disabled")).toBe(true)
+    expect(within(read).getByTestId("settings-read-only")).toBeTruthy()
+    expect(within(read).queryByTestId("playbook-own-tips")).toBeNull()
     expect(within(read).queryByTestId("reported-answers")).toBeNull()
   })
 })

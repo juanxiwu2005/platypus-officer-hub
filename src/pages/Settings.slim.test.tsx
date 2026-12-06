@@ -92,8 +92,15 @@ describe("slimmer Settings", () => {
     expect(open()).toBe("Onboarding")
     expect(await screen.findByTestId("onboarding-tab")).toBeTruthy()
     expect(where).toBe("/settings?tab=onboarding")
-    expect(screen.getByTestId("handover-readings")).toBeTruthy()
-    expect(screen.getByTestId("onboarding-settings")).toBeTruthy()
+    const readings = screen.getByTestId("onboarding-step-read"), meeting = screen.getByTestId("onboarding-step-meet")
+    for (const [step, panel] of [[readings, "handover-readings"], [meeting, "onboarding-settings"]] as const) {
+      const button = within(step).getByRole("button")
+      const editor = within(step).getByTestId(panel)
+      expect(button.getAttribute("aria-expanded")).toBe("false")
+      expect(editor.closest("[hidden]")).toBeTruthy()
+      fireEvent.click(button)
+      expect(editor.closest("[hidden]")).toBeNull()
+    }
     fireEvent.click(tab("Reminders"))
     expect(where).toBe("/settings?tab=reminders")
   })
@@ -109,6 +116,7 @@ describe("slimmer Settings", () => {
     show({ ...seedDemo(undefined, "v2"), viewerId: "maya" }, "/settings?tab=onboarding")
     const view = await screen.findByTestId("onboarding-tab")
     expect(within(view).getByTestId("new-officers-read-only").textContent).toBe("Managed by Alex Rivera (President).")
+    fireEvent.click(within(view).getByRole("button", { name: /Read the documents/ }))
     expect(within(view).getByRole("button", { name: "Add a link" }).matches(":disabled")).toBe(true)
   })
 

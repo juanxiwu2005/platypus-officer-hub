@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react"
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react"
 import { createPortal } from "react-dom"
 import type { Person, Role, WorkflowTeam } from "../../data/types"
 import { ADVISOR_GROUP, NOT_IN_TEAM, TEAM_CHART, teamOrgChart, teamTone } from "../../engine/teamOrgChart"
@@ -62,13 +62,14 @@ export function TeamOrgChart({ roles, people, teams, roleTeams, selected, onSele
     <div ref={scroller} className="rt-scroll" tabIndex={0} role="group" aria-label="Organization chart, scrolls sideways" onPointerDown={touch} onWheel={touch} onKeyDown={touch} onTouchStart={touch}>
       <div className="rt-canvas" style={{ width: chart.width, height: chart.height }}>
         <svg className="rt-lines" width={chart.width} height={chart.height} aria-hidden="true">
-          {chart.edges.map(e => <path key={`${e.from}-${e.to}`} className={`${e.kind === "advisory" ? "advisory " : ""}${selected?.kind === "role" && selected.id === e.to ? "is-selected" : ""}`.trim() || undefined} d={e.d} />)}
+          {chart.lines.map((line, index) => <path key={index} data-kind={line.kind} data-from={line.from}
+            className={`${line.kind === "advisory" ? "advisory " : ""}${selected?.kind === "role" && line.targets.includes(selected.id) ? "is-selected" : ""}`.trim() || undefined} d={line.d} />)}
         </svg>
         {chart.zones.map(z => {
           const label = z.name, pressed = selected?.kind === "team" && selected.id === z.teamId
           const target = z.advisor ? null : z.teamId ?? ""
           // A click anywhere on a team's coloured area opens the team (pointer only); its label is the keyboard way in.
-          return <div key={z.key} data-testid="team-zone" data-team-id={z.teamId ?? undefined} data-role-team-drop={target ?? undefined} className={`rt-zone ${z.tone === null ? "is-none" : `wfx-tone-${z.tone}`}${pressed ? " is-selected" : ""}${dropClass(target)}`} style={{ left: z.x, top: z.y, width: z.width, height: z.height }} onClick={z.teamId ? event => { if (event.target === event.currentTarget) onSelect({ kind: "team", id: z.teamId! }) } : undefined}>
+          return <div key={z.key} data-testid="team-zone" data-team-id={z.teamId ?? undefined} data-role-team-drop={target ?? undefined} className={`rt-zone ${z.tone === null ? "is-none" : `wfx-tone-${z.tone}`}${pressed ? " is-selected" : ""}${dropClass(target)}`} style={{ left: z.x, top: z.y, width: z.width, height: z.height, "--rt-label-limit": z.labelWidth === undefined ? undefined : `${z.labelWidth}px` } as CSSProperties} onClick={z.teamId ? event => { if (event.target === event.currentTarget) onSelect({ kind: "team", id: z.teamId! }) } : undefined}>
             {z.teamId ? <button type="button" className="rt-pill" aria-pressed={pressed} aria-label={`${label}, ${verb}`} title={label} onClick={() => onSelect({ kind: "team", id: z.teamId! })}>{label}</button> : <span className="rt-pill" title={label}>{label}</span>}
           </div>
         })}

@@ -8,6 +8,7 @@ const teams: WorkflowTeam[] = [{ id: "lead", name: "Club leadership" }, { id: "o
 const club = [role("pres", null, "president"), role("fin", "pres", "finance"), role("events", "pres"), role("mkt", "pres", "marketing"), role("sec", "pres", "secretary")]
 const map = { pres: "lead", fin: "fin", events: "ops", mkt: "mkt", sec: "ops" }
 const row = (chart: ReturnType<typeof teamOrgChart>, level: number) => chart.nodes.filter(n => n.level === level).sort((a, b) => a.x - b.x).map(n => n.id)
+const port = (x: number) => x + TEAM_CHART.cardW - TEAM_CHART.connectorInset
 const overlaps = (chart: ReturnType<typeof teamOrgChart>) => chart.zones.some(a => chart.zones.some(b => a !== b && a.level === b.level && a.x < b.x + b.width && b.x < a.x + a.width))
 
 describe("Roles & teams chart layout", () => {
@@ -15,14 +16,19 @@ describe("Roles & teams chart layout", () => {
     const chart = teamOrgChart([...club, role("helper", "events")], teams, map)
     expect(chart.levels).toBe(3)
     expect(Object.fromEntries(chart.nodes.map(n => [n.id, n.level]))).toEqual({ pres: 0, fin: 1, events: 1, mkt: 1, sec: 1, helper: 2 })
-    expect(chart.edges.filter(e => !e.kind).map(e => `${e.from}>${e.to}`).sort()).toEqual(["events>helper", "pres>events", "pres>fin", "pres>mkt", "pres>sec"])
-    // Lines are orthogonal: down, across, down.
-    expect(chart.edges.every(e => /^M[\d.]+ [\d.]+(?: [VH][\d.]+)+$/.test(e.d))).toBe(true)
-    for (const edge of chart.edges) {
-      const from = chart.nodes.find(node => node.id === edge.from)!, to = chart.nodes.find(node => node.id === edge.to)!
-      expect(edge.d.startsWith(`M${from.x + TEAM_CHART.cardW / 2} ${from.y + from.height} `)).toBe(true)
-      expect(edge.d.endsWith(` H${to.x + TEAM_CHART.cardW / 2} V${to.y}`)).toBe(true)
+    const branches = chart.lines.filter(line => line.kind === "branch")
+    expect(branches.map(line => `${line.from}>${line.targets[0]}`).sort()).toEqual(["events>helper", "pres>events", "pres>fin", "pres>mkt", "pres>sec"])
+    for (const line of branches) {
+      const to = chart.nodes.find(node => node.id === line.targets[0])!
+      expect(line.d).toMatch(new RegExp(`^M${port(to.x)} [0-9.]+ V${to.y}$`))
     }
+    const trunk = chart.lines.filter(line => line.kind === "trunk" && line.from === "pres")
+    const president = chart.nodes.find(node => node.id === "pres")!
+    expect(trunk).toHaveLength(1)
+    expect(trunk[0].d.startsWith(`M${port(president.x)} ${president.y + president.height} V`)).toBe(true)
+    expect(trunk[0].targets).toEqual(["events", "sec", "mkt", "fin"])
+    const junctions = chart.lines.filter(line => line.kind === "bus" && line.from === "pres").map(line => line.d.match(/^M([\d.]+) [\d.]+ H([\d.]+)$/)!.slice(1).map(Number))
+    expect(junctions.slice(0, -1).map(([, right]) => right)).toEqual(junctions.slice(1).map(([left]) => left))
     // Every card is inside the canvas.
     expect(chart.nodes.every(n => n.x >= 0 && n.x + TEAM_CHART.cardW <= chart.width && n.y + n.height <= chart.height)).toBe(true)
   })
@@ -64,8 +70,9 @@ describe("Roles & teams chart layout", () => {
     const none = chart.zones.filter(z => z.teamId === null)
     expect(none.map(z => [z.level, z.roleIds, z.name, z.advisor, z.tone])).toEqual([[0, ["adv"], "Advisors", true, null], [1, ["new", "ghost"], "Not in a team", false, null]])
     // The advisor stands beside the president with a dashed line.
-    const advisory = chart.edges.find(e => e.kind === "advisory")!
-    expect([advisory.from, advisory.to]).toEqual(["pres", "adv"])
+    const advisory = chart.lines.find(e => e.kind === "advisory")!
+    expect([advisory.from, advisory.targets]).toEqual(["pres", ["adv"]])
+    expect(advisory.d).toMatch(/^M[\d.]+ [\d.]+ H[\d.]+$/)
     expect(overlaps(chart)).toBe(false)
   })
 
@@ -75,11 +82,22 @@ describe("Roles & teams chart layout", () => {
     const finance = chart.zones.find(z => z.teamId === "fin")!
     expect(finance.name).toBe("A much longer finance and accounting team label")
     expect(finance.width).toBeGreaterThan(TEAM_CHART.cardW + 2 * TEAM_CHART.pad)
-    expect(chart.edges.find(edge => edge.to === "fin")?.d.match(/ H/g)).toHaveLength(2)
+    const fin = chart.nodes.find(node => node.id === "fin")!
+    expect(finance.x + TEAM_CHART.pillInset + finance.labelWidth!).toBeLessThan(port(fin.x))
     const officers = chart.nodes.filter(n => n.level === 1)
     expect(officers.every(n => n.height === TEAM_CHART.cardH + 2 * TEAM_CHART.titleLine + TEAM_CHART.officerLine)).toBe(true)
     const helper = chart.nodes.find(n => n.id === "helper")!
     expect(helper.y).toBeGreaterThan(officers[0].y + officers[0].height)
+    expect(overlaps(chart)).toBe(false)
+  })
+
+  it("keeps siblings contiguous before grouping by team and uses a solid branch for an advisor with a manager", () => {
+    const roles = [...club, role("ops-report", "mkt"), role("finance-report", "mkt"), role("other-finance-report", "fin"), role("advisor-report", "fin", "advisor"), role("advisor-beside", null, "advisor"), role("advisor-second", null, "advisor")]
+    const chart = teamOrgChart(roles, teams, { ...map, "ops-report": "ops", "finance-report": "fin", "other-finance-report": "fin" })
+    expect(row(chart, 2)).toEqual(["ops-report", "finance-report", "other-finance-report", "advisor-report"])
+    expect(chart.zones.filter(zone => zone.teamId === "fin" && zone.level === 2).map(zone => zone.roleIds)).toEqual([["finance-report"], ["other-finance-report"]])
+    expect(chart.lines.find(line => line.targets.includes("advisor-report") && line.kind === "branch")?.from).toBe("fin")
+    expect(chart.lines.filter(line => line.kind === "advisory").map(line => line.targets[0])).toEqual(["advisor-beside", "advisor-second"])
     expect(overlaps(chart)).toBe(false)
   })
 

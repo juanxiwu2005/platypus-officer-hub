@@ -10,7 +10,7 @@ import { reportingStructure } from "./orgChart"
  *   without a team last; otherwise the roles keep their order.
  * - A zone wraps each run of neighbouring roles on one level that share a team. A team on two levels gets two zones (same tone).
  *   Roles without a team and advisors have separate dashed zones.
- * - Zones are opaque and drawn above the lines, so a line shows only in the gaps between levels and zones.
+ * - Team labels end before the first connector. The zone background is below the connectors and cards.
  * Officer names affect card heights. The layout otherwise uses only roles, their teams, and reporting lines.
  */
 export const TEAM_CHART = {
@@ -25,6 +25,7 @@ export const TEAM_CHART = {
   gapIn: 8, gapZone: 10, gapY: 34,
   /** Width of a pill: per character at --fs-sm semibold (measured ≈ 6.0–6.4px), plus its padding and colour dot. Long names wrap. */
   pillChar: 6.4, pillExtra: 28, pillInset: 8,
+  connectorInset: 28, connectorClearance: 8,
 } as const
 export const TEAM_TONES = 6
 
@@ -42,10 +43,10 @@ export const NOT_IN_TEAM = "Not in a team"
 export const ADVISOR_GROUP = "Advisors"
 
 export interface TeamChartNode { id: string; title: string; holderId: string | null; level: number; x: number; y: number; height: number; teamId: string | null; tone: number | null; advisor: boolean }
-export interface TeamChartZone { key: string; teamId: string | null; name: string; advisor: boolean; tone: number | null; level: number; x: number; y: number; width: number; height: number; roleIds: string[] }
-/** `d` is an orthogonal SVG path. "advisory": the dashed line from the president to an advisor beside them. */
-export interface TeamChartEdge { from: string; to: string; kind?: "advisory"; d: string }
-export interface TeamChart { nodes: TeamChartNode[]; zones: TeamChartZone[]; edges: TeamChartEdge[]; width: number; height: number; levels: number }
+export interface TeamChartZone { key: string; teamId: string | null; name: string; advisor: boolean; tone: number | null; level: number; x: number; y: number; width: number; height: number; roleIds: string[]; labelWidth?: number }
+/** One SVG segment, with the roles whose incoming connection uses that segment. */
+export interface TeamChartLine { from: string; targets: string[]; kind: "trunk" | "bus" | "branch" | "advisory"; d: string }
+export interface TeamChart { nodes: TeamChartNode[]; zones: TeamChartZone[]; lines: TeamChartLine[]; width: number; height: number; levels: number }
 
 /** Estimate wrapped text in the chart's compact type sizes, including wide glyphs and long single words. */
 function linesOf(text: string, width: number, average: number, max: number) {
@@ -70,12 +71,15 @@ export function teamOrgChart(roles: Role[], teams: readonly WorkflowTeam[], role
   const { president, beside, kids, roots } = reportingStructure(roles)
 
   // 1. Levels and, per level, the left-to-right order (depth first, siblings grouped by team).
-  const level = new Map<string, number>(), below = new Map<string, Role[]>(), rows: Role[][] = [], tops: Role[] = []
+  const level = new Map<string, number>(), below = new Map<string, Role[]>(), parentOf = new Map<string, string>(), rows: Role[][] = [], tops: Role[] = []
   const visit = (r: Role, l: number, path: Set<string>) => {
     level.set(r.id, l); (rows[l] ??= []).push(r)
     const mine = byTeam((kids.get(r.id) ?? []).filter(k => !path.has(k.id) && !level.has(k.id)))
     below.set(r.id, mine)
-    for (const k of mine) if (!level.has(k.id)) visit(k, l + 1, new Set([...path, r.id]))
+    for (const k of mine) if (!level.has(k.id)) {
+      parentOf.set(k.id, r.id)
+      visit(k, l + 1, new Set([...path, r.id]))
+    }
   }
   const top = (r: Role) => { if (!level.has(r.id)) { tops.push(r); visit(r, 0, new Set()) } }
   const officerRoots = byTeam(roots.filter(r => r.fn !== "advisor"))
@@ -91,7 +95,8 @@ export function teamOrgChart(roles: Role[], teams: readonly WorkflowTeam[], role
   rows.forEach((row, l) => {
     for (const r of row) {
       const last = runs[runs.length - 1], teamId = teamOf(r), advisor = r.fn === "advisor"
-      const run = last && last.level === l && last.teamId === teamId && last.advisor === advisor ? last : (runs.push({ teamId, advisor, level: l, members: [], side: 0 }), runs[runs.length - 1])
+      const run = last && last.level === l && last.teamId === teamId && last.advisor === advisor
+        && parentOf.get(last.members[0].id) === parentOf.get(r.id) ? last : (runs.push({ teamId, advisor, level: l, members: [], side: 0 }), runs[runs.length - 1])
       run.members.push(r); runOf.set(r.id, run)
     }
   })
@@ -142,7 +147,9 @@ export function teamOrgChart(roles: Role[], teams: readonly WorkflowTeam[], role
   const zones: TeamChartZone[] = runs.map((run, i) => {
     const x0 = x.get(run.members[0].id)!, x1 = x.get(run.members[run.members.length - 1].id)! + C.cardW
     const width = Math.max(x1 - x0 + 2 * C.pad, minZone(run))
-    return { key: `${run.level}-${i}`, teamId: run.teamId, name: nameOf(run), advisor: run.advisor, tone: teamTone(teams, run.teamId), level: run.level, x: (x0 + x1) / 2 - width / 2, y: rowTops[run.level], width, height: rowHeights[run.level], roleIds: run.members.map(r => r.id) }
+    const left = (x0 + x1) / 2 - width / 2
+    const labelWidth = run.level > 0 ? x0 + C.cardW - C.connectorInset - C.connectorClearance - left - C.pillInset : undefined
+    return { key: `${run.level}-${i}`, teamId: run.teamId, name: nameOf(run), advisor: run.advisor, tone: teamTone(teams, run.teamId), level: run.level, x: left, y: rowTops[run.level], width, height: rowHeights[run.level], roleIds: run.members.map(r => r.id), labelWidth }
   })
   const shift = -Math.min(0, ...zones.map(z => z.x))
   for (const z of zones) z.x += shift
@@ -152,26 +159,36 @@ export function teamOrgChart(roles: Role[], teams: readonly WorkflowTeam[], role
     return { id: r.id, title: r.displayName, holderId: r.holderId, level: row, x: x.get(r.id)! + shift, y: rowTops[row] + C.head, height: cardHeights[row], teamId, tone: teamTone(teams, teamId), advisor: r.fn === "advisor" }
   })
   const at = new Map(nodes.map(n => [n.id, n]))
-  const zoneOf = new Map(zones.flatMap(zone => zone.roleIds.map(id => [id, zone] as const)))
-  const edges: TeamChartEdge[] = []
-  for (const [boss, list] of below) for (const k of list) {
-    const a = at.get(boss)!, b = at.get(k.id)!
-    const x1 = a.x + C.cardW / 2, y1 = a.y + a.height, mid = rowTops[a.level] + rowHeights[a.level] + C.gapY / 2, x2 = b.x + C.cardW / 2
-    const zone = zoneOf.get(k.id)!
-    const pillEnd = zone.x + C.pillInset + Math.min(zone.width - 2 * C.pillInset, zone.name.length * C.pillChar + C.pillExtra)
-    // A long heading can sit over the card centre. Enter on its right and turn below it.
-    const bend = x2 <= pillEnd && x2 >= zone.x + C.pillInset
-      ? `H${zone.x + zone.width - C.pillInset / 2} V${b.y - C.pillInset} H${x2}`
-      : `H${x2}`
-    edges.push({ from: boss, to: k.id, d: `M${x1} ${y1} V${mid} ${bend} V${b.y}` })
+  const lines: TeamChartLine[] = []
+  const connector = (node: TeamChartNode) => node.x + C.cardW - C.connectorInset
+  for (const [boss, list] of below) {
+    if (!list.length) continue
+    const parent = at.get(boss)!
+    const children = list.map(role => at.get(role.id)!)
+    const x1 = connector(parent), mid = rowTops[parent.level] + rowHeights[parent.level] + C.gapY / 2
+    const stops = [...new Set([x1, ...children.map(connector)])].sort((a, b) => a - b)
+    lines.push({ from: boss, targets: list.map(role => role.id), kind: "trunk", d: `M${x1} ${parent.y + parent.height} V${mid}` })
+    // Every interval of the shared line is drawn once. Its targets keep the selected child's route continuous.
+    for (let i = 1; i < stops.length; i++) {
+      const left = stops[i - 1], right = stops[i]
+      const targets = children.filter(child => right <= x1 ? connector(child) <= left : connector(child) >= right).map(child => child.id)
+      lines.push({ from: boss, targets, kind: "bus", d: `M${left} ${mid} H${right}` })
+    }
+    for (const child of children) {
+      const x2 = connector(child)
+      lines.push({ from: boss, targets: [child.id], kind: "branch", d: `M${x2} ${mid} V${child.y}` })
+    }
   }
   const pres = president ? at.get(president.id) : undefined
-  if (pres) for (const adv of beside) {
-    const b = at.get(adv.id)
-    if (!b || b.level !== pres.level) continue
-    const [l, r] = pres.x <= b.x ? [pres, b] : [b, pres], y = pres.y + pres.height / 2
-    edges.push({ from: pres.id, to: adv.id, kind: "advisory", d: `M${l.x + C.cardW} ${y} H${r.x}` })
+  if (pres) {
+    const advisors = beside.map(role => at.get(role.id)!).filter(node => node.level === pres.level).sort((a, b) => a.x - b.x)
+    let previous = pres
+    for (const advisor of advisors) {
+      const y = pres.y + pres.height / 2
+      lines.push({ from: pres.id, targets: [advisor.id], kind: "advisory", d: `M${previous.x + C.cardW} ${y} H${advisor.x}` })
+      previous = advisor
+    }
   }
   const levels = rows.length
-  return { nodes, zones, edges, width: Math.max(0, ...zones.map(z => z.x + z.width)), height: levels ? rowTops[levels] - C.gapY : 0, levels }
+  return { nodes, zones, lines, width: Math.max(0, ...zones.map(z => z.x + z.width)), height: levels ? rowTops[levels] - C.gapY : 0, levels }
 }
