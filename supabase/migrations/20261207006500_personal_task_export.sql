@@ -12,11 +12,12 @@ as $$
       case when c.storage_mode = 'legacy' then true else exists (
         select 1 from public.club_phase_b_projection b
         where b.club_id = c.id and b.enabled and b.source_version = c.version
-          and b.checked_version = c.version and cardinality(b.hold_reasons) = 0
-          and 'nodes' = any(b.collections)
+          and b.checked_version = c.version and 'nodes' = any(b.collections)
+          and not exists (select 1 from unnest(b.hold_reasons) h(reason) where not starts_with(h.reason, 'unresolved_'))
       ) and exists (
         select 1 from public.club_phase_c_authority a where a.club_id = c.id and a.source_version = c.version
-      ) end as readable
+      ) and case when p_verify then public.club_assembled_state(c.id, c.version, c.state, true) is not null else true end
+      end as readable
     from public.club_members m join public.clubs c on c.id = m.club_id
     where m.club_id = p_club and m.user_id = p_user
   ), seat as (

@@ -29,6 +29,8 @@ declare
   }';
   result jsonb;
   legacy jsonb;
+  saved_payload jsonb;
+  written_version bigint;
   rpc constant text := 'public.club_personal_task_export(uuid,uuid,bigint,bigint,bigint,text,text,boolean)';
 begin
   fixture := jsonb_set(fixture, '{nodes,0,taskWork,submissions}',
@@ -77,6 +79,28 @@ begin
     or public.club_personal_task_export(former_account, club, 1) is distinct from result
     or public.club_personal_task_export(former_account, club, 1, p_node=>'open', p_file=>'old-bytes')#>>'{file,name}' is distinct from 'former.txt'
   then raise exception 'normalized export differs from the legacy scope or content'; end if;
+
+  -- Normalized writes may preserve unresolved historical references. They do not invalidate owned task work.
+  fixture := jsonb_set(fixture, '{notifications}', '[{"id":"historical-notice","recipientId":"former","nodeId":"removed-task"}]');
+  written_version := public.save_club(club, 1, fixture, 'Fictional Export Club', active_account, 'active', array['saveClubProfile']);
+  if written_version is distinct from 2::bigint
+    or public.club_phase_c_status(club)->'holdReasons' is distinct from '["unresolved_notification_task"]'::jsonb
+  then raise exception 'fixture did not preserve an unresolved historical relationship'; end if;
+  if public.club_personal_task_export(active_account, club, 2)->'entries' is distinct from legacy->'entries'
+    or public.club_personal_task_export(active_account, club, 2, p_verify=>true)->'readable' is distinct from 'true'::jsonb
+  then raise exception 'a harmless historical reference blocked a normalized export'; end if;
+
+  select payload into saved_payload from public.club_tasks where club_id=club and id='open';
+  update public.club_tasks set payload = jsonb_set(payload, '{title}', '"Corrupted synthetic title"') where club_id=club and id='open';
+  if public.club_personal_task_export(active_account, club, 2)->'readable' is distinct from 'true'::jsonb
+    or public.club_personal_task_export(active_account, club, 2, p_verify=>true)->'readable' is distinct from 'false'::jsonb
+  then raise exception 'final verification accepted same-version sidecar corruption'; end if;
+  update public.club_tasks set payload = saved_payload where club_id=club and id='open';
+  update public.club_phase_c_authority set source_version=1 where club_id=club;
+  if public.club_personal_task_export(active_account, club, 2)->'readable' is distinct from 'false'::jsonb
+    or public.club_personal_task_export(active_account, club, 2)->'entries' is distinct from '[]'::jsonb
+  then raise exception 'export page accepted stale normalized authority'; end if;
+  update public.club_phase_c_authority set source_version=2 where club_id=club;
 
   delete from public.club_members where club_id=club and user_id=former_account;
   if public.club_personal_task_export(former_account, club, 1) is not null
