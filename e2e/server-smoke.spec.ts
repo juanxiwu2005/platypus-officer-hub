@@ -24,11 +24,12 @@ test("signs in with one bootstrap and confirms a settings edit before showing Sa
   const expiry = Math.floor(now / 1000) + 3600
   const token = "fixture." + Buffer.from(JSON.stringify({ exp: expiry })).toString("base64url") + ".fixture"
   const operations: string[] = []
+  let membershipActive = true
   const pendingSave = Promise.withResolvers<void>()
   const db: ClubDb = {
     userFromToken: async value => value === token ? user : null,
     memberships: async id => id === user.id ? [{ ...member, name: row.name }] : [],
-    membership: async (id, club) => id === user.id && club === clubId ? member : null,
+    membership: async (id, club) => membershipActive && id === user.id && club === clubId ? member : null,
     loadClub: async club => club === clubId ? row : null,
     clubByInvite: async () => null,
     saveClub: async (club, from, next, name) => {
@@ -114,4 +115,9 @@ test("signs in with one bootstrap and confirms a settings edit before showing Sa
   await expect(name).toHaveValue("Preview Fixture")
   await expect(page.getByTestId("server-account")).toContainText(email)
   expect(operations.filter(op => op === "bootstrap" || op === "me")).toEqual(["bootstrap", "bootstrap"])
+  membershipActive = false
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")))
+  await expect(settings).toHaveCount(0)
+  await expect(page.getByTestId("server-account")).toHaveCount(0)
+  await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible()
 })
