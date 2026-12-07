@@ -1,6 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react"
 import { SAVE_MESSAGES, type SaveResult } from "../../data/store"
 import { sameJson } from "../../lib/sameJson"
+import { useServerSession } from "../../server/session"
+import { SettingsDraftRecovery } from "./draftRecovery"
 
 /*
  * The one save rule for every Settings section (Settings overhaul ④B, docs/feedback-fix/SETTINGS_OVERHAUL_PLAN.md, "Saving").
@@ -13,6 +15,7 @@ import { sameJson } from "../../lib/sameJson"
 export type SaveState =
   | { kind: "idle" }
   | { kind: "pending" }
+  | { kind: "recovered"; save: () => void; discard: () => void }
   | { kind: "saved"; undo: () => void }
   | { kind: "refused"; message: string }
   | { kind: "failed"; message: string; retry: () => void }
@@ -37,11 +40,28 @@ export function changedFields<T extends object>(before: T, next: T): Partial<T> 
   return Object.fromEntries(Object.entries(next).filter(([key, value]) => !same(value, before[key as keyof T]))) as Partial<T>
 }
 
-export function useSectionSave<T>({ saved, save, delay = 500, rebase = rebaseDraft }: {
-  saved: T; save: (value: T, before: T) => SaveResult | Promise<SaveResult>; delay?: number; rebase?: (draft: T, base: T, saved: T) => T
+export function useSectionSave<T>({ saved, save, delay = 500, rebase = rebaseDraft, recoveryKey }: {
+  saved: T; save: (value: T, before: T) => SaveResult | Promise<SaveResult>; delay?: number; rebase?: (draft: T, base: T, saved: T) => T; recoveryKey?: string
 }) {
   const saves = useContext(SettingsSaves)
-  const [value, setValue] = useState<T>(() => structuredClone(saved))
+  const recovery = useContext(SettingsDraftRecovery)
+  const test = useServerSession()?.test
+  const editor = useRef(test?.actingAs ?? test?.ownPersonId)
+  const mounted = useRef(true)
+  const currentEditor = useCallback(() => (!recovery || recovery.current())
+    && (!test || editor.current === (test.actingAs ?? test.ownPersonId)), [recovery, test])
+  const [restored] = useState(() => {
+    const stored = recoveryKey ? recovery?.read<T>(recoveryKey) : null
+    if (!stored || typeof stored.base !== typeof saved || typeof stored.value !== typeof saved
+      || (Array.isArray(saved) !== Array.isArray(stored.base)) || (Array.isArray(saved) !== Array.isArray(stored.value))
+      || (saved !== null && (stored.base === null || stored.value === null))) return null
+    try {
+      const rebased = rebase(stored.value, stored.base, saved)
+      const value = stored.sent === undefined ? rebased : rebase(stored.value, stored.sent, rebased)
+      return { ...stored, value }
+    } catch { return null }
+  })
+  const [value, setValue] = useState<T>(() => structuredClone(restored?.value ?? saved))
   const [status, setStatus] = useState<SaveState>({ kind: "idle" })
   const latest = useRef({ value, saved, save })
   latest.current = { value: latest.current.value, saved, save }
@@ -49,15 +69,29 @@ export function useSectionSave<T>({ saved, save, delay = 500, rebase = rebaseDra
   /** A save is waiting for its timer. */
   const pending = useRef(false)
   const awaiting = useRef(false)
+  const sending = useRef<T | undefined>(undefined)
   const retryStorage = useRef<(() => boolean) | null>(null)
   /** The draft holds something the store does not have: typed and not yet saved, refused, or not stored. */
   const dirty = useRef(false)
+  const revision = useRef(restored?.revision ?? null)
+  const waitingForChoice = useRef(!!restored && (!same(trimmed(restored.value), trimmed(saved))
+    || restored.sent !== undefined && !same(trimmed(restored.value), trimmed(restored.sent))))
   /** The saved value the draft was made from, for the field-by-field rebase. */
   const base = useRef<T>(saved)
   /** What our own last save sent. When the saved value comes back as that, tidied (a trimmed name), the draft is not replaced while
    *  typing. Anything else that arrives with it (a role closed in the same render) is another change, and the draft follows it. */
   const own = useRef<{ sent: T } | null>(null)
 
+  const stash = useCallback((before: T, next: T, expected?: string, sent?: T) => {
+    if (!recovery || !recoveryKey) return
+    const stored = recovery.stage(recoveryKey, before, next, expected, sent)
+    if (stored) revision.current = stored
+  }, [recovery, recoveryKey])
+  const clear = useCallback((accepted: string | null = revision.current) => {
+    if (!recoveryKey || !accepted) return
+    recovery?.clear(recoveryKey, accepted)
+    if (revision.current === accepted) revision.current = null
+  }, [recovery, recoveryKey])
   const put = useCallback((next: T) => { latest.current.value = next; setValue(next) }, [])
 
   const complete = useCallback((result: SaveResult | Promise<SaveResult>, finish: (result: SaveResult) => boolean) => {
@@ -74,13 +108,17 @@ export function useSectionSave<T>({ saved, save, delay = 500, rebase = rebaseDra
 
   const commit = useCallback(function commit(next: T): boolean {
     if (timer.current) { clearTimeout(timer.current); timer.current = null }
+    if (!currentEditor()) { pending.current = false; return false }
     if (awaiting.current) { pending.current = true; return false }
     pending.current = false
     retryStorage.current = null
     const before = base.current
-    if (same(next, before)) { dirty.current = false; setStatus({ kind: "idle" }); return true }
+    if (same(next, before)) { clear(); dirty.current = false; setStatus({ kind: "idle" }); return true }
+    const sentRevision = revision.current
     const result = latest.current.save(next, before)
+    if (result instanceof Promise) sending.current = next
     return complete(result, outcome => {
+      sending.current = undefined
       if (result instanceof Promise) {
         const current = latest.current.value
         const hasNewEdits = !same(current, next)
@@ -90,7 +128,9 @@ export function useSectionSave<T>({ saved, save, delay = 500, rebase = rebaseDra
         base.current = confirmed
         const follow = rebase(current, outcome.ok && hasNewEdits ? next : before, confirmed)
         if (!same(current, follow)) put(structuredClone(follow))
+        if (hasNewEdits && revision.current) stash(confirmed, follow, revision.current)
         if (pending.current && hasNewEdits) {
+          if (recovery && !mounted.current) return false
           if (!timer.current) return commit(latest.current.value)
           setStatus({ kind: "pending" })
           return false
@@ -98,20 +138,27 @@ export function useSectionSave<T>({ saved, save, delay = 500, rebase = rebaseDra
         pending.current = false
       }
       if (outcome.ok) {
+        clear(sentRevision)
         dirty.current = false
         own.current = { sent: next }
         const undo = (): boolean => {
+          if (!currentEditor()) return false
           retryStorage.current = null
           const atUndo = latest.current.value
+          stash(next, before)
+          const undoRevision = revision.current
           const reversing = latest.current.save(before, next)
+          if (reversing instanceof Promise) sending.current = before
           return complete(reversing, back => {
+            sending.current = undefined
             if (back.ok) {
+              clear(undoRevision)
               own.current = null
               dirty.current = pending.current
               const restored = rebase(before, next, latest.current.saved)
               if (reversing instanceof Promise) base.current = restored
               put(structuredClone(rebase(latest.current.value, atUndo, restored)))
-              if (pending.current) return timer.current ? false : commit(latest.current.value)
+              if (pending.current) return (timer.current || recovery && !mounted.current) ? false : commit(latest.current.value)
               setStatus({ kind: "idle" })
             } else if (back.reason === "storage") {
               retryStorage.current = undo
@@ -134,9 +181,26 @@ export function useSectionSave<T>({ saved, save, delay = 500, rebase = rebaseDra
       }
       return true
     })
-  }, [complete, put, rebase])
+  }, [clear, complete, currentEditor, put, rebase, recovery, stash])
+
+  useEffect(() => {
+    if (!restored) return
+    if (!waitingForChoice.current) { clear(restored.revision); return }
+    dirty.current = true
+    setStatus({ kind: "recovered", save: () => {
+      waitingForChoice.current = false
+      commit(latest.current.value)
+    }, discard: () => {
+      waitingForChoice.current = false
+      clear()
+      dirty.current = false
+      put(structuredClone(latest.current.saved))
+      setStatus({ kind: "idle" })
+    } })
+  }, [clear, commit, put, restored])
 
   const flush = useCallback(() => {
+    if (waitingForChoice.current) return true
     if (awaiting.current) return false
     if (pending.current) return commit(latest.current.value)
     return retryStorage.current?.() ?? true
@@ -146,14 +210,16 @@ export function useSectionSave<T>({ saved, save, delay = 500, rebase = rebaseDra
   const set = useCallback((next: T | ((current: T) => T), now = false) => {
     const resolved = typeof next === "function" ? (next as (current: T) => T)(latest.current.value) : next
     put(resolved)
+    stash(base.current, resolved, undefined, waitingForChoice.current ? restored?.sent : sending.current)
     dirty.current = true
     own.current = null
+    if (waitingForChoice.current) return
     if (now) { commit(resolved); return }
     pending.current = true
     setStatus({ kind: "pending" })
     if (timer.current) clearTimeout(timer.current)
     timer.current = setTimeout(() => commit(latest.current.value), delay)
-  }, [commit, delay, put])
+  }, [commit, delay, put, restored, stash])
 
   // The saved value changed underneath: follow it (see the comment at the top).
   const savedKey = JSON.stringify(saved)
@@ -165,14 +231,26 @@ export function useSectionSave<T>({ saved, save, delay = 500, rebase = rebaseDra
     own.current = null
     if (mine && same(trimmed(saved), trimmed(mine.sent))) return
     const current = latest.current.value
-    const next = dirty.current ? rebase(current, from, saved) : saved
+    const rebased = dirty.current ? rebase(current, from, saved) : saved
+    const sent = waitingForChoice.current ? restored?.sent : undefined
+    const next = sent === undefined ? rebased : rebase(current, sent, rebased)
+    if (waitingForChoice.current && same(trimmed(next), trimmed(saved)) && (sent === undefined || same(trimmed(next), trimmed(sent)))) {
+      waitingForChoice.current = false
+      dirty.current = false
+      clear()
+      setStatus({ kind: "idle" })
+    } else if (dirty.current && revision.current && (!same(from, saved) || !same(current, next))) {
+      stash(saved, next, revision.current, sent)
+    }
     if (!same(current, next)) put(structuredClone(next))
   }, [savedKey])
   // Never drop a pending save: flush on unmount and when the page is hidden.
   useEffect(() => {
+    mounted.current = true
     saves?.add(flush)
     window.addEventListener("pagehide", flush)
     return () => {
+      mounted.current = false
       saves?.delete(flush)
       window.removeEventListener("pagehide", flush)
       if (pending.current) flush()

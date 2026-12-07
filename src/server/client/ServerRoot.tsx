@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { clearSettingsDrafts } from "../../components/settings/draftRecovery"
 import { FOUNDER_START } from "../../onboarding/target"
 import type { ClubSnapshot, SeatsResponse } from "../contract"
 import { AccountFlow, AuthLayout, JoinSeats, OneClub, SetPassword, StartChoice, type AccountView } from "./AccountScreens"
@@ -92,6 +93,7 @@ export function ServerRoot({ config }: { config: ServerConfig }) {
     if (signal.aborted) return
     // clubApi has already tried a token refresh. A genuine 401 or lost session returns to sign-in.
     if (e instanceof ClubApiError && e.reason === "signin") {
+      clearSettingsDrafts()
       await auth.signOut()
       if (!signal.aborted) setPhase({ kind: "signin", error: null })
       return
@@ -110,11 +112,12 @@ export function ServerRoot({ config }: { config: ServerConfig }) {
     try {
       const session = await auth.start()
       if (signal.aborted) return
-      if (session.signedIn && session.recovery) { setPhase({ kind: "recovery" }); return }
+      if (session.signedIn && session.recovery) { clearSettingsDrafts(); setPhase({ kind: "recovery" }); return }
       if (session.signedIn) restorePage()
       const address = inviteInAddress(window.location.hash)
       const pending = readPendingJoin()
       if (!session.signedIn) {
+        clearSettingsDrafts()
         if (address) {
           const seats = await api.seats(address.invite, signal)
           if (signal.aborted) return
@@ -137,6 +140,7 @@ export function ServerRoot({ config }: { config: ServerConfig }) {
       const loaded = await api.bootstrap(preferred ?? undefined, signal)
       if (signal.aborted) return
       if (!loaded.snapshot) {
+        clearSettingsDrafts()
         // Reloading in the middle of founder setup keeps the founder there.
         if (window.location.hash.startsWith("#/welcome/founder")) await open(signal, loaded.email, null)
         else setPhase({ kind: "choose", email: loaded.email })
@@ -149,6 +153,7 @@ export function ServerRoot({ config }: { config: ServerConfig }) {
 
   useEffect(() => {
     const off = auth.onSignedOut(() => {
+      clearSettingsDrafts()
       invalidate()
       setPhase({ kind: "signin", error: null })
     })
@@ -158,6 +163,7 @@ export function ServerRoot({ config }: { config: ServerConfig }) {
 
   const signOut = useCallback(async () => {
     const signal = nextOperation()
+    clearSettingsDrafts()
     clearPendingJoin()
     setPhase({ kind: "starting" })
     try {

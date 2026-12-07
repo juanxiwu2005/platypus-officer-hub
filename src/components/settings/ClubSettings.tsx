@@ -21,7 +21,7 @@ export default function ClubSettings() {
   const materials = !readOnly && <LegacyMaterials workspace={state.org.workspace} showEmpty={legacyEntry} />
   const saved: ProfileFields = { name: state.org.name, mission: state.org.mission, planningNotes: state.org.workspace.planningNotes }
   const { value, set, status } = useSectionSave({
-    saved,
+    saved, recoveryKey: !readOnly ? "club-profile" : undefined,
     save: (profile, before) => {
       const patch = changedFields(before, profile)
       const expected = changedFields(profile, before)

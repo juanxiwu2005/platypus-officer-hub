@@ -69,6 +69,13 @@ export class ClubSync implements RemoteStore {
   }
 
   get clubId(): string | null { return this.confirmed?.clubId ?? null }
+  /** The server's verified account for this seat. Closed or signed-out workspaces cannot recover local edits. */
+  get draftAccountId(): string | null {
+    const snapshot = this.confirmed as (ClubSnapshot & { accountId?: string }) | null
+    if (this.stopped || !snapshot || !snapshot.accountId) return null
+    const person = snapshot.state.people.find(entry => entry.id === snapshot.personId)
+    return person && !person.leftOn && !person.incomingFor ? snapshot.accountId : null
+  }
   get version(): number { return this.confirmed?.version ?? 0 }
   get busy(): boolean { return this.inflight.length > 0 || this.pending.length > 0 }
   /** The signed-in account's own seat in the club. */

@@ -14,7 +14,7 @@ export function MySchedule({ value, set, editable, showBuffer }: {
   const { state, confirmSave } = useStore()
   const { person } = useViewer()
   const { value: delay, set: setDelay, status } = useSectionSave({
-    saved: personalDelay(person.latestStartReminderDelay),
+    saved: personalDelay(person.latestStartReminderDelay), recoveryKey: editable ? "reminder-delay" : undefined,
     save: days => confirmSave({ type: "saveReminderDelay", personId: person.id, days }),
   })
   const tasks = state.nodes.filter(node => node.ownerId === person.id && node.status !== "done" && node.latestStart && node.latestStart >= state.today)

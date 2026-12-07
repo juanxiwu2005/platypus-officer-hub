@@ -1,4 +1,4 @@
-import { Suspense, lazy, useCallback, useEffect, useRef, useState } from "react"
+import { Suspense, lazy, useCallback, useContext, useEffect, useRef, useState } from "react"
 import { useSearchParams } from "react-router-dom"
 import { useStore } from "../data/store"
 import { pendingPlaybookReviewCount } from "../data/playbook"
@@ -10,6 +10,8 @@ import { SettingsSection } from "../components/settings/SettingsSection"
 import { useManagedBy } from "../components/settings/ManagedBy"
 import StartHere from "../components/settings/StartHere"
 import { SettingsSaves } from "../components/settings/useSectionSave"
+import { SettingsDraftRecovery } from "../components/settings/draftRecovery"
+import { useServerSession } from "../server/session"
 import "../styles/st-01-settings.css"
 
 /*
@@ -31,6 +33,14 @@ const WorkflowLibrary = lazy(() => import("../components/workflowLibrary/Workflo
 const Loading = ({ text = "Loading…" }: { text?: string }) => <p className="st-loading">{text}</p>
 
 export default function Settings() {
+  const session = useServerSession()
+  const drafts = useContext(SettingsDraftRecovery)
+  const { state } = useStore()
+  const key = session ? `${state.viewerId}:${drafts ? "drafts" : "readonly"}` : "demo"
+  return <SettingsPage key={key} />
+}
+
+function SettingsPage() {
   const { state, registerSettingsSave } = useStore()
   const [saves] = useState(() => new Set<() => boolean>())
   const tabs = SETTINGS_TAB_LIST.filter(t => !t.lead || can(state, "workflow.edit"))
