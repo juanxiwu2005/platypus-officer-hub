@@ -104,9 +104,10 @@ test("signs in with one bootstrap and confirms a settings edit before showing Sa
   await name.fill("Preview Fixture")
   const submitted = await write
   expect(submitted.postDataJSON()).toMatchObject({ atomic: true, mutationId: expect.any(String) })
-  await expect(settings.getByText("Saved", { exact: true })).toHaveCount(0)
+  const saved = settings.getByRole("status").filter({ hasText: /^Saved\b/ })
+  await expect(saved).toHaveCount(0)
   pendingSave.resolve()
-  await expect(settings.getByText("Saved", { exact: true })).toBeVisible()
+  await expect(saved).toBeVisible()
 
   await page.reload()
   await expect(settings).toBeVisible()
