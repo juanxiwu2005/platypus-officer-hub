@@ -137,7 +137,7 @@ export function ServerRoot({ config }: { config: ServerConfig }) {
         return
       }
       const preferred = remembered()
-      if (preferred) void import("./Workspace").catch(() => { /* Report the error when opening the workspace. */ })
+      void import("./Workspace").catch(() => { /* Report the error if this session opens the workspace. */ })
       const loaded = await api.bootstrap(preferred ?? undefined, signal)
       if (signal.aborted) return
       if (!loaded.snapshot) {
