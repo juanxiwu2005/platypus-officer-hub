@@ -106,7 +106,7 @@ test("Events funding checks the application and preserves manual progress until 
   await card.getByText("Pre-submission check · USG Spending Guidelines · USG Funding Rules").click()
   await expect(card.getByLabel("Public purpose", { exact: true })).toHaveValue("Fictional educational event")
   await expect(card.getByLabel("Request amount ($)", { exact: true })).toHaveValue("999")
-  await closeRail(page)
+  await page.getByTestId("tab-ask").click()
   await ask(page, "What's missing in this request?")
   await expect(page.getByText(/the checklist is complete. The office still reviews it./)).toBeVisible()
   await closeRail(page)
