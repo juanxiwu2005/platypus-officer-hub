@@ -4,6 +4,7 @@ import { TaskDraftSession, type DraftScope } from "./drafts"
 import { readTaskDraft, writeTaskDraft, taskAttachmentBlob, draftNamespace } from "./fileStorage"
 import { taskWorkArchive, restoreTaskWorkArchive } from "./archive"
 import { seedDemo } from "../data/seed"
+import { preparePersonalExport } from "../data/personalExport"
 import { deleteEvent, undoDeleteEvent } from "../data/eventLifecycle"
 import type { TaskWork } from "./contracts"
 
@@ -76,6 +77,45 @@ describe("durable automatic task drafts", () => {
     expect(restored.nodes[0].taskWork?.files[0].dataUrl).toBeUndefined()
     const draft = new TaskDraftSession({ ...context, workspaceKey: restored.demoLinkKey }); await ready(draft)
     expect(draft.getSnapshot().details).toBe("Private unsubmitted result")
+  })
+  it("exports the member's submitted shared files and retains available work if one download fails", async () => {
+    const context = scope()
+    const state = { ...seedDemo(undefined, "v2"), demoLinkKey: context.workspaceKey, viewerId: "sam" }
+    const node = state.nodes[0]
+    const own = new TaskDraftSession({ ...context, nodeId: node.id, actorId: "sam" })
+    const other = new TaskDraftSession({ ...context, nodeId: node.id, actorId: "maya" })
+    await Promise.all([ready(own), ready(other)])
+    own.setDetails("Member's own device draft")
+    own.addFiles([new File(["draft bytes"], "draft.txt")])
+    other.setDetails("Other member's device draft")
+    await Promise.all([own.flush(), other.flush()])
+
+    const shared = { id: "aaaaaaaa-ffff-4333-8333-000000000001", name: "submitted.txt", size: 5, storage: "club" as const }
+    const missing = { ...shared, id: "aaaaaaaa-ffff-4333-8333-000000000002", name: "sometimes-missing.txt" }
+    const team = { ...shared, id: "aaaaaaaa-ffff-4333-8333-000000000003", name: "other-member.txt" }
+    const inline = { id: "legacy", name: "legacy.txt", size: 3, dataUrl: `data:application/octet-stream;base64,${btoa("old")}` }
+    node.taskWork = {
+      version: 2, revision: 2, files: [shared, missing, inline, team], drafts: [],
+      submissions: [
+        { id: "mine", authorId: "sam", ownerVersion: 0, details: "Older authored submission", savedOn: state.today, attachmentIds: [shared.id, inline.id, missing.id] },
+        { id: "theirs", authorId: "maya", ownerVersion: 1, details: "Current teammate submission", savedOn: state.today, attachmentIds: [team.id] },
+      ],
+    }
+    const resolve = vi.fn(async (_nodeId: string, id: string) => new Blob([id === missing.id ? "bad" : "proof"]))
+    const result = await preparePersonalExport(state, "sam", [], 10, resolve)
+    expect(resolve.mock.calls).toEqual([[node.id, shared.id], [node.id, missing.id]])
+    expect(result).toMatchObject({ complete: false, data: { taskArchiveComplete: false } })
+    expect(result.data.taskWork[0].work?.files).toEqual([
+      { id: shared.id, name: shared.name, size: shared.size, dataUrl: `data:application/octet-stream;base64,${btoa("proof")}` },
+      missing, inline,
+    ])
+    expect(result.data.taskDrafts).toMatchObject([{ details: "Member's own device draft", files: [{ dataUrl: `data:application/octet-stream;base64,${btoa("draft bytes")}` }] }])
+    expect(JSON.stringify(result)).not.toContain("Current teammate submission")
+    expect(JSON.stringify(result)).not.toContain("Other member's device draft")
+
+    resolve.mockResolvedValue(new Blob(["proof"]))
+    const retried = await preparePersonalExport(state, "sam", [], 11, resolve)
+    expect(retried).toMatchObject({ complete: true, data: { taskArchiveComplete: true } })
   })
   it("preserves the attachment bytes of a deleted event through export, restore and Undo", async () => {
     const state = seedDemo(undefined, "v2"), eventId = "e-night"

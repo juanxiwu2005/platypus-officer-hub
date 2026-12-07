@@ -7,6 +7,7 @@ export type TestViewResult = { ok: true } | { ok: false; message: string }
 
 export interface SharedTaskFiles {
   readonly canUseTaskFiles: boolean
+  readonly canUploadTaskFiles: boolean
   uploadTaskFile(nodeId: string, ownerVersion: number, file: TaskAttachment, bytes: Blob): Promise<SharedTaskAttachment>
   downloadTaskFile(nodeId: string, attachmentId: string): Promise<Blob>
 }

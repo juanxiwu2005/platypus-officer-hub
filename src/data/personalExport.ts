@@ -1,6 +1,6 @@
 import { visibleCheers } from "./cheers"
 import type { DemoState, LogEntry } from "./types"
-import { taskWorkArchive } from "../taskDetails/archive"
+import { taskWorkArchive, type SharedAttachmentResolver } from "../taskDetails/archive"
 import type { SavedTaskDraft } from "../taskDetails/fileStorage"
 import { projectNode } from "../taskDetails/memberWork"
 
@@ -32,13 +32,17 @@ export function buildPersonalExport(state: DemoState, personId: string, log: Log
   }
 }
 
-export async function preparePersonalExport(state: DemoState, personId: string, log: LogEntry[], at: number) {
+export async function preparePersonalExport(state: DemoState, personId: string, log: LogEntry[], at: number, downloadShared?: SharedAttachmentResolver) {
   if (state.viewerId !== personId || !state.people.some(person => person.id === personId)) throw new Error("Open your own account to export your data.")
   const { deletedEvent: _deletedEvent, ...active } = state
   void _deletedEvent
   let archive: Awaited<ReturnType<typeof taskWorkArchive>> | null = null
   try {
-    archive = await taskWorkArchive({ ...active, nodes: authoredNodes(state, personId) }, personId)
-  } catch { /* Keep each member's metadata and text export available if some file bytes cannot be read. */ }
-  return { data: buildPersonalExport(archive?.state ?? state, personId, log, at, archive?.taskDrafts), complete: !!archive }
+    archive = await taskWorkArchive({ ...active, nodes: authoredNodes(state, personId) }, personId, { downloadShared, keepAvailable: true })
+  } catch { /* Keep the member's metadata and text available if saved work cannot be read. */ }
+  const complete = archive?.complete ?? false
+  return {
+    data: { ...buildPersonalExport(archive?.state ?? state, personId, log, at, archive?.taskDrafts), taskArchiveComplete: complete },
+    complete,
+  }
 }

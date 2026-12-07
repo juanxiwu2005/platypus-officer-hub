@@ -49,7 +49,7 @@ const undoOffers = new Map<string, UndoOffer>()
 function EditableSubmission({ node, actorId, authorization, work }: { node: Node; actorId: string; authorization?: TaskAuthorization; work: TaskWork }) {
   const { state, serverBacked, confirmDispatch, tryDispatch, saveProblem, getState } = useStore()
   const files = useServerSession()?.taskFiles
-  const canAddFiles = !serverBacked || files?.canUseTaskFiles === true
+  const canAddFiles = !serverBacked || files?.canUploadTaskFiles === true
   const detailsId = useId(), input = useRef<HTMLInputElement>(null), section = useRef<HTMLElement>(null), detailsBox = useRef<HTMLTextAreaElement>(null)
   const initialRecord = work.drafts.find(d => d.authorId === actorId) ?? work.submissions.at(-1)
   const session = useMemo(() => taskDraftSession({ workspaceKey: state.demoLinkKey, nodeId: node.id, actorId, ownerId: node.ownerId, ownerVersion: node.ownerVersion ?? 0, workRevision: work.revision, details: initialRecord?.details ?? "", files: (initialRecord?.attachmentIds ?? []).flatMap(id => work.files.find(f => f.id === id) ?? []), hasDraft: work.drafts.some(d => d.authorId === actorId) }), [state.demoLinkKey, node.id, node.ownerId, node.ownerVersion, actorId])
@@ -88,7 +88,7 @@ function EditableSubmission({ node, actorId, authorization, work }: { node: Node
       const attachments: TaskWork["files"] = []
       for (const file of current.files) {
         if (serverBacked && !known.some(existing => sameJson(existing, file))) {
-          if (!files?.canUseTaskFiles) throw new Error("File upload is unavailable in this view. Remove new files before submitting.")
+          if (!files?.canUploadTaskFiles) throw new Error("File upload is unavailable in this view. Remove new files before submitting.")
           attachments.push(await files.uploadTaskFile(node.id, session.scope.ownerVersion, file, await taskAttachmentBlob(file)))
         } else {
           if (!serverBacked) await taskAttachmentBlob(file)

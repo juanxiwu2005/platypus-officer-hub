@@ -3,7 +3,7 @@ import { BadRequest, fail as failure, json, rateLimit, readJSON, TooManyRequests
 import { SupabaseError, supabaseClubDb, supabaseConfig } from "../lib/supabase.mts"
 import { MAX_REQUEST_BYTES, TEST_TOOLS_ENV, TEST_VIEW_AS_ENV } from "../../src/server/contract.ts"
 import { fail, handleClub, type ClubOp } from "../../src/server/handler.ts"
-import { TASK_FILES_ENV } from "../../src/taskDetails/contracts.ts"
+import { TASK_FILE_READS_ENV, TASK_FILES_ENV } from "../../src/taskDetails/contracts.ts"
 import { MAX_FILE_BYTES } from "../../src/taskDetails/data.ts"
 import { handleTaskFile } from "../../src/server/taskFiles.ts"
 import { boundedBody } from "../lib/playbookImportStorage.mts"
@@ -50,13 +50,15 @@ export default async (req: Request, context?: Context) => {
     const testViewAs = !production && process.env[TEST_VIEW_AS_ENV] === "on"
     const testTools = !production && process.env[TEST_TOOLS_ENV] === "on"
     const db = supabaseClubDb(config, { testTools })
-    if (process.env[TASK_FILES_ENV] === "on") db.taskFiles = supabaseTaskFiles(config)
+    db.taskFileUploads = process.env[TASK_FILES_ENV] === "on"
+    if (db.taskFileUploads || process.env[TASK_FILE_READS_ENV] === "on") db.taskFiles = supabaseTaskFiles(config)
     if (fileRoute) {
       rateLimit(req)
       if (!db.taskFiles || !token) {
         const denied = await handleTaskFile({ token, query: url.searchParams }, db)
         return json(denied.body, denied.status)
       }
+      if (req.method === "POST" && !db.taskFileUploads) return json({ ok: false, reason: "unavailable", message: "New task file uploads are paused." }, 503)
       const content = req.method === "POST" ? await boundedBody(req, MAX_FILE_BYTES).catch(e => {
         if (e instanceof RangeError) throw new BadRequest("Choose a file up to 2 MB.")
         throw e

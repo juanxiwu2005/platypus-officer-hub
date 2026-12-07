@@ -1,5 +1,6 @@
 import type { DemoState, Node } from "../data/types"
 import type { TaskAttachment } from "./contracts"
+import { readSharedTaskAttachment } from "./attachments"
 import { taskWork, validAttachment } from "./data"
 import { draftNamespace, listTaskDrafts, taskAttachmentBlob, writeTaskDraft, readTaskDraft, type SavedTaskDraft } from "./fileStorage"
 import { draftKeySuffix, flushWorkspaceDrafts } from "./drafts"
@@ -8,14 +9,15 @@ function dataUrl(blob: Blob): Promise<string> {
   return new Promise((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(`data:application/octet-stream;base64,${String(reader.result).split(",")[1]}`); reader.onerror = () => reject(new Error("An attachment could not be exported.")); reader.readAsDataURL(blob) })
 }
 
-async function mapTaskFiles(state: DemoState, mapFile: (file: TaskAttachment) => Promise<TaskAttachment>, restoring = false): Promise<DemoState> {
+async function mapTaskFiles(state: DemoState, mapFile: (file: TaskAttachment, nodeId: string) => Promise<TaskAttachment>, restoring = false): Promise<DemoState> {
   async function mapNodes(nodes: Node[]) {
     const mapped: Node[] = []
     for (const node of nodes) {
       if (node.taskWork === undefined) { mapped.push(node); continue }
       const work = taskWork(node)
       if (!work) throw new Error("A task has unreadable saved work.")
-      const files = await Promise.all(work.files.map(mapFile))
+      const files = []
+      for (const file of work.files) files.push(await mapFile(file, node.id))
       mapped.push({ ...node, taskWork: { ...work, version: restoring ? 2 : work.version, files } })
     }
     return mapped
@@ -27,20 +29,46 @@ async function mapTaskFiles(state: DemoState, mapFile: (file: TaskAttachment) =>
   return { ...state, nodes, deletedEvent: { ...deleted, nodes: await mapNodes(deleted.nodes), linkedTasks: await mapNodes(deleted.linkedTasks) } }
 }
 
+export type SharedAttachmentResolver = (nodeId: string, attachmentId: string) => Promise<Blob>
+
 /** A complete export embeds actual bytes, including automatically saved private drafts. */
-export async function taskWorkArchive(state: DemoState, draftAuthorId?: string): Promise<{ state: DemoState; taskDrafts: SavedTaskDraft[] }> {
-  await flushWorkspaceDrafts(state.demoLinkKey)
+export async function taskWorkArchive(state: DemoState, draftAuthorId?: string, options: { downloadShared?: SharedAttachmentResolver; keepAvailable?: boolean } = {}) {
+  let complete = true
+  function unavailable(error: unknown) {
+    if (!options.keepAvailable) throw error
+    complete = false
+  }
+
+  try { await flushWorkspaceDrafts(state.demoLinkKey, draftAuthorId) } catch (error) { unavailable(error) }
   const cache = new Map<TaskAttachment, TaskAttachment>()
-  async function portable(file: TaskAttachment) {
-    if (cache.has(file)) return cache.get(file)!
-    const value = { id: file.id, name: file.name, size: file.size, dataUrl: file.dataUrl ?? await dataUrl(await taskAttachmentBlob(file)) }
-    cache.set(file, value); return value
+  const { downloadShared } = options
+  async function portable(file: TaskAttachment, nodeId: string): Promise<TaskAttachment> {
+    const cached = file.storage === "club" ? undefined : cache.get(file)
+    if (cached) return cached
+    try {
+      const read = () => file.storage === "club" ? readSharedTaskAttachment(file, downloadShared && (() => downloadShared(nodeId, file.id))) : taskAttachmentBlob(file)
+      const value = { id: file.id, name: file.name, size: file.size, dataUrl: file.dataUrl ?? await dataUrl(await read()) }
+      if (file.storage !== "club") cache.set(file, value)
+      return value
+    } catch (error) {
+      unavailable(error)
+      return file
+    }
   }
   const archived = await mapTaskFiles(state, portable)
-  const drafts = typeof indexedDB === "undefined" ? [] : await listTaskDrafts(await draftNamespace(state.demoLinkKey))
+  let drafts: SavedTaskDraft[] = []
+  try {
+    if (typeof indexedDB !== "undefined") drafts = await listTaskDrafts(await draftNamespace(state.demoLinkKey))
+    else if (options.keepAvailable) complete = false
+  } catch (error) { unavailable(error) }
   const taskDrafts = []
-  for (const draft of drafts.filter(d => d.hasDraft && (draftAuthorId === undefined || d.authorId === draftAuthorId))) taskDrafts.push({ ...draft, files: await Promise.all(draft.files.map(portable)) })
-  return { state: archived, taskDrafts }
+  for (const draft of drafts) {
+    if (!draft.hasDraft || (draftAuthorId !== undefined && draft.authorId !== draftAuthorId)) continue
+    const files = []
+    for (const file of draft.files) files.push(await portable(file, draft.nodeId))
+    taskDrafts.push({ ...draft, files })
+  }
+  return { state: archived, taskDrafts, complete }
 }
 
 /** Importers first stage file bytes in IndexedDB, then commit the returned small business snapshot. */

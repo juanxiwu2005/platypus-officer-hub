@@ -39,6 +39,7 @@ const setup = (): Extract<Action, { type: "completeSetup" }> => ({ type: "comple
  */
 class FakeDb implements ClubDb {
   taskFiles?: TaskFilesDb
+  taskFileUploads?: boolean
   clubs = new Map<string, ClubRow>()
   audits: { clubId: string; note: AuditNote | TestAuditNote }[] = []
   backups: { clubId: string; version: number; state: DemoState; name: string }[] = []
@@ -529,6 +530,7 @@ describe("club API", () => {
     await call(db, "join", "t-owner", { invite: INVITE, person: "p-c-doe" })
     await call(db, "join", "t-member", { invite: INVITE, person: "p-c-vpf" })
     const stored = new Map<string, TaskFileRow>(), objects = new Map<string, Uint8Array>()
+    db.taskFileUploads = true
     db.taskFiles = {
       async reserve(file) {
         const existing = stored.get(file.id)
@@ -565,13 +567,26 @@ describe("club API", () => {
     expect((await post("t-pres", action)).body).toMatchObject({ refused: [0] })
     expect((await post("t-owner", { ...action, input: { ...action.input, attachments: [{ ...attachment, name: "different.txt" }] } })).body).toMatchObject({ refused: [0] })
     expect((await post("t-owner", { ...action, input: { ...action.input, submit: false } })).body).toMatchObject({ refused: [0] })
-    expect((await post("t-owner", action)).body).toMatchObject({ refused: [], snapshot: { taskFiles: true } })
+    expect((await post("t-owner", action)).body).toMatchObject({ refused: [], snapshot: { taskFiles: true, taskFileUploads: true } })
     expect(stored.get(id)?.status).toBe("attached")
     expect((await file("t-member")).body).toEqual(bytes)
     query.set("actAs", "p-c-doe")
     expect((await file("t-pres")).status).toBe(404)
     query.delete("actAs")
     expect((await file("t-outsider")).status).toBe(404)
+    const nextId = "aaaaaaaa-ffff-4333-8333-000000000002"
+    const nextQuery = new URLSearchParams(query)
+    nextQuery.set("id", nextId)
+    const stageNext = () => handleTaskFile({ token: "t-owner", query: nextQuery, content: bytes, name }, db)
+    expect((await stageNext()).status).toBe(200)
+    db.taskFileUploads = false
+    expect((await stageNext()).status).toBe(503)
+    const revision2 = { ...action, input: { ...action.input, expectedRevision: 1 } }
+    const useStaged = { ...revision2, input: { ...revision2.input, attachments: [{ ...attachment, id: nextId }] } }
+    expect((await post("t-owner", useStaged)).body).toMatchObject({ refused: [0], snapshot: { taskFiles: true, taskFileUploads: false } })
+    expect(stored.get(nextId)?.status).toBe("ready")
+    expect((await post("t-owner", revision2)).body).toMatchObject({ refused: [], snapshot: { taskFiles: true, taskFileUploads: false } })
+    expect((await file("t-member")).body).toEqual(bytes)
     const committed = db.clubs.get(clubId)!.state
     const committedNode = committed.nodes[0]
     const changeSeat = (id: string, status: { incomingFor?: string; leftOn?: string | null }) => {

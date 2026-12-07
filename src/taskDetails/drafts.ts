@@ -110,4 +110,7 @@ export function taskDraftSession(scope: DraftScope): TaskDraftSession {
   }
   return session
 }
-export async function flushWorkspaceDrafts(workspaceKey: string) { await Promise.all([...sessions.values()].filter(s => s.scope.workspaceKey === workspaceKey).map(s => s.flush())) }
+export async function flushWorkspaceDrafts(workspaceKey: string, authorId?: string) {
+  const own = [...sessions.values()].filter(s => s.scope.workspaceKey === workspaceKey && (authorId === undefined || s.scope.actorId === authorId))
+  await Promise.all(own.map(s => s.flush()))
+}

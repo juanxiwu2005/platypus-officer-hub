@@ -104,10 +104,11 @@ export class ClubSync implements RemoteStore {
 
   get clubId(): string | null { return this.confirmed?.clubId ?? null }
   get canUseTaskFiles(): boolean { return !this.stopped && !this.switchingView && this.actingAs === null && this.confirmed?.taskFiles === true }
+  get canUploadTaskFiles(): boolean { return this.canUseTaskFiles && this.confirmed?.taskFileUploads === true }
 
   async uploadTaskFile(nodeId: string, ownerVersion: number, file: TaskAttachment, bytes: Blob) {
     const clubId = this.clubId
-    if (!clubId || !this.canUseTaskFiles || !this.api.uploadTaskFile) throw new Error("Shared task file upload is unavailable.")
+    if (!clubId || !this.canUploadTaskFiles || !this.api.uploadTaskFile) throw new Error("Shared task file upload is unavailable.")
     return this.api.uploadTaskFile(clubId, nodeId, ownerVersion, file, bytes)
   }
 

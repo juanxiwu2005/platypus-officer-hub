@@ -67,7 +67,7 @@ describe("shared task submission", () => {
     const uploadTaskFile = vi.fn(async (_node: string, _ownerVersion: number, file: TaskAttachment) =>
       ({ id: file.id, name: file.name, size: file.size, storage: "club" as const }))
     uploadTaskFile.mockRejectedValueOnce(new Error("Upload failed."))
-    const taskFiles = { canUseTaskFiles: true, uploadTaskFile, downloadTaskFile: vi.fn() }
+    const taskFiles = { canUseTaskFiles: true, canUploadTaskFiles: true, uploadTaskFile, downloadTaskFile: vi.fn() }
     function Probe() {
       const { state: shown } = useStore()
       return <TaskSubmission node={shown.nodes[0]} actorId="jordan" />

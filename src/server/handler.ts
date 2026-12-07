@@ -55,6 +55,7 @@ export interface TestAuditNote { userId: string; personId: string; tool: TestToo
 
 export interface ClubDb {
   taskFiles?: TaskFilesDb
+  taskFileUploads?: boolean
   /** The account an access token belongs to, or null when the token is missing, expired or not valid. */
   userFromToken(token: string): Promise<{ id: string; email: string | null } | null>
   memberships(userId: string): Promise<(MemberRow & { name: string })[]>
@@ -193,7 +194,7 @@ export async function handleClub(req: ClubRequest, db: ClubDb): Promise<Reply> {
       if (mutationId !== undefined && (typeof mutationId !== "string" || !UUID.test(mutationId))) return fail("invalid")
       const member = await db.membership(user.id, clubId)
       if (!member || body.expectedPersonId !== member.person_id) return fail("not_member")
-      const fileIds = db.taskFiles && !body.actAs ? requestedTaskFiles(actions) : []
+      const fileIds = db.taskFiles && db.taskFileUploads && !body.actAs ? requestedTaskFiles(actions) : []
       const readyFiles = fileIds.length && db.taskFiles ? await db.taskFiles.load(clubId, fileIds) : []
       const byId = new Map(readyFiles.map(file => [file.id, file]))
       let refused: number[] = []
@@ -359,7 +360,7 @@ function snapshot(row: Pick<ClubRow, "id" | "version" | "state">, accountId: str
     ...(actingAs ? { actingAs } : {}),
     ...(testViewAs ? { testViewAs: true } : {}),
     ...(mayUseTestTools(row.state, personId, gate) ? { testTools: true } : {}),
-    ...(db.taskFiles ? { taskFiles: true } : {}),
+    ...(db.taskFiles ? { taskFiles: true, taskFileUploads: db.taskFileUploads === true } : {}),
   }
 }
 

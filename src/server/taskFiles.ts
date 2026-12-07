@@ -93,6 +93,7 @@ export async function handleTaskFile({ token, query, content, name = "" }: { tok
     return { status: 200, body: bytes, download: true }
   }
 
+  if (!db.taskFileUploads) return fail(503, "unavailable", "New task file uploads are paused.")
   if (!taskWork(node)) return notAvailable()
   if (!canUpload(club.state, person.id, node)) return notAllowed()
   const ownerVersion = query.get("ownerVersion")
