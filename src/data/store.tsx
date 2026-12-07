@@ -1113,7 +1113,11 @@ function payloadOf(a: Action): unknown {
     case "fundingPackage": return { eventId: a.eventId, application: "[application package]" }
     case "draftChanges":
     case "aiAutoApply": return { changeSetId: a.changeSet.id, source: a.changeSet.source ?? null, sentence: slim(a.changeSet.sentence), ops: a.changeSet.ops.map(o => o.op) }
-    case "reviewChange": return { id: a.id, index: a.index, decision: a.decision, op: slim(a.op), human: slim(a.human) }
+    case "advanceFunding": return { eventId: a.eventId, stage: a.expected?.stage }
+    case "reviewChange": {
+      const human = a.human && { ...a.human, funding: a.human.funding ? { stage: a.human.funding.stage } : undefined }
+      return { id: a.id, index: a.index, decision: a.decision, op: slim(a.op), human: slim(human) }
+    }
     case "publishWorkflowTemplate": return { id: a.id }
     case "saveWorkflowTemplateDraft": return { id: a.id, draft: slim(a.draft) }
     case "discardWorkflowTemplateDraft": case "restoreWorkflowPreset": return { id: a.id }
