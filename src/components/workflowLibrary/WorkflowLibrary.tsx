@@ -68,7 +68,7 @@ export default function WorkflowLibrary() {
 }
 
 function TemplateEditor({ template, archived, picker, badges, onSelect, flush, newWorkflowActions }: { template: WorkflowTemplate; archived: WorkflowTemplate[]; picker: ReactNode; badges: ReactNode; onSelect: (id: string) => void; flush: MutableRefObject<() => boolean>; newWorkflowActions: MenuButtonItem[] }) {
-  const { state, tryDispatch, confirmDispatch, persistenceFailed, getState } = useStore()
+  const { state, serverBacked, tryDispatch, confirmDispatch, persistenceFailed, getState } = useStore()
   const [draft, setDraft] = useState(() => draftOf(template, state))
   const [status, setStatus] = useState("")
   const [error, setError] = useState("")
@@ -81,6 +81,7 @@ function TemplateEditor({ template, archived, picker, badges, onSelect, flush, n
   const [versionToRestore, setVersionToRestore] = useState<number | null>(null)
   const [replacement, setReplacement] = useState("")
   const [savingAction, setSavingAction] = useState(false)
+  const [publishing, setPublishing] = useState(false)
   // After Discard draft / Restore preset the reloaded editor content is not an edit: autosave must not write it back.
   const reloaded = useRef<string | null>(JSON.stringify(draft))
   const saved = rawDraftOf(template)
@@ -119,16 +120,34 @@ function TemplateEditor({ template, archived, picker, badges, onSelect, flush, n
   }, [draft, template.id])
   const latest = template.versions[template.versions.length - 1]
   const saveVersion = () => {
+    if (publishing) return
+    const before = getWorkflowTemplates(getState()).find(item => item.id === template.id)
+    if (!before || before.archivedOn) { setError("This workflow is unavailable."); return }
+    if (serverBacked && reloaded.current === draftJson && !sameJson(draft, draftOf(before, getState()))) {
+      setError("The shared draft changed since you opened it. Reopen this workflow to review it.")
+      return
+    }
     if (!save()) return
-    const fresh = getWorkflowTemplates(getState()).find(item => item.id === template.id)!
+    const fresh = getWorkflowTemplates(getState()).find(item => item.id === template.id)
+    if (!fresh) { setError("This workflow is unavailable."); return }
     if (!fresh.draft && fresh.versions.length) { setStatus(`Version ${fresh.versions[fresh.versions.length - 1].version} saved`); setError(""); return }
     const problem = workflowTemplatePublishError(getState(), template.id)
     if (problem) { setError(problem); return }
-    if (!tryDispatch({ type: "publishWorkflowTemplate", id: template.id })) { setError("Could not save version. Your draft is kept."); return }
-    const entry = getWorkflowTemplates(getState()).find(item => item.id === template.id)!
-    const savedDraft = draftOf(entry, getState())
-    reloaded.current = JSON.stringify(savedDraft)
-    setDraft(savedDraft); setStatus(`Version ${entry.versions[entry.versions.length - 1].version} saved`); setError("")
+    const action = { type: "publishWorkflowTemplate" as const, id: template.id, expectedDraft: fresh.draft }
+    const finish = (saved: boolean) => {
+      setPublishing(false)
+      const entry = getWorkflowTemplates(getState()).find(item => item.id === template.id)
+      if (!saved || !entry?.versions.length) { setError("Could not save this version. The shared draft may have changed. Your edits are kept here."); return }
+      const savedDraft = draftOf(entry, getState())
+      reloaded.current = JSON.stringify(savedDraft)
+      setDraft(current => sameJson(current, draft) ? savedDraft : { ...current, baseVersion: savedDraft.baseVersion })
+      setStatus(`Version ${entry.versions[entry.versions.length - 1].version} saved`)
+      setError("")
+    }
+    if (serverBacked) {
+      setPublishing(true)
+      void confirmDispatch(action).then(finish, () => finish(false))
+    } else finish(tryDispatch(action))
   }
   const duplicate = () => {
     if (!save()) return
@@ -207,7 +226,7 @@ function TemplateEditor({ template, archived, picker, badges, onSelect, flush, n
           { label: "Manage versions", icon: <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 14V9a5 5 0 0110 0v5l1.5 1.5h-13zM8.5 17.5a1.6 1.6 0 003 0" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" /></svg>, onSelect: () => setManaging(true) },
           { label: "Delete workflow", onSelect: () => { setReplacement(""); setConfirming("delete") }, disabled: template.id === STANDARD_WORKFLOW_TEMPLATE_ID, hint: template.id === STANDARD_WORKFLOW_TEMPLATE_ID ? "General event is the built-in workflow." : undefined },
         ]} />
-        <button type="button" className="btn small btn-primary" onClick={saveVersion}>Save version</button>
+        <button type="button" className="btn small btn-primary" onClick={saveVersion} disabled={publishing}>{publishing ? "Saving version…" : "Save version"}</button>
       </div>
     </header>
     <div className="wfl-bar">

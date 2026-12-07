@@ -226,7 +226,7 @@ export type Action =
   | { type: "resetWorkflow" }
   | { type: "newWorkflowTemplate"; id: string; name: string }
   | { type: "saveWorkflowTemplateDraft"; id: string; draft: WorkflowTemplateDraft }
-  | { type: "publishWorkflowTemplate"; id: string }
+  | { type: "publishWorkflowTemplate"; id: string; expectedDraft?: WorkflowTemplateDraft }
   | { type: "duplicateWorkflowTemplate"; sourceId: string; id: string; name: string }
   | { type: "setDefaultWorkflowTemplate"; id: string }
   | { type: "discardWorkflowTemplateDraft"; id: string }
@@ -760,7 +760,7 @@ function baseReducer(state: DemoState, action: Action): DemoState {
     }
     case "newWorkflowTemplate": return newWorkflowTemplate(state, action.id, action.name)
     case "saveWorkflowTemplateDraft": return saveWorkflowTemplateDraft(state, action.id, action.draft)
-    case "publishWorkflowTemplate": return publishWorkflowTemplate(state, action.id)
+    case "publishWorkflowTemplate": return publishWorkflowTemplate(state, action.id, action.expectedDraft)
     case "duplicateWorkflowTemplate": return duplicateWorkflowTemplate(state, action.sourceId, action.id, action.name)
     case "setDefaultWorkflowTemplate": return setDefaultWorkflowTemplate(state, action.id)
     case "discardWorkflowTemplateDraft": return discardWorkflowTemplateDraft(state, action.id)
