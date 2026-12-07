@@ -550,6 +550,8 @@ export interface Node {
   /** Actual task overrides and work only; workflow templates remain independent. */
   externalLinks?: import("../taskDetails/contracts").TaskExternalLink[]
   taskWork?: import("../taskDetails/contracts").TaskWork
+  /** Number of older authorized submissions available on demand in the server view. */
+  priorSubmissionCount?: number
   targetDates?: import("../taskDetails/targetDates").TaskTargetLog
   /** Optional human-authored instructions; reminder facts never invent missing details. */
   instructions?: string
@@ -843,6 +845,8 @@ export interface ChangeSet {
 export interface DemoState {
   /** Marks a server read model with authoritative stored dates and scoped personal inputs. */
   memberSnapshot?: true
+  /** Authorization stamp for on-demand member reads. It excludes ordinary data writes. */
+  memberReadScope?: string
   /** Server snapshot only: the people the lead may recognize this week. */
   weeklyRecognition?: string[]
   taskAccessGrants?: import("../reminders/accessContracts").TaskAccessGrant[]

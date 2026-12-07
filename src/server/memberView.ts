@@ -67,7 +67,7 @@ function handoverView(record: RoleHandoff, viewer: DemoState): RoleHandoff {
 }
 
 /** Allowlisted browser state. Only the server reducer gets the unprojected versioned club record. */
-export function memberView(state: DemoState, personId: string, ownerId = personId): DemoState {
+export function memberView(state: DemoState, personId: string, ownerId = personId, compact = false): DemoState {
   const viewer = { ...state, viewerId: personId }
   const person = state.people.find(p => p.id === personId)
   const active = !!person && isOfficer(person)
@@ -80,7 +80,7 @@ export function memberView(state: DemoState, personId: string, ownerId = personI
   const privateId = personId === ownerId ? ownerId : null
   const open = active || former ? [] : state.nodes.filter(node => node.status !== "done")
   const openIds = new Set(open.map(node => node.id))
-  const nodes = active ? state.nodes.map(node => projectNode(node, privateId, "club"))
+  const nodes = active ? state.nodes.map(node => projectNode(node, privateId, "club", compact))
     : former ? formerNodes(state, personId, leftOn, privateId !== null) : open.map(node => incomingTask(node, privateId, openIds))
   const eventIds = new Set(open.map(node => node.eventId))
   const contacts = active ? state.contacts.filter(contact => canSeeContact(viewer, contact)) : []
@@ -138,13 +138,13 @@ export function memberView(state: DemoState, personId: string, ownerId = personI
     archivedRoles: active ? state.archivedRoles.map(role => ({ ...roleView(role, visibleRoles.has(role.id) || isPresidentAs(viewer), true), archivedOn: role.archivedOn, closedInto: role.closedInto })) : [],
     feedback: state.feedback.filter(entry => (reports || entry.reportedBy === personId) && onRecord(entry.on)),
     changeSets: active ? state.changeSets.filter(change => change.by === personId || approver).map(change => change.before ? {
-      ...change, before: { nodes: change.before.nodes.map(node => projectNode(node, privateId, "club")), contacts: change.before.contacts.filter(contact => canSeeContact(viewer, contact)) },
+      ...change, before: { nodes: change.before.nodes.map(node => projectNode(node, privateId, "club", compact)), contacts: change.before.contacts.filter(contact => canSeeContact(viewer, contact)) },
     } : change) : [],
     extensionRequests: active ? state.extensionRequests.filter(request => request.ownerId === personId || request.requestedBy === personId || request.reviewedBy === personId || canReviewExtension(viewer, request)) : [],
     notifications: state.notifications.filter(scopedNotice),
     ...(deleted ? { deletedEvent: {
-      ...deleted, nodes: deleted.nodes.map(node => projectNode(node, privateId, "club")),
-      linkedTasks: deleted.linkedTasks.map(node => projectNode(node, privateId, "club")), notifications: deleted.notifications.filter(scopedNotice),
+      ...deleted, nodes: deleted.nodes.map(node => projectNode(node, privateId, "club", compact)),
+      linkedTasks: deleted.linkedTasks.map(node => projectNode(node, privateId, "club", compact)), notifications: deleted.notifications.filter(scopedNotice),
     } } : {}),
     ...(state.taskEmails ? { taskEmails: state.taskEmails.filter(mail => (mail.toId === personId || mail.fromId === personId) && onRecord(mail.sentOn)) } : {}),
     silenceCases: active ? state.silenceCases.filter(entry => reminders || entry.ownerId === personId || caseIds.has(entry.id)) : [],

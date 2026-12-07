@@ -27,7 +27,7 @@ function workRecord(record: TaskWorkRecord): TaskWorkRecord {
 function pickWork(work: TaskWork, drafts: TaskWorkRecord[], submissions: TaskSubmission[], revision = work.revision): TaskWork {
   const ids = new Set([...drafts, ...submissions].flatMap(record => record.attachmentIds))
   const files = work.files.filter(file => ids.has(file.id)).map(file => ({
-    id: file.id, name: file.name, size: file.size, ...(file.dataUrl !== undefined ? { dataUrl: file.dataUrl } : { blobKey: file.blobKey }),
+    id: file.id, name: file.name, size: file.size, ...(file.storage === "club" ? { storage: "club" as const } : file.dataUrl !== undefined ? { dataUrl: file.dataUrl } : { blobKey: file.blobKey }),
   }))
   return {
     version: work.version, revision, files, drafts: drafts.map(workRecord),
@@ -36,10 +36,10 @@ function pickWork(work: TaskWork, drafts: TaskWorkRecord[], submissions: TaskSub
 }
 
 /** A task's shared submission history is separate from each author's private draft and evidence. */
-export function projectNode(node: Node, personId: string | null, submissions: "club" | "own"): Node {
-  if (node.matching === undefined && node.targetDates === undefined && node.taskWork === undefined) return node
-  const { matching: _matching, targetDates: _history, ...shared } = node
-  void _matching; void _history
+export function projectNode(node: Node, personId: string | null, submissions: "club" | "own", compact = false): Node {
+  if (node.matching === undefined && node.targetDates === undefined && node.taskWork === undefined && node.priorSubmissionCount === undefined) return node
+  const { matching: _matching, targetDates: _history, priorSubmissionCount: _count, ...shared } = node
+  void _matching; void _history; void _count
   const targetDates = visibleTargets(node, personId)
   const visible = { ...shared, ...(targetDates ? { targetDates } : {}) }
   if (node.taskWork === undefined) return visible
@@ -47,8 +47,12 @@ export function projectNode(node: Node, personId: string | null, submissions: "c
   // Preserve the invalid-work read-only state without returning any unreadable contents.
   if (!work) return { ...visible, taskWork: { version: 1, revision: -1, drafts: [], submissions: [], files: [] } }
   const drafts = work.drafts.filter(draft => draft.authorId === personId)
-  const saved = submissions === "own" ? work.submissions.filter(record => record.authorId === personId) : work.submissions
-  return { ...visible, taskWork: pickWork(work, drafts, saved) }
+  const sharedWork = submissions === "own" ? work.submissions.filter(record => record.authorId === personId) : work.submissions
+  const latest = sharedWork.at(-1)
+  // Keep every submission the member authored for their personal export, and the current shared submission for the editor.
+  const saved = compact ? sharedWork.filter(record => record === latest || record.authorId === personId) : sharedWork
+  const priorSubmissionCount = compact ? Math.max(0, sharedWork.length - 1) : 0
+  return { ...visible, ...(priorSubmissionCount ? { priorSubmissionCount } : {}), taskWork: pickWork(work, drafts, saved) }
 }
 
 /** The former member owns their evidence. A current task row is never a historical copy of its original title, assignments or links. */

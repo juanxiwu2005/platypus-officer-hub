@@ -1,4 +1,5 @@
 import { createContext, useContext, type ReactNode } from "react"
+import type { SubmissionHistoryClient } from "../taskDetails/contracts"
 import type { PlaybookImportClient } from "./client/playbookImport"
 import type { SharedTaskAttachment, TaskAttachment } from "../taskDetails/contracts"
 
@@ -33,6 +34,7 @@ export interface ServerSession {
   test?: TestBridge
   playbookImport?: PlaybookImportClient
   taskFiles?: SharedTaskFiles
+  submissionHistory?: SubmissionHistoryClient
 }
 
 export const ServerSessionContext = createContext<ServerSession | null>(null)

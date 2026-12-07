@@ -14,6 +14,8 @@ export interface ClubSnapshot {
   serverNow?: number
   /** The signed-in account's own seat. */
   personId: string
+  /** The account ID verified by the server. Older deployments may omit it. */
+  accountId?: string
   /** The club with viewerId set to the person the request ran as: `actingAs` when testing as another member, else personId. */
   state: DemoState
   /** Test-mode member switching: present when the request ran as another member of the club. */
@@ -96,7 +98,7 @@ export interface JoinRequest {
  * `already_in_other_club`: one club per account (docs/adr/0001-one-club-per-account.md). Creating a club, or joining a club the
  * account is not in, is refused while the account belongs to any club. Joining the same club again stays `already_member`.
  */
-export type ClubErrorReason = "signin" | "not_member" | "invalid" | "seat_taken" | "already_member" | "already_in_other_club" | "busy" | "unavailable" | "not_allowed"
+export type ClubErrorReason = "signin" | "not_member" | "invalid" | "seat_taken" | "already_member" | "already_in_other_club" | "busy" | "history_changed" | "unavailable" | "not_allowed"
 
 /**
  * POST /api/club/test/reset, /test/fresh and /test/clock (DECISIONS.md §10, REVIEW.md §5): the test tools. `date` (YYYY-MM-DD) is

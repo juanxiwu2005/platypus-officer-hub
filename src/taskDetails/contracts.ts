@@ -21,3 +21,27 @@ export interface TaskWorkInput {
   expectedOwnerVersion: number
   submit: boolean
 }
+
+/** Shared history is read on demand. File bytes are fetched separately. */
+export interface SubmissionHistoryItem extends TaskSubmission {
+  files: Omit<TaskAttachment, "dataUrl">[]
+}
+export interface SubmissionHistoryPage {
+  ok: true
+  entries: SubmissionHistoryItem[]
+  next: string | null
+}
+export interface SubmissionHistoryFile {
+  ok: true
+  file: TaskAttachment
+}
+export interface SubmissionHistoryQuery {
+  nodeId: string
+  revision: number
+  scope: string
+  after?: string
+}
+export interface SubmissionHistoryClient {
+  page(query: SubmissionHistoryQuery, signal?: AbortSignal): Promise<SubmissionHistoryPage>
+  file(query: SubmissionHistoryQuery, submissionId: string, fileId: string, signal?: AbortSignal): Promise<SubmissionHistoryFile>
+}

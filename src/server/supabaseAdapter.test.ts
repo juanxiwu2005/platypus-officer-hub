@@ -97,6 +97,22 @@ describe("Supabase club adapter", () => {
     expect(calls[3].url).toContain("is_test")
   })
 
+  it("requests scoped pages from the history RPC and falls back only when the schema is missing", async () => {
+    const absent = new Response(JSON.stringify({ code: "PGRST202" }), { status: 404 })
+    const forbidden = new Response(JSON.stringify({ code: "42501" }), { status: 403 })
+    const found = { ownerId: "p1", authority: { people: [], roles: [] }, revision: 2, anchorFound: true, entries: [], file: null }
+    const calls = recordFetch([found, absent, forbidden])
+    const db = supabaseClubDb({ url: URL_, key: "sb_secret_x" })
+    const read = { nodeId: "history-task", revision: 2, scope: "stamp", after: "submission-1" }
+    expect(await db.taskSubmissionSource!("u1", "c1", read)).toEqual(found)
+    expect(calls[0].url).toBe(`${URL_}/rest/v1/rpc/club_task_submission_history`)
+    expect(JSON.parse(String(calls[0].init.body))).toEqual({
+      p_user: "u1", p_club: "c1", p_node: "history-task", p_revision: 2, p_actor: null, p_after: "submission-1", p_submission: null, p_file: null,
+    })
+    expect(await db.taskSubmissionSource!("u1", "c1", read)).toBeUndefined()
+    await expect(db.taskSubmissionSource!("u1", "c1", read)).rejects.toThrow("Supabase REST 403")
+  })
+
   it("saves through the database function with the version and an audit note (compare and swap)", async () => {
     const calls = recordFetch([5, null])
     const db = supabaseClubDb({ url: URL_, key: "sb_secret_x" })
