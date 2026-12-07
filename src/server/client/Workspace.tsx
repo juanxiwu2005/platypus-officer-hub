@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { HashRouter } from "react-router-dom"
 import App from "../../App"
 import { UiLogger } from "../../components/UiLogger"
@@ -10,6 +10,7 @@ import { FOUNDER_START } from "../../onboarding/target"
 import type { ClubSnapshot } from "../contract"
 import { arizonaToday } from "../core"
 import { ServerSessionContext } from "../session"
+import { AuthLayout } from "./AccountScreens"
 import type { ClubApi } from "./api"
 import { fill, serverCopy as c } from "./copy"
 import { playbookImportClient, type ImportRequest } from "./playbookImport"
@@ -24,20 +25,25 @@ export function createWorkspace(api: ClubApi, snapshot: ClubSnapshot | null): Wo
 
 /**
  * A calendar link an earlier build kept only in this browser moves to the account once (DECISIONS.md §9c, REVIEW.md §7), so it follows
- * the officer to any device, and the browser copy is then removed. Only for the signed-in seat, never while viewing as someone else,
+ * the officer to any device, and the browser copy is removed after confirmation. Only for the signed-in seat, never while viewing as someone else,
  * and only when the account has never set a link (`calendarLink` absent; "" means it was removed on purpose).
  */
 export function MoveCalendarLink({ sync }: { sync: Pick<ClubSync, "ownPersonId" | "actingAs"> }) {
-  const { state, trySave } = useStore()
+  const { state, confirmDispatch } = useStore()
+  const pending = useRef<string | null>(null)
   const own = sync.ownPersonId
   const me = own ? state.people.find(p => p.id === own) : undefined
   const unset = !!me && !sync.actingAs && state.viewerId === own && me.calendarLink === undefined
   useEffect(() => {
-    if (!unset || !own) return
+    if (!unset || !own || pending.current === own) return
     const link = readCalendarLink(own).trim()
     if (!link || !looksLikeCalendarLink(link)) return
-    if (trySave({ type: "saveCalendarLink", personId: own, link }).ok) saveCalendarLink(own, "")
-  }, [unset, own, trySave])
+    pending.current = own
+    void confirmDispatch({ type: "saveCalendarLink", personId: own, link, onlyIfUnset: true })
+      .then(accepted => { if (accepted && readCalendarLink(own).trim() === link) saveCalendarLink(own, "") })
+      .catch(() => { /* Keep the browser copy if the server could not confirm the move. */ })
+      .finally(() => { if (pending.current === own) pending.current = null })
+  }, [unset, own, confirmDispatch])
   return null
 }
 
@@ -48,17 +54,19 @@ export function Workspace({ state, sync, email, importRequest, onSignOut, onOthe
   onOtherClub: () => void
 }) {
   const [status, setStatus] = useState<SyncStatus>(sync.status)
+  const closed = status.kind === "signin" || status.kind === "removed"
   useEffect(() => sync.onStatus(setStatus), [sync])
   // The founder's setup was refused because this account already has a club (e.g. one created in another tab).
   useEffect(() => { if (status.kind === "otherClub") onOtherClub() }, [status, onOtherClub])
   // Other officers' changes: on focus, when the tab becomes visible, and every POLL_MS while it is visible.
   useEffect(() => {
+    if (closed) return
     const refresh = () => { if (document.visibilityState === "visible") void sync.refresh() }
     const timer = setInterval(refresh, POLL_MS)
     window.addEventListener("focus", refresh)
     document.addEventListener("visibilitychange", refresh)
     return () => { clearInterval(timer); window.removeEventListener("focus", refresh); document.removeEventListener("visibilitychange", refresh) }
-  }, [sync])
+  }, [closed, sync])
   // Before the club exists, only the founder's setup is open.
   useEffect(() => {
     const keep = () => { if (!sync.clubId && !sync.busy && !window.location.hash.startsWith("#/welcome/founder")) window.location.hash = `#${FOUNDER_START}` }
@@ -70,6 +78,11 @@ export function Workspace({ state, sync, email, importRequest, onSignOut, onOthe
   const session = useMemo(() => ({ email, menu: <AccountMenu email={email} onSignOut={onSignOut} />, test: sync,
     ...(importRequest ? { playbookImport: playbookImportClient(importRequest, () => sync.actingAs ? null : sync.clubId, () => sync.refresh()) } : {}),
   }), [email, onSignOut, sync, importRequest])
+  if (closed) return <AuthLayout title={status.kind === "signin" ? c.sync.signin : c.sync.removed}>
+    <button type="button" className="btn btn-primary server-submit" onClick={onSignOut}>
+      {status.kind === "signin" ? c.sync.signInAgain : c.account.signOut}
+    </button>
+  </AuthLayout>
   return <ServerSessionContext.Provider value={session}>
     <StoreProvider initial={state} initialLog={[]} remote={sync}>
       <MoveCalendarLink sync={sync} />
@@ -78,15 +91,13 @@ export function Workspace({ state, sync, email, importRequest, onSignOut, onOthe
         <App />
       </HashRouter>
     </StoreProvider>
-    {status !== dismissed && <SyncLine status={status} onDismiss={() => setDismissed(status)} onSignInAgain={onSignOut} />}
+    {status !== dismissed && <SyncLine status={status} onDismiss={() => setDismissed(status)} />}
   </ServerSessionContext.Provider>
 }
 
-function SyncLine({ status, onDismiss, onSignInAgain }: { status: SyncStatus; onDismiss: () => void; onSignInAgain: () => void }) {
+function SyncLine({ status, onDismiss }: { status: SyncStatus; onDismiss: () => void }) {
   if (status.kind === "retrying") return <div role="status" className="save-status err server-sync" data-testid="server-sync">{c.sync.retrying}</div>
   if (status.kind === "refused") return <div role="alert" className="save-status err server-sync" data-testid="server-sync">{c.sync.refused} <button type="button" className="btn small" onClick={onDismiss}>{c.sync.dismiss}</button></div>
-  if (status.kind === "signin") return <div role="alert" className="save-status err server-sync" data-testid="server-sync">{c.sync.signin} <button type="button" className="btn small" onClick={onSignInAgain}>{c.sync.signInAgain}</button></div>
-  if (status.kind === "removed") return <div role="alert" className="save-status err server-sync" data-testid="server-sync">{c.sync.removed}</div>
   return null
 }
 

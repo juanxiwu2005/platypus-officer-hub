@@ -1,8 +1,8 @@
-import { afterEach, describe, expect, it } from "vitest"
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react"
+import { afterEach, describe, expect, it, vi } from "vitest"
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react"
 import { MemoryRouter } from "react-router-dom"
 import { seedDemo } from "../data/seed"
-import { STORAGE_KEY, StoreProvider, appendLog, buildExport, loadStateWithNotice, reducer, useStore } from "../data/store"
+import { STORAGE_KEY, StoreProvider, appendLog, buildExport, loadStateWithNotice, reducer, useStore, type RemoteStore } from "../data/store"
 import { whyRefused, withLocalCalendarLinks } from "../data/settings"
 import type { DemoState } from "../data/types"
 import { personalize } from "../server/core"
@@ -75,13 +75,56 @@ describe("migration: a link an earlier build kept in this browser", () => {
     expect(person(state, "maya").busyWeeks).toEqual(person(old, "maya").busyWeeks)
   })
 
-  it("server mode: moves the signed-in officer's browser copy to the account once, then clears it", () => {
+  function legacyMove() {
     saveCalendarLink("alex", LINK)
+    const initial = club()
     let current: DemoState | undefined
+    let apply: (state: DemoState) => void = () => {}
+    let answer: (accepted: boolean) => void = () => {}
+    const remote: RemoteStore = {
+      send: vi.fn(),
+      attach: receive => { apply = receive; return () => {} },
+      confirm: vi.fn<RemoteStore["confirm"]>(action => new Promise(resolve => {
+        answer = accepted => { if (accepted) apply(reducer(initial, action)); resolve(accepted) }
+      })),
+    }
     function Probe() { current = useStore().state; return null }
-    render(<StoreProvider initial={club()}><Probe /><MoveCalendarLink sync={{ ownPersonId: "alex", actingAs: null }} /></StoreProvider>)
-    expect(person(current!, "alex").calendarLink).toBe(LINK)
+    render(<StoreProvider initial={initial} remote={remote}><Probe /><MoveCalendarLink sync={{ ownPersonId: "alex", actingAs: null }} /></StoreProvider>)
+    expect(remote.confirm).toHaveBeenCalledExactlyOnceWith({ type: "saveCalendarLink", personId: "alex", link: LINK, onlyIfUnset: true })
+    expect(person(current!, "alex").calendarLink).toBeUndefined()
+    expect(readCalendarLink("alex")).toBe(LINK)
+    return { answer, state: () => current! }
+  }
+
+  it("server mode: clears the legacy browser copy only after acknowledging the move", async () => {
+    const pending = legacyMove()
+    await act(async () => pending.answer(true))
+    expect(person(pending.state(), "alex").calendarLink).toBe(LINK)
     expect(localStorage.getItem(linkKey("alex"))).toBeNull()
+  })
+
+  it("server mode: retains the browser copy when the move is refused", async () => {
+    const pending = legacyMove()
+    await act(async () => pending.answer(false))
+    expect(person(pending.state(), "alex").calendarLink).toBeUndefined()
+    expect(readCalendarLink("alex")).toBe(LINK)
+  })
+
+  it("server mode: retains a newer browser copy when an earlier move is acknowledged", async () => {
+    const pending = legacyMove()
+    saveCalendarLink("alex", ICLOUD)
+    await act(async () => pending.answer(true))
+    expect(person(pending.state(), "alex").calendarLink).toBe(LINK)
+    expect(readCalendarLink("alex")).toBe(ICLOUD)
+  })
+
+  it("does not overwrite a link or a removal saved on another device after the migration began", () => {
+    const initial = club()
+    const move = { type: "saveCalendarLink", personId: "alex", link: LINK, onlyIfUnset: true } as const
+    for (const link of [ICLOUD, ""]) {
+      const latest = reducer(initial, { type: "saveCalendarLink", personId: "alex", link })
+      expect(reducer(latest, move)).toBe(latest)
+    }
   })
 
   it("server mode: never moves a link while viewing as someone else", () => {

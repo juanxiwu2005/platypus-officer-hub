@@ -159,7 +159,7 @@ export type SectionSaveAction =
   | { type: "saveReminderDelay"; personId: string; days: number }
   | { type: "saveAvailability"; personId: string; overrides: Record<string, boolean> }
   /** Settings › My preferences › Calendar sync: the viewer's own calendar link, or "" to remove it (DECISIONS §9c). */
-  | { type: "saveCalendarLink"; personId: string; link: string }
+  | { type: "saveCalendarLink"; personId: string; link: string; onlyIfUnset?: true }
   /** Settings › Permissions: the whole map, or null for the recommended seats. The president only (DECISIONS §1.1). */
   | { type: "savePermissions"; permissions: PermissionMap | null; explicitOverrides?: true }
 export type ProfileSaveAction = { type: "saveProfile"; personId: string } & (
@@ -311,7 +311,9 @@ export function whyRefused(s: DemoState, a: SaveAction): SaveRefusal | null {
     return invalid(validateAvailability(a.overrides))
   }
   if (a.type === "saveCalendarLink") {
-    if (a.personId !== s.viewerId || !s.people.some(p => p.id === a.personId)) return { reason: "denied", message: "You can change only your own calendar link." }
+    const person = s.people.find(p => p.id === a.personId)
+    if (a.personId !== s.viewerId || !person) return { reason: "denied", message: "You can change only your own calendar link." }
+    if (a.onlyIfUnset === true && person.calendarLink !== undefined) return invalid("A calendar preference was already saved.")
     return invalid(typeof a.link === "string" && (a.link === "" || looksLikeCalendarLink(a.link)) ? null : "Use a Google secret iCal address or an iCloud link.")
   }
   // The president's seat, read directly and never through `can`, so no change to the map can give this away (DECISIONS §1.1).
@@ -421,8 +423,8 @@ export function saveAvailability(s: DemoState, personId: string, overrides: Reco
   return { ...s, people: s.people.map(p => p.id === personId ? { ...p, availabilityOverrides: { ...overrides } } : p) }
 }
 /** Calendar sync: the viewer's own calendar link, trimmed; "" removes it and stays "" so an older browser copy is never brought back. */
-export function saveCalendarLinkFor(s: DemoState, personId: string, link: string): DemoState {
-  if (whyRefused(s, { type: "saveCalendarLink", personId, link })) return s
+export function saveCalendarLinkFor(s: DemoState, personId: string, link: string, onlyIfUnset?: true): DemoState {
+  if (whyRefused(s, { type: "saveCalendarLink", personId, link, onlyIfUnset })) return s
   const next = link.trim()
   if (s.people.find(p => p.id === personId)?.calendarLink === next) return s
   return { ...s, people: s.people.map(p => p.id === personId ? { ...p, calendarLink: next } : p) }
@@ -455,7 +457,7 @@ export function applySectionSave(s: DemoState, a: SectionSaveAction): DemoState 
       if (whyRefused(s, a)) return s
       return { ...s, people: s.people.map(p => p.id === a.personId ? { ...p, latestStartReminderDelay: a.days } : p) }
     case "saveAvailability": return saveAvailability(s, a.personId, a.overrides)
-    case "saveCalendarLink": return saveCalendarLinkFor(s, a.personId, a.link)
+    case "saveCalendarLink": return saveCalendarLinkFor(s, a.personId, a.link, a.onlyIfUnset)
     case "savePermissions": return savePermissions(s, a.permissions, a.explicitOverrides)
     default: return s
   }

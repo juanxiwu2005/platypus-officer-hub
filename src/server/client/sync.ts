@@ -93,6 +93,7 @@ export class ClubSync implements RemoteStore {
     if (this.busy || this.timer !== null) return { ok: false, message: TEST_TOOL_WAIT }
     try {
       const r = await this.api.test(request.kind, this.confirmed.clubId, request.kind === "clock" ? request.date : undefined)
+      if (this.stopped) return { ok: false, message: TEST_TOOL_MESSAGES.refused }
       this.take(r.snapshot)
       return { ok: true }
     } catch (e) {
@@ -249,6 +250,7 @@ export class ClubSync implements RemoteStore {
 
   /** A refused request (400) is dropped and rolled back; a lost connection or a busy server is retried with growing waits. */
   private failed(e: unknown, sending: boolean) {
+    if (this.stopped) return
     const reason = e instanceof ClubApiError ? e.reason : "network"
     if (reason === "signin") { this.stop(); this.setStatus({ kind: "signin" }); return }
     if (reason === "not_member") { this.stop(); this.setStatus({ kind: "removed" }); return }
