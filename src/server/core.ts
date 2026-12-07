@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto"
 import { reducer, withOrgSettingsDefaults, type Action } from "../data/store"
 import { seedDemo } from "../data/seed"
 import { clubDraft } from "../data/settings"
@@ -7,10 +8,10 @@ import { withWorkflowTeams } from "../data/workflowTeamDefaults"
 import type { DemoState, Node } from "../data/types"
 import type { TaskAttachment } from "../taskDetails/contracts"
 import { taskWork } from "../taskDetails/data"
-import { withStandardTemplateName } from "../data/workflowTemplates"
+import { getWorkflowTemplate, withStandardTemplateName, workflowDraftHead } from "../data/workflowTemplates"
 import { validDate } from "../lib/commands"
 import { daysBetween } from "../lib/dates"
-import { sameJson } from "../lib/sameJson"
+import { sameJson, stableJson } from "../lib/sameJson"
 import { reminderActionEligible, stampAutomaticActivation } from "../reminders/activation"
 import { memberView } from "./memberView"
 import { MAX_ACTIONS_PER_REQUEST, MAX_CLOCK_DAYS, SERVER_REFUSED_ACTIONS, type CreateRequest } from "./contract"
@@ -102,6 +103,14 @@ export function applyForPerson(state: DemoState, personId: string, actions: read
     let next: DemoState
     let additions: TaskAttachment[] = []
     try {
+      if (raw.type === "saveWorkflowTemplateDraft" || raw.type === "discardWorkflowTemplateDraft" || raw.type === "restoreWorkflowPreset"
+        || raw.type === "restoreWorkflowTemplateVersion" || raw.type === "archiveWorkflowTemplate") {
+        const template = getWorkflowTemplate(current, raw.id)
+        if (!template || template.archivedOn || !raw.expected) { refused.push(index); return }
+        const head = workflowDraftHead(template)
+        const digest = head.draft === null ? null : createHash("sha256").update(stableJson(head.draft)).digest("hex")
+        if (raw.expected.version !== head.version || raw.expected.digest !== digest) { refused.push(index); return }
+      }
       if (raw.type === "restoreEventNodes") {
         // A chart-undo request may not recreate task work from a browser-provided copy.
         const currentIds = new Set(current.nodes.filter(node => node.eventId === raw.eventId).map(node => node.id))

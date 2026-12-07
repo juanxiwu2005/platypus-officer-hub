@@ -1,7 +1,8 @@
 // @vitest-environment node
+import { createHash } from "node:crypto"
 import { describe, expect, it, vi } from "vitest"
 import { seedDemo } from "../data/seed"
-import { instantiateWorkflowTemplate, STANDARD_WORKFLOW_TEMPLATE_ID } from "../data/workflowTemplates"
+import { getWorkflowTemplate, instantiateWorkflowTemplate, STANDARD_WORKFLOW_TEMPLATE_ID, workflowDraftHead } from "../data/workflowTemplates"
 import { createDisplayMilestoneGraph } from "../engine/workflowMilestones"
 import { isAsuStep } from "../engine/workflowPolicy"
 import { clubDraft, type ClubDraft } from "../data/settings"
@@ -9,6 +10,7 @@ import { blankPerson, demoEmail, DUTY_TEMPLATES } from "../data/structure"
 import { reducer, type Action } from "../data/store"
 import { planReminderDigests, prepareReminderDigest } from "../reminders/digest"
 import { reminderBatchContext } from "../reminders/deliveryContracts"
+import { stableJson } from "../lib/sameJson"
 import type { DemoState, Role, RoleFunction } from "../data/types"
 import type { ActionsResponse, BootstrapResponse, ClubSnapshot, LoadResponse, MeResponse, TestToolResponse } from "./contract"
 import { arizonaToday, catchUpToday, dateIn, newClub } from "./core"
@@ -503,6 +505,55 @@ describe("club API", () => {
     expect(db.writes).toBe(2)
     expect((await call(db, "actions", "t-pres", { clubId, actions: [{ type: "reset" }], mutationId })).status).toBe(400)
     expect(db.writes).toBe(2)
+  })
+
+  it("protects shared drafts across two tabs and lost replies, including publication and deletion", async () => {
+    const { db, clubId } = await withClub()
+    const id = "shared-template"
+    const post = async (action: Action, mutationId?: string) =>
+      (await call(db, "actions", "t-pres", { clubId, actions: [action], atomic: true, mutationId })).body as ActionsResponse
+    const get = (state = db.clubs.get(clubId)!.state) => getWorkflowTemplate(state, id)!
+    const expected = (template = get()) => {
+      const { version, draft } = workflowDraftHead(template)
+      return { version, digest: draft ? createHash("sha256").update(stableJson(draft)).digest("hex") : null }
+    }
+    expect((await post({ type: "duplicateWorkflowTemplate", sourceId: STANDARD_WORKFLOW_TEMPLATE_ID, id, name: "Shared workshop" })).refused).toEqual([])
+    const initial = get()
+    const first = { type: "saveWorkflowTemplateDraft" as const, id, draft: { ...initial.draft!, name: "First tab" }, expected: expected(initial) }
+    const second = { ...first, draft: { ...initial.draft!, name: "Second tab" } }
+    const originalMutation = "aaaabbbb-1234-4321-8765-ffffeeee1111"
+    const sameAccountOtherTab = "aaaabbbb-1234-4321-8765-ffffeeee1112"
+    expect((await post({ ...first, expected: undefined })).refused).toEqual([0])
+    const replies = await Promise.all([post(first, originalMutation), post(second, sameAccountOtherTab)])
+    const winningIndex = replies.findIndex(reply => reply.refused.length === 0)
+    expect(winningIndex).toBeGreaterThanOrEqual(0)
+    expect(replies[1 - winningIndex].refused).toEqual([0])
+    const winner = winningIndex === 0 ? first : second
+    const winnerId = winningIndex === 0 ? originalMutation : sameAccountOtherTab
+    expect(get().draft?.name).toBe(winner.draft.name)
+    expect(db.writes).toBe(2)
+
+    const onWinner = expected()
+    const later = { ...first, draft: { ...get().draft!, name: "Reviewed shared edit" }, expected: onWinner }
+    expect((await post(later)).refused).toEqual([])
+    const replay = await post(winner, winnerId)
+    expect(replay.refused).toEqual([])
+    expect(get(replay.snapshot.state).draft?.name).toBe("Reviewed shared edit")
+    expect(db.writes).toBe(3)
+    expect((await post({ type: "archiveWorkflowTemplate", id, expected: onWinner })).refused).toEqual([0])
+    expect((await post({ type: "discardWorkflowTemplateDraft", id, expected: onWinner })).refused).toEqual([0])
+    expect((await post({ type: "publishWorkflowTemplate", id, expectedDraft: winner.draft })).refused).toEqual([0])
+    const current = get()
+    expect((await post({ type: "publishWorkflowTemplate", id, expectedDraft: current.draft })).refused).toEqual([])
+    expect(get().versions.at(-1)?.name).toBe("Reviewed shared edit")
+    expect(get().draft).toBeUndefined()
+
+    const beforeArchive = expected()
+    expect(beforeArchive).toEqual({ version: 1, digest: null })
+    expect((await post({ type: "archiveWorkflowTemplate", id, expected: beforeArchive })).refused).toEqual([])
+    expect((await post({ ...first, draft: { ...first.draft, baseVersion: 1 }, expected: beforeArchive })).refused).toEqual([0])
+    expect(get().archivedOn).toBeTruthy()
+    expect(get().versions.at(-1)?.name).toBe("Reviewed shared edit")
   })
 
   it("merges different profile fields and refuses a stale write to the same field", async () => {

@@ -13,6 +13,7 @@ import { sameJson } from "../lib/sameJson"
 import { customConditionsError, workflowQuestionSettingsError } from "../engine/eventQuestions"
 import { resolveTeamTaskOwners } from "./teamTaskOwner"
 import { holdsSeat } from "./seats"
+import { cleanTemplateRouteLinks } from "./routeDependencyCleanup"
 
 /** This built-in identity is scoped by Org.id; user-created templates use generated IDs. */
 export const STANDARD_WORKFLOW_TEMPLATE_ID = "standard-event"
@@ -67,6 +68,14 @@ export function getWorkflowTemplates(s: DemoState): WorkflowTemplate[] {
 
 export function getWorkflowTemplate(s: DemoState, id: string): WorkflowTemplate | undefined {
   return getWorkflowTemplates(s).find(template => template.id === id)
+}
+
+export interface WorkflowDraftExpectation { version: number; digest: string | null }
+
+/** Legacy route cleanup is deterministic, so its bookkeeping does not conflict with a draft edit. */
+export function workflowDraftHead(template: WorkflowTemplate) {
+  const cleaned = cleanTemplateRouteLinks(template)
+  return { version: latestVersion(cleaned)?.version ?? 0, draft: cleaned.draft ?? null }
 }
 
 export function publishedWorkflowTemplates(s: DemoState): { id: string; name: string; version: number }[] {

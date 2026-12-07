@@ -22,7 +22,7 @@ import { clearLocalDocs } from "../lib/localDocs"
 import { readCalendarLink } from "../lib/calendarLink"
 import { applySchedule, topoOrder, type Schedule } from "../engine/schedule"
 import { buildEventNodes, CORE_EVENT_STEP_KEYS, EVENT_STEPS, orgSteps } from "../engine/playbooks"
-import { archiveWorkflowTemplate, restoreArchivedWorkflowTemplate, restoreWorkflowTemplateVersion, getWorkflowTemplate, newWorkflowTemplate, saveWorkflowTemplateDraft, publishWorkflowTemplate, duplicateWorkflowTemplate, setDefaultWorkflowTemplate, discardWorkflowTemplateDraft, restoreWorkflowPreset, withStandardTemplateName } from "./workflowTemplates"
+import { archiveWorkflowTemplate, restoreArchivedWorkflowTemplate, restoreWorkflowTemplateVersion, getWorkflowTemplate, newWorkflowTemplate, saveWorkflowTemplateDraft, publishWorkflowTemplate, duplicateWorkflowTemplate, setDefaultWorkflowTemplate, discardWorkflowTemplateDraft, restoreWorkflowPreset, withStandardTemplateName, type WorkflowDraftExpectation } from "./workflowTemplates"
 import { applySetupTeams, ensureWorkflowPresetTeams, withWorkflowTeams } from "./workflowTeamDefaults"
 import { withoutRouteDerivedDependencies } from "./routeDependencyCleanup"
 import { deleteTeam, undoDeleteTeam } from "./workflowTeamSettings"
@@ -226,15 +226,15 @@ export type Action =
   | { type: "saveWorkflow"; steps: StepTemplate[]; branches?: WorkflowBranch[] }
   | { type: "resetWorkflow" }
   | { type: "newWorkflowTemplate"; id: string; name: string }
-  | { type: "saveWorkflowTemplateDraft"; id: string; draft: WorkflowTemplateDraft }
+  | { type: "saveWorkflowTemplateDraft"; id: string; draft: WorkflowTemplateDraft; expected?: WorkflowDraftExpectation }
   | { type: "publishWorkflowTemplate"; id: string; expectedDraft?: WorkflowTemplateDraft }
   | { type: "duplicateWorkflowTemplate"; sourceId: string; id: string; name: string }
   | { type: "setDefaultWorkflowTemplate"; id: string }
-  | { type: "discardWorkflowTemplateDraft"; id: string }
-  | { type: "restoreWorkflowPreset"; id: string }
-  | { type: "archiveWorkflowTemplate"; id: string; replacementId?: string }
+  | { type: "discardWorkflowTemplateDraft"; id: string; expected?: WorkflowDraftExpectation }
+  | { type: "restoreWorkflowPreset"; id: string; expected?: WorkflowDraftExpectation }
+  | { type: "archiveWorkflowTemplate"; id: string; replacementId?: string; expected?: WorkflowDraftExpectation }
   | { type: "restoreArchivedWorkflowTemplate"; id: string }
-  | { type: "restoreWorkflowTemplateVersion"; id: string; version: number }
+  | { type: "restoreWorkflowTemplateVersion"; id: string; version: number; expected?: WorkflowDraftExpectation }
   /** Settings › People & teams: delete a team, moving its roles to `rolesTo` ("" = no team) and its workflow tasks to `tasksTo` (§4, §11.6). */
   | { type: "deleteTeam"; teamId: string; rolesTo: string; tasksTo: string }
   /** Undo the last deleteTeam (§11.17). */
@@ -1095,6 +1095,10 @@ function payloadOf(a: Action): unknown {
     case "aiAutoApply": return { changeSetId: a.changeSet.id, source: a.changeSet.source ?? null, sentence: slim(a.changeSet.sentence), ops: a.changeSet.ops.map(o => o.op) }
     case "reviewChange": return { id: a.id, index: a.index, decision: a.decision, op: slim(a.op), human: slim(a.human) }
     case "publishWorkflowTemplate": return { id: a.id }
+    case "saveWorkflowTemplateDraft": return { id: a.id, draft: slim(a.draft) }
+    case "discardWorkflowTemplateDraft": case "restoreWorkflowPreset": return { id: a.id }
+    case "archiveWorkflowTemplate": return { id: a.id, replacementId: a.replacementId }
+    case "restoreWorkflowTemplateVersion": return { id: a.id, version: a.version }
     case "addEventStep": return { eventId: a.eventId, id: a.id, uId: a.uId, vId: a.vId, target: a.target }
     case "addEventBranch": return { eventId: a.eventId, id: a.id, branch: a.branch, title: a.title }
     case "removeEventStep": return { eventId: a.eventId, nodeId: a.nodeId }

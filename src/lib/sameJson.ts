@@ -18,7 +18,7 @@ function sortKeys(value: unknown): unknown {
   if (!value || typeof value !== "object") return value
   const record = value as Record<string, unknown>
   if (typeof (record as { toJSON?: unknown }).toJSON === "function") return value
-  const out: Record<string, unknown> = {}
+  const out: Record<string, unknown> = Object.create(null)
   for (const key of Object.keys(record).sort()) out[key] = sortKeys(record[key])
   return out
 }
