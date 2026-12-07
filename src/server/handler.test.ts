@@ -669,6 +669,16 @@ describe("test tools (DECISIONS.md §10)", () => {
     expect((await call(db, "load", "t-emery", undefined, { club: clubId })).status).toBe(200)
   })
 
+  it("returns the selected member's test projection while the president runs and audits the tool", async () => {
+    const { db, clubId } = await testClub()
+    const reply = await tool(db, "test_reset", "t-pres", { clubId, actAs: "p-c-doe" })
+    expect(reply.status).toBe(200)
+    const snapshot = (reply.body as TestToolResponse).snapshot
+    expect(snapshot).toMatchObject({ personId: "p-c-pres", actingAs: "p-c-doe", state: { viewerId: "p-c-doe", org: { inviteCode: "" } } })
+    expect(db.clubs.get(clubId)!.state.org.inviteCode).toBe(INVITE)
+    expect(db.audits.at(-1)).toEqual({ clubId, note: { userId: "pres", personId: "p-c-pres", tool: "reset" } })
+  })
+
   it("fresh empties events, tasks and contacts and keeps the people, with a backup and an audit row", async () => {
     const { db, clubId } = await testClub()
     await tool(db, "test_reset", "t-pres", { clubId })

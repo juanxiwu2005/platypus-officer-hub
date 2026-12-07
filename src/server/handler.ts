@@ -255,7 +255,7 @@ const TOOL_OF: Record<"test_reset" | "test_fresh" | "test_clock", TestToolKind> 
 async function testTool(req: ClubRequest, db: ClubDb, userId: string): Promise<Reply> {
   if (req.testTools !== true) return fail("not_allowed")
   const tool = TOOL_OF[req.op as keyof typeof TOOL_OF]
-  const body = req.body as { clubId?: unknown; date?: unknown } | undefined
+  const body = req.body as { clubId?: unknown; date?: unknown; actAs?: unknown } | undefined
   const clubId = typeof body?.clubId === "string" ? body.clubId : ""
   if (!UUID.test(clubId)) return fail("invalid")
   const member = await db.membership(userId, clubId)
@@ -273,7 +273,8 @@ async function testTool(req: ClubRequest, db: ClubDb, userId: string): Promise<R
     const audit: TestAuditNote = { userId, personId: member.person_id, tool, ...(tool === "clock" ? { date: next.today } : {}) }
     if (await db.saveTestChange(clubId, row.version, next, name, audit)) {
       const saved: ClubRow = { ...row, state: next, name, version: row.version + 1 }
-      return ok({ ok: true, snapshot: snapshot(saved, member.person_id, gate, { ok: true, personId: member.person_id }, req.now) } satisfies TestToolResponse)
+      const actor = actorFor(next, member.person_id, body?.actAs, gate)
+      return ok({ ok: true, snapshot: snapshot(saved, member.person_id, gate, actor.ok ? actor : { ok: true, personId: member.person_id }, req.now) } satisfies TestToolResponse)
     }
     if ((await db.membership(userId, clubId))?.person_id !== member.person_id) return fail("not_member")
   }

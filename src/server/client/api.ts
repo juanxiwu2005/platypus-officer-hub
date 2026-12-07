@@ -22,7 +22,7 @@ export interface ClubApi {
   seats(invite: string, signal?: AbortSignal): Promise<SeatsResponse>
   join(invite: string, person: string, signal?: AbortSignal): Promise<{ ok: true; snapshot: ClubSnapshot }>
   /** The test tools (POST /test/reset, /test/fresh, /test/clock); `date` is the club date for the clock. */
-  test(kind: TestToolKind, clubId: string, date?: string): Promise<TestToolResponse>
+  test(kind: TestToolKind, clubId: string, date?: string, actAs?: string): Promise<TestToolResponse>
 }
 
 const WAIT_MS = 20_000
@@ -91,6 +91,6 @@ export function clubApi(token: () => Promise<string | null>, base = "/api/club",
     // Readable before sign-in: an invite link shows its club's name and open seats first.
     seats: (invite, signal) => call(`seats?invite=${encodeURIComponent(invite)}`, undefined, { anonymous: true, signal }),
     join: (invite, person, signal) => call("join", { invite, person }, { signal }),
-    test: (kind, clubId, date) => call(`test/${kind}`, date === undefined ? { clubId } : { clubId, date }),
+    test: (kind, clubId, date, actAs) => call(`test/${kind}`, { clubId, ...(date === undefined ? {} : { date }), ...(actAs ? { actAs } : {}) }),
   }
 }

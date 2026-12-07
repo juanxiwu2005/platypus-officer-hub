@@ -1,19 +1,7 @@
-import { useCallback, useEffect, useState } from "react"
+import { useCallback } from "react"
 import { useStore } from "../../data/store"
-import { draftsAfterAction } from "../../reminders/draftLoader"
-import { useServerSession, type TestBridge } from "../../server/session"
+import { useServerSession, type TestViewResult } from "../../server/session"
 import { defaultViewerId } from "./viewAs"
-
-/** The member server mode is testing as (null: the own seat), following ClubSync. */
-function useActingAs(bridge: TestBridge | undefined): string | null {
-  const [acting, setActing] = useState(bridge?.actingAs ?? null)
-  useEffect(() => {
-    if (!bridge) return
-    setActing(bridge.actingAs)
-    return bridge.onActing(setActing)
-  }, [bridge])
-  return acting
-}
 
 export interface ViewAs {
   /** Whose own view this is: the president in the browser demo, the account's own seat in server mode. */
@@ -23,7 +11,7 @@ export interface ViewAs {
   /** Whether "View as" may be used: always in the browser demo; in server mode only while the server allows it. */
   allowed: boolean
   /** Show the app as this person; null (or `me`) goes back to your own view. */
-  switchTo: (personId: string | null) => void
+  switchTo: (personId: string | null) => Promise<TestViewResult>
 }
 
 /**
@@ -34,20 +22,16 @@ export interface ViewAs {
 export function useViewAs(): ViewAs {
   const { state, dispatch, getState } = useStore()
   const bridge = useServerSession()?.test
-  const acting = useActingAs(bridge)
   const me = bridge ? bridge.ownPersonId ?? undefined : defaultViewerId(state)
-  const switchTo = useCallback((personId: string | null) => {
-    if (bridge) {
-      const before = getState()
-      if (bridge.actAs(personId)) draftsAfterAction("setViewer", before, getState())
-      return
-    }
+  const switchTo = useCallback(async (personId: string | null): Promise<TestViewResult> => {
+    if (bridge) return bridge.actAs(personId)
     const target = personId ?? defaultViewerId(getState())
     if (target) dispatch({ type: "setViewer", viewerId: target })
+    return { ok: true }
   }, [bridge, dispatch, getState])
   return {
     me,
-    current: bridge ? acting ?? me ?? state.viewerId : state.viewerId,
+    current: state.viewerId,
     allowed: bridge ? bridge.testViewAs && !!bridge.ownPersonId : true,
     switchTo,
   }

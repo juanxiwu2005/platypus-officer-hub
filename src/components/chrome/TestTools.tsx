@@ -120,6 +120,13 @@ export function TestTools({ onNotice }: { onNotice: (message: string) => void })
   const lead = !demo || canNudge
 
   const done = () => close(true)
+  const switchView = async (personId: string | null) => {
+    setBusy(true); setError("")
+    const result = await viewAs.switchTo(personId)
+    setBusy(false)
+    if (result.ok) done()
+    else setError(result.message)
+  }
   const mark = (start: number | null) => {
     taskMarks(getLog(), start, Date.now(), routeOf(window.location.hash).path).forEach(logUi)
     setTask(currentTask(getLog())?.task ?? null)
@@ -171,7 +178,7 @@ export function TestTools({ onNotice }: { onNotice: (message: string) => void })
             const role = viewerRole(state, p)
             // The seat's name comes from what it shows (name, "You", role), so the spoken name always matches the visible text.
             return <button key={p.id} type="button" className="test-seat" aria-pressed={p.id === viewAs.current} data-seat={`${p.name || p.id}${role ? ` · ${role}` : ""}`} data-testid={`view-as-${p.id}`}
-              onClick={() => { viewAs.switchTo(p.id === viewAs.me ? null : p.id); done() }}>
+              disabled={busy} onClick={() => void switchView(p.id === viewAs.me ? null : p.id)}>
               <span aria-hidden="true"><Avatar name={p.name || p.id} size="sm" /></span>
               <span className="test-seat-text"><span className="test-seat-name">{p.name || p.id}{p.id === viewAs.me && <>{" "}<span className="pill sm test-you">{words.you}</span></>}</span>{" "}<span className="small muted">{role}</span></span>
             </button>

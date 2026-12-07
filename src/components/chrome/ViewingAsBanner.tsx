@@ -20,9 +20,18 @@ export function ViewingAsBanner() {
   const server = useServerSession()
   const { me, current, switchTo } = useViewAs()
   const [hidden, setHidden] = useState(readHidden)
+  const [pending, setPending] = useState(false)
+  const [error, setError] = useState("")
   const person = state.people.find(p => p.id === current)
   const show = !!person && !!me && person.id !== me && (!!server || !hidden.includes(person.id))
   const backToPill = () => document.querySelector<HTMLButtonElement>("[data-testid=test-tools]")?.focus()
+  const back = async () => {
+    setPending(true); setError("")
+    const result = await switchTo(null)
+    setPending(false)
+    if (result.ok) backToPill()
+    else setError(result.message)
+  }
   const hide = () => {
     if (!person) return
     const next = [...hidden, person.id]
@@ -34,7 +43,8 @@ export function ViewingAsBanner() {
   return <div className="viewing-as-slot" role="status" data-testid="viewing-as-slot">
     {show && <div className={`viewing-as${server ? " testing-as" : ""}`} data-testid="viewing-as">
       <p>Viewing as <b>{person.name || person.id}</b>{role ? ` · ${role}` : ""}</p>
-      <button type="button" className="btn small" data-testid="back-to-me" onClick={() => { switchTo(null); backToPill() }}>Back to me</button>
+      <button type="button" className="btn small" data-testid="back-to-me" disabled={pending} onClick={() => void back()}>Back to me</button>
+      {error && <p className="small" role="alert">{error}</p>}
       {!server && <button type="button" className="btn btn-quiet icon-btn viewing-as-hide" aria-label="Hide this notice" data-testid="viewing-as-hide" onClick={hide}>
         <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5.5 5.5l9 9M14.5 5.5l-9 9" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" /></svg>
       </button>}
