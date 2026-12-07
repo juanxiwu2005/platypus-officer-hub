@@ -841,6 +841,10 @@ export interface ChangeSet {
 }
 
 export interface DemoState {
+  /** Marks a server read model with authoritative stored dates and scoped personal inputs. */
+  memberSnapshot?: true
+  /** Server snapshot only: the people the lead may recognize this week. */
+  weeklyRecognition?: string[]
   taskAccessGrants?: import("../reminders/accessContracts").TaskAccessGrant[]
   /** Versioned rule reminders; legacy saves require an explicit upgrade to complete-mail delivery. */
   reminderRuntime?: import("../reminders/contracts").ReminderRuntime
@@ -901,6 +905,8 @@ export interface DemoState {
    * by person id. Optional: absent in older saves, read as empty. Ids only, never text, and never sent to the AI.
    */
   learning?: LearningBook
+  /** Server snapshot only: counts visible to people taking part in an active handover. */
+  handoverLearningSummary?: Record<string, { read: number; readings: number; cards: number; required: number }>
 }
 
 /**

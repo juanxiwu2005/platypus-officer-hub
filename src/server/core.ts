@@ -1,15 +1,15 @@
-import { withoutPresidentHandoffReviews } from "../data/presidentHandoff"
 import { reducer, withOrgSettingsDefaults, type Action } from "../data/store"
 import { seedDemo } from "../data/seed"
 import { clubDraft } from "../data/settings"
 import { isOfficer, isPresident } from "../data/permissions"
-import { withPermissionMap } from "../data/capabilities"
+import { can, withPermissionMap } from "../data/capabilities"
 import { withWorkflowTeams } from "../data/workflowTeamDefaults"
 import type { DemoState } from "../data/types"
 import { withStandardTemplateName } from "../data/workflowTemplates"
 import { validDate } from "../lib/commands"
 import { daysBetween } from "../lib/dates"
 import { reminderActionEligible, stampAutomaticActivation } from "../reminders/activation"
+import { memberView } from "./memberView"
 import { MAX_ACTIONS_PER_REQUEST, MAX_CLOCK_DAYS, SERVER_REFUSED_ACTIONS, type CreateRequest } from "./contract"
 
 /**
@@ -56,12 +56,16 @@ function asLead(state: DemoState, days: number): DemoState | null {
   return null
 }
 
-/** What the server does to an action before running it: the invite code on saveProfile acts for another person, so it is dropped. */
-export function serverAction(action: Action): Action {
+/** Bind private drafts to the effective member and remove demo-only profile delegation. */
+export function serverAction(action: Action, personId: string): Action {
   if (action.type === "saveProfile" && action.invite !== undefined) {
     const { invite: _invite, ...own } = action
     void _invite
     return own
+  }
+  if (action.type === "draftChanges") {
+    const { id, sentence, ops, workflowChoices, formInputs, source } = action.changeSet
+    return { ...action, changeSet: { id, sentence, ops, workflowChoices, formInputs, source, by: personId, status: "pending" } }
   }
   return action
 }
@@ -83,9 +87,12 @@ export function applyForPerson(state: DemoState, personId: string, actions: read
   const refused: number[] = []
   actions.forEach((raw, index) => {
     if (!isAction(raw) || SERVER_REFUSED_ACTIONS.has(raw.type)) { refused.push(index); return }
+    if ((raw.type === "recordReminderBatch" || raw.type === "recordReminderDigests") && !can(current, "reminders.edit")) { refused.push(index); return }
+    if (raw.type === "reviewChange" && !can(current, "changes.approve")
+      && current.changeSets.find(change => change.id === raw.id)?.by !== personId) { refused.push(index); return }
     if (!reminderActionEligible(current, raw, now)) { refused.push(index); return }
     let next: DemoState
-    try { next = reducer(current, serverAction(raw)) } catch { refused.push(index); return }
+    try { next = reducer(current, serverAction(raw, personId)) } catch { refused.push(index); return }
     next = stampAutomaticActivation(current, next, now)
     if (next === current) { refused.push(index); return }
     // A reducer path that changes who is viewing would act for someone else next time.
@@ -164,22 +171,9 @@ export function validActions(value: unknown): value is Action[] {
   return Array.isArray(value) && value.length >= 1 && value.length <= MAX_ACTIONS_PER_REQUEST && value.every(isAction)
 }
 
-/**
- * The club as one member sees it: the same record with viewerId set to their person. A calendar link is a secret (DECISIONS §9c):
- * each account receives only its own (`ownerId`, the signed-in seat, also while viewing as someone else in a test club).
- * The post-handover checklist belongs to the sitting President, including when the office passes to a different account.
- */
+/** The signed-in member's authorized browser snapshot, including during a test-only member switch. */
 export function personalize(state: DemoState, personId: string, ownerId: string = personId): DemoState {
-  const people = state.people.some(p => p.calendarLink !== undefined && p.id !== ownerId)
-    ? state.people.map(p => {
-      if (p.calendarLink === undefined || p.id === ownerId) return p
-      const { calendarLink: _secret, ...rest } = p
-      void _secret
-      return rest
-    })
-    : state.people
-  const view = personId === ownerId && isPresident(state, personId) ? state : withoutPresidentHandoffReviews(state)
-  return { ...view, people, viewerId: personId }
+  return memberView(state, personId, ownerId)
 }
 
 /** Whether `personId` is a seat an invite may claim: a current officer in the club's record. */
