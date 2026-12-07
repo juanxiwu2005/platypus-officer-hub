@@ -1,5 +1,6 @@
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
+import { SETTINGS_DRAFTS_KEY, tabSettingsDrafts } from "../../components/settings/draftRecovery"
 import { ServerRoot } from "./ServerRoot"
 import { serverCopy as c } from "./copy"
 
@@ -33,6 +34,7 @@ const boot = (snapshot: unknown) => new Response(JSON.stringify({ ok: true, emai
 afterEach(() => {
   cleanup()
   window.localStorage.clear()
+  window.sessionStorage.clear()
   window.history.replaceState(null, "", "/")
   vi.unstubAllGlobals()
   vi.clearAllMocks()
@@ -67,6 +69,16 @@ describe("server startup", () => {
 
     expect(screen.getByTestId("sign-in-password")).toBeTruthy()
     expect(fake.finishWorkspace).not.toHaveBeenCalled()
+  })
+
+  it("removes an orphaned seat's recovery draft when the restored session is no longer a club member", async () => {
+    fake.start.mockResolvedValue(signedIn)
+    const account = { accountId: "account", clubId: "club", personId: "seat" }
+    tabSettingsDrafts(account, () => true).stage("about-me", { name: "Before" }, { name: "My draft" })
+    vi.stubGlobal("fetch", async () => new Response(JSON.stringify({ ok: false, reason: "not_member", message: "Club membership was removed." }), { status: 403 }))
+    render(<ServerRoot config={config} />)
+    await screen.findByText("Club membership was removed.")
+    expect(sessionStorage.getItem(SETTINGS_DRAFTS_KEY)).toBeNull()
   })
 
   it("keeps password recovery ahead of opening the remembered club", async () => {

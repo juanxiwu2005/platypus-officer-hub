@@ -98,6 +98,7 @@ export function ServerRoot({ config }: { config: ServerConfig }) {
       if (!signal.aborted) setPhase({ kind: "signin", error: null })
       return
     }
+    if (e instanceof ClubApiError && e.reason === "not_member") clearSettingsDrafts()
     if (e instanceof ClubApiError && e.reason === "invalid" && inviteInAddress(window.location.hash)) {
       setPhase({ kind: "failed", message: c.join.invalid })
       return
