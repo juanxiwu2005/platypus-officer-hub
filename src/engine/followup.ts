@@ -1,6 +1,6 @@
 import type { DemoState, Node, ProtocolEntry, SilenceCase } from "../data/types"
 import { addDays, daysBetween } from "../lib/dates"
-import { applySchedule, computeSchedule } from "./schedule"
+import { appendScheduledFollowup, applySchedule, planTaskRecovery } from "./schedule"
 import { addNotices, leaders } from "../data/taskWorkflow"
 import { buildNudge } from "../lib/nudges"
 import { officers } from "../data/permissions"
@@ -115,7 +115,7 @@ function runStages(input: DemoState, n: Node, c: SilenceCase, stages: Stage[], t
     if (stage.kind === "recovery") {
       const retro = retroNode(n, c, scheduledOn)
       retroId = retro.id
-      if (!s.nodes.some(x => x.id === retro.id)) s = applySchedule({ ...s, nodes: [...s.nodes, retro] })
+      if (!s.nodes.some(x => x.id === retro.id)) s = appendScheduledFollowup(s, retro)
       const plan = recoveryPreview(s, n.id, scheduledOn)
       text = `Review a recovery timeline for “${n.title}”: start ${plan?.latestStart ?? "pending"}, club deadline ${plan?.club ?? "pending"}. The ASU deadline stays ${plan?.official ?? "not applicable"}. A private retro task is ready.`
       recipientIds = [...new Set([...lead, c.temporaryOwnerId ?? n.ownerId!])]
@@ -134,5 +134,5 @@ export function advanceClock(s: DemoState, days: number): DemoState {
   return next
 }
 export function recoveryPreview(s: DemoState, nodeId: string, from = s.today) {
-  return computeSchedule({ ...s, nodes: s.nodes.map(n => n.id === nodeId ? { ...n, recoveryFrom: from } : n) }).nodes[nodeId]
+  return planTaskRecovery(s, nodeId, from)
 }

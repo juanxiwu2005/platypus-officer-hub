@@ -760,11 +760,13 @@ function eventIssues(ctx: Ctx, ev: Event, nodes: Node[], out: Schedule, looped: 
   return issues
 }
 
-export function computeSchedule(state: DemoState): Schedule {
+function scheduleContext(state: DemoState): Ctx {
   const peopleById = new Map<string, Person>()
   for (const person of state.people) if (!peopleById.has(person.id)) peopleById.set(person.id, person)
-  const ctx: Ctx = { state, byId: new Map(state.nodes.map(n => [n.id, n])), peopleById, buffers: new Map() }
-  const out: Schedule = { nodes: {}, events: {} }
+  return { state, byId: new Map(state.nodes.map(node => [node.id, node])), peopleById, buffers: new Map() }
+}
+
+function groupScheduledTasks(state: DemoState) {
   const nodesByEvent = new Map<string, Node[]>(state.events.map(event => [event.id, []]))
   const standalone: Node[] = []
   for (const node of state.nodes) {
@@ -773,9 +775,61 @@ export function computeSchedule(state: DemoState): Schedule {
     if (group) group.push(node)
     else standalone.push(node)
   }
+  return { nodesByEvent, standalone }
+}
+
+export function computeSchedule(state: DemoState): Schedule {
+  const ctx = scheduleContext(state)
+  const out: Schedule = { nodes: {}, events: {} }
+  const { nodesByEvent, standalone } = groupScheduledTasks(state)
   for (const ev of state.events) planEvent(ctx, ev, nodesByEvent.get(ev.id)!, out)
   for (const node of standalone) planStandalone(ctx, node, out)
   return out
+}
+
+/** A recovery preview only needs its event and the earlier events that supply prerequisites to it. */
+export function planTaskRecovery(state: DemoState, nodeId: string, from: string): NodePlan | undefined {
+  const node = state.nodes.find(entry => entry.id === nodeId)
+  if (!node) return undefined
+  const next = { ...state, nodes: state.nodes.map(entry => entry.id === nodeId ? { ...entry, recoveryFrom: from } : entry) }
+  const ctx = scheduleContext(next)
+  const eventOrder = new Map(state.events.map((event, position) => [event.id, position]))
+  // Legacy duplicate IDs use the complete engine so its existing precedence is maintained.
+  if (ctx.byId.size !== next.nodes.length || eventOrder.size !== state.events.length) return computeSchedule(next).nodes[nodeId]
+  const target = ctx.byId.get(nodeId)!
+  const out: Schedule = { nodes: {}, events: {} }
+  const targetPosition = target.eventId && !target.clubTask ? eventOrder.get(target.eventId) : undefined
+  if (targetPosition === undefined) {
+    planStandalone(ctx, target, out)
+    return out.nodes[nodeId]
+  }
+  const { nodesByEvent } = groupScheduledTasks(next)
+  const include = new Set([state.events[targetPosition].id])
+  for (const eventId of include) {
+    const position = eventOrder.get(eventId)!
+    for (const task of nodesByEvent.get(eventId)!) {
+      for (const prerequisite of task.dependsOn) {
+        const parent = ctx.byId.get(prerequisite)
+        if (!parent?.eventId || parent.clubTask) continue
+        const earlier = eventOrder.get(parent.eventId)
+        if (earlier !== undefined && earlier < position) include.add(parent.eventId)
+      }
+    }
+  }
+  for (const event of state.events) if (include.has(event.id)) planEvent(ctx, event, nodesByEvent.get(event.id)!, out)
+  return out.nodes[nodeId]
+}
+
+function withPlan(node: Node, plan: NodePlan): Node {
+  if (node.officialDeadline === plan.official && node.clubDeadline === plan.club && node.latestStart === plan.latestStart) return node
+  return { ...node, officialDeadline: plan.official, clubDeadline: plan.club, latestStart: plan.latestStart }
+}
+
+/** Adding a follow-up task affects only its own dates. Earlier event planning never reads standalone plans. */
+export function appendScheduledFollowup(state: DemoState, node: Node): DemoState {
+  const out: Schedule = { nodes: {}, events: {} }
+  planStandalone(scheduleContext(state), node, out)
+  return { ...state, nodes: [...state.nodes, withPlan(node, out.nodes[node.id])] }
 }
 
 /** Write the engine's dates into the nodes. The store calls this after every change. */
@@ -785,9 +839,7 @@ export function applySchedule(state: DemoState): DemoState {
     ...state,
     nodes: state.nodes.map(n => {
       const p = s.nodes[n.id]
-      if (!p) return n
-      if (n.officialDeadline === p.official && n.clubDeadline === p.club && n.latestStart === p.latestStart) return n
-      return { ...n, officialDeadline: p.official, clubDeadline: p.club, latestStart: p.latestStart }
+      return p ? withPlan(n, p) : n
     }),
   }
 }

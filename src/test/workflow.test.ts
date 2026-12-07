@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 import { seedDemo } from "../data/seed"
 import { reducer } from "../data/store"
+import type { Node } from "../data/types"
 import { validateReply, safeLink } from "../data/taskWorkflow"
 import { computeSchedule } from "../engine/schedule"
 import { advanceClock, recoveryPreview } from "../engine/followup"
@@ -207,6 +208,25 @@ describe("private ten-day silence walkthrough", () => {
     expect(p.latestStart >= late.today).toBe(true)
     expect(p.latestStart).toBe("2026-11-09")
     expect(p.issues.some(i => i.code === "official_missed")).toBe(true)
+  })
+
+  it("matches full planning for recovery across earlier events and a linked standalone task", () => {
+    const events = [20, 21, 22].map(day => ({ ...s.events[0], id: `recovery-event-${day}`, date: `2027-01-${day}`, workflowRun: undefined }))
+    const base = clockCase().nodes[0]
+    const tasks: Node[] = [
+      { ...base, id: "prerequisite", eventId: events[0].id, dependsOn: [], clubDeadlineOverride: "2026-12-10" },
+      { ...base, id: "bridge", eventId: events[1].id, dependsOn: ["prerequisite"], clubDeadlineOverride: "2026-12-01" },
+      { ...base, id: "subject", eventId: events[2].id, dependsOn: ["bridge"], clubDeadlineOverride: "2026-12-01" },
+      { ...base, id: "linked-standalone", eventId: events[2].id, clubTask: true, dependsOn: ["subject"] },
+    ]
+    const state = { ...s, today: "2026-12-08", events, nodes: tasks }
+    expect(computeSchedule(state).nodes.subject.pushedBy).toBe("bridge")
+    for (const current of [state, { ...state, events: [...events].reverse() }]) {
+      for (const { id } of tasks) {
+        const nodes = tasks.map(node => node.id === id ? { ...node, recoveryFrom: state.today } : node)
+        expect(recoveryPreview(current, id)).toEqual(computeSchedule({ ...current, nodes }).nodes[id])
+      }
+    }
   })
   it("respects reminder caps, ignores backward/huge clock jumps, and prevents officer clock changes", () => {
     const base = clockCase()
