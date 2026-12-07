@@ -39,9 +39,10 @@ function editor() {
   const open = () => render(<SettingsDraftRecovery.Provider value={recovery}><StoreProvider initial={current} remote={remote}><WorkflowLibrary /></StoreProvider></SettingsDraftRecovery.Provider>)
   const name = () => screen.getByRole<HTMLInputElement>("textbox", { name: "Workflow name" })
   const type = (value: string) => fireEvent.change(name(), { target: { value } })
-  const otherDraft = (basedOn: SaveDraft) => reducer(current, { ...basedOn, draft: { ...basedOn.draft, name: "Different tab's change" } })
+  const otherDraft = (basedOn: SaveDraft, name = "Different tab's change") => reducer(current, { ...basedOn, draft: { ...basedOn.draft, name } })
+  const receive = (next: DemoState) => { act(() => { current = next; show?.(current) }) }
   const settle = async (index: number, accepted: boolean, next?: DemoState) => { await act(async () => writes[index].reply(accepted, next)) }
-  return { open, name, type, otherDraft, settle, writes, recovery, state: () => current }
+  return { open, name, type, otherDraft, receive, settle, writes, recovery, state: () => current }
 }
 
 describe("shared workflow draft editor", () => {
@@ -80,8 +81,16 @@ describe("shared workflow draft editor", () => {
     session.open()
     expect(session.name().value).toBe("Keep my latest text")
     expect(session.writes).toHaveLength(1)
-    fireEvent.click(screen.getByRole("button", { name: "Replace shared draft" }))
-    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Replace shared draft" }))
+    const offerReplace = () => fireEvent.click(screen.getByRole("button", { name: "Replace shared draft" }))
+    const confirmReplace = () => fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Replace shared draft" }))
+    offerReplace()
+    session.receive(session.otherDraft(session.writes[0].action, "Changed during confirmation"))
+    confirmReplace()
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("shared workflow changed"))
+    expect(session.writes).toHaveLength(1)
+    expect(session.name().value).toBe("Keep my latest text")
+    offerReplace()
+    confirmReplace()
     await waitFor(() => expect(session.writes).toHaveLength(2))
     expect(session.writes[1].action).toMatchObject({ draft: { name: "Keep my latest text" }, expected: { digest: expect.stringMatching(/^[a-f0-9]{64}$/) } })
     await session.settle(1, true)
