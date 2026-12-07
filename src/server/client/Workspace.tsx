@@ -79,7 +79,7 @@ export function Workspace({ state, sync, email, importRequest, onSignOut, onOthe
   }, [sync])
   const [dismissed, setDismissed] = useState<SyncStatus | null>(null)
   // The top bar's Test pill (components/chrome/TestTools.tsx) reads ClubSync and shows only what the server allows.
-  const session = useMemo(() => ({ email, menu: <AccountMenu email={email} onSignOut={onSignOut} />, test: sync, taskFiles: sync, submissionHistory: sync.submissionHistory,
+  const session = useMemo(() => ({ email, menu: <AccountMenu email={email} onSignOut={onSignOut} />, test: sync, taskFiles: sync, assignmentMail: sync, submissionHistory: sync.submissionHistory,
     ...(importRequest ? { playbookImport: playbookImportClient(importRequest, () => sync.actingAs ? null : sync.clubId, () => sync.refresh()) } : {}),
   }), [email, onSignOut, sync, importRequest])
   if (closed) return <AuthLayout title={status.kind === "signin" ? c.sync.signin : c.sync.removed}>

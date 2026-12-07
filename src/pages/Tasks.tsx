@@ -220,7 +220,7 @@ export function taskChip(state: { people: { id: string; name: string }[]; viewer
  */
 function EmailAsk({ nodeId, onDone }: { nodeId: string; onDone: (sent: string | null) => void }) {
   const { state, tryDispatch, confirmDispatch, serverBacked } = useStore()
-  const delivery = useServerSession()?.test?.canQueueAssignmentEmail === true
+  const delivery = useServerSession()?.assignmentMail?.canQueueAssignmentEmail === true
   const node = state.nodes.find(n => n.id === nodeId)
   const to = state.people.find(p => p.id === node?.ownerId)
   const send = useRef<HTMLButtonElement | null>(null)
