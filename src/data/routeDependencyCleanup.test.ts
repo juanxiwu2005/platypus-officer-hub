@@ -139,7 +139,7 @@ describe("route link cleanup: where it runs", () => {
   const legacyV2 = findWorkflowTemplateVersion(legacyState, ID)!
 
   it("on the server path: any applied action also cleans the club; a refused action leaves it as it was", () => {
-    const applied = applyForPerson(legacyState, "alex", [{ type: "setAi", enabled: !legacyState.aiEnabled }])
+    const applied = applyForPerson(legacyState, "alex", [{ type: "saveClubProfile", profile: { mission: "Practice event planning together." } }])
     expect(applied.refused).toEqual([])
     expect(depsOf(findWorkflowTemplateVersion(applied.state, ID)!)).toEqual(depsOf(v1))
     const refused = applyForPerson(legacyState, "alex", [{ type: "setDefaultWorkflowTemplate", id: "missing-template" }])
