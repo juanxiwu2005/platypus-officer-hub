@@ -17,7 +17,7 @@ test.skip(process.env.VITE_PLATYPUS_SERVER !== "on", "Requires the signed-in bui
 
 test("signs in with one bootstrap and confirms a settings edit before showing Saved", async ({ page }) => {
   const now = Date.now()
-  const state = seedDemo(dateIn(now, DEFAULT_TIME_ZONE), "v2")
+  const state = seedDemo(dateIn(DEFAULT_TIME_ZONE, now), "v2")
   const row: ClubRow = { id: clubId, name: state.org.name, invite_code: "8d534f27-d02a-454d-a9ef-7c0418d02421", state, version: 1, timezone: DEFAULT_TIME_ZONE }
   const member = { club_id: clubId, person_id: state.viewerId, is_admin: true }
   const user = { id: "fictional-officer", aud: "authenticated", role: "authenticated", email, app_metadata: {}, user_metadata: {}, created_at: new Date(now).toISOString() }
