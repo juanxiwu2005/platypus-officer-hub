@@ -35,10 +35,11 @@ const legacyFor = (state: BudgetState, event: Event) => state.funding.find(entry
 function allocationOf(event: Event, legacy?: Funding): FundingAllocation | undefined {
   if (event.fundingAllocation) return event.fundingAllocation
   if (!legacy) return undefined
-  const { eventId: _eventId, stage: _stage, ...allocation } = legacy
+  const { eventId: _eventId, stage: _stage, spent, ...allocation } = legacy
   void _eventId
   void _stage
-  return allocation
+  // An archived null means unreported spending; native allocations omit it until an amount is recorded.
+  return spent == null ? allocation : { ...allocation, spent }
 }
 
 /** A missing line list can come from an old save. An explicitly empty list records a real deletion. */

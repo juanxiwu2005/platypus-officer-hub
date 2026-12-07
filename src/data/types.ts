@@ -780,9 +780,10 @@ export interface FundingAllocation {
 }
 
 /** Historical funding from before allocations lived on their event. Read for compatibility. */
-export interface Funding extends FundingAllocation {
+export interface Funding extends Omit<FundingAllocation, "spent"> {
   eventId: string
   stage: FundingStage
+  spent?: number | null
 }
 
 export interface Rule {

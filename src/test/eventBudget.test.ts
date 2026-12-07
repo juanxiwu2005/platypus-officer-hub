@@ -114,6 +114,34 @@ describe("Event Budget", () => {
     expect(fundingMissing(aboveCap, "e-night")).toMatchObject({ text: expect.stringContaining("capped at $999") })
   })
 
+  it("edits archived funding with unreported spending without adding a null to the event allocation", () => {
+    const sample = seedDemo(undefined, "v2")
+    const eventId = "e-night"
+    const event = (state: typeof sample) => state.events.find(item => item.id === eventId)!
+    const funding = sample.funding.map(entry => entry.eventId === eventId ? { ...entry, spent: null } : entry)
+    const state = { ...sample, funding }
+    const allocation = budgetFor(state, event(state)).allocation!
+    expect(allocation).not.toHaveProperty("spent")
+    expect(aiSnapshot(state).funding).toContainEqual(expect.objectContaining({ eventId, spent: 0 }))
+    expect(reducer(state, { type: "fundingAmount", eventId, amount: allocation.amount })).toBe(state)
+
+    const editedAmount = reducer(state, { type: "fundingAmount", eventId, amount: 1300 })
+    const editedDate = reducer(state, { type: "fundingSpendBy", eventId, date: "2026-12-29" })
+    expect(event(editedAmount).fundingAllocation).toEqual({ ...allocation, amount: 1300 })
+    expect(event(editedDate).fundingAllocation).toEqual({ ...allocation, spendBy: "2026-12-29" })
+    for (const edited of [editedAmount, editedDate]) {
+      expect(event(edited).fundingAllocation).not.toHaveProperty("spent")
+      expect(edited.funding).toBe(funding)
+      expect(edited.funding.find(entry => entry.eventId === eventId)?.spent).toBeNull()
+    }
+
+    const reported = reducer(editedAmount, { type: "fundingSpend", eventId, spent: 110 })
+    expect(event(reported).fundingAllocation?.spent).toBe(110)
+    expect(reducer(reported, { type: "fundingAmount", eventId, amount: 109 })).toBe(reported)
+    const withReportedArchive = { ...sample, funding: funding.map(entry => entry.eventId === eventId ? { ...entry, spent: 0 } : entry) }
+    expect(event(reducer(withReportedArchive, { type: "fundingAmount", eventId, amount: 1300 })).fundingAllocation?.spent).toBe(0)
+  })
+
   it("projects a legacy line once, respects an empty list, and restores the edited allocation on event undo", () => {
     const sample = seedDemo(undefined, "v2")
     const state = { ...sample, events: sample.events.map(event => event.id === "e-night" ? { ...event, budgetItems: undefined } : event) }

@@ -27,7 +27,8 @@ declare
     ],
     "nodes":[{"id":"second","eventId":"event","ownerId":"president","dependsOn":["first"],"status":"accepted"},
       {"id":"first","eventId":"event","dependsOn":[]},{"id":"legacy","dependsOn":null},{"id":"blank"}],
-    "funding":[{"eventId":"event","amount":99,"stage":"budget_approved","spendBy":null}],
+    "funding":[{"eventId":"event","amount":99,"stage":"budget_approved","spendBy":null},
+      {"eventId":"older-legacy","source":"usg","amount":80,"stage":"budget_approved","spendBy":null,"spent":null}],
     "notifications":[{"id":"notice","nodeId":"second","recipientId":"president","createdOn":"2026-12-07","read":false},
       {"id":"general","nodeId":"","recipientId":"president","kind":"cheer"}],
     "deletedEvent":{"event":{"id":"retained","budgetItems":[{"id":"archived"}]},"nodes":[{"id":"removed"}],"funding":[]}
@@ -89,10 +90,16 @@ begin
 
   changed := jsonb_set(jsonb_set(next_state, '{org,workflowTemplates,0,versions,0,name}', '"Later publication"'),
     '{events,0,budgetItems,0,pricePerUnit}', '8');
+  -- The first edit copies a legacy allocation without its unreported spent value.
+  changed := jsonb_set(changed, '{events,3,fundingAllocation}',
+    '{"source":"usg","amount":80,"spendBy":"2026-12-29"}');
   if public.save_club(club, 2, changed, 'Fictional club', account, 'president', array['saveEventBudget']) is distinct from 3::bigint
   then raise exception 'budget row update was refused'; end if;
   if public.restore_club_phase_b(club, 2, public.phase_b_base_state(next_state)) is not null
     or public.restore_club_phase_b(club, 3, public.phase_b_base_state(changed)) is distinct from changed
+    or public.club_phase_b_status(club) -> 'ready' is distinct from 'true'::jsonb
+    or (select spent_amount from public.club_event_budgets where club_id = club and event_id = 'older-legacy') is not null
+    or (select payload -> 'spent' from public.club_legacy_event_funding where club_id = club and event_id = 'older-legacy') is distinct from 'null'::jsonb
     or (select payload #>> '{workflowRun,snapshot,teams,0,name}' from public.club_events where club_id = club and id = 'event') is distinct from 'Original team'
     or (select ctid from public.club_tasks where club_id = club and id = 'first') is distinct from unchanged_task
   then raise exception 'the event snapshot, stale version guard, or row-delta write failed'; end if;
