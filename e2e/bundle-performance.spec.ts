@@ -10,7 +10,7 @@ async function attachJson(info: TestInfo, name: string, value: unknown) {
 
 const DEFERRED = /\/(?:pdf(?:[.-]|$)|mammoth)[^/]*\.(?:js|mjs)(?:\?|$)/i
 
-test("Today ships a small entry and requests no PDF or Word implementation", async ({ page }, info) => {
+test("Today stays within its JavaScript budget and requests no PDF or Word implementation", async ({ page }, info) => {
   const scripts: string[] = []
   page.on("request", request => {
     if (/\.(?:js|mjs)(?:\?|$)/.test(request.url())) scripts.push(request.url())
@@ -23,11 +23,11 @@ test("Today ships a small entry and requests no PDF or Word implementation", asy
   expect(entryUrl).toBeTruthy()
   const entry = await page.request.get(entryUrl!)
   const bytes = (await entry.body()).byteLength
-  // 550,000 since 2026-11-16 (Juanxi, option A): the reminder centre home page, the task form with an owner and the one-Due helpers ship
-  // in this file; the merged feedback-fix branch measured 534,408. 520,000 from 2026-11-09 (Handoff rules in the store); before that 500,000.
-  expect(bytes).toBeLessThan(550_000)
   const initialScripts = await Promise.all([...new Set(scripts)].map(async url => ({ url, bytes: (await (await page.request.get(url)).body()).byteLength })))
   const totalInitialJsBytes = initialScripts.reduce((total, script) => total + script.bytes, 0)
+  // Keep the approved per-chunk limit after separating the entry and work area, and budget their initial total too.
+  expect(Math.max(...initialScripts.map(script => script.bytes))).toBeLessThan(550_000)
+  expect(totalInitialJsBytes).toBeLessThan(900_000)
   // Home interactions remain immediately available without a route download.
   await viewAs(page, "maya")
   await expectViewer(page, "maya")

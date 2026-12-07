@@ -1,15 +1,9 @@
 import { Component, StrictMode, type ErrorInfo, type ReactNode } from "react"
 import { createRoot } from "react-dom/client"
-// HashRouter keeps every page under /#/..., so Netlify never needs a catch-all redirect
-// that could shadow /api/* or /legacy/ (plan §12).
-import { HashRouter } from "react-router-dom"
-import App from "./App"
-import { StoreProvider } from "./data/store"
-import { UiLogger } from "./components/UiLogger"
 import { errorLine, isChunkLoadError, loadFresh, reloadForNewVersion, stripFreshParam } from "./lib/chunkReload"
 import { serverBuild } from "./server/session"
 import "./styles.css"
-import "./styles/index.css"
+import "./styles/dx-00-tokens.css"
 
 /**
  * Clear the saved demo without going through the store: when the saved state is the thing that
@@ -70,18 +64,8 @@ const root = document.getElementById("root")
 if (root) {
   stripFreshParam()
   const app = createRoot(root)
-  // Server mode (docs/server-migration/PLAN.md) loads its own chunk: sign-in, then the club from the server.
-  if (serverBuild()) void import("./server/client/boot").then(m => m.boot(app, ErrorBoundary)).catch(() => { if (!reloadForNewVersion()) app.render(<p role="alert">Platypus could not load. Check the connection, then reload.</p>) })
-  else app.render(
-    <StrictMode>
-      <ErrorBoundary>
-        <StoreProvider>
-          <HashRouter>
-            <UiLogger />
-            <App />
-          </HashRouter>
-        </StoreProvider>
-      </ErrorBoundary>
-    </StrictMode>,
-  )
+  const start = serverBuild()
+    ? import("./server/client/boot").then(m => m.boot(app, ErrorBoundary))
+    : import("./DemoRoot").then(m => app.render(<StrictMode><ErrorBoundary><m.DemoRoot /></ErrorBoundary></StrictMode>))
+  void start.catch(() => { if (!reloadForNewVersion()) app.render(<p role="alert">Platypus could not load. Check the connection, then reload.</p>) })
 }

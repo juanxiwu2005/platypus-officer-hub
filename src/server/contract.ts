@@ -39,9 +39,17 @@ export interface MeResponse {
   clubs: Membership[]
 }
 
+/** GET /api/club/bootstrap: the verified account and its preferred or first club, if any. */
+export interface BootstrapResponse {
+  ok: true
+  email: string | null
+  snapshot: ClubSnapshot | null
+}
+
 /**
  * GET /api/club/load?club=<id>&since=<version>[&actAs=<person>]: `unchanged` when the server's version equals `since`.
  * An `actAs` the server does not allow is ignored: the club loads as the account's own seat.
+ * With `seat` set to the cached snapshot's personId, a matching version can be checked without loading the snapshot.
  */
 export type LoadResponse = { ok: true; snapshot: ClubSnapshot } | { ok: true; unchanged: true; version: number }
 

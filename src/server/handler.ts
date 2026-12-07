@@ -2,7 +2,7 @@ import { stampAutomaticActivation } from "../reminders/activation"
 import "../data/runFlow" // Register the event editor reducer in this server entry too.
 import type { DemoState } from "../data/types"
 import type { TestToolKind } from "../data/store"
-import type { ActionsResponse, ClubError, ClubErrorReason, ClubSnapshot, LoadResponse, MeResponse, SeatsResponse, TestToolResponse } from "./contract"
+import type { ActionsResponse, BootstrapResponse, ClubError, ClubErrorReason, ClubSnapshot, LoadResponse, MeResponse, SeatsResponse, TestToolResponse } from "./contract"
 import { actorFor, applyForPerson, catchUpToday, claimableSeat, dateIn, DEFAULT_TIME_ZONE, mayTestViewAs, mayUseTestTools, moveClubClock, newClub, personalize, rebuildClub, validActions, type Actor, type TestGate } from "./core"
 
 /**
@@ -23,6 +23,12 @@ export interface ClubRow {
    * absent counts as false.
    */
   is_test?: boolean
+}
+
+export interface ClubVersion {
+  version: number
+  timezone: string
+  today: string | null
 }
 
 export interface MemberRow {
@@ -47,6 +53,10 @@ export interface ClubDb {
   userFromToken(token: string): Promise<{ id: string; email: string | null } | null>
   memberships(userId: string): Promise<(MemberRow & { name: string })[]>
   membership(userId: string, clubId: string): Promise<MemberRow | null>
+  /** The signed-in account's membership and snapshot, joined in a single database query. */
+  bootstrapMemberships?(userId: string): Promise<(MemberRow & { club: ClubRow })[]>
+  /** An account's membership and the bound club's version and date, read together without pulling its state. */
+  memberClubVersion?(userId: string, clubId: string): Promise<(MemberRow & { club: ClubVersion }) | null>
   loadClub(clubId: string): Promise<ClubRow | null>
   clubByInvite(invite: string): Promise<ClubRow | null>
   /**
@@ -72,7 +82,7 @@ export interface ClubDb {
 
 export interface Reply { status: number; body: unknown }
 
-export type ClubOp = "me" | "load" | "actions" | "create" | "join" | "seats" | "test_reset" | "test_fresh" | "test_clock"
+export type ClubOp = "me" | "bootstrap" | "load" | "actions" | "create" | "join" | "seats" | "test_reset" | "test_fresh" | "test_clock"
 
 const MESSAGES: Record<ClubErrorReason, string> = {
   signin: "Sign in again to continue.",
@@ -123,23 +133,43 @@ export async function handleClub(req: ClubRequest, db: ClubDb): Promise<Reply> {
       const rows = await db.memberships(user.id)
       return ok({ ok: true, userId: user.id, email: user.email, clubs: rows.map(r => ({ clubId: r.club_id, name: r.name, personId: r.person_id, isAdmin: r.is_admin })) } satisfies MeResponse)
     }
+    case "bootstrap": {
+      const preferred = req.query?.get("club")
+      const memberships = db.bootstrapMemberships ? await db.bootstrapMemberships(user.id)
+        : (await db.memberships(user.id)).map(member => ({ ...member, club: undefined }))
+      const member = memberships.find(row => row.club_id === preferred) ?? memberships[0]
+      if (!member) return ok({ ok: true, email: user.email, snapshot: null } satisfies BootstrapResponse)
+      const loaded = await loadForMember(req, db, member, actor => note(member.person_id, [], actor), { initial: member.club })
+      if (!loaded) return fail("busy")
+      if (loaded === "refused") return fail("not_member")
+      return ok({ ok: true, email: user.email, snapshot: snapshot(loaded.row, member.person_id, gateFor(req, loaded.row), loaded.actor, req.now) } satisfies BootstrapResponse)
+    }
     case "load": {
       const clubId = req.query?.get("club") ?? ""
       if (!UUID.test(clubId)) return fail("invalid")
-      const member = await db.membership(user.id, clubId)
-      if (!member) return fail("not_member")
-      // A test-mode actAs the server does not allow is ignored here: the club loads as the account's own seat.
-      const own: Actor = { ok: true, personId: member.person_id }
-      const seen: { actor: Actor } = { actor: own }
-      const saved = await saveWith(db, clubId, (state, row) => {
-        const actor = actorFor(state, member.person_id, req.query?.get("actAs") ?? undefined, gateFor(req, row))
-        seen.actor = actor.ok ? actor : own
-        return state
-      }, req.now, () => note(member.person_id, [], seen.actor))
-      if (!saved || saved === "refused") return fail("busy")
+      const actAs = req.query?.get("actAs") ?? undefined
       const since = Number(req.query?.get("since"))
-      if (Number.isInteger(since) && since === saved.row.version) return ok({ ok: true, unchanged: true, version: since } satisfies LoadResponse)
-      return ok({ ok: true, snapshot: snapshot(saved.row, member.person_id, gateFor(req, saved.row), seen.actor, req.now) } satisfies LoadResponse)
+      const seat = req.query?.get("seat")
+      const canCheckVersion = Number.isSafeInteger(since) && since > 0 && !actAs && !req.testViewAs && !req.testTools
+      let member: MemberRow | null
+      if (canCheckVersion && seat && db.memberClubVersion) {
+        const current = await db.memberClubVersion(user.id, clubId)
+        if (current?.person_id === seat && current.club.version === since && current.club.today !== null
+          && current.club.today >= dateIn(current.club.timezone, req.now)) {
+          return ok({ ok: true, unchanged: true, version: since } satisfies LoadResponse)
+        }
+        member = current
+      } else {
+        member = await db.membership(user.id, clubId)
+      }
+      if (!member) return fail("not_member")
+      const loaded = await loadForMember(req, db, member, actor => note(member.person_id, [], actor), { actAs })
+      if (!loaded) return fail("busy")
+      if (loaded === "refused") return fail("not_member")
+      if (canCheckVersion && since === loaded.row.version && (!seat || seat === member.person_id)) {
+        return ok({ ok: true, unchanged: true, version: since } satisfies LoadResponse)
+      }
+      return ok({ ok: true, snapshot: snapshot(loaded.row, member.person_id, gateFor(req, loaded.row), loaded.actor, req.now) } satisfies LoadResponse)
     }
     case "actions": {
       const body = req.body as { clubId?: unknown; actions?: unknown; actAs?: unknown } | undefined
@@ -226,6 +256,22 @@ async function testTool(req: ClubRequest, db: ClubDb, userId: string): Promise<R
   return fail("busy")
 }
 
+/** Verify the bound seat and compute the authorized view while loading or advancing the club date. */
+async function loadForMember(req: ClubRequest, db: ClubDb, member: MemberRow, audit: (actor: Actor) => AuditNote,
+  { initial, actAs }: { initial?: ClubRow; actAs?: string }): Promise<{ row: ClubRow; actor: Actor } | "refused" | null> {
+  const own: Actor = { ok: true, personId: member.person_id }
+  let seen: Actor = own
+  const result = await saveWith(db, member.club_id, (state, row) => {
+    if (!row.state.people.some(person => person.id === member.person_id)) return null
+    const actor = actorFor(state, member.person_id, actAs, gateFor(req, row))
+    // An unavailable test viewer falls back to the account's real seat on a read.
+    seen = actor.ok ? actor : own
+    return state
+  }, req.now, () => audit(seen), initial)
+  if (!result || result === "refused") return result
+  return { row: result.row, actor: seen }
+}
+
 /** The club for one member. With an actor acting as someone else, the state is that person's view and `actingAs` names them. */
 function snapshot(row: Pick<ClubRow, "id" | "version" | "state">, personId: string, gate: TestGate, actor: Actor, serverNow: number): ClubSnapshot {
   const actingAs = actor.ok ? actor.actingAs : undefined
@@ -259,9 +305,9 @@ async function openSeats(req: ClubRequest, db: ClubDb): Promise<Reply> {
  * SAVE_ATTEMPTS lost races, and "refused" (nothing written) when `change` returns null. An unchanged club is not written.
  * `audit` is read after `change`, so it can name who the change ran as.
  */
-async function saveWith(db: ClubDb, clubId: string, change: (state: DemoState, row: ClubRow) => DemoState | null, now: number, audit: () => AuditNote): Promise<{ row: ClubRow } | "refused" | null> {
+async function saveWith(db: ClubDb, clubId: string, change: (state: DemoState, row: ClubRow) => DemoState | null, now: number, audit: () => AuditNote, initial?: ClubRow): Promise<{ row: ClubRow } | "refused" | null> {
   for (let attempt = 0; attempt < SAVE_ATTEMPTS; attempt++) {
-    const row = await db.loadClub(clubId)
+    const row = attempt === 0 && initial ? initial : await db.loadClub(clubId)
     if (!row) return null
     const dated = catchUpToday(row.state, dateIn(row.timezone, now))
     const next = change(dated, row)

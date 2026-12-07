@@ -1,0 +1,119 @@
+import { useEffect, useMemo, useState } from "react"
+import { HashRouter } from "react-router-dom"
+import App from "../../App"
+import { UiLogger } from "../../components/UiLogger"
+import { seedDemo } from "../../data/seed"
+import { StoreProvider, useStore } from "../../data/store"
+import type { DemoState } from "../../data/types"
+import { looksLikeCalendarLink, readCalendarLink, saveCalendarLink } from "../../lib/calendarLink"
+import { FOUNDER_START } from "../../onboarding/target"
+import type { ClubSnapshot } from "../contract"
+import { arizonaToday } from "../core"
+import { ServerSessionContext } from "../session"
+import type { ClubApi } from "./api"
+import { fill, serverCopy as c } from "./copy"
+import { playbookImportClient, type ImportRequest } from "./playbookImport"
+import { ClubSync, POLL_MS, type SyncStatus } from "./sync"
+import "../../styles/index.css"
+
+export interface WorkspaceData { state: DemoState; sync: ClubSync }
+
+export function createWorkspace(api: ClubApi, snapshot: ClubSnapshot | null): WorkspaceData {
+  return { state: snapshot?.state ?? blankStart(arizonaToday(Date.now())), sync: new ClubSync(api, snapshot) }
+}
+
+/**
+ * A calendar link an earlier build kept only in this browser moves to the account once (DECISIONS.md §9c, REVIEW.md §7), so it follows
+ * the officer to any device, and the browser copy is then removed. Only for the signed-in seat, never while viewing as someone else,
+ * and only when the account has never set a link (`calendarLink` absent; "" means it was removed on purpose).
+ */
+export function MoveCalendarLink({ sync }: { sync: Pick<ClubSync, "ownPersonId" | "actingAs"> }) {
+  const { state, trySave } = useStore()
+  const own = sync.ownPersonId
+  const me = own ? state.people.find(p => p.id === own) : undefined
+  const unset = !!me && !sync.actingAs && state.viewerId === own && me.calendarLink === undefined
+  useEffect(() => {
+    if (!unset || !own) return
+    const link = readCalendarLink(own).trim()
+    if (!link || !looksLikeCalendarLink(link)) return
+    if (trySave({ type: "saveCalendarLink", personId: own, link }).ok) saveCalendarLink(own, "")
+  }, [unset, own, trySave])
+  return null
+}
+
+export function Workspace({ state, sync, email, importRequest, onSignOut, onOtherClub }: WorkspaceData & {
+  email: string | null
+  importRequest?: ImportRequest
+  onSignOut: () => void
+  onOtherClub: () => void
+}) {
+  const [status, setStatus] = useState<SyncStatus>(sync.status)
+  useEffect(() => sync.onStatus(setStatus), [sync])
+  // The founder's setup was refused because this account already has a club (e.g. one created in another tab).
+  useEffect(() => { if (status.kind === "otherClub") onOtherClub() }, [status, onOtherClub])
+  // Other officers' changes: on focus, when the tab becomes visible, and every POLL_MS while it is visible.
+  useEffect(() => {
+    const refresh = () => { if (document.visibilityState === "visible") void sync.refresh() }
+    const timer = setInterval(refresh, POLL_MS)
+    window.addEventListener("focus", refresh)
+    document.addEventListener("visibilitychange", refresh)
+    return () => { clearInterval(timer); window.removeEventListener("focus", refresh); document.removeEventListener("visibilitychange", refresh) }
+  }, [sync])
+  // Before the club exists, only the founder's setup is open.
+  useEffect(() => {
+    const keep = () => { if (!sync.clubId && !sync.busy && !window.location.hash.startsWith("#/welcome/founder")) window.location.hash = `#${FOUNDER_START}` }
+    window.addEventListener("hashchange", keep)
+    return () => window.removeEventListener("hashchange", keep)
+  }, [sync])
+  const [dismissed, setDismissed] = useState<SyncStatus | null>(null)
+  // The top bar's Test pill (components/chrome/TestTools.tsx) reads ClubSync and shows only what the server allows.
+  const session = useMemo(() => ({ email, menu: <AccountMenu email={email} onSignOut={onSignOut} />, test: sync,
+    ...(importRequest ? { playbookImport: playbookImportClient(importRequest, () => sync.actingAs ? null : sync.clubId, () => sync.refresh()) } : {}),
+  }), [email, onSignOut, sync, importRequest])
+  return <ServerSessionContext.Provider value={session}>
+    <StoreProvider initial={state} initialLog={[]} remote={sync}>
+      <MoveCalendarLink sync={sync} />
+      <HashRouter>
+        <UiLogger />
+        <App />
+      </HashRouter>
+    </StoreProvider>
+    {status !== dismissed && <SyncLine status={status} onDismiss={() => setDismissed(status)} onSignInAgain={onSignOut} />}
+  </ServerSessionContext.Provider>
+}
+
+function SyncLine({ status, onDismiss, onSignInAgain }: { status: SyncStatus; onDismiss: () => void; onSignInAgain: () => void }) {
+  if (status.kind === "retrying") return <div role="status" className="save-status err server-sync" data-testid="server-sync">{c.sync.retrying}</div>
+  if (status.kind === "refused") return <div role="alert" className="save-status err server-sync" data-testid="server-sync">{c.sync.refused} <button type="button" className="btn small" onClick={onDismiss}>{c.sync.dismiss}</button></div>
+  if (status.kind === "signin") return <div role="alert" className="save-status err server-sync" data-testid="server-sync">{c.sync.signin} <button type="button" className="btn small" onClick={onSignInAgain}>{c.sync.signInAgain}</button></div>
+  if (status.kind === "removed") return <div role="alert" className="save-status err server-sync" data-testid="server-sync">{c.sync.removed}</div>
+  return null
+}
+
+function AccountMenu({ email, onSignOut }: { email: string | null; onSignOut: () => void }) {
+  return <div className="server-account" data-testid="server-account">
+    {email && <span className="small muted server-account-email" title={fill(c.account.label, { email })}>{email}</span>}
+    <button type="button" className="btn small" onClick={onSignOut} data-testid="sign-out">{c.account.signOut}</button>
+  </div>
+}
+
+/**
+ * What the founder's setup starts from before the club exists: the standard roles with only the founding member, whose name is left
+ * for them to type. No sample officer and none of the sample club's work is copied into a real club (Settings redesign §11.5): every
+ * other seat is open until the president names someone. The browser demo's sample club is not built from this.
+ */
+export function blankStart(today: string): DemoState {
+  const s = seedDemo(today, "v2")
+  const president = s.people.find(p => p.id === s.viewerId)
+  if (!president) return s
+  const { activity: _activity, cheers: _cheers, learning: _learning, playbook: _playbook, handoffHistory: _history, reminderRuntime: _reminders, taskAccessGrants: _access, ...rest } = s
+  void _activity; void _cheers; void _learning; void _playbook; void _history; void _reminders; void _access
+  return {
+    ...rest,
+    roles: s.roles.map(r => r.holderId === president.id ? r : { ...r, holderId: null }),
+    people: [{ ...president, name: "", email: "" }],
+    // The same records completeSetup starts empty (src/data/settings.ts): they belong to the sample club's people.
+    events: [], nodes: [], nudges: [], contributions: [], contacts: [], organizations: [], interactions: [], funding: [], handoff: null, handoffRoles: [],
+    roleTerms: [], archivedRoles: [], feedback: [], changeSets: [], extensionRequests: [], notifications: [], silenceCases: [], protocolLog: [], officerGrants: [],
+  }
+}

@@ -22,6 +22,7 @@ function setup(allow: { testViewAs?: boolean; testTools?: boolean }, answer?: (k
   const snapshot: ClubSnapshot = { clubId: CLUB, version: 1, personId: own, state, ...allow }
   const tests: { kind: string; date?: string }[] = []
   const api: ClubApi = {
+    bootstrap: async () => ({ ok: true, email: null, snapshot: null }),
     me: async () => { throw new Error("unused") },
     load: async () => ({ ok: true, unchanged: true, version: 1 }),
     actions: async () => { throw new Error("unused") },

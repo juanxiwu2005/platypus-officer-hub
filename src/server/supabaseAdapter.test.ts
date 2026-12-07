@@ -1,5 +1,8 @@
 // @vitest-environment node
 import { afterEach, describe, expect, it, vi } from "vitest"
+import type { Context } from "@netlify/functions"
+import clubFunction from "../../netlify/functions/club.mts"
+import { seedDemo } from "../data/seed"
 import { supabaseClubDb, supabaseConfig } from "../../netlify/lib/supabase.mts"
 import type { DemoState } from "../data/types"
 
@@ -19,7 +22,11 @@ function recordFetch(responses: unknown[]) {
 }
 const header = (call: Call, name: string) => (call.init.headers as Record<string, string>)[name]
 
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.unstubAllEnvs()
+  vi.useRealTimers()
+})
 
 describe("Supabase club adapter", () => {
   it("needs a Supabase address and a server key", () => {
@@ -47,6 +54,47 @@ describe("Supabase club adapter", () => {
     expect(calls[0].url).toBe(`${URL_}/auth/v1/user`)
     expect(header(calls[0], "authorization")).toBe("Bearer tok")
     expect(await db.userFromToken("expired")).toBeNull()
+  })
+
+  it("joins the verified account membership to its initial state or lightweight version fields", async () => {
+    const member = { club_id: "c1", person_id: "p1", is_admin: true }
+    const club = { id: "c1", name: "Fictional Guild", version: 9, timezone: "America/Phoenix", state: { today: "2026-12-07" } }
+    const meta = { version: 9, timezone: "America/Phoenix", today: "2026-12-07" }
+    const calls = recordFetch([[{ ...member, clubs: club }], [{ ...member, clubs: meta }]])
+    const db = supabaseClubDb({ url: URL_, key: "sb_secret_x" })
+    expect(await db.bootstrapMemberships!("u1")).toEqual([{ ...member, club }])
+    expect(await db.memberClubVersion!("u1", "c1")).toEqual({ ...member, club: meta })
+    expect(calls[0].url).toContain("clubs!inner(id,name,invite_code,state,version,timezone)")
+    expect(calls[0].url).toContain("user_id=eq.u1")
+    expect(calls[1].url).toContain("clubs!inner(version,timezone,today:state->>today)")
+    expect(calls[1].url).toContain("user_id=eq.u1&club_id=eq.c1")
+  })
+
+  it("turns off both test switches in the production function context", async () => {
+    vi.stubEnv("SUPABASE_URL", URL_)
+    vi.stubEnv("SUPABASE_SECRET_KEY", "sb_secret_x")
+    vi.stubEnv("PLATYPUS_TEST_TOOLS", "on")
+    vi.stubEnv("PLATYPUS_TEST_VIEW_AS", "on")
+    vi.useFakeTimers({ toFake: ["Date"] })
+    vi.setSystemTime(new Date("2026-12-07T19:00:00Z"))
+    const state = seedDemo("2026-12-07", "v2")
+    const id = "aaaaaaaa-0000-4000-8000-000000000001"
+    const row = { id, name: "Fictional Guild", version: 1, is_test: true, timezone: "America/Phoenix", state }
+    const membership = { club_id: id, person_id: state.viewerId, is_admin: true, clubs: row }
+    const auth = { id: "u1", email: "officer@example.test" }
+    const calls = recordFetch([auth, [membership], auth, [membership]])
+    const request = () => new Request("https://launch.example.test/api/club/bootstrap", {
+      headers: { authorization: "Bearer fictional-auth-token-for-tests" },
+    })
+    const context = (deploy: string) => ({ deploy: { context: deploy } }) as Context
+
+    const production = await (await clubFunction(request(), context("production"))).json()
+    const preview = await (await clubFunction(request(), context("deploy-preview"))).json()
+    expect(production.snapshot).not.toHaveProperty("testViewAs")
+    expect(production.snapshot).not.toHaveProperty("testTools")
+    expect(preview.snapshot).toMatchObject({ testViewAs: true, testTools: true })
+    expect(calls[1].url).not.toContain("is_test")
+    expect(calls[3].url).toContain("is_test")
   })
 
   it("saves through the database function with the version and an audit note (compare and swap)", async () => {

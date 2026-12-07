@@ -1,5 +1,5 @@
 import type { DemoState } from "../../src/data/types.ts"
-import type { ClubDb, ClubRow, MemberRow } from "../../src/server/handler.ts"
+import type { ClubDb, ClubRow, ClubVersion, MemberRow } from "../../src/server/handler.ts"
 
 /**
  * Supabase for /api/club/* (server migration step 1). Plain fetch, no client library. The secret key stays on the server:
@@ -56,6 +56,17 @@ export function supabaseClubDb(c: SupabaseConfig, options: { testTools?: boolean
     async membership(userId, clubId) {
       const rows = await rest<MemberRow[]>(c, `club_members?select=club_id,person_id,is_admin&user_id=${eq(userId)}&club_id=${eq(clubId)}`)
       return rows[0] ?? null
+    },
+    async bootstrapMemberships(userId) {
+      const rows = await rest<(MemberRow & { clubs: ClubRow })[]>(c, `club_members?select=club_id,person_id,is_admin,clubs!inner(${columns})&user_id=${eq(userId)}&order=joined_at.asc`)
+      return rows.map(({ clubs, ...member }) => ({ ...member, club: clubs }))
+    },
+    async memberClubVersion(userId, clubId) {
+      const [row] = await rest<(MemberRow & { clubs: ClubVersion })[]>(c,
+        `club_members?select=club_id,person_id,is_admin,clubs!inner(version,timezone,today:state->>today)&user_id=${eq(userId)}&club_id=${eq(clubId)}`)
+      if (!row) return null
+      const { clubs, ...member } = row
+      return { ...member, club: clubs }
     },
     async loadClub(clubId) {
       const rows = await rest<ClubRow[]>(c, `clubs?select=${columns}&id=${eq(clubId)}`)
