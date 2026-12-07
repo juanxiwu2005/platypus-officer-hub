@@ -23,8 +23,14 @@ export const onOrAfterWeekday = (s: string, wd: number): string => {
   return x
 }
 
-export const fmtShort = (s: string): string =>
-  fromISO(s).toLocaleDateString("en-US", { month: "short", day: "numeric" })
+// Scheduling explanations may format the same date pattern thousands of times on a rollover.
+const shortDate = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" })
+const longDate = new Intl.DateTimeFormat("en-US", { weekday: "short", month: "short", day: "numeric" })
 
-export const fmtLong = (s: string): string =>
-  fromISO(s).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" })
+function formatDate(s: string, formatter: Intl.DateTimeFormat): string {
+  const date = fromISO(s)
+  return Number.isNaN(date.getTime()) ? "Invalid Date" : formatter.format(date)
+}
+
+export const fmtShort = (s: string): string => formatDate(s, shortDate)
+export const fmtLong = (s: string): string => formatDate(s, longDate)
