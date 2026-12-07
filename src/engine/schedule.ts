@@ -88,10 +88,12 @@ const closedReason = (d: string) => HOLIDAYS[d] ?? (isWeekend(d) ? "weekend" : "
 interface Ctx {
   state: DemoState
   byId: Map<string, Node>
+  peopleById: Map<string, Person>
+  buffers: Map<Person | undefined, number>
 }
 
 function ownerOf(ctx: Ctx, n: Node): Person | undefined {
-  return n.ownerId ? ctx.state.people.find(p => p.id === n.ownerId) : undefined
+  return n.ownerId ? ctx.peopleById.get(n.ownerId) : undefined
 }
 
 /** Local, opt-out scheduling adjustment. Legacy records without a completion date do not train it. */
@@ -107,7 +109,11 @@ export function personalBuffer(state: DemoState, person?: Person) {
 
 function effortOf(ctx: Ctx, n: Node) {
   const p = ownerOf(ctx, n)
-  const buffer = personalBuffer(ctx.state, p).days
+  let buffer = ctx.buffers.get(p)
+  if (buffer === undefined) {
+    buffer = personalBuffer(ctx.state, p).days
+    ctx.buffers.set(p, buffer)
+  }
   const work: WorkDay = personalWorkDay(scheduledBusyWeeks(p))
   return { days: Math.max(0, n.estDays) + buffer, buffer, work, person: p }
 }
@@ -258,12 +264,10 @@ interface Rec {
   asu?: boolean
 }
 
-function planEvent(ctx: Ctx, ev: Event, out: Schedule) {
-  if (ev.workflowRun?.snapshot.milestoneGraph) { planMilestoneEvent(ctx, ev, out); return }
+function planEvent(ctx: Ctx, ev: Event, nodes: Node[], out: Schedule) {
+  if (ev.workflowRun?.snapshot.milestoneGraph) { planMilestoneEvent(ctx, ev, nodes, out); return }
   const { state } = ctx
   const sequential = ev.workflowRun?.snapshot.teamExecution === "sequential"
-  // A linked club task keeps its own due date (src/data/clubTasks.ts), so it is planned as a standalone task below.
-  const nodes = state.nodes.filter(n => n.eventId === ev.id && !n.clubTask)
   const { order, looped } = topoOrder(nodes)
   const ids = new Set(nodes.map(n => n.id))
   const children = new Map<string, string[]>(nodes.map(n => [n.id, []]))
@@ -422,9 +426,9 @@ function planEvent(ctx: Ctx, ev: Event, out: Schedule) {
 }
 
 /** New milestone versions pin their targets. Dependency conflicts become risks, never moving an event day or target. */
-function planMilestoneEvent(ctx: Ctx, ev: Event, out: Schedule) {
+function planMilestoneEvent(ctx: Ctx, ev: Event, nodes: Node[], out: Schedule) {
   const version = ev.workflowRun!.snapshot, graph = version.milestoneGraph!
-  const nodes = ctx.state.nodes.filter(node => node.eventId === ev.id && !node.clubTask), { order, looped } = topoOrder(nodes)
+  const { order, looped } = topoOrder(nodes)
   const invalid = workflowMilestoneGraphError(graph, version.steps, new Set(version.teams.map(team => team.id)))
   if (invalid) {
     for (const node of nodes) {
@@ -757,10 +761,20 @@ function eventIssues(ctx: Ctx, ev: Event, nodes: Node[], out: Schedule, looped: 
 }
 
 export function computeSchedule(state: DemoState): Schedule {
-  const ctx: Ctx = { state, byId: new Map(state.nodes.map(n => [n.id, n])) }
+  const peopleById = new Map<string, Person>()
+  for (const person of state.people) if (!peopleById.has(person.id)) peopleById.set(person.id, person)
+  const ctx: Ctx = { state, byId: new Map(state.nodes.map(n => [n.id, n])), peopleById, buffers: new Map() }
   const out: Schedule = { nodes: {}, events: {} }
-  for (const ev of state.events) planEvent(ctx, ev, out)
-  for (const n of state.nodes) if (!n.eventId || n.clubTask || !state.events.some(e => e.id === n.eventId)) planStandalone(ctx, n, out)
+  const nodesByEvent = new Map<string, Node[]>(state.events.map(event => [event.id, []]))
+  const standalone: Node[] = []
+  for (const node of state.nodes) {
+    // A linked club task keeps its own due date. Tasks whose event is missing also use standalone dates.
+    const group = node.eventId && !node.clubTask ? nodesByEvent.get(node.eventId) : undefined
+    if (group) group.push(node)
+    else standalone.push(node)
+  }
+  for (const ev of state.events) planEvent(ctx, ev, nodesByEvent.get(ev.id)!, out)
+  for (const node of standalone) planStandalone(ctx, node, out)
   return out
 }
 
