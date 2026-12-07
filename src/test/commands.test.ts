@@ -105,7 +105,9 @@ describe("command boundary and review", () => {
     expect(response.state.funding).toBe(drafted.funding)
     expect(response.state.nodes).toBe(drafted.nodes)
     expect(response.state.events).toBe(drafted.events)
-    expect(reducer(drafted, review(0)).funding[0].amount).toBe(funding.amount + 50)
+    const approved = reducer(drafted, review(0))
+    expect(approved.events.find(event => event.id === funding.eventId)?.fundingAllocation?.amount).toBe(funding.amount + 50)
+    expect(approved.funding).toBe(drafted.funding)
   })
   it("still records review of rule answers and reminder drafts without sending or changing tasks", () => {
     for (const op of [{ op: "answer_question", citations: ["R08"] }, { op: "propose_nudge", nodeId: "t-news" }]) {

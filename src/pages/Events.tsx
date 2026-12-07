@@ -18,7 +18,7 @@ import { eventKind, type EventKind } from "../data/eventLifecycle"
 import type { DemoState, Event } from "../data/types"
 import { SEVERITY_TONE } from "./helpers"
 import { EventBudget } from "../components/EventBudget"
-import { budgetTotal } from "../engine/eventBudget"
+import { budgetLinesFor, budgetTotal } from "../engine/eventBudget"
 import { NextUp } from "../components/NextUp"
 import { isAtRisk } from "../lib/nextUp"
 
@@ -59,7 +59,8 @@ export default function Events() {
   // Editing belongs to one event: choosing another event closes it.
   useEffect(() => { setEditingFlow(false) }, [ev?.id])
   useEffect(() => {
-    if (rail.detail?.kind === "budgetLine" && (view !== "budget" || rail.detail.eventId !== ev?.id)) rail.closeDetail()
+    const detail = rail.detail
+    if ((detail?.kind === "budgetLine" || detail?.kind === "funding") && (view !== "budget" || detail.eventId !== ev?.id)) rail.closeDetail()
   }, [rail.detail, rail.closeDetail, view, ev?.id])
   const eventsByDate = useMemo(() => [...state.events].sort((a, b) => a.date.localeCompare(b.date) || a.name.localeCompare(b.name)), [state.events])
   const listed = useMemo(() => eventsByDate.filter(e => !e.archived), [eventsByDate])
@@ -188,7 +189,7 @@ export default function Events() {
           <span className="spacer" />
           <div className="stat-row">
             <div data-testid="event-stat-people"><b className="num">{ev.headcount}</b><span>{ev.headcount === 1 ? "person" : "people"}</span></div>
-            <div><b className="num">${budgetTotal(ev.budgetItems).toLocaleString()}</b><span>requested</span></div>
+            <div><b className="num">${budgetTotal(budgetLinesFor(state, ev)).toLocaleString()}</b><span>requested</span></div>
             <div><b className="num">{daysBetween(state.today, ev.date)}</b><span>days left</span></div>
             <div><b className="num">{done}/{nodes.length}</b><span>done</span></div>
             <div className={red ? "late-text" : ""}><b className="num">{red}</b><span>at risk</span></div>

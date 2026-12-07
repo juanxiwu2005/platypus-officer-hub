@@ -1,5 +1,6 @@
 import { describe,it,expect } from "vitest"
 import { seedDemo } from "../data/seed"
+import { budgetFor } from "../engine/eventBudget"
 import { reducer } from "../data/store"
 import { checkPreflight,EMPTY_PACKAGE } from "../lib/preflight"
 import { handbookFresh,handbookSources,sourceFingerprint,sanitizeHandbook } from "../lib/handbook"
@@ -9,7 +10,20 @@ const request={...EMPTY_PACKAGE,flyer:true,publicPurpose:"Example student learni
 describe("WP5 preflight and funding",()=>{
  it("checks exactly $25 per person, $999 cap, ASU invoice and Amazon risk",()=>{expect(checkPreflight(request).ready).toBe(true);expect(checkPreflight({...request,amount:1000}).issues).toContainEqual(expect.objectContaining({ruleId:'R11',field:'amount'}));expect(checkPreflight({...request,businessMealsForm:false,attendanceList:false}).issues.map(i=>i.ruleId)).toEqual(['R12','R12']);expect(checkPreflight({...request,mealCost:749,businessMealsForm:false,attendanceList:false}).ready).toBe(true);expect(checkPreflight({...request,amazon:true}).issues[0].severity).toBe('risk');expect(checkPreflight({...request,invoiceTo:'Maya'}).ready).toBe(false)})
  it("does not silently pass unknown or invalid inputs",()=>{expect(checkPreflight({}).ready).toBe(false);expect(checkPreflight({...request,attendees:0}).ready).toBe(false)})
- it("allows finance/lead but not unrelated officers to update stages or spending",()=>{const s=seedDemo(),other={...s,viewerId:'sam'};expect(reducer(other,{type:'advanceFunding',eventId:'e-night'})).toBe(other);let next=reducer(s,{type:'advanceFunding',eventId:'e-night'});expect(next.funding[0].stage).toBe('budget_approved');expect(reducer(next,{type:'fundingSpend',eventId:'e-night',spent:2001})).toBe(next);next=reducer(next,{type:'fundingSpend',eventId:'e-night',spent:500});expect(next.funding[0].spent).toBe(500)})
+ it("allows finance or leads to advance and spend within the event allocation", () => {
+   const state = seedDemo()
+   const restricted = { ...state, viewerId: "sam" }
+   const eventId = "e-night"
+   const advance = { type: "advanceFunding", eventId, expectedStage: "budget_request" } as const
+   expect(reducer(restricted, advance)).toBe(restricted)
+   const advanced = reducer(state, advance)
+   expect(budgetFor(advanced, advanced.events.find(event => event.id === eventId)!).stage).toBe("budget_approved")
+   expect(reducer(advanced, { type: "fundingSpend", eventId, spent: 2001 })).toBe(advanced)
+   const spent = reducer(advanced, { type: "fundingSpend", eventId, spent: 500 })
+   expect(spent.events.find(event => event.id === eventId)?.fundingAllocation?.spent).toBe(500)
+   expect(spent.funding).toBe(state.funding)
+ })
+
 })
 describe("WP5 sourced handbook and role transition",()=>{
  // The six-step draft, confirm and approve actions were removed on 2026-11-29 (contract decisions 2–3); old saved handbooks keep their sourced snapshot.

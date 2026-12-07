@@ -485,6 +485,8 @@ export interface Event {
   phaseOrder?: Phase[]
   /** Event Budget is the sole user-facing source for line-item funding progress. */
   budgetItems?: BudgetLineItem[]
+  /** The club's allocation and pre-submission record for this event's funding source. Requested amounts and progress come from its lines. */
+  fundingAllocation?: FundingAllocation
   /**
    * Cancelled on this day (Events design A v2, Juanxi 2026-12-02). The event stays in the list as a record; its open tasks
    * leave reminders and task lists. Absent for an event that goes ahead.
@@ -508,6 +510,7 @@ export interface DeletedEventRecord {
   /** Club tasks that were linked to the event, as they were before Delete unlinked them. */
   linkedTasks: Node[]
   notifications: Notice[]
+  /** Older funding records retained for compatibility, history and event deletion recovery. */
   funding: Funding[]
   on: string
   by: string
@@ -767,14 +770,19 @@ export type FundingStage =
   | "ordered_or_reimbursed"
   | "attendance_submitted"
 
-export interface Funding {
-  eventId: string
+export interface FundingAllocation {
   source: Event["funding"]
+  /** Money allocated by the funder. The requested amount is calculated from the budget line items. */
   amount: number
-  stage: FundingStage
   spendBy: string | null
   spent?: number
   application?: import("../lib/preflight").ApplicationPackage
+}
+
+/** Historical funding from before allocations lived on their event. Read for compatibility. */
+export interface Funding extends FundingAllocation {
+  eventId: string
+  stage: FundingStage
 }
 
 export interface Rule {
@@ -871,6 +879,7 @@ export interface DemoState {
   contacts: Contact[]
   organizations: Organization[]
   interactions: Interaction[]
+  /** Older funding records retained for compatibility, history and event deletion recovery. */
   funding: Funding[]
   handoff: HandoffSeason | null
   handoffRoles: RoleHandoff[]

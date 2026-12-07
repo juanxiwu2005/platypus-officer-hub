@@ -10,7 +10,7 @@ import { validDate } from "../lib/commands"
 import { daysBetween } from "../lib/dates"
 import type { ApplicationPackage } from "../lib/preflight"
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
-import type { BudgetLineItem, ChangeSet, DemoState, Event, HandoverReading, LogEntry, Node, OnboardingChecklist, Phase, StepTemplate, WorkflowBranch, WorkflowTemplateDraft, WorkflowTeam } from "./types"
+import type { BudgetLineItem, ChangeSet, DemoState, Event, FundingAllocation, FundingStage, HandoverReading, LogEntry, Node, OnboardingChecklist, Phase, StepTemplate, WorkflowBranch, WorkflowTemplateDraft, WorkflowTeam } from "./types"
 import { countItems, sameChecklist, sanitizeChecklist } from "../lib/checklist"
 import { commandContext, isSmallOp, sanitizeOps } from "../lib/commands"
 import { assignedNotice, canApplyOp, canChangeEvent, canLead, createTasks, newObjects, sendTaskEmail, undoCreatedEvent, validateReview, type HumanInputs, type NewTask } from "./changeReview"
@@ -43,7 +43,7 @@ import { withSettingsDefaults } from "./settingsDefaults"
 import type { LegacyReminderMode, NodeStatus, OrgSettings, ReminderMode } from "./types"
 import { canMoveTask, moveTask } from "./board"
 import { addContact, addOrganization, deleteContact, deleteOrganization, logInteraction, updateContact, updateInteraction, updateOrganization, type ContactInput, type ContactPatch, type InteractionInput, type OrgPatch } from "./crm"
-import { NEW_BUDGET_LINE, syncBudgetFlow } from "../engine/eventBudget"
+import { advanceFundingLines, budgetFor, budgetLinesFor, NEW_BUDGET_LINE, syncBudgetFlow } from "../engine/eventBudget"
 import { attemptLastAt, firstEventChoice, loadOnboardingRecord, rearm, reminderModeChoice, type OnboardingAttempt, type OnboardingRecord } from "../lib/onboardingRecord"
 import { azTime, currentSession, keeper, loadBook, onSessionStart, SITTING_MS, type Book, type Keep, type StudySession } from "../lib/studySession"
 import { FLOW_VERSION } from "../onboarding/record"
@@ -147,7 +147,7 @@ export type Action =
   | { type: "reportOutput"; outputId:string; text:string }
   | { type: "resolveReport"; id:string }
   | { type: "startFunding"; eventId:string }
-  | { type: "advanceFunding"; eventId:string }
+  | { type: "advanceFunding"; eventId: string; expectedStage: FundingStage }
   | { type: "fundingAmount"; eventId:string; amount:number }
   | { type: "fundingSpend"; eventId:string; spent:number }
   | { type: "fundingSpendBy"; eventId:string; date:string }
@@ -411,7 +411,12 @@ function canEditBudget(state: DemoState) {
 }
 
 function withBudgetItems(state: DemoState, eventId: string, items: BudgetLineItem[]): DemoState {
-  return syncBudgetFlow(applySchedule({ ...state, events: state.events.map(event => event.id === eventId ? { ...event, budgetItems: items } : event) }), eventId)
+  const next = { ...state, events: state.events.map(event => event.id === eventId ? { ...event, budgetItems: items } : event) }
+  return applySchedule(syncBudgetFlow(next, eventId))
+}
+
+function withFundingAllocation(state: DemoState, event: Event, fundingAllocation: FundingAllocation): DemoState {
+  return { ...state, events: state.events.map(item => item === event ? { ...event, fundingAllocation } : item) }
 }
 
 function cleanBudgetPatch(raw: Partial<Omit<BudgetLineItem, "id">>): Partial<Omit<BudgetLineItem, "id">> {
@@ -511,44 +516,59 @@ function baseReducer(state: DemoState, action: Action): DemoState {
       return {...state,contacts:state.contacts.map(c=>c.id===contact.id?{...c,...(action.type==="contacted"?{lastContact:state.today}:{cadenceDays:action.days})}:c)}
     }
     case "startFunding": {
-      const event=state.events.find(e=>e.id===action.eventId)
-      if(!can(state,"funding.advance")||!event||event.funding==="none"||state.funding.some(f=>f.eventId===event.id))return state
-      return {...state,funding:[...state.funding,{eventId:event.id,source:event.funding,amount:0,stage:"budget_request",spendBy:null,spent:0}]}
+      const event = state.events.find(e => e.id === action.eventId)
+      if (!event || event.funding === "none" || !can(state, "funding.advance") || budgetFor(state, event).allocation) return state
+      return withFundingAllocation(state, event, { source: event.funding, amount: 0, spent: 0, spendBy: null })
     }
-    case "advanceFunding":
+    case "advanceFunding": {
+      const event = state.events.find(e => e.id === action.eventId)
+      if (!event || !can(state, "funding.advance") || !canEditBudget(state)) return state
+      const lines = advanceFundingLines(budgetFor(state, event), action.expectedStage)
+      return lines ? withBudgetItems(state, event.id, lines) : state
+    }
     case "fundingAmount":
     case "fundingSpend":
     case "fundingSpendBy":
     case "fundingPackage": {
-      const funding=state.funding.find(f=>f.eventId===action.eventId)
-      if(!can(state,"funding.advance")||!funding)return state
-      const ids=["budget_request","budget_approved","purchase_request","purchase_approved","ordered_or_reimbursed","attendance_submitted"] as const
-      let patch:Partial<typeof funding>={}
-      if(action.type==="advanceFunding"){const next=ids[ids.indexOf(funding.stage)+1];if(!next)return state;patch={stage:next}}
-      if(action.type==="fundingAmount"){if(!Number.isFinite(action.amount)||action.amount<(funding.spent??0)||action.amount<0||action.amount>1000000)return state;patch={amount:action.amount}}
-      if(action.type==="fundingSpend"){if(!Number.isFinite(action.spent)||action.spent<0||action.spent>funding.amount)return state;patch={spent:action.spent}}
-      if(action.type==="fundingSpendBy"){if(action.date&&!validDate(action.date))return state;patch={spendBy:action.date||null}}
-      if(action.type==="fundingPackage")patch={application:{...action.application}}
-      return {...state,funding:state.funding.map(f=>f===funding?{...f,...patch}:f)}
+      const event = state.events.find(e => e.id === action.eventId)
+      if (!event || !can(state, "funding.advance")) return state
+      const allocation = budgetFor(state, event).allocation
+      if (!allocation) return state
+      let patch: Partial<FundingAllocation>
+      if (action.type === "fundingAmount") {
+        if (!Number.isFinite(action.amount) || action.amount < (allocation.spent ?? 0) || action.amount < 0 || action.amount > 1000000) return state
+        patch = { amount: action.amount }
+      } else if (action.type === "fundingSpend") {
+        if (!Number.isFinite(action.spent) || action.spent < 0 || action.spent > allocation.amount) return state
+        patch = { spent: action.spent }
+      } else if (action.type === "fundingSpendBy") {
+        if (action.date && !validDate(action.date)) return state
+        patch = { spendBy: action.date || null }
+      } else {
+        patch = { application: { ...action.application } }
+      }
+      const next = { ...allocation, ...patch }
+      return sameJson(allocation, next) ? state : withFundingAllocation(state, event, next)
     }
     case "budgetLineAdd": {
       const event = state.events.find(e => e.id === action.eventId)
       if (!event || !canEditBudget(state)) return state
-      const number = nextCounter((event.budgetItems ?? []).map(item => item.id), /:budget:(\d+)$/)
+      const lines = budgetLinesFor(state, event)
+      const number = nextCounter(lines.map(item => item.id), /:budget:(\d+)$/)
       const fields = action.initial ? cleanBudgetPatch(action.initial) : {}
-      return withBudgetItems(state, event.id, [...(event.budgetItems ?? []), { ...NEW_BUDGET_LINE, ...fields, id: `${event.id}:budget:${number}` }])
+      return withBudgetItems(state, event.id, [...lines, { ...NEW_BUDGET_LINE, ...fields, id: event.id + ":budget:" + number }])
     }
-    case "budgetLineUpdate": {
-      const event = state.events.find(e => e.id === action.eventId)
-      if (!event || !canEditBudget(state) || !(event.budgetItems ?? []).some(item => item.id === action.id)) return state
-      const patch = cleanBudgetPatch(action.patch)
-      if (!Object.keys(patch).length) return state
-      return withBudgetItems(state, event.id, (event.budgetItems ?? []).map(item => item.id === action.id ? { ...item, ...patch } : item))
-    }
+    case "budgetLineUpdate":
     case "budgetLineDelete": {
       const event = state.events.find(e => e.id === action.eventId)
-      if (!event || !canEditBudget(state) || !(event.budgetItems ?? []).some(item => item.id === action.id)) return state
-      return withBudgetItems(state, event.id, (event.budgetItems ?? []).filter(item => item.id !== action.id))
+      if (!event || !canEditBudget(state)) return state
+      const lines = budgetLinesFor(state, event)
+      const line = lines.find(item => item.id === action.id)
+      if (!line) return state
+      if (action.type === "budgetLineDelete") return withBudgetItems(state, event.id, lines.filter(item => item !== line))
+      const patch = cleanBudgetPatch(action.patch)
+      const updated = { ...line, ...patch }
+      return sameJson(line, updated) ? state : withBudgetItems(state, event.id, lines.map(item => item === line ? updated : item))
     }
 
     case "reset":
@@ -691,11 +711,13 @@ function baseReducer(state: DemoState, action: Action): DemoState {
             if (next.contacts === state.contacts) return state
             break
           case "set_funding_amount":
+            next = coreReducer(state, { type: "fundingAmount", eventId: clean.eventId, amount: clean.amount })
+            if (next.events === state.events) return state
+            break
           case "advance_funding":
-            if (clean.op === "set_funding_amount" && state.funding.find(f => f.eventId === clean.eventId)?.amount === clean.amount) return state
-            next = coreReducer(state, clean.op === "set_funding_amount"
-              ? { type: "fundingAmount", eventId: clean.eventId, amount: clean.amount } : { type: "advanceFunding", eventId: clean.eventId })
-            if (next.funding === state.funding) return state
+            if (!action.human?.fundingStage) return state
+            next = coreReducer(state, { type: "advanceFunding", eventId: clean.eventId, expectedStage: action.human.fundingStage })
+            if (next.events === state.events) return state
             break
           case "answer_question":
           case "propose_nudge":
@@ -973,10 +995,8 @@ function readStateWithNotice(): { state: DemoState; notice: StorageNotice | null
   if (parsed && typeof parsed === "object" && Array.isArray(parsed.events) && Array.isArray(parsed.nodes) && Array.isArray(parsed.roles) && (parsed.schemaVersion === 6 || parsed.schemaVersion === 7 || parsed.schemaVersion === 8 || parsed.schemaVersion === 9 || parsed.schemaVersion === 10 || parsed.schemaVersion === 11)) {
     const legacy = parsed
     const byNewKey: Record<string, string> = { plan: "draft", registry: "registry", venue: "venue", quotes: "quote", foodCompliance: "foodex", budgetRequest: "usg", budgetApproval: "usg", content: "flyer", finalcheck: "review", headcount: "headcount", feedback: "feedback", financeRecord: "closeout", documentation: "archive" }
-    const stageToStatus = { budget_request: "budget_request", budget_approved: "budget_approval", purchase_request: "purchase_request", purchase_approved: "purchase_approval", ordered_or_reimbursed: "paid_reimbursed", attendance_submitted: "attendance_submit" } as const
     const events = legacy.events.map(event => {
-      const funding = legacy.funding.find(entry => entry.eventId === event.id)
-      const budgetItems = event.budgetItems ?? (funding ? [{ id: `${event.id}:budget:1`, item: "Migrated funding request", quantity: 1, pricePerUnit: funding.amount, source: funding.source === "dues" ? "organization" : funding.source, status: stageToStatus[funding.stage], category: "general" }] : [])
+      const budgetItems = budgetLinesFor(legacy, event)
       return { ...event, budgetItems, checks: event.checks ?? { food: event.food !== "none", externalFood: event.food === "offsite", onsiteFood: event.food === "onsite", funding: event.funding !== "none", speaker: event.speaker, partner: event.speaker } }
     })
     const rebuilt = events.flatMap(event => {
@@ -1135,7 +1155,12 @@ function beforeOf(s: DemoState, a: Action): unknown {
     case "fundingAmount":
     case "fundingSpend":
     case "fundingSpendBy":
-    case "fundingPackage": out = fields(s.funding.find(f => f.eventId === a.eventId), ["stage", "amount", "spent", "spendBy"]); break
+    case "fundingPackage": {
+      const event = s.events.find(event => event.id === a.eventId)
+      const budget = event && budgetFor(s, event)
+      out = budget?.allocation ? { ...fields(budget.allocation, ["amount", "spent", "spendBy"]), stage: budget.stage } : undefined
+      break
+    }
     case "setViewer": out = { viewerId: s.viewerId }; break
     case "setAi": out = { aiEnabled: s.aiEnabled }; break
     case "advanceClock": out = { today: s.today }; break

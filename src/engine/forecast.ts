@@ -1,4 +1,5 @@
 import type { DemoState, Node, Tier } from "../data/types"
+import { needsUsgApproval } from "./eventBudget"
 import { DEFAULT_PERSONAL_BUFFER, computeSchedule, forecastClock, personalBuffer, topoOrder } from "./schedule"
 
 export const FORECAST_RUNS = 1000
@@ -53,13 +54,13 @@ export function computeForecast(state: DemoState, seed = 20261022): Forecast {
       if (calibrated && plan.latestStart > earliest) earliest = plan.latestStart
     }
     // Submission probability is measured before the approval wait. Dependent tasks see the wait.
-    const fundingStep = node.stepKey === "usg" || node.stepKey === "usgspeaker"
-    const funding = fundingStep ? state.funding.find(item => item.eventId === node.eventId) : undefined
+    const fundingApproval = event && (node.stepKey === "usg" || node.stepKey === "usgspeaker")
+      ? needsUsgApproval(state, event, node.stepKey) : false
     const foodWait = node.status === "waiting" && (node.stepKey === "foodex" || node.stepKey === "permit")
     return [{
       node, deadline: plan.club, unresolved, earliest, effort: buffer - Number(calibrated),
       completed: node.status === "done" ? node.completedOn ?? node.lastUpdate ?? state.today : null,
-      waitForFunding: fundingStep && (!funding || funding.stage === "budget_request"),
+      waitForFunding: fundingApproval,
       foodApproval: foodWait ? { node: { ...node, ownerId: null }, lead: node.stepKey === "permit" ? 7 : 10 } : null,
     }]
   })
@@ -68,7 +69,7 @@ export function computeForecast(state: DemoState, seed = 20261022): Forecast {
     for (const task of tasks) {
       const { node, deadline, completed } = task
       if (completed !== null) {
-        available[node.id] = completed
+        available[node.id] = task.waitForFunding ? clock(node, completed, 0, draw(42, 56)) : completed
         if (completed <= deadline) hit[node.id]++
         continue
       }

@@ -103,6 +103,31 @@ test("Events funding checks the application and preserves manual progress until 
   await expect(card.getByTestId("preflight-result")).toHaveCount(0)
 })
 
+test("Ask reviews an allocation without changing either event's requested total", async ({ page }) => {
+  await page.route("**/api/chat", async route => {
+    expect(route.request().postDataJSON().data.funding).toEqual(expect.arrayContaining([
+      expect.objectContaining({ eventId: "e-night", requested: 2000, allocated: 2000 }),
+      expect.objectContaining({ eventId: "e-speaker", requested: 500, allocated: null }),
+    ]))
+    await route.fulfill({ json: { cards: [{ kind: "changes", ops: [{ op: "set_funding_amount", eventId: "e-night", amount: 1800 }] }], source: "ai", model: "mock" } })
+  })
+  await page.goto("/#/events?event=e-night&view=budget")
+  await ask(page, "Allocate 1800 dollars to Networking Night")
+  const review = page.getByTestId("change-set")
+  await expect(review).toContainText("$2,000.00 → $1,800.00 allocated")
+  await review.getByRole("button", { name: "Apply 1 change", exact: true }).click()
+  await expect(review.getByText("Applied", { exact: true })).toBeVisible()
+  await closeRail(page)
+  const budget = page.getByTestId("event-budget")
+  await expect(budget.locator("tfoot")).toContainText("$2,000.00")
+  await budget.getByRole("button", { name: "Funding application", exact: true }).click()
+  await expect(page.getByRole("region", { name: "Funding for Networking Night" })).toContainText("$1,800.00 allocated")
+  await page.goto("/#/events?event=e-speaker&view=budget")
+  await expect(page.getByRole("region", { name: "Funding for Networking Night" })).toHaveCount(0)
+  await expect(budget.locator("tfoot")).toContainText("$500.00")
+  await expect(budget.getByRole("button", { name: "Start funding application", exact: true })).toBeVisible()
+})
+
 test("a new event funding application starts in Events and remains available after reload", async ({ page }) => {
   await page.goto("/#/events?event=e-speaker&view=budget")
   await closeRail(page)

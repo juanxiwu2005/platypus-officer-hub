@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react"
 import { blockedReason, can } from "../../data/capabilities"
 import { SAVE_MESSAGES, useStore } from "../../data/store"
 import type { BudgetLineItem, Event } from "../../data/types"
-import { BUDGET_CATEGORIES, BUDGET_SOURCES, BUDGET_STATUSES, NEW_BUDGET_LINE, formatBudgetAmount } from "../../engine/eventBudget"
+import { BUDGET_CATEGORIES, BUDGET_SOURCES, BUDGET_STATUSES, budgetLinesFor, NEW_BUDGET_LINE, formatBudgetAmount } from "../../engine/eventBudget"
 import { Empty } from "../ui"
 import { useRail } from "./RailContext"
 
@@ -28,7 +28,7 @@ export default function BudgetLineDetail({ eventId, lineId }: { eventId: string;
   const { state } = useStore()
   const event = state.events.find(e => e.id === eventId)
   if (!event) return <Empty>This event no longer exists.</Empty>
-  const line = lineId ? event.budgetItems?.find(item => item.id === lineId) : undefined
+  const line = lineId ? budgetLinesFor(state, event).find(item => item.id === lineId) : undefined
   if (lineId && !line) return <Empty>This budget line no longer exists.</Empty>
   if (!can(state, "budget.edit")) return <Empty>{blockedReason(state, "budget.edit")}</Empty>
   return <BudgetLineForm event={event} line={line} />

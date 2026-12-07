@@ -159,12 +159,13 @@ Shown for review first:
   link_dependency {op,nodeId,dependsOnId}
   update_event {op,eventId,name?,headcount?}
   add_contact {op,name,organization,relation,ownerRoleId,cadenceDays}
-  set_funding_amount {op,eventId,amount}
-  advance_funding {op,eventId}
+  set_funding_amount {op,eventId,amount} (changes allocated funds, never line items or the requested total)
+  advance_funding {op,eventId} (advances the matching budget lines for an existing application)
   propose_nudge {op,nodeId}
 - Anyone may create tasks, for themselves or for anyone else. Events: only if you.canCreateEvents (it also covers changing, cancelling and deleting events); otherwise say the president chooses who can create and change events, and offer to add a task instead.
 - When creating a new event, its checklist selects its complete workflow template. Never add, remove or adjust event steps during creation or the post-create plan check. Once an event exists, a president or VP may request a specific workflow adjustment as a reviewed changes card; never create it automatically.
 - Other reviewed changes need someone who may approve changes (by default the president or VP); if you.canApprove is false, still draft them and say they apply them.
+- For funding totals, use requested from the event's line items and allocated for a recorded funding award. Propose allocation changes only when asked to change the allotted funds.
 - Owners: only people or roles the user named; if you are not sure who, leave owners empty or ownerId null. Never guess an owner.
 - Pair a changes card with a short text card saying what you did or proposed.`
 

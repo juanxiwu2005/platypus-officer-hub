@@ -4,6 +4,7 @@ import { useStore, type Action } from "../../data/store"
 import type { ChangeSet, DemoState, Tier } from "../../data/types"
 import { commandContext, humanEventDate, opLabel, TIERS, type CommandOp } from "../../lib/commands"
 import { canApplyOp, notAllowedText, previewNewEvent, validateReview, type HumanInputs } from "../../data/changeReview"
+import { budgetFor, formatBudgetAmount, FUNDING_STAGES } from "../../engine/eventBudget"
 import { defaultTaskDue } from "../../engine/taskDates"
 import { fmtLong, fmtShort } from "../../lib/dates"
 import { TaskDueFields } from "./TaskFields"
@@ -37,9 +38,15 @@ function startRow(state: DemoState, change: ChangeSet, op: CommandOp, index: num
   return { op, date, workflow: op.op === "create_event" ? initialWorkflowChoice(state, change.workflowChoices?.[index]) : undefined, ticked: canApplyOp(state, op), editing: false, error: "" }
 }
 
-function humanFor(change: ChangeSet, index: number, row: Row): HumanInputs {
+function humanFor(state: DemoState, change: ChangeSet, index: number, row: Row): HumanInputs {
+  const funding = row.op.op === "advance_funding" ? fundingToReview(state, row.op.eventId) : undefined
   const leads = change.formInputs?.[index]?.teamLeads, days = change.formInputs?.[index]?.eventDays
-  return { date: row.date, buffered: false, ...(row.workflow ? { workflowTemplateId: row.workflow.templateId, workflowTemplateVersion: row.workflow.templateVersion } : {}), ...(row.op.op === "create_event" && leads ? { teamLeads: leads } : {}), ...(row.op.op === "create_event" && days ? { eventDays: days } : {}) }
+  return { date: row.date, buffered: false, ...(funding ? { fundingStage: funding.stage } : {}), ...(row.workflow ? { workflowTemplateId: row.workflow.templateId, workflowTemplateVersion: row.workflow.templateVersion } : {}), ...(row.op.op === "create_event" && leads ? { teamLeads: leads } : {}), ...(row.op.op === "create_event" && days ? { eventDays: days } : {}) }
+}
+
+function fundingToReview(state: DemoState, eventId: string) {
+  const event = state.events.find(event => event.id === eventId)
+  return event && budgetFor(state, event)
 }
 
 /** One line on what the change does: before → after for an edit, the key facts for something new. */
@@ -59,7 +66,16 @@ function consequence(state: DemoState, op: CommandOp, row: Row): string {
       const ev = state.events.find(e => e.id === op.eventId)
       return [op.name && `${ev?.name ?? "Event"} → ${op.name}`, op.headcount && `${ev?.headcount ?? "—"} → ${op.headcount} people`].filter(Boolean).join(" · ")
     }
-    case "set_funding_amount": return `$${(state.funding.find(f => f.eventId === op.eventId)?.amount ?? 0).toLocaleString("en-US")} → $${op.amount.toLocaleString("en-US")}`
+    case "set_funding_amount": {
+      const budget = fundingToReview(state, op.eventId)
+      return formatBudgetAmount(budget?.allocation?.amount ?? 0) + " → " + formatBudgetAmount(op.amount) + " allocated"
+    }
+    case "advance_funding": {
+      const budget = fundingToReview(state, op.eventId)
+      if (!budget?.nextStage) return "No budget lines can advance."
+      const current = FUNDING_STAGES.find(stage => stage.id === budget.stage)?.label
+      return current + " → " + budget.nextStage.label
+    }
     case "add_contact": return `Kept by ${state.roles.find(r => r.id === op.ownerRoleId)?.displayName ?? "a role"}`
     default: return ""
   }
@@ -104,7 +120,7 @@ export default function ChangeReview({ change, onNudge }: { change: ChangeSet; o
   function apply() {
     const now = getState()
     for (const i of ticked) {
-      const problem = validateReview(now, rows[i].op, humanFor(change, i, rows[i]))
+      const problem = validateReview(now, rows[i].op, humanFor(state, change, i, rows[i]))
       if (problem) { patch(i, { error: problem, editing: true }); return }
     }
     const current = now.changeSets.find(item => item.id === change.id)
@@ -112,7 +128,7 @@ export default function ChangeReview({ change, onNudge }: { change: ChangeSet; o
     const actions: Extract<Action, { type: "reviewChange" }>[] = pendingRows
       .filter(i => current.ops[i] && canApplyOp(now, current.ops[i]) && (current.reviews?.[i] ?? "pending") === "pending")
       .map(i => rows[i].ticked
-        ? { type: "reviewChange", id: change.id, index: i, decision: "applied", op: rows[i].op, human: humanFor(change, i, rows[i]) }
+        ? { type: "reviewChange", id: change.id, index: i, decision: "applied", op: rows[i].op, human: humanFor(state, change, i, rows[i]) }
         : { type: "reviewChange", id: change.id, index: i, decision: "rejected" })
     const made = actions.find(a => a.decision === "applied" && ops[a.index].op === "create_event")?.index
     save(actions, () => {
@@ -140,7 +156,7 @@ export default function ChangeReview({ change, onNudge }: { change: ChangeSet; o
       <ul className="review-list">{listed.map(i => {
         const row = rows[i], review = change.reviews?.[i] ?? "pending", pending = review === "pending"
         const op = pending ? row.op : ops[i], allowed = canApplyOp(state, ops[i]), label = opLabel(op, ctx)
-        const human = humanFor(change, i, row)
+        const human = humanFor(state, change, i, row)
         const preview = op.op === "create_event" && (pending ? row.ticked : review === "applied") && !validateReview(state, op, human) ? previewNewEvent(state, op, human) : null
         const off = pending ? !row.ticked : review !== "applied"
         return <li key={i} className={`review-row${off ? " is-off" : ""}`} data-testid="review-row">
@@ -200,7 +216,7 @@ function ReviewFields({ state, op, date, workflow, onOp, onDate, onWorkflow }: {
     {op.op === "assign_owner" && <>{nodeSelect(op.nodeId, nodeId => onOp({ ...op, nodeId }))}{ownerSelect(op.ownerId, ownerId => onOp({ ...op, ownerId }))}</>}
     {op.op === "set_tier" && <>{nodeSelect(op.nodeId, nodeId => onOp({ ...op, nodeId }))}{tierSelect(op.tier, tier => onOp({ ...op, tier }))}</>}
     {op.op === "link_dependency" && <>{nodeSelect(op.nodeId, nodeId => onOp({ ...op, nodeId }))}{nodeSelect(op.dependsOnId, dependsOnId => onOp({ ...op, dependsOnId }), "Must wait for")}</>}
-    {op.op === "set_funding_amount" && <label>Budget ($)<input type="number" min={0} max={1000000} value={op.amount} onChange={e => onOp({ ...op, amount: Number(e.target.value) })} /></label>}
+    {op.op === "set_funding_amount" && <label>Allocated amount ($)<input type="number" min={0} max={1000000} value={op.amount} onChange={e => onOp({ ...op, amount: Number(e.target.value) })} /></label>}
     {op.op === "update_event" && <>
       <label>Event name<input value={op.name ?? state.events.find(e => e.id === op.eventId)?.name ?? ""} maxLength={80} onChange={e => onOp({ ...op, name: e.target.value })} /></label>
       <label>Expected people<input type="number" min={1} max={5000} value={op.headcount ?? state.events.find(e => e.id === op.eventId)?.headcount ?? 30} onChange={e => onOp({ ...op, headcount: Number(e.target.value) })} /></label>

@@ -1,4 +1,5 @@
 import type { DemoState, Event, EventCheck, EventChecks, NodeStatus, Phase, Tier } from "../data/types"
+import { budgetFor } from "../engine/eventBudget"
 import { RULES } from "../data/rules"
 import { visibleContacts } from "../data/crm"
 import { officers } from "../data/permissions"
@@ -45,7 +46,7 @@ export const commandContext = (s: DemoState): CommandContext => ({
   contacts: visibleContacts(s).map(({ id, name }) => ({ id, name })),
   roles: s.roles.map(({ id, displayName }) => ({ id, displayName })),
   tags: (s.org.board?.tags ?? []).map(({ id, label }) => ({ id, label })),
-  funding: s.funding.map(({ eventId }) => ({ eventId })),
+  funding: s.events.filter(event => budgetFor(s, event).allocation).map(event => ({ eventId: event.id })),
 })
 const text = (v: unknown, max = 100) => typeof v === "string" ? v.trim().slice(0, max) : ""
 const choose = <T extends string>(v: unknown, choices: readonly T[], fallback: T): T => choices.includes(v as T) ? v as T : fallback
@@ -264,7 +265,7 @@ export function opLabel(op: CommandOp, ctx: CommandContext): string {
     case "mark_contacted": return `Log contact with ${ctx.contacts?.find(c => c.id === op.contactId)?.name ?? "partner"}`
     case "update_event": return `Update ${ctx.events.find(e => e.id === op.eventId)?.name ?? "event"}: ${[op.name && `name “${op.name}”`, op.headcount && `${op.headcount} people`].filter(Boolean).join(", ")}`
     case "add_contact": return `Add partner: ${op.name}${op.organization ? ` (${op.organization})` : ""}`
-    case "set_funding_amount": return `Set ${ctx.events.find(e => e.id === op.eventId)?.name ?? "event"} budget to $${op.amount.toLocaleString("en-US")}`
+    case "set_funding_amount": return `Set ${ctx.events.find(e => e.id === op.eventId)?.name ?? "event"} allocation to $${op.amount.toLocaleString("en-US")}`
     case "advance_funding": return `Move ${ctx.events.find(e => e.id === op.eventId)?.name ?? "event"} funding to the next stage`
   }
 }

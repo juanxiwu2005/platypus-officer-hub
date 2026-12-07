@@ -1,10 +1,11 @@
-import type { DemoState, Event, EventDayCount, Node } from "./types"
+import type { DemoState, Event, EventDayCount, FundingStage, Node } from "./types"
 import { canLead, isOfficer } from "./permissions"
 import { blockedReason, can, isRecommended, seatsOf } from "./capabilities"
 import { commandContext, sanitizeOps, validDate, type CommandOp } from "../lib/commands"
 import type { ChangeSet, Tier } from "./types"
 import { applySchedule } from "../engine/schedule"
 import { topoOrder } from "../engine/schedule"
+import { budgetFor } from "../engine/eventBudget"
 import { taskAnchor } from "../engine/taskDates"
 import { addNotices } from "./taskWorkflow"
 import { teamLeadsError, withTeamLeads } from "./teamLeads"
@@ -40,14 +41,24 @@ export function canApplyOp(s: DemoState, op: { op: string; eventId?: string | nu
   // every other change Ask suggests is approved by those who hold `changes.approve` (Settings › Permissions).
   if (op.op === "add_node") return !op.eventId || can(s, "events.editSteps")
   if (op.op === "create_event") return canCreateEvent(s)
+  if (op.op === "set_funding_amount" || op.op === "advance_funding") {
+    return can(s, "changes.approve") && can(s, "funding.advance") && (op.op !== "advance_funding" || can(s, "budget.edit"))
+  }
   return can(s, "changes.approve")
 }
-export const notAllowedText = (op: { op: string }) => op.op === "create_event" ? "The president chooses who can create, change, cancel and delete events (Settings › Permissions)." : "The president or VP approves changes."
+export function notAllowedText(op: { op: string }): string {
+  if (op.op === "create_event") return "The president chooses who can create, change, cancel and delete events (Settings › Permissions)."
+  if (op.op === "set_funding_amount") return "Approving an allocation needs permission to approve changes and manage funding."
+  if (op.op === "advance_funding") return "Approving this stage change needs permission to approve changes, manage funding and edit the budget."
+  return "The president or VP approves changes."
+}
 
 /** `date` is the event date, or a standalone task's due date; `buffered` sets its club deadline earlier. */
 export interface HumanInputs {
   date?: string
   buffered?: boolean
+  /** The funding stage shown to the approver, outside the AI command. */
+  fundingStage?: FundingStage
   /** Chosen by the organizer, outside the AI command whitelist. The version is pinned before approval. */
   workflowTemplateId?: string
   workflowTemplateVersion?: number
@@ -71,7 +82,10 @@ function eventWorkflowChoice(s: DemoState, human: HumanInputs) {
 export function validateReview(s: DemoState, raw: unknown, human: HumanInputs = {}): string | null {
   const op = sanitizeOps([raw], commandContext(s))[0]
   if (!op) return "This change no longer matches the current demo. Please draft it again."
-  if (!canApplyOp(s, op)) return op.op === "create_event" ? "Only the president, VP or officers they choose can create events." : "Only the president or vice president can approve changes."
+  if (!canApplyOp(s, op)) {
+    if (op.op === "set_funding_amount" || op.op === "advance_funding") return notAllowedText(op)
+    return op.op === "create_event" ? "Only the president, VP or officers they choose can create events." : "Only the president or vice president can approve changes."
+  }
   // A standalone task needs a due date. An event adjustment inherits the event's
   // rule-engine schedule, so it must never ask the president to invent one.
   if ((op.op === "create_event" || (op.op === "add_node" && !op.eventId)) && !validDate(human.date ?? "")) return "Choose and confirm a date before applying this change."
@@ -99,8 +113,19 @@ export function validateReview(s: DemoState, raw: unknown, human: HumanInputs = 
     const nodes = s.nodes.map(x => x.id === n.id ? { ...x, dependsOn: [...new Set([...x.dependsOn, upstream.id])] } : x)
     if (topoOrder(nodes).looped.length) return "This link would create a loop. Choose a different dependency."
   }
-  if (op.op === "set_funding_amount" && op.amount < (s.funding.find(f => f.eventId === op.eventId)?.spent ?? 0)) return "The budget cannot be lower than what is already spent."
-  if (op.op === "advance_funding" && s.funding.find(f => f.eventId === op.eventId)?.stage === "attendance_submitted") return "This funding request is already at its last stage."
+  if (op.op === "set_funding_amount" || op.op === "advance_funding") {
+    const event = s.events.find(event => event.id === op.eventId)
+    const budget = event && budgetFor(s, event)
+    if (!budget?.allocation) return "Start the funding application for this event in Event Budget."
+    if (op.op === "set_funding_amount") {
+      if (op.amount < (budget.allocation.spent ?? 0)) return "The allocation cannot be lower than what is already spent."
+      if (op.amount === budget.allocation.amount) return "That amount is already allocated."
+    } else {
+      if (!budget.applicationLines.length) return "Add a budget line for this funding source first."
+      if (!budget.nextStage) return "This funding request is already at its last stage."
+      if (human.fundingStage !== budget.stage) return "The funding stage changed. Review the current stage before applying."
+    }
+  }
   if (op.op === "propose_nudge") {
     const n = s.nodes.find(n => n.id === op.nodeId)!
     if (n.status === "done" || !n.ownerId) return "Choose an open task with an owner before drafting a reminder."

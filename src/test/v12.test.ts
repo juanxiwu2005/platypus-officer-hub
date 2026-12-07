@@ -85,6 +85,7 @@ describe("v1.2 AI changes: small apply at once with Undo, big wait for review", 
     expect(change.ops.map(o => o.op)).toEqual(["set_funding_amount"]) // small ops never wait in review
     expect(drafted.funding[0].amount).toBe(f.amount)
     const applied = reducer(drafted, { type: "reviewChange", id: "big-1", index: 0, decision: "applied" })
-    expect(applied.funding.find(x => x.eventId === f.eventId)!.amount).toBe((f.spent ?? 0) + 123)
+    expect(applied.events.find(event => event.id === f.eventId)?.fundingAllocation?.amount).toBe((f.spent ?? 0) + 123)
+    expect(applied.funding).toBe(drafted.funding)
   })
 })

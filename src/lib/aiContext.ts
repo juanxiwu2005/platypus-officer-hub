@@ -1,6 +1,7 @@
 import type { DemoState } from "../data/types"
 import { canCreateEvent, canLead } from "../data/changeReview"
 import { can, youCan } from "../data/capabilities"
+import { BUDGET_SOURCES, budgetFor, budgetTotal } from "../engine/eventBudget"
 import { forecastFor } from "../engine/forecast"
 import { workload } from "../engine/team"
 import { personalBuffer } from "../engine/schedule"
@@ -44,7 +45,17 @@ export function aiSnapshot(s: DemoState) {
         risk: f.nodes[n.id]?.color ?? null, onTimeChance: f.nodes[n.id] ? Math.round(f.nodes[n.id].probability * 100) : null,
         waitsFor: n.dependsOn, waitingOn: n.waitingOn, rules: n.ruleIds, why: n.why.slice(0, 200),
       }),
-    funding: s.funding.map(x => ({ eventId: x.eventId, event: s.events.find(e => e.id === x.eventId)?.name, source: x.source, amount: x.amount, spent: x.spent ?? 0, stage: x.stage, spendBy: x.spendBy })),
+    funding: s.events.flatMap(event => {
+      const budget = budgetFor(s, event), allocation = budget.allocation
+      if (!budget.lines.length && !allocation) return []
+      const requestedBySource = BUDGET_SOURCES.flatMap(({ id }) => {
+        const lines = budget.lines.filter(line => line.source === id)
+        return lines.length ? [{ source: id, amount: budgetTotal(lines) }] : []
+      })
+      return [{ eventId: event.id, event: event.name, source: budget.source, requested: budget.requested, requestedBySource,
+        allocated: allocation?.amount ?? null, spent: allocation ? (allocation.spent ?? 0) : null,
+        stage: allocation ? budget.stage : null, spendBy: allocation?.spendBy ?? null }]
+    }),
     partners: visibleContacts(s).map(c => ({ id: c.id, name: c.name, title: c.title, organization: orgName(s, c.organizationId), relation: c.relation, stage: c.stage, tags: c.tags, owner: role(c.ownerRoleId), lastContact: c.lastContact, cadenceDays: c.cadenceDays, events: c.eventIds, nextStep: nextStep(s, c.id)?.nextStep ?? null })),
     // The five-step handover (2026-11-29), with the board's visibility: only the roles the viewer can see there, and only who and
     // a coarse state. The step id is NOT sent: steps 2–4 depend on the next officer's readings and cards, and learning progress
