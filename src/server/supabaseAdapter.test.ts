@@ -70,6 +70,32 @@ describe("Supabase club adapter", () => {
     expect(calls[1].url).toContain("user_id=eq.u1&club_id=eq.c1")
   })
 
+  it("reads assembled data through one service request and keeps the heartbeat lightweight", async () => {
+    const member = { club_id: "c1", person_id: "p1", is_admin: true }
+    const club = { id: "c1", name: "Fictional Guild", version: 9, timezone: "America/Phoenix", state: { today: "2026-12-07", nodes: [{ id: "restored-task" }] } }
+    const meta = { version: 9, timezone: "America/Phoenix", today: "2026-12-07" }
+    const calls = recordFetch([[{ ...member, club }], club, club, [{ ...member, clubs: meta }]])
+    const db = supabaseClubDb({ url: URL_, key: "sb_secret_x" }, { assembledStorage: true })
+    expect(await db.bootstrapMemberships!("u1")).toEqual([{ ...member, club }])
+    expect(await db.loadClub("c1")).toEqual(club)
+    expect(await db.clubByInvite("invite")).toEqual(club)
+    expect(await db.memberClubVersion!("u1", "c1")).toEqual({ ...member, club: meta })
+    expect(calls.slice(0, 3).map(c => [c.url, c.init.method, JSON.parse(String(c.init.body))])).toEqual([
+      [`${URL_}/rest/v1/rpc/club_workspace_for_member`, "POST", { p_user: "u1" }],
+      [`${URL_}/rest/v1/rpc/club_workspace_by_id`, "POST", { p_club: "c1" }],
+      [`${URL_}/rest/v1/rpc/club_workspace_by_invite`, "POST", { p_invite: "invite" }],
+    ])
+    expect(calls[3].url).toContain("clubs!inner(version,timezone,today:state->>today)")
+  })
+
+  it("fails closed when a deployment opts into an unavailable migration", async () => {
+    const calls = recordFetch([new Response(JSON.stringify({ code: "PGRST202" }), { status: 404 })])
+    vi.stubEnv("PLATYPUS_STORAGE_READS", "assembled")
+    const db = supabaseClubDb({ url: URL_, key: "sb_secret_x" })
+    await expect(db.loadClub("c1")).rejects.toThrow("Supabase REST 404")
+    expect(calls).toHaveLength(1)
+  })
+
   it("turns off both test switches in the production function context", async () => {
     vi.stubEnv("SUPABASE_URL", URL_)
     vi.stubEnv("SUPABASE_SECRET_KEY", "sb_secret_x")

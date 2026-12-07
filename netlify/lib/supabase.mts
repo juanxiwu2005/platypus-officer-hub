@@ -45,8 +45,10 @@ export const eq = (value: string) => `eq.${encodeURIComponent(value)}`
  * `testTools`: PLATYPUS_TEST_TOOLS is on, so clubs are read with their `is_test` mark. Off, the column is not asked for, so the
  * club API keeps working on a database without migration 20261205000000.
  */
-export function supabaseClubDb(c: SupabaseConfig, options: { testTools?: boolean } = {}): ClubDb {
+export function supabaseClubDb(c: SupabaseConfig, options: { testTools?: boolean; assembledStorage?: boolean } = {}): ClubDb {
   const columns = `id,name,invite_code,state,version,timezone${options.testTools ? ",is_test" : ""}`
+  const assembledStorage = options.assembledStorage ?? (process.env.PLATYPUS_STORAGE_READS === "assembled")
+  const workspace = <T,>(rpc: string, body: object) => rest<T>(c, `rpc/${rpc}`, { method: "POST", body: JSON.stringify(body) })
   return {
     async userFromToken(token) {
       const res = await fetch(`${c.url}/auth/v1/user`, { headers: { apikey: c.key, authorization: `Bearer ${token}` } })
@@ -64,6 +66,7 @@ export function supabaseClubDb(c: SupabaseConfig, options: { testTools?: boolean
       return rows[0] ?? null
     },
     async bootstrapMemberships(userId) {
+      if (assembledStorage) return workspace<(MemberRow & { club: ClubRow })[]>("club_workspace_for_member", { p_user: userId })
       const rows = await rest<(MemberRow & { clubs: ClubRow })[]>(c, `club_members?select=club_id,person_id,is_admin,clubs!inner(${columns})&user_id=${eq(userId)}&order=joined_at.asc`)
       return rows.map(({ clubs, ...member }) => ({ ...member, club: clubs }))
     },
@@ -87,10 +90,12 @@ export function supabaseClubDb(c: SupabaseConfig, options: { testTools?: boolean
       }
     },
     async loadClub(clubId) {
+      if (assembledStorage) return workspace<ClubRow | null>("club_workspace_by_id", { p_club: clubId })
       const rows = await rest<ClubRow[]>(c, `clubs?select=${columns}&id=${eq(clubId)}`)
       return rows[0] ?? null
     },
     async clubByInvite(invite) {
+      if (assembledStorage) return workspace<ClubRow | null>("club_workspace_by_invite", { p_invite: invite })
       const rows = await rest<ClubRow[]>(c, `clubs?select=${columns}&invite_code=${eq(invite)}`)
       return rows[0] ?? null
     },
