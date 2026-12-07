@@ -38,8 +38,22 @@ email sending is step 2. Work is built in separate git worktrees (database, serv
 5. One club per account (2026-12-05, [ADR 0001](../adr/0001-one-club-per-account.md)): creating a club or joining another one is
    refused while the account belongs to a club.
 
-**Limits recorded for later steps:** every member receives the whole club record, including other officers' private fields
-(the screens still hide them, as today). Filtering the record per person is a later step. The study log stays in the browser.
+### Preview 24 club access and rollout
+
+The signed-in entry loads one member-scoped workspace directly from `/api/club/bootstrap`. A heartbeat can first check the
+stored club version and its date. The browser receives only the fields allowed for its current seat. Submission history uses a
+separate permission fingerprint and a bounded task cursor, independent of unrelated club changes.
+[Submission history](TASK_SUBMISSION_HISTORY.md) and [private task attachments](TASK_FILES.md) describe the read paths.
+
+The client sends its verified seat as `expectedPersonId` in every `/actions` request. The server compares it to the account's
+current binding before reducing changes, and the save transaction checks the same binding inside the club lock. Tabs opened
+with the previous client need to reload before editing. Settings and workflow publication report success after server
+confirmation. Confirmed action groups commit together, and transient retries reuse the same request ID.
+
+Apply the Preview 24 migrations in filename order in a staging copy before updating the hosted client. Private profiles and
+high-growth history can be backfilled one club at a time with `backfill_club_phase_a(club_id, version)`. A shadow is checked
+against the stored version and exact JSON before use. The original state remains authoritative in Phase A. New assignment
+email intents enter the held outbox in the same transaction as the change. The study log stays in the browser.
 
 ## Status (2026-12-03)
 
