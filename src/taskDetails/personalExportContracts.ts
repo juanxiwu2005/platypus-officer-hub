@@ -29,6 +29,7 @@ export interface PersonalTaskExportPage {
 export interface PersonalTaskExportClient {
   page(after?: string): Promise<PersonalTaskExportPage>
   file(nodeId: string, fileId: string): Promise<TaskAttachment>
+  cloud?(nodeId: string, fileId: string): Promise<Blob>
   verify(): Promise<void>
 }
 

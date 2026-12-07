@@ -1477,6 +1477,8 @@ export function StoreProvider({ children, initial, initialLog, remote }: { child
     return () => { if (settingsSave.current === flush) settingsSave.current = null }
   }, [])
   const exportEpoch = useRef(0)
+  const exporting = useRef(false)
+  const [exportingData, setExportingData] = useState(false)
   const [exportError, setExportError] = useState<"changed" | "failed" | null>(null)
   const [exportPartial, setExportPartial] = useState(false)
   // Data and log are saved separately: a click changes only the log, so the (larger) demo data is not rewritten for it.
@@ -1638,11 +1640,14 @@ export function StoreProvider({ children, initial, initialLog, remote }: { child
   useEffect(() => onUi(logUi), [logUi])
   const getLog = useCallback(() => rootRef.current!.log, [])
   const downloadCurrent = useCallback(() => {
+    if (exporting.current) return
     setExportError(null); setExportPartial(false)
     const { app, log } = rootRef.current!
     const ownPersonId = remote?.ownPersonId
     if (remote && (!ownPersonId || ownPersonId !== app.viewerId)) { setExportError("failed"); return }
     const epoch = exportEpoch.current
+    exporting.current = true
+    setExportingData(true)
     const download = async () => {
       if (!ownPersonId) return downloadExport(app, log)
       const { preparePersonalExport } = await import("./personalExport")
@@ -1664,6 +1669,10 @@ export function StoreProvider({ children, initial, initialLog, remote }: { child
     }
     void download().then(r => { if (!r.complete && exportEpoch.current === epoch) setExportPartial(true) })
       .catch(error => { if (exportEpoch.current === epoch) setExportError(error instanceof PersonalTaskExportChanged ? "changed" : "failed") })
+      .finally(() => {
+        exporting.current = false
+        if (exportEpoch.current === epoch) setExportingData(false)
+      })
   }, [remote])
   const exportData = useCallback(() => {
     logUi({ type: "ui.export", payload: { entries: rootRef.current!.log.length + 1 } })
@@ -1705,6 +1714,7 @@ export function StoreProvider({ children, initial, initialLog, remote }: { child
   const value = useMemo(() => ({ state: root.app, serverBacked, persistenceFailed, automaticReminders, dispatch, tryDispatch, confirmDispatch, tryCommitPlan, trySave, confirmSave, registerSettingsSave, saveProblem, getState, reset, testTool, getLog, logUi, exportData }), [root.app, serverBacked, persistenceFailed, automaticReminders, dispatch, tryDispatch, confirmDispatch, tryCommitPlan, trySave, confirmSave, registerSettingsSave, saveProblem, getState, reset, testTool, getLog, logUi, exportData])
   const shown: StorageNotice | null = notice?.kind === "storage_conflict" ? notice : saveFailed ? { kind: "save_failed" } : notice
   return <StoreContext.Provider value={value}>
+    {exportingData && remote && <div role="status" className="save-status">Preparing your export…</div>}
     {exportPartial && <div role="status" className="save-status err">The export is missing some task files or private drafts. Some files may only be available on the original device. <button type="button" className="btn small" onClick={downloadCurrent}>Retry export</button></div>}
     {exportError && <div role="alert" className="save-status err">{exportError === "changed" ? "Your club data or access changed. Start the export again." : "Your full export could not be downloaded. Your saved data is kept here."} <button type="button" className="btn small" onClick={downloadCurrent}>Retry export</button></div>}
     {shown && <StorageBanner notice={shown} onDownload={() => {

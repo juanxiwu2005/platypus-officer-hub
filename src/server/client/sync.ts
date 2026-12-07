@@ -112,10 +112,12 @@ export class ClubSync implements RemoteStore {
     if (!from || !scope || !current()) throw stale()
     const { clubId, version: revision } = from
     const query = { revision, scope }
-    const read = async <T,>(operation: Promise<T> | undefined): Promise<T> => {
-      if (!operation) throw new Error("Personal export is unavailable.")
+    const read = async <T,>(operation: () => Promise<T> | undefined, waitOnLimit = false): Promise<T> => {
+      if (!current()) throw stale()
       try {
-        const result = await operation
+        const pending = operation()
+        if (!pending) throw new Error("Personal export is unavailable.")
+        const result = await pending
         if (!current()) throw stale()
         return result
       } catch (e) {
@@ -123,14 +125,21 @@ export class ClubSync implements RemoteStore {
         if (e instanceof ClubApiError) {
           if (e.reason === "export_changed") { void this.reload(); throw stale() }
           if (e.reason === "signin" || e.reason === "not_member") { this.failed(e, false); throw stale() }
+          // Export can span multiple request windows. Wait once for the server's short Retry-After before reporting a failure.
+          const retryAfter = e.retryAfterMs
+          if (waitOnLimit && e.status === 429 && retryAfter && retryAfter <= 60_000) {
+            await new Promise(resolve => setTimeout(resolve, retryAfter + 100))
+            return read(operation)
+          }
         }
         throw e
       }
     }
     return {
-      page: async after => { if (!current()) throw stale(); return read(this.api.personalTaskExportPage?.(clubId, query, after)) },
-      file: async (nodeId, fileId) => { if (!current()) throw stale(); return (await read(this.api.personalTaskExportFile?.(clubId, query, nodeId, fileId))).file },
-      verify: async () => { if (!current()) throw stale(); await read(this.api.verifyPersonalTaskExport?.(clubId, query)) },
+      page: after => read(() => this.api.personalTaskExportPage?.(clubId, query, after), true),
+      file: async (nodeId, fileId) => (await read(() => this.api.personalTaskExportFile?.(clubId, query, nodeId, fileId), true)).file,
+      cloud: (nodeId, fileId) => read(() => this.downloadTaskFile(nodeId, fileId), true),
+      verify: async () => { await read(() => this.api.verifyPersonalTaskExport?.(clubId, query), true) },
     }
   }
 

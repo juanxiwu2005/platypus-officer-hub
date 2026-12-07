@@ -62,6 +62,7 @@ async function archivedOwnWork(client: PersonalTaskExportClient, personId: strin
   } while (after)
 
   const taskWork = []
+  const shared = client.cloud?.bind(client) ?? downloadShared
   for (const { nodeId, title, work, files } of tasks.values()) {
     for (const { inline, ...file } of files.values()) {
       let portable: TaskAttachment = file
@@ -71,7 +72,7 @@ async function archivedOwnWork(client: PersonalTaskExportClient, personId: strin
           if (!loaded.dataUrl || !validAttachment(loaded) || loaded.id !== file.id || loaded.size !== file.size || loaded.name !== file.name) throw new Error("This saved file is unavailable.")
           portable = { id: file.id, name: file.name, size: file.size, dataUrl: loaded.dataUrl }
         } else {
-          const blob = file.storage === "club" ? await readSharedTaskAttachment(file, downloadShared && (() => downloadShared(nodeId, file.id)))
+          const blob = file.storage === "club" ? await readSharedTaskAttachment(file, shared && (() => shared(nodeId, file.id)))
             : await taskAttachmentBlob(file)
           portable = { id: file.id, name: file.name, size: file.size, dataUrl: await taskAttachmentDataUrl(blob) }
         }

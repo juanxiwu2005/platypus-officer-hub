@@ -10,7 +10,9 @@ import type { PersonalTaskExportPage, PersonalTaskExportQuery } from "../../task
 export class ClubApiError extends Error {
   status: number
   reason: ClubError["reason"] | "network"
-  constructor(status: number, reason: ClubApiError["reason"], message: string) { super(message); this.status = status; this.reason = reason }
+  constructor(status: number, reason: ClubApiError["reason"], message: string, readonly retryAfterMs?: number) {
+    super(message); this.status = status; this.reason = reason
+  }
 }
 
 export interface ClubApi {
@@ -100,7 +102,10 @@ export function clubApi(token: () => Promise<string | null>, base = "/api/club",
       ...(Array.isArray(e.conflicts) ? { conflicts: e.conflicts.filter((entry): entry is string => typeof entry === "string") } : {}),
     })
     const fallbackReason = res.status === 401 ? "signin" : res.status === 400 || res.status === 413 ? "invalid" : "unavailable"
-    throw new ClubApiError(res.status, e.reason ?? fallbackReason, typeof e.message === "string" ? e.message : "The server could not answer. Try again in a moment.")
+    const retryAfter = res.status === 429 ? Number(res.headers.get("retry-after")) * 1000 : 0
+    throw new ClubApiError(res.status, e.reason ?? fallbackReason,
+      typeof e.message === "string" ? e.message : "The server could not answer. Try again in a moment.",
+      Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter : undefined)
   }
   const historyPath = (clubId: string, { nodeId, revision, scope, after }: SubmissionHistoryQuery, actor?: string, file?: { submission: string; file: string }) =>
     `task-submissions?${new URLSearchParams({ club: clubId, node: nodeId, revision: String(revision), scope,

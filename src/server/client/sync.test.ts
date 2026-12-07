@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest"
 import { seedDemo } from "../../data/seed"
 import { reducer, type Action } from "../../data/store"
 import type { DemoState } from "../../data/types"
+import { PersonalTaskExportChanged, type PersonalTaskExportPage } from "../../taskDetails/personalExportContracts"
 import type { ActionsRequest, ActionsResponse, ClubSnapshot, LoadResponse, TestToolResponse } from "../contract"
 import { ClubApiError, type ClubApi } from "./api"
 import { ClubSync, TEST_TOOL_WAIT, type SyncStatus } from "./sync"
@@ -113,6 +114,39 @@ describe("ClubSync", () => {
     await sync.refresh()
     finish(new Blob(["fictional attachment"]))
     await verdict
+  })
+
+  it("discards an own export page if workspace authority changes while the response is outstanding", async () => {
+    const { api } = scriptedApi()
+    const initial = snap({ ...base(), memberReadScope: "own-authority" }, 17)
+    let finish: (page: PersonalTaskExportPage) => void = () => {}
+    api.personalTaskExportPage = vi.fn(() => new Promise(resolve => { finish = resolve }))
+    api.load = async () => ({ ok: true, snapshot: { ...initial, version: 18, state: { ...initial.state, memberReadScope: "new-authority" } } })
+    const sync = new ClubSync(api, initial)
+    const exportClient = sync.openPersonalTaskExport()
+    const verdict = expect(exportClient.page("1.8")).rejects.toBeInstanceOf(PersonalTaskExportChanged)
+    expect(api.personalTaskExportPage).toHaveBeenCalledExactlyOnceWith(CLUB, { scope: "own-authority", revision: 17 }, "1.8")
+    await sync.refresh()
+    finish({ ok: true, entries: [], next: null })
+    await verdict
+    await expect(exportClient.verify()).rejects.toBeInstanceOf(PersonalTaskExportChanged)
+  })
+
+  it("honors one short rate window before verifying an in-progress personal export", async () => {
+    vi.useFakeTimers()
+    try {
+      const { api } = scriptedApi()
+      const initial = snap({ ...base(), memberReadScope: "own-authority" }, 17)
+      api.verifyPersonalTaskExport = vi.fn<NonNullable<ClubApi["verifyPersonalTaskExport"]>>()
+        .mockRejectedValueOnce(new ClubApiError(429, "unavailable", "Wait briefly", 1000))
+        .mockResolvedValueOnce({ ok: true })
+      const pending = new ClubSync(api, initial).openPersonalTaskExport().verify()
+      await vi.advanceTimersByTimeAsync(999)
+      expect(api.verifyPersonalTaskExport).toHaveBeenCalledTimes(1)
+      await vi.advanceTimersByTimeAsync(102)
+      await pending
+      expect(api.verifyPersonalTaskExport).toHaveBeenCalledTimes(2)
+    } finally { vi.useRealTimers() }
   })
 
   it("schedules automatic reminders from confirmed server time across device clock drift and mode saves", async () => {
