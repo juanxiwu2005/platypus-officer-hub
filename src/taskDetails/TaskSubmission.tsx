@@ -41,7 +41,7 @@ type UndoOffer = { workspaceKey: string; status: NodeStatus; waitingOn: string |
  */
 const undoOffers = new Map<string, UndoOffer>()
 function EditableSubmission({ node, actorId, authorization, work }: { node: Node; actorId: string; authorization?: TaskAuthorization; work: TaskWork }) {
-  const { state, serverBacked, confirmDispatch, saveProblem, getState } = useStore()
+  const { state, serverBacked, confirmDispatch, tryDispatch, saveProblem, getState } = useStore()
   const detailsId = useId(), input = useRef<HTMLInputElement>(null), section = useRef<HTMLElement>(null), detailsBox = useRef<HTMLTextAreaElement>(null)
   const initialRecord = work.drafts.find(d => d.authorId === actorId) ?? work.submissions.at(-1)
   const session = useMemo(() => taskDraftSession({ workspaceKey: state.demoLinkKey, nodeId: node.id, actorId, ownerId: node.ownerId, ownerVersion: node.ownerVersion ?? 0, workRevision: work.revision, details: initialRecord?.details ?? "", files: (initialRecord?.attachmentIds ?? []).flatMap(id => work.files.find(f => f.id === id) ?? []), hasDraft: work.drafts.some(d => d.authorId === actorId) }), [state.demoLinkKey, node.id, node.ownerId, node.ownerVersion, actorId])
@@ -99,10 +99,13 @@ function EditableSubmission({ node, actorId, authorization, work }: { node: Node
     if (!undo || getState().demoLinkKey !== undo.workspaceKey || !current || current.status !== "done" || taskWork(current)?.revision !== undo.revision || current.ownerId !== undo.ownerId || (current.ownerVersion ?? 0) !== undo.ownerVersion || taskWorkActor(getState(), node.id, authorization) !== actorId) { setError("This task has changed. Press Reopen instead."); return }
     const reply: TaskReply = undo.status === "waiting" ? "waiting" : undo.status === "blocked" ? "help" : undo.status === "accepted" ? "todo" : "working"
     const input: ReplyInput = { waitingOn: undo.waitingOn ?? "", waitingOnPersonId: undo.waitingOnPersonId }
-    setSubmitting(true)
-    const accepted = await confirmDispatch(authorization?.kind === "access" ? { type: "taskAccessAction", token: authorization.token, update: { kind: reply === "help" ? "stuck" : reply, ...input } } : { type: "replyTask", nodeId: node.id, reply, input })
+    const action = authorization?.kind === "access"
+      ? { type: "taskAccessAction", token: authorization.token, update: { kind: reply === "help" ? "stuck" : reply, ...input } } as const
+      : { type: "replyTask", nodeId: node.id, reply, input } as const
+    if (serverBacked) setSubmitting(true)
+    const accepted = serverBacked ? await confirmDispatch(action) : tryDispatch(action)
     if (!alive.current) return
-    setSubmitting(false)
+    if (serverBacked) setSubmitting(false)
     if (!accepted || getState().nodes.find(n => n.id === node.id)?.status !== undo.status) { setError(saveFailedText(saveProblem(), "Task not reopened. Try again.")); return }
     setUndo(null); setNotice("Completion undone.")
   }
