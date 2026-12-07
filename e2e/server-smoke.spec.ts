@@ -1,3 +1,4 @@
+import { gzipSync } from "node:zlib"
 import { expect, test } from "@playwright/test"
 import { seedDemo } from "../src/data/seed"
 import { dateIn, DEFAULT_TIME_ZONE } from "../src/server/core"
@@ -65,10 +66,19 @@ test("signs in, restores the club with one bootstrap, and hides calendar import"
     await route.fulfill({ status: 400, headers: authHeaders, json: { message: "Unexpected fixture request" } })
   })
 
+  const loginAssets = new Set<string>()
+  page.on("response", response => {
+    const url = new URL(response.url())
+    if (url.origin === new URL(page.url()).origin && /^\/assets\/.*\.(js|css)$/.test(url.pathname)) loginAssets.add(response.url())
+  })
   await page.goto("/#/")
   const form = page.getByTestId("sign-in-password")
   await expect(form).toBeVisible()
   expect(operations).toEqual([])
+  expect(loginAssets.size).toBeGreaterThan(0)
+  expect([...loginAssets].some(url => /Workspace|workflow-rules/.test(url))).toBe(false)
+  const loginBytes = await Promise.all([...loginAssets].map(async url => gzipSync(await (await page.request.get(url)).body()).length))
+  expect(loginBytes.reduce((total, bytes) => total + bytes, 0)).toBeLessThan(150_000)
   await form.locator('input[type="email"]').fill(email)
   await form.locator('input[type="password"]').fill("fictional-password")
   await form.locator('button[type="submit"]').click()
