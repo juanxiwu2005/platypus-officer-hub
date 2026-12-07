@@ -153,6 +153,30 @@ describe("route link cleanup: where it runs", () => {
     expect(reducer(next, { type: "setAi", enabled: next.aiEnabled }).org.workflowTemplates).toBe(next.org.workflowTemplates)
   })
 
+  it("publishes the exact draft through route cleanup without accepting a newer shared draft", () => {
+    const uncleaned = saveWorkflowTemplateDraft(state, ID, draft(legacy.steps, legacy.graph, v1.version))
+    const expectedDraft = templateOf(uncleaned).draft!
+    const action = { type: "publishWorkflowTemplate" as const, id: ID, expectedDraft }
+    expect(expectedDraft.milestoneGraph?.routeLinksCleared).toBeUndefined()
+
+    const revisedDraft = { ...expectedDraft, description: "New shared edits after review" }
+    const revised = saveWorkflowTemplateDraft(uncleaned, ID, revisedDraft)
+    expect(reducer(revised, action)).toBe(revised)
+    const refused = applyForPerson(revised, "alex", [action])
+    expect(refused.refused).toEqual([0])
+    expect(templateOf(refused.state).draft).toEqual(revisedDraft)
+
+    const published = reducer(uncleaned, action)
+    const server = applyForPerson(uncleaned, "alex", [action])
+    expect(server.refused).toEqual([])
+    expect(templateOf(server.state)).toEqual(templateOf(published))
+    const saved = findWorkflowTemplateVersion(published, ID)!
+    expect(saved.version).toBe(v1.version + 1)
+    expect(saved.milestoneGraph?.routeLinksCleared).toBe(true)
+    expect(depsOf(saved)).toEqual(depsOf(v1))
+    expect(templateOf(published).draft).toBeUndefined()
+  })
+
   it("when a saved club loads in the browser; old saved data still loads", () => {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(legacyState))
     const loaded = loadStateWithNotice()

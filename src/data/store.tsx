@@ -22,7 +22,7 @@ import { clearLocalDocs } from "../lib/localDocs"
 import { readCalendarLink } from "../lib/calendarLink"
 import { applySchedule, topoOrder, type Schedule } from "../engine/schedule"
 import { buildEventNodes, CORE_EVENT_STEP_KEYS, EVENT_STEPS, orgSteps } from "../engine/playbooks"
-import { archiveWorkflowTemplate, restoreArchivedWorkflowTemplate, restoreWorkflowTemplateVersion, newWorkflowTemplate, saveWorkflowTemplateDraft, publishWorkflowTemplate, duplicateWorkflowTemplate, setDefaultWorkflowTemplate, discardWorkflowTemplateDraft, restoreWorkflowPreset, withStandardTemplateName } from "./workflowTemplates"
+import { archiveWorkflowTemplate, restoreArchivedWorkflowTemplate, restoreWorkflowTemplateVersion, getWorkflowTemplate, newWorkflowTemplate, saveWorkflowTemplateDraft, publishWorkflowTemplate, duplicateWorkflowTemplate, setDefaultWorkflowTemplate, discardWorkflowTemplateDraft, restoreWorkflowPreset, withStandardTemplateName } from "./workflowTemplates"
 import { applySetupTeams, ensureWorkflowPresetTeams, withWorkflowTeams } from "./workflowTeamDefaults"
 import { withoutRouteDerivedDependencies } from "./routeDependencyCleanup"
 import { deleteTeam, undoDeleteTeam } from "./workflowTeamSettings"
@@ -435,7 +435,15 @@ export function reducer(state: DemoState, action: Action): DemoState {
   // The server runs this reducer through applyForPerson, so a club saved there is cleaned too. The cleanup is kept only with a change
   // the action makes, so an action that changes nothing is still reported as refused.
   const base = withoutRouteDerivedDependencies(state)
-  const next = coreReducer(base, action)
+  let prepared = action
+  if (base !== state && action.type === "publishWorkflowTemplate" && action.expectedDraft !== undefined) {
+    // A publication refers to the exact stored draft the editor saw. Verify it before migrating the draft's legacy route links.
+    if (!sameJson(getWorkflowTemplate(state, action.id)?.draft, action.expectedDraft)) return state
+    const cleanedDraft = getWorkflowTemplate(base, action.id)?.draft
+    if (!cleanedDraft) return state
+    prepared = { ...action, expectedDraft: cleanedDraft }
+  }
+  const next = coreReducer(base, prepared)
   if (next === base) return state
   // First-time setup replaces the demo club with a new one, so its record starts again from the new club's data.
   if (action.type === "completeSetup") { const { activity: _old, cheers: _oldCheers, learning: _oldLearning, ...fresh } = next; void _old; void _oldCheers; void _oldLearning; return withActivityBackfill(fresh) }
@@ -1086,6 +1094,7 @@ function payloadOf(a: Action): unknown {
     case "draftChanges":
     case "aiAutoApply": return { changeSetId: a.changeSet.id, source: a.changeSet.source ?? null, sentence: slim(a.changeSet.sentence), ops: a.changeSet.ops.map(o => o.op) }
     case "reviewChange": return { id: a.id, index: a.index, decision: a.decision, op: slim(a.op), human: slim(a.human) }
+    case "publishWorkflowTemplate": return { id: a.id }
     case "addEventStep": return { eventId: a.eventId, id: a.id, uId: a.uId, vId: a.vId, target: a.target }
     case "addEventBranch": return { eventId: a.eventId, id: a.id, branch: a.branch, title: a.title }
     case "removeEventStep": return { eventId: a.eventId, nodeId: a.nodeId }
