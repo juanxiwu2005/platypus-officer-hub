@@ -13,8 +13,9 @@ describe("Settings › My preferences by status", () => {
   it("a current officer sees About Me first; changes save for real, with Undo, and keep the stored channel, time and busy weeks", async () => {
     show(base("maya"), <MySettings />)
     const before = current.people.find(p => p.id === "maya")!
-    expect(within(mine()).getAllByRole("heading", { level: 3 }).map(h => h.textContent).slice(0, 3)).toEqual(["About Me", "Schedule", "Calendar sync"])
-    expect(within(screen.getByTestId("calendar-sync")).getByRole("button", { name: "Connect calendar" })).toBeTruthy()
+    expect(within(mine()).getAllByRole("heading", { level: 3 }).map(h => h.textContent)).toEqual(["About Me", "Schedule", "Data"])
+    expect(screen.queryByTestId("calendar-sync")).toBeNull()
+    expect(within(mine()).queryByRole("button", { name: "Connect calendar" })).toBeNull()
     expect(within(mine()).getByTestId("role-card").textContent).toContain("Treasurer · reports to President")
     fireEvent.change(within(mine()).getByLabelText("Demo phone (optional)"), { target: { value: "480-555-0199" } })
     await waitFor(() => expect(current.people.find(p => p.id === "maya")!.phone).toBe("480-555-0199"))
@@ -60,10 +61,11 @@ describe("Settings › My preferences by status", () => {
     expect(screen.getByTestId("export-data").matches(":disabled")).toBe(false)
   })
 
-  it("an advisor has Calendar sync but no extra days, busy weeks or Notifications", () => {
+  it("an advisor has a schedule without calendar import, extra days, busy weeks or Notifications", () => {
     show(withAdvisor(base("lee")), <MySettings />)
     expect(screen.queryByTestId("my-read-only")).toBeNull()
-    expect(screen.getByTestId("calendar-sync")).toBeTruthy()
+    expect(heading("Schedule")).toBeTruthy()
+    expect(screen.queryByTestId("calendar-sync")).toBeNull()
     expect(heading(/^Notifications/)).toBeNull()
     expect(screen.queryByTestId("my-buffer")).toBeNull()
     expect(screen.queryByTestId("busy-weeks")).toBeNull()

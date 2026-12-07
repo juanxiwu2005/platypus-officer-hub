@@ -6,7 +6,6 @@ import { effectiveReminderMode } from "../../data/settingsDefaults"
 import { REMINDER_MODE_COPY } from "../../data/reminderMode"
 import type { DemoState, Person } from "../../data/types"
 import { publishedWorkflowTemplates } from "../../data/workflowTemplates"
-import { calendarProvider } from "../../lib/calendarLink"
 import { presidentHandoffReviews, type PresidentHandoffItem, type PresidentHandoffReview } from "../../data/presidentHandoff"
 import { fmtShort } from "../../lib/dates"
 import { useServerSession } from "../../server/session"
@@ -19,8 +18,8 @@ export interface SetupStep { id: SettingsTab; title: string; meta: string; done:
 
 /**
  * The setup path (DECISIONS.md §2): the club-wide areas in order, then My preferences, set apart as "Just you" (§2c). Each step's state
- * comes from the club's own data, so nothing extra is stored. My preferences is done once the viewer's calendar is connected.
- * Event workflows is listed only for those who see its tab; My preferences only for a current officer, who can connect a calendar.
+ * comes from the club's own data, so nothing extra is stored. My preferences is optional while calendar import is hidden.
+ * Event workflows is listed only for those who see its tab, and My preferences only for a current officer.
  */
 export function setupSteps(s: DemoState, me: Person | undefined, showWorkflow: boolean): SetupStep[] {
   const steps: SetupStep[] = []
@@ -48,8 +47,7 @@ export function setupSteps(s: DemoState, me: Person | undefined, showWorkflow: b
   steps.push({ id: "reminders", title: "Reminders", done: chosen, pill: chosen ? "On" : "To do", meta: chosen ? REMINDER_MODE_COPY.options[effectiveReminderMode(s.org.settings)].title : "Choose how reminders go out" })
 
   if (me && isOfficer(me)) {
-    const provider = calendarProvider(me.calendarLink ?? "")
-    steps.push({ id: "me", title: "My preferences", personal: true, done: !!provider, pill: provider ? "Calendar connected" : "Calendar not connected", meta: "Calendar sync, extra days and appearance" })
+    steps.push({ id: "me", title: "My preferences", personal: true, done: false, pill: "", meta: "Profile, schedule and appearance" })
   }
   return steps
 }
@@ -121,23 +119,24 @@ function SetupPath() {
   const { person } = useViewer()
   const go = useSettingsNav()
   const steps = setupSteps(state, person, can(state, "workflow.edit"))
-  const done = steps.filter(s => s.done).length
-  const next = steps.find(s => !s.done)
+  const required = steps.filter(s => !s.personal)
+  const done = required.filter(s => s.done).length
+  const next = required.find(s => !s.done)
   return <SettingsSection title="Start here" intro="Set these up in order. Each step changes what officers see." testId="start-here">
     <div className="sh-progress">
-      <p className="st-line" id="sh-progress-label"><b>{done === steps.length ? `All ${done} done` : `${done} of ${steps.length} done`}</b>{next && ` · Next: ${next.title}`}</p>
-      <div className="sh-bar" role="progressbar" aria-labelledby="sh-progress-label" aria-valuemin={0} aria-valuemax={steps.length} aria-valuenow={done}>
-        <i style={{ "--sh-done": steps.length ? done / steps.length : 0 } as CSSProperties} />
+      <p className="st-line" id="sh-progress-label"><b>{done === required.length ? `All ${done} done` : `${done} of ${required.length} done`}</b>{next && ` · Next: ${next.title}`}</p>
+      <div className="sh-bar" role="progressbar" aria-labelledby="sh-progress-label" aria-valuemin={0} aria-valuemax={required.length} aria-valuenow={done}>
+        <i style={{ "--sh-done": required.length ? done / required.length : 0 } as CSSProperties} />
       </div>
     </div>
     <ol className="sh-path">
       {steps.map((s, i) => <li key={s.id} className={`sh-step${s.done ? " done" : ""}${s.personal ? " personal" : ""}`} data-testid={`start-${s.id}`} data-done={s.done ? "true" : "false"}>
-        <span className="sh-num" aria-hidden="true">{s.done ? <Check /> : i + 1}</span>
+        <span className="sh-num" aria-hidden="true">{s.personal ? null : s.done ? <Check /> : i + 1}</span>
         <div className="sh-card">
           <div className="sh-top">
             <h3 className="st-subhead">{s.title}</h3>
             {s.personal && <span className="sh-scope">Just you</span>}
-            <span className={`st-state ${s.done ? "ok" : "warn"}`}>{s.pill}</span>
+            {s.pill && <span className={`st-state ${s.done ? "ok" : "warn"}`}>{s.pill}</span>}
           </div>
           <div className="sh-foot">
             <p className="st-line">{s.meta}</p>

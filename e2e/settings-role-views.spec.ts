@@ -73,7 +73,7 @@ test("an incoming officer's My preferences is read-only with one note and never 
   await expect(mine.getByTestId("my-read-only")).toHaveText("You can change these after your handover.")
   await expect(mine.getByTestId("role-card")).toContainText("Incoming Treasurer · from")
   await expect(mine.getByLabel("Fictional name", { exact: true })).toBeDisabled()
-  await expect(mine.getByTestId("calendar-sync")).toHaveCount(0)   // DECISIONS §9: no channel here; calendar sync is for current officers
+  await expect(mine.getByTestId("calendar-sync")).toHaveCount(0)
   await expect(mine.getByTestId("my-buffer")).toHaveCount(0)
   await page.waitForTimeout(700)   // longer than the save pause: nothing may claim a save
   await expect(mine.getByText("Saved", { exact: false })).toHaveCount(0)

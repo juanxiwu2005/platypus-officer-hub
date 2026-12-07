@@ -3,15 +3,14 @@ import { blockedReason, can } from "../../data/capabilities"
 import { profilePatch } from "../../data/settings"
 import { RoleCard } from "../SettingsForms"
 import { AppearanceSetting } from "./AppearanceSetting"
-import CalendarSync from "./CalendarSync"
 import { ProfileFields, myFields, type MyFields } from "./MyPreferencesForm"
 import { MySchedule } from "./MySchedule"
 import { SettingsSection } from "./SettingsSection"
 import { changedFields, useSectionSave } from "./useSectionSave"
 
 /**
- * Which parts of My preferences a person sees, and whether they can change them (Settings overhaul ③B, "Tabs"). Calendar sync and the
- * schedule are for current officers; extra days not for an advisor.
+ * Which parts of My preferences a person sees, and whether they can change them (Settings overhaul ③B, "Tabs"). The schedule is
+ * for current officers, and extra days are unavailable to advisors.
  */
 export function myView(person: { incomingFor?: string; leftOn?: string | null }, fn: string | undefined) {
   const former = !!person.leftOn, incoming = !former && !!person.incomingFor
@@ -20,8 +19,8 @@ export function myView(person: { incomingFor?: string; leftOn?: string | null },
 export const AFTER_HANDOVER = "You can change these after your handover."
 
 /**
- * Settings › My preferences: About Me, Schedule, Calendar sync, Appearance and Data. Profile and
- * Schedule save with saveProfile through useSectionSave; the calendar link saves on its own (saveCalendarLink).
+ * Settings › My preferences: About Me, Schedule, Appearance and Data. Profile and
+ * Schedule save with saveProfile through useSectionSave.
  * Removed on 2026-12-05 and kept as stored: "Messages from officers reach me by" (§9a), Busy weeks (§9b, §11.4) and the reminder time
  * (§11.19). Only the parts that apply are shown: an incoming officer reads Profile (the reducer refuses their changes until the handover),
  * a former officer sees Profile and Data, an advisor has no extra days.
@@ -51,7 +50,6 @@ function MyPreferences() {
       <ProfileFields {...props} />
     </fieldset>
     {view.schedule && <MySchedule {...props} editable={editable} showBuffer={view.buffer} />}
-    {view.schedule && <CalendarSync disabled={!editable} />}
     {view.appearance && <div className="my-group form-stack"><AppearanceSetting /></div>}
     <div className="my-group form-stack">
       <h3>Data</h3>

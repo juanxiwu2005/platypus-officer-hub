@@ -121,13 +121,13 @@ describe("the link stays with its owner", () => {
 })
 
 describe("Start here", () => {
-  it("lists the club-wide steps in order, then My preferences, done once a calendar is connected", () => {
+  it("lists the club-wide steps in order, then optional My preferences regardless of a stored calendar", () => {
     const s = club()
     const steps = setupSteps(s, person(s, "alex"), true)
     expect(steps.map(x => x.id)).toEqual(["club", "people", "permissions", "workflow", "reminders", "me"])
-    expect(steps.at(-1)).toMatchObject({ personal: true, done: false, pill: "Calendar not connected" })
+    expect(steps.at(-1)).toMatchObject({ personal: true, done: false, pill: "" })
     const connected = { ...person(s, "alex"), calendarLink: LINK }
-    expect(setupSteps(s, connected, true).at(-1)).toMatchObject({ done: true, pill: "Calendar connected" })
+    expect(setupSteps(s, connected, true).at(-1)).toEqual(steps.at(-1))
     expect(setupSteps(s, person(s, "alex"), false).map(x => x.id)).not.toContain("workflow")
     const blank = { ...s, org: { ...s.org, mission: " " } }
     expect(setupSteps(blank, person(s, "alex"), true)[0].done).toBe(false)
@@ -135,14 +135,17 @@ describe("Start here", () => {
 
   it("opens a step's tab, gives the next step to do the primary button, and has no Where did it go or New officers", () => {
     const opened: SettingsTab[] = []
-    render(<MemoryRouter><StoreProvider initial={club()}><SettingsNavContext.Provider value={tab => opened.push(tab)}><StartHere /></SettingsNavContext.Provider></StoreProvider></MemoryRouter>)
+    const initial = club()
+    initial.org = { ...initial.org, mission: "" }
+    render(<MemoryRouter><StoreProvider initial={initial}><SettingsNavContext.Provider value={tab => opened.push(tab)}><StartHere /></SettingsNavContext.Provider></StoreProvider></MemoryRouter>)
     const page = screen.getByTestId("start-here")
-    expect(within(page).getByRole("progressbar")).toBeTruthy()
+    expect(within(page).getByRole("progressbar").getAttribute("aria-valuemax")).toBe("5")
     const me = screen.getByTestId("start-me")
     expect(me.getAttribute("data-done")).toBe("false")
     expect(within(me).getByText("Just you")).toBeTruthy()
     const primary = page.querySelectorAll(".btn-primary")
     expect(primary).toHaveLength(1)
+    expect(primary[0]).toBe(within(screen.getByTestId("start-club")).getByRole("button", { name: "Open Club profile" }))
     fireEvent.click(within(me).getByRole("button", { name: "Open My preferences" }))
     fireEvent.click(within(screen.getByTestId("start-club")).getByRole("button", { name: "Open Club profile" }))
     expect(opened).toEqual(["me", "club"])
