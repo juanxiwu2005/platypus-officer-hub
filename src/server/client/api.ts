@@ -23,7 +23,7 @@ export interface ClubApi {
   /** `actAs`: test-mode member switching, the person to load the club as (the server ignores it unless it allows it). */
   load(clubId: string, since?: number, actAs?: string, seat?: string): Promise<LoadResponse>
   /** `actAs`: test-mode member switching, the person to run the actions as (the server refuses it unless it allows it). */
-  actions(clubId: string, actions: Action[], actAs?: string, options?: Pick<ActionsRequest, "atomic" | "mutationId">): Promise<ActionsResponse>
+  actions(clubId: string, actions: Action[], actAs: string | undefined, options: Pick<ActionsRequest, "expectedPersonId" | "atomic" | "mutationId">): Promise<ActionsResponse>
   create(action: CreateRequest["action"]): Promise<{ ok: true; snapshot: ClubSnapshot }>
   seats(invite: string, signal?: AbortSignal): Promise<SeatsResponse>
   join(invite: string, person: string, signal?: AbortSignal): Promise<{ ok: true; snapshot: ClubSnapshot }>

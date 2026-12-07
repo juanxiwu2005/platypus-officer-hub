@@ -63,6 +63,7 @@ export class ClubSync implements RemoteStore {
   private retries = 0
   private timer: ReturnType<typeof setTimeout> | null = null
   private stopped = false
+  private taskFileReadGeneration = 0
   private reading: { from: ClubSnapshot; actor: string | null; full: boolean; request: Promise<void> } | null = null
   status: SyncStatus = { kind: "saved" }
 
@@ -110,7 +111,10 @@ export class ClubSync implements RemoteStore {
   async downloadTaskFile(nodeId: string, attachmentId: string) {
     const clubId = this.clubId
     if (!clubId || !this.canUseTaskFiles || !this.api.downloadTaskFile) throw new Error("Shared task file download is unavailable.")
-    return this.api.downloadTaskFile(clubId, nodeId, attachmentId)
+    const generation = this.taskFileReadGeneration
+    const bytes = await this.api.downloadTaskFile(clubId, nodeId, attachmentId)
+    if (!this.canUseTaskFiles || this.taskFileReadGeneration !== generation) throw new Error("Shared task file access changed.")
+    return bytes
   }
 
   /** The server's verified account for this seat. Closed or signed-out workspaces cannot recover local edits. */
@@ -182,6 +186,7 @@ export class ClubSync implements RemoteStore {
     if (target === this.actingAs) return { ok: true }
     if (this.busy) return VIEW_WAIT
     this.switchingView = true
+    this.taskFileReadGeneration++
     this.reading = null
     try {
       const r = await this.api.load(from.clubId, undefined, target ?? undefined)
@@ -315,10 +320,11 @@ export class ClubSync implements RemoteStore {
       } else {
         const { actAs, confirmation } = batch[0]
         const r = await this.api.actions(this.confirmed.clubId, batch.map(q => q.action), actAs ?? undefined, {
-          mutationId: this.mutationId, ...(confirmation ? { atomic: true } : {}),
+          expectedPersonId: this.confirmed.personId, mutationId: this.mutationId, ...(confirmation ? { atomic: true } : {}),
         })
         if (this.stopped) return
-        if (r.snapshot.clubId !== this.confirmed.clubId || r.snapshot.personId !== this.confirmed.personId || !this.matchesView(r.snapshot, actAs)) {
+        if (r.snapshot.personId !== this.confirmed.personId) throw new ClubApiError(403, "not_member", "Your club seat changed.")
+        if (r.snapshot.clubId !== this.confirmed.clubId || !this.matchesView(r.snapshot, actAs)) {
           throw new ClubApiError(503, "unavailable", "The server returned a different test view.")
         }
         this.inflight = []
@@ -366,7 +372,10 @@ export class ClubSync implements RemoteStore {
   }
 
   private take(snapshot: ClubSnapshot) {
-    const before = this.confirmed?.state
+    const previous = this.confirmed
+    const before = previous?.state
+    if (previous && (previous.clubId !== snapshot.clubId || previous.accountId !== snapshot.accountId || previous.personId !== snapshot.personId
+      || before?.memberReadScope !== snapshot.state.memberReadScope || before?.viewerId !== snapshot.state.viewerId)) this.taskFileReadGeneration++
     if (before && before.viewerId !== snapshot.state.viewerId) draftsAfterAction("setViewer", before, snapshot.state)
     this.receivedAt = performance.now()
     this.confirmed = snapshot

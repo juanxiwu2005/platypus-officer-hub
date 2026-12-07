@@ -68,7 +68,7 @@ describe("clubApi", () => {
   it.each([400, 413])("treats a permanent HTTP %i write refusal as invalid even without a club reason", async status => {
     stub(new Response(JSON.stringify({ error: "bad_request", message: "Request is too large." }), { status }))
     const api = clubApi(async () => "token-aaaaaaaaaaaaaaaaaaaa")
-    await expect(api.actions("club-id", [{ type: "setAi", enabled: false }])).rejects.toMatchObject({ reason: "invalid", status })
+    await expect(api.actions("club-id", [{ type: "setAi", enabled: false }], undefined, { expectedPersonId: "seat-id" })).rejects.toMatchObject({ reason: "invalid", status })
   })
 
   it("reads the open seats without a token", async () => {

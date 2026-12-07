@@ -12,7 +12,7 @@ const CLUB = "aaaaaaaa-0000-4000-8000-000000000001"
 const base = () => seedDemo(undefined, "v2")
 const snap = (state: DemoState, version: number): ClubSnapshot => ({ clubId: CLUB, version, personId: state.viewerId, state })
 
-type Pending = { actions: Action[]; actAs?: string; options?: Pick<ActionsRequest, "atomic" | "mutationId">; resolve: (r: ActionsResponse) => void; reject: (e: unknown) => void }
+type Pending = { actions: Action[]; actAs?: string; options: Pick<ActionsRequest, "expectedPersonId" | "atomic" | "mutationId">; resolve: (r: ActionsResponse) => void; reject: (e: unknown) => void }
 type PendingTest = { kind: string; date?: string; actAs?: string; resolve: (r: TestToolResponse) => void; reject: (e: unknown) => void }
 
 function scriptedApi() {
@@ -44,6 +44,7 @@ describe("ClubSync", () => {
     sync.send([{ type: "setAi", enabled: true }])
     expect(calls).toHaveLength(1)
     expect(calls[0].actions).toEqual([{ type: "setAi", enabled: false }])
+    expect(calls[0].options.expectedPersonId).toBe(start.viewerId)
     // The server answers the first: its copy, with the second (still waiting) applied on top.
     const serverCopy = { ...start, aiEnabled: false, today: "2026-11-01" }
     calls[0].resolve({ ok: true, snapshot: snap(serverCopy, 2), refused: [] })
@@ -81,6 +82,35 @@ describe("ClubSync", () => {
     await tick()
     expect(sync.version).toBe(1)
     expect(sync.status).toEqual({ kind: "removed" })
+  })
+
+  it("fails queued confirmations without retry when the write comes back under another seat", async () => {
+    const { api, calls } = scriptedApi()
+    const start = base()
+    const initial = snap(start, 1)
+    const wait = vi.fn()
+    const sync = new ClubSync(api, initial, wait)
+    const result = sync.confirm({ type: "setAi", enabled: false })
+    const queued = sync.confirm({ type: "setAi", enabled: true })
+    calls[0].resolve({ ok: true, snapshot: { ...initial, personId: "replacement" }, refused: [] })
+    await expect(result).resolves.toBe(false)
+    await expect(queued).resolves.toBe(false)
+    expect(sync.status).toEqual({ kind: "removed" })
+    expect(wait).not.toHaveBeenCalled()
+  })
+
+  it("does not release an attachment that arrives after the active read permission changes", async () => {
+    const { api } = scriptedApi()
+    const initial = snap({ ...base(), memberReadScope: "before" }, 1)
+    let finish: (blob: Blob) => void = () => {}
+    api.downloadTaskFile = () => new Promise(resolve => { finish = resolve })
+    api.load = async () => ({ ok: true, snapshot: { ...initial, taskFiles: true, state: { ...initial.state, memberReadScope: "after" } } })
+    const sync = new ClubSync(api, { ...initial, taskFiles: true })
+    const download = sync.downloadTaskFile("task", "attachment")
+    const verdict = expect(download).rejects.toThrow("Shared task file access changed.")
+    await sync.refresh()
+    finish(new Blob(["fictional attachment"]))
+    await verdict
   })
 
   it("schedules automatic reminders from confirmed server time across device clock drift and mode saves", async () => {

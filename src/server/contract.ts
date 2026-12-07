@@ -60,6 +60,8 @@ export type LoadResponse = { ok: true; snapshot: ClubSnapshot } | { ok: true; un
 /** POST /api/club/actions */
 export interface ActionsRequest {
   clubId: string
+  /** The verified account's seat in the snapshot that initiated the change. */
+  expectedPersonId: string
   actions: Action[]
   /** Test-mode member switching: run the actions as this person of the same club. Refused (400) when not allowed. */
   actAs?: string

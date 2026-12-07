@@ -183,7 +183,7 @@ export async function handleClub(req: ClubRequest, db: ClubDb): Promise<Reply> {
     case "task_submissions":
       return readTaskSubmissions(req, db, user.id)
     case "actions": {
-      const body = req.body as { clubId?: unknown; actions?: unknown; actAs?: unknown; atomic?: unknown; mutationId?: unknown } | undefined
+      const body = req.body as { clubId?: unknown; expectedPersonId?: unknown; actions?: unknown; actAs?: unknown; atomic?: unknown; mutationId?: unknown } | undefined
       const clubId = typeof body?.clubId === "string" ? body.clubId : ""
       if (!UUID.test(clubId) || !validActions(body?.actions)) return fail("invalid")
       const actions = body.actions
@@ -192,7 +192,7 @@ export async function handleClub(req: ClubRequest, db: ClubDb): Promise<Reply> {
       const mutationId = body.mutationId
       if (mutationId !== undefined && (typeof mutationId !== "string" || !UUID.test(mutationId))) return fail("invalid")
       const member = await db.membership(user.id, clubId)
-      if (!member) return fail("not_member")
+      if (!member || body.expectedPersonId !== member.person_id) return fail("not_member")
       const fileIds = db.taskFiles && !body.actAs ? requestedTaskFiles(actions) : []
       const readyFiles = fileIds.length && db.taskFiles ? await db.taskFiles.load(clubId, fileIds) : []
       const byId = new Map(readyFiles.map(file => [file.id, file]))

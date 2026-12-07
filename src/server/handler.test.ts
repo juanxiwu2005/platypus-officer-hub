@@ -95,8 +95,13 @@ class FakeDb implements ClubDb {
   }
 }
 
-const call = (db: ClubDb, op: ClubOp, token: string | null, body?: unknown, query?: Record<string, string>, now = NOW, testViewAs?: boolean, testTools?: boolean) =>
-  handleClub({ op, token, body, query: new URLSearchParams(query), now, testViewAs, testTools }, db)
+const call = (db: ClubDb, op: ClubOp, token: string | null, body?: unknown, query?: Record<string, string>, now = NOW, testViewAs?: boolean, testTools?: boolean) => {
+  if (op === "actions" && db instanceof FakeDb && body && typeof body === "object" && "clubId" in body && !("expectedPersonId" in body)) {
+    const member = db.members.find(row => row.club_id === body.clubId && row.user_id === token?.slice(2))
+    body = { ...body, expectedPersonId: member?.person_id }
+  }
+  return handleClub({ op, token, body, query: new URLSearchParams(query), now, testViewAs, testTools }, db)
+}
 
 async function withClub() {
   const db = new FakeDb()
@@ -382,6 +387,21 @@ describe("club API", () => {
     expect(reply).toMatchObject({ status: 403, body: { reason: "not_member" } })
     expect(save).toHaveBeenCalledTimes(1)
     expect(db.clubs.get(clubId)!.name).toBe("Fictional Robotics Guild")
+  })
+
+  it("rejects missing and old seat bindings before a reassigned account can change the club", async () => {
+    const { db, clubId } = await withClub()
+    await call(db, "join", "t-emery", { invite: INVITE, person: "p-c-doe" })
+    const formerSeat = db.members[1].person_id
+    db.members = [{ ...db.members[0], user_id: "emery" }]
+    const actions: Action[] = [{ type: "saveClubProfile", profile: { name: "Fictional New Name" } }]
+    for (const expectedPersonId of [undefined, formerSeat]) {
+      const reply = await call(db, "actions", "t-emery", { clubId, expectedPersonId, actions })
+      expect(reply).toMatchObject({ status: 403, body: { reason: "not_member" } })
+    }
+    expect(db.writes).toBe(0)
+    const current = await call(db, "actions", "t-emery", { clubId, expectedPersonId: "p-c-pres", actions })
+    expect(current.body).toMatchObject({ snapshot: { state: { org: { name: "Fictional New Name" } } }, refused: [] })
   })
 
   it("rolls back every action in an atomic request but keeps independent accepted actions", async () => {
