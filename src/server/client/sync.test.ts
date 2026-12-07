@@ -120,7 +120,7 @@ describe("ClubSync", () => {
     const { api } = scriptedApi()
     const initial = snap({ ...base(), memberReadScope: "own-authority" }, 17)
     let finish: (page: PersonalTaskExportPage) => void = () => {}
-    api.personalTaskExportPage = vi.fn(() => new Promise(resolve => { finish = resolve }))
+    api.personalTaskExportPage = vi.fn(() => new Promise<PersonalTaskExportPage>(resolve => { finish = resolve }))
     api.load = async () => ({ ok: true, snapshot: { ...initial, version: 18, state: { ...initial.state, memberReadScope: "new-authority" } } })
     const sync = new ClubSync(api, initial)
     const exportClient = sync.openPersonalTaskExport()
