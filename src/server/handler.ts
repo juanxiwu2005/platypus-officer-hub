@@ -9,6 +9,8 @@ import { validAttachment } from "../taskDetails/data"
 import { fallbackHistorySource, HISTORY_PAGE_SIZE, historyAuthority, memberReadScope, parseHistoryRead, type HistoryRead, type HistorySource } from "./taskSubmissionHistory"
 import { mutationHash, mutationReceipt, withMutationReceipt, withoutMutationReceipts } from "./mutations"
 import { allowsStagedTaskFile, requestedTaskFiles, type TaskFilesDb } from "./taskFiles"
+import { fallbackTaskExportSource, parseTaskExportRead, type TaskExportRead, type TaskExportSource } from "./personalTaskExport"
+import { PERSONAL_TASK_EXPORT_PAGE_SIZE, type PersonalTaskExportPage } from "../taskDetails/personalExportContracts"
 
 /**
  * /api/club/* without the network (server migration step 1). netlify/functions/club.mts reads the request and passes the
@@ -67,6 +69,7 @@ export interface ClubDb {
   memberClubVersion?(userId: string, clubId: string): Promise<(MemberRow & { club: ClubVersion }) | null>
   /** A scoped history slice. Undefined means the optional RPC has not been installed yet. */
   taskSubmissionSource?(userId: string, clubId: string, read: HistoryRead): Promise<HistorySource | null | undefined>
+  personalTaskExportSource?(userId: string, clubId: string, read: TaskExportRead): Promise<TaskExportSource | null | undefined>
   loadClub(clubId: string): Promise<ClubRow | null>
   clubByInvite(invite: string): Promise<ClubRow | null>
   /**
@@ -92,7 +95,7 @@ export interface ClubDb {
 
 export interface Reply { status: number; body: unknown }
 
-export type ClubOp = "me" | "bootstrap" | "load" | "task_submissions" | "actions" | "create" | "join" | "seats" | "test_reset" | "test_fresh" | "test_clock"
+export type ClubOp = "me" | "bootstrap" | "load" | "task_submissions" | "personal_task_export" | "actions" | "create" | "join" | "seats" | "test_reset" | "test_fresh" | "test_clock"
 
 const MESSAGES: Record<ClubErrorReason, string> = {
   signin: "Sign in again to continue.",
@@ -103,10 +106,11 @@ const MESSAGES: Record<ClubErrorReason, string> = {
   already_in_other_club: "This account already belongs to a club. For now, an account can be in only one club.",
   busy: "The club changed while saving. Try again.",
   history_changed: "This task or your access changed. Reopen its history.",
+  export_changed: "Your club data or access changed. Start the export again.",
   unavailable: "The club could not be reached. Try again in a moment.",
   not_allowed: "Test tools are not switched on for this club.",
 }
-const STATUS: Record<ClubErrorReason, number> = { signin: 401, not_member: 403, invalid: 400, seat_taken: 409, already_member: 409, already_in_other_club: 409, busy: 409, history_changed: 409, unavailable: 503, not_allowed: 403 }
+const STATUS: Record<ClubErrorReason, number> = { signin: 401, not_member: 403, invalid: 400, seat_taken: 409, already_member: 409, already_in_other_club: 409, busy: 409, history_changed: 409, export_changed: 409, unavailable: 503, not_allowed: 403 }
 
 export const fail = (reason: ClubErrorReason): Reply => ({ status: STATUS[reason], body: { ok: false, reason, message: MESSAGES[reason] } satisfies ClubError })
 const ok = (body: unknown): Reply => ({ status: 200, body })
@@ -184,6 +188,8 @@ export async function handleClub(req: ClubRequest, db: ClubDb): Promise<Reply> {
     }
     case "task_submissions":
       return readTaskSubmissions(req, db, user.id)
+    case "personal_task_export":
+      return readPersonalTaskExport(req, db, user.id)
     case "actions": {
       const body = req.body as { clubId?: unknown; expectedPersonId?: unknown; actions?: unknown; actAs?: unknown; atomic?: unknown; mutationId?: unknown } | undefined
       const clubId = typeof body?.clubId === "string" ? body.clubId : ""
@@ -349,6 +355,32 @@ async function readTaskSubmissions(req: ClubRequest, db: ClubDb, userId: string)
   const entries = source.entries.slice(0, HISTORY_PAGE_SIZE)
   const next = source.entries.length > HISTORY_PAGE_SIZE ? entries.at(-1)?.id ?? null : null
   return ok({ ok: true, entries, next } satisfies SubmissionHistoryPage)
+}
+
+/** Only an account's own seat can export its work, from a single currently authorized club version. */
+async function readPersonalTaskExport(req: ClubRequest, db: ClubDb, userId: string): Promise<Reply> {
+  const clubId = req.query?.get("club") ?? ""
+  const read = parseTaskExportRead(req.query)
+  if (!UUID.test(clubId) || !read) return fail("invalid")
+  let source = await db.personalTaskExportSource?.(userId, clubId, read)
+  if (source === undefined) {
+    const member = await db.membership(userId, clubId)
+    if (!member) return fail("not_member")
+    const row = await db.loadClub(clubId)
+    if (!row || (await db.membership(userId, clubId))?.person_id !== member.person_id) return fail("not_member")
+    source = fallbackTaskExportSource(row, member, read)
+  }
+  if (!source || !source.authority.people.some(person => person.id === source.ownerId)) return fail("not_member")
+  const testViewAs = mayTestViewAs(source.authority, source.ownerId, gateFor(req, source))
+  const scope = memberReadScope(clubId, userId, source.authority, source.ownerId, source.ownerId, testViewAs)
+  if (scope !== read.scope || source.revision !== read.revision) return fail("export_changed")
+  if (source.readable === false) return fail("unavailable")
+  if (read.verify) return ok({ ok: true })
+  if (read.file) return source.file?.dataUrl && validAttachment(source.file)
+    ? ok({ ok: true, file: source.file } satisfies SubmissionHistoryFile) : fail("invalid")
+  const entries = source.entries.slice(0, PERSONAL_TASK_EXPORT_PAGE_SIZE)
+  const next = source.entries.length > PERSONAL_TASK_EXPORT_PAGE_SIZE ? entries.at(-1)?.cursor ?? null : null
+  return ok({ ok: true, entries, next } satisfies PersonalTaskExportPage)
 }
 
 /** The club for one member. With an actor acting as someone else, the state is that person's view and `actingAs` names them. */

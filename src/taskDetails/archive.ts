@@ -5,7 +5,7 @@ import { taskWork, validAttachment } from "./data"
 import { draftNamespace, listTaskDrafts, taskAttachmentBlob, writeTaskDraft, readTaskDraft, type SavedTaskDraft } from "./fileStorage"
 import { draftKeySuffix, flushWorkspaceDrafts } from "./drafts"
 
-function dataUrl(blob: Blob): Promise<string> {
+export function taskAttachmentDataUrl(blob: Blob): Promise<string> {
   return new Promise((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(`data:application/octet-stream;base64,${String(reader.result).split(",")[1]}`); reader.onerror = () => reject(new Error("An attachment could not be exported.")); reader.readAsDataURL(blob) })
 }
 
@@ -47,7 +47,7 @@ export async function taskWorkArchive(state: DemoState, draftAuthorId?: string, 
     if (cached) return cached
     try {
       const read = () => file.storage === "club" ? readSharedTaskAttachment(file, downloadShared && (() => downloadShared(nodeId, file.id))) : taskAttachmentBlob(file)
-      const value = { id: file.id, name: file.name, size: file.size, dataUrl: file.dataUrl ?? await dataUrl(await read()) }
+      const value = { id: file.id, name: file.name, size: file.size, dataUrl: file.dataUrl ?? await taskAttachmentDataUrl(await read()) }
       if (file.storage !== "club") cache.set(file, value)
       return value
     } catch (error) {

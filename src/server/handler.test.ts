@@ -11,6 +11,7 @@ import { reducer, type Action } from "../data/store"
 import { planReminderDigests, prepareReminderDigest } from "../reminders/digest"
 import { reminderBatchContext } from "../reminders/deliveryContracts"
 import { stableJson } from "../lib/sameJson"
+import type { PersonalTaskExportPage } from "../taskDetails/personalExportContracts"
 import type { DemoState, Role, RoleFunction } from "../data/types"
 import type { ActionsResponse, BootstrapResponse, ClubSnapshot, LoadResponse, MeResponse, TestToolResponse } from "./contract"
 import { arizonaToday, catchUpToday, dateIn, newClub } from "./core"
@@ -116,7 +117,7 @@ async function withClub() {
 }
 
 describe("on-demand shared submission history", () => {
-  it("keeps current and own records in the snapshot and delivers older notes and files in scoped pages", async () => {
+  it("keeps current records in the snapshot and delivers older notes and files in scoped pages", async () => {
     const { db, clubId } = await withClub()
     const row = db.clubs.get(clubId)!
     const node = { ...seedDemo().nodes[0], id: "history-task", ownerId: "p-c-doe" }
@@ -131,7 +132,7 @@ describe("on-demand shared submission history", () => {
     expect(boot.snapshot.accountId).toBe("pres")
     const compact = boot.snapshot.state.nodes[0]
     expect(compact).toMatchObject({ priorSubmissionCount: 11, taskWork: { revision: 12, files: [] } })
-    expect(compact.taskWork!.submissions.map(entry => entry.id)).toEqual(["submission-3", "submission-12"])
+    expect(compact.taskWork!.submissions.map(entry => entry.id)).toEqual(["submission-12"])
     expect(JSON.stringify(compact).length).toBeLessThan(JSON.stringify(node).length + JSON.stringify(taskWork).length / 2)
     expect(db.clubs.get(clubId)!.state.nodes[0].taskWork!.submissions).toHaveLength(12)
 
@@ -178,12 +179,17 @@ describe("on-demand shared submission history", () => {
     const incomingNode = incoming.snapshot.state.nodes[0]
     expect(incoming.snapshot.state.nodes.map(n => n.id)).toEqual([node.id])
     expect(incomingNode).toMatchObject({ priorSubmissionCount: 2, taskWork: { revision: 20 } })
-    expect(incomingNode.taskWork?.submissions.map(entry => entry.id)).toEqual(submissions.slice(0, 3).map(entry => entry.id))
+    expect(incomingNode.taskWork?.submissions.map(entry => entry.id)).toEqual(["submission-later"])
     const query = { club: clubId, node: node.id, revision: "20", scope: incoming.snapshot.state.memberReadScope! }
     const history = (selection = {}, token = "t-owner") => call(db, "task_submissions", token, undefined, { ...query, ...selection }, NOW, true)
     expect((await history()).body).toMatchObject({ ok: true, entries: [{ id: "submission-departure" }, { id: "submission-older" }], next: null })
     expect((await history({ after: "submission-peer" })).body).toMatchObject({ reason: "history_changed" })
     expect((await history({ node: done.id })).body).toMatchObject({ reason: "history_changed" })
+    const ownIncoming = { club: clubId, revision: String(incoming.snapshot.version), scope: incoming.snapshot.state.memberReadScope! }
+    const exportIncoming = (await call(db, "personal_task_export", "t-owner", undefined, ownIncoming)).body as PersonalTaskExportPage
+    expect(exportIncoming.entries.map(entry => [entry.nodeId, entry.kind === "submission" ? entry.record.id : "draft"])).toEqual([
+      [node.id, "submission-older"], [node.id, "submission-departure"], [node.id, "submission-later"],
+    ])
     expect((await history({ submission: "submission-peer", file: "peer" })).status).toBe(400)
 
     const simulated = (await call(db, "load", "t-pres", undefined, { club: clubId, actAs: "p-c-doe" }, NOW, true)).body as { snapshot: ClubSnapshot }
@@ -195,14 +201,65 @@ describe("on-demand shared submission history", () => {
     const former = (await call(db, "bootstrap", "t-owner")).body as { snapshot: ClubSnapshot }
     const formerNode = former.snapshot.state.nodes[0]
     expect(formerNode).toMatchObject({ title: "Past task", priorSubmissionCount: 1, taskWork: { revision: 2 } })
-    expect(formerNode.taskWork?.submissions.map(entry => entry.id)).toEqual(["submission-older", "submission-departure"])
+    expect(formerNode.taskWork?.submissions.map(entry => entry.id)).toEqual(["submission-departure"])
     const formerQuery = { scope: former.snapshot.state.memberReadScope!, revision: "2" }
     expect((await history(formerQuery)).body).toMatchObject({ ok: true, entries: [{ id: "submission-older", files: [{ id: "older" }] }], next: null })
     expect((await history({ ...formerQuery, after: "submission-later" })).body).toMatchObject({ reason: "history_changed" })
     expect((await history({ ...formerQuery, submission: "submission-older", file: "older" })).body).toEqual({ ok: true, file: evidence[0] })
     expect((await history({ ...formerQuery, submission: "submission-later", file: "later" })).status).toBe(400)
+    const ownFormer = { ...ownIncoming, scope: former.snapshot.state.memberReadScope!, revision: String(former.snapshot.version) }
+    const exportFormer = (await call(db, "personal_task_export", "t-owner", undefined, ownFormer)).body as PersonalTaskExportPage
+    expect(exportFormer.entries.map(entry => [entry.title, entry.kind === "submission" ? entry.record.id : "draft"])).toEqual([
+      ["Past task", "submission-older"], ["Past task", "submission-departure"],
+      ["Past task", "submission-older"], ["Past task", "submission-departure"],
+    ])
+    expect((await call(db, "personal_task_export", "t-owner", undefined, { ...ownFormer, node: node.id, file: "later" })).status).toBe(400)
     db.clubs.get(clubId)!.state.nodes[0].taskWork!.revision++
     expect((await history(formerQuery)).status).toBe(200)
+  })
+})
+
+describe("personal task export", () => {
+  it("pages only the real seat's prior records and permits exact own inline bytes across the compact snapshot", async () => {
+    const { db, clubId } = await withClub()
+    const row = db.clubs.get(clubId)!
+    const node = { ...seedDemo().nodes[0], id: "export-task", ownerId: "p-c-pres" }
+    const ownFile = { id: "mine", name: "old.txt", size: 1, dataUrl: "data:application/octet-stream;base64,YQ==" }
+    const peerFile = { ...ownFile, id: "peer", name: "other.txt" }
+    const submissions = Array.from({ length: 35 }, (_, i) => ({
+      id: `authored-${i + 1}`, authorId: "p-c-pres", details: `Synthetic result ${i + 1}`, savedOn: TODAY, ownerVersion: 1,
+      attachmentIds: i === 0 ? [ownFile.id] : [],
+    }))
+    const ownDraft = { ...submissions[1], details: "Own private draft" }
+    const other = { ...submissions[0], id: "teammate-latest", authorId: "p-c-doe", details: "Another person's latest", attachmentIds: [peerFile.id] }
+    row.state = { ...row.state, nodes: [{ ...node, taskWork: { version: 2, revision: 37, submissions: [other, ...submissions, { ...other, id: "latest" }],
+      files: [ownFile, peerFile], drafts: [ownDraft, { ...other, details: "Another person's draft" }] } }] }
+    const boot = (await call(db, "bootstrap", "t-pres")).body as { snapshot: ClubSnapshot }
+    const work = boot.snapshot.state.nodes[0].taskWork
+    expect(work?.submissions.map(record => record.id)).toEqual(["latest"])
+    expect(work?.drafts.map(record => record.details)).toEqual(["Own private draft"])
+    expect(boot.snapshot.state.nodes[0].priorSubmissionCount).toBe(36)
+
+    const query = { club: clubId, revision: String(boot.snapshot.version), scope: boot.snapshot.state.memberReadScope! }
+    const request = (selection: Record<string, string> = {}, token = "t-pres") => call(db, "personal_task_export", token, undefined, { ...query, ...selection })
+    const first = (await request()).body as PersonalTaskExportPage
+    expect(first.entries).toHaveLength(24)
+    expect(first.entries[0]).toMatchObject({ kind: "draft", record: { details: "Own private draft" } })
+    expect(first.entries[1]).toMatchObject({ kind: "submission", files: [{ id: ownFile.id, name: ownFile.name, size: ownFile.size, inline: true }] })
+    expect(JSON.stringify(first)).not.toMatch(/data:application|teammate-latest|Another person's draft/)
+    const second = (await request({ after: first.next! })).body as PersonalTaskExportPage
+    expect(second.next).toBeNull()
+    const exported = [...first.entries, ...second.entries].flatMap(entry => entry.kind === "submission" ? [entry.record.id] : [])
+    expect(exported).toEqual(submissions.map(entry => entry.id))
+
+    expect((await request({ node: node.id, file: ownFile.id })).body).toEqual({ ok: true, file: ownFile })
+    expect((await request({ node: node.id, file: peerFile.id })).status).toBe(400)
+    expect((await request({ actAs: "p-c-doe" })).status).toBe(400)
+    expect((await request({}, "t-stranger")).status).toBe(403)
+    row.version++
+    expect((await request({ verify: "1" })).body).toMatchObject({ reason: "export_changed" })
+    db.members = db.members.filter(member => member.user_id !== "pres")
+    expect((await request()).body).toMatchObject({ reason: "not_member" })
   })
 })
 

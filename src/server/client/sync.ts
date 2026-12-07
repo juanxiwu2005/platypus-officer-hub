@@ -1,3 +1,4 @@
+import { PersonalTaskExportChanged, type PersonalTaskExportClient } from "../../taskDetails/personalExportContracts"
 import { reducer, TEST_TOOL_MESSAGES, type Action, type RemoteStore, type TestToolRequest, type TestToolResult } from "../../data/store"
 import type { DemoState } from "../../data/types"
 import type { TaskAttachment } from "../../taskDetails/contracts"
@@ -99,6 +100,37 @@ export class ClubSync implements RemoteStore {
         else this.failed(e, false)
       }
       throw e
+    }
+  }
+
+  openPersonalTaskExport(): PersonalTaskExportClient {
+    const from = this.confirmed
+    const scope = from?.state.memberReadScope
+    const generation = this.privateReadGeneration
+    const current = () => !this.stopped && !this.switchingView && !this.actingAs && this.privateReadGeneration === generation
+    const stale = () => new PersonalTaskExportChanged("Your club data or access changed. Start the export again.")
+    if (!from || !scope || !current()) throw stale()
+    const { clubId, version: revision } = from
+    const query = { revision, scope }
+    const read = async <T,>(operation: Promise<T> | undefined): Promise<T> => {
+      if (!operation) throw new Error("Personal export is unavailable.")
+      try {
+        const result = await operation
+        if (!current()) throw stale()
+        return result
+      } catch (e) {
+        if (!current()) throw stale()
+        if (e instanceof ClubApiError) {
+          if (e.reason === "export_changed") { void this.reload(); throw stale() }
+          if (e.reason === "signin" || e.reason === "not_member") { this.failed(e, false); throw stale() }
+        }
+        throw e
+      }
+    }
+    return {
+      page: async after => { if (!current()) throw stale(); return read(this.api.personalTaskExportPage?.(clubId, query, after)) },
+      file: async (nodeId, fileId) => { if (!current()) throw stale(); return (await read(this.api.personalTaskExportFile?.(clubId, query, nodeId, fileId))).file },
+      verify: async () => { if (!current()) throw stale(); await read(this.api.verifyPersonalTaskExport?.(clubId, query)) },
     }
   }
 

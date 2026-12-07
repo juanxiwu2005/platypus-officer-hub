@@ -64,8 +64,8 @@ export function projectNode(node: Node, personId: string | null, submissions: "c
   const drafts = work.drafts.filter(draft => draft.authorId === personId)
   const sharedWork = submissions === "own" ? ownSubmissions(work, personId) : work.submissions
   const latest = sharedWork.at(-1)
-  // Keep every submission the member authored for their personal export, and the current shared submission for the editor.
-  const saved = compact ? sharedWork.filter(record => record === latest || record.authorId === personId) : sharedWork
+  // History and personal exports retrieve older records from scoped routes.
+  const saved = compact ? (latest ? [latest] : []) : sharedWork
   const priorSubmissionCount = compact ? Math.max(0, sharedWork.length - 1) : 0
   return { ...visible, ...(priorSubmissionCount ? { priorSubmissionCount } : {}), taskWork: pickWork(work, drafts, saved) }
 }
@@ -75,6 +75,7 @@ export function formerTask(node: Node, personId: string, leftOn: string, complet
   const evidence = includePrivate && leftOn ? taskSubmissionEvidence(node, { id: personId, leftOn }, personId) : null
   if (!completedOn && !evidence) return null
   const priorSubmissionCount = compact && evidence ? evidence.submissions.length - 1 : 0
+  const submissions = compact ? evidence?.submissions.slice(-1) : evidence?.submissions
   return {
     id: node.id, title: "Past task", eventId: null, stepKey: null, phase: null, fn: "programs",
     ownerId: completedOn ? personId : null, approverRoleId: null, consultedRoleIds: [], informedRoleIds: [],
@@ -83,7 +84,7 @@ export function formerTask(node: Node, personId: string, leftOn: string, complet
     draftLink: null, why: "", source: "", lastUpdate: completedOn ?? evidence?.submissions.at(-1)?.savedOn ?? null,
     ...(completedOn ? { completedOn } : {}),
     ...(priorSubmissionCount ? { priorSubmissionCount } : {}),
-    ...(evidence ? { taskWork: pickWork(evidence.work, [], evidence.submissions, evidence.revision) } : {}),
+    ...(evidence && submissions ? { taskWork: pickWork(evidence.work, [], submissions, evidence.revision) } : {}),
   }
 }
 

@@ -3,6 +3,7 @@ import type { SubmissionHistoryFile, SubmissionHistoryPage, SubmissionHistoryQue
 import { PlaybookImportError, type ImportRequest } from "./playbookImport"
 import type { ActionsRequest, ActionsResponse, BootstrapResponse, ClubError, ClubSnapshot, CreateRequest, LoadResponse, MeResponse, SeatsResponse, TestToolResponse } from "../contract"
 import type { SharedTaskAttachment, TaskAttachment } from "../../taskDetails/contracts"
+import type { PersonalTaskExportPage, PersonalTaskExportQuery } from "../../taskDetails/personalExportContracts"
 
 /** The browser's calls to /api/club/* (server migration step 1). Each carries the signed-in account's access token. */
 
@@ -18,6 +19,9 @@ export interface ClubApi {
   downloadTaskFile?(clubId: string, nodeId: string, attachmentId: string): Promise<Blob>
   taskSubmissions?(clubId: string, query: SubmissionHistoryQuery, actor?: string, signal?: AbortSignal): Promise<SubmissionHistoryPage>
   taskSubmissionFile?(clubId: string, query: SubmissionHistoryQuery, submissionId: string, fileId: string, actor?: string, signal?: AbortSignal): Promise<SubmissionHistoryFile>
+  personalTaskExportPage?(clubId: string, query: PersonalTaskExportQuery, after?: string): Promise<PersonalTaskExportPage>
+  personalTaskExportFile?(clubId: string, query: PersonalTaskExportQuery, nodeId: string, fileId: string): Promise<SubmissionHistoryFile>
+  verifyPersonalTaskExport?(clubId: string, query: PersonalTaskExportQuery): Promise<{ ok: true }>
   me(): Promise<MeResponse>
   bootstrap(preferredClubId?: string, signal?: AbortSignal): Promise<BootstrapResponse>
   /** `actAs`: test-mode member switching, the person to load the club as (the server ignores it unless it allows it). */
@@ -29,6 +33,10 @@ export interface ClubApi {
   join(invite: string, person: string, signal?: AbortSignal): Promise<{ ok: true; snapshot: ClubSnapshot }>
   /** The test tools (POST /test/reset, /test/fresh, /test/clock); `date` is the club date for the clock. */
   test(kind: TestToolKind, clubId: string, date?: string, actAs?: string): Promise<TestToolResponse>
+}
+
+function personalExportPath(club: string, query: PersonalTaskExportQuery, params: Record<string, string>) {
+  return `personal-task-export?${new URLSearchParams({ club, scope: query.scope, revision: String(query.revision), ...params })}`
 }
 
 const WAIT_MS = 20_000
@@ -112,6 +120,9 @@ export function clubApi(token: () => Promise<string | null>, base = "/api/club",
     downloadTaskFile: (clubId, nodeId, attachmentId) => call(`task-files?${new URLSearchParams({
       club: clubId, node: nodeId, id: attachmentId,
     })}`, undefined, { download: true }),
+    personalTaskExportPage: (club, query, after) => call(personalExportPath(club, query, after ? { after } : {})),
+    personalTaskExportFile: (club, query, node, file) => call(personalExportPath(club, query, { node, file })),
+    verifyPersonalTaskExport: (club, query) => call(personalExportPath(club, query, { verify: "1" })),
     me: () => call("me"),
     taskSubmissions: (clubId, query, actor, signal) => call(historyPath(clubId, query, actor), undefined, { signal }),
     taskSubmissionFile: (clubId, query, submission, file, actor, signal) => call(historyPath(clubId, query, actor, { submission, file }), undefined, { signal }),

@@ -1,6 +1,7 @@
 import type { DemoState } from "../../src/data/types.ts"
 import type { ClubDb, ClubRow, ClubVersion, MemberRow } from "../../src/server/handler.ts"
 import type { HistorySource } from "../../src/server/taskSubmissionHistory.ts"
+import type { TaskExportSource } from "../../src/server/personalTaskExport.ts"
 
 /**
  * Supabase for /api/club/* (server migration step 1). Plain fetch, no client library. The secret key stays on the server:
@@ -56,6 +57,21 @@ export function supabaseClubDb(c: SupabaseConfig, options: { testTools?: boolean
       if (!res.ok) throw new SupabaseError(`Supabase Auth ${res.status}`)
       const user = await res.json() as { id?: unknown; email?: unknown }
       return typeof user.id === "string" ? { id: user.id, email: typeof user.email === "string" ? user.email : null } : null
+    },
+    async personalTaskExportSource(userId, clubId, read) {
+      try {
+        return await rest<TaskExportSource | null>(c, "rpc/club_personal_task_export", {
+          method: "POST",
+          body: JSON.stringify({
+            p_user: userId, p_club: clubId, p_revision: read.revision, p_after_node: read.after?.[0] ?? null,
+            p_after_record: read.after?.[1] ?? null, p_node: read.file?.nodeId ?? null, p_file: read.file?.fileId ?? null,
+            p_verify: read.verify === true,
+          }),
+        })
+      } catch (e) {
+        if (e instanceof SupabaseError && e.code === "PGRST202") return undefined
+        throw e
+      }
     },
     async memberships(userId) {
       const rows = await rest<(MemberRow & { clubs: { name: string } | null })[]>(c, `club_members?select=club_id,person_id,is_admin,clubs(name)&user_id=${eq(userId)}&order=joined_at.asc`)
