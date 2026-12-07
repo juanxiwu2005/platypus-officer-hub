@@ -5,6 +5,7 @@ import type { TestToolKind } from "../data/store"
 import type { ActionsResponse, BootstrapResponse, ClubError, ClubErrorReason, ClubSnapshot, LoadResponse, MeResponse, SeatsResponse, TestToolResponse } from "./contract"
 import { actorFor, applyForPerson, catchUpToday, claimableSeat, dateIn, DEFAULT_TIME_ZONE, mayTestViewAs, mayUseTestTools, moveClubClock, newClub, personalize, rebuildClub, validActions, type Actor, type TestGate } from "./core"
 import { mutationHash, mutationReceipt, withMutationReceipt, withoutMutationReceipts } from "./mutations"
+import { allowsStagedTaskFile, requestedTaskFiles, type TaskFilesDb } from "./taskFiles"
 
 /**
  * /api/club/* without the network (server migration step 1). netlify/functions/club.mts reads the request and passes the
@@ -42,7 +43,7 @@ export interface MemberRow {
  * Who made a change and which kinds of action it held. Action type names only, never their content. `personId` is always the
  * account's own seat; `actingAs` is the member the change ran as during test-mode member switching.
  */
-export interface AuditNote { userId: string; personId: string; actions: string[]; actingAs?: string }
+export interface AuditNote { userId: string; personId: string; actions: string[]; actingAs?: string; attachmentIds?: string[] }
 
 export type CreateOutcome = { outcome: "created"; clubId: string } | { outcome: "already_in_other_club" }
 export type JoinOutcome = "joined" | "invalid" | "already_member" | "already_in_other_club" | "seat_taken"
@@ -50,6 +51,7 @@ export type JoinOutcome = "joined" | "invalid" | "already_member" | "already_in_
 export interface TestAuditNote { userId: string; personId: string; tool: TestToolKind; date?: string }
 
 export interface ClubDb {
+  taskFiles?: TaskFilesDb
   /** The account an access token belongs to, or null when the token is missing, expired or not valid. */
   userFromToken(token: string): Promise<{ id: string; email: string | null } | null>
   memberships(userId: string): Promise<(MemberRow & { name: string })[]>
@@ -143,7 +145,7 @@ export async function handleClub(req: ClubRequest, db: ClubDb): Promise<Reply> {
       const loaded = await loadForMember(req, db, user.id, member, actor => note(member.person_id, [], actor), { initial: member.club })
       if (!loaded) return fail("busy")
       if (loaded === "refused") return fail("not_member")
-      return ok({ ok: true, email: user.email, snapshot: snapshot(loaded.row, member.person_id, gateFor(req, loaded.row), loaded.actor, req.now) } satisfies BootstrapResponse)
+      return ok({ ok: true, email: user.email, snapshot: snapshot(loaded.row, member.person_id, gateFor(req, loaded.row), loaded.actor, req.now, db) } satisfies BootstrapResponse)
     }
     case "load": {
       const clubId = req.query?.get("club") ?? ""
@@ -170,7 +172,7 @@ export async function handleClub(req: ClubRequest, db: ClubDb): Promise<Reply> {
       if (canCheckVersion && since === loaded.row.version && (!seat || seat === member.person_id)) {
         return ok({ ok: true, unchanged: true, version: since } satisfies LoadResponse)
       }
-      return ok({ ok: true, snapshot: snapshot(loaded.row, member.person_id, gateFor(req, loaded.row), loaded.actor, req.now) } satisfies LoadResponse)
+      return ok({ ok: true, snapshot: snapshot(loaded.row, member.person_id, gateFor(req, loaded.row), loaded.actor, req.now, db) } satisfies LoadResponse)
     }
     case "actions": {
       const body = req.body as { clubId?: unknown; actions?: unknown; actAs?: unknown; atomic?: unknown; mutationId?: unknown } | undefined
@@ -183,10 +185,15 @@ export async function handleClub(req: ClubRequest, db: ClubDb): Promise<Reply> {
       if (mutationId !== undefined && (typeof mutationId !== "string" || !UUID.test(mutationId))) return fail("invalid")
       const member = await db.membership(user.id, clubId)
       if (!member) return fail("not_member")
+      const fileIds = db.taskFiles && !body.actAs ? requestedTaskFiles(actions) : []
+      const readyFiles = fileIds.length && db.taskFiles ? await db.taskFiles.load(clubId, fileIds) : []
+      const byId = new Map(readyFiles.map(file => [file.id, file]))
       let refused: number[] = []
+      let attachmentIds: string[] = []
       let missingSeat = false
       const seen: { actor: Actor } = { actor: { ok: false } }
       const saved = await saveWith(db, clubId, (state, row) => {
+        attachmentIds = []
         missingSeat = !state.people.some(person => person.id === member.person_id)
         if (missingSeat) return null
         // Test-mode member switching: an actAs the server does not allow refuses the whole request rather than running as the seat.
@@ -201,19 +208,26 @@ export async function handleClub(req: ClubRequest, db: ClubDb): Promise<Reply> {
             return state
           }
         }
-        const r = applyForPerson(state, seen.actor.personId, actions, req.now)
+        const r = applyForPerson(state, seen.actor.personId, actions, req.now, (node, file) => {
+          const staged = byId.get(file.id)
+          return !!staged && allowsStagedTaskFile(staged, node, file, user.id, member.person_id, req.now)
+        })
         refused = atomic && r.refused.length ? actions.map((_, i) => i) : r.refused
         const next = refused.length === actions.length ? state : r.state
+        if (next !== state) attachmentIds = [...new Set(r.attachedIds)]
         return mutationId && hash && next !== state
           ? withMutationReceipt(next, { id: mutationId, userId: user.id, hash, refused, at: req.now }, state)
           : next
-      }, req.now, () => note(member.person_id, actions.filter((_, i) => !refused.includes(i)).map(a => a.type), seen.actor), {
+      }, req.now, () => ({
+        ...note(member.person_id, actions.filter((_, i) => !refused.includes(i)).map(a => a.type), seen.actor),
+        ...(attachmentIds.length ? { attachmentIds } : {}),
+      }), {
         stillAuthorized: async () => (await db.membership(user.id, clubId))?.person_id === member.person_id,
       })
       if (saved === "revoked") return fail("not_member")
       if (saved === "refused") return fail(missingSeat ? "not_member" : "invalid")
       if (!saved) return fail("busy")
-      return ok({ ok: true, snapshot: snapshot(saved.row, member.person_id, gateFor(req, saved.row), seen.actor, req.now), refused } satisfies ActionsResponse)
+      return ok({ ok: true, snapshot: snapshot(saved.row, member.person_id, gateFor(req, saved.row), seen.actor, req.now, db), refused } satisfies ActionsResponse)
     }
     case "create": {
       const club = newClub(req.body as never, dateIn(DEFAULT_TIME_ZONE, req.now))
@@ -224,7 +238,7 @@ export async function handleClub(req: ClubRequest, db: ClubDb): Promise<Reply> {
       const created = await db.createClub(user.id, club.name, club.invite, club.personId, state)
       if (created.outcome !== "created") return fail(created.outcome)
       // A new club is never a test club: the owner marks one in the database.
-      return ok({ ok: true, snapshot: snapshot({ id: created.clubId, version: 1, state }, club.personId, gateFor(req, null), { ok: true, personId: club.personId }, req.now) })
+      return ok({ ok: true, snapshot: snapshot({ id: created.clubId, version: 1, state }, club.personId, gateFor(req, null), { ok: true, personId: club.personId }, req.now, db) })
     }
     case "join": {
       const body = req.body as { invite?: unknown; person?: unknown } | undefined
@@ -238,7 +252,7 @@ export async function handleClub(req: ClubRequest, db: ClubDb): Promise<Reply> {
       if (clubs.length && !clubs.some(m => m.club_id === club.id)) return fail("already_in_other_club")
       const outcome = await db.joinClub(user.id, invite, person)
       if (outcome !== "joined") return fail(outcome)
-      return ok({ ok: true, snapshot: snapshot(club, person, gateFor(req, club), { ok: true, personId: person }, req.now) })
+      return ok({ ok: true, snapshot: snapshot(club, person, gateFor(req, club), { ok: true, personId: person }, req.now, db) })
     }
     case "test_reset": case "test_fresh": case "test_clock":
       return testTool(req, db, user.id)
@@ -274,7 +288,7 @@ async function testTool(req: ClubRequest, db: ClubDb, userId: string): Promise<R
     if (await db.saveTestChange(clubId, row.version, next, name, audit)) {
       const saved: ClubRow = { ...row, state: next, name, version: row.version + 1 }
       const actor = actorFor(next, member.person_id, body?.actAs, gate)
-      return ok({ ok: true, snapshot: snapshot(saved, member.person_id, gate, actor.ok ? actor : { ok: true, personId: member.person_id }, req.now) } satisfies TestToolResponse)
+      return ok({ ok: true, snapshot: snapshot(saved, member.person_id, gate, actor.ok ? actor : { ok: true, personId: member.person_id }, req.now, db) } satisfies TestToolResponse)
     }
     if ((await db.membership(userId, clubId))?.person_id !== member.person_id) return fail("not_member")
   }
@@ -300,13 +314,14 @@ async function loadForMember(req: ClubRequest, db: ClubDb, userId: string, membe
 }
 
 /** The club for one member. With an actor acting as someone else, the state is that person's view and `actingAs` names them. */
-function snapshot(row: Pick<ClubRow, "id" | "version" | "state">, personId: string, gate: TestGate, actor: Actor, serverNow: number): ClubSnapshot {
+function snapshot(row: Pick<ClubRow, "id" | "version" | "state">, personId: string, gate: TestGate, actor: Actor, serverNow: number, db: ClubDb): ClubSnapshot {
   const actingAs = actor.ok ? actor.actingAs : undefined
   return {
     clubId: row.id, version: row.version, serverNow, personId, state: personalize(withoutMutationReceipts(row.state), actingAs ?? personId, personId),
     ...(actingAs ? { actingAs } : {}),
     ...(mayTestViewAs(row.state, personId, gate) ? { testViewAs: true } : {}),
     ...(mayUseTestTools(row.state, personId, gate) ? { testTools: true } : {}),
+    ...(db.taskFiles ? { taskFiles: true } : {}),
   }
 }
 

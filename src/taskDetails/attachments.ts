@@ -9,8 +9,9 @@ export function taskFileReference(file: File): TaskAttachment {
   if (!validAttachment(result)) throw new Error(`${file.name}: choose a PDF, Office document, text file, PNG, JPG or WebP image.`)
   return result
 }
-export async function downloadTaskAttachment(file: TaskAttachment, pendingBlob?: Blob) {
-  const blob = pendingBlob ?? await taskAttachmentBlob(file)
+export async function downloadTaskAttachment(file: TaskAttachment, pendingBlob?: Blob, downloadShared?: () => Promise<Blob>) {
+  const blob = pendingBlob ?? await (file.storage === "club" && downloadShared ? downloadShared() : taskAttachmentBlob(file))
+  if (file.storage === "club" && blob.size !== file.size) throw new Error("The downloaded file was incomplete.")
   const url = URL.createObjectURL(new Blob([blob], { type: "application/octet-stream" }))
   const link = document.createElement("a")
   link.href = url; link.download = file.name; link.click()

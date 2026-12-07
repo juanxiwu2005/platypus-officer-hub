@@ -1,7 +1,14 @@
 import { createContext, useContext, type ReactNode } from "react"
 import type { PlaybookImportClient } from "./client/playbookImport"
+import type { SharedTaskAttachment, TaskAttachment } from "../taskDetails/contracts"
 
 export type TestViewResult = { ok: true } | { ok: false; message: string }
+
+export interface SharedTaskFiles {
+  readonly canUseTaskFiles: boolean
+  uploadTaskFile(nodeId: string, ownerVersion: number, file: TaskAttachment, bytes: Blob): Promise<SharedTaskAttachment>
+  downloadTaskFile(nodeId: string, attachmentId: string): Promise<Blob>
+}
 
 /**
  * What the top bar's Test tools need from server mode (DECISIONS.md §10): whether the server allows member switching and the test
@@ -25,6 +32,7 @@ export interface ServerSession {
   menu: ReactNode
   test?: TestBridge
   playbookImport?: PlaybookImportClient
+  taskFiles?: SharedTaskFiles
 }
 
 export const ServerSessionContext = createContext<ServerSession | null>(null)

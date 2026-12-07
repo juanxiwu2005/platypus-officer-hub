@@ -1,0 +1,14 @@
+import type { Config } from "@netlify/functions"
+import { TASK_FILES_ENV } from "../../src/taskDetails/contracts.ts"
+import { supabaseConfig } from "../lib/supabase.mts"
+import { cleanExpiredTaskFiles } from "../lib/taskFileStorage.mts"
+
+export default async () => {
+  if (process.env[TASK_FILES_ENV] === "on") {
+    const config = supabaseConfig()
+    if (config) await cleanExpiredTaskFiles(config)
+  }
+  return new Response(null, { status: 204 })
+}
+
+export const config: Config = { schedule: "*/15 * * * *" }

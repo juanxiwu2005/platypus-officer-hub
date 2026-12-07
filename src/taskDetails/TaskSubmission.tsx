@@ -14,6 +14,7 @@ import type { TaskAuthorization, TaskWork } from "./contracts"
 import type { ReplyInput, TaskReply } from "../data/taskWorkflow"
 import { doneSlotKey, useDoneSlot } from "./completion"
 import { sameJson } from "../lib/sameJson"
+import { useServerSession } from "../server/session"
 
 export function TaskSubmission({ node, actorId, authorization, readOnly = false }: { node: Node; actorId: string; authorization?: TaskAuthorization; readOnly?: boolean }) {
   const { state } = useStore()
@@ -24,11 +25,12 @@ export function TaskSubmission({ node, actorId, authorization, readOnly = false 
 }
 function ReadSubmission({ node, work }: { node: Node; work: TaskWork }) {
   const { state } = useStore(), published = work.submissions.at(-1)
+  const files = useServerSession()?.taskFiles
   const [error, setError] = useState("")
   return <section className="task-submission" aria-label="Task submission" data-testid="task-submission">
     <div className="task-details-field"><span>Details</span><span className="task-submission-readback">{published ? published.details || "No note added." : "No details submitted yet."}</span></div>
     {node.draftLink && safeTaskUrl(node.draftLink) && <a className="small" href={node.draftLink} target="_blank" rel="noreferrer">Open current draft ↗</a>}
-    {!!published?.attachmentIds.length && <ul className="task-file-list" aria-label="Attachments">{work.files.filter(f => published.attachmentIds.includes(f.id)).map(file => <li key={file.id}><button type="button" className="task-file-download" aria-label={`Download ${file.name}`} onClick={() => { void downloadTaskAttachment(file).catch(() => setError("This saved file could not be downloaded. Please restore its full export or try again.")) }}><span aria-hidden="true">▤</span><span>{file.name}</span></button></li>)}</ul>}
+    {!!published?.attachmentIds.length && <ul className="task-file-list" aria-label="Attachments">{work.files.filter(f => published.attachmentIds.includes(f.id)).map(file => <li key={file.id}><button type="button" className="task-file-download" aria-label={`Download ${file.name}`} onClick={() => { void downloadTaskAttachment(file, undefined, files && (() => files.downloadTaskFile(node.id, file.id))).catch(() => setError("This saved file could not be downloaded. Please try again.")) }}><span aria-hidden="true">▤</span><span>{file.name}</span></button></li>)}</ul>}
     {published && <p className="small muted">Submitted by {state.people.find(p => p.id === published.authorId)?.name ?? "Former teammate"} · {published.savedOn}</p>}
     {node.status === "unclaimed" && <p className="small muted">Claim this task before adding your submission.</p>}
     {error && <p className="small late-text" role="alert">{error}</p>}
@@ -42,6 +44,8 @@ type UndoOffer = { workspaceKey: string; status: NodeStatus; waitingOn: string |
 const undoOffers = new Map<string, UndoOffer>()
 function EditableSubmission({ node, actorId, authorization, work }: { node: Node; actorId: string; authorization?: TaskAuthorization; work: TaskWork }) {
   const { state, serverBacked, confirmDispatch, tryDispatch, saveProblem, getState } = useStore()
+  const files = useServerSession()?.taskFiles
+  const canAddFiles = !serverBacked || files?.canUseTaskFiles === true
   const detailsId = useId(), input = useRef<HTMLInputElement>(null), section = useRef<HTMLElement>(null), detailsBox = useRef<HTMLTextAreaElement>(null)
   const initialRecord = work.drafts.find(d => d.authorId === actorId) ?? work.submissions.at(-1)
   const session = useMemo(() => taskDraftSession({ workspaceKey: state.demoLinkKey, nodeId: node.id, actorId, ownerId: node.ownerId, ownerVersion: node.ownerVersion ?? 0, workRevision: work.revision, details: initialRecord?.details ?? "", files: (initialRecord?.attachmentIds ?? []).flatMap(id => work.files.find(f => f.id === id) ?? []), hasDraft: work.drafts.some(d => d.authorId === actorId) }), [state.demoLinkKey, node.id, node.ownerId, node.ownerVersion, actorId])
@@ -73,13 +77,24 @@ function EditableSubmission({ node, actorId, authorization, work }: { node: Node
       const current = session.getSnapshot()
       if (!current.details.trim()) { setMissing(true); detailsBox.current?.focus(); return }
       if (current.files.length > MAX_FILES || current.files.reduce((sum, f) => sum + f.size, 0) > MAX_TOTAL_BYTES) throw new Error("Keep up to 3 current attachments, 2 MB each and 5 MB in total.")
-      if (serverBacked) {
-        if (current.files.some(file => !work.files.some(known => sameJson(known, file)))) throw new Error("Remove files added on this device from the draft before submitting to the shared club.")
-      } else await Promise.all(current.files.map(taskAttachmentBlob))
       if (getState().demoLinkKey !== session.scope.workspaceKey || taskWorkActor(getState(), node.id, authorization) !== actorId) throw new Error("Your draft is saved, but the task viewer has changed. Return to the original task and member before submitting.")
-      const before = getState().nodes.find(n => n.id === node.id)!
-      if (before.status !== startingStatus) throw new Error("The status changed. Review, then submit again.")
-      const accepted = await confirmDispatch({ type: "saveTaskWork", nodeId: node.id, authorization, input: { details: current.details, attachments: current.files, expectedRevision: current.baseWorkRevision, expectedOwnerId: session.scope.ownerId, expectedOwnerVersion: session.scope.ownerVersion, submit: true } })
+      const before = getState().nodes.find(n => n.id === node.id)
+      const known = before && taskWork(before)?.files
+      if (!before || !known || before.status !== startingStatus) throw new Error("The task changed. Review, then submit again.")
+      const attachments: TaskWork["files"] = []
+      for (const file of current.files) {
+        if (serverBacked && !known.some(existing => sameJson(existing, file))) {
+          if (!files?.canUseTaskFiles) throw new Error("File upload is unavailable in this view. Remove new files before submitting.")
+          attachments.push(await files.uploadTaskFile(node.id, session.scope.ownerVersion, file, await taskAttachmentBlob(file)))
+        } else {
+          if (!serverBacked) await taskAttachmentBlob(file)
+          attachments.push(file)
+        }
+      }
+      const latest = getState().nodes.find(n => n.id === node.id)
+      if (getState().demoLinkKey !== session.scope.workspaceKey || taskWorkActor(getState(), node.id, authorization) !== actorId
+        || !latest || latest.status !== startingStatus) throw new Error("The task changed. Review, then submit again.")
+      const accepted = await confirmDispatch({ type: "saveTaskWork", nodeId: node.id, authorization, input: { details: current.details, attachments, expectedRevision: current.baseWorkRevision, expectedOwnerId: session.scope.ownerId, expectedOwnerVersion: session.scope.ownerVersion, submit: true } })
       const savedNode = getState().nodes.find(n => n.id === node.id), savedWork = savedNode && taskWork(savedNode), saved = savedWork?.submissions.at(-1)
       if (!accepted || !savedWork || savedWork.revision !== current.baseWorkRevision + 1 || saved?.authorId !== actorId || saved.details !== current.details.trim() || !sameJson(saved.attachmentIds, current.files.map(f => f.id))) throw new Error(saveFailedText(saveProblem(), "Submission not saved. Try again."))
       if (alive.current) {
@@ -89,7 +104,7 @@ function EditableSubmission({ node, actorId, authorization, work }: { node: Node
         if (slot && offerUndo) setFocusUndo(true); else section.current?.focus()
       }
       const latestDraft = session.getSnapshot()
-      if (latestDraft.details === current.details && sameJson(latestDraft.files, current.files)) await session.submitted(savedWork.revision)
+      if (latestDraft.details === current.details && sameJson(latestDraft.files, current.files)) await session.submitted(savedWork.revision, attachments)
     } catch (e) { if (alive.current) setError(e instanceof Error ? e.message : "Submission not saved. Try again.") }
     finally { if (alive.current) setSubmitting(false) }
   }
@@ -116,8 +131,8 @@ function EditableSubmission({ node, actorId, authorization, work }: { node: Node
   return <section className="task-submission" aria-label="Task submission" data-testid="task-submission" ref={section} tabIndex={-1}>
     <div className="task-details-field"><label htmlFor={detailsId}>Details</label><textarea id={detailsId} ref={detailsBox} value={draft.details} disabled={draft.loading || submitting} aria-required="true" aria-invalid={missing || undefined} aria-describedby={missing ? `${detailsId}-missing` : undefined} onChange={e => { session.setDetails(e.target.value); setNotice(""); if (e.target.value.trim()) setMissing(false) }} maxLength={20_000} rows={6} placeholder="Required: the result, location or reference numbers." />{missing && <p className="small late-text task-details-missing" id={`${detailsId}-missing`} role="alert">{completes ? "Add the result in Details before you mark this done." : "Add the result in Details before you submit."}</p>}</div>
     {node.draftLink && safeTaskUrl(node.draftLink) && <a className="small" href={node.draftLink} target="_blank" rel="noreferrer">Open current draft ↗</a>}
-    {draft.files.length > 0 && <ul className="task-file-list" aria-label="Attachments">{draft.files.map(file => <li key={file.id}><button type="button" className="task-file-download" aria-label={`Download ${file.name}`} onClick={() => { void downloadTaskAttachment(file, session.pendingBlob(file)).catch(() => setError("This file could not be downloaded. Please try again.")) }}><span aria-hidden="true">▤</span><span>{file.name}</span></button><button type="button" className="btn btn-quiet small" aria-label={`Remove ${file.name}`} disabled={draft.loading || submitting} onClick={() => { session.removeFile(file.id); setNotice("") }}>×</button></li>)}</ul>}
-    {serverBacked ? <p className="small muted">File upload is unavailable in shared clubs.</p> : <>
+    {draft.files.length > 0 && <ul className="task-file-list" aria-label="Attachments">{draft.files.map(file => <li key={file.id}><button type="button" className="task-file-download" aria-label={`Download ${file.name}`} onClick={() => { void downloadTaskAttachment(file, session.pendingBlob(file), files && (() => files.downloadTaskFile(node.id, file.id))).catch(() => setError("This file could not be downloaded. Please try again.")) }}><span aria-hidden="true">▤</span><span>{file.name}</span></button><button type="button" className="btn btn-quiet small" aria-label={`Remove ${file.name}`} disabled={draft.loading || submitting} onClick={() => { session.removeFile(file.id); setNotice("") }}>×</button></li>)}</ul>}
+    {!canAddFiles ? <p className="small muted">File upload is unavailable in this view.</p> : <>
       <input ref={input} className="sr-only" tabIndex={-1} type="file" multiple accept=".pdf,.txt,.md,.csv,.docx,.xlsx,.png,.jpg,.jpeg,.webp" aria-label="Attach files" disabled={draft.loading || submitting} onChange={e => addFiles(e.target.files)} />
       <button type="button" className="btn task-add-files" disabled={draft.loading || submitting || full} aria-describedby={full ? `${detailsId}-files-max` : undefined} onClick={() => input.current?.click()}>+ Add files</button>
       {full && <p className="small muted task-file-limit" id={`${detailsId}-files-max`} data-testid="files-max">{MAX_FILES} files max</p>}

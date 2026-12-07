@@ -80,6 +80,24 @@ describe("clubApi", () => {
     expect(refresh).not.toHaveBeenCalled()
   })
 
+  it("uploads file bytes without a filename in the URL and accepts only a download response", async () => {
+    const payload = new Blob(["fictional"])
+    const attachment = { id: "aaaaaaaa-0000-4000-8000-000000000001", name: "club note.txt", size: payload.size, storage: "club" as const }
+    const headers = { "content-type": "application/octet-stream", "content-disposition": "attachment" }
+    const fetcher = vi.fn(async (_url: string, options: RequestInit) =>
+      options.method === "POST" ? ok({ attachment }) : new Response(payload, { headers }))
+    vi.stubGlobal("fetch", fetcher)
+    const api = clubApi(async () => "token-aaaaaaaaaaaaaaaaaaaa")
+    expect(await api.uploadTaskFile!("club", "task", 2, attachment, payload)).toEqual(attachment)
+    const [requestUrl, params] = fetcher.mock.calls[0]
+    expect(requestUrl).not.toContain("note")
+    expect(new Headers(params.headers).get("x-task-file-name")).toBe("club%20note.txt")
+    expect(params.body).toBe(payload)
+    expect(await (await api.downloadTaskFile!("club", "task", attachment.id)).text()).toBe("fictional")
+    fetcher.mockResolvedValueOnce(new Response("<html>Sign in</html>", { headers: { "content-type": "text/html" } }))
+    await expect(api.downloadTaskFile!("club", "task", attachment.id)).rejects.toMatchObject({ reason: "unavailable" })
+  })
+
   it("posts the test tools to /test/<tool> with the club and, for the clock, the date", async () => {
     const bodies: unknown[] = []
     vi.stubGlobal("fetch", vi.fn(async (url: string, init: RequestInit) => {

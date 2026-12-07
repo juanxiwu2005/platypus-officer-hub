@@ -94,7 +94,11 @@ export class TaskDraftSession {
     await this.writing
     if (this.generation !== this.written) return this.flush()
   }
-  async submitted(workRevision: number) { this.set({ details: this.snapshot.details.trim(), baseWorkRevision: workRevision, hasDraft: false }); this.generation++; await this.flush() }
+  async submitted(workRevision: number, files = this.snapshot.files) {
+    this.set({ details: this.snapshot.details.trim(), files, baseWorkRevision: workRevision, hasDraft: false })
+    this.generation++
+    await this.flush()
+  }
 }
 export function taskDraftSession(scope: DraftScope): TaskDraftSession {
   const key = `${scope.workspaceKey}:${draftKeySuffix(scope)}`
