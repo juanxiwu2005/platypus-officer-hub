@@ -261,6 +261,11 @@ create function public.phase_b_identity_holds(p_state jsonb)
 returns text[] language sql immutable parallel safe set search_path = '' as $$
   select coalesce(array_agg(problem.code order by problem.code), '{}')
   from (values
+    ('duplicate_people_ids', exists (
+      select 1 from public.phase_b_rows(p_state -> 'people') p
+      where public.phase_b_id(p.payload -> 'id') is not null
+      group by public.phase_b_id(p.payload -> 'id') having count(*) > 1
+    )),
     ('invalid_events', not public.phase_b_keys_valid(p_state -> 'events', 'id')),
     ('invalid_tasks', not public.phase_b_keys_valid(p_state -> 'nodes', 'id')),
     ('invalid_notifications', not public.phase_b_keys_valid(p_state -> 'notifications', 'id')),
@@ -280,6 +285,33 @@ returns text[] language sql immutable parallel safe set search_path = '' as $$
   where problem.invalid;
 $$;
 
+-- A unidirectional ordering certifies a DAG without computing reachability.
+-- For mixed order, UNION visits each (origin, target) pair once even when paths converge.
+create function public.phase_b_has_task_cycle(p_club uuid)
+returns boolean language sql stable set search_path = '' as $$
+  with recursive edges as materialized (
+    select d.task_id as origin, d.required_task_id as target,
+      t.ordinal as origin_ordinal, r.ordinal as target_ordinal
+    from public.club_task_dependencies d
+    join public.club_tasks t on t.club_id = d.club_id and t.id = d.task_id
+    join public.club_tasks r on r.club_id = d.club_id and r.id = d.required_task_id
+    where d.club_id = p_club
+  ), reach(origin, target) as (
+    select e.origin, e.target from edges e
+    union
+    select p.origin, d.required_task_id
+    from reach p join public.club_task_dependencies d on d.club_id = p_club and d.task_id = p.target
+    where d.required_task_id is not null and p.origin <> p.target
+  )
+  select case
+    when bool_or(e.origin = e.target) then true
+    when bool_or(e.origin_ordinal = e.target_ordinal)
+      or (bool_or(e.origin_ordinal < e.target_ordinal) and bool_or(e.origin_ordinal > e.target_ordinal))
+      then exists (select 1 from reach r where r.origin = r.target)
+    else false end
+  from edges e;
+$$;
+
 create function public.phase_b_relation_holds(p_club uuid)
 returns text[] language sql stable set search_path = '' as $$
   select coalesce(array_agg(problem.code order by problem.code), '{}')
@@ -291,8 +323,9 @@ returns text[] language sql stable set search_path = '' as $$
       select 1 from public.club_tasks t where t.club_id = p_club and t.owner_id is null and nullif(t.payload ->> 'ownerId', '') is not null
     )),
     ('unresolved_task_dependency', exists (
-      select 1 from public.club_task_dependencies d where d.club_id = p_club and (d.required_task_id is null or d.required_task_id = d.task_id)
+      select 1 from public.club_task_dependencies d where d.club_id = p_club and d.required_task_id is null
     )),
+    ('cyclic_task_dependencies', public.phase_b_has_task_cycle(p_club)),
     ('invalid_task_dependencies', exists (
       select 1 from public.club_tasks t where t.club_id = p_club and jsonb_typeof(t.payload -> 'dependsOn') not in ('array', 'null')
     )),
@@ -305,8 +338,26 @@ returns text[] language sql stable set search_path = '' as $$
     ('unresolved_legacy_funding_event', exists (
       select 1 from public.club_legacy_event_funding f where f.club_id = p_club and f.event_id is null
     )),
+    ('invalid_legacy_funding_amount', exists (
+      select 1 from public.club_legacy_event_funding f
+      cross join lateral (values (f.payload -> 'amount'), (f.payload -> 'spent')) money(value)
+      where f.club_id = p_club and case jsonb_typeof(money.value)
+        when 'number' then (money.value #>> '{}')::numeric < 0
+        when 'null' then false
+        else money.value is not null end
+    )),
     ('invalid_event_allocation', exists (
-      select 1 from public.club_event_budgets b where b.club_id = p_club and jsonb_typeof(b.allocation) not in ('object', 'null')
+      select 1 from public.club_event_budgets b where b.club_id = p_club and (
+        jsonb_typeof(b.allocation) not in ('object', 'null')
+        or (jsonb_typeof(b.allocation) = 'object' and (b.allocated_amount is null or b.allocated_amount < 0
+          or (b.allocation ? 'spent' and (b.spent_amount is null or b.spent_amount < 0))))
+      )
+    )),
+    ('invalid_budget_line_amount', exists (
+      select 1 from public.club_event_budget_lines l where l.club_id = p_club and (
+        (l.payload ? 'quantity' and (l.quantity is null or l.quantity < 0))
+        or (l.payload ? 'pricePerUnit' and (l.unit_price is null or l.unit_price < 0))
+      )
     )),
     ('invalid_pinned_workflow', exists (
       select 1 from public.club_events e
@@ -633,7 +684,7 @@ grant select on table public.club_phase_b_projection, public.club_phase_b_checks
 
 revoke all on function public.phase_b_rows(jsonb), public.phase_b_id(jsonb), public.phase_b_workflow_version(jsonb),
   public.phase_b_keys_valid(jsonb,text), public.phase_b_collections(jsonb), public.phase_b_base_state(jsonb),
-  public.phase_b_restore_entities(uuid,jsonb,text[]), public.phase_b_identity_holds(jsonb), public.phase_b_relation_holds(uuid),
+  public.phase_b_restore_entities(uuid,jsonb,text[]), public.phase_b_identity_holds(jsonb), public.phase_b_has_task_cycle(uuid), public.phase_b_relation_holds(uuid),
   public.phase_b_store_entities(uuid,jsonb), public.project_club_phase_b(uuid,bigint,jsonb,text),
   public.sync_club_phase_b(), public.enable_club_phase_b(uuid,bigint), public.disable_club_phase_b(uuid,bigint),
   public.restore_club_phase_b(uuid,bigint,jsonb), public.club_phase_b_status(uuid)

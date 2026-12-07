@@ -140,6 +140,39 @@ begin
   if public.club_phase_b_status(club) -> 'ready' is distinct from 'true'::jsonb
   then raise exception 'the comparison did not clear a repaired mismatch'; end if;
 
+  -- A diamond with mixed source order is a DAG. Overspend still belongs in the forecast.
+  changed := jsonb_set(jsonb_set(fixture, '{nodes}', (fixture -> 'nodes') ||
+    '[{"id":"middle","dependsOn":["first"]},{"id":"diamond","dependsOn":["second","middle"]}]'::jsonb),
+    '{events,0,fundingAllocation,spent}', '75');
+  if public.save_club(club, 7, changed, 'Fictional club', account, 'president', array['dagFixture']) is distinct from 8::bigint
+  then raise exception 'could not save the acyclic graph fixture'; end if;
+  if public.club_phase_b_status(club) -> 'ready' is distinct from 'true'::jsonb
+    or public.restore_club_phase_b(club, 8, public.phase_b_base_state(changed)) is distinct from changed
+  then raise exception 'mixed-order DAG or benign overspend incorrectly held the shadow'; end if;
+
+  link_hold := jsonb_set(changed, '{nodes,1,dependsOn}', '["diamond"]');
+  if public.save_club(club, 8, link_hold, 'Fictional club', account, 'president', array['cycleFixture']) is distinct from 9::bigint
+  then raise exception 'the graph hold prevented the authoritative save'; end if;
+  if public.club_phase_b_status(club) -> 'holdReasons' is distinct from '["cyclic_task_dependencies"]'::jsonb
+    or public.restore_club_phase_b(club, 9, public.phase_b_base_state(link_hold)) is distinct from link_hold
+  then raise exception 'a three-task cycle was missed or altered'; end if;
+
+  invalid_state := jsonb_set(changed, '{people}', (changed -> 'people') || '{"id":"president","roleId":"conflict"}');
+  if public.save_club(club, 9, invalid_state, 'Fictional club', account, 'president', array['duplicatePersonFixture']) is distinct from 10::bigint
+  then raise exception 'the duplicate identities changed the authority of the original record'; end if;
+  if public.club_phase_b_status(club) -> 'holdReasons' is distinct from '["duplicate_people_ids"]'::jsonb
+    or public.club_phase_b_status(club) -> 'sourceVersion' is distinct from '9'::jsonb
+    or (select state from public.clubs where id = club) is distinct from invalid_state
+  then raise exception 'duplicate people were silently collapsed'; end if;
+
+  invalid_state := jsonb_set(jsonb_set(jsonb_set(changed, '{events,0,fundingAllocation,amount}', '"50"'),
+    '{events,0,budgetItems,0,pricePerUnit}', '-1'), '{funding,0,spent}', '-4');
+  if public.save_club(club, 10, invalid_state, 'Fictional club', account, 'president', array['budgetFixture']) is distinct from 11::bigint
+  then raise exception 'the invalid money hold prevented the authoritative save'; end if;
+  if public.club_phase_b_status(club) -> 'holdReasons' is distinct from '["invalid_budget_line_amount","invalid_event_allocation","invalid_legacy_funding_amount"]'::jsonb
+    or public.restore_club_phase_b(club, 11, public.phase_b_base_state(invalid_state)) is distinct from invalid_state
+  then raise exception 'invalid values for quantity, price, or allocation must hold cutover without changing the source'; end if;
+
   if has_table_privilege('authenticated', 'public.club_tasks', 'select')
     or has_table_privilege('anon', 'public.club_event_budgets', 'select')
     or has_table_privilege('service_role', 'public.club_events', 'insert')
