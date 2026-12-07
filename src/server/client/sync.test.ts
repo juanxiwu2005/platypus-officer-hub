@@ -66,6 +66,23 @@ describe("ClubSync", () => {
     expect(sync.version).toBe(2)
   })
 
+  it("ignores a late successful write after a read confirms membership was revoked", async () => {
+    const { api, calls } = scriptedApi()
+    const initial = snap(base(), 1)
+    let revoke: () => void = () => {}
+    api.load = () => new Promise((_, reject) => { revoke = () => reject(new ClubApiError(403, "not_member", "Removed")) })
+    const sync = new ClubSync(api, initial)
+    const reading = sync.refresh()
+    sync.send([{ type: "setAi", enabled: false }])
+    revoke()
+    await reading
+    expect(sync.status).toEqual({ kind: "removed" })
+    calls[0].resolve({ ok: true, snapshot: { ...initial, version: 2 }, refused: [] })
+    await tick()
+    expect(sync.version).toBe(1)
+    expect(sync.status).toEqual({ kind: "removed" })
+  })
+
   it("schedules automatic reminders from confirmed server time across device clock drift and mode saves", async () => {
     const { api, calls } = scriptedApi()
     const start = base()

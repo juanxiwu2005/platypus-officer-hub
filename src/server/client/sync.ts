@@ -91,6 +91,7 @@ export class ClubSync implements RemoteStore {
     if (this.busy || this.timer !== null) return { ok: false, message: TEST_TOOL_WAIT }
     try {
       const r = await this.api.test(request.kind, this.confirmed.clubId, request.kind === "clock" ? request.date : undefined)
+      if (this.stopped) return { ok: false, message: TEST_TOOL_MESSAGES.refused }
       this.take(r.snapshot)
       return { ok: true }
     } catch (e) {
@@ -205,12 +206,14 @@ export class ClubSync implements RemoteStore {
     try {
       if (!this.confirmed) {
         const r = await this.api.create(batch[0].action as Extract<Action, { type: "completeSetup" }>)
+        if (this.stopped) return
         this.inflight = []
         this.retries = 0
         this.take(r.snapshot)
         for (const listener of this.createdListeners) listener(r.snapshot)
       } else {
         const r = await this.api.actions(this.confirmed.clubId, batch.map(q => q.action), batch[0].actAs ?? undefined)
+        if (this.stopped) return
         this.inflight = []
         this.retries = 0
         this.take(r.snapshot)
@@ -226,8 +229,9 @@ export class ClubSync implements RemoteStore {
 
   /** A refused request (400) is dropped and rolled back; a lost connection or a busy server is retried with growing waits. */
   private failed(e: unknown, sending: boolean) {
+    if (this.stopped) return
     const reason = e instanceof ClubApiError ? e.reason : "network"
-    if (reason === "signin") { this.failConfirmations(); this.setStatus({ kind: "signin" }); return }
+    if (reason === "signin") { this.stop(); this.setStatus({ kind: "signin" }); return }
     if (reason === "not_member") { this.stop(); this.setStatus({ kind: "removed" }); return }
     if (reason === "already_in_other_club") { this.stop(); this.inflight = []; this.pending = []; this.setStatus({ kind: "otherClub" }); return }
     if (!sending) return
