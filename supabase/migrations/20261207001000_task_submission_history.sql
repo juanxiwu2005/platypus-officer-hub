@@ -32,8 +32,12 @@ as $$
     where s.actor is not null
   ), work as (
     select t.*,
-      case when t.node#>>'{taskWork,revision}' ~ '^[0-9]{1,16}$'
-        then (t.node#>>'{taskWork,revision}')::bigint else null end as revision
+      nullif(t.actor->>'leftOn', '') as left_on,
+      nullif(t.actor->>'incomingFor', '') is not null as incoming,
+      case when t.node#>'{taskWork,version}' in ('1'::jsonb, '2'::jsonb)
+        and t.node#>>'{taskWork,revision}' ~ '^[0-9]{1,16}$'
+        then case when (t.node#>>'{taskWork,revision}')::bigint <= 9007199254740991
+          then (t.node#>>'{taskWork,revision}')::bigint end end as raw_revision
     from task t
   ), visible as (
     select entry, position
@@ -41,21 +45,35 @@ as $$
       case when jsonb_typeof(w.node#>'{taskWork,submissions}') = 'array'
         then w.node#>'{taskWork,submissions}' else '[]'::jsonb end
     ) with ordinality as a(entry, position)
-    where w.revision = p_revision
-      and length(entry->>'id') between 1 and 200 and length(entry->>'details') <= 20000
-      and jsonb_typeof(entry->'attachmentIds') = 'array'
-      and jsonb_array_length(entry->'attachmentIds') <= 5
-      and (nullif(w.actor->>'leftOn', '') is null or (w.owner_id = w.actor_id and entry->>'authorId' = w.actor_id))
+    where w.raw_revision is not null and case
+      when w.left_on is not null then w.owner_id = w.actor_id
+        and entry->>'authorId' = w.actor_id and entry->>'savedOn' <= w.left_on
+      when w.incoming then w.node->>'status' is distinct from 'done'
+        and w.owner_id = w.actor_id and entry->>'authorId' = w.actor_id
+      else true end
+  ), scoped as (
+    select w.node, case
+      when w.left_on is not null then nullif((select count(*) from visible), 0)
+      when w.incoming and w.node->>'status' = 'done' then null
+      else w.raw_revision end as revision
+    from work w
+  ), matching as (
+    select v.entry, v.position
+    from visible v cross join scoped s
+    where s.revision = p_revision
+      and length(v.entry->>'id') between 1 and 200 and length(v.entry->>'details') <= 20000
+      and case when jsonb_typeof(v.entry->'attachmentIds') = 'array'
+        then jsonb_array_length(v.entry->'attachmentIds') <= 5 else false end
   ), anchor as (
-    select max(v.position) as position from visible v where p_after is null or v.entry->>'id' = p_after
+    select max(v.position) as position from matching v where p_after is null or v.entry->>'id' = p_after
   ), page as (
     select v.entry, v.position
-    from visible v cross join anchor a
+    from matching v cross join anchor a
     where v.position < a.position and p_file is null
     order by v.position desc limit 9
   ), history_files as (
     select f
-    from work w cross join lateral jsonb_array_elements(
+    from scoped w cross join lateral jsonb_array_elements(
       case when jsonb_typeof(w.node#>'{taskWork,files}') = 'array'
         then w.node#>'{taskWork,files}' else '[]'::jsonb end
     ) f
@@ -69,8 +87,7 @@ as $$
       'roles', coalesce(b.roles, '[]'::jsonb),
       'permissions', b.state#>'{org,settings,permissions}'
     ),
-    'revision', (select case when nullif(w.actor->>'leftOn', '') is null or w.node->>'ownerId' = w.actor_id
-        or exists (select 1 from visible) then w.revision else null end from work w),
+    'revision', (select s.revision from scoped s),
     'anchorFound', p_after is null or exists (select 1 from anchor where position is not null),
     'entries', coalesce((
       select jsonb_agg(jsonb_build_object(
@@ -90,8 +107,8 @@ as $$
       ))
       from history_files f
       where f.f->>'id' = p_file and coalesce(length(f.f->>'dataUrl'), 0) <= 2796304
-        and exists (select 1 from visible v where v.entry->>'id' = p_submission and v.entry->'attachmentIds' ? p_file
-          and v.position < (select max(position) from visible))
+        and exists (select 1 from matching v where v.entry->>'id' = p_submission and v.entry->'attachmentIds' ? p_file
+          and v.position < (select max(position) from matching))
       limit 1
     )
   ) from scope_rows b;

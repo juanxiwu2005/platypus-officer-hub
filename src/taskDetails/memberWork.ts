@@ -1,4 +1,4 @@
-import type { Node } from "../data/types"
+import type { Node, Person } from "../data/types"
 import type { TaskWork, TaskWorkRecord, TaskSubmission } from "./contracts"
 import { taskWork } from "./data"
 import { targetLog } from "./targetDates"
@@ -35,6 +35,21 @@ function pickWork(work: TaskWork, drafts: TaskWorkRecord[], submissions: TaskSub
   }
 }
 
+/** Evidence shared by the browser projection, history endpoint, and private file downloads. */
+export function taskSubmissionEvidence(node: Node | undefined, actor: Pick<Person, "id" | "leftOn" | "incomingFor">, boundPersonId: string | null) {
+  if (node?.taskWork === undefined || (!actor.leftOn && actor.incomingFor && node.status === "done")) return null
+  const work = taskWork(node)
+  if (!work) return null
+  if (!actor.leftOn && !actor.incomingFor) return { work, submissions: work.submissions, revision: work.revision }
+  const privateId = actor.id === boundPersonId ? boundPersonId : null
+  const submissions = ownSubmissions(work, privateId, actor.leftOn)
+  if (actor.leftOn && !submissions.length) return null
+  return { work, submissions, revision: actor.leftOn ? submissions.length : work.revision }
+}
+
+const ownSubmissions = (work: TaskWork, personId: string | null, leftOn?: string | null) =>
+  work.submissions.filter(record => record.authorId === personId && (!leftOn || record.savedOn <= leftOn))
+
 /** A task's shared submission history is separate from each author's private draft and evidence. */
 export function projectNode(node: Node, personId: string | null, submissions: "club" | "own", compact = false): Node {
   if (node.matching === undefined && node.targetDates === undefined && node.taskWork === undefined && node.priorSubmissionCount === undefined) return node
@@ -47,7 +62,7 @@ export function projectNode(node: Node, personId: string | null, submissions: "c
   // Preserve the invalid-work read-only state without returning any unreadable contents.
   if (!work) return { ...visible, taskWork: { version: 1, revision: -1, drafts: [], submissions: [], files: [] } }
   const drafts = work.drafts.filter(draft => draft.authorId === personId)
-  const sharedWork = submissions === "own" ? work.submissions.filter(record => record.authorId === personId) : work.submissions
+  const sharedWork = submissions === "own" ? ownSubmissions(work, personId) : work.submissions
   const latest = sharedWork.at(-1)
   // Keep every submission the member authored for their personal export, and the current shared submission for the editor.
   const saved = compact ? sharedWork.filter(record => record === latest || record.authorId === personId) : sharedWork
@@ -56,24 +71,25 @@ export function projectNode(node: Node, personId: string | null, submissions: "c
 }
 
 /** The former member owns their evidence. A current task row is never a historical copy of its original title, assignments or links. */
-export function formerTask(node: Node, personId: string, leftOn: string, completedOn: string | undefined, includePrivate: boolean): Node | null {
-  const work = includePrivate && node.taskWork ? taskWork(node) : null
-  const submissions = work?.submissions.filter(record => record.authorId === personId && record.savedOn <= leftOn) ?? []
-  if (!completedOn && !submissions.length) return null
+export function formerTask(node: Node, personId: string, leftOn: string, completedOn: string | undefined, includePrivate: boolean, compact = false): Node | null {
+  const evidence = includePrivate && leftOn ? taskSubmissionEvidence(node, { id: personId, leftOn }, personId) : null
+  if (!completedOn && !evidence) return null
+  const priorSubmissionCount = compact && evidence ? evidence.submissions.length - 1 : 0
   return {
     id: node.id, title: "Past task", eventId: null, stepKey: null, phase: null, fn: "programs",
     ownerId: completedOn ? personId : null, approverRoleId: null, consultedRoleIds: [], informedRoleIds: [],
     dependsOn: [], tier: "light", estDays: 0, anchor: null, clubDeadlineOverride: null, officialDeadline: null,
     clubDeadline: null, latestStart: null, ruleIds: [], status: "done", acceptedOn: null, waitingOn: null,
-    draftLink: null, why: "", source: "", lastUpdate: completedOn ?? submissions.at(-1)?.savedOn ?? null,
+    draftLink: null, why: "", source: "", lastUpdate: completedOn ?? evidence?.submissions.at(-1)?.savedOn ?? null,
     ...(completedOn ? { completedOn } : {}),
-    ...(work && submissions.length ? { taskWork: pickWork(work, [], submissions, submissions.length) } : {}),
+    ...(priorSubmissionCount ? { priorSubmissionCount } : {}),
+    ...(evidence ? { taskWork: pickWork(evidence.work, [], evidence.submissions, evidence.revision) } : {}),
   }
 }
 
 /** Incoming officers can read open tasks. Private working links and other authors' work remain with current officers. */
-export function incomingTask(node: Node, personId: string | null, openIds: ReadonlySet<string>): Node {
-  const { externalLinks: _links, targetDates: _targets, workflowSource: _template, ...open } = projectNode(node, personId, "own")
+export function incomingTask(node: Node, personId: string | null, openIds: ReadonlySet<string>, compact = false): Node {
+  const { externalLinks: _links, targetDates: _targets, workflowSource: _template, ...open } = projectNode(node, personId, "own", compact)
   void _links; void _targets; void _template
   return { ...open, draftLink: null, dependsOn: open.dependsOn.filter(id => openIds.has(id)) }
 }

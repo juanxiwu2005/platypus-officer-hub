@@ -150,7 +150,55 @@ describe("on-demand shared submission history", () => {
     expect((await call(db, "task_submissions", "t-pres", undefined, query)).body).toMatchObject({ reason: "history_changed" })
     const former = (await call(db, "bootstrap", "t-pres")).body as { snapshot: ClubSnapshot }
     expect(former.snapshot.state.nodes[0].taskWork!.submissions.map(entry => entry.id)).toEqual(["submission-3"])
-    expect((await call(db, "task_submissions", "t-pres", undefined, { ...query, scope: former.snapshot.state.memberReadScope! })).body).toEqual({ ok: true, entries: [], next: null })
+    expect((await call(db, "task_submissions", "t-pres", undefined, { ...query, revision: "1", scope: former.snapshot.state.memberReadScope! })).body).toEqual({ ok: true, entries: [], next: null })
+  })
+
+  it("matches an incoming or former seat's current snapshot and private evidence scope", async () => {
+    const { db, clubId } = await withClub()
+    await call(db, "join", "t-owner", { invite: INVITE, person: "p-c-doe" })
+    const row = db.clubs.get(clubId)!
+    row.is_test = true
+    const evidence = ["older", "departure", "later", "peer"].map(id => ({
+      id, name: `${id}.txt`, size: 1, dataUrl: "data:application/octet-stream;base64,YQ==",
+    }))
+    const submissions = evidence.map((file, index) => ({
+      id: `submission-${file.id}`, authorId: file.id === "peer" ? "p-c-pres" : "p-c-doe",
+      details: file.name, savedOn: `2026-12-0${index + 1}`, ownerVersion: 0, attachmentIds: [file.id],
+    }))
+    const taskWork = { version: 1 as const, revision: 20, drafts: [], submissions, files: evidence }
+    const node = { ...seedDemo().nodes[0], id: "open-results", ownerId: "p-c-doe", status: "accepted" as const, taskWork }
+    const done = { ...node, id: "closed-results", status: "done" as const }
+    row.state = { ...row.state, nodes: [node, done], people: row.state.people.map(p => p.id === "p-c-doe" ? { ...p, incomingFor: p.roleId } : p) }
+
+    const incoming = (await call(db, "bootstrap", "t-owner")).body as { snapshot: ClubSnapshot }
+    const incomingNode = incoming.snapshot.state.nodes[0]
+    expect(incoming.snapshot.state.nodes.map(n => n.id)).toEqual([node.id])
+    expect(incomingNode).toMatchObject({ priorSubmissionCount: 2, taskWork: { revision: 20 } })
+    expect(incomingNode.taskWork?.submissions.map(entry => entry.id)).toEqual(submissions.slice(0, 3).map(entry => entry.id))
+    const query = { club: clubId, node: node.id, revision: "20", scope: incoming.snapshot.state.memberReadScope! }
+    const history = (selection = {}, token = "t-owner") => call(db, "task_submissions", token, undefined, { ...query, ...selection }, NOW, true)
+    expect((await history()).body).toMatchObject({ ok: true, entries: [{ id: "submission-departure" }, { id: "submission-older" }], next: null })
+    expect((await history({ after: "submission-peer" })).body).toMatchObject({ reason: "history_changed" })
+    expect((await history({ node: done.id })).body).toMatchObject({ reason: "history_changed" })
+    expect((await history({ submission: "submission-peer", file: "peer" })).status).toBe(400)
+
+    const simulated = (await call(db, "load", "t-pres", undefined, { club: clubId, actAs: "p-c-doe" }, NOW, true)).body as { snapshot: ClubSnapshot }
+    expect(simulated.snapshot.state.nodes[0].taskWork?.submissions).toEqual([])
+    expect((await history({ scope: simulated.snapshot.state.memberReadScope!, actAs: "p-c-doe" }, "t-pres")).body)
+      .toEqual({ ok: true, entries: [], next: null })
+
+    row.state = { ...row.state, people: row.state.people.map(p => p.id === "p-c-doe" ? { ...p, leftOn: "2026-12-02", incomingFor: undefined } : p) }
+    const former = (await call(db, "bootstrap", "t-owner")).body as { snapshot: ClubSnapshot }
+    const formerNode = former.snapshot.state.nodes[0]
+    expect(formerNode).toMatchObject({ title: "Past task", priorSubmissionCount: 1, taskWork: { revision: 2 } })
+    expect(formerNode.taskWork?.submissions.map(entry => entry.id)).toEqual(["submission-older", "submission-departure"])
+    const formerQuery = { scope: former.snapshot.state.memberReadScope!, revision: "2" }
+    expect((await history(formerQuery)).body).toMatchObject({ ok: true, entries: [{ id: "submission-older", files: [{ id: "older" }] }], next: null })
+    expect((await history({ ...formerQuery, after: "submission-later" })).body).toMatchObject({ reason: "history_changed" })
+    expect((await history({ ...formerQuery, submission: "submission-older", file: "older" })).body).toEqual({ ok: true, file: evidence[0] })
+    expect((await history({ ...formerQuery, submission: "submission-later", file: "later" })).status).toBe(400)
+    db.clubs.get(clubId)!.state.nodes[0].taskWork!.revision++
+    expect((await history(formerQuery)).status).toBe(200)
   })
 })
 
@@ -520,7 +568,26 @@ describe("club API", () => {
     expect((await post("t-owner", action)).body).toMatchObject({ refused: [], snapshot: { taskFiles: true } })
     expect(stored.get(id)?.status).toBe("attached")
     expect((await file("t-member")).body).toEqual(bytes)
+    query.set("actAs", "p-c-doe")
+    expect((await file("t-pres")).status).toBe(404)
+    query.delete("actAs")
     expect((await file("t-outsider")).status).toBe(404)
+    const committed = db.clubs.get(clubId)!.state
+    const committedNode = committed.nodes[0]
+    const changeSeat = (id: string, status: { incomingFor?: string; leftOn?: string | null }) => {
+      committed.people = committed.people.map(person => person.id === id ? { ...person, ...status } : person)
+    }
+    changeSeat("p-c-vpf", { incomingFor: "c-doe" })
+    changeSeat("p-c-doe", { incomingFor: "c-vpf" })
+    expect(committedNode.status).toBe("done")
+    expect((await file("t-owner")).status).toBe(404)
+    committedNode.status = "accepted"
+    expect((await file("t-member")).status).toBe(404)
+    expect((await file("t-owner")).body).toEqual(bytes)
+    changeSeat("p-c-doe", { incomingFor: undefined, leftOn: "2026-12-02" })
+    expect((await file("t-owner")).status).toBe(404)
+    changeSeat("p-c-doe", { leftOn: TODAY })
+    expect((await file("t-owner")).body).toEqual(bytes)
     db.members = db.members.filter(member => member.user_id !== "member")
     expect((await file("t-member")).status).toBe(404)
     expect((await file("t-owner")).body).toEqual(bytes)

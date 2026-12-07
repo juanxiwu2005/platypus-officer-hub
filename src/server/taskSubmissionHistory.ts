@@ -1,8 +1,9 @@
 import { createHash } from "node:crypto"
 import type { SeatView } from "../data/capabilities"
-import type { DemoState, Node, PermissionMap } from "../data/types"
+import type { DemoState, PermissionMap } from "../data/types"
 import { stableJson } from "../lib/sameJson"
-import { taskWork, validAttachment } from "../taskDetails/data"
+import { validAttachment } from "../taskDetails/data"
+import { taskSubmissionEvidence } from "../taskDetails/memberWork"
 import type { SubmissionHistoryItem, TaskAttachment } from "../taskDetails/contracts"
 import type { ClubRow, MemberRow } from "./handler"
 
@@ -51,17 +52,7 @@ export function memberReadScope(clubId: string, accountId: string, authority: Hi
     const role = p && authority.roles.find(entry => entry.id === p.roleId)
     return p ? [p.id, p.roleId, p.leftOn ?? null, p.incomingFor ?? null, role?.holderId ?? null, role?.fn ?? null] : null
   }
-  return createHash("sha256").update(stableJson(["member-read-v1", clubId, accountId, seat(ownerId), seat(actorId), testViewAs, authority.permissions ?? null])).digest("hex")
-}
-
-function projectedWork(node: Node | undefined, personId: string, isFormer: boolean, ownerId: string) {
-  const work = node && taskWork(node)
-  if (!work) return null
-  const allowed = isFormer
-    ? (ownerId === personId ? work.submissions.filter(record => record.authorId === personId) : [])
-    : work.submissions
-  if (isFormer && node?.ownerId !== personId && !allowed.length) return null
-  return { work, allowed }
+  return createHash("sha256").update(stableJson(["member-read-v2", clubId, accountId, seat(ownerId), seat(actorId), testViewAs, authority.permissions ?? null])).digest("hex")
 }
 
 /** Compatibility for a database before the read RPC. The same scoped, bounded wire shape is returned. */
@@ -69,13 +60,13 @@ export function fallbackHistorySource(row: ClubRow, member: MemberRow, read: His
   const { state } = row
   const actorId = read.actor ?? member.person_id
   const person = state.people.find(entry => entry.id === actorId)
-  const ownWork = person && projectedWork(state.nodes.find(n => n.id === read.nodeId), actorId, !!person.leftOn, member.person_id)
+  const ownWork = person && taskSubmissionEvidence(state.nodes.find(n => n.id === read.nodeId), person, member.person_id)
   const base: HistorySource = {
-    ownerId: member.person_id, is_test: row.is_test, authority: historyAuthority(state), revision: ownWork?.work.revision ?? null,
+    ownerId: member.person_id, is_test: row.is_test, authority: historyAuthority(state), revision: ownWork?.revision ?? null,
     anchorFound: !read.after, entries: [], file: null,
   }
-  if (!ownWork || ownWork.work.revision !== read.revision) return base
-  const { allowed, work } = ownWork
+  if (!ownWork || ownWork.revision !== read.revision) return base
+  const { submissions: allowed, work } = ownWork
   if (read.file) {
     const wanted = read.file
     const index = allowed.findIndex(entry => entry.id === wanted.submissionId)

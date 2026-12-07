@@ -4,6 +4,7 @@ import type { DemoState, Node } from "../data/types"
 import { sameJson } from "../lib/sameJson"
 import { TASK_FILE_UUID, type SharedTaskAttachment, type TaskAttachment } from "../taskDetails/contracts"
 import { taskWork, validAttachment } from "../taskDetails/data"
+import { taskSubmissionEvidence } from "../taskDetails/memberWork"
 import type { ClubDb } from "./handler"
 
 export type TaskFileRow = {
@@ -70,7 +71,7 @@ export async function handleTaskFile({ token, query, content, name = "" }: { tok
   const account = token && await db.userFromToken(token)
   if (!account) return fail(401, "signin", "Sign in again to continue.")
   const clubId = query.get("club") ?? "", id = query.get("id") ?? "", nodeId = query.get("node") ?? ""
-  if (!TASK_FILE_UUID.test(clubId) || !TASK_FILE_UUID.test(id) || !nodeId || nodeId.length > 200) return notAvailable()
+  if (!TASK_FILE_UUID.test(clubId) || !TASK_FILE_UUID.test(id) || !nodeId || nodeId.length > 200 || query.has("actAs")) return notAvailable()
   // Read membership and data together when supported, so a seat change takes effect on subsequent requests.
   const result = db.bootstrapMemberships ? (await db.bootstrapMemberships(account.id)).find(row => row.club_id === clubId) : undefined
   const bound = db.bootstrapMemberships ? result : await db.membership(account.id, clubId)
@@ -78,13 +79,12 @@ export async function handleTaskFile({ token, query, content, name = "" }: { tok
   if (!bound || !club) return notAvailable()
   const person = club.state.people.find(p => p.id === bound.person_id)
   const node = club.state.nodes.find(n => n.id === nodeId)
-  const work = node && taskWork(node)
-  if (!person || !node || !work) return notAvailable()
+  if (!person || !node) return notAvailable()
 
   if (content === undefined) {
-    const allowed = work.submissions.some(record => (!person.leftOn || record.authorId === person.id) && record.attachmentIds.includes(id))
-    if (!allowed) return notAvailable()
-    const link = work.files.find(file => file.id === id && file.storage === "club")
+    const evidence = taskSubmissionEvidence(node, person, bound.person_id)
+    if (!evidence?.submissions.some(record => record.attachmentIds.includes(id))) return notAvailable()
+    const link = evidence.work.files.find(file => file.id === id && file.storage === "club")
     if (!link) return notAvailable()
     const [file] = await storage.load(clubId, [id])
     if (!file || file.status !== "attached" || file.node_id !== nodeId || !sameJson(link, taskFileRef(file))) return notAvailable()
@@ -93,6 +93,7 @@ export async function handleTaskFile({ token, query, content, name = "" }: { tok
     return { status: 200, body: bytes, download: true }
   }
 
+  if (!taskWork(node)) return notAvailable()
   if (!canUpload(club.state, person.id, node)) return notAllowed()
   const ownerVersion = query.get("ownerVersion")
   if (ownerVersion !== String(node.ownerVersion ?? 0)) return fail(409, "busy", "The assignment changed. Reload the task and try again.")

@@ -42,11 +42,11 @@ function incomingEvent(event: Event): Event {
   }
 }
 
-function formerNodes(state: DemoState, personId: string, leftOn: string, includePrivate: boolean): Node[] {
+function formerNodes(state: DemoState, personId: string, leftOn: string, includePrivate: boolean, compact: boolean): Node[] {
   const completions = new Map(state.contributions.flatMap(entry => entry.personId === personId && entry.completedOn && entry.completedOn <= leftOn ? [[entry.nodeId, entry.completedOn] as const] : []))
   return state.nodes.flatMap(node => {
     const ownedCompletion = node.ownerId === personId && node.status === "done" && node.completedOn && node.completedOn <= leftOn ? node.completedOn : undefined
-    return formerTask(node, personId, leftOn, completions.get(node.id) ?? ownedCompletion, includePrivate) ?? []
+    return formerTask(node, personId, leftOn, completions.get(node.id) ?? ownedCompletion, includePrivate, compact) ?? []
   })
 }
 
@@ -81,7 +81,7 @@ export function memberView(state: DemoState, personId: string, ownerId = personI
   const open = active || former ? [] : state.nodes.filter(node => node.status !== "done")
   const openIds = new Set(open.map(node => node.id))
   const nodes = active ? state.nodes.map(node => projectNode(node, privateId, "club", compact))
-    : former ? formerNodes(state, personId, leftOn, privateId !== null) : open.map(node => incomingTask(node, privateId, openIds))
+    : former ? formerNodes(state, personId, leftOn, privateId !== null, compact) : open.map(node => incomingTask(node, privateId, openIds, compact))
   const eventIds = new Set(open.map(node => node.eventId))
   const contacts = active ? state.contacts.filter(contact => canSeeContact(viewer, contact)) : []
   const contactIds = new Set(contacts.map(contact => contact.id))
