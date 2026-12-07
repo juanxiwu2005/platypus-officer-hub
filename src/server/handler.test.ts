@@ -39,6 +39,7 @@ const setup = (): Extract<Action, { type: "completeSetup" }> => ({ type: "comple
  */
 class FakeDb implements ClubDb {
   taskFiles?: TaskFilesDb
+  assignmentEmail?: boolean
   taskFileUploads?: boolean
   clubs = new Map<string, ClubRow>()
   audits: { clubId: string; note: AuditNote | TestAuditNote }[] = []
@@ -452,6 +453,23 @@ describe("club API", () => {
     expect(db.writes).toBe(0)
     const current = await call(db, "actions", "t-emery", { clubId, expectedPersonId: "p-c-pres", actions })
     expect(current.body).toMatchObject({ snapshot: { state: { org: { name: "Fictional New Name" } } }, refused: [] })
+  })
+
+  it("allows delivery requests only in an enabled real club and never while testing another seat", async () => {
+    const { db, clubId } = await withClub()
+    const make: Action = { type: "createTasks", id: "assignment-fixture", sentence: "Check the fictional sign-in sheet", tasks: [
+      { title: "Check the fictional sign-in sheet", ownerId: "p-c-vpf", eventId: null },
+    ], date: TODAY, buffered: false }
+    expect((await call(db, "actions", "t-pres", { clubId, actions: [make] })).body).toMatchObject({ refused: [] })
+    const send: Action = { type: "sendTaskEmail", nodeId: "assignment-fixture:0", deliveryRequested: true }
+    expect((await call(db, "actions", "t-pres", { clubId, actions: [send] })).status).toBe(400)
+    db.assignmentEmail = true
+    db.clubs.get(clubId)!.is_test = true
+    expect((await call(db, "actions", "t-pres", { clubId, actions: [send] })).status).toBe(400)
+    db.clubs.get(clubId)!.is_test = false
+    expect((await call(db, "actions", "t-pres", { clubId, actions: [send], actAs: "p-c-vpf" }, undefined, NOW, true)).status).toBe(400)
+    const queued = await call(db, "actions", "t-pres", { clubId, actions: [send] })
+    expect(queued.body).toMatchObject({ refused: [], snapshot: { assignmentEmail: true, state: { taskEmails: [{ deliveryRequested: true }] } } })
   })
 
   it("rolls back every action in an atomic request but keeps independent accepted actions", async () => {

@@ -28,6 +28,8 @@ export interface ClubSnapshot {
   taskFiles?: boolean
   /** New task files can be uploaded and attached. */
   taskFileUploads?: boolean
+  /** This club can request delivery of a newly assigned task email. */
+  assignmentEmail?: boolean
 }
 
 export interface Membership {

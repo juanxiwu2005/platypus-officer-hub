@@ -21,6 +21,7 @@ export interface TestBridge {
   readonly testViewAs: boolean
   readonly testTools: boolean
   readonly ownPersonId: string | null
+  readonly canQueueAssignmentEmail?: boolean
   readonly actingAs: string | null
   actAs(personId: string | null): Promise<TestViewResult>
 }

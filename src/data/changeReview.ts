@@ -171,12 +171,15 @@ export function newObjects(s: DemoState, op: CommandOp, id: string, human: Human
  * The optional "new task" email (Juanxi, 2026-11-28): asked once, right after the maker gives someone else a task. Only the task's
  * maker, once, and only to another current officer who owns it. Demo: recorded, nothing leaves the app. Reminders never see it.
  */
-export function sendTaskEmail(s: DemoState, nodeId: string): DemoState {
+export function sendTaskEmail(s: DemoState, nodeId: string, deliveryRequested?: true): DemoState {
   const node = s.nodes.find(n => n.id === nodeId)
   const made = s.changeSets.some(c => c.by === s.viewerId && !c.undone && c.createdIds?.includes(nodeId))
   const to = s.people.find(p => p.id === node?.ownerId && isOfficer(p))
   if (!node || !made || !to || to.id === s.viewerId || (s.taskEmails ?? []).some(e => e.nodeId === nodeId)) return s
-  return { ...s, taskEmails: [...(s.taskEmails ?? []), { id: `mail:${nodeId}`, nodeId, toId: to.id, fromId: s.viewerId, sentOn: s.today }] }
+  return { ...s, taskEmails: [...(s.taskEmails ?? []), {
+    id: `mail:${nodeId}`, nodeId, toId: to.id, fromId: s.viewerId, sentOn: s.today,
+    ...(deliveryRequested === true ? { deliveryRequested: true } : {}),
+  }] }
 }
 
 /** The notice the new owner gets when someone else gives them a task. */

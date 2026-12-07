@@ -614,7 +614,7 @@ export interface Node {
 }
 
 /** A "new task" email the maker chose to send when they gave someone a task (Juanxi, 2026-11-28). Demo: nothing leaves the app. Not a reminder. */
-export interface TaskEmail { id: string; nodeId: string; toId: string; fromId: string; sentOn: string }
+export interface TaskEmail { id: string; nodeId: string; toId: string; fromId: string; sentOn: string; deliveryRequested?: true }
 
 export interface Nudge {
   message?: import("../reminders/accessContracts").ReminderMailSnapshot

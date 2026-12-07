@@ -8,6 +8,7 @@ import { MAX_FILE_BYTES } from "../../src/taskDetails/data.ts"
 import { handleTaskFile } from "../../src/server/taskFiles.ts"
 import { boundedBody } from "../lib/playbookImportStorage.mts"
 import { supabaseTaskFiles } from "../lib/taskFileStorage.mts"
+import { assignmentEmailConfig } from "../lib/assignmentEmail.mts"
 
 /**
  * Shared club storage (server migration step 1, docs/server-migration/PLAN.md): /api/club/me, /bootstrap, /load, /actions, /create, /join, /seats,
@@ -49,7 +50,9 @@ export default async (req: Request, context?: Context) => {
     const production = (context?.deploy?.context ?? process.env.CONTEXT) === "production"
     const testViewAs = !production && process.env[TEST_VIEW_AS_ENV] === "on"
     const testTools = !production && process.env[TEST_TOOLS_ENV] === "on"
-    const db = supabaseClubDb(config, { testTools })
+    const assignmentEmail = !!assignmentEmailConfig()
+    const db = supabaseClubDb(config, { testTools: testTools || assignmentEmail })
+    db.assignmentEmail = assignmentEmail
     db.taskFileUploads = process.env[TASK_FILES_ENV] === "on"
     if (db.taskFileUploads || process.env[TASK_FILE_READS_ENV] === "on") db.taskFiles = supabaseTaskFiles(config)
     if (fileRoute) {

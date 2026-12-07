@@ -19,6 +19,7 @@ import { isClubTask, linkableEvents, linkBranch, linkError, taskKind } from "../
 
 import { planTaskPath, resolvePlanEntry } from "../reminders/planEntry"
 import { useTaskAccess } from "../reminders/useTaskAccess"
+import { useServerSession } from "../server/session"
 
 /** The Tasks page is an action horizon, not the whole semester's project plan (src/data/myWork.ts). */
 export { isInTaskHorizon }
@@ -215,31 +216,45 @@ export function taskChip(state: { people: { id: string; name: string }[]; viewer
 }
 
 /**
- * Right after a task is given to someone else (Juanxi, 2026-11-28): offer a local simulation of an assignment email.
- * The record stays in this browser and is separate from reminders.
+ * Right after a task is given to someone else, offer an assignment email. The demo records a simulation.
  */
 function EmailAsk({ nodeId, onDone }: { nodeId: string; onDone: (sent: string | null) => void }) {
-  const { state, tryDispatch } = useStore()
+  const { state, tryDispatch, confirmDispatch, serverBacked } = useStore()
+  const delivery = useServerSession()?.test?.canQueueAssignmentEmail === true
   const node = state.nodes.find(n => n.id === nodeId)
   const to = state.people.find(p => p.id === node?.ownerId)
   const send = useRef<HTMLButtonElement | null>(null)
   const [error, setError] = useState(false)
+  const [saving, setSaving] = useState(false)
   // After the form hands focus back to "+ New task" (its own timeout), so the question gets it.
   useEffect(() => { const t = setTimeout(() => send.current?.focus(), 0); return () => clearTimeout(t) }, [])
   if (!node || !to) return null
   const close = (sent: string | null) => { onDone(sent); setTimeout(() => document.querySelector<HTMLElement>("[data-testid=new-task]")?.focus(), 0) }
+  const first = to.name.split(" ")[0]
+  const record = () => {
+    const action = { type: "sendTaskEmail" as const, nodeId, ...(delivery ? { deliveryRequested: true as const } : {}) }
+    const finish = (accepted: boolean) => {
+      setSaving(false)
+      if (accepted) close(delivery ? `Assignment email queued for ${first}.` : `Simulated email recorded for ${first}.`)
+      else setError(true)
+    }
+    if (serverBacked) {
+      setSaving(true)
+      setError(false)
+      void confirmDispatch(action).then(finish, () => finish(false))
+    } else finish(tryDispatch(action))
+  }
   return <div className="email-ask-backdrop">
     <div className="card email-ask" role="alertdialog" aria-modal="true" aria-labelledby="email-ask-title" aria-describedby="email-ask-text" data-testid="email-ask"
-      onKeyDown={e => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(null) } }}>
-      <h2 id="email-ask-title">Simulate an email to {to.name.split(" ")[0]}?</h2>
-      <p id="email-ask-text" className="small">Records a demo email about “{node.title}” in this browser. No email is sent.</p>
-      {error && <p role="alert" className="small late-text">Could not record the simulation. Check browser saving and try again.</p>}
+      onKeyDown={e => { if (e.key === "Escape" && !saving) { e.preventDefault(); e.stopPropagation(); close(null) } }}>
+      <h2 id="email-ask-title">{delivery ? `Email ${first} about this task?` : `Simulate an email to ${first}?`}</h2>
+      <p id="email-ask-text" className="small">{delivery ? `Queues an assignment email about “${node.title}” for the officer's verified account.` : `Records a demo email about “${node.title}” in this browser. No email is sent.`}</p>
+      {error && <p role="alert" className="small late-text">{delivery ? "Could not queue the email. Try again." : "Could not record the simulation. Check browser saving and try again."}</p>}
       <div className="email-ask-buttons ctl-row">
-        <button ref={send} type="button" className="btn btn-primary" data-log-name="new-task-email-send" onClick={() => {
-          if (tryDispatch({ type: "sendTaskEmail", nodeId })) close(`Simulated email recorded for ${to.name.split(" ")[0]}.`)
-          else setError(true)
-        }}>Record simulation</button>
-        <button type="button" className="btn" data-log-name="new-task-email-skip" onClick={() => close(null)}>Not now</button>
+        <button ref={send} type="button" className="btn btn-primary" data-log-name="new-task-email-send" disabled={saving} onClick={record}>
+          {saving ? "Saving…" : delivery ? "Queue email" : "Record simulation"}
+        </button>
+        <button type="button" className="btn" data-log-name="new-task-email-skip" disabled={saving} onClick={() => close(null)}>Not now</button>
       </div>
     </div>
   </div>

@@ -56,6 +56,7 @@ export interface TestAuditNote { userId: string; personId: string; tool: TestToo
 export interface ClubDb {
   taskFiles?: TaskFilesDb
   taskFileUploads?: boolean
+  assignmentEmail?: boolean
   /** The account an access token belongs to, or null when the token is missing, expired or not valid. */
   userFromToken(token: string): Promise<{ id: string; email: string | null } | null>
   memberships(userId: string): Promise<(MemberRow & { name: string })[]>
@@ -188,6 +189,7 @@ export async function handleClub(req: ClubRequest, db: ClubDb): Promise<Reply> {
       const clubId = typeof body?.clubId === "string" ? body.clubId : ""
       if (!UUID.test(clubId) || !validActions(body?.actions)) return fail("invalid")
       const actions = body.actions
+      const wantsEmail = actions.some(action => action.type === "sendTaskEmail" && action.deliveryRequested === true)
       if (body.atomic !== undefined && typeof body.atomic !== "boolean") return fail("invalid")
       const atomic = body.atomic === true
       const mutationId = body.mutationId
@@ -217,6 +219,7 @@ export async function handleClub(req: ClubRequest, db: ClubDb): Promise<Reply> {
             return state
           }
         }
+        if (wantsEmail && (!db.assignmentEmail || row.is_test || seen.actor.actingAs)) return null
         const r = applyForPerson(state, seen.actor.personId, actions, req.now, (node, file) => {
           const staged = byId.get(file.id)
           return !!staged && allowsStagedTaskFile(staged, node, file, user.id, member.person_id, req.now)
@@ -349,7 +352,7 @@ async function readTaskSubmissions(req: ClubRequest, db: ClubDb, userId: string)
 }
 
 /** The club for one member. With an actor acting as someone else, the state is that person's view and `actingAs` names them. */
-function snapshot(row: Pick<ClubRow, "id" | "version" | "state">, accountId: string, personId: string, gate: TestGate, actor: Actor, serverNow: number, db: ClubDb): ClubSnapshot {
+function snapshot(row: Pick<ClubRow, "id" | "version" | "state" | "is_test">, accountId: string, personId: string, gate: TestGate, actor: Actor, serverNow: number, db: ClubDb): ClubSnapshot {
   const actingAs = actor.ok ? actor.actingAs : undefined
   const viewerId = actingAs ?? personId
   const testViewAs = mayTestViewAs(row.state, personId, gate)
@@ -361,6 +364,7 @@ function snapshot(row: Pick<ClubRow, "id" | "version" | "state">, accountId: str
     ...(testViewAs ? { testViewAs: true } : {}),
     ...(mayUseTestTools(row.state, personId, gate) ? { testTools: true } : {}),
     ...(db.taskFiles ? { taskFiles: true, taskFileUploads: db.taskFileUploads === true } : {}),
+    ...(db.assignmentEmail && !row.is_test && !actingAs ? { assignmentEmail: true } : {}),
   }
 }
 
