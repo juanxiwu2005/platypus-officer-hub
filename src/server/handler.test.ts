@@ -97,7 +97,8 @@ class FakeDb implements ClubDb {
 
 const call = (db: ClubDb, op: ClubOp, token: string | null, body?: unknown, query?: Record<string, string>, now = NOW, testViewAs?: boolean, testTools?: boolean) => {
   if (op === "actions" && db instanceof FakeDb && body && typeof body === "object" && "clubId" in body && !("expectedPersonId" in body)) {
-    const member = db.members.find(row => row.club_id === body.clubId && row.user_id === token?.slice(2))
+    const { clubId } = body
+    const member = db.members.find(row => row.club_id === clubId && row.user_id === token?.slice(2))
     body = { ...body, expectedPersonId: member?.person_id }
   }
   return handleClub({ op, token, body, query: new URLSearchParams(query), now, testViewAs, testTools }, db)
