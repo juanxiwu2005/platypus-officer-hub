@@ -18,7 +18,7 @@ begin
   select club_id into club from public.create_club(sender, 'Fictional Mail Club', 'deb4e660-13f6-40e7-bab9-20ff01141461', 'lead', desired);
   insert into public.club_members(club_id,user_id,person_id) values(club,receiver,'owner');
   desired := jsonb_set(desired, '{taskEmails}', '[{"id":"simulation","nodeId":"task","fromId":"lead","toId":"owner"},
-    {"id":"send","nodeId":"task","fromId":"lead","toId":"owner","deliveryRequested":true}]');
+    {"id":"send","nodeId":"task","fromId":"lead","toId":"owner","deliveryRequested":true,"ownerVersion":0}]');
   if public.save_club(club,1,desired,'Fictional Mail Club',sender,'lead',array['sendTaskEmail']) is distinct from 2::bigint
   then raise exception 'assignment transaction failed'; end if;
   select count(*) into count_jobs from public.notification_outbox o where o.club_id = club and o.status = 'held';
@@ -31,6 +31,9 @@ begin
   update public.clubs c set is_test = true where c.id = club;
   if public.assignment_mail_recipient(club,job.intent_key,job.lease_token) is not null then raise exception 'test club could send'; end if;
   update public.clubs c set is_test = false where c.id = club;
+  update public.clubs c set state = jsonb_set(c.state,'{nodes,0,ownerVersion}','2') where c.id = club;
+  if public.assignment_mail_recipient(club,job.intent_key,job.lease_token) is not null then raise exception 'older assignment could send'; end if;
+  update public.clubs c set state = desired where c.id = club;
   update public.clubs c set state = jsonb_set(c.state,'{people,1,leftOn}','"2026-12-07"') where c.id = club;
   if public.assignment_mail_recipient(club,job.intent_key,job.lease_token) is not null then raise exception 'former member could receive assignment'; end if;
   update public.clubs c set state = desired where c.id = club;

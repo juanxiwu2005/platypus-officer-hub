@@ -197,7 +197,7 @@ export type Action =
   /** Undo on the "created" card of the New event form: removes the events this change set created, with their tasks and notices. */
   | { type: "undoCreatedEvent"; id: string }
   | { type: "createTasks"; id: string; sentence: string; tasks: NewTask[]; date: string; buffered: boolean; source?: string }
-  | { type: "sendTaskEmail"; nodeId: string; deliveryRequested?: true }
+  | { type: "sendTaskEmail"; nodeId: string; delivery?: import("./types").TaskEmailDelivery }
   | { type: "reviewChange"; id: string; index: number; decision: "applied" | "rejected"; op?: unknown; human?: HumanInputs }
   | { type: "confirmNudgeSent"; nodeId: string; channel: Channel; text: string; via?: NudgeVia; message?: ReminderMailSnapshot }
   | { type: "enableReminderPlan" }
@@ -640,7 +640,7 @@ function baseReducer(state: DemoState, action: Action): DemoState {
     case "undoDeleteEvent": return undoDeleteEvent(state, action.id)
     case "forgetDeletedEvent": return forgetDeletedEvent(state)
     case "createTasks": return createTasks(state, action)
-    case "sendTaskEmail": return sendTaskEmail(state, action.nodeId, action.deliveryRequested)
+    case "sendTaskEmail": return sendTaskEmail(state, action.nodeId, action.delivery)
     case "reviewChange": {
       const change = state.changeSets.find(c => c.id === action.id)
       if (!change || change.status !== "pending" || !change.ops[action.index] || !canApplyOp(state, change.ops[action.index]) || (change.reviews?.[action.index] ?? "pending") !== "pending") return state

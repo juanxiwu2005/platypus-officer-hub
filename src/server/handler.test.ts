@@ -463,15 +463,22 @@ describe("club API", () => {
       { title: "Check the fictional sign-in sheet", ownerId: "p-c-vpf", eventId: null },
     ], date: TODAY, buffered: false }
     expect((await call(db, "actions", "t-pres", { clubId, actions: [make] })).body).toMatchObject({ refused: [] })
-    const send: Action = { type: "sendTaskEmail", nodeId: "assignment-fixture:0", deliveryRequested: true }
+    const send: Action = { type: "sendTaskEmail", nodeId: "assignment-fixture:0", delivery: { ownerId: "p-c-vpf", ownerVersion: 0 } }
     expect((await call(db, "actions", "t-pres", { clubId, actions: [send] })).status).toBe(400)
     db.assignmentEmail = true
     db.clubs.get(clubId)!.is_test = true
     expect((await call(db, "actions", "t-pres", { clubId, actions: [send] })).status).toBe(400)
     db.clubs.get(clubId)!.is_test = false
     expect((await call(db, "actions", "t-pres", { clubId, actions: [send], actAs: "p-c-vpf" }, undefined, NOW, true)).status).toBe(400)
-    const queued = await call(db, "actions", "t-pres", { clubId, actions: [send] })
-    expect(queued.body).toMatchObject({ refused: [], snapshot: { assignmentEmail: true, state: { taskEmails: [{ deliveryRequested: true }] } } })
+    const node = db.clubs.get(clubId)!.state.nodes.find(n => n.id === send.nodeId)!
+    node.ownerId = "p-c-doe"
+    node.ownerVersion = 1
+    expect((await call(db, "actions", "t-pres", { clubId, actions: [send] })).body).toMatchObject({ refused: [0] })
+    node.ownerId = "p-c-vpf"
+    node.ownerVersion = 2
+    expect((await call(db, "actions", "t-pres", { clubId, actions: [send] })).body).toMatchObject({ refused: [0] })
+    const queued = await call(db, "actions", "t-pres", { clubId, actions: [{ ...send, delivery: { ownerId: node.ownerId, ownerVersion: 2 } }] })
+    expect(queued.body).toMatchObject({ refused: [], snapshot: { assignmentEmail: true, state: { taskEmails: [{ deliveryRequested: true, ownerVersion: 2 }] } } })
   })
 
   it("rolls back every action in an atomic request but keeps independent accepted actions", async () => {

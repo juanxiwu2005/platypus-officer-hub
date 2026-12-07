@@ -189,7 +189,7 @@ export async function handleClub(req: ClubRequest, db: ClubDb): Promise<Reply> {
       const clubId = typeof body?.clubId === "string" ? body.clubId : ""
       if (!UUID.test(clubId) || !validActions(body?.actions)) return fail("invalid")
       const actions = body.actions
-      const wantsEmail = actions.some(action => action.type === "sendTaskEmail" && action.deliveryRequested === true)
+      const wantsEmail = actions.some(action => action.type === "sendTaskEmail" && action.delivery !== undefined)
       if (body.atomic !== undefined && typeof body.atomic !== "boolean") return fail("invalid")
       const atomic = body.atomic === true
       const mutationId = body.mutationId

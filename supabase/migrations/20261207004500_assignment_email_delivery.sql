@@ -16,8 +16,10 @@ returns void language sql set search_path = '' as $$
   insert into public.notification_outbox(club_id, kind, intent_key, recipient_id, payload, source_version, status)
   select p_club, 'task_assigned', md5(entry.email::text), entry.email ->> 'toId',
     jsonb_build_object('emailId', entry.email ->> 'id', 'nodeId', entry.email ->> 'nodeId',
-                       'senderId', entry.email ->> 'fromId', 'recordedOn', entry.email ->> 'sentOn'), p_version,
-    case when entry.email -> 'deliveryRequested' = 'true'::jsonb and not c.is_test then 'pending' else 'held' end
+                       'senderId', entry.email ->> 'fromId', 'recordedOn', entry.email ->> 'sentOn',
+                       'ownerVersion', entry.email -> 'ownerVersion'), p_version,
+    case when entry.email -> 'deliveryRequested' = 'true'::jsonb and not c.is_test
+      and entry.email ->> 'ownerVersion' ~ '^[0-9]+$' then 'pending' else 'held' end
   from public.clubs c cross join lateral jsonb_array_elements(case when jsonb_typeof(p_after -> 'taskEmails') = 'array'
     then p_after -> 'taskEmails' else '[]'::jsonb end) entry(email)
   where c.id = p_club and nullif(entry.email ->> 'id', '') is not null and nullif(entry.email ->> 'toId', '') is not null
@@ -73,6 +75,7 @@ returns jsonb language sql stable security definer set search_path = '' as $$
   where o.club_id = p_club and o.kind = 'task_assigned' and o.intent_key = p_intent
     and o.status = 'processing' and o.lease_token = p_lease and o.lease_until > now() and not c.is_test
     and task.node ->> 'id' = o.payload ->> 'nodeId' and task.node ->> 'ownerId' = o.recipient_id
+    and coalesce(task.node ->> 'ownerVersion', '0') = o.payload ->> 'ownerVersion'
     and task.node ->> 'status' is distinct from 'done'
     and exists (select 1 from jsonb_array_elements(case when jsonb_typeof(c.state -> 'people') = 'array'
       then c.state -> 'people' else '[]'::jsonb end) person(entry) where person.entry ->> 'id' = o.recipient_id

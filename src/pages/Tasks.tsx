@@ -232,7 +232,7 @@ function EmailAsk({ nodeId, onDone }: { nodeId: string; onDone: (sent: string | 
   const close = (sent: string | null) => { onDone(sent); setTimeout(() => document.querySelector<HTMLElement>("[data-testid=new-task]")?.focus(), 0) }
   const first = to.name.split(" ")[0]
   const record = () => {
-    const action = { type: "sendTaskEmail" as const, nodeId, ...(delivery ? { deliveryRequested: true as const } : {}) }
+    const action = { type: "sendTaskEmail" as const, nodeId, ...(delivery ? { delivery: { ownerId: to.id, ownerVersion: node.ownerVersion ?? 0 } } : {}) }
     const finish = (accepted: boolean) => {
       setSaving(false)
       if (accepted) close(delivery ? `Assignment email queued for ${first}.` : `Simulated email recorded for ${first}.`)
