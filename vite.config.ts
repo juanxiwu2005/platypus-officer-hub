@@ -2,6 +2,7 @@
 import { defineConfig } from "vitest/config"
 import react from "@vitejs/plugin-react"
 import { readFileSync } from "node:fs"
+import { loadEnv } from "vite"
 
 // Which build a participant's exported file came from (src/lib/buildInfo.ts). Netlify sets these while building;
 // a local build says "unknown". Only short, non-secret identifiers.
@@ -14,8 +15,20 @@ const BUILD_INFO = {
 }
 
 // The app is a static site; Netlify serves dist/ and runs netlify/functions at /api/*.
-export default defineConfig({
-  plugins: [react()],
+export default defineConfig(({ mode }) => ({
+  plugins: [
+    react(),
+    {
+      name: "signed-in-entry",
+      transformIndexHtml: {
+        order: "pre",
+        handler(html) {
+          const flag = process.env.VITE_PLATYPUS_SERVER ?? loadEnv(mode, process.cwd(), "VITE_").VITE_PLATYPUS_SERVER
+          return flag === "on" ? html.replace('/src/main.tsx', '/src/serverMain.tsx') : html
+        },
+      },
+    },
+  ],
   define: { __BUILD_INFO__: JSON.stringify(BUILD_INFO) },
   build: {
     outDir: "dist",
@@ -48,4 +61,4 @@ export default defineConfig({
     environment: "jsdom",
     include: ["src/**/*.test.ts", "src/**/*.test.tsx"],
   },
-})
+}))
