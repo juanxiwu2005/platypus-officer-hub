@@ -4,6 +4,8 @@ Juanxi reviewed the nine prototypes and gave these decisions in Chinese on 2026-
 
 **This file overrides the prototypes and `REVIEW.md` wherever they disagree.** The open questions were answered on 2026-12-05 (§11). If a new question blocks your work, ask Juanxi; do not guess.
 
+> **December 7, 2026 · Juanxi:** Hide the calendar-link import in Preview 24. Google Calendar and iCloud use the same importer, so My preferences hides the shared control. Start here treats personal preferences as optional. Existing calendar data is retained and Meeting time still supports manual availability. This supersedes §9c for the current Preview.
+
 ## Contents
 
 - §1 Cross-cutting decisions
