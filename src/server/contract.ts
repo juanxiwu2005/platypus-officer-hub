@@ -120,7 +120,7 @@ export interface ClubError {
  * Actions a signed-in member may never send to the server: switching who you are, resetting or importing the club, the simulated
  * clock, creating a club through the action path (use /create), and the same-browser link actions that act for another person.
  */
-export const SERVER_REFUSED_ACTIONS: ReadonlySet<Action["type"]> = new Set<Action["type"]>(["setViewer", "reset", "replace", "advanceClock", "completeSetup", "officerAction", "taskAccessAction"])
+export const SERVER_REFUSED_ACTIONS: ReadonlySet<Action["type"]> = new Set<Action["type"]>(["setViewer", "setAi", "reset", "replace", "advanceClock", "completeSetup", "officerAction", "taskAccessAction"])
 
 /**
  * Test-mode member switching (docs/server-migration/PLAN.md): the server environment variable that allows a club's president to

@@ -281,17 +281,19 @@ describe("club API", () => {
     expect(refused.snapshot.version).toBe(saved.snapshot.version)
   })
 
-  it("refuses view-as, reset, import, the simulated clock and link actions", async () => {
+  it("refuses demo actor, AI settings, reset, clock, and link actions", async () => {
     const { db, clubId } = await withClub()
     const blocked: Action[] = [
-      { type: "setViewer", viewerId: "p-c-vpf" }, { type: "reset" }, { type: "advanceClock", days: 2 },
+      { type: "setViewer", viewerId: "p-c-vpf" }, { type: "reset" }, { type: "advanceClock", days: 2 }, { type: "setAi", enabled: false },
       { type: "replace", state: seedDemo(undefined, "v2") }, setup(),
       { type: "officerAction", token: "x", reply: "claim" }, { type: "taskAccessAction", token: "x", update: {} as never },
     ]
-    const r = (await call(db, "actions", "t-pres", { clubId, actions: [...blocked, { type: "setAi", enabled: false }] })).body as ActionsResponse
-    expect(r.refused).toEqual([0, 1, 2, 3, 4, 5, 6])
+    const request = { clubId, actions: [...blocked, { type: "saveClubProfile", profile: { name: "Fictional New Name" } }] }
+    const r = (await call(db, "actions", "t-pres", request)).body as ActionsResponse
+    expect(r.refused).toEqual([0, 1, 2, 3, 4, 5, 6, 7])
     expect(r.snapshot.state.viewerId).toBe("p-c-pres")
-    expect(r.snapshot.state.aiEnabled).toBe(false)
+    expect(r.snapshot.state.aiEnabled).toBe(true)
+    expect(r.snapshot.state.org.name).toBe("Fictional New Name")
     expect(r.snapshot.state.today).toBe(TODAY)
   })
 
@@ -313,11 +315,23 @@ describe("club API", () => {
   it("applies the change to the newest copy when another officer saved first, and gives up after repeated races", async () => {
     const { db, clubId } = await withClub()
     db.loseRaces = 2
-    const won = (await call(db, "actions", "t-pres", { clubId, actions: [{ type: "setAi", enabled: false }] })).body as ActionsResponse
+    const won = (await call(db, "actions", "t-pres", { clubId, actions: [{ type: "saveClubProfile", profile: { name: "Fictional New Name" } }] })).body as ActionsResponse
     expect(won.refused).toEqual([])
-    expect(db.clubs.get(clubId)!.state.aiEnabled).toBe(false)
+    expect(db.clubs.get(clubId)!.name).toBe("Fictional New Name")
     db.loseRaces = SAVE_ATTEMPTS
-    expect((await call(db, "actions", "t-pres", { clubId, actions: [{ type: "setAi", enabled: true }] })).body).toMatchObject({ reason: "busy" })
+    expect((await call(db, "actions", "t-pres", { clubId, actions: [{ type: "saveClubProfile", profile: { name: "Another Fictional Name" } }] })).body).toMatchObject({ reason: "busy" })
+  })
+
+  it("refuses to retry a write when the requesting account no longer holds the original seat", async () => {
+    const { db, clubId } = await withClub()
+    const save = vi.spyOn(db, "saveClub").mockImplementationOnce(async () => {
+      db.members = []
+      return false
+    })
+    const reply = await call(db, "actions", "t-pres", { clubId, actions: [{ type: "saveClubProfile", profile: { name: "Fictional New Name" } }] })
+    expect(reply).toMatchObject({ status: 403, body: { reason: "not_member" } })
+    expect(save).toHaveBeenCalledTimes(1)
+    expect(db.clubs.get(clubId)!.name).toBe("Fictional Robotics Guild")
   })
 
   it("rolls back every action in an atomic request but keeps independent accepted actions", async () => {
@@ -410,8 +424,8 @@ describe("club API", () => {
 
   it("records who saved and which kinds of action, never what they held", async () => {
     const { db, clubId } = await withClub()
-    await call(db, "actions", "t-pres", { clubId, actions: [{ type: "setAi", enabled: false }] })
-    expect(db.audits.at(-1)).toEqual({ clubId, note: { userId: "pres", personId: expect.any(String), actions: ["setAi"] } })
+    await call(db, "actions", "t-pres", { clubId, actions: [{ type: "saveClubProfile", profile: { name: "Fictional New Name" } }] })
+    expect(db.audits.at(-1)).toEqual({ clubId, note: { userId: "pres", personId: expect.any(String), actions: ["saveClubProfile"] } })
     await call(db, "load", "t-pres", undefined, { club: clubId }, Date.UTC(2026, 11, 6, 18))
     expect((db.audits.at(-1)!.note as AuditNote).actions).toEqual([])
   })
@@ -550,8 +564,8 @@ describe("test-mode member switching", () => {
     expect(db.clubs.get(clubId)!.state.people.find(p => p.id === "p-c-doe")!.name).toBe("Emery Shah-Test")
     expect(db.audits.at(-1)!.note).toEqual({ userId: "pres", personId: "p-c-pres", actions: ["saveProfile"], actingAs: "p-c-doe" })
     // Acting as yourself is the ordinary path: no acted-as seat in the audit row.
-    await asTest(db, "actions", "t-pres", { clubId, actions: [{ type: "setAi", enabled: false }], actAs: "p-c-pres" })
-    expect(db.audits.at(-1)!.note).toEqual({ userId: "pres", personId: "p-c-pres", actions: ["setAi"] })
+    await asTest(db, "actions", "t-pres", { clubId, actions: [{ type: "saveClubProfile", profile: { name: "Fictional New Name" } }], actAs: "p-c-pres" })
+    expect(db.audits.at(-1)!.note).toEqual({ userId: "pres", personId: "p-c-pres", actions: ["saveClubProfile"] })
   })
 
   it("with the flag on, refuses a member whose seat is not the president", async () => {

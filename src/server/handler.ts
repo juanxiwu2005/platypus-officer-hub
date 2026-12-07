@@ -140,7 +140,7 @@ export async function handleClub(req: ClubRequest, db: ClubDb): Promise<Reply> {
         : (await db.memberships(user.id)).map(member => ({ ...member, club: undefined }))
       const member = memberships.find(row => row.club_id === preferred) ?? memberships[0]
       if (!member) return ok({ ok: true, email: user.email, snapshot: null } satisfies BootstrapResponse)
-      const loaded = await loadForMember(req, db, member, actor => note(member.person_id, [], actor), { initial: member.club })
+      const loaded = await loadForMember(req, db, user.id, member, actor => note(member.person_id, [], actor), { initial: member.club })
       if (!loaded) return fail("busy")
       if (loaded === "refused") return fail("not_member")
       return ok({ ok: true, email: user.email, snapshot: snapshot(loaded.row, member.person_id, gateFor(req, loaded.row), loaded.actor, req.now) } satisfies BootstrapResponse)
@@ -164,7 +164,7 @@ export async function handleClub(req: ClubRequest, db: ClubDb): Promise<Reply> {
         member = await db.membership(user.id, clubId)
       }
       if (!member) return fail("not_member")
-      const loaded = await loadForMember(req, db, member, actor => note(member.person_id, [], actor), { actAs })
+      const loaded = await loadForMember(req, db, user.id, member, actor => note(member.person_id, [], actor), { actAs })
       if (!loaded) return fail("busy")
       if (loaded === "refused") return fail("not_member")
       if (canCheckVersion && since === loaded.row.version && (!seat || seat === member.person_id)) {
@@ -207,7 +207,10 @@ export async function handleClub(req: ClubRequest, db: ClubDb): Promise<Reply> {
         return mutationId && hash && next !== state
           ? withMutationReceipt(next, { id: mutationId, userId: user.id, hash, refused, at: req.now }, state)
           : next
-      }, req.now, () => note(member.person_id, actions.filter((_, i) => !refused.includes(i)).map(a => a.type), seen.actor))
+      }, req.now, () => note(member.person_id, actions.filter((_, i) => !refused.includes(i)).map(a => a.type), seen.actor), {
+        stillAuthorized: async () => (await db.membership(user.id, clubId))?.person_id === member.person_id,
+      })
+      if (saved === "revoked") return fail("not_member")
       if (saved === "refused") return fail(missingSeat ? "not_member" : "invalid")
       if (!saved) return fail("busy")
       return ok({ ok: true, snapshot: snapshot(saved.row, member.person_id, gateFor(req, saved.row), seen.actor, req.now), refused } satisfies ActionsResponse)
@@ -272,12 +275,13 @@ async function testTool(req: ClubRequest, db: ClubDb, userId: string): Promise<R
       const saved: ClubRow = { ...row, state: next, name, version: row.version + 1 }
       return ok({ ok: true, snapshot: snapshot(saved, member.person_id, gate, { ok: true, personId: member.person_id }, req.now) } satisfies TestToolResponse)
     }
+    if ((await db.membership(userId, clubId))?.person_id !== member.person_id) return fail("not_member")
   }
   return fail("busy")
 }
 
 /** Verify the bound seat and compute the authorized view while loading or advancing the club date. */
-async function loadForMember(req: ClubRequest, db: ClubDb, member: MemberRow, audit: (actor: Actor) => AuditNote,
+async function loadForMember(req: ClubRequest, db: ClubDb, userId: string, member: MemberRow, audit: (actor: Actor) => AuditNote,
   { initial, actAs }: { initial?: ClubRow; actAs?: string }): Promise<{ row: ClubRow; actor: Actor } | "refused" | null> {
   const own: Actor = { ok: true, personId: member.person_id }
   let seen: Actor = own
@@ -287,8 +291,10 @@ async function loadForMember(req: ClubRequest, db: ClubDb, member: MemberRow, au
     // An unavailable test viewer falls back to the account's real seat on a read.
     seen = actor.ok ? actor : own
     return state
-  }, req.now, () => audit(seen), initial)
-  if (!result || result === "refused") return result
+  }, req.now, () => audit(seen), {
+    initial, stillAuthorized: async () => (await db.membership(userId, member.club_id))?.person_id === member.person_id,
+  })
+  if (!result || typeof result === "string") return result === "revoked" ? "refused" : result
   return { row: result.row, actor: seen }
 }
 
@@ -323,10 +329,15 @@ async function openSeats(req: ClubRequest, db: ClubDb): Promise<Reply> {
  * Load the club, bring its date up to today, apply `change`, and save with compare and swap. When another officer saved first,
  * start again from their copy: actions are intentions ("tick this step"), so they apply to the newest club. Returns null after
  * SAVE_ATTEMPTS lost races, and "refused" (nothing written) when `change` returns null. An unchanged club is not written.
- * `audit` is read after `change`, so it can name who the change ran as.
+ * `audit` is read after `change`, so it can name who the change ran as. On write retry, check that the original seat is
+ * still held before trying again. The database enforces the same rule inside the transaction.
  */
-async function saveWith(db: ClubDb, clubId: string, change: (state: DemoState, row: ClubRow) => DemoState | null, now: number, audit: () => AuditNote, initial?: ClubRow): Promise<{ row: ClubRow } | "refused" | null> {
+async function saveWith(db: ClubDb, clubId: string, change: (state: DemoState, row: ClubRow) => DemoState | null,
+  now: number, audit: () => AuditNote,
+  { initial, stillAuthorized }: { initial?: ClubRow; stillAuthorized?: () => Promise<boolean> } = {},
+): Promise<{ row: ClubRow } | "refused" | "revoked" | null> {
   for (let attempt = 0; attempt < SAVE_ATTEMPTS; attempt++) {
+    if (attempt > 0 && stillAuthorized && !await stillAuthorized()) return "revoked"
     const row = attempt === 0 && initial ? initial : await db.loadClub(clubId)
     if (!row) return null
     const dated = catchUpToday(row.state, dateIn(row.timezone, now))
@@ -335,7 +346,7 @@ async function saveWith(db: ClubDb, clubId: string, change: (state: DemoState, r
     if (next === row.state || (dated === row.state && sameClub(next, row.state))) return { row }
     if (await db.saveClub(clubId, row.version, next, next.org.name.trim() || row.name, audit())) return { row: { ...row, state: next, name: next.org.name.trim() || row.name, version: row.version + 1 } }
   }
-  return null
+  return stillAuthorized && !await stillAuthorized() ? "revoked" : null
 }
 
 /** applyForPerson copies the record to set viewerId even when every action was refused; that copy is not a change. */
