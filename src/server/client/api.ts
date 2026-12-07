@@ -76,7 +76,8 @@ export function clubApi(token: () => Promise<string | null>, base = "/api/club",
       message: typeof e.message === "string" ? e.message : "The import service could not answer. Try again.",
       ...(Array.isArray(e.conflicts) ? { conflicts: e.conflicts.filter((entry): entry is string => typeof entry === "string") } : {}),
     })
-    throw new ClubApiError(res.status, e.reason ?? (res.status === 401 ? "signin" : "unavailable"), typeof e.message === "string" ? e.message : "The server could not answer. Try again in a moment.")
+    const fallbackReason = res.status === 401 ? "signin" : res.status === 400 || res.status === 413 ? "invalid" : "unavailable"
+    throw new ClubApiError(res.status, e.reason ?? fallbackReason, typeof e.message === "string" ? e.message : "The server could not answer. Try again in a moment.")
   }
   return {
     playbookImport: (path, body) => call(path, body),

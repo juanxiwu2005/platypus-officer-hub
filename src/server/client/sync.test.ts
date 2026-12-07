@@ -126,6 +126,21 @@ describe("ClubSync", () => {
     expect(statuses.at(-1)).toEqual({ kind: "refused", count: 1 })
   })
 
+  it("releases a permanently refused request and sends the next queued edit", async () => {
+    const { api, calls } = scriptedApi()
+    const start = base()
+    const sync = new ClubSync(api, snap(start, 1))
+    const refused = sync.confirm({ type: "setAi", enabled: !start.aiEnabled })
+    const next = sync.confirm({ type: "setAi", enabled: !start.aiEnabled })
+    expect(calls).toHaveLength(1)
+    calls[0].reject(new ClubApiError(413, "invalid", "Request is too large."))
+    await expect(refused).resolves.toBe(false)
+    expect(calls).toHaveLength(2)
+    calls[1].resolve({ ok: true, snapshot: snap({ ...start, aiEnabled: !start.aiEnabled }, 2), refused: [] })
+    await expect(next).resolves.toBe(true)
+    expect(sync.status.kind).toBe("saved")
+  })
+
   it("returns the verdict for a confirmed action and only then shows the accepted server change", async () => {
     const { api, calls } = scriptedApi()
     const start = base()

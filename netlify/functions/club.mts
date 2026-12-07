@@ -45,7 +45,8 @@ export default async (req: Request, context?: Context) => {
     const reply = await handleClub({ op: route.op, token, body, query: url.searchParams, now: Date.now(), testViewAs, testTools }, supabaseClubDb(config, { testTools }))
     return json(reply.body, reply.status)
   } catch (e) {
-    if (e instanceof BadRequest || e instanceof TooManyRequests) return failure(e)
+    if (e instanceof BadRequest) return json({ ok: false, reason: "invalid", message: e.message }, 400)
+    if (e instanceof TooManyRequests) return failure(e)
     // Never pass Supabase's own error text on: it can name tables or keys.
     if (e instanceof SupabaseError) console.error("club storage:", e.message)
     else console.error("club request failed")
