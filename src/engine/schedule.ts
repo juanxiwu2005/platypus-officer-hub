@@ -241,8 +241,8 @@ export function topoOrder(nodes: Node[]): { order: Node[]; looped: Node[] } {
   const byId = new Map(nodes.map(n => [n.id, n]))
   const queue = nodes.filter(n => indeg.get(n.id) === 0).map(n => n.id)
   const order: Node[] = []
-  while (queue.length) {
-    const id = queue.shift()!
+  for (let cursor = 0; cursor < queue.length; cursor++) {
+    const id = queue[cursor]
     order.push(byId.get(id)!)
     for (const c of children.get(id)!) {
       indeg.set(c, indeg.get(c)! - 1)
