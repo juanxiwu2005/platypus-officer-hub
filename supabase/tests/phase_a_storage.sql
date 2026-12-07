@@ -6,6 +6,7 @@ declare
   member_id constant uuid := 'e84309dc-b94e-488b-b522-246cb84487a4';
   other_id constant uuid := '615ce70d-89d2-4d06-9918-77ccfaa46817';
   club uuid;
+  other_club uuid;
   state jsonb := '{
     "today":"2026-12-07",
     "people":[{"id":"president","name":"Fixture Officer","calendarLink":"","personalBufferDays":3},
@@ -30,7 +31,15 @@ begin
     or public.phase_a_base_state(state) -> 'people' -> 0 ? 'calendarLink'
   then raise exception 'Phase A round trip or source version check failed'; end if;
 
-  if exists(select 1 from public.notification_outbox where club_id = club)
+  select club_id into other_club from public.create_club(other_id, 'Other Fixture Club',
+    'fc847900-ae3b-4622-8152-46d2b1790bb1', 'president', jsonb_set(state, '{people,0,personalBufferDays}', '1'));
+  if not public.backfill_club_phase_a(other_club, 1)
+  then raise exception 'the other club could not build a shadow'; end if;
+  if public.restore_club_phase_a(other_club, 1, public.phase_a_base_state(state)) #>> '{people,0,personalBufferDays}' <> '1'
+    or public.restore_club_phase_a(club, 1, public.phase_a_base_state(state)) #>> '{people,0,personalBufferDays}' <> '3'
+  then raise exception 'equal person IDs read private data across clubs'; end if;
+
+  if exists(select 1 from public.notification_outbox where club_id in (club, other_club))
   then raise exception 'backfill scheduled historical mail'; end if;
 
   next_state := jsonb_set(state, '{taskEmails}', (state -> 'taskEmails') ||
