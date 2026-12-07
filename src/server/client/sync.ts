@@ -137,7 +137,7 @@ export class ClubSync implements RemoteStore {
   get version(): number { return this.confirmed?.version ?? 0 }
   get busy(): boolean { return this.inflight.length > 0 || this.pending.length > 0 }
   /** The signed-in account's own seat in the club. */
-  get ownPersonId(): string | null { return this.confirmed?.personId ?? null }
+  get ownPersonId(): string | null { return this.stopped ? null : this.confirmed?.personId ?? null }
   /** Whether the server allows test-mode member switching for this account in this club. */
   get testViewAs(): boolean { return this.confirmed?.testViewAs === true }
   /** The member this browser is testing as, or null for the account's own seat. */

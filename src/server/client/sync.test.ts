@@ -73,11 +73,13 @@ describe("ClubSync", () => {
     let revoke: () => void = () => {}
     api.load = () => new Promise((_, reject) => { revoke = () => reject(new ClubApiError(403, "not_member", "Removed")) })
     const sync = new ClubSync(api, initial)
+    expect(sync.ownPersonId).toBe(initial.personId)
     const reading = sync.refresh()
     sync.send([{ type: "setAi", enabled: false }])
     revoke()
     await reading
     expect(sync.status).toEqual({ kind: "removed" })
+    expect(sync.ownPersonId).toBeNull()
     calls[0].resolve({ ok: true, snapshot: { ...initial, version: 2 }, refused: [] })
     await tick()
     expect(sync.version).toBe(1)
