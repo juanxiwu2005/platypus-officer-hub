@@ -1,0 +1,88 @@
+import { expect, test } from "@playwright/test"
+import { seedDemo } from "../src/data/seed"
+import { dateIn, DEFAULT_TIME_ZONE } from "../src/server/core"
+import { handleClub, type ClubDb, type ClubOp, type ClubRow } from "../src/server/handler"
+
+const authOrigin = "https://phase-a-fixture.supabase.co"
+const clubId = "7a038ad1-934b-44a7-b5fa-7ac3cc5d4831"
+const email = "preview.officer@example.org"
+const authHeaders = {
+  "access-control-allow-origin": "*",
+  "access-control-allow-methods": "GET, POST, OPTIONS",
+  "access-control-allow-headers": "*",
+}
+
+test.skip(process.env.VITE_PLATYPUS_SERVER !== "on", "Requires the signed-in build")
+
+test("signs in, restores the club with one bootstrap, and hides calendar import", async ({ page }) => {
+  const now = Date.now()
+  const state = seedDemo(dateIn(now, DEFAULT_TIME_ZONE), "v2")
+  const row: ClubRow = { id: clubId, name: state.org.name, invite_code: "8d534f27-d02a-454d-a9ef-7c0418d02421", state, version: 1, timezone: DEFAULT_TIME_ZONE }
+  const member = { club_id: clubId, person_id: state.viewerId, is_admin: true }
+  const user = { id: "fictional-officer", aud: "authenticated", role: "authenticated", email, app_metadata: {}, user_metadata: {}, created_at: new Date(now).toISOString() }
+  const expiry = Math.floor(now / 1000) + 3600
+  const token = "fixture." + Buffer.from(JSON.stringify({ exp: expiry })).toString("base64url") + ".fixture"
+  const operations: string[] = []
+  const db: ClubDb = {
+    userFromToken: async value => value === token ? user : null,
+    memberships: async id => id === user.id ? [{ ...member, name: row.name }] : [],
+    membership: async (id, club) => id === user.id && club === clubId ? member : null,
+    loadClub: async club => club === clubId ? row : null,
+    clubByInvite: async () => null,
+    saveClub: async () => false,
+    createClub: async () => ({ outcome: "already_in_other_club" }),
+    joinClub: async () => "invalid",
+    seatHolders: async () => [],
+    saveTestChange: async () => false,
+  }
+
+  await page.route("**/api/**", async route => {
+    const request = route.request()
+    const url = new URL(request.url())
+    if (!url.pathname.startsWith("/api/club/")) {
+      await route.fulfill({ status: 503, json: { configured: false } })
+      return
+    }
+    const op = url.pathname.slice("/api/club/".length) as ClubOp
+    operations.push(op)
+    const auth = request.headers().authorization
+    const result = await handleClub({ op, token: auth?.slice("Bearer ".length) ?? null, query: url.searchParams, now }, db)
+    await route.fulfill({ status: result.status, json: result.body })
+  })
+  await page.route(`${authOrigin}/**`, async route => {
+    const request = route.request()
+    if (request.method() === "OPTIONS") {
+      await route.fulfill({ status: 204, headers: authHeaders })
+      return
+    }
+    const url = new URL(request.url())
+    if (url.pathname === "/auth/v1/token" && url.searchParams.get("grant_type") === "password") {
+      await route.fulfill({ status: 200, headers: authHeaders, json: {
+        access_token: token, refresh_token: "fixture-refresh", token_type: "bearer", expires_in: 3600, expires_at: expiry, user,
+      } })
+      return
+    }
+    await route.fulfill({ status: 400, headers: authHeaders, json: { message: "Unexpected fixture request" } })
+  })
+
+  await page.goto("/#/")
+  const form = page.getByTestId("sign-in-password")
+  await expect(form).toBeVisible()
+  expect(operations).toEqual([])
+  await form.locator('input[type="email"]').fill(email)
+  await form.locator('input[type="password"]').fill("fictional-password")
+  await form.locator('button[type="submit"]').click()
+  await expect(page.getByTestId("reminder-centre")).toBeVisible()
+  await expect(page.getByTestId("server-account")).toContainText(email)
+  expect(operations.filter(op => op === "bootstrap" || op === "me")).toEqual(["bootstrap"])
+
+  await page.goto("/#/settings?tab=me")
+  const settings = page.getByTestId("my-settings")
+  await expect(settings.getByRole("heading", { name: "Schedule", exact: true })).toBeVisible()
+  await expect(settings.getByTestId("calendar-sync")).toHaveCount(0)
+
+  await page.reload()
+  await expect(settings).toBeVisible()
+  await expect(page.getByTestId("server-account")).toContainText(email)
+  expect(operations.filter(op => op === "bootstrap" || op === "me")).toEqual(["bootstrap", "bootstrap"])
+})

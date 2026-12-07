@@ -18,11 +18,31 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run lint
+      - run: npm run typecheck:netlify
       - run: npm run build
       - run: npm test
       # The word-count check renders the built pages in Chromium.
       - run: npx playwright install --with-deps chromium
       - run: npm run words
+
+  server-e2e:
+    name: Signed-in browser smoke
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      VITE_PLATYPUS_SERVER: "on"
+      VITE_SUPABASE_URL: https://phase-a-fixture.supabase.co
+      VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_fixture
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - run: npx playwright test e2e/server-smoke.spec.ts
 
   e2e:
     # The browser suite is too long for one 15-minute job, so it runs in parallel shards.
