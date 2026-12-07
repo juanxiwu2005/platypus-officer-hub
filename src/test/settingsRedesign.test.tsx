@@ -83,6 +83,7 @@ describe("migration: a link an earlier build kept in this browser", () => {
     let answer: (accepted: boolean) => void = () => {}
     const remote: RemoteStore = {
       send: vi.fn(),
+      confirmPlan: vi.fn(async () => false),
       attach: receive => { apply = receive; return () => {} },
       confirm: vi.fn<RemoteStore["confirm"]>(action => new Promise(resolve => {
         answer = accepted => { if (accepted) apply(reducer(initial, action)); resolve(accepted) }
