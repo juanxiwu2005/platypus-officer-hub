@@ -54,6 +54,7 @@ export class ClubSync implements RemoteStore {
   private retries = 0
   private timer: ReturnType<typeof setTimeout> | null = null
   private stopped = false
+  private reading: { from: ClubSnapshot; actor: string | null; full: boolean; request: Promise<void> } | null = null
   status: SyncStatus = { kind: "saved" }
 
   constructor(private api: ClubApi, snapshot: ClubSnapshot | null, private wait: (ms: number, run: () => void) => ReturnType<typeof setTimeout> = (ms, run) => setTimeout(run, ms)) {
@@ -148,25 +149,35 @@ export class ClubSync implements RemoteStore {
   }
 
   /** Ask the server for a newer copy. Skipped while this browser's own changes are on their way. */
-  async refresh(): Promise<void> {
-    if (this.stopped || !this.confirmed || this.busy) return
-    try {
-      const r = await this.api.load(this.confirmed.clubId, this.confirmed.version, this.acting ?? undefined)
-      if ("snapshot" in r && !this.busy && r.snapshot.version > (this.confirmed?.version ?? 0)) this.take(r.snapshot)
-    } catch (e) {
-      this.failed(e, false)
-    }
-  }
+  refresh(): Promise<void> { return this.read(false) }
 
-  /** Load the whole club again (no `since`), to learn whether the server still allows test-mode member switching. */
-  private async reload(): Promise<void> {
-    if (this.stopped || !this.confirmed || this.busy) return
-    try {
-      const r = await this.api.load(this.confirmed.clubId, undefined, this.acting ?? undefined)
-      if ("snapshot" in r && !this.busy && r.snapshot.version >= (this.confirmed?.version ?? 0)) this.take(r.snapshot)
-    } catch (e) {
-      this.failed(e, false)
-    }
+  /** Load the whole club again to learn whether the server still allows test-mode member switching. */
+  private reload(): Promise<void> { return this.read(true) }
+
+  private read(full: boolean): Promise<void> {
+    const from = this.confirmed
+    if (this.stopped || !from || this.busy) return Promise.resolve()
+    const actor = this.acting
+    const pending = this.reading
+    if (pending?.from === from && pending.actor === actor && (!full || pending.full)) return pending.request
+    const read = { from, actor, full, request: Promise.resolve() }
+    this.reading = read
+    read.request = (async () => {
+      try {
+        // A capability may be revoked without a data write, so views with Test tools always refresh in full.
+        const useVersion = !full && !actor && !from.testViewAs && !from.testTools
+        const r = await this.api.load(from.clubId, useVersion ? from.version : undefined, actor ?? undefined, useVersion ? from.personId : undefined)
+        if (this.reading !== read || this.stopped || this.busy || this.confirmed !== from || actor !== this.acting || !("snapshot" in r)) return
+        const next = r.snapshot
+        const changedView = next.personId !== from.personId || next.actingAs !== from.actingAs || next.testViewAs !== from.testViewAs || next.testTools !== from.testTools
+        if (next.version > from.version || (next.version === from.version && (full || changedView))) this.take(next)
+      } catch (e) {
+        if (this.reading === read && this.confirmed === from && actor === this.acting && !this.stopped) this.failed(e, false)
+      } finally {
+        if (this.reading === read) this.reading = null
+      }
+    })()
+    return read.request
   }
 
   stop() {

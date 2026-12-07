@@ -1,6 +1,6 @@
 import type { Action, TestToolKind } from "../../data/store"
 import { PlaybookImportError, type ImportRequest } from "./playbookImport"
-import type { ActionsResponse, ClubError, ClubSnapshot, CreateRequest, LoadResponse, MeResponse, SeatsResponse, TestToolResponse } from "../contract"
+import type { ActionsResponse, BootstrapResponse, ClubError, ClubSnapshot, CreateRequest, LoadResponse, MeResponse, SeatsResponse, TestToolResponse } from "../contract"
 
 /** The browser's calls to /api/club/* (server migration step 1). Each carries the signed-in account's access token. */
 
@@ -13,13 +13,14 @@ export class ClubApiError extends Error {
 export interface ClubApi {
   playbookImport?: ImportRequest
   me(): Promise<MeResponse>
+  bootstrap(preferredClubId?: string, signal?: AbortSignal): Promise<BootstrapResponse>
   /** `actAs`: test-mode member switching, the person to load the club as (the server ignores it unless it allows it). */
-  load(clubId: string, since?: number, actAs?: string): Promise<LoadResponse>
+  load(clubId: string, since?: number, actAs?: string, seat?: string): Promise<LoadResponse>
   /** `actAs`: test-mode member switching, the person to run the actions as (the server refuses it unless it allows it). */
   actions(clubId: string, actions: Action[], actAs?: string): Promise<ActionsResponse>
   create(action: CreateRequest["action"]): Promise<{ ok: true; snapshot: ClubSnapshot }>
-  seats(invite: string): Promise<SeatsResponse>
-  join(invite: string, person: string): Promise<{ ok: true; snapshot: ClubSnapshot }>
+  seats(invite: string, signal?: AbortSignal): Promise<SeatsResponse>
+  join(invite: string, person: string, signal?: AbortSignal): Promise<{ ok: true; snapshot: ClubSnapshot }>
   /** The test tools (POST /test/reset, /test/fresh, /test/clock); `date` is the club date for the clock. */
   test(kind: TestToolKind, clubId: string, date?: string): Promise<TestToolResponse>
 }
@@ -34,30 +35,38 @@ const IMPORT_WAIT_MS = 35_000
  */
 export function clubApi(token: () => Promise<string | null>, base = "/api/club", refresh?: () => Promise<"ok" | "gone" | "offline">): ClubApi {
   const offline = () => new ClubApiError(0, "network", "Platypus could not reach the server.")
-  async function call<T>(path: string, body?: unknown, { anonymous = false, again = true } = {}): Promise<T> {
+  async function call<T>(path: string, body?: unknown, { anonymous = false, again = true, signal }: {
+    anonymous?: boolean; again?: boolean; signal?: AbortSignal
+  } = {}): Promise<T> {
+    if (signal?.aborted) throw offline()
     let t = await token()
+    if (signal?.aborted) throw offline()
     if (!t && !anonymous && refresh) {
       const r = await refresh()
       if (r === "offline") throw offline()
       if (r === "ok") t = await token()
     }
+    if (signal?.aborted) throw offline()
     if (!t && !anonymous) throw new ClubApiError(401, "signin", "Sign in again to continue.")
     const isPlaybookImport = path.startsWith("playbook-import")
     let res: Response
     try {
+      const timeout = AbortSignal.timeout(isPlaybookImport ? IMPORT_WAIT_MS : WAIT_MS)
+      const abort = signal && typeof AbortSignal.any === "function" ? AbortSignal.any([signal, timeout]) : timeout
       res = await fetch(`${base}/${path}`, {
         method: body === undefined ? "GET" : "POST",
         headers: { ...(t ? { authorization: `Bearer ${t}` } : {}), ...(body === undefined ? {} : { "content-type": "application/json" }) },
         body: body === undefined ? undefined : JSON.stringify(body),
-        signal: AbortSignal.timeout(isPlaybookImport ? IMPORT_WAIT_MS : WAIT_MS),
+        signal: abort,
       })
     } catch {
       throw offline()
     }
+    if (signal?.aborted) throw offline()
     if (res.status === 401 && t && again && refresh) {
       const r = await refresh()
       if (r === "offline") throw offline()
-      if (r === "ok") return call(path, body, { anonymous, again: false })
+      if (r === "ok") return call(path, body, { anonymous, again: false, signal })
     }
     let data: unknown = null
     try { data = await res.json() } catch { /* not JSON: handled below */ }
@@ -72,12 +81,15 @@ export function clubApi(token: () => Promise<string | null>, base = "/api/club",
   return {
     playbookImport: (path, body) => call(path, body),
     me: () => call("me"),
-    load: (clubId, since, actAs) => call(`load?club=${encodeURIComponent(clubId)}${since === undefined ? "" : `&since=${since}`}${actAs ? `&actAs=${encodeURIComponent(actAs)}` : ""}`),
+    bootstrap: (preferred, signal) => call(preferred ? `bootstrap?club=${encodeURIComponent(preferred)}` : "bootstrap", undefined, { signal }),
+    load: (clubId, since, actAs, seat) => call(`load?${new URLSearchParams({
+      club: clubId, ...(since === undefined ? {} : { since: String(since) }), ...(actAs ? { actAs } : {}), ...(seat ? { seat } : {}),
+    })}`),
     actions: (clubId, actions, actAs) => call("actions", actAs ? { clubId, actions, actAs } : { clubId, actions }),
     create: action => call("create", { action }),
     // Readable before sign-in: an invite link shows its club's name and open seats first.
-    seats: invite => call(`seats?invite=${encodeURIComponent(invite)}`, undefined, { anonymous: true }),
-    join: (invite, person) => call("join", { invite, person }),
+    seats: (invite, signal) => call(`seats?invite=${encodeURIComponent(invite)}`, undefined, { anonymous: true, signal }),
+    join: (invite, person, signal) => call("join", { invite, person }, { signal }),
     test: (kind, clubId, date) => call(`test/${kind}`, date === undefined ? { clubId } : { clubId, date }),
   }
 }

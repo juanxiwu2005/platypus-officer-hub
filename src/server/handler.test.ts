@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 import { seedDemo } from "../data/seed"
 import { instantiateWorkflowTemplate, STANDARD_WORKFLOW_TEMPLATE_ID } from "../data/workflowTemplates"
 import { createDisplayMilestoneGraph } from "../engine/workflowMilestones"
@@ -10,7 +10,7 @@ import { reducer, type Action } from "../data/store"
 import { planReminderDigests, prepareReminderDigest } from "../reminders/digest"
 import { reminderBatchContext } from "../reminders/deliveryContracts"
 import type { DemoState, Role, RoleFunction } from "../data/types"
-import type { ActionsResponse, ClubSnapshot, LoadResponse, MeResponse, TestToolResponse } from "./contract"
+import type { ActionsResponse, BootstrapResponse, ClubSnapshot, LoadResponse, MeResponse, TestToolResponse } from "./contract"
 import { arizonaToday, catchUpToday, dateIn, newClub } from "./core"
 import { handleClub, SAVE_ATTEMPTS, type AuditNote, type ClubDb, type ClubOp, type ClubRow, type CreateOutcome, type JoinOutcome, type MemberRow, type TestAuditNote } from "./handler"
 
@@ -110,6 +110,55 @@ describe("club API", () => {
     expect((await call(db, "me", "bad")).status).toBe(401)
   })
 
+  it("boots the verified account in one joined read and falls back from a remembered club it cannot access", async () => {
+    const { db, clubId } = await withClub()
+    const member = db.members[0]
+    const bootstrapMemberships = vi.fn(async (userId: string) => userId === member.user_id ? [{ ...member, club: db.clubs.get(clubId)! }] : [])
+    const dbWithBootstrap = Object.assign(db, { bootstrapMemberships })
+    const auth = vi.spyOn(db, "userFromToken")
+    const load = vi.spyOn(db, "loadClub")
+    const guessed = "aaaaaaaa-0000-4000-8000-000000000002"
+    const loaded = (await call(dbWithBootstrap, "bootstrap", "t-pres", undefined, { club: guessed })).body as BootstrapResponse
+    expect(loaded).toMatchObject({ ok: true, email: "pres@example.test", snapshot: { clubId, personId: member.person_id } })
+    expect(auth).toHaveBeenCalledTimes(1)
+    expect(bootstrapMemberships).toHaveBeenCalledExactlyOnceWith(member.user_id)
+    expect(load).not.toHaveBeenCalled()
+    expect((await call(dbWithBootstrap, "bootstrap", "t-stranger", undefined, { club: clubId })).body).toEqual({ ok: true, email: "stranger@example.test", snapshot: null })
+    expect((await call(dbWithBootstrap, "bootstrap", null)).status).toBe(401)
+  })
+
+  it("denies full reads for a membership whose seat no longer exists", async () => {
+    const { db, clubId } = await withClub()
+    db.members[0].person_id = "missing"
+    expect((await call(db, "bootstrap", "t-pres")).status).toBe(403)
+    expect((await call(db, "load", "t-pres", undefined, { club: clubId })).status).toBe(403)
+  })
+
+  it("polls membership and date metadata together, then performs a full read when the local day changes", async () => {
+    const { db, clubId } = await withClub()
+    const member = db.members[0]
+    const row = db.clubs.get(clubId)!
+    const memberClubVersion = vi.fn(async (userId: string) => userId === member.user_id
+      ? { ...member, club: { version: row.version, timezone: row.timezone, today: row.state.today } }
+      : null)
+    const dbWithVersions = Object.assign(db, { memberClubVersion })
+    const load = vi.spyOn(db, "loadClub")
+    const membership = vi.spyOn(db, "membership")
+    const query = { club: clubId, since: "1", seat: member.person_id }
+    expect((await call(dbWithVersions, "load", "t-other", undefined, query)).status).toBe(403)
+    expect((await call(dbWithVersions, "load", "t-pres", undefined, query)).body).toEqual({ ok: true, unchanged: true, version: 1 })
+    expect(load).not.toHaveBeenCalled()
+    expect(membership).not.toHaveBeenCalled()
+
+    const nextDay = (await call(dbWithVersions, "load", "t-pres", undefined, query, Date.UTC(2026, 11, 4, 18))).body
+    expect(nextDay).toMatchObject({ snapshot: { version: 2, state: { today: "2026-12-04" } } })
+    expect(load).toHaveBeenCalledExactlyOnceWith(clubId)
+    expect(db.writes).toBe(1)
+
+    const changedSeat = (await call(dbWithVersions, "load", "t-pres", undefined, { ...query, since: "2", seat: "another-seat" })).body
+    expect(changedSeat).toHaveProperty("snapshot.personId", member.person_id)
+  })
+
   it("creates a fresh club for the founder, dated today, and makes them its admin member", async () => {
     const { db, clubId, created } = await withClub()
     expect(created.status).toBe(200)
@@ -166,7 +215,7 @@ describe("club API", () => {
     expect((await call(db, "seats", null, undefined, { invite: "00000000-0000-4000-8000-000000000000" })).status).toBe(400)
     expect((await call(db, "seats", null, undefined, { invite: "not-a-code" })).status).toBe(400)
     // Every other request still needs an account.
-    for (const op of ["me", "load", "actions", "create", "join"] as ClubOp[]) expect((await call(db, op, null)).status).toBe(401)
+    for (const op of ["me", "bootstrap", "load", "actions", "create", "join"] as ClubOp[]) expect((await call(db, op, null)).status).toBe(401)
   })
 
   it("loads only for members, and says when nothing changed", async () => {

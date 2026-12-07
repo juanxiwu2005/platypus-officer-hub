@@ -6,7 +6,7 @@ import { STORAGE_KEY, StoreProvider, appendLog, buildExport, loadStateWithNotice
 import { whyRefused, withLocalCalendarLinks } from "../data/settings"
 import type { DemoState } from "../data/types"
 import { personalize } from "../server/core"
-import { MoveCalendarLink } from "../server/client/ServerRoot"
+import { MoveCalendarLink } from "../server/client/Workspace"
 import { linkKey, oldLinkKey, readCalendarLink, saveCalendarLink } from "../lib/calendarLink"
 import StartHere, { setupSteps } from "../components/settings/StartHere"
 import { SettingsNavContext, type SettingsTab } from "../components/settings/settingsNav"

@@ -20,6 +20,7 @@ function scriptedApi() {
   const tests: PendingTest[] = []
   const loads: string[] = []
   const api: ClubApi = {
+    bootstrap: async () => ({ ok: true, email: null, snapshot: null }),
     me: async () => { throw new Error("unused") },
     load: async club => { loads.push(club); return { ok: true, unchanged: true, version: 0 } },
     actions: (_club, actions, actAs) => new Promise((resolve, reject) => calls.push({ actions, actAs, resolve, reject })),
@@ -53,6 +54,16 @@ describe("ClubSync", () => {
     await tick()
     expect(sync.version).toBe(3)
     expect(sync.status).toEqual({ kind: "saved" })
+  })
+
+  it("coalesces simultaneous polling and focus refreshes for the same confirmed view", async () => {
+    const { api } = scriptedApi()
+    const initial = snap(base(), 1)
+    api.load = vi.fn<ClubApi["load"]>(async () => ({ ok: true, snapshot: { ...initial, version: 2 } }))
+    const sync = new ClubSync(api, initial)
+    await Promise.all([sync.refresh(), sync.refresh(), sync.refresh()])
+    expect(api.load).toHaveBeenCalledExactlyOnceWith(CLUB, 1, undefined, initial.personId)
+    expect(sync.version).toBe(2)
   })
 
   it("schedules automatic reminders from confirmed server time across device clock drift and mode saves", async () => {

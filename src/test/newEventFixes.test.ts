@@ -2,7 +2,7 @@
 // past due, gave sample officers seats, and marked seats nobody held as accepted. One regression test per fix, then the
 // original report end to end.
 import { afterEach, describe, expect, it } from "vitest"
-import { blankStart } from "../server/client/ServerRoot"
+import { blankStart } from "../server/client/Workspace"
 import { freshDraft } from "../onboarding/draft"
 import { rolesForStart } from "../onboarding/founder/setup/groups"
 import { finishSetup } from "../onboarding/founder/team/finish"

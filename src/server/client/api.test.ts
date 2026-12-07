@@ -47,6 +47,24 @@ describe("clubApi", () => {
     expect(seen).toEqual([])
   })
 
+  it("bootstraps with the authenticated request and a remembered club hint", async () => {
+    const seen = stub(ok({ email: "officer@example.test", snapshot: null }))
+    const api = clubApi(async () => "token-aaaaaaaaaaaaaaaaaaaa")
+    expect(await api.bootstrap("remembered club")).toEqual({ ok: true, email: "officer@example.test", snapshot: null })
+    expect(seen).toEqual([{ url: "/api/club/bootstrap?club=remembered%20club", auth: "Bearer token-aaaaaaaaaaaaaaaaaaaa" }])
+  })
+
+  it("does not refresh credentials or send a second request after a startup request is cancelled", async () => {
+    const controller = new AbortController()
+    const refresh = vi.fn(async () => "ok" as const)
+    const fetcher = vi.fn(async () => { controller.abort(); return unauthorized() })
+    vi.stubGlobal("fetch", fetcher)
+    const api = clubApi(async () => "token-aaaaaaaaaaaaaaaaaaaa", "/api/club", refresh)
+    await expect(api.bootstrap(undefined, controller.signal)).rejects.toMatchObject({ reason: "network" })
+    expect(fetcher).toHaveBeenCalledTimes(1)
+    expect(refresh).not.toHaveBeenCalled()
+  })
+
   it("reads the open seats without a token", async () => {
     const seen = stub(ok({ club: "Fictional Guild", seats: [] }))
     const refresh = vi.fn(async () => "gone" as const)
