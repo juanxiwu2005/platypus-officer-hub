@@ -41,7 +41,7 @@ type UndoOffer = { workspaceKey: string; status: NodeStatus; waitingOn: string |
  */
 const undoOffers = new Map<string, UndoOffer>()
 function EditableSubmission({ node, actorId, authorization, work }: { node: Node; actorId: string; authorization?: TaskAuthorization; work: TaskWork }) {
-  const { state, tryDispatch, saveProblem, getState } = useStore()
+  const { state, serverBacked, confirmDispatch, saveProblem, getState } = useStore()
   const detailsId = useId(), input = useRef<HTMLInputElement>(null), section = useRef<HTMLElement>(null), detailsBox = useRef<HTMLTextAreaElement>(null)
   const initialRecord = work.drafts.find(d => d.authorId === actorId) ?? work.submissions.at(-1)
   const session = useMemo(() => taskDraftSession({ workspaceKey: state.demoLinkKey, nodeId: node.id, actorId, ownerId: node.ownerId, ownerVersion: node.ownerVersion ?? 0, workRevision: work.revision, details: initialRecord?.details ?? "", files: (initialRecord?.attachmentIds ?? []).flatMap(id => work.files.find(f => f.id === id) ?? []), hasDraft: work.drafts.some(d => d.authorId === actorId) }), [state.demoLinkKey, node.id, node.ownerId, node.ownerVersion, actorId])
@@ -73,11 +73,13 @@ function EditableSubmission({ node, actorId, authorization, work }: { node: Node
       const current = session.getSnapshot()
       if (!current.details.trim()) { setMissing(true); detailsBox.current?.focus(); return }
       if (current.files.length > MAX_FILES || current.files.reduce((sum, f) => sum + f.size, 0) > MAX_TOTAL_BYTES) throw new Error("Keep up to 3 current attachments, 2 MB each and 5 MB in total.")
-      await Promise.all(current.files.map(taskAttachmentBlob))
+      if (serverBacked) {
+        if (current.files.some(file => !work.files.some(known => sameJson(known, file)))) throw new Error("Remove files added on this device from the draft before submitting to the shared club.")
+      } else await Promise.all(current.files.map(taskAttachmentBlob))
       if (getState().demoLinkKey !== session.scope.workspaceKey || taskWorkActor(getState(), node.id, authorization) !== actorId) throw new Error("Your draft is saved, but the task viewer has changed. Return to the original task and member before submitting.")
       const before = getState().nodes.find(n => n.id === node.id)!
       if (before.status !== startingStatus) throw new Error("The status changed. Review, then submit again.")
-      const accepted = tryDispatch({ type: "saveTaskWork", nodeId: node.id, authorization, input: { details: current.details, attachments: current.files, expectedRevision: current.baseWorkRevision, expectedOwnerId: session.scope.ownerId, expectedOwnerVersion: session.scope.ownerVersion, submit: true } })
+      const accepted = await confirmDispatch({ type: "saveTaskWork", nodeId: node.id, authorization, input: { details: current.details, attachments: current.files, expectedRevision: current.baseWorkRevision, expectedOwnerId: session.scope.ownerId, expectedOwnerVersion: session.scope.ownerVersion, submit: true } })
       const savedNode = getState().nodes.find(n => n.id === node.id), savedWork = savedNode && taskWork(savedNode), saved = savedWork?.submissions.at(-1)
       if (!accepted || !savedWork || savedWork.revision !== current.baseWorkRevision + 1 || saved?.authorId !== actorId || saved.details !== current.details.trim() || !sameJson(saved.attachmentIds, current.files.map(f => f.id))) throw new Error(saveFailedText(saveProblem(), "Submission not saved. Try again."))
       if (alive.current) {
@@ -86,17 +88,21 @@ function EditableSubmission({ node, actorId, authorization, work }: { node: Node
         if (offerUndo) setUndo({ workspaceKey: session.scope.workspaceKey, status: before.status, waitingOn: before.waitingOn, waitingOnPersonId: before.waitingOnPersonId ?? null, revision: savedWork.revision, ownerVersion: before.ownerVersion ?? 0, ownerId: before.ownerId })
         if (slot && offerUndo) setFocusUndo(true); else section.current?.focus()
       }
-      await session.submitted(savedWork.revision)
+      const latestDraft = session.getSnapshot()
+      if (latestDraft.details === current.details && sameJson(latestDraft.files, current.files)) await session.submitted(savedWork.revision)
     } catch (e) { if (alive.current) setError(e instanceof Error ? e.message : "Submission not saved. Try again.") }
     finally { if (alive.current) setSubmitting(false) }
   }
-  function undoCompletion() {
+  async function undoCompletion() {
     setError("")
     const current = getState().nodes.find(n => n.id === node.id)
     if (!undo || getState().demoLinkKey !== undo.workspaceKey || !current || current.status !== "done" || taskWork(current)?.revision !== undo.revision || current.ownerId !== undo.ownerId || (current.ownerVersion ?? 0) !== undo.ownerVersion || taskWorkActor(getState(), node.id, authorization) !== actorId) { setError("This task has changed. Press Reopen instead."); return }
     const reply: TaskReply = undo.status === "waiting" ? "waiting" : undo.status === "blocked" ? "help" : undo.status === "accepted" ? "todo" : "working"
     const input: ReplyInput = { waitingOn: undo.waitingOn ?? "", waitingOnPersonId: undo.waitingOnPersonId }
-    const accepted = tryDispatch(authorization?.kind === "access" ? { type: "taskAccessAction", token: authorization.token, update: { kind: reply === "help" ? "stuck" : reply, ...input } } : { type: "replyTask", nodeId: node.id, reply, input })
+    setSubmitting(true)
+    const accepted = await confirmDispatch(authorization?.kind === "access" ? { type: "taskAccessAction", token: authorization.token, update: { kind: reply === "help" ? "stuck" : reply, ...input } } : { type: "replyTask", nodeId: node.id, reply, input })
+    if (!alive.current) return
+    setSubmitting(false)
     if (!accepted || getState().nodes.find(n => n.id === node.id)?.status !== undo.status) { setError(saveFailedText(saveProblem(), "Task not reopened. Try again.")); return }
     setUndo(null); setNotice("Completion undone.")
   }
@@ -108,9 +114,11 @@ function EditableSubmission({ node, actorId, authorization, work }: { node: Node
     <div className="task-details-field"><label htmlFor={detailsId}>Details</label><textarea id={detailsId} ref={detailsBox} value={draft.details} disabled={draft.loading || submitting} aria-required="true" aria-invalid={missing || undefined} aria-describedby={missing ? `${detailsId}-missing` : undefined} onChange={e => { session.setDetails(e.target.value); setNotice(""); if (e.target.value.trim()) setMissing(false) }} maxLength={20_000} rows={6} placeholder="Required: the result, location or reference numbers." />{missing && <p className="small late-text task-details-missing" id={`${detailsId}-missing`} role="alert">{completes ? "Add the result in Details before you mark this done." : "Add the result in Details before you submit."}</p>}</div>
     {node.draftLink && safeTaskUrl(node.draftLink) && <a className="small" href={node.draftLink} target="_blank" rel="noreferrer">Open current draft ↗</a>}
     {draft.files.length > 0 && <ul className="task-file-list" aria-label="Attachments">{draft.files.map(file => <li key={file.id}><button type="button" className="task-file-download" aria-label={`Download ${file.name}`} onClick={() => { void downloadTaskAttachment(file, session.pendingBlob(file)).catch(() => setError("This file could not be downloaded. Please try again.")) }}><span aria-hidden="true">▤</span><span>{file.name}</span></button><button type="button" className="btn btn-quiet small" aria-label={`Remove ${file.name}`} disabled={draft.loading || submitting} onClick={() => { session.removeFile(file.id); setNotice("") }}>×</button></li>)}</ul>}
-    <input ref={input} className="sr-only" tabIndex={-1} type="file" multiple accept=".pdf,.txt,.md,.csv,.docx,.xlsx,.png,.jpg,.jpeg,.webp" aria-label="Attach files" disabled={draft.loading || submitting} onChange={e => addFiles(e.target.files)} />
-    <button type="button" className="btn task-add-files" disabled={draft.loading || submitting || full} aria-describedby={full ? `${detailsId}-files-max` : undefined} onClick={() => input.current?.click()}>+ Add files</button>
-    {full && <p className="small muted task-file-limit" id={`${detailsId}-files-max`} data-testid="files-max">{MAX_FILES} files max</p>}
+    {serverBacked ? <p className="small muted">File upload is unavailable in shared clubs.</p> : <>
+      <input ref={input} className="sr-only" tabIndex={-1} type="file" multiple accept=".pdf,.txt,.md,.csv,.docx,.xlsx,.png,.jpg,.jpeg,.webp" aria-label="Attach files" disabled={draft.loading || submitting} onChange={e => addFiles(e.target.files)} />
+      <button type="button" className="btn task-add-files" disabled={draft.loading || submitting || full} aria-describedby={full ? `${detailsId}-files-max` : undefined} onClick={() => input.current?.click()}>+ Add files</button>
+      {full && <p className="small muted task-file-limit" id={`${detailsId}-files-max`} data-testid="files-max">{MAX_FILES} files max</p>}
+    </>}
     {published && <p className="small muted task-submission-author">Submitted by {state.people.find(p => p.id === published.authorId)?.name ?? "Former teammate"} · {published.savedOn}</p>}
     <div className="task-submit-actions"><span className="small muted" role="status" data-testid="task-autosave-status" aria-live="polite">{draft.loading ? "Opening draft…" : draft.error ? "Draft not saved." : draft.saving ? "Saving draft…" : draft.hasDraft ? "Draft saved" : ""}</span><div className="task-inline-actions">{!slot && undoControl}<button type="button" className="btn btn-primary" disabled={draft.loading || submitting} onClick={() => { void submit() }}>{submitting ? "Submitting…" : node.status === "done" ? "Update submission" : isBudgetControlledNode(node) ? "Submit result" : "Submit & mark done"}</button></div></div>
     {draft.error && <p className="small late-text" role="alert">{draft.error} <button type="button" className="btn small" onClick={() => { void session.flush().catch(() => {}) }}>Retry saving draft</button></p>}

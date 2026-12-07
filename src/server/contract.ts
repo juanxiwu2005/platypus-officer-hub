@@ -51,6 +51,10 @@ export interface ActionsRequest {
   actions: Action[]
   /** Test-mode member switching: run the actions as this person of the same club. Refused (400) when not allowed. */
   actAs?: string
+  /** Commit exactly this group or none of its actions. Ordinary batches remain independent. */
+  atomic?: boolean
+  /** A request identifier reused for retries of the same group and payload. */
+  mutationId?: string
 }
 
 /** `refused` lists the indexes of actions that changed nothing for this person (the app's rules or the server's list refused them). */

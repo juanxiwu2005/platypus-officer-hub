@@ -31,7 +31,8 @@ export type SyncStatus =
   | { kind: "otherClub" }
 
 /** An action waiting to be sent, and the member it was made as (null: the account's own seat). */
-interface Queued { action: Action; actAs: string | null; confirm?: (accepted: boolean) => void }
+interface Confirmation { resolve: (accepted: boolean) => void }
+interface Queued { action: Action; actAs: string | null; confirmation?: Confirmation }
 
 export const POLL_MS = 15_000
 export const TEST_TOOL_WAIT = "Your last changes are still saving. Try again in a moment."
@@ -46,6 +47,7 @@ export class ClubSync implements RemoteStore {
   private receivedAt = performance.now()
   private pending: Queued[] = []
   private inflight: Queued[] = []
+  private mutationId = ""
   private acting: string | null = null
   private actingListeners = new Set<(personId: string | null) => void>()
   private apply: ((state: DemoState) => void) | null = null
@@ -120,7 +122,16 @@ export class ClubSync implements RemoteStore {
 
   attach(apply: (state: DemoState) => void): () => void {
     this.apply = apply
-    return () => { if (this.apply === apply) this.apply = null }
+    const protectPending = (event: BeforeUnloadEvent) => {
+      if (!this.busy || this.stopped) return
+      event.preventDefault()
+      event.returnValue = ""
+    }
+    if (typeof window !== "undefined") window.addEventListener("beforeunload", protectPending)
+    return () => {
+      if (this.apply === apply) this.apply = null
+      if (typeof window !== "undefined") window.removeEventListener("beforeunload", protectPending)
+    }
   }
 
   onStatus(listener: (s: SyncStatus) => void): () => void { this.statusListeners.add(listener); return () => this.statusListeners.delete(listener) }
@@ -140,9 +151,15 @@ export class ClubSync implements RemoteStore {
 
   /** Queue a change whose caller waits for the server verdict. Keep it out of the optimistic view. */
   confirm(action: Action): Promise<boolean> {
-    if (this.stopped || !this.confirmed || this.status.kind === "signin") return Promise.resolve(false)
+    return this.confirmPlan([action])
+  }
+
+  /** Keep all the actions in one acknowledged request, even alongside unrelated queued changes. */
+  confirmPlan(actions: readonly Action[]): Promise<boolean> {
+    if (this.stopped || !this.confirmed || this.status.kind === "signin" || !actions.length || actions.length > MAX_ACTIONS_PER_REQUEST) return Promise.resolve(false)
     return new Promise(resolve => {
-      this.pending.push({ action, actAs: this.acting, confirm: resolve })
+      const confirmation = { resolve }
+      this.pending.push(...actions.map(action => ({ action, actAs: this.acting, confirmation })))
       this.flush()
     })
   }
@@ -176,15 +193,16 @@ export class ClubSync implements RemoteStore {
   }
 
   private failConfirmations() {
-    for (const item of [...this.inflight, ...this.pending]) item.confirm?.(false)
+    for (const item of [...this.inflight, ...this.pending]) item.confirmation?.resolve(false)
   }
 
   private flush() {
     if (this.stopped || this.inflight.length || !this.pending.length || this.timer !== null) return
-    // One request carries actions made as one person only.
-    const as = this.pending[0].actAs
-    const run = this.pending.findIndex(q => q.actAs !== as)
+    // A request carries one person's independent actions or exactly one acknowledged group.
+    const first = this.pending[0]
+    const run = this.pending.findIndex(q => q.actAs !== first.actAs || q.confirmation !== first.confirmation)
     this.inflight = this.pending.splice(0, Math.min(run === -1 ? this.pending.length : run, MAX_ACTIONS_PER_REQUEST))
+    this.mutationId = crypto.randomUUID()
     this.setStatus({ kind: "saving" })
     void this.push()
   }
@@ -194,35 +212,40 @@ export class ClubSync implements RemoteStore {
     try {
       if (!this.confirmed) {
         const r = await this.api.create(batch[0].action as Extract<Action, { type: "completeSetup" }>)
+        if (this.stopped) return
         this.inflight = []
         this.retries = 0
         this.take(r.snapshot)
         for (const listener of this.createdListeners) listener(r.snapshot)
       } else {
-        const r = await this.api.actions(this.confirmed.clubId, batch.map(q => q.action), batch[0].actAs ?? undefined)
+        const { actAs, confirmation } = batch[0]
+        const r = await this.api.actions(this.confirmed.clubId, batch.map(q => q.action), actAs ?? undefined, {
+          mutationId: this.mutationId, ...(confirmation ? { atomic: true } : {}),
+        })
+        if (this.stopped) return
         this.inflight = []
         this.retries = 0
         this.take(r.snapshot)
-        batch.forEach((item, index) => item.confirm?.(!r.refused.includes(index)))
+        confirmation?.resolve(r.refused.length === 0)
         if (r.refused.length) { this.setStatus({ kind: "refused", count: r.refused.length }); this.flush(); return }
       }
       if (!this.busy) this.setStatus({ kind: "saved" })
       this.flush()
     } catch (e) {
-      this.failed(e, true)
+      if (!this.stopped) this.failed(e, true)
     }
   }
 
   /** A refused request (400) is dropped and rolled back; a lost connection or a busy server is retried with growing waits. */
   private failed(e: unknown, sending: boolean) {
     const reason = e instanceof ClubApiError ? e.reason : "network"
-    if (reason === "signin") { this.failConfirmations(); this.setStatus({ kind: "signin" }); return }
+    if (reason === "signin") { this.stop(); this.setStatus({ kind: "signin" }); return }
     if (reason === "not_member") { this.stop(); this.setStatus({ kind: "removed" }); return }
     if (reason === "already_in_other_club") { this.stop(); this.inflight = []; this.pending = []; this.setStatus({ kind: "otherClub" }); return }
     if (!sending) return
     if (reason === "invalid") {
       const dropped = this.inflight.length
-      for (const item of this.inflight) item.confirm?.(false)
+      this.inflight[0]?.confirmation?.resolve(false)
       const tested = this.inflight.some(q => q.actAs !== null)
       this.inflight = []
       this.show()
@@ -232,12 +255,10 @@ export class ClubSync implements RemoteStore {
       if (tested) void this.reload()
       return
     }
-    // Keep the batch in front of anything newer and send it again.
-    this.pending = [...this.inflight, ...this.pending]
-    this.inflight = []
+    // Keep the batch and its identifier intact, even if more edits are queued before the retry.
     this.setStatus({ kind: "retrying" })
     const ms = RETRY_MS[Math.min(this.retries++, RETRY_MS.length - 1)]
-    this.timer = this.wait(ms, () => { this.timer = null; this.flush() })
+    this.timer = this.wait(ms, () => { this.timer = null; if (!this.stopped) void this.push() })
   }
 
   private take(snapshot: ClubSnapshot) {
@@ -258,7 +279,7 @@ export class ClubSync implements RemoteStore {
     const as = (person: string, state: DemoState) => state.viewerId === person ? state : { ...state, viewerId: person }
     let state = this.confirmed.state
     for (const q of [...this.inflight, ...this.pending]) {
-      if (!q.confirm && reminderActionEligible(state, q.action, this.automaticReminderNow())) state = reducer(as(q.actAs ?? own, state), q.action)
+      if (!q.confirmation && reminderActionEligible(state, q.action, this.automaticReminderNow())) state = reducer(as(q.actAs ?? own, state), q.action)
     }
     this.apply(as(this.acting ?? own, state))
   }

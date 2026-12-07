@@ -53,11 +53,11 @@ export function saveRolesAction(saved: Pick<DemoState, "roles" | "org">, draft: 
 
 /** Save the organization chart and directory edits, with a shared status and Undo. */
 export default function PeopleSettings() {
-  const { state, trySave, tryDispatch, getState } = useStore()
+  const { state, confirmSave, tryDispatch, getState } = useStore()
   const managedBy = useManagedBy("roles.edit")
   const readOnly = !!managedBy
-  const structure = useSectionSave<Structure>({ saved: structureOf(state), save: next => trySave(saveRolesAction(getState(), next)) })
-  const directory = useSectionSave<DirectoryEntry[]>({ saved: directoryOf(state), rebase: rebaseDirectory, save: (entries, before) => trySave({ type: "saveDirectory", entries: directoryEdits(before, entries) }) })
+  const structure = useSectionSave<Structure>({ saved: structureOf(state), save: next => confirmSave(saveRolesAction(getState(), next)) })
+  const directory = useSectionSave<DirectoryEntry[]>({ saved: directoryOf(state), rebase: rebaseDirectory, save: (entries, before) => confirmSave({ type: "saveDirectory", entries: directoryEdits(before, entries) }) })
   const [last, setLast] = useState<"roles" | "directory" | "delete">("roles")
   const [moveMessage, setMoveMessage] = useState<string | null>(null)
   const [deleted, setDeleted] = useState<{ teamId: string; name: string; failed?: boolean } | null>(null)

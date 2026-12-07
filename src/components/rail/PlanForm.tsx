@@ -25,7 +25,7 @@ import { initialWorkflowChoice, WorkflowTemplatePicker, type WorkflowChoice } fr
 
 type FormCard = Extract<ChatCard, { kind: "form" }>
 /** What the form returns to its owner: an error to show in the form, or nothing when it went through. */
-export type PlanDone = (c: FormCard, workflowChoice?: WorkflowChoice, teamLeads?: Record<string, string>, eventDays?: EventDayCount) => string | null | void
+export type PlanDone = (c: FormCard, workflowChoice?: WorkflowChoice, teamLeads?: Record<string, string>, eventDays?: EventDayCount) => string | null | void | Promise<string | null | void>
 
 const FOOD: Record<Event["food"], string> = { none: "none", dining: "Sun Devil Dining", offsite: "outside caterer", onsite: "made on site", tbd: "yes" }
 
@@ -56,9 +56,13 @@ export default function PlanFormCard({ card, onCreated }: { card: FormCard; onCr
     const id = `change-${c.id}`
     const plan = eventFromForm(getState(), c, workflowChoice, id, teamLeads, eventDays)
     if ("error" in plan) return plan.error
-    if (!tryCommitPlan([{ type: "draftChanges", changeSet: plan.changeSet }])) return "This event draft could not be saved. Try again."
-    onCreated(c, { changeSetId: id, name: c.prefill.name ?? "", summary: planSummary(c) })
-    return null
+    const finish = (saved: boolean) => {
+      if (!saved) return "This event draft could not be saved. Try again."
+      onCreated(c, { changeSetId: id, name: c.prefill.name ?? "", summary: planSummary(c) })
+      return null
+    }
+    const result = tryCommitPlan([{ type: "draftChanges", changeSet: plan.changeSet }])
+    return result instanceof Promise ? result.then(finish) : finish(result)
   }} />
 }
 
@@ -81,6 +85,7 @@ export function PlanForm({ card, onDone, mode }: { card: FormCard; onDone: PlanD
   const [workflowChoice, setWorkflowChoice] = useState(() => initialWorkflowChoice(state))
   const [error, setError] = useState("")
   const [submitted, setSubmitted] = useState(false)
+  const [saving, setSaving] = useState(false)
   const completed = useRef(false)
   const errorBox = useRef<HTMLParagraphElement>(null)
   useEffect(() => { if (error) errorBox.current?.focus() }, [error])
@@ -194,15 +199,23 @@ export function PlanForm({ card, onDone, mode }: { card: FormCard; onDone: PlanD
     const details = f.details.trim()
     completed.current = true
     const { customChecks, ...facts } = { ...f, ...answers }
-    const problem = onDone({ ...card, done: true, date, prefill: { ...facts, ...(Object.keys(customChecks).length ? { customChecks } : {}), name: f.name.trim(), details: details || undefined } }, workflowChoice, Object.keys(chosenLeads).length ? chosenLeads : undefined, eventDays)
-    if (problem) {
-      completed.current = false
-      setError(problem)
-      errorBox.current?.focus()
-    } else {
-      setSubmitted(true)
-      setError("")
+    const result = onDone({ ...card, done: true, date, prefill: { ...facts, ...(Object.keys(customChecks).length ? { customChecks } : {}), name: f.name.trim(), details: details || undefined } }, workflowChoice, Object.keys(chosenLeads).length ? chosenLeads : undefined, eventDays)
+    const finish = (problem: string | null | void) => {
+      setSaving(false)
+      if (problem) {
+        completed.current = false
+        setError(problem)
+        errorBox.current?.focus()
+      } else {
+        setSubmitted(true)
+        setError("")
+      }
     }
+    if (result instanceof Promise) {
+      setSaving(true)
+      setError("")
+      void result.then(finish, () => finish("This event could not be saved. Try again."))
+    } else finish(result)
   }}>
     <b>New event</b>
     {card.thinking && <p className="small muted" data-testid="ai-reading">Reading…</p>}
@@ -256,8 +269,8 @@ export function PlanForm({ card, onDone, mode }: { card: FormCard; onDone: PlanD
     {error && <p ref={errorBox} className="small late-text" role="alert" tabIndex={-1}>{error}</p>}
     {mode && preview && <p className="small muted" data-testid="new-event-preview">{`Makes ${preview.tasks} ${preview.tasks === 1 ? "task" : "tasks"} for ${preview.people} ${preview.people === 1 ? "person" : "people"}${preview.firstDue ? `, first due ${fmtShort(preview.firstDue)}` : ""}.`}</p>}
     {mode
-      ? <div className="action-row"><button className="btn btn-primary" type="submit" disabled={!allowed || submitted}>{mode.submitLabel}</button><button type="button" className="btn" onClick={mode.onDiscard}>Discard</button></div>
-      : <button className="btn btn-primary" type="submit" disabled={!allowed || submitted}>Review event</button>}
+      ? <div className="action-row"><button className="btn btn-primary" type="submit" disabled={!allowed || submitted || saving}>{saving ? "Saving…" : mode.submitLabel}</button><button type="button" className="btn" disabled={saving} onClick={mode.onDiscard}>Discard</button></div>
+      : <button className="btn btn-primary" type="submit" disabled={!allowed || submitted || saving}>{saving ? "Saving…" : "Review event"}</button>}
   </form>
 }
 

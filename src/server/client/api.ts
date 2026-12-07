@@ -1,6 +1,6 @@
 import type { Action, TestToolKind } from "../../data/store"
 import { PlaybookImportError, type ImportRequest } from "./playbookImport"
-import type { ActionsResponse, ClubError, ClubSnapshot, CreateRequest, LoadResponse, MeResponse, SeatsResponse, TestToolResponse } from "../contract"
+import type { ActionsRequest, ActionsResponse, ClubError, ClubSnapshot, CreateRequest, LoadResponse, MeResponse, SeatsResponse, TestToolResponse } from "../contract"
 
 /** The browser's calls to /api/club/* (server migration step 1). Each carries the signed-in account's access token. */
 
@@ -16,7 +16,7 @@ export interface ClubApi {
   /** `actAs`: test-mode member switching, the person to load the club as (the server ignores it unless it allows it). */
   load(clubId: string, since?: number, actAs?: string): Promise<LoadResponse>
   /** `actAs`: test-mode member switching, the person to run the actions as (the server refuses it unless it allows it). */
-  actions(clubId: string, actions: Action[], actAs?: string): Promise<ActionsResponse>
+  actions(clubId: string, actions: Action[], actAs?: string, options?: Pick<ActionsRequest, "atomic" | "mutationId">): Promise<ActionsResponse>
   create(action: CreateRequest["action"]): Promise<{ ok: true; snapshot: ClubSnapshot }>
   seats(invite: string): Promise<SeatsResponse>
   join(invite: string, person: string): Promise<{ ok: true; snapshot: ClubSnapshot }>
@@ -73,7 +73,7 @@ export function clubApi(token: () => Promise<string | null>, base = "/api/club",
     playbookImport: (path, body) => call(path, body),
     me: () => call("me"),
     load: (clubId, since, actAs) => call(`load?club=${encodeURIComponent(clubId)}${since === undefined ? "" : `&since=${since}`}${actAs ? `&actAs=${encodeURIComponent(actAs)}` : ""}`),
-    actions: (clubId, actions, actAs) => call("actions", actAs ? { clubId, actions, actAs } : { clubId, actions }),
+    actions: (clubId, actions, actAs, options) => call("actions", { clubId, actions, actAs, ...options }),
     create: action => call("create", { action }),
     // Readable before sign-in: an invite link shows its club's name and open seats first.
     seats: invite => call(`seats?invite=${encodeURIComponent(invite)}`, undefined, { anonymous: true }),

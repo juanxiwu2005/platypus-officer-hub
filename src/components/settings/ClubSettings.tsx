@@ -4,23 +4,30 @@ import { webLink, type ClubProfile } from "../../data/settings"
 import type { WorkspaceConfig } from "../../data/types"
 import { useManagedBy } from "./ManagedBy"
 import { SettingsGroup, SettingsSection } from "./SettingsSection"
-import { useSectionSave } from "./useSectionSave"
+import { changedFields, useSectionSave } from "./useSectionSave"
 
 /*
  * Settings › Club profile (Settings overhaul ⑥B, redesign DECISIONS.md §3): the club's name, school (read-only), mission and planning
- * notes, saved together as the club profile (`saveClubProfile`). Goals are hidden (§3b): they stay in the store, a save never sends or
+ * notes, saved as a patch to the club profile (`saveClubProfile`). Goals are hidden (§3b): they stay in the store, a save never sends or
  * changes them, and Ask still reads them. "Start a new club" is not here (§3c): a fresh club is a test tool in the top bar (§10).
  */
 type ProfileFields = Omit<ClubProfile, "goals">
 
 export default function ClubSettings() {
-  const { state, trySave } = useStore()
+  const { state, confirmSave } = useStore()
   const readOnly = useManagedBy("club.edit")
   const [params] = useSearchParams()
   const legacyEntry = params.get("tab") === "links"
   const materials = !readOnly && <LegacyMaterials workspace={state.org.workspace} showEmpty={legacyEntry} />
   const saved: ProfileFields = { name: state.org.name, mission: state.org.mission, planningNotes: state.org.workspace.planningNotes }
-  const { value, set, status } = useSectionSave({ saved, save: profile => trySave({ type: "saveClubProfile", profile }) })
+  const { value, set, status } = useSectionSave({
+    saved,
+    save: (profile, before) => {
+      const patch = changedFields(before, profile)
+      const expected = changedFields(profile, before)
+      return confirmSave({ type: "saveClubProfile", profile: patch, expected })
+    },
+  })
 
   return <SettingsSection title="Club profile" status={status} readOnly={readOnly} testId="club-settings">
     {legacyEntry && materials}

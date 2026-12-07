@@ -1305,6 +1305,8 @@ type PlanAction = Extract<Action, { type: "draftChanges" | "reviewChange" }>
 
 interface StoreValue {
   state: DemoState
+  /** The club is shared through the server. */
+  serverBacked: boolean
   automaticReminders: { busy: boolean; error: string | null; retry: () => void }
   /** The current on-screen state has not been persisted to this browser. */
   persistenceFailed: boolean
@@ -1314,13 +1316,15 @@ interface StoreValue {
   /** Wait for the server to confirm the change when running in a shared club. */
   confirmDispatch: (a: Action) => Promise<boolean>
   /** Save a reviewed plan together with its tasks and change history before publication. */
-  tryCommitPlan: (actions: readonly PlanAction[]) => boolean
+  tryCommitPlan: (actions: readonly PlanAction[]) => boolean | Promise<boolean>
   /**
    * A Settings save that says why it did not happen: "denied" (the viewer may not change this) and "invalid" (a field needs another
    * value; the message names it) never offer Retry; "storage" (this browser refused the write, or another tab changed the data) may.
    * Persisted before it is shown, like tryDispatch. Saving the same values again is `{ ok: true }`.
    */
   trySave: (a: SaveAction) => SaveResult
+  /** A Settings save that waits for the server's answer before publishing success. */
+  confirmSave: (a: SaveAction) => SaveResult | Promise<SaveResult>
   /** Retry the mounted Settings forms before retrying the last saved snapshot. */
   registerSettingsSave: (flush: () => boolean) => () => void
   /**
@@ -1347,6 +1351,7 @@ export type SaveResult = { ok: true } | { ok: false; reason: "denied" | "invalid
 export const SAVE_MESSAGES = {
   storage: "Saving failed: this browser could not store the change. Your changes are kept here.",
   otherTab: "Saving is paused: this club changed in another tab. Reload to use the latest data.",
+  server: "The server did not confirm this save. Your edits are kept here.",
 } as const
 const StoreContext = createContext<StoreValue | null>(null)
 
@@ -1372,6 +1377,7 @@ export interface RemoteStore {
   send(actions: readonly Action[]): void
   automaticReminderNow?(): number | null
   confirm(action: Action): Promise<boolean>
+  confirmPlan(actions: readonly PlanAction[]): Promise<boolean>
   attach(apply: (state: DemoState) => void): () => void
   testTool?(request: TestToolRequest): Promise<TestToolResult>
 }
@@ -1489,6 +1495,7 @@ export function StoreProvider({ children, initial, initialLog, remote }: { child
     const accepted = await remote.confirm(action)
     const current = rootRef.current!, at = Date.now()
     commit({ app: current.app, log: appendLog(current.log, before, accepted ? proposed : before, action, at, sessionAt(at)) })
+    if (accepted) draftsAfterAction(action.type, before, current.app)
     return accepted
   }, [remote, tryDispatch, held, storageUnchanged, sessionAt, commit])
   const trySave = useCallback((action: SaveAction): SaveResult => {
@@ -1499,22 +1506,44 @@ export function StoreProvider({ children, initial, initialLog, remote }: { child
     if (result !== "storage") return { ok: true }
     return { ok: false, reason: "storage", message: conflict.current ? SAVE_MESSAGES.otherTab : SAVE_MESSAGES.storage }
   }, [persistAction])
+  const confirmSave = useCallback((action: SaveAction): SaveResult | Promise<SaveResult> => {
+    if (!remote) return trySave(action)
+    const current = rootRef.current!.app
+    const refused = whyRefused(current, action)
+    if (refused) return { ok: false, ...refused }
+    if (reducer(current, action) === current) return { ok: true }
+    return confirmDispatch(action).then(ok => {
+      if (ok) return { ok: true }
+      const refusal = whyRefused(rootRef.current!.app, action)
+      return refusal ? { ok: false, ...refusal } : { ok: false, reason: "storage", message: SAVE_MESSAGES.server }
+    })
+  }, [confirmDispatch, remote, trySave])
   const tryCommitPlan = useCallback((actions: readonly PlanAction[]) => {
     if (held || !storageUnchanged()) return false
     const before = rootRef.current!
     const at = Date.now(), session = sessionAt(at)
     let next = before
+    const transitions: { action: PlanAction; before: DemoState; after: DemoState }[] = []
     for (const action of actions) {
       const reviewed = loggedReducer(next, { action, at, session })
       if (reviewed.app === next.app) return false
+      if (remote) transitions.push({ action, before: next.app, after: reviewed.app })
       next = reviewed
     }
-    if (next === before || !persistApp(next.app)) return false
+    if (next === before) return false
+    if (remote) return remote.confirmPlan(actions).then(accepted => {
+      if (accepted) {
+        const current = rootRef.current!
+        const log = transitions.reduce((entries, step) => appendLog(entries, step.before, step.after, step.action, at, session), current.log)
+        commit({ app: current.app, log })
+      }
+      return accepted
+    })
+    if (!persistApp(next.app)) return false
     savedApp.current = next.app
     saved.current.app = true
     commit(next)
     setSaveFailed(!saved.current.log)
-    remote?.send(actions)
     return true
   }, [held, storageUnchanged, sessionAt, persistApp, commit, remote])
   const getState = useCallback(() => rootRef.current!.app, [])
@@ -1567,7 +1596,8 @@ export function StoreProvider({ children, initial, initialLog, remote }: { child
   const persistenceFailed = saveFailed || held
   const automaticReminders = useAutomaticReminders(root.app, held, getState, tryDispatch, automaticNow)
   // The log is left out of the value on purpose: a click must not re-render every screen that reads the store.
-  const value = useMemo(() => ({ state: root.app, persistenceFailed, automaticReminders, dispatch, tryDispatch, confirmDispatch, tryCommitPlan, trySave, registerSettingsSave, saveProblem, getState, reset, testTool, getLog, logUi, exportData }), [root.app, persistenceFailed, automaticReminders, dispatch, tryDispatch, confirmDispatch, tryCommitPlan, trySave, registerSettingsSave, saveProblem, getState, reset, testTool, getLog, logUi, exportData])
+  const serverBacked = !!remote
+  const value = useMemo(() => ({ state: root.app, serverBacked, persistenceFailed, automaticReminders, dispatch, tryDispatch, confirmDispatch, tryCommitPlan, trySave, confirmSave, registerSettingsSave, saveProblem, getState, reset, testTool, getLog, logUi, exportData }), [root.app, serverBacked, persistenceFailed, automaticReminders, dispatch, tryDispatch, confirmDispatch, tryCommitPlan, trySave, confirmSave, registerSettingsSave, saveProblem, getState, reset, testTool, getLog, logUi, exportData])
   const shown: StorageNotice | null = notice?.kind === "storage_conflict" ? notice : saveFailed ? { kind: "save_failed" } : notice
   return <StoreContext.Provider value={value}>
     {exportPartial && <div role="status" className="save-status err">Exported without task files and private drafts; this browser could not read them. <button type="button" className="btn small" onClick={downloadCurrent}>Retry export</button></div>}

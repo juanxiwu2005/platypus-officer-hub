@@ -9,6 +9,7 @@ import type { DemoState } from "../data/types"
 import { withStandardTemplateName } from "../data/workflowTemplates"
 import { validDate } from "../lib/commands"
 import { daysBetween } from "../lib/dates"
+import { sameJson } from "../lib/sameJson"
 import { reminderActionEligible, stampAutomaticActivation } from "../reminders/activation"
 import { MAX_ACTIONS_PER_REQUEST, MAX_CLOCK_DAYS, SERVER_REFUSED_ACTIONS, type CreateRequest } from "./contract"
 
@@ -84,8 +85,16 @@ export function applyForPerson(state: DemoState, personId: string, actions: read
   actions.forEach((raw, index) => {
     if (!isAction(raw) || SERVER_REFUSED_ACTIONS.has(raw.type)) { refused.push(index); return }
     if (!reminderActionEligible(current, raw, now)) { refused.push(index); return }
+    if ((raw.type === "saveTaskWork" || raw.type === "updateTaskTarget") && raw.authorization !== undefined) { refused.push(index); return }
     let next: DemoState
-    try { next = reducer(current, serverAction(raw)) } catch { refused.push(index); return }
+    try {
+      if (raw.type === "saveTaskWork" && raw.input.attachments.length) {
+        // A browser-held file is not available to other accounts. Only already stored references may be retained.
+        const files = current.nodes.find(node => node.id === raw.nodeId)?.taskWork?.files ?? []
+        if (!raw.input.attachments.every(file => files.some(known => sameJson(known, file)))) { refused.push(index); return }
+      }
+      next = reducer(current, serverAction(raw))
+    } catch { refused.push(index); return }
     next = stampAutomaticActivation(current, next, now)
     if (next === current) { refused.push(index); return }
     // A reducer path that changes who is viewing would act for someone else next time.
