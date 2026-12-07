@@ -21,8 +21,12 @@ begin
   select club_id into club from public.create_club(member_id, 'Fixture Club',
     'a80c3339-b6be-4f5e-92ae-0e1f2d254298', 'president', state);
 
-  if public.backfill_club_phase_a(club, 2) or not public.backfill_club_phase_a(club, 1)
-    or public.restore_club_phase_a(club, 1, public.phase_a_base_state(state)) is distinct from state
+  if public.backfill_club_phase_a(club, 2)
+  then raise exception 'backfill accepted a stale expected version'; end if;
+  if not public.backfill_club_phase_a(club, 1)
+  then raise exception 'backfill could not reconstruct the club'; end if;
+
+  if public.restore_club_phase_a(club, 1, public.phase_a_base_state(state)) is distinct from state
     or public.phase_a_base_state(state) -> 'people' -> 0 ? 'calendarLink'
   then raise exception 'Phase A round trip or source version check failed'; end if;
 
