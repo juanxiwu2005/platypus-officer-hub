@@ -58,7 +58,7 @@ describe("Supabase club adapter", () => {
 
   it("joins the verified account membership to its initial state or lightweight version fields", async () => {
     const member = { club_id: "c1", person_id: "p1", is_admin: true }
-    const club = { id: "c1", name: "Fictional Guild", version: 9, timezone: "America/Phoenix", state: { today: "2026-12-07" } }
+    const club = { id: "c1", name: "Fictional Guild", version: 9, timezone: "America/Phoenix", state: { today: "2026-12-07", nodes: [] } }
     const meta = { version: 9, timezone: "America/Phoenix", today: "2026-12-07" }
     const calls = recordFetch([[{ ...member, clubs: club }], [{ ...member, clubs: meta }]])
     const db = supabaseClubDb({ url: URL_, key: "sb_secret_x" })
@@ -94,6 +94,31 @@ describe("Supabase club adapter", () => {
     const db = supabaseClubDb({ url: URL_, key: "sb_secret_x" })
     await expect(db.loadClub("c1")).rejects.toThrow("Supabase REST 404")
     expect(calls).toHaveLength(1)
+  })
+
+  it("fails closed if the legacy adapter receives a compact club", async () => {
+    const club = { id: "c1", name: "Fictional Guild", version: 9, timezone: "America/Phoenix", state: { today: "2026-12-07" } }
+    recordFetch([[club]])
+    const db = supabaseClubDb({ url: URL_, key: "sb_secret_x" }, { assembledStorage: false })
+    await expect(db.loadClub("c1")).rejects.toThrow("Club storage requires assembled reads")
+  })
+
+  it("returns a terminal refusal for a normalized document rejected as invalid data", async () => {
+    vi.stubEnv("SUPABASE_URL", URL_)
+    vi.stubEnv("SUPABASE_SECRET_KEY", "sb_secret_x")
+    vi.useFakeTimers({ toFake: ["Date"] })
+    vi.setSystemTime(new Date("2026-12-07T19:00:00Z"))
+    const state = seedDemo("2026-12-07", "v2")
+    const id = "aaaaaaaa-0000-4000-8000-000000000001"
+    const club = { id, state, version: 1, name: "Fictional Guild", timezone: "America/Phoenix" }
+    recordFetch([{ id: "u1", email: "officer@example.test" }, [{ club_id: id, person_id: state.viewerId, is_admin: true }], [club],
+      new Response(JSON.stringify({ code: "22023" }), { status: 400 })])
+    const reply = await clubFunction(new Request(`${URL_}/api/club/actions`, {
+      method: "POST", headers: { authorization: `Bearer ${"x".repeat(32)}`, "content-type": "application/json" },
+      body: JSON.stringify({ clubId: id, expectedPersonId: state.viewerId, actions: [{ type: "saveClubProfile", profile: { name: "Another fictional name" } }] }),
+    }))
+    expect(reply.status).toBe(400)
+    expect(await reply.json()).toMatchObject({ ok: false, reason: "invalid" })
   })
 
   it("turns off both test switches in the production function context", async () => {

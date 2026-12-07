@@ -12,7 +12,8 @@ declare
   digest constant text := repeat('a',64);
   club uuid;
   expected jsonb := '{"today":"2026-12-07","org":{"name":"Sample club","settings":{"permissions":{}}},
-    "people":[{"id":"lead","roleId":"r-lead","careerGoal":"Private fixture"},{"id":"owner","roleId":"r-owner"}],
+    "people":[{"id":"lead","roleId":"r-lead","careerGoal":"Private fixture"},{"id":"owner","roleId":"r-owner"},
+      {"id":"former","leftOn":"2026-12-06"},{"id":"incoming","incomingFor":"r-owner"}],
     "roles":[{"id":"r-lead","holderId":"lead","fn":"president"},{"id":"r-owner","holderId":"owner","fn":"programs"}],
     "events":[{"id":"event","date":"2027-01-10"}], "notifications":[],
     "nodes":[{"id":"task","eventId":"event","ownerId":"owner","status":"accepted","dependsOn":[],
@@ -40,6 +41,11 @@ begin
     or public.club_workspace_for_member(owner_account) #> '{0,club,state}' is distinct from expected
     or public.club_workspace_by_invite(invite) -> 'state' is distinct from expected
   then raise exception 'normalized workspace was not assembled exactly'; end if;
+  if (select outcome from public.join_club(outside_account,invite,'former')) <> 'invalid'
+    or (select outcome from public.join_club(outside_account,invite,'incoming')) <> 'invalid'
+    or (select outcome from public.join_club(outside_account,invite,'missing')) <> 'invalid'
+    or exists(select 1 from public.club_members where club_id=club and user_id=outside_account)
+  then raise exception 'normalized invite accepted an ineligible seat'; end if;
 
   select payload into task_payload from public.club_tasks where club_id=club and id='task';
   select count(*) into audit_count from public.audit_events where club_id=club;

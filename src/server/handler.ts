@@ -270,7 +270,12 @@ export async function handleClub(req: ClubRequest, db: ClubDb): Promise<Reply> {
       if (clubs.length && !clubs.some(m => m.club_id === club.id)) return fail("already_in_other_club")
       const outcome = await db.joinClub(user.id, invite, person)
       if (outcome !== "joined") return fail(outcome)
-      return ok({ ok: true, snapshot: snapshot(club, user.id, person, gateFor(req, club), { ok: true, personId: person }, req.now, db) })
+      // Re-read after the claim so a snapshot taken before a transfer never exposes the old officer view.
+      const joined = db.bootstrapMemberships ? (await db.bootstrapMemberships(user.id)).find(row => row.club_id === club.id) : undefined
+      const current = db.bootstrapMemberships ? joined?.club : await db.loadClub(club.id)
+      const member = db.bootstrapMemberships ? joined : await db.membership(user.id, club.id)
+      if (!current || member?.person_id !== person || !current.state.people.some(entry => entry.id === person)) return fail("not_member")
+      return ok({ ok: true, snapshot: snapshot(current, user.id, person, gateFor(req, current), { ok: true, personId: person }, req.now, db) })
     }
     case "test_reset": case "test_fresh": case "test_clock":
       return testTool(req, db, user.id)

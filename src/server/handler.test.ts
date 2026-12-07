@@ -358,6 +358,22 @@ describe("club API", () => {
     expect((await call(db, "me", "t-casey")).body).toMatchObject({ clubs: [{ clubId, personId: "p-c-vpf", isAdmin: false }] })
   })
 
+  it("returns the joined member's current projection after a concurrent role change", async () => {
+    const { db, clubId } = await withClub()
+    const lookup = db.clubByInvite.bind(db)
+    db.clubByInvite = async code => structuredClone(await lookup(code))
+    const join = db.joinClub.bind(db)
+    db.joinClub = async (...args) => {
+      const outcome = await join(...args)
+      const row = db.clubs.get(clubId)!
+      row.version++
+      row.state = { ...row.state, people: row.state.people.map(person => person.id === args[2] ? { ...person, leftOn: TODAY } : person) }
+      return outcome
+    }
+    const result = await call(db, "join", "t-casey", { invite: INVITE, person: "p-c-vpf" })
+    expect(result.body).toMatchObject({ snapshot: { version: 2, personId: "p-c-vpf", state: { events: [], contacts: [] } } })
+  })
+
   it("shows only the club's name and its open officer seats before joining", async () => {
     const { db } = await withClub()
     await call(db, "join", "t-casey", { invite: INVITE, person: "p-c-vpf" })

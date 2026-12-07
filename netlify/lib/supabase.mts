@@ -42,6 +42,11 @@ export async function rest<T>(c: SupabaseConfig, path: string, init: RequestInit
 
 export const eq = (value: string) => `eq.${encodeURIComponent(value)}`
 
+function fullLegacyWorkspace(row: ClubRow): ClubRow {
+  if (!Array.isArray(row.state?.nodes)) throw new SupabaseError("Club storage requires assembled reads")
+  return row
+}
+
 /**
  * `testTools`: PLATYPUS_TEST_TOOLS is on, so clubs are read with their `is_test` mark. Off, the column is not asked for, so the
  * club API keeps working on a database without migration 20261205000000.
@@ -84,7 +89,7 @@ export function supabaseClubDb(c: SupabaseConfig, options: { testTools?: boolean
     async bootstrapMemberships(userId) {
       if (assembledStorage) return workspace<(MemberRow & { club: ClubRow })[]>("club_workspace_for_member", { p_user: userId })
       const rows = await rest<(MemberRow & { clubs: ClubRow })[]>(c, `club_members?select=club_id,person_id,is_admin,clubs!inner(${columns})&user_id=${eq(userId)}&order=joined_at.asc`)
-      return rows.map(({ clubs, ...member }) => ({ ...member, club: clubs }))
+      return rows.map(({ clubs, ...member }) => ({ ...member, club: fullLegacyWorkspace(clubs) }))
     },
     async memberClubVersion(userId, clubId) {
       const [row] = await rest<(MemberRow & { clubs: ClubVersion })[]>(c,
@@ -108,12 +113,12 @@ export function supabaseClubDb(c: SupabaseConfig, options: { testTools?: boolean
     async loadClub(clubId) {
       if (assembledStorage) return workspace<ClubRow | null>("club_workspace_by_id", { p_club: clubId })
       const rows = await rest<ClubRow[]>(c, `clubs?select=${columns}&id=${eq(clubId)}`)
-      return rows[0] ?? null
+      return rows[0] ? fullLegacyWorkspace(rows[0]) : null
     },
     async clubByInvite(invite) {
       if (assembledStorage) return workspace<ClubRow | null>("club_workspace_by_invite", { p_invite: invite })
       const rows = await rest<ClubRow[]>(c, `clubs?select=${columns}&invite_code=${eq(invite)}`)
-      return rows[0] ?? null
+      return rows[0] ? fullLegacyWorkspace(rows[0]) : null
     },
     async saveClub(clubId, fromVersion, state: DemoState, name, audit) {
       // The database function writes only while the version is still fromVersion (compare and swap) and stores the audit row in

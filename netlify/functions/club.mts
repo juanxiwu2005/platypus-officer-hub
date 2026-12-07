@@ -89,6 +89,10 @@ export default async (req: Request, context?: Context) => {
   } catch (e) {
     if (e instanceof BadRequest) return json({ ok: false, reason: "invalid", message: e.message }, 400)
     if (e instanceof TooManyRequests) return failure(e)
+    if (name === "actions" && e instanceof SupabaseError && e.code === "22023") {
+      const r = fail("invalid")
+      return json(r.body, r.status)
+    }
     // Never pass Supabase's own error text on: it can name tables or keys.
     if (e instanceof SupabaseError) console.error("club storage:", e.message)
     else console.error("club request failed")

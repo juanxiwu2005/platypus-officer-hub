@@ -366,6 +366,59 @@ returns jsonb language sql stable security definer set search_path = '' as $$
   limit 1;
 $$;
 
+create or replace function public.join_club(p_user uuid, p_invite uuid, p_person text)
+returns table (club_id uuid, outcome text)
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_club uuid;
+  v_people jsonb;
+  v_constraint text;
+begin
+  -- Use the same club lock as writes and mode transitions before checking seat eligibility.
+  select c.id, c.state -> 'people' into v_club,v_people from public.clubs c where c.invite_code = p_invite for update;
+  if v_club is null then
+    return query select null::uuid, 'invalid'::text;
+    return;
+  end if;
+  if exists (select 1 from public.club_members m where m.club_id = v_club and m.user_id = p_user) then
+    return query select v_club, 'already_member'::text;
+    return;
+  end if;
+  if exists (select 1 from public.club_members m where m.user_id = p_user) then
+    return query select v_club, 'already_in_other_club'::text;
+    return;
+  end if;
+  if not exists (
+    select 1 from jsonb_array_elements(case when jsonb_typeof(v_people) = 'array' then v_people else '[]'::jsonb end) p(person)
+    where p.person ->> 'id' = p_person and coalesce(p.person ->> 'leftOn','') = ''
+      and coalesce(p.person ->> 'incomingFor','') = ''
+  ) then
+    return query select v_club, 'invalid'::text;
+    return;
+  end if;
+  begin
+    insert into public.club_members (club_id, user_id, person_id) values (v_club, p_user, p_person);
+  exception when unique_violation then
+    -- A concurrent request may have committed first: tell the three unique rules apart.
+    get stacked diagnostics v_constraint = constraint_name;
+    if v_constraint = 'club_members_one_club_per_account' then
+      return query select v_club, 'already_in_other_club'::text;
+    elsif v_constraint = 'club_members_pkey' then
+      return query select v_club, 'already_member'::text;
+    else
+      return query select v_club, 'seat_taken'::text;
+    end if;
+    return;
+  end;
+  insert into public.audit_events (club_id, actor_user_id, person_id, kind)
+  values (v_club, p_user, left(p_person, 100), 'member_joined');
+  return query select v_club, 'joined'::text;
+end;
+$$;
+
 revoke all on function public.club_storage_task(uuid,bigint,jsonb,boolean,text), public.club_workspace_record(public.clubs),
   public.club_workspace_for_member(uuid), public.club_workspace_by_id(uuid), public.club_workspace_by_invite(uuid)
   from public, anon, authenticated;
