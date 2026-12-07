@@ -38,7 +38,7 @@ function MyPreferences() {
   const view = myView(person, role?.fn)
   const editable = can(state, "profile.editOwn")
   const { value, set, status } = useSectionSave<MyFields>({
-    saved: myFields(profilePatch(person)),
+    saved: myFields(profilePatch(person)), recoveryKey: editable ? "about-me" : undefined,
     save: (fields, before) => confirmSave({ type: "saveProfile", personId: person.id, patch: changedFields(before, fields), fieldsOnly: true }),
   })
   const change = (patch: Partial<MyFields>) => set(v => ({ ...v, ...patch }))

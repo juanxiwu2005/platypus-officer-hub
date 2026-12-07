@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from "react"
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { HashRouter } from "react-router-dom"
 import App from "../../App"
 import { UiLogger } from "../../components/UiLogger"
+import { clearSettingsDrafts, discardForeignSettingsDrafts, SettingsDraftRecovery, tabSettingsDrafts } from "../../components/settings/draftRecovery"
 import { seedDemo } from "../../data/seed"
 import { StoreProvider, useStore } from "../../data/store"
 import type { DemoState } from "../../data/types"
@@ -55,7 +56,10 @@ export function Workspace({ state, sync, email, importRequest, onSignOut, onOthe
 }) {
   const [status, setStatus] = useState<SyncStatus>(sync.status)
   const closed = status.kind === "signin" || status.kind === "removed"
-  useEffect(() => sync.onStatus(setStatus), [sync])
+  useEffect(() => sync.onStatus(next => {
+    if (next.kind === "signin" || next.kind === "removed" || next.kind === "otherClub") clearSettingsDrafts()
+    setStatus(next)
+  }), [sync])
   // The founder's setup was refused because this account already has a club (e.g. one created in another tab).
   useEffect(() => { if (status.kind === "otherClub") onOtherClub() }, [status, onOtherClub])
   // Other officers' changes: on focus, when the tab becomes visible, and every POLL_MS while it is visible.
@@ -86,13 +90,29 @@ export function Workspace({ state, sync, email, importRequest, onSignOut, onOthe
   return <ServerSessionContext.Provider value={session}>
     <StoreProvider initial={state} initialLog={[]} remote={sync}>
       <MoveCalendarLink sync={sync} />
-      <HashRouter>
-        <UiLogger />
-        <App />
-      </HashRouter>
+      <SettingsDraftBoundary sync={sync}>
+        <HashRouter>
+          <UiLogger />
+          <App />
+        </HashRouter>
+      </SettingsDraftBoundary>
     </StoreProvider>
     {status !== dismissed && <SyncLine status={status} onDismiss={() => setDismissed(status)} />}
   </ServerSessionContext.Provider>
+}
+
+function SettingsDraftBoundary({ sync, children }: { sync: ClubSync; children: ReactNode }) {
+  const { state } = useStore()
+  const { draftAccountId: accountId, clubId, ownPersonId: personId } = sync
+  const scope = useMemo(() => accountId && clubId && personId ? { accountId, clubId, personId } : null, [accountId, clubId, personId])
+  const drafts = useMemo(() => scope ? tabSettingsDrafts(scope, () =>
+    sync.draftAccountId === scope.accountId && sync.clubId === scope.clubId && sync.ownPersonId === scope.personId && !sync.actingAs) : null, [scope, sync])
+  useEffect(() => {
+    if (scope) discardForeignSettingsDrafts(scope)
+    else if (clubId && personId) clearSettingsDrafts()
+  }, [scope, clubId, personId])
+  const ownView = state.viewerId === personId && !sync.actingAs
+  return <SettingsDraftRecovery.Provider value={ownView ? drafts : null}>{children}</SettingsDraftRecovery.Provider>
 }
 
 function SyncLine({ status, onDismiss }: { status: SyncStatus; onDismiss: () => void }) {

@@ -31,7 +31,7 @@ const rebaseDirectory = (draft: DirectoryEntry[], base: DirectoryEntry[], saved:
   return saved.map(entry => ({ ...entry, ...edits.get(entry.id) }))
 }
 
-const trouble = (s: SaveState) => s.kind === "refused" || s.kind === "failed"
+const trouble = (s: SaveState) => s.kind === "refused" || s.kind === "failed" || s.kind === "recovered"
 /** One save line for two saves: the most recent one, unless the other is still refused or failed (that stays visible until fixed). */
 export const combinedStatus = (last: SaveState, other: SaveState): SaveState => trouble(last) || !trouble(other) ? last : other
 
@@ -57,7 +57,7 @@ export default function PeopleSettings() {
   const managedBy = useManagedBy("roles.edit")
   const readOnly = !!managedBy
   const structure = useSectionSave<Structure>({ saved: structureOf(state), save: next => confirmSave(saveRolesAction(getState(), next)) })
-  const directory = useSectionSave<DirectoryEntry[]>({ saved: directoryOf(state), rebase: rebaseDirectory, save: (entries, before) => confirmSave({ type: "saveDirectory", entries: directoryEdits(before, entries) }) })
+  const directory = useSectionSave<DirectoryEntry[]>({ saved: directoryOf(state), rebase: rebaseDirectory, recoveryKey: !readOnly ? "officer-directory" : undefined, save: (entries, before) => confirmSave({ type: "saveDirectory", entries: directoryEdits(before, entries) }) })
   const [last, setLast] = useState<"roles" | "directory" | "delete">("roles")
   const [moveMessage, setMoveMessage] = useState<string | null>(null)
   const [deleted, setDeleted] = useState<{ teamId: string; name: string; failed?: boolean } | null>(null)

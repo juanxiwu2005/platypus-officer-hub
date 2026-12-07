@@ -37,7 +37,7 @@ export default function ReminderSettings() {
 
   const saved: TimelineDraft = { reminderRules: reminderRulesOf(settings), planningBufferDays: settings.planningBufferDays ?? settings.clubBufferBusinessDays, taskDueDays: clubTaskDueDays(settings) }
   const { value, set, status } = useSectionSave({
-    saved,
+    saved, recoveryKey: !readOnly ? "reminder-timeline" : undefined,
     save: draft => {
       const current = getState().org.settings
       const dueChanged = draft.taskDueDays !== clubTaskDueDays(current)

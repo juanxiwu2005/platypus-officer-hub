@@ -83,6 +83,14 @@ export class ClubSync implements RemoteStore {
     if (!clubId || !this.canUseTaskFiles || !this.api.downloadTaskFile) throw new Error("Shared task file download is unavailable.")
     return this.api.downloadTaskFile(clubId, nodeId, attachmentId)
   }
+
+  /** The server's verified account for this seat. Closed or signed-out workspaces cannot recover local edits. */
+  get draftAccountId(): string | null {
+    const snapshot = this.confirmed as (ClubSnapshot & { accountId?: string }) | null
+    if (this.stopped || !snapshot || !snapshot.accountId) return null
+    const person = snapshot.state.people.find(entry => entry.id === snapshot.personId)
+    return person && !person.leftOn && !person.incomingFor ? snapshot.accountId : null
+  }
   get version(): number { return this.confirmed?.version ?? 0 }
   get busy(): boolean { return this.inflight.length > 0 || this.pending.length > 0 }
   /** The signed-in account's own seat in the club. */
