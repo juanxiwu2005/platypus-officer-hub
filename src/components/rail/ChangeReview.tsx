@@ -4,7 +4,7 @@ import { useStore, type Action } from "../../data/store"
 import type { ChangeSet, DemoState, Tier } from "../../data/types"
 import { commandContext, humanEventDate, opLabel, TIERS, type CommandOp } from "../../lib/commands"
 import { canApplyOp, notAllowedText, previewNewEvent, validateReview, type HumanInputs } from "../../data/changeReview"
-import { budgetFor, formatBudgetAmount, FUNDING_STAGES } from "../../engine/eventBudget"
+import { budgetFor, formatBudgetAmount, FUNDING_STAGES, fundingAdvanceBasis } from "../../engine/eventBudget"
 import { defaultTaskDue } from "../../engine/taskDates"
 import { fmtLong, fmtShort } from "../../lib/dates"
 import { TaskDueFields } from "./TaskFields"
@@ -39,9 +39,10 @@ function startRow(state: DemoState, change: ChangeSet, op: CommandOp, index: num
 }
 
 function humanFor(state: DemoState, change: ChangeSet, index: number, row: Row): HumanInputs {
-  const funding = row.op.op === "advance_funding" ? fundingToReview(state, row.op.eventId) : undefined
+  const budget = row.op.op === "advance_funding" ? fundingToReview(state, row.op.eventId) : undefined
+  const funding = budget && fundingAdvanceBasis(budget)
   const leads = change.formInputs?.[index]?.teamLeads, days = change.formInputs?.[index]?.eventDays
-  return { date: row.date, buffered: false, ...(funding ? { fundingStage: funding.stage } : {}), ...(row.workflow ? { workflowTemplateId: row.workflow.templateId, workflowTemplateVersion: row.workflow.templateVersion } : {}), ...(row.op.op === "create_event" && leads ? { teamLeads: leads } : {}), ...(row.op.op === "create_event" && days ? { eventDays: days } : {}) }
+  return { date: row.date, buffered: false, ...(funding ? { funding } : {}), ...(row.workflow ? { workflowTemplateId: row.workflow.templateId, workflowTemplateVersion: row.workflow.templateVersion } : {}), ...(row.op.op === "create_event" && leads ? { teamLeads: leads } : {}), ...(row.op.op === "create_event" && days ? { eventDays: days } : {}) }
 }
 
 function fundingToReview(state: DemoState, eventId: string) {
@@ -72,9 +73,10 @@ function consequence(state: DemoState, op: CommandOp, row: Row): string {
     }
     case "advance_funding": {
       const budget = fundingToReview(state, op.eventId)
-      if (!budget?.nextStage) return "No budget lines can advance."
+      if (!budget) return "No budget lines can advance."
+      if (budget.advanceProblem) return budget.advanceProblem
       const current = FUNDING_STAGES.find(stage => stage.id === budget.stage)?.label
-      return current + " → " + budget.nextStage.label
+      return current + " → " + budget.nextStage?.label + " · " + budget.applicationLines.length + " lines · " + formatBudgetAmount(budget.requestedForApplication)
     }
     case "add_contact": return `Kept by ${state.roles.find(r => r.id === op.ownerRoleId)?.displayName ?? "a role"}`
     default: return ""

@@ -2,10 +2,10 @@ import { useId, useState } from "react"
 import { useStore } from "../data/store"
 import { fmtShort, daysBetween } from "../lib/dates"
 import type { Event, FundingAllocation } from "../data/types"
-import { BUDGET_SOURCES, budgetFor, formatBudgetAmount, FUNDING_STAGES } from "../engine/eventBudget"
+import { BUDGET_SOURCES, budgetFor, formatBudgetAmount, FUNDING_STAGES, fundingAdvanceBasis } from "../engine/eventBudget"
 import { PLAN_B } from "../engine/playbooks"
 import { fundingDecisionDate } from "../engine/schedule"
-import { checkPreflight, EMPTY_PACKAGE, type ApplicationPackage } from "../lib/preflight"
+import { checkPreflight, fundingApplicationPackage, type ApplicationPackage } from "../lib/preflight"
 import { callApi } from "../lib/api"
 import { sourceName, sourceNames } from "../lib/sourceNames"
 import { Chain, Empty } from "../components/ui"
@@ -23,11 +23,12 @@ function FundingCard({ event: e, budget, allocation: f }: { event: Event; budget
   const { state, dispatch } = useStore()
   const editable = can(state, "funding.advance")
   const canEditLines = can(state, "budget.edit")
-  const canAdvance = editable && canEditLines && !!budget.nextStage
+  const basis = fundingAdvanceBasis(budget)
+  const canAdvance = editable && canEditLines && !!basis && !budget.advanceProblem
   const at = FUNDING_STAGES.findIndex(stage => stage.id === budget.stage)
   const advanceHint = useId()
   const source = BUDGET_SOURCES.find(option => option.id === budget.source)?.label
-  const [pack, setPack] = useState<ApplicationPackage>(() => ({ ...EMPTY_PACKAGE, amount: budget.requestedForApplication, attendees: e.headcount, ...f.application }))
+  const [pack, setPack] = useState<ApplicationPackage>(() => fundingApplicationPackage(e.headcount, budget.requestedForApplication, f.application))
   const [result, setResult] = useState<ReturnType<typeof checkPreflight> | null>(null), [label, setLabel] = useState("")
   const decision = fundingDecisionDate(state, e.id), remaining = Math.max(0, f.amount - (f.spent ?? 0))
   const lateSpend = f.spendBy && daysBetween(state.today, f.spendBy) <= 14 && remaining > 0 && at >= 1
@@ -37,11 +38,9 @@ function FundingCard({ event: e, budget, allocation: f }: { event: Event; budget
     <h2>{e.name}</h2>
     <p className="small muted">{source} · {formatBudgetAmount(budget.requestedForApplication)} requested · {formatBudgetAmount(f.amount)} allocated</p>
     <Chain label={e.name + " funding stages"} stops={FUNDING_STAGES.map(({ label: stage }, i) => ({ key: stage, label: stage, state: i < at ? "done" : i === at ? "now" : "todo", hint: <><b>{stage}</b><span className="hc-line">{i < at ? "Done" : i === at ? "Current" : "Later"}</span></> }))} />
-    <button className="btn btn-primary" disabled={!canAdvance} aria-describedby={advanceHint} onClick={() => dispatch({ type: "advanceFunding", eventId: e.id, expectedStage: budget.stage })}>Confirm current step complete</button>
-    <p className="small muted" id={advanceHint}>{!budget.applicationLines.length ? "Add a budget line for this funding source before advancing."
-      : !budget.nextStage ? "All application stages are recorded."
-        : !canEditLines ? "Advancing these lines needs budget editing permission."
-          : "Updates these budget lines to " + budget.nextStage.label + "."}</p>
+    <button className="btn btn-primary" disabled={!canAdvance} aria-describedby={advanceHint} onClick={() => { if (basis) dispatch({ type: "advanceFunding", eventId: e.id, expected: basis }) }}>Confirm current step complete</button>
+    <p className="small muted" id={advanceHint}>{budget.advanceProblem ?? (!canEditLines ? "Advancing these lines needs budget editing permission."
+      : "Updates " + budget.applicationLines.length + " budget lines to " + budget.nextStage?.label + ".")}</p>
     <div className="kv">
       <label htmlFor="f-amt">Allocated amount ($)</label><input id="f-amt" type="number" min="0" value={f.amount} disabled={!editable} onChange={x => dispatch({ type: "fundingAmount", eventId: e.id, amount: Number(x.target.value) })} />
       <label htmlFor="f-spent">Spent so far ($)</label><input id="f-spent" type="number" min="0" max={f.amount} value={f.spent ?? 0} disabled={!editable} onChange={x => dispatch({ type: "fundingSpend", eventId: e.id, spent: Number(x.target.value) })} />

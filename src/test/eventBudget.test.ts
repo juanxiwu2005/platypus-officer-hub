@@ -3,7 +3,7 @@ import { canMoveTask } from "../data/board"
 import { loadState, reducer, STORAGE_KEY } from "../data/store"
 import type { Event } from "../data/types"
 import { seedDemo } from "../data/seed"
-import { budgetFor, budgetStepComplete, lineTotal, needsUsgApproval } from "../engine/eventBudget"
+import { budgetFor, budgetStepComplete, fundingAdvanceBasis, lineTotal, needsUsgApproval } from "../engine/eventBudget"
 import { computeForecast } from "../engine/forecast"
 import { aiSnapshot } from "../lib/aiContext"
 import { fundingMissing } from "../lib/assistantLocal"
@@ -81,6 +81,12 @@ describe("Event Budget", () => {
     expect(migrated.funding).toEqual(legacy.funding)
     const line = migrated.events.find(event => event.id === "e-night")!.budgetItems![0]
     expect(line).toMatchObject({ item: "Migrated funding request", quantity: 1, pricePerUnit: 2000, source: "usg", status: "budget_request" })
+
+    const paidHistory = { ...legacy, funding: legacy.funding.map(f => f.eventId === "e-night" ? { ...f, stage: "ordered_or_reimbursed" as const } : f) }
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(paidHistory))
+    const paid = loadState()
+    expect(paid.events.find(event => event.id === "e-night")?.budgetItems?.[0].status).toBe("paid_reimbursed")
+    expect(paid.funding).toEqual(paidHistory.funding)
   })
 
   it("shares requested totals with Ask and preserves the separate allocation for each event", () => {
@@ -89,7 +95,7 @@ describe("Event Budget", () => {
     const withItem = reducer(state, { type: "budgetLineAdd", eventId: "e-night", initial: { item: "Fictional printing", quantity: 4, pricePerUnit: 40, source: "sponsor", status: "not_started", category: "general" } })
     const updated = reducer(withItem, { type: "fundingAmount", eventId: "e-night", amount: 1800 })
     expect(budgetFor(updated, eventFor(updated, "e-night"))).toMatchObject({
-      requested: 2160, requestedForApplication: 2000, allocation: { amount: 1800 }, stage: "budget_request",
+      requested: 2160, requestedForApplication: 2000, allocation: { amount: 1800 }, stage: null,
     })
     expect(eventFor(updated, "e-speaker")).toBe(eventFor(state, "e-speaker"))
     expect(updated.funding).toBe(state.funding)
@@ -99,10 +105,13 @@ describe("Event Budget", () => {
       expect.objectContaining({ eventId: "e-speaker", requested: 500, allocated: null }),
     ]))
     expect(fundingMissing(updated, "e-speaker")).toMatchObject({ text: "Spring Speaker Night: there is no funding application." })
-    const checked = reducer(updated, { type: "fundingPackage", eventId: "e-night",
-      application: { ...EMPTY_PACKAGE, amount: 5, flyer: true, invoiceTo: "ASU", publicPurpose: "Fictional orientation" } })
-    expect(fundingMissing(checked, "e-night")).toMatchObject({ text: expect.stringContaining("$999") })
-    expect(eventFor(checked, "e-night").fundingAllocation?.application?.amount).toBe(5)
+    expect(fundingMissing(updated, "e-night")).toMatchObject({ text: expect.stringContaining("$999") })
+    const application = { ...EMPTY_PACKAGE, flyer: true, invoiceTo: "ASU", publicPurpose: "Fictional orientation" }
+    const checked = reducer(updated, { type: "fundingPackage", eventId: "e-night", application: { ...application, amount: 999 } })
+    expect(fundingMissing(checked, "e-night")).toMatchObject({ text: expect.stringContaining("checklist is complete") })
+    expect(eventFor(checked, "e-night").fundingAllocation?.application?.amount).toBe(999)
+    const aboveCap = reducer(checked, { type: "fundingPackage", eventId: "e-night", application: { ...application, amount: 1000 } })
+    expect(fundingMissing(aboveCap, "e-night")).toMatchObject({ text: expect.stringContaining("capped at $999") })
   })
 
   it("projects a legacy line once, respects an empty list, and restores the edited allocation on event undo", () => {
@@ -111,6 +120,8 @@ describe("Event Budget", () => {
     const primary = (s: typeof state) => s.events.find(event => event.id === "e-night")!
     const first = budgetFor(state, primary(state))
     expect(first).toMatchObject({ requested: 2000, lines: [{ item: "Migrated funding request" }], allocation: { amount: 2000 } })
+    const confirmed = reducer(state, { type: "advanceFunding", eventId: "e-night", expected: fundingAdvanceBasis(first)! })
+    expect(primary(confirmed).budgetItems?.[0].status).toBe("budget_approval")
     const edited = reducer(state, { type: "fundingAmount", eventId: "e-night", amount: 1300 })
     expect(budgetFor(edited, primary(edited))).toMatchObject({ requested: 2000, allocation: { amount: 1300 } })
     const empty = reducer(edited, { type: "budgetLineDelete", eventId: "e-night", id: first.lines[0].id })
@@ -130,16 +141,19 @@ describe("Event Budget", () => {
     const original = state.events[0]
     const sponsor = { ...original.budgetItems![0], id: "sponsor", source: "sponsor" as const }
     const advancedLine = { ...original.budgetItems![1], status: "purchase_approval" as const }
-    const event = { ...original, budgetItems: [original.budgetItems![0], advancedLine, sponsor] }
-    const marked = { ...state, events: [event, ...state.events.slice(1)] }
-    const direct = { type: "advanceFunding", eventId, expectedStage: "budget_request" } as const
+    const event = { ...original, budgetItems: [{ ...original.budgetItems![0], status: "budget_request" as const }, advancedLine, sponsor] }
+    const marked = { ...state, events: [event, ...state.events.slice(1)],
+      org: { ...state.org, settings: { ...state.org.settings, permissions: { "budget.edit": ["r-fin"] } } },
+    }
+    const expected = fundingAdvanceBasis(budgetFor(marked, event))!
+    const direct = { type: "advanceFunding", eventId, expected } as const
     const withoutBudget = { ...marked, org: { ...marked.org, settings: { ...marked.org.settings, permissions: {
       "funding.advance": ["r-mkt"], "changes.approve": ["r-mkt"], "budget.edit": [],
     } } } }
     expect(applyForPerson(withoutBudget, "sam", [direct]).refused).toEqual([0])
     const op = { op: "advance_funding", eventId } as const
     const staged = reducer(marked, { type: "draftChanges", changeSet: { id: "approval", sentence: "Advance the fictional request", status: "pending", ops: [op] } })
-    const review = { type: "reviewChange", id: "approval", index: 0, decision: "applied", human: { fundingStage: "budget_request" } } as const
+    const review = { type: "reviewChange", id: "approval", index: 0, decision: "applied", human: { funding: expected } } as const
     const result = applyForPerson(staged, state.viewerId, [review, direct])
     expect(result.refused).toEqual([1])
     expect(result.state.changeSets.find(change => change.id === "approval")?.status).toBe("applied")
@@ -147,6 +161,53 @@ describe("Event Budget", () => {
     expect(budgetFor(result.state, approved).stage).toBe("budget_approved")
     expect(approved.budgetItems?.map(line => line.status)).toEqual(["budget_approval", "purchase_approval", sponsor.status])
     expect(result.state.funding).toBe(state.funding)
+
+    const changes = [
+      { type: "budgetLineAdd", eventId, initial: { ...event.budgetItems[0], item: "Fictional added cost" } },
+      { type: "budgetLineUpdate", eventId, id: advancedLine.id, patch: { pricePerUnit: 799 } },
+      { type: "budgetLineUpdate", eventId, id: advancedLine.id, patch: { source: "sponsor" } },
+    ] as const
+    for (const action of changes) {
+      const edited = applyForPerson(staged, "maya", [action])
+      expect(edited.refused).toEqual([])
+      expect(budgetFor(edited.state, edited.state.events[0]).stage).toBe("budget_request")
+      expect(applyForPerson(edited.state, state.viewerId, [review, direct]).refused).toEqual([0, 1])
+    }
+
+    const unrelated = reducer(staged, { type: "saveClubProfile", profile: { planningNotes: "Fictional planning update" } })
+    expect(unrelated.org.workspace.planningNotes).toBe("Fictional planning update")
+    expect(applyForPerson(unrelated, state.viewerId, [review]).refused).toEqual([])
+  })
+
+  it("waits for every matching request and for invoices before advancing", () => {
+    const initial = seedDemo(undefined, "v2")
+    const eventId = "e-speaker"
+    const eventAt = (state: typeof initial) => state.events.find(event => event.id === eventId)!
+    const budgetAt = (state: typeof initial) => budgetFor(state, eventAt(state))
+    const firstLine = eventAt(initial).budgetItems![0]
+    const fresh = reducer(initial, { type: "startFunding", eventId })
+    expect(budgetAt(fresh)).toMatchObject({ stage: null, advanceProblem: expect.stringContaining("Budget Request") })
+    expect(applyForPerson(fresh, fresh.viewerId, [{ type: "advanceFunding", eventId, expected: { stage: "budget_request", lines: "" } }]).refused).toEqual([0])
+    expect(fresh.nodes.find(n => n.eventId === eventId && n.stepKey === "budgetApproval")?.status).not.toBe("done")
+    const added = reducer(fresh, { type: "budgetLineAdd", eventId, initial: {
+      ...firstLine, item: "Fictional speaker fee", status: "budget_request",
+    } })
+    expect(budgetAt(added)).toMatchObject({ stage: null, advanceProblem: expect.stringContaining("Budget Request") })
+    const ready = reducer(added, { type: "budgetLineUpdate", eventId, id: firstLine.id, patch: { status: "budget_request" } })
+    expect(budgetAt(ready)).toMatchObject({ stage: "budget_request", advanceProblem: null })
+    const approved = reducer(ready, { type: "advanceFunding", eventId, expected: fundingAdvanceBasis(budgetAt(ready))! })
+    expect(eventAt(approved).budgetItems?.map(line => line.status)).toEqual(["budget_approval", "budget_approval"])
+
+    const ordered = { ...approved, events: approved.events.map(event => event.id !== eventId ? event : {
+      ...event, budgetItems: event.budgetItems?.map(line => ({ ...line, status: "order_placed" as const })),
+    }) }
+    const atOrder = budgetAt(ordered)
+    expect(atOrder).toMatchObject({ stage: "ordered_or_reimbursed", advanceProblem: expect.stringContaining("Invoice") })
+    expect(reducer(ordered, { type: "advanceFunding", eventId, expected: fundingAdvanceBasis(atOrder)! })).toBe(ordered)
+    const invoice = eventAt(ordered).budgetItems!.reduce((state, line) =>
+      reducer(state, { type: "budgetLineUpdate", eventId, id: line.id, patch: { status: "invoice" } }), ordered)
+    const attendance = reducer(invoice, { type: "advanceFunding", eventId, expected: fundingAdvanceBasis(budgetAt(invoice))! })
+    expect(eventAt(attendance).budgetItems?.map(line => line.status)).toEqual(["attendance_submit", "attendance_submit"])
   })
 
   it("uses the matching USG lines for the approval wait even after the submission task is done", () => {

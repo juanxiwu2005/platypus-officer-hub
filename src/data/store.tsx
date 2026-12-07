@@ -10,7 +10,7 @@ import { validDate } from "../lib/commands"
 import { daysBetween } from "../lib/dates"
 import type { ApplicationPackage } from "../lib/preflight"
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
-import type { BudgetLineItem, ChangeSet, DemoState, Event, FundingAllocation, FundingStage, HandoverReading, LogEntry, Node, OnboardingChecklist, Phase, StepTemplate, WorkflowBranch, WorkflowTemplateDraft, WorkflowTeam } from "./types"
+import type { BudgetLineItem, ChangeSet, DemoState, Event, FundingAllocation, HandoverReading, LogEntry, Node, OnboardingChecklist, Phase, StepTemplate, WorkflowBranch, WorkflowTemplateDraft, WorkflowTeam } from "./types"
 import { countItems, sameChecklist, sanitizeChecklist } from "../lib/checklist"
 import { commandContext, isSmallOp, sanitizeOps } from "../lib/commands"
 import { assignedNotice, canApplyOp, canChangeEvent, canLead, createTasks, newObjects, sendTaskEmail, undoCreatedEvent, validateReview, type HumanInputs, type NewTask } from "./changeReview"
@@ -43,7 +43,7 @@ import { withSettingsDefaults } from "./settingsDefaults"
 import type { LegacyReminderMode, NodeStatus, OrgSettings, ReminderMode } from "./types"
 import { canMoveTask, moveTask } from "./board"
 import { addContact, addOrganization, deleteContact, deleteOrganization, logInteraction, updateContact, updateInteraction, updateOrganization, type ContactInput, type ContactPatch, type InteractionInput, type OrgPatch } from "./crm"
-import { advanceFundingLines, budgetFor, budgetLinesFor, NEW_BUDGET_LINE, syncBudgetFlow } from "../engine/eventBudget"
+import { advanceFundingLines, budgetFor, budgetLinesFor, NEW_BUDGET_LINE, syncBudgetFlow, type FundingAdvanceBasis } from "../engine/eventBudget"
 import { attemptLastAt, firstEventChoice, loadOnboardingRecord, rearm, reminderModeChoice, type OnboardingAttempt, type OnboardingRecord } from "../lib/onboardingRecord"
 import { azTime, currentSession, keeper, loadBook, onSessionStart, SITTING_MS, type Book, type Keep, type StudySession } from "../lib/studySession"
 import { FLOW_VERSION } from "../onboarding/record"
@@ -147,7 +147,7 @@ export type Action =
   | { type: "reportOutput"; outputId:string; text:string }
   | { type: "resolveReport"; id:string }
   | { type: "startFunding"; eventId:string }
-  | { type: "advanceFunding"; eventId: string; expectedStage: FundingStage }
+  | { type: "advanceFunding"; eventId: string; expected: FundingAdvanceBasis }
   | { type: "fundingAmount"; eventId:string; amount:number }
   | { type: "fundingSpend"; eventId:string; spent:number }
   | { type: "fundingSpendBy"; eventId:string; date:string }
@@ -523,7 +523,7 @@ function baseReducer(state: DemoState, action: Action): DemoState {
     case "advanceFunding": {
       const event = state.events.find(e => e.id === action.eventId)
       if (!event || !can(state, "funding.advance") || !canEditBudget(state)) return state
-      const lines = advanceFundingLines(budgetFor(state, event), action.expectedStage)
+      const lines = advanceFundingLines(budgetFor(state, event), action.expected)
       return lines ? withBudgetItems(state, event.id, lines) : state
     }
     case "fundingAmount":
@@ -715,8 +715,8 @@ function baseReducer(state: DemoState, action: Action): DemoState {
             if (next.events === state.events) return state
             break
           case "advance_funding":
-            if (!action.human?.fundingStage) return state
-            next = coreReducer(state, { type: "advanceFunding", eventId: clean.eventId, expectedStage: action.human.fundingStage })
+            if (!action.human?.funding) return state
+            next = coreReducer(state, { type: "advanceFunding", eventId: clean.eventId, expected: action.human.funding })
             if (next.events === state.events) return state
             break
           case "answer_question":

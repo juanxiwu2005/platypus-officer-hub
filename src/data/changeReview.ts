@@ -1,11 +1,11 @@
-import type { DemoState, Event, EventDayCount, FundingStage, Node } from "./types"
+import type { DemoState, Event, EventDayCount, Node } from "./types"
 import { canLead, isOfficer } from "./permissions"
 import { blockedReason, can, isRecommended, seatsOf } from "./capabilities"
 import { commandContext, sanitizeOps, validDate, type CommandOp } from "../lib/commands"
 import type { ChangeSet, Tier } from "./types"
 import { applySchedule } from "../engine/schedule"
 import { topoOrder } from "../engine/schedule"
-import { budgetFor } from "../engine/eventBudget"
+import { budgetFor, fundingAdvanceProblem, type FundingAdvanceBasis } from "../engine/eventBudget"
 import { taskAnchor } from "../engine/taskDates"
 import { addNotices } from "./taskWorkflow"
 import { teamLeadsError, withTeamLeads } from "./teamLeads"
@@ -57,8 +57,8 @@ export function notAllowedText(op: { op: string }): string {
 export interface HumanInputs {
   date?: string
   buffered?: boolean
-  /** The funding stage shown to the approver, outside the AI command. */
-  fundingStage?: FundingStage
+  /** The funding stage and source lines shown to the approver, outside the AI command. */
+  funding?: FundingAdvanceBasis
   /** Chosen by the organizer, outside the AI command whitelist. The version is pinned before approval. */
   workflowTemplateId?: string
   workflowTemplateVersion?: number
@@ -120,11 +120,7 @@ export function validateReview(s: DemoState, raw: unknown, human: HumanInputs = 
     if (op.op === "set_funding_amount") {
       if (op.amount < (budget.allocation.spent ?? 0)) return "The allocation cannot be lower than what is already spent."
       if (op.amount === budget.allocation.amount) return "That amount is already allocated."
-    } else {
-      if (!budget.applicationLines.length) return "Add a budget line for this funding source first."
-      if (!budget.nextStage) return "This funding request is already at its last stage."
-      if (human.fundingStage !== budget.stage) return "The funding stage changed. Review the current stage before applying."
-    }
+    } else return fundingAdvanceProblem(budget, human.funding)
   }
   if (op.op === "propose_nudge") {
     const n = s.nodes.find(n => n.id === op.nodeId)!

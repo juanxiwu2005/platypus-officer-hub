@@ -1,3 +1,4 @@
+import { stableJson } from "../lib/sameJson"
 import type { BudgetCategory, BudgetItemStatus, BudgetLineItem, BudgetSource, DemoState, Event, Funding, FundingAllocation, FundingStage, Node } from "../data/types"
 
 export const BUDGET_CATEGORIES: { id: BudgetCategory; label: string }[] = [
@@ -44,7 +45,9 @@ function allocationOf(event: Event, legacy?: Funding): FundingAllocation | undef
 function linesOf(event: Event, legacy?: Funding): BudgetLineItem[] {
   if (event.budgetItems) return event.budgetItems
   if (!legacy) return []
-  const lineStatus = FUNDING_STAGES.find(stage => stage.id === legacy.stage)?.lineStatus ?? "not_started"
+  // The original migration treated this historical stage as paid or reimbursed. New progression records Order Placed first.
+  const lineStatus = legacy.stage === "ordered_or_reimbursed" ? "paid_reimbursed"
+    : FUNDING_STAGES.find(stage => stage.id === legacy.stage)?.lineStatus ?? "not_started"
   return [{
     id: event.id + ":budget:1", item: "Migrated funding request", quantity: 1, pricePerUnit: legacy.amount,
     source: budgetSource(legacy.source), status: lineStatus, category: "general",
@@ -62,13 +65,47 @@ export function budgetFor(state: BudgetState, event: Event) {
   const lines = linesOf(event, legacy)
   const applicationLines = source === "none" ? [] : lines.filter(line => line.source === source)
   const at = FUNDING_STAGES.reduce((current, stage, index) =>
-    applicationLines.length > 0 && applicationLines.every(line => reached(line.status, stage.lineStatus)) ? index : current, 0)
+    applicationLines.length > 0 && applicationLines.every(line => reached(line.status, stage.lineStatus)) ? index : current, -1)
+  const stage = FUNDING_STAGES[at]?.id ?? null
+  const nextStage = stage === null ? undefined : FUNDING_STAGES[at + 1]
+  const predecessor = nextStage && BUDGET_STATUSES[(ORDER.get(nextStage.lineStatus) ?? 0) - 1]
+  let advanceProblem: string | null = null
+  if (!applicationLines.length) advanceProblem = "Add a budget line for this funding source before advancing."
+  else if (!stage) advanceProblem = "Record Budget Request for each matching line after submitting it."
+  else if (!nextStage) advanceProblem = "All application stages are recorded."
+  else if (predecessor && applicationLines.some(line => !reached(line.status, predecessor.id))) {
+    advanceProblem = "Record " + predecessor.label + " for every matching line before advancing."
+  }
   return { lines, requested: budgetTotal(lines), source, applicationLines, requestedForApplication: budgetTotal(applicationLines), allocation,
-    stage: FUNDING_STAGES[at].id, nextStage: applicationLines.length > 0 ? FUNDING_STAGES[at + 1] : undefined }
+    stage, nextStage, advanceProblem }
 }
 
-export function advanceFundingLines(budget: ReturnType<typeof budgetFor>, expectedStage: FundingStage): BudgetLineItem[] | null {
-  if (!budget.allocation || budget.stage !== expectedStage || !budget.nextStage) return null
+type EventBudgetView = ReturnType<typeof budgetFor>
+
+export interface FundingAdvanceBasis {
+  stage: FundingStage
+  /** Stable, order-independent comparison of the exact source line fields that were reviewed. */
+  lines: string
+}
+
+export function fundingAdvanceBasis(budget: EventBudgetView): FundingAdvanceBasis | undefined {
+  if (!budget.stage) return undefined
+  const lines = budget.applicationLines.map(({ id, item, status, category, quantity, pricePerUnit }) =>
+    stableJson([id, item, status, category, quantity, pricePerUnit])).sort()
+  return { stage: budget.stage, lines: stableJson([budget.source, lines]) }
+}
+
+export function fundingAdvanceProblem(budget: EventBudgetView, expected?: FundingAdvanceBasis): string | null {
+  if (!budget.allocation) return "Start the funding application for this event in Event Budget."
+  if (budget.advanceProblem) return budget.advanceProblem
+  const basis = fundingAdvanceBasis(budget)
+  if (!basis || expected?.stage !== basis.stage || expected.lines !== basis.lines)
+    return "The funding lines changed. Review the current budget before applying."
+  return null
+}
+
+export function advanceFundingLines(budget: EventBudgetView, expected?: FundingAdvanceBasis): BudgetLineItem[] | null {
+  if (!budget.nextStage || fundingAdvanceProblem(budget, expected)) return null
   const status = budget.nextStage.lineStatus
   return budget.lines.map(line => line.source === budget.source && !reached(line.status, status) ? { ...line, status } : line)
 }

@@ -1,6 +1,6 @@
 import { describe,it,expect } from "vitest"
 import { seedDemo } from "../data/seed"
-import { budgetFor } from "../engine/eventBudget"
+import { budgetFor, fundingAdvanceBasis } from "../engine/eventBudget"
 import { reducer } from "../data/store"
 import { checkPreflight,EMPTY_PACKAGE } from "../lib/preflight"
 import { handbookFresh,handbookSources,sourceFingerprint,sanitizeHandbook } from "../lib/handbook"
@@ -11,10 +11,14 @@ describe("WP5 preflight and funding",()=>{
  it("checks exactly $25 per person, $999 cap, ASU invoice and Amazon risk",()=>{expect(checkPreflight(request).ready).toBe(true);expect(checkPreflight({...request,amount:1000}).issues).toContainEqual(expect.objectContaining({ruleId:'R11',field:'amount'}));expect(checkPreflight({...request,businessMealsForm:false,attendanceList:false}).issues.map(i=>i.ruleId)).toEqual(['R12','R12']);expect(checkPreflight({...request,mealCost:749,businessMealsForm:false,attendanceList:false}).ready).toBe(true);expect(checkPreflight({...request,amazon:true}).issues[0].severity).toBe('risk');expect(checkPreflight({...request,invoiceTo:'Maya'}).ready).toBe(false)})
  it("does not silently pass unknown or invalid inputs",()=>{expect(checkPreflight({}).ready).toBe(false);expect(checkPreflight({...request,attendees:0}).ready).toBe(false)})
  it("allows finance or leads to advance and spend within the event allocation", () => {
-   const state = seedDemo()
-   const restricted = { ...state, viewerId: "sam" }
+   const initial = seedDemo()
    const eventId = "e-night"
-   const advance = { type: "advanceFunding", eventId, expectedStage: "budget_request" } as const
+   const event = initial.events.find(e => e.id === eventId)!
+   const state = event.budgetItems!.reduce((state, line) =>
+     reducer(state, { type: "budgetLineUpdate", eventId, id: line.id, patch: { status: "budget_request" } }), initial)
+   const expected = fundingAdvanceBasis(budgetFor(state, state.events.find(e => e.id === eventId)!))!
+   const restricted = { ...state, viewerId: "sam" }
+   const advance = { type: "advanceFunding", eventId, expected } as const
    expect(reducer(restricted, advance)).toBe(restricted)
    const advanced = reducer(state, advance)
    expect(budgetFor(advanced, advanced.events.find(event => event.id === eventId)!).stage).toBe("budget_approved")
