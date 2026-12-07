@@ -15,7 +15,7 @@ const authHeaders = {
 
 test.skip(process.env.VITE_PLATYPUS_SERVER !== "on", "Requires the signed-in build")
 
-test("signs in, restores the club with one bootstrap, and hides calendar import", async ({ page }) => {
+test("signs in with one bootstrap and confirms a settings edit before showing Saved", async ({ page }) => {
   const now = Date.now()
   const state = seedDemo(dateIn(now, DEFAULT_TIME_ZONE), "v2")
   const row: ClubRow = { id: clubId, name: state.org.name, invite_code: "8d534f27-d02a-454d-a9ef-7c0418d02421", state, version: 1, timezone: DEFAULT_TIME_ZONE }
@@ -24,13 +24,21 @@ test("signs in, restores the club with one bootstrap, and hides calendar import"
   const expiry = Math.floor(now / 1000) + 3600
   const token = "fixture." + Buffer.from(JSON.stringify({ exp: expiry })).toString("base64url") + ".fixture"
   const operations: string[] = []
+  const pendingSave = Promise.withResolvers<void>()
   const db: ClubDb = {
     userFromToken: async value => value === token ? user : null,
     memberships: async id => id === user.id ? [{ ...member, name: row.name }] : [],
     membership: async (id, club) => id === user.id && club === clubId ? member : null,
     loadClub: async club => club === clubId ? row : null,
     clubByInvite: async () => null,
-    saveClub: async () => false,
+    saveClub: async (club, from, next, name) => {
+      await pendingSave.promise
+      if (club !== row.id || from !== row.version) return false
+      row.state = next
+      row.name = name
+      row.version++
+      return true
+    },
     createClub: async () => ({ outcome: "already_in_other_club" }),
     joinClub: async () => "invalid",
     seatHolders: async () => [],
@@ -47,7 +55,8 @@ test("signs in, restores the club with one bootstrap, and hides calendar import"
     const op = url.pathname.slice("/api/club/".length) as ClubOp
     operations.push(op)
     const auth = request.headers().authorization
-    const result = await handleClub({ op, token: auth?.slice("Bearer ".length) ?? null, query: url.searchParams, now }, db)
+    const body = request.method() === "POST" ? request.postDataJSON() : undefined
+    const result = await handleClub({ op, token: auth?.slice("Bearer ".length) ?? null, query: url.searchParams, body, now }, db)
     await route.fulfill({ status: result.status, json: result.body })
   })
   await page.route(`${authOrigin}/**`, async route => {
@@ -90,9 +99,18 @@ test("signs in, restores the club with one bootstrap, and hides calendar import"
   const settings = page.getByTestId("my-settings")
   await expect(settings.getByRole("heading", { name: "Schedule", exact: true })).toBeVisible()
   await expect(settings.getByTestId("calendar-sync")).toHaveCount(0)
+  const name = settings.getByLabel("Fictional name")
+  const write = page.waitForRequest(request => request.url().endsWith("/api/club/actions") && request.postDataJSON()?.actions?.some((action: { type: string }) => action.type === "saveProfile"))
+  await name.fill("Preview Fixture")
+  const submitted = await write
+  expect(submitted.postDataJSON()).toMatchObject({ atomic: true, mutationId: expect.any(String) })
+  await expect(settings.getByText("Saved", { exact: true })).toHaveCount(0)
+  pendingSave.resolve()
+  await expect(settings.getByText("Saved", { exact: true })).toBeVisible()
 
   await page.reload()
   await expect(settings).toBeVisible()
+  await expect(name).toHaveValue("Preview Fixture")
   await expect(page.getByTestId("server-account")).toContainText(email)
   expect(operations.filter(op => op === "bootstrap" || op === "me")).toEqual(["bootstrap", "bootstrap"])
 })
