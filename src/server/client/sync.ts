@@ -63,7 +63,7 @@ export class ClubSync implements RemoteStore {
   private retries = 0
   private timer: ReturnType<typeof setTimeout> | null = null
   private stopped = false
-  private taskFileReadGeneration = 0
+  private privateReadGeneration = 0
   private reading: { from: ClubSnapshot; actor: string | null; full: boolean; request: Promise<void> } | null = null
   status: SyncStatus = { kind: "saved" }
 
@@ -84,14 +84,17 @@ export class ClubSync implements RemoteStore {
 
   private async readHistory<T>(scope: string, read: (clubId: string, actor?: string) => Promise<T>, signal?: AbortSignal): Promise<T> {
     const from = this.confirmed
+    const generation = this.privateReadGeneration
     const stale = () => new ClubApiError(409, "history_changed", "Reopen this task's history.")
-    if (!from || this.stopped || from.state.memberReadScope !== scope || signal?.aborted) throw stale()
+    const current = () => !this.stopped && !this.switchingView && this.privateReadGeneration === generation
+      && this.confirmed?.state.memberReadScope === scope && !signal?.aborted
+    if (!from || !current()) throw stale()
     try {
       const result = await read(from.clubId, from.actingAs)
-      if (this.stopped || this.confirmed?.state.memberReadScope !== scope || signal?.aborted) throw stale()
+      if (!current()) throw stale()
       return result
     } catch (e) {
-      if (!this.stopped && this.confirmed?.state.memberReadScope === scope && !signal?.aborted) {
+      if (current()) {
         if (e instanceof ClubApiError && e.reason === "history_changed") void this.reload()
         else this.failed(e, false)
       }
@@ -111,10 +114,16 @@ export class ClubSync implements RemoteStore {
   async downloadTaskFile(nodeId: string, attachmentId: string) {
     const clubId = this.clubId
     if (!clubId || !this.canUseTaskFiles || !this.api.downloadTaskFile) throw new Error("Shared task file download is unavailable.")
-    const generation = this.taskFileReadGeneration
-    const bytes = await this.api.downloadTaskFile(clubId, nodeId, attachmentId)
-    if (!this.canUseTaskFiles || this.taskFileReadGeneration !== generation) throw new Error("Shared task file access changed.")
-    return bytes
+    const generation = this.privateReadGeneration
+    const current = () => this.canUseTaskFiles && this.privateReadGeneration === generation
+    try {
+      const bytes = await this.api.downloadTaskFile(clubId, nodeId, attachmentId)
+      if (!current()) throw new Error("Shared task file access changed.")
+      return bytes
+    } catch (e) {
+      if (current()) this.failed(e, false)
+      throw e
+    }
   }
 
   /** The server's verified account for this seat. Closed or signed-out workspaces cannot recover local edits. */
@@ -186,7 +195,7 @@ export class ClubSync implements RemoteStore {
     if (target === this.actingAs) return { ok: true }
     if (this.busy) return VIEW_WAIT
     this.switchingView = true
-    this.taskFileReadGeneration++
+    this.privateReadGeneration++
     this.reading = null
     try {
       const r = await this.api.load(from.clubId, undefined, target ?? undefined)
@@ -375,7 +384,7 @@ export class ClubSync implements RemoteStore {
     const previous = this.confirmed
     const before = previous?.state
     if (previous && (previous.clubId !== snapshot.clubId || previous.accountId !== snapshot.accountId || previous.personId !== snapshot.personId
-      || before?.memberReadScope !== snapshot.state.memberReadScope || before?.viewerId !== snapshot.state.viewerId)) this.taskFileReadGeneration++
+      || before?.memberReadScope !== snapshot.state.memberReadScope || before?.viewerId !== snapshot.state.viewerId)) this.privateReadGeneration++
     if (before && before.viewerId !== snapshot.state.viewerId) draftsAfterAction("setViewer", before, snapshot.state)
     this.receivedAt = performance.now()
     this.confirmed = snapshot
