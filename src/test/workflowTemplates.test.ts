@@ -99,6 +99,16 @@ describe("workflow template identities and versions", () => {
     const edited = saveWorkflowTemplateDraft(s, "visit-template", { ...version, baseVersion: 1 })
     expect(getWorkflowTemplate(publishWorkflowTemplate(edited, "visit-template"), "visit-template")?.versions).toHaveLength(1)
   })
+  it("publishes only the exact draft that the editor reviewed, even at the same base version", () => {
+    const opened = newWorkflowTemplate(base(), "visit-template", "Company visit")
+    const first = saveWorkflowTemplateDraft(opened, "visit-template", draft(opened))
+    const expected = getWorkflowTemplate(first, "visit-template")!.draft!
+    const newer = saveWorkflowTemplateDraft(first, "visit-template", { ...expected, name: "Fictional updated visit" })
+    expect(publishWorkflowTemplate(newer, "visit-template", expected)).toBe(newer)
+    const current = getWorkflowTemplate(newer, "visit-template")!.draft!
+    const saved = publishWorkflowTemplate(newer, "visit-template", JSON.parse(JSON.stringify(current)))
+    expect(findWorkflowTemplateVersion(saved, "visit-template")?.name).toBe("Fictional updated visit")
+  })
   it("requires explicit valid teams at publish, including teams with no tasks in snapshots", () => {
     const s = newWorkflowTemplate(base(), "visit-template", "Company visit")
     const ungrouped = saveWorkflowTemplateDraft(s, "visit-template", { ...draft(s), teamMap: undefined })

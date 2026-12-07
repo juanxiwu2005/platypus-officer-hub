@@ -212,10 +212,10 @@ export function workflowTemplatePublishError(s: DemoState, id: string): string |
   return null
 }
 
-export function publishWorkflowTemplate(s: DemoState, id: string): DemoState {
+export function publishWorkflowTemplate(s: DemoState, id: string, expectedDraft?: WorkflowTemplateDraft): DemoState {
   if (workflowTemplatePublishError(s, id)) return s
   const template = getWorkflowTemplate(s, id)!
-  if (!template.draft) return s
+  if (!template.draft || (expectedDraft !== undefined && !sameJson(template.draft, expectedDraft))) return s
   const content = contentOf(template.draft), latest = latestVersion(template)
   const { draft: _draft, ...rest } = template
   // A repeated Save is idempotent: do not manufacture a new version for unchanged definitions.

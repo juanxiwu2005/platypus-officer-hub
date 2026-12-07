@@ -86,6 +86,7 @@ export function applyForPerson(state: DemoState, personId: string, actions: read
     if (!isAction(raw) || SERVER_REFUSED_ACTIONS.has(raw.type)) { refused.push(index); return }
     if (!reminderActionEligible(current, raw, now)) { refused.push(index); return }
     if ((raw.type === "saveTaskWork" || raw.type === "updateTaskTarget") && raw.authorization !== undefined) { refused.push(index); return }
+    if (raw.type === "publishWorkflowTemplate" && !raw.expectedDraft) { refused.push(index); return }
     let next: DemoState
     try {
       if (raw.type === "saveTaskWork" && raw.input.attachments.length) {
