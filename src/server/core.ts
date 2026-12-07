@@ -2,7 +2,7 @@ import { reducer, withOrgSettingsDefaults, type Action } from "../data/store"
 import { seedDemo } from "../data/seed"
 import { clubDraft } from "../data/settings"
 import { isOfficer, isPresident } from "../data/permissions"
-import { can, withPermissionMap } from "../data/capabilities"
+import { can, isPresidentAs, withPermissionMap, type SeatView } from "../data/capabilities"
 import { withWorkflowTeams } from "../data/workflowTeamDefaults"
 import type { DemoState } from "../data/types"
 import { withStandardTemplateName } from "../data/workflowTemplates"
@@ -125,8 +125,8 @@ export const NO_TEST_GATE: TestGate = { viewAs: false, tools: false, isTest: fal
  * test switch on (the legacy view-as switch, or the test tools in a test club), and only for the seat that holds the club's
  * president role in the club's current record.
  */
-export const mayTestViewAs = (state: DemoState, ownPersonId: string, gate: TestGate): boolean =>
-  (gate.viewAs || (gate.tools && gate.isTest)) && isPresident(state, ownPersonId)
+export const mayTestViewAs = (state: SeatView, ownPersonId: string, gate: TestGate): boolean =>
+  (gate.viewAs || (gate.tools && gate.isTest)) && isPresidentAs(state, ownPersonId)
 
 /** The test tools (reset, start fresh, move clock): only with PLATYPUS_TEST_TOOLS on, in a test club, for its president's seat. */
 export const mayUseTestTools = (state: DemoState, ownPersonId: string, gate: TestGate): boolean =>
@@ -169,7 +169,7 @@ export type Actor = { ok: true; personId: string; actingAs?: string } | { ok: fa
  * The person a request runs as. No `actAs`, or the account's own seat: the seat. Otherwise the named person, only when
  * mayTestViewAs allows it and the person is in this club's record; anything else is `{ ok: false }`.
  */
-export function actorFor(state: DemoState, ownPersonId: string, actAs: unknown, gate: TestGate): Actor {
+export function actorFor(state: SeatView, ownPersonId: string, actAs: unknown, gate: TestGate): Actor {
   if (actAs === undefined || actAs === null || actAs === "" || actAs === ownPersonId) return { ok: true, personId: ownPersonId }
   if (typeof actAs !== "string" || actAs.length > 100 || !mayTestViewAs(state, ownPersonId, gate)) return { ok: false }
   if (!state.people.some(p => p.id === actAs)) return { ok: false }
@@ -182,8 +182,8 @@ export function validActions(value: unknown): value is Action[] {
 }
 
 /** The signed-in member's authorized browser snapshot, including during a test-only member switch. */
-export function personalize(state: DemoState, personId: string, ownerId: string = personId): DemoState {
-  return memberView(state, personId, ownerId)
+export function personalize(state: DemoState, personId: string, ownerId: string = personId, compact = false): DemoState {
+  return memberView(state, personId, ownerId, compact)
 }
 
 /** Whether `personId` is a seat an invite may claim: a current officer in the club's record. */

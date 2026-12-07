@@ -14,13 +14,17 @@ import type { TaskAuthorization, TaskWork } from "./contracts"
 import type { ReplyInput, TaskReply } from "../data/taskWorkflow"
 import { doneSlotKey, useDoneSlot } from "./completion"
 import { sameJson } from "../lib/sameJson"
+import { SubmissionHistory } from "./SubmissionHistory"
 
 export function TaskSubmission({ node, actorId, authorization, readOnly = false }: { node: Node; actorId: string; authorization?: TaskAuthorization; readOnly?: boolean }) {
   const { state } = useStore()
   const work = useMemo(() => taskWork(node), [node])
   const editable = !readOnly && !!work && taskWorkActor(state, node.id, authorization) === actorId && state.people.some(p => p.id === actorId && isOfficer(p)) && (node.ownerId === actorId || isPresident(state, actorId)) && node.status !== "unclaimed"
   if (!work) return <section className="task-submission" data-testid="task-submission"><p role="alert">This saved submission needs recovery before it can be edited.</p></section>
-  return editable ? <EditableSubmission key={`${node.id}:${actorId}:${node.ownerId}:${node.ownerVersion ?? 0}`} node={node} actorId={actorId} authorization={authorization} work={work} /> : <ReadSubmission node={node} work={work} />
+  return <>
+    {editable ? <EditableSubmission key={`${node.id}:${actorId}:${node.ownerId}:${node.ownerVersion ?? 0}`} node={node} actorId={actorId} authorization={authorization} work={work} /> : <ReadSubmission node={node} work={work} />}
+    <SubmissionHistory node={node} revision={work.revision} />
+  </>
 }
 function ReadSubmission({ node, work }: { node: Node; work: TaskWork }) {
   const { state } = useStore(), published = work.submissions.at(-1)

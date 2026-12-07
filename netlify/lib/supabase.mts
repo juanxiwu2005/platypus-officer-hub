@@ -1,5 +1,6 @@
 import type { DemoState } from "../../src/data/types.ts"
 import type { ClubDb, ClubRow, ClubVersion, MemberRow } from "../../src/server/handler.ts"
+import type { HistorySource } from "../../src/server/taskSubmissionHistory.ts"
 
 /**
  * Supabase for /api/club/* (server migration step 1). Plain fetch, no client library. The secret key stays on the server:
@@ -24,11 +25,16 @@ export const serverHeaders = (c: SupabaseConfig, extra: Record<string, string> =
   ...extra,
 })
 
-export class SupabaseError extends Error {}
+export class SupabaseError extends Error {
+  constructor(message: string, readonly code?: string) { super(message) }
+}
 
 export async function rest<T>(c: SupabaseConfig, path: string, init: RequestInit = {}): Promise<T> {
   const res = await fetch(`${c.url}/rest/v1/${path}`, { ...init, headers: { ...serverHeaders(c), ...(init.headers as Record<string, string> | undefined) } })
-  if (!res.ok) throw new SupabaseError(`Supabase REST ${res.status}`)
+  if (!res.ok) {
+    const error = await res.json().catch(() => null) as { code?: unknown } | null
+    throw new SupabaseError(`Supabase REST ${res.status}`, typeof error?.code === "string" ? error.code : undefined)
+  }
   const text = await res.text()
   return (text ? JSON.parse(text) : null) as T
 }
@@ -67,6 +73,18 @@ export function supabaseClubDb(c: SupabaseConfig, options: { testTools?: boolean
       if (!row) return null
       const { clubs, ...member } = row
       return { ...member, club: clubs }
+    },
+    async taskSubmissionSource(userId, clubId, read) {
+      try {
+        return await rest<HistorySource | null>(c, "rpc/club_task_submission_history", {
+          method: "POST",
+          body: JSON.stringify({ p_user: userId, p_club: clubId, p_node: read.nodeId, p_revision: read.revision,
+            p_actor: read.actor ?? null, p_after: read.after ?? null, p_submission: read.file?.submissionId ?? null, p_file: read.file?.fileId ?? null }),
+        })
+      } catch (e) {
+        if (e instanceof SupabaseError && e.code === "PGRST202") return undefined
+        throw e
+      }
     },
     async loadClub(clubId) {
       const rows = await rest<ClubRow[]>(c, `clubs?select=${columns}&id=${eq(clubId)}`)

@@ -98,6 +98,49 @@ async function withClub() {
   return { db, clubId, created }
 }
 
+describe("on-demand shared submission history", () => {
+  it("keeps current and own records in the snapshot and delivers older notes and files in scoped pages", async () => {
+    const { db, clubId } = await withClub()
+    const row = db.clubs.get(clubId)!
+    const node = { ...seedDemo().nodes[0], id: "history-task", ownerId: "p-c-doe" }
+    const file = { id: "evidence", name: "history.txt", size: 1, dataUrl: "data:application/octet-stream;base64,YQ==" }
+    const submissions = Array.from({ length: 12 }, (_, i) => ({
+      id: `submission-${i + 1}`, authorId: i === 2 ? "p-c-pres" : "p-c-doe", details: `Synthetic note ${i + 1}. ${"x".repeat(1000)}`,
+      savedOn: TODAY, ownerVersion: 0, attachmentIds: i === 0 ? [file.id] : [],
+    }))
+    const taskWork = { version: 1 as const, revision: 12, drafts: [], submissions, files: [file] }
+    row.state = { ...row.state, nodes: [{ ...node, taskWork }] }
+    const boot = (await call(db, "bootstrap", "t-pres")).body as { snapshot: ClubSnapshot }
+    expect(boot.snapshot.accountId).toBe("pres")
+    const compact = boot.snapshot.state.nodes[0]
+    expect(compact).toMatchObject({ priorSubmissionCount: 11, taskWork: { revision: 12, files: [] } })
+    expect(compact.taskWork!.submissions.map(entry => entry.id)).toEqual(["submission-3", "submission-12"])
+    expect(JSON.stringify(compact).length).toBeLessThan(JSON.stringify(node).length + JSON.stringify(taskWork).length / 2)
+    expect(db.clubs.get(clubId)!.state.nodes[0].taskWork!.submissions).toHaveLength(12)
+
+    const query = { club: clubId, node: node.id, revision: "12", scope: boot.snapshot.state.memberReadScope! }
+    const first = (await call(db, "task_submissions", "t-pres", undefined, query)).body as { next: string; entries: typeof submissions }
+    expect(first.entries.map(entry => entry.id)).toEqual([11, 10, 9, 8, 7, 6, 5, 4].map(i => `submission-${i}`))
+    expect(first.next).toBe("submission-4")
+    const older = await call(db, "task_submissions", "t-pres", undefined, { ...query, after: first.next })
+    expect(older.body).toMatchObject({ next: null, entries: [{ id: "submission-3" }, { id: "submission-2" }, { id: "submission-1", files: [{ id: file.id, name: file.name }] }] })
+    expect(JSON.stringify(older.body)).not.toContain("data:application")
+    expect((await call(db, "task_submissions", "t-pres", undefined, { ...query, submission: "submission-1", file: file.id })).body).toEqual({ ok: true, file })
+    expect((await call(db, "task_submissions", "t-pres", undefined, { ...query, submission: "submission-2", file: file.id })).status).toBe(400)
+    expect((await call(db, "task_submissions", "t-stranger", undefined, query)).status).toBe(403)
+
+    // Regular writes and the club's ordinary version do not invalidate the authorization stamp.
+    row.version++
+    row.state = { ...row.state, org: { ...row.state.org, mission: "Updated public mission" } }
+    expect((await call(db, "task_submissions", "t-pres", undefined, { ...query, after: first.next })).status).toBe(200)
+    row.state = { ...row.state, people: row.state.people.map(p => p.id === "p-c-pres" ? { ...p, leftOn: TODAY } : p) }
+    expect((await call(db, "task_submissions", "t-pres", undefined, query)).body).toMatchObject({ reason: "history_changed" })
+    const former = (await call(db, "bootstrap", "t-pres")).body as { snapshot: ClubSnapshot }
+    expect(former.snapshot.state.nodes[0].taskWork!.submissions.map(entry => entry.id)).toEqual(["submission-3"])
+    expect((await call(db, "task_submissions", "t-pres", undefined, { ...query, scope: former.snapshot.state.memberReadScope! })).body).toEqual({ ok: true, entries: [], next: null })
+  })
+})
+
 describe("club API", () => {
   it("dates a new club in Arizona", () => {
     expect(arizonaToday(Date.UTC(2026, 11, 4, 5))).toBe("2026-12-03") // 22:00 on Dec 3 in Arizona

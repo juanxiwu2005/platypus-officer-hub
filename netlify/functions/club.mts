@@ -14,6 +14,7 @@ const OPS: Record<string, { op: ClubOp; method: "GET" | "POST" }> = {
   me: { op: "me", method: "GET" },
   bootstrap: { op: "bootstrap", method: "GET" },
   load: { op: "load", method: "GET" },
+  "task-submissions": { op: "task_submissions", method: "GET" },
   actions: { op: "actions", method: "POST" },
   create: { op: "create", method: "POST" },
   join: { op: "join", method: "POST" },
@@ -55,4 +56,4 @@ export default async (req: Request, context?: Context) => {
   }
 }
 
-export const config: Config = { path: ["/api/club/me", "/api/club/bootstrap", "/api/club/load", "/api/club/actions", "/api/club/create", "/api/club/join", "/api/club/seats", "/api/club/test/reset", "/api/club/test/fresh", "/api/club/test/clock"] }
+export const config: Config = { path: ["/api/club/me", "/api/club/bootstrap", "/api/club/load", "/api/club/task-submissions", "/api/club/actions", "/api/club/create", "/api/club/join", "/api/club/seats", "/api/club/test/reset", "/api/club/test/fresh", "/api/club/test/clock"] }

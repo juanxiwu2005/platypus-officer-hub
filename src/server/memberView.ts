@@ -49,7 +49,7 @@ function handoverView(record: RoleHandoff, viewer: DemoState): RoleHandoff {
 }
 
 /** Allowlisted browser state. Only the server reducer gets the unprojected versioned club record. */
-export function memberView(state: DemoState, personId: string, ownerId = personId): DemoState {
+export function memberView(state: DemoState, personId: string, ownerId = personId, compact = false): DemoState {
   const viewer = { ...state, viewerId: personId }
   const person = state.people.find(p => p.id === personId)
   const active = !!person && isOfficer(person)
@@ -89,7 +89,7 @@ export function memberView(state: DemoState, personId: string, ownerId = personI
     roles: state.roles.map(role => roleView(role, visibleRoles.has(role.id))),
     people: state.people.map(entry => entry.id === ownerId ? entry : directoryPerson(entry,
       active && (!entry.leftOn || editRoles), !former && isOfficer(entry), editRoles, reminders)),
-    nodes: nodes.map(node => projectNode(node, privateId, former ? "own" : "club")),
+    nodes: nodes.map(node => projectNode(node, privateId, former ? "own" : "club", compact)),
     events: former ? state.events.filter(event => eventIds.has(event.id)).map(formerEvent) : state.events,
     nudges: reminders ? state.nudges : [],
     contributions: state.contributions.filter(entry => entry.personId === privateId),

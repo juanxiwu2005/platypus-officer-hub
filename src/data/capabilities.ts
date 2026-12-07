@@ -17,14 +17,18 @@ export type Capability = PermissionRight | "events.change" | "roles.setFunction"
 export type SettingsTabId = "start" | "club" | "people" | "onboarding" | "reminders" | "permissions" | "workflow" | "playbook" | "me"
 
 type View = Pick<DemoState, "people" | "roles">
+type SeatPerson = Pick<Person, "id" | "roleId" | "leftOn" | "incomingFor">
+type SeatRole = Pick<Role, "id" | "holderId" | "fn">
+/** The minimum role and person fields needed to authorize a read. */
+export interface SeatView<R extends SeatRole = SeatRole> { people: SeatPerson[]; roles: R[] }
 
 /** A current officer: not someone who has handed their role over (`leftOn`), and not a new person still waiting to take one (`incomingFor`). */
-export const isOfficer = (p: Person) => !p.leftOn && !p.incomingFor
+export const isOfficer = (p: Pick<Person, "leftOn" | "incomingFor">) => !p.leftOn && !p.incomingFor
 /** Current officers only: the people officer lists, pickers, validation and the AI work with. Former officers stay in `people` for history. */
 export const officers = (s: Pick<DemoState, "people">) => s.people.filter(isOfficer)
 
 /** The role a person holds now: their own role, held by them, while they are a current officer. An unknown id holds nothing. */
-export function heldRole(s: View, personId: string): Role | undefined {
+export function heldRole<R extends SeatRole>(s: SeatView<R>, personId: string): R | undefined {
   const person = s.people.find(p => p.id === personId)
   if (!person || !isOfficer(person)) return undefined
   const role = s.roles.find(r => r.id === person.roleId)
@@ -39,7 +43,7 @@ export const PRIVILEGED_FUNCTIONS: readonly RoleFunction[] = ["president", "vice
 /** Whether this person (by default the viewer) holds the president or vice-president role now. */
 export const isLead = (s: View & Partial<Pick<DemoState, "viewerId">>, personId = s.viewerId ?? ""): boolean => LEAD_FUNCTIONS.includes(heldRole(s, personId)?.fn as RoleFunction)
 /** Whether this person (by default the viewer) holds the president role now. */
-export const isPresidentAs = (s: View & Partial<Pick<DemoState, "viewerId">>, personId = s.viewerId ?? ""): boolean => heldRole(s, personId)?.fn === "president"
+export const isPresidentAs = (s: SeatView & Partial<Pick<DemoState, "viewerId">>, personId = s.viewerId ?? ""): boolean => heldRole(s, personId)?.fn === "president"
 
 /** Who may create and change events when the club has not chosen (the president and VP). Defined with the other defaults. */
 export { DEFAULT_EVENT_CREATORS }

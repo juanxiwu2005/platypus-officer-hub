@@ -4,6 +4,9 @@ import type { DemoState } from "../data/types"
 import type { TestToolKind } from "../data/store"
 import type { ActionsResponse, BootstrapResponse, ClubError, ClubErrorReason, ClubSnapshot, LoadResponse, MeResponse, SeatsResponse, TestToolResponse } from "./contract"
 import { actorFor, applyForPerson, catchUpToday, claimableSeat, dateIn, DEFAULT_TIME_ZONE, mayTestViewAs, mayUseTestTools, moveClubClock, newClub, personalize, rebuildClub, validActions, type Actor, type TestGate } from "./core"
+import type { SubmissionHistoryFile, SubmissionHistoryPage } from "../taskDetails/contracts"
+import { validAttachment } from "../taskDetails/data"
+import { fallbackHistorySource, HISTORY_PAGE_SIZE, historyAuthority, memberReadScope, parseHistoryRead, type HistoryRead, type HistorySource } from "./taskSubmissionHistory"
 import { mutationHash, mutationReceipt, withMutationReceipt, withoutMutationReceipts } from "./mutations"
 
 /**
@@ -58,6 +61,8 @@ export interface ClubDb {
   bootstrapMemberships?(userId: string): Promise<(MemberRow & { club: ClubRow })[]>
   /** An account's membership and the bound club's version and date, read together without pulling its state. */
   memberClubVersion?(userId: string, clubId: string): Promise<(MemberRow & { club: ClubVersion }) | null>
+  /** A scoped history slice. Undefined means the optional RPC has not been installed yet. */
+  taskSubmissionSource?(userId: string, clubId: string, read: HistoryRead): Promise<HistorySource | null | undefined>
   loadClub(clubId: string): Promise<ClubRow | null>
   clubByInvite(invite: string): Promise<ClubRow | null>
   /**
@@ -83,7 +88,7 @@ export interface ClubDb {
 
 export interface Reply { status: number; body: unknown }
 
-export type ClubOp = "me" | "bootstrap" | "load" | "actions" | "create" | "join" | "seats" | "test_reset" | "test_fresh" | "test_clock"
+export type ClubOp = "me" | "bootstrap" | "load" | "task_submissions" | "actions" | "create" | "join" | "seats" | "test_reset" | "test_fresh" | "test_clock"
 
 const MESSAGES: Record<ClubErrorReason, string> = {
   signin: "Sign in again to continue.",
@@ -93,10 +98,11 @@ const MESSAGES: Record<ClubErrorReason, string> = {
   already_member: "You are already a member of this club.",
   already_in_other_club: "This account already belongs to a club. For now, an account can be in only one club.",
   busy: "The club changed while saving. Try again.",
+  history_changed: "This task or your access changed. Reopen its history.",
   unavailable: "The club could not be reached. Try again in a moment.",
   not_allowed: "Test tools are not switched on for this club.",
 }
-const STATUS: Record<ClubErrorReason, number> = { signin: 401, not_member: 403, invalid: 400, seat_taken: 409, already_member: 409, already_in_other_club: 409, busy: 409, unavailable: 503, not_allowed: 403 }
+const STATUS: Record<ClubErrorReason, number> = { signin: 401, not_member: 403, invalid: 400, seat_taken: 409, already_member: 409, already_in_other_club: 409, busy: 409, history_changed: 409, unavailable: 503, not_allowed: 403 }
 
 export const fail = (reason: ClubErrorReason): Reply => ({ status: STATUS[reason], body: { ok: false, reason, message: MESSAGES[reason] } satisfies ClubError })
 const ok = (body: unknown): Reply => ({ status: 200, body })
@@ -143,7 +149,7 @@ export async function handleClub(req: ClubRequest, db: ClubDb): Promise<Reply> {
       const loaded = await loadForMember(req, db, user.id, member, actor => note(member.person_id, [], actor), { initial: member.club })
       if (!loaded) return fail("busy")
       if (loaded === "refused") return fail("not_member")
-      return ok({ ok: true, email: user.email, snapshot: snapshot(loaded.row, member.person_id, gateFor(req, loaded.row), loaded.actor, req.now) } satisfies BootstrapResponse)
+      return ok({ ok: true, email: user.email, snapshot: snapshot(loaded.row, user.id, member.person_id, gateFor(req, loaded.row), loaded.actor, req.now) } satisfies BootstrapResponse)
     }
     case "load": {
       const clubId = req.query?.get("club") ?? ""
@@ -170,8 +176,10 @@ export async function handleClub(req: ClubRequest, db: ClubDb): Promise<Reply> {
       if (canCheckVersion && since === loaded.row.version && (!seat || seat === member.person_id)) {
         return ok({ ok: true, unchanged: true, version: since } satisfies LoadResponse)
       }
-      return ok({ ok: true, snapshot: snapshot(loaded.row, member.person_id, gateFor(req, loaded.row), loaded.actor, req.now) } satisfies LoadResponse)
+      return ok({ ok: true, snapshot: snapshot(loaded.row, user.id, member.person_id, gateFor(req, loaded.row), loaded.actor, req.now) } satisfies LoadResponse)
     }
+    case "task_submissions":
+      return readTaskSubmissions(req, db, user.id)
     case "actions": {
       const body = req.body as { clubId?: unknown; actions?: unknown; actAs?: unknown; atomic?: unknown; mutationId?: unknown } | undefined
       const clubId = typeof body?.clubId === "string" ? body.clubId : ""
@@ -213,7 +221,7 @@ export async function handleClub(req: ClubRequest, db: ClubDb): Promise<Reply> {
       if (saved === "revoked") return fail("not_member")
       if (saved === "refused") return fail(missingSeat ? "not_member" : "invalid")
       if (!saved) return fail("busy")
-      return ok({ ok: true, snapshot: snapshot(saved.row, member.person_id, gateFor(req, saved.row), seen.actor, req.now), refused } satisfies ActionsResponse)
+      return ok({ ok: true, snapshot: snapshot(saved.row, user.id, member.person_id, gateFor(req, saved.row), seen.actor, req.now), refused } satisfies ActionsResponse)
     }
     case "create": {
       const club = newClub(req.body as never, dateIn(DEFAULT_TIME_ZONE, req.now))
@@ -224,7 +232,7 @@ export async function handleClub(req: ClubRequest, db: ClubDb): Promise<Reply> {
       const created = await db.createClub(user.id, club.name, club.invite, club.personId, state)
       if (created.outcome !== "created") return fail(created.outcome)
       // A new club is never a test club: the owner marks one in the database.
-      return ok({ ok: true, snapshot: snapshot({ id: created.clubId, version: 1, state }, club.personId, gateFor(req, null), { ok: true, personId: club.personId }, req.now) })
+      return ok({ ok: true, snapshot: snapshot({ id: created.clubId, version: 1, state }, user.id, club.personId, gateFor(req, null), { ok: true, personId: club.personId }, req.now) })
     }
     case "join": {
       const body = req.body as { invite?: unknown; person?: unknown } | undefined
@@ -238,7 +246,7 @@ export async function handleClub(req: ClubRequest, db: ClubDb): Promise<Reply> {
       if (clubs.length && !clubs.some(m => m.club_id === club.id)) return fail("already_in_other_club")
       const outcome = await db.joinClub(user.id, invite, person)
       if (outcome !== "joined") return fail(outcome)
-      return ok({ ok: true, snapshot: snapshot(club, person, gateFor(req, club), { ok: true, personId: person }, req.now) })
+      return ok({ ok: true, snapshot: snapshot(club, user.id, person, gateFor(req, club), { ok: true, personId: person }, req.now) })
     }
     case "test_reset": case "test_fresh": case "test_clock":
       return testTool(req, db, user.id)
@@ -274,7 +282,7 @@ async function testTool(req: ClubRequest, db: ClubDb, userId: string): Promise<R
     if (await db.saveTestChange(clubId, row.version, next, name, audit)) {
       const saved: ClubRow = { ...row, state: next, name, version: row.version + 1 }
       const actor = actorFor(next, member.person_id, body?.actAs, gate)
-      return ok({ ok: true, snapshot: snapshot(saved, member.person_id, gate, actor.ok ? actor : { ok: true, personId: member.person_id }, req.now) } satisfies TestToolResponse)
+      return ok({ ok: true, snapshot: snapshot(saved, userId, member.person_id, gate, actor.ok ? actor : { ok: true, personId: member.person_id }, req.now) } satisfies TestToolResponse)
     }
     if ((await db.membership(userId, clubId))?.person_id !== member.person_id) return fail("not_member")
   }
@@ -299,13 +307,43 @@ async function loadForMember(req: ClubRequest, db: ClubDb, userId: string, membe
   return { row: result.row, actor: seen }
 }
 
+/** Every page and file read rechecks membership, the actor and the task revision. */
+async function readTaskSubmissions(req: ClubRequest, db: ClubDb, userId: string): Promise<Reply> {
+  const clubId = req.query?.get("club") ?? ""
+  const read = parseHistoryRead(req.query)
+  if (!UUID.test(clubId) || !read) return fail("invalid")
+  let source = await db.taskSubmissionSource?.(userId, clubId, read)
+  if (source === undefined) {
+    const member = await db.membership(userId, clubId)
+    if (!member) return fail("not_member")
+    const row = await db.loadClub(clubId)
+    if (!row || (await db.membership(userId, clubId))?.person_id !== member.person_id) return fail("not_member")
+    source = fallbackHistorySource(row, member, read)
+  }
+  if (!source || !source.authority.people.some(person => person.id === source.ownerId)) return fail("not_member")
+  const gate = gateFor(req, source)
+  const actor = actorFor(source.authority, source.ownerId, read.actor, gate)
+  if (!actor.ok) return fail("history_changed")
+  const scope = memberReadScope(clubId, userId, source.authority, source.ownerId, actor.personId, mayTestViewAs(source.authority, source.ownerId, gate))
+  if (scope !== read.scope || source.revision !== read.revision || !source.anchorFound) return fail("history_changed")
+  if (read.file) return source.file && validAttachment(source.file)
+    ? ok({ ok: true, file: source.file } satisfies SubmissionHistoryFile) : fail("invalid")
+  const entries = source.entries.slice(0, HISTORY_PAGE_SIZE)
+  const next = source.entries.length > HISTORY_PAGE_SIZE ? entries.at(-1)?.id ?? null : null
+  return ok({ ok: true, entries, next } satisfies SubmissionHistoryPage)
+}
+
 /** The club for one member. With an actor acting as someone else, the state is that person's view and `actingAs` names them. */
-function snapshot(row: Pick<ClubRow, "id" | "version" | "state">, personId: string, gate: TestGate, actor: Actor, serverNow: number): ClubSnapshot {
+function snapshot(row: Pick<ClubRow, "id" | "version" | "state">, accountId: string, personId: string, gate: TestGate, actor: Actor, serverNow: number): ClubSnapshot {
   const actingAs = actor.ok ? actor.actingAs : undefined
+  const viewerId = actingAs ?? personId
+  const testViewAs = mayTestViewAs(row.state, personId, gate)
+  const view = personalize(withoutMutationReceipts(row.state), viewerId, personId, true)
   return {
-    clubId: row.id, version: row.version, serverNow, personId, state: personalize(withoutMutationReceipts(row.state), actingAs ?? personId, personId),
+    clubId: row.id, version: row.version, serverNow, personId, accountId,
+    state: { ...view, memberReadScope: memberReadScope(row.id, accountId, historyAuthority(row.state), personId, viewerId, testViewAs) },
     ...(actingAs ? { actingAs } : {}),
-    ...(mayTestViewAs(row.state, personId, gate) ? { testViewAs: true } : {}),
+    ...(testViewAs ? { testViewAs: true } : {}),
     ...(mayUseTestTools(row.state, personId, gate) ? { testTools: true } : {}),
   }
 }

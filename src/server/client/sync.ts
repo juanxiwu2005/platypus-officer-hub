@@ -2,6 +2,7 @@ import { reducer, TEST_TOOL_MESSAGES, type Action, type RemoteStore, type TestTo
 import type { DemoState } from "../../data/types"
 import { reminderActionEligible } from "../../reminders/activation"
 import { draftsAfterAction } from "../../reminders/draftLoader"
+import type { SubmissionHistoryClient } from "../../taskDetails/contracts"
 import type { ClubSnapshot } from "../contract"
 import { MAX_ACTIONS_PER_REQUEST } from "../contract"
 import type { TestViewResult } from "../session"
@@ -66,6 +67,34 @@ export class ClubSync implements RemoteStore {
 
   constructor(private api: ClubApi, snapshot: ClubSnapshot | null, private wait: (ms: number, run: () => void) => ReturnType<typeof setTimeout> = (ms, run) => setTimeout(run, ms)) {
     this.confirmed = snapshot
+  }
+
+  readonly submissionHistory: SubmissionHistoryClient = {
+    page: (query, signal) => this.readHistory(query.scope, (club, actor) => {
+      if (!this.api.taskSubmissions) throw new Error("Submission history unavailable.")
+      return this.api.taskSubmissions(club, query, actor, signal)
+    }, signal),
+    file: (query, submissionId, fileId, signal) => this.readHistory(query.scope, (club, actor) => {
+      if (!this.api.taskSubmissionFile) throw new Error("Submission history unavailable.")
+      return this.api.taskSubmissionFile(club, query, submissionId, fileId, actor, signal)
+    }, signal),
+  }
+
+  private async readHistory<T>(scope: string, read: (clubId: string, actor?: string) => Promise<T>, signal?: AbortSignal): Promise<T> {
+    const from = this.confirmed
+    const stale = () => new ClubApiError(409, "history_changed", "Reopen this task's history.")
+    if (!from || this.stopped || from.state.memberReadScope !== scope || signal?.aborted) throw stale()
+    try {
+      const result = await read(from.clubId, from.actingAs)
+      if (this.stopped || this.confirmed?.state.memberReadScope !== scope || signal?.aborted) throw stale()
+      return result
+    } catch (e) {
+      if (!this.stopped && this.confirmed?.state.memberReadScope === scope && !signal?.aborted) {
+        if (e instanceof ClubApiError && e.reason === "history_changed") void this.reload()
+        else this.failed(e, false)
+      }
+      throw e
+    }
   }
 
   get clubId(): string | null { return this.confirmed?.clubId ?? null }
@@ -219,7 +248,7 @@ export class ClubSync implements RemoteStore {
         if (this.reading !== read || this.stopped || this.busy || this.confirmed !== from || actor !== this.actingAs || !("snapshot" in r)) return
         const next = r.snapshot
         if (next.clubId !== from.clubId || (!this.matchesView(next, actor) && !this.matchesView(next, null))) return
-        const changedView = next.personId !== from.personId || next.actingAs !== from.actingAs || next.testViewAs !== from.testViewAs || next.testTools !== from.testTools
+        const changedView = next.state.memberReadScope !== from.state.memberReadScope || next.personId !== from.personId || next.actingAs !== from.actingAs || next.testViewAs !== from.testViewAs || next.testTools !== from.testTools
         if (next.version > from.version || (next.version === from.version && (full || changedView))) this.take(next)
       } catch (e) {
         if (this.reading === read && this.confirmed === from && actor === this.actingAs && !this.stopped) this.failed(e, false)

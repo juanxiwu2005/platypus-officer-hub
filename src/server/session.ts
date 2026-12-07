@@ -1,4 +1,5 @@
 import { createContext, useContext, type ReactNode } from "react"
+import type { SubmissionHistoryClient } from "../taskDetails/contracts"
 import type { PlaybookImportClient } from "./client/playbookImport"
 
 export type TestViewResult = { ok: true } | { ok: false; message: string }
@@ -25,6 +26,7 @@ export interface ServerSession {
   menu: ReactNode
   test?: TestBridge
   playbookImport?: PlaybookImportClient
+  submissionHistory?: SubmissionHistoryClient
 }
 
 export const ServerSessionContext = createContext<ServerSession | null>(null)

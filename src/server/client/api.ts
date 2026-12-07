@@ -1,4 +1,5 @@
 import type { Action, TestToolKind } from "../../data/store"
+import type { SubmissionHistoryFile, SubmissionHistoryPage, SubmissionHistoryQuery } from "../../taskDetails/contracts"
 import { PlaybookImportError, type ImportRequest } from "./playbookImport"
 import type { ActionsRequest, ActionsResponse, BootstrapResponse, ClubError, ClubSnapshot, CreateRequest, LoadResponse, MeResponse, SeatsResponse, TestToolResponse } from "../contract"
 
@@ -12,6 +13,8 @@ export class ClubApiError extends Error {
 
 export interface ClubApi {
   playbookImport?: ImportRequest
+  taskSubmissions?(clubId: string, query: SubmissionHistoryQuery, actor?: string, signal?: AbortSignal): Promise<SubmissionHistoryPage>
+  taskSubmissionFile?(clubId: string, query: SubmissionHistoryQuery, submissionId: string, fileId: string, actor?: string, signal?: AbortSignal): Promise<SubmissionHistoryFile>
   me(): Promise<MeResponse>
   bootstrap(preferredClubId?: string, signal?: AbortSignal): Promise<BootstrapResponse>
   /** `actAs`: test-mode member switching, the person to load the club as (the server ignores it unless it allows it). */
@@ -79,9 +82,14 @@ export function clubApi(token: () => Promise<string | null>, base = "/api/club",
     const fallbackReason = res.status === 401 ? "signin" : res.status === 400 || res.status === 413 ? "invalid" : "unavailable"
     throw new ClubApiError(res.status, e.reason ?? fallbackReason, typeof e.message === "string" ? e.message : "The server could not answer. Try again in a moment.")
   }
+  const historyPath = (clubId: string, { nodeId, revision, scope, after }: SubmissionHistoryQuery, actor?: string, file?: { submission: string; file: string }) =>
+    `task-submissions?${new URLSearchParams({ club: clubId, node: nodeId, revision: String(revision), scope,
+      ...(actor ? { actAs: actor } : {}), ...(after ? { after } : {}), ...file })}`
   return {
     playbookImport: (path, body) => call(path, body),
     me: () => call("me"),
+    taskSubmissions: (clubId, query, actor, signal) => call(historyPath(clubId, query, actor), undefined, { signal }),
+    taskSubmissionFile: (clubId, query, submission, file, actor, signal) => call(historyPath(clubId, query, actor, { submission, file }), undefined, { signal }),
     bootstrap: (preferred, signal) => call(preferred ? `bootstrap?club=${encodeURIComponent(preferred)}` : "bootstrap", undefined, { signal }),
     load: (clubId, since, actAs, seat) => call(`load?${new URLSearchParams({
       club: clubId, ...(since === undefined ? {} : { since: String(since) }), ...(actAs ? { actAs } : {}), ...(seat ? { seat } : {}),
