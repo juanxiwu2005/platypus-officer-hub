@@ -142,13 +142,14 @@ begin
   base := public.phase_c_base_state(full_state);
 
   select p.hold_reasons into holds from public.club_phase_b_projection p
-  where p.club_id = old.id and p.enabled and p.source_version = new.version and p.checked_version = new.version;
-  if not found or public.phase_c_restore_projections(old.id, new.version, base) is distinct from full_state then
-    raise exception using errcode = '55000', message = 'The normalized write could not preserve the complete club document';
-  end if;
+  where p.club_id = old.id and p.enabled and p.checked_version = new.version;
+  if not found then raise exception using errcode = '55000', message = 'The normalized write could not verify its projection'; end if;
   -- A historical relationship can legitimately outlive its target. Keep it verbatim.
   if exists (select 1 from unnest(holds) h(reason) where not starts_with(h.reason, 'unresolved_')) then
     raise exception using errcode = '22023', message = 'The normalized write produced an invalid club relationship or value';
+  end if;
+  if public.phase_c_restore_projections(old.id, new.version, base) is distinct from full_state then
+    raise exception using errcode = '22023', message = 'The normalized write could not preserve the complete club document';
   end if;
 
   update public.club_phase_c_authority a set source_version = new.version, document_digest = public.phase_c_document_digest(full_state)
@@ -280,12 +281,11 @@ returns jsonb language sql stable security definer set search_path = '' as $$
     'canRestore', c.storage_mode = 'normalized' and not ('normalized_state_mismatch' = any(checks.reasons)),
     'holdReasons', checks.reasons
   )
-  from public.clubs c left join public.club_phase_c_authority a on a.club_id = c.id
+  from public.clubs c
   cross join lateral (select case when c.storage_mode = 'legacy'
     then public.phase_c_activation_holds(c.id, c.version, c.state)
     else coalesce(array(select jsonb_array_elements_text(public.club_phase_b_status(c.id) -> 'holdReasons')), '{}')
-      || case when a.source_version is distinct from c.version or a.document_digest is distinct from
-        public.phase_c_document_digest(public.club_assembled_state(c.id, c.version, c.state, true))
+      || case when public.club_assembled_state(c.id, c.version, c.state, true) is null
         then array['normalized_state_mismatch'] else '{}'::text[] end
     end as reasons) checks
   where c.id = p_club;

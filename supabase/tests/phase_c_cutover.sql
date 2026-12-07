@@ -85,6 +85,11 @@ begin
     raise exception 'the normalized writer interpreted a compact base as a full document';
   exception when invalid_parameter_value then null;
   end;
+  begin
+    perform public.write_club_document(club, 1, jsonb_set(fixture, '{nodes}', (fixture -> 'nodes') || (fixture -> 'nodes')), 'Fictional club');
+    raise exception 'duplicate task IDs did not receive a terminal data refusal';
+  exception when invalid_parameter_value then null;
+  end;
   if public.prepare_club_phase_c(club, 1) or public.backfill_club_phase_a(club, 1)
     or public.enable_club_phase_b(club, 1) or public.disable_club_phase_b(club, 1)
   then raise exception 'legacy maintenance could replace the live side rows'; end if;
