@@ -90,6 +90,16 @@ begin
   if version is distinct from 3::bigint or mail.club_id is distinct from club
     or public.assignment_mail_recipient(club,mail.intent_key,mail.lease_token) ->> 'address' is distinct from 'owner@example.test'
   then raise exception 'norm storage assignment recipient validation failed'; end if;
+  select payload into task_payload from public.club_tasks where club_id=club and id='task';
+  update public.club_tasks set payload=payload || '{"title":"Damaged delivery fixture"}'::jsonb where club_id=club and id='task';
+  begin
+    perform public.assignment_mail_recipient(club,mail.intent_key,mail.lease_token);
+    raise exception 'a damaged normalized club was treated as an unavailable recipient';
+  exception when sqlstate 'PC002' then null;
+  end;
+  update public.club_tasks set payload=task_payload where club_id=club and id='task';
+  if public.assignment_mail_recipient(club,mail.intent_key,mail.lease_token) ->> 'address' is distinct from 'owner@example.test'
+  then raise exception 'the same mail lease did not recover after storage repair'; end if;
 
   if public.reserve_playbook_import(club,import_id,'lead','fictional.txt','text/plain',digest,lead,version) <> 'ok'
   then raise exception 'norm storage Playbook intake failed'; end if;

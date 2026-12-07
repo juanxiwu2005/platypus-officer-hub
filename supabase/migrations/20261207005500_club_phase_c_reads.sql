@@ -356,7 +356,7 @@ returns jsonb language sql stable security definer set search_path = '' as $$
   cross join lateral (select public.club_storage_task(c.id,c.version,c.state,c.storage_mode='normalized',o.payload ->> 'nodeId') as node) task
   where o.club_id = p_club and o.kind = 'task_assigned' and o.intent_key = p_intent
     and o.status = 'processing' and o.lease_token = p_lease and o.lease_until > now() and not c.is_test
-    and (c.storage_mode = 'legacy' or public.club_assembled_state(c.id,c.version,c.state,true) is not null)
+    and (c.storage_mode = 'legacy' or public.club_workspace_record(c) is not null)
     and task.node ->> 'id' = o.payload ->> 'nodeId' and task.node ->> 'ownerId' = o.recipient_id
     and coalesce(task.node ->> 'ownerVersion', '0') = o.payload ->> 'ownerVersion'
     and task.node ->> 'status' is distinct from 'done'
