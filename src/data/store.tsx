@@ -647,23 +647,53 @@ function baseReducer(state: DemoState, action: Action): DemoState {
         const clean = sanitizeOps([raw], commandContext(state))[0]
         op = clean
         switch (clean.op) {
-          case "assign_owner": next = coreReducer(state, { type: "updateNode", id: clean.nodeId, patch: { ownerId: clean.ownerId } }); break
-          case "set_tier": next = coreReducer(state, { type: "updateNode", id: clean.nodeId, patch: { tier: clean.tier } }); break
-          case "link_dependency": next = coreReducer(state, { type: "updateNode", id: clean.nodeId, patch: { dependsOn: [...new Set([...state.nodes.find(n => n.id === clean.nodeId)!.dependsOn, clean.dependsOnId])] } }); break
+          case "assign_owner":
+          case "set_tier":
+          case "link_dependency": {
+            const node = state.nodes.find(n => n.id === clean.nodeId)!
+            if (clean.op === "assign_owner" && node.ownerId === clean.ownerId) return state
+            if (clean.op === "set_tier" && node.tier === clean.tier) return state
+            if (clean.op === "link_dependency" && node.dependsOn.includes(clean.dependsOnId)) return state
+            const patch = clean.op === "assign_owner" ? { ownerId: clean.ownerId }
+              : clean.op === "set_tier" ? { tier: clean.tier } : { dependsOn: [...node.dependsOn, clean.dependsOnId] }
+            next = coreReducer(state, { type: "updateNode", id: clean.nodeId, patch })
+            if (next.nodes === state.nodes) return state
+            break
+          }
           case "create_event":
           case "add_node": {
             const id = `${change.id}:${action.index}`
+            if (clean.op === "add_node" && state.nodes.some(node => node.id === id)) return state
             const created = newObjects(state, clean, id, human)
-            if (clean.op === "create_event" && !created.events?.some(event => event.id === id)) return state
+            if (!created.nodes) return state
             next = { ...state, ...created }
             if (clean.op === "add_node") next = assignedNotice(next, next.nodes.find(n => n.id === id)!)
             next = applySchedule(next)
             break
           }
-          case "update_event": next = applySchedule({ ...state, events: state.events.map(e => e.id === clean.eventId ? { ...e, ...(clean.name ? { name: clean.name } : {}), ...(clean.headcount ? { headcount: clean.headcount } : {}) } : e) }); break
-          case "add_contact": next = coreReducer(state, { type: "addContact", name: clean.name, organization: clean.organization, relation: clean.relation, ownerRoleId: clean.ownerRoleId, cadenceDays: clean.cadenceDays }); break
-          case "set_funding_amount": next = coreReducer(state, { type: "fundingAmount", eventId: clean.eventId, amount: clean.amount }); break
-          case "advance_funding": next = coreReducer(state, { type: "advanceFunding", eventId: clean.eventId }); break
+          case "update_event": {
+            const event = state.events.find(e => e.id === clean.eventId)!
+            const patch = { ...(clean.name !== undefined && clean.name !== event.name ? { name: clean.name } : {}), ...(clean.headcount !== undefined && clean.headcount !== event.headcount ? { headcount: clean.headcount } : {}) }
+            next = coreReducer(state, { type: "updateEvent", id: clean.eventId, patch })
+            if (next.events === state.events) return state
+            break
+          }
+          case "add_contact":
+            next = coreReducer(state, { type: "addContact", name: clean.name, organization: clean.organization, relation: clean.relation, ownerRoleId: clean.ownerRoleId, cadenceDays: clean.cadenceDays })
+            if (next.contacts === state.contacts) return state
+            break
+          case "set_funding_amount":
+          case "advance_funding":
+            if (clean.op === "set_funding_amount" && state.funding.find(f => f.eventId === clean.eventId)?.amount === clean.amount) return state
+            next = coreReducer(state, clean.op === "set_funding_amount"
+              ? { type: "fundingAmount", eventId: clean.eventId, amount: clean.amount } : { type: "advanceFunding", eventId: clean.eventId })
+            if (next.funding === state.funding) return state
+            break
+          case "answer_question":
+          case "propose_nudge":
+            // Acknowledging an answer or opening a reminder draft only records the review.
+            break
+          default: return state
         }
       }
       const reviews = change.ops.map((_, i) => i === action.index ? action.decision : change.reviews?.[i] ?? "pending")
