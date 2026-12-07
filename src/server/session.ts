@@ -1,6 +1,8 @@
 import { createContext, useContext, type ReactNode } from "react"
 import type { PlaybookImportClient } from "./client/playbookImport"
 
+export type TestViewResult = { ok: true } | { ok: false; message: string }
+
 /**
  * What the top bar's Test tools need from server mode (DECISIONS.md §10): whether the server allows member switching and the test
  * tools for this account in this club, the account's own seat, and member switching itself. src/server/client/sync.ts (ClubSync)
@@ -11,8 +13,7 @@ export interface TestBridge {
   readonly testTools: boolean
   readonly ownPersonId: string | null
   readonly actingAs: string | null
-  actAs(personId: string | null): boolean
-  onActing(listener: (personId: string | null) => void): () => void
+  actAs(personId: string | null): Promise<TestViewResult>
 }
 
 /**

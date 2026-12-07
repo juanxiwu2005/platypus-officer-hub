@@ -103,6 +103,8 @@ export type ClubErrorReason = "signin" | "not_member" | "invalid" | "seat_taken"
 export interface TestToolRequestBody {
   clubId: string
   date?: string
+  /** Return this test view when allowed, while the tool always runs as the actual president. */
+  actAs?: string
 }
 
 export interface TestToolResponse {

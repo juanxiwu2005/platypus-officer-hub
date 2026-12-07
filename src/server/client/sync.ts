@@ -1,8 +1,10 @@
 import { reducer, TEST_TOOL_MESSAGES, type Action, type RemoteStore, type TestToolRequest, type TestToolResult } from "../../data/store"
 import type { DemoState } from "../../data/types"
 import { reminderActionEligible } from "../../reminders/activation"
+import { draftsAfterAction } from "../../reminders/draftLoader"
 import type { ClubSnapshot } from "../contract"
 import { MAX_ACTIONS_PER_REQUEST } from "../contract"
+import type { TestViewResult } from "../session"
 import { ClubApiError, type ClubApi } from "./api"
 
 /**
@@ -14,7 +16,7 @@ import { ClubApiError, type ClubApi } from "./api"
  * on focus and every POLL_MS. Before a club exists (the founder's setup), only completeSetup is sent: it creates the club.
  *
  * Test-mode member switching (docs/server-migration/PLAN.md): when the server says it is allowed (`testViewAs` on the snapshot),
- * `actAs` changes whose view this browser shows, locally, without sending setViewer. Each action remembers who it was made as,
+ * `actAs` waits for an authorized snapshot of that member. Each action remembers the actor whose view was live when it was made,
  * and is sent with that person as `actAs`, so the server runs it under that member's own permission rules.
  *
  * The test tools (DECISIONS.md §10): when the server says they are allowed (`testTools`), `testTool` runs reset, start fresh or
@@ -36,6 +38,9 @@ interface Queued { action: Action; actAs: string | null; confirmation?: Confirma
 
 export const POLL_MS = 15_000
 export const TEST_TOOL_WAIT = "Your last changes are still saving. Try again in a moment."
+const VIEW_FAILED: TestViewResult = { ok: false, message: "That view could not be opened. Try again." }
+const VIEW_WAIT: TestViewResult = { ok: false, message: TEST_TOOL_WAIT }
+const TEST_BUSY = { ok: false, message: "Test tools are working. Try again in a moment." } as const
 const RETRY_MS = [1_000, 2_000, 5_000, 10_000, 30_000]
 
 const writesReminderMode = ({ action }: Queued) =>
@@ -48,8 +53,8 @@ export class ClubSync implements RemoteStore {
   private pending: Queued[] = []
   private inflight: Queued[] = []
   private mutationId = ""
-  private acting: string | null = null
-  private actingListeners = new Set<(personId: string | null) => void>()
+  private switchingView = false
+  private toolRunning = false
   private apply: ((state: DemoState) => void) | null = null
   private statusListeners = new Set<(s: SyncStatus) => void>()
   private createdListeners = new Set<(s: ClubSnapshot) => void>()
@@ -71,7 +76,7 @@ export class ClubSync implements RemoteStore {
   /** Whether the server allows test-mode member switching for this account in this club. */
   get testViewAs(): boolean { return this.confirmed?.testViewAs === true }
   /** The member this browser is testing as, or null for the account's own seat. */
-  get actingAs(): string | null { return this.acting }
+  get actingAs(): string | null { return this.confirmed?.actingAs ?? null }
   /** Whether the server allows the test tools (reset, start fresh, move clock) for this account in this club. */
   get testTools(): boolean { return this.confirmed?.testTools === true }
 
@@ -85,41 +90,67 @@ export class ClubSync implements RemoteStore {
 
 
   /**
-   * Run a test tool on the server. Refused while changes are still being saved (their club would be replaced underneath them).
-   * The answer's club replaces this browser's copy; the member being tested as stays when they are still in the club.
+   * Test tools always run as the signed-in president. The response is projected for the member already being tested,
+   * or for the president if that member's view is no longer available.
    */
   async testTool(request: TestToolRequest): Promise<TestToolResult> {
-    if (this.stopped || !this.confirmed) return { ok: false, message: TEST_TOOL_MESSAGES.refused }
+    const from = this.confirmed
+    if (this.stopped || !from) return { ok: false, message: TEST_TOOL_MESSAGES.refused }
+    if (this.switchingView || this.toolRunning) return TEST_BUSY
     if (this.busy || this.timer !== null) return { ok: false, message: TEST_TOOL_WAIT }
+    const actor = this.actingAs
+    this.toolRunning = true
+    this.reading = null
+    let reload = false
     try {
-      const r = await this.api.test(request.kind, this.confirmed.clubId, request.kind === "clock" ? request.date : undefined)
-      if (this.stopped) return { ok: false, message: TEST_TOOL_MESSAGES.refused }
-      this.take(r.snapshot)
+      const r = await this.api.test(request.kind, from.clubId, request.kind === "clock" ? request.date : undefined, actor ?? undefined)
+      const next = r.snapshot
+      if (this.stopped || next.clubId !== from.clubId || next.personId !== from.personId || next.version < from.version
+        || (!this.matchesView(next, actor) && !this.matchesView(next, null))) return { ok: false, message: TEST_TOOL_MESSAGES.refused }
+      this.take(next)
       return { ok: true }
     } catch (e) {
       if (e instanceof ClubApiError && (e.reason === "signin" || e.reason === "not_member")) this.failed(e, false)
       // A refusal may mean the server stopped allowing the tools: load again and follow its answer.
-      void this.reload()
+      reload = true
       return { ok: false, message: e instanceof ClubApiError ? e.message : TEST_TOOL_MESSAGES.refused }
+    } finally {
+      this.toolRunning = false
+      if (reload) void this.reload()
+      this.flush()
     }
   }
 
-  onActing(listener: (personId: string | null) => void): () => void { this.actingListeners.add(listener); return () => this.actingListeners.delete(listener) }
-
-  /**
-   * Test-mode member switching: show the club as `personId` (null or the own seat: back to yourself) and send later actions as
-   * them. Only while the server allows it; returns whether the switch happened. Never sends setViewer.
-   */
-  actAs(personId: string | null): boolean {
-    const own = this.ownPersonId
-    if (this.stopped || !this.confirmed || !own) return false
-    const next = personId === own ? null : personId
-    if (next !== null && (!this.testViewAs || !this.confirmed.state.people.some(p => p.id === next))) return false
-    if (next === this.acting) return true
-    this.setActing(next)
-    this.show()
-    void this.reload()
-    return true
+  /** The current view and write actor remain live until a matching, current server snapshot arrives. */
+  async actAs(personId: string | null): Promise<TestViewResult> {
+    const from = this.confirmed
+    if (this.stopped || !from) return VIEW_FAILED
+    const target = personId === from.personId ? null : personId
+    if (target !== null && (!this.testViewAs || !from.state.people.some(p => p.id === target))) return VIEW_FAILED
+    if (this.switchingView || this.toolRunning) return TEST_BUSY
+    if (target === this.actingAs) return { ok: true }
+    if (this.busy) return VIEW_WAIT
+    this.switchingView = true
+    this.reading = null
+    try {
+      const r = await this.api.load(from.clubId, undefined, target ?? undefined)
+      if (this.stopped || !("snapshot" in r)) return VIEW_FAILED
+      if (this.busy || this.confirmed !== from) return VIEW_WAIT
+      const next = r.snapshot
+      if (next.clubId !== from.clubId || next.personId !== from.personId || next.version < from.version) return VIEW_FAILED
+      if (!this.matchesView(next, target)) {
+        // Follow an explicitly revoked test capability using only the authenticated account's actual projection.
+        if (!next.testViewAs && this.matchesView(next, null)) this.take(next)
+        return VIEW_FAILED
+      }
+      this.take(next)
+      return { ok: true }
+    } catch (e) {
+      this.failed(e, false)
+      return VIEW_FAILED
+    } finally {
+      this.switchingView = false
+    }
   }
 
   attach(apply: (state: DemoState) => void): () => void {
@@ -146,7 +177,7 @@ export class ClubSync implements RemoteStore {
       const setup = actions.find((a): a is Extract<Action, { type: "completeSetup" }> => a.type === "completeSetup")
       if (setup) this.pending = [{ action: { ...setup, sample: false }, actAs: null }]
     } else {
-      this.pending.push(...actions.map(action => ({ action, actAs: this.acting })))
+      this.pending.push(...actions.map(action => ({ action, actAs: this.actingAs })))
     }
     this.flush()
   }
@@ -161,7 +192,7 @@ export class ClubSync implements RemoteStore {
     if (this.stopped || !this.confirmed || this.status.kind === "signin" || !actions.length || actions.length > MAX_ACTIONS_PER_REQUEST) return Promise.resolve(false)
     return new Promise(resolve => {
       const confirmation = { resolve }
-      this.pending.push(...actions.map(action => ({ action, actAs: this.acting, confirmation })))
+      this.pending.push(...actions.map(action => ({ action, actAs: this.actingAs, confirmation })))
       this.flush()
     })
   }
@@ -174,8 +205,8 @@ export class ClubSync implements RemoteStore {
 
   private read(full: boolean): Promise<void> {
     const from = this.confirmed
-    if (this.stopped || !from || this.busy) return Promise.resolve()
-    const actor = this.acting
+    if (this.stopped || !from || this.busy || this.switchingView || this.toolRunning) return Promise.resolve()
+    const actor = this.actingAs
     const pending = this.reading
     if (pending?.from === from && pending.actor === actor && (!full || pending.full)) return pending.request
     const read = { from, actor, full, request: Promise.resolve() }
@@ -185,12 +216,13 @@ export class ClubSync implements RemoteStore {
         // A capability may be revoked without a data write, so views with Test tools always refresh in full.
         const useVersion = !full && !actor && !from.testViewAs && !from.testTools
         const r = await this.api.load(from.clubId, useVersion ? from.version : undefined, actor ?? undefined, useVersion ? from.personId : undefined)
-        if (this.reading !== read || this.stopped || this.busy || this.confirmed !== from || actor !== this.acting || !("snapshot" in r)) return
+        if (this.reading !== read || this.stopped || this.busy || this.confirmed !== from || actor !== this.actingAs || !("snapshot" in r)) return
         const next = r.snapshot
+        if (next.clubId !== from.clubId || (!this.matchesView(next, actor) && !this.matchesView(next, null))) return
         const changedView = next.personId !== from.personId || next.actingAs !== from.actingAs || next.testViewAs !== from.testViewAs || next.testTools !== from.testTools
         if (next.version > from.version || (next.version === from.version && (full || changedView))) this.take(next)
       } catch (e) {
-        if (this.reading === read && this.confirmed === from && actor === this.acting && !this.stopped) this.failed(e, false)
+        if (this.reading === read && this.confirmed === from && actor === this.actingAs && !this.stopped) this.failed(e, false)
       } finally {
         if (this.reading === read) this.reading = null
       }
@@ -209,7 +241,7 @@ export class ClubSync implements RemoteStore {
   }
 
   private flush() {
-    if (this.stopped || this.inflight.length || !this.pending.length || this.timer !== null) return
+    if (this.stopped || this.toolRunning || this.inflight.length || !this.pending.length || this.timer !== null) return
     // A request carries one person's independent actions or exactly one acknowledged group.
     const first = this.pending[0]
     const run = this.pending.findIndex(q => q.actAs !== first.actAs || q.confirmation !== first.confirmation)
@@ -235,6 +267,9 @@ export class ClubSync implements RemoteStore {
           mutationId: this.mutationId, ...(confirmation ? { atomic: true } : {}),
         })
         if (this.stopped) return
+        if (r.snapshot.clubId !== this.confirmed.clubId || r.snapshot.personId !== this.confirmed.personId || !this.matchesView(r.snapshot, actAs)) {
+          throw new ClubApiError(503, "unavailable", "The server returned a different test view.")
+        }
         this.inflight = []
         this.retries = 0
         this.take(r.snapshot)
@@ -274,32 +309,29 @@ export class ClubSync implements RemoteStore {
     this.timer = this.wait(ms, () => { this.timer = null; if (!this.stopped) void this.push() })
   }
 
+  private matchesView(snapshot: ClubSnapshot, actor: string | null): boolean {
+    return snapshot.state.viewerId === (actor ?? snapshot.personId) && (snapshot.actingAs ?? null) === actor
+      && (actor === null || snapshot.testViewAs === true)
+  }
+
   private take(snapshot: ClubSnapshot) {
+    const before = this.confirmed?.state
+    if (before && before.viewerId !== snapshot.state.viewerId) draftsAfterAction("setViewer", before, snapshot.state)
     this.receivedAt = performance.now()
     this.confirmed = snapshot
-    // The server no longer allows test-mode member switching, or the member left the club: back to the own seat.
-    if (this.acting !== null && (!snapshot.testViewAs || !snapshot.state.people.some(p => p.id === this.acting))) this.setActing(null)
     this.show()
   }
 
-  /**
-   * The confirmed club with this browser's unsent actions applied on top, each as the person it was made as, shown as the
-   * person this browser is testing as (or the own seat).
-   */
+  /** Replay optimistic changes only against the server projection of the actor who made them. */
   private show() {
     if (!this.confirmed || !this.apply) return
-    const own = this.confirmed.personId
-    const as = (person: string, state: DemoState) => state.viewerId === person ? state : { ...state, viewerId: person }
     let state = this.confirmed.state
     for (const q of [...this.inflight, ...this.pending]) {
-      if (!q.confirmation && reminderActionEligible(state, q.action, this.automaticReminderNow())) state = reducer(as(q.actAs ?? own, state), q.action)
+      if (q.actAs === this.actingAs && !q.confirmation && reminderActionEligible(state, q.action, this.automaticReminderNow())) {
+        state = reducer(state, q.action)
+      }
     }
-    this.apply(as(this.acting ?? own, state))
-  }
-
-  private setActing(personId: string | null) {
-    this.acting = personId
-    for (const listener of this.actingListeners) listener(personId)
+    this.apply(state)
   }
 
   private setStatus(s: SyncStatus) {

@@ -83,10 +83,10 @@ describe("clubApi", () => {
     const api = clubApi(async () => "token-aaaaaaaaaaaaaaaaaaaa")
     const club = "aaaaaaaa-0000-4000-8000-000000000001"
     await api.test("reset", club)
-    await api.test("clock", club, "2026-12-10")
+    await api.test("clock", club, "2026-12-10", "test-member")
     expect(bodies).toEqual([
       { url: "/api/club/test/reset", method: "POST", body: { clubId: club } },
-      { url: "/api/club/test/clock", method: "POST", body: { clubId: club, date: "2026-12-10" } },
+      { url: "/api/club/test/clock", method: "POST", body: { clubId: club, date: "2026-12-10", actAs: "test-member" } },
     ])
   })
 })

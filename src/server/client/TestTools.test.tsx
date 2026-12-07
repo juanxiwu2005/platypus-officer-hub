@@ -16,7 +16,7 @@ import { ClubSync } from "./sync"
 const CLUB = "aaaaaaaa-0000-4000-8000-000000000001"
 afterEach(() => { cleanup(); window.localStorage.clear() })
 
-function setup(allow: { testViewAs?: boolean; testTools?: boolean }, answer?: (kind: string, date?: string) => Promise<TestToolResponse>) {
+function setup(allow: { testViewAs?: boolean; testTools?: boolean }, answer?: (kind: string, date?: string) => Promise<TestToolResponse>, load?: ClubApi["load"]) {
   const state = seedDemo(undefined, "v2")
   const own = state.viewerId
   const snapshot: ClubSnapshot = { clubId: CLUB, version: 1, personId: own, state, ...allow }
@@ -24,7 +24,10 @@ function setup(allow: { testViewAs?: boolean; testTools?: boolean }, answer?: (k
   const api: ClubApi = {
     bootstrap: async () => ({ ok: true, email: null, snapshot: null }),
     me: async () => { throw new Error("unused") },
-    load: async () => ({ ok: true, unchanged: true, version: 1 }),
+    load: load ?? (async (_club, _since, actAs) => ({
+      ok: true,
+      snapshot: actAs ? { ...snapshot, actingAs: actAs, state: { ...state, viewerId: actAs } } : snapshot,
+    })),
     actions: async () => { throw new Error("unused") },
     create: async () => { throw new Error("unused") },
     seats: async () => { throw new Error("unused") },
@@ -70,6 +73,16 @@ describe("Test tools in server mode", () => {
     expect(sync.actingAs).toBeNull()
     expect(state().viewerId).toBe(own)
     expect(screen.queryByTestId("viewing-as")).toBeNull()
+  })
+
+  it("keeps the selected seat and reports a failed switch in the dialog", async () => {
+    const { sync, own, member, state } = setup({ testViewAs: true }, undefined, async () => { throw Error("offline") })
+    await press(screen.getByTestId("test-tools"))
+    await press(screen.getByTestId(`view-as-${member.id}`))
+    expect(sync.actingAs).toBeNull()
+    expect(state().viewerId).toBe(own)
+    expect(screen.queryByTestId("viewing-as")).toBeNull()
+    expect(screen.getByTestId("test-error").textContent).toBe("That view could not be opened. Try again.")
   })
 
   it("runs reset, start fresh and move clock on the server after a confirm step", async () => {
