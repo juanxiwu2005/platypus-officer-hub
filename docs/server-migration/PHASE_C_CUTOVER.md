@@ -12,7 +12,7 @@ Phase C introduces a single active storage layout per club. Legacy clubs read an
 
 Normalized writes still use the existing membership checks and versioned server actions. The database splits the acknowledged version and verifies the complete reconstruction in the same transaction as the business write. Historical links can outlive their target. Their original values remain available in the assembled document, with the issue visible in status. Ambiguous entities and newly invalid values cannot replace a normalized document. Legacy maintenance RPCs only operate on full legacy documents.
 
-`club_assembled_state(club_id, version, base, normalized)` expects all four arguments from the same club row. It is service-only and returns SQL null if normalized projection metadata does not match the version. Application reads still require verified membership and the applicable visibility projection. `club_phase_c_status` also verifies the latest normalized document digest. The service-only audit table `club_phase_c_events` records successful mode switches, their version and the database session and role.
+`club_assembled_state(club_id, version, base, normalized)` expects all four arguments from the same club row. It returns SQL null if normalized projection metadata does not match the version or the assembled document fails its stored checksum. The workspace API and ordinary writes fail closed on that condition. Application reads require verified membership and the applicable visibility projection. The service-only audit table `club_phase_c_events` records successful mode switches, their version and the database session and role.
 
 ## Roll back one club
 
