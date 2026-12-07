@@ -97,6 +97,7 @@ function TemplateEditor({ template, archived, picker, badges, onSelect, flush, n
   const [saveFailed, setSaveFailed] = useState(false)
   const [problem, setProblem] = useState<DraftProblem | null>(restored ? "conflict" : null)
   const [savingDraft, setSavingDraft] = useState(false)
+  const [recoveryFailed, setRecoveryFailed] = useState(false)
   const [revision, setRevision] = useState(0)
   const [confirming, setConfirming] = useState<"discard" | "restore" | "default" | "delete" | "version" | "reopen" | "replace" | null>(null)
   const [managing, setManaging] = useState(false)
@@ -131,6 +132,7 @@ function TemplateEditor({ template, archived, picker, badges, onSelect, flush, n
   const clearRecovery = () => {
     if (recoveryRevision.current) recovery?.clear(recoveryKey, recoveryRevision.current)
     recoveryRevision.current = undefined
+    setRecoveryFailed(false)
   }
   const replaceEditorDraft = (value: WorkflowTemplateDraft) => {
     currentDraft.current = value
@@ -139,8 +141,13 @@ function TemplateEditor({ template, archived, picker, badges, onSelect, flush, n
   const edit = (value: WorkflowTemplateDraft) => {
     replaceEditorDraft(value)
     if (!serverBacked) return
-    if (sameJson(value, baseline.current!.editor)) clearRecovery()
-    else recoveryRevision.current = recovery?.stage(recoveryKey, null, value) ?? recoveryRevision.current
+    // The last confirmed draft can still become a new edit while a different write is in flight.
+    if (!inFlight.current && sameJson(value, baseline.current!.editor)) clearRecovery()
+    else {
+      const revision = recovery?.stage(recoveryKey, null, value)
+      if (revision) recoveryRevision.current = revision
+      setRecoveryFailed(!revision)
+    }
   }
   const acceptShared = (entry: WorkflowTemplate, value = draftOf(entry, getState())) => {
     baseline.current = { head: workflowDraftHead(entry), editor: value }
@@ -386,6 +393,7 @@ function TemplateEditor({ template, archived, picker, badges, onSelect, flush, n
     {/* REVIEW §4 save hint: drafts save on their own, but only a saved version reaches new events. */}
     <p className="small muted wfl-save-hint">New events use the last saved version{latest ? ` (Version ${latest.version})` : ""}. Save version to use these changes.</p>
     {error && !problem && <p role="alert">{error}{saveFailed && <> <button type="button" className="link" onClick={() => save()}>Retry saving</button></>}</p>}
+    {recoveryFailed && !problem && <p role="alert">This tab could not keep a recovery copy of your latest edits. <button type="button" className="link" onClick={() => downloadText("platypus-workflow-draft.json", JSON.stringify(currentDraft.current, null, 2))}>Download my edits</button></p>}
     {problem && <div className="form-stack tight">
       <p role="alert">{error || "This tab has edits that have not been saved."}</p>
       <div className="action-row">

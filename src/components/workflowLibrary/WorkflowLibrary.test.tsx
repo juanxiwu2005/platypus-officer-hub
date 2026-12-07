@@ -97,4 +97,20 @@ describe("shared workflow draft editor", () => {
     expect(screen.queryByRole("alert")).toBeNull()
     expect(session.name().value).toBe("Keep my latest text")
   })
+
+  it("keeps a revert as a recoverable edit if the previous autosave is still in flight", async () => {
+    const session = editor()
+    const firstEditor = session.open()
+    const original = session.name().value
+    session.type("Pending change")
+    await waitFor(() => expect(session.writes).toHaveLength(1))
+    session.type(original)
+    expect(session.recovery.read(`workflow:${STANDARD_WORKFLOW_TEMPLATE_ID}`)?.value).toMatchObject({ name: original })
+    firstEditor.unmount()
+    await session.settle(0, true)
+    expect(getWorkflowTemplate(session.state(), STANDARD_WORKFLOW_TEMPLATE_ID)?.draft?.name).toBe("Pending change")
+    session.open()
+    expect(session.name().value).toBe(original)
+    expect(screen.getByRole("alert").textContent).toContain("edits that have not been saved")
+  })
 })
