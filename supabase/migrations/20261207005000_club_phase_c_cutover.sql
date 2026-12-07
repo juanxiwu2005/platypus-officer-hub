@@ -43,13 +43,17 @@ returns jsonb language sql stable strict set search_path = '' as $$
   where p.club_id = p_club and p.enabled and p.source_version = p_version;
 $$;
 
--- Call with the version, base and mode from the same clubs row. Missing current-version projection metadata fails closed.
+-- Call with the version, base and mode from the same clubs row. Detect incomplete sidecars as well as stale metadata.
 create function public.club_assembled_state(p_club uuid, p_version bigint, p_base jsonb, p_normalized boolean)
 returns jsonb language sql stable strict security definer set search_path = '' as $$
   select case when not p_normalized then p_base else (
-    select public.phase_c_restore_projections(p_club, p_version, p_base)
-    from public.club_phase_c_authority a
-    where a.club_id = p_club and a.source_version = p_version
+    with assembled as materialized (
+      select public.phase_c_restore_projections(p_club, p_version, p_base) as document, a.document_digest
+      from public.club_phase_c_authority a
+      where a.club_id = p_club and a.source_version = p_version
+    )
+    select assembled.document from assembled
+    where public.phase_c_document_digest(assembled.document) = assembled.document_digest
   ) end;
 $$;
 
@@ -110,10 +114,8 @@ begin
       insert into public.club_phase_c_events(club_id, operation, source_version) values (old.id, 'activate', old.version);
     else
       assembled := public.club_assembled_state(old.id, old.version, old.state, true);
-      if assembled is null or full_state is distinct from assembled or not exists (
-        select 1 from public.club_phase_c_authority a
-        where a.club_id = old.id and a.source_version = old.version and a.document_digest = public.phase_c_document_digest(assembled)
-      ) then raise exception using errcode = '55000', message = 'The current normalized club version cannot be restored'; end if;
+      if assembled is null or full_state is distinct from assembled
+        then raise exception using errcode = '55000', message = 'The current normalized club version cannot be restored'; end if;
 
       new.state := full_state;
       delete from public.club_phase_c_authority a where a.club_id = old.id;
@@ -125,6 +127,8 @@ begin
   if new.version <> old.version + 1 or not exists (
     select 1 from public.club_phase_c_authority a where a.club_id = old.id and a.source_version = old.version
   ) then raise exception using errcode = '55000', message = 'The normalized club version is stale'; end if;
+  if public.club_assembled_state(old.id, old.version, old.state, true) is null
+    then raise exception using errcode = 'PC002', message = 'Club storage is out of sync'; end if;
 
   -- An assembled document may clear a required collection with [], while a compact input omits it.
   if exists (
@@ -335,11 +339,7 @@ begin
   if not found then return false; end if;
   if stored.storage_mode = 'legacy' then return true; end if;
   assembled := public.club_assembled_state(p_club, p_expected_version, stored.state, true);
-  if assembled is null or not exists (
-    select 1 from public.club_phase_c_authority a
-    where a.club_id = p_club and a.source_version = p_expected_version
-      and a.document_digest = public.phase_c_document_digest(assembled)
-  ) then return false; end if;
+  if assembled is null then return false; end if;
   update public.clubs c set storage_mode = 'legacy', storage_write = assembled where c.id = p_club;
   return true;
 end;

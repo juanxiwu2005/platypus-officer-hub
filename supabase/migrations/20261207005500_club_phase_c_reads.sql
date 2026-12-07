@@ -3,6 +3,7 @@ create function public.club_storage_task(p_club uuid, p_version bigint, p_base j
 returns jsonb language sql stable set search_path = '' as $$
   select case when p_normalized then (
     select t.payload from public.club_tasks t join public.club_phase_b_projection b on b.club_id = t.club_id
+    join public.club_phase_c_authority a on a.club_id = t.club_id and a.source_version = p_version
     where t.club_id = p_club and t.id = p_node and b.enabled and b.source_version = p_version
   ) else (
     select t.node from jsonb_array_elements(case when jsonb_typeof(p_base -> 'nodes') = 'array'
@@ -355,6 +356,7 @@ returns jsonb language sql stable security definer set search_path = '' as $$
   cross join lateral (select public.club_storage_task(c.id,c.version,c.state,c.storage_mode='normalized',o.payload ->> 'nodeId') as node) task
   where o.club_id = p_club and o.kind = 'task_assigned' and o.intent_key = p_intent
     and o.status = 'processing' and o.lease_token = p_lease and o.lease_until > now() and not c.is_test
+    and (c.storage_mode = 'legacy' or public.club_assembled_state(c.id,c.version,c.state,true) is not null)
     and task.node ->> 'id' = o.payload ->> 'nodeId' and task.node ->> 'ownerId' = o.recipient_id
     and coalesce(task.node ->> 'ownerVersion', '0') = o.payload ->> 'ownerVersion'
     and task.node ->> 'status' is distinct from 'done'

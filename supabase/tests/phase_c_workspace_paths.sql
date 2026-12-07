@@ -23,6 +23,8 @@ declare
   before_backup jsonb;
   mail record;
   version bigint := 1;
+  task_payload jsonb;
+  audit_count bigint;
 begin
   insert into auth.users(id,email,email_confirmed_at) values (lead,'lead@example.test',now()),
     (owner_account,'owner@example.test',now()),(outside_account,'outsider@example.test',now());
@@ -38,6 +40,28 @@ begin
     or public.club_workspace_for_member(owner_account) #> '{0,club,state}' is distinct from expected
     or public.club_workspace_by_invite(invite) -> 'state' is distinct from expected
   then raise exception 'normalized workspace was not assembled exactly'; end if;
+
+  select payload into task_payload from public.club_tasks where club_id=club and id='task';
+  select count(*) into audit_count from public.audit_events where club_id=club;
+  update public.club_tasks set payload=payload || '{"title":"Damaged fixture"}'::jsonb where club_id=club and id='task';
+  begin
+    perform public.club_workspace_by_id(club);
+    raise exception 'a damaged normalized club could still be read';
+  exception when sqlstate 'PC002' then null;
+  end;
+  begin
+    perform public.save_club(club,version,expected,'Sample club',lead,'lead',array['sendTaskEmail']);
+    raise exception 'a damaged normalized club could overwrite its authority';
+  exception when sqlstate 'PC002' then null;
+  end;
+  if (select c.version from public.clubs c where c.id=club) is distinct from version
+    or (select count(*) from public.audit_events where club_id=club) is distinct from audit_count
+    or exists(select 1 from public.notification_outbox where club_id=club)
+    or public.rollback_club_phase_c(club,version)
+  then raise exception 'damaged storage changed the version, audit trail, outbox or rollback'; end if;
+  update public.club_tasks set payload=task_payload where club_id=club and id='task';
+  if public.club_workspace_by_id(club) -> 'state' is distinct from expected
+  then raise exception 'restoring the side row did not recover the club'; end if;
 
   history := public.club_task_submission_history(owner_account,club,'task',2);
   if history #>> '{entries,0,id}' is distinct from 'old'
