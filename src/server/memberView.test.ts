@@ -64,7 +64,7 @@ const load = async (state: DemoState, personId: string) => {
     membership: async () => ({ club_id: clubId, person_id: personId, is_admin: personId === "alex" }),
     loadClub: async () => ({ id: clubId, name: state.org.name, invite_code: state.org.inviteCode, version: 1, timezone: "America/Phoenix", state }),
   } as unknown as ClubDb
-  const result = await handleClub({ op: "load", token: "fictional-token", query: new URLSearchParams({ club: clubId }), now: Date.parse(`${day}T18:00:00Z`) }, db)
+  const result = await handleClub({ op: "load", token: "fictional-token", query: new URLSearchParams({ club: clubId }), now: Date.parse(`${state.today}T18:00:00Z`) }, db)
   if (!("snapshot" in (result.body as LoadResponse))) throw new Error("Expected a club snapshot.")
   return (result.body as Extract<LoadResponse, { snapshot: unknown }>).snapshot.state
 }
@@ -110,18 +110,87 @@ describe("shared club member snapshot", () => {
     expect(JSON.stringify(view)).not.toContain("Private task draft")
   })
 
-  it("returns related task history and own data to a departed member, with no active club operating data", async () => {
+  it("returns a former author only their historical work and own earlier private updates", async () => {
     const state = fixture()
-    const departed = { ...state, people: state.people.map(person => person.id === "sam" ? { ...person, leftOn: day } : person) }
+    const departed: DemoState = {
+      ...state,
+      today: "2026-12-04",
+      org: { ...state.org, mission: "Current club mission", handoverReadings: [{ id: "club-23", title: "Current internal guide", kind: "club", url: "https://example.org/current-internal-guide" }] },
+      people: state.people.map(person => person.id === "sam" ? { ...person, leftOn: day } : person),
+      nodes: state.nodes.map(node => {
+        if (node.id !== "t-room") return node
+        const work = node.taskWork!
+        return {
+          ...node,
+          title: "Current title after retirement", instructions: "Current private instructions", completionCriteria: "Current requirements",
+          draftLink: "https://example.org/current-draft", externalLinks: [{ label: "Current link", url: "https://example.org/current-file" }],
+          dependsOn: ["current-relationship"], waitingOn: "Current dependency note",
+          taskWork: {
+            ...work, revision: 25,
+            files: [...work.files, { id: "later-file", name: "later.txt", size: 1, blobKey: "later-file-secret" }],
+            drafts: [...work.drafts, { authorId: "sam", details: "Former author draft", attachmentIds: [], savedOn: day }],
+            submissions: [...work.submissions, { id: "submission-2", authorId: "maya", ownerVersion: 3, details: "Current owner submitted notes", attachmentIds: ["later-file"], savedOn: "2026-12-04" }],
+          },
+        }
+      }),
+      events: state.events.map(event => ({ ...event, name: "Current event title", details: "Current event private details" })),
+      notifications: [...state.notifications, { id: "later", nodeId: "t-room", createdOn: "2026-12-04", recipientId: "sam", text: "Current activity notification", kind: "info", read: false }],
+      changeSets: [{ id: "before-old", by: "sam", status: "applied", sentence: "Privileged older action context", ops: [], before: { nodes: state.nodes, contacts: state.contacts } }],
+    }
     const view = await load(departed, "sam")
     expect(view.org.inviteCode).toBe("")
     expect(view.org.workspace.planningNotes).toBe("")
     expect(view.contacts).toHaveLength(0)
-    expect(view.nodes.every(node => node.ownerId === "sam" || node.taskWork?.submissions.some(record => record.authorId === "sam"))).toBe(true)
-    expect(view.nodes.find(node => node.id === "t-room")?.taskWork?.submissions[0].details).toBe("Public team evidence")
-    expect(view.events.some(event => event.details || event.workflowRun || event.budgetItems)).toBe(false)
+    expect(view.events).toEqual([])
+    expect(view.nodes.find(node => node.id === "t-room")).toMatchObject({
+      title: "Past task", eventId: null, ownerId: null, dependsOn: [], draftLink: null, waitingOn: null,
+      taskWork: { revision: 1, drafts: [], submissions: [{ details: "Public team evidence" }], files: [{ id: "submitted" }] },
+    })
+    const encoded = JSON.stringify(view)
+    for (const name of ["Current title", "Current private", "Current requirements", "current-draft", "current-file", "current-relationship", "Current dependency note", "Former author draft", "Current owner submitted notes", "later-file-secret", "Current event", "Current activity notification", "Privileged older action context", "Current club mission", "current-internal-guide"]) {
+      expect(encoded).not.toContain(name)
+    }
     expect(member(view, "maya").email).toBe("")
     expect(view.notifications.map(notice => notice.id)).toEqual(["mine"])
+    expect(buildPersonalExport(view, "sam", [], 1).taskWork).toMatchObject([{ nodeId: "t-room", work: { submissions: [{ authorId: "sam" }] } }])
+  })
+
+  it("keeps earlier completion claims and removes current work that still references a former officer", async () => {
+    const state = fixture()
+    const example = state.nodes.find(node => node.id === "t-room")!
+    state.people = state.people.map(person => person.id === "sam" ? { ...person, leftOn: day } : person)
+    state.nodes.push(
+      { ...example, taskWork: undefined, id: "historical-claim", title: "Current title with old evidence", ownerId: "maya", status: "in_progress" },
+      { ...example, taskWork: undefined, id: "current-owner-link", ownerId: "sam", status: "accepted" },
+    )
+    state.contributions.push({ personId: "sam", nodeId: "historical-claim", points: 5, onTime: true, completedOn: day })
+    const view = await load(state, "sam")
+    expect(view.nodes.find(node => node.id === "historical-claim")).toMatchObject({ title: "Past task", ownerId: "sam", completedOn: day })
+    expect(view.nodes.some(node => node.id === "current-owner-link")).toBe(false)
+    expect(JSON.stringify(view)).not.toContain("Current title with old evidence")
+  })
+
+  it("lets the incoming officer read open tasks and their learning without other submissions or operating records", async () => {
+    const named = act(oldSeason(fixture()), { kind: "setIncoming", roleId: "r-fin", successor: { kind: "new", name: "Taylor Example" } })
+    const incoming = incomingFor(named, "r-fin")!
+    const completed = named.nodes.find(node => node.id === "t-room")!
+    const state = learnedAll(named, incoming)
+    state.nodes = state.nodes.map(node => node.id === completed.id ? {
+      ...node, status: "accepted", instructions: "Open handover task instructions",
+      draftLink: "https://example.org/incoming-working-draft", externalLinks: [{ label: "Working file", url: "https://example.org/incoming-working-file" }],
+    } : node)
+    state.nodes.push({ ...completed, id: "other-completed-work", status: "done" })
+    state.events = state.events.map(event => ({ ...event, details: "Private event plan for current officers" }))
+    const view = await load(state, incoming)
+    expect(view.learning?.[incoming].known).toHaveLength(75)
+    expect(view.handoffRoles).toMatchObject([{ roleId: "r-fin", incomingId: incoming }])
+    expect(view.nodes.find(node => node.id === completed.id)).toMatchObject({ instructions: "Open handover task instructions", draftLink: null, taskWork: { submissions: [], drafts: [], files: [] } })
+    expect(view.nodes.some(node => node.id === "other-completed-work")).toBe(false)
+    expect(view.contacts).toEqual([])
+    expect(view.funding).toEqual([])
+    expect(view.org.workflowTemplates).toBeUndefined()
+    expect(view.events.some(event => event.details || event.workflowRun || event.budgetItems)).toBe(false)
+    expect(JSON.stringify(view)).not.toMatch(/incoming-working|Public team evidence|Private event plan/)
   })
 
   it("retains private data on role and directory writes from a smaller projection", () => {

@@ -1,4 +1,5 @@
 import type { Node } from "../data/types"
+import type { TaskWork, TaskWorkRecord, TaskSubmission } from "./contracts"
 import { taskWork } from "./data"
 import { targetLog } from "./targetDates"
 
@@ -7,11 +8,30 @@ function visibleTargets(node: Node, personId: string | null): Node["targetDates"
   const log = targetLog(node)
   if (!log) return { version: 1, revision: -1, changes: [] }
   return {
-    ...log,
+    version: log.version, revision: log.revision,
     changes: log.changes.map(change => {
-      if (personId !== null && (change.actorId === personId || change.ownerId === personId || change.notifiedPersonIds.includes(personId))) return change
-      return { ...change, message: "", notifiedPersonIds: [] }
+      const participant = personId !== null && (change.actorId === personId || change.ownerId === personId || change.notifiedPersonIds.includes(personId))
+      return {
+        id: change.id, actorId: change.actorId, ownerId: change.ownerId, ownerVersion: change.ownerVersion,
+        on: change.on, previousDate: change.previousDate, date: change.date, affectedNodeIds: change.affectedNodeIds,
+        message: participant ? change.message : "", notifiedPersonIds: participant ? change.notifiedPersonIds : [],
+      }
     }),
+  }
+}
+
+function workRecord(record: TaskWorkRecord): TaskWorkRecord {
+  return { authorId: record.authorId, details: record.details, attachmentIds: record.attachmentIds, savedOn: record.savedOn }
+}
+
+function pickWork(work: TaskWork, drafts: TaskWorkRecord[], submissions: TaskSubmission[], revision = work.revision): TaskWork {
+  const ids = new Set([...drafts, ...submissions].flatMap(record => record.attachmentIds))
+  const files = work.files.filter(file => ids.has(file.id)).map(file => ({
+    id: file.id, name: file.name, size: file.size, ...(file.dataUrl !== undefined ? { dataUrl: file.dataUrl } : { blobKey: file.blobKey }),
+  }))
+  return {
+    version: work.version, revision, files, drafts: drafts.map(workRecord),
+    submissions: submissions.map(record => ({ ...workRecord(record), id: record.id, ownerVersion: record.ownerVersion })),
   }
 }
 
@@ -28,6 +48,28 @@ export function projectNode(node: Node, personId: string | null, submissions: "c
   if (!work) return { ...visible, taskWork: { version: 1, revision: -1, drafts: [], submissions: [], files: [] } }
   const drafts = work.drafts.filter(draft => draft.authorId === personId)
   const saved = submissions === "own" ? work.submissions.filter(record => record.authorId === personId) : work.submissions
-  const ids = new Set([...drafts, ...saved].flatMap(record => record.attachmentIds))
-  return { ...visible, taskWork: { ...work, drafts, submissions: saved, files: work.files.filter(file => ids.has(file.id)) } }
+  return { ...visible, taskWork: pickWork(work, drafts, saved) }
+}
+
+/** The former member owns their evidence. A current task row is never a historical copy of its original title, assignments or links. */
+export function formerTask(node: Node, personId: string, leftOn: string, completedOn: string | undefined, includePrivate: boolean): Node | null {
+  const work = includePrivate && node.taskWork ? taskWork(node) : null
+  const submissions = work?.submissions.filter(record => record.authorId === personId && record.savedOn <= leftOn) ?? []
+  if (!completedOn && !submissions.length) return null
+  return {
+    id: node.id, title: "Past task", eventId: null, stepKey: null, phase: null, fn: "programs",
+    ownerId: completedOn ? personId : null, approverRoleId: null, consultedRoleIds: [], informedRoleIds: [],
+    dependsOn: [], tier: "light", estDays: 0, anchor: null, clubDeadlineOverride: null, officialDeadline: null,
+    clubDeadline: null, latestStart: null, ruleIds: [], status: "done", acceptedOn: null, waitingOn: null,
+    draftLink: null, why: "", source: "", lastUpdate: completedOn ?? submissions.at(-1)?.savedOn ?? null,
+    ...(completedOn ? { completedOn } : {}),
+    ...(work && submissions.length ? { taskWork: pickWork(work, [], submissions, submissions.length) } : {}),
+  }
+}
+
+/** Incoming officers can read open tasks. Private working links and other authors' work remain with current officers. */
+export function incomingTask(node: Node, personId: string | null, openIds: ReadonlySet<string>): Node {
+  const { externalLinks: _links, targetDates: _targets, workflowSource: _template, ...open } = projectNode(node, personId, "own")
+  void _links; void _targets; void _template
+  return { ...open, draftLink: null, dependsOn: open.dependsOn.filter(id => openIds.has(id)) }
 }
