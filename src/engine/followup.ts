@@ -15,7 +15,15 @@ export const suggestedOwner = (s: DemoState, n: Node) => officers(s).filter(p =>
 })[0]?.id
 
 function retroNode(n: Node, c: SilenceCase, from: string): Node {
-  return { ...n, matching: undefined, id: `retro:${c.id}`, title: `Review the handover: ${n.title}`, eventId: null, stepKey: null, phase: null, ownerId: c.temporaryOwnerId ?? n.ownerId, dependsOn: [], tier: "light", estDays: 1, anchor: { kind: "followup", from, days: 7, label: "Silence protocol: retro within seven calendar days" }, recoveryFrom: undefined, clubDeadlineOverride: null, officialDeadline: null, clubDeadline: null, latestStart: null, status: "unclaimed", acceptedOn: null, createdOn: from, assignedOn: from, completedOn: undefined, lastUpdate: null, draftLink: null, waitingOn: null, ruleIds: [], why: "Record what blocked the handover and what we can improve together.", source: "SEO Ghost Owner Protocol · day 10" }
+  return {
+    id: `retro:${c.id}`, title: `Review the handover: ${n.title}`, eventId: null, stepKey: null, phase: null,
+    fn: n.fn, ownerId: c.temporaryOwnerId ?? n.ownerId, approverRoleId: n.approverRoleId,
+    consultedRoleIds: n.consultedRoleIds, informedRoleIds: n.informedRoleIds, dependsOn: [], tier: "light", estDays: 1,
+    anchor: { kind: "followup", from, days: 7, label: "Silence protocol: retro within seven calendar days" },
+    clubDeadlineOverride: null, officialDeadline: null, clubDeadline: null, latestStart: null, ruleIds: [],
+    status: "unclaimed", acceptedOn: null, createdOn: from, assignedOn: from, lastUpdate: null, draftLink: null, waitingOn: null,
+    why: "Record what blocked the handover and what we can improve together.", source: "SEO Ghost Owner Protocol · day 10",
+  }
 }
 
 type Stage = { day: number; kind: "reminder" | "private_check" | "suggest_owner" | "recovery" }

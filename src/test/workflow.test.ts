@@ -179,6 +179,21 @@ describe("private ten-day silence walkthrough", () => {
     expect(jump.notifications).toEqual(daily.notifications)
     expect(advanceClock(jump, 1).protocolLog.filter(e => e.nodeId === "t-silence")).toHaveLength(5)
   })
+  it("gives a generated handover review fresh work instead of inheriting the source task's private evidence", () => {
+    const base = clockCase()
+    const source: Node = {
+      ...base.nodes[0],
+      externalLinks: [{ label: "Private evidence", url: "https://example.test/evidence" }],
+      workflowSource: { runId: "past-run", templateId: "past-template", templateVersion: 1, templateStepId: "past-step" },
+      taskWork: { version: 2, revision: 1, files: [], submissions: [], drafts: [{ authorId: "jordan", details: "Original working notes", attachmentIds: [], savedOn: base.today }] },
+      targetDates: { version: 1, revision: 1, changes: [] },
+    }
+    const result = advanceClock({ ...base, nodes: [source] }, 10)
+    const retro = result.nodes.find(node => node.id.startsWith("retro:"))!
+    expect(retro).toMatchObject({ status: "unclaimed", draftLink: null, dependsOn: [] })
+    for (const field of ["taskWork", "externalLinks", "targetDates", "workflowSource"]) expect(retro).not.toHaveProperty(field)
+    expect(result.nodes.find(node => node.id === source.id)?.taskWork).toEqual(source.taskWork)
+  })
   it("an owner reply stops the current case; past messages remain as private history", () => {
     const day5 = advanceClock(clockCase(), 5)
     const reply = reducer({ ...day5, viewerId: "jordan" }, { type: "replyTask", nodeId: "t-silence", reply: "waiting", input: { waitingOn: "School or vendor approval" } })
