@@ -23,10 +23,10 @@ function presidentLine(s: DemoState): string {
 }
 
 export default function PermissionsSettings() {
-  const { state, trySave } = useStore()
+  const { state, confirmSave } = useStore()
   const president = isPresidentAs(state)
   const overrides = permissionOverridesOf(state)
-  const { value, set, status } = useSectionSave<PermissionMap>({ saved: overrides, save: permissions => trySave({ type: "savePermissions", permissions, explicitOverrides: true }) })
+  const { value, set, status } = useSectionSave<PermissionMap>({ saved: overrides, save: permissions => confirmSave({ type: "savePermissions", permissions, explicitOverrides: true }) })
   const [review, setReview] = useState<{ bundle: PermissionBundle; roleId: string } | null>(null)
   const others = grantableRoles(state), presidentRole = state.roles.find(r => r.fn === "president")
   const canReset = president && Object.keys(overrides).length > 0

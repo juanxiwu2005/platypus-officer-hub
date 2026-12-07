@@ -66,13 +66,15 @@ function consequence(state: DemoState, op: CommandOp, row: Row): string {
 }
 
 export default function ChangeReview({ change, onNudge }: { change: ChangeSet; onNudge: (id: string) => void }) {
-  const { state, dispatch, tryCommitPlan, getState } = useStore()
+  const { state, tryCommitPlan, getState } = useStore()
   const navigate = useNavigate()
   const rail = useRail()
   const ops = change.ops as CommandOp[]
   const listed = ops.flatMap((op, index) => ownCard(op) ? [] : [index])
   const [rows, setRows] = useState<Record<number, Row>>(() => Object.fromEntries(listed.map(i => [i, startRow(state, change, ops[i], i)])))
   const [applyError, setApplyError] = useState("")
+  const [saving, setSaving] = useState(false)
+  const awaiting = useRef(false)
   const applyErrorBox = useRef<HTMLParagraphElement>(null)
   useEffect(() => { if (applyError) applyErrorBox.current?.focus() }, [applyError])
   const patch = (i: number, p: Partial<Row>) => setRows(prev => ({ ...prev, [i]: { ...prev[i], ...p } }))
@@ -81,6 +83,23 @@ export default function ChangeReview({ change, onNudge }: { change: ChangeSet; o
   const fromForm = !!change.formInputs
   const onlyEvent = ticked.length === 1 && ops[ticked[0]].op === "create_event"
   const ctx = commandContext(state)
+
+  function save(actions: Extract<Action, { type: "reviewChange" }>[], completed?: () => void) {
+    if (awaiting.current || !actions.length) return
+    const finish = (saved: boolean) => {
+      awaiting.current = false
+      setSaving(false)
+      if (saved) completed?.()
+      else setApplyError("These changes could not be saved. Try again.")
+    }
+    setApplyError("")
+    const result = tryCommitPlan(actions)
+    if (result instanceof Promise) {
+      awaiting.current = true
+      setSaving(true)
+      void result.then(finish, () => finish(false))
+    } else finish(result)
+  }
 
   function apply() {
     const now = getState()
@@ -95,24 +114,22 @@ export default function ChangeReview({ change, onNudge }: { change: ChangeSet; o
       .map(i => rows[i].ticked
         ? { type: "reviewChange", id: change.id, index: i, decision: "applied", op: rows[i].op, human: humanFor(change, i, rows[i]) }
         : { type: "reviewChange", id: change.id, index: i, decision: "rejected" })
-    if (!actions.length) return
-    if (!tryCommitPlan(actions)) {
-      setApplyError("These changes could not be saved in this browser. Try again.")
-      applyErrorBox.current?.focus()
-      return
-    }
-    setApplyError("")
     const made = actions.find(a => a.decision === "applied" && ops[a.index].op === "create_event")?.index
-    if (made === undefined) return
-    const eventId = `${change.id}:${made}`, workflow = rows[made].workflow
-    setTimeout(() => {
-      navigate(`/events?event=${encodeURIComponent(eventId)}`)
-      // Manual workflows are ready to execute directly; the plan check runs for the saved standard workflows.
-      const version = workflow && findWorkflowTemplateVersion(now, workflow.templateId, workflow.templateVersion)
-      if (version?.kind !== "custom") rail.requestReview(eventId, { waitForEventPage: true })
-    }, 0)
+    save(actions, () => {
+      if (made === undefined) return
+      const eventId = `${change.id}:${made}`, workflow = rows[made].workflow
+      setTimeout(() => {
+        navigate(`/events?event=${encodeURIComponent(eventId)}`)
+        // Manual workflows are ready to execute directly; the plan check runs for the saved standard workflows.
+        const version = workflow && findWorkflowTemplateVersion(getState(), workflow.templateId, workflow.templateVersion)
+        if (version?.kind !== "custom") rail.requestReview(eventId, { waitForEventPage: true })
+      }, 0)
+    })
   }
-  const discard = () => pendingRows.forEach(i => dispatch({ type: "reviewChange", id: change.id, index: i, decision: "rejected" }))
+  const discard = () => {
+    const now = getState()
+    save(pendingRows.filter(i => canApplyOp(now, ops[i])).map(i => ({ type: "reviewChange", id: change.id, index: i, decision: "rejected" })))
+  }
 
   const count = listed.length
   const heading = fromForm ? "Check before you create" : `${count} ${count === 1 ? "change" : "changes"} from your message`
@@ -129,7 +146,7 @@ export default function ChangeReview({ change, onNudge }: { change: ChangeSet; o
         return <li key={i} className={`review-row${off ? " is-off" : ""}`} data-testid="review-row">
           <div className="review-line">
             {pending
-              ? <input type="checkbox" aria-label={`Apply: ${label}`} checked={row.ticked} disabled={!allowed} onChange={e => patch(i, { ticked: e.target.checked, error: "" })} />
+              ? <input type="checkbox" aria-label={`Apply: ${label}`} checked={row.ticked} disabled={!allowed || saving} onChange={e => patch(i, { ticked: e.target.checked, error: "" })} />
               : <span className="review-done" aria-hidden="true">{review === "applied" ? "✓" : "–"}</span>}
             <span className={`review-mark ${isNew(op) ? "is-new" : "is-edit"}`} aria-hidden="true">{isNew(op) ? "+" : "~"}</span>
             <span className="review-text"><b>{label}</b>
@@ -149,8 +166,8 @@ export default function ChangeReview({ change, onNudge }: { change: ChangeSet; o
       })}</ul>
       {applyError && <p ref={applyErrorBox} className="small late-text" role="alert" tabIndex={-1}>{applyError}</p>}
       {pendingRows.length > 0 && <div className="action-row review-actions">
-        <button type="button" className="btn" onClick={discard}>Discard</button>
-        <button type="button" className="btn btn-primary" disabled={!ticked.length} onClick={apply}>{onlyEvent ? "Create event" : `Apply ${ticked.length} ${ticked.length === 1 ? "change" : "changes"}`}</button>
+        <button type="button" className="btn" disabled={saving} onClick={discard}>Discard</button>
+        <button type="button" className="btn btn-primary" disabled={!ticked.length || saving} onClick={apply}>{saving ? "Saving…" : onlyEvent ? "Create event" : `Apply ${ticked.length} ${ticked.length === 1 ? "change" : "changes"}`}</button>
       </div>}
       {pendingRows.length === 0 && /AI/.test(change.source ?? "") && <Feedback id={change.id} text={change.sentence + " · " + JSON.stringify(change.ops)} />}
     </>}

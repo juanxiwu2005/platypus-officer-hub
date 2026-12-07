@@ -320,6 +320,73 @@ describe("club API", () => {
     expect((await call(db, "actions", "t-pres", { clubId, actions: [{ type: "setAi", enabled: true }] })).body).toMatchObject({ reason: "busy" })
   })
 
+  it("rolls back every action in an atomic request but keeps independent accepted actions", async () => {
+    const { db, clubId } = await withClub()
+    const actions: Action[] = [{ type: "saveClubProfile", profile: { name: "Fictional New Name" } }, { type: "reset" }]
+    const rejected = (await call(db, "actions", "t-pres", { clubId, actions, atomic: true })).body as ActionsResponse
+    expect(rejected.refused).toEqual([0, 1])
+    expect(rejected.snapshot.state.org.name).toBe("Fictional Robotics Guild")
+    expect(db.writes).toBe(0)
+    const independent = (await call(db, "actions", "t-pres", { clubId, actions })).body as ActionsResponse
+    expect(independent.refused).toEqual([1])
+    expect(independent.snapshot.state.org.name).toBe("Fictional New Name")
+    expect(db.writes).toBe(1)
+  })
+
+  it("replays an acknowledged write without a second save or exposing its private receipt", async () => {
+    const { db, clubId } = await withClub()
+    const actions: Action[] = [{ type: "saveClubProfile", profile: { name: "Fictional Club Replay" } }]
+    const mutationId = "aaaabbbb-1234-4321-8765-ffffeeee1111"
+    const first = await call(db, "actions", "t-pres", { clubId, actions, atomic: true, mutationId })
+    expect(first.status).toBe(200)
+    expect(JSON.stringify(first.body)).not.toContain(mutationId)
+    expect(JSON.stringify(db.clubs.get(clubId)?.state)).toContain(mutationId)
+    const after = await call(db, "actions", "t-pres", { clubId, actions: [{ type: "saveClubProfile", profile: { name: "Newer fictional name" } }] })
+    expect(after.status).toBe(200)
+    const replay = (await call(db, "actions", "t-pres", { clubId, actions, atomic: true, mutationId })).body as ActionsResponse
+    expect(replay.refused).toEqual([])
+    expect(replay.snapshot.state.org.name).toBe("Newer fictional name")
+    const read = await call(db, "load", "t-pres", undefined, { club: clubId })
+    expect(JSON.stringify(read.body)).not.toContain(mutationId)
+    expect(db.writes).toBe(2)
+    expect((await call(db, "actions", "t-pres", { clubId, actions: [{ type: "reset" }], mutationId })).status).toBe(400)
+    expect(db.writes).toBe(2)
+  })
+
+  it("merges different profile fields and refuses a stale write to the same field", async () => {
+    const { db, clubId } = await withClub()
+    const save = async (action: Action) => (await call(db, "actions", "t-pres", { clubId, actions: [action], atomic: true })).body as ActionsResponse
+    const name = "Fictional Workshop Guild"
+    const mission = "Learn to build imaginary robots."
+    const prior = db.clubs.get(clubId)!.state.org
+    expect((await save({ type: "saveClubProfile", profile: { name }, expected: { name: prior.name } })).refused).toEqual([])
+    const edited = await save({ type: "saveClubProfile", profile: { mission }, expected: { mission: prior.mission } })
+    expect(edited.snapshot.state.org).toMatchObject({ name, mission })
+    const stale = await save({ type: "saveClubProfile", profile: { name: "Stale name" }, expected: { name: prior.name } })
+    expect(stale.refused).toEqual([0])
+    expect(stale.snapshot.state.org).toMatchObject({ name, mission })
+  })
+
+  it("refuses new browser-only task files and allows an acknowledged text submission", async () => {
+    const { db, clubId } = await withClub()
+    const row = db.clubs.get(clubId)!
+    const seed = seedDemo(undefined, "v2")
+    const node = { ...seed.nodes.find(n => n.stepKey === "venue")!, eventId: null, ownerId: "p-c-pres", ownerVersion: 0, status: "accepted" as const }
+    row.state = { ...row.state, nodes: [node] }
+    const action = {
+      type: "saveTaskWork", nodeId: node.id,
+      input: { details: "Fictional booking reference", attachments: [], submit: true, expectedOwnerId: "p-c-pres", expectedOwnerVersion: 0, expectedRevision: 0 },
+    } satisfies Action
+    const withFile = { ...action, input: { ...action.input, attachments: [{ id: "file-1", name: "booking.txt", size: 5, blobKey: "local-only" }] } }
+    const post = async (change: Action) => (await call(db, "actions", "t-pres", { clubId, actions: [change], atomic: true })).body as ActionsResponse
+    expect((await post(withFile)).refused).toEqual([0])
+    expect((await post({ ...action, authorization: { kind: "legacy", token: "fictional" } })).refused).toEqual([0])
+    expect(db.writes).toBe(0)
+    const accepted = await post(action)
+    expect(accepted.refused).toEqual([])
+    expect(accepted.snapshot.state.nodes[0].taskWork?.submissions[0]).toMatchObject({ details: "Fictional booking reference", attachmentIds: [] })
+  })
+
   it("moves the club's date forward to today when a day has passed", async () => {
     const { db, clubId } = await withClub()
     const later = Date.UTC(2026, 11, 6, 18)

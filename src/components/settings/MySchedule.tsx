@@ -11,11 +11,11 @@ import { ExtraDaysFields, type MyFields } from "./MyPreferencesForm"
 export function MySchedule({ value, set, editable, showBuffer }: {
   value: MyFields; set: (patch: Partial<MyFields>) => void; editable: boolean; showBuffer: boolean
 }) {
-  const { state, trySave } = useStore()
+  const { state, confirmSave } = useStore()
   const { person } = useViewer()
   const { value: delay, set: setDelay, status } = useSectionSave({
     saved: personalDelay(person.latestStartReminderDelay),
-    save: days => trySave({ type: "saveReminderDelay", personId: person.id, days }),
+    save: days => confirmSave({ type: "saveReminderDelay", personId: person.id, days }),
   })
   const tasks = state.nodes.filter(node => node.ownerId === person.id && node.status !== "done" && node.latestStart && node.latestStart >= state.today)
     .sort((a, b) => a.latestStart!.localeCompare(b.latestStart!))

@@ -31,13 +31,13 @@ export default function MySettings() {
 }
 
 function MyPreferences() {
-  const { state, trySave, exportData } = useStore()
+  const { state, confirmSave, exportData } = useStore()
   const { person, role } = useViewer()
   const view = myView(person, role?.fn)
   const editable = can(state, "profile.editOwn")
   const { value, set, status } = useSectionSave<MyFields>({
     saved: myFields(profilePatch(person)),
-    save: (fields, before) => trySave({ type: "saveProfile", personId: person.id, patch: changedFields(before, fields), fieldsOnly: true }),
+    save: (fields, before) => confirmSave({ type: "saveProfile", personId: person.id, patch: changedFields(before, fields), fieldsOnly: true }),
   })
   const change = (patch: Partial<MyFields>) => set(v => ({ ...v, ...patch }))
   const props = { value, set: change }

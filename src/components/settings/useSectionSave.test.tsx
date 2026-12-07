@@ -115,4 +115,26 @@ describe("useSectionSave", () => {
     expect(rebaseDraft({ a: 1, b: 2 }, { a: 1, b: 1 }, { a: 5, b: 1 })).toEqual({ a: 5, b: 2 })
     expect(rebaseDraft("typed", "base", "saved")).toBe("typed")
   })
+
+  it("waits for a shared save, preserves edits made during it, and shows refusal without discarding the draft", async () => {
+    const initial = { name: "Fictional Club", mission: "Start here" }
+    let answer: (result: SaveResult) => void = () => {}
+    const save = vi.fn(() => new Promise<SaveResult>(resolve => { answer = resolve }))
+    const hook = renderHook(({ saved }: { saved: Club }) => useSectionSave({ saved, save }), { initialProps: { saved: initial } })
+    act(() => hook.result.current.set(v => ({ ...v, name: "First name" }), true))
+    expect(hook.result.current.status.kind).toBe("pending")
+    expect(hook.result.current.flush()).toBe(false)
+    act(() => hook.result.current.set(v => ({ ...v, name: initial.name }), true))
+    expect(save).toHaveBeenCalledTimes(1)
+    hook.rerender({ saved: { name: "First name", mission: "Edited elsewhere" } })
+    await act(async () => answer(OK))
+    expect(save).toHaveBeenCalledTimes(2)
+    expect(save).toHaveBeenLastCalledWith(
+      { name: initial.name, mission: "Edited elsewhere" },
+      { name: "First name", mission: "Edited elsewhere" },
+    )
+    await act(async () => answer({ ok: false, reason: "storage", message: "Server did not save" }))
+    expect(hook.result.current.status.kind).toBe("failed")
+    expect(hook.result.current.value).toEqual({ name: initial.name, mission: "Edited elsewhere" })
+  })
 })

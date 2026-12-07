@@ -4,6 +4,7 @@ import type { DemoState } from "../data/types"
 import type { TestToolKind } from "../data/store"
 import type { ActionsResponse, BootstrapResponse, ClubError, ClubErrorReason, ClubSnapshot, LoadResponse, MeResponse, SeatsResponse, TestToolResponse } from "./contract"
 import { actorFor, applyForPerson, catchUpToday, claimableSeat, dateIn, DEFAULT_TIME_ZONE, mayTestViewAs, mayUseTestTools, moveClubClock, newClub, personalize, rebuildClub, validActions, type Actor, type TestGate } from "./core"
+import { mutationHash, mutationReceipt, withMutationReceipt, withoutMutationReceipts } from "./mutations"
 
 /**
  * /api/club/* without the network (server migration step 1). netlify/functions/club.mts reads the request and passes the
@@ -172,23 +173,42 @@ export async function handleClub(req: ClubRequest, db: ClubDb): Promise<Reply> {
       return ok({ ok: true, snapshot: snapshot(loaded.row, member.person_id, gateFor(req, loaded.row), loaded.actor, req.now) } satisfies LoadResponse)
     }
     case "actions": {
-      const body = req.body as { clubId?: unknown; actions?: unknown; actAs?: unknown } | undefined
+      const body = req.body as { clubId?: unknown; actions?: unknown; actAs?: unknown; atomic?: unknown; mutationId?: unknown } | undefined
       const clubId = typeof body?.clubId === "string" ? body.clubId : ""
       if (!UUID.test(clubId) || !validActions(body?.actions)) return fail("invalid")
       const actions = body.actions
+      if (body.atomic !== undefined && typeof body.atomic !== "boolean") return fail("invalid")
+      const atomic = body.atomic === true
+      const mutationId = body.mutationId
+      if (mutationId !== undefined && (typeof mutationId !== "string" || !UUID.test(mutationId))) return fail("invalid")
       const member = await db.membership(user.id, clubId)
       if (!member) return fail("not_member")
       let refused: number[] = []
+      let missingSeat = false
       const seen: { actor: Actor } = { actor: { ok: false } }
       const saved = await saveWith(db, clubId, (state, row) => {
+        missingSeat = !state.people.some(person => person.id === member.person_id)
+        if (missingSeat) return null
         // Test-mode member switching: an actAs the server does not allow refuses the whole request rather than running as the seat.
         seen.actor = actorFor(state, member.person_id, body.actAs, gateFor(req, row))
         if (!seen.actor.ok) return null
+        const hash = mutationId ? mutationHash(atomic, seen.actor.personId, actions) : null
+        if (mutationId) {
+          const receipt = mutationReceipt(state, mutationId, user.id, req.now)
+          if (receipt) {
+            if (receipt.hash !== hash) return null
+            refused = receipt.refused
+            return state
+          }
+        }
         const r = applyForPerson(state, seen.actor.personId, actions, req.now)
-        refused = r.refused
-        return r.state
-      }, req.now, () => note(member.person_id, actions.map(a => a.type), seen.actor))
-      if (saved === "refused") return fail("invalid")
+        refused = atomic && r.refused.length ? actions.map((_, i) => i) : r.refused
+        const next = refused.length === actions.length ? state : r.state
+        return mutationId && hash && next !== state
+          ? withMutationReceipt(next, { id: mutationId, userId: user.id, hash, refused, at: req.now }, state)
+          : next
+      }, req.now, () => note(member.person_id, actions.filter((_, i) => !refused.includes(i)).map(a => a.type), seen.actor))
+      if (saved === "refused") return fail(missingSeat ? "not_member" : "invalid")
       if (!saved) return fail("busy")
       return ok({ ok: true, snapshot: snapshot(saved.row, member.person_id, gateFor(req, saved.row), seen.actor, req.now), refused } satisfies ActionsResponse)
     }
@@ -276,7 +296,7 @@ async function loadForMember(req: ClubRequest, db: ClubDb, member: MemberRow, au
 function snapshot(row: Pick<ClubRow, "id" | "version" | "state">, personId: string, gate: TestGate, actor: Actor, serverNow: number): ClubSnapshot {
   const actingAs = actor.ok ? actor.actingAs : undefined
   return {
-    clubId: row.id, version: row.version, serverNow, personId, state: personalize(row.state, actingAs ?? personId, personId),
+    clubId: row.id, version: row.version, serverNow, personId, state: personalize(withoutMutationReceipts(row.state), actingAs ?? personId, personId),
     ...(actingAs ? { actingAs } : {}),
     ...(mayTestViewAs(row.state, personId, gate) ? { testViewAs: true } : {}),
     ...(mayUseTestTools(row.state, personId, gate) ? { testTools: true } : {}),

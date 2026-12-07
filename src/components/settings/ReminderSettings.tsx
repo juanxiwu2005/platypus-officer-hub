@@ -22,7 +22,7 @@ const names = ["First", "Second", "Third", "Fourth", "Fifth", "Sixth", "Seventh"
 const ruleName = (index: number) => index < names.length ? `${names[index]} reminder` : `Reminder ${index + 1}`
 
 export default function ReminderSettings() {
-  const { state, trySave, getState, confirmDispatch } = useStore()
+  const { state, confirmSave, getState, confirmDispatch } = useStore()
   const { person } = useViewer()
   const rail = useOptionalRail()
   const readOnly = useManagedBy("reminders.edit")
@@ -41,7 +41,7 @@ export default function ReminderSettings() {
     save: draft => {
       const current = getState().org.settings
       const dueChanged = draft.taskDueDays !== clubTaskDueDays(current)
-      return trySave({ type: "saveClubRules", rules: {
+      return confirmSave({ type: "saveClubRules", rules: {
         ...(dueChanged ? { taskDueDays: draft.taskDueDays } : {}),
         ...(dueChanged || JSON.stringify(draft.reminderRules) !== JSON.stringify(reminderRulesOf(current)) ? { reminderRules: draft.reminderRules } : {}),
         ...(draft.planningBufferDays !== (current.planningBufferDays ?? current.clubBufferBusinessDays) ? { planningBufferDays: draft.planningBufferDays } : {}),

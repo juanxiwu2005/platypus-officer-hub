@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react"
-import type { SaveResult } from "../../data/store"
+import { SAVE_MESSAGES, type SaveResult } from "../../data/store"
 import { sameJson } from "../../lib/sameJson"
 
 /*
@@ -38,7 +38,7 @@ export function changedFields<T extends object>(before: T, next: T): Partial<T> 
 }
 
 export function useSectionSave<T>({ saved, save, delay = 500, rebase = rebaseDraft }: {
-  saved: T; save: (value: T, before: T) => SaveResult; delay?: number; rebase?: (draft: T, base: T, saved: T) => T
+  saved: T; save: (value: T, before: T) => SaveResult | Promise<SaveResult>; delay?: number; rebase?: (draft: T, base: T, saved: T) => T
 }) {
   const saves = useContext(SettingsSaves)
   const [value, setValue] = useState<T>(() => structuredClone(saved))
@@ -48,6 +48,7 @@ export function useSectionSave<T>({ saved, save, delay = 500, rebase = rebaseDra
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
   /** A save is waiting for its timer. */
   const pending = useRef(false)
+  const awaiting = useRef(false)
   const retryStorage = useRef<(() => boolean) | null>(null)
   /** The draft holds something the store does not have: typed and not yet saved, refused, or not stored. */
   const dirty = useRef(false)
@@ -59,39 +60,84 @@ export function useSectionSave<T>({ saved, save, delay = 500, rebase = rebaseDra
 
   const put = useCallback((next: T) => { latest.current.value = next; setValue(next) }, [])
 
+  const complete = useCallback((result: SaveResult | Promise<SaveResult>, finish: (result: SaveResult) => boolean) => {
+    if (!(result instanceof Promise)) return finish(result)
+    awaiting.current = true
+    setStatus({ kind: "pending" })
+    const settle = (settled: SaveResult) => {
+      awaiting.current = false
+      finish(settled)
+    }
+    void result.then(settle, () => settle({ ok: false, reason: "storage", message: SAVE_MESSAGES.server }))
+    return false
+  }, [])
+
   const commit = useCallback(function commit(next: T): boolean {
     if (timer.current) { clearTimeout(timer.current); timer.current = null }
+    if (awaiting.current) { pending.current = true; return false }
     pending.current = false
     retryStorage.current = null
-    const before = latest.current.saved
+    const before = base.current
     if (same(next, before)) { dirty.current = false; setStatus({ kind: "idle" }); return true }
     const result = latest.current.save(next, before)
-    if (result.ok) {
-      dirty.current = false
-      own.current = { sent: next }
-      const undo = (): boolean => {
-        retryStorage.current = null
-        const back = latest.current.save(before, next)
-        if (back.ok) { own.current = null; dirty.current = false; put(structuredClone(rebase(before, next, latest.current.saved))); setStatus({ kind: "idle" }) }
-        else if (back.reason === "storage") { retryStorage.current = undo; setStatus({ kind: "failed", message: back.message, retry: undo }); return false }
-        else setStatus({ kind: "refused", message: back.message })
-        return true
+    return complete(result, outcome => {
+      if (result instanceof Promise) {
+        const current = latest.current.value
+        const hasNewEdits = !same(current, next)
+        // The server reply can update the store before or after React renders this section.
+        // Merge accepted edits into the baseline before sending any edits typed while waiting.
+        const confirmed = outcome.ok ? rebase(next, before, latest.current.saved) : latest.current.saved
+        base.current = confirmed
+        const follow = rebase(current, outcome.ok && hasNewEdits ? next : before, confirmed)
+        if (!same(current, follow)) put(structuredClone(follow))
+        if (pending.current && hasNewEdits) {
+          if (!timer.current) return commit(latest.current.value)
+          setStatus({ kind: "pending" })
+          return false
+        }
+        pending.current = false
       }
-      setStatus({ kind: "saved", undo })
-    } else if (result.reason === "storage") {
-      dirty.current = true
-      const retry = () => commit(latest.current.value)
-      retryStorage.current = retry
-      setStatus({ kind: "failed", message: result.message, retry })
-      return false
-    } else {
-      dirty.current = true
-      setStatus({ kind: "refused", message: result.message })
-    }
-    return true
-  }, [put, rebase])
+      if (outcome.ok) {
+        dirty.current = false
+        own.current = { sent: next }
+        const undo = (): boolean => {
+          retryStorage.current = null
+          const atUndo = latest.current.value
+          const reversing = latest.current.save(before, next)
+          return complete(reversing, back => {
+            if (back.ok) {
+              own.current = null
+              dirty.current = pending.current
+              const restored = rebase(before, next, latest.current.saved)
+              if (reversing instanceof Promise) base.current = restored
+              put(structuredClone(rebase(latest.current.value, atUndo, restored)))
+              if (pending.current) return timer.current ? false : commit(latest.current.value)
+              setStatus({ kind: "idle" })
+            } else if (back.reason === "storage") {
+              retryStorage.current = undo
+              setStatus({ kind: "failed", message: back.message, retry: undo })
+              return false
+            } else setStatus({ kind: "refused", message: back.message })
+            return true
+          })
+        }
+        setStatus({ kind: "saved", undo })
+      } else if (outcome.reason === "storage") {
+        dirty.current = true
+        const retry = () => commit(latest.current.value)
+        retryStorage.current = retry
+        setStatus({ kind: "failed", message: outcome.message, retry })
+        return false
+      } else {
+        dirty.current = true
+        setStatus({ kind: "refused", message: outcome.message })
+      }
+      return true
+    })
+  }, [complete, put, rebase])
 
   const flush = useCallback(() => {
+    if (awaiting.current) return false
     if (pending.current) return commit(latest.current.value)
     return retryStorage.current?.() ?? true
   }, [commit])
@@ -112,6 +158,7 @@ export function useSectionSave<T>({ saved, save, delay = 500, rebase = rebaseDra
   // The saved value changed underneath: follow it (see the comment at the top).
   const savedKey = JSON.stringify(saved)
   useEffect(() => {
+    if (awaiting.current) return
     const from = base.current
     base.current = saved
     const mine = own.current

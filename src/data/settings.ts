@@ -148,7 +148,7 @@ const PERMISSION_KEYS = ["eventCreators", "eventCreatorIds", "eventCreatorRoleId
 
 /** The part saves. Each changes only its own fields and checks only its own fields. */
 export type SectionSaveAction =
-  | { type: "saveClubProfile"; profile: Partial<ClubProfile> }
+  | { type: "saveClubProfile"; profile: Partial<ClubProfile>; expected?: Partial<ClubProfile> }
   /**
    * Settings › People & teams: the roles, and with them the teams (DECISIONS §4, REVIEW §3). `teams` and `roleTeams` are optional;
    * when one is given, the other defaults to what is stored. Without them, a role new to the club starts in its default team.
@@ -181,8 +181,17 @@ const mergedProfile = (s: DemoState, patch: Partial<ClubProfile>): ClubProfile =
   const p = defined(patch)
   return { name: p.name ?? s.org.name, mission: p.mission ?? s.org.mission, goals: p.goals ?? s.org.goals, planningNotes: p.planningNotes ?? s.org.workspace.planningNotes }
 }
-export function clubProfileProblem(s: DemoState, patch: Partial<ClubProfile>): string | null {
+export function clubProfileProblem(s: DemoState, patch: Partial<ClubProfile>, expected?: Partial<ClubProfile>): string | null {
   if (!patch || typeof patch !== "object") return "Nothing to save."
+  if (expected !== undefined) {
+    if (!expected || typeof expected !== "object" || Array.isArray(expected)) return "Nothing to save."
+    const current = mergedProfile(s, {})
+    const fields = Object.keys(expected) as (keyof ClubProfile)[]
+    if (fields.some(key => Object.hasOwn(patch, key) && !sameJson(
+      current[key],
+      typeof expected[key] === "string" && (key === "name" || key === "mission") ? expected[key].trim() : expected[key],
+    ))) return "This club profile changed meanwhile. Review your edits and save again."
+  }
   const m = mergedProfile(s, patch)
   if (!nonempty(m.name, 80)) return "Enter a club name (up to 80 characters)."
   if (!nonempty(m.mission, 300)) return "Enter a club mission (up to 300 characters)."
@@ -313,7 +322,7 @@ export function whyRefused(s: DemoState, a: SaveAction): SaveRefusal | null {
   const capability: Capability = a.type === "saveRoles" || a.type === "saveDirectory" ? "roles.edit" : a.type === "saveClubRules" ? "reminders.edit" : "club.edit"
   if (!can(s, capability)) return { reason: "denied", message: LEADS_ONLY_MESSAGE }
   switch (a.type) {
-    case "saveClubProfile": return invalid(clubProfileProblem(s, a.profile))
+    case "saveClubProfile": return invalid(clubProfileProblem(s, a.profile, a.expected))
     case "saveRoles": return invalid(rolesProblem(s, a.roles) ?? (a.teams !== undefined || a.roleTeams !== undefined ? teamsProblem(s, a.roles, a.teams ?? s.org.workflowTeams, a.roleTeams ?? s.org.workflowRoleTeams ?? {}) : null))
     case "saveDirectory": return invalid(directoryProblem(s, a.entries)?.message ?? null)
     case "saveClubRules": return invalid(clubRulesProblem(s, a.rules))
@@ -361,8 +370,8 @@ function cleanRules(s: DemoState, settings: OrgSettings): OrgSettings {
 }
 
 /** Settings → Club: name, mission, goals and planning notes. */
-export function saveClubProfile(s: DemoState, profile: Partial<ClubProfile>): DemoState {
-  if (whyRefused(s, { type: "saveClubProfile", profile })) return s
+export function saveClubProfile(s: DemoState, profile: Partial<ClubProfile>, expected?: Partial<ClubProfile>): DemoState {
+  if (whyRefused(s, { type: "saveClubProfile", profile, expected })) return s
   const m = mergedProfile(s, profile)
   return { ...s, org: { ...s.org, name: m.name.trim(), mission: m.mission.trim(), goals: structuredClone(m.goals), workspace: { ...s.org.workspace, planningNotes: m.planningNotes } } }
 }
@@ -438,7 +447,7 @@ export function withLocalCalendarLinks(s: DemoState, read: (personId: string) =>
 /** The store's reducer for the part saves. */
 export function applySectionSave(s: DemoState, a: SectionSaveAction): DemoState {
   switch (a.type) {
-    case "saveClubProfile": return saveClubProfile(s, a.profile)
+    case "saveClubProfile": return saveClubProfile(s, a.profile, a.expected)
     case "saveRoles": return saveRoles(s, a.roles, a.teams, a.roleTeams)
     case "saveDirectory": return saveDirectory(s, a.entries)
     case "saveClubRules": return saveClubRules(s, a.rules)

@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest"
 import { seedDemo } from "../../data/seed"
 import { reducer, type Action } from "../../data/store"
 import type { DemoState } from "../../data/types"
-import type { ActionsResponse, ClubSnapshot, TestToolResponse } from "../contract"
+import type { ActionsRequest, ActionsResponse, ClubSnapshot, TestToolResponse } from "../contract"
 import { ClubApiError, type ClubApi } from "./api"
 import { ClubSync, type SyncStatus } from "./sync"
 
@@ -12,7 +12,7 @@ const CLUB = "aaaaaaaa-0000-4000-8000-000000000001"
 const base = () => seedDemo(undefined, "v2")
 const snap = (state: DemoState, version: number): ClubSnapshot => ({ clubId: CLUB, version, personId: state.viewerId, state })
 
-type Pending = { actions: Action[]; actAs?: string; resolve: (r: ActionsResponse) => void; reject: (e: unknown) => void }
+type Pending = { actions: Action[]; actAs?: string; options?: Pick<ActionsRequest, "atomic" | "mutationId">; resolve: (r: ActionsResponse) => void; reject: (e: unknown) => void }
 type PendingTest = { kind: string; date?: string; resolve: (r: TestToolResponse) => void; reject: (e: unknown) => void }
 
 function scriptedApi() {
@@ -23,7 +23,7 @@ function scriptedApi() {
     bootstrap: async () => ({ ok: true, email: null, snapshot: null }),
     me: async () => { throw new Error("unused") },
     load: async club => { loads.push(club); return { ok: true, unchanged: true, version: 0 } },
-    actions: (_club, actions, actAs) => new Promise((resolve, reject) => calls.push({ actions, actAs, resolve, reject })),
+    actions: (_club, actions, actAs, options) => new Promise((resolve, reject) => calls.push({ actions, actAs, options, resolve, reject })),
     create: async action => ({ ok: true, snapshot: snap(reducer(base(), action), 1) }),
     seats: async () => { throw new Error("unused") },
     join: async () => { throw new Error("unused") },
@@ -139,10 +139,36 @@ describe("ClubSync", () => {
     sync.send([{ type: "setAi", enabled: true }])
     expect(calls).toHaveLength(1)
     waits[0]()
-    expect(calls[1].actions).toEqual([{ type: "setAi", enabled: false }, { type: "setAi", enabled: true }])
+    expect(calls[1].actions).toEqual([{ type: "setAi", enabled: false }])
+    expect(calls[1].options).toEqual(calls[0].options)
     calls[1].reject(new ClubApiError(401, "signin", "again"))
     await tick()
     expect(sync.status).toEqual({ kind: "signin" })
+  })
+
+  it("keeps a reviewed group intact and waits for the whole verdict", async () => {
+    const { api, calls } = scriptedApi()
+    const start = base()
+    const sync = new ClubSync(api, snap(start, 1))
+    sync.send([{ type: "setAi", enabled: false }])
+    const group: Action[] = [
+      { type: "saveClubProfile", profile: { name: "Fictional Club Review" } },
+      { type: "saveClubProfile", profile: { mission: "A confirmed mission." } },
+    ]
+    const completed = vi.fn()
+    const plan = sync.confirmPlan(group).then(completed)
+    sync.send([{ type: "setAi", enabled: true }])
+    expect(calls).toHaveLength(1)
+    calls[0].resolve({ ok: true, snapshot: snap(start, 2), refused: [] })
+    await tick()
+    expect(calls[1]).toMatchObject({ actions: group, options: { atomic: true, mutationId: expect.any(String) } })
+    expect(completed).not.toHaveBeenCalled()
+    calls[1].resolve({ ok: true, snapshot: snap(start, 2), refused: [0, 1] })
+    await plan
+    expect(completed).toHaveBeenCalledWith(false)
+    expect(calls[2].actions).toEqual([{ type: "setAi", enabled: true }])
+    expect(calls[2].options?.mutationId).not.toEqual(calls[1].options?.mutationId)
+    sync.stop()
   })
 
   it("before the club exists, sends only completeSetup, without the sample scenario, and then follows the new club", async () => {
