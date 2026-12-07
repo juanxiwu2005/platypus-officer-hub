@@ -11,7 +11,7 @@ export interface ViewAs {
   /** Whether "View as" may be used: always in the browser demo; in server mode only while the server allows it. */
   allowed: boolean
   /** Show the app as this person; null (or `me`) goes back to your own view. */
-  switchTo: (personId: string | null) => Promise<TestViewResult>
+  switchTo: (personId: string | null) => TestViewResult | Promise<TestViewResult>
 }
 
 /**
@@ -23,7 +23,7 @@ export function useViewAs(): ViewAs {
   const { state, dispatch, getState } = useStore()
   const bridge = useServerSession()?.test
   const me = bridge ? bridge.ownPersonId ?? undefined : defaultViewerId(state)
-  const switchTo = useCallback(async (personId: string | null): Promise<TestViewResult> => {
+  const switchTo = useCallback((personId: string | null): TestViewResult | Promise<TestViewResult> => {
     if (bridge) return bridge.actAs(personId)
     const target = personId ?? defaultViewerId(getState())
     if (target) dispatch({ type: "setViewer", viewerId: target })

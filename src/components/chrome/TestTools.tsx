@@ -121,8 +121,10 @@ export function TestTools({ onNotice }: { onNotice: (message: string) => void })
 
   const done = () => close(true)
   const switchView = async (personId: string | null) => {
-    setBusy(true); setError("")
-    const result = await viewAs.switchTo(personId)
+    setError("")
+    const outcome = viewAs.switchTo(personId)
+    if (outcome instanceof Promise) setBusy(true)
+    const result = outcome instanceof Promise ? await outcome : outcome
     setBusy(false)
     if (result.ok) done()
     else setError(result.message)
