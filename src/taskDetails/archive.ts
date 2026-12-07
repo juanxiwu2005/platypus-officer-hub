@@ -28,7 +28,7 @@ async function mapTaskFiles(state: DemoState, mapFile: (file: TaskAttachment) =>
 }
 
 /** A complete export embeds actual bytes, including automatically saved private drafts. */
-export async function taskWorkArchive(state: DemoState): Promise<{ state: DemoState; taskDrafts: SavedTaskDraft[] }> {
+export async function taskWorkArchive(state: DemoState, draftAuthorId?: string): Promise<{ state: DemoState; taskDrafts: SavedTaskDraft[] }> {
   await flushWorkspaceDrafts(state.demoLinkKey)
   const cache = new Map<TaskAttachment, TaskAttachment>()
   async function portable(file: TaskAttachment) {
@@ -39,7 +39,7 @@ export async function taskWorkArchive(state: DemoState): Promise<{ state: DemoSt
   const archived = await mapTaskFiles(state, portable)
   const drafts = typeof indexedDB === "undefined" ? [] : await listTaskDrafts(await draftNamespace(state.demoLinkKey))
   const taskDrafts = []
-  for (const draft of drafts.filter(d => d.hasDraft)) taskDrafts.push({ ...draft, files: await Promise.all(draft.files.map(portable)) })
+  for (const draft of drafts.filter(d => d.hasDraft && (draftAuthorId === undefined || d.authorId === draftAuthorId))) taskDrafts.push({ ...draft, files: await Promise.all(draft.files.map(portable)) })
   return { state: archived, taskDrafts }
 }
 

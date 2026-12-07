@@ -80,6 +80,8 @@ export function mayNameSuccessor(s: DemoState, roleId: string, personId: string 
  * list does not count, and a reading added later is one more to read.
  */
 export function handoverLearning(s: DemoState, personId: string | null) {
+  const summary = personId && !s.learning?.[personId] ? s.handoverLearningSummary?.[personId] : undefined
+  if (summary) return summary
   const p = personId ? progressOf(s, personId) : { read: [], known: [] }
   const list = handoverReadingIds(s)
   return { read: list.filter(id => p.read.includes(id)).length, readings: list.length, cards: p.known.filter(id => REQUIRED_CARD.test(id)).length, required: REQUIRED_CARD_COUNT }

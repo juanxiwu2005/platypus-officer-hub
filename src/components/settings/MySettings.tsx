@@ -1,6 +1,7 @@
 import { useStore, useViewer } from "../../data/store"
 import { blockedReason, can } from "../../data/capabilities"
 import { profilePatch } from "../../data/settings"
+import { useServerSession } from "../../server/session"
 import { RoleCard } from "../SettingsForms"
 import { AppearanceSetting } from "./AppearanceSetting"
 import { ProfileFields, myFields, type MyFields } from "./MyPreferencesForm"
@@ -33,6 +34,7 @@ export default function MySettings() {
 function MyPreferences() {
   const { state, confirmSave, exportData } = useStore()
   const { person, role } = useViewer()
+  const exportAllowed = !useServerSession()?.test?.actingAs
   const view = myView(person, role?.fn)
   const editable = can(state, "profile.editOwn")
   const { value, set, status } = useSectionSave<MyFields>({
@@ -53,7 +55,7 @@ function MyPreferences() {
     {view.appearance && <div className="my-group form-stack"><AppearanceSetting /></div>}
     <div className="my-group form-stack">
       <h3>Data</h3>
-      <div className="action-row"><button type="button" className="btn" data-testid="export-data" onClick={exportData}>Export my data</button></div>
+      <div className="action-row"><button type="button" className="btn" data-testid="export-data" disabled={!exportAllowed} onClick={exportData}>Export my data</button></div>
     </div>
   </SettingsSection>
 }

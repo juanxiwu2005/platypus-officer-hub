@@ -1,3 +1,4 @@
+import { scheduleForDisplay } from "../engine/memberSchedule"
 import { tickPresidentHandoff, withoutPresidentHandoffReviews, type PresidentHandoffItem } from "./presidentHandoff"
 import { changeHandoff, repairLegacyHandoff, withSanitizedChecklists, withSanitizedMeetings, type HandoffAction } from "./handoff"
 import { changePlaybook, playbookOf, type PlaybookAction } from "./playbook"
@@ -19,7 +20,7 @@ import type { Channel, NudgeVia } from "./types"
 import { SCHEMA_VERSION, seedDemo } from "./seed"
 import { clearLocalDocs } from "../lib/localDocs"
 import { readCalendarLink } from "../lib/calendarLink"
-import { applySchedule, computeSchedule, topoOrder, type Schedule } from "../engine/schedule"
+import { applySchedule, topoOrder, type Schedule } from "../engine/schedule"
 import { buildEventNodes, CORE_EVENT_STEP_KEYS, EVENT_STEPS, orgSteps } from "../engine/playbooks"
 import { archiveWorkflowTemplate, restoreArchivedWorkflowTemplate, restoreWorkflowTemplateVersion, newWorkflowTemplate, saveWorkflowTemplateDraft, publishWorkflowTemplate, duplicateWorkflowTemplate, setDefaultWorkflowTemplate, discardWorkflowTemplateDraft, restoreWorkflowPreset, withStandardTemplateName } from "./workflowTemplates"
 import { applySetupTeams, ensureWorkflowPresetTeams, withWorkflowTeams } from "./workflowTeamDefaults"
@@ -1374,6 +1375,7 @@ const DEMO_CLOCK_MAX_DAYS = 366
  * `testTool` runs a test tool on the server (POST /api/club/test/*): the browser's own reset, setup and clock actions are refused there.
  */
 export interface RemoteStore {
+  readonly ownPersonId?: string | null
   send(actions: readonly Action[]): void
   automaticReminderNow?(): number | null
   confirm(action: Action): Promise<boolean>
@@ -1558,8 +1560,19 @@ export function StoreProvider({ children, initial, initialLog, remote }: { child
   const getLog = useCallback(() => rootRef.current!.log, [])
   const downloadCurrent = useCallback(() => {
     setExportError(false); setExportPartial(false)
-    void downloadExport(rootRef.current!.app, rootRef.current!.log).then(r => { if (!r.complete) setExportPartial(true) }).catch(() => setExportError(true))
-  }, [])
+    const { app, log } = rootRef.current!
+    const ownPersonId = remote?.ownPersonId
+    if (remote && (!ownPersonId || ownPersonId !== app.viewerId)) { setExportError(true); return }
+    const download = async () => {
+      if (!ownPersonId) return downloadExport(app, log)
+      const { preparePersonalExport } = await import("./personalExport")
+      const at = Date.now()
+      const result = await preparePersonalExport(app, ownPersonId, log, at)
+      downloadText(`platypus-personal-${new Date(at).toISOString().slice(0, 10)}.json`, JSON.stringify(result.data, null, 2))
+      return result
+    }
+    void download().then(r => { if (!r.complete) setExportPartial(true) }).catch(() => setExportError(true))
+  }, [remote])
   const exportData = useCallback(() => {
     logUi({ type: "ui.export", payload: { entries: rootRef.current!.log.length + 1 } })
     downloadCurrent()
@@ -1594,7 +1607,7 @@ export function StoreProvider({ children, initial, initialLog, remote }: { child
     return { ok: true }
   }, [remote, resetHere, persistAction])
   const persistenceFailed = saveFailed || held
-  const automaticReminders = useAutomaticReminders(root.app, held, getState, tryDispatch, automaticNow)
+  const automaticReminders = useAutomaticReminders(root.app, held || (!!remote && !can(root.app, "reminders.edit")), getState, tryDispatch, automaticNow)
   // The log is left out of the value on purpose: a click must not re-render every screen that reads the store.
   const serverBacked = !!remote
   const value = useMemo(() => ({ state: root.app, serverBacked, persistenceFailed, automaticReminders, dispatch, tryDispatch, confirmDispatch, tryCommitPlan, trySave, confirmSave, registerSettingsSave, saveProblem, getState, reset, testTool, getLog, logUi, exportData }), [root.app, serverBacked, persistenceFailed, automaticReminders, dispatch, tryDispatch, confirmDispatch, tryCommitPlan, trySave, confirmSave, registerSettingsSave, saveProblem, getState, reset, testTool, getLog, logUi, exportData])
@@ -1636,7 +1649,7 @@ export function useStore(): StoreValue {
 /** The engine's full result (dates, explanations, issues). Recomputed only when the state changes. */
 export function useSchedule(): Schedule {
   const { state } = useStore()
-  return useMemo(() => computeSchedule(state), [state])
+  return useMemo(() => scheduleForDisplay(state), [state])
 }
 
 /** Convenience selectors */
