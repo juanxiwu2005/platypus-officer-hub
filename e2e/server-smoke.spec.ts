@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises"
 import { gzipSync } from "node:zlib"
 import { expect, test } from "@playwright/test"
 import { seedDemo } from "../src/data/seed"
@@ -15,9 +16,16 @@ const authHeaders = {
 
 test.skip(process.env.VITE_PLATYPUS_SERVER !== "on", "Requires the signed-in build")
 
-test("signs in with one bootstrap and confirms a settings edit before showing Saved", async ({ page }) => {
+test("signs in with one bootstrap, exports private work and confirms settings saves", async ({ page }) => {
   const now = Date.now()
   const state = seedDemo(dateIn(DEFAULT_TIME_ZONE, now), "v2")
+  const priorWork = "Prior work known only after explicit export."
+  const teammateWork = "A teammate's previous work."
+  state.nodes[0] = { ...state.nodes[0], taskWork: { version: 2, revision: 3, files: [], drafts: [], submissions: [
+    { id: "earlier-self", details: priorWork, authorId: state.viewerId, savedOn: state.today, ownerVersion: 0, attachmentIds: [] },
+    { id: "earlier-teammate", details: teammateWork, authorId: state.people.find(person => person.id !== state.viewerId)!.id, savedOn: state.today, ownerVersion: 0, attachmentIds: [] },
+    { id: "latest-self", details: "Current work", authorId: state.viewerId, savedOn: state.today, ownerVersion: 0, attachmentIds: [] },
+  ] } }
   const row: ClubRow = { id: clubId, name: state.org.name, invite_code: "8d534f27-d02a-454d-a9ef-7c0418d02421", state, version: 1, timezone: DEFAULT_TIME_ZONE }
   const member = { club_id: clubId, person_id: state.viewerId, is_admin: true }
   const user = { id: "fictional-officer", aud: "authenticated", role: "authenticated", email, app_metadata: {}, user_metadata: {}, created_at: new Date(now).toISOString() }
@@ -53,7 +61,8 @@ test("signs in with one bootstrap and confirms a settings edit before showing Sa
       await route.fulfill({ status: 503, json: { configured: false } })
       return
     }
-    const op = url.pathname.slice("/api/club/".length) as ClubOp
+    const path = url.pathname.slice("/api/club/".length)
+    const op = (path === "personal-task-export" ? "personal_task_export" : path) as ClubOp
     operations.push(op)
     const auth = request.headers().authorization
     const body = request.method() === "POST" ? request.postDataJSON() : undefined
@@ -91,15 +100,25 @@ test("signs in with one bootstrap and confirms a settings edit before showing Sa
   expect(loginBytes.reduce((total, bytes) => total + bytes, 0)).toBeLessThan(150_000)
   await form.locator('input[type="email"]').fill(email)
   await form.locator('input[type="password"]').fill("fictional-password")
+  const bootstrap = page.waitForResponse(response => response.url().endsWith("/api/club/bootstrap"))
   await form.locator('button[type="submit"]').click()
   await expect(page.getByTestId("reminder-centre")).toBeVisible()
   await expect(page.getByTestId("server-account")).toContainText(email)
   expect(operations.filter(op => op === "bootstrap" || op === "me")).toEqual(["bootstrap"])
+  expect(await (await bootstrap).text()).not.toContain(priorWork)
 
   await page.goto("/#/settings?tab=me")
   const settings = page.getByTestId("my-settings")
   await expect(settings.getByRole("heading", { name: "Schedule", exact: true })).toBeVisible()
   await expect(settings.getByTestId("calendar-sync")).toHaveCount(0)
+  const personalExport = page.waitForEvent("download")
+  await settings.getByTestId("export-data").click()
+  const archived = await personalExport
+  expect(archived.suggestedFilename()).toMatch(/^platypus-personal-/)
+  const exported = await readFile(await archived.path(), "utf8")
+  expect(exported).toContain(priorWork)
+  expect(exported).not.toContain(teammateWork)
+  expect(operations.filter(op => op === "personal_task_export")).toHaveLength(2)
   const name = settings.getByLabel("Fictional name")
   const write = page.waitForRequest(request => request.url().endsWith("/api/club/actions") && request.postDataJSON()?.actions?.some((action: { type: string }) => action.type === "saveProfile"))
   await name.fill("Preview Fixture")
