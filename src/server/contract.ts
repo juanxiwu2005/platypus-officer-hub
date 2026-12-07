@@ -22,6 +22,8 @@ export interface ClubSnapshot {
   testViewAs?: boolean
   /** The test tools (reset, start fresh, move clock) are allowed: PLATYPUS_TEST_TOOLS on, a test club, and the president seat. */
   testTools?: boolean
+  /** Private file storage is enabled for the current deployment. */
+  taskFiles?: boolean
 }
 
 export interface Membership {

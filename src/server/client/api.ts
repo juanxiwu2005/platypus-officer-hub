@@ -1,6 +1,7 @@
 import type { Action, TestToolKind } from "../../data/store"
 import { PlaybookImportError, type ImportRequest } from "./playbookImport"
 import type { ActionsRequest, ActionsResponse, BootstrapResponse, ClubError, ClubSnapshot, CreateRequest, LoadResponse, MeResponse, SeatsResponse, TestToolResponse } from "../contract"
+import type { SharedTaskAttachment, TaskAttachment } from "../../taskDetails/contracts"
 
 /** The browser's calls to /api/club/* (server migration step 1). Each carries the signed-in account's access token. */
 
@@ -12,6 +13,8 @@ export class ClubApiError extends Error {
 
 export interface ClubApi {
   playbookImport?: ImportRequest
+  uploadTaskFile?(clubId: string, nodeId: string, ownerVersion: number, file: TaskAttachment, bytes: Blob): Promise<SharedTaskAttachment>
+  downloadTaskFile?(clubId: string, nodeId: string, attachmentId: string): Promise<Blob>
   me(): Promise<MeResponse>
   bootstrap(preferredClubId?: string, signal?: AbortSignal): Promise<BootstrapResponse>
   /** `actAs`: test-mode member switching, the person to load the club as (the server ignores it unless it allows it). */
@@ -35,8 +38,8 @@ const IMPORT_WAIT_MS = 35_000
  */
 export function clubApi(token: () => Promise<string | null>, base = "/api/club", refresh?: () => Promise<"ok" | "gone" | "offline">): ClubApi {
   const offline = () => new ClubApiError(0, "network", "Platypus could not reach the server.")
-  async function call<T>(path: string, body?: unknown, { anonymous = false, again = true, signal }: {
-    anonymous?: boolean; again?: boolean; signal?: AbortSignal
+  async function call<T>(path: string, body?: unknown, { anonymous = false, again = true, signal, upload, download }: {
+    anonymous?: boolean; again?: boolean; signal?: AbortSignal; upload?: { blob: Blob; name: string }; download?: boolean
   } = {}): Promise<T> {
     if (signal?.aborted) throw offline()
     let t = await token()
@@ -54,9 +57,11 @@ export function clubApi(token: () => Promise<string | null>, base = "/api/club",
       const timeout = AbortSignal.timeout(isPlaybookImport ? IMPORT_WAIT_MS : WAIT_MS)
       const abort = signal && typeof AbortSignal.any === "function" ? AbortSignal.any([signal, timeout]) : timeout
       res = await fetch(`${base}/${path}`, {
-        method: body === undefined ? "GET" : "POST",
-        headers: { ...(t ? { authorization: `Bearer ${t}` } : {}), ...(body === undefined ? {} : { "content-type": "application/json" }) },
-        body: body === undefined ? undefined : JSON.stringify(body),
+        method: upload === undefined && body === undefined ? "GET" : "POST",
+        headers: { ...(t ? { authorization: `Bearer ${t}` } : {}), ...(upload
+          ? { "content-type": "application/octet-stream", "x-task-file-name": encodeURIComponent(upload.name) }
+          : body === undefined ? {} : { "content-type": "application/json" }) },
+        body: upload?.blob ?? (body === undefined ? undefined : JSON.stringify(body)),
         signal: abort,
       })
     } catch {
@@ -66,7 +71,14 @@ export function clubApi(token: () => Promise<string | null>, base = "/api/club",
     if (res.status === 401 && t && again && refresh) {
       const r = await refresh()
       if (r === "offline") throw offline()
-      if (r === "ok") return call(path, body, { anonymous, again: false, signal })
+      if (r === "ok") return call(path, body, { anonymous, again: false, signal, upload, download })
+    }
+    if (res.ok && download) {
+      if (res.headers.get("content-type")?.split(";")[0] !== "application/octet-stream"
+        || res.headers.get("content-disposition")?.split(";")[0] !== "attachment") {
+        throw new ClubApiError(503, "unavailable", "The server did not return the requested file.")
+      }
+      return await res.blob() as T
     }
     let data: unknown = null
     try { data = await res.json() } catch { /* not JSON: handled below */ }
@@ -81,6 +93,19 @@ export function clubApi(token: () => Promise<string | null>, base = "/api/club",
   }
   return {
     playbookImport: (path, body) => call(path, body),
+    uploadTaskFile: async (clubId, nodeId, ownerVersion, file, bytes) => {
+      const result = await call<{ attachment?: SharedTaskAttachment }>(`task-files?${new URLSearchParams({
+        club: clubId, node: nodeId, id: file.id, ownerVersion: String(ownerVersion),
+      })}`, undefined, { upload: { blob: bytes, name: file.name } })
+      const saved = result.attachment
+      if (!saved || saved.id !== file.id || saved.name !== file.name || saved.size !== file.size || saved.storage !== "club") {
+        throw new ClubApiError(503, "unavailable", "The server did not confirm the file upload.")
+      }
+      return { id: saved.id, name: saved.name, size: saved.size, storage: "club" }
+    },
+    downloadTaskFile: (clubId, nodeId, attachmentId) => call(`task-files?${new URLSearchParams({
+      club: clubId, node: nodeId, id: attachmentId,
+    })}`, undefined, { download: true }),
     me: () => call("me"),
     bootstrap: (preferred, signal) => call(preferred ? `bootstrap?club=${encodeURIComponent(preferred)}` : "bootstrap", undefined, { signal }),
     load: (clubId, since, actAs, seat) => call(`load?${new URLSearchParams({

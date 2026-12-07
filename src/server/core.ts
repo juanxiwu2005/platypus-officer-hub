@@ -4,7 +4,9 @@ import { clubDraft } from "../data/settings"
 import { isOfficer, isPresident } from "../data/permissions"
 import { can, withPermissionMap } from "../data/capabilities"
 import { withWorkflowTeams } from "../data/workflowTeamDefaults"
-import type { DemoState } from "../data/types"
+import type { DemoState, Node } from "../data/types"
+import type { TaskAttachment } from "../taskDetails/contracts"
+import { taskWork } from "../taskDetails/data"
 import { withStandardTemplateName } from "../data/workflowTemplates"
 import { validDate } from "../lib/commands"
 import { daysBetween } from "../lib/dates"
@@ -78,7 +80,9 @@ export const isAction = (value: unknown): value is Action => typeof value === "o
  * and its index reported in `refused`. A club stored before the permissions map is migrated first (withPermissionMap), so the
  * rights it runs with are exactly the ones it had. The stored viewerId is not meaningful on the server; the result keeps the person's id.
  */
-export function applyForPerson(state: DemoState, personId: string, actions: readonly Action[], now = 0): { state: DemoState; refused: number[] } {
+export function applyForPerson(state: DemoState, personId: string, actions: readonly Action[], now = 0,
+  acceptsNewFile?: (node: Node, file: TaskAttachment) => boolean,
+): { state: DemoState; refused: number[]; attachedIds: string[] } {
   // A club saved before the permissions map gets it first, from its older fields, as the browser does on load (capabilities.ts).
   // Stored data from an older build: the browser's load path runs the same migrations (store.tsx normalizeLoadedDemo).
   // Teams: the same one-time migration as the browser's load (withWorkflowTeams), so both modes place roles alike (REVIEW §3).
@@ -86,6 +90,7 @@ export function applyForPerson(state: DemoState, personId: string, actions: read
   // and the reminder timeline is filled from the reminder limit (DECISIONS §7a, §7b).
   let current: DemoState = { ...withWorkflowTeams(withPermissionMap(withStandardTemplateName(withOrgSettingsDefaults(state)))), viewerId: personId }
   const refused: number[] = []
+  const attachedIds: string[] = []
   actions.forEach((raw, index) => {
     if (!isAction(raw) || SERVER_REFUSED_ACTIONS.has(raw.type)) { refused.push(index); return }
     if ((raw.type === "recordReminderBatch" || raw.type === "recordReminderDigests") && !can(current, "reminders.edit")) { refused.push(index); return }
@@ -95,21 +100,32 @@ export function applyForPerson(state: DemoState, personId: string, actions: read
     if ((raw.type === "saveTaskWork" || raw.type === "updateTaskTarget") && raw.authorization !== undefined) { refused.push(index); return }
     if (raw.type === "publishWorkflowTemplate" && !raw.expectedDraft) { refused.push(index); return }
     let next: DemoState
+    let additions: TaskAttachment[] = []
     try {
+      if (raw.type === "restoreEventNodes") {
+        // A chart-undo request may not recreate task work from a browser-provided copy.
+        const currentIds = new Set(current.nodes.filter(node => node.eventId === raw.eventId).map(node => node.id))
+        if (raw.nodes.some(node => !currentIds.has(node.id) && node.taskWork !== undefined)) { refused.push(index); return }
+      }
       if (raw.type === "saveTaskWork" && raw.input.attachments.length) {
-        // A browser-held file is not available to other accounts. Only already stored references may be retained.
-        const files = current.nodes.find(node => node.id === raw.nodeId)?.taskWork?.files ?? []
-        if (!raw.input.attachments.every(file => files.some(known => sameJson(known, file)))) { refused.push(index); return }
+        const node = current.nodes.find(node => node.id === raw.nodeId)
+        const work = node && taskWork(node)
+        const visibleIds = new Set([...(work?.submissions ?? []), ...(work?.drafts.filter(draft => draft.authorId === personId) ?? [])].flatMap(record => record.attachmentIds))
+        const files = work?.files.filter(file => visibleIds.has(file.id)) ?? []
+        additions = raw.input.attachments.filter(file => !files.some(known => sameJson(known, file)))
+        // Shared submissions can add only reserved and verified cloud references. Older references can still be retained.
+        if (additions.length && (!node || !raw.input.submit || !additions.every(file => acceptsNewFile?.(node, file)))) { refused.push(index); return }
       }
       next = reducer(current, serverAction(raw, personId))
     } catch { refused.push(index); return }
     next = stampAutomaticActivation(current, next, now)
     if (next === current) { refused.push(index); return }
+    attachedIds.push(...additions.map(file => file.id))
     // A reducer path that changes who is viewing would act for someone else next time.
     current = { ...next, viewerId: personId }
   })
   // Nothing applied: the stored club is not rewritten just for the migration (its older fields still give the same rights).
-  return { state: refused.length === actions.length ? { ...state, viewerId: personId } : current, refused }
+  return { state: refused.length === actions.length ? { ...state, viewerId: personId } : current, refused, attachedIds }
 }
 
 /**

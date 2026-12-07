@@ -80,9 +80,12 @@ export function supabaseClubDb(c: SupabaseConfig, options: { testTools?: boolean
       // The database function writes only while the version is still fromVersion (compare and swap) and stores the audit row in
       // the same transaction. It returns the new version, or null when somebody saved first. p_acting_as (test-mode member
       // switching) is sent only when set, so saves keep working on a database without migration 20261203020000.
-      const version = await rest<number | null>(c, "rpc/save_club", {
+      const rpc = audit.attachmentIds?.length ? "rpc/save_club_with_task_files" : "rpc/save_club"
+      const version = await rest<number | null>(c, rpc, {
         method: "POST",
-        body: JSON.stringify({ p_club: clubId, p_from: fromVersion, p_state: state, p_name: name.slice(0, 200), p_actor: audit.userId, p_person: audit.personId, p_actions: audit.actions.slice(0, 20), ...(audit.actingAs ? { p_acting_as: audit.actingAs.slice(0, 100) } : {}) }),
+        body: JSON.stringify({ p_club: clubId, p_from: fromVersion, p_state: state, p_name: name.slice(0, 200), p_actor: audit.userId, p_person: audit.personId, p_actions: audit.actions.slice(0, 20),
+          ...(audit.attachmentIds?.length ? { p_files: audit.attachmentIds } : audit.actingAs ? { p_acting_as: audit.actingAs.slice(0, 100) } : {}),
+        }),
       })
       return typeof version === "number"
     },

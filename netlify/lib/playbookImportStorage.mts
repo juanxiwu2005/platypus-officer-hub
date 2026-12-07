@@ -10,7 +10,7 @@ const metadata = { "cache-control": "no-store" }
 
 export const digest = (data: Uint8Array) => createHash("sha256").update(data).digest("hex")
 
-export async function boundedBody(res: Response, maximum: number): Promise<Uint8Array> {
+export async function boundedBody(res: Pick<Response, "headers" | "body">, maximum: number): Promise<Uint8Array> {
   const size = Number(res.headers.get("content-length"))
   if (size > maximum) { await res.body?.cancel(); throw new RangeError("Response exceeded the permitted size") }
   const reader = res.body?.getReader(), parts: Uint8Array[] = []

@@ -1,5 +1,6 @@
 import { reducer, TEST_TOOL_MESSAGES, type Action, type RemoteStore, type TestToolRequest, type TestToolResult } from "../../data/store"
 import type { DemoState } from "../../data/types"
+import type { TaskAttachment } from "../../taskDetails/contracts"
 import { reminderActionEligible } from "../../reminders/activation"
 import { draftsAfterAction } from "../../reminders/draftLoader"
 import type { ClubSnapshot } from "../contract"
@@ -69,6 +70,19 @@ export class ClubSync implements RemoteStore {
   }
 
   get clubId(): string | null { return this.confirmed?.clubId ?? null }
+  get canUseTaskFiles(): boolean { return !this.stopped && !this.switchingView && this.actingAs === null && this.confirmed?.taskFiles === true }
+
+  async uploadTaskFile(nodeId: string, ownerVersion: number, file: TaskAttachment, bytes: Blob) {
+    const clubId = this.clubId
+    if (!clubId || !this.canUseTaskFiles || !this.api.uploadTaskFile) throw new Error("Shared task file upload is unavailable.")
+    return this.api.uploadTaskFile(clubId, nodeId, ownerVersion, file, bytes)
+  }
+
+  async downloadTaskFile(nodeId: string, attachmentId: string) {
+    const clubId = this.clubId
+    if (!clubId || !this.canUseTaskFiles || !this.api.downloadTaskFile) throw new Error("Shared task file download is unavailable.")
+    return this.api.downloadTaskFile(clubId, nodeId, attachmentId)
+  }
   get version(): number { return this.confirmed?.version ?? 0 }
   get busy(): boolean { return this.inflight.length > 0 || this.pending.length > 0 }
   /** The signed-in account's own seat in the club. */

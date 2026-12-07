@@ -12,6 +12,7 @@ import { reminderBatchContext } from "../reminders/deliveryContracts"
 import type { DemoState, Role, RoleFunction } from "../data/types"
 import type { ActionsResponse, BootstrapResponse, ClubSnapshot, LoadResponse, MeResponse, TestToolResponse } from "./contract"
 import { arizonaToday, catchUpToday, dateIn, newClub } from "./core"
+import { handleTaskFile, type TaskFileRow, type TaskFilesDb } from "./taskFiles"
 import { handleClub, SAVE_ATTEMPTS, type AuditNote, type ClubDb, type ClubOp, type ClubRow, type CreateOutcome, type JoinOutcome, type MemberRow, type TestAuditNote } from "./handler"
 
 // Server migration step 1 (docs/server-migration/PLAN.md): the club API with an in-memory database.
@@ -37,6 +38,7 @@ const setup = (): Extract<Action, { type: "completeSetup" }> => ({ type: "comple
  * It enforces one club per account as the database does (unique index on club_members.user_id, create_club and join_club).
  */
 class FakeDb implements ClubDb {
+  taskFiles?: TaskFilesDb
   clubs = new Map<string, ClubRow>()
   audits: { clubId: string; note: AuditNote | TestAuditNote }[] = []
   backups: { clubId: string; version: number; state: DemoState; name: string }[] = []
@@ -52,6 +54,11 @@ class FakeDb implements ClubDb {
     const row = this.clubs.get(clubId)!
     if (this.loseRaces > 0) { this.loseRaces--; row.version++; return false }
     if (row.version !== fromVersion) return false
+    if (audit.attachmentIds?.length) {
+      const pending = await this.taskFiles?.load(clubId, audit.attachmentIds)
+      if (!pending || pending.length !== audit.attachmentIds.length || pending.some(file => file.status !== "ready")) return false
+      for (const file of pending) file.status = "attached"
+    }
     this.writes++
     this.audits.push({ clubId, note: audit })
     this.clubs.set(clubId, { ...row, state: structuredClone(state), name, version: fromVersion + 1 })
@@ -399,6 +406,60 @@ describe("club API", () => {
     const accepted = await post(action)
     expect(accepted.refused).toEqual([])
     expect(accepted.snapshot.state.nodes[0].taskWork?.submissions[0]).toMatchObject({ details: "Fictional booking reference", attachmentIds: [] })
+  })
+
+  it("stages attachments privately, commits references with submissions, and reads them for authorized seats", async () => {
+    const { db, clubId } = await withClub()
+    const row = db.clubs.get(clubId)!
+    const seed = seedDemo(undefined, "v2")
+    const node = { ...seed.nodes.find(n => n.stepKey === "venue")!, eventId: null, ownerId: "p-c-doe", ownerVersion: 4, status: "accepted" as const }
+    row.state = { ...row.state, nodes: [node] }
+    await call(db, "join", "t-owner", { invite: INVITE, person: "p-c-doe" })
+    await call(db, "join", "t-member", { invite: INVITE, person: "p-c-vpf" })
+    const stored = new Map<string, TaskFileRow>(), objects = new Map<string, Uint8Array>()
+    db.taskFiles = {
+      async reserve(file) {
+        const existing = stored.get(file.id)
+        if (existing) return existing.sha256 === file.sha256 && existing.actor_user_id === file.actor_user_id
+          ? { outcome: "existing", row: existing } : { outcome: "invalid" }
+        const metadata = { ...file, status: "uploading" as const, expires_at: "2026-12-04T20:00:00.000Z" }
+        stored.set(file.id, metadata)
+        return { outcome: "reserved", row: metadata }
+      },
+      async upload(file, content) { objects.set(file.id, content) },
+      async ready(file) { file.status = "ready"; return true },
+      async load(club, ids) { return ids.flatMap(id => { const file = stored.get(id); return file?.club_id === club ? [file] : [] }) },
+      async download(file) { return objects.get(file.id)! },
+    }
+    const id = "aaaaaaaa-ffff-4333-8333-000000000001", name = "Fictional evidence.txt"
+    const bytes = new TextEncoder().encode("Fictional room booking note")
+    const query = new URLSearchParams({ club: clubId, node: node.id, id, ownerVersion: "4" })
+    const file = (token: string | null, content?: Uint8Array) => handleTaskFile({ token, query, content, name }, db)
+    expect((await file(null, bytes)).status).toBe(401)
+    expect((await file("t-member", bytes)).status).toBe(403)
+    expect((await file("t-owner", new Uint8Array([0]))).status).toBe(400)
+    const uploaded = await file("t-owner", bytes)
+    expect(uploaded).toMatchObject({ status: 200, body: { attachment: { id, name, size: bytes.length, storage: "club" } } })
+    expect((await file("t-owner", bytes)).body).toEqual(uploaded.body)
+    expect((await file("t-member")).status).toBe(404)
+    const attachment = { id, name, size: bytes.length, storage: "club" as const }
+    const action = {
+      type: "saveTaskWork", nodeId: node.id, input: {
+        attachments: [attachment], details: "Fictional task result", submit: true,
+        expectedRevision: 0, expectedOwnerVersion: node.ownerVersion, expectedOwnerId: node.ownerId,
+      },
+    } satisfies Action
+    const post = (token: string, change: Action) => call(db, "actions", token, { clubId, actions: [change], atomic: true })
+    expect((await post("t-pres", action)).body).toMatchObject({ refused: [0] })
+    expect((await post("t-owner", { ...action, input: { ...action.input, attachments: [{ ...attachment, name: "different.txt" }] } })).body).toMatchObject({ refused: [0] })
+    expect((await post("t-owner", { ...action, input: { ...action.input, submit: false } })).body).toMatchObject({ refused: [0] })
+    expect((await post("t-owner", action)).body).toMatchObject({ refused: [], snapshot: { taskFiles: true } })
+    expect(stored.get(id)?.status).toBe("attached")
+    expect((await file("t-member")).body).toEqual(bytes)
+    expect((await file("t-outsider")).status).toBe(404)
+    db.members = db.members.filter(member => member.user_id !== "member")
+    expect((await file("t-member")).status).toBe(404)
+    expect((await file("t-owner")).body).toEqual(bytes)
   })
 
   it("moves the club's date forward to today when a day has passed", async () => {
