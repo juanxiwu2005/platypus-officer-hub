@@ -793,6 +793,23 @@ describe("club API", () => {
   })
 })
 
+describe("Give points through the club API", () => {
+  it("saves a cheer with a long enough note for the sender and shows it to the recipient", async () => {
+    const { db, clubId } = await withClub()
+    expect((await call(db, "join", "t-successor", { invite: INVITE, person: "p-c-vpf" })).status).toBe(200)
+    const cheer = (note: string): Action => ({ type: "cheerAction", action: { kind: "send", toIds: ["p-c-vpf"], points: 150, note, card: "teamwork" } })
+    // Nine characters: the server refuses it as the form does, and nothing is written.
+    const short = await call(db, "actions", "t-pres", { clubId, actions: [cheer("Thank you")] })
+    expect((short.body as ActionsResponse).refused).toEqual([0])
+    const sent = await call(db, "actions", "t-pres", { clubId, actions: [cheer("Thanks for setting up the room.")] })
+    expect(sent.status).toBe(200)
+    expect((sent.body as ActionsResponse).refused).toEqual([])
+    expect(db.clubs.get(clubId)!.state.cheers?.cheers).toMatchObject([{ fromId: "p-c-pres", toIds: ["p-c-vpf"], points: 150, note: "Thanks for setting up the room." }])
+    const seen = await call(db, "load", "t-successor", undefined, { club: clubId })
+    expect((seen.body as { snapshot: ClubSnapshot }).snapshot.state.cheers?.cheers.map(c => c.note)).toEqual(["Thanks for setting up the room."])
+  })
+})
+
 describe("one club per account (docs/adr/0001-one-club-per-account.md)", () => {
   const SECOND_INVITE = "87654321-4321-4321-4321-cba987654321"
   const secondSetup = () => ({ ...setup(), draft: draft(seedDemo(undefined, "v2"), "o"), inviteCode: SECOND_INVITE })

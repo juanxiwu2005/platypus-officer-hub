@@ -4,6 +4,16 @@ This file lets any new AI session (or person) pick the Settings redesign up with
 
 Read first, in this order: `AGENTS.md`, `CLAUDE.md`, this file, `docs/settings-redesign/DECISIONS.md` (it overrides everything else, including `REVIEW.md` and the prototypes), then the `REVIEW.md` sections named below.
 
+## Preview 24 fix queue (from 2026-12-11)
+
+Juanxi is testing Preview 24 (branch `fix/batch1-pre-study-fixes`, PR #24) and sends issues one at a time. One Claude thread owns this queue and is the only writer to that branch; pushes of fixes are authorized, and test-fix commits continue until the GitHub checks are green. Before starting an item, compare its files with the items in progress below; items that share a file are done in one pass, and only items with no shared file run in parallel.
+
+| # | Item | Files | Status |
+|---|---|---|---|
+| 1 | Give points: one focus ring on the To field; panel kept inside the rail (a long "Also tell" option widened the grid column); an off Send explains itself (hover card with the reason, a press turns the reason red with one shake, count reads `n / 10` until the minimum) | `src/components/cheers/GiveCheer.tsx`, `src/styles/ch-01-cheers.css`, `src/test/cheersUi.test.tsx`, `src/server/handler.test.ts`, `e2e/cheers.spec.ts` | Done locally, pushing |
+
+Findings: Send was off because the note had fewer than 10 characters, not because of the database. A 10+ character cheer saves through the club API (`handler.test.ts`, "Give points through the club API"). The hosted database has only the five migrations up to `20261205010000_one_club_per_account`; the Preview uses the legacy `save_club` path, which is the same write that other actions use.
+
 ## Where things are
 
 | Thing | Value |

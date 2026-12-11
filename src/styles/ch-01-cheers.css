@@ -42,7 +42,9 @@
 .ch-empty p { margin: 0; }
 
 /* F2 · Give points */
-.ch-panel { display: grid; gap: var(--s6); padding: var(--s6) var(--s6) var(--s7); }
+/* One column that never grows past the rail: a long option in a menu (a name and its role in "Also tell") used to widen the
+   grid's automatic column, so every field ran past the right edge. */
+.ch-panel { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s6); padding: var(--s6) var(--s6) var(--s7); }
 .ch-head { display: flex; align-items: baseline; gap: var(--s5); flex-wrap: wrap; }
 .ch-title { font-size: var(--fs-lg); margin: 0; }
 .ch-left { margin-left: auto; font-size: var(--fs-sm); color: var(--muted); }
@@ -61,12 +63,14 @@
 .ch-stepper .ch-hint { margin-left: var(--s2); }
 /* One field drawn by its wrapper (avatar + menu): the wrapper takes the field size and chrome, the menu inside has none. */
 .ch-field { display: flex; align-items: center; gap: var(--s4); box-sizing: border-box; min-height: var(--control-h); border: 1px solid var(--control-line); border-radius: var(--control-r); padding: 0 0 0 var(--field-px); background: var(--surface); }
-.ch-field:focus-within { border-color: var(--accent); }
+/* The wrapper draws the one focus ring (border and --focus-ring, as every field does); the menu's own ring is removed, so the
+   avatar and the name sit inside a single outline. The extra class outranks the global :focus rule in any bundle order. */
+.ch-field:focus-within { border-color: var(--accent); box-shadow: var(--focus-ring); }
 .ch-field select { flex: 1; min-width: 0; min-height: calc(var(--control-h) - 2px); border: 0; background-color: transparent; padding-left: 0; }
-.ch-field select:focus { outline: none; }
+.ch-panel .ch-field select:focus { outline: none; box-shadow: none; }
 .ch-select { width: 100%; }
 /* "+ Add" is a chip-shaped menu among recipient chips, so it takes the chip shape and the small height. */
-.ch-add { width: auto; min-height: var(--control-h-sm); border-style: dashed; border-radius: var(--r-pill); font-size: var(--fs-sm); color: var(--muted); }
+.ch-add { width: auto; max-width: 100%; min-height: var(--control-h-sm); border-style: dashed; border-radius: var(--r-pill); font-size: var(--fs-sm); color: var(--muted); }
 .ch-more { margin-top: var(--s3); }
 .ch-recips { list-style: none; margin: 0; padding: 0; display: flex; gap: var(--s3); flex-wrap: wrap; align-items: center; }
 .ch-recips > li:not(.ch-add-li) { display: inline-flex; align-items: center; gap: var(--s3); border: 1px solid var(--line); border-radius: var(--r-pill); padding: var(--s1) var(--s1) var(--s1) var(--s1); font-size: var(--fs-sm); background: var(--surface); }
@@ -75,6 +79,11 @@
 .ch-note { width: 100%; min-height: 86px; resize: vertical; }
 .ch-note:focus { border-color: var(--accent); outline: none; box-shadow: var(--focus-ring); }
 .ch-count { display: flex; justify-content: space-between; gap: var(--s4); font-size: var(--fs-xs); color: var(--muted); margin-top: var(--s2); }
+/* Why Send is off, after a press on the off Send: red, a little heavier, and one short shake (none with Reduce Motion). */
+.ch-count .ch-problem { display: inline-block; }
+.ch-count .ch-problem.is-nudged { color: var(--late); font-weight: 600; animation: ch-shake var(--dur-slow) var(--ease-in-out); }
+@keyframes ch-shake { 20%, 60% { transform: translateX(-4px); } 40%, 80% { transform: translateX(4px); } }
+@media (prefers-reduced-motion: reduce) { .ch-count .ch-problem.is-nudged { animation: none; } }
 /* R1.1 trophy picker: one quiet tile per emoji; the chosen one is outlined. */
 .ch-styles { display: flex; gap: var(--s3); flex-wrap: wrap; }
 .ch-sw { width: 44px; height: 40px; border-radius: var(--r-sm); border: 2px solid transparent; background: var(--surface-2); display: grid; place-items: center; font-size: var(--fs-lg); cursor: pointer; }
@@ -85,7 +94,10 @@
 .ch-card-teamwork, .ch-card-party { background: var(--good-soft); }
 .ch-card-heart { background: var(--late-soft); }
 .ch-send { display: flex; align-items: center; justify-content: space-between; gap: var(--s5); flex-wrap: wrap; }
-.ch-panel .btn[disabled] { opacity: .45; cursor: not-allowed; }
+.ch-panel .btn:is([disabled], [aria-disabled="true"]) { opacity: .45; cursor: not-allowed; }
+.ch-panel .btn-primary[aria-disabled="true"]:hover { background: var(--accent); }
+/* The reason card above an off Send opens toward the left, inside the rail, since Send sits at the right edge. */
+.ch-send-btn > .hover-card { left: auto; right: 0; transform: none; }
 /* R1.1 confirmation before sending */
 .ch-confirm-text { margin: 0; }
 .ch-confirm-act { justify-content: flex-end; }

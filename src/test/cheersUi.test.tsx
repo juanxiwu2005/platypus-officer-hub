@@ -111,15 +111,42 @@ describe("Give points (F2, R1.1)", () => {
   it("keeps Send off until the note is long enough, and marks the note for the research log by a fixed name", () => {
     mount(demo("maya", []), <Opened toIds={["jordan"]} />)
     const send = screen.getByTestId("cheer-send") as HTMLButtonElement
+    const off = () => send.getAttribute("aria-disabled") === "true"
     expect(note().getAttribute("data-log-name")).toBe("cheer-note")
     expect(note().required).toBe(true)
-    expect(send.disabled).toBe(true)
+    expect(off()).toBe(true)
     fireEvent.change(note(), { target: { value: "Thanks" } })
-    expect(send.disabled).toBe(true)
+    expect(off()).toBe(true)
     expect(screen.getByTestId("cheer-problem").textContent).toBe("Write at least 10 characters.")
+    // Until the minimum, the count measures against it.
+    expect(screen.getByTestId("cheer-count").textContent).toBe("6 / 10")
     fireEvent.change(note(), { target: { value: NOTE } })
-    expect(send.disabled).toBe(false)
+    expect(off()).toBe(false)
+    expect(send.hasAttribute("aria-describedby")).toBe(false)
     expect(screen.getByText(`${NOTE.length} / 280`)).toBeTruthy()
+  })
+
+  it("explains an off Send: hovering shows the reason, and pressing it makes the reason red instead of opening the dialog", () => {
+    mount(demo("maya", []), <Opened toIds={["jordan"]} />)
+    fireEvent.change(note(), { target: { value: "Thanks" } })
+    const send = screen.getByTestId("cheer-send")
+    const problem = () => screen.getByTestId("cheer-problem")
+    // The same reason sits in the card above Send and is read with the button.
+    expect(screen.getByTestId("cheer-send-tip").textContent).toBe("Write at least 10 characters.")
+    expect(send.getAttribute("aria-describedby")).toBe(problem().id)
+    expect(problem().classList.contains("is-nudged")).toBe(false)
+    fireEvent.click(send)
+    expect(screen.queryByTestId("cheer-confirm")).toBeNull()
+    expect(problem().classList.contains("is-nudged")).toBe(true)
+    // Another reason starts quiet again; fixing the last one removes the card.
+    fireEvent.change(points(), { target: { value: "99" } })
+    expect(problem().textContent).toBe("Give at least 100 points.")
+    expect(problem().classList.contains("is-nudged")).toBe(false)
+    fireEvent.change(points(), { target: { value: "100" } })
+    fireEvent.change(note(), { target: { value: NOTE } })
+    expect(screen.queryByTestId("cheer-send-tip")).toBeNull()
+    fireEvent.click(send)
+    expect(screen.getByTestId("cheer-confirm")).toBeTruthy()
   })
 
   it("labels the note with the question and a small asterisk; screen readers hear that it is required", () => {
@@ -183,7 +210,7 @@ describe("Give points (F2, R1.1)", () => {
     for (const [typed, problem] of [["99", "Give at least 100 points."], ["150.5", "Enter whole points."], ["", "Enter whole points."], ["301", "Only 300 points left this week."]]) {
       fireEvent.change(points(), { target: { value: typed } })
       expect(screen.getByTestId("cheer-problem").textContent, typed).toBe(problem)
-      expect((screen.getByTestId("cheer-send") as HTMLButtonElement).disabled, typed).toBe(true)
+      expect(screen.getByTestId("cheer-send").getAttribute("aria-disabled"), typed).toBe("true")
     }
     // From a typed value above what is left, − goes straight to the last step that fits.
     fireEvent.change(points(), { target: { value: "420" } })
