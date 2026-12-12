@@ -33,7 +33,7 @@ export default function ClubSettings() {
     {legacyEntry && materials}
     <div className="form-grid">
       <label>Club name<input value={value.name} maxLength={80} onChange={e => set({ ...value, name: e.target.value })} /></label>
-      <div className="st-static"><span className="st-label">School</span><p>{state.org.school}<span className="st-note">Set by your school</span></p></div>
+      {state.org.school?.trim() && <div className="st-static"><span className="st-label">School</span><p>{state.org.school}<span className="st-note">Set by your school</span></p></div>}
     </div>
     <label>Club mission<textarea maxLength={300} rows={2} value={value.mission} onChange={e => set({ ...value, mission: e.target.value })} /></label>
     <label>Planning notes<textarea maxLength={2000} rows={3} value={value.planningNotes} onChange={e => set({ ...value, planningNotes: e.target.value })} /></label>

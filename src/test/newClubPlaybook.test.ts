@@ -1,10 +1,13 @@
 import { describe, expect, it } from "vitest"
 import { seedDemo } from "../data/seed"
 import { clubDraft, type ClubDraft } from "../data/settings"
-import { blankPerson, demoEmail, DUTY_TEMPLATES } from "../data/structure"
+import { blankPerson, DUTY_TEMPLATES } from "../data/structure"
 import { playbookOf } from "../data/playbook"
 import { reducer } from "../data/store"
 import type { DemoState, Role, RoleFunction } from "../data/types"
+
+/** A fictional address for a fixture officer (the app itself never makes one up). */
+const fixtureEmail = (name: string) => `${name.toLowerCase().replace(/[^a-z0-9]+/g, ".")}@example.org`
 
 // Audit D8: a brand-new club must not inherit the demo club's Playbook (answers by alex/maya/jordan/sam, role IDs of the demo club),
 // its onboarding checklist, its role terms or its earlier handoff rounds. Runs the same reducer action the Team screen dispatches.
@@ -20,7 +23,7 @@ function newClub(s: DemoState): ClubDraft {
     ["c-adv", "Faculty Advisor", "advisor", null],
   ]
   const roles: Role[] = rows.map(([id, displayName, fn, who], i) => ({ id, displayName, fn, holderId: who ? `p-${id}` : null, reportsToId: i ? "c-pres" : null, duties: DUTY_TEMPLATES[fn] }))
-  const people = rows.filter(([, , , who]) => who).map(([id, , , who]) => ({ ...blankPerson(`p-${id}`, id, who!), email: demoEmail(who!) }))
+  const people = rows.filter(([, , , who]) => who).map(([id, , , who]) => ({ ...blankPerson(`p-${id}`, id, who!), email: fixtureEmail(who!) }))
   return { name: "Fictional Robotics Guild", mission: "Build and race small robots together.", goals: [], roles, people, workspace: s.org.workspace }
 }
 
