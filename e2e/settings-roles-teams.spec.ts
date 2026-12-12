@@ -43,7 +43,7 @@ test("the chart shows each team name without step counts; a card's team menu mov
   await page.keyboard.press("Escape")
   await expect(inspector(page)).toHaveCount(0)
 
-  // Secretary moves to Marketing from the team menu on its card: the chart's areas follow, and the grouped workflow's owner picker lists Priya under Marketing.
+  // Secretary moves to Marketing from the team menu on its card: the chart's areas follow. Workflow templates name no person (Juanxi 2026-12-12).
   await page.getByRole("button", { name: "Team for Secretary: Operations", exact: true }).click()
   const menu = page.getByRole("menu", { name: "Team for Secretary" })
   await expect(menu.getByRole("menuitemradio", { name: "Operations" })).toBeFocused()
@@ -59,7 +59,8 @@ test("the chart shows each team name without step counts; a card's team menu mov
   await nav(page).getByRole("button", { name: "Event workflows", exact: true }).click()
   await expect(page.getByTestId("workflow-teams-note")).toContainText("Teams are edited in People & teams.")
   await page.getByTestId("workflow-task-contentCreation").click()
-  await expect(page.getByLabel("Who does it").locator('optgroup[label="Marketing"] option[value="r-sec"]')).toHaveText(/Priya .*Secretary/)
+  await expect(page.getByTestId("workflow-builder-details")).toBeVisible()
+  await expect(page.getByLabel("Who does it")).toHaveCount(0)
   await closeRail(page)
   await page.getByTestId("workflow-teams-note").getByRole("button", { name: "Edit teams" }).click()
   await expect(page.getByTestId("org-chart")).toBeVisible()

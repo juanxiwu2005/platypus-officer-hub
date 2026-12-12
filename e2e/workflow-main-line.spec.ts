@@ -30,7 +30,9 @@ test("the preset can lose Check-in, save a version, restore the original preset 
   const details = page.getByTestId("workflow-builder-details")
   await openAdvanced(details)
   await expect(details).toContainText("Restore Platypus preset brings it back.")
+  // Delete task sits on the first level and asks first (Juanxi 2026-12-12).
   await details.getByRole("button", { name: "Delete task", exact: true }).click()
+  await page.getByRole("dialog", { name: "Delete this task?" }).getByRole("button", { name: "Delete", exact: true }).click()
   await expect(builder.getByTestId("workflow-task-checkin")).toHaveCount(0)
   await closeRail(page)
   await settings.getByRole("button", { name: "Save version", exact: true }).click()

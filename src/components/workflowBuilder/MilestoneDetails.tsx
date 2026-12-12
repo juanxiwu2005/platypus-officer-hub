@@ -17,6 +17,7 @@ import { teamTone } from "../../engine/teamOrgChart"
 import { waitOptions, WORKFLOW_DEPENDENCIES_VISIBLE } from "./waitsFor"
 import { WaitsForCombobox } from "./WaitsForCombobox"
 import { changeTaskCondition, hasFixedCondition, taskConditionSituations } from "./taskCondition"
+import { ConfirmDialog } from "../workflowLibrary/ConfirmDialog"
 
 interface Props {
   selected: string; snapshot: BuilderSnapshot; state: DemoState; teams: BuilderTeam[]; policy: BuilderPolicy; eventDate: string; event?: Event
@@ -127,8 +128,22 @@ function TaskDetails({ step, graph, snapshot, state, teams, policy, eventDate, o
   const group = boundGroup ?? (locked ? deadlineGroupOf(graph, step.key) : null)
   const owners = ownerContext(state, teams), teamDefault = teamDefaultOwner(owners, teamId || undefined, event?.teamLeads?.[teamId])
   const ownerLabels = roleLabels(state.roles)
-  const ownerOptions = ownerGroups(owners)
+  const ownerOptions = ownerGroups(owners, teamId || undefined)
   const listedOwner = !step.ownerRoleId || ownerOptions.some(item => item.roleIds.includes(step.ownerRoleId!))
+  // Delete asks first, from the button or from Backspace / Delete (Juanxi 2026-12-12). A task that cannot go says why.
+  const [confirmDelete, setConfirmDelete] = useState(false)
+  const deleteTask = () => { setConfirmDelete(false); if (!cannotDelete && onChange(deleteBuilderStep(snapshot, step.key))) onClose() }
+  useEffect(() => {
+    if (event) return
+    const keys = (key: KeyboardEvent) => {
+      if ((key.key !== "Backspace" && key.key !== "Delete") || key.defaultPrevented || key.repeat || key.metaKey || key.ctrlKey || key.altKey) return
+      if (typingTarget(key.target) || typingTarget(document.activeElement) || document.querySelector("[aria-modal='true']")) return
+      key.preventDefault()
+      setConfirmDelete(true)
+    }
+    window.addEventListener("keydown", keys)
+    return () => window.removeEventListener("keydown", keys)
+  }, [event])
   const chooseGroup = (groupId: string) => {
     const result = setTaskDeadlineGroup(steps, graph, step.key, groupId)
     if (result.error) { setDeadlineNote({ text: result.error, error: true }); return }
@@ -138,7 +153,7 @@ function TaskDetails({ step, graph, snapshot, state, teams, policy, eventDate, o
     <label>Task name<input value={step.title} maxLength={120} onChange={event => patch({ title: event.target.value })} /></label>
     <div className="form-stack tight">
       <span className="small muted" aria-hidden="true">Team</span>
-      {teams.length ? <div className="wfb-pills" role="group" aria-label="Team">{teams.map(team => <button type="button" className={`chip wfdv-team-chip wfx-tone-${teamTone(teams, team.id) ?? "none"}`} key={team.id} aria-pressed={team.id === teamId} onClick={() => { if (team.id !== teamId) onChange(setMilestoneTaskTeam(snapshot, step.key, team.id)) }}>{team.name}</button>)}</div>
+      {teams.length ? <div className="wfb-pills" role="group" aria-label="Team">{teams.map(team => <button type="button" className={`chip wfdv-team-chip wfx-tone-${teamTone(teams, team.id) ?? "none"}`} key={team.id} aria-pressed={team.id === teamId} onClick={() => { if (team.id !== teamId) onChange(event ? setMilestoneTaskTeam(snapshot, step.key, team.id) : onTeamDefault(setMilestoneTaskTeam(snapshot, step.key, team.id), step.key)) }}>{team.name}</button>)}</div>
         : <p className="small muted">Create your club's teams in People &amp; teams first.</p>}
     </div>
     <div className="form-stack tight">
@@ -155,7 +170,7 @@ function TaskDetails({ step, graph, snapshot, state, teams, policy, eventDate, o
       </>}
       {due && <p className="small muted">Preview target: {fmtLong(due)}.</p>}
     </div>
-    <div className="form-stack tight">
+    {event ? <div className="form-stack tight">
       <label>Who does it<select value={step.teamDefaultOwner ? "__team_default__" : step.ownerRoleId ?? ""} onChange={event => {
         const value = event.target.value
         const role = state.roles.find(candidate => candidate.id === value)
@@ -169,8 +184,7 @@ function TaskDetails({ step, graph, snapshot, state, teams, policy, eventDate, o
       {step.teamDefaultOwner && <p className="small muted">{teamDefault.roleId
         ? `${teamDefault.hasLead ? "Team lead" : "Staffed team fallback"}: ${ownerOptionLabel(state, teamDefault.roleId, ownerLabels)}.`
         : "No eligible team officer. New tasks stay unassigned."}</p>}
-
-    </div>
+    </div> : <TemplateOwnerNote step={step} teamId={teamId} label={step.ownerRoleId ? ownerOptionLabel(state, step.ownerRoleId, ownerLabels) : ""} onUseTeamLead={() => patch({ ownerRoleId: null, teamDefaultOwner: true })} />}
     <WorkflowEffortInput value={step.estDays} onCommit={patch} />
     {WORKFLOW_DEPENDENCIES_VISIBLE && <WaitsForFields step={step} graph={graph} snapshot={snapshot} teams={teams} eventDate={eventDate} patch={patch} />}
     <details className="wfb-advanced">
@@ -182,12 +196,39 @@ function TaskDetails({ step, graph, snapshot, state, teams, policy, eventDate, o
         {locked && <p className="small muted">Locked by a school rule.</p>}
         {WORKFLOW_DEPENDENCIES_VISIBLE && <div className="action-row"><button type="button" className="btn small" onClick={onConnect}>Connect on canvas</button></div>}
         {!groups && <div className="action-row"><button type="button" className="btn small" onClick={() => onInsert("before")}>Add before</button><button type="button" className="btn small" onClick={() => onInsert("after")}>Add next</button></div>}
-        <button type="button" className="btn small" disabled={!!cannotDelete} title={cannotDelete ?? undefined} onClick={() => { if (!cannotDelete && onChange(deleteBuilderStep(snapshot, step.key))) onClose() }}>Delete task</button>
-        {cannotDelete && <p className="small muted">{cannotDelete}</p>}
-        {restorable && <p className="small muted">Restore Platypus preset brings it back.</p>}
       </div>
     </details>
+    <div className="form-stack tight wfb-delete-task">
+      <button type="button" className="btn small wfb-danger" disabled={!!cannotDelete} aria-keyshortcuts={event ? undefined : "Backspace Delete"} onClick={() => setConfirmDelete(true)}>Delete task</button>
+      {cannotDelete && <p className="small muted">{cannotDelete}</p>}
+      {restorable && <p className="small muted">Restore Platypus preset brings it back.</p>}
+    </div>
+    {confirmDelete && (cannotDelete
+      ? <ConfirmDialog title="This task can't be deleted" message={cannotDelete} cancelLabel="OK" onCancel={() => setConfirmDelete(false)} />
+      : <ConfirmDialog danger title="Delete this task?" message={`Are you sure you want to delete “${step.title.trim() || "this task"}”?${event ? "" : " You can undo this."}`} confirmLabel="Delete" onConfirm={deleteTask} onCancel={() => setConfirmDelete(false)} />)}
   </>
+}
+
+/** Fields where Backspace and Delete edit text, so the delete shortcut leaves them alone. */
+function typingTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false
+  if (target.isContentEditable || target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement) return true
+  return target instanceof HTMLInputElement && !["button", "checkbox", "radio", "submit", "reset", "range", "color", "file", "image"].includes(target.type)
+}
+
+/** A task moved to another team in a template follows that team's default owner. */
+function onTeamDefault(next: BuilderSnapshot, key: string): BuilderSnapshot {
+  return { ...next, steps: next.steps.map(step => step.key === key && (step.ownerRoleId || !step.teamDefaultOwner) ? { ...step, ownerRoleId: null, teamDefaultOwner: true as const } : step) }
+}
+
+/**
+ * Templates are organized by team (Juanxi 2026-12-12): who does a task is picked when an event is created, so the template asks for no
+ * person. A fixed owner from an earlier version still applies; it can be switched to the team's lead.
+ */
+function TemplateOwnerNote({ step, teamId, label, onUseTeamLead }: { step: StepTemplate; teamId: string; label: string; onUseTeamLead: () => void }) {
+  if (step.ownerRoleId && !step.teamDefaultOwner) return <p className="small muted wfb-owner-note">Owner: {label}.{teamId && <> <button type="button" className="link" onClick={onUseTeamLead}>Use team lead</button></>}</p>
+  if (!teamId) return null
+  return <p className="small muted wfb-owner-note">Owner: picked when you create an event. The team lead is suggested.</p>
 }
 
 function WaitsForFields({ step, graph, snapshot, teams, eventDate, patch }: Pick<Props, "snapshot" | "teams" | "eventDate"> & {
