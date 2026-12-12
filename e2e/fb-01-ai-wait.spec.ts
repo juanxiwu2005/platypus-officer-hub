@@ -15,7 +15,7 @@ const health = (page: Page) => page.route("**/api/health", r => r.fulfill({ json
 const answers = (page: Page) => page.evaluate(() => (JSON.parse(localStorage.getItem("platypus.v1.log") ?? "[]") as { type: string; payload?: Record<string, unknown> }[]).filter(e => e.type === "ui.answer").map(e => e.payload ?? {}))
 const scan = async (page: Page) => (await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze()).violations.map(v => `${v.id}: ${v.nodes.map(n => n.target.join(" ")).slice(0, 3).join(" ; ")}`)
 
-test("Ask: the wait counts seconds, Stop answers locally at once, and the late AI answer never appears", async ({ page }) => {
+test("Ask: the wait says what the AI is doing, Stop answers locally at once, and the late AI answer never appears", async ({ page }) => {
   test.setTimeout(45_000)
   await health(page)
   await page.route("**/api/chat", late(14_000, { cards: [{ kind: "text", text: "LATE AI ANSWER" }], source: "ai", model: "mock" }))
@@ -23,8 +23,10 @@ test("Ask: the wait counts seconds, Stop answers locally at once, and the late A
   await ask(page, "Tell me something fun about the club")
   const wait = page.getByTestId("ai-wait")
   await expect(wait).toBeVisible()
-  await expect(wait).toContainText("Thinking…")
-  await expect(wait.getByTestId("ai-wait-seconds")).toHaveText(/^[2-9] s$/, { timeout: 5_000 }) // it counts up
+  // Ask shows one short line at a time on what the AI is doing (2026-12-12), not "Thinking… N s".
+  await expect(wait.getByTestId("ai-wait-step")).toHaveText("Platypus AI is reading your question…")
+  await expect(wait.getByTestId("ai-wait-step")).toHaveText("Platypus AI is reading your club's data…", { timeout: 5_000 })
+  await expect(wait.getByTestId("ai-wait-seconds")).toHaveCount(0)
   // After 10 s: how long a complex question can take, from the server's budget in /api/health.
   await expect(wait.getByTestId("ai-wait-slow")).toHaveText("Complex questions can take up to 40 s.", { timeout: 9_000 })
   await page.getByTestId("ask-stop").click()
@@ -73,10 +75,10 @@ test("Reminder: a stalled AI endpoint does not delay the rule-written draft", as
   await page.route("**/api/nudge/draft", route => { calls++; return route.abort() })
   const ai: string[] = []
   page.on("request", r => { if (/\/api\/(?:nudge|chat|command|ask)/.test(r.url())) ai.push(r.url()) })
-  await enableUpdatedReminders(page, "review_then_self")   // the Gmail draft path; the sample club starts on review_then_auto
+  await enableUpdatedReminders(page)   // the sample club starts on review_then_auto: the email is a draft to review
   // Concept F: today's reminder is the person's combined email.
   const panel = await openEmail(page, await firstEmailRecipient(page))   // traffic-light board: the email opens in Details
-  await expect(panel.getByRole("link", { name: "Open in Gmail" })).toBeVisible()
+  await expect(panel.getByTestId("rq-person-send")).toBeVisible()
   await expect(panel.getByTestId("ai-wait")).toHaveCount(0)
   // R-S0: the email opens as an editable draft.
   await expect(panel.getByTestId("rq-draft-body")).toHaveValue(/Task due:/)
@@ -90,12 +92,11 @@ test("Reminder: available AI text is not requested or substituted into the rule 
   await health(page)
   let calls = 0
   await page.route("**/api/nudge/draft", route => { calls++; return route.fulfill({ json: { whyItMatters: "UNREQUESTED AI LINE" } }) })
-  await enableUpdatedReminders(page, "review_then_self")   // the Gmail draft path; the sample club starts on review_then_auto
+  await enableUpdatedReminders(page)   // the sample club starts on review_then_auto: the email is a draft to review
   const panel = await openEmail(page, await firstEmailRecipient(page))   // traffic-light board: the email opens in Details
   await expect(panel.getByTestId("rq-draft-body")).toHaveValue(/^\[Open task: [^\]]+\]$/m)
   await expect(panel.getByTestId("rq-draft-body")).not.toHaveValue(/UNREQUESTED AI LINE/)
   await expect(panel.getByTestId("rq-draft-subject")).not.toHaveValue(/UNREQUESTED AI LINE/)
-  expect(decodeURIComponent((await panel.getByRole("link", { name: "Open in Gmail" }).getAttribute("href"))!)).not.toContain("UNREQUESTED AI LINE")
   await expect(panel.getByTestId("ai-wait")).toHaveCount(0)
   expect(calls).toBe(0)
 })

@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react"
 import { STORAGE_KEY, useStore } from "../data/store"
-import type { Channel, DemoState } from "../data/types"
-import { canLead } from "../data/permissions"
-import { composeUrl, nudgeBlocked } from "../lib/nudges"
+import type { DemoState } from "../data/types"
+import { blockedReason, can } from "../data/capabilities"
+import { nudgeBlocked } from "../lib/nudges"
 import { emitUi } from "../lib/uiLog"
 import { buildReminderFacts, buildReminderInput, reminderPeople, reminderSenderName } from "./facts"
 import { planReminders } from "./engine"
@@ -13,7 +13,6 @@ import type { ReminderMailSnapshot, TaskAccessGrant } from "./accessContracts"
 import type { BlockedReminder } from "./contracts"
 import "./reminder-composer.css"
 
-const CHANNEL_LABEL: Record<Channel, string> = { email: "Gmail", whatsapp: "WhatsApp", sms: "Text message" }
 const BLOCKED: Record<BlockedReminder["reason"], string> = {
   no_owner: "Assign an owner before preparing this reminder.",
   unavailable_recipient: "Choose an available person with a valid contact address.",
@@ -35,15 +34,16 @@ const alreadySaved = (state: DemoState, token: string) => {
   catch { return false }
 }
 
-/** Short mail and one reusable entry. No request to an AI service is made while preparing or recording it. */
+/**
+ * Short mail and one reusable entry. No request to an AI service is made while preparing or recording it. Since "I review, then I
+ * send" was withdrawn (DECISIONS §7a), every reminder is an email that Platypus sends (simulated in this demo); there is no hand-sent draft.
+ */
 export default function ReminderComposer({ nodeId, onClose }: { nodeId: string; onClose: () => void }) {
   const { state, tryDispatch, getState, persistenceFailed } = useStore()
   const node = state.nodes.find(n => n.id === nodeId)
   const facts = buildReminderFacts(state, nodeId)
-  const [channel, setChannel] = useState<Channel>("email")
   const [grant, setGrant] = useState<TaskAccessGrant | null>(null)
   const [linkError, setLinkError] = useState("")
-  const [openedText, setOpenedText] = useState<string | null>(null)
   const [attempted, setAttempted] = useState<ReminderMailSnapshot | null>(null)
   const [recordedEntry, setRecordedEntry] = useState<{ kind: "delivery" | "nudge"; id: string } | null>(null)
   const heading = useRef<HTMLHeadingElement>(null)
@@ -59,11 +59,8 @@ export default function ReminderComposer({ nodeId, onClose }: { nodeId: string; 
   const requestId = candidate?.waitingRequestId ?? (recorded ? recordedDelivery?.waitingRequestId : undefined)
   const request = requestId ? state.reminderRuntime!.waitingRequests.find(w => w.id === requestId) : null
   const recipient = reminderPeople(state).find(p => p.id === (recorded ? attempted?.recipientId : candidate?.recipientId ?? node?.ownerId))
-  const platypusSends = state.org.settings.reminderMode === "review_then_auto" || state.org.settings.reminderMode === "auto_email"
-  const fixedEmail = platypusSends || !!requestId
-  const allowed = canLead(state)
-  const recordedByPerson = recordedDelivery ? recordedDelivery.via === "manual" : recordedNudge?.via !== "platypus"
-  const blocked = !allowed ? "Only the president or vice president can prepare reminders."
+  const allowed = can(state, "reminders.edit")
+  const blocked = !allowed ? blockedReason(state, "reminders.edit") ?? "You cannot prepare reminders."
     : !node || !facts ? "This task is unavailable."
     : persistenceFailed ? "This browser could not save your changes. Restore saving before preparing a reminder."
     : !recipient?.active ? "Choose an available task owner before preparing a reminder."
@@ -76,29 +73,27 @@ export default function ReminderComposer({ nodeId, onClose }: { nodeId: string; 
   const usable = !!grant && usableTaskAccessGrant(state, token)?.id === grant.id
   const draft = facts && recipient && grant ? buildReminderMail({ today: state.today, facts, recipient,
     taskUrl: taskAccessUrl(window.location.origin, grant, facts.eventId), candidate, request,
-    requesterName: state.people.find(p => p.id === facts.ownerId)?.name, senderName: reminderSenderName(state, platypusSends ? "platypus" : "manual"),
+    requesterName: state.people.find(p => p.id === facts.ownerId)?.name, senderName: reminderSenderName(state, "platypus"),
   }) : null
   const mail = recorded ? attempted : draft
-  const emailProblem = fixedEmail && mail && !mail.intendedEmail ? "Add a valid email address for this person before sending." : null
+  const emailProblem = mail && !mail.intendedEmail ? "Add a valid email address for this person before sending." : null
   const ready = !recorded && !blocked && !emailProblem && !!mail?.checked && usable
 
   useEffect(() => { heading.current?.focus() }, [])
-  useEffect(() => { emitUi("ui.reminder", { action: "open", nodeId, channel }) }, [nodeId])
+  useEffect(() => { emitUi("ui.reminder", { action: "open", nodeId, channel: "email" }) }, [nodeId])
   useEffect(() => {
     const escape = (event: KeyboardEvent) => { if (event.key === "Escape") onClose() }
     window.addEventListener("keydown", escape)
     return () => window.removeEventListener("keydown", escape)
   }, [onClose])
   useEffect(() => {
-    setChannel(fixedEmail ? "email" : recipient?.channel ?? "email")
-    setOpenedText(null)
     setAttempted(null)
     setRecordedEntry(null)
-  }, [nodeId, node?.ownerId, node?.ownerVersion, recipient?.id, fixedEmail])
+  }, [nodeId, node?.ownerId, node?.ownerVersion, recipient?.id])
   useEffect(() => {
     if (recorded) return
     let current = true
-    setGrant(null); setLinkError(""); setOpenedText(null)
+    setGrant(null); setLinkError("")
     if (blocked || !node || !recipient) return
     makeTaskAccessGrant(state, nodeId, candidate?.waitingRequestId).then(value => {
       if (!current) return
@@ -110,15 +105,15 @@ export default function ReminderComposer({ nodeId, onClose }: { nodeId: string; 
 
   function confirm() {
     if (!ready || !mail || !grant) return
-    const snapshot: ReminderMailSnapshot = { ...mail, channel, preparedOn: state.today, accessId: grant.id }
+    const snapshot: ReminderMailSnapshot = { ...mail, channel: "email", preparedOn: state.today, accessId: grant.id }
     setAttempted(snapshot)
     setRecordedEntry(null)
     const before = getState()
     const oldNudges = new Set(before.nudges.map(n => n.id))
     const oldDeliveries = new Set(remindersEnabled(before) ? before.reminderRuntime!.deliveries.map(d => d.id) : [])
     const saved = enabled && candidate
-      ? tryDispatch({ type: "confirmPlannedReminder", candidateId: candidate.id, via: platypusSends ? "platypus" : "manual", message: snapshot })
-      : tryDispatch({ type: "confirmNudgeSent", nodeId, channel, text: mail.text, via: platypusSends ? "platypus" : "president", message: snapshot })
+      ? tryDispatch({ type: "confirmPlannedReminder", candidateId: candidate.id, via: "platypus", message: snapshot })
+      : tryDispatch({ type: "confirmNudgeSent", nodeId, channel: "email", text: mail.text, via: "platypus", message: snapshot })
     if (!saved) return
     const after = getState()
     const delivery = remindersEnabled(after) ? after.reminderRuntime!.deliveries.find(d => !oldDeliveries.has(d.id) && sameMessage(d.message, snapshot)) : undefined
@@ -127,8 +122,6 @@ export default function ReminderComposer({ nodeId, onClose }: { nodeId: string; 
     else if (nudge) setRecordedEntry({ kind: "nudge", id: nudge.id })
   }
 
-  const fullMessage = channel === "email" ? mail?.body ?? "" : mail?.text ?? ""
-  const draftUrl = mail ? composeUrl(channel, fullMessage, mail.subject) : ""
   const preview = mail?.body.replace(`Open task: ${mail.taskUrl}`, "").trim()
   return <aside className="panel nudge-panel reminder-composer" role="dialog" aria-labelledby="nudge-heading" data-testid="nudge-panel">
     <div className="panel-head"><span className="eyebrow">Email preview</span><button type="button" className="btn btn-quiet" aria-label="Close reminder" onClick={onClose}>✕</button></div>
@@ -140,13 +133,11 @@ export default function ReminderComposer({ nodeId, onClose }: { nodeId: string; 
       {usable && <a className="btn rc-task-entry" href={mail.taskUrl} target="_blank" rel="noreferrer">Open task</a>}
     </section> : !blocked && !linkError ? <p className="small muted" role="status">Preparing your task link…</p> : null}
     {!recorded && <div className="rc-delivery">
-      {fixedEmail ? <p className="small muted">{platypusSends ? "Email simulation. No message leaves this browser." : "Email draft"}</p> : <label className="composer-channel">Preferred channel<select aria-label="Preferred channel" value={channel} onChange={event => { setChannel(event.target.value as Channel); setOpenedText(null) }}>{[...new Set([recipient?.channel ?? "email", "email", "whatsapp", "sms"] as Channel[])].map(c => <option key={c} value={c}>{CHANNEL_LABEL[c]}{c === recipient?.channel ? " · preferred" : ""}</option>)}</select></label>}
-      {ready ? platypusSends ? <button type="button" className="btn btn-primary" data-testid="approve-send" onClick={confirm}>Simulate email</button>
-        : <><a className="btn btn-primary" href={draftUrl} target={channel === "sms" ? undefined : "_blank"} rel="noreferrer" onClick={() => setOpenedText(mail!.text)}>Open {CHANNEL_LABEL[channel]} draft</a>
-          {openedText === mail?.text && <button type="button" className="btn" onClick={confirm}>I sent this reminder</button>}</>
+      <p className="small muted">Email simulation. No message leaves this browser.</p>
+      {ready ? <button type="button" className="btn btn-primary" data-testid="approve-send" onClick={confirm}>Simulate email</button>
         : <button type="button" className="btn" disabled>Reminder unavailable</button>}
     </div>}
-    {recorded ? <p className="small good-text" role="status">{recordedByPerson ? "Recorded as sent by you. The app cannot verify delivery." : "Simulated reminder recorded in this browser."}</p>
+    {recorded ? <p className="small good-text" role="status">Simulated reminder recorded in this browser.</p>
       : <>{(blocked || emailProblem || linkError) && <p className="small warn-text" role="status">{blocked ?? emailProblem ?? linkError}</p>}
         {mail && !mail.checked && !blocked && <p className="small warn-text" role="status">Review the task wording or details before preparing this message.</p>}
         {attempted && <p className="small warn-text" role="status">This reminder was not recorded. Review the latest task details before trying again.</p>}</>}

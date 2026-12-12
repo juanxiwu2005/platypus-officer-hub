@@ -1,5 +1,5 @@
-/* Settings › People & roles (concept C; Settings overhaul ②B/③B): org chart with workflow teams as coloured areas. The picked role or
-   team opens in the side panel's Details tab (Juanxi, 2026-12-02), not in a second column beside the chart. Team colours come from
+/* Settings › People & teams (concept C; Settings overhaul ②B/③B; DECISIONS §4): org chart with teams as coloured areas, where teams
+   are also edited (team chips, the team menu on each role card, the team editor). The picked role or team opens in the side panel's Details tab (Juanxi, 2026-12-02), not in a second column beside the chart. Team colours come from
    fb-10-team-tones.css (--wfx-team, same as the Workflow canvas). Positions and sizes of zones and cards are data-driven inline styles
    (src/engine/teamOrgChart.ts). Tokens only: see docs/DESIGN_TOKENS.md and AGENTS.md §6. No motion here: selecting a role is an
    everyday action. */
@@ -8,16 +8,19 @@
 .pp-body { display: grid; min-width: 0; }
 .rt-wrap { container-type: inline-size; display: grid; gap: var(--s5); min-width: 0; }
 .rt-toolbar { justify-content: flex-start; }
-.rt-main { min-width: 0; }
+.rt-main { display: grid; gap: var(--s5); min-width: 0; }
+.rt-move-status { color: var(--muted); font-size: var(--fs-sm); }
+.rt-move-status:empty { display: none; }
 .rt-inspector .rt-inspector-title { margin: 0; min-width: 0; overflow-wrap: anywhere; }
 .rt-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s5); }
 .rt-team-roles { display: grid; gap: var(--s3); margin: 0; padding: 0; list-style: none; }
 .rt-inspector p { margin: 0; }
+.rt-inspector textarea.rt-text { min-height: var(--control-h); field-sizing: content; overflow-wrap: anywhere; }
 /* A read-only field: the same label above its value as an input's label, so read-only looks like the form it stands for. */
 .rt-field { display: grid; gap: var(--s2); min-width: 0; }
 .rt-field > p { font-size: var(--fs-md); overflow-wrap: anywhere; }
 .rt-field-error { color: var(--late); }
-/* The one-line confirm when a saved role moves into or out of president, vice president or finance. */
+/* A change to the vice president designation requires explicit confirmation. */
 .rt-confirm { display: grid; gap: var(--s4); padding: var(--s5); border-radius: var(--r-sm); background: var(--warn-soft); color: var(--ink); }
 .rt-confirm p { margin: 0; }
 /* Closed roles: a sub-group under the chart. */
@@ -39,34 +42,109 @@
 .rt-scroll { min-width: 0; max-width: 100%; overflow-x: auto; padding: var(--s5); border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface-2); overscroll-behavior-x: contain; }
 .rt-scroll:focus-visible { outline: 2px solid var(--accent); outline-offset: var(--s1); }
 .rt-canvas { position: relative; margin: 0 auto; }
-.rt-lines { position: absolute; inset: 0; z-index: var(--z-base); pointer-events: none; overflow: visible; }
+.rt-lines { position: absolute; inset: 0; z-index: var(--z-raised); pointer-events: none; overflow: visible; }
 .rt-lines path { fill: none; stroke: var(--edge); stroke-width: 1.5; }
+.rt-lines path.is-selected { stroke: var(--accent); stroke-width: 2; }
 .rt-lines path.advisory { stroke-dasharray: 5 4; }
 
-/* A team's area: the same tint and edge as a Workflow lane. Opaque, so lines show only between levels. */
-.rt-zone { position: absolute; z-index: var(--z-raised); box-sizing: border-box; border: 1px solid color-mix(in srgb, var(--wfx-team) 22%, transparent); border-radius: var(--r-lg); background: color-mix(in srgb, var(--wfx-team) 11%, var(--surface)); }
-.rt-zone.is-none { --wfx-team: var(--muted); border: 1px dashed var(--edge); background: color-mix(in srgb, var(--muted) 5%, var(--surface)); }
+/* Background, lines and card controls are separate layers so the connector reaches the card edge. */
+.rt-zone[data-team-id]:not([data-team-id=""]) { cursor: pointer; }
+.rt-zone { position: absolute; border-radius: var(--r-lg); }
+.rt-zone::before { content: ""; position: absolute; inset: 0; z-index: var(--z-base); box-sizing: border-box; border: 1px solid color-mix(in srgb, var(--wfx-team) 22%, transparent); border-radius: inherit; background: color-mix(in srgb, var(--wfx-team) 11%, var(--surface)); }
+.rt-zone.is-none { --wfx-team: var(--muted); }
+.rt-zone.is-none::before { border: 1px dashed var(--edge); background: color-mix(in srgb, var(--muted) 5%, var(--surface)); }
 .rt-zone.is-selected { outline: 2px solid var(--accent); outline-offset: var(--s1); }
-.rt-pill { position: absolute; top: var(--s4); left: var(--s4); box-sizing: border-box; display: block; max-width: calc(100% - 2 * var(--s4)); min-height: 28px; padding: 0 var(--s4); border: 0; border-radius: var(--r-pill); background: color-mix(in srgb, var(--wfx-team) 20%, var(--surface)); color: color-mix(in srgb, var(--wfx-team) 72%, var(--ink)); font-size: var(--fs-sm); font-weight: 600; line-height: 28px; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.rt-pill::before { content: ""; display: inline-block; width: 6px; height: 6px; margin-right: var(--s2); border-radius: var(--r-circle); background: var(--wfx-team); vertical-align: 1px; }
+.rt-pill { position: absolute; z-index: var(--z-sticky); top: var(--s4); left: var(--s4); box-sizing: border-box; display: -webkit-box; max-width: min(calc(100% - 2 * var(--s4)), var(--rt-label-limit, 100%)); min-height: var(--control-h-sm); padding: var(--s2) var(--s4); border: 0; border-radius: var(--r-pill); background: color-mix(in srgb, var(--wfx-team) 20%, var(--surface)); color: color-mix(in srgb, var(--wfx-team) 72%, var(--ink)); font-size: var(--fs-sm); font-weight: 600; line-height: 1.25; align-content: center; text-align: left; overflow-wrap: anywhere; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 button.rt-pill { cursor: pointer; }
 button.rt-pill:hover { background: color-mix(in srgb, var(--wfx-team) 28%, var(--surface)); }
 .rt-pill:focus-visible { outline: 2px solid var(--accent); outline-offset: var(--s1); }
 .rt-zone.is-none .rt-pill { background: transparent; color: var(--muted); }
 
-/* A role: title and officer, edged in its team's colour. */
-.rt-card { position: absolute; z-index: var(--z-sticky); box-sizing: border-box; display: grid; align-content: center; gap: var(--s1); min-width: 0; padding: var(--s2); border: 2px solid var(--wfx-team); border-radius: var(--r-md); background: var(--surface); color: var(--ink); font: inherit; text-align: center; cursor: pointer; }
+/* A role: title and officer, edged in its team's colour; with the team menu button at its right end for whoever may change teams. */
+.rt-card { position: absolute; z-index: var(--z-sticky-hi); box-sizing: border-box; display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; border: 2px solid var(--wfx-team); border-radius: var(--r-md); background: var(--surface); color: var(--ink); }
+.rt-card.has-menu { grid-template-columns: minmax(0, 1fr) 32px; }
 .rt-card.is-none { --wfx-team: var(--edge); }
 .rt-card.is-advisor { border-style: dashed; }
-.rt-card > strong, .rt-card > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.25; }
-.rt-card > strong { font-size: var(--fs-md); font-weight: 600; }
-.rt-card > span { font-size: var(--fs-sm); color: var(--muted); }
-.rt-card.is-open > span { font-style: italic; }
-.rt-card:hover { background: color-mix(in srgb, var(--wfx-team) 6%, var(--surface)); }
-.rt-card[aria-pressed="true"] { box-shadow: 0 0 0 var(--s2) color-mix(in srgb, var(--wfx-team) 28%, var(--surface)); }
-.rt-card:focus-visible { outline: 2px solid var(--accent); outline-offset: var(--s2); }
+.rt-card.is-selected { box-shadow: 0 0 0 var(--s2) color-mix(in srgb, var(--wfx-team) 28%, var(--surface)); }
+.rt-card-main { display: grid; align-content: center; min-width: 0; padding: var(--s2); border: 0; border-radius: var(--r-sm); background: transparent; color: inherit; font: inherit; text-align: center; cursor: pointer; overflow: hidden; }
+.rt-card-content { display: grid; gap: var(--s1); min-width: 0; }
+.rt-card-content > strong, .rt-card-content > span:not(.rt-card-badges) { display: -webkit-box; min-width: 0; overflow: hidden; overflow-wrap: anywhere; line-height: 1.25; -webkit-box-orient: vertical; }
+.rt-card-content > strong { font-size: var(--fs-md); font-weight: 600; -webkit-line-clamp: 3; }
+.rt-card-content > span:not(.rt-card-badges) { font-size: var(--fs-sm); color: var(--muted); -webkit-line-clamp: 2; }
+.rt-card.has-menu .rt-card-main { cursor: grab; user-select: none; -webkit-touch-callout: none; }
+.rt-card.is-dragging { opacity: 0.55; }
+.rt-card.is-open .rt-card-content > span:not(.rt-card-badges) { font-style: italic; }
+.rt-designation { display: inline-block; width: fit-content; color: var(--accent-ink); font-size: var(--fs-xs); font-weight: 600; overflow-wrap: anywhere; }
+.rt-card-badges { display: grid; justify-items: center; font-size: var(--fs-xs); line-height: 1.2; }
+.rt-directory-table td:first-child > .rt-designation { display: block; }
+.rt-lead { font-style: normal; font-weight: 600; color: color-mix(in srgb, var(--wfx-team) 72%, var(--ink)); }
+.rt-card-main:hover, .rt-card-team:hover, .rt-card-team[aria-expanded="true"] { background: color-mix(in srgb, var(--wfx-team) 8%, var(--surface)); }
+.rt-card-main:focus-visible, .rt-card-team:focus-visible { outline: 2px solid var(--accent); outline-offset: var(--s1); }
+.rt-card-team { display: grid; place-items: center; min-width: 32px; min-height: 32px; padding: 0; border: 0; border-left: 1px solid var(--line); border-radius: 0 var(--r-sm) var(--r-sm) 0; background: transparent; color: var(--muted); cursor: pointer; }
+.rt-card-team svg { fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
 
+/* The team chips above the chart: every team, also one with no roles yet. */
+.rt-legend { display: flex; flex-wrap: wrap; gap: var(--s4); }
+.rt-chip { display: inline-flex; align-items: center; gap: var(--s3); min-height: 32px; max-width: 100%; padding: 0 var(--s5); border: 1px solid color-mix(in srgb, var(--wfx-team) 40%, var(--line)); border-radius: var(--r-sm); background: color-mix(in srgb, var(--wfx-team) 10%, var(--surface)); color: var(--ink); font: inherit; font-size: var(--fs-sm); font-weight: 600; overflow-wrap: anywhere; text-align: left; }
+button.rt-chip { cursor: pointer; }
+.rt-chip.is-none { --wfx-team: var(--muted); }
+button.rt-chip:hover { background: color-mix(in srgb, var(--wfx-team) 20%, var(--surface)); }
+.rt-chip[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--wfx-team); }
+.rt-chip:focus-visible { outline: 2px solid var(--accent); outline-offset: var(--s1); }
+.rt-chip-count { flex: none; font-weight: 500; color: var(--muted); }
+.rt-dot { flex: none; width: 8px; height: 8px; border-radius: var(--r-circle); background: var(--wfx-team); }
+.is-none > .rt-dot { --wfx-team: var(--muted); }
 
-/* ---- Contact list: the read-only Team tag. ---- */
-.rt-tag { display: inline-block; max-width: 18ch; padding: var(--s1) var(--s4); border-radius: var(--r-pill); background: color-mix(in srgb, var(--wfx-team) 16%, var(--surface)); color: color-mix(in srgb, var(--wfx-team) 72%, var(--ink)); font-size: var(--fs-sm); font-weight: 600; line-height: 1.4; vertical-align: middle; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* The team menu of a role card: fixed under its button, over the page. */
+.rt-menu { position: fixed; z-index: var(--z-menu); box-sizing: border-box; display: grid; width: 240px; max-height: calc(100vh - 2 * var(--s6)); overflow-y: auto; padding: var(--s2); border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); box-shadow: var(--shadow); }
+.rt-menu > button { display: flex; align-items: center; gap: var(--s4); min-height: 32px; padding: var(--s2) var(--s4); border: 0; border-radius: var(--r-sm); background: transparent; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.rt-menu > button:hover, .rt-menu > button:focus-visible { background: var(--surface-2); }
+.rt-menu > button:focus-visible { outline: 2px solid var(--accent); outline-offset: calc(-1 * var(--s1)); }
+.rt-menu > button[aria-checked="true"] { font-weight: 600; }
+.rt-menu > button[aria-checked="true"]::after { content: "✓"; margin-left: auto; color: var(--accent); }
+.rt-menu-sep { margin: var(--s2) 0; border-top: 1px solid var(--line); }
+
+/* The team editor in Details: colour buttons and the team's roles. */
+.rt-swatches { display: flex; flex-wrap: wrap; gap: var(--s4); }
+.rt-swatch { width: 32px; height: 32px; padding: 0; border: 2px solid var(--surface); border-radius: var(--r-circle); background: var(--wfx-team); box-shadow: 0 0 0 1px var(--line); cursor: pointer; }
+.rt-swatch[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--ink); }
+.rt-swatch:focus-visible { outline: 2px solid var(--accent); outline-offset: var(--s2); }
+.rt-team-role { display: flex; align-items: center; justify-content: space-between; gap: var(--s4); min-width: 0; }
+.rt-team-role > .link { min-width: 0; overflow-wrap: anywhere; text-align: left; }
+
+@media (min-width: 1200px) {
+  .rt-inspector .only-covered { display: none; }
+}
+
+/* Drop feedback stays above the scroll box and does not intercept the pointer. */
+.rt-zone.is-drop-target, .rt-chip.is-drop-target { outline: 2px solid var(--accent); outline-offset: var(--s1); }
+.rt-drag-preview { position: fixed; z-index: var(--z-menu); transform: translate(var(--s4), var(--s4)); box-sizing: border-box; width: 168px; display: grid; gap: var(--s1); padding: var(--s3); overflow-wrap: anywhere; border: 2px solid var(--wfx-team); border-radius: var(--r-md); background: var(--surface); box-shadow: var(--shadow); color: var(--ink); font-size: var(--fs-sm); pointer-events: none; }
+.rt-drag-preview.is-none { --wfx-team: var(--edge); }
+.rt-drag-preview > strong, .rt-drag-preview > span { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+
+/* The button in the title cell is also the pointer target for the rest of the row. */
+.rt-directory { min-width: 0; }
+.rt-directory-head { justify-content: space-between; }
+.rt-directory h3 { margin: 0; font-size: var(--fs-base); }
+.rt-directory-table { table-layout: fixed; }
+.rt-directory-table th, .rt-directory-table td { overflow-wrap: anywhere; white-space: normal; }
+.rt-directory-table th:nth-child(4) { width: 24%; }
+.rt-directory-table tbody tr { position: relative; }
+.rt-directory-table tbody tr:hover { background: var(--surface-2); }
+.rt-directory-table tbody tr.is-selected { background: var(--accent-soft); }
+.rt-directory-open { min-height: var(--control-h-sm); padding: 0; border: 0; background: transparent; color: var(--ink); font: inherit; font-weight: 600; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
+.rt-directory-open::after { position: absolute; inset: 0; content: ""; }
+.rt-directory-open:focus-visible::after { outline: 2px solid var(--accent); outline-offset: -2px; }
+.rt-directory-label { display: none; }
+.rt-tag { display: inline-block; max-width: 100%; padding: var(--s1) var(--s4); border-radius: var(--r-pill); background: color-mix(in srgb, var(--wfx-team) 16%, var(--surface)); color: color-mix(in srgb, var(--wfx-team) 72%, var(--ink)); font-size: var(--fs-sm); font-weight: 600; line-height: 1.4; vertical-align: middle; overflow-wrap: anywhere; }
 .rt-tag.is-none { --wfx-team: var(--muted); background: transparent; padding-inline: 0; color: var(--muted); font-weight: 400; }
+
+@container (max-width: 560px) {
+  .rt-directory-table, .rt-directory-table tbody { display: block; }
+  .rt-directory-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .rt-directory-table tbody tr { display: grid; gap: var(--s2); padding: var(--s4); border-bottom: 1px solid var(--line); }
+  .rt-directory-table td { display: grid; grid-template-columns: minmax(56px, 25%) minmax(0, 1fr); gap: var(--s3); align-items: start; height: auto; padding: 0; border: 0; font-size: var(--fs-md); }
+  .rt-directory-table td:first-child { display: block; }
+  .rt-directory-open { width: 100%; }
+  .rt-directory-label { display: block; color: var(--muted); }
+}

@@ -34,7 +34,8 @@
         "src/styles/ob-[0-9][0-9]-*.css",
         "src/styles/fb-[0-9][0-9]-*.css",
         "src/styles/lp-[0-9][0-9]-*.css",
-        "src/styles/st-[0-9][0-9]-*.css"
+        "src/styles/st-[0-9][0-9]-*.css",
+        "src/styles/tr-[0-9][0-9]-*.css"
       ],
       "rules": {
         "declaration-no-important": true,

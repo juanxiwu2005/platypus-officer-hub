@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test"
 import { ask, closeRail, noOverflow, resetDemo, openMore, viewAs } from "./helpers"
 import { savedDemo, savedEvent } from "./demo-contract"
-import { enableUpdatedReminders, firstEmailRecipient, openBand, openEmail } from "./reminderHelpers"
+import { draftTaskLinks, enableUpdatedReminders, firstEmailRecipient, openBand, openEmail, showAllLights } from "./reminderHelpers"
 
 test.beforeEach(async ({ page }) => {
   await page.route("**/api/health", r => r.fulfill({ json: { ok: true, configured: false, provider: null, model: null } }))
@@ -26,7 +26,7 @@ test("plans an event from one sentence: form, Create event, flow chart; persists
   await expect(page.getByTestId("change-item")).toHaveCount(0)
   expect((await savedEvent(page, "Founder Dinner Preview")).date).toBe("2027-02-18")
   await expect(page.locator("main").getByRole("heading", { name: "Founder Dinner Preview" })).toBeVisible()
-  await expect(page.getByTestId("flow-chart")).toBeVisible()
+  await expect(page.getByTestId("milestone-execution-chart")).toBeVisible()
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem("platypus.v1.demo")!).changeSets[0].status)).toBe("applied")
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem("platypus.v1.demo")!).changeSets[0].ops[0].food)).toBe("offsite")
   expect(chatCalls).toBe(1) // M2b: the AI reads the sentence once; the form is already up from local rules and this 503 changes nothing
@@ -61,7 +61,7 @@ test("plans an event from one sentence: form, Create event, flow chart; persists
 test("AI off: a command becomes a labelled change set; owner edits apply and rejects stick", async ({ page }) => {
   await enableUpdatedReminders(page)
   await openMore(page)
-  await page.getByRole("checkbox", { name: "AI features" }).uncheck()
+  await page.getByRole("switch", { name: "AI features" }).uncheck()
   await ask(page, "Assign Send the October newsletter to Priya")
   // Review option B: one row per change; Edit opens its fields and Apply applies the ticked rows.
   const card = page.getByTestId("change-set").last()
@@ -88,34 +88,31 @@ test("AI off: a command becomes a labelled change set; owner edits apply and rej
 test("top tasks and the reminder centre's risk marks come from the app; a person's email is a rule-written draft with one entry per task", async ({ page }) => {
   let aiCalls = 0
   await page.route("**/api/nudge/draft", r => { aiCalls++; return r.fulfill({ json: { whyItMatters: "We build a stronger club together.", source: "ai" } }) })
-  await enableUpdatedReminders(page, "review_then_self")   // the Gmail draft path; the sample club starts on review_then_auto
+  await enableUpdatedReminders(page)   // the sample club starts on review_then_auto (§7a withdrew the Gmail draft path)
   await ask(page, "What are my top 5 tasks?")
   await expect(page.getByTestId("tasks-card")).toContainText("Your top")
   await closeRail(page)
   // Traffic-light board (2026-12-02): the first email tile opens that person's email in Details.
-  const person = await openEmail(page, await firstEmailRecipient(page))
+  const recipient = await firstEmailRecipient(page)
+  const person = await openEmail(page, recipient)
   // R-S0 W2: the risk mark is the text "At risk" after the title (no red mark, no extra tab stop).
   await expect(person.getByTestId("rq-person-task").first().getByTestId("rq-at-risk")).toHaveText("· At risk")
   await expect(person.getByTestId("forecast")).toHaveCount(0)
   const lines = await person.getByTestId("rq-person-task").evaluateAll(list => list.map(li => (li as HTMLElement).dataset.node!))
   const panel = person.getByTestId("rq-person-email")
-  // R-S0: the email opens as an editable draft (task links as tokens); the Gmail draft carries the real links.
+  // R-S0: the email opens as an editable draft (task links as tokens); the saved task entries carry the real links.
   const body = panel.getByTestId("rq-draft-body")
   await expect(body).toHaveValue(/Task due:/)
   await expect(body).toHaveValue(/Thank you/)
   await expect(body).not.toHaveValue(/We build a stronger club together\./)
   expect((await body.inputValue()).match(/^\[Open task: [^\]]+\]$/gm)).toHaveLength(lines.length)
   await expect(panel.getByRole("link", { name: /^(Done|Waiting on…|Need help|Need more time)$/ })).toHaveCount(0)
-  const draft = panel.getByRole("link", { name: "Open in Gmail" })
-  await expect(draft).toHaveAttribute("href", /^https:\/\/mail.google.com\/mail\/\?view=cm/)
-  const mailed = new URL((await draft.getAttribute("href"))!).searchParams.get("body")!
-  expect(mailed).toContain("Task due:")
-  expect(mailed).not.toContain("We build a stronger club together.")
-  for (const node of lines) expect(mailed.match(new RegExp(`^Open task: \\S+node=${encodeURIComponent(node)}&access=\\S+$`, "gm"))).toHaveLength(1)
+  await expect(panel.getByRole("link", { name: "Open in Gmail" })).toHaveAttribute("href", /^https:\/\/mail\.google\.com\/mail\/\?view=cm&/)
   await expect(panel.getByRole("button", { name: "I sent this" })).toHaveCount(0)
+  const links = await draftTaskLinks(page, recipient)
+  lines.forEach((node, i) => expect(links[i]).toContain(`node=${encodeURIComponent(node)}&access=`))
   expect(aiCalls).toBe(0)
-  const entry = mailed.match(/^Open task: (\S+)$/m)![1]   // the first task link, as the Gmail draft carries it
-  await page.goto(entry)
+  await page.goto(links[0])   // the first task link, as the saved task entry writes it
   const task = page.getByTestId("task-detail")
   await expect(task).toBeVisible()
   await expect(task.getByRole("button", { name: "Change date", exact: true })).toHaveCount(1)
@@ -124,7 +121,7 @@ test("top tasks and the reminder centre's risk marks come from the app; a person
 test("officers cannot prepare a reminder or approve a change", async ({ page }) => {
   await page.goto("/#/")
   await openMore(page)
-  await page.getByRole("checkbox", { name: "AI features" }).uncheck()
+  await page.getByRole("switch", { name: "AI features" }).uncheck()
   await viewAs(page, "maya")
   await expect(page.getByRole("button", { name: "Remind" })).toHaveCount(0)
   await expect(page.getByRole("button", { name: "Review & open draft" })).toHaveCount(0)   // FB-8: an officer's home is read-only
@@ -141,6 +138,7 @@ test("officers cannot prepare a reminder or approve a change", async ({ page }) 
 // once something is recorded.
 test("Reminders: three lights in place of the risk rows, event chains, goals and the weekly star", async ({ page }) => {
   await enableUpdatedReminders(page)
+  await showAllLights(page)
   for (const band of ["red", "amber", "green"]) await expect(page.getByTestId(`band-toggle-${band}`)).toHaveAttribute("aria-expanded", "false")
   await expect(page.getByTestId("rq-summary-line")).toContainText("3 simulations to approve")
   await openBand(page, "red")

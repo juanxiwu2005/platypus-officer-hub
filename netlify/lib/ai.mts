@@ -289,6 +289,7 @@ async function post(
   headers: Record<string, string>,
   body: unknown,
   timeoutMs: number,
+  redirect: RequestRedirect = "follow",
 ): Promise<HttpResult> {
   const ctrl = new AbortController();
   const started = Date.now();
@@ -313,6 +314,7 @@ async function post(
       headers: { "content-type": "application/json", ...headers },
       body: JSON.stringify(body),
       signal: ctrl.signal,
+      redirect,
     });
     result.status = res.status;
     result.headersReceived = true;
@@ -594,6 +596,7 @@ async function callProvider({
         : { authorization: `Bearer ${c.key}` },
       request,
       attemptTimeout,
+      task === "playbook_import" ? "error" : "follow",
     );
     servedReasoningEffort = r.servedReasoningEffort;
     const attempt: ProviderAttempt = {

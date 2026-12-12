@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test"
 import AxeBuilder from "@axe-core/playwright"
 import { getWorkflowTemplates } from "../src/data/workflowTemplates"
 import { EVENT_STEPS } from "../src/engine/playbooks"
-import { closeRail, noOverflow } from "./helpers"
+import { closeRail, expandRunWorkflow, noOverflow } from "./helpers"
 import { addDays } from "../src/lib/dates"
 import type { DemoState } from "../src/data/types"
 
@@ -17,30 +17,23 @@ test("the original 46-step template opens fully grouped with four preset teams",
   await page.goto("/#/settings")
   const before = await read(page)
   await closeRail(page)
-  await page.getByRole("button", { name: "Workflow", exact: true }).click()
+  await page.getByRole("button", { name: "Event workflows", exact: true }).click()
   const builder = page.getByTestId("workflow-builder")
   await expect(builder).toBeVisible()
-  await expect(builder.locator('[data-testid^="workflow-task-"]')).toHaveCount(46)
+  await expect(builder.locator('button[data-testid^="workflow-task-"]')).toHaveCount(46)
   const saved = await read(page)
   expect(saved.org.workflowTeams?.map(team => team.name)).toEqual(["Club leadership", "Operations", "Marketing", "Finance"])
-  // One lane per team branch: its pill names the team and counts its steps. Shared steps sit on the main line.
-  const pills = builder.locator('[data-testid^="workflow-branch-pill-"]')
-  const lanes = await pills.evaluateAll(elements => elements.map(element => ({ id: element.getAttribute("data-testid")!.replace("workflow-branch-pill-", ""), label: element.getAttribute("aria-label")! })))
-  expect(lanes.length).toBeGreaterThan(0)
-  expect(lanes.every(lane => /^.+ · \d+ steps?, edit branch$/.test(lane.label) && !lane.label.startsWith("Choose team"))).toBe(true)
-  const laneTeam = new Map(lanes.map(lane => [lane.id, lane.label.split(" · ")[0]]))
-  const dots = await builder.locator('[data-testid^="workflow-task-"]').evaluateAll(elements => elements.map(element => ({ key: element.getAttribute("data-testid")!.replace("workflow-task-", ""), branch: element.getAttribute("data-branch-id") })))
-  // Every branch dot sits in a lane that shows its pill; the lane's step count matches its dots.
-  for (const lane of lanes) expect(lane.label).toContain(`· ${dots.filter(dot => dot.branch === lane.id).length} step`)
+  await builder.getByRole("button", { name: "Lanes", exact: true }).click()
+  const lanes = builder.getByRole("region", { name: "Workflow deadlines and team lanes" })
+  await expect(lanes.getByRole("group")).toHaveCount(4)
   const maps = getWorkflowTemplates(saved)[0].versions[0].teamMap!.stepTeams
   for (const [key, count] of [["leadership", 1], ["operations", 25], ["marketing", 8], ["finance", 12]] as const) {
     const team = saved.org.workflowPresetTeamIds![key]!
     const name = saved.org.workflowTeams!.find(item => item.id === team)!.name
     expect(Object.values(maps).filter(id => id === team)).toHaveLength(count)
-    // Each mapped step is shown either in one of this team's lanes or on the shared main line.
-    const shown = dots.filter(dot => dot.branch ? laneTeam.get(dot.branch) === name : maps[dot.key] === team)
+    const shown = await lanes.getByRole("group", { name, exact: true }).locator('button[data-testid^="workflow-task-"]').evaluateAll(elements => elements.map(element => element.getAttribute("data-testid")!.replace("workflow-task-", "")))
     expect(shown).toHaveLength(count)
-    expect(shown.every(dot => maps[dot.key] === team)).toBe(true)
+    expect(shown.every(key => maps[key] === team)).toBe(true)
   }
   expect(saved.nodes).toEqual(before.nodes)
   expect(EVENT_STEPS).toHaveLength(46)
@@ -53,20 +46,22 @@ test("the original 46-step template opens fully grouped with four preset teams",
 })
 
 test("arbitrary team names survive reload and the preset still creates grouped Plan tasks", async ({ page }) => {
-  // Teams are renamed in Workflow › Teams (Settings overhaul, 2026-12-02: People & roles only shows them).
-  await page.goto("/#/settings?tab=workflow")
+  // Teams are renamed in People & teams, in each team's editor in Details (DECISIONS §4, 2026-12-05).
+  await page.goto("/#/settings?tab=people")
   await closeRail(page)
-  const panel = page.getByTestId("workflow-teams")
-  await expect(panel).toBeVisible()
+  await expect(page.getByTestId("org-chart")).toBeVisible()
   const before = await read(page)
   const renamed = ["Board", "Event crew", "Storytelling", "Resources"]
   for (let i = 0; i < before.org.workflowTeams!.length; i++) {
-    await panel.locator(`[data-testid="workflow-team"][data-team-id="${before.org.workflowTeams![i].id}"]`).getByLabel("Team name", { exact: true }).fill(renamed[i])
+    await page.locator(`[data-testid="team-chip"][data-team-id="${before.org.workflowTeams![i].id}"]`).click()
+    await page.getByTestId("roles-inspector").getByLabel("Name", { exact: true }).fill(renamed[i])
+    await expect.poll(async () => (await read(page)).org.workflowTeams![i].name).toBe(renamed[i])
+    if (test.info().project.name === "mobile") await page.keyboard.press("Escape") // Details is a sheet over the chart on a phone
   }
   await expect.poll(async () => (await read(page)).org.workflowTeams?.map(team => team.name)).toEqual(renamed)
   await page.reload()
-  await page.getByRole("button", { name: "Workflow", exact: true }).click()
-  await expect(page.getByTestId("workflow-builder").locator('[data-testid^="workflow-task-"]')).toHaveCount(46)
+  await page.getByRole("button", { name: "Event workflows", exact: true }).click()
+  await expect(page.getByTestId("workflow-builder").locator('button[data-testid^="workflow-task-"]')).toHaveCount(46)
   let saved = await read(page)
   expect(saved.org.workflowTeams?.map(team => team.id)).toEqual(before.org.workflowTeams?.map(team => team.id))
   expect(saved.org.workflowPresetTeamIds).toEqual(before.org.workflowPresetTeamIds)
@@ -85,13 +80,15 @@ test("arbitrary team names survive reload and the preset still creates grouped P
   const event = saved.events.find(event => event.name === "Renamed team preset event")!
   expect(event.workflowRun?.snapshot.teams.map(team => team.name)).toEqual(renamed)
   const tasks = saved.nodes.filter(node => node.eventId === event.id)
-  expect(tasks.length).toBeGreaterThanOrEqual(31)
+  expect(tasks.length).toBeGreaterThanOrEqual(24) // §11.5: no funding, so no purchasing chain
   expect(tasks.every(node => !!node.teamId)).toBe(true)
   expect(tasks.every(node => node.id === `${event.id}:${node.stepKey}`)).toBe(true)
-  // The run draws the template's Settings branches; each branch pill carries a renamed team name.
+  // The run reads as Settings → Workflow → Milestones; each team block carries a renamed team name.
   await expect(page.getByTestId("milestone-execution-chart")).toHaveCount(1)
-  const pills = await page.getByTestId("milestone-execution-branch").allTextContents()
-  expect(pills.length).toBeGreaterThan(0)
-  expect(pills.every(pill => renamed.some(name => pill.startsWith(`${name} · `)))).toBe(true)
-  await expect(page.getByTestId("flow-chart").locator("button.m-dot")).toHaveCount(tasks.length)
+  const runView = page.getByTestId("deadline-execution-view")
+  await expandRunWorkflow(page)
+  const shownTeams = await runView.locator(".wfdv-block .wfdv-team").allTextContents()
+  expect(shownTeams.length).toBeGreaterThan(0)
+  expect(shownTeams.every(name => renamed.includes(name))).toBe(true)
+  await expect(runView.locator("[data-testid^='flow-node-']")).toHaveCount(tasks.length)
 })

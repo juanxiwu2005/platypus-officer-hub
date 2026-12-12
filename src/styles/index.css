@@ -1,6 +1,5 @@
 /* Design-upgrade styles (docs/design-upgrade/README.md). Loaded after src/styles.css, in package order, so these
    files can override older rules. To switch one package off (R1), wrap its @import line in a comment: a one-line change. */
-@import "./dx-00-tokens.css";
 @import "./ob-00-shell.css";
 @import "./dx-03-press-feedback.css";
 @import "./dx-04-touch-targets.css";
@@ -23,6 +22,7 @@
 @import "./dx-23-glass-topbar.css";
 @import "./dx-25-done-moment.css";
 @import "./dx-26-demo-menu.css";
+@import "./test-tools.css";
 @import "./ob-04-name-constitution.css";
 @import "./ob-05-goals-team.css";
 @import "./ob-06-first-event.css";
@@ -43,3 +43,5 @@
 @import "./lp-01-learning-path.css";
 @import "./fb-13-event-lifecycle.css";
 @import "./mt-01-meeting-time.css";
+@import "./wf-01-deadline-views.css";
+@import "./tr-01-feature-tour.css";

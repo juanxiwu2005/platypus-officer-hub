@@ -11,6 +11,11 @@ import type { DemoState } from "../src/data/types"
 
 test.beforeEach(async ({ page }) => {
   await page.route("**/api/**", route => route.fulfill({ status: 503, json: { configured: false } }))
+  // These tests count and page through the club's own questions, so every demo seat starts on "Our club"; the default of
+  // "Our club + Our community" and the remembered pick are covered in src/test/playbookCommunity.test.tsx.
+  await page.addInitScript(() => {
+    for (const id of ["alex", "maya", "jordan", "sam", "priya"]) localStorage.setItem(`platypus.v1.playbookScope.${id}`, "club")
+  })
 })
 
 const FUNDING_Q = "How far ahead must an event funding request go in?"
@@ -497,7 +502,22 @@ test("only the president or VP can delete; an author keeps Edit on their own tip
   await r.locator("[data-kind=club]").click()
   await expect(detail(page).getByTestId("pb-detail-foot").getByRole("button")).toHaveText(["This is wrong"])
   await detail(page).getByTestId("pb-report").click()
-  await detail(page).getByTestId("pb-report-form").getByLabel("Out of date").check()
+  const form = detail(page).getByTestId("pb-report-form")
+  await form.getByLabel("Out of date").check()
+  await form.getByRole("textbox").fill("Check the current deadline.")
+  await page.evaluate(() => {
+    const write = Storage.prototype.setItem
+    Storage.prototype.setItem = function (key, value) {
+      if (key === "platypus.v1.demo" && value.includes('"answerId":"pa-2","reason":"outdated"')) {
+        Storage.prototype.setItem = write
+        throw new DOMException("Simulated report save refusal", "QuotaExceededError")
+      }
+      write.call(this, key, value)
+    }
+  })
+  await detail(page).getByTestId("pb-report-send").click()
+  await expect(form.getByRole("alert")).toHaveText("The report could not be saved. Try again.")
+  await expect(form.getByRole("textbox")).toHaveValue("Check the current deadline.")
   await detail(page).getByTestId("pb-report-send").click()
   await expect(detail(page).getByTestId("pb-my-report")).toBeVisible()
   await expect(detail(page).getByTestId("pb-report")).toHaveCount(0)
@@ -505,6 +525,31 @@ test("only the president or VP can delete; an author keeps Edit on their own tip
   await expect(r.getByRole("button", { name: "More actions for this question" })).toHaveCount(0)
   const saved = await savedDemo(page)
   expect(saved.playbook!.reports).toEqual([expect.objectContaining({ answerId: "pa-2", reason: "outdated", by: "maya" })])
+  await expect(page.getByTestId("nav-playbook-review")).toHaveCount(0)
+  await expect(detail(page).getByTestId("pb-reports")).toHaveCount(0)
+  await viewAs(page, "alex")
+  await page.goto("/#/settings?tab=playbook")
+  await page.reload()
+  await closeRail(page)
+  await expect(page.getByTestId("nav-playbook-review")).toHaveText("1 report needs review")
+  await expect(page.getByTestId("settings-playbook-review")).toHaveText("1 report needs review")
+  const reports = page.getByTestId("reported-answers")
+  await expect(reports).toContainText("Out of date")
+  await reports.getByRole("link", { name: "Open answer" }).click()
+  await expect(detail(page).getByTestId("pb-reports")).toContainText("1 open")
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - (visualViewport?.width ?? innerWidth))).toBeLessThanOrEqual(1)
+  await detail(page).getByRole("button", { name: "Delete", exact: true }).click()
+  await detail(page).getByTestId("pb-delete-yes").click()
+  await page.getByRole("button", { name: "Close details" }).click()
+  await page.goto("/#/settings?tab=playbook")
+  await page.reload()
+  await expect(reports).toContainText("Answer removed")
+  await expect(page.getByTestId("nav-playbook-review")).toHaveText("1 report needs review")
+  await reports.getByRole("button", { name: "Mark reviewed" }).click()
+  await expect(reports).toContainText("Reviewed")
+  await expect(page.getByTestId("nav-playbook-review")).toHaveCount(0)
+  await expect(page.getByTestId("settings-playbook-review")).toHaveCount(0)
+
 })
 
 test("an old save whose questions were all hidden shows the empty state (hidden items are dropped when read)", async ({ page }) => {

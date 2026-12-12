@@ -308,7 +308,7 @@ describe("the standalone owner task", () => {
     const late = applySchedule({ ...s, today: addDays(official, 1), nodes: s.nodes.map(n => ({ ...n, clubDeadlineOverride: addDays(official, 2) })) })
     const { state, token } = await issued(late)
     await show(state, token)
-    expect(screen.getByText(/Schedule notes/).parentElement!.textContent).toContain("ASU")
+    expect(screen.getAllByRole("alert").some(alert => alert.textContent?.includes("ASU deadline"))).toBe(true)
     expect(screen.getByTestId("single-task-page").querySelector(".td-head")!.textContent).not.toContain("ASU deadline")
   })
 

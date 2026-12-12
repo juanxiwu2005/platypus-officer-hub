@@ -2,6 +2,7 @@
 import { defineConfig } from "vitest/config"
 import react from "@vitejs/plugin-react"
 import { readFileSync } from "node:fs"
+import { loadEnv } from "vite"
 
 // Which build a participant's exported file came from (src/lib/buildInfo.ts). Netlify sets these while building;
 // a local build says "unknown". Only short, non-secret identifiers.
@@ -14,8 +15,20 @@ const BUILD_INFO = {
 }
 
 // The app is a static site; Netlify serves dist/ and runs netlify/functions at /api/*.
-export default defineConfig({
-  plugins: [react()],
+export default defineConfig(({ mode }) => ({
+  plugins: [
+    react(),
+    {
+      name: "signed-in-entry",
+      transformIndexHtml: {
+        order: "pre",
+        handler(html) {
+          const flag = process.env.VITE_PLATYPUS_SERVER ?? loadEnv(mode, process.cwd(), "VITE_").VITE_PLATYPUS_SERVER
+          return flag === "on" ? html.replace('/src/main.tsx', '/src/serverMain.tsx') : html
+        },
+      },
+    },
+  ],
   define: { __BUILD_INFO__: JSON.stringify(BUILD_INFO) },
   build: {
     outDir: "dist",
@@ -32,7 +45,7 @@ export default defineConfig({
           // This pure dependency closure has no store or React imports, so its initializers cannot
           // depend on the entry module. It remains an eager shared download: splitting improves cache
           // boundaries and entry artifact size, not the total JavaScript needed or parsed by Today.
-          if (/\/src\/(?:data\/workflowTemplates|engine\/(?:playbooks|schedule|calendar|workflow(?:Branches|Policy)?)|lib\/(?:flowEdit|flowOrder|stepOrder|workflowEffort)|components\/flow\/metro)\.ts$/.test(id)) return "workflow-rules"
+          if (/\/src\/(?:data\/(?:capabilities|presidentHandoff|seats|teamLeads|teamTaskOwner|workflowTemplates|workflowTeamDefaults|workflowTeamSettings)|engine\/(?:playbooks|schedule|calendar|workflow(?:Branches|Policy)?)|lib\/(?:flowEdit|flowOrder|stepOrder|workflowEffort)|components\/flow\/metro)\.ts$/.test(id)) return "workflow-rules"
           // The five-step handover's rules and the saved learning progress they count (ids only, no card content). Same reasoning:
           // a closed set of pure modules that import only each other at runtime (types are erased), with no store or React import,
           // so the entry imports the chunk and the chunk never imports the entry. Also an eager shared download, for cache
@@ -48,4 +61,4 @@ export default defineConfig({
     environment: "jsdom",
     include: ["src/**/*.test.ts", "src/**/*.test.tsx"],
   },
-})
+}))

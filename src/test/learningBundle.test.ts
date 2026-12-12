@@ -35,7 +35,10 @@ describe("Learning path in the entry chunk", () => {
     for (const file of ["src/data/store.tsx", "src/data/handoff.ts", "src/lib/handoverSteps.ts", "src/data/learning/readings.ts", "src/data/learning/progress.ts", "src/pages/Settings.tsx"]) {
       expect(staticImports(file).filter(i => /readingList|policyCatalog|HandoverReadings/.test(i)), file).toEqual([])
     }
-    expect(src("src/pages/Settings.tsx")).toMatch(/lazy\(\(\) => import\("\.\.\/components\/settings\/HandoverReadings"\)\)/)
+    // Onboarding loads the reading and checklist editors only when its tab opens.
+    expect(staticImports("src/components/settings/PeopleSettings.tsx").filter(i => /readingList|policyCatalog|HandoverReadings|OnboardingSettings/.test(i))).toEqual([])
+    expect(src("src/pages/Settings.tsx")).toContain('lazy(() => import("../components/settings/OnboardingSettings"))')
+    expect(staticImports("src/components/settings/OnboardingSettings.tsx")).toContain("./HandoverReadings")
   })
 
   it("the store and the data model load the card content", () => {

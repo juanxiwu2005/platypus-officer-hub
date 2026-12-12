@@ -69,11 +69,20 @@ const WEEKDAY = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
 const day = (d: string | null) => (d ? `${d} (${WEEKDAY[fromISO(d).getDay()]})` : "—")
 const table = (head: string[], rows: string[][]) => [`| ${head.join(" | ")} |`, `| ${head.map(() => "---").join(" | ")} |`, ...rows.map(r => `| ${r.join(" | ")} |`)].join("\n")
 
+/**
+ * The file keeps the owner's original step names. The app's titles were rewritten as short verb-first titles on 2026-12-05
+ * (Settings redesign §11.5) with the same step keys, so a file row is matched to its step by key.
+ */
+const FILE_TITLE_KEYS: Record<string, string> = { "Event Plan": "plan", "Back-up Plan": "backup", "Candidate Venue": "venuechoice", "Event Registry (SDC & Special Event)": "registry", "Book Room & Layout": "venue", "Moderator Lead Staffing": "moderator", "Event Materials PPT Decorations": "materials", "Check-in Forms Photo Release Liability": "checkin", "Headcount": "headcount", "Thank You Note": "thankyou", "Feedback": "feedback", "Post Marketing": "postmarketing", "Photo Backup": "photoBackup", "Invoice": "invoice", "Attendance Submit": "attendance", "Paid Reimbursed": "spending", "Finance Record": "financeRecord", "Documentation": "documentation", "Partner Meeting": "partner", "Speaker SAP Headshot": "speakerPacket", "Partner Travel Plan": "travel", "Partner Speaker Review": "partnerReview", "Parking Validation": "parking", "Budget": "budget", "Food Exception Permit": "foodCompliance", "Quote Gather": "quotes", "Budget Request": "budgetRequest", "Budget Approval": "budgetApproval", "Purchase Request": "purchaseRequest", "Purchase Approval": "purchaseApproval", "Advisor Involved": "advisor", "Accessibility Check": "access", "Security": "security", "EAMS Plan": "eams", "Permit Insurance": "permit", "Alcohol Permit": "alcohol", "Drone Approval": "drone", "School Admin Approval": "schoolApproval", "Marketing Needs": "marketingNeeds", "Content Creation": "contentCreation", "Promotion Items": "promotionItems", "Open RSVPs": "rsvp", "Content Distribution": "content", "Event Reminder": "reminder", "Order Placed": "orderPlaced", "Full Check Alert Changes": "finalcheck" }
+const keyOfFileTitle = (title: string) => FILE_TITLE_KEYS[title] ?? title
+const fileTitleOfKey = new Map(Object.entries(FILE_TITLE_KEYS).map(([title, key]) => [key, title]))
+
 const rows = readTable()
 const s = world(event(CHECKS))
 const sched = computeSchedule(s)
-const byTitle = new Map(s.nodes.map(n => [n.title, n]))
-const nodeFor = (title: string): Node => byTitle.get(title)!
+const byKey = new Map(s.nodes.map(n => [n.stepKey!, n]))
+const nodeFor = (title: string): Node => byKey.get(keyOfFileTitle(title))!
+const fileTitle = (n: Node) => fileTitleOfKey.get(n.stepKey!) ?? n.title
 
 function comparisonTable(): string {
   return table(["Step", "File start", "Engine start", "File due", "Engine due", "ASU deadline (engine)", "Reason for difference"], rows.map(r => {
@@ -101,7 +110,7 @@ function section(text: string, name: string, body: string): string {
 describe("FB-6: the engine against the owner's timing table", () => {
   it("builds the same 32 steps as the file", () => {
     expect(rows).toHaveLength(32)
-    expect(s.nodes.filter(n => n.eventId === "cal").map(n => n.title).sort()).toEqual(rows.map(r => r.title).sort())
+    expect(s.nodes.filter(n => n.eventId === "cal").map(fileTitle).sort()).toEqual(rows.map(r => r.title).sort())
     for (const n of s.nodes) expect(n.timing, n.title).toBeDefined()
   })
 
@@ -138,7 +147,7 @@ describe("FB-6: the engine against the owner's timing table", () => {
 
   it("matches the file's links, except the listed ones", () => {
     for (const r of rows) {
-      const deps = nodeFor(r.title).dependsOn.map(id => s.nodes.find(n => n.id === id)!.title)
+      const deps = nodeFor(r.title).dependsOn.map(id => fileTitle(s.nodes.find(n => n.id === id)!))
       const fileDeps = r.dependsOn.map(d => (d === "Materials" ? "Event Materials PPT Decorations" : d))
       if (LINK_DIFFERENCES[r.title]) expect(deps, r.title).not.toEqual(fileDeps)
       else expect(deps.sort(), r.title).toEqual(fileDeps.sort())

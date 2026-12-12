@@ -1,7 +1,7 @@
 import { continueSetup, setupToTeam } from "./setupHelpers"
 import { expect, test, type Page } from "@playwright/test"
 import { closeRail } from "./helpers"
-import { openBand, openEmail } from "./reminderHelpers"
+import { openBand, openEmail, showAllLights } from "./reminderHelpers"
 
 // P3-A: after the founder walkthrough creates the club (Continue on Who does what since ob-7; Start workspace before), the participant's club keeps the sample scenario: the three sample event
 // templates (plus the event they planned), board tasks, an at-risk item to remind about, and an open handoff season.
@@ -21,6 +21,7 @@ async function startWorkspace(page: Page) {
 }
 
 test("Setup keeps the sample events, tasks, risks and handoff in the new club", async ({ page }) => {
+  await page.clock.install()
   await startWorkspace(page)
 
   await page.goto("/#/events")
@@ -46,6 +47,8 @@ test("Setup keeps the sample events, tasks, risks and handoff in the new club", 
   // ob-7: the new club sends automatically (Juanxi, 2026-12-02): the sample's at-risk work is behind schedule under "Needs you now", and its
   // owners' emails were already sent (under "Platypus is on it"); one of them opens in Details.
   await expect(page.getByTestId("band-toggle-red")).toContainText(/[1-9]\d* behind schedule/)
+  await page.clock.fastForward(31_000)
+  await showAllLights(page)
   await expect(page.getByTestId("band-toggle-green")).toContainText(/[1-9]\d* recorded today/)
   await openBand(page, "green")
   const sent = await page.getByTestId("band-green").locator('[data-testid="rq-tile"][data-recipient]').first().getAttribute("data-recipient")

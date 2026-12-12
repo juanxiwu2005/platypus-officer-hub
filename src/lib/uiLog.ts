@@ -199,7 +199,7 @@ export function describeClick(target: EventTarget | null, route: string, origin:
  */
 export function describeChange(target: EventTarget | null, route: string): UiEvent | null {
   const el = target as Element | null
-  if (!el || !el.tagName) return null
+  if (!el?.tagName || el.closest("[data-ui-log='skip']")) return null
   if (el instanceof HTMLInputElement) {
     if (el.type !== "checkbox" && el.type !== "radio") return null
     const payload = common(el, route)
@@ -248,7 +248,7 @@ export function installUiCapture(doc: Document, emit: (e: UiEvent) => void, opts
 
 interface CardLike { kind: string; citations?: string[]; inScope?: boolean; risks?: { rules?: string[] }[] }
 const ANSWER_KIND: Record<string, string> = {
-  rule: "rule-answer", form: "plan-form", taskform: "task-form", changes: "change-card", applied: "change-applied", created: "event-created",
+  rule: "rule-answer", answer: "ai-answer", form: "plan-form", taskform: "task-form", changes: "change-card", applied: "change-applied", created: "event-created",
   eventdate: "event-date-form", tasks: "task-list", nudge: "reminder-card", review: "plan-check", text: "text",
 }
 

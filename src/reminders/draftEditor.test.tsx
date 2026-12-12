@@ -98,38 +98,13 @@ describe("the editable email in a person's row", () => {
     expect(bodyOf("jordan").value.endsWith(LINE)).toBe(true)
   })
 
-  it("review_then_self: Open in Gmail uses the draft and fills To; I sent this survives collapsing the row", async () => {
-    show("review_then_self")
-    await openRow("jordan", "Jordan Patel")
-    type(bodyOf("jordan"), bodyOf("jordan").value.replace(/^(Hi Jordan,)/, `$1\n\n${LINE}`))
-    const gmail = row("jordan").getByRole("link", { name: "Open in Gmail" })
-    const url = new URL(gmail.getAttribute("href")!)
-    expect(url.host).toBe("mail.google.com")
-    expect(url.searchParams.get("to")).toBe("jordan.patel@example.org")
-    const mailed = url.searchParams.get("body")!
-    expect(mailed).toContain(LINE)
-    expect(mailed).not.toContain("[Open task:")
-    expect(mailed.match(/Open task: https?:\/\/\S+access=\S+/g)).toHaveLength(3)
-    expect(row("jordan").queryByTestId("rq-person-sent-self")).toBeNull()
-    fireEvent.click(gmail)
-    expect(row("jordan").getByTestId("rq-person-sent-self")).toBeTruthy()
-    closeDetails()
-    await openRow("jordan", "Jordan Patel")
-    fireEvent.click(row("jordan").getByTestId("rq-person-sent-self"), { detail: 1 })
-    await waitFor(() => expect(latest.reminderRuntime!.digests).toHaveLength(1), { timeout: 8000 })
-    const snap = latest.reminderRuntime!.digests![0]
-    expect(snap).toMatchObject({ edited: true, via: "manual", recipientId: "jordan" })
-    expect(`${snap.subject}\n\n${snap.body}`).toBe(snap.text)
-    expect(snap.body).toBe(mailed)
-  })
-
-  it("review_then_self: a missing link turns Open in Gmail off and says why", async () => {
-    show("review_then_self")
+  // DECISIONS §7a: "I review, then I send" is withdrawn, so a draft never offers I sent this; an old stored manual choice reads as
+  // review and shows the same editor with Simulate email. (Open in Gmail is the quiet draft link every review draft has, Dec 12.)
+  it("an old manual choice reviews like review_then_auto: no I sent this", async () => {
+    show("review_then_self" as ReminderMode)
     await openRow("maya", "Maya Chen")
-    type(bodyOf("maya"), bodyOf("maya").value.replace(/\[Open task: [^\]]+\]/, ""))
-    expect(row("maya").queryByRole("link", { name: "Open in Gmail" })).toBeNull()
-    expect(row("maya").getByRole("button", { name: "Open in Gmail" }).getAttribute("aria-disabled")).toBe("true")
-    expect(row("maya").getByTestId("rq-draft-missing").textContent).toMatch(/^Missing link: .+Put back links$/)
+    expect(row("maya").queryByTestId("rq-person-sent-self")).toBeNull()
+    expect(row("maya").getByRole("button", { name: "Simulate email for Maya" })).toBeTruthy()
   })
 
   it("Send all sends each current draft, and stops with a named reason when one has a missing link", async () => {
@@ -204,23 +179,6 @@ describe("the editable email in a person's row", () => {
     expect(latest.reminderRuntime!.digests![0]).toMatchObject({ edited: true, recipientId: "maya" })
   })
 
-  it("review_then_self: typing after Open in Gmail hides I sent this until Gmail gets the new text", async () => {
-    show("review_then_self")
-    await openRow("maya", "Maya Chen")
-    fireEvent.click(row("maya").getByRole("link", { name: "Open in Gmail" }))
-    expect(row("maya").getByTestId("rq-person-sent-self")).toBeTruthy()
-    type(bodyOf("maya"), `${bodyOf("maya").value}\n${LINE}`)
-    expect(row("maya").queryByTestId("rq-person-sent-self")).toBeNull()
-    fireEvent.click(row("maya").getByTestId("rq-draft-undo"))
-    expect(row("maya").queryByTestId("rq-person-sent-self")).toBeNull()
-    const gmail = row("maya").getByRole("link", { name: "Open in Gmail" })
-    const mailed = new URL(gmail.getAttribute("href")!).searchParams.get("body")
-    fireEvent.click(gmail)
-    fireEvent.click(row("maya").getByTestId("rq-person-sent-self"), { detail: 1 })
-    await waitFor(() => expect(latest.reminderRuntime!.digests).toHaveLength(1), { timeout: 8000 })
-    expect(latest.reminderRuntime!.digests![0].body).toBe(mailed)
-  })
-
   it("Reset demo, an imported file and View as clear every draft", async () => {
     show("review_then_auto")
     const editMaya = async () => {
@@ -265,7 +223,7 @@ describe("research logging", () => {
     const stopClicks = installUiCapture(document, e => events.push(e), { trustedOnly: false })
     const stopEdits = installEditCapture(document, e => events.push(e), { trustedOnly: false })
     try {
-      show("review_then_self")
+      show("review_then_auto")
       await openRow("maya", "Maya Chen")
       const secret = "SECRET-TYPED-LINE-73"
       const subject = row("maya").getByRole("textbox", { name: "Subject" }) as HTMLInputElement
@@ -276,17 +234,15 @@ describe("research logging", () => {
       type(body, `${body.value}\n${secret} body`)
       type(body, body.value.replace(/\[Open task: [^\]]+\]/, ""))
       for (const id of ["rq-draft-putback", "rq-draft-undo", "rq-draft-redo", "rq-draft-restore", "rq-draft-undo"]) fireEvent.click(row("maya").getByTestId(id))
-      fireEvent.click(row("maya").getByRole("link", { name: "Open in Gmail" }))
-      fireEvent.click(row("maya").getByTestId("rq-person-sent-self"), { detail: 1 })
+      await waitFor(() => expect((row("maya").getByRole("button", { name: "Simulate email for Maya" }) as HTMLButtonElement).disabled).toBe(false))
+      fireEvent.click(row("maya").getByRole("button", { name: "Simulate email for Maya" }), { detail: 1 })
       await waitFor(() => expect(latest.reminderRuntime!.digests).toHaveLength(1), { timeout: 8000 })
       expect(latest.reminderRuntime!.digests![0].body).toContain(secret)
       const written = JSON.stringify([events, log()])
       expect(written).not.toContain(secret)
       expect(written).not.toContain("[Open task:")
       expect(events.filter(e => e.type === "ui.edit").map(e => e.payload.field)).toEqual(expect.arrayContaining(["Subject", "Message"]))
-      expect(events.filter(e => e.type === "ui.click").map(e => e.payload.testid)).toEqual(expect.arrayContaining(["rq-draft-putback", "rq-draft-undo", "rq-draft-redo", "rq-draft-restore", "rq-person-gmail"]))
-      const gmail = events.find(e => e.payload.testid === "rq-person-gmail")!
-      expect(gmail.payload.href).toBe("mail.google.com/mail/")
+      expect(events.filter(e => e.type === "ui.click").map(e => e.payload.testid)).toEqual(expect.arrayContaining(["rq-draft-putback", "rq-draft-undo", "rq-draft-redo", "rq-draft-restore", "rq-person-send"]))
     } finally { stopClicks(); stopEdits() }
   })
 })

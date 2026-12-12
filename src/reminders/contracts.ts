@@ -1,4 +1,4 @@
-import type { Channel, DemoState, NodeStatus, ReminderMode } from "../data/types"
+import type { Channel, DemoState, NodeStatus, ReminderMode, ReminderRule } from "../data/types"
 
 /** Versioned, rule-only reminder runtime. No wall clock, AI calls or external sends. */
 export interface ReminderPerson { id: string; name: string; email: string; active: boolean; lead: boolean; channel: Channel }
@@ -17,6 +17,8 @@ export interface ReminderTaskFacts {
   status: NodeStatus
   due: string | null
   startOn: string | null
+  createdOn?: string | null
+  startDelay?: number
   waitingOn: string | null
   waitingOnPersonId: string | null
   actionLink: TaskActionLink | null
@@ -24,7 +26,7 @@ export interface ReminderTaskFacts {
   /** Ownership/date fingerprint rejects stale drafts. Delivered milestones are matched separately across date edits. */
   planKey: string
 }
-export type ReminderReason = "start" | "due" | "overdue" | "waiting_on" | "no_reply" | "waiting_followup"
+export type ReminderReason = "created" | "before_due" | "start" | "due" | "overdue" | "waiting_on" | "no_reply" | "waiting_followup"
 export interface ReminderUpdate {
   waitingRequestId?: string
   waitingResponse?: "acknowledged" | "provided"
@@ -69,6 +71,8 @@ export interface ReminderDelivery {
   sentOn: string
   sequence: number
   via: "manual" | "platypus" | "automatic"
+  ruleId?: string
+  consumesLatestStart?: true
   /** immutable historical snapshots; never filled from the next owner */
   recipientName: string
   taskTitle: string
@@ -94,10 +98,26 @@ export interface ReminderRuntime {
   /** Person digests actually recorded (additive, optional: older v2 ledgers have none). */
   digests?: import("./digestContracts").ReminderDigestSnapshot[]
 }
+/**
+ * The club's reminder timeline as the engine reads it (DECISIONS §7b): the start reminder `startDays` before a task's club deadline
+ * (the task length), the no-reply nudge `nudgeDays` before it, the due-day reminder on it, the overdue reminder `overdueDays` after it.
+ * A stage that is off is not planned. Without `startDays` the start reminder keeps the task's planned start (older callers).
+ * The private check-in and the recovery plan are the follow-up protocol's (engine/followup.ts).
+ */
+export interface ReminderStagePlan {
+  rules?: ReminderRule[]
+  startDays?: number
+  nudgeDays: number
+  overdueDays: number
+  on: { start: boolean; nudge: boolean; club: boolean; over: boolean }
+}
 export interface ReminderInput {
   today: string
   mode: ReminderMode | null
-  maxPerTask: number
+  /** The older "Reminders per task" limit. Read only when `stages` is absent, to choose the stages it meant (settingsDefaults.ts stagesFromCap). */
+  maxPerTask?: number
+  /** The club's timeline. Absent: the recommended offsets, with the stages `maxPerTask` meant. */
+  stages?: ReminderStagePlan
   people: ReminderPerson[]
   tasks: ReminderTaskFacts[]
   runtime: ReminderRuntime
@@ -113,6 +133,8 @@ export interface ReminderCandidate {
   scheduledOn: string
   due: string | null
   overdueDays: number
+  ruleId?: string
+  consumesLatestStart?: true
   /** A rule-written sentence; start date stays internal, due is the prominent date. */
   explanation: string
   waitingRequestId?: string

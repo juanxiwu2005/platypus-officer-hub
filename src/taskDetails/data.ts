@@ -3,7 +3,9 @@ import { isOfficer, isPresident } from "../data/permissions"
 import { replyToTask } from "../data/taskWorkflow"
 import { isBudgetControlledNode } from "../engine/eventBudget"
 import type { TaskAttachment, TaskExternalLink, TaskWork, TaskWorkInput } from "./contracts"
+import { TASK_FILE_UUID } from "./contracts"
 import type { SaveProblem } from "../data/store"
+import { sameJson } from "../lib/sameJson"
 
 export const MAX_FILE_BYTES = 2 * 1024 * 1024, MAX_FILES = 3, MAX_TOTAL_BYTES = 5 * 1024 * 1024
 /** A refused save says its cause when the store knows it (another tab, or this browser's storage); otherwise the screen's own "Try again" line. */
@@ -15,6 +17,7 @@ export function validTaskLinks(v: unknown): v is TaskExternalLink[] {
 }
 export function validAttachment(v: unknown): v is TaskAttachment {
   if (!object(v) || typeof v.id !== "string" || !/^[\w-]{1,100}$/.test(v.id) || typeof v.name !== "string" || !/^.{1,160}\.(pdf|txt|md|csv|docx|xlsx|png|jpe?g|webp)$/i.test(v.name) || !Number.isInteger(v.size) || (v.size as number) < 1 || (v.size as number) > MAX_FILE_BYTES) return false
+  if (v.storage !== undefined) return v.storage === "club" && TASK_FILE_UUID.test(v.id) && v.blobKey === undefined && v.dataUrl === undefined
   if (v.dataUrl === undefined) return typeof v.blobKey === "string" && /^[\w-]{1,100}$/.test(v.blobKey)
   if (typeof v.dataUrl !== "string" || v.dataUrl.length > Math.ceil(MAX_FILE_BYTES / 3) * 4 + 100 || !/^data:application\/octet-stream;base64,[A-Za-z0-9+/]+={0,2}$/.test(v.dataUrl)) return false
   try { return atob(v.dataUrl.split(",")[1]).length === v.size } catch { return false }
@@ -46,7 +49,7 @@ export function saveTaskWork(s: DemoState, id: string, actorId: string, input: T
   const files = [...work.files]
   for (const f of input.attachments) {
     const old = files.find(x => x.id === f.id)
-    if (old && JSON.stringify(old) !== JSON.stringify(f)) return s
+    if (old && !sameJson(old, f)) return s
     if (!old) files.push({ ...f })
   }
   const record = { authorId: actorId, details, attachmentIds: input.attachments.map(f => f.id), savedOn: s.today }
@@ -61,6 +64,6 @@ export function saveTaskWork(s: DemoState, id: string, actorId: string, input: T
     next = replyToTask(s, id, actorId, "done")
     if (next === s) return s
   }
-  const updated: TaskWork = { version: retained.some(f => f.blobKey) ? 2 : work.version, revision: work.revision + 1, files: retained, drafts, submissions }
+  const updated: TaskWork = { version: retained.some(f => f.blobKey || f.storage === "club") ? 2 : work.version, revision: work.revision + 1, files: retained, drafts, submissions }
   return { ...next, nodes: next.nodes.map(n => n.id === id ? { ...n, taskWork: updated, ...(input.submit ? { lastUpdate: s.today } : {}) } : n) }
 }

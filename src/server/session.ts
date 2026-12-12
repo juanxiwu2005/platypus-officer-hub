@@ -1,0 +1,49 @@
+import { createContext, useContext, type ReactNode } from "react"
+import type { SubmissionHistoryClient } from "../taskDetails/contracts"
+import type { PlaybookImportClient } from "./client/playbookImport"
+import type { PlaybookCommunityClient } from "./client/playbookCommunity"
+import type { SharedTaskAttachment, TaskAttachment } from "../taskDetails/contracts"
+
+export type TestViewResult = { ok: true } | { ok: false; message: string }
+
+export interface SharedTaskFiles {
+  readonly canUseTaskFiles: boolean
+  readonly canUploadTaskFiles: boolean
+  uploadTaskFile(nodeId: string, ownerVersion: number, file: TaskAttachment, bytes: Blob): Promise<SharedTaskAttachment>
+  downloadTaskFile(nodeId: string, attachmentId: string): Promise<Blob>
+}
+
+/**
+ * What the top bar's Test tools need from server mode (DECISIONS.md §10): whether the server allows member switching and the test
+ * tools for this account in this club, the account's own seat, and member switching itself. src/server/client/sync.ts (ClubSync)
+ * provides it; the reset, start fresh and move clock tools go through the store's `testTool`.
+ */
+export interface TestBridge {
+  readonly testViewAs: boolean
+  readonly testTools: boolean
+  readonly ownPersonId: string | null
+  readonly actingAs: string | null
+  actAs(personId: string | null): Promise<TestViewResult>
+}
+
+/**
+ * Present only when the app runs on the server (server migration step 1, docs/server-migration/PLAN.md). Kept tiny because the entry
+ * bundle loads it: everything else of server mode is in the src/server/client chunk. `menu` sits in the top bar after the Test pill.
+ */
+export interface ServerSession {
+  email: string | null
+  menu: ReactNode
+  test?: TestBridge
+  playbookImport?: PlaybookImportClient
+  /** The shared ASU community library (src/server/community/handler.ts). */
+  playbookCommunity?: PlaybookCommunityClient
+  taskFiles?: SharedTaskFiles
+  assignmentMail?: { readonly canQueueAssignmentEmail: boolean }
+  submissionHistory?: SubmissionHistoryClient
+}
+
+export const ServerSessionContext = createContext<ServerSession | null>(null)
+export const useServerSession = (): ServerSession | null => useContext(ServerSessionContext)
+
+/** Whether this build runs on the server: VITE_PLATYPUS_SERVER=on, set per Netlify deploy context. */
+export const serverBuild = (): boolean => (import.meta as unknown as { env?: Record<string, string | undefined> }).env?.VITE_PLATYPUS_SERVER === "on"

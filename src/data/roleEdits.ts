@@ -1,5 +1,5 @@
 import type { DemoState, Person, Role, RoleFunction } from "./types"
-import { MAX_ROLES, newRole, rederiveFn, withBelow } from "./structure"
+import { MAX_ROLES, newRole, withBelow } from "./structure"
 import { blockedReason, can, PRIVILEGED_FUNCTIONS } from "./capabilities"
 
 /**
@@ -8,13 +8,9 @@ import { blockedReason, can, PRIVILEGED_FUNCTIONS } from "./capabilities"
  */
 export type PersonPatch = Partial<Pick<Person, "name" | "email" | "phone" | "asuId">>
 
-/**
- * Change one role in the draft. A role's function is explicit (Settings overhaul ②B, 2026-12-02): a rename never changes it.
- * Pass `reFn` only for a new role that is not saved yet, whose function is then suggested from its title (`fnForRole`; still only
- * one president). A saved role changes function only through an explicit `fn` in the patch, which `roleChangeError` checks.
- */
-export const patchRole = (roles: Role[], id: string, patch: Partial<Role>, reFn = false): Role[] =>
-  roles.map(r => r.id === id ? (reFn ? rederiveFn(roles, { ...r, ...patch }) : { ...r, ...patch }) : r)
+/** A title or other detail edit leaves the role's explicit designation in place. */
+export const patchRole = (roles: Role[], id: string, patch: Partial<Role>): Role[] =>
+  roles.map(r => r.id === id ? { ...r, ...patch } : r)
 
 const privileged = (fn: RoleFunction | undefined) => !!fn && PRIVILEGED_FUNCTIONS.includes(fn)
 /**
@@ -40,7 +36,7 @@ export const holderOf = (people: Person[], role: Role) => people.find(p => p.id 
 export const canAddRole = (roles: Role[]) => roles.length < MAX_ROLES
 /** A new role reports to the president. */
 export function addRole(roles: Role[]): { roles: Role[]; role: Role } {
-  const role = newRole("New role", roles.find(r => r.fn === "president")?.id ?? null)
+  const role = { ...newRole("New role", roles.find(r => r.fn === "president")?.id ?? null), fn: "programs" as const }
   return { roles: [...roles, role], role }
 }
 /** Only an open position that is not the president can be removed here; officers' roles are closed in Handoff. */

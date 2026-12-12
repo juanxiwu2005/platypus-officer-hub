@@ -1,4 +1,4 @@
-import { enableUpdatedReminders, openBand, openEmail } from "./reminderHelpers"
+import { enableUpdatedReminders, openBand, openEmail, showAllLights } from "./reminderHelpers"
 import { expect, test, type Page } from "@playwright/test"
 import AxeBuilder from "@axe-core/playwright"
 import { closeRail, noOverflow } from "./helpers"
@@ -28,9 +28,14 @@ test.beforeEach(async ({ page, context }) => {
 })
 
 test("the seed fits in a short page: three collapsed lights; red holds 3 emails, 2 tasks with no owner and 5 behind schedule", async ({ page, isMobile }) => {
-  await expect(page.getByTestId("rq-summary-line")).toHaveText("3 simulations to approve · 2 without an owner · 5 behind schedule")
-  await expect(page.getByTestId("band-summary-amber")).toHaveText("4 waiting on someone · 2 stuck")
+  // Tasks three or more days late lead as urgent (Juanxi 2026-12-12); they are still counted among the late tasks' tiles below.
+  await expect(page.getByTestId("rq-summary-line")).toHaveText(/^(\d+ urgent tasks? · )?3 simulations to approve · 2 without an owner · \d+ behind schedule$/)
   await expect(page.getByTestId("send-all-digests")).toHaveText("Simulate 3 emails")
+  // Day to day only Needs you now shows; the other lights fold behind one line.
+  await expect(page.getByTestId("band-amber")).toHaveCount(0)
+  await expect(page.getByTestId("tb-more")).toContainText("more in Keep an eye on and Reminder activity")
+  await showAllLights(page)
+  await expect(page.getByTestId("band-summary-amber")).toHaveText("4 waiting on someone · 2 stuck")
   for (const band of ["red", "amber", "green"]) await expect(page.getByTestId(`band-toggle-${band}`)).toHaveAttribute("aria-expanded", "false")
   await expect(page.getByTestId("rq-tile")).toHaveCount(0)
   for (const gone of ["reminder-mode-chip", "rq-held", "rq-next", "rq-fix", "rq-people", "reminder-plan-status"]) await expect(page.getByTestId(gone)).toHaveCount(0)
@@ -42,7 +47,7 @@ test("the seed fits in a short page: three collapsed lights; red holds 3 emails,
   expect(await red.locator('[data-testid="rq-tile"][data-kind="mail"]').evaluateAll(list => list.map(t => (t as HTMLElement).dataset.recipient))).toEqual(["maya", "jordan", "priya"])
   await expect(red.locator('[data-testid="rq-tile"][data-kind="no_owner"]')).toHaveCount(2)
   await expect(red.locator('[data-testid="rq-tile"][data-kind="overdue"], [data-testid="rq-tile"][data-kind="behind"]')).toHaveCount(5)
-  await expect(red.getByRole("heading", { level: 3 })).toHaveText(["Email simulations to approve", "No owner yet", "Behind schedule"])
+  expect((await red.getByRole("heading", { level: 3 }).allTextContents()).filter(h => h !== "Urgent")).toEqual(["Email simulations to approve", "No owner yet", "Behind schedule"])
   await openBand(page, "amber")
   await expect(page.getByTestId("band-amber").getByTestId("rq-tile")).toHaveCount(6)
   // Only one light is open at a time: opening amber folded red.
@@ -90,6 +95,7 @@ test("an email tile opens the real email in Details; its Send records it once an
   expect(saved.reminderRuntime!.deliveries).toHaveLength(5)
   await expect(page.getByTestId("send-all-digests")).toHaveCount(0)
   await expect(page.getByTestId("rq-summary-line")).not.toContainText("email")
+  await showAllLights(page)
   await expect(page.getByTestId("band-summary-green")).toHaveText(/^3 recorded today · 0 replied · next check (Mon|Tue|Wed|Thu|Fri|Sat|Sun)?.*\d+$/)
   await openBand(page, "green")
   await expect(page.getByTestId("band-green").locator('[data-testid="rq-tile"][data-kind="sent"]')).toHaveCount(3)

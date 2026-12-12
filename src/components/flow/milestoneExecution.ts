@@ -1,5 +1,5 @@
 import type { Event, Node, StepTemplate, WorkflowMilestoneGraph, WorkflowRun, WorkflowTeam } from "../../data/types"
-import { createWorkflowMilestoneGraph, workflowMilestoneDates, workflowMilestoneGraphError } from "../../engine/workflowMilestones"
+import { createDisplayMilestoneGraph, workflowMilestoneDates, workflowMilestoneGraphError } from "../../engine/workflowMilestones"
 import { hasTeamExecutionTracks } from "./teamMetro"
 
 export interface MilestoneExecutionProjection {
@@ -18,7 +18,9 @@ export interface MilestoneExecutionProjection {
  * edited). Display only: it never adds dependencies to the run's tasks or changes their dates.
  */
 export function runMilestoneGraph(snapshot: WorkflowRun["snapshot"]): WorkflowMilestoneGraph {
-  return snapshot.milestoneGraph ?? createWorkflowMilestoneGraph(snapshot.steps, snapshot.teamMap?.stepTeams ?? {})
+  if (snapshot.milestoneGraph) return snapshot.milestoneGraph
+  const graph = createDisplayMilestoneGraph(snapshot.steps, snapshot.teamMap?.stepTeams ?? {})
+  return snapshot.taskDisplayOrder ? { ...graph, taskDisplayOrder: snapshot.taskDisplayOrder } : graph
 }
 
 export type FlowChartKind = "template-graph" | "branch-metro"
@@ -70,6 +72,7 @@ export function projectMilestoneExecution(event: Event, nodes: Node[]): Mileston
     spine,
     teamBranches: graph.teamBranches.map(branch => ({ ...branch, fromId: boundary(branch.fromId, -1), toId: boundary(branch.toId, 1), stepIds: branch.stepIds.filter(key => visible.has(key)) })),
     taskAnchors: Object.fromEntries(Object.entries(graph.taskAnchors).filter(([key]) => visible.has(key))),
+    ...(graph.taskDisplayOrder ? { taskDisplayOrder: graph.taskDisplayOrder.filter(key => visible.has(key)) } : {}),
   }
   return {
     graph: projected,
@@ -80,4 +83,28 @@ export function projectMilestoneExecution(event: Event, nodes: Node[]): Mileston
     unplaced,
     issues: unplaced.length ? ["Some activity tasks are outside the saved diagram. They remain available below."] : [],
   }
+}
+
+export interface DeadlineGroupWindow {
+  id: string
+  /** The group's target date, YYYY-MM-DD. */
+  date: string
+  /** True when the group still has a task that is not done. */
+  unfinished: boolean
+}
+
+/**
+ * Juanxi 2026-12-12: an event shows the deadline groups that matter now and folds the rest. Open by default:
+ * the latest group whose date has come (the current window) and the group after it; before the first date,
+ * the first two groups. An earlier group stays open while it still has unfinished work, so late tasks never
+ * hide. Every other group starts folded and opens on a click. Groups come in display order.
+ */
+export function openDeadlineGroups(groups: readonly DeadlineGroupWindow[], today: string): Set<string> {
+  let current = -1
+  groups.forEach((group, index) => { if (group.date <= today) current = index })
+  const open = new Set<string>()
+  const first = Math.max(current, 0)
+  for (let index = first; index <= first + 1 && index < groups.length; index++) open.add(groups[index].id)
+  for (let index = 0; index < current; index++) if (groups[index].unfinished) open.add(groups[index].id)
+  return open
 }

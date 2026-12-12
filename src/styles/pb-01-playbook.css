@@ -147,6 +147,7 @@
 .pb-vote:hover { background: var(--surface-2); color: var(--ink); }
 .pb-vote[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-ink); font-weight: 600; }
 .pb-vote[aria-pressed="true"] svg { fill: currentColor; fill-opacity: .25; }
+.pb-report-fields { gap: var(--s4); }
 .pb-reasons { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s3) var(--s5); }
 .pb-reasons label { display: flex; align-items: center; gap: var(--s3); min-height: 24px; color: var(--ink); font-size: var(--fs-md); cursor: pointer; }
 .pb-reasons input { flex: none; margin: 0; accent-color: var(--accent); cursor: pointer; }

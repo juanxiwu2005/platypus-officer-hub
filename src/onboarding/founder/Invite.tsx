@@ -1,5 +1,6 @@
 import { useRef, useState } from "react"
 import { useStore } from "../../data/store"
+import { useServerSession } from "../../server/session"
 import { presidentRole } from "../../data/structure"
 import { onboardingCopy } from "../copy"
 import { inviteUrl } from "./invite/links"
@@ -19,6 +20,7 @@ export function inviteText(kind: Kind, club: string, link: string, president: st
  */
 export function Invite() {
   const { state } = useStore()
+  const server = useServerSession()
   const area = useRef<HTMLTextAreaElement>(null)
   const [kind, setKind] = useState<Kind>("email")
   const [edited, setEdited] = useState<Partial<Record<Kind, string>>>({})
@@ -32,7 +34,7 @@ export function Invite() {
   }
   return <SetupScreen id="ob-invite" title={c.title} back={false}>
     <div className="ob7-invite">
-      <p className="small muted">{c.localOnly}</p>
+      {!server && <p className="small muted">{c.localOnly}</p>}
       <div className="ob7-row is-spread">
         <div className="seg" role="group" aria-label={c.style}>
           <button type="button" aria-pressed={kind === "email"} onClick={() => { setKind("email"); setCopied(null) }}>{c.email}</button>

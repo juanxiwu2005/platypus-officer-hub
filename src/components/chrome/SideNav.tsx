@@ -3,9 +3,12 @@ import { Link, NavLink, useLocation } from "react-router-dom"
 import { Icons } from "../icons"
 import { PAGES, isCurrent, planView, playbookView, type PageDef } from "../../routes"
 import { useStore, useViewer } from "../../data/store"
+import { pendingPlaybookReviewCount } from "../../data/playbook"
+import { PlaybookReviewDot } from "../settings/PlaybookReviewDot"
 import { myOpenWorkCount } from "../../data/myWork"
 import { myHandoverActions, myIncomingRoleId, visibleHandoverRoleIds } from "../../lib/handoverSteps"
 import { prefersReducedMotion } from "../../lib/motion"
+import { TourButton } from "../tour/TourButton"
 
 /**
  * Primary pages include Team. More only renders when it has active items; archived Partners and Help have no navigation entry.
@@ -27,6 +30,7 @@ export function SideNav() {
     planView.remember(pathname)
     if (!(boardRedirects && (pathname === "/handoff" || pathname.startsWith("/handoff/")))) playbookView.remember(pathname)
   }, [pathname, boardRedirects])
+  const reviewCount = pendingPlaybookReviewCount(state)
   const handoverCount = myHandoverActions(state).length
   // The number gives a small pop each time it changes (not when the page first draws), DX-25.
   const lastCount = useRef(openTaskCount)
@@ -60,10 +64,12 @@ export function SideNav() {
       <div id={moreId} className="nav-more-items" hidden={!moreOpen}>{more.map(item)}</div></>}
       <div className="group">Reference</div>
       {PAGES.filter(p => p.group === "footer").map(p => (
-        <NavLink key={p.path} to={p.path} title={p.question}>
+        <NavLink key={p.path} to={p.path} title={p.question} aria-describedby={p.path === "/settings" && reviewCount ? "nav-playbook-review" : undefined}>
           {Icons[p.icon]}<span>{p.label}</span>
+          {p.path === "/settings" && <PlaybookReviewDot count={reviewCount} testId="nav-playbook-review" />}
         </NavLink>
       ))}
+      <TourButton />
     </nav>
   )
 }

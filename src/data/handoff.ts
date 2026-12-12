@@ -4,7 +4,9 @@ import { validDate } from "../lib/commands"
 import { handoffDates, applySchedule } from "../engine/schedule"
 import { addNotices } from "./taskWorkflow"
 import { handoverLeadId, handoverLearning, mayNameSuccessor, meetingDone } from "../lib/handoverSteps"
-import { checklistItems, checklistSnapshot, mayAddChecklist, mayTickChecklist, sanitizeHandoverChecklist } from "../lib/handoverChecklist"
+import { checklistItems, checklistSnapshot, copyChanges, keepTicks, mayAddChecklist, mayTickChecklist, sanitizeHandoverChecklist, updatedCopy } from "../lib/handoverChecklist"
+import { can } from "./capabilities"
+import { recordCompletedPresidentHandoff } from "./presidentHandoff"
 /** Who takes the role over: a new person, someone already in the club (an officer or a former officer), or nobody yet (the role stays open). */
 export type Successor=|{kind:"new";name:string;email?:string}|{kind:"existing";personId:string}|{kind:"vacant"}
 /**
@@ -27,6 +29,9 @@ export type HandoffAction =
  // items for the role; the lead or the next officer ticks or unticks one item, before or after the handover.
  |{kind:"checklistAdd";roleId:string}
  |{kind:"checklistTick";roleId:string;itemId:string;done:boolean}
+ // "Update <first name>'s copy too" (DECISIONS §11.18): whoever may change onboarding brings an open handover's own copy up to the
+ // club template, ticks kept; with `items` (Undo) the earlier list comes back, its ticks still read from the current copy.
+ |{kind:"checklistCopyUpdate";roleId:string;items?:HandoverChecklistItem[]}
 export function changeHandoff(s:DemoState,a:HandoffAction):DemoState{
  const record="roleId" in a?s.handoffRoles.find(r=>r.roleId===a.roleId):undefined
  // Every action but the next officer's confirmation is the role's handover lead's (decision 7), not the vice president's for other roles.
@@ -58,6 +63,17 @@ export function changeHandoff(s:DemoState,a:HandoffAction):DemoState{
   const {doneOn:_on,doneBy:_by,...open}=item
   const ticked:HandoverChecklistItem=a.done?{...open,doneOn:s.today,doneBy:s.viewerId}:open
   return update({checklist:list.map(i=>i===item?ticked:i)})
+ }
+ // Never silent: only this action, pressed in Settings › Onboarding, changes an open handover's copy.
+ if(a.kind==="checklistCopyUpdate"){
+  if(!record?.incomingId||record.completed||!can(s,"onboarding.edit"))return s
+  const copy=record.checklist??[]
+  let next:HandoverChecklistItem[]|null=null
+  if(a.items===undefined)next=copy.length&&copyChanges(s,record.roleId)?updatedCopy(s,record.roleId):null
+  else{const kept=sanitizeHandoverChecklist(a.items);next=kept?keepTicks(kept,copy):null}
+  if(!next||JSON.stringify(next)===JSON.stringify(copy))return s
+  if(next.length)return update({checklist:next})
+  return {...s,handoffRoles:s.handoffRoles.map(r=>r===record?withoutChecklist(r):r)}
  }
  if(!record||!s.handoff)return s
  // A handover named before the template had items for the role: the lead copies the role's items now.
@@ -116,7 +132,16 @@ function openRole(s:DemoState,roleId:string):DemoState|null{
  const old=s.handoffRoles.find(h=>h.roleId===role.id)
  // What earlier new officers said was missing (accepted by the president) stays with the role for the next round.
  const fresh={...seasonRecord(role),...(old?.reviews?.some(x=>x.accepted)?{reviews:old.reviews.filter(x=>x.accepted)}:{})}
- if(!s.handoff)return {...keepHistory(s,s.handoffRoles),handoff:{id:`season:${s.today}`,from:s.today,to:handoffDates(s.today).review,roleIds:[role.id],partial:true},handoffRoles:[fresh]}
+ const reviewed=recordCompletedPresidentHandoff(s)
+ const finished=reviewed.presidentHandoffReviews?.some(entry=>entry.roundId===s.handoff?.id)
+ if(!s.handoff||finished){
+  const archived=keepHistory(reviewed,s.handoffRoles)
+  const used=new Set([...(archived.handoffHistory??[]).map(h=>h.season),...(archived.presidentHandoffReviews??[]).map(entry=>entry.roundId)])
+  const base=`season:${s.today}`
+  let id=base
+  for(let i=2;used.has(id);i++)id=`${base}:${i}`
+  return {...archived,handoff:{id,from:s.today,to:handoffDates(s.today).review,roleIds:[role.id],partial:true},handoffRoles:[fresh]}
+ }
  if(old&&!old.completed)return null
  // A role left open at its last handoff is reopened with the interview and handbook it already has; a role handed to someone starts a new round.
  // A new round never starts with a checklist: naming copies the template (the finished round keeps its list in handoffHistory).
@@ -237,7 +262,7 @@ function completeHandoff(s:DemoState,record:RoleHandoff,given:Successor|undefine
   silenceCases:s.silenceCases.map(c=>!c.closedOn&&moved.has(c.nodeId)?{...c,closedOn:s.today}:c)})
  const first=[...moved][0]
  if(incoming&&first)next=addNotices(next,first,[incoming.id],"info",`${moved.size} open task${moved.size===1?"":"s"} from ${role.displayName} ${moved.size===1?"is":"are"} now yours.`,`handoff:${s.handoff.id}:${role.id}:${incoming.id}`)
- return next
+ return recordCompletedPresidentHandoff(next)
 }
 
 /**

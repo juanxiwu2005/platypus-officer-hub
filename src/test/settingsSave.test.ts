@@ -18,6 +18,7 @@ import { linkKey, oldLinkKey, readCalendarLink, saveCalendarLink } from "../lib/
 import type { DemoState, LogEntry, OrgSettings } from "../data/types"
 
 /** Settings overhaul ④B and ⑥B (2026-12-02): one reducer per part of Settings, one home for defaults. Fictional seed club only. */
+import { applyForPerson } from "../server/core"
 const base = () => seedDemo("2026-10-22")
 const asMaya = (s: DemoState): DemoState => ({ ...s, viewerId: "maya" })
 afterEach(() => localStorage.clear())
@@ -157,13 +158,16 @@ describe("saveClubRules", () => {
   })
   it("refuses values outside the shared ranges and choices", () => {
     const s = base()
-    for (const rules of [{ clubBufferBusinessDays: 11 }, { maxRemindersPerTask: 4 }, { taskDueDays: 4 }, { reminderMode: "loud" }, { eventCreators: "anyone" }] as const)
+    for (const rules of [{ clubBufferBusinessDays: 11 }, { maxRemindersPerTask: 4 }, { taskDueDays: 1 }, { taskDueDays: 22 }, { reminderMode: "loud" }, { reminderMode: "review_then_self" }, { eventCreators: "anyone" }] as const)
       expect(whyRefused(s, { type: "saveClubRules", rules: rules as never })?.reason, JSON.stringify(rules)).toBe("invalid")
   })
-  it("saves who can create events, by person and by role, dropping anyone no longer in the club", () => {
+  // Settings redesign (DECISIONS §1.1, §5): who can create events is a right in the permissions map, changed by the president only.
+  it("no longer saves who can create events, nor the permissions map, as club rules", () => {
     const s = base()
-    const next = saveClubRules(s, { eventCreators: "chosen", eventCreatorIds: ["maya", "ghost"], eventCreatorRoleIds: ["r-fin", "r-gone"] })
-    expect(next.org.settings).toMatchObject({ eventCreators: "chosen", eventCreatorIds: ["maya"], eventCreatorRoleIds: ["r-fin"] })
+    for (const rules of [{ eventCreators: "chosen", eventCreatorRoleIds: ["r-fin"] }, { eventCreatorIds: ["maya"] }, { permissions: { "events.create": "everyone" } }]) {
+      expect(whyRefused(s, { type: "saveClubRules", rules: rules as never })).toEqual({ reason: "invalid", message: "Who can create events is set in Permissions." })
+      expect(saveClubRules(s, rules as never)).toBe(s)
+    }
     expect(whyRefused(asMaya(s), { type: "saveClubRules", rules: { taskDueDays: 7 } })).toEqual({ reason: "denied", message: LEADS_ONLY_MESSAGE })
   })
 })
@@ -212,7 +216,9 @@ describe("one home for defaults", () => {
   it("task length: the engine accepts exactly the choices Settings offers", () => {
     const s = base(), on = (taskDue?: number) => taskDueDays({ ...s, org: { ...s.org, settings: { ...s.org.settings, taskDueDays: taskDue } } })
     expect(on(7)).toBe(7); expect(on(undefined)).toBe(DEFAULT_TASK_DUE_DAYS)
-    expect(on(10)).toBe(DEFAULT_TASK_DUE_DAYS)   // formerly 1 to 30 were used though Settings refused them
+    // The reminder timeline's start handle (DECISIONS §7b) offers 2 to 21 days; anything else falls back to the default.
+    expect(on(10)).toBe(10); expect(on(21)).toBe(21)
+    expect(on(1)).toBe(DEFAULT_TASK_DUE_DAYS); expect(on(22)).toBe(DEFAULT_TASK_DUE_DAYS)
   })
   it("days early: a new club starts with the default, with all setup presets inside the allowed range", () => {
     const s = base(), withBuffer = (n: number) => ({ ...s, org: { ...s.org, settings: { ...s.org.settings, clubBufferBusinessDays: n } } })
@@ -261,14 +267,15 @@ describe("study export names", () => {
   it("maps the part saves to the names earlier exports used and keeps the entry's own name", () => {
     const s = base()
     const entry = (seq: number, type: string): LogEntry => ({ seq, at: 1_000 + seq, actor: "alex", type, payload: {}, applied: true })
-    const log = ["saveClubProfile", "saveRoles", "saveDirectory", "saveClubRules", "saveAvailability", "saveProfile", "updateNode"].map((t, i) => entry(i + 1, t))
+    const log = ["saveClubProfile", "saveRoles", "saveDirectory", "saveClubRules", "savePermissions", "saveAvailability", "saveProfile", "updateNode", "saveCalendarLink"].map((t, i) => entry(i + 1, t))
     const out = buildExport(s, log, 5_000, { attempts: [] }, { sessions: [], seqCleared: 0 })
     expect(out.interactionLog.entries.map(e => [e.type, (e as { actionName?: string }).actionName])).toEqual([
       ["saveClubSettings", "saveClubProfile"], ["saveClubSettings", "saveRoles"], ["saveClubSettings", "saveDirectory"], ["saveClubSettings", "saveClubRules"],
-      ["saveProfile", "saveAvailability"], ["saveProfile", undefined], ["updateNode", undefined],
+      ["saveClubSettings", "savePermissions"], ["saveProfile", "saveAvailability"], ["saveProfile", undefined], ["updateNode", undefined],
+      ["saveProfile", "saveCalendarLink"],
     ])
-    expect(out.timeline.filter(r => r.source === "log").map(r => r.type).slice(0, 4)).toEqual(Array(4).fill("saveClubSettings"))
-    expect(Object.keys(STUDY_ACTION_NAMES)).toHaveLength(5)
+    expect(out.timeline.filter(r => r.source === "log").map(r => r.type).slice(0, 5)).toEqual(Array(5).fill("saveClubSettings"))
+    expect(Object.keys(STUDY_ACTION_NAMES)).toHaveLength(7)
   })
 })
 
@@ -291,5 +298,19 @@ describe("saveRoles and the role function (②B, wired at integration)", () => {
     const programs = vp.roles.find(r => r.fn === "programs")!
     const moved = vp.roles.map(r => r.id === programs.id ? { ...r, fn: "finance" as const } : r)
     expect(whyRefused(vp, { type: "saveRoles", roles: moved })).toMatchObject({ reason: "invalid" })
+  })
+})
+
+
+describe("About Me shares the officer directory", () => {
+  it("applies contact and preference deltas against the latest saved person", () => {
+    const initial = base()
+    const directory = applyForPerson(initial, "alex", [{ type: "saveDirectory", entries: [{ id: "maya", phone: "480-555-0107" }] }])
+    expect(directory.refused).toEqual([])
+    const own = { type: "saveProfile" as const, personId: "maya", fieldsOnly: true as const, patch: { email: "maya.fictional@example.org" } }
+    const merged = applyForPerson(directory.state, "maya", [own])
+    expect(merged.refused).toEqual([])
+    expect(merged.state.people.find(p => p.id === "maya")).toMatchObject({ phone: "480-555-0107", email: "maya.fictional@example.org" })
+    expect(applyForPerson(initial, "sam", [own]).refused).toEqual([0])
   })
 })

@@ -3,7 +3,7 @@ import { AI_WAIT_MS, aiMiss, aiWaitMs, callApi, wasStopped, type AiMiss } from "
 import { commandContext, eventFields, GATHERING, humanEventDate, isSmallOp, namesEvent, parseCommand, parseTaskIntent, TASK_WORD, type CommandOp } from "./commands"
 import { groundedAnswer, RULE_REFUSAL, type RuleAnswer } from "./ruleAnswers"
 import { aiSnapshot, formSnapshot, knownDates } from "./aiContext"
-import { sanitizeCards, type PlanPrefill, type TaskScope, type WireCard } from "./chatCards"
+import type { PlanPrefill, TaskScope } from "./chatCards"
 import { defaultTaskDue } from "../engine/taskDates"
 import type { EventReview, ReviewRisk } from "./eventReview"
 import { forecastFor, forecastQueue } from "../engine/forecast"
@@ -32,8 +32,18 @@ export type ChatCard =
   | { kind: "created"; changeSetId: string; eventId: string; name: string }
   | { kind: "nudge"; nodeId: string }
   | { kind: "rule"; question: string; answer: string; citations: string[]; inScope: boolean; label: string }
+  /**
+   * A grounded AI answer (Juanxi 2026-12-12): the conclusion, the points behind it, a closing on what it may miss, and every source
+   * it used, each with a name and where to open it. `citations` holds the same ids, for the research log.
+   */
+  | { kind: "answer"; question: string; conclusion: string; points: string[]; closing: string; sources: AnswerSource[]; citations: string[]; label: string }
   /** The event review (M2b): risks for one new event; its suggested steps follow as a changes card. */
   | { kind: "review"; eventId: string; risks: ReviewRisk[]; label: string }
+/** One source of an answer card. `href` opens it on its own site; a task, event or Playbook question opens in the app instead. */
+export interface AnswerSource { id: string; kind: "policy" | "rule" | "playbook" | "catering" | "task" | "event"; label: string; href?: string }
+/** The names and links of the Playbook questions and catering records the server showed the AI (its reply's `sources`). */
+export interface SourceLabels { playbook: Map<string, string>; catering: Map<string, { label: string; url: string | null }> }
+
 export interface ChatMsg { id: string; role: "user" | "assistant"; text?: string; cards?: ChatCard[]; source?: string }
 /**
  * What Ask is looking at (the "Looking at: …" chip). A Playbook question (Ask AI on its row) also carries its structured context,
@@ -57,7 +67,7 @@ export const STOPPED_SOURCE = "Platypus · stopped, quick answer from this brows
 /** FB-1: the label of a form left as it was filled from the person's words because they pressed Stop. */
 export const STOPPED_FORM_SOURCE = "Platypus · AI stopped, filled from your words"
 
-const uid = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`
+export const uid = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`
 const canLeadAs = (s: DemoState, id: string) => isLead(s, id)
 
 /**
@@ -193,8 +203,8 @@ export function taskList(s: DemoState, viewerId: string, scope: TaskScope, limit
   return { title: `Your top ${nodes.length}`, nodes }
 }
 
-const textCard = (text: string): ChatCard => ({ kind: "text", text })
-const tasksCard = (s: DemoState, viewerId: string, scope: TaskScope, limit: number, focusEventId?: string): ChatCard => {
+export const textCard = (text: string): ChatCard => ({ kind: "text", text })
+export const tasksCard = (s: DemoState, viewerId: string, scope: TaskScope, limit: number, focusEventId?: string): ChatCard => {
   const t = taskList(s, viewerId, scope, limit, focusEventId)
   const lead = canLeadAs(s, viewerId)
   // Only the president or VP prepares reminders, so others see the same at-risk list without the word.
@@ -204,25 +214,38 @@ const tasksCard = (s: DemoState, viewerId: string, scope: TaskScope, limit: numb
 /** The local answers that load with their first question (assistantLocal.ts), outside the startup bundle. */
 const local = () => import("./assistantLocal")
 
+/**
+ * The Playbook question a message asks (playbookAskMatch.ts, loaded on first use), as an Ask focus. A message the app reads as a
+ * change (assign, add a task, ...) is never matched: it keeps its own path.
+ */
+async function matchedPlaybook(t: string, s: DemoState): Promise<Extract<Focus, { kind: "playbook-question" }> | null> {
+  if (parseCommand(t, commandContext(s)).some(op => op.op !== "answer_question")) return null
+  const match = (await import("./playbookAskMatch")).matchPlaybookAsk(s, t)
+  return match ? { kind: "playbook-question", id: match.questionId, title: match.question, playbookQuestion: match } : null
+}
+
 async function ruleReply(question: string, s: DemoState, signal?: AbortSignal, alreadyAsked = false): Promise<Reply> {
   let answer: Pick<RuleAnswer, "inScope" | "answer" | "citations" | "model" | "provider">, label: string
+  // The AI answered but found no checked source: say so, instead of calling the AI unavailable (2026-12-12).
+  let noSource = false
   try {
     if (!s.aiEnabled || alreadyAsked) throw new Error("Use the local rule book")
-    // Legacy R01–R16 questions retain their deterministic renderer. Everything else is searched in the
-    // 64-record policy archive on the server; detailed text never enters the browser bundle.
-    if (/\bR\d{2}\b/i.test(question) || keywordRules(question).length) {
+    // A question that names a rule-book id (R01–R16) keeps its deterministic renderer. Everything else is searched in the
+    // 64-record policy archive on the server; detailed text never enters the browser bundle. (Until 2026-12-12 a keyword such as
+    // "purchase" also sent a question to the 16-rule book, so "Who can submit purchase requests?" never reached the archive.)
+    if (/\bR\d{2}\b/i.test(question)) {
       const r = await callApi<RuleAnswer>("/ask", { question }, aiWaitMs(), signal)
       answer = groundedAnswer({ ...r, confidence: 1 }, r.model, r.provider)
     } else {
       const r = await callApi<PolicyAnswer>("/policy-answer", { question }, aiWaitMs(), signal)
-      if (!r.inScope || !r.answer || !r.citations.length) throw new Error("No grounded policy answer")
+      if (!r.inScope || !r.answer || !r.citations.length) { noSource = true; throw new Error("No grounded policy answer") }
       answer = r
     }
     label = `AI checked policy sources · ${answer.provider ?? "provider"}`
   } catch {
     const ids = keywordRules(question)
     answer = groundedAnswer({ inScope: ids.length > 0, confidence: 1, citations: ids }, null)
-    label = !s.aiEnabled ? "Matched by keywords · AI off" : signal?.aborted ? "Matched by keywords · AI stopped" : "Matched by keywords · AI unavailable"
+    label = !s.aiEnabled ? "Matched by keywords · AI off" : signal?.aborted ? "Matched by keywords · AI stopped" : noSource ? "Matched by keywords · AI found no checked source" : "Matched by keywords · AI unavailable"
   }
   return { cards: [{ kind: "rule", question, answer: answer.answer, citations: answer.citations, inScope: answer.inScope, label }], source: label }
 }
@@ -232,27 +255,11 @@ function draftSet(sentence: string, ops: CommandOp[], source: string): ChangeSet
 }
 
 /** Small edits apply at once (with Undo); bigger ones become a change set to review (Juanxi, 2026-10-23). */
-function splitChanges(sentence: string, ops: CommandOp[], source: string): { cards: ChatCard[]; changeSet?: ChangeSet; autoSet?: ChangeSet } {
+export function splitChanges(sentence: string, ops: CommandOp[], source: string): { cards: ChatCard[]; changeSet?: ChangeSet; autoSet?: ChangeSet } {
   const small = ops.filter(isSmallOp), big = ops.filter(o => !isSmallOp(o))
   const autoSet = small.length ? draftSet(sentence, small, source) : undefined
   const changeSet = big.length ? { ...draftSet(sentence, big, source), id: `change-${Date.now()}-${Math.random().toString(36).slice(2, 6)}b` } : undefined
   return { cards: [...(autoSet ? [{ kind: "applied", changeSetId: autoSet.id } as ChatCard] : []), ...(changeSet ? [{ kind: "changes", changeSetId: changeSet.id } as ChatCard] : [])], changeSet, autoSet }
-}
-
-/** Turn checked wire cards into panel cards (tasks are ranked here, change sets drafted for review). */
-function fromWire(cards: WireCard[], text: string, s: DemoState, viewerId: string, source: string, focus: Focus | null): Reply {
-  const out: ChatCard[] = []
-  let changeSet: ChangeSet | undefined, autoSet: ChangeSet | undefined
-  for (const c of cards) {
-    if (c.kind === "text") out.push(textCard(c.text))
-    if (c.kind === "form" && c.intent === "plan_event") out.push({ kind: "form", id: uid(), prefill: c.prefill, date: humanEventDate(text, s.today) })
-    if (c.kind === "form" && c.intent === "add_task") out.push({ kind: "taskform", id: uid(), title: c.prefill.title, owners: c.prefill.owners, eventId: c.prefill.eventId, due: humanEventDate(text, s.today) || defaultTaskDue(s) })
-    if (c.kind === "tasks") out.push(tasksCard(s, viewerId, c.scope, c.limit, focus?.kind === "event" ? focus.id : undefined))
-    if (c.kind === "nudge") out.push({ kind: "nudge", nodeId: c.nodeId })
-    if (c.kind === "rule") { const a = groundedAnswer({ inScope: c.inScope, confidence: 1, citations: c.citations }, null); out.push({ kind: "rule", question: text, answer: a.answer, citations: a.citations, inScope: a.inScope, label: source }) }
-    if (c.kind === "changes" && !changeSet && !autoSet) { const r = splitChanges(text, c.ops, source); changeSet = r.changeSet; autoSet = r.autoSet; out.push(...r.cards) }
-  }
-  return { cards: out, source, changeSet, autoSet }
 }
 
 const HELP = "I can rank your top tasks, add a task, plan an event, draft a reminder, or check an ASU rule."
@@ -273,16 +280,18 @@ async function aiReply(t: string, s: DemoState, viewerId: string, focus: Focus |
   const snap = aiSnapshot(s)
   const data = opts.purpose === "form" ? formSnapshot(snap) : snap
   try {
-    const r = await callApi<{ cards: unknown; source: string; model?: string; provider?: string }>("/chat", {
+    // The club's Playbook questions closest to the message (clubKnowledge.ts, loaded on first use). A server in server mode reads
+    // the club's own Playbook instead and ignores these.
+    const playbookHits = opts.purpose === "form" ? [] : (await import("./clubKnowledge")).searchPlaybook(s, focus?.kind === "playbook-question" ? `${t}\n${focus.playbookQuestion?.question ?? ""}` : t)
+    const r = await callApi<{ cards: unknown; source: string; model?: string; provider?: string; sources?: { policyIds?: unknown; dates?: unknown; playbook?: unknown; catering?: unknown } }>("/chat", {
       message: t, page, focus: focus && { kind: focus.kind, id: focus.id, title: focus.title }, context: commandContext(s), data, ...(opts.purpose ? { purpose: opts.purpose } : {}),
+      ...(playbookHits.length ? { playbookHits } : {}),
       // The Playbook question's context, as data for the assistant (a future AI harness answers from it; see PLAYBOOK_ASK_INTERFACE.md).
       ...(focus?.kind === "playbook-question" && opts.purpose !== "form" ? { playbookQuestion: focus.playbookQuestion } : {}),
       history: history.slice(-6).map(m => ({ role: m.role, text: m.text ?? m.cards?.map(c => c.kind === "text" ? c.text : c.kind).join(" ") ?? "" })),
     }, aiWaitMs(), opts.signal)
-    const checked = sanitizeCards(r.cards, commandContext(s), knownDates(data))
-    const cards = opts.purpose === "form" ? checked.filter(card => card.kind === "form" || card.kind === "text") : checked
-    const label = r.source === "ai" ? `AI draft${r.model ? ` · ${r.model}` : ""}` : "Platypus"
-    return cards.length ? fromWire(cards, t, s, viewerId, label, focus ?? null) : null
+    // Checking the reply and turning it into panel cards loads with the first AI reply, outside the startup bundle.
+    return (await import("./assistantWire")).checkedReply(r, t, s, viewerId, focus ?? null, knownDates(data), opts.purpose)
   } catch (e) {
     if (opts.miss) opts.miss.why = wasStopped(e) ? "stopped" : aiMiss(e)
     if (opts.rethrow) throw e
@@ -345,20 +354,39 @@ export async function respond(text: string, s: DemoState, viewerId: string, focu
   // Asked from a Playbook question (Ask AI on its row): the message goes to /api/chat first, with the question's context as
   // `playbookQuestion`, so the assistant sees the club's answers. With AI off, or when the AI has nothing, the usual answers below
   // apply unchanged (a rule question still gets the rule book's keyword answer).
-  const askedPlaybook = focus?.kind === "playbook-question" && s.aiEnabled
+  // A question that matches one in the club's Playbook or the ASU community library (typed, or put here by Ask AI on a community
+  // row) gets that question's answers too, so the AI answers from the Playbook rather than only the rule book (2026-12-12).
+  const playbookFocus = focus?.kind === "playbook-question" ? focus : s.aiEnabled ? await matchedPlaybook(t, s) : null
+  const askedPlaybook = !!playbookFocus && s.aiEnabled
   let miss: AiMiss | undefined
   if (askedPlaybook) {
     try {
-      const ai = await aiReply(t, s, viewerId, focus, page, history, { rethrow: true, signal })
+      const ai = await aiReply(t, s, viewerId, playbookFocus, page, history, { rethrow: true, signal })
       if (ai?.cards.length) return ai
     } catch (e) {
       if (wasStopped(e)) return { cards: [textCard(`Stopped. ${HELP}`)], source: STOPPED_SOURCE }
       miss = aiMiss(e)
     }
   }
+  /**
+   * A rule question (AI harness, Juanxi 2026-12-12: "the AI must search the rules file and the club's other data"). With AI on, the
+   * assistant answers first: /api/chat gives it the policy archive passages and Playbook questions that match the message, beside
+   * the club data. The rule book answers only when the AI has no answer (then the policy archive search) or cannot be reached (then
+   * the keyword rule book). Before 2026-12-12 these questions went to the rule book alone, which never saw the club's data.
+   */
+  const ruleAnswer = async (): Promise<Reply> => {
+    if (!s.aiEnabled || askedPlaybook) return ruleReply(t, s, signal, askedPlaybook)
+    try {
+      const ai = await aiReply(t, s, viewerId, focus, page, history, { rethrow: true, signal })
+      return ai?.cards.length ? ai : ruleReply(t, s, signal)
+    } catch {
+      // Stopped or unreachable: the keyword rule book answers at once, labelled with why (FB-1).
+      return ruleReply(t, s, signal, true)
+    }
+  }
   // A policy/source question has precedence over shortcuts. This prevents "top three rules" from
   // incorrectly becoming the user's top-five task table.
-  if (POLICY_REFERENCE_RE.test(t)) return ruleReply(t, s, signal, askedPlaybook)
+  if (POLICY_REFERENCE_RE.test(t)) return ruleAnswer()
   if (TOP_TASK_RE.test(t)) return { cards: [tasksCard(s, viewerId, /team|club|everyone/i.test(t) ? "team" : "mine", limit)], source: "Ranked by risk, then start date" }
   if (STUCK_RE.test(t)) return { cards: [tasksCard(s, viewerId, "stuck", limit)], source: "Platypus" }
   if (NUDGE_RE.test(t)) return { cards: [tasksCard(s, viewerId, "risk", 3, focusEvent?.id)], source: "Forecast" }
@@ -376,7 +404,7 @@ export async function respond(text: string, s: DemoState, viewerId: string, focu
   }
   // A new officer's first week is the five-step handover now (2026-11-29, decision 3 retired the first-week list).
   if (HANDOVER_STEPS_RE.test(t) || WEEKONE_RE.test(t)) return { cards: [(await local()).handoverStepsAnswer()], source: "Handover steps" }
-  if (DATES_RE.test(t)) return { cards: [textCard(`Dates work back from the ASU deadline: ${s.org.settings.clubBufferBusinessDays} days early for the club, each officer's extra days and busy weeks, and ASU holidays.`)], source: "Rule engine" }
+  if (DATES_RE.test(t)) return { cards: [textCard(`Dates work back from the ASU deadline: ${s.org.settings.clubBufferBusinessDays} days early for the club, each officer's extra days, and ASU holidays.`)], source: "Rule engine" }
   if (REMIND_RE.test(t)) {
     const lower = t.toLowerCase()
     const person = s.people.find(p => lower.includes(p.name.split(" ")[0].toLowerCase()))
@@ -386,7 +414,7 @@ export async function respond(text: string, s: DemoState, viewerId: string, focu
     if (pick) return { cards: [{ kind: "nudge", nodeId: pick.id }], source: "Platypus" }
   }
   const ops = parseCommand(t, commandContext(s))
-  if (ops.length && ops.every(o => o.op === "answer_question") || RULE_Q_RE.test(t)) return ruleReply(t, s, signal, askedPlaybook)
+  if (ops.length && ops.every(o => o.op === "answer_question") || RULE_Q_RE.test(t)) return ruleAnswer()
   if (ops.length && !ops.some(o => o.op === "answer_question")) {
     const source = s.aiEnabled ? "Platypus" : "Platypus · AI off"
     return { ...splitChanges(t, ops, source), source }

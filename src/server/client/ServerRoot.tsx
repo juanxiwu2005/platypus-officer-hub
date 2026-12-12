@@ -1,0 +1,229 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { clearSettingsDrafts } from "../../components/settings/draftRecovery"
+import { FOUNDER_START } from "../../onboarding/target"
+import type { ClubSnapshot, SeatsResponse } from "../contract"
+import { AccountFlow, AuthLayout, JoinSeats, OneClub, SetPassword, StartChoice, type AccountView } from "./AccountScreens"
+import { ClubApiError, clubApi } from "./api"
+import { setApiToken } from "../../lib/api"
+import { createAuth, restorePage } from "./auth"
+import type { ServerConfig } from "./config"
+import { fill, serverCopy as c } from "./copy"
+import { clearPendingJoin, inviteInAddress, joinHash, readPendingJoin, savePendingJoin } from "./forms"
+import type { WorkspaceData } from "./Workspace"
+
+/**
+ * Server mode (server migration step 1, docs/server-migration/PLAN.md): sign in or create an account, then join a club from an
+ * invite, choose between creating a club and joining one, or open the club this account belongs to. The app itself is unchanged;
+ * its store talks to the server through ClubSync.
+ *
+ * An invite link opened while signed out shows the club's open seats first; the chosen seat is kept (PENDING_JOIN_KEY) through
+ * sign-up and the email confirmation, and the join completes at the next signed-in start.
+ */
+type JoinPhase = { kind: "join"; invite: string; seats: SeatsResponse; person: string | null; error: string | null; signedIn: boolean; email: string | null }
+type Phase =
+  | { kind: "starting" }
+  | { kind: "signin"; error: string | null; view?: AccountView; seat?: JoinPhase }
+  | { kind: "recovery" }
+  | { kind: "choose"; email: string | null }
+  | JoinPhase
+  | { kind: "failed"; message: string }
+  /** One club per account: joining (`join`) or creating another club was refused because this account already has one. */
+  | { kind: "otherClub"; email: string | null; join: boolean }
+  | ({ kind: "ready"; email: string | null; Workspace: typeof import("./Workspace").Workspace } & WorkspaceData)
+
+export const CLUB_KEY = "platypus.server.club"
+
+const welcomeHash = (invite: string, person: string) => `#/welcome/member/invitation?invite=${encodeURIComponent(invite)}&person=${encodeURIComponent(person)}`
+const openSeat = (seats: SeatsResponse, person: string | null | undefined) => person && seats.seats.some(s => s.personId === person) ? person : null
+const shown = (e: unknown) => e instanceof ClubApiError && e.status !== 0 && e.status < 500 ? e.message : c.failed
+
+export function ServerRoot({ config }: { config: ServerConfig }) {
+  const auth = useMemo(() => createAuth(config), [config])
+  const api = useMemo(() => clubApi(() => auth.token(), "/api/club", () => auth.refresh()), [auth])
+  const [phase, setPhase] = useState<Phase>({ kind: "starting" })
+  // The AI endpoints answer only signed-in club members in server mode (netlify/lib/aiAccess.mts); /api calls carry the token.
+  useEffect(() => { setApiToken(() => auth.token()); return () => setApiToken(null) }, [auth])
+
+  const current = useRef<{ controller: AbortController; workspace?: WorkspaceData } | null>(null)
+  const invalidate = useCallback(() => {
+    current.current?.controller.abort()
+    current.current?.workspace?.sync.stop()
+    current.current = null
+  }, [])
+  const nextOperation = useCallback(() => {
+    invalidate()
+    const controller = new AbortController()
+    current.current = { controller }
+    return controller.signal
+  }, [invalidate])
+
+  const open = useCallback(async (signal: AbortSignal, email: string | null, snapshot: ClubSnapshot | null) => {
+    const { Workspace, createWorkspace } = await import("./Workspace")
+    if (signal.aborted || !current.current) return
+    const workspace = createWorkspace(api, snapshot)
+    if (snapshot) remember(snapshot.clubId)
+    workspace.sync.onCreated(created => remember(created.clubId))
+    current.current.workspace = workspace
+    setPhase({ kind: "ready", email, Workspace, ...workspace })
+  }, [api])
+
+  /** Claim the seat, then open the member welcome. A taken seat goes back to the seat list with the server's message. */
+  const joinSeat = useCallback(async (signal: AbortSignal, invite: string, person: string, email: string | null, restart: () => void) => {
+    try {
+      const joined = await api.join(invite, person, signal)
+      if (signal.aborted) return
+      clearPendingJoin()
+      window.location.hash = welcomeHash(invite, person)
+      await open(signal, email, joined.snapshot)
+    } catch (e) {
+      if (signal.aborted) return
+      if (!(e instanceof ClubApiError)) throw e
+      if (e.reason === "already_member") { clearPendingJoin(); window.location.hash = "#/"; restart(); return }
+      if (e.reason === "already_in_other_club") { clearPendingJoin(); setPhase({ kind: "otherClub", email, join: true }); return }
+      if (e.reason === "seat_taken") {
+        clearPendingJoin()
+        window.location.hash = joinHash({ invite, person: null })
+        const seats = await api.seats(invite, signal)
+        if (!signal.aborted) setPhase({ kind: "join", invite, seats, person: null, error: e.message, signedIn: true, email })
+        return
+      }
+      if (e.reason === "invalid") { clearPendingJoin(); setPhase({ kind: "failed", message: c.join.invalid }); return }
+      throw e
+    }
+  }, [api, open])
+
+  const failed = useCallback(async (signal: AbortSignal, e: unknown) => {
+    if (signal.aborted) return
+    // clubApi has already tried a token refresh. A genuine 401 or lost session returns to sign-in.
+    if (e instanceof ClubApiError && e.reason === "signin") {
+      clearSettingsDrafts()
+      await auth.signOut()
+      if (!signal.aborted) setPhase({ kind: "signin", error: null })
+      return
+    }
+    if (e instanceof ClubApiError && e.reason === "not_member") clearSettingsDrafts()
+    if (e instanceof ClubApiError && e.reason === "invalid" && inviteInAddress(window.location.hash)) {
+      setPhase({ kind: "failed", message: c.join.invalid })
+      return
+    }
+    setPhase({ kind: "failed", message: shown(e) })
+  }, [auth])
+
+  const begin = useCallback(async (): Promise<void> => {
+    const signal = nextOperation()
+    setPhase({ kind: "starting" })
+    const restart = () => { void begin() }
+    try {
+      const session = await auth.start()
+      if (signal.aborted) return
+      if (session.signedIn && session.recovery) { clearSettingsDrafts(); setPhase({ kind: "recovery" }); return }
+      if (session.signedIn) restorePage()
+      const address = inviteInAddress(window.location.hash)
+      const pending = readPendingJoin()
+      if (!session.signedIn) {
+        clearSettingsDrafts()
+        if (address) {
+          const seats = await api.seats(address.invite, signal)
+          if (signal.aborted) return
+          const person = openSeat(seats, pending?.invite === address.invite ? pending.person : address.person)
+          setPhase({ kind: "join", invite: address.invite, seats, person, error: session.linkError, signedIn: false, email: null })
+          return
+        }
+        setPhase({ kind: "signin", error: session.linkError })
+        return
+      }
+      // A seat chosen before signing up survives email confirmation and is claimed when the account signs in.
+      if (pending && (!address || address.invite === pending.invite)) { await joinSeat(signal, pending.invite, pending.person, session.email, restart); return }
+      if (address) {
+        const seats = await api.seats(address.invite, signal)
+        if (!signal.aborted) setPhase({ kind: "join", invite: address.invite, seats, person: openSeat(seats, address.person), error: null, signedIn: true, email: session.email })
+        return
+      }
+      const preferred = remembered()
+      void import("./Workspace").catch(() => { /* Report the error if this session opens the workspace. */ })
+      const loaded = await api.bootstrap(preferred ?? undefined, signal)
+      if (signal.aborted) return
+      if (!loaded.snapshot) {
+        clearSettingsDrafts()
+        // Reloading in the middle of founder setup keeps the founder there.
+        if (window.location.hash.startsWith("#/welcome/founder")) await open(signal, loaded.email, null)
+        else setPhase({ kind: "choose", email: loaded.email })
+        return
+      }
+      if (window.location.hash.startsWith("#/join")) window.location.hash = "#/"
+      await open(signal, loaded.email, loaded.snapshot)
+    } catch (e) { await failed(signal, e) }
+  }, [auth, api, nextOperation, open, joinSeat, failed])
+
+  useEffect(() => {
+    const off = auth.onSignedOut(() => {
+      clearSettingsDrafts()
+      invalidate()
+      setPhase({ kind: "signin", error: null })
+    })
+    void begin()
+    return () => { off(); invalidate() }
+  }, [auth, begin, invalidate])
+
+  const signOut = useCallback(async () => {
+    const signal = nextOperation()
+    clearSettingsDrafts()
+    clearPendingJoin()
+    setPhase({ kind: "starting" })
+    try {
+      await auth.signOut()
+      if (!signal.aborted) setPhase({ kind: "signin", error: null })
+    } catch (e) { await failed(signal, e) }
+  }, [auth, failed, nextOperation])
+
+  if (phase.kind === "starting") return <AuthLayout title={c.loading}><span className="spin" role="status" aria-label={c.loading} /></AuthLayout>
+  if (phase.kind === "failed") return <AuthLayout title={c.failedTitle}>
+    <p role="alert" className="server-lead">{phase.message}</p>
+    <button type="button" className="btn btn-primary server-submit" onClick={() => void begin()}>{c.retry}</button>
+  </AuthLayout>
+  if (phase.kind === "otherClub") return <OneClub email={phase.email} join={phase.join} onSignOut={() => void signOut()}
+    onOpen={() => { window.location.hash = "#/"; void begin() }} />
+  if (phase.kind === "recovery") return <SetPassword auth={auth} onDone={() => void begin()} />
+  if (phase.kind === "signin") {
+    const seat = phase.seat
+    const chosen = seat?.seats.seats.find(s => s.personId === seat.person)
+    const context = seat && chosen ? <>
+      <span>{fill(c.join.joining, { club: seat.seats.club, role: chosen.role || chosen.name })}</span>
+      <button type="button" className="server-link" onClick={() => setPhase(seat)} data-testid="change-seat">{c.join.change}</button>
+    </> : undefined
+    return <AccountFlow key={phase.view ?? "signin"} auth={auth} error={phase.error} initial={phase.view} context={context} onSignedIn={() => void begin()} />
+  }
+  if (phase.kind === "choose") return <StartChoice email={phase.email} onSignOut={() => void signOut()}
+    onCreate={() => {
+      const signal = nextOperation()
+      window.location.hash = `#${FOUNDER_START}`
+      setPhase({ kind: "starting" })
+      void open(signal, phase.email, null).catch(e => failed(signal, e))
+    }}
+    onJoin={invite => { window.location.hash = joinHash(invite); void begin() }} />
+  if (phase.kind === "join") return <JoinSeats seats={phase.seats} person={phase.person} error={phase.error} signedIn={phase.signedIn} email={phase.email}
+    onPick={person => setPhase({ ...phase, person, error: null })}
+    onSkip={() => { window.location.hash = "#/"; void begin() }}
+    onSignOut={() => void signOut()}
+    onContinue={async () => {
+      if (!phase.person) return
+      if (!phase.signedIn) {
+        // Keep the seat through sign-up and the confirmation email; the address keeps it for the emailed link's return.
+        savePendingJoin({ invite: phase.invite, person: phase.person })
+        window.history.replaceState(window.history.state, "", `${window.location.pathname}${window.location.search}${joinHash({ invite: phase.invite, person: phase.person })}`)
+        setPhase({ kind: "signin", error: null, view: "signup", seat: { ...phase, error: null } })
+        return
+      }
+      const signal = nextOperation()
+      try { await joinSeat(signal, phase.invite, phase.person, phase.email, () => void begin()) }
+      catch (e) { if (!signal.aborted) setPhase({ ...phase, error: shown(e) }) }
+    }} />
+  return <phase.Workspace state={phase.state} sync={phase.sync} email={phase.email} importRequest={api.playbookImport} communityRequest={api.playbookCommunity} onSignOut={() => void signOut()}
+    onOtherClub={() => {
+      invalidate()
+      setPhase({ kind: "otherClub", email: phase.email, join: false })
+    }} />
+}
+
+function remember(clubId: string) { try { window.localStorage.setItem(CLUB_KEY, clubId) } catch { /* storage unavailable: the first club opens */ } }
+function remembered(): string | null { try { return window.localStorage.getItem(CLUB_KEY) } catch { return null } }

@@ -1,8 +1,10 @@
 import { addDays, daysBetween } from "../lib/dates"
+import { datedReminderRules, latestStartReminder } from "./timing"
 import { allowedReminderVia, compareReminders, deliveryEmailKey, DIGEST_TASK_CAP, expectedInputOn, FOLLOWUP_DAYS, importantDelivery, importantReminder, isMilestone, PERSON_WEEKLY_EMAIL_LIMIT } from "./policy"
+import { DEFAULT_REMINDER_TIMELINE, stagesFromCap } from "../data/settingsDefaults"
 import type { ReminderMailSnapshot } from "./accessContracts"
 import type {
-  BlockedReminder, ReminderCandidate, ReminderDelivery, ReminderInput, ReminderPerson, ReminderPlan,
+  BlockedReminder, ReminderCandidate, ReminderDelivery, ReminderInput, ReminderPerson, ReminderPlan, ReminderStagePlan,
   ReminderReason, ReminderRuntime, ReminderTaskFacts, ReminderTransition, WaitingRequest,
 } from "./contracts"
 
@@ -78,44 +80,55 @@ export function transitionReminderRuntime(input: ReminderTransition): ReminderRu
 const isEmail = (value: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)
 const canReceive = (person: ReminderPerson | undefined, emailOnly = false): person is ReminderPerson => !!person?.active
   && (!(emailOnly || person.channel === "email") || isEmail(person.email))
-const rank: Record<ReminderReason, number> = { start: 0, no_reply: 0, due: 1, overdue: 2, waiting_on: 3, waiting_followup: 3 }
+const rank: Record<ReminderReason, number> = { created: 0, before_due: 1, start: 2, no_reply: 0, due: 3, overdue: 4, waiting_on: 5, waiting_followup: 5 }
 const candidateOrder = (a: ReminderCandidate, b: ReminderCandidate) => a.scheduledOn.localeCompare(b.scheduledOn)
   || a.nodeId.localeCompare(b.nodeId) || a.recipientId.localeCompare(b.recipientId) || a.id.localeCompare(b.id)
 
 function explanation(reason: ReminderReason, today: string, scheduledOn: string, overdueDays: number) {
+  if (reason === "created") return "This task was added to your plan."
+  if (reason === "before_due" && overdueDays === 0) return "The due date is coming up."
   if (scheduledOn > today) {
-    if (reason === "start") return "We will check in at the planned start."
+    if (reason === "start") return "We will check in about the planned start."
     if (reason === "due") return "We will check for completion when due."
     return "We will follow up if still incomplete."
   }
-  if (reason === "start") return today === scheduledOn
-    ? "Today is our planned start. Can we help?"
-    : "The planned start has passed. Can we help?"
+  if (reason === "start") return "A check-in about the planned start. Can we help?"
   if (overdueDays > 0) return `${overdueDays} day${overdueDays === 1 ? "" : "s"} overdue. Can we help?`
   return "Due today; no completion update yet. Can we help?"
 }
 
-function taskCandidate(task: ReminderTaskFacts, reason: "start" | "due" | "overdue", scheduledOn: string, today: string): ReminderCandidate {
+function taskCandidate(task: ReminderTaskFacts, reason: "created" | "before_due" | "start" | "due" | "overdue", scheduledOn: string, today: string, ruleId?: string): ReminderCandidate {
   const overdueDays = task.due ? Math.max(0, daysBetween(task.due, today)) : 0
   return {
-    id: JSON.stringify(["reminder", task.planKey, reason]), nodeId: task.nodeId, ownerId: task.ownerId!,
+    id: JSON.stringify(["reminder", task.planKey, reason, ...(ruleId ? [ruleId, scheduledOn] : [])]), nodeId: task.nodeId, ownerId: task.ownerId!,
     ownerVersion: task.ownerVersion, recipientId: task.ownerId!, planKey: task.planKey, reason,
-    scheduledOn, due: task.due, overdueDays, explanation: explanation(reason, today, scheduledOn, overdueDays),
+    scheduledOn, due: task.due, overdueDays, ...(ruleId ? { ruleId } : {}), explanation: explanation(reason, today, scheduledOn, overdueDays),
   }
 }
 
-/** Per-task limits: one reminder per task and person per day, and the configured reminders per task. */
+/**
+ * The stages the engine plans (DECISIONS §7b). Older callers pass only the reminder limit: they get the recommended offsets with the
+ * stages that limit meant, the start reminder at the default task length.
+ */
+export function stagePlan(input: Pick<ReminderInput, "stages" | "maxPerTask">): ReminderStagePlan {
+  if (input.stages) return input.stages
+  const { start, nudge, club, over } = stagesFromCap(input.maxPerTask)
+  return { nudgeDays: DEFAULT_REMINDER_TIMELINE.nudgeDays, overdueDays: DEFAULT_REMINDER_TIMELINE.overdueDays, on: { start, nudge, club, over } }
+}
+
+/**
+ * Per-task limits: one reminder per task and person per day, one no-reply nudge per assignment, and the reminder limit for a waiting
+ * request. Which milestone reminders go out at all is the timeline's stage switches (stagePlan).
+ */
 function taskLimitReason(input: ReminderInput, candidate: ReminderCandidate): BlockedReminder["reason"] | null {
   const { deliveries } = input.runtime
   if (deliveries.some(delivery => delivery.nodeId === candidate.nodeId && delivery.recipientId === candidate.recipientId && delivery.sentOn === input.today)) return "already_sent_today"
-  const rawLimit = Number.isFinite(input.maxPerTask) ? Math.floor(input.maxPerTask) : 3
-  const taskLimit = Math.max(1, Math.min(3, rawLimit))
-  const scoped = deliveries.filter(delivery => delivery.nodeId === candidate.nodeId && sameOwner(delivery, candidate)
-    && delivery.recipientId === candidate.recipientId)
-  if (candidate.reason === "no_reply" ? scoped.some(d => d.reason === "no_reply") || taskLimit < 3
-    : (isMilestone(candidate.reason) ? new Set(scoped.filter(d => isMilestone(d.reason)).map(d => d.reason)).size
-      : scoped.filter(d => !isMilestone(d.reason) && d.reason !== "no_reply").length) >= taskLimit) return "task_limit"
-  return null
+  const scoped = deliveries.filter(d => d.nodeId === candidate.nodeId && sameOwner(d, candidate) && d.recipientId === candidate.recipientId)
+  if (candidate.reason === "no_reply") return scoped.some(d => d.reason === "no_reply") ? "task_limit" : null
+  if (isMilestone(candidate.reason)) return null
+  // A waiting request keeps its own budget: the reminder limit, at most three (maxRemindersPerTask follows the stage switches).
+  const rawLimit = Number.isFinite(input.maxPerTask) ? Math.floor(input.maxPerTask!) : 3
+  return scoped.filter(d => !isMilestone(d.reason) && d.reason !== "no_reply").length >= Math.max(1, Math.min(3, rawLimit)) ? "task_limit" : null
 }
 
 /**
@@ -148,7 +161,12 @@ export function planReminders(input: ReminderInput): ReminderPlan {
   const delivered = new Set(input.runtime.deliveries.map(delivery => delivery.candidateId))
   // Dates reject stale drafts, but never erase a milestone that was actually delivered in this assignment.
   const sent = (candidate: ReminderCandidate) => delivered.has(candidate.id) || (isMilestone(candidate.reason) || candidate.reason === "no_reply")
-    && input.runtime.deliveries.some(d => d.nodeId === candidate.nodeId && sameOwner(d, candidate) && d.recipientId === candidate.recipientId && d.reason === candidate.reason)
+    && input.runtime.deliveries.some(d => d.nodeId === candidate.nodeId && sameOwner(d, candidate) && d.recipientId === candidate.recipientId
+      && (candidate.reason === "start" && d.consumesLatestStart
+        || candidate.ruleId === "before-due" && d.reason === "no_reply"
+        || d.reason === candidate.reason && (!candidate.ruleId || d.ruleId === candidate.ruleId
+          || !d.ruleId && candidate.ruleId === "overdue")))
+  const stages = stagePlan(input)
   // Additive migration marker: no recipient or assignment is inferred from ambiguous old history.
   const legacy = new Set((input.runtime as ReminderRuntime & { legacyUnresolvedNodeIds?: string[] }).legacyUnresolvedNodeIds ?? [])
   for (const task of input.tasks) {
@@ -180,13 +198,30 @@ export function planReminders(input: ReminderInput): ReminderPlan {
       }]
     } else {
       if (!canReceive(people.get(task.ownerId), input.mode === "auto_email" || input.mode === "review_then_auto")) { blocked.push({ nodeId: task.nodeId, recipientId: task.ownerId, reason: "unavailable_recipient" }); continue }
-      candidates = []
-      const hasStartReply = task.startOn && input.runtime.updates.some(update => update.nodeId === task.nodeId
-        && sameOwner(update, task) && update.ownerReply && update.on >= task.startOn! && update.on <= input.today)
-      if (task.startOn && task.status !== "in_progress" && !hasStartReply) candidates.push(taskCandidate(task, "start", task.startOn, input.today))
-      if (task.due) {
-        candidates.push(taskCandidate(task, "due", task.due, input.today))
-        candidates.push(taskCandidate(task, "overdue", addDays(task.due, 3), input.today))
+      const dates = { created: task.createdOn ?? null, latestStart: task.startOn, due: task.due, delay: task.startDelay ?? 0 }
+      const hasStartReply = (start: string | null) => !!start && input.runtime.updates.some(update => update.nodeId === task.nodeId
+        && sameOwner(update, task) && update.ownerReply && update.on >= start && update.on <= input.today)
+      if (stages.rules) {
+        const includesLatestStart = stages.rules.some(rule => rule.anchor === "latest_start")
+        const delayedStart = latestStartReminder(dates)
+        candidates = datedReminderRules(stages.rules, dates).flatMap(({ rule, day }) => {
+          const reason = rule.anchor === "latest_start" ? "start" : rule.anchor
+          if (reason === "start" && (task.status === "in_progress" || hasStartReply(task.startOn) || task.due && input.today > task.due)) return []
+          const candidate = taskCandidate(task, reason, day, input.today, reason === "before_due" || reason === "overdue" ? rule.id : undefined)
+          return [reason === "due" && includesLatestStart && delayedStart === day ? { ...candidate, consumesLatestStart: true } : candidate]
+        })
+      } else {
+        candidates = []
+        // The reminder timeline (DECISIONS §7b): for an event step, the start reminder goes out the task length before the club deadline,
+        // or at the step's planned start when its window is longer. A task made by hand has no club deadline (§11.12) and keeps its start.
+        const timelineStart = task.eventId && task.due && stages.startDays !== undefined ? addDays(task.due, -stages.startDays) : null
+        const startOn = timelineStart && task.startOn ? (task.startOn < timelineStart ? task.startOn : timelineStart) : timelineStart ?? task.startOn
+        if (stages.on.start && startOn && task.status !== "in_progress" && !hasStartReply(startOn)) candidates.push(taskCandidate(task, "start", startOn, input.today))
+        if (task.due) {
+          if (stages.on.club) candidates.push(taskCandidate(task, "due", task.due, input.today))
+          // Overdue was fixed at three days after the club deadline; it is a setting now, with three as the recommended value.
+          if (stages.on.over) candidates.push(taskCandidate(task, "overdue", addDays(task.due, stages.overdueDays), input.today))
+        }
       }
     }
 
@@ -199,14 +234,17 @@ export function planReminders(input: ReminderInput): ReminderPlan {
     }
     const ordered = [...byDate.values()].sort(candidateOrder)
     const latest = ordered.filter(candidate => candidate.scheduledOn <= input.today).at(-1)
+    // The nudge (DECISIONS §7b): only when an earlier reminder in this assignment has no reply, `nudgeDays` before the club deadline and
+    // at least a day after that reminder. It belongs before the deadline: from the deadline on, the due-day and overdue reminders follow.
     let followup: ReminderCandidate | undefined
-    if (task.status !== "waiting" && input.maxPerTask >= 3) {
+    if (task.status !== "waiting" && !stages.rules && stages.on.nudge && task.due) {
       const last = input.runtime.deliveries.filter(d => d.nodeId === task.nodeId && sameOwner(d, task)
         && d.recipientId === task.ownerId && !d.waitingRequestId && d.sentOn <= input.today).sort((a, b) => b.sequence - a.sequence)[0]
       const replied = last && input.runtime.updates.some(u => u.nodeId === task.nodeId && sameOwner(u, task)
         && u.ownerReply && u.sequence > last.sequence && u.on <= input.today)
-      if (last && last.planKey === task.planKey && !replied) {
-        followup = { ...taskCandidate(task, "start", addDays(last.sentOn, FOLLOWUP_DAYS), input.today), reason: "no_reply",
+      const nudgeOn = last ? [addDays(task.due, -stages.nudgeDays), addDays(last.sentOn, 1)].sort().at(-1)! : ""
+      if (last && last.planKey === task.planKey && !replied && nudgeOn < task.due) {
+        followup = { ...taskCandidate(task, "start", nudgeOn, input.today), reason: "no_reply",
           id: JSON.stringify(["reminder", task.planKey, "no_reply"]), explanation: "No reply is recorded since the last reminder. Could you share an update?" }
         if (sent(followup)) followup = undefined
       }
@@ -251,6 +289,8 @@ function deliveryFor(input: ReminderInput, candidate: ReminderCandidate, via: Re
     ownerId: candidate.ownerId, ownerVersion: candidate.ownerVersion, planKey: candidate.planKey, reason: candidate.reason,
     scheduledOn: candidate.scheduledOn, sentOn: input.today, sequence, via, recipientName: recipient.name,
     taskTitle: task.title, eventName: task.eventName, due: task.due,
+    ...(candidate.ruleId ? { ruleId: candidate.ruleId } : {}),
+    ...(candidate.consumesLatestStart ? { consumesLatestStart: true } : {}),
     ...(candidate.waitingRequestId ? { waitingRequestId: candidate.waitingRequestId } : {}),
     outcome: via === "manual" ? "recorded_by_sender" : "simulated",
     ...(digestId ? { digestId } : {}),

@@ -154,5 +154,173 @@
     "line": "const EVENT_DATE_RE = /\\b(?:change|move|reschedule|push|shift|set|update)\\b.*\\b(?:date|event|it|to)\\b|\u6539.*(?:\u65e5\u671f|\u65f6\u95f4)|\u63a8\u8fdf|\u5ef6\u671f\u5230/i",
     "count": 1,
     "reason": "Existing Chinese-language intent recognition patterns."
+  },
+  {
+    "path": "src/lib/knowledgeSearch.ts",
+    "line": "  [/^\\s*who\\b|\\bwho (?:can|may|must|should|is allowed|approves|signs|submits)\\b|\u8c01/i, [\"only\", \"officer\", \"advisor\", \"member\", \"president\", \"three\", \"eligible\", \"allowed\"]],",
+    "count": 1,
+    "reason": "Functional search data: Chinese question words (who) so a question typed in Chinese still finds the matching rule passages."
+  },
+  {
+    "path": "src/lib/knowledgeSearch.ts",
+    "line": "  [/^\\s*(?:when|how (?:far|long|soon|early|late))\\b|\\bdeadline\\b|\\bdue\\b|\\bhow many (?:days|weeks)\\b|\u4ec0\u4e48\u65f6\u5019|\u622a\u6b62|\u63d0\u524d/i, [\"before\", \"day\", \"week\", \"deadline\", \"due\", \"least\", \"advance\"]],",
+    "count": 1,
+    "reason": "Functional search data: Chinese question words (when, deadline, how early) so a question typed in Chinese still finds the matching rule passages."
+  },
+  {
+    "path": "src/lib/knowledgeSearch.ts",
+    "line": "  [/\\bhow much\\b|\\bcost\\b|\\bfee\\b|\\bprice\\b|\\bcap\\b|\\bmaximum\\b|\u591a\u5c11\u94b1|\u4e0a\u9650/i, [\"fee\", \"cost\", \"amount\", \"maximum\", \"per\", \"cap\", \"up\"]],",
+    "count": 1,
+    "reason": "Functional search data: Chinese question words (how much, cap) so a question typed in Chinese still finds the matching rule passages."
+  },
+  {
+    "path": "netlify/lib/knowledge.mts",
+    "line": " * Catering (Juanxi 2026-12-12: \"\u6211\u60f3\u8981\u5403\u62ab\u8428\" or \"50 \u4e2a\u4eba\u7684\u9910\u98df\u6709\u6ca1\u6709\u5957\u9910\u63a8\u8350\" should be answered from the planner's restaurant data).",
+    "count": 1,
+    "reason": "Chinese food and catering words that route a Chinese question to the catering planner's English data."
+  },
+  {
+    "path": "netlify/lib/knowledge.mts",
+    "line": "const CATERING_WORDS = /\\b(?:cater\\w*|restaurants?|menus?|packages?|takeout|delivery|pizzas?|burgers?|tacos?|burritos?|sandwich\\w*|subs|wraps?|salads?|bowls?|chicken|wings|bbq|barbecue|pasta|italian|mexican|indian|asian|chinese|thai|sushi|mediterranean|desserts?|cookies?|bagels?|coffee|donuts?|vegan|vegetarian|halal|gluten[- ]free|trays?|platters?|chick-fil-a|chipotle|domino'?s|subway|jimmy john'?s|jersey mike'?s|aramark)\\b|\u5403|\u5957\u9910|\u5916\u5356|\u9910\u5385|\u83dc\u5355|\u62ab\u8428|\u6bd4\u8428|\u6c49\u5821|\u4e09\u660e\u6cbb|\u7d20\u98df|\u6e05\u771f|\u751c\u70b9|\u5496\u5561|\u65e9\u9910|\u5348\u9910|\u665a\u9910|\u8ba2\u9910|\u70b9\u9910/i",
+    "count": 1,
+    "reason": "Chinese food and catering words that route a Chinese question to the catering planner's English data."
+  },
+  {
+    "path": "netlify/lib/knowledge.mts",
+    "line": "const FOOD_WITH_ASK = /\\b(?:food|meals?|lunch|dinner|breakfast|snacks?)\\b|\u98df\u7269|\u9910\u98df|\u996d/i",
+    "count": 1,
+    "reason": "Chinese food and catering words that route a Chinese question to the catering planner's English data."
+  },
+  {
+    "path": "netlify/lib/knowledge.mts",
+    "line": "const SUGGEST = /\\b(?:recommend|suggest|where|which|what should|order|buy|get|options?|cheap|budget)\\b|\u63a8\u8350|\u5efa\u8bae|\u54ea\u5bb6|\u54ea\u91cc|\u4fbf\u5b9c|\u9884\u7b97/i",
+    "count": 1,
+    "reason": "Chinese food and catering words that route a Chinese question to the catering planner's English data."
+  },
+  {
+    "path": "netlify/lib/knowledge.mts",
+    "line": "  [/\u62ab\u8428|\u6bd4\u8428/, \"pizza\"], [/\u6c49\u5821/, \"burger\"], [/\u4e09\u660e\u6cbb|\u6f5c\u8247\u5821/, \"sandwich sub\"], [/\u6c99\u62c9/, \"salad\"], [/\u70b8\u9e21|\u9e21\u7fc5|\u9e21/, \"chicken wings\"],",
+    "count": 1,
+    "reason": "Chinese food and catering words that route a Chinese question to the catering planner's English data."
+  },
+  {
+    "path": "netlify/lib/knowledge.mts",
+    "line": "  [/\u58a8\u897f\u54e5|\u5854\u53ef|\u5377\u997c/, \"mexican taco burrito\"], [/\u5370\u5ea6/, \"indian\"], [/\u4e2d\u9910|\u4e2d\u56fd\u83dc|\u4e9a\u6d32|\u65e5\u6599|\u5bff\u53f8|\u6cf0\u56fd|\u8d8a\u5357/, \"asian\"],",
+    "count": 1,
+    "reason": "Chinese food and catering words that route a Chinese question to the catering planner's English data."
+  },
+  {
+    "path": "netlify/lib/knowledge.mts",
+    "line": "  [/\u610f\u5927\u5229|\u610f\u9762/, \"italian pasta\"], [/\u5730\u4e2d\u6d77|\u4e2d\u4e1c/, \"mediterranean\"], [/\u70e7\u70e4/, \"bbq\"], [/\u751c\u70b9|\u751c\u54c1|\u86cb\u7cd5|\u997c\u5e72/, \"dessert cookie\"],",
+    "count": 1,
+    "reason": "Chinese food and catering words that route a Chinese question to the catering planner's English data."
+  },
+  {
+    "path": "netlify/lib/knowledge.mts",
+    "line": "  [/\u65e9\u9910|\u8d1d\u679c/, \"breakfast bagel\"], [/\u5496\u5561/, \"coffee\"], [/\u7eaf\u7d20/, \"vegan\"], [/\u7d20\u98df|\u5403\u7d20/, \"vegetarian\"], [/\u6e05\u771f/, \"halal\"],",
+    "count": 1,
+    "reason": "Chinese food and catering words that route a Chinese question to the catering planner's English data."
+  },
+  {
+    "path": "netlify/lib/knowledge.mts",
+    "line": "  [/\u65e0\u9eb8\u8d28|\u9eb8\u8d28/, \"gluten free\"], [/\u5957\u9910/, \"package\"], [/\u9910\u5385|\u996d\u5e97/, \"restaurant\"], [/\u5916\u5356|\u9001\u9910/, \"delivery\"],",
+    "count": 1,
+    "reason": "Chinese food and catering words that route a Chinese question to the catering planner's English data."
+  },
+  {
+    "path": "netlify/lib/knowledge.mts",
+    "line": "  [/\u4fbf\u5b9c|\u5b9e\u60e0|\u7701\u94b1/, \"economy\"], [/\u9ad8\u6863|\u8c6a\u534e/, \"luxury\"], [/\u5348\u9910|\u665a\u9910|\u9910\u98df|\u8ba2\u9910|\u70b9\u9910/, \"catering meal\"],",
+    "count": 1,
+    "reason": "Chinese food and catering words that route a Chinese question to the catering planner's English data."
+  },
+  {
+    "path": "netlify/lib/knowledge.mts",
+    "line": "/** The number of people a message plans for (\"50 people\", \"for 40 guests\", \"50 \u4e2a\u4eba\", \"30\u4eba\"), or null. */",
+    "count": 1,
+    "reason": "Chinese food and catering words that route a Chinese question to the catering planner's English data."
+  },
+  {
+    "path": "netlify/lib/knowledge.mts",
+    "line": "  const m = message.match(/(\\d{1,4})\\s*(?:people|persons?|guests?|attendees?|members?|ppl|students?|pax|\u4e2a?\u4eba|\u4f4d)/i) ?? message.match(/\\bfor\\s+(\\d{1,4})\\b/i)",
+    "count": 1,
+    "reason": "Chinese food and catering words that route a Chinese question to the catering planner's English data."
+  },
+  {
+    "path": "netlify/lib/knowledge.mts",
+    "line": "  const wantsPackage = n !== null || /\\b(?:packages?|cater\\w*|order|trays?)\\b|\u5957\u9910|\u8ba2\u9910|\u70b9\u9910/i.test(message)",
+    "count": 1,
+    "reason": "Chinese food and catering words that route a Chinese question to the catering planner's English data."
+  },
+  {
+    "path": "src/components/rail/AskPanel.tsx",
+    "line": "const RULE_WORDS = /\\?\\s*$|\\b(?:rule|polic|asu|usg|fund|budget|permit|allowed|approv|deadline|submit|register|reserv|food|alcohol|raffle|sponsor)|\u89c4\u5219|\u653f\u7b56|\u7ecf\u8d39|\u62a5\u9500|\u7533\u8bf7|\u53ef\u4ee5\u5417/i",
+    "count": 1,
+    "reason": "Chinese words that pick the short wait line for a Chinese Ask message."
+  },
+  {
+    "path": "src/components/rail/AskPanel.tsx",
+    "line": "const PLAN_WORDS = /\\b(?:plan|add|create|make|set up|schedule|host|assign|move|rename|mark|remind)\\b|\u4efb\u52a1|\u6d3b\u52a8|\u5b89\u6392|\u63d0\u9192/i",
+    "count": 1,
+    "reason": "Chinese words that pick the short wait line for a Chinese Ask message."
+  },
+  {
+    "path": "src/components/rail/AskPanel.tsx",
+    "line": "const FOOD_WORDS = /\\b(?:cater\\w*|restaurants?|menus?|pizzas?|lunch|dinner|breakfast|meals?|vegan|vegetarian|halal)\\b|\u5403|\u9910|\u62ab\u8428|\u5957\u9910|\u5916\u5356/i",
+    "count": 1,
+    "reason": "Chinese words that pick the short wait line for a Chinese Ask message."
+  },
+  {
+    "path": "src/lib/chatCards.ts",
+    "line": "export const CATERING_CAVEAT_ZH = \"\u4ef7\u683c\u548c\u83dc\u5355\u6765\u81ea 2026 \u5e74 11 \u6708\u7684\u8c03\u7814\uff0c\u53ef\u80fd\u5df2\u7ecf\u53d8\u4e86\uff0c\u4e0b\u5355\u524d\u8bf7\u5148\u8ddf\u9910\u5385\u786e\u8ba4\u3002\"",
+    "count": 1,
+    "reason": "Chinese reply language: the catering price caveat for a Chinese answer and the Chinese words that show the closing already says prices change."
+  },
+  {
+    "path": "src/lib/chatCards.ts",
+    "line": "const SAYS_PRICES_CHANGE = /may (?:have )?chang|out of date|outdated|confirm (?:with|the) (?:the )?restaurant|\u53ef\u80fd.*\u53d8|\u8fc7\u65f6|\u8ddf\u9910\u5385\u786e\u8ba4|\u5411\u9910\u5385\u786e\u8ba4/i",
+    "count": 1,
+    "reason": "Chinese reply language: the catering price caveat for a Chinese answer and the Chinese words that show the closing already says prices change."
+  },
+  {
+    "path": "src/test/askAnswerCard.test.ts",
+    "line": "    const [zh] = sanitizeCards([{ kind: \"answer\", conclusion: \"Venezia's \u7684\u5957\u9910\u9002\u5408 50 \u4eba\u3002\", closing: \"\u6ce8\u610f\u996e\u98df\u9700\u6c42\u3002\", sources: [\"TPL-00028\"] }], ctx, new Set(), check)",
+    "count": 1,
+    "reason": "Chinese test inputs for the Ask answer format and catering search (the user asks in Chinese); preserve multilingual coverage."
+  },
+  {
+    "path": "src/test/askAnswerCard.test.ts",
+    "line": "    expect((zh as { closing: string }).closing).toBe(`\u6ce8\u610f\u996e\u98df\u9700\u6c42\u3002 ${CATERING_CAVEAT_ZH}`)",
+    "count": 1,
+    "reason": "Chinese test inputs for the Ask answer format and catering search (the user asks in Chinese); preserve multilingual coverage."
+  },
+  {
+    "path": "src/test/askAnswerCard.test.ts",
+    "line": "    expect(sentences(\"\u53ea\u6709\u524d\u4e09\u4f4d\u5e72\u90e8\u53ef\u4ee5\u63d0\u4ea4\u3002\u987e\u95ee\u4e0d\u80fd\u63d0\u4ea4\u3002\")).toEqual([\"\u53ea\u6709\u524d\u4e09\u4f4d\u5e72\u90e8\u53ef\u4ee5\u63d0\u4ea4\u3002\", \"\u987e\u95ee\u4e0d\u80fd\u63d0\u4ea4\u3002\"])",
+    "count": 1,
+    "reason": "Chinese test inputs for the Ask answer format and catering search (the user asks in Chinese); preserve multilingual coverage."
+  },
+  {
+    "path": "src/test/askAnswerCard.test.ts",
+    "line": "    expect(isCateringQuestion(\"\u6211\u60f3\u8981\u5403\u62ab\u8428\")).toBe(true)",
+    "count": 1,
+    "reason": "Chinese test inputs for the Ask answer format and catering search (the user asks in Chinese); preserve multilingual coverage."
+  },
+  {
+    "path": "src/test/askAnswerCard.test.ts",
+    "line": "    expect(headcountIn(\"\u6211\u60f3\u8ba2\u8d2d 50 \u4e2a\u4eba\u7684\u9910\u98df\")).toBe(50)",
+    "count": 1,
+    "reason": "Chinese test inputs for the Ask answer format and catering search (the user asks in Chinese); preserve multilingual coverage."
+  },
+  {
+    "path": "src/test/askAnswerCard.test.ts",
+    "line": "    expect(searchCatering(\"\u6211\u60f3\u8981\u5403\u62ab\u8428\").every(s => /pizza/i.test(s.text))).toBe(true)",
+    "count": 1,
+    "reason": "Chinese test inputs for the Ask answer format and catering search (the user asks in Chinese); preserve multilingual coverage."
+  },
+  {
+    "path": "src/test/askAnswerCard.test.ts",
+    "line": "    const fifty = searchCatering(\"\u6211\u60f3\u8ba2\u8d2d 50 \u4e2a\u4eba\u7684\u9910\u98df\uff0c\u6709\u6ca1\u6709\u4ec0\u4e48\u5957\u9910\u63a8\u8350\")",
+    "count": 1,
+    "reason": "Chinese test inputs for the Ask answer format and catering search (the user asks in Chinese); preserve multilingual coverage."
   }
 ]

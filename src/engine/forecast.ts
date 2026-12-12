@@ -1,11 +1,12 @@
 import type { DemoState, Node, Tier } from "../data/types"
+import { needsUsgApproval } from "./eventBudget"
 import { DEFAULT_PERSONAL_BUFFER, computeSchedule, forecastClock, personalBuffer, topoOrder } from "./schedule"
 
 export const FORECAST_RUNS = 1000
 export const EFFORT: Record<Tier, [number, number]> = { light: [1, 2], medium: [3, 5], heavy: [5, 10] }
 export const FORECAST_ASSUMPTIONS = [
   "Light tasks take 1–2 working days, medium 3–5, heavy 5–10.",
-  "Open work starts after the steps it waits for. Busy weeks, finals and breaks are skipped.",
+  "Open work starts after the steps it waits for. Finals and breaks are skipped.",
   "Pending ASU approvals get the ASU lead time plus 2–4 working days.",
   "A first USG funding request needs at least 6–8 weeks. From planning experience, not official data.",
   "Extra days never count toward contributions. Percentages are estimates, not a guarantee. Steps with no owner count as unresolved.",
@@ -28,37 +29,68 @@ export function computeForecast(state: DemoState, seed = 20261022): Forecast {
   const rng = random(seed)
   const draw = (lo: number, hi: number) => lo + Math.floor(rng() * (hi-lo+1))
   const clock = forecastClock(state)
-  const max = (...values: string[]) => values.sort().at(-1)!
-  for (let run=0; run<FORECAST_RUNS; run++) {
-    const finish: Record<string,string> = {}, available: Record<string,string> = {}
-    for (const n of order) {
-      const plan = schedule.nodes[n.id]
-      if (!plan) continue
-      if (n.status === "done") { finish[n.id] = n.completedOn ?? n.lastUpdate ?? state.today; available[n.id] = finish[n.id]; hit[n.id] += finish[n.id] <= plan.club ? 1 : 0; continue }
-      if (!n.ownerId || invalid.has(n.id) || n.dependsOn.some(id => !byId.has(id) || available[id] === "9999-12-31")) { finish[n.id] = available[n.id] = "9999-12-31"; continue }
-      const person = state.people.find(p => p.id === n.ownerId)
-      const event = state.events.find(e => e.id === n.eventId)
-      // Calibrated steps (FB-6): their window already includes the default one-day personal buffer, and both ends of the window are
-      // working days (Headcount starts and finishes on the event day), so only extra buffer counts and the start day is a working day.
-      // New sequential snapshots retain timing as source metadata but use full effort/buffer scheduling instead of that window.
-      const calibrated = !!n.timing && event?.workflowRun?.snapshot.teamExecution !== "sequential"
-      // A calibrated close-out step cannot start before its window opens after the event, so its extra buffer has nowhere to go either.
-      const buffer = calibrated ? (n.phase === "close" ? 0 : Math.max(0, personalBuffer(state, person).days - DEFAULT_PERSONAL_BUFFER)) : personalBuffer(state, person).days
-      const opens = n.phase === "close" && event ? [calibrated ? max(event.date, plan.latestStart) : event.date] : []
-      const start = max(state.today, ...opens, ...n.dependsOn.map(id => available[id] ?? "9999-12-31"))
-      const [lo,hi] = EFFORT[n.tier]
-      const delay = n.status === "blocked" ? 3 : n.status === "waiting" ? draw(1,3) : 0
-      finish[n.id] = clock(n,start,draw(lo,hi)+buffer+delay-(calibrated ? 1 : 0))
-      hit[n.id] += finish[n.id] <= plan.club ? 1 : 0
-      available[n.id] = finish[n.id]
-      // Submission probability is measured BEFORE the approval wait. Downstream sees the wait.
-      if (["usg","usgspeaker"].includes(n.stepKey ?? "")) {
-        const funding = state.funding.find(f => f.eventId === n.eventId)
-        if (!funding || funding.stage === "budget_request") available[n.id] = clock(n,finish[n.id],0,draw(42,56))
-      } else if (n.status === "waiting" && ["foodex","permit"].includes(n.stepKey ?? "")) {
-        const lead = n.stepKey === "permit" ? 7 : 10
-        available[n.id] = clock({ ...n, ownerId: null }, finish[n.id], lead+draw(2,4))
+  const blockedDate = "9999-12-31"
+  const bufferByOwner = new Map<string, number>()
+  // Keep the same simulation order and random draws. Prepare facts that do not vary by run once.
+  const tasks = order.flatMap(node => {
+    const plan = schedule.nodes[node.id]
+    if (!plan) return []
+    const ownerId = node.ownerId
+    // A task nobody has taken yet is forecast on ASU business days, as if it were taken today (Juanxi 2026-12-11): it needs an
+    // owner, which its reason says, but it is not at risk for that alone. Its colour stops at yellow below.
+    const unresolved = invalid.has(node.id) || node.dependsOn.some(id => !byId.has(id))
+    const event = state.events.find(item => item.id === node.eventId)
+    const calibrated = !!node.timing && event?.workflowRun?.snapshot.teamExecution !== "sequential"
+    let buffer = 0
+    if (ownerId && !unresolved && node.status !== "done") {
+      let personal = bufferByOwner.get(ownerId)
+      if (personal === undefined) {
+        personal = personalBuffer(state, state.people.find(person => person.id === ownerId)).days
+        bufferByOwner.set(ownerId, personal)
       }
+      buffer = calibrated ? (node.phase === "close" ? 0 : Math.max(0, personal - DEFAULT_PERSONAL_BUFFER)) : personal
+    }
+    let earliest = state.today
+    if (node.phase === "close" && event) {
+      if (event.date > earliest) earliest = event.date
+      if (calibrated && plan.latestStart > earliest) earliest = plan.latestStart
+    }
+    // Submission probability is measured before the approval wait. Dependent tasks see the wait.
+    const fundingApproval = event && (node.stepKey === "usg" || node.stepKey === "usgspeaker")
+      ? needsUsgApproval(state, event, node.stepKey) : false
+    const foodWait = node.status === "waiting" && (node.stepKey === "foodex" || node.stepKey === "permit")
+    return [{
+      node, deadline: plan.club, unresolved, earliest, effort: buffer - Number(calibrated),
+      completed: node.status === "done" ? node.completedOn ?? node.lastUpdate ?? state.today : null,
+      waitForFunding: fundingApproval,
+      foodApproval: foodWait ? { node: { ...node, ownerId: null }, lead: node.stepKey === "permit" ? 7 : 10 } : null,
+    }]
+  })
+  for (let run = 0; run < FORECAST_RUNS; run++) {
+    const available: Record<string, string> = {}
+    for (const task of tasks) {
+      const { node, deadline, completed } = task
+      if (completed !== null) {
+        available[node.id] = task.waitForFunding ? clock(node, completed, 0, draw(42, 56)) : completed
+        if (completed <= deadline) hit[node.id]++
+        continue
+      }
+      if (task.unresolved || node.dependsOn.some(id => available[id] === blockedDate)) {
+        available[node.id] = blockedDate
+        continue
+      }
+      let start = task.earliest
+      for (const id of node.dependsOn) {
+        const end = available[id] ?? blockedDate
+        if (end > start) start = end
+      }
+      const [lo, hi] = EFFORT[node.tier]
+      const delay = node.status === "blocked" ? 3 : node.status === "waiting" ? draw(1, 3) : 0
+      const finish = clock(node, start, draw(lo, hi) + task.effort + delay)
+      if (finish <= deadline) hit[node.id]++
+      available[node.id] = finish
+      if (task.waitForFunding) available[node.id] = clock(node, finish, 0, draw(42, 56))
+      else if (task.foodApproval) available[node.id] = clock(task.foodApproval.node, finish, task.foodApproval.lead + draw(2, 4))
     }
   }
   const nodes: Forecast["nodes"] = {}
@@ -75,7 +107,8 @@ export function computeForecast(state: DemoState, seed = 20261022): Forecast {
     if (n.status === "blocked") reasons.push("The owner has asked for help.")
     if (probability < .8) reasons.push("The remaining work and dependencies leave little time before the club deadline.")
     if (!reasons.length) reasons.push("The remaining steps fit within the current planning window.")
-    nodes[n.id] = { nodeId:n.id, probability, color:forecastColor(probability), reasons:reasons.slice(0,2), runs:FORECAST_RUNS }
+    const color = forecastColor(probability)
+    nodes[n.id] = { nodeId:n.id, probability, color: !n.ownerId && color === "red" && n.status !== "done" ? "yellow" : color, reasons:reasons.slice(0,2), runs:FORECAST_RUNS }
   }
   const events: Forecast["events"] = {}
   for (const e of state.events) {

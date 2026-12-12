@@ -3,9 +3,10 @@ import type { ChatCard, Reply } from "./assistant"
 import { addDays, daysBetween } from "./dates"
 import { answerSet, PLAYBOOK_CATEGORIES, playbookOf, questionsFor } from "../data/playbook"
 import { officers } from "../data/permissions"
+import { budgetFor } from "../engine/eventBudget"
 import { workload } from "../engine/team"
 import { visibleContacts } from "../data/crm"
-import { checkPreflight, EMPTY_PACKAGE } from "./preflight"
+import { checkPreflight, fundingApplicationPackage } from "./preflight"
 import { HANDOVER_STEP_IDS, HANDOVER_STEP_TITLES } from "./handoverSteps"
 import { policySourceById } from "../data/policyCatalog"
 import { RULES } from "../data/rules"
@@ -88,13 +89,15 @@ export function partnersDue(s: DemoState): ChatCard {
   return textCard(due.length ? `Due for a touch: ${due.map(c => c.name).join(", ")}.` : "Every partner is within their contact interval.")
 }
 
-/** "What's missing in this request?": the pre-submission check of the event's funding request (else the first one); undefined with none. */
+/** "What's missing in this request?": check the selected event's saved application inputs or budget defaults. */
 export function fundingMissing(s: DemoState, eventId: string | undefined): ChatCard | undefined {
-  const f = s.funding.find(x => x.eventId === eventId) ?? s.funding[0]
-  if (!f) return undefined
-  const e = s.events.find(x => x.id === f.eventId)
-  const r = checkPreflight({ ...EMPTY_PACKAGE, amount: f.amount, attendees: e?.headcount ?? 0, ...f.application })
-  return textCard(r.ready ? `${e?.name}: the checklist is complete. The office still reviews it.` : `${e?.name} still needs: ${r.issues.map(i => i.text).join(" ")}`)
+  const event = eventId ? s.events.find(item => item.id === eventId)
+    : s.events.find(item => !item.archived && !item.cancelledOn && budgetFor(s, item).allocation)
+  if (!event) return undefined
+  const budget = budgetFor(s, event)
+  if (!budget.allocation) return textCard(event.name + ": there is no funding application.")
+  const r = checkPreflight(fundingApplicationPackage(event.headcount, budget.requestedForApplication, budget.allocation.application))
+  return textCard(r.ready ? event.name + ": the checklist is complete. The office still reviews it." : event.name + " still needs: " + r.issues.map(i => i.text).join(" "))
 }
 
 /** "What are the handover steps?": the five steps in their fixed order; each opens when the one before it is done. */

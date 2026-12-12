@@ -25,19 +25,19 @@ describe("walkthrough flows", () => {
     expect(stepAt("/welcome")).toBeNull()
     expect(stepAt("/welcome/classic")).toBeNull()
   })
-  it("ob-7: seven founder screens and four member screens, in this order", () => {
+  it("ob-7: seven founder screens and three member screens, in this order (Busy weeks removed 2026-12-05)", () => {
     expect(FLOWS.founder.map(s => s.id)).toEqual(["founder.name", "founder.mission", "founder.start", "founder.groups", "founder.team", "founder.invite", "founder.ready"])
     // The progress chain groups the founder screens into Club, Team and Invite; Ready shows the three stages done.
     expect(FLOWS.founder.map(s => s.section ?? "-")).toEqual(["club", "club", "team", "team", "team", "invite", "-"])
-    expect(FLOWS.member.map(s => s.id)).toEqual(["member.invitation", "member.reminders", "member.busy-weeks", "member.done"])
-    for (const old of ["founder/constitution", "founder/goals", "founder/first-event", "founder/confirm", "member/you", "member/about"]) expect(stepAt(`/welcome/${old}`), old).toBeNull()
+    expect(FLOWS.member.map(s => s.id)).toEqual(["member.invitation", "member.reminders", "member.done"])
+    for (const old of ["founder/constitution", "founder/goals", "founder/first-event", "founder/confirm", "member/you", "member/about", "member/busy-weeks"]) expect(stepAt(`/welcome/${old}`), old).toBeNull()
   })
   it("never lets a required step be optional: Team (it finishes setup), Invite and the member Invitation, Reminders, Done are required", () => {
     const required = ["founder.team", "founder.invite", "member.invitation", "member.reminders", "member.done"]
     for (const id of required) expect(Object.values(FLOWS).flat().find(s => s.id === id)?.optional).toBe(false)
   })
-  it("lets an officer skip Busy weeks; since ob-7 no founder screen can be skipped (the first event, which could, moved to the phase 2 tour)", () => {
-    expect(FLOWS.member.find(s => s.id === "member.busy-weeks")?.optional).toBe(true)
+  it("has no screen to skip: since ob-7 no founder screen, and since 2026-12-05 no member screen (Busy weeks, the one that could, is gone)", () => {
+    expect(FLOWS.member.filter(s => s.optional)).toEqual([])
     expect(FLOWS.founder.filter(s => s.optional)).toEqual([])
   })
 })

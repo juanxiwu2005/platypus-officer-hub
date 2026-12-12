@@ -4,6 +4,8 @@ import { TaskDraftSession, type DraftScope } from "./drafts"
 import { readTaskDraft, writeTaskDraft, taskAttachmentBlob, draftNamespace } from "./fileStorage"
 import { taskWorkArchive, restoreTaskWorkArchive } from "./archive"
 import { seedDemo } from "../data/seed"
+import { preparePersonalExport } from "../data/personalExport"
+import { PersonalTaskExportChanged, type PersonalTaskExportClient, type PersonalTaskExportEntry } from "./personalExportContracts"
 import { deleteEvent, undoDeleteEvent } from "../data/eventLifecycle"
 import type { TaskWork } from "./contracts"
 
@@ -76,6 +78,82 @@ describe("durable automatic task drafts", () => {
     expect(restored.nodes[0].taskWork?.files[0].dataUrl).toBeUndefined()
     const draft = new TaskDraftSession({ ...context, workspaceKey: restored.demoLinkKey }); await ready(draft)
     expect(draft.getSnapshot().details).toBe("Private unsubmitted result")
+  })
+  it("exports the member's submitted shared files and retains available work if one download fails", async () => {
+    const context = scope()
+    const state = { ...seedDemo(undefined, "v2"), demoLinkKey: context.workspaceKey, viewerId: "sam" }
+    const node = state.nodes[0]
+    const own = new TaskDraftSession({ ...context, nodeId: node.id, actorId: "sam" })
+    const other = new TaskDraftSession({ ...context, nodeId: node.id, actorId: "maya" })
+    await Promise.all([ready(own), ready(other)])
+    own.setDetails("Member's own device draft")
+    own.addFiles([new File(["draft bytes"], "draft.txt")])
+    other.setDetails("Other member's device draft")
+    await Promise.all([own.flush(), other.flush()])
+
+    const shared = { id: "aaaaaaaa-ffff-4333-8333-000000000001", name: "submitted.txt", size: 5, storage: "club" as const }
+    const missing = { ...shared, id: "aaaaaaaa-ffff-4333-8333-000000000002", name: "sometimes-missing.txt" }
+    const team = { ...shared, id: "aaaaaaaa-ffff-4333-8333-000000000003", name: "other-member.txt" }
+    const inline = { id: "legacy", name: "legacy.txt", size: 3, dataUrl: `data:application/octet-stream;base64,${btoa("old")}` }
+    node.taskWork = {
+      version: 2, revision: 2, files: [shared, missing, inline, team], drafts: [],
+      submissions: [
+        { id: "mine", authorId: "sam", ownerVersion: 0, details: "Older authored submission", savedOn: state.today, attachmentIds: [shared.id, inline.id, missing.id] },
+        { id: "theirs", authorId: "maya", ownerVersion: 1, details: "Current teammate submission", savedOn: state.today, attachmentIds: [team.id] },
+      ],
+    }
+    const resolve = vi.fn(async (_nodeId: string, id: string) => new Blob([id === missing.id ? "bad" : "proof"]))
+    const result = await preparePersonalExport(state, "sam", [], 10, resolve)
+    expect(resolve.mock.calls).toEqual([[node.id, shared.id], [node.id, missing.id]])
+    expect(result).toMatchObject({ complete: false, data: { taskArchiveComplete: false } })
+    expect(result.data.taskWork[0].work?.files).toEqual([
+      { id: shared.id, name: shared.name, size: shared.size, dataUrl: `data:application/octet-stream;base64,${btoa("proof")}` },
+      missing, inline,
+    ])
+    expect(result.data.taskDrafts).toMatchObject([{ details: "Member's own device draft", files: [{ dataUrl: `data:application/octet-stream;base64,${btoa("draft bytes")}` }] }])
+    expect(JSON.stringify(result)).not.toContain("Current teammate submission")
+    expect(JSON.stringify(result)).not.toContain("Other member's device draft")
+
+    resolve.mockResolvedValue(new Blob(["proof"]))
+    const retried = await preparePersonalExport(state, "sam", [], 11, resolve)
+    expect(retried).toMatchObject({ complete: true, data: { taskArchiveComplete: true } })
+  })
+  it("archives paged self-evidence with exact inline and club files, and aborts an export whose scope changed", async () => {
+    const state = { ...seedDemo(undefined, "v2"), viewerId: "sam" }
+    const nodeId = state.nodes[0].id
+    const cloud = { id: "aaaaaaaa-ffff-4333-8333-000000000004", name: "club.txt", size: 5, storage: "club" as const }
+    const inline = { id: "legacy-inline", name: "inline.txt", size: 3, inline: true as const }
+    const missing = { ...inline, id: "missing-inline", name: "missing.txt" }
+    const record = (cursor: string, files: PersonalTaskExportEntry["files"]): PersonalTaskExportEntry => ({
+      kind: "submission", nodeId, title: "Fictional task", workRevision: 21, workVersion: 2, cursor, files,
+      record: { id: cursor, authorId: "sam", details: "Earlier saved result", ownerVersion: 0, savedOn: state.today, attachmentIds: files.map(file => file.id) },
+    })
+    const file = vi.fn(async (_node: string, id: string) => {
+      if (id === missing.id) throw new Error("The attachment is unavailable.")
+      return { id: inline.id, name: inline.name, size: inline.size, dataUrl: `data:application/octet-stream;base64,${btoa("old")}` }
+    })
+    const page = vi.fn<PersonalTaskExportClient["page"]>(async after => ({ ok: true, entries: after ? [record("1.2", [cloud, missing])] : [record("1.1", [inline])], next: after ? null : "1.1" }))
+    const verify = vi.fn(async () => {})
+    const download = vi.fn(async () => new Blob(["proof"]))
+    const client = { page, file, verify }
+    const result = await preparePersonalExport(state, "sam", [], 10, download, client)
+    expect(page.mock.calls).toEqual([[undefined], ["1.1"]])
+    expect(file.mock.calls).toEqual([[nodeId, inline.id], [nodeId, missing.id]])
+    expect(download).toHaveBeenCalledExactlyOnceWith(nodeId, cloud.id)
+    expect(verify).toHaveBeenCalledOnce()
+    expect(result.data.taskWork[0].work?.submissions.map(entry => entry.id)).toEqual(["1.1", "1.2"])
+    expect(result.data.taskWork[0].work?.files).toEqual([
+      { id: inline.id, name: inline.name, size: inline.size, dataUrl: `data:application/octet-stream;base64,${btoa("old")}` },
+      { id: cloud.id, name: cloud.name, size: cloud.size, dataUrl: `data:application/octet-stream;base64,${btoa("proof")}` },
+      { id: missing.id, name: missing.name, size: missing.size },
+    ])
+    expect(result.complete).toBe(false)
+
+    verify.mockRejectedValueOnce(new PersonalTaskExportChanged())
+    await expect(preparePersonalExport(state, "sam", [], 11, download, client)).rejects.toBeInstanceOf(PersonalTaskExportChanged)
+    const peer = record("1.3", [])
+    const wrongSeat = { ...client, page: async () => ({ ok: true as const, entries: [{ ...peer, record: { ...peer.record, authorId: "maya" } } as PersonalTaskExportEntry], next: null }) }
+    await expect(preparePersonalExport(state, "sam", [], 12, download, wrongSeat)).rejects.toBeInstanceOf(PersonalTaskExportChanged)
   })
   it("preserves the attachment bytes of a deleted event through export, restore and Undo", async () => {
     const state = seedDemo(undefined, "v2"), eventId = "e-night"

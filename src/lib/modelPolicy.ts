@@ -20,6 +20,7 @@ export type AiTask =
   | "command"
   | "plan_draft"
   | "handbook_draft"
+  | "playbook_import"
   | "nudge_draft"
   | "event_review"
   | "constitution_read"
@@ -29,7 +30,7 @@ export function routeTask(task?: AiTask, mode: "fast" | "deep" = "fast") {
   return {
     model: deep
       ? AIR_MODELS.reasoning
-      : task?.startsWith("setup.") && task !== "setup.edit"
+      : task === "playbook_import" || (task?.startsWith("setup.") && task !== "setup.edit")
         ? AIR_MODELS.structured
         : AIR_MODELS.fast,
     reasoningEffort: deep ? ("low" as const) : ("none" as const),

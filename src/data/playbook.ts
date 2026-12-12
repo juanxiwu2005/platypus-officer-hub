@@ -33,8 +33,10 @@ export const REPORT_REASONS: readonly PlaybookReportReason[] = ["outdated", "unt
 export const DEFAULT_PLAYBOOK_SETTINGS: PlaybookSettings = { managers: "lead", ownTips: true }
 
 export type PlaybookAction =
-  | { kind: "addQuestion"; id: string; text: string; category: string; roleIds: string[] | "all"; policyIds?: string[] }
-  | { kind: "addAnswer"; id: string; questionId: string; answerKind: "club" | "experience"; text: string }
+  /** communityId: the community question the writer picked as the same one (src/data/community.ts). */
+  | { kind: "addQuestion"; id: string; text: string; category: string; roleIds: string[] | "all"; policyIds?: string[]; communityId?: string }
+  /** submit (the President only): send it to the community library for an admin's review; it is kept as `share: "pending"`. */
+  | { kind: "addAnswer"; id: string; questionId: string; answerKind: "club" | "experience"; text: string; submit?: boolean }
   /** answerKind (the managers only) turns a tip into a club rule or back; a school rule never changes type. */
   | { kind: "editAnswer"; answerId: string; text: string; answerKind?: "club" | "experience" }
   /** President or VP. Rule answers cannot be deleted. Replaced hiding on 2026-11-26. */
@@ -51,11 +53,16 @@ export type PlaybookAction =
    * (src/data/playbookStarter.ts, kept out of the startup bundle); the reducer still checks them (see `checkedStarter`).
    */
   | { kind: "importStarter"; questions: PlaybookQuestion[]; answers: PlaybookAnswer[] }
-  /** Settings › Playbook (president only). Fields left out keep their current values. */
+  /**
+   * Settings › Playbook (president only). Fields left out keep their current values. Who manages club rules moved to Settings ›
+   * Permissions (`playbook.manage` in the permissions map, DECISIONS §5): `managers` is no longer changed here and is kept only so an
+   * older caller's action still reads.
+   */
   | { kind: "setSettings"; managers?: PlaybookSettings["managers"]; ownTips?: boolean }
   /** "This is wrong" on an answer: any current officer, once per answer. */
   | { kind: "report"; id: string; answerId: string; reason: PlaybookReportReason; note?: string }
-  /** Undo right after a delete: puts the deleted answer back (whoever may delete it). Its reports do not come back. */
+  | { kind: "reviewReport"; reportId: string }
+  /** Undo right after a delete: puts the deleted answer back (whoever may delete it). Its reports keep their existing review state. */
   | { kind: "restoreAnswer"; answer: PlaybookAnswer }
 
 /** The stable id of a role's starter question. */
@@ -75,6 +82,8 @@ const ORIGINS = new Set<string>(["seed", "handoff", "club", "asked", "records", 
 const ANSWER_KINDS = new Set<string>(["rule", "club", "experience"])
 const STATUSES = new Set<string>(["active", "stale"])
 const SHARES = new Set<string>(["none", "pending", "shared"])
+/** A community question id (src/data/community.ts); kept loose so later server ids read too. */
+const COMMUNITY_ID = /^[a-z0-9][a-z0-9-]{0,63}$/
 const MANAGERS = new Set<string>(["president", "lead", "officers"])
 const REASONS = new Set<string>(REPORT_REASONS)
 const DATE = /^\d{4}-\d{2}-\d{2}$/
@@ -161,6 +170,7 @@ function sanitize(raw: Playbook, people: Person[]): Playbook {
       id: q.id, text, category, roleIds: q.roleIds === "all" ? "all" : idList(q.roleIds), policyIds: idList(q.policyIds), checklistItemIds: idList(q.checklistItemIds),
       origin: typeof q.origin === "string" && ORIGINS.has(q.origin) ? q.origin as PlaybookQuestion["origin"] : "club",
       ...(typeof q.mergedInto === "string" && q.mergedInto !== q.id ? { mergedInto: q.mergedInto } : {}),
+      ...(typeof q.communityId === "string" && COMMUNITY_ID.test(q.communityId) ? { communityId: q.communityId } : {}),
       createdOn: date(q.createdOn), createdBy: typeof q.createdBy === "string" ? q.createdBy : null,
     }
     if ((v as { hidden?: unknown }).hidden === true) wasHidden.add(q.id)
@@ -232,10 +242,17 @@ function sanitize(raw: Playbook, people: Person[]): Playbook {
   }
   let reports: PlaybookReport[] | undefined
   if (Array.isArray(r.reports)) {
-    // One report per officer per answer, on an answer that is still there, by someone the club knows, with a known reason.
-    const aids = new Set(answers.map(x => x.id)), ok = (x: PlaybookReport) => !!x && typeof x === "object" && typeof x.id === "string" && ID.test(x.id) && aids.has(x.answerId) && known.has(x.by) && REASONS.has(x.reason)
+    // One report per officer and answer. Retain reports on removed answers with their original answer kind.
+    const aids = new Set(answers.map(x => x.id))
+    const removed = (x: PlaybookReport) => ANSWER_KINDS.has(x.removedKind ?? "") ? x.removedKind : undefined
+    const ok = (x: PlaybookReport) => !!x && typeof x === "object" && validId(x.id) && validId(x.answerId)
+      && (aids.has(x.answerId) || !!removed(x)) && known.has(x.by) && REASONS.has(x.reason)
     reports = (r.reports as PlaybookReport[]).filter((x, i, all) => ok(x) && all.findIndex(y => ok(y) && (y.id === x.id || (y.answerId === x.answerId && y.by === x.by))) === i).slice(0, MAX_REPORTS)
-      .map(x => { const note = str(x.note, MAX_REPORT_NOTE); return keepIfSame<PlaybookReport>(x, { id: x.id, answerId: x.answerId, reason: x.reason, ...(note ? { note } : {}), by: x.by, on: date(x.on) }) })
+      .map(x => {
+        const note = str(x.note, MAX_REPORT_NOTE), reviewedOn = date(x.reviewedOn), removedKind = removed(x)
+        return keepIfSame<PlaybookReport>(x, { id: x.id, answerId: x.answerId, reason: x.reason,
+          ...(note ? { note } : {}), by: x.by, on: date(x.on), ...(reviewedOn ? { reviewedOn } : {}), ...(removedKind ? { removedKind } : {}) })
+      })
   }
 
 
@@ -302,7 +319,12 @@ export const isRead = (s: DemoState, viewerId: string, questionId: string) => {
 }
 
 const nextId = (prefix: string, taken: string[]) => { let n = taken.length + 1; while (taken.includes(`${prefix}${n}`)) n++; return `${prefix}${n}` }
-export const newPlaybookId = (s: DemoState, prefix: "pq-" | "pa-" | "pr-") => { const p = playbookOf(s); return nextId(prefix, prefix === "pq-" ? p.questions.map(q => q.id) : prefix === "pa-" ? p.answers.map(a => a.id) : (p.reports ?? []).map(r => r.id)) }
+export const newPlaybookId = (s: DemoState, prefix: "pq-" | "pa-" | "pr-") => {
+  const p = playbookOf(s), reports = p.reports ?? []
+  return nextId(prefix, prefix === "pq-" ? p.questions.map(q => q.id)
+    : prefix === "pa-" ? [...new Set([...p.answers.map(a => a.id), ...reports.map(r => r.answerId)])]
+      : reports.map(r => r.id))
+}
 
 /** What the viewer may do in the Playbook (contract item 2). The interface uses it to show or hide controls; the reducer enforces it. */
 export interface PlaybookRights {
@@ -334,10 +356,24 @@ export function canEditAnswer(s: DemoState, a: PlaybookAnswer): boolean {
 }
 /** May the viewer delete this answer? The managers, for any answer except a school rule. */
 export const canDeleteAnswer = (s: DemoState, a: PlaybookAnswer): boolean => a.kind !== "rule" && playbookRights(s).manage
-/** The open reports on an answer, oldest first. */
-export const reportsOn = (s: DemoState, answerId: string): PlaybookReport[] => (playbookOf(s).reports ?? []).filter(x => x.answerId === answerId)
-/** May the viewer say "This is wrong"? Any current officer, once per answer. */
-export const canReport = (s: DemoState, a: PlaybookAnswer): boolean => playbookRights(s).write && !reportsOn(s, a.id).some(x => x.by === s.viewerId)
+/** A report is recorded once per officer and answer, including after review. */
+export const ownReportOn = (s: DemoState, answerId: string) => (playbookOf(s).reports ?? []).find(x => x.answerId === answerId && x.by === s.viewerId)
+/** Pending reports on one answer, oldest first. */
+export const reportsOn = (s: DemoState, answerId: string): PlaybookReport[] => (playbookOf(s).reports ?? []).filter(x => x.answerId === answerId && !x.reviewedOn)
+export const canReport = (s: DemoState, a: PlaybookAnswer): boolean => playbookRights(s).write && !ownReportOn(s, a.id)
+
+export function playbookReviewItems(s: DemoState) {
+  if (!can(s, "reports.review")) return []
+  const p = playbookOf(s)
+  return (p.reports ?? []).map(report => ({ report, answer: p.answers.find(a => a.id === report.answerId) }))
+}
+
+export function pendingPlaybookReviewCount(s: DemoState): number {
+  if (!can(s, "reports.review")) return 0
+  return playbookReviewItems(s).filter(({ report, answer }) => (answer?.kind ?? report.removedKind) !== "rule" && !report.reviewedOn).length
+    + s.feedback.filter(f => !f.resolved).length
+}
+
 /** May the viewer delete this question (with all its answers)? The president or VP. */
 export const canDeleteQuestion = (s: DemoState, q: PlaybookQuestion): boolean => !q.mergedInto && playbookRights(s).lead
 /** May the viewer edit this question? Its creator (a current officer) or the president or VP. */
@@ -402,7 +438,14 @@ export function changePlaybook(s: DemoState, a: PlaybookAction): DemoState {
   /** Reads, votes and new answers need a listed question: one that was not merged away. */
   const listed = (q: PlaybookQuestion | undefined) => !!q && !q.mergedInto
   const tipOrClub = (k: unknown) => k === "club" || k === "experience"
-  const dropReports = (id: string) => p.reports ? { reports: p.reports.filter(x => x.answerId !== id) } : {}
+  const keepReportsOnRemoval = (answers: PlaybookAnswer[]) => {
+    if (!p.reports || !answers.length) return {}
+    const byId = new Map(answers.map(ans => [ans.id, ans]))
+    return { reports: p.reports.map(report => {
+      const ans = byId.get(report.answerId)
+      return ans ? { ...report, removedKind: ans.kind } : report
+    }) }
+  }
   switch (a.kind) {
     case "markRead": {
       const q = question(a.questionId), target = q && liveQuestion(p, q.id)
@@ -419,7 +462,9 @@ export function changePlaybook(s: DemoState, a: PlaybookAction): DemoState {
     case "addQuestion": {
       const text = oneLine(a.text, MAX_QUESTION_TEXT), category = categoryOf(p, a.category), roleIds = rolesOf(s, a.roleIds)
       if (!r.write || !text || !category || !roleIds || !validId(a.id) || question(a.id) || p.questions.length >= MAX_QUESTIONS) return s
-      const q: PlaybookQuestion = { id: a.id, text, category, roleIds, policyIds: idList(a.policyIds), checklistItemIds: [], origin: "club", createdOn: s.today, createdBy: me }
+      if (a.communityId !== undefined && !COMMUNITY_ID.test(a.communityId)) return s
+      const q: PlaybookQuestion = { id: a.id, text, category, roleIds, policyIds: idList(a.policyIds), checklistItemIds: [], origin: "club",
+        ...(a.communityId ? { communityId: a.communityId } : {}), createdOn: s.today, createdBy: me }
       return put({ ...p, questions: [...p.questions, q] })
     }
     case "editQuestion": {
@@ -440,25 +485,26 @@ export function changePlaybook(s: DemoState, a: PlaybookAction): DemoState {
       gone.add(q.id)
       const reads = p.reads && Object.fromEntries(Object.entries(p.reads).map(([who, ids]) => [who, ids.filter(id => !gone.has(id))] as const).filter(([, ids]) => ids.length))
       const asked = p.asked?.map(x => x.questionId && gone.has(x.questionId) ? (({ questionId: _drop, ...rest }) => rest)(x) : x)
-      return put({ ...p, questions: p.questions.filter(x => !gone.has(x.id)), answers: p.answers.filter(x => !gone.has(x.questionId)), ...(reads ? { reads } : {}), ...(asked ? { asked } : {}) })
+      return put({ ...p, questions: p.questions.filter(x => !gone.has(x.id)), answers: p.answers.filter(x => !gone.has(x.questionId)),
+        ...keepReportsOnRemoval(p.answers.filter(x => gone.has(x.questionId))), ...(reads ? { reads } : {}), ...(asked ? { asked } : {}) })
     }
     case "addAnswer": {
       const text = str(a.text, MAX_ANSWER_TEXT), target = question(a.questionId) && liveQuestion(p, a.questionId)
-      if (!r.write || !text || !tipOrClub(a.answerKind) || (a.answerKind === "club" && !r.manage)) return s
-      if (!target || !listed(target) || !validId(a.id) || answer(a.id) || p.answers.length >= MAX_ANSWERS) return s
-      const ans: PlaybookAnswer = { id: a.id, questionId: target.id, kind: a.answerKind, text, authorId: me, on: s.today, status: "active", votes: { up: [], down: [] } }
+      if (!r.write || !text || !tipOrClub(a.answerKind) || (a.answerKind === "club" && !r.manage) || (a.submit && !r.president)) return s
+      if (!target || !listed(target) || !validId(a.id) || answer(a.id) || p.reports?.some(report => report.answerId === a.id) || p.answers.length >= MAX_ANSWERS) return s
+      const ans: PlaybookAnswer = { id: a.id, questionId: target.id, kind: a.answerKind, text, authorId: me, on: s.today, status: "active", votes: { up: [], down: [] },
+        ...(a.submit ? { share: "pending" as const } : {}) }
       return put({ ...p, answers: [...p.answers, ans] })
     }
     case "editAnswer": {
       const ans = answer(a.answerId), text = str(a.text, MAX_ANSWER_TEXT), kind = a.answerKind ?? ans?.kind
       if (!ans || !text || (text === ans.text && kind === ans.kind) || !canEditAnswer(s, ans) || (kind !== ans.kind && (!r.manage || !tipOrClub(kind)))) return s
-      // A manager's edit answers the reports on it; an author's own edit leaves them for the managers.
-      return put({ ...p, ...(r.manage ? dropReports(ans.id) : {}), answers: p.answers.map(x => x === ans ? { ...x, text, kind: kind!, on: s.today } : x) })
+      return put({ ...p, answers: p.answers.map(x => x === ans ? { ...x, text, kind: kind!, on: s.today } : x) })
     }
     case "deleteAnswer": {
       const ans = answer(a.answerId)
       if (!ans || !canDeleteAnswer(s, ans)) return s
-      return put({ ...p, answers: p.answers.filter(x => x !== ans), ...dropReports(ans.id) })
+      return put({ ...p, answers: p.answers.filter(x => x !== ans), ...keepReportsOnRemoval([ans]) })
     }
     case "mergeQuestion": {
       const from = question(a.fromId), into = question(a.intoId) && liveQuestion(p, a.intoId)
@@ -467,7 +513,8 @@ export function changePlaybook(s: DemoState, a: PlaybookAction): DemoState {
       // rule answers are dropped, so they never compete with (or outrank) the target's own.
       const dropRules = p.answers.some(x => x.questionId === into.id && x.kind === "rule")
       const answers = p.answers.filter(x => !(dropRules && x.questionId === from.id && x.kind === "rule")).map(x => x.questionId === from.id ? { ...x, questionId: into.id } : x)
-      return put({ ...p, questions: p.questions.map(q => q === from ? { ...q, mergedInto: into.id } : q), answers })
+      const removedRules = dropRules ? p.answers.filter(x => x.questionId === from.id && x.kind === "rule") : []
+      return put({ ...p, questions: p.questions.map(q => q === from ? { ...q, mergedInto: into.id } : q), answers, ...keepReportsOnRemoval(removedRules) })
     }
     case "importStarter": {
       if (!r.lead) return s
@@ -480,10 +527,9 @@ export function changePlaybook(s: DemoState, a: PlaybookAction): DemoState {
     }
     case "setSettings": {
       const was = playbookSettings(s)
-      const managers = a.managers === undefined ? was.managers : MANAGERS.has(a.managers) ? a.managers : null
       const ownTips = a.ownTips === undefined ? was.ownTips : typeof a.ownTips === "boolean" ? a.ownTips : null
-      if (!r.president || managers === null || ownTips === null || (managers === was.managers && ownTips === was.ownTips)) return s
-      return put({ ...p, settings: { managers, ownTips } })
+      if (!r.president || ownTips === null || ownTips === was.ownTips) return s
+      return put({ ...p, settings: { managers: was.managers, ownTips } })
     }
     case "report": {
       const ans = answer(a.answerId), note = str(a.note, MAX_REPORT_NOTE)
@@ -491,6 +537,13 @@ export function changePlaybook(s: DemoState, a: PlaybookAction): DemoState {
       const reports = p.reports ?? []
       if (reports.length >= MAX_REPORTS || reports.some(x => x.id === a.id)) return s
       return put({ ...p, reports: [...reports, { id: a.id, answerId: ans.id, reason: a.reason, ...(note ? { note } : {}), by: me, on: s.today }] })
+    }
+    case "reviewReport": {
+      if (!can(s, "reports.review")) return s
+      const report = p.reports?.find(item => item.id === a.reportId)
+      const kind = report && (answer(report.answerId)?.kind ?? report.removedKind)
+      if (!report || report.reviewedOn || !kind || kind === "rule") return s
+      return put({ ...p, reports: p.reports!.map(item => item.id === report.id ? { ...item, reviewedOn: s.today } : item) })
     }
     case "restoreAnswer": {
       // Read through the same sanitizer as a stored Playbook, so an undo can only bring back a club rule or tip as it was.

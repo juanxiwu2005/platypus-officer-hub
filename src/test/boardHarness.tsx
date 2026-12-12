@@ -18,8 +18,14 @@ export function BoardDetails() {
 const tileOf = (recipientId: string) => [...document.querySelectorAll<HTMLElement>(`[data-testid="rq-tile"][data-recipient="${recipientId}"]`)]
   .sort((a, b) => Number(b.dataset.item!.startsWith("mail:")) - Number(a.dataset.item!.startsWith("mail:")))[0]
 export type Band = "red" | "amber" | "green"
+/** Day to day only "Needs you now" shows (Dec 12); this unfolds Keep an eye on and Reminder activity. */
+export function showAllLights() {
+  const more = document.querySelector<HTMLButtonElement>('[data-testid="tb-show-all"]')
+  if (more && more.getAttribute("aria-expanded") === "false") fireEvent.click(more)
+}
 /** Opens one light (only one is open at a time, so this folds the others), so its tiles can be pressed. */
 export function openBand(band: Band) {
+  if (band !== "red") showAllLights()
   const b = document.querySelector<HTMLButtonElement>(`[data-testid="band-toggle-${band}"]`)
   if (b && !b.disabled && b.getAttribute("aria-expanded") === "false") fireEvent.click(b)
 }

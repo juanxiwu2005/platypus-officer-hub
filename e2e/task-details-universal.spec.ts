@@ -10,7 +10,7 @@ import { openEmail } from "./reminderHelpers"
 import type { Node, ReminderMode } from "../src/data/types"
 
 const KEY = "platypus.v1.demo", ROOM = "task-work-room", SAP = "task-work-sap", CUSTOM = "task-work-custom"
-async function seed(page: Page, viewerId = "jordan", mode: ReminderMode = "review_then_self", connected = false) {
+async function seed(page: Page, viewerId = "jordan", mode: ReminderMode = "review_then_auto", connected = false) {
   const base = seedDemo(undefined, "v2"), source = base.nodes.find(n => n.stepKey === "venue")!, today = "2027-03-31"
   const nodes: Node[] = [{ id: ROOM, title: "Reserve a room", stepKey: "venue", instructions: "Book an accessible room for 40 attendees." }, { id: SAP, title: "Submit the speaker agreement", stepKey: "sap", instructions: "Save the agreement reference and current status." }, { id: CUSTOM, title: "Confirm the community partner", stepKey: "club-custom", instructions: "Record the agreed arrangements.", externalLinks: [{ label: "Partner portal", url: "https://example.org/partner" }] }].map(extra => ({ ...source, ...extra, ownerId: "jordan", ownerVersion: 0, status: "accepted" as const, dependsOn: [], waitingOn: null, waitingOnPersonId: null, ruleIds: [], timing: undefined, anchor: { kind: "fixed" as const, official: null, club: today }, clubDeadlineOverride: today, taskWork: undefined }))
   if (connected) {
@@ -272,7 +272,7 @@ test("a second tab preserves its conflicting automatic draft without overwriting
 })
 
 test("D updates the target immediately, supports chosen teammates and self, and merges connected work into one notice per person", async ({ page }, info) => {
-  await seed(page, "jordan", "review_then_self", true); let panel = await open(page)
+  await seed(page, "jordan", "review_then_auto", true); let panel = await open(page)
   await panel.getByLabel("Details", { exact: true }).fill("Unsubmitted room details stay here")
   await attach(page)
   await expect(panel.getByTestId("task-autosave-status")).toHaveText("Draft saved")

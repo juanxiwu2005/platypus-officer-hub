@@ -20,22 +20,26 @@ export default function NewEventDetail({ n }: { n: number }) {
   const card = useMemo(() => newEventForm(), [n])
   useEffect(() => { name.current?.focus() }, [n])
   return <section className="new-event-detail" aria-label="New event" data-testid="new-event-detail">
-    <PlanForm key={card.id} card={card} mode={{ submitLabel: "Create event", onDiscard: rail.closeDetail, nameRef: name }} onDone={(c, workflowChoice, teamLeads) => {
+    <PlanForm key={card.id} card={card} mode={{ submitLabel: "Create event", onDiscard: rail.closeDetail, nameRef: name }} onDone={(c, workflowChoice, teamLeads, eventDays) => {
       const id = `change-${c.id}`
-      const plan = eventFromForm(getState(), c, workflowChoice, id, teamLeads)
+      const plan = eventFromForm(getState(), c, workflowChoice, id, teamLeads, eventDays)
       if ("error" in plan) return plan.error
-      if (!tryCommitPlan([
+      const result = tryCommitPlan([
         { type: "draftChanges", changeSet: plan.changeSet },
         { type: "reviewChange", id, index: 0, decision: "applied", op: plan.op, human: plan.human },
-      ])) return "This event could not be saved in this browser. Try again."
-      const eventId = `${id}:0`
-      const now = getState()
-      // The plan check runs in Ask as before, but Details stays in front with the new event.
-      const version = workflowChoice && findWorkflowTemplateVersion(now, workflowChoice.templateId, workflowChoice.templateVersion)
-      if (version?.kind !== "custom") rail.requestReview(eventId, { keepTab: true, waitForEventPage: true })
-      navigate(`/events?event=${encodeURIComponent(eventId)}`)
-      setTimeout(() => rail.show({ kind: "event", eventId, created: id }), 0)
-      return null
+      ])
+      const finish = (saved: boolean) => {
+        if (!saved) return "This event could not be saved. Try again."
+        const eventId = `${id}:0`
+        const now = getState()
+        // The plan check runs in Ask as before, but Details stays in front with the new event.
+        const version = workflowChoice && findWorkflowTemplateVersion(now, workflowChoice.templateId, workflowChoice.templateVersion)
+        if (version?.kind !== "custom") rail.requestReview(eventId, { keepTab: true, waitForEventPage: true })
+        navigate(`/events?event=${encodeURIComponent(eventId)}`)
+        setTimeout(() => rail.show({ kind: "event", eventId, created: id }), 0)
+        return null
+      }
+      return result instanceof Promise ? result.then(finish) : finish(result)
     }} />
   </section>
 }

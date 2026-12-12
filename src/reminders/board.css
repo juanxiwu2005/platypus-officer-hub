@@ -18,7 +18,10 @@
 .tb-band.open .tb-chev { transform: rotate(45deg); }
 .tb-head:disabled .tb-chev { visibility: hidden; }
 .tb-light { display: grid; place-items: center; font-variant-numeric: tabular-nums; width: 46px; height: 46px; border-radius: var(--r-circle); font-family: var(--serif); font-size: var(--fs-xl); font-weight: 700; color: var(--on-solid); flex: none; }
-.tb-l-red { background: var(--late); box-shadow: 0 0 0 5px var(--late-soft); }
+/* "Needs you now" glows orange, not alarm red (Juanxi, 2026-12-11): a mix of the late and the at-risk colours. */
+/* Dec 12: the light is red only for urgent tasks (urgency.ts); other things that need the president show as a quiet grey count. */
+.tb-l-red { background: var(--late); box-shadow: 0 0 0 5px color-mix(in srgb, var(--late) 18%, transparent); }
+.tb-l-calm { background: var(--surface-2); color: var(--ink); box-shadow: 0 0 0 1px var(--control-line); }
 .tb-l-amber { background: var(--warn); box-shadow: 0 0 0 5px var(--warn-soft); }
 .tb-l-green { background: var(--good); box-shadow: 0 0 0 5px var(--good-soft); }
 .tb-light.off { background: var(--surface-2); box-shadow: none; color: var(--muted); }
@@ -32,8 +35,13 @@
 .tb-tile.sel { border-color: var(--accent); background: var(--accent-soft); box-shadow: inset 3px 0 0 var(--accent); }
 .tb-tile b { font-weight: 600; font-size: var(--fs-md); line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .tb-tile small { color: var(--muted); font-size: var(--fs-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.tb-tile.done { opacity: .6; }
-.tb-tile.done b { text-decoration: line-through; }
+/* Unread tiles are bold, read ones plain, as in an inbox. */
+.tb-tile.done b { font-weight: 400; }
+.tb-tile.done small { color: var(--muted); }
+/* A crowded light: one tile per event, opening to its tasks on a full-width row below (plan A, 2026-12-11). */
+.tb-scope-tiles { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: var(--s3); padding: var(--s3); background: var(--surface-2); border-radius: var(--r-md); }
+.tb-scope-tiles[hidden] { display: none; }
+.tb-hidden-note { display: flex; align-items: center; gap: var(--s2); margin: var(--s3) 0 0; }
 .tb-tag { justify-self: start; margin-top: var(--s1); padding: 1px var(--s3); border-radius: var(--r-pill); font-size: var(--fs-xs); font-weight: 600; white-space: nowrap; }
 .tb-t-late { background: var(--late-soft); color: var(--late); }
 .tb-t-warn { background: var(--warn-soft); color: var(--warn); }
@@ -64,6 +72,23 @@
 .bd-links { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s4); }
 .bd-links .btn-quiet { padding-inline: 0; }
 .bd-ok { color: var(--good); font-weight: 600; }
+/* Inbox actions (Juanxi, 2026-12-11): real bordered buttons in one row, so they read as buttons. */
+.bd-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
+.bd-tool { min-height: 32px; border-color: var(--control-line); }
+/* Dec 12: Mark as read is a checkbox in the accent tint, apart from the icon buttons; the task name is the link to the task. */
+.bd-read { display: inline-flex; align-items: center; gap: var(--s2); min-height: 32px; padding: 0 var(--s3); border: 1px solid var(--accent); border-radius: var(--r-md); background: var(--accent-soft); color: var(--accent-ink); font-size: var(--fs-md); font-weight: 600; cursor: pointer; }
+.bd-read input { margin: 0; accent-color: var(--accent); cursor: pointer; }
+.bd-read:focus-within { box-shadow: var(--focus-ring); }
+.bd-read.is-read { border-color: var(--control-line); background: transparent; color: var(--muted); font-weight: 400; }
+.bd-icon { width: 32px; padding: 0; justify-content: center; }
+.bd-icon svg { width: 18px; height: 18px; }
+.bd-title-link { color: var(--accent-ink); text-decoration: underline; text-underline-offset: 0.15em; text-decoration-thickness: 1px; }
+.bd-title-link:hover { text-decoration-thickness: 2px; }
+.bd-snooze { position: relative; display: inline-flex; }
+.bd-snooze-menu { position: absolute; top: calc(100% + var(--s1)); left: 0; z-index: var(--z-menu); display: grid; gap: var(--s1); min-width: 180px; padding: var(--s2); background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-md); box-shadow: var(--shadow); }
+.bd-snooze-menu .btn { justify-content: space-between; width: 100%; }
+.bd-hidden { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); margin: 0; padding: var(--s3); background: var(--surface-2); border-radius: var(--r-md); }
+.bd-keys { display: block; font-size: var(--fs-xs); color: var(--muted); }
 .bd-nudge { display: grid; gap: var(--s3); width: 100%; }
 .bd-nudge .nudge-panel { position: static; width: auto; max-width: none; box-shadow: none; }
 .bd .dg-list { margin: 0; padding: 0; width: 100%; }
@@ -74,3 +99,5 @@
 .bd-hist li span { color: var(--muted); font-variant-numeric: tabular-nums; }
 .bd-foot { position: sticky; bottom: 0; display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: var(--s3); padding: var(--s3) var(--s4); border-top: 1px solid var(--line); background: var(--surface); }
 .bd-foot span { text-align: center; color: var(--muted); font-size: var(--fs-md); font-variant-numeric: tabular-nums; }
+/* Dec 12: Keep an eye on and Reminder activity stay folded behind one quiet line until asked for. */
+.tb-more { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); margin: 0; color: var(--muted); font-size: var(--fs-md); }

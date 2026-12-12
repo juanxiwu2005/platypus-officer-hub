@@ -2,7 +2,7 @@ import { useId, useState } from "react"
 import { useStore } from "../../data/store"
 import { allowanceOf, canSendCheers, validateCheer, type CheerAction } from "../../data/cheers"
 import { ccCandidates, cheerRecipients } from "../../data/cheerViews"
-import { CHEER_CARD_DEFAULT, CHEER_CARD_EMOJI, CHEER_CARD_NAME, CHEER_CARDS, MAX_CC, MAX_RECIPIENTS, NOTE_MAX, POINTS_DEFAULT, POINTS_MIN, POINTS_STEP } from "../../data/cheerRules"
+import { CHEER_CARD_DEFAULT, CHEER_CARD_EMOJI, CHEER_CARD_NAME, CHEER_CARDS, MAX_CC, MAX_RECIPIENTS, NOTE_MAX, NOTE_MIN, POINTS_DEFAULT, POINTS_MIN, POINTS_STEP } from "../../data/cheerRules"
 import type { CheerCard, Person } from "../../data/types"
 import { Avatar, Empty } from "../ui"
 import { useRail } from "../rail/RailContext"
@@ -40,6 +40,8 @@ export default function GiveCheer({ toIds: initialTo, nodeId: initialNode }: { t
   const [cc, setCc] = useState<string[]>([])
   const [confirming, setConfirming] = useState(false)
   const [error, setError] = useState("")
+  // A press on Send while it is off: the reason under the note turns red and shakes once (the count replays it on every press).
+  const [nudge, setNudge] = useState<{ problem: string; count: number } | null>(null)
 
   if (!canSendCheers(state, viewer)) return <Empty>Only current officers can give points.</Empty>
 
@@ -61,6 +63,9 @@ export default function GiveCheer({ toIds: initialTo, nodeId: initialNode }: { t
   const optionLabel = (p: Person) => { const role = roleName(p); return role ? `${p.name} · ${role}` : p.name }
   const toNames = joinNames(to.map(id => fullName(state, id)))
   const toFirst = joinNames(to.map(id => firstName(fullName(state, id))))
+  const noteLength = note.trim().length
+  // Red only while the reason that was pressed on still holds; a new reason starts quiet again.
+  const nudged = !!problem && nudge?.problem === problem
 
   const send = () => {
     setConfirming(false)
@@ -76,7 +81,11 @@ export default function GiveCheer({ toIds: initialTo, nodeId: initialNode }: { t
     <option value="">+ Add</option>{left.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
   </select>
   const ccAddable = ccOpen(candidates.suggested).length + ccOpen(candidates.others).length > 0
-  return <form className="ch-panel" data-testid="give-cheer" aria-labelledby={`${ids}-h`} noValidate onSubmit={e => { e.preventDefault(); if (!problem) setConfirming(true) }}>
+  return <form className="ch-panel" data-testid="give-cheer" aria-labelledby={`${ids}-h`} noValidate onSubmit={e => {
+    e.preventDefault()
+    if (problem) setNudge(n => ({ problem, count: (n?.count ?? 0) + 1 }))
+    else setConfirming(true)
+  }}>
     <div className="ch-head"><h2 id={`${ids}-h`} className="ch-title">Give points</h2><span className="ch-left" data-testid="cheer-form-left">{fmtPoints(allowance.left)} left this week</span></div>
     <div>
       {to.length <= 1 && !adding ? <>
@@ -107,7 +116,7 @@ export default function GiveCheer({ toIds: initialTo, nodeId: initialNode }: { t
     <div>
       <label className="ch-label" htmlFor={`${ids}-note`}>What did they do, and how did it help?<span className="ch-req" aria-hidden="true">*</span><span className="sr-only"> (required)</span></label>
       <textarea id={`${ids}-note`} className="ch-note" data-log-name="cheer-note" data-testid="cheer-note" rows={3} required aria-required="true" aria-describedby={`${ids}-count`} value={note} onChange={e => setNote(e.target.value)} />
-      <div className="ch-count" id={`${ids}-count`}><span data-testid="cheer-problem">{problem ?? ""}</span><span>{note.trim().length} / {NOTE_MAX}</span></div>
+      <div className="ch-count" id={`${ids}-count`}><span key={nudged ? nudge.count : 0} id={`${ids}-problem`} className={`ch-problem${nudged ? " is-nudged" : ""}`} data-testid="cheer-problem">{problem ?? ""}</span><span data-testid="cheer-count">{noteLength} / {noteLength < NOTE_MIN ? NOTE_MIN : NOTE_MAX}</span></div>
     </div>
     <div>
       <span className="ch-label" id={`${ids}-card`}>Trophy</span>
@@ -128,7 +137,12 @@ export default function GiveCheer({ toIds: initialTo, nodeId: initialNode }: { t
     </div>
     <div className="ch-send">
       <span className="ch-hint" />
-      <button type="submit" className="btn btn-primary" data-testid="cheer-send" disabled={!!problem}>{to.length > 1 ? `Send ${to.length} cheers` : "Send"}</button>
+      {/* Send stays pressable while off (aria-disabled, not disabled): a press then points at the reason, and hovering or
+          focusing it shows the same reason in a small card. Screen readers hear it through aria-describedby. */}
+      <span className="hover ch-send-btn">
+        <button type="submit" className="btn btn-primary" data-testid="cheer-send" aria-disabled={problem ? true : undefined} aria-describedby={problem ? `${ids}-problem` : undefined}>{to.length > 1 ? `Send ${to.length} cheers` : "Send"}</button>
+        {problem && <span className="hover-card" aria-hidden="true" data-testid="cheer-send-tip">{problem}</span>}
+      </span>
     </div>
     {error && <p className="small late-text" role="alert">{error}</p>}
     {confirming && <CheerDialog labelledBy={`${ids}-confirm-h`} onClose={() => setConfirming(false)} narrow testId="cheer-confirm">

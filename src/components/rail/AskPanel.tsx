@@ -6,14 +6,13 @@ import { PAGES } from "../../routes"
 import { fmtLong, fmtShort } from "../../lib/dates"
 import { FINALS, findPeriod } from "../../engine/calendar"
 import { NodePill } from "../ui"
-import { Feedback } from "../Feedback"
 import { useRail } from "./RailContext"
 import { AppliedCard, ChangeCard } from "./ChangeCard"
 import { Bts, BtsRow } from "../Bts"
 import { OwnerPicker, ownersToPeople, TaskDueFields } from "./TaskFields"
 import { canChangeEvent, eventBlocked } from "../../data/changeReview"
 import { policySourceById } from "../../data/policyCatalog"
-import { distinctSources, sourceName, withSourceNames } from "../../lib/sourceNames"
+import { distinctSources, sourceName } from "../../lib/sourceNames"
 import { answerSummary, emitUi } from "../../lib/uiLog"
 import { readAiBudget } from "../../lib/api"
 import { AiWait } from "../AiWait"
@@ -23,6 +22,7 @@ import type { PlanResult } from "./PlanForm"
 
 // The New event form and its "created" card load on demand (Option A): the startup bundle has no room for them.
 const PlanFormCard = lazy(() => import("./PlanForm"))
+const AnswerCard = lazy(() => import("./AnswerCard"))
 const CreatedCard = lazy(() => import("./PlanForm").then(module => ({ default: module.CreatedCard })))
 const loadingForm = <p className="small muted" data-testid="form-loading">Opening the form…</p>
 
@@ -32,6 +32,26 @@ const load = (): ChatMsg[] => {
 }
 const save = (m: ChatMsg[]) => { try { window.localStorage.setItem(CHAT_KEY, JSON.stringify(m.slice(-60))) } catch { /* storage unavailable */ } }
 const uid = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
+
+/** What the wait card says while Ask works (2026-12-12): one short line at a time, chosen by the kind of message. */
+const RULE_WORDS = /\?\s*$|\b(?:rule|polic|asu|usg|fund|budget|permit|allowed|approv|deadline|submit|register|reserv|food|alcohol|raffle|sponsor)|规则|政策|经费|报销|申请|可以吗/i
+const PLAN_WORDS = /\b(?:plan|add|create|make|set up|schedule|host|assign|move|rename|mark|remind)\b|任务|活动|安排|提醒/i
+const FOOD_WORDS = /\b(?:cater\w*|restaurants?|menus?|pizzas?|lunch|dinner|breakfast|meals?|vegan|vegetarian|halal)\b|吃|餐|披萨|套餐|外卖/i
+function waitSteps(text: string): string[] {
+  if (FOOD_WORDS.test(text)) return ["Platypus AI is reading your question…", "Platypus AI is checking restaurant menus and packages…", "Platypus AI is checking the ASU food rules…", "Platypus AI is writing the answer…"]
+  if (PLAN_WORDS.test(text) && !/\?\s*$/.test(text)) return ["Platypus AI is reading your request…", "Platypus AI is checking your club's events and tasks…", "Platypus AI is getting it ready…"]
+  if (RULE_WORDS.test(text)) return ["Platypus AI is reading your question…", "Platypus AI is checking the ASU rules…", "Platypus AI is looking through the Playbook…", "Platypus AI is reading your club's data…", "Platypus AI is writing the answer…"]
+  return ["Platypus AI is reading your question…", "Platypus AI is reading your club's data…", "Platypus AI is writing the answer…"]
+}
+
+/**
+ * Ask answers that outlive the panel (Juanxi, 2026-12-12: "switching pages cuts off the answer"). Moving to another page no
+ * longer cancels a message. On a phone or tablet a new page closes the panel, so its request goes on here and the answer is
+ * saved to the chat; a panel opened meanwhile shows the wait and picks the answer up. Stop ends these too.
+ */
+const background = new Set<AbortController>()
+const BACKGROUND_EVENT = "platypus:ask-background"
+const announceBackground = (answer?: ChatMsg) => window.dispatchEvent(new CustomEvent<ChatMsg | undefined>(BACKGROUND_EVENT, { detail: answer }))
 
 const isForm = (card: ChatCard) => card.kind === "form" || card.kind === "taskform"
 function settlePendingForms(messages: ChatMsg[]): ChatMsg[] {
@@ -73,7 +93,11 @@ export function AskPanel() {
   // FB-1: every AI request still on its way (a message, the form's second look, a plan check) has a controller here, so
   // Stop can end them all at once. `waiting` drives the AiWait card; `owner` is the request that currently holds `busy`.
   const controllers = useRef(new Set<AbortController>())
+  /** The controllers of typed or suggested messages: these carry on in the background when the panel closes. */
+  const sends = useRef(new Set<AbortController>())
+  const [backgroundWaiting, setBackgroundWaiting] = useState(background.size)
   const [waiting, setWaiting] = useState(0)
+  const [steps, setSteps] = useState<string[] | undefined>(undefined)
   const [waitKey, setWaitKey] = useState(0)
   const owner = useRef<AbortController | null>(null)
   const mounted = useRef(true)
@@ -93,6 +117,11 @@ export function AskPanel() {
     controllers.current.clear(); setWaiting(0)
     owner.current = null; setBusy(false)
     all.forEach(c => c.abort())
+    // A message sent before the panel last closed is still waiting in the background: Stop ends it as well.
+    const left = [...background]
+    background.clear()
+    left.forEach(c => c.abort())
+    if (left.length) announceBackground()
   }, [])
   /** Stop leaves the local fallback available for this request. Leaving the view or resetting discards its result. */
   const invalidateRequests = useCallback(() => {
@@ -102,20 +131,35 @@ export function AskPanel() {
     setMessages(settlePendingForms)
   }, [abortRequests])
   function stopAll() { abortRequests(); input.current?.focus() }
-  function checkRequestScope(basis: DemoState) {
+  /**
+   * Whether a reply still belongs to the conversation that asked. A new viewer, club, demo link or AI setting discards it; a
+   * new page does not (2026-12-12), except for an event's plan check (`routeBound`), which belongs to that event's page.
+   * `background`: the answer may arrive after the panel closed; it is saved to the chat instead of shown.
+   */
+  function checkRequestScope(basis: DemoState, opts: { routeBound?: boolean; background?: boolean } = {}) {
     const version = scopeVersion.current, route = routeKey.current
     return () => {
       const now = getState()
-      return mounted.current && version === scopeVersion.current && route === routeKey.current
+      return (mounted.current || !!opts.background) && version === scopeVersion.current && (!opts.routeBound || route === routeKey.current)
         && now.viewerId === basis.viewerId && now.org.id === basis.org.id && now.aiEnabled === basis.aiEnabled
         && now.org.inviteCode === basis.org.inviteCode && now.demoLinkKey === basis.demoLinkKey
     }
   }
 
-  useEffect(invalidateRequests, [location.key, state.viewerId, state.org.id, state.org.inviteCode, state.demoLinkKey, state.aiEnabled, invalidateRequests])
+  useEffect(invalidateRequests, [state.viewerId, state.org.id, state.org.inviteCode, state.demoLinkKey, state.aiEnabled, invalidateRequests])
   useEffect(() => save(messages), [messages])
   // FB-1: learn the server's AI time budget once, so the wait (and "can take up to N s") follows it.
   useEffect(() => { void readAiBudget() }, [])
+  // An answer that arrived while the panel was closed was saved to the chat: show it, and keep the wait while one is still coming.
+  useEffect(() => {
+    const sync = (e: Event) => {
+      setBackgroundWaiting(background.size)
+      const answer = (e as CustomEvent<ChatMsg | undefined>).detail
+      if (answer) setMessages(m => m.some(x => x.id === answer.id) ? m : [...m, answer])
+    }
+    window.addEventListener(BACKGROUND_EVENT, sync)
+    return () => window.removeEventListener(BACKGROUND_EVENT, sync)
+  }, [])
   useEffect(() => {
     const clear = () => { invalidateRequests(); setMessages([]) }
     window.addEventListener("platypus:reset", clear)
@@ -134,8 +178,13 @@ export function AskPanel() {
     return () => {
       mounted.current = false
       reviewing.current = null
-      for (const controller of controllers.current) controller.abort()
+      // A message keeps going when the panel closes (its answer is saved to the chat); plan checks and form fills end here.
+      for (const controller of controllers.current) {
+        if (sends.current.has(controller)) background.add(controller)
+        else controller.abort()
+      }
       controllers.current.clear()
+      if (background.size) announceBackground()
     }
   }, [])
   useEffect(() => {
@@ -145,7 +194,8 @@ export function AskPanel() {
     reviewing.current = { eventId: toReview, controller: ctrl }
     owner.current = ctrl
     const started = Date.now()
-    const currentScope = checkRequestScope(state)
+    const currentScope = checkRequestScope(state, { routeBound: true })
+    setSteps(["Platypus AI is reading the new event…", "Platypus AI is checking the ASU rules…", "Platypus AI is listing what to watch…"])
     reviewEvent(state, toReview, ctrl.signal).then(reply => {
       if (!currentScope() || reviewing.current?.controller !== ctrl) return
       // After Stop the reply is the rule engine's own check (FB-1): logged as "stopped".
@@ -189,17 +239,23 @@ export function AskPanel() {
   async function send(raw: string, via: "typed" | "suggestion" | "handoff" = "typed", source?: Focus) {
     const t = raw.trim()
     if (!t || owner.current) return
-    const basis = getState(), currentScope = checkRequestScope(basis)
+    const basis = getState(), currentScope = checkRequestScope(basis, { background: true })
     const turn = ++latestSend.current
     const lookingAt = source ?? activeFocus
     const user: ChatMsg = { id: uid(), role: "user", text: t }
-    setMessages(m => [...m, user]); setText(""); setBusy(true)
+    setMessages(m => [...m, user]); setText(""); setBusy(true); setSteps(waitSteps(t))
     // Research log: the question (cut to 200 characters by the log) and, below, the KIND of answer — never the answer text.
     emitUi("ui.ask", { question: t, via, route: location.pathname, focus: lookingAt ? lookingAt.kind : null })
     const started = Date.now()
     const ctrl = track()
+    sends.current.add(ctrl)
     owner.current = ctrl
     let refining = false
+    /** The answer goes into the chat; when the panel closed while it was on its way, into the saved chat. */
+    const deliver = (message: ChatMsg) => {
+      if (mounted.current) setMessages(m => [...m, message])
+      else { save([...load(), message]); announceBackground(message) }
+    }
     try {
       const reply = await respond(t, basis, basis.viewerId, lookingAt, location.pathname, messages, ctrl.signal)
       if (!currentScope() || turn !== latestSend.current) return
@@ -212,8 +268,8 @@ export function AskPanel() {
       const cards: ChatCard[] = staleChange
         ? [{ kind: "text", text: "This item changed while Ask was working. Check its current values and try again." }, ...reply.cards.filter(card => card.kind === "changes")]
         : reply.cards
-      setMessages(m => [...m, { id: msgId, role: "assistant", cards, source: reply.source }])
-      if (reply.refine) {
+      deliver({ id: msgId, role: "assistant", cards, source: reply.source })
+      if (reply.refine && mounted.current) {
         // The form is showing; the AI's second look is still on its way and Stop can end it (the form stays as it is).
         refining = true
         // Why the AI had nothing: ran out of time, unavailable, stopped, or answered without a usable card ("empty").
@@ -231,8 +287,10 @@ export function AskPanel() {
     } catch {
       if (!currentScope() || turn !== latestSend.current) return
       emitUi("ui.answer", { answer: "error", ms: Date.now() - started }, false)
-      setMessages(m => [...m, { id: uid(), role: "assistant", cards: [{ kind: "text", text: "Something went wrong. Try again." }], source: "Platypus" }])
+      deliver({ id: uid(), role: "assistant", cards: [{ kind: "text", text: "Something went wrong. Try again." }], source: "Platypus" })
     } finally {
+      sends.current.delete(ctrl)
+      if (background.delete(ctrl)) announceBackground()
       if (!refining) untrack(ctrl)
       if (owner.current === ctrl) { owner.current = null; setBusy(false) }
     }
@@ -314,7 +372,7 @@ export function AskPanel() {
           {m.cards?.map((c, i) => <CardView key={i} card={c} onPlan={(card, result) => planCreated(m.id, i, card, result)} onTask={card => submitTask(m.id, i, card)} onMoved={card => patchCard(m.id, i, card)} />)}
           {m.source && <span className="ask-source">{m.source}</span>}
         </div>)}
-      {waiting > 0 && <AiWait key={waitKey} onStop={stopAll} stopTestId="ask-stop" />}
+      {(waiting > 0 || backgroundWaiting > 0) && <AiWait key={waitKey} onStop={stopAll} stopTestId="ask-stop" steps={steps ?? waitSteps("")} />}
     </div>
     {messages.length > 0 && suggestionRow}
     <form className="ask-form" onSubmit={e => { e.preventDefault(); void send(text) }}>
@@ -349,19 +407,8 @@ function CardView({ card, onPlan, onTask, onMoved }: { card: ChatCard; onPlan: (
       if (!n || !owner) return <p className="small muted">That task is no longer open.</p>
       return <div className="mini-card"><b>Reminder for {owner.name.split(" ")[0]}</b><span className="small">{n.title}</span><button type="button" className="btn btn-primary small" onClick={() => rail.show({ kind: "nudge", id: n.id })}>Open the draft</button></div>
     }
-    case "rule": {
-      // Rule-book answers are written by the app, so their "[R06]" tags become names; AI-written archive answers stay as written.
-      const sources = distinctSources(card.citations), ruleBook = card.citations.every(id => ruleById(id))
-      return <div className="mini-card" data-testid="rule-answer">
-        <p className="pre-line">{ruleBook ? withSourceNames(card.answer) : card.answer}</p>
-        {sources.length > 0 && <div className="action-row">{sources.map(({ id, name }) => {
-          const policy = policySourceById(id), rule = ruleById(id), url = policy?.sourceUrl ?? rule?.sources[0].url
-          return url ? <a key={id} className="btn small" data-source-id={id} href={url} target="_blank" rel="noreferrer">{name} ↗</a> : <span key={id} className="small muted" data-source-id={id}>{name} · source saved</span>
-        })}</div>}
-        <span className="ask-source">{card.label}{sources.length ? ` · ${sources[0].name} checked ${policySourceById(sources[0].id)?.extractedAt ?? ruleById(sources[0].id)?.checkedOn}` : ""}</span>
-        <Feedback id={`ask:${card.question}:${card.answer}`} text={card.answer} />
-      </div>
-    }
+    case "rule":
+    case "answer": return <Suspense fallback={<p className="small muted">Loading the answer…</p>}><AnswerCard card={card} /></Suspense>
     case "changes": return <ChangeCard id={card.changeSetId} />
     case "applied": return <AppliedCard id={card.changeSetId} />
     case "form": return <Suspense fallback={loadingForm}><PlanFormCard card={card} onCreated={onPlan} /></Suspense>

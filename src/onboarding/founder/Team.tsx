@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react"
 import { useStore, workspaceHasWork } from "../../data/store"
+import { useServerSession } from "../../server/session"
 import type { Person, Role } from "../../data/types"
 import { TEAM_TONES } from "../../engine/teamOrgChart"
 import { onboardingCopy } from "../copy"
@@ -37,7 +38,9 @@ export function Team() {
   const started = useRef(false)
   const mounted = useRef(false)
   const confirmation = useRef<HTMLParagraphElement>(null)
-  const replaces = useMemo(() => workspaceHasWork(state) || draftsFound, [state, draftsFound])
+  // On the server an account has no demo workspace to replace or back up (docs/server-migration/PLAN.md).
+  const server = useServerSession() !== null
+  const replaces = useMemo(() => !server && (workspaceHasWork(state) || draftsFound), [server, state, draftsFound])
   useEffect(() => { mounted.current = true; return () => { mounted.current = false } }, [])
   useEffect(() => { if (confirming) confirmation.current?.focus() }, [confirming])
   const editor = useRef<HTMLElement>(null)
@@ -95,16 +98,18 @@ export function Team() {
     setSaving(true)
     setSaveError("")
     try {
-      const { archiveWorkspace, backUpWorkspace } = await import("../../data/workspaceRecovery")
-      const archive = await archiveWorkspace(current)
-      if (!mounted.current) return
-      if (!confirmed && archive.taskDrafts.length) {
-        setDraftsFound(true)
-        setConfirming(true)
-        return
+      if (!server) {
+        const { archiveWorkspace, backUpWorkspace } = await import("../../data/workspaceRecovery")
+        const archive = await archiveWorkspace(current)
+        if (!mounted.current) return
+        if (!confirmed && archive.taskDrafts.length) {
+          setDraftsFound(true)
+          setConfirming(true)
+          return
+        }
+        if (confirmed) await backUpWorkspace(archive)
+        if (!mounted.current) return
       }
-      if (confirmed) await backUpWorkspace(archive)
-      if (!mounted.current) return
       if (current !== getState() || !tryDispatch({ type: "completeSetup", draft: plan.club, event: null, date: "", inviteCode: draft.inviteCode, reminderMode: "auto_email", teams: plan.teams })) {
         setSaveError(c.saveFailed)
         return

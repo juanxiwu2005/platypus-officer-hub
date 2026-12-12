@@ -1,0 +1,669 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Settings · Event workflows</title><link rel="stylesheet" href="../kit.css">
+<style>
+.wf-head{display:grid;gap:10px;padding:16px 18px}
+.wf-head .bar{display:flex;flex-wrap:wrap;align-items:center;gap:10px 12px}
+.wf-head .bar .sp{flex:1}
+.wf-head .lbl{font-size:13px;color:var(--muted)}
+.wf-head .foot{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;font-size:13px}
+.tools{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}
+.tools .chip{min-height:32px}
+.tools input[type=search]{min-height:34px;padding:4px 10px;border:1px solid var(--control-line);border-radius:var(--r-sm);background:var(--surface);font-size:15px;width:min(220px,100%)}
+.legend{display:inline-flex;align-items:center;gap:8px;font-size:12px;color:var(--muted);margin-left:auto}
+.legend i{display:inline-block;width:18px;height:12px;border-radius:4px;background:var(--surface);vertical-align:-1px;margin-right:4px}
+.legend .lsel{outline:2px solid var(--accent)}
+.legend .lrel{outline:1.5px dashed var(--control-line)}
+.bwrap{overflow:auto;border:1px solid var(--line);border-radius:var(--r-lg);background:var(--surface-2);overscroll-behavior-x:contain}
+#grid{position:relative;display:grid;width:max-content}
+.hc{display:flex;align-items:flex-start;justify-content:space-between;gap:4px;padding:10px 8px 8px 12px;background:var(--surface);border-bottom:1px solid var(--line);border-left:1px solid var(--line)}
+.hc b{display:block;font-size:14px}
+.hc .d{font-size:12px;color:var(--muted)}
+.hc.ev{background:var(--accent-soft)}
+.hc.ev b{color:var(--accent-ink)}
+.hc .gm{min-height:32px;min-width:32px;padding:0;border:0;background:transparent;border-radius:8px;cursor:pointer;color:var(--muted);font-weight:700;letter-spacing:1px}
+.hc .gm:hover{background:var(--surface-2)}
+.corner,.tc{position:sticky;left:0;z-index:4;background:var(--surface);border-right:1px solid var(--line);border-left:0}
+.corner{z-index:5;display:grid;gap:2px;font-size:13px;color:var(--muted);font-weight:600}
+.corner .link{font-weight:400;font-size:12px;text-align:left}
+.tc{display:grid;align-content:start;gap:2px;padding:12px;border-top:1px solid var(--line)}
+.tc b{font-size:14px}
+.tc span{font-size:12px;color:var(--muted)}
+.cell{display:flex;flex-direction:column;gap:8px;padding:10px 8px;min-height:96px;border-top:1px solid var(--line);border-left:1px solid var(--line);transition:background var(--dur)}
+.cell.ev{background:color-mix(in srgb,var(--accent-soft) 45%,transparent)}
+.cell.over{background:var(--accent-soft);outline:2px dashed var(--accent);outline-offset:-4px}
+.cell.blank{background:transparent}
+.cell .add{opacity:0;min-height:32px;border:1px dashed var(--control-line);border-radius:8px;background:transparent;color:var(--muted);cursor:pointer;display:flex;align-items:center;justify-content:center}
+.cell .add svg{width:16px;height:16px}
+.cell:hover .add,.cell .add:focus-visible{opacity:1}
+@media (hover:none){.cell .add{opacity:1}}
+.tcard{position:relative;z-index:1;display:grid;gap:6px;padding:8px 10px;background:var(--surface);border:1px solid var(--line);border-radius:10px;cursor:pointer;font-size:14px;line-height:1.3;box-shadow:0 1px 1px rgba(0,0,0,.04);text-align:left}
+.tcard:hover{border-color:var(--control-line)}
+.tcard.sel{outline:2px solid var(--accent);outline-offset:1px;border-color:var(--accent)}
+.tcard.rel{outline:1.5px dashed var(--control-line);outline-offset:2px}
+.tcard.hit{background:var(--warn-soft)}
+.tcard.drag{opacity:.45}
+.tcard .rtag{position:absolute;top:-9px;left:8px;font-size:11px;line-height:16px;padding:0 6px;border-radius:999px;background:var(--surface);border:1px solid var(--control-line);color:var(--muted)}
+.tcard .meta{display:flex;flex-wrap:wrap;align-items:center;gap:4px}
+.tcard .ttl-in{min-height:32px;width:100%;font-size:15px;padding:4px 6px}
+.tag{display:inline-flex;align-items:center;gap:3px;font-size:11.5px;line-height:18px;padding:0 7px;border-radius:999px;background:var(--surface-2);border:1px solid var(--line);color:var(--muted)}
+.tag svg{width:12px;height:12px}
+.tag.lock{background:var(--warn-soft);color:var(--warn);border-color:transparent}
+.tag.cond{background:var(--once-soft);color:var(--once);border-color:transparent}
+.tag.late{background:var(--late-soft);color:var(--late);border-color:transparent}
+.av{margin-left:auto;width:24px;height:24px;border-radius:50%;display:inline-grid;place-items:center;font-size:10.5px;font-weight:650;background:var(--accent-soft);color:var(--accent-ink)}
+#links{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:2;overflow:visible}
+#links path.ln{fill:none;stroke:var(--accent);stroke-width:1.6}
+#links marker path{fill:var(--accent)}
+.empty{display:grid;justify-items:center;gap:10px;padding:48px 16px;color:var(--muted)}
+.pop{position:fixed;z-index:45;background:var(--surface);border:1px solid var(--line);border-radius:var(--r-md);box-shadow:var(--shadow);padding:12px;width:min(280px,calc(100vw - 24px));display:grid;gap:10px}
+.pop .vrow{display:flex;align-items:center;gap:8px;font-size:14px;padding:4px 0}
+.pop .vrow+.vrow{border-top:1px solid var(--line);padding-top:8px}
+.pop .vrow div{flex:1}
+.pop .msg{font-size:13px;padding:8px 10px}
+.pop .err{font-size:13px;color:var(--late)}
+#drawer{z-index:42}
+#drawer .fld{display:grid;gap:6px}
+#drawer .fl{font-size:13px;color:var(--muted)}
+#drawer .chips{display:flex;flex-wrap:wrap;gap:6px}
+#drawer .chip[disabled]{opacity:.45;cursor:not-allowed}
+#drawer .chip svg{width:14px;height:14px}
+#drawer label.f input,#drawer label.f select{width:100%}
+.lockline{display:flex;gap:6px;align-items:center;margin:0;font-size:13px;color:var(--warn)}
+.lockline svg{width:15px;height:15px}
+.stepper{display:inline-flex;align-items:center;border:1px solid var(--control-line);border-radius:var(--r-sm);overflow:hidden}
+.stepper button{width:36px;min-height:34px;border:0;background:var(--surface);cursor:pointer;font-size:18px}
+.stepper button:hover{background:var(--surface-2)}
+.stepper output{min-width:36px;text-align:center;font-weight:600}
+.wlist{list-style:none;margin:0;padding:0;display:grid;gap:4px}
+.wlist li{display:flex;align-items:center;gap:8px;padding:4px 4px 4px 10px;border:1px solid var(--line);border-radius:var(--r-sm);font-size:14px}
+.wlist li div{flex:1;display:grid}
+.wlist li small{color:var(--muted);font-size:12px}
+.ibtn{min-width:32px;min-height:32px;border:0;background:transparent;border-radius:8px;cursor:pointer;color:var(--muted);display:inline-grid;place-items:center}
+.ibtn:hover{background:var(--surface-2);color:var(--ink)}
+#drawer footer{justify-content:flex-start}
+.prev{margin:0;padding-left:18px;max-height:140px;overflow:auto;font-size:14px}
+.ownrow{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.cbx{display:grid;gap:4px}
+.cbx input{width:100%;min-height:34px}
+.cbx .lb{max-height:240px;overflow:auto;border:1px solid var(--line);border-radius:var(--r-sm);background:var(--surface);box-shadow:var(--shadow);padding:4px 0}
+.cbx .lb[hidden]{display:none}
+.cbx .gh{padding:6px 10px 2px;font-size:12px;font-weight:600;color:var(--muted)}
+.cbx .opt{display:grid;gap:1px;min-height:32px;padding:5px 10px;cursor:pointer;font-size:14px;line-height:1.3}
+.cbx .opt small{font-size:12px;color:var(--muted)}
+.cbx .opt.act{background:var(--accent-soft);box-shadow:inset 3px 0 0 var(--accent)}
+.cbx .opt[aria-disabled="true"]{cursor:not-allowed;color:var(--muted)}
+.cbx .opt[aria-disabled="true"] small{color:var(--late)}
+.cbx .none{padding:8px 10px;font-size:13px;color:var(--muted)}
+@media (min-width:1100px){body.dopen .shell{padding-right:396px}#drawer{width:380px;box-shadow:none}}
+@media (max-width:560px){.legend{margin-left:0}.wf-head .bar .sp{display:none}}
+</style></head>
+<body data-active="workflow" data-proto="Event workflows">
+<template id="notes">
+<div class="cols">
+<div><h3>Problems today</h3><ul>
+<li class="bad">Three generations of editor are stacked together: the old route canvas, three views (Compact/Detailed/Milestone), and the even older Quick entry; two toolbars and three "Workflow" headings.</li>
+<li class="bad">In Compact, one circle is a group of tasks and only shows a number; clicking it actually cycles through the tasks inside, while circles holding predecessors/successors get the same ring, so it looks like two or three are selected at once.</li>
+<li class="bad">Turning on deadline groups converted every old route connection into an explicit dependency, so there are a lot of lines; "Connect on canvas" does nothing in the new views.</li>
+<li class="bad">1-day/2-day has almost no effect in deadline mode, and it should be an event property anyway.</li>
+<li class="bad">Quick entry puts tasks in the first team by default, quietly creates dependencies and changes existing tasks, and cannot set a deadline.</li>
+<li class="bad">A task typed into a team's row gets the empty "Team lead (default)" owner instead of that row's person.</li>
+<li class="bad">The "Waits for" dropdown lists every task in one long, unsorted list, with no way to type and find one.</li>
+<li class="bad">Owner and duration are hidden under Advanced; there are three overlapping condition fields; edits only apply to new events after Save version, with no notice; teams are also edited here.</li>
+</ul></div>
+<div><h3>What this design changes</h3><ul>
+<li class="ok">① Only one view: a board of deadline × team; one card = one task, in exactly one cell.</li>
+<li class="ok">② Only one task is selected at a time, and only its own "waits for / unlocks" lines are drawn; related cards get a dashed outline + small tag, clearly different from the selection.</li>
+<li class="ok">③ The side panel is ordered "name → team → deadline → who does it → days → waits for → condition", with no Advanced section; deadlines of ASU-required tasks are locked.</li>
+<li class="ok">④ Paste tasks replaces Quick entry: pick the team and deadline first, preview, then add; no dependencies are created.</li>
+<li class="ok">⑤ "Usually lasts 1/2 days" sits in the template header; 2 days adds a Day 2 column (and is also asked later when creating a new event).</li>
+<li class="ok">⑥ Clearly states "New events use the last saved version"; with unsaved changes the status becomes Draft, and you can view and restore past versions.</li>
+<li class="ok">⑦ A task created in a team's row is owned by that team's lead, shown by name ("Jordan Patel (Events lead)"). A team with no lead uses its first role and shows "No lead set". Moving a task to another row changes the owner only if it still had the old row's default.</li>
+<li class="ok">⑧ "Waits for" is a search box: type part of a title, team or deadline; matches are grouped by deadline; arrow keys and Enter add one, Esc closes. Tasks that would make a loop or are due after this task are listed but disabled, with the reason.</li>
+</ul></div>
+<div><h3>Decided</h3><ul>
+<li class="ok">Links that came only from old routes are removed by a one-time migration; links a person added stay (§1.4).</li>
+<li class="ok">New tasks get the row's lead as owner (§6a); "Waits for" becomes a search box (§6b); no third point (§6c).</li>
+<li class="ok">"Team" is the only word for a set of roles (§1.2).</li>
+</ul><h3>Still open</h3><ul>
+<li class="ask">Is a 2-day event decided by the template, or asked when creating the event?</li>
+<li class="ask">Should the conditions be merged into one "Create this task: Always / Only if"?</li>
+<li class="ask">Should this board also be used on an event's own Plan page?</li>
+</ul></div>
+<div><h3>Engineering impact</h3><ul>
+<li>Delete MilestoneWorkflowCanvas, QuickEntry, the Compact/Milestone views, select/connect modes, BranchDetails, the Add menu, Apply role teams, and the adopt banner.</li>
+<li>Delete dead code: timeline.ts, routing.ts, milestoneLayout.ts, taskLabel.ts.</li>
+<li>Saved versions and existing events are untouched; drafts are converted to the deadline board automatically when opened.</li>
+<li>New tasks store an explicit owner (the team's lead role, else its first role) instead of an empty default; a move re-defaults only an owner that still equals the old team's default.</li>
+<li>The "Waits for" search box follows the ARIA combobox pattern (input, listbox, aria-activedescendant) and filters out loops with the same downstream check as today.</li>
+<li>Related e2e tests need rewriting; RunFlowEditor (an event's own flow) and the Plan chart follow later.</li>
+</ul></div>
+</div>
+</template>
+
+<main id="content" class="sec">
+  <div class="sec-head"><h2>Event workflows</h2></div>
+
+  <section class="card wf-head" aria-label="Template">
+    <div class="bar">
+      <select id="tpl" aria-label="Template"><option>Speaker series</option><option>Social night</option><option>Workshop</option></select>
+      <span class="row" style="gap:8px"><span class="lbl">Usually lasts</span>
+      <div class="seg" id="lasts" role="group" aria-label="Usually lasts"><button type="button" data-l="1">1 day</button><button type="button" data-l="2">2 days</button></div><span class="hint-dot" aria-hidden="true">5</span></span>
+      <span id="status"></span>
+      <span class="sp"></span>
+      <span class="row" style="gap:8px"><span><button type="button" class="btn" id="paste">Paste tasks</button><span class="hint-dot" aria-hidden="true">4</span></span>
+      <button type="button" class="btn" id="vers" aria-haspopup="true" aria-expanded="false">Versions</button>
+      <button type="button" class="btn primary" id="save">Save version</button></span>
+    </div>
+    <div class="foot"><span class="muted">New events use the last saved version.</span><span class="hint-dot" aria-hidden="true">6</span>
+      <span class="affects"><b>Shows on</b><span>Event plan</span><span>Reminders</span></span></div>
+  </section>
+
+  <div class="tools" aria-label="Filter">
+    <span class="lbl muted small">Teams</span><span id="teamChips" class="row" style="gap:6px"></span>
+    <input type="search" id="q" placeholder="Find a task" aria-label="Find a task"><span id="qn" class="muted small" aria-live="polite"></span>
+    <span class="legend"><span><i class="lsel"></i>Selected</span><span><i class="lrel"></i>Waits for / unlocks</span><span class="hint-dot" aria-hidden="true">2</span></span>
+  </div>
+
+  <div class="bwrap" id="bwrap"><div id="grid"></div></div>
+  <p class="muted small" style="margin:-8px 0 0">Dates show an example event on Thu, Mar 18, 2027.</p>
+
+  <aside class="drawer" id="drawer" aria-label="Task details" inert>
+    <header><h3>Task<span class="hint-dot" aria-hidden="true">3</span></h3><button type="button" class="ibtn" id="dClose" aria-label="Close task details"></button></header>
+    <div class="body" id="dBody"></div>
+    <footer><button type="button" class="btn danger" id="dDel"></button></footer>
+  </aside>
+  <div class="modal" id="modal"></div>
+</main>
+<script src="../kit.js"></script>
+<script>
+{
+const { icon, esc, $, $$, toast } = K
+const TEAMS = ['Club leadership', 'Operations', 'Marketing', 'Finance']
+const LEAD = { 'Club leadership': 'President', Operations: 'Events lead', Marketing: 'Marketing lead', Finance: 'Treasurer' }
+const HOLDER = { President: 'Alex Rivera', 'Vice president': 'Open seat', Treasurer: 'Maya Chen', 'Events lead': 'Jordan Patel', Secretary: 'Priya Nair', 'Marketing lead': 'Sam Okafor' }
+const ROLES = Object.keys(HOLDER)
+const TEAM_OF = { President: 'Club leadership', 'Vice president': 'Club leadership', Treasurer: 'Finance', 'Events lead': 'Operations', Secretary: 'Operations', 'Marketing lead': 'Marketing' }
+const teamRoles = tm => ROLES.filter(r => TEAM_OF[r] === tm)
+// Default owner for a task in a team's row: the team's lead role, else the team's first role.
+const defaultOwner = tm => LEAD[tm] || teamRoles(tm)[0] || ''
+const who = r => r ? `${HOLDER[r]} (${r})` : 'Nobody'
+const ABBR = { President: 'P', 'Vice president': 'VP', Treasurer: 'T', 'Events lead': 'EL', Secretary: 'S', 'Marketing lead': 'ML' }
+const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+const DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+const EVENT = Date.UTC(2027, 2, 18)
+const dateOf = d => new Date(EVENT + d * 864e5)
+const fmt = d => `${MON[d.getUTCMonth()]} ${d.getUTCDate()}`
+const gd = g => g.day2 ? 1 : g.days
+const label = g => g.day2 ? 'Day 2' : g.days === 0 ? 'Event day' : g.days < 0 ? `T−${-g.days}` : `T+${g.days}`
+function latestStart(days, wd) { let t = EVENT + days * 864e5, n = wd; while (n > 0) { t -= 864e5; const w = new Date(t).getUTCDay(); if (w && w !== 6) n-- } return new Date(t) }
+
+/* ---------- data ---------- */
+let uid = 0, gid = 0
+const mk = (title, team, group, o = {}) => ({ id: 't' + (++uid), title, team, group, owner: o.owner || defaultOwner(team), workdays: o.wd || 1, waits: [], cond: o.cond || '', asu: !!o.asu, notes: o.notes || '' })
+const G = days => ({ id: 'g' + days, days })
+function link(tasks, title, needs) { const a = tasks.find(t => t.title === title), b = tasks.find(t => t.title === needs); a.waits.push(b.id) }
+function tpl(lasts, groups, tasks, links, versions) {
+  links.forEach(([a, b]) => link(tasks, a, b))
+  const s = { lasts, groups, tasks, conds: ['Food', 'Speaker', 'Off-campus', 'Livestream'], versions: [], inUse: 0 }
+  versions.forEach(([n, date, drop]) => {
+    const keep = tasks.filter(t => !drop.includes(t.title)), ids = keep.map(t => t.id)
+    s.versions.push({ n, date, snap: JSON.stringify({ lasts, groups, conds: s.conds, tasks: keep.map(t => ({ ...t, waits: t.waits.filter(w => ids.includes(w)) })) }) })
+  })
+  s.inUse = versions[versions.length - 1][0]
+  return s
+}
+const T = {}
+T['Speaker series'] = tpl(1, [G(-60), G(-30), G(-14), G(-7), G(0), G(7)], [
+  mk('Pick the date and speaker list', 'Club leadership', 'g-60', { wd: 2 }),
+  mk('Check with the advisor', 'Club leadership', 'g-30', { asu: true, notes: 'Casey Lin signs off on the event form.' }),
+  mk('Final check', 'Club leadership', 'g-7', { wd: 1 }),
+  mk('Confirm the speaker', 'Operations', 'g-60', { wd: 3 }),
+  mk('Book the room', 'Operations', 'g-30', { asu: true, wd: 2 }),
+  mk('Plan the run of show', 'Operations', 'g-14', { owner: 'Secretary', wd: 2 }),
+  mk('Arrange the livestream', 'Operations', 'g-7', { cond: 'Livestream', wd: 2 }),
+  mk('Set up and check in', 'Operations', 'g0'),
+  mk('Send thank-you notes', 'Operations', 'g7', { owner: 'Secretary' }),
+  mk('Design the flyer', 'Marketing', 'g-30', { wd: 3 }),
+  mk('Open RSVPs', 'Marketing', 'g-14'),
+  mk('Post on Instagram', 'Marketing', 'g-14'),
+  mk('Send the reminder email', 'Marketing', 'g-7'),
+  mk('Share event photos', 'Marketing', 'g7'),
+  mk('Draft the budget', 'Finance', 'g-60', { wd: 2 }),
+  mk('Submit the funding request', 'Finance', 'g-30', { asu: true, wd: 3 }),
+  mk('Request off-campus insurance', 'Finance', 'g-30', { asu: true, cond: 'Off-campus', wd: 2 }),
+  mk('Order food', 'Finance', 'g-14', { cond: 'Food' }),
+  mk('File receipts', 'Finance', 'g7', { asu: true }),
+], [['Submit the funding request', 'Draft the budget'], ['Order food', 'Submit the funding request'], ['Design the flyer', 'Confirm the speaker'],
+  ['Post on Instagram', 'Design the flyer'], ['Open RSVPs', 'Design the flyer'], ['Final check', 'Plan the run of show'], ['Book the room', 'Check with the advisor']],
+  [[1, 'Sep 8, 2026', ['Arrange the livestream', 'Open RSVPs', 'Request off-campus insurance', 'Share event photos']], [2, 'Oct 13, 2026', ['Arrange the livestream', 'Open RSVPs']], [3, 'Nov 19, 2026', []]])
+T['Social night'] = tpl(1, [G(-30), G(-14), G(-7), G(0), G(7)], [
+  mk('Book the venue', 'Operations', 'g-30', { asu: true, wd: 2 }),
+  mk('Plan games and music', 'Operations', 'g-14', { wd: 2 }),
+  mk('Design the flyer', 'Marketing', 'g-14', { wd: 2 }),
+  mk('Post on Instagram', 'Marketing', 'g-7'),
+  mk('Order food', 'Finance', 'g-7', { cond: 'Food' }),
+  mk('File receipts', 'Finance', 'g7', { asu: true }),
+  mk('Final check', 'Club leadership', 'g-7'),
+], [['Post on Instagram', 'Design the flyer']], [[1, 'Oct 2, 2026', ['Plan games and music']], [2, 'Nov 6, 2026', []]])
+T['Workshop'] = tpl(2, [G(-45), G(-21), G(-7), G(0), { id: 'gd2', days: 1, day2: true }, G(7)], [
+  mk('Confirm the instructor', 'Operations', 'g-45', { wd: 2 }),
+  mk('Book the room', 'Operations', 'g-21', { asu: true, wd: 2 }),
+  mk('Prepare materials', 'Operations', 'g-7', { wd: 3 }),
+  mk('Run day 2 sessions', 'Operations', 'gd2'),
+  mk('Design the flyer', 'Marketing', 'g-21', { wd: 2 }),
+  mk('Open sign-ups', 'Marketing', 'g-7'),
+  mk('Submit the funding request', 'Finance', 'g-21', { asu: true, wd: 3 }),
+  mk('Collect feedback', 'Club leadership', 'g7'),
+], [['Prepare materials', 'Confirm the instructor'], ['Open sign-ups', 'Design the flyer']], [[1, 'Nov 2, 2026', []]])
+
+let cur = 'Speaker series', sel = null, editing = null, isNew = false, q = '', dragId = null
+const hidden = new Set()
+const S = () => T[cur]
+const snap = (s = S()) => JSON.stringify({ lasts: s.lasts, groups: s.groups, conds: s.conds, tasks: s.tasks })
+const load = (s, j) => Object.assign(s, JSON.parse(j))
+const saved = (s = S()) => s.versions.find(v => v.n === s.inUse).snap
+const dirty = () => snap() !== saved()
+const task = id => S().tasks.find(t => t.id === id)
+const grp = id => S().groups.find(g => g.id === id)
+const cols = () => [...S().groups].sort((a, b) => gd(a) - gd(b) || (a.day2 ? -1 : b.day2 ? 1 : 0))
+const ownerRole = t => t.owner || defaultOwner(t.team)
+const unlocks = id => S().tasks.filter(t => t.waits.includes(id))
+function downstream(id) { const out = new Set(), st = [id]; while (st.length) { const x = st.pop(); unlocks(x).forEach(t => { if (!out.has(t.id)) { out.add(t.id); st.push(t.id) } }) } return out }
+function withUndo(msg, fn) {
+  const s = S(), before = snap(s); fn()
+  renderAll()
+  toast(msg, () => { load(s, before); if (sel && !s.tasks.find(t => t.id === sel)) sel = null; renderAll() })
+}
+
+/* ---------- header ---------- */
+function renderHead() {
+  $('#tpl').value = cur
+  $$('#lasts button').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.l === S().lasts)))
+  $('#status').innerHTML = dirty() ? '<span class="pill warn">Draft · not used yet</span>' : `<span class="pill good">${icon('check')}Version ${S().inUse} · in use</span>`
+  $('#save').disabled = !dirty()
+  $('#teamChips').innerHTML = TEAMS.map(t => `<button type="button" class="chip" data-show="${esc(t)}" aria-pressed="${!hidden.has(t)}">${esc(t)}</button>`).join('')
+}
+
+/* ---------- board ---------- */
+function cardHtml(t) {
+  const s = S(), st = sel && task(sel)
+  const rel = !st || t.id === sel ? '' : st.waits.includes(t.id) ? 'waits for' : t.waits.includes(sel) ? 'unlocks' : ''
+  const hit = q && (t.title + ' ' + t.notes).toLowerCase().includes(q)
+  const role = ownerRole(t), g = grp(t.group)
+  const cls = ['tcard', t.id === sel && 'sel', rel && 'rel', hit && 'hit'].filter(Boolean).join(' ')
+  if (editing === t.id) return `<div class="${cls}" data-id="${t.id}"><input type="text" class="ttl-in" value="${esc(t.title)}" placeholder="Task name" aria-label="Task name"></div>`
+  return `<div class="${cls}" data-id="${t.id}" tabindex="0" role="button" aria-pressed="${t.id === sel}" draggable="true"
+    aria-label="${esc(t.title || 'Untitled')}, ${esc(t.team)}, ${label(g)}${t.asu ? ', required by ASU' : ''}${rel ? ', ' + rel : ''}">
+    ${rel ? `<span class="rtag">${rel}</span>` : ''}<span>${t.title ? esc(t.title) : '<span class="muted">Untitled</span>'}</span>
+    <span class="meta">${t.asu ? `<span class="tag lock">${icon('lock')}ASU</span>` : ''}${t.cond ? `<span class="tag cond">If: ${esc(t.cond)}</span>` : ''}${t.waits.length ? `<span class="tag" title="Waits for ${t.waits.length}">${icon('link')}${t.waits.length}</span>` : ''}<span class="av" title="${esc(who(role))}">${ABBR[role] || '?'}</span></span></div>`
+}
+function renderBoard() {
+  const gs = cols(), teams = TEAMS.filter(t => !hidden.has(t)), grid = $('#grid')
+  const n = q ? S().tasks.filter(t => !hidden.has(t.team) && (t.title + ' ' + t.notes).toLowerCase().includes(q)).length : 0
+  $('#qn').textContent = q ? `${n} found` : ''
+  if (!teams.length) { grid.style.gridTemplateColumns = ''; grid.innerHTML = `<div class="empty" style="width:min(560px,80vw)"><b>No teams shown</b><button type="button" class="btn sm" id="showAll">Show all teams</button></div>`; return }
+  grid.style.gridTemplateColumns = `136px repeat(${gs.length}, 204px) 136px`
+  let h = `<div class="hc corner"><span>Team<span class="hint-dot" aria-hidden="true">1</span></span><button type="button" class="link" id="editTeams">Edit teams in People &amp; teams</button></div>`
+  gs.forEach(g => {
+    const fixed = g.days === 0 || g.day2
+    h += `<div class="hc ${g.days === 0 && !g.day2 ? 'ev' : ''}"><div><b>${label(g)}</b><span class="d">${g.day2 || g.days === 0 ? DOW[dateOf(gd(g)).getUTCDay()] + ' ' : ''}${fmt(dateOf(gd(g)))}</span></div>
+      ${fixed ? '' : `<button type="button" class="gm" data-gm="${g.id}" aria-label="Options for ${label(g)}" aria-haspopup="true">···</button>`}</div>`
+  })
+  h += `<div class="hc"><button type="button" class="btn sm" id="addGroup">${icon('plus')}Deadline</button></div>`
+  teams.forEach(tm => {
+    const list = S().tasks.filter(t => t.team === tm)
+    h += `<div class="tc"><b>${esc(tm)}</b><span>${list.length} task${list.length === 1 ? '' : 's'}</span></div>`
+    gs.forEach(g => {
+      h += `<div class="cell ${g.days === 0 && !g.day2 ? 'ev' : ''}" data-team="${esc(tm)}" data-group="${g.id}">${list.filter(t => t.group === g.id).map(cardHtml).join('')}
+        <button type="button" class="add" aria-label="Add task to ${esc(tm)}, ${label(g)}">${icon('plus')}</button></div>`
+    })
+    h += '<div class="cell blank"></div>'
+  })
+  grid.innerHTML = h + '<svg id="links" aria-hidden="true"></svg>'
+  if (editing) { const i = $('.ttl-in', grid); if (i) { i.focus(); i.select() } }
+  drawLinks()
+}
+function drawLinks() {
+  const svg = $('#links'); if (!svg) return
+  const st = sel && task(sel), grid = $('#grid')
+  let p = '<defs><marker id="ah" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z"/></marker></defs>'
+  if (st) {
+    const g = grid.getBoundingClientRect()
+    const R = id => { const el = grid.querySelector(`.tcard[data-id="${id}"]`); if (!el) return null; const r = el.getBoundingClientRect(); return { l: r.left - g.left, r: r.right - g.left, t: r.top - g.top, b: r.bottom - g.top, cy: r.top - g.top + r.height / 2 } }
+    const me = R(sel)
+    const path = (a, b) => {
+      if (b.l >= a.r - 4) { const d = Math.max(30, (b.l - a.r) / 2); return `M${a.r} ${a.cy}C${a.r + d} ${a.cy} ${b.l - d} ${b.cy} ${b.l - 2} ${b.cy}` }
+      if (a.l >= b.r - 4) { return `M${a.l} ${a.cy}C${a.l - 40} ${a.cy} ${b.r + 40} ${b.cy} ${b.r + 2} ${b.cy}` }
+      const x = (a.l + a.r) / 2 + 30, down = a.t < b.t, y1 = down ? a.b : a.t, y2 = down ? b.t - 2 : b.b + 2
+      return `M${x} ${y1}C${x} ${(y1 + y2) / 2} ${x} ${(y1 + y2) / 2} ${x} ${y2}`
+    }
+    if (me) {
+      st.waits.forEach(w => { const r = R(w); if (r) p += `<path class="ln" d="${path(r, me)}" marker-end="url(#ah)"/>` })
+      unlocks(sel).forEach(t => { const r = R(t.id); if (r) p += `<path class="ln" d="${path(me, r)}" marker-end="url(#ah)"/>` })
+    }
+  }
+  svg.innerHTML = p
+}
+
+/* ---------- drawer ---------- */
+function renderDrawer() {
+  const d = $('#drawer'), t = sel && task(sel)
+  document.body.classList.toggle('dopen', !!t)
+  if (!t) { d.classList.remove('open'); d.inert = true; requestAnimationFrame(drawLinks); return }
+  const keep = document.activeElement?.dataset?.k
+  d.classList.add('open'); d.inert = false
+  const g = grp(t.group), gs = cols(), role = ownerRole(t)
+  const down = downstream(t.id)
+  const ifMode = !!t.cond
+  $('#dBody').innerHTML = `
+    <label class="f"><span>Task name</span><input type="text" id="dTitle" value="${esc(t.title)}"></label>
+    <div class="fld"><span class="fl" id="fl-team">Team</span><div class="chips" role="group" aria-labelledby="fl-team">${TEAMS.map(tm => `<button type="button" class="chip" data-k="team-${esc(tm)}" data-team="${esc(tm)}" aria-pressed="${t.team === tm}">${esc(tm)}</button>`).join('')}</div></div>
+    <div class="fld"><span class="fl" id="fl-dl">Deadline</span>
+      ${t.asu ? `<p class="lockline">${icon('lock')}Required by ASU. The deadline can't change.</p>` : ''}
+      <div class="chips" role="group" aria-labelledby="fl-dl">${gs.map(x => `<button type="button" class="chip" data-k="dl-${x.id}" data-dl="${x.id}" aria-pressed="${x.id === t.group}" ${t.asu && x.id !== t.group ? 'disabled' : ''}>${t.asu && x.id === t.group ? icon('lock') : ''}${label(x)}</button>`).join('')}</div>
+      <span class="muted small">Due ${DOW[dateOf(gd(g)).getUTCDay()]}, ${fmt(dateOf(gd(g)))} for the example event</span></div>
+    <label class="f"><span>Who does it<span class="hint-dot" aria-hidden="true">7</span></span><select id="dOwner" data-k="owner">${TEAMS.map(tm => `<optgroup label="${esc(tm)}">${teamRoles(tm).map(r => `<option value="${esc(r)}" ${role === r ? 'selected' : ''}>${esc(who(r))}</option>`).join('')}</optgroup>`).join('')}</select>
+      ${!LEAD[t.team] && role === defaultOwner(t.team) ? '<span class="ownrow"><span class="tag late">No lead set</span></span>' : ''}</label>
+    <div class="fld"><span class="fl">Workdays</span><div class="row"><span class="stepper"><button type="button" data-k="wd-m" data-wd="-1" aria-label="Fewer workdays">−</button><output aria-live="polite">${t.workdays}</output><button type="button" data-k="wd-p" data-wd="1" aria-label="More workdays">+</button></span>
+      <span class="muted small">Latest start: ${fmt(latestStart(gd(g), t.workdays))}</span></div></div>
+    <div class="fld"><span class="fl" id="fl-wait">Waits for<span class="hint-dot" aria-hidden="true">8</span></span>
+      ${t.waits.length ? `<ul class="wlist">${t.waits.map(w => { const o = task(w), og = grp(o.group); return `<li><div><span>${esc(o.title || 'Untitled')}</span><small>${esc(o.team)} · ${label(og)}</small></div>${gd(og) > gd(g) ? '<span class="tag late">Due later</span>' : ''}<button type="button" class="ibtn" data-unwait="${w}" aria-label="Stop waiting for ${esc(o.title)}">${icon('x')}</button></li>` }).join('')}</ul>` : ''}
+      <div class="cbx"><input type="text" id="dWait" data-k="addwait" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="wLb" aria-activedescendant="" aria-labelledby="fl-wait" placeholder="Add: type a task, team or deadline" autocomplete="off">
+        <div class="lb" id="wLb" role="listbox" aria-label="Tasks this can wait for" hidden></div></div>
+      ${unlocks(t.id).length ? `<span class="muted small">Unlocks: ${unlocks(t.id).map(o => esc(o.title)).join(', ')}</span>` : ''}</div>
+    <div class="fld"><span class="fl">Create this task</span><div class="row"><span class="seg" role="group" aria-label="Create this task"><button type="button" data-k="m-a" data-mode="" aria-pressed="${!ifMode}">Always</button><button type="button" data-k="m-i" data-mode="if" aria-pressed="${ifMode}">Only if…</button></span>
+      ${ifMode ? `<select id="dCond" data-k="cond" aria-label="Condition">${S().conds.map(c => `<option ${c === t.cond ? 'selected' : ''}>${esc(c)}</option>`).join('')}<option value="__new">+ New condition</option></select>` : ''}</div></div>
+    <label class="f"><span>Notes</span><textarea id="dNotes" rows="3">${esc(t.notes)}</textarea></label>`
+  renderCombo()
+  if (keep) $(`[data-k="${CSS.escape(keep)}"]`, d)?.focus()
+}
+/* ---------- "Waits for" combobox ---------- */
+const cb = { q: '', open: false, act: null }
+function waitOptions(t) {
+  const g = grp(t.group), down = downstream(t.id)
+  const words = cb.q.toLowerCase().replace(/−/g, '-').split(/\s+/).filter(Boolean)
+  return S().tasks.filter(o => o.id !== t.id && !t.waits.includes(o.id)).map(o => {
+    const og = grp(o.group)
+    const hay = `${o.title} ${o.team} ${label(og)} ${fmt(dateOf(gd(og)))}`.toLowerCase().replace(/−/g, '-')
+    const why = down.has(o.id) ? 'Would make a loop' : gd(og) > gd(g) ? 'Due after this task' : ''
+    return { o, og, why, hit: words.every(w => hay.includes(w)) }
+  }).filter(x => x.hit).sort((a, b) => gd(a.og) - gd(b.og) || TEAMS.indexOf(a.o.team) - TEAMS.indexOf(b.o.team))
+}
+function renderCombo() {
+  const t = task(sel), inp = $('#dWait'), lb = $('#wLb'); if (!t || !inp || !lb) return
+  const list = waitOptions(t), ok = list.filter(x => !x.why)
+  if (!ok.some(x => x.o.id === cb.act)) cb.act = ok[0]?.o.id || null
+  let h = '', last = null
+  list.forEach(x => {
+    if (x.og.id !== last) { if (last) h += '</div>'; last = x.og.id; h += `<div role="group" aria-labelledby="wg-${x.og.id}"><div class="gh" role="presentation" id="wg-${x.og.id}">${label(x.og)} · ${fmt(dateOf(gd(x.og)))}</div>` }
+    h += `<div class="opt${x.o.id === cb.act ? ' act' : ''}" role="option" id="wo-${x.o.id}" data-opt="${x.o.id}" aria-selected="${x.o.id === cb.act}"${x.why ? ' aria-disabled="true"' : ''}>
+      <span>${esc(x.o.title || 'Untitled')}</span><small>${esc(x.o.team)}${x.why ? ' · ' + x.why : ''}</small></div>`
+  })
+  if (last) h += '</div>'
+  lb.innerHTML = h || '<div class="none" role="presentation">No matching tasks</div>'
+  lb.hidden = !cb.open; inp.setAttribute('aria-expanded', String(cb.open))
+  inp.setAttribute('aria-activedescendant', cb.open && cb.act ? 'wo-' + cb.act : '')
+  if (cb.open && cb.act) $('#wo-' + cb.act, lb)?.scrollIntoView({ block: 'nearest' })
+}
+function comboMove(dir) {
+  const ok = waitOptions(task(sel)).filter(x => !x.why).map(x => x.o.id); if (!ok.length) return
+  const i = ok.indexOf(cb.act)
+  cb.act = ok[i < 0 ? (dir > 0 ? 0 : ok.length - 1) : (i + dir + ok.length) % ok.length]
+}
+function comboAdd(id) {
+  const t = task(sel), x = waitOptions(t).find(y => y.o.id === id); if (!x || x.why) return
+  t.waits.push(id); cb.q = ''; cb.open = false; cb.act = null
+  changed(); $('#dWait')?.focus()
+  toast(`Waits for “${x.o.title || 'Untitled'}”`)
+}
+// Change the team; the owner follows only if it was still the old team's default.
+function setTeam(t, team) { if (t.owner === defaultOwner(t.team)) t.owner = defaultOwner(team); t.team = team }
+
+function changed() { renderHead(); renderBoard(); renderDrawer() }
+function renderAll() { renderHead(); renderBoard(); renderDrawer() }
+function select(id) { if (id !== sel) Object.assign(cb, { q: '', open: false, act: null }); sel = id; renderBoard(); renderDrawer(); requestAnimationFrame(() => { $(`.tcard[data-id="${id}"]`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); drawLinks() }) }
+function clearSel() { if (!sel) return; const was = sel; sel = null; renderBoard(); renderDrawer(); $(`.tcard[data-id="${was}"]`)?.focus() }
+
+function moveTask(id, team, group, quiet) {
+  const t = task(id); if (!t) return
+  if (t.asu && group !== t.group) {
+    toast(`Required by ASU: “${t.title}” stays at ${label(grp(t.group))}.${team !== t.team ? ' Only the team changed.' : ''}`)
+    if (team !== t.team) { setTeam(t, team); changed() }
+    return
+  }
+  if (t.team === team && t.group === group) return
+  if (quiet) { setTeam(t, team); t.group = group; changed(); return }
+  withUndo(`Moved to ${team} · ${label(grp(group))}`, () => { setTeam(t, team); t.group = group })
+}
+function addCard(team, group) {
+  const t = mk('', team, group); S().tasks.push(t); editing = t.id; isNew = true; sel = null
+  renderDrawer(); renderBoard(); renderHead()
+}
+function commitEdit(cancel) {
+  if (!editing) return
+  const t = task(editing), i = $('.ttl-in'), v = i ? i.value.trim() : ''
+  editing = null
+  if (cancel || !v) { if (isNew && (cancel || !v)) S().tasks = S().tasks.filter(x => x.id !== t.id); isNew = false; renderAll(); return }
+  t.title = v; isNew = false; sel = t.id; renderAll()
+  $(`.tcard[data-id="${t.id}"]`)?.focus()
+}
+
+/* ---------- popovers and modals ---------- */
+let pop = null, popBtn = null
+function closePop() { if (!pop) return; pop.remove(); pop = null; popBtn?.setAttribute('aria-expanded', 'false'); popBtn?.focus(); popBtn = null }
+function openPop(btn, html, bind) {
+  closePop(); popBtn = btn; btn.setAttribute('aria-expanded', 'true')
+  pop = document.createElement('div'); pop.className = 'pop'; pop.setAttribute('role', 'dialog'); pop.innerHTML = html; document.body.append(pop)
+  const r = btn.getBoundingClientRect(), w = pop.offsetWidth
+  pop.style.top = Math.min(r.bottom + 6, innerHeight - pop.offsetHeight - 8) + 'px'
+  pop.style.left = Math.max(12, Math.min(r.right - w, innerWidth - w - 12)) + 'px'
+  bind(pop); (pop.querySelector('input,button:not([disabled])'))?.focus()
+}
+let lastFocus = null
+function openModal(html, bind) {
+  const m = $('#modal'); lastFocus = document.activeElement
+  m.innerHTML = `<div class="box" role="dialog" aria-modal="true" aria-labelledby="mH">${html}</div>`; m.classList.add('open')
+  bind(m); (m.querySelector('input,textarea,select'))?.focus()
+}
+function closeModal() { const m = $('#modal'); if (!m.classList.contains('open')) return; m.classList.remove('open'); m.innerHTML = ''; lastFocus?.focus?.() }
+$('#modal').addEventListener('mousedown', e => { if (e.target.id === 'modal') closeModal() })
+
+function groupMenu(btn, g) {
+  const before = g.days < 0, n = S().tasks.filter(t => t.group === g.id), asu = n.filter(t => t.asu)
+  openPop(btn, `<b>${label(g)}</b>
+    <label class="f"><span>Days ${before ? 'before' : 'after'} the event</span><input type="number" class="num" id="gmD" min="1" max="365" value="${Math.abs(g.days)}"></label>
+    ${asu.length ? `<p class="callout warn msg">${icon('lock')}<span>ASU sets the deadline for ${esc(asu[0].title)}${asu.length > 1 ? ` and ${asu.length - 1} more` : ''}.</span></p>` : ''}
+    <p class="callout warn msg" id="gmW" hidden></p><p class="err" id="gmE" hidden></p>
+    <div class="row"><button type="button" class="btn sm primary" id="gmMove" ${asu.length ? 'disabled' : ''}>Move</button>
+    <button type="button" class="btn sm danger" id="gmDel" ${n.length ? 'disabled' : ''}>${icon('trash')}Remove</button>${n.length ? `<span class="muted small">Has ${n.length} task${n.length > 1 ? 's' : ''}</span>` : ''}</div>`, p => {
+    const inp = $('#gmD', p)
+    const check = () => {
+      const v = Math.round(+inp.value), nd = before ? -v : v
+      const clash = S().groups.find(x => x !== g && gd(x) === nd)
+      const err = !(v >= 1 && v <= 365) ? 'Enter 1 to 365 days.' : clash ? `${label(clash)} already uses this day.` : ''
+      $('#gmE', p).hidden = !err; $('#gmE', p).textContent = err
+      const w = $('#gmW', p)
+      if (!err && nd > g.days) {
+        const squeezed = S().tasks.filter(t => t.waits.some(id => task(id).group === g.id) && gd(grp(t.group)) <= nd).map(t => t.title)
+        w.hidden = false; w.textContent = 'Tasks get less time.' + (squeezed.length ? ` ${squeezed[0]} would be due before what it waits for.` : '')
+      } else w.hidden = true
+      $('#gmMove', p).disabled = !!err || nd === g.days || asu.length > 0
+      return err ? null : nd
+    }
+    inp.oninput = check
+    $('#gmMove', p).onclick = () => { const nd = check(); if (nd == null) return; const old = label(g); closePop(); withUndo(`${old} moved to ${label({ days: nd })}`, () => { g.days = nd }) }
+    $('#gmDel', p).onclick = () => { const old = label(g); closePop(); withUndo(`${old} removed`, () => { S().groups = S().groups.filter(x => x !== g) }) }
+  })
+}
+function addGroupModal() {
+  let dir = -1
+  openModal(`<h3 id="mH">Add a deadline</h3>
+    <div class="row"><span class="seg" role="group" aria-label="Before or after"><button type="button" data-dir="-1" aria-pressed="true">Before the event</button><button type="button" data-dir="1" aria-pressed="false">After</button></span>
+    <label class="row small muted"><input type="number" class="num" id="agD" min="1" max="365" value="21" aria-label="Days">days</label></div>
+    <span class="muted small" id="agP"></span><span class="err small" id="agE" style="color:var(--late)"></span>
+    <div class="row" style="justify-content:flex-end"><button type="button" class="btn" data-close>Cancel</button><button type="button" class="btn primary" id="agOk">Add deadline</button></div>`, m => {
+    const upd = () => {
+      const v = Math.round(+$('#agD', m).value), nd = dir * v, clash = S().groups.find(x => gd(x) === nd)
+      const err = !(v >= 1 && v <= 365) ? 'Enter 1 to 365 days.' : clash ? `${label(clash)} already uses this day.` : ''
+      $('#agE', m).textContent = err; $('#agP', m).textContent = err ? '' : `${label({ days: nd })} · ${fmt(dateOf(nd))} for the example event`
+      $('#agOk', m).disabled = !!err; return err ? null : nd
+    }
+    $$('[data-dir]', m).forEach(b => b.onclick = () => { dir = +b.dataset.dir; $$('[data-dir]', m).forEach(x => x.setAttribute('aria-pressed', String(x === b))); upd() })
+    $('#agD', m).oninput = upd; upd()
+    $('[data-close]', m).onclick = closeModal
+    $('#agOk', m).onclick = () => { const nd = upd(); if (nd == null) return; closeModal(); withUndo(`${label({ days: nd })} added`, () => { S().groups.push({ id: 'n' + (++gid), days: nd }) }) }
+  })
+}
+function pasteModal() {
+  const gs = cols()
+  openModal(`<h3 id="mH">Paste tasks</h3>
+    <div class="row"><label class="f" style="flex:1"><span>Team</span><select id="pT">${TEAMS.map(t => `<option>${esc(t)}</option>`).join('')}</select></label>
+    <label class="f" style="flex:1"><span>Deadline</span><select id="pG">${gs.map(g => `<option value="${g.id}">${label(g)}</option>`).join('')}</select></label></div>
+    <label class="f"><span>One task per line</span><textarea id="pX" rows="5" placeholder="Print name tags&#10;Buy a thank-you gift"></textarea></label>
+    <div id="pPrev" aria-live="polite"></div>
+    <div class="row" style="justify-content:flex-end"><button type="button" class="btn" data-close>Cancel</button><button type="button" class="btn primary" id="pOk">Add</button></div>`, m => {
+    const lines = () => $('#pX', m).value.split('\n').map(s => s.trim()).filter(Boolean).slice(0, 40)
+    const upd = () => {
+      const L = lines(), g = grp($('#pG', m).value)
+      $('#pPrev', m).innerHTML = L.length ? `<p class="small" style="margin:0 0 4px"><b>${L.length} task${L.length > 1 ? 's' : ''} will be added to ${esc($('#pT', m).value)} · ${label(g)}</b></p><ol class="prev">${L.map(l => `<li>${esc(l)}</li>`).join('')}</ol>` : '<p class="muted small" style="margin:0">Nothing to add yet.</p>'
+      $('#pOk', m).disabled = !L.length
+    }
+    ;['#pT', '#pG', '#pX'].forEach(s => $(s, m).addEventListener('input', upd)); upd()
+    $('[data-close]', m).onclick = closeModal
+    $('#pOk', m).onclick = () => {
+      const L = lines(), team = $('#pT', m).value, g = $('#pG', m).value
+      closeModal(); if (!L.length) return
+      if (hidden.has(team)) hidden.delete(team)
+      withUndo(`${L.length} task${L.length > 1 ? 's' : ''} added to ${team} · ${label(grp(g))}`, () => L.forEach(l => S().tasks.push(mk(l, team, g))))
+    }
+  })
+}
+function newCondModal(t) {
+  openModal(`<h3 id="mH">New condition</h3><label class="f"><span>Create the task only if the event has</span><input type="text" id="ncX" placeholder="Raffle"></label>
+    <div class="row" style="justify-content:flex-end"><button type="button" class="btn" data-close>Cancel</button><button type="button" class="btn primary" id="ncOk">Add</button></div>`, m => {
+    const ok = () => { const v = $('#ncX', m).value.trim(); if (!v) return; closeModal(); if (!S().conds.includes(v)) S().conds.push(v); t.cond = v; changed() }
+    $('#ncOk', m).onclick = ok; $('#ncX', m).onkeydown = e => { if (e.key === 'Enter') ok() }
+    $('[data-close]', m).onclick = () => { closeModal(); changed() }
+  })
+}
+function versionsMenu(btn) {
+  const s = S(), d = dirty()
+  openPop(btn, `<b>Versions · ${esc(cur)}</b>${[...s.versions].reverse().map(v => `<div class="vrow"><div>Version ${v.n}<br><span class="muted small">${v.date}</span></div>
+    ${v.n === s.inUse ? '<span class="pill good">In use</span>' : ''}${v.n !== s.inUse || d ? `<button type="button" class="btn sm" data-restore="${v.n}">Restore</button>` : ''}</div>`).join('')}`, p => {
+    $$('[data-restore]', p).forEach(b => b.onclick = () => {
+      const v = s.versions.find(x => x.n === +b.dataset.restore); closePop(); sel = null
+      withUndo(v.n === s.inUse ? 'Draft discarded' : `Version ${v.n} restored as a draft`, () => load(s, v.snap))
+    })
+  })
+}
+
+/* ---------- events ---------- */
+$('#tpl').onchange = e => { commitEdit(true); cur = e.target.value; sel = null; renderAll() }
+$('#lasts').onclick = e => {
+  const b = e.target.closest('[data-l]'); if (!b) return
+  const l = +b.dataset.l, s = S(); if (l === s.lasts) return
+  if (l === 2) withUndo('Day 2 added', () => { s.lasts = 2; s.groups.push({ id: 'gd2', days: 1, day2: true }) })
+  else {
+    const n = s.tasks.filter(t => t.group === 'gd2')
+    withUndo(n.length ? `Day 2 removed. ${n.length} task${n.length > 1 ? 's' : ''} moved to Event day.` : 'Day 2 removed', () => {
+      const ev = s.groups.find(g => g.days === 0 && !g.day2)
+      n.forEach(t => t.group = ev.id); s.lasts = 1; s.groups = s.groups.filter(g => !g.day2)
+    })
+  }
+}
+$('#save').onclick = () => {
+  const s = S(), n = Math.max(...s.versions.map(v => v.n)) + 1
+  s.versions.push({ n, date: 'Dec 4, 2026', snap: snap(s) }); s.inUse = n; renderHead()
+  toast(`Version ${n} saved. New events will use it.`)
+}
+$('#vers').onclick = e => pop && popBtn === e.currentTarget ? closePop() : versionsMenu(e.currentTarget)
+$('#paste').innerHTML = icon('list') + 'Paste tasks'
+$('#paste').onclick = pasteModal
+$('#teamChips').onclick = e => {
+  const b = e.target.closest('[data-show]'); if (!b) return
+  const t = b.dataset.show; hidden.has(t) ? hidden.delete(t) : hidden.add(t)
+  if (sel && hidden.has(task(sel)?.team)) sel = null
+  renderAll(); $(`[data-show="${CSS.escape(t)}"]`)?.focus()
+}
+$('#q').oninput = e => { q = e.target.value.trim().toLowerCase(); renderBoard() }
+
+const grid = $('#grid')
+grid.addEventListener('click', e => {
+  if (e.target.closest('#showAll')) { hidden.clear(); renderAll(); return }
+  if (e.target.closest('#editTeams')) { toast('Teams are edited in People & teams.'); return }
+  if (e.target.closest('#addGroup')) { addGroupModal(); return }
+  const gm = e.target.closest('[data-gm]'); if (gm) { pop && popBtn === gm ? closePop() : groupMenu(gm, grp(gm.dataset.gm)); return }
+  const add = e.target.closest('.add'); if (add) { commitEdit(); const c = add.closest('.cell'); addCard(c.dataset.team, c.dataset.group); return }
+  const c = e.target.closest('.tcard'); if (c && !editing) { select(c.dataset.id); return }
+  if (!c && !e.target.closest('button,input')) clearSel()
+})
+grid.addEventListener('keydown', e => {
+  if (e.target.classList.contains('ttl-in')) { if (e.key === 'Enter') { e.preventDefault(); commitEdit() } else if (e.key === 'Escape') { e.stopPropagation(); commitEdit(true) } return }
+  const c = e.target.closest('.tcard'); if (c && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); select(c.dataset.id) }
+})
+grid.addEventListener('focusout', e => { if (e.target.classList?.contains('ttl-in')) setTimeout(() => { if (editing && !document.activeElement?.classList.contains('ttl-in')) commitEdit() }, 0) })
+grid.addEventListener('dragstart', e => { const c = e.target.closest('.tcard'); if (!c) return; dragId = c.dataset.id; e.dataTransfer.setData('text/plain', dragId); e.dataTransfer.effectAllowed = 'move'; requestAnimationFrame(() => c.classList.add('drag')) })
+grid.addEventListener('dragend', () => { dragId = null; $$('.cell.over').forEach(x => x.classList.remove('over')); $$('.tcard.drag').forEach(x => x.classList.remove('drag')) })
+grid.addEventListener('dragover', e => { const c = e.target.closest('.cell:not(.blank)'); if (!c || !dragId) return; e.preventDefault(); if (!c.classList.contains('over')) { $$('.cell.over').forEach(x => x.classList.remove('over')); c.classList.add('over') } })
+grid.addEventListener('dragleave', e => { const c = e.target.closest('.cell'); if (c && !c.contains(e.relatedTarget)) c.classList.remove('over') })
+grid.addEventListener('drop', e => { const c = e.target.closest('.cell:not(.blank)'); if (!c || !dragId) return; e.preventDefault(); const id = dragId; dragId = null; moveTask(id, c.dataset.team, c.dataset.group) })
+$('#bwrap').addEventListener('scroll', drawLinks, { passive: true })
+addEventListener('resize', () => { drawLinks(); closePop() })
+
+const dBody = $('#dBody')
+dBody.addEventListener('input', e => {
+  const t = task(sel); if (!t) return
+  if (e.target.id === 'dTitle') { t.title = e.target.value; renderHead(); renderBoard() }
+  if (e.target.id === 'dNotes') { t.notes = e.target.value; renderHead(); if (q) renderBoard() }
+  if (e.target.id === 'dWait') { cb.q = e.target.value; cb.open = true; cb.act = null; renderCombo() }
+})
+dBody.addEventListener('keydown', e => {
+  if (e.target.id !== 'dWait') return
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (cb.open) comboMove(e.key === 'ArrowDown' ? 1 : -1); cb.open = true; renderCombo() }
+  else if (e.key === 'Enter') { e.preventDefault(); if (cb.open && cb.act) comboAdd(cb.act) }
+  else if (e.key === 'Escape' && cb.open) { e.stopPropagation(); cb.open = false; renderCombo() }
+})
+dBody.addEventListener('focusin', e => { if (e.target.id === 'dWait' && !cb.open) { cb.open = true; renderCombo() } })
+dBody.addEventListener('focusout', e => { if (e.target.id === 'dWait') setTimeout(() => { if (cb.open && document.activeElement?.id !== 'dWait') { cb.open = false; renderCombo() } }, 0) })
+dBody.addEventListener('mousedown', e => { if (e.target.closest('[data-opt]')) e.preventDefault() })
+dBody.addEventListener('change', e => {
+  const t = task(sel); if (!t) return
+  if (e.target.id === 'dOwner') { t.owner = e.target.value; changed() }
+  if (e.target.id === 'dCond') { if (e.target.value === '__new') newCondModal(t); else { t.cond = e.target.value; changed() } }
+})
+dBody.addEventListener('click', e => {
+  const t = task(sel); if (!t) return
+  const opt = e.target.closest('[data-opt]'); if (opt) { comboAdd(opt.dataset.opt); return }
+  const b = e.target.closest('button'); if (!b || b.disabled) return
+  if (b.dataset.team) moveTask(t.id, b.dataset.team, t.group, true)
+  else if (b.dataset.dl) moveTask(t.id, t.team, b.dataset.dl, true)
+  else if (b.dataset.wd) { t.workdays = Math.max(1, Math.min(30, t.workdays + +b.dataset.wd)); changed() }
+  else if (b.dataset.unwait) { t.waits = t.waits.filter(w => w !== b.dataset.unwait); changed(); $('#dWait')?.focus() }
+  else if ('mode' in b.dataset) { t.cond = b.dataset.mode ? (t.cond || S().conds[0]) : ''; changed() }
+})
+$('#dClose').innerHTML = icon('x')
+$('#dClose').onclick = clearSel
+$('#dDel').innerHTML = icon('trash') + 'Delete task'
+$('#dDel').onclick = () => {
+  const t = task(sel); if (!t) return
+  sel = null
+  withUndo(`“${t.title || 'Untitled'}” deleted`, () => { S().tasks = S().tasks.filter(x => x !== t); S().tasks.forEach(x => x.waits = x.waits.filter(w => w !== t.id)) })
+}
+
+document.addEventListener('mousedown', e => { if (pop && !pop.contains(e.target) && !e.target.closest('[aria-haspopup]')) { pop.remove(); pop = null; popBtn?.setAttribute('aria-expanded', 'false'); popBtn = null } })
+document.addEventListener('click', e => {
+  if (!sel) return
+  if (e.target.closest('.tcard,#drawer,.modal,.pop,.toast,.proto-bar,.notes,#grid,button,input,select,textarea,a,label')) return
+  clearSel()
+})
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape') return
+  if ($('#modal').classList.contains('open')) { closeModal(); return }
+  if (pop) { closePop(); return }
+  if (sel) clearSel()
+})
+
+renderAll()
+}
+</script>
+</body></html>

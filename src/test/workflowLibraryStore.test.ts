@@ -1,9 +1,12 @@
 import { beforeEach, describe, expect, it } from "vitest"
 import { seedDemo } from "../data/seed"
 import { loadStateWithNotice, reducer, STORAGE_KEY } from "../data/store"
-import { saveWorkflowTeams } from "../data/workflowTeamSettings"
 import { getWorkflowTemplate, STANDARD_WORKFLOW_TEMPLATE_ID } from "../data/workflowTemplates"
 import { ensureWorkflowPresetTeams } from "../data/workflowTeamDefaults"
+import type { DemoState, WorkflowTeam } from "../data/types"
+
+/** Teams are saved with the roles now (saveRoles, DECISIONS §4); this saves them with the roles unchanged. */
+const saveWorkflowTeams = (s: DemoState, teams: WorkflowTeam[], roleTeams: Record<string, string>) => reducer(s, { type: "saveRoles", roles: s.roles, teams, roleTeams })
 
 const base = () => seedDemo(undefined, "v2")
 
@@ -12,13 +15,14 @@ describe("workflow library integration and team ownership", () => {
 
   it("keeps role/person records and existing event/task references untouched when grouping teams", () => {
     const state = base()
-    const grouped = saveWorkflowTeams(state, [{ id: "operations", name: "Operations" }], { [state.roles[0].id]: "operations" })
+    const secretary = state.roles.find(role => role.fn === "secretary")!
+    const grouped = saveWorkflowTeams(state, [...(state.org.workflowTeams ?? []), { id: "office-support", name: "Office support" }], { ...state.org.workflowRoleTeams, [secretary.id]: "office-support" })
     expect(grouped).not.toBe(state)
     expect(grouped.roles).toBe(state.roles)
     expect(grouped.people).toBe(state.people)
     expect(grouped.events).toBe(state.events)
     expect(grouped.nodes).toBe(state.nodes)
-    expect(grouped.org.workflowRoleTeams?.[state.roles[0].id]).toBe("operations")
+    expect(grouped.org.workflowRoleTeams?.[secretary.id]).toBe("office-support")
   })
 
   it("rejects invalid grouping and enforces lead permissions", () => {

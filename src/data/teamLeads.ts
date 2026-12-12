@@ -1,13 +1,15 @@
 import type { DemoState, Event, Node } from "./types"
 import { officers } from "./permissions"
+import { eligibleEventTeamLeads, teamTaskOwner } from "./teamTaskOwner"
+import { holdsSeat } from "./seats"
 
 /**
  * Team leads for an event (Juanxi 2026-11-28, option A). When an event is created, each organization team that has work in
- * the event gets one lead for this event. The lead receives all of the team's tasks and hands them out inside the team, so
- * middle officers assign work themselves instead of the president doing it for them. Leads are chosen only by someone who
- * may create events; a lead can reassign only their team's open tasks in this event, and only to people on that team.
+ * the event gets one lead for this event. Workflow tasks that use the team default prefer their staffed event lead.
+ * Leads are chosen only by someone who may create events. A lead can reassign their team's open tasks to people on that team.
  * Every team's lead is a dropdown (Juanxi 2026-12-02): the team's members come first, and any other current officer can be
- * picked too, so a team with one member or none still offers a choice.
+ * picked too, so a team with one member or none still offers a choice. Saved workflows offer every named, non-advisor officer,
+ * including one who has not finished their welcome yet (Juanxi 2026-12-11); only an officer who holds their seat is the default.
  */
 
 /** Current officers on an organization team, through the roles mapped to it in Settings → Roles & teams, in role order. */
@@ -23,18 +25,19 @@ export interface TeamLeadChoice { teamId: string; name: string; steps: number; m
 const canLeadTeam = (choice: TeamLeadChoice, personId: string) => choice.members.includes(personId) || choice.others.includes(personId)
 
 /**
- * The teams of a new event's tasks, with their members and the default lead: the member the workflow gives most of the
- * team's tasks, else the first member. A team with no current member has no lead and keeps the workflow's owners.
+ * The teams of a new event's tasks, with their members and the default lead: the officer of the team's lead role (People & teams),
+ * else the first eligible staffed role in team order. A team without an eligible officer has no default lead.
+ * A saved workflow offers only the officers its resolver can assign to. Earlier events without a snapshot keep their legacy options.
  */
 export function teamLeadChoices(s: DemoState, nodes: Node[]): TeamLeadChoice[] {
   const teams = s.org.workflowTeams ?? []
-  const current = officers(s).map(person => person.id)
+  const current = nodes.some(node => node.workflowSource) ? eligibleEventTeamLeads(s) : officers(s).map(person => person.id)
+  const eligible = new Set(current)
   return teams.flatMap(team => {
     const work = nodes.filter(node => node.teamId === team.id)
     if (!work.length) return []
-    const members = teamMembers(s, team.id)
-    const counts = new Map(members.map(id => [id, work.filter(node => node.ownerId === id).length]))
-    const defaultLeadId = members.reduce<string | null>((best, id) => best === null || counts.get(id)! > counts.get(best)! ? id : best, null)
+    const members = teamMembers(s, team.id).filter(id => eligible.has(id))
+    const defaultLeadId = teamTaskOwner(s, team.id).role?.holderId ?? null
     return [{ teamId: team.id, name: team.name, steps: work.length, members, others: current.filter(id => !members.includes(id)), defaultLeadId }]
   })
 }
@@ -53,8 +56,8 @@ export function teamLeadsError(s: DemoState, nodes: Node[], leads: Record<string
 }
 
 /**
- * Every team gets a lead: the one chosen, else the default. Each task of a team with a lead goes to that lead, ready in their
- * To do. Tasks without a team, or of a team with no current member, keep the workflow's owner.
+ * Each event gets its chosen or default team lead. Saved-workflow tasks follow that lead only when authored to use the team default.
+ * Legacy executions without a workflow snapshot keep their original team-lead workflow.
  */
 export function withTeamLeads(s: DemoState, event: Event, nodes: Node[], chosen: Record<string, string> | undefined): { event: Event; nodes: Node[] } {
   const leads: Record<string, string> = {}
@@ -64,12 +67,16 @@ export function withTeamLeads(s: DemoState, event: Event, nodes: Node[], chosen:
     if (lead) leads[choice.teamId] = lead
   }
   if (!Object.keys(leads).length) return { event, nodes }
+  const dynamic = event.workflowRun && new Set(event.workflowRun.snapshot.steps.filter(step => step.teamDefaultOwner).map(step => step.key))
   return {
     event: { ...event, teamLeads: leads },
     nodes: nodes.map(node => {
-      const lead = node.teamId ? leads[node.teamId] : undefined
+      if (dynamic && (!node.stepKey || !dynamic.has(node.stepKey))) return node
+      const lead = dynamic ? teamTaskOwner(s, node.teamId, node.teamId ? leads[node.teamId] : undefined).role?.holderId
+        : node.teamId ? leads[node.teamId] : undefined
       if (!lead || node.ownerId === lead) return node
-      return { ...node, ownerId: lead, status: "accepted" as const, acceptedOn: s.today, assignedOn: s.today }
+      // A lead who has not joined yet is named, but the tasks wait in Not claimed until they accept them (§11.5).
+      return holdsSeat(s, lead) ? { ...node, ownerId: lead, status: "accepted" as const, acceptedOn: s.today, assignedOn: s.today } : { ...node, ownerId: lead, status: "unclaimed" as const, acceptedOn: null, assignedOn: s.today }
     }),
   }
 }
@@ -77,7 +84,10 @@ export function withTeamLeads(s: DemoState, event: Event, nodes: Node[], chosen:
 /** The lead of this task's team in its event, if any. */
 export function teamLeadOf(s: DemoState, node: Node): string | undefined {
   if (!node.eventId || !node.teamId) return undefined
-  return s.events.find(event => event.id === node.eventId)?.teamLeads?.[node.teamId]
+  const event = s.events.find(item => item.id === node.eventId)
+  const lead = event?.teamLeads?.[node.teamId]
+  if (lead && event?.workflowRun && !eligibleEventTeamLeads(s).includes(lead)) return undefined
+  return lead
 }
 
 /** Why the viewer cannot give this task to this person as its team lead; null when they can. */

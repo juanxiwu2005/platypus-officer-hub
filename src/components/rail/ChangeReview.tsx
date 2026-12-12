@@ -4,6 +4,7 @@ import { useStore, type Action } from "../../data/store"
 import type { ChangeSet, DemoState, Tier } from "../../data/types"
 import { commandContext, humanEventDate, opLabel, TIERS, type CommandOp } from "../../lib/commands"
 import { canApplyOp, notAllowedText, previewNewEvent, validateReview, type HumanInputs } from "../../data/changeReview"
+import { budgetFor, formatBudgetAmount, FUNDING_STAGES, fundingAdvanceBasis } from "../../engine/eventBudget"
 import { defaultTaskDue } from "../../engine/taskDates"
 import { fmtLong, fmtShort } from "../../lib/dates"
 import { TaskDueFields } from "./TaskFields"
@@ -37,9 +38,16 @@ function startRow(state: DemoState, change: ChangeSet, op: CommandOp, index: num
   return { op, date, workflow: op.op === "create_event" ? initialWorkflowChoice(state, change.workflowChoices?.[index]) : undefined, ticked: canApplyOp(state, op), editing: false, error: "" }
 }
 
-function humanFor(change: ChangeSet, index: number, row: Row): HumanInputs {
-  const leads = change.formInputs?.[index]?.teamLeads
-  return { date: row.date, buffered: false, ...(row.workflow ? { workflowTemplateId: row.workflow.templateId, workflowTemplateVersion: row.workflow.templateVersion } : {}), ...(row.op.op === "create_event" && leads ? { teamLeads: leads } : {}) }
+function humanFor(state: DemoState, change: ChangeSet, index: number, row: Row): HumanInputs {
+  const budget = row.op.op === "advance_funding" ? fundingToReview(state, row.op.eventId) : undefined
+  const funding = budget && fundingAdvanceBasis(budget)
+  const leads = change.formInputs?.[index]?.teamLeads, days = change.formInputs?.[index]?.eventDays
+  return { date: row.date, buffered: false, ...(funding ? { funding } : {}), ...(row.workflow ? { workflowTemplateId: row.workflow.templateId, workflowTemplateVersion: row.workflow.templateVersion } : {}), ...(row.op.op === "create_event" && leads ? { teamLeads: leads } : {}), ...(row.op.op === "create_event" && days ? { eventDays: days } : {}) }
+}
+
+function fundingToReview(state: DemoState, eventId: string) {
+  const event = state.events.find(event => event.id === eventId)
+  return event && budgetFor(state, event)
 }
 
 /** One line on what the change does: before → after for an edit, the key facts for something new. */
@@ -59,20 +67,32 @@ function consequence(state: DemoState, op: CommandOp, row: Row): string {
       const ev = state.events.find(e => e.id === op.eventId)
       return [op.name && `${ev?.name ?? "Event"} → ${op.name}`, op.headcount && `${ev?.headcount ?? "—"} → ${op.headcount} people`].filter(Boolean).join(" · ")
     }
-    case "set_funding_amount": return `$${(state.funding.find(f => f.eventId === op.eventId)?.amount ?? 0).toLocaleString("en-US")} → $${op.amount.toLocaleString("en-US")}`
+    case "set_funding_amount": {
+      const budget = fundingToReview(state, op.eventId)
+      return formatBudgetAmount(budget?.allocation?.amount ?? 0) + " → " + formatBudgetAmount(op.amount) + " allocated"
+    }
+    case "advance_funding": {
+      const budget = fundingToReview(state, op.eventId)
+      if (!budget) return "No budget lines can advance."
+      if (budget.advanceProblem) return budget.advanceProblem
+      const current = FUNDING_STAGES.find(stage => stage.id === budget.stage)?.label
+      return current + " → " + budget.nextStage?.label + " · " + budget.applicationLines.length + " lines · " + formatBudgetAmount(budget.requestedForApplication)
+    }
     case "add_contact": return `Kept by ${state.roles.find(r => r.id === op.ownerRoleId)?.displayName ?? "a role"}`
     default: return ""
   }
 }
 
 export default function ChangeReview({ change, onNudge }: { change: ChangeSet; onNudge: (id: string) => void }) {
-  const { state, dispatch, tryCommitPlan, getState } = useStore()
+  const { state, tryCommitPlan, getState } = useStore()
   const navigate = useNavigate()
   const rail = useRail()
   const ops = change.ops as CommandOp[]
   const listed = ops.flatMap((op, index) => ownCard(op) ? [] : [index])
   const [rows, setRows] = useState<Record<number, Row>>(() => Object.fromEntries(listed.map(i => [i, startRow(state, change, ops[i], i)])))
   const [applyError, setApplyError] = useState("")
+  const [saving, setSaving] = useState(false)
+  const awaiting = useRef(false)
   const applyErrorBox = useRef<HTMLParagraphElement>(null)
   useEffect(() => { if (applyError) applyErrorBox.current?.focus() }, [applyError])
   const patch = (i: number, p: Partial<Row>) => setRows(prev => ({ ...prev, [i]: { ...prev[i], ...p } }))
@@ -82,10 +102,27 @@ export default function ChangeReview({ change, onNudge }: { change: ChangeSet; o
   const onlyEvent = ticked.length === 1 && ops[ticked[0]].op === "create_event"
   const ctx = commandContext(state)
 
+  function save(actions: Extract<Action, { type: "reviewChange" }>[], completed?: () => void) {
+    if (awaiting.current || !actions.length) return
+    const finish = (saved: boolean) => {
+      awaiting.current = false
+      setSaving(false)
+      if (saved) completed?.()
+      else setApplyError("These changes could not be saved. Try again.")
+    }
+    setApplyError("")
+    const result = tryCommitPlan(actions)
+    if (result instanceof Promise) {
+      awaiting.current = true
+      setSaving(true)
+      void result.then(finish, () => finish(false))
+    } else finish(result)
+  }
+
   function apply() {
     const now = getState()
     for (const i of ticked) {
-      const problem = validateReview(now, rows[i].op, humanFor(change, i, rows[i]))
+      const problem = validateReview(now, rows[i].op, humanFor(state, change, i, rows[i]))
       if (problem) { patch(i, { error: problem, editing: true }); return }
     }
     const current = now.changeSets.find(item => item.id === change.id)
@@ -93,26 +130,24 @@ export default function ChangeReview({ change, onNudge }: { change: ChangeSet; o
     const actions: Extract<Action, { type: "reviewChange" }>[] = pendingRows
       .filter(i => current.ops[i] && canApplyOp(now, current.ops[i]) && (current.reviews?.[i] ?? "pending") === "pending")
       .map(i => rows[i].ticked
-        ? { type: "reviewChange", id: change.id, index: i, decision: "applied", op: rows[i].op, human: humanFor(change, i, rows[i]) }
+        ? { type: "reviewChange", id: change.id, index: i, decision: "applied", op: rows[i].op, human: humanFor(state, change, i, rows[i]) }
         : { type: "reviewChange", id: change.id, index: i, decision: "rejected" })
-    if (!actions.length) return
-    if (!tryCommitPlan(actions)) {
-      setApplyError("These changes could not be saved in this browser. Try again.")
-      applyErrorBox.current?.focus()
-      return
-    }
-    setApplyError("")
     const made = actions.find(a => a.decision === "applied" && ops[a.index].op === "create_event")?.index
-    if (made === undefined) return
-    const eventId = `${change.id}:${made}`, workflow = rows[made].workflow
-    setTimeout(() => {
-      navigate(`/events?event=${encodeURIComponent(eventId)}`)
-      // Manual workflows are ready to execute directly; the plan check runs for the saved standard workflows.
-      const version = workflow && findWorkflowTemplateVersion(now, workflow.templateId, workflow.templateVersion)
-      if (version?.kind !== "custom") rail.requestReview(eventId, { waitForEventPage: true })
-    }, 0)
+    save(actions, () => {
+      if (made === undefined) return
+      const eventId = `${change.id}:${made}`, workflow = rows[made].workflow
+      setTimeout(() => {
+        navigate(`/events?event=${encodeURIComponent(eventId)}`)
+        // Manual workflows are ready to execute directly; the plan check runs for the saved standard workflows.
+        const version = workflow && findWorkflowTemplateVersion(getState(), workflow.templateId, workflow.templateVersion)
+        if (version?.kind !== "custom") rail.requestReview(eventId, { waitForEventPage: true })
+      }, 0)
+    })
   }
-  const discard = () => pendingRows.forEach(i => dispatch({ type: "reviewChange", id: change.id, index: i, decision: "rejected" }))
+  const discard = () => {
+    const now = getState()
+    save(pendingRows.filter(i => canApplyOp(now, ops[i])).map(i => ({ type: "reviewChange", id: change.id, index: i, decision: "rejected" })))
+  }
 
   const count = listed.length
   const heading = fromForm ? "Check before you create" : `${count} ${count === 1 ? "change" : "changes"} from your message`
@@ -123,13 +158,13 @@ export default function ChangeReview({ change, onNudge }: { change: ChangeSet; o
       <ul className="review-list">{listed.map(i => {
         const row = rows[i], review = change.reviews?.[i] ?? "pending", pending = review === "pending"
         const op = pending ? row.op : ops[i], allowed = canApplyOp(state, ops[i]), label = opLabel(op, ctx)
-        const human = humanFor(change, i, row)
+        const human = humanFor(state, change, i, row)
         const preview = op.op === "create_event" && (pending ? row.ticked : review === "applied") && !validateReview(state, op, human) ? previewNewEvent(state, op, human) : null
         const off = pending ? !row.ticked : review !== "applied"
         return <li key={i} className={`review-row${off ? " is-off" : ""}`} data-testid="review-row">
           <div className="review-line">
             {pending
-              ? <input type="checkbox" aria-label={`Apply: ${label}`} checked={row.ticked} disabled={!allowed} onChange={e => patch(i, { ticked: e.target.checked, error: "" })} />
+              ? <input type="checkbox" aria-label={`Apply: ${label}`} checked={row.ticked} disabled={!allowed || saving} onChange={e => patch(i, { ticked: e.target.checked, error: "" })} />
               : <span className="review-done" aria-hidden="true">{review === "applied" ? "✓" : "–"}</span>}
             <span className={`review-mark ${isNew(op) ? "is-new" : "is-edit"}`} aria-hidden="true">{isNew(op) ? "+" : "~"}</span>
             <span className="review-text"><b>{label}</b>
@@ -149,8 +184,8 @@ export default function ChangeReview({ change, onNudge }: { change: ChangeSet; o
       })}</ul>
       {applyError && <p ref={applyErrorBox} className="small late-text" role="alert" tabIndex={-1}>{applyError}</p>}
       {pendingRows.length > 0 && <div className="action-row review-actions">
-        <button type="button" className="btn" onClick={discard}>Discard</button>
-        <button type="button" className="btn btn-primary" disabled={!ticked.length} onClick={apply}>{onlyEvent ? "Create event" : `Apply ${ticked.length} ${ticked.length === 1 ? "change" : "changes"}`}</button>
+        <button type="button" className="btn" disabled={saving} onClick={discard}>Discard</button>
+        <button type="button" className="btn btn-primary" disabled={!ticked.length || saving} onClick={apply}>{saving ? "Saving…" : onlyEvent ? "Create event" : `Apply ${ticked.length} ${ticked.length === 1 ? "change" : "changes"}`}</button>
       </div>}
       {pendingRows.length === 0 && /AI/.test(change.source ?? "") && <Feedback id={change.id} text={change.sentence + " · " + JSON.stringify(change.ops)} />}
     </>}
@@ -183,7 +218,7 @@ function ReviewFields({ state, op, date, workflow, onOp, onDate, onWorkflow }: {
     {op.op === "assign_owner" && <>{nodeSelect(op.nodeId, nodeId => onOp({ ...op, nodeId }))}{ownerSelect(op.ownerId, ownerId => onOp({ ...op, ownerId }))}</>}
     {op.op === "set_tier" && <>{nodeSelect(op.nodeId, nodeId => onOp({ ...op, nodeId }))}{tierSelect(op.tier, tier => onOp({ ...op, tier }))}</>}
     {op.op === "link_dependency" && <>{nodeSelect(op.nodeId, nodeId => onOp({ ...op, nodeId }))}{nodeSelect(op.dependsOnId, dependsOnId => onOp({ ...op, dependsOnId }), "Must wait for")}</>}
-    {op.op === "set_funding_amount" && <label>Budget ($)<input type="number" min={0} max={1000000} value={op.amount} onChange={e => onOp({ ...op, amount: Number(e.target.value) })} /></label>}
+    {op.op === "set_funding_amount" && <label>Allocated amount ($)<input type="number" min={0} max={1000000} value={op.amount} onChange={e => onOp({ ...op, amount: Number(e.target.value) })} /></label>}
     {op.op === "update_event" && <>
       <label>Event name<input value={op.name ?? state.events.find(e => e.id === op.eventId)?.name ?? ""} maxLength={80} onChange={e => onOp({ ...op, name: e.target.value })} /></label>
       <label>Expected people<input type="number" min={1} max={5000} value={op.headcount ?? state.events.find(e => e.id === op.eventId)?.headcount ?? 30} onChange={e => onOp({ ...op, headcount: Number(e.target.value) })} /></label>

@@ -1,6 +1,10 @@
 import { RULES } from "../data/rules"
 export interface ApplicationPackage { flyer:boolean; publicPurpose:string; invoiceTo:string; reimbursement:boolean; amount:number; amazon:boolean; mealCost:number; attendees:number; businessMealsForm:boolean; attendanceList:boolean }
 export const EMPTY_PACKAGE: ApplicationPackage = {flyer:false,publicPurpose:"",invoiceTo:"",reimbursement:true,amount:0,amazon:false,mealCost:0,attendees:0,businessMealsForm:false,attendanceList:false}
+/** A saved check keeps its actual inputs. Before the first check, start from the matching requested total. */
+export function fundingApplicationPackage(attendees: number, requested: number, saved?: ApplicationPackage): ApplicationPackage {
+  return { ...EMPTY_PACKAGE, attendees, amount: requested, ...saved }
+}
 export interface PreflightItem { field:string; ruleId:string; severity:"missing"|"risk"; text:string }
 export function checkPreflight(raw: Partial<ApplicationPackage>) {
   const issues:PreflightItem[]=[]

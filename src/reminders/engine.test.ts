@@ -15,7 +15,7 @@ const task = (patch: Partial<ReminderTaskFacts> = {}): ReminderTaskFacts => {
   return value
 }
 const input = (patch: Partial<ReminderInput> = {}): ReminderInput => ({
-  today: TODAY, mode: "review_then_self", maxPerTask: 3,
+  today: TODAY, mode: "review_then_auto", maxPerTask: 3,
   people: [
     { id: "jordan", name: "Jordan", email: "jordan@example.org", active: true, lead: false, channel: "email" },
     { id: "sam", name: "Sam", email: "sam@example.org", active: true, lead: false, channel: "whatsapp" },
@@ -29,7 +29,7 @@ const withWaiting = (value = waiting()): ReminderInput => {
   const start = input({ tasks: [value] })
   return { ...start, runtime: change(start.runtime, [], [value]) }
 }
-const send = (value: ReminderInput, via: ReminderDelivery["via"] = "manual") =>
+const send = (value: ReminderInput, via: ReminderDelivery["via"] = "platypus") =>
   confirmReminderDelivery(value, planReminders(value).ready[0]?.id ?? "missing", via)
 function historical(patch: Partial<ReminderDelivery> = {}): ReminderDelivery {
   return {
@@ -120,9 +120,10 @@ describe("rule-written reminder candidates", () => {
     expect(planReminders(value).ready).toEqual([])
     expect(planReminders(value).blocked).toEqual([{ nodeId: "room", recipientId: "jordan", reason: "unavailable_recipient" }])
     expect(runAutomaticReminders(value)).toBe(value.runtime)
-    const manual = { ...value, mode: "review_then_self" as const }
-    expect(planReminders(manual).ready).toHaveLength(1)
-    expect(send(manual).deliveries).toHaveLength(1)
+    // Reviewed reminders go out through Platypus by email too, so they need the address as well (DECISIONS §7a: no manual sending).
+    const review = { ...value, mode: "review_then_auto" as const }
+    expect(planReminders(review).ready).toEqual([])
+    expect(planReminders(review).blocked).toEqual([{ nodeId: "room", recipientId: "jordan", reason: "unavailable_recipient" }])
   })
   it("holds ambiguous legacy history for both ordinary and waiting-object reminders", () => {
     for (const value of [input(), withWaiting()]) {
@@ -167,10 +168,10 @@ describe("meaningful updates and ownership", () => {
     expect(runtime.updates[0].ownerReply).toBe(false)
     expect(runtime.updates[0].actorId).toBe("maya")
   })
-  it("new owners and new owner versions do not inherit an old reply or reminder budget", () => {
+  it("new owners and new owner versions do not inherit an old reply or a sent stage", () => {
     const value = input({ maxPerTask: 1 })
-    const runtime = { ...value.runtime, deliveries: Array.from({ length: 3 }, (_, i) => historical({ id: `old-${i}`, nodeId: "room", sequence: i + 1, sentOn: "2027-03-20" })) }
-    expect(planReminders({ ...value, runtime }).blocked[0].reason).toBe("task_limit")
+    const runtime = { ...value.runtime, deliveries: Array.from({ length: 3 }, (_, i) => historical({ id: `old-${i}`, nodeId: "room", reason: "start", sequence: i + 1, sentOn: "2027-03-20" })) }
+    expect(planReminders({ ...value, runtime }).ready).toEqual([])
     const newOwner = task({ ownerId: "sam", ownerVersion: 1 })
     expect(planReminders({ ...value, tasks: [newOwner], runtime }).ready[0].recipientId).toBe("sam")
     expect(planReminders({ ...value, tasks: [task({ ownerVersion: 2 })], runtime }).ready[0].recipientId).toBe("jordan")
@@ -198,7 +199,7 @@ describe("meaningful updates and ownership", () => {
     const next = { ...value, tasks: [task({ due: "2027-04-20", startOn: "2027-04-17" })] }
     expect(planReminders(next).ready).toEqual([])
     expect(planReminders(next).upcoming[0].scheduledOn).toBe("2027-04-17")
-    expect(confirmReminderDelivery(next, oldId, "manual")).toBe(next.runtime)
+    expect(confirmReminderDelivery(next, oldId, "platypus")).toBe(next.runtime)
   })
 })
 
@@ -257,7 +258,7 @@ describe("waiting-object follow-ups", () => {
   it("never sends a stale request after changing the waiting object", () => {
     const value = withWaiting(), candidate = planReminders(value).ready[0]
     const nextTask = waiting({ waitingOnPersonId: "maya" }), runtime = change(value.runtime, value.tasks, [nextTask])
-    expect(confirmReminderDelivery({ ...value, tasks: [nextTask], runtime }, candidate.id, "manual")).toBe(runtime)
+    expect(confirmReminderDelivery({ ...value, tasks: [nextTask], runtime }, candidate.id, "platypus")).toBe(runtime)
   })
   it("changing a due date after a waiting email does not send that same request again", () => {
     const value = withWaiting(), runtime = send(value)
@@ -288,7 +289,7 @@ describe("waiting-object follow-ups", () => {
 
 describe("durable delivery, modes and limits", () => {
   it.each([
-    [null, ["manual"]], ["review_then_self", ["manual"]], ["review_then_auto", ["platypus"]], ["auto_email", ["automatic", "platypus"]],
+    [null, ["manual", "platypus"]], ["review_then_auto", ["manual", "platypus"]], ["auto_email", ["automatic", "platypus"]],
   ] as const)("enforces the selected delivery mode %s at confirmation", (mode, allowed) => {
     const value = input({ mode }), candidateId = planReminders(value).ready[0].id
     for (const via of ["manual", "platypus", "automatic"] as const) {
@@ -297,7 +298,7 @@ describe("durable delivery, modes and limits", () => {
       else expect(next).toBe(value.runtime)
     }
   })
-  it.each([null, "review_then_self", "review_then_auto"] as const)("mode %s creates candidates without auto delivery", mode => {
+  it.each([null, "review_then_auto"] as const)("mode %s creates candidates without auto delivery", mode => {
     const value = withWaiting()
     value.mode = mode
     expect(runAutomaticReminders(value)).toBe(value.runtime)
@@ -312,9 +313,10 @@ describe("durable delivery, modes and limits", () => {
     expect(runAutomaticReminders({ ...value, runtime })).toBe(runtime)
     expect(runtime.deliveries[0].reason).toBe("overdue")
   })
-  it("records sender-confirmed manual delivery distinctly from a simulated approved one", () => {
-    expect(send(input()).deliveries[0].outcome).toBe("recorded_by_sender")
-    expect(send(input({ mode: "review_then_auto" }), "platypus").deliveries[0].outcome).toBe("simulated")
+  it("distinguishes a simulated approval from a recorded manual send", () => {
+    expect(send(input()).deliveries[0].outcome).toBe("simulated")
+    const value = input(), id = planReminders(value).ready[0].id
+    expect(confirmReminderDelivery(value, id, "manual").deliveries[0].outcome).toBe("recorded_by_sender")
   })
   it("retains immutable snapshots through completion, mode changes and reassignment", () => {
     const value = input(), runtime = send(value)
@@ -328,9 +330,9 @@ describe("durable delivery, modes and limits", () => {
     const value = input(), runtime = { ...value.runtime, deliveries: (["start", "due", "overdue"] as const).map((reason, i) => historical({ nodeId: "room", reason, id: `historical-${i}`, sentOn: "2027-03-20" })) }
     expect(planReminders({ ...value, tasks: [task({ due: "2027-04-01" })], runtime }).ready).toEqual([])
   })
-  it("applies a smaller configured task limit and clamps an oversized one to three", () => {
+  it("an old reminder limit of 1 means the start reminder only; a waiting request's limit is clamped to three", () => {
     const value = input({ maxPerTask: 1 }), runtime = send(value)
-    expect(planReminders({ ...value, runtime, today: "2027-03-31" }).blocked[0].reason).toBe("task_limit")
+    expect(planReminders({ ...value, runtime, today: "2027-03-31" })).toMatchObject({ ready: [], upcoming: [] })
     const waitingValue = withWaiting()
     const capped = { ...waitingValue, maxPerTask: 99, runtime: { ...waitingValue.runtime, deliveries: Array.from({ length: 3 }, (_, i) => historical({ nodeId: "room", recipientId: "sam", reason: "waiting_on", id: String(i) })) } }
     expect(planReminders(capped).blocked[0].reason).toBe("task_limit")
@@ -364,5 +366,49 @@ describe("durable delivery, modes and limits", () => {
     const runtime = send({ ...value, tasks: [nextTask], runtime: frozen(transitioned) })
     expect(runtime.deliveries).toHaveLength(1)
     expect(transitioned.deliveries).toEqual([])
+  })
+})
+
+describe("editable reminder rules", () => {
+  const fri = "2027-04-02", sat = "2027-04-03", mon = "2027-04-05"
+  const rules = [
+    { id: "created", anchor: "created", days: 0 },
+    { id: "latest", anchor: "latest_start", days: 0 },
+    { id: "due", anchor: "due", days: 0 },
+  ] as const
+  const planned = (today: string, patch: Partial<ReminderTaskFacts> = {}, runtime = createReminderRuntime(fri)) =>
+    input({ today, tasks: [task({ startOn: fri, due: mon, startDelay: 1, ...patch })], runtime,
+      stages: { ...input().stages, rules: [...rules], nudgeDays: 3, overdueDays: 3, on: { start: true, nudge: true, club: true, over: true } } })
+
+  it("delays Friday to Saturday, and a later preference edit cannot re-send the same reminder", () => {
+    expect(planReminders(planned(fri)).ready).toEqual([])
+    expect(planReminders(planned(fri)).upcoming[0]).toMatchObject({ reason: "start", scheduledOn: sat })
+    const sent = send(planned(sat), "manual")
+    expect(sent.deliveries).toHaveLength(1)
+    expect(planReminders(planned("2027-04-04", { startDelay: 2 }, sent)).ready).toEqual([])
+    expect(planReminders(planned("2027-04-04", { startDelay: 2, ownerVersion: 1 }, sent)).ready[0]?.reason).toBe("start")
+  })
+
+  it("records the due reminder once when latest start has moved onto the same day", () => {
+    const same = planned(sat, { due: sat })
+    expect(planReminders(same).ready[0]).toMatchObject({ scheduledOn: sat, reason: "due", consumesLatestStart: true })
+    const sent = send(same)
+    const changed = planned("2027-04-04", { due: mon, startDelay: 2 }, sent)
+    expect(planReminders(changed).ready).toEqual([])
+  })
+
+  it("explains the actual rule and drops a missed latest-start reminder once the task is overdue", () => {
+    const before = planned(fri, { createdOn: "2027-03-25" })
+    const stage = before.stages!
+    const replaced = { ...before, stages: { ...stage, rules: [{ id: "early", anchor: "before_due" as const, days: 3 }, rules[1]] } }
+    expect(planReminders(replaced).ready[0]).toMatchObject({ reason: "before_due", explanation: "The due date is coming up." })
+    const late = { ...replaced, today: "2027-04-06", stages: { ...stage, rules: [rules[1]] } }
+    expect(planReminders(late).ready).toEqual([])
+    expect(planReminders({ ...late, today: sat }).ready[0]).toMatchObject({ reason: "start", explanation: "A check-in about the planned start. Can we help?" })
+  })
+
+  it("does not invent creation provenance or schedule a latest start beyond the due date", () => {
+    expect(planReminders(planned(fri, { due: sat, startDelay: 2 })).upcoming.map(c => c.reason)).toEqual(["due"])
+    expect(planReminders(planned(fri, { createdOn: fri })).ready[0]?.reason).toBe("created")
   })
 })

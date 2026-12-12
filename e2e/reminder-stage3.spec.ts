@@ -23,10 +23,10 @@ const closeHistory = async (page: Page) => { await page.getByRole("button", { na
 const node = (state: DemoState, id = ROOM) => state.nodes.find(n => n.id === id)!
 
 /** Only saved input fixtures are installed (an old save without a plan); loading upgrades it (S2). Confirming, assigning and sending use the real UI. */
-async function openLegacy(page: Page, mode: ReminderMode, options: { history?: boolean; count?: number } = {}) {
+async function openLegacy(page: Page, mode: ReminderMode, options: { history?: boolean; count?: number; noTimeline?: boolean } = {}) {
   await page.goto("/#/tasks")
   await savedDemo(page)
-  const input = await page.evaluate(({ key, mode, history, count, room, poster, today }) => {
+  const input = await page.evaluate(({ key, mode, history, count, noTimeline, room, poster, today }) => {
     const s: DemoState = JSON.parse(localStorage.getItem(key)!)
     const source = s.nodes.find(n => n.stepKey === "venue" && n.eventId)!
     const event = s.events.find(e => e.id === source.eventId)!
@@ -40,13 +40,15 @@ async function openLegacy(page: Page, mode: ReminderMode, options: { history?: b
     s.org.settings.reminderMode = mode
     s.org.settings.matchingMode = "legacy"
     s.org.settings.maxRemindersPerTask = 2
+    // A save from before the reminder timeline (Settings redesign §7b) has only the limit; the load fills the timeline from it.
+    if (noTimeline) delete (s.org.settings as Partial<DemoState["org"]["settings"]>).reminderTimeline
     s.org.settings.silenceProtocol = { nudgeDays: [4, 8], presidentDay: 11, reassignDay: 13, retroDay: 16 }
     s.nudges = history ? [{ id: "before-reminder-s3", nodeId: room, channel: "email", text: "Earlier room reminder", sentBy: "alex", sentOn: "2027-03-25", response: null, via: "president" }] : []
     s.protocolLog = []; s.silenceCases = []; s.notifications = []; s.extensionRequests = []
     s.taskAccessGrants = []; s.officerGrants = []
     delete s.reminderRuntime
     return s
-  }, { key: KEY, mode, history: options.history ?? false, count: options.count ?? 2, room: ROOM, poster: POSTER, today: TODAY })
+  }, { key: KEY, mode, history: options.history ?? false, count: options.count ?? 2, noTimeline: options.noTimeline ?? false, room: ROOM, poster: POSTER, today: TODAY })
   const scheduled = applySchedule(input)
   await page.evaluate(({ key, state }) => localStorage.setItem(key, JSON.stringify(state)), { key: KEY, state: scheduled })
   await page.goto("/#/")
@@ -59,7 +61,12 @@ async function openLegacy(page: Page, mode: ReminderMode, options: { history?: b
   const loaded = await read(page)
   expect(node(loaded).clubDeadline).toBe(TODAY)
   // The automatic upgrade keeps every setting and all earlier history.
-  expect(loaded.org.settings).toEqual(scheduled.org.settings)
+  if (options.noTimeline) {
+    // A save without the timeline gets one filled from its limit of 2: the club-deadline and check steps, no nudge or overdue step.
+    const { reminderTimeline, ...rest } = loaded.org.settings
+    expect(rest).toEqual(scheduled.org.settings)
+    expect(reminderTimeline?.stages).toEqual({ start: true, nudge: false, club: true, check: true, over: false })
+  } else expect(loaded.org.settings).toEqual(scheduled.org.settings)
   expect(loaded.nudges).toEqual(scheduled.nudges)
   return loaded
 }
@@ -116,7 +123,7 @@ test.afterEach(async ({ page }) => {
 })
 
 test("an old save is upgraded on load without changing custom settings or history, and Details uses the approved universal submission layout", async ({ page }, info) => {
-  const before = await openLegacy(page, "review_then_auto", { history: true })
+  const before = await openLegacy(page, "review_then_auto", { history: true, noTimeline: true })
   expect(before.reminderRuntime).toMatchObject({ version: 2, mailRequiredAfter: 0 })
   await openHistory(page)
   await expect(page.getByTestId("rq-sent")).toContainText("Recipient not recorded")
@@ -156,11 +163,13 @@ test("an old save is upgraded on load without changing custom settings or histor
   await screenshot(page, info, "details-universal-submission")
   await page.goto("/#/settings?reminders=1")
   await expect(page.getByRole("heading", { level: 1, name: "Settings", exact: true })).toBeVisible()
-  await expect(page.getByTestId("reminder-plan-settings")).toHaveText("At most 6 reminders per person a week. Review plan")
-  // Reminders & deadlines shows every number at once (Settings overhaul ⑥B removed the More disclosure).
-  await expect(page.getByRole("navigation", { name: "Settings sections" }).getByRole("button", { name: "Reminders & deadlines", exact: true })).toHaveAttribute("aria-current", "page")
-  await expect(page.getByRole("spinbutton", { name: "Private check day", exact: true })).toHaveValue("11")
-  await expect(page.getByRole("spinbutton", { name: /Legacy reminder/ })).toHaveCount(0)
+  await expect(page.getByTestId("reminder-plan-settings")).toHaveText("Up to 6 reminder emails per person a week. Review plan")
+  // The legacy cap of two is still represented by latest-start and due-day reminders.
+  await expect(page.getByRole("navigation", { name: "Settings sections" }).getByRole("button", { name: "Reminders", exact: true })).toHaveAttribute("aria-current", "page")
+  const markers = page.getByTestId("reminder-timeline").getByRole("button")
+  await expect(markers).toHaveCount(2)
+  await expect(page.getByTestId("reminder-timeline").getByRole("button", { name: /Latest start/ })).toBeVisible()
+  await expect(page.getByTestId("reminder-timeline").getByRole("button", { name: /Due day if unfinished/ })).toBeVisible()
   expect((await read(page)).org.settings).toEqual(before.org.settings)
   expect((await read(page)).org.settings.silenceProtocol.nudgeDays).toEqual([4, 8])
 })

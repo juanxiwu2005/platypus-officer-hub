@@ -9,6 +9,7 @@ import { firstName, worstIssue } from "../../pages/helpers"
 import { workflowStepKind } from "../../engine/workflowStepKind"
 import { statusStyles } from "../ui"
 import { executionTeamSnapshot, teamMetroLayout } from "./teamMetro"
+import { currentRunTeams } from "../../data/workflowTeamSettings"
 import "./teamMetro.css"
 
 interface Props { state: DemoState; sched: Schedule; forecast: Forecast; eventId: string; selectedId: string | null; onSelect: (id: string) => void }
@@ -22,7 +23,9 @@ const LEFT = 194, COL = 144, ROW = 136, TOP = 154
  */
 export function TeamMetroChart({ state, sched, forecast, eventId, selectedId, onSelect }: Props) {
   const event = state.events.find(item => item.id === eventId)
-  const snapshot = executionTeamSnapshot(event)
+  const saved = executionTeamSnapshot(event)
+  // Team names as the club has them now (REVIEW §3 finding 4); the event's stored copy is not changed.
+  const snapshot = useMemo(() => saved ? { ...saved, teams: currentRunTeams(state, saved.teams) } : null, [saved, state.org.workflowTeams])
   const graph = useMemo(() => snapshot ? teamMetroLayout(state.nodes.filter(node => node.eventId === eventId), snapshot) : null, [state.nodes, eventId, snapshot])
   const styles = statusStyles(state)
   const marker = useId().replace(/:/g, "")

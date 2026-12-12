@@ -4,7 +4,7 @@ import { addDays, daysBetween, fmtLong } from "../lib/dates"
 import { workflowMilestoneDates, workflowMilestoneGraphError, workflowMilestoneTaskDate } from "./workflowMilestones"
 import {
   BREAKS, CALENDAR_END, CALENDAR_START, FINALS, HOLIDAYS, TERMS, findPeriod, isWeekend, onOrAfter, onOrBefore, outsideCalendar,
-  busyDays, isBusinessDay, personalWorkDay, shiftWork, skippedReasons, studentOffReason, type WorkDay,
+  busyDays, isBusinessDay, scheduledBusyWeeks, personalWorkDay, shiftWork, skippedReasons, studentOffReason, type WorkDay,
 } from "./calendar"
 
 /**
@@ -17,7 +17,7 @@ import {
  *     - the club timing from the playbook (e.g. SEO T-14 checklist),
  *     - the business day before any step that depends on it must start.
  *     Latest start = club deadline minus effort days and the owner's personal buffer, on the owner's
- *     working days (business days outside their busy weeks).
+ *     working days (business days; busy weeks are no longer used, DECISIONS §9b).
  *  2. Forward pass (what people decided). A club deadline set by a person replaces the recommended one;
  *     if an unfinished upstream step ends later than a step could start, that step moves later.
  *  3. Issues. Red (error) = an ASU deadline is missed or the plan runs past the event. Amber (warn) =
@@ -88,10 +88,12 @@ const closedReason = (d: string) => HOLIDAYS[d] ?? (isWeekend(d) ? "weekend" : "
 interface Ctx {
   state: DemoState
   byId: Map<string, Node>
+  peopleById: Map<string, Person>
+  buffers: Map<Person | undefined, number>
 }
 
 function ownerOf(ctx: Ctx, n: Node): Person | undefined {
-  return n.ownerId ? ctx.state.people.find(p => p.id === n.ownerId) : undefined
+  return n.ownerId ? ctx.peopleById.get(n.ownerId) : undefined
 }
 
 /** Local, opt-out scheduling adjustment. Legacy records without a completion date do not train it. */
@@ -107,15 +109,19 @@ export function personalBuffer(state: DemoState, person?: Person) {
 
 function effortOf(ctx: Ctx, n: Node) {
   const p = ownerOf(ctx, n)
-  const buffer = personalBuffer(ctx.state, p).days
-  const work: WorkDay = personalWorkDay(p?.busyWeeks)
+  let buffer = ctx.buffers.get(p)
+  if (buffer === undefined) {
+    buffer = personalBuffer(ctx.state, p).days
+    ctx.buffers.set(p, buffer)
+  }
+  const work: WorkDay = personalWorkDay(scheduledBusyWeeks(p))
   return { days: Math.max(0, n.estDays) + buffer, buffer, work, person: p }
 }
 
 function startWhy(club: string, n: Node, e: ReturnType<typeof effortOf>, start: string) {
   const first = e.person?.name.split(" ")[0]
   let s = `${fmtLong(club)} minus ${plural(n.estDays, "day")} of work and ${plural(e.buffer, "day")} of ${first ? `${first}'s` : "default"} extra days`
-  const skipped = skippedReasons(start, club, e.person?.busyWeeks).map(r => (r === "busy week" && first ? `${first}'s busy week` : r))
+  const skipped = skippedReasons(start, club, scheduledBusyWeeks(e.person)).map(r => (r === "busy week" && first ? `${first}'s busy week` : r))
   if (skipped.length) s += `, skipping ${skipped.join(" and ")}`
   return s
 }
@@ -171,6 +177,12 @@ function timingDue(n: Node, ev: Event, t: StepTiming): { date: string; why: stri
 /** First day a close-out step may start: the event day for a step due on the event day (Headcount), else the first business day after it. */
 const closeFloor = (n: Node, ev: Event) => (n.timing?.dueDays === 0 ? ev.date : shiftWork(ev.date, 1))
 const closeFloorWhy = (n: Node) => (n.timing?.dueDays === 0 ? "Starts on the event day" : "The first business day after the event")
+/**
+ * Settings redesign §11.5 (Juanxi, 2026-12-05): an event created close to its date gets no task that is already due. Its generated
+ * deadlines and starts are clamped to the day it was created (Event.createdOn); the finish order between steps still holds, so
+ * a step never ends up due before a step it waits for. Events without createdOn (made before this rule) keep their dates.
+ */
+const createdWhy = (on: string) => `Not before ${fmtLong(on)}, when the event was created`
 
 /** A person changed the work estimate: count real working days, including the full buffer, back from the deadline. */
 function effortStart(ctx: Ctx, n: Node, club: string): { date: string; why: string } {
@@ -191,7 +203,7 @@ function timingStart(ctx: Ctx, n: Node, ev: Event, t: StepTiming, club: string):
   let date = onOrBefore(raw, e.work)
   let why = `Club timing: starts ${t.startDays === 0 ? "on " : ""}${offsetWords(t.startDays, t.unit)}`
   if (date !== raw) {
-    const off = isBusinessDay(raw) ? studentOffReason(raw, busyDays(e.person?.busyWeeks)) ?? "closed day" : closedReason(raw)
+    const off = isBusinessDay(raw) ? studentOffReason(raw, busyDays(scheduledBusyWeeks(e.person))) ?? "closed day" : closedReason(raw)
     why += `; ${fmtLong(raw)} is ${off === "busy week" && first ? `in ${first}'s busy week` : `a ${off}`}, so the working day before`
   }
   // The default personal buffer (1 day) is already part of the owner's timing table; only a larger buffer starts earlier.
@@ -229,8 +241,8 @@ export function topoOrder(nodes: Node[]): { order: Node[]; looped: Node[] } {
   const byId = new Map(nodes.map(n => [n.id, n]))
   const queue = nodes.filter(n => indeg.get(n.id) === 0).map(n => n.id)
   const order: Node[] = []
-  while (queue.length) {
-    const id = queue.shift()!
+  for (let cursor = 0; cursor < queue.length; cursor++) {
+    const id = queue[cursor]
     order.push(byId.get(id)!)
     for (const c of children.get(id)!) {
       indeg.set(c, indeg.get(c)! - 1)
@@ -252,12 +264,10 @@ interface Rec {
   asu?: boolean
 }
 
-function planEvent(ctx: Ctx, ev: Event, out: Schedule) {
-  if (ev.workflowRun?.snapshot.milestoneGraph) { planMilestoneEvent(ctx, ev, out); return }
+function planEvent(ctx: Ctx, ev: Event, nodes: Node[], out: Schedule) {
+  if (ev.workflowRun?.snapshot.milestoneGraph) { planMilestoneEvent(ctx, ev, nodes, out); return }
   const { state } = ctx
   const sequential = ev.workflowRun?.snapshot.teamExecution === "sequential"
-  // A linked club task keeps its own due date (src/data/clubTasks.ts), so it is planned as a standalone task below.
-  const nodes = state.nodes.filter(n => n.eventId === ev.id && !n.clubTask)
   const { order, looped } = topoOrder(nodes)
   const ids = new Set(nodes.map(n => n.id))
   const children = new Map<string, string[]>(nodes.map(n => [n.id, []]))
@@ -265,6 +275,7 @@ function planEvent(ctx: Ctx, ev: Event, out: Schedule) {
   const buffer = state.org.settings.clubBufferBusinessDays
   const afterEvent = shiftWork(ev.date, 1)
   const loopedIds = new Set(looped.map(n => n.id))
+  const createdOn = ev.createdOn
 
   // 1. Backward pass
   const rec = new Map<string, Rec>()
@@ -288,7 +299,9 @@ function planEvent(ctx: Ctx, ev: Event, out: Schedule) {
         }
       }
       if (n.phase === "close" && best.date < closeFloor(n, ev)) best = { date: closeFloor(n, ev), why: "Close-out work can only start after the event" }
-      const st = timingStart(ctx, n, ev, n.timing, best.date)
+      if (createdOn && best.date < createdOn) best = { date: createdOn, why: createdWhy(createdOn) }
+      const st0 = timingStart(ctx, n, ev, n.timing, best.date)
+      const st = createdOn && st0.date < createdOn ? { date: createdOn, why: createdWhy(createdOn) } : st0
       rec.set(n.id, { official, club: best.date, clubWhy: best.why, start: st.date, startWhy: st.why, asu })
       continue
     }
@@ -322,6 +335,8 @@ function planEvent(ctx: Ctx, ev: Event, out: Schedule) {
       club = shiftWork(start, e.days, e.work)
       clubWhy = "Close-out work can only start after the event"
     }
+    if (createdOn && club < createdOn) { club = createdOn; clubWhy = createdWhy(createdOn) }
+    if (createdOn && start < createdOn) { start = createdOn; sWhy = createdWhy(createdOn) }
     rec.set(n.id, { official, club, clubWhy, start, startWhy: sWhy })
   }
 
@@ -410,10 +425,35 @@ function planEvent(ctx: Ctx, ev: Event, out: Schedule) {
   out.events[ev.id] = { eventId: ev.id, issues: eventIssues(ctx, ev, nodes, out, looped) }
 }
 
+const squeezedWhy = (planned: string, createdOn: string) => `The workflow plans this for ${fmtLong(planned)}, before the event was created (${fmtLong(createdOn)}), so its target keeps its place in the shorter time left`
+
+/**
+ * Short lead time (Juanxi 2026-12-11). An event created closer to its date than its workflow plans (say 33 days before a
+ * 60-day workflow) used to put every earlier target on the creation day, so a dozen tasks were due at once and at risk at
+ * once. Instead the plan's pre-event part, from its first task's latest start to the first event day, is shrunk evenly into
+ * the time left: targets keep their order and spacing in proportion, the first event day stays fixed, and nothing moves when
+ * the lead time is long enough. Returns the identity when no squeeze is needed.
+ */
+function shortLeadSqueeze(ctx: Ctx, ev: Event, nodes: Node[], authored: (node: Node) => string, firstDay: string): (date: string) => string {
+  const created = ev.createdOn
+  if (!created || created >= firstDay) return date => date
+  let begin: string | null = null
+  for (const node of nodes) {
+    if (node.status === "done" || node.clubDeadlineOverride || node.phase === "close") continue
+    const target = authored(node)
+    if (target >= firstDay) continue
+    const start = effortStart(ctx, node, target).date
+    if (!begin || start < begin) begin = start
+  }
+  if (!begin || begin >= created) return date => date
+  const span = daysBetween(begin, firstDay), left = daysBetween(created, firstDay)
+  return date => date >= firstDay ? date : addDays(created, Math.round(Math.max(0, daysBetween(begin!, date)) * left / span))
+}
+
 /** New milestone versions pin their targets. Dependency conflicts become risks, never moving an event day or target. */
-function planMilestoneEvent(ctx: Ctx, ev: Event, out: Schedule) {
+function planMilestoneEvent(ctx: Ctx, ev: Event, nodes: Node[], out: Schedule) {
   const version = ev.workflowRun!.snapshot, graph = version.milestoneGraph!
-  const nodes = ctx.state.nodes.filter(node => node.eventId === ev.id && !node.clubTask), { order, looped } = topoOrder(nodes)
+  const { order, looped } = topoOrder(nodes)
   const invalid = workflowMilestoneGraphError(graph, version.steps, new Set(version.teams.map(team => team.id)))
   if (invalid) {
     for (const node of nodes) {
@@ -424,17 +464,23 @@ function planMilestoneEvent(ctx: Ctx, ev: Event, out: Schedule) {
     return
   }
   const loopedIds = new Set(looped.map(node => node.id))
+  const keyOf = (node: Node) => node.workflowSource?.templateStepId ?? node.stepKey ?? node.id
+  const authored = (node: Node) => workflowMilestoneTaskDate(graph, keyOf(node), ev.date) ?? (node.timing ? timingDue(node, ev, node.timing).date : targetDate(node, ev)?.date) ?? node.clubDeadline ?? ev.date
+  const squeeze = shortLeadSqueeze(ctx, ev, nodes, authored, workflowMilestoneDates(graph, ev.date)[graph.eventDays[0].id] ?? ev.date)
   for (const node of order) {
-    const key = node.workflowSource?.templateStepId ?? node.stepKey ?? node.id
+    const key = keyOf(node)
     const anchor = graph.taskAnchors[key], day = graph.eventDays.find(candidate => candidate.id === anchor?.eventDayId)
-    const target = workflowMilestoneTaskDate(graph, key, ev.date) ?? (node.timing ? timingDue(node, ev, node.timing).date : targetDate(node, ev)?.date) ?? node.clubDeadline ?? ev.date
+    const planned = authored(node), target = squeeze(planned)
     const official = officialDeadline(node, ev)
     const cap = official ? shiftWork(official.date, -ctx.state.org.settings.clubBufferBusinessDays) : null
     const recommended = cap && cap < target ? cap : target
     const requested = node.clubDeadlineOverride ?? recommended
-    const club = cap && cap < requested ? cap : requested
-    const start = effortStart(ctx, node, club)
-    const why = cap && club === cap ? `Day 1 ASU deadline with the club's days early; ${official!.why}`
+    const capped = cap && cap < requested ? cap : requested
+    const club = ev.createdOn && !node.clubDeadlineOverride && capped < ev.createdOn ? ev.createdOn : capped
+    const effort = effortStart(ctx, node, club)
+    const start = ev.createdOn && effort.date < ev.createdOn ? { date: ev.createdOn, why: createdWhy(ev.createdOn) } : effort
+    const why = club !== capped ? createdWhy(club) : cap && club === cap ? `Day 1 ASU deadline with the club's days early; ${official!.why}`
+      : target !== planned ? squeezedWhy(planned, ev.createdOn!)
       : `${day?.title ?? "Activity"} ${anchor?.offsetDays === 0 ? "date" : `${anchor?.offsetDays ?? 0} ${anchor?.unit === "business" ? "working" : "calendar"} days`}; this target stays fixed.`
     const nodeEvent = day ? { ...ev, date: addDays(ev.date, day.offsetDays) } : ev
     const issues = nodeIssues(ctx, node, { official: official?.date ?? null, club, start: start.date, rec: recommended, pushedBy: null, looped: loopedIds.has(node.id) }, nodeEvent).filter(issue => issue.code !== "after_event")
@@ -459,20 +505,23 @@ function planMilestoneEvent(ctx: Ctx, ev: Event, out: Schedule) {
     const candidates = graph.spine.filter((_, position) => side === "from" ? position <= index : position >= index)
     return (side === "from" ? candidates.reverse() : candidates).map(key => dayDates[key]).find(Boolean)
   }
-  for (const branch of graph.teamBranches) {
+  // Display-only routes (deadline groups) are not windows: each task's own group target and Waits for govern it.
+  for (const branch of graph.routeDependencies === false ? [] : graph.teamBranches) {
     const floor = branch.fromId === "__start__" ? undefined : boundaryDate(branch.fromId, "from")
     const ceiling = branch.toId === "__end__" ? undefined : boundaryDate(branch.toId, "to")
     for (const key of branch.stepIds) {
       const node = byStep.get(key)
       if (!node || node.status === "done") continue
       const plan = out.nodes[node.id]
-      if ((floor && (plan.club < floor || plan.latestStart < floor)) || (ceiling && plan.club > ceiling)) plan.issues.push({ code: "milestone_branch_window", severity: "error", text: `This task does not fit its branch${floor ? ` from ${fmtLong(floor)}` : ""}${ceiling ? ` through ${fmtLong(ceiling)}` : ""}. Choose a target and work estimate within that interval; the event dates have not moved.` })
+      if ((floor && plan.club < floor) || (ceiling && plan.club > ceiling)) plan.issues.push({ code: "milestone_branch_window", severity: "error", text: `This task does not fit its branch${floor ? ` from ${fmtLong(floor)}` : ""}${ceiling ? ` through ${fmtLong(ceiling)}` : ""}. Choose a target and work estimate within that interval; the event dates have not moved.` })
+      // Only the work estimate reaching back before the branch opens is a warning, not a risk (Juanxi 2026-12-11): the target fits.
+      else if (floor && plan.latestStart < floor) plan.issues.push({ code: "milestone_branch_window", severity: "warn", text: `This task's work estimate starts before its branch opens on ${fmtLong(floor)}. Its target fits, so it may need a shorter estimate.` })
     }
   }
   const issues = eventIssues(ctx, ev, nodes, out, looped).filter(issue => issue.code !== "past"), dates = workflowMilestoneDates(graph, ev.date)
   if (dates[graph.eventDays.at(-1)!.id] < ctx.state.today) issues.push({ code: "past", severity: "info", text: "This event has already happened." })
-  const outsideBranch = nodes.filter(node => out.nodes[node.id].issues.some(issue => issue.code === "milestone_branch_window"))
-  if (outsideBranch.length) issues.push({ code: "milestone_branch_window", severity: "error", text: `${plural(outsideBranch.length, "task")} falls outside its authored branch interval. Review the targets or work estimates; event days stay fixed.` })
+  const outsideBranch = nodes.filter(node => out.nodes[node.id].issues.some(issue => issue.code === "milestone_branch_window" && issue.severity === "error"))
+  if (outsideBranch.length) issues.push({ code: "milestone_branch_window", severity: "error", text: `${plural(outsideBranch.length, "task")} ${outsideBranch.length === 1 ? "falls" : "fall"} outside ${outsideBranch.length === 1 ? "its" : "their"} branch interval. Review the targets or work estimates; event days stay fixed.` })
   for (const day of graph.eventDays.slice(1)) {
     const date = dates[day.id]
     issues.push(...eventIssues(ctx, { ...ev, date }, [], out, []).filter(issue => ["finals", "holiday", "break", "calendar_range", "no_term"].includes(issue.code)).map(issue => ({ ...issue, text: `${day.title}: ${issue.text}` })))
@@ -597,6 +646,11 @@ function planExplicitEffort(ctx: Ctx, n: Node, ev: Event, r: Rec, out: Schedule,
   const base = effortStart(ctx, n, club)
   let start = base.date, sWhy = base.why
   let constraint: string | null = null
+  if (ev.createdOn && start < ev.createdOn) {
+    start = onOrAfter(ev.createdOn, e.work)
+    constraint = createdWhy(ev.createdOn)
+    sWhy = constraint
+  }
   if (n.phase === "close") {
     const floor = onOrAfter(closeFloor(n, ev), e.work)
     if (start < floor) {
@@ -737,12 +791,76 @@ function eventIssues(ctx: Ctx, ev: Event, nodes: Node[], out: Schedule, looped: 
   return issues
 }
 
+function scheduleContext(state: DemoState): Ctx {
+  const peopleById = new Map<string, Person>()
+  for (const person of state.people) if (!peopleById.has(person.id)) peopleById.set(person.id, person)
+  return { state, byId: new Map(state.nodes.map(node => [node.id, node])), peopleById, buffers: new Map() }
+}
+
+function groupScheduledTasks(state: DemoState) {
+  const nodesByEvent = new Map<string, Node[]>(state.events.map(event => [event.id, []]))
+  const standalone: Node[] = []
+  for (const node of state.nodes) {
+    // A linked club task keeps its own due date. Tasks whose event is missing also use standalone dates.
+    const group = node.eventId && !node.clubTask ? nodesByEvent.get(node.eventId) : undefined
+    if (group) group.push(node)
+    else standalone.push(node)
+  }
+  return { nodesByEvent, standalone }
+}
+
 export function computeSchedule(state: DemoState): Schedule {
-  const ctx: Ctx = { state, byId: new Map(state.nodes.map(n => [n.id, n])) }
+  const ctx = scheduleContext(state)
   const out: Schedule = { nodes: {}, events: {} }
-  for (const ev of state.events) planEvent(ctx, ev, out)
-  for (const n of state.nodes) if (!n.eventId || n.clubTask || !state.events.some(e => e.id === n.eventId)) planStandalone(ctx, n, out)
+  const { nodesByEvent, standalone } = groupScheduledTasks(state)
+  for (const ev of state.events) planEvent(ctx, ev, nodesByEvent.get(ev.id)!, out)
+  for (const node of standalone) planStandalone(ctx, node, out)
   return out
+}
+
+/** A recovery preview only needs its event and the earlier events that supply prerequisites to it. */
+export function planTaskRecovery(state: DemoState, nodeId: string, from: string): NodePlan | undefined {
+  const node = state.nodes.find(entry => entry.id === nodeId)
+  if (!node) return undefined
+  const next = { ...state, nodes: state.nodes.map(entry => entry.id === nodeId ? { ...entry, recoveryFrom: from } : entry) }
+  const ctx = scheduleContext(next)
+  const eventOrder = new Map(state.events.map((event, position) => [event.id, position]))
+  // Legacy duplicate IDs use the complete engine so its existing precedence is maintained.
+  if (ctx.byId.size !== next.nodes.length || eventOrder.size !== state.events.length) return computeSchedule(next).nodes[nodeId]
+  const target = ctx.byId.get(nodeId)!
+  const out: Schedule = { nodes: {}, events: {} }
+  const targetPosition = target.eventId && !target.clubTask ? eventOrder.get(target.eventId) : undefined
+  if (targetPosition === undefined) {
+    planStandalone(ctx, target, out)
+    return out.nodes[nodeId]
+  }
+  const { nodesByEvent } = groupScheduledTasks(next)
+  const include = new Set([state.events[targetPosition].id])
+  for (const eventId of include) {
+    const position = eventOrder.get(eventId)!
+    for (const task of nodesByEvent.get(eventId)!) {
+      for (const prerequisite of task.dependsOn) {
+        const parent = ctx.byId.get(prerequisite)
+        if (!parent?.eventId || parent.clubTask) continue
+        const earlier = eventOrder.get(parent.eventId)
+        if (earlier !== undefined && earlier < position) include.add(parent.eventId)
+      }
+    }
+  }
+  for (const event of state.events) if (include.has(event.id)) planEvent(ctx, event, nodesByEvent.get(event.id)!, out)
+  return out.nodes[nodeId]
+}
+
+function withPlan(node: Node, plan: NodePlan): Node {
+  if (node.officialDeadline === plan.official && node.clubDeadline === plan.club && node.latestStart === plan.latestStart) return node
+  return { ...node, officialDeadline: plan.official, clubDeadline: plan.club, latestStart: plan.latestStart }
+}
+
+/** Adding a follow-up task affects only its own dates. Earlier event planning never reads standalone plans. */
+export function appendScheduledFollowup(state: DemoState, node: Node): DemoState {
+  const out: Schedule = { nodes: {}, events: {} }
+  planStandalone(scheduleContext(state), node, out)
+  return { ...state, nodes: [...state.nodes, withPlan(node, out.nodes[node.id])] }
 }
 
 /** Write the engine's dates into the nodes. The store calls this after every change. */
@@ -752,11 +870,19 @@ export function applySchedule(state: DemoState): DemoState {
     ...state,
     nodes: state.nodes.map(n => {
       const p = s.nodes[n.id]
-      if (!p) return n
-      if (n.officialDeadline === p.official && n.clubDeadline === p.club && n.latestStart === p.latestStart) return n
-      return { ...n, officialDeadline: p.official, clubDeadline: p.club, latestStart: p.latestStart }
+      return p ? withPlan(n, p) : n
     }),
   }
+}
+
+/**
+ * The days the forecast lets an owner work (Juanxi 2026-12-11): every ASU business day except finals week and their busy weeks.
+ * The break between semesters counts, because a club that sets a target in the break plans to work then; skipping it made every
+ * December task look late before anyone had a chance to start.
+ */
+function forecastWorkDay(busyWeeks: string[]): WorkDay {
+  const busy = busyDays(busyWeeks)
+  return d => isBusinessDay(d) && !busy.has(d) && !findPeriod(d, FINALS)
 }
 
 /** Forecast clock: all simulated completion dates still come from this date engine.
@@ -767,7 +893,7 @@ export function forecastClock(state: DemoState) {
     const key = `${node.ownerId}:${start}:${effort}:${calendarWait}`
     if (cache.has(key)) return cache.get(key)!
     const person = state.people.find(p => p.id === node.ownerId)
-    const work = node.ownerId === null ? isBusinessDay : personalWorkDay(person?.busyWeeks)
+    const work = node.ownerId === null ? isBusinessDay : forecastWorkDay(scheduledBusyWeeks(person))
     const date = calendarWait > 0 ? onOrAfter(addDays(start, calendarWait)) : shiftWork(onOrAfter(start, work), effort, work)
     cache.set(key, date)
     return date

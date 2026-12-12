@@ -2,6 +2,7 @@ import type { TaskAttachment } from "./contracts"
 import { MAX_FILES, MAX_TOTAL_BYTES, validAttachment } from "./data"
 import { taskFileReference } from "./attachments"
 import { draftNamespace, readTaskDraft, writeTaskDraft, type SavedTaskDraft } from "./fileStorage"
+import { sameJson } from "../lib/sameJson"
 
 export interface DraftScope {
   workspaceKey: string
@@ -47,7 +48,7 @@ export class TaskDraftSession {
       if (saved.version !== 1 || !Number.isSafeInteger(saved.revision) || saved.revision < 1 || saved.nodeId !== this.scope.nodeId || saved.authorId !== this.scope.actorId || saved.ownerId !== this.scope.ownerId || saved.ownerVersion !== this.scope.ownerVersion || typeof saved.details !== "string" || saved.details.length > 20_000 || !Array.isArray(saved.files) || saved.files.length > 5 || !saved.files.every(validAttachment) || typeof saved.hasDraft !== "boolean" || !Number.isSafeInteger(saved.baseWorkRevision)) throw new Error("This saved draft needs recovery before it can be changed.")
       if (this.generation > 0 && saved.hasDraft) throw new Error("A saved draft is already present. Your current text is kept here; reopen the task to review that saved copy.")
       this.revision = saved.revision
-      const alreadySubmitted = this.scope.workRevision > saved.baseWorkRevision && saved.details.trim() === this.scope.details.trim() && JSON.stringify(saved.files.map(f => f.id)) === JSON.stringify(this.scope.files.map(f => f.id))
+      const alreadySubmitted = this.scope.workRevision > saved.baseWorkRevision && saved.details.trim() === this.scope.details.trim() && sameJson(saved.files.map(f => f.id), this.scope.files.map(f => f.id))
       if (saved.hasDraft && !alreadySubmitted) this.set({ details: saved.details, files: saved.files, hasDraft: true, baseWorkRevision: saved.baseWorkRevision })
     }
     this.loaded = true
@@ -93,7 +94,11 @@ export class TaskDraftSession {
     await this.writing
     if (this.generation !== this.written) return this.flush()
   }
-  async submitted(workRevision: number) { this.set({ details: this.snapshot.details.trim(), baseWorkRevision: workRevision, hasDraft: false }); this.generation++; await this.flush() }
+  async submitted(workRevision: number, files = this.snapshot.files) {
+    this.set({ details: this.snapshot.details.trim(), files, baseWorkRevision: workRevision, hasDraft: false })
+    this.generation++
+    await this.flush()
+  }
 }
 export function taskDraftSession(scope: DraftScope): TaskDraftSession {
   const key = `${scope.workspaceKey}:${draftKeySuffix(scope)}`
@@ -105,4 +110,7 @@ export function taskDraftSession(scope: DraftScope): TaskDraftSession {
   }
   return session
 }
-export async function flushWorkspaceDrafts(workspaceKey: string) { await Promise.all([...sessions.values()].filter(s => s.scope.workspaceKey === workspaceKey).map(s => s.flush())) }
+export async function flushWorkspaceDrafts(workspaceKey: string, authorId?: string) {
+  const own = [...sessions.values()].filter(s => s.scope.workspaceKey === workspaceKey && (authorId === undefined || s.scope.actorId === authorId))
+  await Promise.all(own.map(s => s.flush()))
+}

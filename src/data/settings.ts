@@ -1,18 +1,22 @@
-import type { Channel, DemoState, Event, StepTemplate, Goal, OrgSettings, Person, ReminderMode, Role, RoleFunction, WorkflowBranch, WorkspaceConfig } from "./types"
+import type { Channel, DemoState, Event, StepTemplate, Goal, LegacyReminderMode, OrgSettings, PermissionMap, Person, ReminderMode, Role, RoleFunction, WorkflowBranch, WorkflowTeam, WorkspaceConfig } from "./types"
 import { DEFAULT_REMINDER_MODE, isReminderMode } from "./reminderMode"
 import { MAX_DUTIES, MAX_ROLES, hasReportingLoop, orderRoles } from "./structure"
 import type { CommandOp } from "../lib/commands"
 import { sanitizeOps, validDate } from "../lib/commands"
 import { canLead, isOfficer } from "./permissions"
-import { can, type Capability } from "./capabilities"
+import { can, cleanPermissionMap, isPresidentAs, type Capability } from "./capabilities"
 import { roleChangeError } from "./roleEdits"
 import { seasonRecord, syncSeasonRoles } from "./handoff"
-import { CLUB_BUFFER_PRESETS, DEFAULT_ORG_SETTINGS, EVENT_CREATOR_CHOICES, FOLLOWUP_DAY_RANGE, MAX_EVENT_CREATORS, REMINDER_CAP_RANGE, TASK_DUE_CHOICES, validClubBuffer, validTaskDueDays } from "./settingsDefaults"
+import { CLUB_BUFFER_PRESETS, DEFAULT_ORG_SETTINGS, EVENT_CREATOR_CHOICES, FOLLOWUP_DAY_RANGE, MAX_EVENT_CREATORS, REMINDER_CAP_RANGE, TASK_DUE_RANGE, capFromStages, clubTaskDueDays, currentReminderMode, reminderTimelineOf, reminderTimelineProblem, stagesFromCap, validClubBuffer, validTaskDueDays } from "./settingsDefaults"
 import { applySchedule } from "../engine/schedule"
 import { buildEventNodes } from "../engine/playbooks"
 import { MAX_STEPS, PHASE_LIST, checkWorkflow, describeWorkflow, withOwners } from "../engine/workflow"
 import { seedDemo } from "./seed"
 import { withSampleScenario } from "./sampleScenario"
+import { sameJson } from "../lib/sameJson"
+import { teamsProblem, withDefaultTeams, withTeams } from "./workflowTeamSettings"
+import { reminderRulesProblem, validPersonalDelay } from "../reminders/timing"
+import { looksLikeCalendarLink } from "../lib/calendarLink"
 
 export const ROLE_FUNCTIONS: { value: RoleFunction; label: string }[] = [
   { value: "president", label: "President" }, { value: "vice_president", label: "Vice president" },
@@ -101,7 +105,7 @@ export function validateAvailability(overrides: unknown): string | null {
 }
 
 /**
- * The club rules (Settings → Reminders & deadlines and Permissions). Ranges come from settingsDefaults.ts. Withdrawn fields (`sendMode`,
+ * The club rules (Settings → Reminders and Permissions). Ranges come from settingsDefaults.ts. Withdrawn fields (`sendMode`,
  * `quietHours`, `matchingMode`) are not checked: no save writes them (mergeRules keeps the stored values). `nudgeDays` belongs to the
  * older reminder plan only: with `reminderRuntime` (every club since S2) it is neither checked nor allowed to hold back the private check day.
  * Without `s` the older plan is assumed, so callers that cannot say keep the stricter check.
@@ -113,7 +117,10 @@ export function validateDefaults(d: OrgSettings, s?: Pick<DemoState, "reminderRu
   if (!p || ![p.presidentDay, p.reassignDay, p.retroDay].every(day) || !(p.presidentDay < p.reassignDay && p.reassignDay < p.retroDay)) return "Follow-up days must increase: private check, temporary owner, recovery (each 1 to 30)."
   if (!s?.reminderRuntime && (!Array.isArray(p.nudgeDays) || p.nudgeDays.length !== 2 || !p.nudgeDays.every(day) || !(p.nudgeDays[0] < p.nudgeDays[1] && p.nudgeDays[1] < p.presidentDay))) return `Follow-up days must increase: private check (after day ${Array.isArray(p.nudgeDays) ? p.nudgeDays[1] : "5"}), temporary owner, recovery.`
   if (!Number.isInteger(d.maxRemindersPerTask) || d.maxRemindersPerTask < REMINDER_CAP_RANGE.min || d.maxRemindersPerTask > REMINDER_CAP_RANGE.max) return "Keep the reminder limit between one and three."
-  if (d.taskDueDays !== undefined && !validTaskDueDays(d.taskDueDays)) return `Choose ${TASK_DUE_CHOICES.slice(0, -1).join(", ")} or ${TASK_DUE_CHOICES.at(-1)} days for a usual task.`
+  if (d.taskDueDays !== undefined && !validTaskDueDays(d.taskDueDays)) return `Choose ${TASK_DUE_RANGE.min} to ${TASK_DUE_RANGE.max} days for a usual task.`
+  if (d.planningBufferDays !== undefined && !validClubBuffer(d.planningBufferDays)) return "Planning buffer must be zero to ten days."
+  if (d.reminderRules !== undefined) { const problem = reminderRulesProblem(d.reminderRules); if (problem) return problem }
+  if (d.reminderTimeline !== undefined) { const problem = reminderTimelineProblem(d.reminderTimeline, d.reminderRules === undefined ? clubTaskDueDays(d) : TASK_DUE_RANGE.max); if (problem) return problem }
   if (d.reminderMode !== undefined && !isReminderMode(d.reminderMode)) return "Choose how reminders go out."
   if (d.eventCreators !== undefined && !(EVENT_CREATOR_CHOICES as readonly string[]).includes(d.eventCreators)) return "Choose who can create events."
   if (d.eventCreatorIds !== undefined && (!Array.isArray(d.eventCreatorIds) || d.eventCreatorIds.length > MAX_EVENT_CREATORS || d.eventCreatorIds.some(id => typeof id !== "string"))) return "Choose officers from the list."
@@ -125,50 +132,96 @@ export function validateDefaults(d: OrgSettings, s?: Pick<DemoState, "reminderRu
 
 /** Settings → Club. Only these fields; the workspace's other (withdrawn) fields are kept as stored. */
 export type ClubProfile = { name: string; mission: string; goals: Goal[]; planningNotes: string }
-/** Settings → People & roles → directory: one officer's contact fields. Only the fields given change. */
+/** Settings → People & teams → directory: one officer's contact fields. Only the fields given change. */
 export type DirectoryEntry = { id: string } & Partial<Pick<Person, "name" | "email" | "phone" | "asuId">>
-/** Settings → Reminders & deadlines and Permissions: the club rules. Only the fields given change; `silenceProtocol` merges field by field. */
-export type ClubRules = Pick<OrgSettings, "clubBufferBusinessDays" | "maxRemindersPerTask" | "taskDueDays" | "reminderMode" | "eventCreators" | "eventCreatorIds" | "eventCreatorRoleIds"> & { silenceProtocol: Partial<OrgSettings["silenceProtocol"]> }
-export const CLUB_RULE_KEYS = ["clubBufferBusinessDays", "maxRemindersPerTask", "taskDueDays", "reminderMode", "eventCreators", "eventCreatorIds", "eventCreatorRoleIds"] as const satisfies readonly (keyof ClubRules)[]
+/**
+ * Settings → Reminders: the club rules. Only the fields given change; `silenceProtocol` merges field by field. Who can create
+ * events is no longer a club rule: it is a right in the permissions map, which only the president changes (savePermissions).
+ */
+export type ClubRules = Pick<OrgSettings, "clubBufferBusinessDays" | "maxRemindersPerTask" | "taskDueDays" | "reminderTimeline" | "reminderRules" | "planningBufferDays"> & {
+  reminderMode?: OrgSettings["reminderMode"] | null
+  silenceProtocol: Partial<OrgSettings["silenceProtocol"]>
+}
+export const CLUB_RULE_KEYS = ["clubBufferBusinessDays", "maxRemindersPerTask", "taskDueDays", "reminderMode", "reminderTimeline", "reminderRules", "planningBufferDays"] as const satisfies readonly (keyof ClubRules)[]
+/** Fields a club-rules save must not carry: who can do what is set only in Permissions, by the president. */
+const PERMISSION_KEYS = ["eventCreators", "eventCreatorIds", "eventCreatorRoleIds", "permissions"] as const
 
-/** The five part saves. Each changes only its own fields and checks only its own fields. */
+/** The part saves. Each changes only its own fields and checks only its own fields. */
 export type SectionSaveAction =
-  | { type: "saveClubProfile"; profile: Partial<ClubProfile> }
-  | { type: "saveRoles"; roles: Role[] }
+  | { type: "saveClubProfile"; profile: Partial<ClubProfile>; expected?: Partial<ClubProfile> }
+  /**
+   * Settings › People & teams: the roles, and with them the teams (DECISIONS §4, REVIEW §3). `teams` and `roleTeams` are optional;
+   * when one is given, the other defaults to what is stored. Without them, a role new to the club starts in its default team.
+   */
+  | { type: "saveRoles"; roles: Role[]; teams?: WorkflowTeam[]; roleTeams?: Record<string, string> }
   | { type: "saveDirectory"; entries: DirectoryEntry[] }
   | { type: "saveClubRules"; rules: Partial<ClubRules> }
+  | { type: "saveReminderDelay"; personId: string; days: number }
   | { type: "saveAvailability"; personId: string; overrides: Record<string, boolean> }
-export type ProfileSaveAction = { type: "saveProfile"; personId: string; patch: ProfilePatch; invite?: string }
+  /** Settings › My preferences › Calendar sync: the viewer's own calendar link, or "" to remove it (DECISIONS §9c). */
+  | { type: "saveCalendarLink"; personId: string; link: string; onlyIfUnset?: true }
+  /** Settings › Permissions: the whole map, or null for the recommended seats. The president only (DECISIONS §1.1). */
+  | { type: "savePermissions"; permissions: PermissionMap | null; explicitOverrides?: true }
+export type ProfileSaveAction = { type: "saveProfile"; personId: string } & (
+  { patch: ProfilePatch; invite?: string; fieldsOnly?: false }
+  | { patch: Partial<ProfilePatch>; invite?: undefined; fieldsOnly: true }
+)
 /** What trySave accepts: the five part saves and a person's own preferences. */
 export type SaveAction = SectionSaveAction | ProfileSaveAction
-export const SECTION_SAVE_TYPES = ["saveClubProfile", "saveRoles", "saveDirectory", "saveClubRules", "saveAvailability"] as const satisfies readonly SectionSaveAction["type"][]
+export const SECTION_SAVE_TYPES = ["saveClubProfile", "saveRoles", "saveDirectory", "saveClubRules", "saveReminderDelay", "saveAvailability", "saveCalendarLink", "savePermissions"] as const satisfies readonly SectionSaveAction["type"][]
 
 /** Why a save was refused. "denied": the viewer may not change this. "invalid": a field needs another value (the message says which). */
 export type SaveRefusal = { reason: "denied" | "invalid"; message: string }
 export const LEADS_ONLY_MESSAGE = "Only the president and vice president can change this."
+/** Changing permissions belongs to the president's seat and cannot be given to anyone else (DECISIONS §1.1, §11.10). */
+export const PRESIDENT_ONLY_PERMISSIONS_MESSAGE = "Only the president can change permissions."
 const defined = <T extends object>(patch: T): Partial<T> => Object.fromEntries(Object.entries(patch ?? {}).filter(([, v]) => v !== undefined)) as Partial<T>
 
 const mergedProfile = (s: DemoState, patch: Partial<ClubProfile>): ClubProfile => {
   const p = defined(patch)
   return { name: p.name ?? s.org.name, mission: p.mission ?? s.org.mission, goals: p.goals ?? s.org.goals, planningNotes: p.planningNotes ?? s.org.workspace.planningNotes }
 }
-export function clubProfileProblem(s: DemoState, patch: Partial<ClubProfile>): string | null {
+export function clubProfileProblem(s: DemoState, patch: Partial<ClubProfile>, expected?: Partial<ClubProfile>): string | null {
   if (!patch || typeof patch !== "object") return "Nothing to save."
+  if (expected !== undefined) {
+    if (!expected || typeof expected !== "object" || Array.isArray(expected)) return "Nothing to save."
+    const current = mergedProfile(s, {})
+    const fields = Object.keys(expected) as (keyof ClubProfile)[]
+    if (fields.some(key => Object.hasOwn(patch, key) && !sameJson(
+      current[key],
+      typeof expected[key] === "string" && (key === "name" || key === "mission") ? expected[key].trim() : expected[key],
+    ))) return "This club profile changed meanwhile. Review your edits and save again."
+  }
   const m = mergedProfile(s, patch)
   if (!nonempty(m.name, 80)) return "Enter a club name (up to 80 characters)."
   if (!nonempty(m.mission, 300)) return "Enter a club mission (up to 300 characters)."
   return validateGoals(m.goals) ?? (validPlanningNotes(m.planningNotes) ? null : PLANNING_NOTES_ERROR)
 }
 
-/** The stored rules with the given ones on top. Withdrawn fields and anything not a rule keep their stored values. */
+/**
+ * The stored rules with the given ones on top. Withdrawn fields and anything not a rule keep their stored values. The reminder limit
+ * and the timeline's stage switches stay in step (DECISIONS §7b): a saved timeline sets the limit to the owner reminders it has on, and
+ * a limit saved alone (an older caller) sets the owner switches it meant, keeping the check-in switch. Null restores an unset
+ * reminder mode when undoing a change from the older implicit setting.
+ */
 export function mergeRules(stored: OrgSettings, patch: Partial<ClubRules>): OrgSettings {
   const p = defined(patch ?? {})
-  const picked = Object.fromEntries(CLUB_RULE_KEYS.filter(k => k in p).map(k => [k, Array.isArray(p[k]) ? [...(p[k] as string[])] : p[k]]))
+  const picked: Partial<OrgSettings> = Object.fromEntries(CLUB_RULE_KEYS.filter(k => k in p).map(k => [k, p[k] !== null && typeof p[k] === "object" ? structuredClone(p[k]) : p[k]]))
   const protocol = p.silenceProtocol && typeof p.silenceProtocol === "object" ? { ...stored.silenceProtocol, ...defined(p.silenceProtocol) } : stored.silenceProtocol
-  return { ...stored, ...picked, silenceProtocol: protocol }
+  const timeline = picked.reminderTimeline
+  if (timeline && typeof timeline === "object" && timeline.stages && typeof timeline.stages === "object") picked.maxRemindersPerTask = capFromStages(timeline.stages)
+  else if (picked.maxRemindersPerTask !== undefined && picked.maxRemindersPerTask !== stored.maxRemindersPerTask && Number.isInteger(picked.maxRemindersPerTask)) {
+    const current = reminderTimelineOf(stored)
+    picked.reminderTimeline = { ...structuredClone(current), stages: { ...stagesFromCap(picked.maxRemindersPerTask), check: current.stages.check } }
+  }
+  const next = { ...stored, ...picked, silenceProtocol: protocol }
+  if (p.reminderMode === null) delete next.reminderMode
+  return next
 }
 export const clubRulesProblem = (s: DemoState, patch: Partial<ClubRules>): string | null =>
-  !patch || typeof patch !== "object" ? "Nothing to save." : validateDefaults(mergeRules(s.org.settings, patch), s)
+  !patch || typeof patch !== "object" ? "Nothing to save."
+    : PERMISSION_KEYS.some(k => k in patch) ? "Who can create events is set in Permissions."
+    : validateDefaults(mergeRules(s.org.settings, patch), s)
 
 /** Settings → directory: the first problem, naming the person and the field, so one officer's bad email says whose it is. */
 export function directoryProblem(s: DemoState, entries: DirectoryEntry[]): { personId: string | null; field: "name" | "email" | "phone" | "asuId" | null; message: string } | null {
@@ -198,7 +251,7 @@ export function roleInUse(s: DemoState, role: Role, remaining: Role[]): string |
   const id = role.id
   if (role.holderId || s.people.some(p => p.roleId === id || p.incomingFor === id)) return "an officer"
   const orphaned = s.nodes.some(n => n.status !== "done" && !n.ownerId && n.fn === role.fn) && !remaining.some(r => r.fn === role.fn)
-  const season = s.handoffRoles.filter(h => h.roleId === id && JSON.stringify(h) !== JSON.stringify(seasonRecord(role)))
+  const season = s.handoffRoles.filter(h => h.roleId === id && !sameJson(h, seasonRecord(role)))
   const uses: [string, boolean][] = [
     ["tasks", orphaned || mentions(s.nodes, id)],
     ["contacts", mentions(s.contacts, id)],
@@ -206,7 +259,6 @@ export function roleInUse(s: DemoState, role: Role, remaining: Role[]): string |
     ["events", mentions(s.events, id)],
     ["the onboarding checklist", mentions(s.org.onboardingChecklist, id)],
     ["Playbook questions", mentions(s.playbook, id)],
-    ["who can create events", mentions(s.org.settings.eventCreatorRoleIds, id)],
     ["its handoff and history", season.length > 0 || mentions(s.roleTerms, id) || mentions(s.handoffHistory, id) || s.archivedRoles.some(a => a.closedInto === id)],
     ["roles that report to it", remaining.some(r => r.reportsToId === id)],
   ]
@@ -240,22 +292,40 @@ export function whyRefused(s: DemoState, a: SaveAction): SaveRefusal | null {
   // The reducer refuses every Settings save from an incoming or former officer (coreReducer); say so, never "Saved".
   const viewer = s.people.find(p => p.id === s.viewerId)
   if (viewer && !isOfficer(viewer)) return { reason: "denied", message: viewer.leftOn ? "Former officers can no longer change Settings." : "You can change these after your handover." }
+  if (a.type === "saveReminderDelay") {
+    if (!viewer || a.personId !== viewer.id) return { reason: "denied", message: "Change your own reminder delay." }
+    return validPersonalDelay(a.days) ? null : invalid("Choose zero to fourteen calendar days.")
+  }
   if (a.type === "saveProfile") {
-    if (a.personId !== s.viewerId && a.invite !== s.org.inviteCode) return { reason: "denied", message: "You can change only your own preferences." }
-    if (!s.people.some(p => p.id === a.personId)) return invalid("That person is no longer in the club.")
-    const error = a.patch && typeof a.patch === "object" ? validateProfile(a.patch) : "Nothing to save."
+    if (a.personId !== s.viewerId && (a.fieldsOnly || !a.invite || a.invite !== s.org.inviteCode)) return { reason: "denied", message: "You can change only your own preferences." }
+    const person = s.people.find(p => p.id === a.personId)
+    if (!person) return invalid("That person is no longer in the club.")
+    if (!a.patch || typeof a.patch !== "object" || Array.isArray(a.patch)) return invalid("Nothing to save.")
+    const patch = a.fieldsOnly ? { ...profilePatch(person), ...defined(a.patch) } : a.patch
+    const error = validateProfile(patch)
     if (error) return invalid(error)
-    return invalid(s.people.some(p => p.id !== a.personId && p.name.toLowerCase() === a.patch.name.trim().toLowerCase()) ? "Choose a distinct fictional name." : null)
+    return invalid(s.people.some(p => p.id !== a.personId && p.name.toLowerCase() === patch.name.trim().toLowerCase()) ? "Choose a distinct fictional name." : null)
   }
   if (a.type === "saveAvailability") {
     if (a.personId !== s.viewerId || !s.people.some(p => p.id === a.personId)) return { reason: "denied", message: "You can change only your own free times." }
     return invalid(validateAvailability(a.overrides))
   }
-  const capability: Capability = a.type === "saveRoles" || a.type === "saveDirectory" ? "roles.edit" : "club.edit"
+  if (a.type === "saveCalendarLink") {
+    const person = s.people.find(p => p.id === a.personId)
+    if (a.personId !== s.viewerId || !person) return { reason: "denied", message: "You can change only your own calendar link." }
+    if (a.onlyIfUnset === true && person.calendarLink !== undefined) return invalid("A calendar preference was already saved.")
+    return invalid(typeof a.link === "string" && (a.link === "" || looksLikeCalendarLink(a.link)) ? null : "Use a Google secret iCal address or an iCloud link.")
+  }
+  // The president's seat, read directly and never through `can`, so no change to the map can give this away (DECISIONS §1.1).
+  if (a.type === "savePermissions") {
+    if (!isPresidentAs(s)) return { reason: "denied", message: PRESIDENT_ONLY_PERMISSIONS_MESSAGE }
+    return invalid(a.permissions === null || cleanPermissionMap(s, a.permissions, a.explicitOverrides === true) ? null : "Choose roles from the list.")
+  }
+  const capability: Capability = a.type === "saveRoles" || a.type === "saveDirectory" ? "roles.edit" : a.type === "saveClubRules" ? "reminders.edit" : "club.edit"
   if (!can(s, capability)) return { reason: "denied", message: LEADS_ONLY_MESSAGE }
   switch (a.type) {
-    case "saveClubProfile": return invalid(clubProfileProblem(s, a.profile))
-    case "saveRoles": return invalid(rolesProblem(s, a.roles))
+    case "saveClubProfile": return invalid(clubProfileProblem(s, a.profile, a.expected))
+    case "saveRoles": return invalid(rolesProblem(s, a.roles) ?? (a.teams !== undefined || a.roleTeams !== undefined ? teamsProblem(s, a.roles, a.teams ?? s.org.workflowTeams, a.roleTeams ?? s.org.workflowRoleTeams ?? {}) : null))
     case "saveDirectory": return invalid(directoryProblem(s, a.entries)?.message ?? null)
     case "saveClubRules": return invalid(clubRulesProblem(s, a.rules))
     default: return invalid("Nothing to save.")
@@ -302,18 +372,26 @@ function cleanRules(s: DemoState, settings: OrgSettings): OrgSettings {
 }
 
 /** Settings → Club: name, mission, goals and planning notes. */
-export function saveClubProfile(s: DemoState, profile: Partial<ClubProfile>): DemoState {
-  if (whyRefused(s, { type: "saveClubProfile", profile })) return s
+export function saveClubProfile(s: DemoState, profile: Partial<ClubProfile>, expected?: Partial<ClubProfile>): DemoState {
+  if (whyRefused(s, { type: "saveClubProfile", profile, expected })) return s
   const m = mergedProfile(s, profile)
   return { ...s, org: { ...s.org, name: m.name.trim(), mission: m.mission.trim(), goals: structuredClone(m.goals), workspace: { ...s.org.workspace, planningNotes: m.planningNotes } } }
 }
-/** Settings → People & roles: the roles only (titles, functions, reporting lines, duties; adding open roles and removing unused open ones). */
-export function saveRoles(s: DemoState, roles: Role[]): DemoState {
-  if (whyRefused(s, { type: "saveRoles", roles })) return s
+/** Settings → People & teams: the roles (titles, functions, reporting lines, duties; adding open roles and removing unused open ones) and the teams. */
+export function saveRoles(s: DemoState, roles: Role[], teams?: WorkflowTeam[], roleTeams?: Record<string, string>): DemoState {
+  if (whyRefused(s, { type: "saveRoles", roles, teams, roleTeams })) return s
+  const changed = withRoles(s, roles)
+  // Teams alone change no role, task or event: nothing to schedule again (the old Workflow › Teams save never touched them either).
+  const rolesSame = sameJson(changed.roles, s.roles)
+  const next = rolesSame ? s : changed
+  const placed = teams !== undefined || roleTeams !== undefined
+    ? withTeams(next, teams ?? s.org.workflowTeams ?? [], roleTeams ?? s.org.workflowRoleTeams ?? {}, s.roles)
+    : withDefaultTeams(next, s.roles)
+  if (rolesSame) return placed
   // A role added while a handoff season is open joins the season.
-  return syncSeasonRoles(applySchedule(withRoles(s, roles)))
+  return syncSeasonRoles(applySchedule(placed))
 }
-/** Settings → People & roles → directory: officers' name, email, phone and ASU ID. Nothing else about a person changes here. */
+/** Settings → People & teams → directory: officers' name, email, phone and ASU ID. Nothing else about a person changes here. */
 export function saveDirectory(s: DemoState, entries: DirectoryEntry[]): DemoState {
   if (whyRefused(s, { type: "saveDirectory", entries })) return s
   const people = s.people.map(p => {
@@ -324,7 +402,17 @@ export function saveDirectory(s: DemoState, entries: DirectoryEntry[]): DemoStat
   })
   return { ...s, people }
 }
-/** Settings → Reminders & deadlines and Permissions: the OrgSettings numbers, the reminder mode and who can create events. */
+/**
+ * Settings › Permissions: who holds each grantable right, as a map of right → roles (DECISIONS §5). The president only; null goes back to
+ * the recommended seats. Explicit snapshots distinguish a custom grant from an inherited recommendation even when the seats coincide.
+ */
+export function savePermissions(s: DemoState, permissions: PermissionMap | null, explicitOverrides?: true): DemoState {
+  if (whyRefused(s, { type: "savePermissions", permissions, explicitOverrides })) return s
+  const next = permissions === null ? {} : cleanPermissionMap(s, permissions, explicitOverrides === true)!
+  if (sameJson(next, s.org.settings.permissions)) return s
+  return { ...s, org: { ...s.org, settings: { ...s.org.settings, permissions: next } } }
+}
+/** Settings → Reminders: the OrgSettings numbers and the reminder mode. */
 export function saveClubRules(s: DemoState, rules: Partial<ClubRules>): DemoState {
   if (whyRefused(s, { type: "saveClubRules", rules })) return s
   return applySchedule({ ...s, org: { ...s.org, settings: cleanRules(s, mergeRules(s.org.settings, rules)) } })
@@ -334,14 +422,43 @@ export function saveAvailability(s: DemoState, personId: string, overrides: Reco
   if (whyRefused(s, { type: "saveAvailability", personId, overrides })) return s
   return { ...s, people: s.people.map(p => p.id === personId ? { ...p, availabilityOverrides: { ...overrides } } : p) }
 }
-/** The store's reducer for the five part saves. */
+/** Calendar sync: the viewer's own calendar link, trimmed; "" removes it and stays "" so an older browser copy is never brought back. */
+export function saveCalendarLinkFor(s: DemoState, personId: string, link: string, onlyIfUnset?: true): DemoState {
+  if (whyRefused(s, { type: "saveCalendarLink", personId, link, onlyIfUnset })) return s
+  const next = link.trim()
+  if (s.people.find(p => p.id === personId)?.calendarLink === next) return s
+  return { ...s, people: s.people.map(p => p.id === personId ? { ...p, calendarLink: next } : p) }
+}
+/**
+ * The one-time move of a calendar link that an earlier build kept in this browser (src/lib/calendarLink.ts) into the state, for each
+ * person who never set one here (`calendarLink` absent). `read` gives the browser copy for a person id. Returns the same object when
+ * nothing moves. Only a valid link moves.
+ */
+export function withLocalCalendarLinks(s: DemoState, read: (personId: string) => string): DemoState {
+  if (!Array.isArray(s?.people)) return s
+  let moved = false
+  const people = s.people.map(p => {
+    if (!p || p.calendarLink !== undefined) return p
+    const link = read(p.id).trim()
+    if (!link || !looksLikeCalendarLink(link)) return p
+    moved = true
+    return { ...p, calendarLink: link }
+  })
+  return moved ? { ...s, people } : s
+}
+/** The store's reducer for the part saves. */
 export function applySectionSave(s: DemoState, a: SectionSaveAction): DemoState {
   switch (a.type) {
-    case "saveClubProfile": return saveClubProfile(s, a.profile)
-    case "saveRoles": return saveRoles(s, a.roles)
+    case "saveClubProfile": return saveClubProfile(s, a.profile, a.expected)
+    case "saveRoles": return saveRoles(s, a.roles, a.teams, a.roleTeams)
     case "saveDirectory": return saveDirectory(s, a.entries)
     case "saveClubRules": return saveClubRules(s, a.rules)
+    case "saveReminderDelay":
+      if (whyRefused(s, a)) return s
+      return { ...s, people: s.people.map(p => p.id === a.personId ? { ...p, latestStartReminderDelay: a.days } : p) }
     case "saveAvailability": return saveAvailability(s, a.personId, a.overrides)
+    case "saveCalendarLink": return saveCalendarLinkFor(s, a.personId, a.link, a.onlyIfUnset)
+    case "savePermissions": return savePermissions(s, a.permissions, a.explicitOverrides)
     default: return s
   }
 }
@@ -352,7 +469,7 @@ export function applySectionSave(s: DemoState, a: SectionSaveAction): DemoState 
  * withdrawn workspace and settings fields as stored.
  */
 export function saveClubSettings(s: DemoState, d: ClubDraft, defaults: OrgSettings): DemoState {
-  if (!canLead(s) || validateClub(d) || validateDefaults(defaults, s)) return s
+  if (!can(s, "club.edit") || !can(s, "roles.edit") || !can(s, "reminders.edit") || validateClub(d) || validateDefaults(defaults, s)) return s
   // Leads may add vacant roles and update the shared officer directory, but cannot move officers or change private profile fields.
   if (rolesProblem(s, d.roles) || d.people.some(p => !s.people.some(old => old.id === p.id && old.roleId === p.roleId))) return s
   const people = s.people.map(p => {
@@ -367,22 +484,32 @@ export function saveClubSettings(s: DemoState, d: ClubDraft, defaults: OrgSettin
 
 /** The president edits the club's event workflow. It applies to events made from now on; events already made keep their steps. */
 export function saveWorkflow(s: DemoState, steps: StepTemplate[], branches = s.org.eventWorkflow?.branches): DemoState {
-  if (!canLead(s) || validateWorkflow(steps, s.roles, branches)) return s
+  if (!can(s, "workflow.edit") || validateWorkflow(steps, s.roles, branches)) return s
   const owned = withOwners(steps, s.roles)
   return { ...s, org: { ...s.org, eventWorkflow: { steps: owned, ...(branches ? { branches: structuredClone(branches) } : {}), updatedOn: s.today, summary: describeWorkflow(owned) } } }
 }
 /** Back to the standard event workflow. */
 export function resetWorkflow(s: DemoState): DemoState {
-  if (!canLead(s)) return s
+  if (!can(s, "workflow.edit")) return s
   const { eventWorkflow: _gone, ...org } = s.org
   return { ...s, org }
 }
 
 /** A person's own preferences (or, with the club's invite code, a joining member's). One-off availability is saveAvailability's and is kept. */
-export function saveProfile(s: DemoState, personId: string, patch: ProfilePatch, invite?: string): DemoState {
-  if (whyRefused(s, { type: "saveProfile", personId, patch, invite })) return s
-  const clean: ProfilePatch = { asuId: patch.asuId ?? "", name: patch.name.trim(), email: patch.email.trim(), phone: patch.phone.trim(), channels: patch.channels, remindAt: patch.remindAt, busyWeeks: [...new Set(patch.busyWeeks)], careerGoal: patch.careerGoal, interests: patch.interests, expectations: patch.expectations, personalBufferDays: patch.personalBufferDays, personalBufferEnabled: patch.personalBufferEnabled, freeSlots: patch.freeSlots, weeklyAvailabilityHistory: patch.weeklyAvailabilityHistory ?? [] }
-  return applySchedule({ ...s, people: s.people.map(p => p.id === personId ? { ...p, ...clean, setupCompletedOn: s.today } : p) })
+export function saveProfile(s: DemoState, action: ProfileSaveAction): DemoState
+export function saveProfile(s: DemoState, personId: string, patch: ProfilePatch, invite?: string): DemoState
+export function saveProfile(s: DemoState, input: ProfileSaveAction | string, full?: ProfilePatch, invite?: string): DemoState {
+  const action: ProfileSaveAction = typeof input === "string" ? { type: "saveProfile", personId: input, patch: full!, invite } : input
+  if (whyRefused(s, action)) return s
+  const { personId, patch } = action
+  const person = s.people.find(p => p.id === personId)!
+  const filled = action.fieldsOnly ? { ...profilePatch(person), ...defined(patch) } : action.patch
+  const clean: ProfilePatch = { asuId: filled.asuId ?? "", name: filled.name.trim(), email: filled.email.trim(), phone: filled.phone.trim(), channels: filled.channels, remindAt: filled.remindAt, busyWeeks: [...new Set(filled.busyWeeks)], careerGoal: filled.careerGoal, interests: filled.interests, expectations: filled.expectations, personalBufferDays: filled.personalBufferDays, personalBufferEnabled: filled.personalBufferEnabled, freeSlots: filled.freeSlots, weeklyAvailabilityHistory: filled.weeklyAvailabilityHistory ?? [] }
+  const changed = action.fieldsOnly
+    ? Object.fromEntries(Object.keys(defined(patch)).filter(key => Object.hasOwn(clean, key)).map(key => [key, clean[key as keyof ProfilePatch]]))
+    : { ...clean, setupCompletedOn: s.today }
+  if (action.fieldsOnly && Object.entries(changed).every(([key, value]) => sameJson(person[key as keyof Person], value))) return s
+  return applySchedule({ ...s, people: s.people.map(p => p.id === personId ? { ...p, ...changed } : p) })
 }
 
 /**
@@ -391,10 +518,12 @@ export function saveProfile(s: DemoState, personId: string, patch: ProfilePatch,
  * `reminderMode` is stored as org.settings.reminderMode. Without one (null or undefined) the new club gets DEFAULT_REMINDER_MODE,
  * "I review, Platypus sends" (S2, Juanxi 2026-11-22); a club set up again never keeps an older answer. Any other value refuses the setup.
  */
-export function completeSetup(s: DemoState, d: ClubDraft, rawEvent: unknown, eventDate: string, inviteCode: string, taskDueDays?: number, clubBufferBusinessDays?: number, workflow?: StepTemplate[], reminderMode?: ReminderMode | null, branches?: WorkflowBranch[]): DemoState {
+export function completeSetup(s: DemoState, d: ClubDraft, rawEvent: unknown, eventDate: string, inviteCode: string, taskDueDays?: number, clubBufferBusinessDays?: number, workflow?: StepTemplate[], requestedMode?: ReminderMode | LegacyReminderMode | null, branches?: WorkflowBranch[]): DemoState {
   const planned = rawEvent !== null && rawEvent !== undefined
   if (!canLead(s) || validateClub(d) || (planned && (!validDate(eventDate) || eventDate < s.today)) || !/^[a-f0-9-]{36}$/i.test(inviteCode)) return s
-  if (reminderMode !== undefined && reminderMode !== null && !isReminderMode(reminderMode)) return s
+  // The withdrawn "I review, then I send" (an older client, or a club set up again) becomes "I review, then Platypus sends" (DECISIONS §7a).
+  const reminderMode = requestedMode === undefined || requestedMode === null ? requestedMode : currentReminderMode(requestedMode)
+  if (requestedMode !== undefined && requestedMode !== null && !reminderMode) return s
   if (taskDueDays !== undefined && !validTaskDueDays(taskDueDays)) return s
   // The same days early Settings accepts (0 to 10); the walkthrough's buttons are only quick picks.
   if (clubBufferBusinessDays !== undefined && !validClubBuffer(clubBufferBusinessDays)) return s
@@ -406,9 +535,10 @@ export function completeSetup(s: DemoState, d: ClubDraft, rawEvent: unknown, eve
     const { op: _kind, ...fields } = op
     event = { ...fields, id: `setup-event-${s.org.id}`, date: eventDate, goalId: d.goals[0]?.id ?? null, playbookId: "seo-event", ...(branches ? { workflowBranches: structuredClone(branches) } : {}) }
   }
-  const people = d.people.map(p => ({ ...p, name: p.name.trim() }))
   const roles = orderRoles(d.roles.map(r => ({ ...r, displayName: r.displayName.trim() })))
   const president = roles.find(r => r.fn === "president")!
+  // The founder has finished their setup: they hold their seat (src/data/seats.ts). Officers they named join later, on their own welcome.
+  const people = d.people.map(p => ({ ...p, name: p.name.trim(), ...(p.id === president.holderId ? { setupCompletedOn: p.setupCompletedOn ?? s.today } : {}) }))
   const steps = workflow ? withOwners(workflow, roles) : undefined
   const nodes = event ? buildEventNodes(event, roles, steps ? { steps, branches } : {}).map(n => ({ ...n, assignedOn: s.today, ownerVersion: 0 })) : []
   // A confirmed new workspace must not inherit the withdrawn prototype's archived identity.
@@ -425,6 +555,7 @@ export function completeSetup(s: DemoState, d: ClubDraft, rawEvent: unknown, eve
   // (they would feed "Start from your handoff notes") or its onboarding checklist (role IDs). Role terms restart from the new holders.
   delete cleanWorkspace.playbook
   delete cleanWorkspace.handoffHistory
+  delete cleanWorkspace.presidentHandoffReviews
   delete cleanOrg.onboardingChecklist
   // A new club starts with the default handover reading list (the six school documents), not the prior club's links.
   delete cleanOrg.handoverReadings
@@ -435,6 +566,7 @@ export function completeSetup(s: DemoState, d: ClubDraft, rawEvent: unknown, eve
   delete cleanOrg.workflowTeams
   delete cleanOrg.workflowPresetTeamIds
   delete cleanOrg.workflowRoleTeams
+  delete cleanOrg.lastTeamDeletion
   delete cleanOrg.board
   const settings: OrgSettings = {
     ...structuredClone(DEFAULT_ORG_SETTINGS),
@@ -449,9 +581,9 @@ export function completeSetup(s: DemoState, d: ClubDraft, rawEvent: unknown, eve
  * Start workspace (P3-A): the participant's club from setup, plus the sample scenario (three event templates, board tasks, risks, school-rule Playbook questions,
  * funding, contacts, handoff season) moved onto the participant's roles and officers. A refused setup changes nothing.
  */
-export function startWorkspace(s: DemoState, d: ClubDraft, rawEvent: unknown, eventDate: string, inviteCode: string, taskDueDays?: number, clubBufferBusinessDays?: number, workflow?: StepTemplate[], reminderMode?: ReminderMode | null, branches?: WorkflowBranch[]): DemoState {
+export function startWorkspace(s: DemoState, d: ClubDraft, rawEvent: unknown, eventDate: string, inviteCode: string, taskDueDays?: number, clubBufferBusinessDays?: number, workflow?: StepTemplate[], reminderMode?: ReminderMode | LegacyReminderMode | null, branches?: WorkflowBranch[], withSample = true): DemoState {
   const club = completeSetup(s, d, rawEvent, eventDate, inviteCode, taskDueDays, clubBufferBusinessDays, workflow, reminderMode, branches)
-  if (club === s) return s
+  if (club === s || !withSample) return club
   const sample = seedDemo(club.today, "v2")
   // Sample task IDs can repeat in a new club. Give its private drafts and signed task links a fresh key.
   return withSampleScenario({ ...club, demoLinkKey: sample.demoLinkKey }, sample)

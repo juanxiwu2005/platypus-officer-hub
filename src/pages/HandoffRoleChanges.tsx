@@ -51,13 +51,16 @@ export function StarterQuestions({ roleId }: { roleId: string }) {
   </div>
 }
 
+// Settings redesign acceptance round 1 (ACCEPTANCE_FIX_PLAN.md §1.1 P3).
+export const ROLE_TOOLS_ENABLED = false
+
 /**
  * Settings → Roles & teams, under the selected role in the inspector (Juanxi, 2026-11-29): change the role, and for a role
  * with no history yet, its starter questions. Both stay folded so the inspector stays short. Presidents and vice presidents only.
  */
 export function RoleTools({ roleId }: { roleId: string }) {
   const { state } = useStore(); const { canNudge } = useViewer()
-  if (!canNudge || !state.roles.some(r => r.id === roleId)) return null
+  if (!ROLE_TOOLS_ENABLED || !canNudge || !state.roles.some(r => r.id === roleId)) return null
   const d = roleDossier(state, roleId)
   const fresh = !d.blocks.inFlight.length && !d.blocks.people.length
   return <>
@@ -71,7 +74,7 @@ export function ClosedRoles() {
   const { state } = useStore()
   if (!state.archivedRoles.length) return null
   const name = (id: string | null) => state.roles.find(r => r.id === id)?.displayName ?? state.archivedRoles.find(r => r.id === id)?.displayName ?? "another role"
-  // A sub-group of Settings › People & roles: a subheading, not another card (Settings overhaul, "Section contract").
+  // A sub-group of Settings › People & teams: a subheading, not another card (Settings overhaul, "Section contract").
   return <section className="rt-closed" data-testid="closed-roles" aria-label="Closed roles">
     <h3>Closed roles</h3>
     <ul className="small">{state.archivedRoles.map(r => <li key={r.id}>{r.displayName} · closed {fmtShort(r.archivedOn)} · work moved to {name(r.closedInto)}{r.formerNames?.length ? ` · formerly ${r.formerNames.map(f => f.name).join(", ")}` : ""}</li>)}</ul>

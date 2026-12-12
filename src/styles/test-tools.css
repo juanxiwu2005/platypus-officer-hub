@@ -1,0 +1,51 @@
+/* Test tools (docs/settings-redesign/DECISIONS.md §10): the Test pill at the top right of every page and its dialog.
+   The pill keeps the Demo pill's look (.demo-pill) and the dialog the menu's motion (.menu, DX-10); this file only lays out
+   the dialog's sections: View as (one row per seat), Club data and Clock, each club change with a confirm step. */
+.test-pill { display: inline-flex; align-items: center; gap: var(--s2); }
+.test-pill svg { width: 14px; height: 14px; flex: none; }
+.test-pill.on { border-color: var(--accent); }
+
+.menu.test-pop { width: 320px; max-height: min(80vh, 640px); overflow: auto; overscroll-behavior: contain; }
+.test-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--s4); }
+.test-head p { margin: 0; }
+.test-title { font-weight: 700; font-size: var(--fs-md); color: var(--ink); }
+.test-sec { display: grid; gap: var(--s3); padding-top: var(--s4); border-top: 1px solid var(--line); }
+.test-h { margin: 0; font-size: var(--fs-xs); font-weight: 700; color: var(--muted); }
+
+.test-seats { display: grid; gap: var(--s1); }
+.test-seat {
+  display: flex;
+  align-items: center;
+  gap: var(--s4);
+  min-height: 32px;
+  padding: var(--s2) var(--s3);
+  border: 1px solid transparent;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.test-seat:hover { background: var(--surface-2); }
+.test-seat[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }
+.test-seat.open { cursor: default; color: var(--muted); }
+.test-seat.open:hover { background: transparent; }
+.test-seat-text { display: grid; min-width: 0; }
+.test-seat-name { display: flex; align-items: center; gap: var(--s2); font-size: var(--fs-sm); font-weight: 600; overflow-wrap: anywhere; }
+/* Not the solid status pill: on the pressed seat's soft accent it needs its own surface to keep its contrast. */
+.test-you { flex: none; border: 1px solid var(--accent); background: var(--surface); color: var(--accent-ink); }
+
+.test-act { display: flex; align-items: center; justify-content: space-between; gap: var(--s4); }
+.test-act p { margin: 0; }
+.test-act-label { font-size: var(--fs-sm); font-weight: 600; color: var(--ink); }
+.test-act .btn { flex: none; }
+.test-confirm { display: grid; gap: var(--s3); padding: var(--s4); border-radius: var(--r-sm); background: var(--surface-2); }
+.test-clock { flex-wrap: wrap; }
+.test-date { flex-wrap: wrap; }
+.test-error { margin: 0; color: var(--late); }
+.test-pop .switch { font-size: var(--fs-sm); }
+
+@media (max-width: 600px) {
+  .menu.test-pop { max-height: calc(100vh - 80px); }
+}

@@ -6,7 +6,8 @@ import { ensureWorkflowPresetTeams } from "../data/workflowTeamDefaults"
 import { addDays } from "../lib/dates"
 import { draftEventNodes, validateReview, type HumanInputs } from "../data/changeReview"
 import { sanitizeOps } from "../lib/commands"
-import { teamLeadChoices, teamMembers } from "../data/teamLeads"
+import { getWorkflowTemplates } from "../data/workflowTemplates"
+import { teamLeadChoices, teamLeadOf, teamMembers } from "../data/teamLeads"
 import type { DemoState } from "../data/types"
 import type { ChatCard } from "../lib/assistant"
 
@@ -39,7 +40,7 @@ beforeEach(() => { store.state = base })
 afterEach(cleanup)
 
 describe("team lead choices", () => {
-  it("lists each team with work in the event, its current members, and the member the workflow gives most tasks as default", () => {
+  it("lists each team with work in the event, its current members, and the first staffed team role as fallback", () => {
     expect(teamMembers(base, ops)).toEqual(["jordan", "priya"])
     const op = sanitizeOps([{ name: "Pitch Workshop", op: "create_event" }], base)[0]
     const human: HumanInputs = { date, workflowTemplateId: "standard-event", workflowTemplateVersion: 1 }
@@ -47,26 +48,66 @@ describe("team lead choices", () => {
     expect(operations).toMatchObject({ name: "Operations", members: ["jordan", "priya"], defaultLeadId: "jordan" })
     expect(operations.steps).toBeGreaterThan(1)
   })
+  it("defaults to the officer of the team's lead role, set in Settings › People & teams (DECISIONS §4)", () => {
+    const led = { ...base, org: { ...base.org, workflowTeams: base.org.workflowTeams!.map(team => team.id === ops ? { ...team, leadRoleId: "r-sec" } : team) } }
+    const op = sanitizeOps([{ name: "Pitch Workshop", op: "create_event" }], led)[0]
+    const human: HumanInputs = { date, workflowTemplateId: "standard-event", workflowTemplateVersion: 1 }
+    expect(teamLeadChoices(led, draftEventNodes(led, op, human)).find(item => item.teamId === ops)!.defaultLeadId).toBe("priya")
+    // A lead role whose officer is not in the team (or not seated) falls back to the first staffed member.
+    const away = { ...led, org: { ...led.org, workflowTeams: led.org.workflowTeams!.map(team => team.id === ops ? { ...team, leadRoleId: "r-fin" } : team) } }
+    expect(teamLeadChoices(away, draftEventNodes(away, op, human)).find(item => item.teamId === ops)!.defaultLeadId).toBe("jordan")
+  })
 })
 
 describe("creating an event with team leads", () => {
-  it("gives every task of a team to its lead and records the leads on the event", () => {
-    const next = create(base, { [ops]: "priya" })
+  it("gives dynamic tasks to the event lead and preserves fixed owners from a saved workflow", () => {
+    const templates = getWorkflowTemplates(base).map(template => ({
+      ...template,
+      versions: template.versions.map(version => ({
+        ...version,
+        steps: version.steps.map(step => step.key === "plan" ? { ...step, ownerRoleId: null, teamDefaultOwner: true as const } : step),
+      })),
+    }))
+    const dynamic = { ...base, org: { ...base.org, workflowTemplates: templates } }
+    const next = create(dynamic, { [ops]: "maya" })
     const event = next.events.find(item => item.id === "made:0")!
-    expect(event.teamLeads).toMatchObject({ [ops]: "priya", [teamId("Finance")]: "maya" })
-    expect(tasksOf(next, ops).length).toBeGreaterThan(1)
-    expect(tasksOf(next, ops).every(node => node.ownerId === "priya" && node.status === "accepted")).toBe(true)
-    expect(tasksOf(next, teamId("Finance")).every(node => node.ownerId === "maya")).toBe(true)
+    expect(event.teamLeads).toMatchObject({ [ops]: "maya", [teamId("Finance")]: "maya" })
+    expect(tasksOf(next, ops).find(node => node.stepKey === "plan")).toMatchObject({ ownerId: "maya", status: "accepted" })
+    expect(tasksOf(next, ops).some(node => node.stepKey !== "plan" && node.ownerId === "jordan")).toBe(true)
   })
   it("keeps the workflow's owners when no leads are given, as the review card does", () => {
     const next = create(base)
     expect(next.events.find(item => item.id === "made:0")!.teamLeads).toBeUndefined()
     expect(new Set(tasksOf(next, ops).map(node => node.ownerId))).toEqual(new Set(["jordan", "priya"]))
   })
-  it("takes any current officer as a team's lead, refuses anyone else, before anything is drafted", () => {
+  it("offers and accepts the same lead choices as the saved-workflow resolver", () => {
+    const advisor = { ...base.people.find(person => person.id === "maya")!, id: "fixture-advisor", roleId: "fixture-advisor-role", name: "Fictional Advisor", setupCompletedOn: base.today }
+    const setup = {
+      ...base,
+      org: { ...base.org, setupCompletedOn: base.today },
+      people: [...base.people.map(person => ({ ...person, setupCompletedOn: person.id === "maya" ? null : base.today })), advisor],
+      roles: [...base.roles, { id: advisor.roleId, displayName: "Faculty Advisor", fn: "advisor" as const, holderId: advisor.id, reportsToId: null, duties: "Advise the fictional club" }],
+    }
+    const op = sanitizeOps([{ name: "Pitch Workshop", op: "create_event" }], setup)[0]
+    const human: HumanInputs = { date, workflowTemplateId: "standard-event", workflowTemplateVersion: 1 }
+    const operations = teamLeadChoices(setup, draftEventNodes(setup, op, human)).find(item => item.teamId === ops)!
+    // An officer who has not joined yet can be chosen (Juanxi 2026-12-11); an advisor still cannot.
+    expect(operations.others).toContain("maya")
+    expect(operations.defaultLeadId).not.toBe("maya")
+    expect(operations.others).not.toContain(advisor.id)
+    expect(validateReview(setup, op, { ...human, teamLeads: { [ops]: "maya" } })).toBeNull()
+    const unjoined = create(setup, { [ops]: "maya" })
+    expect(unjoined.events.find(item => item.id === "made:0")!.teamLeads?.[ops]).toBe("maya")
+    expect(tasksOf(unjoined, ops).filter(node => node.ownerId === "maya").every(node => node.status === "unclaimed")).toBe(true)
+    expect(validateReview(setup, op, { ...human, teamLeads: { [ops]: advisor.id } })).toMatch(/Choose a current officer/)
+    const next = create(setup, { [ops]: "priya" })
+    const task = tasksOf(next, ops)[0]
+    expect(teamLeadOf(next, task)).toBe("priya")
+  })
+  it("takes eligible officers from other teams as a team's lead, refuses anyone else, before anything is drafted", () => {
     const next = create(base, { [ops]: "maya" })
     expect(next.events.find(item => item.id === "made:0")!.teamLeads?.[ops]).toBe("maya")
-    expect(tasksOf(next, ops).every(node => node.ownerId === "maya")).toBe(true)
+    expect(tasksOf(next, ops).every(node => node.ownerId === "jordan" || node.ownerId === "priya")).toBe(true)
     expect(eventFromForm(base, form(), choice, "x", { [ops]: "nobody" })).toEqual({ error: "Choose a current officer to lead the Operations team." })
     const op = sanitizeOps([{ name: "Pitch Workshop", op: "create_event" }], base)[0]
     expect(validateReview(base, op, { date, workflowTemplateId: "standard-event", workflowTemplateVersion: 1, teamLeads: { [ops]: "jordan" } })).toBeNull()
@@ -77,7 +118,7 @@ describe("a team lead hands out the team's tasks", () => {
   const made = () => create(base, { [ops]: "priya" })
   it("lets the lead give an open team task to a teammate, who is told", () => {
     const s = { ...made(), viewerId: "priya" }
-    const task = tasksOf(s, ops)[0]
+    const task = tasksOf(s, ops).find(node => node.ownerId === "priya")!
     const next = reducer(s, { type: "assignTeamTask", nodeId: task.id, ownerId: "jordan" })
     expect(next.nodes.find(node => node.id === task.id)).toMatchObject({ ownerId: "jordan", status: "accepted" })
     expect(next.notifications.some(notice => notice.nodeId === task.id && notice.recipientId === "jordan")).toBe(true)
@@ -105,6 +146,20 @@ describe("the New event form", () => {
     expect([...select.querySelectorAll("option")].some(o => o.textContent === "Maya Chen")).toBe(true)
     fireEvent.change(select, { target: { value: "priya" } })
     fireEvent.click(screen.getByRole("button", { name: "Review event" }))
-    expect(done).toHaveBeenCalledWith(expect.anything(), expect.anything(), expect.objectContaining({ [ops]: "priya", [teamId("Finance")]: "maya" }))
+    expect(done).toHaveBeenCalledWith(expect.anything(), expect.anything(), expect.objectContaining({ [ops]: "priya", [teamId("Finance")]: "maya" }), 1)
+  })
+
+  // Juanxi 2026-12-11: only he could be picked, because no other officer had finished joining yet.
+  it("folds the leads away and offers officers who have not joined, labelled as such", () => {
+    store.state = { ...base, org: { ...base.org, setupCompletedOn: base.today }, people: base.people.map(person => ({ ...person, setupCompletedOn: person.id === base.viewerId ? base.today : null })) }
+    render(<PlanForm card={form()} onDone={vi.fn(() => null)} />)
+    const more = screen.getByTestId("team-leads-more") as HTMLDetailsElement
+    expect(more.open).toBe(false)
+    expect(more.querySelector("summary")!.textContent).toMatch(/^Team leads · \d+ teams/)
+    const select = within(screen.getByRole("group", { name: "Team leads" })).getByLabelText("Operations lead") as HTMLSelectElement
+    expect([...select.querySelectorAll("option")].some(o => o.textContent === "Maya Chen (not joined yet)")).toBe(true)
+    expect(screen.queryByTestId("unjoined-lead-note")).toBeNull()
+    fireEvent.change(select, { target: { value: "maya" } })
+    expect(screen.getByTestId("unjoined-lead-note").textContent).toBe("A lead who has not joined yet gets their team's tasks in Not claimed until they join.")
   })
 })

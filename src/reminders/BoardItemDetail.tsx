@@ -6,7 +6,7 @@ import { useRail } from "../components/rail/RailContext"
 import { NudgeComposer } from "../components/NudgeComposer"
 import { Avatar } from "../components/ui"
 import { forecastFor } from "../engine/forecast"
-import { fmtShort } from "../lib/dates"
+import { addDays, fmtShort } from "../lib/dates"
 import { TaskProgress } from "../taskDetails/TaskProgress"
 import { digestCentre, firstName, reminderCentre, reminderRecordLabel, taskReminderSummary, type TaskReminderSummary } from "./centre"
 import type { DemoState, Node } from "../data/types"
@@ -14,7 +14,8 @@ import { boardItems, isOpenItem, waitingPhrase, type BoardItem } from "./board"
 import { PersonRow } from "./PersonRow"
 import { planTaskPath } from "./planEntry"
 import { isReminderRuntime } from "./runtime"
-import { setSeen, useSeen } from "./seen"
+import { hiddenAs, setArchived, setSeen, setSnoozed, useBoardMarks } from "./seen"
+import { ArchiveIcon, SnoozeIcon } from "./boardIcons"
 import "./board.css"
 import "./digest-centre.css"
 
@@ -24,20 +25,31 @@ const KIND: Record<BoardItem["kind"], string> = {
 }
 const DOT = { red: "tb-l-red", amber: "tb-l-amber", green: "tb-l-green" } as const
 
+/** Opening a task's Details for this long marks it read, as in an inbox (Juanxi, 2026-12-11). */
+export const AUTO_READ_MS = 5000
+const SNOOZES = [{ label: "Tomorrow", days: 1 }, { label: "In 3 days", days: 3 }, { label: "Next week", days: 7 }] as const
+/** Arrow keys walk the board while focus is on the board, in these Details or nowhere, and never in a field. */
+const arrowsWalk = (t: EventTarget | null) => !(t instanceof HTMLElement) || t === document.body
+  || (!!t.closest('[data-testid="traffic-board"],[data-testid="board-detail"]') && !t.isContentEditable && !/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))
+
 /**
  * Details for one tile of the traffic-light board (z1 v4, 2026-12-02), in the layout of Task Details: a small line with the
- * event and the situation, the title, one line with the date and the owner, one or two buttons, then History, collapsed.
- * Previous / Next walk every item on the board. Nothing here sends without its own Send button.
+ * event and the situation, the title, one line with the date and the owner, a row of inbox actions (read or unread, Archive,
+ * Snooze; the task name links to the task since Dec 12; Juanxi 2026-12-11), the task's own action, then History, collapsed. Previous / Next and the arrow keys
+ * walk the items on the board. Nothing here sends without its own Send button.
  */
 export default function BoardItemDetail({ id }: { id: string }) {
   const { state, tryDispatch, getState, persistenceFailed } = useStore()
   const { person } = useViewer()
   const rail = useRail()
-  const seen = useSeen()
+  const marks = useBoardMarks()
+  const seen = marks.seen
   const q = useMemo(() => reminderCentre(state), [state])
   const dc = useMemo(() => digestCentre(state, q), [state, q])
   const forecast = useMemo(() => forecastFor(state), [state])
-  const items = useMemo(() => boardItems(state, q, dc, seen), [state, q, dc, seen])
+  const all = useMemo(() => boardItems(state, q, dc, seen), [state, q, dc, seen])
+  // Archived and snoozed items are off the board; the one open here stays reachable so it can be moved back.
+  const items = useMemo(() => all.filter(x => x.id === id || !hiddenAs(x.seenKey, marks, state.today)), [all, id, marks, state.today])
   // An email that was just sent moves to green; its Details follow it.
   const live = items.find(x => x.id === id) ?? (id.startsWith("mail:") ? items.find(x => x.id === `sent:${id.slice(5)}`) : undefined)
   const last = useRef<BoardItem | undefined>(live)
@@ -49,7 +61,28 @@ export default function BoardItemDetail({ id }: { id: string }) {
   const [composing, setComposing] = useState(false)
   const [note, setNote] = useState("")
   const [acted, setActed] = useState(false)
-  useEffect(() => { setComposing(false); setNote(""); setActed(false) }, [id])
+  const [snoozeOpen, setSnoozeOpen] = useState(false)
+  useEffect(() => { setComposing(false); setNote(""); setActed(false); setSnoozeOpen(false) }, [id])
+  // Read after five seconds open, unless "Mark as unread" was pressed during this visit.
+  const keptUnread = useRef(new Set<string>())
+  const autoKey = item?.seenKey && !seen.has(item.seenKey) && !keptUnread.current.has(item.seenKey) ? item.seenKey : null
+  useEffect(() => {
+    if (!autoKey) return
+    const timer = window.setTimeout(() => setSeen(autoKey, true), AUTO_READ_MS)
+    return () => window.clearTimeout(timer)
+  }, [autoKey])
+  const navRef = useRef<(step: number) => void>(() => {})
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || !arrowsWalk(e.target)) return
+      const step = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 0
+      if (!step) return
+      e.preventDefault()
+      navRef.current(step)
+    }
+    window.addEventListener("keydown", onKey)
+    return () => window.removeEventListener("keydown", onKey)
+  }, [])
   if (!item) return <div className="bd"><p className="muted">This item is no longer on the board.</p></div>
   const node = item.nodeId ? state.nodes.find(n => n.id === item.nodeId) : undefined
   const event = node?.eventId ? state.events.find(e => e.id === node.eventId) : undefined
@@ -58,8 +91,24 @@ export default function BoardItemDetail({ id }: { id: string }) {
   const mail = !node
   const go = (to: number) => { const next = items[to]; if (next) rail.show({ kind: "reminderItem", id: next.id }) }
   const at = index >= 0 ? index : lastIndex.current
+  navRef.current = step => { const to = index >= 0 ? at + step : step > 0 ? Math.min(at, items.length - 1) : at - 1; if (to >= 0 && to < items.length) go(to) }
   const seenNow = !!item.seenKey && !isOpenItem(item, seen)
-  const markSeen = (on: boolean) => { if (item.seenKey) { setSeen(item.seenKey, on); setActed(on) } }
+  const hidden = hiddenAs(item.seenKey, marks, state.today)
+  const markSeen = (on: boolean) => {
+    if (!item.seenKey) return
+    if (!on) keptUnread.current.add(item.seenKey)
+    setSeen(item.seenKey, on)
+  }
+  // Archive and Snooze take the item off the board and open the next one, as an inbox does.
+  const leave = (apply: () => void) => {
+    const rest = items.filter(x => x.id !== item.id)
+    const next = rest[Math.min(at, rest.length - 1)]
+    apply()
+    if (next) rail.show({ kind: "reminderItem", id: next.id }); else rail.closeDetail()
+  }
+  const archive = () => item.seenKey && leave(() => setArchived(item.seenKey!, true))
+  const snooze = (days: number) => item.seenKey && leave(() => setSnoozed(item.seenKey!, addDays(state.today, days)))
+  const moveBack = () => { if (!item.seenKey) return; if (hidden?.kind === "snoozed") setSnoozed(item.seenKey, null); else setArchived(item.seenKey, false) }
   const planPath = node ? node.eventId ? planTaskPath(node.eventId, node.id) : `/tasks?node=${encodeURIComponent(node.id)}` : null
   const summary = node ? taskReminderSummary(state, node.id) : null
   // The owner's email for today, when this task is already in it (one email per person per day).
@@ -83,8 +132,21 @@ export default function BoardItemDetail({ id }: { id: string }) {
       : "This review was not saved. Check the current assignment and browser saving.")
   }
   const remindButton = (primary: boolean) => <button type="button" className={`btn small${primary ? " btn-primary" : " btn-quiet"}`} data-testid="board-remind" onClick={() => setComposing(true)}>Remind {first} now</button>
-  const seenLink = (primary: boolean) => <button type="button" className={`btn small${primary ? " btn-primary" : " btn-quiet"}`} data-testid="board-seen" onClick={() => markSeen(true)}>Mark as seen</button>
-  const planLink = planPath && <Link className="btn btn-quiet small" to={planPath}>Open in Plan</Link>
+  // Juanxi 2026-12-12: the task's name is the link to it (no separate Open in Plan button); Mark as read is a checkbox that
+  // stands apart from the other actions; Archive and Snooze are Gmail-style icon buttons with their names on hover.
+  const tools = node && item.seenKey && <div className="bd-tools" role="group" aria-label="Item actions" data-testid="board-tools">
+    <label className={`bd-read${seenNow ? " is-read" : ""}`}>
+      <input type="checkbox" data-testid="board-read" checked={seenNow} onChange={event => markSeen(event.target.checked)} />
+      <span>{seenNow ? "Read" : "Mark as read"}</span>
+    </label>
+    {!hidden && <button type="button" className="btn small bd-tool bd-icon" data-testid="board-archive" aria-label="Archive" title="Archive" onClick={archive}><ArchiveIcon /></button>}
+    {!hidden && <span className="bd-snooze">
+      <button type="button" className="btn small bd-tool bd-icon" data-testid="board-snooze" aria-label="Snooze" title="Snooze" aria-expanded={snoozeOpen} aria-controls="bd-snooze-menu" onClick={() => setSnoozeOpen(o => !o)}><SnoozeIcon /></button>
+      {snoozeOpen && <span id="bd-snooze-menu" className="bd-snooze-menu" role="group" aria-label="Snooze until">
+        {SNOOZES.map(o => <button key={o.days} type="button" className="btn small bd-tool" data-testid={`board-snooze-${o.days}`} onClick={() => snooze(o.days)}>{o.label} <span className="muted">{fmtShort(addDays(state.today, o.days))}</span></button>)}
+      </span>}
+    </span>}
+  </div>
   const composer = composing && node && <div className="bd-nudge" data-testid="board-composer">
     {inToday && ownerPerson
       ? <><p className="small muted">In {first}'s reminder draft today.</p>
@@ -94,38 +156,38 @@ export default function BoardItemDetail({ id }: { id: string }) {
   </div>
   let control: ReactNode = null
   if (mail && recipient) control = <ul className="dg-list"><PersonRow p={recipient} mode={q.mode} forecast={forecast} sendingAll={false} standalone onSent={text => { setNote(text); setActed(true) }} /></ul>
-  else if (node && seenNow) control = <div className="bd-ctl"><p className="bd-ok">✓ Marked as seen.</p><div className="bd-links"><button type="button" className="btn btn-quiet small" onClick={() => markSeen(false)}>Undo</button>{planLink}</div></div>
-  else if (node && item.kind === "no_owner") control = <div className="bd-ctl"><TaskProgress key={`${node.id}:${node.ownerVersion ?? 0}`} node={node} actorId={person.id} /><div className="bd-links">{planLink}</div></div>
+  else if (node && item.kind === "no_owner") control = <div className="bd-ctl"><TaskProgress key={`${node.id}:${node.ownerVersion ?? 0}`} node={node} actorId={person.id} /></div>
   else if (node && (item.kind === "overdue" || item.kind === "behind")) control = <div className="bd-ctl">
     {composer || <>{canRemind && remindButton(true)}{remindNote && <p className="small muted" data-testid="board-remind-note">{remindNote}</p>}</>}
-    <div className="bd-links">{seenLink(false)}{planLink}</div>
   </div>
-  else if (node && (item.kind === "waiting" || item.kind === "stuck")) control = <div className="bd-ctl">
-    {composer || seenLink(true)}
-    <div className="bd-links">
-      {!composing && canRemind && remindButton(false)}
-      {item.blockedReason === "unresolved_waiting" && canChooseWaiting && <button type="button" className="btn btn-quiet small" onClick={() => rail.show({ kind: "task", id: node.id, reply: "waiting" })}>Choose who it waits on</button>}
-      {planLink}
-    </div>
+  else if (node && (item.kind === "waiting" || item.kind === "stuck")) control = (composer || canRemind || (item.blockedReason === "unresolved_waiting" && canChooseWaiting)) && <div className="bd-ctl">
+    {composer || <div className="bd-links">
+      {canRemind && remindButton(true)}
+      {item.blockedReason === "unresolved_waiting" && canChooseWaiting && <button type="button" className="btn small" onClick={() => rail.show({ kind: "task", id: node.id, reply: "waiting" })}>Choose who it waits on</button>}
+    </div>}
   </div>
   else if (node && item.kind === "fix") control = <div className="bd-ctl">
     <p className="small">{q.blocked.find(b => b.nodeId === node.id)?.explanation ?? "Review this task."}</p>
     {item.blockedReason === "legacy_history"
       ? <button type="button" className="btn btn-primary small" disabled={persistenceFailed} onClick={reviewLegacy}>I checked · allow future reminders</button>
       : <button type="button" className="btn btn-primary small" onClick={() => rail.show({ kind: "node", id: node.id })}>Open task</button>}
-    <div className="bd-links">{planLink}</div>
   </div>
   const history = historyOf(state, item, summary)
   const lastSent = history.find(h => h.sent)?.on
   return <div className="bd" data-testid="board-detail" data-item={item.id}>
     <div className="bd-main">
       <p className="bd-eyebrow"><i className={DOT[item.band]} aria-hidden="true" />{mail ? `${KIND[item.kind]} · ${item.group}` : `${event?.name ?? "Club task"} · ${KIND[item.kind]}`}</p>
-      <h2 className="bd-title">{mail ? `Email to ${item.title}` : item.title}</h2>
+      <h2 className="bd-title">{mail ? `Email to ${item.title}` : planPath
+        ? <Link className="bd-title-link" to={planPath} title="Open in Task" data-testid="board-open-task">{item.title}</Link>
+        : item.title}</h2>
       <div className="bd-meta">
         {node && <MetaDate item={item} node={node} state={state} />}
         {mail && recipient && <span>{recipient.tasks.length} task{recipient.tasks.length === 1 ? "" : "s"}</span>}
         <span className="who"><Avatar name={mail ? item.title : owner?.name ?? null} size="sm" />{mail ? item.title : owner?.name ?? "No owner yet"}</span>
       </div>
+      {hidden && <p className="bd-hidden small" data-testid="board-hidden">{hidden.kind === "archived" ? "Archived. It comes back when the task changes." : `Snoozed until ${fmtShort(hidden.until)}.`}{" "}
+        <button type="button" className="btn small" data-testid="board-move-back" onClick={moveBack}>Move back to the board</button></p>}
+      {tools}
       {control}
       <p className="small good-text" role="status">{note}</p>
       <details className="bd-hist" data-testid="board-history">
@@ -135,7 +197,7 @@ export default function BoardItemDetail({ id }: { id: string }) {
     </div>
     <div className="bd-foot">
       <button type="button" className="btn small" aria-label="Previous item" disabled={at <= 0} onClick={() => go(at - 1)}>‹</button>
-      <span>{index >= 0 ? `${index + 1} of ${items.length}` : `${items.length} on the board`}</span>
+      <span>{index >= 0 ? `${index + 1} of ${items.length}` : `${items.length} on the board`}<small className="bd-keys" aria-hidden="true">Arrow keys move</small></span>
       <button type="button" className={`btn small${acted ? " btn-primary" : ""}`} data-testid="board-next" disabled={at >= items.length - 1 && index >= 0} onClick={() => go(index >= 0 ? at + 1 : Math.min(at, items.length - 1))}>Next ›</button>
     </div>
   </div>

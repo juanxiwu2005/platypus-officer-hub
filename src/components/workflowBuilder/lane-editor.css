@@ -94,3 +94,26 @@
   .wfx.is-compact .wfx-pill { min-height: 32px; line-height: 32px; margin-top: 0; }
   .wfx.is-compact .wfx-add { width: 32px; height: 32px; margin-top: 0; }
 }
+
+/* Deadline lanes use the same dots and zoom controls, with one cell for each team and deadline. */
+.wfx.is-deadline .wfx-drop-note:empty { display: none; }
+.wfx.is-deadline .wfx-stage { isolation: isolate; }
+.wfx.is-deadline .wfx-lines { z-index: var(--z-base); }
+.wfx-deadline-lane { inset-inline: 0; height: auto; z-index: auto; }
+.wfx-deadline-team { position: absolute; z-index: var(--z-raised); inset-block-start: var(--s4); inset-inline-start: var(--s4); width: 9rem; display: grid; gap: var(--s3); }
+.wfx.is-deadline .wfx-deadline-team .wfx-pill { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; max-width: 100%; min-height: 0; padding-block: var(--s2); line-height: 1.3; white-space: normal; overflow-wrap: anywhere; cursor: default; }
+.wfx-deadline-cell { position: absolute; inset-block: 0; border-inline-start: 1px solid var(--line); }
+.wfx-deadline-cell.is-drop-target { background: var(--accent-soft); outline: 2px solid var(--accent); outline-offset: -2px; }
+.wfx-deadline-add { position: absolute; z-index: var(--z-raised); inset-block-end: var(--s3); inset-inline-start: var(--s4); min-width: var(--control-h-sm); min-height: var(--control-h-sm); }
+.wfx-deadline-add:disabled { opacity: .45; cursor: default; }
+.wfx-deadline-station:not(.is-day) i { border-color: var(--mline-main); }
+.wfx-deadline-station strong { overflow-wrap: anywhere; }
+.wfx-deadline-task { flex-direction: row; justify-content: start; gap: var(--s3); min-height: var(--control-h-sm); margin-left: -11px; margin-top: -16px; text-align: start; }
+.wfx-deadline-task { transform: translate(var(--wfx-shift-x, 0px), var(--wfx-shift-y, 0px)); }
+.wfx.is-reordering .wfx-deadline-task:not(.is-dragging) { transition: transform var(--dur-fast) var(--ease-out); }
+@media (prefers-reduced-motion: reduce) { .wfx.is-reordering .wfx-deadline-task:not(.is-dragging) { transition: none; } }
+.wfx-deadline-task strong { max-width: none; margin: 0; padding: 0; }
+
+.wfx-deadline-guide { opacity: .52; stroke-dasharray: 3 3; }
+.wfx-deadline-stack { opacity: .6; }
+.wfx-deadline-station { min-height: var(--control-h-sm); }

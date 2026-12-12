@@ -2,7 +2,7 @@ import type { ChecklistItem, ChecklistModule, ChecklistWhen, OnboardingChecklist
 import { nextCounter } from "./ids"
 
 /**
- * The onboarding checklist matrix (Settings → Onboarding, option C; docs/feedback-fix/CHECKLIST_MATRIX_CONTRACT.md).
+ * The onboarding checklist (Settings › Onboarding, DECISIONS §13). Older role-specific settings remain in storage.
  * Pure functions only: no React and no store, so the editor, the store and the tests share one definition.
  * The store imports this file, so it ships in the entry bundle: the paste and shorthand parser lives in
  * src/lib/checklistParse.ts, which only the lazy editor imports.
@@ -64,6 +64,18 @@ export function toggleCell(i: ChecklistItem, roleId: string, roleIds: readonly s
 export const toggleEveryone = (i: ChecklistItem, roleIds: readonly string[]): ChecklistItem =>
   ({ ...i, everyone: !allRolesGet(i, roleIds), roleIds: [], hiddenFor: [] })
 
+/**
+ * A click on a role's column header: when the role already gets every item it gets none; otherwise it gets every item. Each item
+ * changes through toggleCell, so the Everyone rule holds (giving the last missing role an item makes it Everyone's). The same
+ * checklist comes back when there are no items.
+ */
+export function toggleColumn(c: OnboardingChecklist, roleId: string, roleIds: readonly string[]): OnboardingChecklist {
+  const items = c.modules.flatMap(m => m.items)
+  if (!items.length) return c
+  const full = items.every(i => getsItem(i, roleId))
+  return { ...c, modules: c.modules.map(m => ({ ...m, items: m.items.map(i => getsItem(i, roleId) === full ? toggleCell(i, roleId, roleIds) : i) })) }
+}
+
 /** Items the role gets, across all modules. */
 export const countForRole = (c: OnboardingChecklist, roleId: string) => c.modules.reduce((n, m) => n + m.items.filter(i => getsItem(i, roleId)).length, 0)
 /** Items every current role gets (a filled Everyone cell). */
@@ -71,9 +83,12 @@ export const countEveryone = (c: OnboardingChecklist, roleIds: readonly string[]
 /** Items in the whole checklist. */
 export const countItems = (c: OnboardingChecklist) => c.modules.reduce((n, m) => n + m.items.length, 0)
 
+/** Keep the old role filters available while handing every officer the same checklist. */
+export const PER_ROLE_ONBOARDING = false
+
 /** The role's items, in checklist order, each with its module (for the module's when). */
 export function itemsForRole(c: OnboardingChecklist, roleId: string): { module: ChecklistModule; item: ChecklistItem }[] {
-  return c.modules.flatMap(module => module.items.filter(item => getsItem(item, roleId)).map(item => ({ module, item })))
+  return c.modules.flatMap(module => module.items.filter(item => !PER_ROLE_ONBOARDING || getsItem(item, roleId)).map(item => ({ module, item })))
 }
 
 /** JSON with object keys sorted, so two equal checklists compare equal whatever order their fields were written in. */
@@ -87,8 +102,8 @@ export const sameChecklist = (a: OnboardingChecklist, b: OnboardingChecklist) =>
  * Ids "ck-N" that do not collide with any id already in the checklist (src/lib/ids.ts). Callers pass the returned function
  * as `makeId`; tests pass their own counter instead, so every function here stays deterministic.
  */
-export function checklistIdMaker(c?: OnboardingChecklist | null): () => string {
-  const ids = (c?.modules ?? []).flatMap(m => [m.id, ...m.items.map(i => i.id)])
+export function checklistIdMaker(c?: OnboardingChecklist | null, reservedIds: readonly string[] = []): () => string {
+  const ids = [...reservedIds, ...(c?.modules ?? []).flatMap(m => [m.id, ...m.items.map(i => i.id)])]
   let next = nextCounter(ids, /^ck-(\d+)$/)
   return () => `ck-${next++}`
 }

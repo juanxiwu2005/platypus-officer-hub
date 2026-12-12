@@ -215,7 +215,7 @@ test("the research log never names who was cheered, who was let know, or the tas
   // 4. Export, as a participant would.
   await page.goto("/#/settings")
   await closeRail(page)
-  await press(page.getByRole("button", { name: "My preferences" }))
+  await press(page.getByRole("button", { name: "My preferences", exact: true }))
   const [download] = await Promise.all([page.waitForEvent("download"), page.getByTestId("export-data").click()])
   const file = JSON.parse(readFileSync((await download.path())!, "utf8"))
   const ui = (file.interactionLog.entries as { seq: number; type: string; payload: Record<string, unknown> }[]).filter(e => e.seq > startSeq && e.type.startsWith("ui."))
@@ -261,7 +261,7 @@ test("the history dialog filters and groups by week, traps focus, and Escape ret
   expect(await scan(page)).toEqual([])
 })
 
-test("Send stays off until the note is long enough; the form has no task field, quick starts or Also email (R1.1)", async ({ page }) => {
+test("Send stays off until the note is long enough; the form has no task field, quick starts or Also email (R1.1)", async ({ page }, info) => {
   await seed(page, { cheers: [] })
   const form = await openGive(page)
   await expect(form.getByRole("heading", { name: "Give points" })).toBeVisible()
@@ -275,10 +275,23 @@ test("Send stays off until the note is long enough; the form has no task field, 
   await note.fill("Thanks")
   await expect(send).toBeDisabled()
   await expect(form.getByTestId("cheer-problem")).toHaveText("Write at least 10 characters.")
+  await expect(form.getByTestId("cheer-count")).toHaveText("6 / 10")
+  // The off Send explains itself: hovering shows the reason above it, a press turns the reason red instead of sending.
+  if (info.project.name !== "mobile") {
+    await send.hover()
+    await expect(form.getByTestId("cheer-send-tip")).toBeVisible()
+    await expect(form.getByTestId("cheer-send-tip")).toHaveText("Write at least 10 characters.")
+  }
+  await send.click({ force: true })
+  await expect(form.getByTestId("cheer-problem")).toHaveClass(/is-nudged/)
+  await expect(page.getByTestId("cheer-confirm")).toHaveCount(0)
   await note.fill("Thanks for booking the room so early.")
   await expect(send).toBeEnabled()
   await expect(form.getByTestId("cheer-problem")).toHaveText("")
+  await expect(form.getByTestId("cheer-send-tip")).toHaveCount(0)
   await expect(form).toContainText("37 / 280")
+  // One column inside the rail: no field runs past the panel's right edge.
+  expect(await form.evaluate(el => { const box = el.closest(".detail-scroll") ?? el; return box.scrollWidth <= box.clientWidth })).toBe(true)
   for (const gone of ["For a task (optional)", "Delivered on time", "Also email", "Card"]) await expect(form.getByText(gone, { exact: true })).toHaveCount(0)
   await expect(form.getByRole("group", { name: "Trophy" }).getByRole("button")).toHaveCount(8)
   await expect(form.getByRole("group", { name: "Trophy" }).getByRole("button", { name: "Trophy" })).toHaveAttribute("aria-pressed", "true")

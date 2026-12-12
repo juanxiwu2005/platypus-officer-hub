@@ -3,7 +3,7 @@ import { reducer } from "../data/store"
 import { seedDemo } from "../data/seed"
 import type { ReminderMode } from "../data/types"
 import { digestCentre, reminderCentre } from "./centre"
-import { bands, boardItems, isOpenItem, seenKeyOf, waitingPhrase } from "./board"
+import { bands, boardItems, CLUB_SCOPE, GROUP_AT, groupByScope, isOpenItem, seenKeyOf, waitingPhrase, type BoardItem } from "./board"
 
 const club = (mode: ReminderMode | null) => {
   const s = seedDemo(undefined, "v2")
@@ -18,11 +18,13 @@ describe("traffic-light board (z1 v4)", () => {
   it("review modes: emails to approve, no owner, then behind schedule in red; waiting and stuck in amber; green on hold", () => {
     const { items, lights } = board("review_then_auto")
     const red = items.filter(x => x.band === "red").map(x => x.id)
-    expect(red).toEqual(["mail:maya", "mail:jordan", "mail:priya", "task:t-photos", "task:t-tabling",
-      "task:t-recon", "task:t-silence", "task:e-founder:materials", "task:t-room", "task:t-agenda"])
+    // Tasks 3+ days overdue lead as urgent; the light counts only them.
+    expect(red).toEqual(["task:t-recon", "task:t-silence", "mail:maya", "mail:jordan", "mail:priya", "task:t-photos", "task:t-tabling",
+      "task:e-founder:materials", "task:t-room", "task:t-agenda"])
+    expect(items.filter(x => x.urgent).map(x => x.group)).toEqual(["Urgent", "Urgent"])
     expect(items.filter(x => x.band === "amber").map(x => x.kind)).toEqual(["waiting", "waiting", "waiting", "waiting", "stuck", "stuck"])
     expect(lights.map(b => [b.heading, b.summary, b.count])).toEqual([
-      ["Needs you now", "3 simulations to approve · 2 without an owner · 5 behind schedule", 10],
+      ["Needs you now", "2 urgent tasks · 3 simulations to approve · 2 without an owner · 3 behind schedule", 2],
       ["Keep an eye on", "4 waiting on someone · 2 stuck", 6],
       ["Drafts are ready", "Review drafts before simulating.", 0],
     ])
@@ -35,13 +37,14 @@ describe("traffic-light board (z1 v4)", () => {
     expect(items.some(x => x.kind === "mail")).toBe(false)
     expect(items.filter(x => x.band === "green").map(x => x.id)).toEqual(["going:maya", "going:jordan", "going:priya"])
     expect(lights[2].heading).toBe("Reminder activity")
-    expect(lights[0].summary).toBe("2 without an owner · 5 behind schedule")
+    expect(lights[0].summary).toBe("2 urgent tasks · 2 without an owner · 3 behind schedule")
   })
 
-  it("no mode: emails are still listed to send by hand, and green says reminders are off", () => {
+  // DECISIONS §7a: a club without a saved choice reviews its reminders; they are never off and never sent by hand.
+  it("no mode: the same as review, with emails to approve and drafts ready", () => {
     const { items, lights } = board(null)
-    expect(items.filter(x => x.kind === "mail").map(x => x.group)).toEqual(["Email drafts", "Email drafts", "Email drafts"])
-    expect(lights[2]).toMatchObject({ heading: "Reminders are off", summary: "Choose a reminder mode in Settings." })
+    expect(items.filter(x => x.kind === "mail").map(x => x.group)).toEqual(["Email simulations to approve", "Email simulations to approve", "Email simulations to approve"])
+    expect(lights[2]).toMatchObject({ heading: "Drafts are ready", summary: "Review drafts before simulating." })
   })
 
   it("a seen item leaves the count; the seen key changes when the task's owner, status or dates change", () => {
@@ -61,5 +64,29 @@ describe("traffic-light board (z1 v4)", () => {
     expect(waitingPhrase("A reply from the USG office")).toBe("a reply from the USG office")
     expect(waitingPhrase("USG finance")).toBe("USG finance")
     expect(waitingPhrase(undefined)).toBe("")
+  })
+
+  it("plan A: a crowded light groups its task tiles by event, most unread first, with a count line per event", () => {
+    const task = (i: number, scope: { id: string; name: string }, kind: BoardItem["kind"]): BoardItem =>
+      ({ id: `task:n${i}`, band: "red", kind, nodeId: `n${i}`, seenKey: `k${i}`, scope, group: "Behind schedule", title: `Task ${i}`, meta: "", tag: { label: "", tone: "late" } })
+    const gala = { id: "e-gala", name: "Spring Gala" }, pitch = { id: "e-pitch", name: "Pitch Night" }
+    const mail: BoardItem = { id: "mail:maya", band: "red", kind: "mail", recipientId: "maya", group: "Email simulations to approve", title: "Maya", meta: "", tag: { label: "", tone: "plain" } }
+    const items = [mail, ...Array.from({ length: GROUP_AT + 1 }, (_, i) => task(i, i < 4 ? gala : i < 10 ? pitch : CLUB_SCOPE, i % 3 ? "overdue" : "behind"))]
+    // Short lights stay flat, and so does a crowded light with a single event.
+    expect(groupByScope(items.slice(0, GROUP_AT + 1), new Set())).toBeNull()
+    expect(groupByScope([mail, ...Array.from({ length: GROUP_AT + 1 }, (_, i) => task(i, gala, "overdue"))], new Set())).toBeNull()
+    const groups = groupByScope(items, new Set(["k4", "k5", "k6"]))!
+    expect(groups.map(g => [g.name, g.items.length, g.open])).toEqual([["Spring Gala", 4, 4], ["Pitch Night", 6, 3], ["Club tasks", 3, 3]])
+    expect(groups[0].counts).toBe("2 overdue · 2 behind")
+    // Emails are never inside an event group.
+    expect(groups.flatMap(g => g.items).some(x => x.kind === "mail")).toBe(false)
+  })
+
+  it("every task tile names its event, or Club tasks", () => {
+    const { s, items } = board("review_then_auto")
+    for (const x of items.filter(i => i.nodeId)) {
+      const n = s.nodes.find(m => m.id === x.nodeId)!
+      expect(x.scope?.name).toBe(n.eventId ? s.events.find(e => e.id === n.eventId)!.name : "Club tasks")
+    }
   })
 })

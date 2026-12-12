@@ -6,6 +6,7 @@ import { officers } from "../data/permissions"
 import { saveFailedText, taskDefinitionKey, validTaskLinks } from "./data"
 import { taskLinks } from "./links"
 import { buildReminderFacts } from "../reminders/facts"
+import { sameJson } from "../lib/sameJson"
 
 export function TaskEditPanel({ node, due, onClose }: { node: Node; due: string | null; onClose: () => void }) {
   const { state, tryDispatch, saveProblem, getState } = useStore()
@@ -39,7 +40,7 @@ export function TaskEditPanel({ node, due, onClose }: { node: Node; due: string 
     const patch = { title: title.trim(), instructions: instructions.trim(), ownerId: owner || null, externalLinks, ...(date !== originalDate.current ? { clubDeadlineOverride: date || null } : {}) }
     const accepted = tryDispatch({ type: "updateNode", id: node.id, patch, expectedTask: base.current })
     const saved = getState().nodes.find(n => n.id === node.id)
-    if (!accepted || saved?.title !== patch.title || saved.instructions !== patch.instructions || saved.ownerId !== patch.ownerId || JSON.stringify(saved.externalLinks) !== JSON.stringify(externalLinks)) { setError(saveFailedText(saveProblem(), "Changes not saved. Try again.")); return }
+    if (!accepted || saved?.title !== patch.title || saved.instructions !== patch.instructions || saved.ownerId !== patch.ownerId || !sameJson(saved.externalLinks, externalLinks)) { setError(saveFailedText(saveProblem(), "Changes not saved. Try again.")); return }
     onClose()
   }
   return createPortal(<div className="task-edit-backdrop"><div className="task-edit-panel" role="dialog" aria-modal="true" aria-labelledby="edit-task-heading" ref={panel} data-testid="task-edit">

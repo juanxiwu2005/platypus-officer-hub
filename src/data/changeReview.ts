@@ -1,19 +1,20 @@
-import type { DemoState, Event, Node } from "./types"
+import type { DemoState, Event, EventDayCount, Node } from "./types"
 import { canLead, isOfficer } from "./permissions"
-import { can, eventCreatorsOf } from "./capabilities"
+import { blockedReason, can, isRecommended, seatsOf } from "./capabilities"
 import { commandContext, sanitizeOps, validDate, type CommandOp } from "../lib/commands"
 import type { ChangeSet, Tier } from "./types"
 import { applySchedule } from "../engine/schedule"
 import { topoOrder } from "../engine/schedule"
+import { budgetFor, fundingAdvanceProblem, type FundingAdvanceBasis } from "../engine/eventBudget"
 import { taskAnchor } from "../engine/taskDates"
 import { addNotices } from "./taskWorkflow"
 import { teamLeadsError, withTeamLeads } from "./teamLeads"
-import { findWorkflowTemplateVersion, instantiateWorkflowTemplate, publishedWorkflowTemplates, STANDARD_WORKFLOW_TEMPLATE_ID, workflowTemplateRunError } from "./workflowTemplates"
+import { findActiveWorkflowTemplateVersion, instantiateWorkflowTemplate, publishedWorkflowTemplates, STANDARD_WORKFLOW_TEMPLATE_ID, workflowTemplateRunError } from "./workflowTemplates"
 
 export { canLead }
 /**
  * Who may create events (Juanxi, 2026-10-27; by role since the Settings overhaul, 2026-12-02): the president and VP by default; the
- * president or VP can open it to every officer or to chosen roles in Settings. The rule lives in capabilities.ts (`events.create`).
+ * president can give it to other roles in Settings › Permissions. The rule lives in capabilities.ts (`events.create`).
  */
 export const canCreateEvent = (s: DemoState) => can(s, "events.create")
 /**
@@ -22,60 +23,83 @@ export const canCreateEvent = (s: DemoState) => can(s, "events.create")
  */
 export const canChangeEvent = (s: DemoState) => can(s, "events.change")
 /**
- * The one permission line for events (S3), for "+ New event", Ask's event forms and the event date. It names who can:
- * the president or VP, plus the roles they choose when Settings says so. Null when this viewer may.
+ * The one permission line for events (S3), for "+ New event", Ask's event forms and the event date. It names who can: the president
+ * or VP by default; the president, VP and the officers the president chose; otherwise the roles that hold the right. Null when this viewer may.
  */
 export function eventBlocked(s: DemoState, verb: "create" | "change"): string | null {
   if (s.people.some(p => p.id === s.viewerId && !isOfficer(p))) return `Only current officers can ${verb} events.`
-  if (can(s, verb === "create" ? "events.create" : "events.change")) return null
-  return eventCreatorsOf(s) === "chosen" ? `Only the president, VP and officers they choose can ${verb} events.` : `Only the president or VP can ${verb} events.`
+  const capability = verb === "create" ? "events.create" : "events.change"
+  if (can(s, capability)) return null
+  if (isRecommended(s, "events.create")) return `Only the president or VP can ${verb} events.`
+  const seats = seatsOf(s, "events.create"), vps = s.roles.filter(r => r.fn === "vice_president")
+  if (seats !== "everyone" && vps.every(r => seats.includes(r.id))) return `Only the president, VP and officers they choose can ${verb} events.`
+  return blockedReason(s, capability)?.replace(/ can (create|change, cancel or delete) events\.$/, ` can ${verb} events.`) ?? null
 }
 /** Tasks are open to everyone: for yourself, or for anyone else in the club (Juanxi, 2026-10-27). */
 export function canApplyOp(s: DemoState, op: { op: string; eventId?: string | null }): boolean {
-  // Administrative tasks are open to all officers. Altering an event workflow is a
-  // president/VP decision, even when Platypus has drafted the proposed adjustment.
-  if (op.op === "add_node") return !op.eventId || canLead(s)
+  // Administrative tasks are open to all officers. Adding a step to an event is `events.editSteps`, even when Platypus drafted it;
+  // every other change Ask suggests is approved by those who hold `changes.approve` (Settings › Permissions).
+  if (op.op === "add_node") return !op.eventId || can(s, "events.editSteps")
   if (op.op === "create_event") return canCreateEvent(s)
-  return canLead(s)
+  if (op.op === "set_funding_amount" || op.op === "advance_funding") {
+    return can(s, "changes.approve") && can(s, "funding.advance") && (op.op !== "advance_funding" || can(s, "budget.edit"))
+  }
+  return can(s, "changes.approve")
 }
-export const notAllowedText = (op: { op: string }) => op.op === "create_event" ? "The president or vice president choose who can create, change, cancel and delete events (Settings)." : "The president or VP approves changes."
+export function notAllowedText(op: { op: string }): string {
+  if (op.op === "create_event") return "The president chooses who can create, change, cancel and delete events (Settings › Permissions)."
+  if (op.op === "set_funding_amount") return "Approving an allocation needs permission to approve changes and manage funding."
+  if (op.op === "advance_funding") return "Approving this stage change needs permission to approve changes, manage funding and edit the budget."
+  return "The president or VP approves changes."
+}
 
 /** `date` is the event date, or a standalone task's due date; `buffered` sets its club deadline earlier. */
 export interface HumanInputs {
   date?: string
   buffered?: boolean
+  /** The funding stage and source lines shown to the approver, outside the AI command. */
+  funding?: FundingAdvanceBasis
   /** Chosen by the organizer, outside the AI command whitelist. The version is pinned before approval. */
   workflowTemplateId?: string
   workflowTemplateVersion?: number
   /** New event only: the lead chosen for each organization team (team id → person id), from the New event form. Absent keeps the workflow's owners. */
   teamLeads?: Record<string, string>
+  /** New event only: how many days it lasts (DECISIONS §11.14), stored as the event's own "Event lasts". Absent: the workflow's "Usually lasts". */
+  eventDays?: EventDayCount
 }
 
 function eventWorkflowChoice(s: DemoState, human: HumanInputs) {
   if (human.workflowTemplateId !== undefined || human.workflowTemplateVersion !== undefined) {
-    return { templateId: human.workflowTemplateId ?? "", templateVersion: human.workflowTemplateVersion }
+    return { templateId: human.workflowTemplateId ?? "", templateVersion: human.workflowTemplateVersion, ...(human.eventDays !== undefined ? { eventDays: human.eventDays } : {}) }
   }
   const published = publishedWorkflowTemplates(s)
   const templateId = s.org.defaultWorkflowTemplateId ?? STANDARD_WORKFLOW_TEMPLATE_ID
   const selected = published.find(template => template.id === templateId)
-  return { templateId, templateVersion: selected?.version }
+  return { templateId, templateVersion: selected?.version, ...(human.eventDays !== undefined ? { eventDays: human.eventDays } : {}) }
 }
 
 /** Validate against fresh state before any mutation. No arbitrary patch or AI date reaches store. */
 export function validateReview(s: DemoState, raw: unknown, human: HumanInputs = {}): string | null {
   const op = sanitizeOps([raw], commandContext(s))[0]
   if (!op) return "This change no longer matches the current demo. Please draft it again."
-  if (!canApplyOp(s, op)) return op.op === "create_event" ? "Only the president, VP or officers they choose can create events." : "Only the president or vice president can approve changes."
+  if (!canApplyOp(s, op)) {
+    if (op.op === "set_funding_amount" || op.op === "advance_funding") return notAllowedText(op)
+    return op.op === "create_event" ? "Only the president, VP or officers they choose can create events." : "Only the president or vice president can approve changes."
+  }
   // A standalone task needs a due date. An event adjustment inherits the event's
   // rule-engine schedule, so it must never ask the president to invent one.
   if ((op.op === "create_event" || (op.op === "add_node" && !op.eventId)) && !validDate(human.date ?? "")) return "Choose and confirm a date before applying this change."
   if ((op.op === "create_event" || (op.op === "add_node" && !op.eventId)) && human.date! < s.today) return "Pick a date from today on."
   if (op.op === "create_event") {
     const choice = eventWorkflowChoice(s, human)
-    const version = Number.isInteger(choice.templateVersion) ? findWorkflowTemplateVersion(s, choice.templateId, choice.templateVersion) : undefined
-    if (!version) return "Choose a saved workflow version before creating this event."
+    const version = Number.isInteger(choice.templateVersion) ? findActiveWorkflowTemplateVersion(s, choice.templateId, choice.templateVersion) : undefined
+    if (!version) return "Choose a saved workflow version from an active workflow before creating this event."
     const problem = workflowTemplateRunError(s, version)
     if (problem) return problem
+    if (human.eventDays !== undefined) {
+      const length = instantiateWorkflowTemplate(s, newEvent(s, op, "length-check", human), { ...choice, runId: "length-check" }).error
+      if (length) return length
+    }
     if (human.teamLeads !== undefined) {
       const draft = instantiateWorkflowTemplate(s, newEvent(s, op, "team-lead-check", human), { ...choice, runId: "team-lead-check" })
       const leads = teamLeadsError(s, draft.nodes, human.teamLeads)
@@ -89,8 +113,15 @@ export function validateReview(s: DemoState, raw: unknown, human: HumanInputs = 
     const nodes = s.nodes.map(x => x.id === n.id ? { ...x, dependsOn: [...new Set([...x.dependsOn, upstream.id])] } : x)
     if (topoOrder(nodes).looped.length) return "This link would create a loop. Choose a different dependency."
   }
-  if (op.op === "set_funding_amount" && op.amount < (s.funding.find(f => f.eventId === op.eventId)?.spent ?? 0)) return "The budget cannot be lower than what is already spent."
-  if (op.op === "advance_funding" && s.funding.find(f => f.eventId === op.eventId)?.stage === "attendance_submitted") return "This funding request is already at its last stage."
+  if (op.op === "set_funding_amount" || op.op === "advance_funding") {
+    const event = s.events.find(event => event.id === op.eventId)
+    const budget = event && budgetFor(s, event)
+    if (!budget?.allocation) return "Start the funding application for this event in Event Budget."
+    if (op.op === "set_funding_amount") {
+      if (op.amount < (budget.allocation.spent ?? 0)) return "The allocation cannot be lower than what is already spent."
+      if (op.amount === budget.allocation.amount) return "That amount is already allocated."
+    } else return fundingAdvanceProblem(budget, human.funding)
+  }
   if (op.op === "propose_nudge") {
     const n = s.nodes.find(n => n.id === op.nodeId)!
     if (n.status === "done" || !n.ownerId) return "Choose an open task with an owner before drafting a reminder."
@@ -100,14 +131,15 @@ export function validateReview(s: DemoState, raw: unknown, human: HumanInputs = 
 
 function newEvent(s: DemoState, op: Extract<CommandOp, { op: "create_event" }>, id: string, human: HumanInputs): Event {
   const { op: _kind, ...fields } = op
-  return { ...fields, id, date: human.date!, goalId: s.org.goals[0]?.id ?? null, playbookId: "seo-event" }
+  // createdOn: its tasks are never due before today, and the purchasing chain needs a funding answer (§11.5).
+  return { ...fields, id, date: human.date!, goalId: s.org.goals[0]?.id ?? null, playbookId: "seo-event", createdOn: s.today }
 }
 
 /** The tasks a new event would get from the chosen workflow, before any team lead is applied: what the New event form shows. */
 export function draftEventNodes(s: DemoState, op: CommandOp, human: HumanInputs): Node[] {
   if (op.op !== "create_event" || !validDate(human.date ?? "")) return []
   const choice = eventWorkflowChoice(s, human)
-  if (!Number.isInteger(choice.templateVersion) || !findWorkflowTemplateVersion(s, choice.templateId, choice.templateVersion)) return []
+  if (!Number.isInteger(choice.templateVersion) || !findActiveWorkflowTemplateVersion(s, choice.templateId, choice.templateVersion)) return []
   const result = instantiateWorkflowTemplate(s, newEvent(s, op, "draft-event", human), { ...choice, runId: "draft-event" })
   return result.error ? [] : result.nodes
 }
@@ -132,7 +164,7 @@ export function newObjects(s: DemoState, op: CommandOp, id: string, human: Human
     if (s.events.some(event => event.id === id) || s.nodes.some(node => node.eventId === id)) return {}
     const event = newEvent(s, op, id, human)
     const choice = eventWorkflowChoice(s, human)
-    if (!Number.isInteger(choice.templateVersion) || !findWorkflowTemplateVersion(s, choice.templateId, choice.templateVersion)) return {}
+    if (!Number.isInteger(choice.templateVersion) || !findActiveWorkflowTemplateVersion(s, choice.templateId, choice.templateVersion)) return {}
     const result = instantiateWorkflowTemplate(s, event, choice)
     if (result.error) return {}
     // Team leads (option A, Juanxi 2026-11-28): only when the New event form chose them; other paths keep the workflow's owners.
@@ -160,12 +192,16 @@ export function newObjects(s: DemoState, op: CommandOp, id: string, human: Human
  * The optional "new task" email (Juanxi, 2026-11-28): asked once, right after the maker gives someone else a task. Only the task's
  * maker, once, and only to another current officer who owns it. Demo: recorded, nothing leaves the app. Reminders never see it.
  */
-export function sendTaskEmail(s: DemoState, nodeId: string): DemoState {
+export function sendTaskEmail(s: DemoState, nodeId: string, delivery?: import("./types").TaskEmailDelivery): DemoState {
   const node = s.nodes.find(n => n.id === nodeId)
   const made = s.changeSets.some(c => c.by === s.viewerId && !c.undone && c.createdIds?.includes(nodeId))
   const to = s.people.find(p => p.id === node?.ownerId && isOfficer(p))
   if (!node || !made || !to || to.id === s.viewerId || (s.taskEmails ?? []).some(e => e.nodeId === nodeId)) return s
-  return { ...s, taskEmails: [...(s.taskEmails ?? []), { id: `mail:${nodeId}`, nodeId, toId: to.id, fromId: s.viewerId, sentOn: s.today }] }
+  if (delivery !== undefined && (!delivery || delivery.ownerId !== to.id || delivery.ownerVersion !== (node.ownerVersion ?? 0))) return s
+  return { ...s, taskEmails: [...(s.taskEmails ?? []), {
+    id: `mail:${nodeId}`, nodeId, toId: to.id, fromId: s.viewerId, sentOn: s.today,
+    ...(delivery ? { deliveryRequested: true, ownerVersion: delivery.ownerVersion } : {}),
+  }] }
 }
 
 /** The notice the new owner gets when someone else gives them a task. */
@@ -194,8 +230,8 @@ export function createTasks(s: DemoState, a: { id: string; sentence: string; tas
   // A malformed branch place is harmless: placementOf (engine/workflowBranches.ts) shows it as an unrecognized branch.
   if (a.tasks.some(({ link }) => link && !(s.events.some(e => e.id === link.eventId && e.date > s.today && a.date < e.date)))) return s
   const lead = canLead(s)
-  // Only the president or VP may put a task into an event's flow (Juanxi 2026-11-28), as with the event's own steps.
-  if (!lead && a.tasks.some(task => task.link)) return s
+  // Only those who may edit an event's steps put a task into its flow (Juanxi 2026-11-28; by default the president or VP).
+  if (!can(s, "events.editSteps") && a.tasks.some(task => task.link)) return s
   // Only a lead can post a task nobody owns yet; anyone else's task without an owner is their own.
   const raw = a.tasks.map(t => ({ op: "add_node", title: t.title, eventId: t.eventId, ownerId: t.ownerId ?? (lead ? null : s.viewerId), tier: t.tier ?? "light" }))
   const ops = sanitizeOps(raw, commandContext(s)).filter((o): o is Extract<CommandOp, { op: "add_node" }> => o.op === "add_node")
@@ -222,11 +258,11 @@ export function createTasks(s: DemoState, a: { id: string; sentence: string; tas
 /**
  * Undo on the New event form's "created" card (Option A, Juanxi 2026-11-28). Removes every event this change set created,
  * with the event's own tasks, the notices about them and any funding record started for it, and marks the set undone.
- * Allowed for whoever created it or a lead. A club task someone linked to the event stays, unlinked, because it is theirs.
+ * Allowed for whoever created it, or anyone who may approve changes (`changes.approve`). A club task someone linked to the event stays, unlinked, because it is theirs.
  */
 export function undoCreatedEvent(s: DemoState, id: string): DemoState {
   const change = s.changeSets.find(c => c.id === id)
-  if (!change || change.undone || (change.by !== s.viewerId && !canLead(s))) return s
+  if (!change || change.undone || (change.by !== s.viewerId && !can(s, "changes.approve"))) return s
   const eventIds = new Set(change.ops.flatMap((op, i) => op.op === "create_event" && change.reviews?.[i] === "applied" ? [`${change.id}:${i}`] : []))
   if (![...eventIds].some(eventId => s.events.some(e => e.id === eventId))) return s
   const removed = new Set(s.nodes.filter(n => n.eventId && eventIds.has(n.eventId) && !n.clubTask).map(n => n.id))

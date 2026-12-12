@@ -3,7 +3,7 @@ import { seedDemo } from "../data/seed"
 import { reducer } from "../data/store"
 import { CHAPTERS, REQUIRED_READING } from "../data/learning/content"
 import { READING_IDS, REQUIRED_CARD, REQUIRED_CARD_COUNT } from "../data/learning/progress"
-import { currentHandoverStep, handoverBlockers, handoverDoneCount, handoverLeadId, handoverLine, handoverSteps, HANDOVER_STEP_IDS, myHandoverActions, myIncomingRoleId, visibleHandoverRoleIds } from "../lib/handoverSteps"
+import { currentHandoverStep, handoverBlockers, handoverDoneCount, handoverLeadId, handoverLine, handoverSteps, HANDOVER_STEP_IDS, mayNameSuccessor, myHandoverActions, myIncomingRoleId, visibleHandoverRoleIds } from "../lib/handoverSteps"
 import type { DemoState } from "../data/types"
 import { seasonRecord, type HandoffAction } from "../data/handoff"
 import { normalizeTerms } from "../data/roleTerms"
@@ -95,6 +95,20 @@ describe("handoverSteps (five steps, fixed order)", () => {
     const vp = s.roles.find(r => r.fn === "vice_president")
     expect(handoverLeadId(s, "r-fin")).toBe(president.holderId)
     expect(handoverLeadId(s, president.id)).toBe(vp?.holderId ?? president.holderId)
+  })
+
+  it("skips a vacant VP seat and keeps the president in charge when any current VP is the successor", () => {
+    const base = fresh()
+    const s: DemoState = { ...base, roles: [
+      { id: "r-vacant-vp", displayName: "Vacant VP", fn: "vice_president", holderId: null },
+      ...base.roles.map(role => ["r-events", "r-mkt"].includes(role.id) ? { ...role, fn: "vice_president" as const } : role),
+    ] }
+    expect(handoverLeadId(s, "r-pres")).toBe("jordan")
+    expect(mayNameSuccessor(as(s, "jordan"), "r-pres", "sam")).toBe(false)
+    expect(mayNameSuccessor(s, "r-pres", "sam")).toBe(true)
+    const named = act(s, { kind: "setIncoming", roleId: "r-pres", successor: { kind: "existing", personId: "sam" } })
+    expect(named.handoffRoles.find(role => role.roleId === "r-pres")?.incomingId).toBe("sam")
+    expect(handoverLeadId(named, "r-pres")).toBe("alex")
   })
 
   it("visibility: leads see every role, others only their own; the incoming role is found for the next officer", () => {

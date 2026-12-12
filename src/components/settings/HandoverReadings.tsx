@@ -1,19 +1,18 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react"
 import { useStore } from "../../data/store"
-import { can } from "../../data/capabilities"
 import type { HandoverReading } from "../../data/types"
 import { handoverReadingList, nextClubReadingId } from "../../data/learning/readingList"
 import { isHttpsUrl, READING_TITLE_MAX, READING_URL_MAX, READING_WHY_MAX, READINGS_MAX } from "../../data/learning/readings"
 import "../../styles/hr-01-handover-readings.css"
+import { sameJson } from "../../lib/sameJson"
 
 /**
- * Settings → Onboarding → Handover readings (Juanxi 2026-11-30): the list the next officer opens and reads in the handover's step 2
+ * Settings › Onboarding › Handover readings (Juanxi 2026-11-30): the list the next officer opens and reads in the handover's step 2
  * (and in Rules → Study). A lead (the president or the VP) adds, edits, removes and reorders links, for example the club's website
  * or its own handoff document, or restores the six school documents. Each change saves at once through the store's validated
  * `saveHandoverReadings`; a row's Edit form saves on Save. Undo walks back the last 30 saved versions made here, like the onboarding
  * checklist. When the saved list changes from outside (Reset demo, an import), the editor takes it and clears its Undo history.
- * The sub-group opens from its heading and starts closed for a lead (one line: how many documents), so the onboarding checklist
- * under it, whose frozen-header frame is sized to the screen, keeps its place.
+ * In Settings it lives inside the "Read the documents" step. The readings gate handover step 2.
  * Club text never reaches the research log: rows and buttons carry fixed `data-log-name`s, and links `data-log-href="omit"`.
  * Loaded lazily inside the Settings chunk (entry budget).
  */
@@ -33,8 +32,6 @@ export default function HandoverReadings() {
   const [undoStack, setUndoStack] = useState<Saved[]>([])
   const [status, setStatus] = useState<{ text: string; failed?: boolean } | null>(null)
   const [editing, setEditing] = useState<Editing | null>(null)
-  // Someone who cannot edit (Settings is read-only for them, its buttons disabled) sees the list open, since its toggle is disabled too.
-  const [open, setOpen] = useState(() => !can(state, "onboarding.edit"))
   const base = useRef<unknown>(raw)
   const focusNext = useRef<string | null>(null)
   const [, setTick] = useState(0)
@@ -113,7 +110,7 @@ export default function HandoverReadings() {
     const item: HandoverReading = { id: e.id, title, url, ...(why ? { why } : {}), kind }
     const next = e.isNew ? [...list, item] : list.map(r => r.id === e.id ? item : r)
     // Nothing changed: just close the form.
-    if (JSON.stringify(next) === JSON.stringify(list) && raw) { setEditing(null); focusLater(rowId(e.id, "edit")); return }
+    if (sameJson(next, list) && raw) { setEditing(null); focusLater(rowId(e.id, "edit")); return }
     if (save(next, rowId(e.id, "edit"))) setEditing(null)
   }
   const restore = () => { setEditing(null); save(null, "hr-add") }
@@ -133,17 +130,14 @@ export default function HandoverReadings() {
     </div>
   </form>
 
-  const clubCount = list.filter(r => r.kind === "club").length
-  const summary = `${list.length} ${list.length === 1 ? "document" : "documents"}${clubCount ? `, ${clubCount} from the club` : raw === undefined ? " from the school" : ""}`
-  // A sub-group of Settings › Onboarding & handover (the section's card and heading are SettingsSection's).
+  // A sub-group of Onboarding. Someone who cannot edit sees it read-only (the view's fieldset is disabled).
   return <section className="st-group form-stack hr-root" aria-labelledby="hr-heading" data-testid="handover-readings">
-    {/* Closed by default, one line high: the onboarding checklist below keeps its place on the screen. */}
     <div className="hr-head">
-      <h3 id="hr-heading" className="st-subhead"><button type="button" className="hr-toggle" aria-expanded={open} aria-controls="hr-body" onClick={() => { setOpen(o => !o); setEditing(null) }}>
-        <svg className="hr-chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4l4 4-4 4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>Handover readings</button></h3>
-      <span className="small muted" data-testid="handover-readings-summary">{summary}</span>
+      <h3 id="hr-heading" className="st-subhead">Handover readings</h3>
+      <span className="tag warn" data-testid="handover-readings-required">Required before handover step 2</span>
+      <span className="small muted">Same for every role.</span>
     </div>
-    {open && <div id="hr-body" className="form-stack">
+    <div id="hr-body" className="form-stack">
     <ol className="hr-list" data-testid="handover-reading-rows">
       {list.map((r, i) => <li key={r.id} className="hr-row" data-testid="handover-reading-row" data-reading-id={r.id}>
         {editing && !editing.isNew && editing.id === r.id ? form(editing) : <>
@@ -168,6 +162,6 @@ export default function HandoverReadings() {
       {status && <p role="status" className={`save-status ${status.failed ? "err" : "ok"}`} data-testid="handover-readings-status">{status.text}
         {!!undoStack.length && !status.failed && <button type="button" className="link" onClick={undo}>Undo</button>}</p>}
     </div>
-    </div>}
+    </div>
   </section>
 }

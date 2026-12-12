@@ -20,15 +20,15 @@ test("the founder flow shows three stages, Club, Team and Preview, and the chain
   await expect(chain.locator("[aria-current=step]")).toHaveText(/Preview/)
   await expect(chain.locator(".is-done")).toHaveCount(2)
 })
-test("the member flow has its own four steps", async ({ page }) => {
+test("the member flow has its own three steps (Busy weeks removed, DECISIONS §9b)", async ({ page }) => {
   await page.goto("/#/welcome/member/reminders")
-  await expect(page.getByRole("list", { name: "Walkthrough progress" }).getByRole("listitem")).toHaveCount(4)
+  await expect(page.getByRole("list", { name: "Walkthrough progress" }).getByRole("listitem")).toHaveCount(3)
 })
 test("the welcome page has no progress chain or app frame", async ({ page }) => {
   for (const path of ["/#/welcome"]) {
     await page.goto(path)
     await expect(page.getByRole("list", { name: "Walkthrough progress" })).toHaveCount(0)
-    await expect(page.getByRole("combobox", { name: "View as" })).toHaveCount(0)
+    await expect(page.getByTestId("test-tools")).toHaveCount(0)
   }
 })
 

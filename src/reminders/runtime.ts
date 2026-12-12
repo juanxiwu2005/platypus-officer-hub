@@ -36,9 +36,11 @@ export function isReminderRuntime(value: unknown): value is ReminderRuntime {
   if (!Array.isArray(value.deliveries) || !value.deliveries.every(v => entry(v)
     && fields(v, "candidateId recipientId ownerId planKey recipientName taskTitle", string)
     && fields(v, "scheduledOn sentOn", day) && nullable(v.eventName, v => typeof v === "string") && nullable(v.due, day)
-    && oneOf(v.reason, "start|due|overdue|waiting_on|no_reply|waiting_followup") && oneOf(v.via, "manual|platypus|automatic")
+    && oneOf(v.reason, "created|before_due|start|due|overdue|waiting_on|no_reply|waiting_followup") && oneOf(v.via, "manual|platypus|automatic")
     && v.outcome === (v.via === "manual" ? "recorded_by_sender" : "simulated")
     && (v.waitingRequestId === undefined || string(v.waitingRequestId))
+    && (v.ruleId === undefined || string(v.ruleId))
+    && (v.consumesLatestStart === undefined || v.consumesLatestStart === true && v.reason === "due")
     && (v.digestId === undefined || string(v.digestId))
     && (v.message === undefined ? value.version !== 2 || (v.sequence as number) <= (value.mailRequiredAfter as number) : message(v.message)))) return false
   if (!Array.isArray(value.waitingRequests) || !value.waitingRequests.every(v => entry(v)
