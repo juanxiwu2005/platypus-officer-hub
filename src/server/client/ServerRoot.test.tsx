@@ -2,6 +2,7 @@ import { act, cleanup, render, screen, waitFor } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { SETTINGS_DRAFTS_KEY, tabSettingsDrafts } from "../../components/settings/draftRecovery"
 import { ServerRoot } from "./ServerRoot"
+import { PRIVACY_POLICY_VERSION } from "./consent"
 import { serverCopy as c } from "./copy"
 
 const fake = vi.hoisted(() => ({
@@ -28,7 +29,7 @@ vi.mock("./Workspace", () => ({
 }))
 
 const config = { url: "https://fictional.supabase.co", publishableKey: "sb_publishable_test" }
-const signedIn = { signedIn: true, email: "member@example.test", linkError: null, recovery: false }
+const signedIn = { signedIn: true, email: "member@example.test", linkError: null, recovery: false, policyVersion: PRIVACY_POLICY_VERSION }
 const boot = (snapshot: unknown) => new Response(JSON.stringify({ ok: true, email: signedIn.email, snapshot }))
 
 afterEach(() => {

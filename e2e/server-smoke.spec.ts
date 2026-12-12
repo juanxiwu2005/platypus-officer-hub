@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises"
 import { gzipSync } from "node:zlib"
 import { expect, test } from "@playwright/test"
 import { seedDemo } from "../src/data/seed"
+import { PRIVACY_POLICY_VERSION } from "../src/server/client/consent"
 import { dateIn, DEFAULT_TIME_ZONE } from "../src/server/core"
 import { handleClub, type ClubDb, type ClubOp, type ClubRow } from "../src/server/handler"
 
@@ -28,7 +29,7 @@ test("signs in with one bootstrap, exports private work and confirms settings sa
   ] } }
   const row: ClubRow = { id: clubId, name: state.org.name, invite_code: "8d534f27-d02a-454d-a9ef-7c0418d02421", state, version: 1, timezone: DEFAULT_TIME_ZONE }
   const member = { club_id: clubId, person_id: state.viewerId, is_admin: true }
-  const user = { id: "fictional-officer", aud: "authenticated", role: "authenticated", email, app_metadata: {}, user_metadata: {}, created_at: new Date(now).toISOString() }
+  const user = { id: "fictional-officer", aud: "authenticated", role: "authenticated", email, app_metadata: {}, user_metadata: { privacy_policy_version: PRIVACY_POLICY_VERSION }, created_at: new Date(now).toISOString() }
   const expiry = Math.floor(now / 1000) + 3600
   const token = "fixture." + Buffer.from(JSON.stringify({ exp: expiry })).toString("base64url") + ".fixture"
   const operations: string[] = []

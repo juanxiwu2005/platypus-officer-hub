@@ -229,6 +229,30 @@ export function SetPassword({ auth, onDone }: { auth: Auth; onDone: () => void }
   </AuthLayout>
 }
 
+/** Signed in with an older (or no) accepted policy version: agree to the current Privacy Policy before anything else. */
+export function PolicyUpdate({ auth, email, onDone, onSignOut }: { auth: Auth; email: string | null; onDone: () => void; onSignOut: () => void }) {
+  const [agreed, setAgreed] = useState(false)
+  const [agreeError, setAgreeError] = useState<string | null>(null)
+  const [problem, setProblem] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const save = async (e: FormEvent) => {
+    e.preventDefault()
+    if (!agreed) { setAgreeError(c.policyUpdate.mustAgree); return }
+    setBusy(true); setProblem(null)
+    const failed = await auth.acceptPolicy(policyAcceptance())
+    setBusy(false)
+    if (failed) setProblem(failed); else onDone()
+  }
+  return <AuthLayout title={c.policyUpdate.title} below={<SignedInAs email={email} onSignOut={onSignOut} />}>
+    <form noValidate onSubmit={e => void save(e)} className="server-form" data-testid="policy-update">
+      <p className="server-lead">{c.policyUpdate.body}</p>
+      <AgreeBox checked={agreed} error={agreeError} onChange={on => { setAgreed(on); if (on) setAgreeError(null) }} />
+      <Problem text={problem} />
+      <Submit busy={busy} label={c.policyUpdate.submit} busyLabel={c.policyUpdate.busy} disabled={!agreed} />
+    </form>
+  </AuthLayout>
+}
+
 /** Signed in, no club and no invite in the address: create a club or join one. */
 export function StartChoice({ email, onCreate, onJoin, onSignOut }: { email: string | null; onCreate: () => void; onJoin: (invite: Invite) => void; onSignOut: () => void }) {
   const [joining, setJoining] = useState(false)
