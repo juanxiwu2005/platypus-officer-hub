@@ -14,21 +14,21 @@ import { PLAYBOOK_CATEGORIES, playbookOf } from "./playbook"
  * rule engine) recomputes every step date afterwards.
  */
 
-/** Example lines the sample officers gave in their outgoing interview, by role function. Fictional, and labelled as examples on screen. */
+/** Example lines the sample officers gave in their outgoing interview, by role function. Invented, and labelled as examples on screen. */
 export const SAMPLE_INTERVIEWS: Partial<Record<RoleFunction, string[]>> = {
   finance: [
-    "Example (fictional): Photograph every receipt the day you buy something; USG wants the invoice addressed to ASU.",
-    "Example (fictional): Reimbursement checks take about three weeks, so tell members before they pay out of pocket.",
-    "Example (fictional): Reconcile the budget tracker after every event, not at the end of the semester.",
+    "Example: Photograph every receipt the day you buy something; USG wants the invoice addressed to ASU.",
+    "Example: Reimbursement checks take about three weeks, so tell members before they pay out of pocket.",
+    "Example: Reconcile the budget tracker after every event, not at the end of the semester.",
   ],
   secretary: [
-    "Example (fictional): Send the general meeting agenda the day before and post minutes within two days.",
-    "Example (fictional): Attendance from check-in feeds our loyal-members goal, so keep the sign-in sheet every week.",
-    "Example (fictional): The officer list in Sun Devil Central must match whoever holds each role.",
+    "Example: Send the general meeting agenda the day before and post minutes within two days.",
+    "Example: Attendance from check-in feeds our loyal-members goal, so keep the sign-in sheet every week.",
+    "Example: The officer list in Sun Devil Central must match whoever holds each role.",
   ],
   programs: [
-    "Example (fictional): Room requests need the Event Registry number, so register the event first.",
-    "Example (fictional): Only three officers can hold a Mazevo account; ask early if you need one.",
+    "Example: Room requests need the Event Registry number, so register the event first.",
+    "Example: Only three officers can hold a Mazevo account; ask early if you need one.",
   ],
 }
 

@@ -143,6 +143,6 @@ describe("Meeting time v6 suggestions", () => {
   })
   it("puts the meeting title on the Calendar draft", () => {
     expect(new URL(calendarDraftUrl("2026-10-22", "18:30", "19:30", "Budget review")).searchParams.get("text")).toBe("Budget review")
-    expect(new URL(calendarDraftUrl("2026-10-22", "18:30", "19:30", "  ")).searchParams.get("text")).toBe("Fictional club planning meeting")
+    expect(new URL(calendarDraftUrl("2026-10-22", "18:30", "19:30", "  ")).searchParams.get("text")).toBe("Club planning meeting")
   })
 })
