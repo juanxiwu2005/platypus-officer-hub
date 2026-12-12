@@ -21,9 +21,9 @@ const c = REMINDER_MODE_COPY
 const read = (f: string) => readFileSync(join(__dirname, "..", f), "utf8")
 
 describe("the founder flow without the Reminders screen (since ob-5)", () => {
-  it("has seven steps since ob-7, none of them Reminders, and the flow version says so", () => {
+  it("has eight steps (seven since ob-7, Availability added 2026-12-12), none of them Reminders, and the flow version says ob-7", () => {
     expect(FLOW_VERSION).toBe("ob-7")
-    expect(FOUNDER_STEPS.map(s => s.id)).toEqual(["founder.name", "founder.mission", "founder.start", "founder.groups", "founder.team", "founder.invite", "founder.ready"])
+    expect(FOUNDER_STEPS.map(s => s.id)).toEqual(["founder.name", "founder.mission", "founder.start", "founder.groups", "founder.team", "founder.availability", "founder.invite", "founder.ready"])
     expect(FOUNDER_STEPS.some(s => /reminder/i.test(s.id) || /reminder/i.test(s.path) || /reminder/i.test(s.label))).toBe(false)
     expect(stepAt("/welcome/founder/reminders")).toBeNull()
   })

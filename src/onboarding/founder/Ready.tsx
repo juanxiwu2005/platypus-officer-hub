@@ -1,3 +1,5 @@
+import { Navigate } from "react-router-dom"
+import { hasWeeklyAvailability } from "../../components/MyAvailability"
 import { useStore } from "../../data/store"
 import { onboardingCopy } from "../copy"
 import { useFlow } from "../engine/useFlow"
@@ -11,11 +13,15 @@ const c = onboardingCopy.founder.ready
  * walkthrough (completed). The guided tour (phase 2) will start from here once it is built.
  * "See what your officers will see" was removed (Juanxi, 2026-12-12): on the server it opened the president's own seat ("You joined as
  * President"), which is not what an officer sees. Officers set themselves up from the invitation link instead.
+ * Availability is required (Juanxi, 2026-12-12): a president without a usual free half hour (an address typed past that step) is sent
+ * back to it, so setup cannot finish without it.
  */
 export function Ready() {
   const { state } = useStore()
   const flow = useFlow()
   if (!flow) return null
+  const me = state.people.find(p => p.id === state.viewerId)
+  if (me && !hasWeeklyAvailability(me, state.today)) return <Navigate to="/welcome/founder/availability" replace />
   const teams = state.org.workflowTeams ?? []
   const named = state.people.filter(p => !p.leftOn && !p.incomingFor && p.name.trim() && state.roles.some(r => r.holderId === p.id)).length
   return <SetupScreen id="ob-ready" title={c.title.replace("{club}", state.org.name)} back={false} nextLabel={c.today}>

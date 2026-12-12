@@ -15,9 +15,11 @@ export function moveBack(flow: FlowApi) { lastMove = "back"; flow.back() }
 export interface SetupScreenProps {
   id: string; title: string; children: ReactNode
   canNext?: boolean; onNext?: () => void; nextLabel?: string
+  /** Continue looks unavailable (aria-disabled) but still calls onNext, so the screen can say why on press. */
+  nextBlocked?: boolean
   back?: boolean; enterHint?: boolean; wide?: boolean; footer?: ReactNode
 }
-export function SetupScreen({ id, title, children, canNext = true, onNext, nextLabel, back = true, enterHint = false, wide = false, footer }: SetupScreenProps) {
+export function SetupScreen({ id, title, children, canNext = true, onNext, nextLabel, nextBlocked = false, back = true, enterHint = false, wide = false, footer }: SetupScreenProps) {
   const flow = useFlow()
   const [dir] = useState(() => lastMove)
   if (!flow) return null
@@ -33,7 +35,7 @@ export function SetupScreen({ id, title, children, canNext = true, onNext, nextL
     <div className="ob7-foot">
       {back && flow.index > 0 ? <button type="button" className="btn btn-quiet" onClick={() => moveBack(flow)}>{onboardingCopy.back}</button> : <span />}
       {enterHint ? <span className="ob7-hint small muted" aria-hidden="true"><kbd>Enter</kbd> {onboardingCopy.enterHint}</span> : <span />}
-      <div className="ob7-foot-end">{footer}<button type="button" className="btn btn-primary" disabled={!canNext} onClick={next}>{nextLabel ?? onboardingCopy.next}</button></div>
+      <div className="ob7-foot-end">{footer}<button type="button" className="btn btn-primary" disabled={!canNext} aria-disabled={nextBlocked || undefined} onClick={next}>{nextLabel ?? onboardingCopy.next}</button></div>
     </div>
   </section>
 }

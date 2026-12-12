@@ -22,8 +22,8 @@ const walkthrough = <K extends keyof typeof import("./onboarding/screens")>(name
   lazy(() => import("./onboarding/screens").then(m => ({ default: m[name] as ComponentType<Record<string, unknown>> })))
 const OnboardingShell = walkthrough("OnboardingShell"), OnboardingDraftProvider = walkthrough("OnboardingDraftProvider")
 const Name = walkthrough("Name"), Mission = walkthrough("Mission"), Start = walkthrough("Start"), Groups = walkthrough("Groups")
-const OnboardingTeam = walkthrough("Team"), Invite = walkthrough("Invite"), Ready = walkthrough("Ready")
-const Invitation = walkthrough("Invitation"), Reminders = walkthrough("Reminders"), Done = walkthrough("Done")
+const OnboardingTeam = walkthrough("Team"), FounderAvailability = walkthrough("FounderAvailability"), Invite = walkthrough("Invite"), Ready = walkthrough("Ready")
+const Invitation = walkthrough("Invitation"), Reminders = walkthrough("Reminders"), MemberAvailability = walkthrough("MemberAvailability"), Done = walkthrough("Done")
 const Welcome = walkthrough("Welcome"), StartWalkthrough = walkthrough("StartWalkthrough"), TestWalkthrough = walkthrough("TestWalkthrough")
 
 function screen(children: ReactNode, label: string, fullPage = false) {
@@ -41,10 +41,10 @@ export default function App() {
     <Routes>
       <Route path="welcome" element={screen(<OnboardingDraftProvider><OnboardingShell /></OnboardingDraftProvider>, "Opening setup…", true)}>
         <Route index element={<Welcome />} /><Route path="start" element={<StartWalkthrough />} /><Route path="test/president" element={<TestWalkthrough to={FOUNDER_START} />} /><Route path="test/invite" element={<TestWalkthrough to="/welcome/member/invitation" />} />
-        {/* ob-7 (2026-12-02): name, mission, start, work groups, who does what (creates the club), invite, ready. */}
+        {/* ob-7 (2026-12-02): name, mission, start, work groups, who does what (creates the club), availability (required, 2026-12-12), invite, ready. */}
         <Route path="founder/name" element={<Name />} /><Route path="founder/mission" element={<Mission />} /><Route path="founder/start" element={<Start />} /><Route path="founder/groups" element={<Groups />} />
-        <Route path="founder/team" element={<OnboardingTeam />} /><Route path="founder/invite" element={<Invite />} /><Route path="founder/ready" element={<Ready />} />
-        <Route path="member/invitation" element={<Invitation />} /><Route path="member/reminders" element={<Reminders />} /><Route path="member/done" element={<Done />} />
+        <Route path="founder/team" element={<OnboardingTeam />} /><Route path="founder/availability" element={<FounderAvailability />} /><Route path="founder/invite" element={<Invite />} /><Route path="founder/ready" element={<Ready />} />
+        <Route path="member/invitation" element={<Invitation />} /><Route path="member/reminders" element={<Reminders />} /><Route path="member/availability" element={<MemberAvailability />} /><Route path="member/done" element={<Done />} />
         {/* ob-6 (S6, 2026-11-23): old addresses go to the screen that now does their job. Setup doors that are not the study link record nothing,
             and neither do invitation links (classic-join here, /join below). Setup no longer opens the member screens (2026-12-12).
             Constitution, Goals, the old Reminders screen and Confirm fold into Team; First event is on the first screen; You is on Invitation;

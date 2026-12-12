@@ -15,7 +15,7 @@ const c = onboardingCopy.member.reminders
 const TIMES: { value: "morning" | "evening"; label: string }[] = [{ value: "morning", label: c.morning }, { value: "evening", label: c.evening }]
 
 /**
- * Member screen 2 of 3: when reminder emails arrive. Since 2026-12-12 (Juanxi) reminders go by email only: WhatsApp, SMS and the
+ * Member screen 2 of 4: when reminder emails arrive. Since 2026-12-12 (Juanxi) reminders go by email only: WhatsApp, SMS and the
  * phone field were removed, and the phone and ASU ID are set later in Settings. The example below is an email preview for a real
  * task of this club (sampleTask); it sends nothing. It is laid out once and only the arrival line changes with the time, on one
  * line of the same length, so switching Morning and Evening never moves or remounts it.
