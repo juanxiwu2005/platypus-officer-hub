@@ -1,15 +1,8 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { PlaybookImportActions } from "./PlaybookImport"
-import { driveFileId, loadDrivePicker } from "./googleDrivePicker"
 import type { ImportBatch, PlaybookImportClient } from "../../server/client/playbookImport"
-
-vi.mock("./googleDrivePicker", async importOriginal => ({
-  ...await importOriginal<typeof import("./googleDrivePicker")>(),
-  driveConfigured: true,
-  loadDrivePicker: vi.fn(),
-}))
 
 afterEach(cleanup)
 
@@ -118,31 +111,12 @@ describe("Playbook handoff import", () => {
     expect(screen.getByRole("button", { name: "Undo import" })).toBeTruthy()
   })
 
-  it("lets the Google picker take focus and restores the submit control on cancel", async () => {
-    const client = fake(false)
-    let cancel!: (result: null) => void
-    const selectFile = vi.fn(() => new Promise<null>(resolve => { cancel = resolve }))
-    vi.mocked(loadDrivePicker).mockResolvedValue(selectFile)
-    render(<PlaybookImportActions client={client} {...choices} />)
+  it("offers only pasted text and file upload as sources", () => {
+    render(<PlaybookImportActions client={fake(false)} {...choices} />)
     fireEvent.click(screen.getByRole("button", { name: "Import handoff" }))
-    const modal = screen.getByRole("dialog")
-    const dialog = within(modal)
-    fireEvent.click(dialog.getByRole("checkbox", { name: /I have permission/ }))
-    fireEvent.click(dialog.getByRole("button", { name: "Google Drive link" }))
-    fireEvent.change(dialog.getByLabelText("Google Drive link"), { target: { value: "https://drive.google.com/file/d/fixture_ID_001/view" } })
-    const consent = dialog.getByRole<HTMLInputElement>("checkbox", { name: /I have permission/ })
-    expect(consent.checked).toBe(false)
-    fireEvent.click(consent)
-    const submit = dialog.getByRole<HTMLButtonElement>("button", { name: "Choose file and submit" })
-    await waitFor(() => expect(submit.disabled).toBe(false))
-    fireEvent.click(submit)
-    expect(selectFile).toHaveBeenCalledWith("fixture_ID_001")
-    expect(modal.closest("[hidden]")).toBeTruthy()
-    expect(fireEvent.keyDown(document, { key: "Tab" })).toBe(true)
-    await act(async () => cancel(null))
-    expect(modal.closest("[hidden]")).toBeNull()
-    expect(document.activeElement).toBe(submit)
-    expect(client.submit).not.toHaveBeenCalled()
+    const options = within(screen.getByRole("group", { name: "Source type" })).getAllByRole("button").map(button => button.textContent)
+    expect(options).toEqual(["Paste text", "Upload file"])
+    expect(screen.queryByText(/Google Drive/)).toBeNull()
   })
 
   it("reopens an unfinished upload only for its submitter and keeps the original batch ID", async () => {
@@ -185,13 +159,5 @@ describe("Playbook handoff import", () => {
     await dialog.findByText(/Your President can review/)
     expect(client.retry).toHaveBeenCalledWith(batch.id)
     expect(client.submit).not.toHaveBeenCalled()
-  })
-
-  it("accepts document links from Google's known file hosts only", () => {
-    expect(driveFileId("https://docs.google.com/document/d/fixture_ID_001/edit")).toBe("fixture_ID_001")
-    expect(driveFileId("https://drive.google.com/open?id=fixture_ID_001")).toBe("fixture_ID_001")
-    expect(driveFileId("https://drive.google.com.example.org/file/d/fixture_ID_001/view")).toBeNull()
-    expect(driveFileId("https://drive.google.com/drive/folders/fixture_ID_001")).toBeNull()
-    expect(driveFileId("https://name@drive.google.com/file/d/fixture_ID_001/view")).toBeNull()
   })
 })

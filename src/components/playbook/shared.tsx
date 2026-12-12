@@ -15,12 +15,14 @@ export interface PlaybookViewer {
   canVote: boolean
   /** Current officers and incoming officers: opening a row marks it read. A former officer's reads are not recorded. */
   canMarkRead: boolean
+  /** The President (Settings › Playbook): may also submit a new question to the ASU community library. */
+  president: boolean
 }
 
 /** The viewer's rights come from the model (playbookRights), so the page never offers what the reducer would refuse. */
 export function playbookViewer(s: DemoState): PlaybookViewer {
   const rights = playbookRights(s)
-  return { id: s.viewerId, officer: rights.write, lead: rights.lead, manage: rights.manage, canVote: rights.vote, canMarkRead: rights.markRead }
+  return { id: s.viewerId, officer: rights.write, lead: rights.lead, manage: rights.manage, canVote: rights.vote, canMarkRead: rights.markRead, president: rights.president }
 }
 
 /** The store action for a Playbook action. */

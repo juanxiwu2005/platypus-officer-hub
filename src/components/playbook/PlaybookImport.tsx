@@ -5,7 +5,6 @@ import { isolateDialog, trapTabKey } from "../../lib/focus"
 import { PlaybookImportError, type ImportBatch, type ImportCandidate, type ImportSelection, type ImportSource, type ImportStatus, type ImportSummary, type PlaybookImportClient } from "../../server/client/playbookImport"
 import { IMPORT_FILE_BYTES, IMPORT_TEXT_CHARACTERS } from "../../server/playbookImport/contract"
 import { ConfirmDialog } from "../workflowLibrary/ConfirmDialog"
-import { driveConfigured, driveFileId, loadDrivePicker, type DrivePicker } from "./googleDrivePicker"
 import "../../styles/pb-04-import.css"
 
 interface Choice { id: string; label: string }
@@ -82,8 +81,6 @@ function ImportEditor({ client, categories, questions, onClose, returnFocus, syn
   const closeButton = useRef<HTMLButtonElement>(null)
   const batchHeading = useRef<HTMLHeadingElement>(null)
   const originalLink = useRef<HTMLAnchorElement>(null)
-  const externalPicker = useRef(false)
-  const [outside, setOutside] = useState(false)
   const title = useId()
   const [imports, setImports] = useState<ImportSummary[]>([])
   const [canPublish, setCanPublish] = useState(false)
@@ -109,7 +106,7 @@ function ImportEditor({ client, categories, questions, onClose, returnFocus, syn
     document.body.style.overflow = "hidden"
     closeButton.current?.focus()
     const keys = (event: KeyboardEvent) => {
-      if (dialog.inert || externalPicker.current) return
+      if (dialog.inert) return
       trapTabKey(event, dialog)
       if (event.key === "Escape") { event.preventDefault(); event.stopImmediatePropagation(); closeButton.current?.click() }
     }
@@ -193,7 +190,7 @@ function ImportEditor({ client, categories, questions, onClose, returnFocus, syn
   const publishable = included.length > 0 && included.every(draft => (draft.questionId || draft.question.trim()) && draft.experience.trim())
   const update = (draft: Draft) => setDrafts(previous => ({ ...previous, [draft.id]: draft }))
 
-  return createPortal(<div className="pbi-backdrop" hidden={outside}>
+  return createPortal(<div className="pbi-backdrop">
     <div className="pbi-panel" role="dialog" aria-modal="true" aria-labelledby={title} ref={box} data-ui-log="skip">
       <header className="pbi-header">
         <h2 id={title}>Import handoff</h2>
@@ -246,10 +243,7 @@ function ImportEditor({ client, categories, questions, onClose, returnFocus, syn
           {batch.status === "withdrawn" && <p>The private original is still archived.</p>}
         </>}
         {((!batch && tab === "new") || missingOriginal?.canResubmit) && <SourceForm
-          key={missingOriginal?.id ?? "new"} recovery={missingOriginal} busy={busy} onPreparing={setChoosingSource} onPicker={visible => {
-            externalPicker.current = visible
-            setOutside(visible)
-          }} submit={(id, source) => run(() => client.submit(id, source), true)} />}
+          key={missingOriginal?.id ?? "new"} recovery={missingOriginal} busy={busy} onPreparing={setChoosingSource} submit={(id, source) => run(() => client.submit(id, source), true)} />}
       </main>
       {batch && canPublish && (batch.status === "review" || batch.status === "published") && <footer className="pbi-footer">
         {batch.status === "review"
@@ -265,45 +259,33 @@ function ImportEditor({ client, categories, questions, onClose, returnFocus, syn
   </div>, document.body)
 }
 
-function SourceForm({ busy, recovery, submit, onPreparing, onPicker }: {
+/**
+ * Where an import comes from: pasted text or an uploaded file. The Google Drive option was removed from the form on
+ * 2026-12-11 (Juanxi asked to keep only pasted text and file upload for now); the server still accepts a Drive source, so it can come back later.
+ */
+type FormKind = Exclude<ImportSource["kind"], "drive">
+
+function SourceForm({ busy, recovery, submit, onPreparing }: {
   busy: boolean; recovery: ImportBatch | null; submit: (id: string, source: ImportSource) => Promise<void>
-  onPreparing: (busy: boolean) => void; onPicker: (visible: boolean) => void
+  onPreparing: (busy: boolean) => void
 }) {
-  const [kind, setKind] = useState<ImportSource["kind"]>("text")
+  const [kind, setKind] = useState<FormKind>("text")
   const [name, setName] = useState(recovery?.name ?? "")
   const [text, setText] = useState("")
   const [file, setFile] = useState<File | null>(null)
-  const [link, setLink] = useState("")
-  const [drivePicker, setDrivePicker] = useState<DrivePicker | null>(null)
   const [preparing, setPreparing] = useState(false)
   const [consent, setConsent] = useState(false)
   const [error, setError] = useState("")
   const id = useRef<string | null>(null)
-  const kindRequest = useRef(0)
-  const focusAfterPicker = useRef(false)
-  const submitButton = useRef<HTMLButtonElement>(null)
-  useEffect(() => {
-    if (!busy && !preparing && focusAfterPicker.current) {
-      focusAfterPicker.current = false
-      submitButton.current?.focus()
-    }
-  }, [busy, preparing])
   const validFile = !!file && /\.(pdf|docx?)$/i.test(file.name) && file.size > 0 && file.size <= IMPORT_FILE_BYTES
-  const driveId = kind === "drive" ? driveFileId(link) : null
-  const ready = kind === "text" ? !!name.trim() && text.trim().length >= 25 : kind === "file" ? validFile : !!driveId && !!drivePicker
+  const ready = kind === "text" ? !!name.trim() && text.trim().length >= 25 : validFile
   const changeSource = () => { id.current = null; setConsent(false); setError("") }
 
-  async function changeKind(next: ImportSource["kind"]) {
-    const request = ++kindRequest.current
-    if (next !== kind) {
-      changeSource()
-      setKind(next)
-      setFile(null)
-    }
-    if (next === "drive" && driveConfigured && !drivePicker) {
-      try { const picker = await loadDrivePicker(); setDrivePicker(() => picker) }
-      catch (failure) { if (request === kindRequest.current) setError(errorMessage(failure)) }
-    }
+  function changeKind(next: FormKind) {
+    if (next === kind) return
+    changeSource()
+    setKind(next)
+    setFile(null)
   }
 
   async function send() {
@@ -314,16 +296,8 @@ function SourceForm({ busy, recovery, submit, onPreparing, onPicker }: {
     try {
       let source: ImportSource
       if (kind === "text") source = { kind, name: name.trim(), text }
-      else if (kind === "file" && file) source = { kind, file }
-      else if (driveId && drivePicker) {
-        let accessToken: string | null
-        focusAfterPicker.current = true
-        onPicker(true)
-        try { accessToken = await drivePicker(driveId) }
-        finally { onPicker(false) }
-        if (!accessToken) return
-        source = { kind: "drive", url: link.trim(), accessToken }
-      } else return
+      else if (file) source = { kind, file }
+      else return
       const requestId = recovery?.id ?? (id.current ??= crypto.randomUUID())
       await submit(requestId, source)
     } catch (failure) { setError(errorMessage(failure)) }
@@ -334,8 +308,8 @@ function SourceForm({ busy, recovery, submit, onPreparing, onPicker }: {
     <fieldset disabled={busy || preparing}>
       <legend>Source</legend>
       <div className="seg pbi-source-options" role="group" aria-label="Source type">
-        {([{ id: "text", label: "Paste text" }, { id: "file", label: "Upload file" }, { id: "drive", label: "Google Drive link" }] as const).map(option =>
-          <button type="button" key={option.id} aria-pressed={kind === option.id} onClick={() => void changeKind(option.id)}>{option.label}</button>)}
+        {([{ id: "text", label: "Paste text" }, { id: "file", label: "Upload file" }] as const).map(option =>
+          <button type="button" key={option.id} aria-pressed={kind === option.id} onClick={() => changeKind(option.id)}>{option.label}</button>)}
       </div>
       {kind === "text" && <>
         <label className="field"><span>Document name</span><input value={name} maxLength={120} onChange={event => { changeSource(); setName(event.target.value) }} required /></label>
@@ -346,17 +320,12 @@ function SourceForm({ busy, recovery, submit, onPreparing, onPicker }: {
         <p>PDF or Word (.doc or .docx), up to 3 MB.</p>
         {file && !validFile && <p className="pbi-error" role="alert">Choose a non-empty PDF or Word file of up to 3 MB.</p>}
       </>}
-      {kind === "drive" && (driveConfigured ? <>
-        <label className="field"><span>Google Drive link</span><input type="url" value={link} onChange={event => { changeSource(); setLink(event.target.value) }} required /></label>
-        {link && !driveId && <p className="pbi-error" role="alert">Paste a Google Docs or Drive file link.</p>}
-        <p>You’ll be asked to select the same file in Google Drive.</p>
-      </> : <p>Google Drive is unavailable here. Upload a file or paste its text.</p>)}
       <label className="pbi-check"><input type="checkbox" checked={consent} onChange={event => setConsent(event.target.checked)} />
         <span>I have permission to share this document and have removed sensitive information.</span></label>
       <p>ASU AI drafts experiences for your President to review. The source is kept in your club’s private archive.</p>
       {error && <p className="pbi-error" role="alert">{error}</p>}
-      <button type="submit" className="btn btn-primary" ref={submitButton} disabled={!ready || !consent || preparing || busy}>
-        {kind === "drive" ? "Choose file and submit" : recovery ? "Resume import" : "Submit for review"}
+      <button type="submit" className="btn btn-primary" disabled={!ready || !consent || preparing || busy}>
+        {recovery ? "Resume import" : "Submit for review"}
       </button>
     </fieldset>
   </form>

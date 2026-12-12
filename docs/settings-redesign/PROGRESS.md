@@ -20,6 +20,16 @@ Findings: Send was off because the note had fewer than 10 characters, not becaus
 
 - Resend assignment email (Claude thread "Resend for Platypus", 2026-12-11): `netlify/lib/assignmentEmail.mts`, `netlify/functions/assignment-email.mts`, `src/server/assignmentEmail.test.ts`, `docs/server-migration/ASSIGNMENT_EMAIL.md`. It rebases before each push and touches no other thread's files.
 
+### Parallel Playbook thread (from 2026-12-11)
+
+A second Claude thread works on the Playbook community library and the preset ASU Playbook on the same branch. It pulls and rebases before every push and never force-pushes. It owns these files; the fix queue above does not edit them without asking:
+
+- `src/data/community.ts`, `src/data/asuPlaybook.ts`, `src/data/playbook.ts` (community fields), `src/lib/playbookMatch.ts`
+- `src/pages/Playbook.tsx`, `src/components/playbook/*` (including `CommunityRow.tsx`, `PlaybookImport.tsx`, `PlaybookDetail.tsx`)
+- `src/styles/pb-05-community.css`, `src/test/playbookCommunity.test.tsx`, `docs/settings-redesign/PLAYBOOK_IMPORT.md`
+
+Not yet done: a server table for community questions and answers (pending or approved, readable by every ASU club, written only through a server function) and an admin review list. Both need Juanxi's approval before any migration.
+
 ## Where things are
 
 | Thing | Value |

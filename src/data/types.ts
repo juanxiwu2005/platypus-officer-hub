@@ -1055,6 +1055,8 @@ export interface PlaybookQuestion {
   origin: "seed" | "handoff" | "club" | "asked" | "records" | "community"
   /** Set when merged into another question; old links follow it. */
   mergedInto?: string
+  /** The ASU community question (src/data/community.ts) the writer picked as the same question when adding this one. */
+  communityId?: string
   createdOn: string
   createdBy: string | null
 }
@@ -1072,7 +1074,10 @@ export interface PlaybookAnswer {
   /** Hiding was removed on 2026-11-26 (delete instead); an old save's "hidden" answers are dropped when read (src/data/playbook.ts). */
   status: "active" | "stale"
   votes: { up: string[]; down: string[] }
-  /** Phase 4 interface only. */
+  /**
+   * The community library (src/data/community.ts): "pending" when the President submitted it and an admin has not reviewed it yet,
+   * "shared" once approved. Absent or "none": the club's own.
+   */
   share?: "none" | "pending" | "shared"
 }
 export interface PlaybookAsked { id: string; questionText: string; askedBy: string; askedOn: string; status: "open" | "answered"; questionId?: string }

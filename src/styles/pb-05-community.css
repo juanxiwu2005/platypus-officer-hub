@@ -1,0 +1,20 @@
+/* Playbook community library (Juanxi, 2026-12-11; src/data/community.ts). Imported by src/pages/Playbook.tsx and the Playbook
+   Details, so it loads with the lazy Playbook chunk only. Tokens only. Community rows reuse the club rows' layout
+   (pb-01-playbook.css); their answers are read-only text, not buttons. */
+
+/* "Show: Our club / Our community / both", beside Import and Add experience. */
+.pb-scope { display: inline-flex; align-items: center; gap: var(--s3); font-size: var(--fs-base); color: var(--muted); }
+.pb-scope select { font: inherit; color: var(--ink); }
+
+/* The tag sits where a club row shows "New". */
+.pb-tag-community { grid-area: new; padding: 0 var(--s3); border-radius: var(--r-pill); background: var(--surface-2); color: var(--muted); font-size: var(--fs-sm); font-weight: 600; white-space: nowrap; }
+
+.pb-ans-static { cursor: default; }
+.pb-ans-static:hover { background: transparent; }
+.pb-ans-static:hover .pb-ans-text::before { background: var(--control-line); }
+.pb-community-source { display: block; margin-top: var(--s1); }
+
+/* "New question": the share choice and the community suggestion. */
+.pb-share { display: flex; align-items: flex-start; gap: var(--s3); font-size: var(--fs-base); }
+.pb-share input { margin-top: 3px; }
+.pb-pending { margin: var(--s3) 0 0; }

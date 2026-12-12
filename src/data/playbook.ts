@@ -33,8 +33,10 @@ export const REPORT_REASONS: readonly PlaybookReportReason[] = ["outdated", "unt
 export const DEFAULT_PLAYBOOK_SETTINGS: PlaybookSettings = { managers: "lead", ownTips: true }
 
 export type PlaybookAction =
-  | { kind: "addQuestion"; id: string; text: string; category: string; roleIds: string[] | "all"; policyIds?: string[] }
-  | { kind: "addAnswer"; id: string; questionId: string; answerKind: "club" | "experience"; text: string }
+  /** communityId: the community question the writer picked as the same one (src/data/community.ts). */
+  | { kind: "addQuestion"; id: string; text: string; category: string; roleIds: string[] | "all"; policyIds?: string[]; communityId?: string }
+  /** submit (the President only): send it to the community library for an admin's review; it is kept as `share: "pending"`. */
+  | { kind: "addAnswer"; id: string; questionId: string; answerKind: "club" | "experience"; text: string; submit?: boolean }
   /** answerKind (the managers only) turns a tip into a club rule or back; a school rule never changes type. */
   | { kind: "editAnswer"; answerId: string; text: string; answerKind?: "club" | "experience" }
   /** President or VP. Rule answers cannot be deleted. Replaced hiding on 2026-11-26. */
@@ -80,6 +82,8 @@ const ORIGINS = new Set<string>(["seed", "handoff", "club", "asked", "records", 
 const ANSWER_KINDS = new Set<string>(["rule", "club", "experience"])
 const STATUSES = new Set<string>(["active", "stale"])
 const SHARES = new Set<string>(["none", "pending", "shared"])
+/** A community question id (src/data/community.ts); kept loose so later server ids read too. */
+const COMMUNITY_ID = /^[a-z0-9][a-z0-9-]{0,63}$/
 const MANAGERS = new Set<string>(["president", "lead", "officers"])
 const REASONS = new Set<string>(REPORT_REASONS)
 const DATE = /^\d{4}-\d{2}-\d{2}$/
@@ -166,6 +170,7 @@ function sanitize(raw: Playbook, people: Person[]): Playbook {
       id: q.id, text, category, roleIds: q.roleIds === "all" ? "all" : idList(q.roleIds), policyIds: idList(q.policyIds), checklistItemIds: idList(q.checklistItemIds),
       origin: typeof q.origin === "string" && ORIGINS.has(q.origin) ? q.origin as PlaybookQuestion["origin"] : "club",
       ...(typeof q.mergedInto === "string" && q.mergedInto !== q.id ? { mergedInto: q.mergedInto } : {}),
+      ...(typeof q.communityId === "string" && COMMUNITY_ID.test(q.communityId) ? { communityId: q.communityId } : {}),
       createdOn: date(q.createdOn), createdBy: typeof q.createdBy === "string" ? q.createdBy : null,
     }
     if ((v as { hidden?: unknown }).hidden === true) wasHidden.add(q.id)
@@ -457,7 +462,9 @@ export function changePlaybook(s: DemoState, a: PlaybookAction): DemoState {
     case "addQuestion": {
       const text = oneLine(a.text, MAX_QUESTION_TEXT), category = categoryOf(p, a.category), roleIds = rolesOf(s, a.roleIds)
       if (!r.write || !text || !category || !roleIds || !validId(a.id) || question(a.id) || p.questions.length >= MAX_QUESTIONS) return s
-      const q: PlaybookQuestion = { id: a.id, text, category, roleIds, policyIds: idList(a.policyIds), checklistItemIds: [], origin: "club", createdOn: s.today, createdBy: me }
+      if (a.communityId !== undefined && !COMMUNITY_ID.test(a.communityId)) return s
+      const q: PlaybookQuestion = { id: a.id, text, category, roleIds, policyIds: idList(a.policyIds), checklistItemIds: [], origin: "club",
+        ...(a.communityId ? { communityId: a.communityId } : {}), createdOn: s.today, createdBy: me }
       return put({ ...p, questions: [...p.questions, q] })
     }
     case "editQuestion": {
@@ -483,9 +490,10 @@ export function changePlaybook(s: DemoState, a: PlaybookAction): DemoState {
     }
     case "addAnswer": {
       const text = str(a.text, MAX_ANSWER_TEXT), target = question(a.questionId) && liveQuestion(p, a.questionId)
-      if (!r.write || !text || !tipOrClub(a.answerKind) || (a.answerKind === "club" && !r.manage)) return s
+      if (!r.write || !text || !tipOrClub(a.answerKind) || (a.answerKind === "club" && !r.manage) || (a.submit && !r.president)) return s
       if (!target || !listed(target) || !validId(a.id) || answer(a.id) || p.reports?.some(report => report.answerId === a.id) || p.answers.length >= MAX_ANSWERS) return s
-      const ans: PlaybookAnswer = { id: a.id, questionId: target.id, kind: a.answerKind, text, authorId: me, on: s.today, status: "active", votes: { up: [], down: [] } }
+      const ans: PlaybookAnswer = { id: a.id, questionId: target.id, kind: a.answerKind, text, authorId: me, on: s.today, status: "active", votes: { up: [], down: [] },
+        ...(a.submit ? { share: "pending" as const } : {}) }
       return put({ ...p, answers: [...p.answers, ans] })
     }
     case "editAnswer": {
