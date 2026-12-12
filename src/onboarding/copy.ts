@@ -96,26 +96,35 @@ export const onboardingCopy = {
     },
     ready: { title: "{club} is ready.", roles: "roles", groups: "teams", named: "officers named", today: "Go to Reminders" },
   },
-  // member preview (OB-07, OB-08): Invitation (with name and email since ob-6), Reminders, Done (Busy weeks removed 2026-12-05)
+  // member preview (OB-07, OB-08): Invitation (with name and email since ob-6), Reminders, Done (Busy weeks removed 2026-12-05).
+  // Officer onboarding launch polish (Juanxi, 2026-12-12): no "gets" lines and no role duties card; the verified account email,
+  // consent to the Privacy Policy and to reminder emails; reminders by email only, with an email preview built from a real task.
   member: {
     invitation: {
-      cta: "Continue", lead: "Preview setup for", joined: "You joined as", boss: "Reports to {boss}",
-      gets: ["One thing at a time.", "Reminders where you choose.", "Never called out in public."],
+      cta: "Continue", lead: "Preview setup for", joined: "You joined as",
       trust: "Changes stay in this browser.",
       previewing: "Previewing as", change: "Change", changeLabel: "Preview as",
-      name: "Name", email: "Email", duplicate: "Choose a distinct fictional name.",
+      name: "Name", email: "Email", verified: "Verified with your account", duplicate: "Another officer already uses this name.",
+      agreedBefore: "You agreed to the ", agreedAfter: " with your account.",
+      agreeBefore: "I agree to the ", agreeLink: "Privacy Policy", agreeAfter: " and how Platypus uses my club data.",
+      emails: "Platypus may email me task reminders at {email}.", emailsNoAddress: "Platypus may email me task reminders.",
+      mustAgree: "Tick the boxes above to continue.",
       invalidTip: "Open the link in the browser profile where the club was set up.", invalidHome: "Return to Platypus",
     },
     reminders: {
-      title: "Where should reminders go?", whatsapp: "WhatsApp", sms: "SMS", email: "Email", morning: "Morning", evening: "Evening", timeLabel: "Reminder time",
-      quiet: "Quiet hours: 10 pm–8 am.", phone: "Phone (optional)", phoneWhy: "So your president can open a prewritten message.",
-      example: "Example", whenMorning: "this morning", whenEvening: "this evening",
-      bubble: "Hi {name} — {when}: book the Founder Dinner venue. Reply “got it” when done.",
+      title: "When should reminder emails arrive?", to: "Reminders go to {email}.", toNoAddress: "Reminders go to your email.",
+      morning: "Morning", evening: "Evening",
+      quiet: "Quiet hours: 10 pm–8 am.", example: "Example",
+      from: "Platypus", arrivesMorning: "In the morning", arrivesEvening: "In the evening",
+      hi: "Hi {name},", hiNoName: "Hi there,", due: "Task due: {date}", noDue: "Task due: Not set",
+      update: "One task could use an update today.",
+      fallbackTask: "Reserve a room",
     },
     done: {
       title: "Preview complete.", joinedTitle: "You're all set.", cta: "Open my tasks", empty: "You'll see tasks here when your president assigns one.",
       emptyPreview: "Tasks lists what's yours, with the club date.", first: "Your first task", due: "Club date",
       saveFailed: "We couldn't save your choices: {problem}", back: "Go back and fix it",
+      consentMissing: "allow reminder emails on the first screen.",
       storageFailed: "Saving failed. Keep this tab open and try again.", retry: "Try again",
     },
   },

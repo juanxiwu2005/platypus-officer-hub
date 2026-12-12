@@ -1,20 +1,25 @@
-import { useState } from "react"
-import type { Channel, Person } from "../../data/types"
+import { useMemo, useState } from "react"
+import type { Person } from "../../data/types"
+import { fmtShort } from "../../lib/dates"
 import { onboardingCopy } from "../copy"
 import { useFlow } from "../engine/useFlow"
 import { ChannelIcon } from "./invitation/ChannelIcon"
 import { fill } from "./invitation/choice"
 import { MemberStrip } from "./invitation/MemberStrip"
 import { previewPatch, previewProblem } from "./invitation/profile"
+import { sampleTask } from "./invitation/sampleTask"
 import { StepFooter } from "./invitation/StepFooter"
 import { usePreview, type Preview } from "./invitation/usePreview"
 
 const c = onboardingCopy.member.reminders
-const CHOICES: { channel: Channel; label: string }[] = [{ channel: "whatsapp", label: c.whatsapp }, { channel: "sms", label: c.sms }, { channel: "email", label: c.email }]
 const TIMES: { value: "morning" | "evening"; label: string }[] = [{ value: "morning", label: c.morning }, { value: "evening", label: c.evening }]
-const needsPhone = (channel: Channel) => channel !== "email"
 
-/** Member screen 2 of 3: where reminders go and when. The example bubble below shows exactly what one would look like; it sends nothing. */
+/**
+ * Member screen 2 of 3: when reminder emails arrive. Since 2026-12-12 (Juanxi) reminders go by email only: WhatsApp, SMS and the
+ * phone field were removed, and the phone and ASU ID are set later in Settings. The example below is an email preview for a real
+ * task of this club (sampleTask); it sends nothing. It is laid out once and only the arrival line changes with the time, on one
+ * line of the same length, so switching Morning and Evening never moves or remounts it.
+ */
 export function Reminders() {
   const preview = usePreview()
   if (!preview.person) return null
@@ -23,48 +28,40 @@ export function Reminders() {
 
 function RemindersForm({ preview, person }: { preview: Preview; person: Person }) {
   const flow = useFlow()
-  const { state, stored, save } = preview
-  const [channel, setChannel] = useState<Channel>(stored?.channel ?? person.channels[0] ?? "email")
+  const { state, role, stored, save, server, accountEmail } = preview
   const [remindAt, setRemindAt] = useState<"morning" | "evening">(stored?.remindAt ?? person.remindAt)
-  const [phone, setPhone] = useState(stored?.phone ?? person.phone ?? "")
   const [error, setError] = useState("")
   const first = (stored?.name ?? person.name).trim().split(/\s+/)[0] ?? ""
-  const remember = (next: { channel?: Channel; remindAt?: "morning" | "evening"; phone?: string }) => {
-    const ch = next.channel ?? channel, at = next.remindAt ?? remindAt, ph = next.phone ?? phone
-    setChannel(ch); setRemindAt(at); setPhone(ph); setError("")
-    save({ channel: ch, remindAt: at, phone: needsPhone(ch) && ph.trim() ? ph : undefined })
-  }
+  const address = ((server ? accountEmail : null) ?? stored?.email ?? person.email).trim()
+  const task = useMemo(() => sampleTask(state, person, role), [state, person, role])
+  const title = task?.title ?? c.fallbackTask
+  const due = task?.due ? fmtShort(task.due) : null
+  const subject = `${task?.event ? `${task.event}: ` : ""}${title}${due ? `, due ${due}` : ""}`
+  const pick = (at: "morning" | "evening") => { setRemindAt(at); setError(""); save({ channel: "email", remindAt: at, phone: undefined }) }
   return <form noValidate className="ob-m-page" onSubmit={event => {
     event.preventDefault()
-    const ph = needsPhone(channel) ? phone.trim() : ""
-    const problem = previewProblem(state.people, person, previewPatch(person, stored, { channels: [channel], remindAt, phone: ph }))
+    const problem = previewProblem(state.people, person, previewPatch(person, stored, { channels: ["email"], remindAt }))
     if (problem) { setError(problem); return }
-    save({ channel, remindAt, phone: ph || undefined }); flow?.next()
+    save({ channel: "email", remindAt, phone: undefined }); flow?.next()
   }}>
     <section className="ob-card ob-m-card">
       <MemberStrip preview={preview} />
-      <h1 id="ob-m-ch-title">{c.title}</h1>
-      <div className="ob-m-opts" role="radiogroup" aria-labelledby="ob-m-ch-title">
-        {CHOICES.map(o => <label key={o.channel} className="ob-m-opt">
-          <input type="radio" name="channel" value={o.channel} checked={channel === o.channel} onChange={() => remember({ channel: o.channel })} />
-          <ChannelIcon channel={o.channel} /><span>{o.label}</span>
-        </label>)}
-      </div>
-      {needsPhone(channel) && <div className="ob-m-phone" data-testid="phone-field">
-        <label className="field">{c.phone}<input type="tel" inputMode="tel" autoComplete="off" placeholder="480-555-0100" value={phone} aria-invalid={Boolean(error) || undefined} aria-describedby={error ? "ob-m-phone-why ob-m-rem-error" : "ob-m-phone-why"} onChange={e => remember({ phone: e.target.value })} /></label>
-        <p id="ob-m-phone-why" className="small muted">{c.phoneWhy}</p>
-      </div>}
-      <div className="ob-m-seg" role="radiogroup" aria-label={c.timeLabel}>
-        {TIMES.map(o => <label key={o.value}><input type="radio" name="remindAt" value={o.value} checked={remindAt === o.value} onChange={() => remember({ remindAt: o.value })} /><span>{o.label}</span></label>)}
+      <h1 id="ob-m-time-title">{c.title}</h1>
+      <p className="ob-m-to" data-testid="reminder-address"><ChannelIcon channel="email" /><span>{address ? fill(c.to, { email: address }) : c.toNoAddress}</span></p>
+      <div className="ob-m-seg" role="radiogroup" aria-labelledby="ob-m-time-title">
+        {TIMES.map(o => <label key={o.value}><input type="radio" name="remindAt" value={o.value} checked={remindAt === o.value} onChange={() => pick(o.value)} /><span>{o.label}</span></label>)}
       </div>
       <p className="small muted">{c.quiet}</p>
       {error && <p id="ob-m-rem-error" role="alert" className="ob-m-error">{error}</p>}
-      <div className="ob-m-sample" data-testid="sample-reminder" aria-live="polite">
+      <div className="ob-m-sample" data-testid="sample-reminder">
         <p className="ob-m-sample-tag small muted">{c.example}</p>
-        <div key={`${channel}-${remindAt}`} className={`ob-m-bubble is-${channel}`}>
-          <ChannelIcon channel={channel} />
-          <p>{fill(c.bubble, { name: first, when: remindAt === "morning" ? c.whenMorning : c.whenEvening })}</p>
-        </div>
+        <article className="ob-m-mail" aria-label={c.example}>
+          <p className="ob-m-mail-head small"><b>{c.from}</b><span className="muted" data-testid="sample-arrives">{remindAt === "morning" ? c.arrivesMorning : c.arrivesEvening}</span></p>
+          <p className="ob-m-mail-subject" data-testid="sample-subject">{subject}</p>
+          <p className="ob-m-mail-line">{first ? fill(c.hi, { name: first }) : c.hiNoName}</p>
+          <p className="ob-m-mail-line">{due ? fill(c.due, { date: due }) : c.noDue}</p>
+          <p className="ob-m-mail-line muted">{c.update}</p>
+        </article>
       </div>
     </section>
     <StepFooter onBack={() => { flow?.back() }} />
