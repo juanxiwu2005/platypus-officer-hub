@@ -3,7 +3,7 @@ import { reducer } from "../data/store"
 import { seedDemo } from "../data/seed"
 import type { ReminderMode } from "../data/types"
 import { digestCentre, reminderCentre } from "./centre"
-import { bands, boardItems, isOpenItem, seenKeyOf, waitingPhrase } from "./board"
+import { bands, boardItems, CLUB_SCOPE, GROUP_AT, groupByScope, isOpenItem, seenKeyOf, waitingPhrase, type BoardItem } from "./board"
 
 const club = (mode: ReminderMode | null) => {
   const s = seedDemo(undefined, "v2")
@@ -62,5 +62,29 @@ describe("traffic-light board (z1 v4)", () => {
     expect(waitingPhrase("A reply from the USG office")).toBe("a reply from the USG office")
     expect(waitingPhrase("USG finance")).toBe("USG finance")
     expect(waitingPhrase(undefined)).toBe("")
+  })
+
+  it("plan A: a crowded light groups its task tiles by event, most unread first, with a count line per event", () => {
+    const task = (i: number, scope: { id: string; name: string }, kind: BoardItem["kind"]): BoardItem =>
+      ({ id: `task:n${i}`, band: "red", kind, nodeId: `n${i}`, seenKey: `k${i}`, scope, group: "Behind schedule", title: `Task ${i}`, meta: "", tag: { label: "", tone: "late" } })
+    const gala = { id: "e-gala", name: "Spring Gala" }, pitch = { id: "e-pitch", name: "Pitch Night" }
+    const mail: BoardItem = { id: "mail:maya", band: "red", kind: "mail", recipientId: "maya", group: "Email simulations to approve", title: "Maya", meta: "", tag: { label: "", tone: "plain" } }
+    const items = [mail, ...Array.from({ length: GROUP_AT + 1 }, (_, i) => task(i, i < 4 ? gala : i < 10 ? pitch : CLUB_SCOPE, i % 3 ? "overdue" : "behind"))]
+    // Short lights stay flat, and so does a crowded light with a single event.
+    expect(groupByScope(items.slice(0, GROUP_AT + 1), new Set())).toBeNull()
+    expect(groupByScope([mail, ...Array.from({ length: GROUP_AT + 1 }, (_, i) => task(i, gala, "overdue"))], new Set())).toBeNull()
+    const groups = groupByScope(items, new Set(["k4", "k5", "k6"]))!
+    expect(groups.map(g => [g.name, g.items.length, g.open])).toEqual([["Spring Gala", 4, 4], ["Pitch Night", 6, 3], ["Club tasks", 3, 3]])
+    expect(groups[0].counts).toBe("2 overdue · 2 behind")
+    // Emails are never inside an event group.
+    expect(groups.flatMap(g => g.items).some(x => x.kind === "mail")).toBe(false)
+  })
+
+  it("every task tile names its event, or Club tasks", () => {
+    const { s, items } = board("review_then_auto")
+    for (const x of items.filter(i => i.nodeId)) {
+      const n = s.nodes.find(m => m.id === x.nodeId)!
+      expect(x.scope?.name).toBe(n.eventId ? s.events.find(e => e.id === n.eventId)!.name : "Club tasks")
+    }
   })
 })

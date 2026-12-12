@@ -36,6 +36,9 @@
 /* Unread tiles are bold, read ones plain, as in an inbox. */
 .tb-tile.done b { font-weight: 400; }
 .tb-tile.done small { color: var(--muted); }
+/* A crowded light: one tile per event, opening to its tasks on a full-width row below (plan A, 2026-12-11). */
+.tb-scope-tiles { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: var(--s3); padding: var(--s3); background: var(--surface-2); border-radius: var(--r-md); }
+.tb-scope-tiles[hidden] { display: none; }
 .tb-hidden-note { display: flex; align-items: center; gap: var(--s2); margin: var(--s3) 0 0; }
 .tb-tag { justify-self: start; margin-top: var(--s1); padding: 1px var(--s3); border-radius: var(--r-pill); font-size: var(--fs-xs); font-weight: 600; white-space: nowrap; }
 .tb-t-late { background: var(--late-soft); color: var(--late); }

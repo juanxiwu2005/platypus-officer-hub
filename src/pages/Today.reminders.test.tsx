@@ -496,6 +496,34 @@ describe("reminder centre (concept F): one email per person", () => {
     expect(screen.getByTestId("rq-hidden").textContent).toMatch(/^1 archived or snoozed/)
   })
 
+  it("plan A: a crowded light shows one tile per event; pressing it lists that event's tasks, and Details open from there", async () => {
+    const s = seedClub()
+    const room = s.nodes.find(n => n.id === "t-room")!
+    const event = s.events[0]
+    const crowd = Array.from({ length: 14 }, (_, i) => ({ ...room, id: `crowd-${i}`, title: `Crowd task ${i}`, eventId: i < 7 ? event.id : null }))
+    show({ ...s, nodes: [...s.nodes, ...crowd] })
+    openBand("red")
+    const red = within(screen.getByTestId("band-red"))
+    // Emails stay as their own tiles; tasks fold into one tile per event.
+    expect(red.getAllByTestId("rq-tile").every(t => t.dataset.kind === "mail")).toBe(true)
+    const scopes = red.getAllByTestId("rq-scope")
+    expect(scopes.map(t => t.dataset.scope)).toContain(event.id)
+    expect(scopes.map(t => t.dataset.scope)).toContain("club")
+    const gala = scopes.find(t => t.dataset.scope === event.id)!
+    expect(gala.textContent).toContain(event.name)
+    expect(gala.textContent).toMatch(/\d+ (overdue|behind)/)
+    fireEvent.click(gala)
+    expect(gala.getAttribute("aria-expanded")).toBe("true")
+    const listed = red.getAllByTestId("rq-tile").filter(t => t.dataset.kind !== "mail")
+    expect(listed.length).toBeGreaterThanOrEqual(7)
+    expect(listed.every(t => s.nodes.concat(crowd).find(n => n.id === t.dataset.node)?.eventId === event.id)).toBe(true)
+    // Opening another event folds the first.
+    fireEvent.click(scopes.find(t => t.dataset.scope === "club")!)
+    expect(gala.getAttribute("aria-expanded")).toBe("false")
+    await openTask("crowd-9")
+    expect(screen.getByTestId("board-detail").dataset.item).toBe("task:crowd-9")
+  })
+
   it("a task behind schedule offers Remind now: inside today's email it opens that person's email, and nothing is sent until Send", async () => {
     show(seedClub("review_then_auto"))
     await openTask("t-agenda")
