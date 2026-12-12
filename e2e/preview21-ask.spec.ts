@@ -119,7 +119,9 @@ test("source buttons keep the selected catalog link across online and offline an
   expect(legacy).toEqual([])
   await ask(page, "Can we bring homemade food?")
   await expect(page.getByTestId("rule-answer").last()).toContainText("Homemade food may not be served.")
-  expect(legacy).toEqual(["Can we bring homemade food?"])
+  // Since 2026-12-12 only a question that names a rule-book id (R01–R16) uses /api/ask; a keyword match is answered by the AI with
+  // the policy archive first, and here (no AI) by the keyword rule book in the browser.
+  expect(legacy).toEqual([])
 })
 
 test("a failed contextual Playbook submission makes only one request per explicit try", async ({ page }) => {
@@ -148,4 +150,24 @@ test("a failed contextual Playbook submission makes only one request per explici
   await ask(page, question)
   await expect(page.getByTestId("bot-reply").last()).toContainText("Fictional retry succeeded.")
   expect(requests).toBe(3)
+})
+
+// Juanxi, 2026-12-12: every answer is one conclusion, its points, a closing on what it may miss, then a link for every source.
+test("an AI answer shows its conclusion, points, closing and a link for each source", async ({ page }) => {
+  await page.route("**/api/chat", route => route.fulfill({ json: {
+    source: "ai", model: "mock",
+    cards: [{ kind: "answer", conclusion: "Fictional conclusion for the final check.", points: ["First fictional point.", "Second fictional point."], closing: "Fictional limit of this answer.", sources: ["e-night:finalcheck", "ASU-R-010", "made-up-id"] }],
+    sources: { policyIds: ["ASU-R-010"], dates: [], playbook: [], catering: [] },
+  } }))
+  await page.goto("/#/")
+  await ask(page, "Who owns the final check, and is it on time?")
+  const answer = page.getByTestId("ai-answer").last()
+  await expect(answer.locator(".answer-conclusion")).toHaveText("Fictional conclusion for the final check.")
+  await expect(answer.locator(".answer-points li")).toHaveText(["First fictional point.", "Second fictional point."])
+  await expect(answer.locator(".answer-closing")).toHaveText("Fictional limit of this answer.")
+  await expect(answer).toContainText("Sources (2)")
+  await expect(answer.getByRole("link", { name: "ASU Event Registry ↗" })).toHaveAttribute("href", "https://eventreg.asu.edu/")
+  await expect(answer.locator('[data-source-id="made-up-id"]')).toHaveCount(0)
+  await answer.getByRole("button", { name: "Task: Run the final check" }).click()
+  await expect(page.getByRole("heading", { name: "Run the final check" }).first()).toBeVisible()
 })

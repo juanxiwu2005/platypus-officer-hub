@@ -10,7 +10,7 @@ import { cleanData, contextFrom } from "../lib/clean.mts"
 import { cleanPlaybookAsk } from "../../src/lib/playbookAskWire.ts"
 import { isClubQuestion, playbookContextById } from "../../src/lib/playbookAskMatch.ts"
 import { aiAccess } from "../lib/aiAccess.mts"
-import { askSources } from "../lib/knowledge.mts"
+import { askSources, searchCatering } from "../lib/knowledge.mts"
 import { cleanPlaybookHits, searchPlaybook } from "../../src/lib/clubKnowledge.ts"
 import { POLICY_SOURCE_COUNT } from "../../src/data/policyCatalog.ts"
 
@@ -58,8 +58,14 @@ export default async (req: Request) => {
     // Playbook in server mode; in demo mode the browser's checked hits) and the policy archive passages that answer it. A form fill
     // needs none. The AI may cite only the archive records it was shown, and repeat only the dates written in them.
     const query = playbookQuestion ? `${message}\n${playbookQuestion.question}` : message
-    const sources = formOnly ? [] : askSources(query, server ? searchPlaybook(server, query) : cleanPlaybookHits(body.playbookHits))
-    const policyIds = [...new Set(sources.filter(x => x.kind === "policy").map(x => x.id))]
+    // A message about food to order also gets the catering planner's restaurants, menus and packages (Juanxi 2026-12-12).
+    const sources = formOnly ? [] : [...askSources(query, server ? searchPlaybook(server, query) : cleanPlaybookHits(body.playbookHits)), ...searchCatering(message)]
+    // What an answer card may cite: the sources shown, plus the Playbook question asked about and the school rules it quotes.
+    const policyIds = [...new Set([...sources.filter(x => x.kind === "policy").map(x => x.id), ...(playbookQuestion?.rules.map(r => r.policyId).filter(Boolean) ?? [])])]
+    const playbook = [...(playbookQuestion ? [{ id: playbookQuestion.questionId, label: playbookQuestion.question }] : []), ...sources.filter(x => x.kind === "playbook").map(x => ({ id: x.id, label: x.text.split("\n")[0].replace(/^Question:\s*/, "").slice(0, 160) }))]
+      .filter((x, i, all) => all.findIndex(y => y.id === x.id) === i)
+    const catering = sources.filter(x => x.kind === "catering").map(x => ({ id: x.id, label: x.source, url: x.url ?? null }))
+      .filter((x, i, all) => all.findIndex(y => y.id === x.id) === i)
     const sourceDates = [...new Set(sources.filter(x => x.kind === "policy").flatMap(x => datesIn(x.text).flatMap(d => d.key ? [d.key] : [])))]
     const user = formOnly
       ? { message, page: str(body.page, 40), focus, history, clubData: data }
@@ -75,8 +81,9 @@ export default async (req: Request) => {
       // line) and the browser waited for nothing. Stop in time and answer with a clean error; the browser falls back.
       timeoutMs: syncAiBudgetMs(),
     })
-    const cards = sanitizeCards(reply, ctx, allowedDates, { policyIds: new Set(policyIds), dates: new Set(sourceDates) })
-    return json({ cards: formOnly ? cards.filter(card => card.kind === "form" || card.kind === "text") : cards, source: "ai", model, provider, ...(formOnly ? {} : { sources: { policyIds, dates: sourceDates } }) })
+    const cards = sanitizeCards(reply, ctx, allowedDates, { policyIds: new Set(policyIds), dates: new Set(sourceDates), playbookIds: new Set(playbook.map(x => x.id)), cateringIds: new Set(catering.map(x => x.id)) })
+    // The sources go back with the reply, so the browser re-checks the cards the same way and can name and link each source.
+    return json({ cards: formOnly ? cards.filter(card => card.kind === "form" || card.kind === "text") : cards, source: "ai", model, provider, ...(formOnly ? {} : { sources: { policyIds, dates: sourceDates, playbook, catering } }) })
   } catch (e) { return fail(e) }
 }
 export const config: Config = { path: "/api/chat", method: "POST" }

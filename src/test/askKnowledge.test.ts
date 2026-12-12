@@ -13,6 +13,7 @@ import chatFn from "../../netlify/functions/chat.mts"
 import { resetAccountLimit } from "../../netlify/lib/aiAccess.mts"
 import { resetRateLimit } from "../../netlify/lib/http.mts"
 import { askSources, searchArchive, searchRecord } from "../../netlify/lib/knowledge.mts"
+import { DEFAULT_CLOSING } from "../lib/chatCards"
 import { seedDemo } from "../data/seed"
 import type { DemoState } from "../data/types"
 import { respond } from "../lib/assistant"
@@ -78,8 +79,8 @@ describe("/api/chat with sources", () => {
     const sent = JSON.parse(chat.mock.calls[0][0].user)
     expect(sent.sources.some((s: { id: string; text: string }) => s.id === "ASU-R-026" && TOP3.test(s.text))).toBe(true)
     expect(sent.policyArchiveSourceCount).toBe(64)
-    // ASU-R-050 was not among the passages shown, so the citation is dropped.
-    expect(res.cards).toEqual([{ kind: "rule", citations: ["ASU-R-026"], inScope: true, answer: "Only the top three officers can submit a budget request." }])
+    // ASU-R-050 was not among the passages shown, so the citation is dropped. An archive answer reaches the person as an answer card.
+    expect(res.cards).toEqual([{ kind: "answer", conclusion: "Only the top three officers can submit a budget request.", points: [], closing: DEFAULT_CLOSING, sources: ["ASU-R-026"] }])
     expect(res.sources.policyIds).toContain("ASU-R-026")
   })
   it("drops an archive answer that cites nothing it was shown", async () => {
@@ -90,8 +91,8 @@ describe("/api/chat with sources", () => {
   it("keeps a date written in a source and masks an invented one", async () => {
     chat.mockResolvedValue({ data: { cards: [{ kind: "rule", citations: ["ASU-R-026"], inScope: true, answer: "Start-Up Funding closes November 6, 2026, not December 25, 2026." }] }, model: "mock", provider: "mock" })
     const res = await (await chatFn(post(demoBody("When does Start-Up Funding close for USG-T operation funding?")))).json()
-    expect(res.cards[0].answer).toContain("November 6, 2026")
-    expect(res.cards[0].answer).toContain("[date in plan]")
+    expect(res.cards[0].conclusion).toContain("November 6, 2026")
+    expect(res.cards[0].conclusion).toContain("[date in plan]")
   })
   it("sends no sources with a form fill", async () => {
     chat.mockResolvedValue({ data: { cards: [{ kind: "text", text: "ok" }] }, model: "mock", provider: "mock" })
@@ -120,15 +121,15 @@ describe("/api/chat with sources", () => {
 })
 
 describe("Ask routes rule questions to the AI that sees everything", () => {
-  it("a typed rule question goes to /api/chat with Playbook hits, and an archive answer shows as a rule card", async () => {
+  it("a typed rule question goes to /api/chat with Playbook hits, and an archive answer shows as an answer with its source", async () => {
     call.mockResolvedValue({ cards: [{ kind: "rule", citations: ["ASU-R-026"], inScope: true, answer: "Only the top three officers can submit." }], source: "ai", model: "mock", sources: { policyIds: ["ASU-R-026"], dates: [] } })
     const reply = await respond(USG, base(), "alex", null, "/", [])
     expect(call).toHaveBeenCalledTimes(1)
     const [path, body] = call.mock.calls[0]
     expect(path).toBe("/chat")
     expect(body.playbookHits.map((h: { id: string }) => h.id)).toContain("asu-q-01")
-    expect(reply.cards[0]).toMatchObject({ kind: "rule", answer: "Only the top three officers can submit.", citations: ["ASU-R-026"], inScope: true })
-    expect((reply.cards[0] as { label: string }).label).toContain("checked policy sources")
+    expect(reply.cards[0]).toMatchObject({ kind: "answer", conclusion: "Only the top three officers can submit.", citations: ["ASU-R-026"], closing: DEFAULT_CLOSING })
+    expect((reply.cards[0] as { sources: { label: string; href?: string }[] }).sources[0]).toMatchObject({ kind: "policy", href: expect.stringMatching(/^https:/) })
   })
   it("an archive citation the server did not vouch for is dropped in the browser too", async () => {
     call.mockResolvedValue({ cards: [{ kind: "rule", citations: ["ASU-R-026"], inScope: true, answer: "Unvouched." }], source: "ai", model: "mock", sources: { policyIds: [], dates: [] } })
