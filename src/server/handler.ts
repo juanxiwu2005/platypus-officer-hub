@@ -202,15 +202,20 @@ export async function handleClub(req: ClubRequest, db: ClubDb): Promise<Reply> {
       if (mutationId !== undefined && (typeof mutationId !== "string" || !UUID.test(mutationId))) return fail("invalid")
       const member = await db.membership(user.id, clubId)
       if (!member || body.expectedPersonId !== member.person_id) return fail("not_member")
+      // Each seat held by an account keeps its sign-in email: the account's own seat always, and every held seat when an action can edit
+      // other people's contact details (the officer directory). Only then are the seat holders read.
+      const lockedEmails = new Set([member.person_id, ...(actions.some(action => EDITS_OTHERS_EMAIL.has(action.type)) ? await db.seatHolders(clubId) : [])])
       const fileIds = db.taskFiles && db.taskFileUploads && !body.actAs ? requestedTaskFiles(actions) : []
       const readyFiles = fileIds.length && db.taskFiles ? await db.taskFiles.load(clubId, fileIds) : []
       const byId = new Map(readyFiles.map(file => [file.id, file]))
       let refused: number[] = []
       let attachmentIds: string[] = []
       let missingSeat = false
+      let emailSynced = false
       const seen: { actor: Actor } = { actor: { ok: false } }
       const saved = await saveWith(db, clubId, (state, row) => {
         attachmentIds = []
+        emailSynced = false
         missingSeat = !state.people.some(person => person.id === member.person_id)
         if (missingSeat) return null
         // Test-mode member switching: an actAs the server does not allow refuses the whole request rather than running as the seat.
@@ -226,18 +231,21 @@ export async function handleClub(req: ClubRequest, db: ClubDb): Promise<Reply> {
           }
         }
         if (wantsEmail && (!db.assignmentEmail || row.is_test || seen.actor.actingAs)) return null
-        const r = applyForPerson(state, seen.actor.personId, actions, req.now, (node, file) => {
+        // The account's own seat takes its sign-in email first (as a load does), so a save can never leave a different one behind.
+        const base = withAccountEmail(state, member.person_id, user.email)
+        const r = applyForPerson(base, seen.actor.personId, actions, req.now, (node, file) => {
           const staged = byId.get(file.id)
           return !!staged && allowsStagedTaskFile(staged, node, file, user.id, member.person_id, req.now)
-        })
+        }, lockedEmails)
         refused = atomic && r.refused.length ? actions.map((_, i) => i) : r.refused
         const next = refused.length === actions.length ? state : r.state
+        emailSynced = next !== state && base !== state
         if (next !== state) attachmentIds = [...new Set(r.attachedIds)]
         return mutationId && hash && next !== state
           ? withMutationReceipt(next, { id: mutationId, userId: user.id, hash, refused, at: req.now }, state)
           : next
       }, req.now, () => ({
-        ...note(member.person_id, actions.filter((_, i) => !refused.includes(i)).map(a => a.type), seen.actor),
+        ...note(member.person_id, [...actions.filter((_, i) => !refused.includes(i)).map(a => a.type), ...(emailSynced ? [ACCOUNT_EMAIL_SYNC] : [])], seen.actor),
         ...(attachmentIds.length ? { attachmentIds } : {}),
       }), {
         stillAuthorized: async () => (await db.membership(user.id, clubId))?.person_id === member.person_id,
@@ -323,6 +331,9 @@ async function testTool(req: ClubRequest, db: ClubDb, userId: string): Promise<R
   }
   return fail("busy")
 }
+
+/** Actions that can change another person's email: the officer directory, and the older one-draft Settings save. */
+const EDITS_OTHERS_EMAIL: ReadonlySet<string> = new Set(["saveDirectory", "saveClubSettings"])
 
 /** The audit name of the sign-in email sync that a load may save (an action type name, never the email itself). */
 export const ACCOUNT_EMAIL_SYNC = "syncAccountEmail"

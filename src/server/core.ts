@@ -74,7 +74,7 @@ export const isAction = (value: unknown): value is Action => typeof value === "o
  * rights it runs with are exactly the ones it had. The stored viewerId is not meaningful on the server; the result keeps the person's id.
  */
 export function applyForPerson(state: DemoState, personId: string, actions: readonly Action[], now = 0,
-  acceptsNewFile?: (node: Node, file: TaskAttachment) => boolean,
+  acceptsNewFile?: (node: Node, file: TaskAttachment) => boolean, lockedEmails?: ReadonlySet<string>,
 ): { state: DemoState; refused: number[]; attachedIds: string[] } {
   // A club saved before the permissions map gets it first, from its older fields, as the browser does on load (capabilities.ts).
   // Stored data from an older build: the browser's load path runs the same migrations (store.tsx normalizeLoadedDemo).
@@ -121,6 +121,8 @@ export function applyForPerson(state: DemoState, personId: string, actions: read
     } catch { refused.push(index); return }
     next = stampAutomaticActivation(current, next, now)
     if (next === current) { refused.push(index); return }
+    // A seat held by an account keeps its sign-in email (withAccountEmail): no save, the person's own or a lead's directory edit, changes it.
+    if (lockedEmails?.size && changesLockedEmail(current, next, lockedEmails)) { refused.push(index); return }
     attachedIds.push(...additions.map(file => file.id))
     // A reducer path that changes who is viewing would act for someone else next time.
     current = { ...next, viewerId: personId }
@@ -228,6 +230,13 @@ export function newClub(request: CreateRequest | undefined, today: string): NewC
   // Its own id and no sample school, and no sample contact detail from an older browser's draft (src/data/newClub.ts).
   state = { ...withOwnClubIdentity(state), people: newClubPeople(state.people) }
   return { ok: true, state, personId: state.viewerId, name, invite: state.org.inviteCode }
+}
+
+/** Whether `next` gives one of the `locked` people a different email than `before` (a person removed is not a change of email). */
+function changesLockedEmail(before: DemoState, next: DemoState, locked: ReadonlySet<string>): boolean {
+  if (next.people === before.people) return false
+  const was = new Map(before.people.filter(p => locked.has(p.id)).map(p => [p.id, p.email]))
+  return next.people.some(p => was.has(p.id) && p.email !== was.get(p.id))
 }
 
 /**

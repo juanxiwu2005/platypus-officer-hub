@@ -1219,14 +1219,13 @@ describe("a member's email is their sign-in email (Juanxi, 2026-12-12)", () => {
     expect(person(db, clubId, "p-c-vpf").email).toBe("jordan@example.test")
   })
 
-  it("the account's email wins over one typed elsewhere: the next load puts it back, once", async () => {
+  it("the account's email wins over one typed elsewhere: a stored different email is put back by the next load, once", async () => {
     const db = new FakeDb()
     const clubId = ((await call(db, "create", "t-steve", { action: founderSetup() })).body as { snapshot: ClubSnapshot }).snapshot.clubId
     await call(db, "join", "t-jordan", { invite: INVITE, person: "p-c-vpf" })
-    // The president types another address for this officer in People & teams.
-    const typed = await call(db, "actions", "t-steve", { clubId, actions: [{ type: "saveDirectory", entries: [{ id: "p-c-vpf", email: "typed@elsewhere.test" }] }] })
-    expect((typed.body as ActionsResponse).refused).toEqual([])
-    expect(person(db, clubId, "p-c-vpf").email).toBe("typed@elsewhere.test")
+    // A club stored before the sync (or changed in the database) holds another address for this officer.
+    const row = db.clubs.get(clubId)!
+    row.state = { ...row.state, people: row.state.people.map(p => p.id === "p-c-vpf" ? { ...p, email: "typed@elsewhere.test" } : p) }
     const writes = db.writes
     const loaded = (await call(db, "load", "t-jordan", undefined, { club: clubId })).body as LoadResponse
     expect("snapshot" in loaded && loaded.snapshot.state.people.find(p => p.id === "p-c-vpf")!.email).toBe("jordan@example.test")
@@ -1234,6 +1233,42 @@ describe("a member's email is their sign-in email (Juanxi, 2026-12-12)", () => {
     expect(db.writes).toBe(writes + 1)
     await call(db, "bootstrap", "t-jordan")
     expect(db.writes).toBe(writes + 1)
+  })
+
+  it("no save changes the email of a seat an account holds: not a lead's directory edit, not the member's own save", async () => {
+    const db = new FakeDb()
+    const clubId = ((await call(db, "create", "t-steve", { action: founderSetup() })).body as { snapshot: ClubSnapshot }).snapshot.clubId
+    await call(db, "join", "t-jordan", { invite: INVITE, person: "p-c-vpf" })
+    // The president types another address for the joined officer in People & teams: refused, so reminders never go there.
+    const typed = await call(db, "actions", "t-steve", { clubId, actions: [{ type: "saveDirectory", entries: [{ id: "p-c-vpf", email: "typed@elsewhere.test" }] }] })
+    expect((typed.body as ActionsResponse).refused).toEqual([0])
+    expect(person(db, clubId, "p-c-vpf").email).toBe("jordan@example.test")
+    // The president's own address is the account's too.
+    const own = await call(db, "actions", "t-steve", { clubId, actions: [{ type: "saveDirectory", entries: [{ id: "p-c-pres", email: "other@elsewhere.test" }] }] })
+    expect((own.body as ActionsResponse).refused).toEqual([0])
+    // An officer who has not joined yet has no account email: the president may still type one (for example for the invitation).
+    const open = await call(db, "actions", "t-steve", { clubId, actions: [{ type: "saveDirectory", entries: [{ id: "p-c-doe", email: "emery@school.test" }] }] })
+    expect((open.body as ActionsResponse).refused).toEqual([])
+    expect(person(db, clubId, "p-c-doe").email).toBe("emery@school.test")
+    // The member's own profile save cannot set another address either; other fields in a separate save still apply.
+    const mine = await call(db, "actions", "t-jordan", { clubId, actions: [
+      { type: "saveProfile", personId: "p-c-vpf", fieldsOnly: true, patch: { email: "jordan@elsewhere.test" } },
+      { type: "saveProfile", personId: "p-c-vpf", fieldsOnly: true, patch: { phone: "480 555 1234" } },
+    ] })
+    expect((mine.body as ActionsResponse).refused).toEqual([0])
+    expect(person(db, clubId, "p-c-vpf")).toMatchObject({ email: "jordan@example.test", phone: "480 555 1234" })
+  })
+
+  it("a save by a member whose stored email is not yet the account's also saves the account's", async () => {
+    const db = new FakeDb()
+    const clubId = ((await call(db, "create", "t-steve", { action: founderSetup() })).body as { snapshot: ClubSnapshot }).snapshot.clubId
+    db.loseRaces = SAVE_ATTEMPTS
+    await call(db, "join", "t-jordan", { invite: INVITE, person: "p-c-vpf" })
+    expect(person(db, clubId, "p-c-vpf").email).toBe("")
+    const saved = await call(db, "actions", "t-jordan", { clubId, actions: [{ type: "saveProfile", personId: "p-c-vpf", fieldsOnly: true, patch: { phone: "480 555 1234" } }] })
+    expect((saved.body as ActionsResponse).refused).toEqual([])
+    expect(person(db, clubId, "p-c-vpf")).toMatchObject({ email: "jordan@example.test", phone: "480 555 1234" })
+    expect(db.audits.at(-1)?.note.actions).toEqual(["saveProfile", "syncAccountEmail"])
   })
 
   it("every current member sees every member's email in People & teams", async () => {
