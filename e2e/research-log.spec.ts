@@ -3,6 +3,7 @@ import { expect, test, type Page } from "@playwright/test"
 import { readFileSync } from "node:fs"
 import { onboardingCopy as c } from "../src/onboarding/copy"
 import { ask, closeRail } from "./helpers"
+import { nameStandardOfficers } from "./setupHelpers"
 
 // Phase 3 research log (docs/PHASE3_DATA_DICTIONARY.md): a short participant session, then Export my data.
 // The exported file must hold every step below, in order, with real and increasing times. Nothing leaves the browser:
