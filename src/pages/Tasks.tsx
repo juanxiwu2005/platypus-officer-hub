@@ -6,16 +6,13 @@ import { PageHead } from "../components/Page"
 import { Bts, BtsTr } from "../components/Bts"
 import { useRail } from "../components/rail/RailContext"
 import { FollowupPanel } from "../components/FollowupPanel"
-import { addDays, daysBetween, fmtShort } from "../lib/dates"
+import { daysBetween, fmtShort } from "../lib/dates"
 import { inMyTasks, isInTaskHorizon } from "../data/myWork"
-import { newTaskNotice } from "../data/board"
 import { Avatar, Empty } from "../components/ui"
-import { canLead } from "../data/changeReview"
-import { isOfficer, officers } from "../data/permissions"
+import { isOfficer } from "../data/permissions"
 import { TaskTypeIcon } from "../components/TaskTypeIcon"
-import { defaultTaskDue } from "../engine/taskDates"
-import { TaskDueFields } from "../components/rail/TaskFields"
-import { isClubTask, linkableEvents, linkBranch, linkError, taskKind } from "../data/clubTasks"
+import type { NewTaskCreated } from "../components/rail/NewTaskDetail"
+import { isClubTask, taskKind } from "../data/clubTasks"
 
 import { planTaskPath, resolvePlanEntry } from "../reminders/planEntry"
 import { useTaskAccess } from "../reminders/useTaskAccess"
@@ -36,7 +33,6 @@ export default function Tasks() {
   const [notice, setNotice] = useState("")
   // FB-5: the last task the page-head form created, so the notice can offer Undo (the same undo as the Ask form).
   const [undoId, setUndoId] = useState<string | null>(null)
-  const [creating, setCreating] = useState(false)
   const [kind, setKind] = useState("all")
   // The task just given to someone else: ask once whether to email them (Juanxi, 2026-11-28).
   const [emailAsk, setEmailAsk] = useState<string | null>(null)
@@ -58,9 +54,8 @@ export default function Tasks() {
       <select className="select" aria-label="Task scope" value={scope} onChange={e => setScope(e.target.value)}><option value="mine">My tasks</option><option value="team">Team tasks</option></select>
       <select className="select" aria-label="Task type" value={kind} onChange={e => setKind(e.target.value)}><option value="all">All types</option><option value="club">Club tasks</option><option value="event">Event tasks</option></select>
       {/* S3 (2026-11-23): the Table is the only view; "+ New task" and Ask are the ways to create a task. */}
-      <NewTask open={creating} onOpen={() => setCreating(true)} />
+      <NewTask onCreated={(text, id, nodeId, ownerId) => { setNotice(text); setUndoId(id); if (ownerId && ownerId !== state.viewerId) setEmailAsk(nodeId) }} />
     </>} />
-    {creating && <NewTaskForm onClose={() => setCreating(false)} onCreated={(text, id, nodeId, ownerId) => { setNotice(text); setUndoId(id); if (ownerId && ownerId !== state.viewerId) setEmailAsk(nodeId) }} />}
     {emailAsk && <EmailAsk nodeId={emailAsk} onDone={sent => { setEmailAsk(null); if (sent) setNotice(text => `${text} ${sent}`.trim()) }} />}
     {notice && <p className="board-notice" role="status">{notice}{undoId && <button type="button" className="link" data-testid="new-task-undo" onClick={() => { dispatch({ type: "undoAuto", id: undoId }); say("Task removed.") }}>Undo</button>}</p>}
     <TaskTable nodes={visible} showOwner={scope === "team"} />
@@ -69,84 +64,24 @@ export default function Tasks() {
 }
 
 /**
- * "+ New task" in the page head (FB-5). It opens the small form below the head; incoming and
- * former officers viewed as can read but not create (store.tsx READ_ONLY_OK), so for them it is off and says why.
+ * "+ New task" in the page head (FB-5). It opens the form in Details on the right (Juanxi, 2026-12-12), like "+ New event";
+ * a second press while it is open puts focus back on the name. Incoming and former officers viewed as can read but not
+ * create (store.tsx READ_ONLY_OK), so for them it is off and says why.
  */
-function NewTask({ open, onOpen }: { open: boolean; onOpen: () => void }) {
+function NewTask({ onCreated }: { onCreated: NewTaskCreated }) {
   const { state } = useStore()
+  const rail = useRail()
+  const presses = useRef(0)
+  // Details keeps the press's handler; this hands it the page's current one (the viewer can change while the form is open).
+  const latest = useRef(onCreated)
+  latest.current = onCreated
   const readOnly = state.people.some(p => p.id === state.viewerId && !isOfficer(p))
+  const open = rail.open && rail.tab === "details" && rail.detail?.kind === "newTask"
   return <span className="new-task">
-    <button type="button" className="btn btn-primary" data-testid="new-task" aria-expanded={open} aria-controls="new-task-form" disabled={readOnly} aria-describedby={readOnly ? "new-task-why" : undefined}
-      onClick={() => { if (open) document.getElementById("new-task-name")?.focus(); else onOpen() }}>+ New task</button>
+    <button type="button" className="btn btn-primary" data-testid="new-task" aria-expanded={open} aria-controls={open ? "new-task-form" : undefined} disabled={readOnly} aria-describedby={readOnly ? "new-task-why" : undefined}
+      onClick={() => { presses.current += 1; rail.show({ kind: "newTask", n: presses.current, onCreated: (...created) => latest.current(...created) }) }}>+ New task</button>
     {readOnly && <span className="small muted" id="new-task-why">Only current officers can add tasks.</span>}
   </span>
-}
-
-const ANYONE = "__anyone"
-/**
- * The page-head form (FB-5, M2b rules): Task name, Assign to, Due. For yourself it is To do at once; for someone else it
- * waits in Not claimed until they press "I've got it", and they get a notice; "Anyone" (president or VP) has no owner.
- * The one date is the task's due date, from the rule engine's default (AGENTS.md rule 3); it goes through createTasks.
- */
-function NewTaskForm({ onClose, onCreated }: { onClose: () => void; onCreated: (text: string, changeSetId: string, nodeId: string, ownerId: string | null) => void }) {
-  const { state, dispatch } = useStore()
-  const lead = canLead(state)
-  const [title, setTitle] = useState("")
-  const [assignee, setAssignee] = useState(state.viewerId)
-  const [due, setDue] = useState(() => defaultTaskDue(state))
-  const [eventId, setEventId] = useState("")
-  const [error, setError] = useState("")
-  const others = officers(state).filter(p => p.id !== state.viewerId)
-  const events = linkableEvents(state)
-  const event = events.find(e => e.id === eventId)
-  const ownerId = assignee === ANYONE ? null : assignee
-  const branch = event ? linkBranch(state, event, ownerId) : null
-  const owner = state.people.find(p => p.id === ownerId)
-  const opener = useRef<HTMLElement | null>(null)
-  useEffect(() => { opener.current = document.querySelector<HTMLElement>("[data-testid=new-task]") }, [])
-  const close = () => { onClose(); setTimeout(() => opener.current?.focus(), 0) }
-  return <form id="new-task-form" className="card new-task-form" data-testid="new-task-form" autoComplete="off" aria-label="New task"
-    onKeyDown={e => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close() } }}
-    onSubmit={e => {
-      e.preventDefault()
-      const name = title.trim()
-      if (!name) return setError("Give the task a name.")
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(due) || due < state.today) return setError("Pick a due date from today on.")
-      const linkProblem = eventId ? linkError(state, eventId, due) : null
-      if (linkProblem) return setError(linkProblem)
-      const id = `tasks-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`
-      dispatch({ type: "createTasks", id, sentence: name, tasks: [{ title: name, ownerId, eventId: null, ...(event ? { link: { eventId: event.id, branchId: branch?.branchId ?? "event-lead", order: branch?.order ?? 0, ...(branch?.teamId ? { teamId: branch.teamId } : {}) } } : {}) }], date: due, buffered: false, source: "Added on the Tasks page" })
-      onCreated(newTaskNotice(state, ownerId), id, `${id}:0`, ownerId)
-      close()
-    }}>
-    <label className="new-task-name">Task name<input id="new-task-name" autoFocus value={title} maxLength={100} placeholder="e.g. Order name tags" aria-label="New task name" onChange={e => { setTitle(e.target.value); setError("") }} /></label>
-    <label>Assign to<select aria-label="Assign to" value={assignee} onChange={e => setAssignee(e.target.value)}>
-      <option value={state.viewerId}>Me</option>
-      {others.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
-      {lead && <option value={ANYONE}>Anyone (open)</option>}
-    </select></label>
-    <div className="new-task-due">
-      <TaskDueFields due={due} onDue={d => { setDue(d); setError("") }} />
-      {/* Quick dates (Juanxi, 2026-11-28): today plus 3, 5 or 7 calendar days. */}
-      <div className="new-task-quick ctl-row ctl-sm" role="group" aria-label="Quick due dates">{[3, 5, 7].map(days => {
-        const date = addDays(state.today, days)
-        return <button key={days} type="button" className="btn" aria-pressed={due === date} disabled={!!event && date >= event.date} onClick={() => { setDue(date); setError("") }}>In {days} days</button>
-      })}</div>
-    </div>
-    {/* Only the president or VP may put a task into an event's flow (Juanxi 2026-11-28); other officers make club tasks. */}
-    {lead && <>
-      <label className="new-task-link">Event (optional)<select aria-label="Link to an event" value={eventId} onChange={e => { setEventId(e.target.value); setError("") }}>
-        <option value="">None</option>
-        {events.map(e => <option key={e.id} value={e.id}>{e.name} · {fmtShort(e.date)}</option>)}
-      </select></label>
-      {event && <p className="new-task-link-note small muted" data-testid="new-task-link-note">Also added to {owner ? `${owner.name.split(" ")[0]}'s` : "the"} <b>{branch?.title ?? "event"}</b> branch.</p>}
-    </>}
-    {error && <p className="small late-text" role="alert">{error}</p>}
-    <div className="new-task-buttons">
-      <button className="btn btn-primary" type="submit">Add</button>
-      <button className="btn" type="button" onClick={close}>Cancel</button>
-    </div>
-  </form>
 }
 
 /**

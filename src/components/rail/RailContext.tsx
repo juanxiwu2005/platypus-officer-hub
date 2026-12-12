@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { emitUi } from "../../lib/uiLog"
 import type { PlaybookAskContext } from "../../lib/playbookAsk"
+import type { NewTaskCreated } from "./NewTaskDetail"
 
 /**
  * The right rail (v1.1, decision 1): one column on the right of every page with two tabs.
@@ -24,6 +25,8 @@ export type Detail =
   | { kind: "event"; eventId: string; created?: string; action?: EventAction; at?: number }
   /** The New event form (Events design A v2, 2026-12-02): it opens in Details, and the same panel shows the event once created. `n` counts presses. */
   | { kind: "newEvent"; n: number }
+  /** "+ New task" on the Tasks page (Juanxi, 2026-12-12): the form opens in Details. `n` counts presses; `onCreated` lets the page show its notice. */
+  | { kind: "newTask"; n: number; onCreated?: NewTaskCreated }
   | { kind: "partner"; id: string }
   | { kind: "org"; id: string }
   /** Cheers (R1): the Give points form, optionally with recipients and a task already chosen. */

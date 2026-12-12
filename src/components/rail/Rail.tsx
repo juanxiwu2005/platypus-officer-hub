@@ -19,6 +19,7 @@ const OrgDetail = lazy(() => import("../crm/OrgDetail").then(module => ({ defaul
 const ReminderHistoryPanel = lazy(() => import("../../reminders/DigestPanel").then(module => ({ default: module.ReminderHistoryPanel })))
 const EventDetail = lazy(() => import("../EventDetail").then(module => ({ default: module.EventDetail })))
 const NewEventDetail = lazy(() => import("./NewEventDetail"))
+const NewTaskDetail = lazy(() => import("./NewTaskDetail"))
 const GiveCheer = lazy(() => import("../cheers/GiveCheer"))
 const BoardItemDetail = lazy(() => import("../../reminders/BoardItemDetail"))
 const PlaybookDetail = lazy(() => import("../playbook/PlaybookDetail"))
@@ -103,7 +104,7 @@ function DetailView() {
   // Every kind of detail takes focus when it opens or changes (unless it already put focus inside itself).
   const key = d.kind === "budgetLine"
     ? `budgetLine:${d.eventId}:${d.lineId ?? "new"}`
-    : d.kind === "node" || d.kind === "task" || d.kind === "nudge" || d.kind === "partner" || d.kind === "reminderItem" || d.kind === "roles" ? `${d.kind}:${d.id}` : d.kind === "event" ? `${d.kind}:${d.eventId}${d.action ? `:${d.action}:${d.at ?? 0}` : ""}` : d.kind === "funding" ? `${d.kind}:${d.eventId}` : d.kind === "cheer" ? `${d.kind}:${(d.toIds ?? []).join(",")}:${d.nodeId ?? ""}` : d.kind === "newEvent" || d.kind === "playbookNew" ? `${d.kind}:${d.n}` : d.kind === "playbookAnswer" ? `${d.kind}:${d.questionId}:${d.answerId}:${d.compose}` : d.kind
+    : d.kind === "node" || d.kind === "task" || d.kind === "nudge" || d.kind === "partner" || d.kind === "reminderItem" || d.kind === "roles" ? `${d.kind}:${d.id}` : d.kind === "event" ? `${d.kind}:${d.eventId}${d.action ? `:${d.action}:${d.at ?? 0}` : ""}` : d.kind === "funding" ? `${d.kind}:${d.eventId}` : d.kind === "cheer" ? `${d.kind}:${(d.toIds ?? []).join(",")}:${d.nodeId ?? ""}` : d.kind === "newEvent" || d.kind === "newTask" || d.kind === "playbookNew" ? `${d.kind}:${d.n}` : d.kind === "playbookAnswer" ? `${d.kind}:${d.questionId}:${d.answerId}:${d.compose}` : d.kind
   useEffect(() => {
     box.current?.scrollTo?.({ top: 0 })
     if (box.current && !box.current.contains(document.activeElement)) box.current.focus()
@@ -154,6 +155,7 @@ function DetailView() {
     case "budgetLine": body = <BudgetLineDetail key={`${state.demoLinkKey}:${state.viewerId}:${key}`} eventId={d.eventId} lineId={d.lineId} />; break
     case "event": body = <EventDetail key={`${d.eventId}:${d.action ?? ""}:${d.at ?? 0}`} eventId={d.eventId} created={d.created} action={d.action} />; break
     case "newEvent": body = <NewEventDetail n={d.n} />; break
+    case "newTask": body = <NewTaskDetail key={state.viewerId} n={d.n} onCreated={d.onCreated} />; break
     case "partner": body = <PartnerDetail id={d.id} />; break
     case "org": body = <OrgDetail id={d.id} />; break
     // Cheers (R1): Give points. A new prefill (another person or task) starts a fresh form.
