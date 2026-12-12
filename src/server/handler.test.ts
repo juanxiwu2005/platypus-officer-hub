@@ -1240,6 +1240,25 @@ describe("club lead backup (GET /club-export)", () => {
     expect(data.history.entries[0]).toEqual({ at: "2026-12-01T00:00:00.000Z", kind: "club_created", personId: "p-c-pres", detail: {} })
   })
 
+  it("cuts the signatures out of saved task links and shows an assistant change's Undo copy as the tasks are shown", async () => {
+    const { db, clubId } = await exportClub()
+    const row = db.clubs.get(clubId)!
+    const signature = "ab".repeat(32)
+    const link = `https://platypus.example.test/#/events?node=backup-task&access=11111111-2222-4333-8444-555555555555.${signature}`
+    const task = row.state.nodes.find(node => node.id === "backup-task")!
+    row.state = {
+      ...row.state,
+      nudges: [{ id: "nudge-1", nodeId: "backup-task", channel: "email", text: `Open the task: ${link}`, sentBy: "p-c-pres", sentOn: TODAY, response: null }],
+      changeSets: [{ id: "change-1", sentence: "Moved a task", ops: [], status: "applied", auto: true, before: { nodes: [task], contacts: [] } }],
+    } as DemoState
+    const data = ((await call(db, "club_export", "t-pres", undefined, { club: clubId })).body as ClubExportResponse).export as Record<string, any>
+    const encoded = JSON.stringify(data)
+    expect(encoded).not.toContain(signature)
+    expect(data.state.nudges[0].text).toContain("access=11111111-2222-4333-8444-555555555555.[omitted]")
+    expect(data.state.changeSets[0].before.nodes[0].taskWork).toMatchObject({ drafts: [], files: [{ id: "evidence", contentOmitted: true }] })
+    for (const secret of ["Unsent private draft", "U0VDUkVULUZJTEU"]) expect(encoded).not.toContain(secret)
+  })
+
   it("pages the full history oldest first and the browser joins every page", async () => {
     const { db, clubId } = await exportClub()
     const reader = {

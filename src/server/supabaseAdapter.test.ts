@@ -63,6 +63,8 @@ describe("Supabase club adapter", () => {
     expect(calls[1].url).toBe(`${URL_}/rest/v1/club_members?select=user_id,person_id,is_admin,joined_at&club_id=eq.c1&order=joined_at.asc`)
     expect(calls.slice(2, 4).map(call => call.url).sort()).toEqual([`${URL_}/auth/v1/admin/users/u1`, `${URL_}/auth/v1/admin/users/u2`])
     expect(header(calls[2], "apikey")).toBe("sb_secret_x")
+    // A slow Auth read is cut short, so the backup still answers within the function's time limit.
+    expect(calls[2].init.signal).toBeInstanceOf(AbortSignal)
     expect(await db.clubHistory!("c1", 1000)).toHaveLength(1)
     expect(calls[4].url).toBe(`${URL_}/rest/v1/audit_events?select=created_at,kind,person_id,detail&club_id=eq.c1&order=created_at.asc,id.asc&limit=1000&offset=1000`)
   })

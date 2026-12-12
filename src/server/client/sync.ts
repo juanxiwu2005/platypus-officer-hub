@@ -344,9 +344,10 @@ export class ClubSync implements RemoteStore {
         // A capability may be revoked without a data write, so views with Test tools always refresh in full.
         const useVersion = !full && !actor && !from.testViewAs && !from.testTools
         const r = await this.api.load(from.clubId, useVersion ? from.version : undefined, actor ?? undefined, useVersion ? from.personId : undefined)
-        if (this.reading !== read || this.stopped || this.busy || this.confirmed !== from || actor !== this.actingAs || !("snapshot" in r)) return
-        // The site let this read through again: clear a "locked" line left by an earlier read.
-        if (this.status.kind === "locked" && !this.inflight.length && !this.pending.length) this.setStatus({ kind: "saved" })
+        if (this.reading !== read || this.stopped || this.busy || this.confirmed !== from || actor !== this.actingAs) return
+        // The site let this read through again: clear a "locked" line left by an earlier read, also when nothing changed.
+        if (this.status.kind === "locked") this.setStatus({ kind: "saved" })
+        if (!("snapshot" in r)) return
         const next = r.snapshot
         if (next.clubId !== from.clubId || (!this.matchesView(next, actor) && !this.matchesView(next, null))) return
         const changedView = next.state.memberReadScope !== from.state.memberReadScope || next.personId !== from.personId || next.actingAs !== from.actingAs || next.testViewAs !== from.testViewAs || next.testTools !== from.testTools

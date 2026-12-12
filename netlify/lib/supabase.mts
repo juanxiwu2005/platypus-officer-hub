@@ -44,12 +44,15 @@ export async function rest<T>(c: SupabaseConfig, path: string, init: RequestInit
 export const eq = (value: string) => `eq.${encodeURIComponent(value)}`
 
 const ACCOUNT_EMAIL_BATCH = 8
+/** One slow Auth read must not hold the whole backup past the function's time limit: it stays null instead. */
+const ACCOUNT_EMAIL_WAIT_MS = 4_000
 /** Above this many seats the backup lists members without their sign-in email (one Auth read per seat). */
 const MAX_ACCOUNT_EMAILS = 200
 
 async function accountEmail(c: SupabaseConfig, userId: string): Promise<string | null> {
   try {
-    const res = await fetch(`${c.url}/auth/v1/admin/users/${encodeURIComponent(userId)}`, { headers: serverHeaders(c) })
+    const res = await fetch(`${c.url}/auth/v1/admin/users/${encodeURIComponent(userId)}`,
+      { headers: serverHeaders(c), signal: AbortSignal.timeout(ACCOUNT_EMAIL_WAIT_MS) })
     if (!res.ok) return null
     const user = await res.json() as { email?: unknown }
     return typeof user.email === "string" && user.email ? user.email : null

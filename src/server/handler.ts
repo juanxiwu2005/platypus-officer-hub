@@ -413,7 +413,9 @@ async function readClubExport(req: ClubRequest, db: ClubDb, userId: string): Pro
   const row = await db.loadClub(clubId)
   if (!row || (await db.membership(userId, clubId))?.person_id !== member.person_id
     || !row.state.people.some(person => person.id === member.person_id)) return fail("not_member")
-  if (!isLead(row.state, member.person_id)) return fail("lead_only")
+  // The lead role is read on the club as of today, as every other request sees it.
+  const state = catchUpToday(row.state, dateIn(row.timezone, req.now))
+  if (!isLead(state, member.person_id)) return fail("lead_only")
   const page = async (start: number): Promise<ClubHistoryPage | null> => {
     if (!db.clubHistory) return null
     const rows = await db.clubHistory(clubId, start)
@@ -423,7 +425,6 @@ async function readClubExport(req: ClubRequest, db: ClubDb, userId: string): Pro
     const later = await page(offset)
     return later ? ok(later) : fail("unavailable")
   }
-  const state = catchUpToday(row.state, dateIn(row.timezone, req.now))
   const [records, history] = await Promise.all([db.clubExportRecords ? db.clubExportRecords(clubId) : null, page(0)])
   return ok({ ok: true, export: buildClubExport(row, state, member.person_id, records, history, req.now) })
 }

@@ -258,6 +258,19 @@ describe("ClubSync", () => {
     expect(sync.status).toEqual({ kind: "signin" })
   })
 
+  it("clears the locked line once a read gets through, even when the club did not change", async () => {
+    const { api } = scriptedApi()
+    let locked = true
+    const load = api.load
+    api.load = async (...args) => { if (locked) throw new ClubApiError(401, "locked", "reload"); return load(...args) }
+    const sync = new ClubSync(api, snap(base(), 1))
+    await sync.refresh()
+    expect(sync.status).toEqual({ kind: "locked" })
+    locked = false
+    await sync.refresh()
+    expect(sync.status).toEqual({ kind: "saved" })
+  })
+
   it("keeps changes and retries, without signing out, when the preview site's own sign-in lapses", async () => {
     const { api, calls } = scriptedApi()
     const waits: (() => void)[] = []
