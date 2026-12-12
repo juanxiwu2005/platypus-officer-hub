@@ -1,4 +1,4 @@
-import { continueSetup, setupToTeam } from "./setupHelpers"
+import { continueSetup, nameStandardOfficers, setupToTeam } from "./setupHelpers"
 import { expect, test, type Page } from "@playwright/test"
 import { closeRail } from "./helpers"
 import { openBand, openEmail, showAllLights } from "./reminderHelpers"
@@ -13,8 +13,8 @@ test.beforeEach(async ({ page }) => {
 
 async function startWorkspace(page: Page) {
   await setupToTeam(page, "Maple Club", "/?walkthrough=1#/welcome/start")   // ob-7: name, mission, start, work groups
-  // Standard officers start with empty seats (ob-7): the fictional sample names give the sample tasks officers.
-  await page.getByRole("button", { name: "Use sample names" }).click()
+  // Standard officers start with empty seats (ob-7): naming them gives the sample tasks officers.
+  await nameStandardOfficers(page)
   await continueSetup(page)                                                  // Who does what creates the club
   await expect(page).toHaveURL(/#\/welcome\/founder\/invite$/)
   await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("platypus.v1.demo") ?? "{}").org?.name)).toBe("Maple Club")

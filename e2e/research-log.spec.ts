@@ -38,8 +38,8 @@ async function session(page: Page) {
   await page.getByRole("button", { name: new RegExp(c.founder.start.standard) }).click()
   await expect(page).toHaveURL(/#\/welcome\/founder\/groups$/)
   await page.getByRole("button", { name: c.next, exact: true }).click()
-  // Standard officers start with empty seats (ob-7); the fictional sample names give the reminder below an officer to reach.
-  await page.getByRole("button", { name: c.founder.team.sample }).click()
+  // Standard officers start with empty seats (ob-7); naming them gives the reminder below an officer to reach.
+  await nameStandardOfficers(page)
   await next(page)
   await expect(page.getByRole("heading", { level: 1, name: c.founder.invite.title })).toBeVisible()
   await page.getByRole("button", { name: c.next, exact: true }).click()

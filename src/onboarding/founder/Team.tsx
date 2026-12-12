@@ -8,7 +8,7 @@ import { useOnboardingDraft, type OnboardingDraft } from "../draft"
 import { useFlow } from "../engine/useFlow"
 import { recordSetup } from "../record"
 import { nextRoleId } from "./setup/chart"
-import { addRoleUnder, groupOf, groupsError, sampleNames } from "./setup/groups"
+import { addRoleUnder, groupOf, groupsError } from "./setup/groups"
 import { moveForward, SetupScreen } from "./setup/Screen"
 import { SetupChart } from "./setup/SetupChart"
 import { finishSetup } from "./team/finish"
@@ -135,7 +135,6 @@ export function Team() {
         <div className="ob7-legend" aria-hidden="true">{draft.teams.map((t, i) => <span key={t.id} className={`wfx-tone-${i % TEAM_TONES}`}>{t.name} · {roles.filter(r => groupOf(draft.teams, draft.roleTeams, r) === t.id).length}</span>)}</div>
         <div className="ob7-row">
           <button type="button" className="btn small" onClick={() => addUnder(null)}>{c.add}</button>
-          <button type="button" className="btn btn-quiet small" onClick={() => editClub(club => sampleNames(club.roles, club.people))}>{c.sample}</button>
         </div>
       </div>
       {selected && <aside ref={editor} key={selected.id} className="ob7-editor" aria-label={c.editing}>
