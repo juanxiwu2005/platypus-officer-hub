@@ -29,6 +29,14 @@ describe("clubApi", () => {
     expect(seen.map(s => s.auth)).toEqual(["Bearer old-token-aaaaaaaaaaaaaaaa", "Bearer new-token-bbbbbbbbbbbbbbbb"])
   })
 
+  it("a 401 from the preview site's own sign-in (no Platypus reason) neither renews nor signs out", async () => {
+    // Netlify answered these on Preview 24 on December 12 before the function ran, and the app signed Juanxi out each time.
+    stub(new Response("<html>Login Redirect</html>", { status: 401, headers: { "content-type": "text/html" } }))
+    const refresh = vi.fn(async () => "ok" as const)
+    await expect(clubApi(async () => "token-aaaaaaaaaaaaaaaaaaaa", "/api/club", refresh).me()).rejects.toMatchObject({ reason: "locked", status: 401 })
+    expect(refresh).not.toHaveBeenCalled()
+  })
+
   it("reports sign-in only when the fresh token is refused too, or the session is gone", async () => {
     stub(unauthorized(), unauthorized())
     const twice = clubApi(async () => "token-aaaaaaaaaaaaaaaaaaaa", "/api/club", async () => "ok")

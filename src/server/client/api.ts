@@ -9,7 +9,8 @@ import type { PersonalTaskExportPage, PersonalTaskExportQuery } from "../../task
 
 export class ClubApiError extends Error {
   status: number
-  reason: ClubError["reason"] | "network"
+  /** "locked": the site itself refused the request (a Deploy Preview's Netlify sign-in lapsed), not Platypus's server. */
+  reason: ClubError["reason"] | "network" | "locked"
   constructor(status: number, reason: ClubApiError["reason"], message: string, readonly retryAfterMs?: number) {
     super(message); this.status = status; this.reason = reason
   }
@@ -50,6 +51,16 @@ const IMPORT_WAIT_MS = 35_000
  * refresh, so an expired token never signs anyone out; only a 401 on a freshly refreshed token, or a session that is gone,
  * reaches the caller as "signin". A refresh that cannot reach Supabase is a network error, which callers retry.
  */
+const LOCKED = "This preview site asks you to sign in to Netlify again. Reload the page to continue; you are still signed in to Platypus."
+
+/** True when a 401 carries Platypus's own refusal (`{ ok: false, reason }`). Reads a copy, so the body stays readable. */
+async function ownRefusal(res: Response): Promise<boolean> {
+  try {
+    const data: unknown = await res.clone().json()
+    return Boolean(data) && typeof data === "object" && typeof (data as { reason?: unknown }).reason === "string"
+  } catch { return false }
+}
+
 export function clubApi(token: () => Promise<string | null>, base = "/api/club", refresh?: () => Promise<"ok" | "gone" | "offline">): ClubApi {
   const offline = () => new ClubApiError(0, "network", "Platypus could not reach the server.")
   async function call<T>(path: string, body?: unknown, { anonymous = false, again = true, signal, upload, download }: {
@@ -82,6 +93,9 @@ export function clubApi(token: () => Promise<string | null>, base = "/api/club",
       throw offline()
     }
     if (signal?.aborted) throw offline()
+    // Platypus's server always answers a 401 with its own JSON reason. A 401 without one comes from the site in front of
+    // it (Netlify's sign-in on a Deploy Preview): the Platypus session is fine, so never renew or sign out for it.
+    if (res.status === 401 && !(await ownRefusal(res))) throw new ClubApiError(401, "locked", LOCKED)
     if (res.status === 401 && t && again && refresh) {
       const r = await refresh()
       if (r === "offline") throw offline()
