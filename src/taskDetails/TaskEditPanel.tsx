@@ -3,6 +3,7 @@ import { createPortal } from "react-dom"
 import { useStore } from "../data/store"
 import { officers } from "../data/permissions"
 import { teamMembers } from "../data/teamLeads"
+import { lockPageScroll } from "../lib/scrollLock"
 import type { DemoState, Node } from "../data/types"
 import { saveFailedText, taskDefinitionKey, validTaskLinks } from "./data"
 import { taskLinks } from "./links"
@@ -19,8 +20,7 @@ export function TaskEditPanel({ node, due, onClose }: { node: Node; due: string 
   const base = useRef(taskDefinitionKey(node)), originalDate = useRef(due)
   const panel = useRef<HTMLDivElement>(null)
   useEffect(() => {
-    const opener = document.activeElement as HTMLElement | null, previous = document.body.style.overflow
-    document.body.style.overflow = "hidden"
+    const opener = document.activeElement as HTMLElement | null, unlock = lockPageScroll()
     panel.current?.querySelector<HTMLInputElement>("input")?.focus()
     function key(event: KeyboardEvent) {
       if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); onClose() }
@@ -32,7 +32,7 @@ export function TaskEditPanel({ node, due, onClose }: { node: Node; due: string 
       event.stopPropagation()
     }
     document.addEventListener("keydown", key, true)
-    return () => { document.body.style.overflow = previous; document.removeEventListener("keydown", key, true); opener?.focus() }
+    return () => { unlock(); document.removeEventListener("keydown", key, true); opener?.focus() }
   }, [onClose])
   function save() {
     const externalLinks = links.map(({ label, url }) => ({ label: label.trim(), url: url.trim() }))
@@ -51,7 +51,7 @@ export function TaskEditPanel({ node, due, onClose }: { node: Node; due: string 
       <div className="task-edit-fields">
         <label>Task name<input value={title} maxLength={100} required onChange={e => setTitle(e.target.value)} /></label>
         <label>Task instructions<textarea aria-label="Task instructions" value={instructions} maxLength={1200} rows={4} onChange={e => setInstructions(e.target.value)} /></label>
-        <div className="task-edit-pair"><label>Due<input type="date" value={date} data-testid="due-input" onChange={e => setDate(e.target.value)} /></label><label>Owner<select value={owner} data-testid="owner-select" onChange={e => setOwner(e.target.value)}><option value="">No owner</option>{choices.team ? <><optgroup label={choices.team}>{choices.members.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</optgroup><optgroup label="Everyone else">{choices.others.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</optgroup></> : choices.others.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}{owner && !officers(state).some(p => p.id === owner) && <option value={owner} disabled>{state.people.find(p => p.id === owner)?.name ?? "Former teammate"}</option>}</select></label></div>
+        <div className="task-edit-pair"><label>Due<input type="date" value={date} data-testid="due-input" onChange={e => setDate(e.target.value)} /></label><label>Owner<select value={owner} data-testid="owner-select" onChange={e => setOwner(e.target.value)}><option value="">No owner</option>{choices.team ? <><optgroup label={choices.team}>{choices.members.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</optgroup>{choices.others.length > 0 && <optgroup label="Everyone else">{choices.others.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</optgroup>}</> : choices.others.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}{owner && !officers(state).some(p => p.id === owner) && <option value={owner} disabled>{state.people.find(p => p.id === owner)?.name ?? "Former teammate"}</option>}</select></label></div>
         <fieldset className="task-link-editor"><legend>External links</legend>{links.map((link, index) => <div className="task-link-row" key={link.key}><label><span className="sr-only">Link {index + 1} label</span><input value={link.label} maxLength={100} placeholder="Label" onChange={e => setLinks(links.map(x => x.key === link.key ? { ...x, label: e.target.value } : x))} /></label><label><span className="sr-only">Link {index + 1} URL</span><input type="url" value={link.url} maxLength={2048} placeholder="https://…" onChange={e => setLinks(links.map(x => x.key === link.key ? { ...x, url: e.target.value } : x))} /></label><button type="button" className="btn btn-quiet small" aria-label={`Remove link ${index + 1}`} onClick={() => setLinks(links.filter(x => x.key !== link.key))}>×</button></div>)}<button type="button" className="btn small" disabled={links.length >= 8} onClick={() => setLinks([...links, { key: crypto.randomUUID(), label: "", url: "" }])}>+ Add link</button></fieldset>
         {error && <p role="alert" className="small late-text">{error}</p>}
       </div>
@@ -70,5 +70,6 @@ export function ownerChoices(state: DemoState, node: Pick<Node, "teamId">) {
   const ids = team ? new Set(teamMembers(state, team.id)) : new Set<string>()
   const members = people.filter(person => ids.has(person.id))
   if (!team || !members.length) return { team: null, members: [], others: people }
-  return { team: `${team.name.trim()} team`, members, others: people.filter(person => !ids.has(person.id)) }
+  const name = team.name.trim()
+  return { team: /\bteam$/i.test(name) ? name : `${name} team`, members, others: people.filter(person => !ids.has(person.id)) }
 }

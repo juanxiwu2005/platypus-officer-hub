@@ -21,6 +21,10 @@ describe("Manage conditions drag math", () => {
     // Dropped exactly on a neighbour's middle (as a pointer released over that row would be).
     expect(dropIndex(rows, 1, -44)).toBe(0)
     expect(dropIndex(rows, 1, 44)).toBe(2)
+    // Within a pixel of that middle still counts; a few pixels short does not.
+    expect(dropIndex(rows, 1, -43.4)).toBe(0)
+    expect(dropIndex(rows, 1, 43.4)).toBe(2)
+    expect(dropIndex(rows, 1, 40)).toBe(1)
   })
   it("follows the pointer and opens a gap by moving the rows in between by one row", () => {
     expect(dragOffsets(rows, 0, 2, 95)).toEqual([95, -44, -44, 0])

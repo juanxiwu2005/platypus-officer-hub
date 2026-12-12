@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest"
 import type { StepTemplate } from "../../data/types"
 import { templateQuestions, workflowQuestionCatalog, workflowQuestionSettingsError } from "../../engine/eventQuestions"
 import type { BuilderSnapshot } from "./model"
-import { deleteQuestion, fixedQuestionTasks, questionTasks, restoreQuestion } from "./taskCondition"
+import { deleteQuestion, fixedQuestionTasks, keptConditionTasks, questionTasks, restoreQuestion } from "./taskCondition"
 
 const step = (key: string, extra: Partial<StepTemplate> = {}): StepTemplate => ({ key, title: `Task ${key}`, fn: "programs", phase: "prepare", estDays: 1, tier: "light", why: "Fictional step.", source: "Created by the club", custom: true, placement: { branchId: "main", order: 0 }, stepKind: "situation", ...extra })
 /** A fictional club workflow: food tasks on their own, in a food lane and on USG food, one custom question and one RSVP task. */
@@ -64,6 +64,26 @@ describe("Manage conditions: deleting a built-in question", () => {
     expect(restored?.eventQuestionSettings?.find(row => row.id === "funding")).toEqual({ id: "funding", common: true })
     expect(restoreQuestion(base, "Food")).toBeNull()
   })
+  it("keeps a task's other custom question instead of replacing it", () => {
+    const withTwo = { ...base, customConditions: [...base.customConditions!, { id: "cc-2", label: "Outdoors" }],
+      steps: [...base.steps, step("g", { cond: "food", customCond: "cc-2" })] }
+    const next = keyed(deleteQuestion(withTwo, "custom", "food", "custom:cc-1"))
+    expect(next.a.customCond).toBe("cc-1")
+    expect(next.g.customCond).toBe("cc-2")
+    expect(next.g.cond).toBeUndefined()
+    expect(keptConditionTasks(withTwo, "custom", "food", "custom:cc-1").map(item => item.key)).toEqual(["g"])
+    // With "always", the tasks that keep another condition are the ones that do not apply to every event.
+    expect(keptConditionTasks(withTwo, "custom", "food", "always").map(item => item.key)).toEqual(["g"])
+  })
+  it("keeps the other condition of a lane that asked two questions when its task leaves the lane", () => {
+    const lanes = { ...base, branches: [{ id: "show", title: "Show night", order: 0, side: "before_event" as const, conditions: ["food" as const, "speaker" as const] }],
+      steps: [step("h", { placement: { branchId: "show", order: 1 } })] }
+    const next = keyed(deleteQuestion(lanes, "custom", "food", "always"))
+    expect(next.h).toMatchObject({ placement: { branchId: "main", order: 1 }, cond: "speaker", stepKind: "situation" })
+    // The lane's other condition fills the task's built-in place, so a built-in replacement cannot take it.
+    expect(keptConditionTasks(lanes, "custom", "food", "condition:travel").map(item => item.key)).toEqual(["h"])
+    expect(keyed(deleteQuestion(lanes, "custom", "food", "custom:cc-1")).h).toMatchObject({ cond: "speaker", customCond: "cc-1" })
+  })
   it("cannot be deleted while a school-required task uses it", () => {
     const school = { ...base, steps: [...base.steps, step("asu", { cond: "food", ruleIds: ["R01"] })] }
     expect(fixedQuestionTasks(school, "custom", "food").map(item => item.key)).toEqual(["asu"])
@@ -79,7 +99,10 @@ describe("Manage conditions: deleting a custom question", () => {
     const steps = keyed(next)
     expect(steps.d).toMatchObject({ cond: "media" })
     expect(steps.d.customCond).toBeUndefined()
-    expect(steps.e.cond).toBe("media")
+    // Task e's own RSVP condition has nothing to do with the deleted question, so it stays instead of being replaced.
+    expect(steps.e).toMatchObject({ cond: "rsvp", stepKind: "situation" })
+    expect(steps.e.customCond).toBeUndefined()
+    expect(keptConditionTasks(base, "custom", "custom:cc-1", "condition:media").map(item => item.key)).toEqual(["e"])
     const always = keyed(deleteQuestion(base, "custom", "custom:cc-1", "always"))
     expect(always.d.customCond).toBeUndefined()
     expect(always.d.stepKind).toBe("core")

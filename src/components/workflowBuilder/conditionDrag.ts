@@ -17,9 +17,11 @@ export function dropIndex(rows: readonly RowBox[], index: number, dy: number): n
   if (!row) return index
   const centre = row.top + row.height / 2 + dy
   let target = index
-  // Reaching a neighbour's centre is enough, so a drop straight onto a row's middle lands there.
-  for (let i = index + 1; i < rows.length && centre >= rows[i].top + rows[i].height / 2; i++) target = i
-  for (let i = index - 1; i >= 0 && centre <= rows[i].top + rows[i].height / 2; i--) target = i
+  // Reaching a neighbour's centre is enough, so a drop straight onto a row's middle lands there. A pixel of slack absorbs the
+  // sub-pixel difference between the handle's centre and its row's centre.
+  const slack = 1
+  for (let i = index + 1; i < rows.length && centre >= rows[i].top + rows[i].height / 2 - slack; i++) target = i
+  for (let i = index - 1; i >= 0 && centre <= rows[i].top + rows[i].height / 2 + slack; i--) target = i
   return target
 }
 

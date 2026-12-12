@@ -48,6 +48,10 @@ export const fixedQuestionTasks = (snapshot: BuilderSnapshot, policy: BuilderPol
  * "condition:<cond>" or "custom:<id>". A custom question is removed from the template; a built-in one stays hidden in this
  * workflow's question settings, so events created earlier and other workflows are unchanged. Returns the snapshot unchanged when a
  * school-required or standard core task depends on the question.
+ *
+ * A task's conditions that do not ask this question stay, including one its lane asked when the task leaves that lane. A task has
+ * one built-in and one custom condition at most, so when the kept condition already fills the place the replacement needs, the task
+ * keeps its own condition (see keptConditionTasks).
  */
 export function deleteQuestion(snapshot: BuilderSnapshot, policy: BuilderPolicy, questionId: string, replacement: string): BuilderSnapshot {
   if (fixedQuestionTasks(snapshot, policy, questionId).length) return snapshot
@@ -62,13 +66,15 @@ export function deleteQuestion(snapshot: BuilderSnapshot, policy: BuilderPolicy,
     if (!users.has(step)) return step
     const { cond, customCond, ...rest } = step
     const placement = placementOf(step)
+    const laneConditions = branchConditions(branchOf(step, definitions))
     // A situation lane that asks this question no longer fits the task, so it joins the main flow, as choosing "Always" does.
-    const leaveLane = !custom && branchConditions(branchOf(step, definitions)).some(uses)
-    const next: StepTemplate = { ...rest, ...(leaveLane ? { placement: { branchId: "main", order: placement.order } } : {}),
-      ...(cond !== undefined && (custom || !uses(cond)) ? { cond } : {}),
-      ...(customCond !== undefined && customCond !== custom ? { customCond } : {}) }
-    if (replacement.startsWith("condition:")) next.cond = replacement.slice(10) as StepCond
-    if (replacement.startsWith("custom:")) next.customCond = replacement.slice(7)
+    const leaveLane = !custom && laneConditions.some(uses)
+    const next: StepTemplate = { ...rest, ...(leaveLane ? { placement: { branchId: "main", order: placement.order } } : {}) }
+    const keptCond = cond !== undefined && (custom || !uses(cond)) ? cond : leaveLane ? laneConditions.find(condition => !uses(condition)) : undefined
+    if (keptCond !== undefined) next.cond = keptCond
+    if (customCond !== undefined && customCond !== custom) next.customCond = customCond
+    if (replacement.startsWith("condition:") && next.cond === undefined) next.cond = replacement.slice(10) as StepCond
+    if (replacement.startsWith("custom:") && next.customCond === undefined) next.customCond = replacement.slice(7)
     const lane = leaveLane ? "main" : placement.branchId
     next.stepKind = next.cond !== undefined || next.customCond !== undefined || situations.has(lane) ? "situation" : "core"
     return next
@@ -78,6 +84,21 @@ export function deleteQuestion(snapshot: BuilderSnapshot, policy: BuilderPolicy,
     ...(custom ? { customConditions: (snapshot.customConditions ?? []).filter(item => item.id !== custom) } : {}),
     eventQuestionSettings: custom ? settings.filter(row => row.id !== questionId)
       : settings.map(row => row.id === questionId ? { ...row, removed: true as const } : row) }
+}
+
+/**
+ * The tasks that keep another condition of their own when the question is deleted, instead of moving to `replacement` (or, for
+ * "always", instead of applying to every event).
+ */
+export function keptConditionTasks(snapshot: BuilderSnapshot, policy: BuilderPolicy, questionId: string, replacement: string): StepTemplate[] {
+  const after = new Map(deleteQuestion(snapshot, policy, questionId, replacement).steps.map(step => [step.key, step]))
+  return questionTasks(snapshot, policy, questionId).filter(step => {
+    const next = after.get(step.key)
+    if (!next) return false
+    if (replacement.startsWith("condition:")) return next.cond !== replacement.slice(10)
+    if (replacement.startsWith("custom:")) return next.customCond !== replacement.slice(7)
+    return next.stepKind === "situation"
+  })
 }
 
 /** Brings back a deleted built-in question whose label matches, so "Add question" with its name restores it. */

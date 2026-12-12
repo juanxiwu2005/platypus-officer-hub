@@ -6,9 +6,10 @@ import {
 } from "../../engine/eventQuestions"
 import { sameJson } from "../../lib/sameJson"
 import { isolateDialog, trapTabKey } from "../../lib/focus"
+import { lockPageScroll } from "../../lib/scrollLock"
 import { ConfirmDialog } from "../workflowLibrary/ConfirmDialog"
 import type { BuilderPolicy, BuilderSnapshot } from "./model"
-import { deleteQuestion, fixedQuestionTasks, questionTasks, restoreQuestion } from "./taskCondition"
+import { deleteQuestion, fixedQuestionTasks, keptConditionTasks, questionTasks, restoreQuestion } from "./taskCondition"
 import { dragOffsets, dropIndex, moveItem, type RowBox } from "./conditionDrag"
 
 interface Drag { id: string; pointer: number; startY: number; scroll: number; dy: number; index: number; target: number; rows: RowBox[] }
@@ -19,6 +20,7 @@ const customIdOf = (question: Question) => question.id.startsWith(CUSTOM_QUESTIO
 /** The task condition that asks the same question: a built-in question's id is also the id of its condition. */
 const replacementFor = (question: Question) => { const customId = customIdOf(question); return customId ? `custom:${customId}` : `condition:${question.id}` }
 const tasksText = (count: number) => `${count} task${count === 1 ? "" : "s"}`
+const keepText = (count: number) => `${count === 1 ? "keeps its" : "keep their"} other condition`
 const trashIcon = <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" /></svg>
 
 export function ManageConditionsDialog({ snapshot, policy, onChange, onClose }: {
@@ -51,6 +53,8 @@ export function ManageConditionsDialog({ snapshot, policy, onChange, onClose }: 
   const target = deleting ? catalog.find(question => question.id === deleting) : undefined
   const affected = target ? users(target) : []
   const fixed = target ? fixedQuestionTasks(draft, policy, target.id) : []
+  // A task has room for one condition of each kind, so one that has another condition of its own keeps it.
+  const kept = target && !fixed.length ? keptConditionTasks(draft, policy, target.id, replacement) : []
   const offsets = drag ? dragOffsets(drag.rows, drag.index, drag.target, drag.dy) : null
 
   useEffect(() => {
@@ -59,8 +63,7 @@ export function ManageConditionsDialog({ snapshot, policy, onChange, onClose }: 
     const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null
     const restore = isolateDialog(element)
     // The page behind stays put: wheel and touch scrolling belong to the dialog while it is open.
-    const overflow = document.body.style.overflow
-    document.body.style.overflow = "hidden"
+    const unlock = lockPageScroll()
     title.current?.focus()
     const keys = (event: KeyboardEvent) => {
       // A confirmation opened on top handles its own keys.
@@ -74,7 +77,7 @@ export function ManageConditionsDialog({ snapshot, policy, onChange, onClose }: 
       close.current()
     }
     document.addEventListener("keydown", keys, true)
-    return () => { document.removeEventListener("keydown", keys, true); document.body.style.overflow = overflow; restore(); opener?.focus() }
+    return () => { document.removeEventListener("keydown", keys, true); unlock(); restore(); opener?.focus() }
   }, [])
 
   useEffect(() => {
@@ -101,7 +104,10 @@ export function ManageConditionsDialog({ snapshot, policy, onChange, onClose }: 
   const stopAdding = () => { setAdding(false); setLabel(""); setError("") }
   const add = () => {
     const restored = restoreQuestion(draft, label)
-    const result = restored ? { content: restored, error: null } : addCustomCondition(draft, label)
+    // At the limit, Add question still restores a deleted built-in question by its name.
+    const result = restored ? { content: restored, error: null }
+      : custom.length >= MAX_CUSTOM_CONDITIONS ? { content: draft, error: `You can add up to ${MAX_CUSTOM_CONDITIONS} questions of your own. Delete one first.` }
+        : addCustomCondition(draft, label)
     if (result.error) { setError(result.error); return }
     update(result.content)
     setNotice(restored ? "Question restored." : "Question added.")
@@ -134,8 +140,9 @@ export function ManageConditionsDialog({ snapshot, policy, onChange, onClose }: 
   }
   const confirmDelete = () => {
     if (!target || fixed.length) return
-    const moved = replacement === ALWAYS ? "now apply to every event" : `now use “${catalog.find(question => replacementFor(question) === replacement)?.label ?? "another question"}”`
-    const message = `Deleted “${target.label}”.${affected.length ? ` ${tasksText(affected.length)} ${moved}.` : ""}`
+    const moving = affected.length - kept.length
+    const moved = replacement === ALWAYS ? `${moving === 1 ? "applies" : "apply"} to every event` : `now ${moving === 1 ? "uses" : "use"} “${catalog.find(question => replacementFor(question) === replacement)?.label ?? "another question"}”`
+    const message = `Deleted “${target.label}”.${moving ? ` ${tasksText(moving)} ${moved}.` : ""}${kept.length ? ` ${tasksText(kept.length)} ${keepText(kept.length)}.` : ""}`
     setUndo({ before: draft, id: target.id, message })
     setDraft(deleteQuestion(draft, policy, target.id, replacement))
     setDeleting(null); setNotice(message)
@@ -219,7 +226,7 @@ export function ManageConditionsDialog({ snapshot, policy, onChange, onClose }: 
             <button type="button" className="btn small btn-primary" disabled={!tidyQuestionLabel(label)} onClick={add}>Add custom question</button>
             <button type="button" className="btn small" onClick={stopAdding}>Cancel</button>
           </div>
-          : <button type="button" className="btn small wfb-condition-add-button" disabled={custom.length >= MAX_CUSTOM_CONDITIONS} onClick={() => { setAdding(true); setError("") }}>Add question</button>}
+          : <button type="button" className="btn small wfb-condition-add-button" onClick={() => { setAdding(true); setError("") }}>Add question</button>}
         {error && <p className="small late-text" role="alert">{error}</p>}
         <ol ref={list} className={`wfb-condition-list${drag ? " is-sorting" : ""}`} aria-label="Event form questions">{catalog.map(row)}</ol>
         <section className="wfb-condition-school" aria-labelledby={`${id}-school`}>
@@ -250,6 +257,7 @@ export function ManageConditionsDialog({ snapshot, policy, onChange, onClose }: 
           {catalog.filter(question => question.id !== target.id).map(question =>
             <option key={question.id} value={replacementFor(question)}>Move to “{question.label}”</option>)}
         </select></label>
+        {!!kept.length && <p className="small">{kept.map(step => step.title).join(", ")} {kept.length === 1 ? "keeps its" : "keep their"} other condition instead.</p>}
         <p className="small muted">You can undo this until you save.</p>
       </div>}
     </ConfirmDialog>}

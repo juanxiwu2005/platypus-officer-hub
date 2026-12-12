@@ -120,6 +120,45 @@ describe("Manage conditions dialog", () => {
     expect(names()).toContain("rsvp")
   })
 
+  it("still restores a deleted built-in question at the limit of questions of your own", () => {
+    const twelve = Array.from({ length: 12 }, (_, index) => ({ id: `cc-${index + 1}`, label: `Fictional question ${index + 1}` }))
+    const { dialog, names } = open({ ...snapshot, customConditions: twelve })
+    fireEvent.click(dialog().getByRole("button", { name: "Delete RSVP registration needed" }))
+    fireEvent.click(within(screen.getByRole("dialog", { name: "Delete “RSVP registration needed”?" })).getByRole("button", { name: "Delete question" }))
+    fireEvent.click(dialog().getByRole("button", { name: "Add question" }))
+    fireEvent.change(dialog().getByLabelText("Question text"), { target: { value: "Bring a banner" } })
+    fireEvent.click(dialog().getByRole("button", { name: "Add custom question" }))
+    expect(dialog().getByRole("alert").textContent).toBe("You can add up to 12 questions of your own. Delete one first.")
+    fireEvent.change(dialog().getByLabelText("Question text"), { target: { value: "RSVP registration needed" } })
+    fireEvent.click(dialog().getByRole("button", { name: "Add custom question" }))
+    expect(names()).toContain("rsvp")
+  })
+
+  it("says which tasks keep another condition of their own instead of moving", () => {
+    const { dialog } = open({ ...snapshot, steps: [...snapshot.steps, step("d", { title: "Film the talk", cond: "rsvp", customCond: "cc-1" })] })
+    fireEvent.click(dialog().getByRole("button", { name: "Delete Livestreamed" }))
+    const confirm = within(screen.getByRole("dialog", { name: "Delete “Livestreamed”?" }))
+    fireEvent.change(confirm.getByLabelText("For tasks using this question"), { target: { value: "condition:speaker" } })
+    expect(confirm.getByText("Film the talk keeps its other condition instead.")).toBeTruthy()
+    fireEvent.click(confirm.getByRole("button", { name: "Delete question" }))
+    expect(dialog().getAllByText("Deleted “Livestreamed”. 1 task now uses “Guest speaker or performer”. 1 task keeps its other condition.").length).toBeGreaterThan(0)
+  })
+
+  it("Escape during a drag puts the row back and keeps the dialog open", () => {
+    const { dialog, names, onClose } = open()
+    const rows = dialog().getAllByRole("listitem").filter(item => item.dataset.conditionId)
+    rows.forEach((item, index) => { item.getBoundingClientRect = () => ({ top: index * 44, height: 40, bottom: index * 44 + 40, left: 0, right: 600, width: 600, x: 0, y: index * 44, toJSON: () => ({}) }) })
+    const handle = rows[2].querySelector<HTMLElement>("[data-drag-handle]")!
+    fireEvent.pointerDown(handle, { pointerId: 1, button: 0, clientY: 108 })
+    act(() => { fireEvent.pointerMove(handle, { pointerId: 1, clientY: 10 }) })
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" })
+    expect(onClose).not.toHaveBeenCalled()
+    expect(rows[2].className).not.toContain("is-dragging")
+    expect(rows[0].style.getPropertyValue("--wfb-drag-y")).toBe("0px")
+    fireEvent.pointerUp(handle, { pointerId: 1, clientY: 10 })
+    expect(names().slice(0, 3)).toEqual(["food", "funding", "speaker"])
+  })
+
   it("lists the school requirements as a plain list", () => {
     const { dialog } = open()
     const school = within(dialog().getByRole("region", { name: "School requirements" }))
