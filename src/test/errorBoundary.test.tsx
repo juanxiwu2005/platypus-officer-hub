@@ -23,6 +23,32 @@ describe("error boundary", () => {
   })
 })
 
+describe("error boundary in server mode", () => {
+  beforeEach(() => { cleanup(); vi.spyOn(console, "error").mockImplementation(() => {}) })
+  afterEach(() => { vi.restoreAllMocks(); cleanup() })
+
+  it("says the club's data is on the server and offers no reset, which would also sign the person out", () => {
+    render(<ErrorBoundary server><Boom /></ErrorBoundary>)
+    const page = screen.getByTestId("app-error")
+    expect(page.textContent).toMatch(/Reload first/)
+    expect(page.textContent).toMatch(/safe on the server/)
+    expect(page.textContent).not.toMatch(/demo|example club|damaged/i)
+    expect(screen.getByRole("button", { name: "Reload" })).toBeTruthy()
+    expect(screen.queryByTestId("error-reset")).toBeNull()
+  })
+
+  it("a file that did not download says the same, without the preview note", () => {
+    window.sessionStorage.setItem("platypus.reloadedForNewVersion", `${Date.now()}:${MAX_AUTO_RELOADS}`)
+    function Missing(): never { throw new TypeError("Importing a module script failed.") }
+    render(<ErrorBoundary server><Missing /></ErrorBoundary>)
+    const page = screen.getByTestId("app-error")
+    expect(page.textContent).toMatch(/safe on the server/)
+    expect(page.textContent).not.toMatch(/demo|Netlify/i)
+    expect(screen.getByRole("button", { name: "Load the latest version" })).toBeTruthy()
+    window.sessionStorage.clear()
+  })
+})
+
 describe("clearSavedDemo", () => {
   it("removes every saved key without going through the store, and leaves other sites alone", () => {
     window.localStorage.setItem("platypus.v1.demo", "{broken")
