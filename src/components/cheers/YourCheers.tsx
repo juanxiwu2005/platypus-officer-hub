@@ -28,13 +28,14 @@ export function YourCheers() {
   const historyButton = <button type="button" className="btn small" data-testid="cheer-history" onClick={() => setHistory(true)}>View history</button>
   return <section className="card ch-mine" aria-labelledby="ch-mine-h" data-testid="your-cheers">
     <header><h2 id="ch-mine-h">Your cheers</h2></header>
+    {/* The points left this week show from the start, also before the viewer has given or received any (Juanxi, 2026-12-12). */}
+    <div className="ch-stats">
+      <div className="ch-stat" data-testid="cheer-received"><b>{fmtPoints(receivedThisTerm(state, viewer))}</b><span>received this term</span></div>
+      {canSend && <div className="ch-stat" data-testid="cheer-left"><b>{fmtPoints(allowance.left)}<small> / {fmtPoints(allowance.total)}</small></b><span>left this week</span>
+        <div className="ch-meter" role="meter" aria-label="Points left this week" aria-valuemin={0} aria-valuemax={allowance.total} aria-valuenow={allowance.left}><i style={{ "--ch-fill": fill } as CSSProperties} /></div>
+      </div>}
+    </div>
     {list.length ? <>
-      <div className="ch-stats">
-        <div className="ch-stat" data-testid="cheer-received"><b>{fmtPoints(receivedThisTerm(state, viewer))}</b><span>received this term</span></div>
-        {canSend && <div className="ch-stat" data-testid="cheer-left"><b>{fmtPoints(allowance.left)}<small> / {fmtPoints(allowance.total)}</small></b><span>left this week</span>
-          <div className="ch-meter" role="meter" aria-label="Points left this week" aria-valuemin={0} aria-valuemax={allowance.total} aria-valuenow={allowance.left}><i style={{ "--ch-fill": fill } as CSSProperties} /></div>
-        </div>}
-      </div>
       <ul className="ch-feed" data-testid="cheer-latest">{list.slice(0, 3).map(c => <CheerRow key={c.id} s={state} c={c} viewerId={viewer} compact />)}</ul>
       <div className="ch-actions">{historyButton}{give}</div>
     </> : <div className="ch-empty"><p className="small muted">No cheers yet.</p>{(visible.length > 0 || give) && <span className="ch-actions">{visible.length > 0 && historyButton}{give}</span>}</div>}

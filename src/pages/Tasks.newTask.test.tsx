@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import { MemoryRouter } from "react-router-dom"
 import { RailProvider } from "../components/rail/RailContext"
 import { Rail } from "../components/rail/Rail"
-import { StoreProvider } from "../data/store"
+import { StoreProvider, useStore } from "../data/store"
 import { seedDemo } from "../data/seed"
 import type { DemoState } from "../data/types"
 import Tasks from "./Tasks"
@@ -11,7 +11,9 @@ import Tasks from "./Tasks"
 /** Juanxi (2026-12-12): "+ New task" opens its form in Details on the right, not above the task table. */
 afterEach(() => { cleanup(); localStorage.clear() })
 const as = (viewerId: string): DemoState => ({ ...seedDemo(undefined, "v2"), viewerId })
-const show = (s: DemoState) => render(<MemoryRouter initialEntries={["/tasks"]}><StoreProvider initial={s}><RailProvider><main data-testid="page"><Tasks /></main><Rail /></RailProvider></StoreProvider></MemoryRouter>)
+let live: DemoState
+function Spy() { live = useStore().state; return null }
+const show = (s: DemoState) => render(<MemoryRouter initialEntries={["/tasks"]}><StoreProvider initial={s}><Spy /><RailProvider><main data-testid="page"><Tasks /></main><Rail /></RailProvider></StoreProvider></MemoryRouter>)
 
 it("opens the form in Details, adds the task and closes Details with the page notice", async () => {
   show(as("jordan"))
@@ -41,4 +43,21 @@ it("Cancel closes the form without adding anything", async () => {
   fireEvent.click(within(form).getByRole("button", { name: "Cancel" }))
   expect(screen.queryByTestId("new-task-form")).toBeNull()
   expect(screen.queryByText("Never saved")).toBeNull()
+})
+
+it("keeps optional Notes as the task's instructions, and nothing when left empty (Juanxi, 2026-12-12)", async () => {
+  show(as("jordan"))
+  fireEvent.click(screen.getByTestId("new-task"))
+  let form = await screen.findByTestId("new-task-form")
+  const notes = within(form).getByLabelText("Notes") as HTMLTextAreaElement
+  expect(notes.placeholder).toMatch(/^Optional/)
+  fireEvent.change(within(form).getByLabelText("New task name"), { target: { value: "Book the photographer" } })
+  fireEvent.change(notes, { target: { value: "  Ask for the student rate.  " } })
+  fireEvent.click(within(form).getByRole("button", { name: "Add" }))
+  expect(live.nodes.find(n => n.title === "Book the photographer")?.instructions).toBe("Ask for the student rate.")
+  fireEvent.click(screen.getByTestId("new-task"))
+  form = await screen.findByTestId("new-task-form")
+  fireEvent.change(within(form).getByLabelText("New task name"), { target: { value: "Print flyers" } })
+  fireEvent.click(within(form).getByRole("button", { name: "Add" }))
+  expect(live.nodes.find(n => n.title === "Print flyers")?.instructions).toBeUndefined()
 })

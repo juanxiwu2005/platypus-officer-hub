@@ -81,6 +81,9 @@ describe("Your cheers (F1)", () => {
     expect(screen.queryAllByTestId("cheer-row")).toHaveLength(0)
     expect(screen.getByTestId("your-cheers").textContent).not.toContain(NOTE)
     expect(screen.getByText(/No cheers yet/)).toBeTruthy()
+    // Juanxi (2026-12-12): the points left this week show before any have been given.
+    expect(screen.getByTestId("cheer-left").textContent).toContain("1,000 / 1,000")
+    expect(screen.getByRole("meter", { name: "Points left this week" })).toBeTruthy()
     expect(screen.getByRole("button", { name: "Give points" })).toBeTruthy()
     expect(screen.queryByRole("button", { name: "View history" })).toBeNull()
   })

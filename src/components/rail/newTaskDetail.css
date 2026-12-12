@@ -4,3 +4,5 @@
 .new-task-detail .new-task-title { margin: 0; font-size: var(--fs-lg); }
 .new-task-detail .new-task-form { grid-template-columns: minmax(0, 1fr); gap: var(--s5); margin: 0; }
 .new-task-detail .new-task-link-note { grid-column: auto; }
+/* Notes (2026-12-12): full width like the other fields; grows by hand only. */
+.new-task-detail .new-task-notes textarea { width: 100%; min-width: 0; resize: vertical; font: inherit; color: var(--ink); }

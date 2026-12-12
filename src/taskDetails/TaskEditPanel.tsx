@@ -6,11 +6,12 @@ import { officers } from "../data/permissions"
 import { saveFailedText, taskDefinitionKey, validTaskLinks } from "./data"
 import { taskLinks } from "./links"
 import { buildReminderFacts } from "../reminders/facts"
+import { hasOwnDescription } from "./taskNote"
 import { sameJson } from "../lib/sameJson"
 
 export function TaskEditPanel({ node, due, onClose }: { node: Node; due: string | null; onClose: () => void }) {
   const { state, tryDispatch, saveProblem, getState } = useStore()
-  const [title, setTitle] = useState(node.title), [instructions, setInstructions] = useState(node.instructions ?? buildReminderFacts(state, node.id)?.requirement ?? "")
+  const [title, setTitle] = useState(node.title), [instructions, setInstructions] = useState(node.instructions ?? (hasOwnDescription(node) ? buildReminderFacts(state, node.id)?.requirement ?? "" : ""))
   const [owner, setOwner] = useState(node.ownerId ?? ""), [date, setDate] = useState(due ?? "")
   const [links, setLinks] = useState(() => taskLinks(state, node).map((link, index) => ({ ...link, key: `existing-${index}` })))
   const [error, setError] = useState("")

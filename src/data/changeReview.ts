@@ -1,4 +1,5 @@
 import type { DemoState, Event, EventDayCount, Node } from "./types"
+import { TASK_FILLER_WHY, TASK_NOTES_MAX } from "../taskDetails/taskNote"
 import { canLead, isOfficer } from "./permissions"
 import { blockedReason, can, isRecommended, seatsOf } from "./capabilities"
 import { commandContext, sanitizeOps, validDate, type CommandOp } from "../lib/commands"
@@ -182,7 +183,7 @@ export function newObjects(s: DemoState, op: CommandOp, id: string, human: Human
     }
     const person = s.people.find(p => p.id === op.ownerId)
     const fn = s.roles.find(r => r.id === person?.roleId)?.fn ?? "programs"
-    const node: Node = { id, title: op.title, eventId: null, stepKey: null, phase: null, fn, ownerId: op.ownerId, approverRoleId: s.roles.find(r => r.fn === "president")?.id ?? null, consultedRoleIds: [], informedRoleIds: [], dependsOn: [], tier: op.tier, estDays: op.tier === "heavy" ? 3 : op.tier === "medium" ? 2 : 1, anchor: taskAnchor(s, human.date!, human.buffered ?? false), clubDeadlineOverride: null, officialDeadline: null, clubDeadline: null, latestStart: null, ruleIds: [], status: op.ownerId ? "accepted" : "unclaimed", acceptedOn: op.ownerId ? s.today : null, waitingOn: null, draftLink: null, why: op.why ?? "Supports our club's plan.", source: canLead(s) ? "President-reviewed command" : "Added by an officer", lastUpdate: s.today, assignedOn: s.today, ownerVersion: 0 }
+    const node: Node = { id, title: op.title, eventId: null, stepKey: null, phase: null, fn, ownerId: op.ownerId, approverRoleId: s.roles.find(r => r.fn === "president")?.id ?? null, consultedRoleIds: [], informedRoleIds: [], dependsOn: [], tier: op.tier, estDays: op.tier === "heavy" ? 3 : op.tier === "medium" ? 2 : 1, anchor: taskAnchor(s, human.date!, human.buffered ?? false), clubDeadlineOverride: null, officialDeadline: null, clubDeadline: null, latestStart: null, ruleIds: [], status: op.ownerId ? "accepted" : "unclaimed", acceptedOn: op.ownerId ? s.today : null, waitingOn: null, draftLink: null, why: op.why ?? TASK_FILLER_WHY, source: canLead(s) ? "President-reviewed command" : "Added by an officer", lastUpdate: s.today, assignedOn: s.today, ownerVersion: 0 }
     return { nodes: [...s.nodes, node] }
   }
   return {}
@@ -216,7 +217,8 @@ export function assignedNotice(s: DemoState, node: Node): DemoState {
  * out of the startup bundle); `eventId` stays null for club tasks.
  */
 export interface TaskLink { eventId: string; branchId: string; order: number; teamId?: string }
-export interface NewTask { title: string; ownerId: string | null; eventId: string | null; tier?: Tier; link?: TaskLink }
+/** `instructions`: the New task form's optional Notes (Juanxi, 2026-12-12), shown in Task Details and editable there. */
+export interface NewTask { title: string; ownerId: string | null; eventId: string | null; tier?: Tier; link?: TaskLink; instructions?: string }
 /**
  * The Ask task form and the Tasks page form (M2b, FB-5): one task per owner, applied at once as the viewer, with Undo.
  * Anyone may create tasks for themselves or for anyone else (Juanxi, 2026-10-27); someone else's waits in Not claimed
@@ -248,6 +250,8 @@ export function createTasks(s: DemoState, a: { id: string; sentence: string; tas
     const link = a.tasks[i].link
     // Linked club task: the event's flow shows it at the end of its owner's branch; its dates stay its own (engine/schedule.ts).
     if (link) next = { ...next, nodes: next.nodes.map(n => n.id === id ? { ...n, eventId: link.eventId, clubTask: true, phase: "prepare", placement: { branchId: link.branchId, order: link.order }, ...(link.teamId ? { teamId: link.teamId } : {}) } : n) }
+    const given = a.tasks[i].instructions, notes = typeof given === "string" ? given.trim().slice(0, TASK_NOTES_MAX) : ""
+    if (notes) next = { ...next, nodes: next.nodes.map(n => n.id === id ? { ...n, instructions: notes } : n) }
     next = assignedNotice(next, next.nodes.find(n => n.id === id)!)
     createdIds.push(id)
   })

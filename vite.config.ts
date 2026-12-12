@@ -51,6 +51,9 @@ export default defineConfig(({ mode }) => ({
           // so the entry imports the chunk and the chunk never imports the entry. Also an eager shared download, for cache
           // boundaries and entry size, not less JavaScript on Today. src/test/learningBundle.test.ts guards the closure.
           if (/\/src\/(?:lib\/handoverSteps|data\/learning\/(?:progress|readings))\.ts$/.test(id)) return "handover-rules"
+          // Fixed demo and school text with no runtime imports at all (2026-12-12), so the chunk can never import the entry: the
+          // duty templates, the ASU rule list and the sample cheers. Same reasoning again: entry artifact size, not less JavaScript.
+          if (/\/src\/data\/(?:structure|rules|cheerSeed)\.ts$/.test(id)) return "club-text"
         },
       },
     },

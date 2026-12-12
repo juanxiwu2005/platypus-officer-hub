@@ -12,11 +12,12 @@ test.beforeEach(async ({ page }) => {
 test("hover cards and flow-chart cards start showing with no delay", async ({ page }, info) => {
   test.skip(info.project.name !== "desktop", "hover needs a pointer")
   const delay = (el: Element) => getComputedStyle(el).transitionDelay
-  // R-S0 W2: the reminder centre shows risk as text (no hover card), so the card checked here is Team's workload meter.
+  // R-S0 W2: the reminder centre shows risk as text (no hover card). Team's Workload card is hidden since 2026-12-12, so the
+  // card checked here is a Team cheer row's (the same Hover component); the demo viewer has cheers in the v2 seed.
   await page.goto("/#/team")
   await closeRail(page)
-  const dot = page.getByTestId("officers").locator(".hover").first()
-  await dot.getByRole("img", { name: /^Workload: / }).hover()
+  const dot = page.getByTestId("your-cheers").locator(".hover").first()
+  await dot.getByTestId("cheer-row-who").hover()
   const card = dot.locator(".hover-card")
   expect(await card.evaluate(delay)).toBe("0s, 0s")
   await expect(card).toBeVisible()

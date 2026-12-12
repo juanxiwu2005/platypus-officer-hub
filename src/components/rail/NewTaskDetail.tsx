@@ -8,6 +8,7 @@ import { defaultTaskDue } from "../../engine/taskDates"
 import { linkableEvents, linkBranch, linkError } from "../../data/clubTasks"
 import { useRail } from "./RailContext"
 import { TaskDueFields } from "./TaskFields"
+import { TASK_NOTES_MAX } from "../../taskDetails/taskNote"
 import "./newTaskDetail.css"
 
 /** What the Tasks page shows after Add: the notice with Undo, and the email question for a task given to someone else. */
@@ -17,7 +18,7 @@ const ANYONE = "__anyone"
 
 /*
  * "+ New task" in Details (Juanxi, 2026-12-12): the Tasks page form (FB-5, M2b rules) opens on the right, like "+ New event",
- * instead of above the table. Task name, Assign to, Due. For yourself it is To do at once; for someone else it waits in
+ * instead of above the table. Task name, optional Notes, Assign to, Due. For yourself it is To do at once; for someone else it waits in
  * Not claimed until they press "I've got it", and they get a notice; "Anyone" (president or VP) has no owner. The one date is
  * the task's due date, from the rule engine's default (AGENTS.md rule 3); it goes through createTasks. Add and Cancel close
  * Details and give focus back to "+ New task"; the Tasks page shows the notice with Undo. Loaded on demand.
@@ -27,6 +28,7 @@ export default function NewTaskDetail({ n, onCreated }: { n: number; onCreated?:
   const rail = useRail()
   const lead = canLead(state)
   const [title, setTitle] = useState("")
+  const [notes, setNotes] = useState("")
   const [assignee, setAssignee] = useState(state.viewerId)
   const [due, setDue] = useState(() => defaultTaskDue(state))
   const [eventId, setEventId] = useState("")
@@ -52,11 +54,13 @@ export default function NewTaskDetail({ n, onCreated }: { n: number; onCreated?:
         const linkProblem = eventId ? linkError(state, eventId, due) : null
         if (linkProblem) return setError(linkProblem)
         const id = `tasks-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`
-        dispatch({ type: "createTasks", id, sentence: name, tasks: [{ title: name, ownerId, eventId: null, ...(event ? { link: { eventId: event.id, branchId: branch?.branchId ?? "event-lead", order: branch?.order ?? 0, ...(branch?.teamId ? { teamId: branch.teamId } : {}) } } : {}) }], date: due, buffered: false, source: "Added on the Tasks page" })
+        dispatch({ type: "createTasks", id, sentence: name, tasks: [{ title: name, ownerId, eventId: null, ...(notes.trim() ? { instructions: notes.trim() } : {}), ...(event ? { link: { eventId: event.id, branchId: branch?.branchId ?? "event-lead", order: branch?.order ?? 0, ...(branch?.teamId ? { teamId: branch.teamId } : {}) } } : {}) }], date: due, buffered: false, source: "Added on the Tasks page" })
         onCreated?.(newTaskNotice(state, ownerId), id, `${id}:0`, ownerId)
         rail.closeDetail()
       }}>
       <label className="new-task-name">Task name<input id="new-task-name" ref={name} autoFocus value={title} maxLength={100} placeholder="e.g. Order name tags" aria-label="New task name" onChange={e => { setTitle(e.target.value); setError("") }} /></label>
+      {/* Notes (Juanxi, 2026-12-12): optional; Task Details shows them under the title and Edit can change them. */}
+      <label className="new-task-notes">Notes<textarea id="new-task-notes" aria-label="Notes" rows={3} maxLength={TASK_NOTES_MAX} value={notes} placeholder="Optional: anything the owner should know" onChange={e => setNotes(e.target.value)} /></label>
       <label>Assign to<select aria-label="Assign to" value={assignee} onChange={e => setAssignee(e.target.value)}>
         <option value={state.viewerId}>Me</option>
         {others.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
