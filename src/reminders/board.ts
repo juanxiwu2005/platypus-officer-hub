@@ -141,7 +141,7 @@ export function boardItems(state: DemoState, q: ReminderCentre, dc: DigestCentre
   const replied = new Set(q.replies.filter(r => r.sentOn === today).map(r => r.recipientId))
   for (const p of dc.people) {
     if (p.sent) green.push({ id: `sent:${p.recipientId}`, band: "green", kind: "sent", recipientId: p.recipientId, group: "Recorded today",
-      title: p.name, meta: `${plural(p.sent.nodeIds.length, "task")}`, tag: replied.has(p.recipientId) ? { label: "Replied", tone: "good" } : { label: reminderRecordLabel(p.sent.via), tone: "plain" } })
+      title: p.name, meta: `${plural(p.sent.nodeIds.filter(id => nodes.has(id)).length, "task")}`, tag: replied.has(p.recipientId) ? { label: "Replied", tone: "good" } : { label: reminderRecordLabel(p.sent.via), tone: "plain" } })
     else if (p.group && !review) green.push({ id: `going:${p.recipientId}`, band: "green", kind: "going", recipientId: p.recipientId, group: "Queued to simulate",
       title: p.name, meta: mailMeta(p), tag: { label: "Automatic", tone: "plain" } })
     else if (!p.group && p.held > 0) green.push({ id: `held:${p.recipientId}`, band: "green", kind: "held", recipientId: p.recipientId, group: "Next email",

@@ -363,3 +363,19 @@ describe("runtime validation of digests", () => {
     expect(reducer(kept, { type: "upgradeReminderPlan" })).toBe(kept)
   })
 })
+
+describe("Reminders follow Plan (Dec 12)", () => {
+  it("a recorded email whose tasks were all deleted is not shown, and one with some left lists only those", async () => {
+    const s = seed(), api = memory(s)
+    await sendReminderDigests(api, planReminderDigests(s).groups.map(g => g.id), ORIGIN, "platypus")
+    const after = api.getState(), digests = after.reminderRuntime!.digests!
+    const maya = digests.find(d => d.recipientId === "maya")!, jordan = digests.find(d => d.recipientId === "jordan")!
+    expect(digestCentre(after).sentToday).toBe(3)
+    // Maya's only task and Jordan's first task are deleted in Plan.
+    const gone = new Set([...maya.nodeIds, jordan.nodeIds[0]!])
+    const centre = digestCentre({ ...after, nodes: after.nodes.filter(n => !gone.has(n.id)) })
+    expect(centre.sentToday).toBe(2)
+    expect(centre.people.some(p => p.recipientId === "maya")).toBe(false)
+    expect(centre.people.find(p => p.recipientId === "jordan")!.tasks.map(t => t.nodeId)).toEqual(jordan.nodeIds.slice(1))
+  })
+})

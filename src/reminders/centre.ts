@@ -262,7 +262,11 @@ export function digestCentre(state: DemoState, centre: ReminderCentre = reminder
   const plan = centre.runtimeState === "active" ? planReminderDigests(state) : { groups: [], blocked: [], upcoming: [] }
   const runtime = isReminderRuntime(state.reminderRuntime) ? state.reminderRuntime : null
   const forecast = forecastFor(state)
-  const sentToday = (runtime?.digests ?? []).filter(d => d.sentOn === today)
+  // Reminders follow Plan (Juanxi, Dec 12): a recorded email whose tasks were all deleted since is no longer shown or counted
+  // here, and a recorded email lists only its tasks that still exist. The record itself stays in History.
+  const liveNodes = new Set(state.nodes.map(n => n.id))
+  const live = (d: ReminderDigestSnapshot) => d.nodeIds.some(id => liveNodes.has(id))
+  const sentToday = (runtime?.digests ?? []).filter(d => d.sentOn === today && live(d))
   const latestSent = new Map<string, ReminderDigestSnapshot>()
   for (const d of sentToday) latestSent.set(d.recipientId, d)
   const titleOf = (nodeId: string) => state.nodes.find(n => n.id === nodeId)?.title
@@ -277,7 +281,7 @@ export function digestCentre(state: DemoState, centre: ReminderCentre = reminder
         const chip = reasonChip(c, today)
         return { id: c.id, nodeId: c.nodeId, title: titleOf(c.nodeId) ?? "Earlier task", chip: chip.label, tone: chip.tone, risk: forecast.nodes[c.nodeId]?.color === "red" }
       })
-      : (sent?.nodeIds ?? []).map(nodeId => ({ id: `${sent!.id}:${nodeId}`, nodeId, chip: null, tone: "info" as const, risk: false,
+      : (sent?.nodeIds ?? []).filter(nodeId => liveNodes.has(nodeId)).map(nodeId => ({ id: `${sent!.id}:${nodeId}`, nodeId, chip: null, tone: "info" as const, risk: false,
         title: runtime?.deliveries.find(d => d.digestId === sent!.id && d.nodeId === nodeId)?.taskTitle ?? titleOf(nodeId) ?? "Earlier task" }))
     const inEmail = new Set(tasks.map(t => t.nodeId))
     return { recipientId, name, initials: initials(name), group, sent, tasks,
@@ -305,7 +309,7 @@ export function digestCentre(state: DemoState, centre: ReminderCentre = reminder
   const on = later.map(c => c.scheduledOn).sort()[0]
   const weekStart = addDays(today, -6)
   const inWeek = (on?: string) => !!on && on >= weekStart && on <= today
-  const sentWeek = (runtime?.digests ?? []).filter(d => inWeek(d.sentOn)).length
+  const sentWeek = (runtime?.digests ?? []).filter(d => inWeek(d.sentOn) && live(d)).length
     + centre.sent.filter(x => !x.digestId && !x.legacy && inWeek(x.sentOn)).length
   return { groups: plan.groups, people, tasks: plan.groups.reduce((n, g) => n + g.candidates.length, 0), sentToday: sentToday.length, sentWeek, fix,
     nextCheck: on ? { on, count: new Set(later.map(c => c.nodeId)).size } : null, held }
