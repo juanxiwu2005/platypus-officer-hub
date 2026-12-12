@@ -120,12 +120,12 @@ describe("handover invitation email", () => {
 
 describe("the Netlify mail settings", () => {
   const env = (over: Record<string, string | undefined> = {}) => (name: string) => ({
-    PLATYPUS_HANDOVER_EMAIL: "on", RESEND_API_KEY: "re_test", PLATYPUS_MAIL_FROM: "Platypus <notify@mail.example.test>",
+    PLATYPUS_ASSIGNMENT_EMAIL: "on", RESEND_API_KEY: "re_test", PLATYPUS_MAIL_FROM: "Platypus <notify@mail.example.test>",
     PLATYPUS_MAIL_ORIGIN: "https://platypus.example.test", ...over,
   } as Record<string, string | undefined>)[name]
 
-  it("needs its own switch, not the assignment email switch", () => {
-    expect(handoverInviteMail(env({ PLATYPUS_HANDOVER_EMAIL: undefined, PLATYPUS_ASSIGNMENT_EMAIL: "on" }))).toBeNull()
+  it("follows the assignment email switch and its allowlist", () => {
+    expect(handoverInviteMail(env({ PLATYPUS_ASSIGNMENT_EMAIL: undefined }))).toBeNull()
     expect(handoverInviteMail(env())?.origin).toBe("https://platypus.example.test")
     expect(handoverInviteMail(env({ PLATYPUS_MAIL_ALLOWLIST: "Taylor@Example.test" }))?.allowlist).toEqual(["taylor@example.test"])
   })
