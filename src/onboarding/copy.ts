@@ -21,13 +21,16 @@ export const onboardingCopy = {
     },
     mission: {
       title: "In one sentence, what does {club} do?", titleFallback: "your club", field: "Mission", example: "Write one sentence",
+      // Concrete examples from different kinds of subject clubs, each from its own angle (Juanxi, 2026-12-12): industry contacts,
+      // startups, learning to code, competitions and careers, belonging, and members' own projects.
       presetsLabel: "Mission ideas",
       presets: [
-        "Turn curious students into leaders who build things that last.",
-        "Take on projects none of us could pull off alone.",
-        "Give every member a team, a stage and a reason to stay.",
-        "Leave this campus better than we found it, one event at a time.",
-        "Make this the club people call the best part of college.",
+        "Connect supply chain students with industry mentors on site visits.",
+        "Help student founders pitch, test and launch their first startup.",
+        "Teach beginners to code through weekly workshops and study nights.",
+        "Prepare business students for case competitions and job interviews.",
+        "Bring new students together for weekly dinners and game nights.",
+        "Help members build their own projects, from first idea to demo day.",
       ],
     },
     start: {
