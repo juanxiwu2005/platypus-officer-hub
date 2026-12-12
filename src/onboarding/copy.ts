@@ -7,7 +7,7 @@
 export const onboardingCopy = {
   // shell
   exit: "Exit", back: "Back", next: "Continue", skip: "Skip for now", progress: "Walkthrough progress", enterHint: "to continue",
-  sections: { club: "Club", team: "Team", invite: "Preview" },
+  sections: { club: "Club", team: "Team", invite: "Invite" },
   demo: "Demo",
   // welcome gate (OB-03)
   welcomeTitle: "Welcome to Platypus", welcomeLead: "Your club's chief of staff.",
@@ -90,6 +90,10 @@ export const onboardingCopy = {
       subject: "Preview officer setup for {club}", message: "Preview {club} officer setup in the browser profile where the club was set up: {link}",
       emailBody: "Subject: Preview officer setup for {club}\n\nHi everyone,\n\nThis link previews {club} officer setup in the browser profile where the club was set up. Open it there to try the steps.\n{link}\n\n{name}",
       chatBody: "Preview {club} officer setup in the browser profile where the club was set up: {link}",
+      // Server mode (2026-12-12): the link is a real invitation. Officers choose their role and create an account; nothing previews.
+      serverTitle: "Invite your officers",
+      serverEmailBody: "Subject: Join {club} on Platypus\n\nHi everyone,\n\nI set up {club} on Platypus to keep our tasks and reminders in one place. Open this link, choose your role and create your account:\n{link}\n\n{name}",
+      serverChatBody: "Join {club} on Platypus: open this link, choose your role and create your account. {link}",
     },
     ready: { title: "{club} is ready.", roles: "roles", groups: "teams", named: "officers named", today: "Go to Reminders" },
   },
