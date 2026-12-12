@@ -8,10 +8,14 @@ import { sameJson } from "../../lib/sameJson"
 import { patchRole, type PersonPatch } from "../../data/roleEdits"
 import { ClosedRoles, ROLE_TOOLS_ENABLED, RoleTools } from "../../pages/HandoffRoleChanges"
 import { InviteLink } from "./InviteLink"
+import { onboardingCopy } from "../../onboarding/copy"
+import { useServerSession } from "../../server/session"
 import { useManagedBy } from "./ManagedBy"
 import { PeopleChart } from "./RolesTeams"
 import { SettingsSection } from "./SettingsSection"
 import { changedFields, useSectionSave, type SaveState } from "./useSectionSave"
+
+const inviteCopy = onboardingCopy.founder.invite
 
 /** The officer directory: the contact fields of everyone who holds a role now. */
 export const directoryOf = (s: Pick<DemoState, "people" | "roles">): DirectoryEntry[] =>
@@ -54,6 +58,7 @@ export function saveRolesAction(saved: Pick<DemoState, "roles" | "org">, draft: 
 /** Save the organization chart and directory edits, with a shared status and Undo. */
 export default function PeopleSettings() {
   const { state, confirmSave, tryDispatch, getState } = useStore()
+  const server = !!useServerSession()
   const managedBy = useManagedBy("roles.edit")
   const readOnly = !!managedBy
   const structure = useSectionSave<Structure>({ saved: structureOf(state), save: next => confirmSave(saveRolesAction(getState(), next)) })
@@ -116,7 +121,7 @@ export default function PeopleSettings() {
   const deleteLine = last === "delete" && deleted && <p role="status" className={`save-line ${deleted.failed ? "err" : "ok"}`} data-testid="team-deleted">
     {deleted.failed ? `${deleted.name} cannot come back: another team has its name, or there are already 30 teams.` : <>{deleted.name} deleted<span aria-hidden="true">·</span><button type="button" className="link" onClick={undoDelete}>Undo</button></>}
   </p>
-  const invite = can(state, "invite") && <details className="rt-invite" data-testid="invite-officers"><summary className="btn small">Officer setup preview</summary><div className="rt-invite-panel"><InviteLink code={state.org.inviteCode} /></div></details>
+  const invite = can(state, "invite") && <details className="rt-invite" data-testid="invite-officers"><summary className="btn small">{server ? inviteCopy.serverSettingsSummary : inviteCopy.settingsSummary}</summary><div className="rt-invite-panel"><InviteLink code={state.org.inviteCode} club={state.org.name} /></div></details>
   const roleTools = useCallback((roleId: string) => <div className="form-stack" onClickCapture={flushStructure}><RoleTools roleId={roleId} /></div>, [flushStructure])
 
   const moved = last === "roles" && moveMessage && structure.status.kind === "saved" ? structure.status : null

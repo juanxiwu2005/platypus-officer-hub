@@ -93,6 +93,10 @@ export const onboardingCopy = {
       serverTitle: "Invite your officers",
       serverEmailBody: "Subject: Join {club} on Platypus\n\nHi everyone,\n\nI set up {club} on Platypus to keep our tasks and reminders in one place. Open this link, choose your role and create your account:\n{link}\n\n{name}",
       serverChatBody: "Join {club} on Platypus: open this link, choose your role and create your account. {link}",
+      // Settings › People & teams (2026-12-12): the same link. The demo build keeps the preview words above; the server words say who can use it.
+      settingsSummary: "Officer setup preview", serverSettingsSummary: "Invite officers",
+      serverLinkLabel: "Invite link",
+      serverLinkNote: "Anyone with this link can join {club}. Each officer opens it, picks their own position and signs in with their own email. Share it only with your officers.",
     },
     ready: { title: "{club} is ready.", roles: "roles", groups: "teams", named: "officers named", today: "Go to Reminders" },
   },
