@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { clearSettingsDrafts } from "../../components/settings/draftRecovery"
 import { FOUNDER_START } from "../../onboarding/target"
 import type { ClubSnapshot, SeatsResponse } from "../contract"
-import { AccountFlow, AuthLayout, JoinSeats, OneClub, SetPassword, StartChoice, type AccountView } from "./AccountScreens"
+import { AccountFlow, AuthLayout, AlreadyMember, JoinSeats, OneClub, SetPassword, StartChoice, type AccountView } from "./AccountScreens"
 import { ClubApiError, clubApi } from "./api"
 import { setApiToken } from "../../lib/api"
 import { createAuth, restorePage } from "./auth"
@@ -29,12 +29,24 @@ type Phase =
   | { kind: "failed"; message: string }
   /** One club per account: joining (`join`) or creating another club was refused because this account already has one. */
   | { kind: "otherClub"; email: string | null; join: boolean }
+  /**
+   * The signed-in account already holds a seat in the invite's club (the server said `already_member`), for example a president
+   * who opened their own club's invite link. Said plainly instead of quietly opening the club; `invite` is kept so signing out
+   * shows the seats again for the officer's own account.
+   */
+  | { kind: "alreadyMember"; email: string | null; invite: string; club: string | null; role: string | null }
   | ({ kind: "ready"; email: string | null; Workspace: typeof import("./Workspace").Workspace } & WorkspaceData)
 
 export const CLUB_KEY = "platypus.server.club"
 
 const welcomeHash = "#/welcome/member/invitation"
 const openSeat = (seats: SeatsResponse, person: string | null | undefined) => person && seats.seats.some(s => s.personId === person) ? person : null
+/** The club's name and the account's role in it, from the account's own club (one club per account). */
+const seatOf = (snapshot: ClubSnapshot | null | undefined): { club: string | null; role: string | null } => {
+  const state = snapshot?.state
+  const person = state?.people.find(p => p.id === snapshot?.personId)
+  return { club: state?.org.name?.trim() || null, role: state?.roles.find(r => r.id === person?.roleId)?.displayName?.trim() || null }
+}
 const shown = (e: unknown) => e instanceof ClubApiError && e.status !== 0 && e.status < 500 ? e.message : c.failed
 
 export function ServerRoot({ config }: { config: ServerConfig }) {
@@ -69,7 +81,7 @@ export function ServerRoot({ config }: { config: ServerConfig }) {
   }, [api])
 
   /** Claim the seat, then open the member welcome. A taken seat goes back to the seat list with the server's message. */
-  const joinSeat = useCallback(async (signal: AbortSignal, invite: string, person: string, email: string | null, restart: () => void) => {
+  const joinSeat = useCallback(async (signal: AbortSignal, invite: string, person: string, email: string | null) => {
     try {
       const joined = await api.join(invite, person, signal)
       if (signal.aborted) return
@@ -79,7 +91,14 @@ export function ServerRoot({ config }: { config: ServerConfig }) {
     } catch (e) {
       if (signal.aborted) return
       if (!(e instanceof ClubApiError)) throw e
-      if (e.reason === "already_member") { clearPendingJoin(); window.location.hash = "#/"; restart(); return }
+      if (e.reason === "already_member") {
+        // Before 2026-12-12 this opened the club without a word, so a president testing the link landed on the dashboard.
+        clearPendingJoin()
+        const loaded = await api.bootstrap(remembered() ?? undefined, signal).catch(() => null)
+        if (signal.aborted) return
+        setPhase({ kind: "alreadyMember", email, invite, ...seatOf(loaded?.snapshot) })
+        return
+      }
       if (e.reason === "already_in_other_club") { clearPendingJoin(); setPhase({ kind: "otherClub", email, join: true }); return }
       if (e.reason === "seat_taken") {
         clearPendingJoin()
@@ -122,7 +141,6 @@ export function ServerRoot({ config }: { config: ServerConfig }) {
   const begin = useCallback(async (): Promise<void> => {
     const signal = nextOperation()
     setPhase({ kind: "starting" })
-    const restart = () => { void begin() }
     try {
       const session = await auth.start()
       if (signal.aborted) return
@@ -143,7 +161,7 @@ export function ServerRoot({ config }: { config: ServerConfig }) {
         return
       }
       // A seat chosen before signing up survives email confirmation and is claimed when the account signs in.
-      if (pending && (!address || address.invite === pending.invite)) { await joinSeat(signal, pending.invite, pending.person, session.email, restart); return }
+      if (pending && (!address || address.invite === pending.invite)) { await joinSeat(signal, pending.invite, pending.person, session.email); return }
       if (address) {
         const seats = await api.seats(address.invite, signal)
         if (!signal.aborted) setPhase({ kind: "join", invite: address.invite, seats, person: openSeat(seats, address.person), error: null, signedIn: true, email: session.email })
@@ -197,6 +215,9 @@ export function ServerRoot({ config }: { config: ServerConfig }) {
   </AuthLayout>
   if (phase.kind === "otherClub") return <OneClub email={phase.email} join={phase.join} onSignOut={() => void signOut()}
     onOpen={() => { window.location.hash = "#/"; void begin() }} />
+  if (phase.kind === "alreadyMember") return <AlreadyMember email={phase.email} club={phase.club} role={phase.role}
+    onOpen={() => { window.location.hash = "#/"; void begin() }}
+    onSignOut={() => { window.location.hash = joinHash({ invite: phase.invite, person: null }); void signOut() }} />
   if (phase.kind === "recovery") return <SetPassword auth={auth} onDone={() => void begin()} />
   if (phase.kind === "signin") {
     const seat = phase.seat
@@ -229,7 +250,7 @@ export function ServerRoot({ config }: { config: ServerConfig }) {
         return
       }
       const signal = nextOperation()
-      try { await joinSeat(signal, phase.invite, phase.person, phase.email, () => void begin()) }
+      try { await joinSeat(signal, phase.invite, phase.person, phase.email) }
       catch (e) { if (!signal.aborted) setPhase({ ...phase, error: shown(e) }) }
     }} />
   return <phase.Workspace state={phase.state} sync={phase.sync} email={phase.email} importRequest={api.playbookImport} communityRequest={api.playbookCommunity} onSignOut={() => void signOut()}
