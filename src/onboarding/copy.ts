@@ -13,7 +13,7 @@ export const onboardingCopy = {
   welcomeTitle: "Welcome to Platypus", welcomeLead: "Your club's chief of staff.",
   welcomeBody: "Set up your club in about 3 minutes.",
   start: "Start walkthrough", explore: "Explore the sample club",
-  // founder flow (ob-7): name, mission, start, work groups, who does what, invite, ready. firstEvent is kept for the phase 2 tour (not shown in setup).
+  // founder flow (ob-7): name, mission, start, teams (called work groups up to 2026-12-12), who does what, invite, ready. firstEvent is kept for the phase 2 tour (not shown in setup).
   founder: {
     // ob-7 (2026-12-02): one question per screen. Club: name, then mission.
     name: {
@@ -35,12 +35,12 @@ export const onboardingCopy = {
     },
     start: {
       title: "How should we start your team?",
-      standard: "Standard officers", standardNote: "6 roles, 4 work groups",
+      standard: "Standard officers", standardNote: "6 roles, 4 teams",
       constitution: "Import your constitution", constitutionNote: "AI reads the officer titles",
       solo: "Just me for now", soloNote: "Add roles later",
     },
     groups: {
-      title: "Name your work groups.", name: "Work group name", add: "+ Work group", remove: "Remove", newGroup: "New group",
+      title: "Name your teams.", name: "Team name", add: "+ Team", remove: "Remove", newGroup: "New team",
     },
     constitution: {
       open: "Import roles from your constitution", sample: "Use sample", upload: "Upload a file", paste: "Paste text",
@@ -57,7 +57,7 @@ export const onboardingCopy = {
     },
     team: {
       title: "Who does what?", role: "Role", officer: "Officer name", you: "Your name", example: "e.g. Alexander", noName: "No name yet", youTag: "you",
-      reportsTo: "Reports to", nobody: "Nobody (top)", group: "Work group", addUnder: "+ Role under {role}", add: "+ Role", remove: "Remove",
+      reportsTo: "Reports to", nobody: "Nobody (top)", group: "Team", addUnder: "+ Role under {role}", add: "+ Role", remove: "Remove",
       nextRole: "Next role", chart: "Your club's organization chart", editing: "Selected role",
       newRole: "New role", sameName: "Each officer needs a different name.",
       suggested: "AI suggested roles.", use: "Use these suggestions",
@@ -91,7 +91,7 @@ export const onboardingCopy = {
       emailBody: "Subject: Preview officer setup for {club}\n\nHi everyone,\n\nThis link previews {club} officer setup in the browser profile where the club was set up. Open it there to try the steps.\n{link}\n\n{name}",
       chatBody: "Preview {club} officer setup in the browser profile where the club was set up: {link}",
     },
-    ready: { title: "{club} is ready.", roles: "roles", groups: "work groups", named: "officers named", today: "Go to Reminders" },
+    ready: { title: "{club} is ready.", roles: "roles", groups: "teams", named: "officers named", today: "Go to Reminders" },
   },
   // member preview (OB-07, OB-08): Invitation (with name and email since ob-6), Reminders, Done (Busy weeks removed 2026-12-05)
   member: {

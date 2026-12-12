@@ -28,7 +28,7 @@ describe("work groups", () => {
   })
   it("adds groups with distinct names and removes them again, moving their roles to no group", () => {
     const one = addGroup(presetGroups())!, two = addGroup(one.teams)!
-    expect(two.teams.slice(-2).map(t => t.name)).toEqual(["New group", "New group 2"])
+    expect(two.teams.slice(-2).map(t => t.name)).toEqual(["New team", "New team 2"])
     const out = removeGroup(two.teams, { r1: one.id, r2: "workflow-finance" }, one.id)
     expect(out.teams.some(t => t.id === one.id)).toBe(false)
     expect(out.roleTeams).toEqual({ r1: "", r2: "workflow-finance" })
@@ -117,7 +117,7 @@ describe("Continue on Who does what: the club the rest of the app reads", () => 
   it("stores the work groups, renamed and added ones included, with every role's group, where Settings → Roles & teams reads them", () => {
     const { next, g, events } = setUp()
     const snap = teamSnapshot(next)
-    expect(snap.teams.map(t => t.name)).toEqual(["Club leadership", "Operations", "Outreach and media", "Finance", "New group"])
+    expect(snap.teams.map(t => t.name)).toEqual(["Club leadership", "Operations", "Outreach and media", "Finance", "New team"])
     expect(snap.roleTeams[events.id]).toBe(g.id)
     expect(next.roles.filter(r => r.fn !== "advisor").every(r => Object.hasOwn(snap.roleTeams, r.id))).toBe(true)
     expect(next.org.workflowPresetTeamIds).toEqual(Object.fromEntries(WORKFLOW_PRESET_TEAMS.map(p => [p.key, p.id])))
