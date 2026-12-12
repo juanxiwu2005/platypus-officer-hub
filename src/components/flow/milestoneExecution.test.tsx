@@ -4,6 +4,7 @@ import { MilestoneExecutionChart } from "./MilestoneExecutionChart"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import type { DemoState, Event, Node, StepTemplate, WorkflowMilestoneGraph } from "../../data/types"
 import { seedDemo } from "../../data/seed"
+import type { Schedule } from "../../engine/schedule"
 import { openDeadlineGroups, projectMilestoneExecution } from "./milestoneExecution"
 import { milestoneSections } from "../workflowBuilder/views/deadlineLayout"
 
@@ -86,17 +87,44 @@ describe("milestone activity chart", () => {
 
 
 describe("activity chart status and version", () => {
-  // Juanxi 2026-12-12: a submitted task has to read as done at a glance, in green, not in the team's colour.
-  it("marks a done task green with a check and a task whose start date has come with a dot", () => {
+  // Juanxi 2026-12-12: a submitted task has to read as done at a glance, in green, not in the team's colour. There are
+  // three states only; a task whose start date has come and that is not done shows its date in red instead.
+  it("marks a done task green with a check and shows a red date once a task's start date has passed", () => {
     const { state, event } = milestoneExecutionFixture()
-    const updated: DemoState = { ...state, today: "2027-04-14", nodes: state.nodes.map(node => node.stepKey === "prepare" ? { ...node, status: "done" as const } : { ...node, status: "accepted" as const, latestStart: "2027-04-10" }) }
-    render(<RailProvider><MilestoneExecutionChart state={updated} eventId={event.id} sched={{ nodes: {}, events: {} }} forecast={{ nodes: {}, events: {} }} selectedId={null} onSelect={() => {}} /></RailProvider>)
-    expect(screen.getByTestId("flow-node-prepare").querySelector(".mxe-key")!.classList).toContain("is-done")
+    const updated: DemoState = { ...state, today: "2027-04-14", nodes: state.nodes.map(node => node.stepKey === "prepare" ? { ...node, status: "done" as const, latestStart: "2027-04-10" } : node.stepKey === "check" ? { ...node, status: "in_progress" as const, latestStart: "2027-04-10" } : { ...node, status: "accepted" as const, latestStart: "2027-04-15" }) }
+    const plan = (id: string) => ({ id, official: null, club: "2027-04-15", latestStart: "2027-04-10", recommendedClub: "2027-04-15", explain: { official: null, club: "", latestStart: "" }, pushedBy: null }) as unknown as Schedule["nodes"][string]
+    const sched = { nodes: Object.fromEntries(updated.nodes.map(node => [node.id, plan(node.id)])), events: {} } as Schedule
+    render(<RailProvider><MilestoneExecutionChart state={updated} eventId={event.id} sched={sched} forecast={{ nodes: {}, events: {} }} selectedId={null} onSelect={() => {}} /></RailProvider>)
+    const key = (step: string) => screen.getByTestId(`flow-node-${step}`).querySelector(".mxe-key")!
+    const date = (step: string) => within(screen.getByTestId(`flow-node-${step}`)).getByTestId("execution-task-date")
+    expect(key("prepare").classList).toContain("is-done")
     expect(screen.getByTestId("flow-node-prepare").classList).toContain("is-done")
-    expect(screen.getByTestId("flow-node-check").querySelector(".mxe-key")!.classList).toContain("is-now")
+    expect(date("prepare").classList).not.toContain("is-late")
+    // Started (in progress) but not done, and its start date has passed: a plain ring with a red date, no extra state.
+    expect([...key("check").classList]).toEqual(["mxe-key"])
+    expect(date("check").classList).toContain("is-late")
+    expect(screen.getByTestId("flow-node-check").getAttribute("aria-label")).toContain("Start date has passed.")
+    expect(date("between").classList).not.toContain("is-late")
     const legend = screen.getByLabelText("Legend")
+    expect([...legend.children].map(item => item.textContent)).toEqual(["Not started", "Done", "At risk", "Red dateStart date has passed"])
     expect(legend.compareDocumentPosition(screen.getByTestId("deadline-execution-view")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
+
+  // Juanxi 2026-12-12: a conditional step chosen when the event was made is a required task in the event.
+  it("draws a conditional step chosen for the event as an ordinary task", () => {
+    const { state, event } = milestoneExecutionFixture()
+    const updated: DemoState = { ...state, nodes: state.nodes.map(node => node.stepKey === "between" ? { ...node, stepKind: "situation" as const } : node) }
+    render(<RailProvider><MilestoneExecutionChart state={updated} eventId={event.id} sched={{ nodes: {}, events: {} }} forecast={{ nodes: {}, events: {} }} selectedId={null} onSelect={() => {}} /></RailProvider>)
+    const view = screen.getByTestId("deadline-execution-view")
+    const expand = within(view).queryByRole("button", { name: "Expand all" })
+    if (expand) fireEvent.click(expand)
+    const task = within(view).getByTestId("flow-node-between")
+    expect(task.classList).not.toContain("is-conditional")
+    expect(task.querySelector(".is-situation")).toBeNull()
+    expect(within(view).queryByText("If needed")).toBeNull()
+    expect(screen.queryByText("Conditional step")).toBeNull()
+  })
+
   it("says when Settings has a newer saved version or unsaved changes than the one the event was made with", () => {
     const { state, event } = milestoneExecutionFixture()
     const version = { ...structuredClone(event.workflowRun!.snapshot), version: 1 }
