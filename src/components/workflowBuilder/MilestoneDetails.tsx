@@ -136,8 +136,10 @@ function TaskDetails({ step, graph, snapshot, state, teams, policy, eventDate, o
   useEffect(() => {
     if (event) return
     const keys = (key: KeyboardEvent) => {
-      if ((key.key !== "Backspace" && key.key !== "Delete") || key.defaultPrevented || key.repeat || key.metaKey || key.ctrlKey || key.altKey) return
-      if (typingTarget(key.target) || typingTarget(document.activeElement) || document.querySelector("[aria-modal='true']")) return
+      if ((key.key !== "Backspace" && key.key !== "Delete") || key.defaultPrevented || key.repeat || key.isComposing || key.metaKey || key.ctrlKey || key.altKey) return
+      if (typingTarget(key.target) || typingTarget(document.activeElement) || !inWorkflowEditor(document.activeElement)) return
+      // Any open dialog (Manage conditions, Paste tasks, a confirmation, a native <dialog>) owns the keyboard.
+      if (document.querySelector("[aria-modal='true'], dialog[open]")) return
       key.preventDefault()
       setConfirmDelete(true)
     }
@@ -214,6 +216,17 @@ function typingTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false
   if (target.isContentEditable || target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement) return true
   return target instanceof HTMLInputElement && !["button", "checkbox", "radio", "submit", "reset", "range", "color", "file", "image"].includes(target.type)
+}
+
+/**
+ * The shortcut belongs to the workflow editor: focus on the page itself, the builder or this panel. Elsewhere (the app's menus,
+ * another side panel) Backspace and Delete keep their own meaning.
+ */
+function inWorkflowEditor(element: Element | null): boolean {
+  if (!element || element === document.body) return true
+  // An open menu or list inside the editor handles its own keys.
+  if (element.closest("[role='menu'], [role='listbox'], [role='grid'], [role='tree']")) return false
+  return !!element.closest("[data-testid='workflow-builder'], [data-testid='workflow-builder-details']")
 }
 
 /** A task moved to another team in a template follows that team's default owner. */

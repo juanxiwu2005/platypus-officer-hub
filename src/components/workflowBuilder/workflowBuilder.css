@@ -50,10 +50,9 @@
 .wfb-no-teams { padding: var(--s7); }
 .wfb-details { min-width: 0; }
 .wfb-details h3 { margin: 0; font-size: var(--fs-lg); }
-.wfb-prerequisite { flex-wrap: nowrap; gap: var(--s5); }
+.wfb-prerequisite { flex-wrap: nowrap; gap: var(--s5); padding: var(--s2) var(--s2) var(--s2) var(--s4); border: 1px solid var(--line); border-radius: var(--r-sm); }
 .wfb-prerequisite span { overflow-wrap: anywhere; }
 .wfb-prerequisites { display: grid; gap: var(--s2); margin: 0; padding: 0; list-style: none; }
-.wfb-prerequisite { padding: var(--s2) var(--s2) var(--s2) var(--s4); border: 1px solid var(--line); border-radius: var(--r-sm); }
 .wfb-prerequisite-text { display: grid; flex: 1; min-width: 0; }
 .wfb-prerequisite button { flex-shrink: 0; }
 @media (max-width: 700px) {

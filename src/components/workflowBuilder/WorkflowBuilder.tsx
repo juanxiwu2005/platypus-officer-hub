@@ -272,7 +272,7 @@ export function WorkflowBuilder({ state, steps, branches, stepTeams, graph: inpu
     {!graph.deadlineGroups && unmapped.length > 0 && <div className="wfb-unassigned" role="status"><span>{unmapped.length} task{unmapped.length === 1 ? " needs" : "s need"} a team:</span>{unmapped.map(candidate => <button type="button" className="link" key={candidate.key} onClick={() => select(candidate.key)}>{candidate.title || "Untitled task"}</button>)}</div>}
     {!graph.deadlineGroups && <div className="wfb-adopt"><span>Deadline groups: merge this workflow's deadlines into up to 8 groups. Deadlines only move earlier; school dates stay.</span><button type="button" className="btn small" onClick={adoptGroups}>Use deadline groups</button></div>}
     {managingConditions && <ManageConditionsDialog snapshot={snapshot} policy={policy} onChange={commit} onClose={() => setManagingConditions(false)} />}
-    {pasting && <PasteTasksDialog snapshot={snapshot} teams={teams} selected={selected && steps.some(item => item.key === selected) ? selected : null} onClose={() => setPasting(false)}
+    {pasting && <PasteTasksDialog snapshot={snapshot} teams={teams} forEvent={!!event} selected={selected && steps.some(item => item.key === selected) ? selected : null} onClose={() => setPasting(false)}
       onAdd={(next, keys) => { if (!commit(next)) return false; setNotice(`Added ${keys.length} task${keys.length === 1 ? "" : "s"}.`); return true }} />}
     {graph.deadlineGroups ? <DeadlineWorkflowViews snapshot={snapshot} teams={teams} templateName={templateName} view={deadlineView} onView={setDeadlineView} filter={teamFilter} onFilter={setChosenTeamIds} duration={duration} actions={actions}>
       {deadlineView === "milestones"

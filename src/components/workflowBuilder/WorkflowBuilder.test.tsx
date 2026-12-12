@@ -41,6 +41,8 @@ describe("manual workflow builder", () => {
     const dialog = screen.getByRole("dialog", { name: "Paste tasks" })
     // Nothing is selected, so the team is not guessed: Add stays off until a team is chosen.
     expect((within(dialog).getByLabelText("Team") as HTMLSelectElement).value).toBe("")
+    // A template names no person, as Task details says.
+    expect(within(dialog).getByText("Owner: picked when you create an event. The team lead is suggested.")).toBeTruthy()
     fireEvent.change(within(dialog).getByLabelText("One task per line"), { target: { value: "- Print name tags\n\n2. Buy a thank-you gift" } })
     expect(within(dialog).getByText("2 tasks will be added · T−7")).toBeTruthy()
     expect((within(dialog).getByRole("button", { name: "Add tasks" }) as HTMLButtonElement).disabled).toBe(true)
@@ -336,6 +338,29 @@ describe("manual workflow builder", () => {
       expect(within(dialog).queryByRole("button", { name: "Delete" })).toBeNull()
       fireEvent.click(within(dialog).getByRole("button", { name: "OK" }))
       expect(latest.steps.map(step => step.key)).toEqual(["A", "S"])
+    })
+
+    it("leaves Backspace alone while Manage conditions is open over the task, and when focus is outside the workflow editor", () => {
+      show()
+      fireEvent.click(screen.getByRole("button", { name: "Edit B" }))
+      fireEvent.click(within(screen.getByTestId("workflow-builder")).getByRole("button", { name: "Manage conditions" }))
+      const manage = within(screen.getByRole("dialog", { name: "Manage conditions" }))
+      fireEvent.keyDown(manage.getByRole("heading", { name: "Manage conditions" }), { key: "Backspace" })
+      fireEvent.click(manage.getByRole("button", { name: "Add question" }))
+      fireEvent.keyDown(manage.getByLabelText("Question text"), { key: "Backspace" })
+      expect(screen.queryByRole("dialog", { name: "Delete this task?" })).toBeNull()
+      fireEvent.click(manage.getByRole("button", { name: "Cancel" }))
+      fireEvent.click(manage.getByRole("button", { name: "Done" }))
+      expect(screen.queryByRole("dialog")).toBeNull()
+      const outside = document.createElement("button")
+      outside.textContent = "Another panel"
+      document.body.append(outside)
+      outside.focus()
+      fireEvent.keyDown(outside, { key: "Backspace" })
+      expect(screen.queryByRole("dialog")).toBeNull()
+      outside.remove()
+      fireEvent.keyDown(document.body, { key: "Backspace" })
+      expect(screen.getByRole("dialog", { name: "Delete this task?" })).toBeTruthy()
     })
 
     it("has no Backspace shortcut in an event's own flow", () => {

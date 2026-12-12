@@ -8,6 +8,7 @@ import { StoreProvider, useStore, STORAGE_KEY } from "../data/store"
 import type { DemoState, Node } from "../data/types"
 import { applySchedule } from "../engine/schedule"
 import { fmtShort } from "../lib/dates"
+import { ownerChoices } from "../taskDetails/TaskEditPanel"
 
 vi.mock("../taskDetails/fileStorage", async original => ({ ...await original<typeof import("../taskDetails/fileStorage")>(), ...await import("../test/taskFileStorageMock") }))
 
@@ -251,6 +252,14 @@ describe("the universal task page and edit drawer", () => {
     cleanup(); await show(fixture())
     fireEvent.click(screen.getByRole("button", { name: "Edit" }))
     expect((screen.getByTestId("owner-select") as HTMLSelectElement).querySelectorAll("optgroup")).toHaveLength(0)
+  })
+  it("names a team called “… team” once and leaves out an empty Everyone else", () => {
+    const base = fixture({ teamId: "ops" })
+    const everyone = Object.fromEntries(base.roles.map(role => [role.id, "ops"]))
+    const s = { ...base, org: { ...base.org, workflowTeams: [{ id: "ops", name: "Operations team" }], workflowRoleTeams: everyone } }
+    const choices = ownerChoices(s, { teamId: "ops" })
+    expect(choices.team).toBe("Operations team")
+    expect(choices.others).toEqual([])
   })
   it("offers completion to any officer but not on an unowned task, and a budget step submits a result", async () => {
     await show(fixture({}, "sam"))
