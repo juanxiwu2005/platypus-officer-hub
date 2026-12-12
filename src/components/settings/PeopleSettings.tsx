@@ -118,7 +118,7 @@ export default function PeopleSettings() {
   const deleteLine = last === "delete" && deleted && <p role="status" className={`save-line ${deleted.failed ? "err" : "ok"}`} data-testid="team-deleted">
     {deleted.failed ? `${deleted.name} cannot come back: another team has its name, or there are already 30 teams.` : <>{deleted.name} deleted<span aria-hidden="true">·</span><button type="button" className="link" onClick={undoDelete}>Undo</button></>}
   </p>
-  const invite = can(state, "invite") && <details className="rt-invite" data-testid="invite-officers"><summary className="btn small">{server ? "Invite officers" : "Officer setup preview"}</summary><div className="rt-invite-panel"><InviteLink code={state.org.inviteCode} /></div></details>
+  const invite = can(state, "invite") && <details className="rt-invite" data-testid="invite-officers"><summary className="btn small">{server ? "Invite officers" : "Officer setup preview"}</summary><div className="rt-invite-panel"><InviteLink code={state.org.inviteCode} club={state.org.name} /></div></details>
   const roleTools = useCallback((roleId: string) => <div className="form-stack" onClickCapture={flushStructure}><RoleTools roleId={roleId} /></div>, [flushStructure])
 
   const moved = last === "roles" && moveMessage && structure.status.kind === "saved" ? structure.status : null

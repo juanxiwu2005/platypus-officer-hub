@@ -87,6 +87,9 @@ export const onboardingCopy = {
       subject: "Preview officer setup for {club}", message: "Preview {club} officer setup in the browser profile where the club was set up: {link}",
       emailBody: "Subject: Preview officer setup for {club}\n\nHi everyone,\n\nThis link previews {club} officer setup in the browser profile where the club was set up. Open it there to try the steps.\n{link}\n\n{name}",
       chatBody: "Preview {club} officer setup in the browser profile where the club was set up: {link}",
+      // Settings › People & teams on the server (2026-12-12): the same link is a real invitation, so say who can use it.
+      serverLinkLabel: "Invite link",
+      serverLinkNote: "Anyone with this link can join {club}. Each officer opens it, picks their own position and signs in with their own email. Share it only with your officers.",
     },
     ready: { title: "{club} is ready.", roles: "roles", groups: "teams", named: "officers named", today: "Go to Reminders", preview: "See what your officers will see" },
   },
