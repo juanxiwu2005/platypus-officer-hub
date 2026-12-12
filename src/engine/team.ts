@@ -82,8 +82,8 @@ export function commonMeetingSlots(s: DemoState, ids: string[], date: string, du
   return { slots, reason: slots.length ? null : "No shared time in the availability entered for this date. Try another date or fewer attendees." }
 }
 /** Shared by the Google Calendar draft link and the .ics download (src/lib/ics.ts). */
-export const MEETING_DRAFT_TITLE = "Fictional club planning meeting"
-export const MEETING_DRAFT_DETAILS = "Draft from self-reported availability in the Platypus local demo. Check before saving; no invitations have been sent."
+export const MEETING_DRAFT_TITLE = "Club planning meeting"
+export const MEETING_DRAFT_DETAILS = "Draft from self-reported availability in Platypus. Check before saving; no invitations have been sent."
 
 /** A Google Calendar draft (nothing is sent until the organizer saves it there). `guests` fills the guest list. */
 export function calendarDraftUrl(date: string, from: string, to: string, title = "", guests: string[] = []): string {

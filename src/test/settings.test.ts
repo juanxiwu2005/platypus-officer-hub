@@ -104,9 +104,10 @@ describe("personal preferences and invitations", () => {
     expect(computeSchedule(off).nodes["e-night:usg"].latestStart).toBe(computeSchedule(s).nodes["e-night:usg"].latestStart)
     expect(computeSchedule(custom).nodes["e-night:usg"].latestStart).not.toBe(computeSchedule(off).nodes["e-night:usg"].latestStart)
   })
-  it("rejects real contact details, invalid times and non-Monday busy weeks", () => {
-    const p = profilePatch(base().people[0]); expect(validateProfile({ ...p, email: "real@gmail.com" })).toBeTruthy()
-    expect(validateProfile({ ...p, phone: "480-123-4567" })).toBeTruthy(); expect(validateProfile({ ...p, phone: "+1 480-555-0100" })).toBeNull()
+  it("accepts real contact details and rejects malformed ones, invalid times and non-Monday busy weeks", () => {
+    const p = profilePatch(base().people[0]); expect(validateProfile({ ...p, email: "real@gmail.com" })).toBeNull()
+    expect(validateProfile({ ...p, email: "real@gmail" })).toBeTruthy(); expect(validateProfile({ ...p, email: "not an email" })).toBeTruthy()
+    expect(validateProfile({ ...p, phone: "480-123" })).toBeTruthy(); expect(validateProfile({ ...p, phone: "480-123-4567" })).toBeNull(); expect(validateProfile({ ...p, phone: "+1 480-555-0100" })).toBeNull()
     expect(validateProfile({ ...p, busyWeeks: ["2026-10-22"] })).toBeTruthy()
     expect(validateProfile({ ...p, freeSlots: [{ day: 1, from: "20:00", to: "18:00" }] })).toBeTruthy()
     // One-off availability is no longer part of the profile (S3, 2026-12-02); saveAvailability checks it.

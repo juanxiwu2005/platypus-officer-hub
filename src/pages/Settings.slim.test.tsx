@@ -198,11 +198,11 @@ describe("slimmer Settings", () => {
     expect(within(mine).queryByLabelText("Career goal")).toBeNull()
     expect(within(mine).queryByLabelText("Interests")).toBeNull()
     expect(within(mine).queryByLabelText("Expectations for this role")).toBeNull()
-    expect(mine.textContent).not.toContain("Use a fictional 555-01xx number")
+    expect(mine.textContent).not.toMatch(/fictional|555-01xx|example\.org/i)
     const viewer = s.people.find(p => p.id === s.viewerId)!
     const days = personalBuffer(s, viewer).days
     expect(screen.getByTestId("my-buffer").textContent).toBe(`Private: ${days} extra ${days === 1 ? "day" : "days"}.`)
-    fireEvent.change(within(mine).getByLabelText("Fictional name"), { target: { value: `${viewer.name} Jr` } })
+    fireEvent.change(within(mine).getByLabelText("Name"), { target: { value: `${viewer.name} Jr` } })
     await waitFor(() => expect(current.state.people.find(p => p.id === viewer.id)!.name).toBe(`${viewer.name} Jr`))
     const saved = current.state.people.find(p => p.id === viewer.id)!
     expect([saved.careerGoal, saved.interests, saved.expectations]).toEqual([viewer.careerGoal, viewer.interests, viewer.expectations])

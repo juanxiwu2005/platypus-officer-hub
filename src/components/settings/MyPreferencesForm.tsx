@@ -13,10 +13,10 @@ type Props = { value: MyFields; set: (patch: Partial<MyFields>) => void }
 
 export function ProfileFields({ value: p, set }: Props) {
   return <div className="form-grid">
-    <label>Fictional name<input value={p.name} maxLength={80} onChange={e => set({ name: e.target.value })} /></label>
-    <label>Demo email (example.org)<input type="email" value={p.email} onChange={e => set({ email: e.target.value })} /></label>
-    <label>Demo phone (optional)<input placeholder="480-555-0100" value={p.phone} onChange={e => set({ phone: e.target.value })} /></label>
-    <label>ASU ID (optional)<input inputMode="numeric" placeholder="9999000001" maxLength={10} value={p.asuId ?? ""} onChange={e => set({ asuId: e.target.value.replace(/\D/g, "") })} /></label>
+    <label>Name<input value={p.name} maxLength={80} onChange={e => set({ name: e.target.value })} /></label>
+    <label>Email<input type="email" value={p.email} onChange={e => set({ email: e.target.value })} /></label>
+    <label>Phone (optional)<input type="tel" value={p.phone} onChange={e => set({ phone: e.target.value })} /></label>
+    <label>ASU ID (optional)<input inputMode="numeric" maxLength={10} value={p.asuId ?? ""} onChange={e => set({ asuId: e.target.value.replace(/\D/g, "") })} /></label>
   </div>
 }
 

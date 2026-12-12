@@ -120,7 +120,7 @@ test("signs in with one bootstrap, exports private work and confirms settings sa
   expect(exported).toContain(priorWork)
   expect(exported).not.toContain(teammateWork)
   expect(operations.filter(op => op === "personal_task_export")).toHaveLength(2)
-  const name = settings.getByLabel("Fictional name")
+  const name = settings.getByLabel("Name", { exact: true })
   const write = page.waitForRequest(request => request.url().endsWith("/api/club/actions") && request.postDataJSON()?.actions?.some((action: { type: string }) => action.type === "saveProfile"))
   await name.fill("Preview Fixture")
   const submitted = await write
