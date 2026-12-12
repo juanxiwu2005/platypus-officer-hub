@@ -13,7 +13,7 @@ export const onboardingCopy = {
   welcomeTitle: "Welcome to Platypus", welcomeLead: "Your club's chief of staff.",
   welcomeBody: "Set up your club in about 3 minutes.",
   start: "Start walkthrough", explore: "Explore the sample club",
-  // founder flow (ob-7): name, mission, start, teams (called work groups up to 2026-12-12), who does what, availability (2026-12-12), invite, ready. firstEvent is kept for the phase 2 tour (not shown in setup).
+  // founder flow (ob-7): name, mission, start, teams (called work groups up to 2026-12-12), who does what, availability (2026-12-12, its words in availability/copy.ts), invite, ready. firstEvent is kept for the phase 2 tour (not shown in setup).
   founder: {
     // ob-7 (2026-12-02): one question per screen. Club: name, then mission.
     name: {
@@ -94,15 +94,9 @@ export const onboardingCopy = {
       serverEmailBody: "Subject: Join {club} on Platypus\n\nHi everyone,\n\nI set up {club} on Platypus to keep our tasks and reminders in one place. Open this link, choose your role and create your account:\n{link}\n\n{name}",
       serverChatBody: "Join {club} on Platypus: open this link, choose your role and create your account. {link}",
     },
-    // Required for everyone (Juanxi, 2026-12-12): the president marks their usual free times right after the club is created.
-    availability: {
-      title: "When are you free for club meetings?",
-      lead: "Mark the times you can usually meet. Your officers' times show up in Team > Meeting time.",
-      required: "Mark at least one time you're usually free to continue.", creating: "Saving your club…",
-    },
     ready: { title: "{club} is ready.", roles: "roles", groups: "teams", named: "officers named", today: "Go to Reminders" },
   },
-  // member preview (OB-07, OB-08): Invitation (with name and email since ob-6), Reminders, Availability (required, 2026-12-12), Done (Busy weeks removed 2026-12-05).
+  // member preview (OB-07, OB-08): Invitation (with name and email since ob-6), Reminders, Availability (required, 2026-12-12; its words in availability/copy.ts), Done (Busy weeks removed 2026-12-05).
   // Officer onboarding launch polish (Juanxi, 2026-12-12): no "gets" lines and no role duties card; the verified account email,
   // consent to the Privacy Policy and to reminder emails; reminders by email only, with an email preview built from a real task.
   member: {
@@ -125,12 +119,6 @@ export const onboardingCopy = {
       hi: "Hi {name},", hiNoName: "Hi there,", due: "Task due: {date}", noDue: "Task due: Not set",
       update: "One task could use an update today.",
       fallbackTask: "Reserve a room",
-    },
-    // Required for everyone (Juanxi, 2026-12-12): every officer marks their usual free times before finishing.
-    availability: {
-      title: "When are you free for club meetings?",
-      lead: "Mark the times you can usually meet. Your president uses this to pick a meeting time.",
-      required: "Mark at least one time you're usually free to continue.",
     },
     done: {
       title: "Preview complete.", joinedTitle: "You're all set.", cta: "Open my tasks", empty: "You'll see tasks here when your president assigns one.",

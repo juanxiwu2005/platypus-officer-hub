@@ -1,12 +1,10 @@
 import { useState } from "react"
 import { MyAvailability, hasWeeklyAvailability } from "../../components/MyAvailability"
-import { onboardingCopy } from "../copy"
+import { availabilityCopy as c } from "../availability/copy"
 import { useFlow } from "../engine/useFlow"
 import { MemberStrip } from "./invitation/MemberStrip"
 import { StepFooter } from "./invitation/StepFooter"
 import { usePreview } from "./invitation/usePreview"
-
-const c = onboardingCopy.member.availability
 
 /**
  * Member screen 3 of 4 (Juanxi, 2026-12-12): Team > Meeting time > My availability, required for every officer, because a meeting time is
@@ -26,7 +24,7 @@ export function MemberAvailability() {
     <section className="ob-card ob-m-card">
       <MemberStrip preview={preview} />
       <h1>{c.title}</h1>
-      <p className="small muted">{c.lead}</p>
+      <p className="small muted">{c.memberLead}</p>
       <div className="ob-avail" data-testid="onboarding-availability">
         <MyAvailability key={person.id} onboarding personId={person.id} invite={own ? undefined : state.org.inviteCode} />
       </div>

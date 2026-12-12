@@ -8,6 +8,7 @@ import { reducer, StoreProvider, useStore, type Action, type RemoteStore } from 
 import type { DemoState, Person } from "../data/types"
 import { MyAvailability, hasWeeklyAvailability } from "../components/MyAvailability"
 import { onboardingCopy } from "../onboarding/copy"
+import { availabilityCopy as av } from "../onboarding/availability/copy"
 import { OnboardingDraftProvider } from "../onboarding/draft"
 import { FLOWS } from "../onboarding/engine/flows"
 import { FounderAvailability } from "../onboarding/founder/Availability"
@@ -20,8 +21,8 @@ import { ServerSessionContext, type ServerSession, type TestBridge } from "../se
 
 // Team > Meeting time > My availability is a required onboarding step for everyone (Juanxi, 2026-12-12): the president right after
 // Who does what creates the club, every officer after Reminders. The grid is Team's own component, editable from the start on Every week.
-const ma = onboardingCopy.member.availability
-const fa = onboardingCopy.founder.availability
+const ma = { ...av, lead: av.memberLead }
+const fa = { ...av, lead: av.founderLead }
 const ACCOUNT = "maya.chen@asu.edu"
 const INVITE = "12345678-1234-4234-8234-123456789abc"
 

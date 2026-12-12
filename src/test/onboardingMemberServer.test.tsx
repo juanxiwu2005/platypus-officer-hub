@@ -6,6 +6,7 @@ import { seedDemo } from "../data/seed"
 import { StoreProvider, useStore } from "../data/store"
 import type { DemoState } from "../data/types"
 import { onboardingCopy } from "../onboarding/copy"
+import { availabilityCopy } from "../onboarding/availability/copy"
 import { OnboardingDraftProvider } from "../onboarding/draft"
 import { Done } from "../onboarding/member/Done"
 import { Invitation } from "../onboarding/member/Invitation"
@@ -92,7 +93,7 @@ describe("officer onboarding on the server", () => {
 
     // Availability (required, 2026-12-12): Maya's usual times from the sample club are already marked, so Continue goes on.
     await press("Continue")
-    await screen.findByRole("heading", { name: onboardingCopy.member.availability.title })
+    await screen.findByRole("heading", { name: availabilityCopy.title })
     await press("Continue")
     await screen.findByText(onboardingCopy.member.done.joinedTitle)
     await waitFor(() => expect(maya().setupCompletedOn).not.toBeNull())

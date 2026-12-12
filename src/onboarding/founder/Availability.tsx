@@ -2,11 +2,9 @@ import { useState } from "react"
 import { MyAvailability, hasWeeklyAvailability } from "../../components/MyAvailability"
 import { useStore } from "../../data/store"
 import { useServerSession } from "../../server/session"
-import { onboardingCopy } from "../copy"
+import { availabilityCopy as c } from "../availability/copy"
 import { useFlow } from "../engine/useFlow"
 import { moveForward, SetupScreen } from "./setup/Screen"
-
-const c = onboardingCopy.founder.availability
 
 /**
  * Founder screen after Who does what (Juanxi, 2026-12-12): the president marks their usual free times, required like every officer's.
@@ -24,7 +22,7 @@ export function FounderAvailability() {
   const creating = !!session?.test && session.test.ownPersonId === null
   const has = !creating && !!me && hasWeeklyAvailability(me, state.today)
   return <SetupScreen id="ob-availability" title={c.title} back={false} nextBlocked={!has} onNext={() => { if (has) moveForward(flow); else setTried(true) }}>
-    <p className="small muted">{c.lead}</p>
+    <p className="small muted">{c.founderLead}</p>
     {creating
       ? <p className="small muted" role="status"><span className="spin" aria-hidden="true" />{c.creating}</p>
       : <div className="ob-avail" data-testid="onboarding-availability"><MyAvailability key={me?.id} onboarding /></div>}

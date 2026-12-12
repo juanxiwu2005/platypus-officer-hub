@@ -3,6 +3,7 @@ import AxeBuilder from "@axe-core/playwright"
 import { onboardingRecord } from "./ob-helpers"
 import { markAvailability } from "./setupHelpers"
 import { onboardingCopy as c } from "../src/onboarding/copy"
+import { availabilityCopy } from "../src/onboarding/availability/copy"
 
 // OB-09, ob-7 (2026-12-02): finishing setup (Continue on Who does what creates the club), the local officer preview link and Ready, then the
 // hand-over to the member preview. Run on desktop and phone. The server is not there (404). Nothing real is sent anywhere.
@@ -65,7 +66,7 @@ test("Continue on Who does what creates the club once (a double click too): name
   await page.getByRole("button", { name: "Continue", exact: true }).dblclick()
   // The club exists now; the president's availability comes next (required since 2026-12-12).
   await expect(page).toHaveURL(/#\/welcome\/founder\/availability$/)
-  await expect(page.getByRole("heading", { level: 1, name: t.availability.title })).toBeVisible()
+  await expect(page.getByRole("heading", { level: 1, name: availabilityCopy.title })).toBeVisible()
   await expect.poll(async () => (await demo(page)).org.name).toBe("Maple Club")
   const s = await demo(page) as Saved & { org: { settings: { reminderMode: string }; workflowTeams: { name: string }[] } }
   // No setup event any more; the three sample event templates the workspace keeps (P3-A) are there once (the double click made one club).

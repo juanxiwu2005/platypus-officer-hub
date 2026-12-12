@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test"
 import { finishSetup, pickRole, setupToTeam } from "./setupHelpers"
 import { onboardingCopy as c } from "../src/onboarding/copy"
+import { availabilityCopy } from "../src/onboarding/availability/copy"
 import { closeRail, resetDemo } from "./helpers"
 
 test.beforeEach(async ({ page }) => {
@@ -64,7 +65,7 @@ test("Settings → Open officer preview opens the member walkthrough (ob-6), whi
   await page.getByRole("radio", { name: "Morning" }).check()
   await page.getByRole("button", { name: c.next, exact: true }).click()
   // Availability is required (2026-12-12); Maya's usual times from the sample club are already marked, so Continue goes on.
-  await expect(page.getByRole("heading", { name: c.member.availability.title, exact: true })).toBeVisible()
+  await expect(page.getByRole("heading", { name: availabilityCopy.title, exact: true })).toBeVisible()
   await page.getByRole("button", { name: c.next, exact: true }).click()
   // DECISIONS §9b / §11.4: no Busy weeks screen; Done follows Availability.
   await expect(page.getByRole("heading", { name: c.member.done.title, exact: true })).toBeVisible()
