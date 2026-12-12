@@ -88,9 +88,10 @@ export function MyAvailability({ onboarding = false, personId, invite }: MyAvail
   const save = (next: Saved) => {
     if (!sameJson(next.freeSlots, me.freeSlots) || !sameJson(next.weeklyAvailabilityHistory ?? [], me.weeklyAvailabilityHistory ?? [])) {
       const weekly = { freeSlots: next.freeSlots, weeklyAvailabilityHistory: next.weeklyAvailabilityHistory ?? [] }
-      dispatch(onboarding && me.id === state.viewerId
-        ? { type: "saveProfile", personId: me.id, fieldsOnly: true, patch: weekly }
-        : { type: "saveProfile", personId: me.id, patch: { ...profilePatch(me), ...weekly }, ...(invite ? { invite } : {}) })
+      // Onboarding saves only the weekly times (also for an officer whose email is still blank) and leaves setup unfinished until Done.
+      dispatch(onboarding
+        ? { type: "saveProfile", personId: me.id, fieldsOnly: true, patch: weekly, ...(invite && me.id !== state.viewerId ? { invite } : {}) }
+        : { type: "saveProfile", personId: me.id, patch: { ...profilePatch(me), ...weekly } })
     }
     if (!sameJson(next.availabilityOverrides ?? {}, me.availabilityOverrides ?? {})) dispatch({ type: "saveAvailability", personId: me.id, overrides: next.availabilityOverrides ?? {} })
   }

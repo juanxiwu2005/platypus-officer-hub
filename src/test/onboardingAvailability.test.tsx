@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { MemoryRouter, Route, Routes } from "react-router-dom"
 import { seedDemo } from "../data/seed"
-import { clubDraft } from "../data/settings"
+import { clubDraft, profilePatch } from "../data/settings"
 import { reducer, StoreProvider, useStore, type Action, type RemoteStore } from "../data/store"
 import type { DemoState, Person } from "../data/types"
 import { MyAvailability, hasWeeklyAvailability } from "../components/MyAvailability"
@@ -144,6 +144,38 @@ describe("officer availability in the local preview", () => {
     expect(person().freeSlots.map(s => s.day).sort()).toEqual([1, 2, 3, 4, 5])
     // The president's own times are untouched.
     expect(person("alex").freeSlots).toEqual(state.people.find(p => p.id === "alex")!.freeSlots)
+    // Only the weekly times: the rest of the previewed officer's setup is still saved once, on Done.
+    expect(person().setupCompletedOn).toBeNull()
+  })
+
+  it("saves the times of an officer named in setup, whose email stays blank until they join", async () => {
+    const base = club("alex")
+    const state = { ...base, people: base.people.map(p => p.id === "maya" ? { ...p, email: "" } : p) }
+    stage({ personId: "maya" })
+    const { person } = mountMember(state, "/welcome/member/availability")
+    await screen.findByRole("heading", { name: ma.title })
+    await press("Weekday evenings")
+    expect(hasWeeklyAvailability(person(), state.today)).toBe(true)
+    expect(person().email).toBe("")
+    await press(onboardingCopy.next)
+    expect(screen.queryByTestId("availability-required")).toBeNull()
+  })
+})
+
+describe("the weekly times of a seat with no email yet", () => {
+  const slots = [{ day: 2, from: "18:00", to: "19:00" }]
+  const blank = () => { const s = club("maya"); return { ...s, people: s.people.map(p => p.id === "maya" ? { ...p, email: "" } : p) } }
+  it("are saved for the seat itself on the server, so the required step cannot trap an officer whose sign-in email is not saved yet", () => {
+    const r = applyForPerson(blank(), "maya", [{ type: "saveProfile", personId: "maya", fieldsOnly: true, patch: { freeSlots: slots } }])
+    expect(r.refused).toEqual([])
+    expect(r.state.people.find(p => p.id === "maya")!.freeSlots).toEqual(slots)
+  })
+  it("still need a valid email whenever a save sets one, and a whole-profile save still needs one", () => {
+    const s = blank()
+    expect(applyForPerson(s, "maya", [{ type: "saveProfile", personId: "maya", fieldsOnly: true, patch: { email: "" } }]).refused).toEqual([0])
+    expect(applyForPerson(s, "maya", [{ type: "saveProfile", personId: "maya", fieldsOnly: true, patch: { email: "not an email" } }]).refused).toEqual([0])
+    const maya = s.people.find(p => p.id === "maya")!
+    expect(applyForPerson(s, "maya", [{ type: "saveProfile", personId: "maya", patch: { ...profilePatch(maya), freeSlots: slots } }]).refused).toEqual([0])
   })
 })
 

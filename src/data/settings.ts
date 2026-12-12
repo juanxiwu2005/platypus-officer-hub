@@ -179,7 +179,8 @@ export type SectionSaveAction =
   | { type: "savePermissions"; permissions: PermissionMap | null; explicitOverrides?: true }
 export type ProfileSaveAction = { type: "saveProfile"; personId: string } & (
   { patch: ProfilePatch; invite?: string; fieldsOnly?: false }
-  | { patch: Partial<ProfilePatch>; invite?: undefined; fieldsOnly: true }
+  /** Only the given fields. `invite`: the local member preview saving the previewed officer's weekly times (MyAvailability). */
+  | { patch: Partial<ProfilePatch>; invite?: string; fieldsOnly: true }
 )
 /** What trySave accepts: the five part saves and a person's own preferences. */
 export type SaveAction = SectionSaveAction | ProfileSaveAction
@@ -312,12 +313,14 @@ export function whyRefused(s: DemoState, a: SaveAction): SaveRefusal | null {
     return validPersonalDelay(a.days) ? null : invalid("Choose zero to fourteen calendar days.")
   }
   if (a.type === "saveProfile") {
-    if (a.personId !== s.viewerId && (a.fieldsOnly || !a.invite || a.invite !== s.org.inviteCode)) return { reason: "denied", message: "You can change only your own preferences." }
+    if (a.personId !== s.viewerId && (!a.invite || a.invite !== s.org.inviteCode)) return { reason: "denied", message: "You can change only your own preferences." }
     const person = s.people.find(p => p.id === a.personId)
     if (!person) return invalid("That person is no longer in the club.")
     if (!a.patch || typeof a.patch !== "object" || Array.isArray(a.patch)) return invalid("Nothing to save.")
     const patch = a.fieldsOnly ? { ...profilePatch(person), ...defined(a.patch) } : a.patch
-    const error = validateProfile(patch)
+    // A save of some fields that leaves the email alone keeps a blank one: an officer named in setup has none until their sign-in
+    // email fills it when they join (2026-12-12), and the required availability step saves their weekly times before that.
+    const error = validateProfile(patch, { blankEmail: !!a.fieldsOnly && defined(a.patch).email === undefined })
     if (error) return invalid(error)
     return invalid(s.people.some(p => p.id !== a.personId && p.name.toLowerCase() === patch.name.trim().toLowerCase()) ? "Another person already has this name. Choose a different one." : null)
   }
