@@ -11,7 +11,7 @@ import { createDisplayMilestoneGraph, createWorkflowMilestoneGraph, EVENT_DAY_CO
 import { withDefaultDeadlineGroups } from "../engine/deadlineGroups"
 import { sameJson } from "../lib/sameJson"
 import { customConditionsError, workflowQuestionSettingsError } from "../engine/eventQuestions"
-import { resolveTeamTaskOwners, withTeamDefaultForUnsetOwners } from "./teamTaskOwner"
+import { resolveTeamTaskOwners, withTeamDefaultForUnsetOwners, withTeamDefaultOwners } from "./teamTaskOwner"
 import { holdsSeat } from "./seats"
 import { cleanTemplateRouteLinks } from "./routeDependencyCleanup"
 
@@ -44,17 +44,43 @@ export function renameOldStandardTemplate(templates: WorkflowTemplate[]): Workfl
     ...(template.draft !== undefined && old(template.draft.name) ? { draft: { ...template.draft, name: STANDARD_WORKFLOW_TEMPLATE_NAME } } : {}),
   })
 }
-/** The same rename on a whole club; the same object when nothing changes. */
+/**
+ * The Platypus preset's tasks follow the team lead (Juanxi 2026-12-12, "switch them all to the team lead"): in the standard template's
+ * saved versions and draft, every task on a team drops its fixed owner and gets the Team lead picked for that team when an event is
+ * created. Only a team that does not come from the owner counts (the saved team map, else the preset team of an original task), so the
+ * task keeps its team once the owner is gone; a task with no such team keeps its owner. Idempotent; custom templates, other templates
+ * and existing events (their own copy) are not touched. Run where the rename above runs (store.tsx load, server/core.ts applyForPerson)
+ * and read through by getWorkflowTemplates, so the browser and the server always see, and digest, the same draft.
+ * Returns the same templates when nothing changes.
+ */
+export function presetTasksFollowTeamLeads(s: DemoState, templates: WorkflowTemplate[]): WorkflowTemplate[] {
+  const follow = <T extends WorkflowTemplateContent>(content: T): T => {
+    if (content.kind !== "standard" || content.steps.every(step => step.teamDefaultOwner && !step.ownerRoleId)) return content
+    const ownTeams = presetWorkflowStepTeams(s, content.steps.map(step => ({ ...step, ownerRoleId: null })), content.teamMap?.stepTeams)
+    const steps = withTeamDefaultOwners(content.steps, ownTeams)
+    return steps === content.steps ? content : { ...content, steps }
+  }
+  let changed = false
+  const next = templates.map(template => {
+    if (template.id !== STANDARD_WORKFLOW_TEMPLATE_ID) return template
+    const versions = template.versions.map(follow), draft = template.draft && follow(template.draft)
+    if (draft === template.draft && versions.every((version, i) => version === template.versions[i])) return template
+    changed = true
+    return { ...template, versions, ...(draft ? { draft } : {}) }
+  })
+  return changed ? next : templates
+}
+/** The rename and the preset's team-lead owners on a whole club; the same object when nothing changes. Run after the team migration. */
 export function withStandardTemplateName(s: DemoState): DemoState {
   const templates = s.org.workflowTemplates
   if (!templates) return s
-  const renamed = renameOldStandardTemplate(templates)
+  const renamed = presetTasksFollowTeamLeads(s, renameOldStandardTemplate(templates))
   return renamed === templates ? s : { ...s, org: { ...s.org, workflowTemplates: renamed } }
 }
 
 /** Read compatibility only: opening Settings must not mutate data or recreate existing event tasks. */
 export function getWorkflowTemplates(s: DemoState): WorkflowTemplate[] {
-  const templates = renameOldStandardTemplate(s.org.workflowTemplates ?? [])
+  const templates = presetTasksFollowTeamLeads(s, renameOldStandardTemplate(s.org.workflowTemplates ?? []))
   if (templates.some(template => template.id === STANDARD_WORKFLOW_TEMPLATE_ID)) return copy(templates)
   const steps = withOwners(copy(orgSteps(s)), s.roles)
   const stepTeams = presetWorkflowStepTeams(s, steps)
@@ -63,7 +89,7 @@ export function getWorkflowTemplates(s: DemoState): WorkflowTemplate[] {
     updatedOn: s.org.eventWorkflow?.updatedOn ?? s.today,
     versions: [{ version: 1, savedOn: s.org.eventWorkflow?.updatedOn ?? s.today, name: STANDARD_WORKFLOW_TEMPLATE_NAME, description: s.org.eventWorkflow?.summary ?? "Standard organization event workflow.", kind: "standard", steps, ...(steps.length && steps.every(step => !!stepTeams[step.key]) ? { teamMap: { version: 1, workflowId: STANDARD_WORKFLOW_TEMPLATE_ID, stepTeams } } : {}), ...(s.org.eventWorkflow?.branches ? { branches: copy(s.org.eventWorkflow.branches) } : {}) }],
   }
-  return [standard, ...copy(templates)]
+  return [...presetTasksFollowTeamLeads(s, [standard]), ...copy(templates)]
 }
 
 export function getWorkflowTemplate(s: DemoState, id: string): WorkflowTemplate | undefined {
@@ -272,10 +298,11 @@ export function discardWorkflowTemplateDraft(s: DemoState, id: string): DemoStat
   return replaceTemplate(s, { ...rest, updatedOn: s.today })
 }
 
-/** The original Platypus preset as a fresh organization gets it: the standard steps with this organization's owners and preset teams. */
+/** The original Platypus preset as a fresh organization gets it: the standard steps on their preset teams, each task on a team following its team lead. */
 export function originalWorkflowPreset(s: DemoState, baseVersion: number): WorkflowTemplateDraft {
-  const steps = withOwners(copy(EVENT_STEPS), s.roles)
-  const stepTeams = presetWorkflowStepTeams(s, steps)
+  const owned = withOwners(copy(EVENT_STEPS), s.roles)
+  // Teams come from the owners, then every task on a team follows the team lead (Juanxi 2026-12-12). The team map keeps the teams.
+  const stepTeams = presetWorkflowStepTeams(s, owned), steps = withTeamDefaultOwners(owned, stepTeams)
   return { name: STANDARD_WORKFLOW_TEMPLATE_NAME, description: "Standard organization event workflow.", kind: "standard", teamExecution: "dependencies", steps, baseVersion, teamMap: { version: 1, workflowId: STANDARD_WORKFLOW_TEMPLATE_ID, stepTeams }, milestoneGraph: withDefaultDeadlineGroups(createDisplayMilestoneGraph(steps, stepTeams)) }
 }
 

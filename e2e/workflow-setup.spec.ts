@@ -26,9 +26,10 @@ test("Settings workflow preserves school dependencies, Undo, owners, versions an
   let panel = await openWorkflowStep(page, "budget")
   await panel.getByLabel("Task name", { exact: true }).fill("Club budget")
   await panel.getByLabel("Days of work").fill("4")
-  // Templates name no person (Juanxi 2026-12-12): a preset's fixed owner shows and can switch to the team lead.
+  // Templates name no person (Juanxi 2026-12-12): every preset task follows its team lead, so there is nothing to switch.
   await expect(panel.getByLabel("Who does it")).toHaveCount(0)
-  await panel.getByRole("button", { name: "Use team lead", exact: true }).click()
+  await expect(panel).toContainText("Owner: picked when you create an event. The team lead is suggested.")
+  await expect(panel.getByRole("button", { name: "Use team lead", exact: true })).toHaveCount(0)
   await expect.poll(async () => (await savedWorkflowStep(page, "budget"))?.teamDefaultOwner).toBe(true)
   await expect.poll(async () => (await savedWorkflowStep(page, "budget"))?.estDays).toBe(4)
   const keys = (await savedWorkflow(page)).steps.map(step => step.key)
