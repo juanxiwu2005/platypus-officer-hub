@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test"
 import AxeBuilder from "@axe-core/playwright"
 import { ask, closeRail, viewAs } from "./helpers"
+import { uploadTestConstitution } from "./constitutionFixture"
 
 // WCAG 2.0, 2.1 and 2.2 A/AA scan of every page and the main panels, on desktop and phone (S6).
 // wcag22aa is what switches on axe's target-size rule (WCAG 2.5.8, touch targets of at least 24x24).
@@ -45,7 +46,7 @@ test("no accessibility violations on any setup step, with a constitution read", 
   expect(await scan(page)).toEqual([])
   await next()
   await page.getByRole("button", { name: /Import your constitution/ }).click()
-  await page.getByRole("button", { name: /Use sample/ }).click()
+  await uploadTestConstitution(page)
   await expect(page.getByTestId("reading-note")).toBeVisible()
   expect(await scan(page)).toEqual([])
   await next()
