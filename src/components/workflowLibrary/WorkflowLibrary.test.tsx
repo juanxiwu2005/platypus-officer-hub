@@ -121,7 +121,7 @@ describe("draft versus saved version hint", () => {
     const session = editor()
     session.open()
     expect(screen.queryByTestId("workflow-draft-not-used")).toBeNull()
-    expect(screen.getByText(/^New events use the last saved version \(Version 1\), which is what this page shows\.$/)).toBeTruthy()
+    expect(screen.getByText(/^New events use the last saved version \(Version 1\)\. This page shows that version\.$/)).toBeTruthy()
     session.type("Fictional renamed workflow")
     expect(screen.getByTestId("workflow-draft-not-used").textContent).toBe("New events use the last saved version (Version 1). The changes shown here are a draft: new events will not use them until you Save version.")
     await waitFor(() => expect(session.writes.length).toBe(1))

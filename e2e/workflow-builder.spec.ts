@@ -93,9 +93,10 @@ test("five manually entered tasks save, instantiate as Plan dots and reopen afte
   expect(tasks.every(node => node.workflowSource?.templateId === template.id)).toBe(true)
   expect(tasks.every(node => node.dependsOn.every(id => tasks.some(other => other.id === id)))).toBe(true)
   expect(tasks.every(node => node.latestStart && node.clubDeadline)).toBe(true)
-  await expect(page.getByTestId("flow-chart").locator("button.m-dot")).toHaveCount(5)
+  // A new workflow has deadline groups, so its event draws the Settings Milestones view (Juanxi 2026-12-11).
+  await expect(page.getByTestId("deadline-execution-view").locator("[data-testid^='flow-node-']")).toHaveCount(5)
   await expect(page.getByTestId("workflow-builder")).toHaveCount(0)
-  await page.getByTestId("flow-chart").scrollIntoViewIfNeeded()
+  await page.getByTestId("deadline-execution-view").scrollIntoViewIfNeeded()
   await page.screenshot({ path: info.outputPath("plan-task-dots.png"), fullPage: false })
   await page.getByTestId(`flow-node-${tasks[0].stepKey}`).click()
   const detail = page.getByTestId("task-detail")
@@ -107,7 +108,7 @@ test("five manually entered tasks save, instantiate as Plan dots and reopen afte
   saved = await read(page)
   expect(saved.nodes.filter(node => node.eventId === event.id).map(node => node.id)).toEqual(tasks.map(node => node.id))
   expect(saved.nodes.find(node => node.id === tasks[0].id)?.status).toBe("waiting")
-  await expect(page.getByTestId("flow-chart").locator("button.m-dot")).toHaveCount(5)
+  await expect(page.getByTestId("deadline-execution-view").locator("[data-testid^='flow-node-']")).toHaveCount(5)
   expect(calls).toEqual([])
 })
 
@@ -154,7 +155,9 @@ test("the default standard workflow draws its Settings branches and main line as
   await closeRail(page)
   await page.getByTestId("flow-edit-toggle").click()
   await expect(page.getByTestId("run-flow-editor")).toHaveCount(0)
-  await expect(page.getByTestId("flow-chart").locator("button.m-dot")).toHaveCount(tasks.length + 2)
+  // The event's copy now has deadline groups (the editor uses them), so the event draws the Settings Milestones view
+  // (Juanxi 2026-12-11: an event and its workflow in Settings must look the same).
+  await expect(page.getByTestId("deadline-execution-view").locator("[data-testid^='flow-node-']")).toHaveCount(tasks.length + 2)
   const edited = await read(page)
   expect(edited.nodes.filter(node => node.eventId === event.id && tasks.some(task => task.id === node.id))).toHaveLength(tasks.length)
   expect(JSON.stringify(edited.org.workflowTemplates ?? null)).toBe(templates)
@@ -337,7 +340,7 @@ test("changing a target in Details preserves its task identity and dependencies 
     await createEvent(page, "Wide company visit", await templateByName(page, "Drag visit timeline"), 2)
     await expect(page.getByTestId("flow-edit-toggle")).toHaveText("Edit flow")
     await page.getByRole("button", { name: "Hide side panel", exact: true }).evaluateAll(buttons => buttons.forEach(button => (button as HTMLButtonElement).click()))
-    await page.getByTestId("flow-chart").scrollIntoViewIfNeeded()
+    await page.getByTestId("deadline-execution-view").scrollIntoViewIfNeeded()
     await page.screenshot({ path: info.outputPath("plan-dots-1440.png"), fullPage: false })
   }
 })
