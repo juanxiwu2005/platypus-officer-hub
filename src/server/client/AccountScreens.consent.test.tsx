@@ -10,7 +10,7 @@ afterEach(cleanup)
 function fakeAuth(): Auth {
   return {
     start: vi.fn(), signIn: vi.fn(), resendConfirmation: vi.fn(), sendReset: vi.fn(), setPassword: vi.fn(),
-    sendEmail: vi.fn(async () => null), verifyCode: vi.fn(), token: vi.fn(), refresh: vi.fn(), signOut: vi.fn(),
+    sendEmail: vi.fn(async () => null), verifyCode: vi.fn(), token: vi.fn(), refresh: vi.fn(), signOut: vi.fn(), notice: vi.fn(() => null),
     onSignedOut: vi.fn(() => () => {}),
     signUp: vi.fn(async () => ({ ok: true as const, confirm: true })),
   }

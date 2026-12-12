@@ -13,7 +13,8 @@ import type { PolicyAcceptance } from "./consent"
  * restored from RETURN_KEY afterwards. A reset link carries `type=recovery`; it is read before auth-js clears the address.
  *
  * The session is kept in localStorage (persistSession) and its access token is refreshed before it expires (autoRefreshToken),
- * so a person stays signed in across reloads and new tabs until they sign out or Supabase revokes the refresh token.
+ * so a person stays signed in across reloads and new tabs until they sign out, Supabase revokes the refresh token, or
+ * SIGN_IN_DAYS have passed since they signed in (counted from the sign-in itself, not from the last token renewal).
  */
 export const RETURN_KEY = "platypus.server.returnTo"
 export const AUTH_STORAGE_KEY = "platypus.server.auth"
@@ -24,6 +25,31 @@ export type SignInResult = { ok: true } | { ok: false; problem: string; unconfir
 export type SignUpResult = { ok: true; confirm: boolean } | { ok: false; problem: string }
 /** "ok": a fresh access token; "gone": no session left (sign in again); "offline": Supabase could not be reached, the session is kept. */
 export type Refresh = "ok" | "gone" | "offline"
+
+/** A person signs in again this many days after signing in with a password, an emailed link or a code. */
+export const SIGN_IN_DAYS = 14
+const SIGN_IN_MS = SIGN_IN_DAYS * 24 * 60 * 60 * 1000
+
+/**
+ * When the session behind an access token was signed in, in milliseconds: the newest `amr` timestamp Supabase puts in every
+ * access token. A token renewal keeps these timestamps, so they mark the sign-in itself. Null when the token carries none.
+ */
+export function signedInAt(accessToken: string): number | null {
+  try {
+    const part = accessToken.split(".")[1] ?? ""
+    const base64 = part.replace(/-/g, "+").replace(/_/g, "/")
+    const claims = JSON.parse(atob(base64.padEnd(Math.ceil(base64.length / 4) * 4, "="))) as { amr?: unknown }
+    const times = Array.isArray(claims.amr)
+      ? claims.amr.map(entry => (entry as { timestamp?: unknown } | null)?.timestamp).filter((t): t is number => typeof t === "number" && Number.isFinite(t))
+      : []
+    return times.length ? Math.max(...times) * 1000 : null
+  } catch { return null }
+}
+/** True once SIGN_IN_DAYS have passed since the session was signed in. A token without sign-in times never lapses here. */
+export const lapsed = (accessToken: string, now = Date.now()): boolean => {
+  const at = signedInAt(accessToken)
+  return at !== null && now - at > SIGN_IN_MS
+}
 
 export interface Auth {
   /** Read an emailed link in the address, if any, and the saved session. Throws when Supabase cannot be reached. */
@@ -42,6 +68,8 @@ export interface Auth {
   token(): Promise<string | null>
   refresh(): Promise<Refresh>
   signOut(): Promise<void>
+  /** Why the last session ended on its own (it reached SIGN_IN_DAYS), once; null otherwise. */
+  notice(): string | null
   onSignedOut(listener: () => void): () => void
 }
 
@@ -67,18 +95,31 @@ export function createAuth(config: ServerConfig): Auth {
   })
   client.onAuthStateChange(event => { if (event === "PASSWORD_RECOVERY") setRecovery(true) })
   const linkError = readLinkError()
+  let note: string | null = null
+  const takeNote = () => { const shown = note; note = null; return shown }
+  let ending: Promise<void> | null = null
+  /** The saved session, or null. A session older than SIGN_IN_DAYS is signed out here, so every caller sees it as gone. */
+  const current = async () => {
+    const { data, error } = await client.getSession()
+    if (!data.session || !lapsed(data.session.access_token)) return { session: data.session, error }
+    note = serverCopy.signIn.lapsed
+    ending ??= client.signOut({ scope: "local" }).then(() => undefined, () => undefined).finally(() => { ending = null })
+    await ending
+    return { session: null, error: null }
+  }
   return {
     async start() {
-      const { data, error } = await client.getSession()
+      const { session, error } = await current()
       // A refresh that could not reach Supabase keeps the saved session: say so instead of showing the sign-in screen.
-      if (!data.session && error && isAuthRetryableFetchError(error)) throw new Error("offline")
-      const email = data.session?.user.email ?? null
-      if (!data.session) setRecovery(false)
-      return { email, signedIn: Boolean(data.session), linkError: linkError ?? (error ? p.link : null), recovery: Boolean(data.session) && recovery }
+      if (!session && error && isAuthRetryableFetchError(error)) throw new Error("offline")
+      const email = session?.user.email ?? null
+      if (!session) setRecovery(false)
+      const shown = linkError ?? (error ? p.link : null) ?? (session ? null : takeNote())
+      return { email, signedIn: Boolean(session), linkError: shown, recovery: Boolean(session) && recovery }
     },
     async signIn(email, password) {
       const { error } = await client.signInWithPassword({ email, password })
-      if (!error) return { ok: true }
+      if (!error) { note = null; return { ok: true } }
       if (error.code === "email_not_confirmed") return { ok: false, problem: serverCopy.signIn.unconfirmed, unconfirmed: true }
       if (limited(error)) return { ok: false, problem: p.tooMany }
       if (isAuthRetryableFetchError(error)) return { ok: false, problem: p.offline }
@@ -128,18 +169,24 @@ export function createAuth(config: ServerConfig): Auth {
       return error ? p.code : null
     },
     async token() {
-      const { data } = await client.getSession()
-      return data.session?.access_token ?? null
+      const { session } = await current()
+      return session?.access_token ?? null
     },
     async refresh() {
       const { data, error } = await client.refreshSession()
-      if (data.session) return "ok"
-      return error && isAuthRetryableFetchError(error) ? "offline" : "gone"
+      if (data.session && !lapsed(data.session.access_token)) return "ok"
+      if (error && isAuthRetryableFetchError(error)) return "offline"
+      // A failed renewal does not mean the session is gone. Another renewal (this tab's timer, or another tab) may have
+      // replaced the tokens while this one was on its way, and auth-js then drops this one's result. Whatever is saved now
+      // decides: signing out here would end a session that is still good.
+      const { session } = await current()
+      return session ? "ok" : "gone"
     },
     async signOut() {
       setRecovery(false)
       await client.signOut({ scope: "local" })
     },
+    notice: () => takeNote(),
     onSignedOut(listener) {
       const { data } = client.onAuthStateChange(event => { if (event === "SIGNED_OUT") listener() })
       return () => data.subscription.unsubscribe()

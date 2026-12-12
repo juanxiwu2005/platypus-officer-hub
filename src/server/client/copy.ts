@@ -19,6 +19,7 @@ export const serverCopy = {
     wrong: "Email or password is incorrect.",
     unconfirmed: "Confirm your email first. Open the link we sent you.",
     resend: "Resend confirmation email",
+    lapsed: "It has been 14 days since you signed in. Sign in again to continue.",
   },
   signUp: {
     title: "Create your account",
