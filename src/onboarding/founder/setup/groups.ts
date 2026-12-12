@@ -36,7 +36,7 @@ export function setupRoleTeams(teams: readonly WorkflowTeam[], roleTeams: Readon
   return Object.fromEntries(roles.filter(r => r.fn !== "advisor").map(r => [r.id, groupOf(teams, roleTeams, r)]))
 }
 
-/** Add a group named "New group", "New group 2"… Null at the limit Settings uses. */
+/** Add a group named "New team", "New team 2"… (the name Settings gives a new team). Null at the limit Settings uses. */
 export function addGroup(teams: readonly WorkflowTeam[]): { teams: WorkflowTeam[]; id: string } | null {
   if (teams.length >= MAX_WORKFLOW_TEAMS) return null
   const used = new Set(teams.map(t => t.name.trim().toLowerCase()))
