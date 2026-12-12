@@ -22,7 +22,8 @@ import { useServerSession } from "../server/session"
 export { isInTaskHorizon }
 
 export default function Tasks() {
-  const { state, dispatch } = useStore()
+  const { state, dispatch, serverBacked } = useStore()
+  const mailReady = useServerSession()?.assignmentMail?.canQueueAssignmentEmail === true
   const { person } = useViewer()
   const rail = useRail()
   const [params] = useSearchParams()
@@ -54,7 +55,15 @@ export default function Tasks() {
       <select className="select" aria-label="Task scope" value={scope} onChange={e => setScope(e.target.value)}><option value="mine">My tasks</option><option value="team">Team tasks</option></select>
       <select className="select" aria-label="Task type" value={kind} onChange={e => setKind(e.target.value)}><option value="all">All types</option><option value="club">Club tasks</option><option value="event">Event tasks</option></select>
       {/* S3 (2026-11-23): the Table is the only view; "+ New task" and Ask are the ways to create a task. */}
-      <NewTask onCreated={(text, id, nodeId, ownerId) => { setNotice(text); setUndoId(id); if (ownerId && ownerId !== state.viewerId) setEmailAsk(nodeId) }} />
+      <NewTask onCreated={(text, id, nodeId, ownerId) => {
+        const forSomeoneElse = !!ownerId && ownerId !== state.viewerId
+        setUndoId(id)
+        // On the server, an email that cannot be queued (sending off, a test club, or acting as someone) is not offered as a
+        // simulation; the notice says plainly that no email went out (2026-12-12). The browser demo still offers its simulation.
+        if (forSomeoneElse && serverBacked && !mailReady) { setNotice(`${text} No email was sent: email is off for this club.`); return }
+        setNotice(text)
+        if (forSomeoneElse) setEmailAsk(nodeId)
+      }} />
     </>} />
     {emailAsk && <EmailAsk nodeId={emailAsk} onDone={sent => { setEmailAsk(null); if (sent) setNotice(text => `${text} ${sent}`.trim()) }} />}
     {notice && <p className="board-notice" role="status">{notice}{undoId && <button type="button" className="link" data-testid="new-task-undo" onClick={() => { dispatch({ type: "undoAuto", id: undoId }); say("Task removed.") }}>Undo</button>}</p>}
@@ -151,7 +160,8 @@ export function taskChip(state: { people: { id: string; name: string }[]; viewer
 }
 
 /**
- * Right after a task is given to someone else, offer an assignment email. The demo records a simulation.
+ * Right after a task is given to someone else, offer an assignment email. The browser demo records a simulation; on the
+ * server the question only opens when the email can really be queued.
  */
 function EmailAsk({ nodeId, onDone }: { nodeId: string; onDone: (sent: string | null) => void }) {
   const { state, tryDispatch, confirmDispatch, serverBacked } = useStore()

@@ -43,6 +43,8 @@ export default function ClubSettings() {
 
 /** Leads can retrieve older club materials from here or the former Links & files bookmark. */
 function LegacyMaterials({ workspace, showEmpty }: { workspace: WorkspaceConfig; showEmpty: boolean }) {
+  // On the server these older materials are saved with the club, not in this browser (2026-12-12).
+  const { serverBacked } = useStore()
   const links = [
     { label: "Calendar link", url: workspace.calendarUrl === "https://calendar.google.com/" ? "" : workspace.calendarUrl },
     { label: "Drive folder", url: workspace.driveLink },
@@ -57,8 +59,8 @@ function LegacyMaterials({ workspace, showEmpty }: { workspace: WorkspaceConfig;
   const empty = !links.length && !files.length
   if (empty && !showEmpty) return null
   return <SettingsGroup title="Saved links and files" testId="legacy-materials">
-    {empty ? <p className="st-line">No older club links or files are saved in this browser.</p> : <>
-      <p className="st-line">Stored in this browser. Links open external sites.</p>
+    {empty ? <p className="st-line">{serverBacked ? "No older club links or files are saved." : "No older club links or files are saved in this browser."}</p> : <>
+      <p className="st-line">{serverBacked ? "Saved with the club." : "Stored in this browser."} Links open external sites.</p>
       {links.map(link => <div className="st-static" key={link.label}>
         <span className="st-label">{link.label}</span>
         <a className="wrap-link" href={link.url} target="_blank" rel="noreferrer" data-log-name={link.label} data-log-href="omit">{link.url}</a>

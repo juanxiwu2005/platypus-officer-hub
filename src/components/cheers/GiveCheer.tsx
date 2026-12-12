@@ -20,7 +20,7 @@ const parsePoints = (text: string): number => /^\d{1,9}$/.test(text.trim()) ? Nu
  * whole number from 100 typed, at most what is left); the required note; a trophy; and "Also tell (optional)".
  * Send stays off until `validateCheer` allows it, then asks for confirmation in a dialog (a cheer cannot be undone). There is
  * no task field: a cheer opened from a finished task's thank prompt carries that task silently. Every cheer is emailed to its
- * recipients by Platypus (the demo records it and sends nothing), so there is no "Also email".
+ * recipients (recorded as `email: true`; no email is sent yet, demo or server), so there is no "Also email".
  * Research log: the selects that name people carry `data-log-value="omit"`, and the controls whose names say who carry a fixed
  * `data-log-name`, so the log never records who was cheered or who was let know.
  */
@@ -72,7 +72,8 @@ export default function GiveCheer({ toIds: initialTo, nodeId: initialNode }: { t
     if (problem) return
     if (!tryDispatch({ type: "cheerAction", action })) { setError("This cheer was not sent. Please try again."); return }
     setError("")
-    toast(`Cheer sent. ${toFirst} will ${to.length > 1 ? "each " : ""}get an email.`)
+    // No email goes out for a cheer yet (2026-12-12), so the toast promises only what happens: the card on their next visit.
+    toast(`Cheer sent. ${toFirst} will see it the next time they open Platypus.`)
     rail.closeDetail()
   }
 

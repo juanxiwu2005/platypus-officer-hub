@@ -6,8 +6,10 @@ import { fullName, joinNames } from "./shared"
  * The email a cheer's recipients got (R1.1, docs/feedback-fix/CHEERS_R1_CONTRACT.md §8.8). Every cheer is emailed by Platypus;
  * the demo sends nothing, records `email: true`, and lets the sender and the recipients read the text here. People the sender
  * let know do not see it: it was addressed to the recipients. Cheers saved before R1.1 without an email show no link.
+ * On the server (2026-12-12) no cheer email is sent yet, so the link is not shown there: it would show an email nobody got.
  */
-export const canSeeEmail = (c: Cheer, viewerId: string): boolean => c.email === true && (c.fromId === viewerId || c.toIds.includes(viewerId))
+export const canSeeEmail = (c: Cheer, viewerId: string, serverBacked = false): boolean =>
+  !serverBacked && c.email === true && (c.fromId === viewerId || c.toIds.includes(viewerId))
 
 /** The small "Email" control: shows or hides the email text. Its log name is fixed, like every Cheers control. */
 export function EmailToggle({ open, onToggle, controls }: { open: boolean; onToggle: () => void; controls: string }) {

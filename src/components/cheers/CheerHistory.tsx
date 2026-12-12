@@ -18,7 +18,7 @@ const FILTERS: { key: Filter; label: string }[] = [{ key: "all", label: "All" },
  * the viewer sent or received has a small "Email" link that shows the email its recipients got. Cheers cannot be withdrawn (§8.7).
  */
 export default function CheerHistory({ onClose }: { onClose: () => void }) {
-  const { state } = useStore()
+  const { state, serverBacked } = useStore()
   const viewer = state.viewerId
   const ids = useId()
   const [filter, setFilter] = useState<Filter>("all")
@@ -36,7 +36,7 @@ export default function CheerHistory({ onClose }: { onClose: () => void }) {
   ].filter(g => g.items.length)
   const row = (c: Cheer) => {
     const panel = `${ids}-mail-${c.id}`, open = email === c.id
-    const can = canSeeEmail(c, viewer)
+    const can = canSeeEmail(c, viewer, serverBacked)
     return <CheerRow key={c.id} s={state} c={c} viewerId={viewer} withTask date={fmtLong(c.on)}
       action={can ? <EmailToggle open={open} controls={panel} onToggle={() => setEmail(open ? null : c.id)} /> : undefined}
       extra={can && open ? <EmailText s={state} c={c} viewerId={viewer} id={panel} /> : undefined} />

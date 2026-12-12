@@ -1,9 +1,9 @@
-import { afterEach, expect, it } from "vitest"
+import { afterEach, expect, it, vi } from "vitest"
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react"
 import { MemoryRouter } from "react-router-dom"
 import { RailProvider } from "../components/rail/RailContext"
 import { Rail } from "../components/rail/Rail"
-import { StoreProvider, useStore } from "../data/store"
+import { StoreProvider, useStore, type RemoteStore } from "../data/store"
 import { seedDemo } from "../data/seed"
 import type { DemoState } from "../data/types"
 import Tasks from "./Tasks"
@@ -60,4 +60,18 @@ it("keeps optional Notes as the task's instructions, and nothing when left empty
   fireEvent.change(within(form).getByLabelText("New task name"), { target: { value: "Print flyers" } })
   fireEvent.click(within(form).getByRole("button", { name: "Add" }))
   expect(live.nodes.find(n => n.title === "Print flyers")?.instructions).toBeUndefined()
+})
+
+it("on the server with email off, offers no simulated email and says none was sent (2026-12-12)", async () => {
+  const remote: RemoteStore = { send: vi.fn(), confirmPlan: vi.fn(), attach: () => () => {}, confirm: vi.fn(async () => true) }
+  render(<MemoryRouter initialEntries={["/tasks"]}><StoreProvider initial={as("jordan")} remote={remote}><RailProvider><main data-testid="page"><Tasks /></main><Rail /></RailProvider></StoreProvider></MemoryRouter>)
+  fireEvent.click(screen.getByTestId("new-task"))
+  const form = await screen.findByTestId("new-task-form")
+  fireEvent.change(within(form).getByLabelText("New task name"), { target: { value: "Collect the banner" } })
+  const assign = within(form).getByLabelText("Assign to") as HTMLSelectElement
+  fireEvent.change(assign, { target: { value: [...assign.options].find(o => o.value !== "jordan" && o.value !== "__anyone")!.value } })
+  fireEvent.click(within(form).getByRole("button", { name: "Add" }))
+  expect(screen.queryByTestId("email-ask")).toBeNull()
+  expect(screen.getByRole("status").textContent).toContain("No email was sent: email is off for this club.")
+  expect(document.body.textContent).not.toMatch(/simulat/i)
 })

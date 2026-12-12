@@ -1633,7 +1633,8 @@ export function StoreProvider({ children, initial, initialLog, remote }: { child
     return true
   }, [held, storageUnchanged, sessionAt, persistApp, commit, remote])
   const getState = useCallback(() => rootRef.current!.app, [])
-  const saveProblem = useCallback((): SaveProblem => conflict.current ? "other-tab" : held || !saved.current.app ? "storage" : null, [held])
+  // On the server nothing is saved in the browser, so a refused change never reads "Can't save in this browser" (2026-12-12).
+  const saveProblem = useCallback((): SaveProblem => conflict.current ? "other-tab" : !remote && (held || !saved.current.app) ? "storage" : null, [held, remote])
   const logUi = useCallback((e: UiEvent) => {
     const r = rootRef.current!
     const at = Date.now()

@@ -10,6 +10,7 @@ import { YourCheers } from "../components/cheers/YourCheers"
 import GiveCheer from "../components/cheers/GiveCheer"
 import CheerHistory from "../components/cheers/CheerHistory"
 import { CardsHost } from "../components/cheers/CardsHost"
+import { canSeeEmail } from "../components/cheers/CheerEmail"
 import { joinNames, mondayOf, otherLabel, pointsLabel } from "../components/cheers/shared"
 import { PrivateInbox } from "../components/PrivateInbox"
 import { useStore } from "../data/store"
@@ -272,7 +273,7 @@ describe("Give points (F2, R1.1)", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "Send" }))
     await waitFor(() => expect(read().cheers?.cheers).toHaveLength(1))
     expect(read().cheers!.cheers[0]).toMatchObject({ toIds: ["jordan", "sam"], points: 100, card: "trophy", email: true })
-    expect(t.got).toEqual(["Cheer sent. Jordan and Sam will each get an email."])
+    expect(t.got).toEqual(["Cheer sent. Jordan and Sam will see it the next time they open Platypus."])
     t.stop()
   })
 
@@ -282,7 +283,7 @@ describe("Give points (F2, R1.1)", () => {
     fireEvent.change(note(), { target: { value: NOTE } })
     fireEvent.click(screen.getByTestId("cheer-send"))
     fireEvent.click(await screen.findByTestId("cheer-confirm-send"))
-    await waitFor(() => expect(t.got).toEqual(["Cheer sent. Jordan will get an email."]))
+    await waitFor(() => expect(t.got).toEqual(["Cheer sent. Jordan will see it the next time they open Platypus."]))
     t.stop()
   })
 
@@ -330,6 +331,13 @@ describe("history and the email text (F3, R1.1)", () => {
     expect(text.textContent).toContain("#/?cheer=ch-1")
     fireEvent.click(toggles[0])
     expect(within(dialog).queryByTestId("cheer-email-text")).toBeNull()
+  })
+
+  it("shows no Email link on the server, where no cheer email is sent yet (2026-12-12)", () => {
+    const c = cheer({ email: true })
+    expect(canSeeEmail(c, "maya")).toBe(true)
+    expect(canSeeEmail(c, "maya", true)).toBe(false)
+    expect(canSeeEmail(c, "jordan", true)).toBe(false)
   })
 
   it("the recipient sees their own email from the card's Email link", async () => {
