@@ -4,6 +4,7 @@ import { FOUNDER_START } from "../../onboarding/target"
 import type { ClubSnapshot, SeatsResponse } from "../contract"
 import { AccountFlow, AuthLayout, JoinSeats, OneClub, SetPassword, StartChoice, type AccountView } from "./AccountScreens"
 import { ClubApiError, clubApi } from "./api"
+import { setApiToken } from "../../lib/api"
 import { createAuth, restorePage } from "./auth"
 import type { ServerConfig } from "./config"
 import { fill, serverCopy as c } from "./copy"
@@ -40,6 +41,8 @@ export function ServerRoot({ config }: { config: ServerConfig }) {
   const auth = useMemo(() => createAuth(config), [config])
   const api = useMemo(() => clubApi(() => auth.token(), "/api/club", () => auth.refresh()), [auth])
   const [phase, setPhase] = useState<Phase>({ kind: "starting" })
+  // The AI endpoints answer only signed-in club members in server mode (netlify/lib/aiAccess.mts); /api calls carry the token.
+  useEffect(() => { setApiToken(() => auth.token()); return () => setApiToken(null) }, [auth])
 
   const current = useRef<{ controller: AbortController; workspace?: WorkspaceData } | null>(null)
   const invalidate = useCallback(() => {

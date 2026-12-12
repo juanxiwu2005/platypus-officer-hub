@@ -1,19 +1,23 @@
 import type { Config } from "@netlify/functions"
 import { chatJSON, syncAiBudgetMs } from "../lib/ai.mts"
 import { BadRequest, fail, json, readJSON, str } from "../lib/http.mts"
-import { parseCommand } from "../../src/lib/commands.ts"
-import { CHAT_SYSTEM, sanitizeCards } from "../../src/lib/chatCards.ts"
+import { commandContext, parseCommand } from "../../src/lib/commands.ts"
+import { chatSystemFor, sanitizeCards } from "../../src/lib/chatCards.ts"
 import { RULES } from "../../src/data/rules.ts"
 import { SHARED_POOL } from "../../src/data/sharedPool.ts"
-import { formSnapshot, knownDates } from "../../src/lib/aiContext.ts"
+import { aiSnapshot, formSnapshot, knownDates } from "../../src/lib/aiContext.ts"
 import { cleanData, contextFrom } from "../lib/clean.mts"
 import { cleanPlaybookAsk } from "../../src/lib/playbookAskWire.ts"
+import { playbookAskContext } from "../../src/lib/playbookAsk.ts"
+import { aiAccess } from "../lib/aiAccess.mts"
 
 /**
  * /api/chat — the single entry point behind the Ask panel (v1.1).
  * The model sees the signed-in officer's club data (src/lib/aiContext.ts) and the read-only shared pool.
  * It may only return the card shapes in src/lib/chatCards.ts; everything is re-checked here and again in
  * the browser. A date the model writes survives only if it already appears in the club data.
+ * Server mode (netlify/lib/aiAccess.mts): the caller must be signed in and a club member, and the club data, the command
+ * context and the Playbook question are read from the database through that member's view. What the browser sent is ignored.
  */
 export default async (req: Request) => {
   try {
@@ -22,7 +26,9 @@ export default async (req: Request) => {
     const body = await readJSON(req, 128_000)
     const message = str(body.message, 1000)
     if (!message) throw new BadRequest("Please type a message.")
-    const ctx = contextFrom(body.context)
+    const access = await aiAccess(req, "club")
+    const server = access.mode === "member" ? access.state : null
+    const ctx = server ? commandContext(server) : contextFrom(body.context)
     // A background form read may fill this form or clarify it, never propose unrelated writes.
     const formOnly = body.purpose === "form"
     // New tasks and events go to the model, which fills the form from the whole message (M2b).
@@ -31,18 +37,21 @@ export default async (req: Request) => {
     const focus = body.focus && typeof body.focus === "object" ? { kind: str((body.focus as Record<string, unknown>).kind, 20), id: str((body.focus as Record<string, unknown>).id, 120), title: str((body.focus as Record<string, unknown>).title, 160) } : null
     // "form": the browser already shows the new event/task form and only wants it filled in from the message.
     // The model then needs the club, roles, people and events, not every task, the shared pool or the rule text.
-    const data = formOnly ? formSnapshot(cleanData(body.data)) : cleanData(body.data)
+    const club = cleanData(server ? aiSnapshot(server) : body.data)
+    const data = formOnly ? formSnapshot(club) : club
     const allowedDates = knownDates(data)
     const history = (Array.isArray(body.history) ? body.history : []).slice(-6).map(h => ({ role: h?.role === "assistant" ? "assistant" : "user", text: str(h?.text, 400) })).filter(h => h.text)
     // Ask AI on a Playbook question: its context (src/lib/playbookAsk.ts), checked and capped, passed to the model as data only.
-    // No new behaviour reads it here; a future AI harness consumes it at this point (docs/feedback-fix/PLAYBOOK_ASK_INTERFACE.md).
+    // The prompt then answers from it alone, source by source (chatSystemFor; docs/feedback-fix/PLAYBOOK_ASK_INTERFACE.md).
+    // In server mode only the question id is taken from the browser; the context is rebuilt from the member's own club.
     // Its dates are not added to allowedDates: the assistant may not write them as new facts.
-    const playbookQuestion = formOnly ? null : cleanPlaybookAsk(body.playbookQuestion)
+    const asked = formOnly ? null : cleanPlaybookAsk(body.playbookQuestion)
+    const playbookQuestion = asked && server ? cleanPlaybookAsk(playbookAskContext(server, asked.questionId)) : asked
     const user = formOnly
       ? { message, page: str(body.page, 40), focus, history, clubData: data }
       : { message, page: str(body.page, 40), focus, history, clubData: data, sharedPool: SHARED_POOL, rules: RULES.map(({ id, short, text }) => ({ id, short, text })), ...(playbookQuestion ? { playbookQuestion } : {}) }
     const { data: reply, model, provider } = await chatJSON({ task: "chat",
-      system: CHAT_SYSTEM,
+      system: chatSystemFor({ playbookQuestion: !!playbookQuestion, formOnly }),
       user: JSON.stringify(user),
       // A reply is at most three short cards (a filled form is about 200 tokens). ASU AIR writes roughly 30 tokens a
       // second (2026-11-07 log: 700 tokens in 21 s), so a bigger allowance could not finish inside the budget anyway.

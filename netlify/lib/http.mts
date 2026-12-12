@@ -6,6 +6,10 @@ export const json = (data: unknown, status = 200) =>
   new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } })
 
 export class BadRequest extends Error {}
+/** A refused AI call (netlify/lib/aiAccess.mts): not signed in, not a member, or club data not approved for AIR. */
+export class AccessDenied extends Error {
+  constructor(readonly status: number, readonly reason: "signin" | "not_member" | "club_data_off" | "unavailable", message: string) { super(message) }
+}
 export class TooManyRequests extends Error {
   retryAfter: number
   constructor(retryAfter: number) {
@@ -96,6 +100,7 @@ export const str = (v: unknown, max: number): string => (typeof v === "string" ?
 export function fail(e: unknown): Response {
   if (e instanceof TooManyRequests) return new Response(JSON.stringify({ error: "rate_limited", message: e.message }), { status: 429, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", "retry-after": String(e.retryAfter) } })
   if (e instanceof BadRequest) return json({ error: "bad_request", message: e.message }, 400)
+  if (e instanceof AccessDenied) return json({ error: e.reason, message: e.message }, e.status)
   if (e instanceof AIError) return json({ error: e.code, message: e.message }, e.status)
   console.error(e)
   return json({ error: "server_error", message: "Something went wrong on the server." }, 500)

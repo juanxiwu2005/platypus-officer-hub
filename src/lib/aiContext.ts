@@ -18,6 +18,7 @@ import { visibleHandoverRoleIds } from "./handoverSteps"
  * - uploaded files, the demo signing key and officer links never leave the browser.
  * `you.can` lists what the asker may do (capabilities.ts `can`, one true or false per right), so Ask knows it without guessing; it names
  * rights only, which every officer can already read in Settings › Permissions.
+ * No email addresses: the model never needs them, and they would leave the club for ASU AIR (AI harness, 2026-12-12).
  * All dates here come from the rule engine or from people; the assistant may repeat them, never invent them.
  */
 export function aiSnapshot(s: DemoState) {
@@ -34,7 +35,7 @@ export function aiSnapshot(s: DemoState) {
     roles: s.roles.map(r => ({ id: r.id, title: r.displayName, function: r.fn, holder: name(r.holderId), holderId: r.holderId, reportsTo: role(r.reportsToId), duties: dutiesOf(r) })),
     people: officers(s).map(p => {
       const w = workload(s, p.id)
-      return { id: p.id, name: p.name, role: role(p.roleId), email: p.email, channels: p.channels, careerGoal: p.careerGoal, interests: p.interests, workload: w.band }
+      return { id: p.id, name: p.name, role: role(p.roleId), channels: p.channels, careerGoal: p.careerGoal, interests: p.interests, workload: w.band }
     }),
     events: s.events.map(e => ({ id: e.id, name: e.name, date: e.date, type: e.type, headcount: e.headcount, venue: e.venue, food: e.food, funding: e.funding, speaker: e.speaker, details: e.details ?? null, risk: f.events[e.id]?.color ?? null })),
     tasks: s.nodes.map(n => n.status === "done"
