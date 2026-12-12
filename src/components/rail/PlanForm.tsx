@@ -40,7 +40,7 @@ export const planSummary = (c: FormCard) => [c.prefill.name, c.date, `${c.prefil
 export function eventFromForm(state: DemoState, c: FormCard, workflowChoice: WorkflowChoice | undefined, id: string, teamLeads?: Record<string, string>, eventDays?: EventDayCount): { error: string } | { changeSet: ChangeSet; op: CommandOp; human: HumanInputs } {
   if (!workflowChoice) return { error: "Choose a saved workflow version." }
   const op = sanitizeOps([{ ...c.prefill, op: "create_event" }], state)[0]
-  if (!op || op.op !== "create_event") return { error: "These details no longer match the current demo. Check them and try again." }
+  if (!op || op.op !== "create_event") return { error: "These details no longer match your club's current plan. Check them and try again." }
   const human: HumanInputs = { date: c.date, buffered: false, workflowTemplateId: workflowChoice.templateId, workflowTemplateVersion: workflowChoice.templateVersion, ...(teamLeads ? { teamLeads } : {}), ...(eventDays ? { eventDays } : {}) }
   const problem = validateReview(state, op, human)
   if (problem) return { error: problem }
@@ -292,7 +292,7 @@ export function CreatedCard({ card }: { card: Extract<ChatCard, { kind: "created
   const navigate = useNavigate()
   const location = useLocation()
   const change = state.changeSets.find(c => c.id === card.changeSetId)
-  if (!change) return <p className="small muted">This event was cleared by Reset demo.</p>
+  if (!change) return <p className="small muted">This event draft is no longer available.</p>
   const ev = state.events.find(e => e.id === card.eventId)
   const steps = state.nodes.filter(n => n.eventId === card.eventId && !n.clubTask).length
   const mayUndo = !change.undone && !!ev && (change.by === state.viewerId || can(state, "changes.approve"))
