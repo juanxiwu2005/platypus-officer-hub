@@ -11,6 +11,8 @@ import { Done } from "../onboarding/member/Done"
 import { Invitation } from "../onboarding/member/Invitation"
 import { Reminders } from "../onboarding/member/Reminders"
 import { PRIVACY_POLICY_VERSION } from "../server/client/consent"
+import { applyForPerson, serverAction } from "../server/core"
+import { profilePatch } from "../data/settings"
 import { ServerSessionContext, type ServerSession } from "../server/session"
 
 // Officer onboarding after the owner's review on Preview 24 (Juanxi, 2026-12-12): the verified account email, consent to reminder
@@ -125,5 +127,17 @@ describe("officer onboarding in the local preview", () => {
     fireEvent.click(screen.getByTestId("agree-policy"))
     await press("Continue")
     await screen.findByRole("heading", { name: rem.title })
+  })
+})
+
+describe("officer onboarding: the server accepts what Done sends", () => {
+  it("applies the officer's own saveProfile with the verified email and the consent record", () => {
+    const state = seedDemo()
+    const maya = state.people.find(p => p.id === "maya")!
+    const consent = { at: "2026-12-12T15:00:00.000Z", policyVersion: PRIVACY_POLICY_VERSION }
+    const action = serverAction({ type: "saveProfile", personId: "maya", invite: state.org.inviteCode, patch: { ...profilePatch(maya), email: ACCOUNT, channels: ["email"], reminderEmailConsent: consent } }, "maya")
+    const result = applyForPerson(state, "maya", [action])
+    expect(result.refused).toEqual([])
+    expect(result.state.people.find(p => p.id === "maya")).toMatchObject({ email: ACCOUNT, channels: ["email"], reminderEmailConsent: consent })
   })
 })
