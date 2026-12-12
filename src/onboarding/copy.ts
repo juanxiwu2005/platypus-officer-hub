@@ -46,7 +46,7 @@ export const onboardingCopy = {
       open: "Import roles from your constitution", upload: "Upload a file", uploadHint: "PDF, Word (.docx), .txt or .md", paste: "Paste text",
       reading: "Reading officer titles…", aiFailed: "AI is unavailable, so this was read in your browser. Check each line.",
       lead: "AI suggests roles from it and does not keep the text.",
-      leadMore: "A copy stays in this browser.", leadLabel: "How your text is used",
+      leadMore: "This browser keeps the text only until you finish setup. Then Platypus keeps just the roles.", leadLabel: "How your text is used",
       pasteLabel: "Constitution text", pasteUse: "Use this text",
       words: "words ready", remove: "Remove", fileLabel: "Constitution file", reading2: "Reading duties…", retry: "Try AI again",
       suggested: "Suggested by AI. Check each line.", suggestedGaps: "Suggested by AI. Some duties use standard text. Edit them.", aiOff: "AI is off, so this was read in your browser. Check each line.",
