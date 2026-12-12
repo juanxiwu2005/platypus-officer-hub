@@ -5,6 +5,7 @@ import { clubDraft } from "../data/settings"
 import { isOfficer, isPresident } from "../data/permissions"
 import { can, isPresidentAs, withPermissionMap, type SeatView } from "../data/capabilities"
 import { withWorkflowTeams } from "../data/workflowTeamDefaults"
+import { withoutOrphanFollowups } from "../data/followupLinks"
 import type { DemoState, Node } from "../data/types"
 import type { TaskAttachment } from "../taskDetails/contracts"
 import { taskWork } from "../taskDetails/data"
@@ -78,8 +79,8 @@ export function applyForPerson(state: DemoState, personId: string, actions: read
   // Stored data from an older build: the browser's load path runs the same migrations (store.tsx normalizeLoadedDemo).
   // Teams: the same one-time migration as the browser's load (withWorkflowTeams), so both modes place roles alike (REVIEW §3).
   // The club rules too: a missing rule gets its default, the withdrawn "I review, then I send" becomes "I review, then Platypus sends",
-  // and the reminder timeline is filled from the reminder limit (DECISIONS §7a, §7b).
-  let current: DemoState = { ...withWorkflowTeams(withPermissionMap(withStandardTemplateName(withOrgSettingsDefaults(state)))), viewerId: personId }
+  // and the reminder timeline is filled from the reminder limit (DECISIONS §7a, §7b). A follow-up left without its task is removed (followupLinks.ts).
+  let current: DemoState = { ...withoutOrphanFollowups(withWorkflowTeams(withPermissionMap(withStandardTemplateName(withOrgSettingsDefaults(state))))), viewerId: personId }
   const refused: number[] = []
   const attachedIds: string[] = []
   actions.forEach((raw, index) => {

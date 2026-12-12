@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { MemoryRouter } from "react-router-dom"
 import { webcrypto } from "node:crypto"
 import { RailProvider, useRail } from "../components/rail/RailContext"
@@ -16,6 +16,7 @@ import { addDays } from "../lib/dates"
 import type { ReminderDelivery } from "../reminders/contracts"
 import Today from "./Today"
 import { clearDrafts } from "../reminders/draft"
+import { AUTO_READ_MS } from "../reminders/BoardItemDetail"
 
 // The engine's prepare/record/send are owned elsewhere; the page is tested against the frozen contract.
 // By default each mock calls the real function, so engine-driven paths (automatic mode) keep their real behaviour.
@@ -97,7 +98,9 @@ describe("reminder centre (concept F): one email per person", () => {
   it("groups one person's tasks into one email with a reason chip per task; the board starts with every light collapsed", async () => {
     const s = fixture()
     show({ ...s, today: s.nodes[0].clubDeadline! })
-    for (const band of ["red", "amber", "green"]) expect(screen.getByTestId(`band-toggle-${band}`).getAttribute("aria-expanded")).toBe("false")
+    for (const band of ["red", "green"]) expect(screen.getByTestId(`band-toggle-${band}`).getAttribute("aria-expanded")).toBe("false")
+    // With nothing waiting or stuck, "Keep an eye on" is not shown at all (Juanxi, 2026-12-11).
+    expect(screen.queryByTestId("band-amber")).toBeNull()
     expect(tiles()).toHaveLength(0)
     expect(summaryOf("red")).toContain("1 simulation to approve")
     expect(tiles("red").filter(t => t.dataset.kind === "mail").map(t => t.dataset.recipient)).toEqual(["jordan"])
@@ -151,8 +154,8 @@ describe("reminder centre (concept F): one email per person", () => {
     const s = seedClub()
     show({ ...s, nodes: s.nodes.map(n => ({ ...n, status: "done" as const })) })
     expect(summaryOf("red")).toBe("Nothing needs you right now.")
-    expect(summaryOf("amber")).toBe("Nothing is waiting or stuck.")
-    for (const band of ["red", "amber"]) expect(screen.getByTestId(`band-toggle-${band}`).hasAttribute("disabled")).toBe(true)
+    expect(screen.getByTestId("band-toggle-red").hasAttribute("disabled")).toBe(true)
+    expect(screen.queryByTestId("band-amber")).toBeNull()
     expect(screen.queryByTestId("send-all-digests")).toBeNull()
   })
 
@@ -431,16 +434,66 @@ describe("reminder centre (concept F): one email per person", () => {
     expect(detail().getByRole("link", { name: "Open in Plan" })).toBeTruthy()
   })
 
-  it("Mark as seen dims a tile and takes it out of the light's count, and Undo brings it back", async () => {
+  it("Mark as read takes a tile out of the light's count and Mark as unread brings it back; Details mark it read after five seconds", async () => {
     show(seedClub())
     expect(summaryOf("amber")).toBe("4 waiting on someone · 2 stuck")
     await openTask("t-news")
+    // The inbox actions are real bordered buttons, never quiet text links.
+    for (const id of ["board-seen", "board-archive", "board-snooze"]) expect(detail().getByTestId(id).className.split(" ")).not.toContain("btn-quiet")
     fireEvent.click(detail().getByTestId("board-seen"))
-    expect(detail().getByText(/Marked as seen\./)).toBeTruthy()
     expect(summaryOf("amber")).toBe("3 waiting on someone · 2 stuck")
     expect(tiles("amber").find(t => t.dataset.node === "t-news")!.className.split(" ")).toContain("done")
-    fireEvent.click(detail().getByRole("button", { name: "Undo" }))
+    fireEvent.click(detail().getByTestId("board-unread"))
     expect(summaryOf("amber")).toBe("4 waiting on someone · 2 stuck")
+    // Pressing Mark as unread keeps it unread for this visit, even after five seconds.
+    vi.useFakeTimers()
+    try {
+      act(() => { vi.advanceTimersByTime(AUTO_READ_MS + 100) })
+      expect(summaryOf("amber")).toBe("4 waiting on someone · 2 stuck")
+    } finally { vi.useRealTimers() }
+  })
+
+  it("opening a tile marks it read after five seconds, and the arrow keys move to the next and previous item", async () => {
+    show(seedClub())
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      await openTask("t-news")
+      act(() => { vi.advanceTimersByTime(AUTO_READ_MS - 1000) })
+      expect(summaryOf("amber")).toBe("4 waiting on someone · 2 stuck")
+      act(() => { vi.advanceTimersByTime(1100) })
+      expect(summaryOf("amber")).toBe("3 waiting on someone · 2 stuck")
+    } finally { vi.useRealTimers() }
+    const first = screen.getByTestId("board-detail").dataset.item
+    fireEvent.keyDown(window, { key: "ArrowRight" })
+    const second = screen.getByTestId("board-detail").dataset.item
+    expect(second).not.toBe(first)
+    fireEvent.keyDown(window, { key: "ArrowLeft" })
+    expect(screen.getByTestId("board-detail").dataset.item).toBe(first)
+    // Arrows typed in a field do not move.
+    const field = document.createElement("input"); document.body.append(field)
+    fireEvent.keyDown(field, { key: "ArrowRight" })
+    expect(screen.getByTestId("board-detail").dataset.item).toBe(first)
+    field.remove()
+  })
+
+  it("Archive and Snooze take a tile off the board and open the next one; the page can show them and move them back", async () => {
+    show(seedClub())
+    await openTask("t-news")
+    fireEvent.click(detail().getByTestId("board-archive"))
+    expect(screen.getByTestId("board-detail").dataset.item).not.toBe("task:t-news")
+    expect(tiles("amber").some(t => t.dataset.node === "t-news")).toBe(false)
+    expect(summaryOf("amber")).toBe("3 waiting on someone · 2 stuck")
+    const next = screen.getByTestId("board-detail").dataset.item!.replace("task:", "")
+    fireEvent.click(detail().getByTestId("board-snooze"))
+    fireEvent.click(detail().getByTestId("board-snooze-1"))
+    expect(tiles("amber").some(t => t.dataset.node === next)).toBe(false)
+    expect(screen.getByTestId("rq-hidden").textContent).toMatch(/^2 archived or snoozed/)
+    fireEvent.click(screen.getByTestId("rq-hidden-toggle"))
+    expect(tiles("amber").some(t => t.dataset.node === "t-news")).toBe(true)
+    await openTask("t-news")
+    expect(detail().getByTestId("board-hidden").textContent).toMatch(/^Archived/)
+    fireEvent.click(detail().getByTestId("board-move-back"))
+    expect(screen.getByTestId("rq-hidden").textContent).toMatch(/^1 archived or snoozed/)
   })
 
   it("a task behind schedule offers Remind now: inside today's email it opens that person's email, and nothing is sent until Send", async () => {

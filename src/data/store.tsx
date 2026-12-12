@@ -31,6 +31,7 @@ import { nextCounter } from "../lib/ids"
 import { PHASES, ancestorsOf, cleanPatch, createsLoop, phaseOrderOf, type StepEdit } from "../lib/stepOrder"
 import type { RunFlowDefinition } from "./runFlow"
 import { lazyActions } from "./lazyActions"
+import { withoutOrphanFollowups } from "./followupLinks"
 import { cannotDelete, insertFlowBranch, insertFlowStep, moveBetween, newStepNode, removalEdits, type FlowInsertionTarget } from "../lib/flowEdit"
 import { DEFAULT_WORKFLOW_BRANCHES, branchConditions, conditionsOf, placementOf, resolveBranches, scopeKey, validateBranchDefinitions } from "../engine/workflowBranches"
 import { isAsuStep, isCoreStep } from "../engine/workflowPolicy"
@@ -472,6 +473,8 @@ function coreReducer(state: DemoState, action: Action): DemoState {
   const actorId = actorOf(state, action)
   let next = normalizeTerms(baseReducer(state, action))
   if (next === state) return state
+  // A follow-up ("Review the handover: …") goes with the task it reviews, whatever removed that task (followupLinks.ts).
+  if (next.nodes !== state.nodes) next = withoutOrphanFollowups(next)
   if (action.type === "completeSetup" && (next.reminderRuntime !== undefined || next.taskAccessGrants !== undefined)) {
     const { reminderRuntime: _previousReminders, taskAccessGrants: _previousAccess, ...workspace } = next
     void _previousReminders; void _previousAccess
@@ -928,7 +931,7 @@ export function loadStateWithNotice(): { state: DemoState; notice: StorageNotice
 }
 
 function normalizeLoadedDemo(state: DemoState): DemoState {
-  return withoutRouteDerivedDependencies(withPermissionMap(withStandardTemplateName(withEventCreatorRoles(withActivityBackfill(withSanitizedLearning(withSanitizedReadings(withSanitizedCheers(withSanitizedChecklists(withSanitizedMeetings(withCurrentReminders(withWorkflowTeams(withOrgSettingsDefaults(state)))))))))))))
+  return withoutOrphanFollowups(withoutRouteDerivedDependencies(withPermissionMap(withStandardTemplateName(withEventCreatorRoles(withActivityBackfill(withSanitizedLearning(withSanitizedReadings(withSanitizedCheers(withSanitizedChecklists(withSanitizedMeetings(withCurrentReminders(withWorkflowTeams(withOrgSettingsDefaults(state))))))))))))))
 }
 
 /** Protect changes to the sample club as well as clubs already created in setup. */

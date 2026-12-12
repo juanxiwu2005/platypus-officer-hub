@@ -1,4 +1,5 @@
 import { inactiveEventIds, onInactiveEvent } from "../data/eventLifecycle"
+import { orphanFollowupIds } from "../data/followupLinks"
 import type { DemoState, Node } from "../data/types"
 import { fmtShort } from "../lib/dates"
 import { firstName, reminderRecordLabel, type DigestCentre, type DigestPerson, type ReminderCentre } from "./centre"
@@ -61,7 +62,8 @@ export function boardItems(state: DemoState, q: ReminderCentre, dc: DigestCentre
   if (review) for (const p of dc.people) if (p.group) red.push({ id: `mail:${p.recipientId}`, band: "red", kind: "mail", recipientId: p.recipientId,
     group: "Email simulations to approve", title: p.name, meta: mailMeta(p),
     tag: { label: plural(p.tasks.length, "task"), tone: "plain" } })
-  const taken = new Set<string>()
+  // A follow-up whose task was deleted is never shown, even before the stored record is cleaned (followupLinks.ts).
+  const taken = orphanFollowupIds(state)
   // Reminders the engine holds back for a task: no owner (red), a fix (red), waiting or stuck (amber, from the task's status below).
   for (const b of q.blocked) {
     const n = nodes.get(b.nodeId)
@@ -82,7 +84,7 @@ export function boardItems(state: DemoState, q: ReminderCentre, dc: DigestCentre
       const key = seenKeyOf(n, kind), done = seen.has(key)
       late.push({ id: `task:${n.id}`, band: "red", kind, nodeId: n.id, seenKey: key, group: "Behind schedule",
         title: n.title, meta: `${short(state, n.ownerId)} · ${kind === "overdue" ? `Due ${fmtShort(n.clubDeadline!)}` : `Start by ${fmtShort(n.latestStart!)}`}`,
-        tag: done ? { label: "Seen", tone: "good" } : { label: kind === "overdue" ? "Overdue" : "Behind", tone: "late" } })
+        tag: done ? { label: "Read", tone: "good" } : { label: kind === "overdue" ? "Overdue" : "Behind", tone: "late" } })
       continue
     }
     if (n.status !== "waiting" && n.status !== "blocked") continue
@@ -93,7 +95,7 @@ export function boardItems(state: DemoState, q: ReminderCentre, dc: DigestCentre
     amber.push({ id: `task:${n.id}`, band: "amber", kind: kindA, nodeId: n.id, seenKey: key, blockedReason: block?.blockedReason,
       group: kindA === "waiting" ? "Waiting on someone" : "Stuck", title: n.title,
       meta: `${n.ownerId ? short(state, n.ownerId) : "No owner"} · ${kindA === "stuck" ? "Asked for help" : on ? `Waiting on ${on}` : "Waiting on whom?"}`,
-      tag: done ? { label: "Seen", tone: "good" } : { label: kindA === "waiting" ? "Waiting" : "Stuck", tone: "warn" } })
+      tag: done ? { label: "Read", tone: "good" } : { label: kindA === "waiting" ? "Waiting" : "Stuck", tone: "warn" } })
   }
   // Overdue first, then behind schedule; each by its own date.
   const dateOf = (x: BoardItem) => { const n = nodes.get(x.nodeId!)!; return (x.kind === "overdue" ? n.clubDeadline : n.latestStart) ?? "" }

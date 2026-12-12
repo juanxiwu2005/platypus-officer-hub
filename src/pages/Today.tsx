@@ -10,7 +10,7 @@ import { loadedDraftModule, useSendAllBlocker } from "../reminders/draftLoader"
 import { draftTitleOf } from "../reminders/draftLinks"
 import type { PreparedDigest } from "../reminders/digestContracts"
 import { bands, boardItems } from "../reminders/board"
-import { useSeen } from "../reminders/seen"
+import { hiddenAs, useBoardMarks } from "../reminders/seen"
 import { TrafficBoard } from "../reminders/TrafficBoard"
 import { serverBuild } from "../server/session"
 import { REMINDER_MODE_COPY } from "../data/reminderMode"
@@ -38,9 +38,16 @@ function ReminderCentre({ q }: { q: Centre }) {
   const { state, tryDispatch, getState, persistenceFailed, automaticReminders, exportData } = useStore()
   const rail = useRail()
   const dc = useMemo(() => digestCentre(state, q), [state, q])
-  const seen = useSeen()
-  const items = useMemo(() => boardItems(state, q, dc, seen), [state, q, dc, seen])
-  const lights = useMemo(() => bands(state, q, dc, items, seen), [state, q, dc, items, seen])
+  const marks = useBoardMarks()
+  const seen = marks.seen
+  const [showHidden, setShowHidden] = useState(false)
+  const all = useMemo(() => boardItems(state, q, dc, seen), [state, q, dc, seen])
+  const selectedId = rail.open && rail.tab === "details" && rail.detail?.kind === "reminderItem" ? rail.detail.id : null
+  // Archived and snoozed tiles are off the board, like an inbox (Juanxi, 2026-12-11); "Show" brings them back into view.
+  const hiddenCount = all.filter(x => hiddenAs(x.seenKey, marks, state.today)).length
+  const items = useMemo(() => showHidden ? all : all.filter(x => x.id === selectedId || !hiddenAs(x.seenKey, marks, state.today)), [all, showHidden, selectedId, marks, state.today])
+  // "Keep an eye on" shows only while some task is waiting or stuck (Juanxi, 2026-12-11: the band was empty and confusing).
+  const lights = useMemo(() => bands(state, q, dc, items, seen).filter(b => b.band !== "amber" || all.some(x => x.band === "amber")), [state, q, dc, items, seen, all])
   const draftBlocker = useSendAllBlocker(dc.groups, state.today)
   const [busy, setBusy] = useState(false)
   const [feedback, setFeedback] = useState("")
@@ -89,7 +96,7 @@ function ReminderCentre({ q }: { q: Centre }) {
   const action = !ready || serverBuild() ? null
     : q.mode === "review_then_auto" && n > 0 ? <button type="button" className="btn btn-primary small" data-testid="send-all-digests" disabled={busy || persistenceFailed || !!sendBlocker} aria-describedby={sendBlocker ? statusId : undefined} onClick={sendAll}>{busy ? "Recording…" : `Simulate ${n} email${n === 1 ? "" : "s"}`}</button>
     : null
-  const selected = rail.open && rail.tab === "details" && rail.detail?.kind === "reminderItem" ? rail.detail.id : null
+  const selected = selectedId
   return <div className="rq dg tb" data-testid="reminder-centre" data-mode={q.mode} data-busy={busy || automaticReminders.busy}>
     <BtsRow><Bts label="Rule engine">Checks follow the club's reminder timeline in Settings › Reminders. One email per person per day.</Bts></BtsRow>
     {q.runtimeState === "invalid" && <section className="card rc-plan" data-testid="reminder-plan-status" aria-label="Reminder plan">
@@ -111,6 +118,8 @@ function ReminderCentre({ q }: { q: Centre }) {
     {ready && <>
       <p className="tb-mode small muted" data-testid="rq-mode">{serverBuild() ? (auto ? "Automatic reminder simulations. " : "Send reminders yourself. ") : q.mode ? <>Demo emails: {REMINDER_MODE_COPY.options[q.mode].title}. </> : null}<Link to="/settings?reminders=1">{q.mode ? "Change" : "Choose a reminder mode"}</Link></p>
       <TrafficBoard bands={lights} seen={seen} selected={selected} onPick={id => { setFeedback(""); rail.show({ kind: "reminderItem", id }) }} action={action} summaryRef={summary} />
+      {hiddenCount > 0 && <p className="tb-hidden-note small muted" data-testid="rq-hidden">{hiddenCount} archived or snoozed{" "}
+        <button type="button" className="btn btn-quiet small" data-testid="rq-hidden-toggle" aria-pressed={showHidden} onClick={() => setShowHidden(v => !v)}>{showHidden ? "Hide them" : "Show them"}</button></p>}
       {notSent.length > 0 && <p className="dg-top-note" data-testid="rq-auto-failed">Simulation not recorded: {notSent.join(", ")}</p>}
       {status}
     </>}
