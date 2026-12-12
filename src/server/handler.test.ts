@@ -1135,7 +1135,7 @@ describe("automatic reminder activation", () => {
     })
   })
 
-  it("uses the server clock, rejects an old activation, and persists only one simulated digest through a race", async () => {
+  it("refuses every automatic reminder record from a browser: the server's reminder job records them (DAILY_EMAIL.md)", async () => {
     const { db, clubId } = await withClub()
     const row = db.clubs.get(clubId)!
     const demo = seedDemo(undefined, "v2")
@@ -1149,8 +1149,8 @@ describe("automatic reminder activation", () => {
     db.members[0].person_id = demo.viewerId
     const post = (actions: Action[], now: number) => call(db, "actions", "t-pres", { clubId, actions }, undefined, now)
     const enable: Action = { type: "saveClubRules", rules: { reminderMode: "auto_email" } }
-    const disable: Action = { type: "saveClubRules", rules: { reminderMode: "review_then_auto" } }
-    const attempt = async (preparedAt: number) => {
+    expect((await post([enable], NOW)).body).toMatchObject({ refused: [] })
+    for (const preparedAt of [NOW + 29_999, NOW + 60_000]) {
       const stored = db.clubs.get(clubId)!.state
       const group = planReminderDigests(stored).groups[0]
       expect(group).toBeTruthy()
@@ -1158,18 +1158,7 @@ describe("automatic reminder activation", () => {
       if ("error" in digest) throw Error(digest.error)
       const action: Action = { type: "recordReminderDigests", via: "automatic", context: reminderBatchContext(stored), digests: [digest] }
       expect((await post([action], preparedAt)).body).toMatchObject({ refused: [0] })
-      return action
     }
-
-    expect((await post([enable], NOW)).body).toMatchObject({ refused: [] })
-    const stale = await attempt(NOW + 29_999)
     expect(db.clubs.get(clubId)!.state.reminderRuntime!.deliveries).toEqual([])
-    expect((await post([disable, enable], NOW + 30_000)).body).toMatchObject({ refused: [] })
-    const current = await attempt(NOW + 59_999)
-    expect((await post([stale], NOW + 60_000)).body).toMatchObject({ refused: [0] })
-    db.loseRaces = 1
-    const results = await Promise.all([post([current], NOW + 60_000), post([current], NOW + 60_000)])
-    expect(results.map(result => (result.body as ActionsResponse).refused.length).sort()).toEqual([0, 1])
-    expect(db.clubs.get(clubId)!.state.reminderRuntime!.deliveries).toMatchObject([{ outcome: "simulated", via: "automatic" }])
   })
 })

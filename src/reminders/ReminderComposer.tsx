@@ -11,6 +11,8 @@ import { makeTaskAccessGrant, taskAccessToken, taskAccessUrl, usableTaskAccessGr
 import { buildReminderMail } from "./mail"
 import type { ReminderMailSnapshot, TaskAccessGrant } from "./accessContracts"
 import type { BlockedReminder } from "./contracts"
+import { reminderTimeLabel, reminderTimeOf } from "./dailyEmail"
+import { serverBuild } from "../server/session"
 import "./reminder-composer.css"
 
 const BLOCKED: Record<BlockedReminder["reason"], string> = {
@@ -36,7 +38,8 @@ const alreadySaved = (state: DemoState, token: string) => {
 
 /**
  * Short mail and one reusable entry. No request to an AI service is made while preparing or recording it. Since "I review, then I
- * send" was withdrawn (DECISIONS §7a), every reminder is an email that Platypus sends (simulated in this demo); there is no hand-sent draft.
+ * send" was withdrawn (DECISIONS §7a), every reminder is an email that Platypus sends: in the signed-in build the server's reminder
+ * job sends it at the person's chosen time (docs/reminders/DAILY_EMAIL.md); the local demo build cannot send and only records it.
  */
 export default function ReminderComposer({ nodeId, onClose }: { nodeId: string; onClose: () => void }) {
   const { state, tryDispatch, getState, persistenceFailed } = useStore()
@@ -122,6 +125,8 @@ export default function ReminderComposer({ nodeId, onClose }: { nodeId: string; 
     else if (nudge) setRecordedEntry({ kind: "nudge", id: nudge.id })
   }
 
+  const server = serverBuild()
+  const at = reminderTimeLabel(reminderTimeOf(state.people.find(p => p.id === recipient?.id)))
   const preview = mail?.body.replace(`Open task: ${mail.taskUrl}`, "").trim()
   return <aside className="panel nudge-panel reminder-composer" role="dialog" aria-labelledby="nudge-heading" data-testid="nudge-panel">
     <div className="panel-head"><span className="eyebrow">Email preview</span><button type="button" className="btn btn-quiet" aria-label="Close reminder" onClick={onClose}>✕</button></div>
@@ -133,11 +138,12 @@ export default function ReminderComposer({ nodeId, onClose }: { nodeId: string; 
       {usable && <a className="btn rc-task-entry" href={mail.taskUrl} target="_blank" rel="noreferrer">Open task</a>}
     </section> : !blocked && !linkError ? <p className="small muted" role="status">Preparing your task link…</p> : null}
     {!recorded && <div className="rc-delivery">
-      <p className="small muted">Email simulation. No message leaves this browser.</p>
-      {ready ? <button type="button" className="btn btn-primary" data-testid="approve-send" onClick={confirm}>Simulate email</button>
+      <p className="small muted">{server ? `Platypus emails this at ${at} club time, or within 15 minutes if that time has passed. One email per person per day.`
+        : "This demo cannot send email. Send records the reminder in this browser only."}</p>
+      {ready ? <button type="button" className="btn btn-primary" data-testid="approve-send" onClick={confirm}>Send</button>
         : <button type="button" className="btn" disabled>Reminder unavailable</button>}
     </div>}
-    {recorded ? <p className="small good-text" role="status">Simulated reminder recorded in this browser.</p>
+    {recorded ? <p className="small good-text" role="status">{server ? "Approved and queued." : "Recorded in this browser. No email was sent."}</p>
       : <>{(blocked || emailProblem || linkError) && <p className="small warn-text" role="status">{blocked ?? emailProblem ?? linkError}</p>}
         {mail && !mail.checked && !blocked && <p className="small warn-text" role="status">Review the task wording or details before preparing this message.</p>}
         {attempted && <p className="small warn-text" role="status">This reminder was not recorded. Review the latest task details before trying again.</p>}</>}

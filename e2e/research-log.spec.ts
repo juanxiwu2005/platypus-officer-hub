@@ -45,7 +45,7 @@ async function session(page: Page) {
   await page.getByRole("button", { name: c.next, exact: true }).click()
   await page.getByRole("button", { name: c.founder.ready.today }).click()
   await expect(page.locator("main h1")).toHaveText("Reminders")      // FB-8: the home page is the reminder centre
-  // The study walkthrough starts with automatic simulations. The president changes to manual sending in Settings.
+  // The study walkthrough starts with automatic reminders. The president changes to manual sending in Settings.
   await closeRail(page)
   await page.getByRole("navigation", { name: "Sections" }).getByRole("link", { name: "Settings" }).click()
   await expect(page.locator("main h1")).toHaveText("Settings")
@@ -56,7 +56,7 @@ async function session(page: Page) {
   await choice.click()
   await page.getByRole("button", { name: "Turn off automatic sending" }).click()
   await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("platypus.v1.demo") ?? "{}").org?.settings?.reminderMode)).toBe("review_then_auto")
-  // 2. Open one reminder in the reminder composer (an email simulation to review; §7a removed the channel choice). The home page now
+  // 2. Open one reminder in the reminder composer (an email to review; §7a removed the channel choice). The home page now
   // combines each person's tasks into one email in its own panel; a single-task reminder (ui.reminder, data dictionary §5.1) opens from Ask.
   // Move the demo clock two days before preparing a reminder in the manual setting chosen above.
   await page.getByTestId("test-tools").click()
@@ -71,7 +71,7 @@ async function session(page: Page) {
   await expect(panel.getByRole("link", { name: "Open Gmail draft" })).toHaveCount(0)
   // Settings redesign §1.3: follow-ups now count from the deadline, so two days on this task's reminder may not be due yet. The log
   // only needs the composer opened and closed, so either of its two final buttons will do.
-  await expect(panel.getByRole("button", { name: /^(Simulate email|Reminder unavailable)$/ })).toBeVisible()
+  await expect(panel.getByRole("button", { name: /^(Send|Reminder unavailable)$/ })).toBeVisible()
   await panel.getByRole("button", { name: "Close reminder" }).click()
   // 3. Click a few things: a page link, a drop-down, the demo clock (a data change with its earlier value)
   await closeRail(page)

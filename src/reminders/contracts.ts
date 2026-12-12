@@ -26,6 +26,13 @@ export interface ReminderTaskFacts {
   /** Ownership/date fingerprint rejects stale drafts. Delivered milestones are matched separately across date edits. */
   planKey: string
 }
+export type ReminderOutcome = "recorded_by_sender" | "simulated" | "queued" | "sent" | "not_sent"
+/**
+ * Why the server did not send an email (docs/reminders/DAILY_EMAIL.md): no roster address, a test-only address, a test club with
+ * no allowlist, an address off the test allowlist, a second email for the same person and day, an email that was not sent on its
+ * own day, or the email service refused it.
+ */
+export type ReminderNotSentReason = "no_address" | "test_address" | "test_club" | "not_on_allowlist" | "one_email_a_day" | "expired" | "provider_rejected"
 export type ReminderReason = "created" | "before_due" | "start" | "due" | "overdue" | "waiting_on" | "no_reply" | "waiting_followup"
 export interface ReminderUpdate {
   waitingRequestId?: string
@@ -79,8 +86,14 @@ export interface ReminderDelivery {
   eventName: string | null
   due: string | null
   waitingRequestId?: string
-  /** Demo outcomes are explicit, never a claim of external delivery. */
-  outcome: "recorded_by_sender" | "simulated"
+  /**
+   * What happened to the email (owner decision, 2026-12-12: real sending through the server). A lead's own send is
+   * "recorded_by_sender". Platypus's emails start "queued" and the server's reminder job sets "sent" or "not_sent" (with
+   * `notSentReason`). "simulated" is kept only so records saved before real sending still load; nothing writes it now.
+   */
+  outcome: ReminderOutcome
+  /** Why a queued email did not go out. Only with outcome "not_sent". */
+  notSentReason?: ReminderNotSentReason
   /** Set when this task went out inside a person digest (one email for several tasks). */
   digestId?: string
 }

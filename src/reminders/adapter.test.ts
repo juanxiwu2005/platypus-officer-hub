@@ -101,7 +101,7 @@ describe("stage one: actual reducer integration", () => {
     const s = await record(pending)
     const mail = s.reminderRuntime!.deliveries.filter(d => d.reason === "waiting_on")
     expect(mail).toHaveLength(1)
-    expect(mail[0]).toMatchObject({ recipientId: "sam", ownerId: "jordan", outcome: "simulated", sentOn: s.today })
+    expect(mail[0]).toMatchObject({ recipientId: "sam", ownerId: "jordan", outcome: "queued", sentOn: s.today })
     expect(replyWaiting(s).reminderRuntime!.deliveries.filter(d => d.reason === "waiting_on")).toHaveLength(1)
     expect(s.nodes[0].ownerId).toBe("jordan")
     const done = reducer(s, { type: "replyTask", nodeId: NODE, reply: "done" })

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react"
 import { Link, useSearchParams } from "react-router-dom"
 import { useOptionalRail } from "../rail/RailContext"
 import { useStore } from "../../data/store"
+import { serverBuild } from "../../server/session"
 import type { ReminderRule, ReminderRuleAnchor } from "../../data/types"
 import { CLUB_BUFFER_RANGE, PERSON_WEEKLY_EMAIL_LIMIT, TASK_DUE_RANGE, clubTaskDueDays } from "../../data/settingsDefaults"
 import { ConfirmDialog } from "../workflowLibrary/ConfirmDialog"
@@ -95,7 +96,7 @@ export default function ReminderSettings() {
       <div className="rr-mode">
         <div>
           <h3>Automatic sending</h3>
-          <p className="st-line">{enabled ? "Preview records reminders automatically without sending email." : "Open a draft and send the email yourself."}</p>
+          <p className="st-line">{enabled ? (serverBuild() ? "Platypus emails each person once a day, at the time they chose." : "This demo records reminders without sending email.") : "Review each email, then send it."}</p>
         </div>
         <label className="switch">
           <span className="sr-only">Send reminders automatically</span>
@@ -104,7 +105,7 @@ export default function ReminderSettings() {
         </label>
       </div>
       {confirm !== null && !readOnly && <ConfirmDialog danger title={confirm ? "Turn on automatic reminders?" : "Turn off automatic reminders?"}
-        message={modeError || (confirm ? "Reminders will run without your review. Preview records each reminder as a simulation." : "Queued automatic reminders will stop. You can prepare and send reminders yourself.")}
+        message={modeError || (confirm ? (serverBuild() ? "Reminders will go out without your review: one email per person per day, at the time each person chose." : "This demo records each reminder without your review. It does not send email.") : "Queued automatic reminders will stop. You can prepare and send reminders yourself.")}
         confirmLabel={confirm ? "Turn on automatic sending" : "Turn off automatic sending"}
         busy={savingMode} onConfirm={() => void saveMode(confirm)} onCancel={() => { if (!savingMode) { setModeError(""); setConfirm(null) } }} />}
       <p className="st-line" data-testid="reminder-plan-settings">Up to {PERSON_WEEKLY_EMAIL_LIMIT} reminder emails per person a week. <Link to="/">Review plan</Link></p>

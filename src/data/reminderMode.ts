@@ -18,13 +18,13 @@ export const isReminderMode = (v: unknown): v is ReminderMode => typeof v === "s
 export const isStudyReminderMode = (v: unknown): v is ReminderMode | LegacyReminderMode => typeof v === "string" && (STUDY_REMINDER_MODES as readonly string[]).includes(v)
 /**
  * Settings offers these reminder choices (DECISIONS §7a). The stored values and the test ids preserve the choice across wording
- * changes. Nothing is emailed yet: each "sent" reminder is recorded (REVIEW §7), and the hint says so.
+ * changes. Since 2026-12-12 the server emails each person once a day at the time they chose (docs/reminders/DAILY_EMAIL.md).
  */
 export const REMINDER_MODE_COPY = {
   title: "How reminders go out",
   options: {
-    auto_email: { title: "Send automatically", body: "Platypus sends each reminder on time. For now each email is recorded here, not sent." },
-    review_then_auto: { title: "I review, then Platypus sends", body: "Drafts wait for your approval. For now each email is recorded here, not sent." },
+    auto_email: { title: "Send automatically", body: "Platypus emails each person once a day, at the time they chose." },
+    review_then_auto: { title: "I review, then Platypus sends", body: "Drafts wait for your approval, then Platypus emails each person at the time they chose." },
   },
 } as const satisfies { title: string; options: Record<ReminderMode, { title: string; body: string }> }
 /** The radio button's data-testid, which the interaction log keeps (`payload.testid`): the export reads the choice back from it. */

@@ -3,7 +3,8 @@ import { serverBuild } from "../server/session"
 import { useStore } from "../data/store"
 import type { ReminderMode } from "../data/types"
 import type { Forecast } from "../engine/forecast"
-import { firstName, reminderRecordLabel, type DigestPerson } from "./centre"
+import { digestOutcome, firstName, reminderRecordLabel, type DigestPerson } from "./centre"
+import { reminderTimeLabel, reminderTimeOf } from "./dailyEmail"
 import { prepareReminderDigest, recordReminderDigests } from "./digest"
 import type { ReminderDelivery } from "./contracts"
 import { Mail, digestVia, usePreparedDigest } from "./DigestMail"
@@ -16,7 +17,9 @@ import { gmailComposeUrl } from "./gmail"
 const DraftEditor = lazy(() => import("./DraftEditor"))
 
 /**
- * One person's row: their tasks, a disclosure with the full email, and the mode's one action. Nothing is really sent.
+ * One person's row: their tasks, a disclosure with the full email, and the mode's one action. In the signed-in build, Send
+ * approves the email and the server's reminder job sends it at the person's chosen time (docs/reminders/DAILY_EMAIL.md); the
+ * local demo build cannot send, so there Send only records it.
  * Button rule: the summary card's action (Send all, or Choose how reminders go out) is the screen's one filled button, so
  * row actions are outlined. Only "I review, then I send" has no summary action; there Open in Gmail stays filled.
  * Row actions are disabled while Send all runs.
@@ -78,7 +81,9 @@ export function PersonRow({ p, mode, forecast, sendingAll, reveal = 0, onAction,
       const result = recordReminderDigests({ getState, tryDispatch }, [ready], how, edit ? { [ready.groupId]: edit } : undefined)
       if (!result.recordedGroupIds.includes(ready.groupId)) { setNote(result.error ?? "This email changed. Review the new version, then try again."); retry(); return }
       loadedDrafts?.dropDrafts([ready.groupId])
-      onSent?.(how === "manual" ? `Marked as sent to ${first}.` : `Simulated reminder recorded for ${first}.`)
+      onSent?.(how === "manual" ? `Marked as sent to ${first}.` : serverBuild()
+        ? `Approved. Platypus emails ${first} at ${reminderTimeLabel(reminderTimeOf(state.people.find(x => x.id === p.recipientId)))}, or within 15 minutes if that time has passed.`
+        : `Recorded for ${first}. This demo does not send email.`)
       toggle.current?.focus()
     } catch { setNote("This reminder was not recorded. Please try again.") }
     finally { setBusy(false) }
@@ -101,10 +106,10 @@ export function PersonRow({ p, mode, forecast, sendingAll, reveal = 0, onAction,
         </button>}
       </h3>
       {p.held > 0 && <span className="dg-state" data-testid="rq-person-held">+{p.held} in the next email</span>}
-      {status === "sent" ? <span className="dg-state sent">{Icons.check}{reminderRecordLabel(p.sent?.via)}</span>
-        : !serverBuild() && status === "next" && mode === "review_then_auto"
-          ? <button type="button" className="btn small" data-testid="rq-person-send" aria-label={`Simulate email for ${first}`}
-              disabled={busy || sendingAll || persistenceFailed || !!blocker} onClick={event => record("platypus", event.detail)}>{busy ? "Recording…" : "Simulate email"}</button>
+      {status === "sent" ? <span className="dg-state sent">{Icons.check}{reminderRecordLabel(p.sent?.via, p.sent ? digestOutcome(state, p.sent).outcome : undefined)}</span>
+        : status === "next" && mode === "review_then_auto"
+          ? <button type="button" className="btn small" data-testid="rq-person-send" aria-label={`Send email to ${first}`}
+              disabled={busy || sendingAll || persistenceFailed || !!blocker} onClick={event => record("platypus", event.detail)}>{busy ? "Saving…" : "Send"}</button>
           : null}
     </div>
     {/* R-S0 W2: the full title wraps (never cut); "At risk" is plain text read after it, not a red mark or a tab stop. */}

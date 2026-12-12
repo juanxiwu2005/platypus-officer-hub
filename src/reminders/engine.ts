@@ -292,7 +292,8 @@ function deliveryFor(input: ReminderInput, candidate: ReminderCandidate, via: Re
     ...(candidate.ruleId ? { ruleId: candidate.ruleId } : {}),
     ...(candidate.consumesLatestStart ? { consumesLatestStart: true } : {}),
     ...(candidate.waitingRequestId ? { waitingRequestId: candidate.waitingRequestId } : {}),
-    outcome: via === "manual" ? "recorded_by_sender" : "simulated",
+    // Platypus's emails wait for the server's reminder job, which sends them at the person's chosen time (DAILY_EMAIL.md).
+    outcome: via === "manual" ? "recorded_by_sender" : "queued",
     ...(digestId ? { digestId } : {}),
   }
 }

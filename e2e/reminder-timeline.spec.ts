@@ -84,7 +84,7 @@ test("a member's days-early choice saves from My preferences and leaves the club
 })
 
 
-test("automatic simulation sends the latest-start reminder one working day early when the owner chose one day early", async ({ page }) => {
+test("automatic demo reminder records the latest-start reminder one working day early when the owner chose one day early", async ({ page }) => {
   const wednesday = "2026-10-14", thursday = "2026-10-15", friday = "2026-10-16", due = "2026-10-20"
   await page.goto("/#/")
   const seed = await savedDemo(page)

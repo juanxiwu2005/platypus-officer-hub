@@ -17,6 +17,8 @@ const message = (v: unknown) => object(v) && fields(v, "subject body text taskUr
   && oneOf(v.channel, "email|sms|whatsapp") && day(v.preparedOn) && nullable(v.intendedEmail, string)
   && v.text === `${v.subject}\n\n${v.body}`
 
+const NOT_SENT_REASONS = "no_address|test_address|test_club|not_on_allowlist|one_email_a_day|expired|provider_rejected"
+
 /** A corrupt or newer saved ledger is retained for recovery, never partially executed or reset. */
 export function isReminderRuntime(value: unknown): value is ReminderRuntime {
   if (!object(value) || ![1, 2].includes(value.version as number) || !integer(value.sequence) || !day(value.activatedOn)) return false
@@ -37,7 +39,9 @@ export function isReminderRuntime(value: unknown): value is ReminderRuntime {
     && fields(v, "candidateId recipientId ownerId planKey recipientName taskTitle", string)
     && fields(v, "scheduledOn sentOn", day) && nullable(v.eventName, v => typeof v === "string") && nullable(v.due, day)
     && oneOf(v.reason, "created|before_due|start|due|overdue|waiting_on|no_reply|waiting_followup") && oneOf(v.via, "manual|platypus|automatic")
-    && v.outcome === (v.via === "manual" ? "recorded_by_sender" : "simulated")
+    // Manual sends are reported by the sender. Platypus's emails are queued, then sent or not sent; "simulated" still loads (older records).
+    && (v.via === "manual" ? v.outcome === "recorded_by_sender" : oneOf(v.outcome, "simulated|queued|sent|not_sent"))
+    && (v.notSentReason === undefined ? true : v.outcome === "not_sent" && oneOf(v.notSentReason, NOT_SENT_REASONS))
     && (v.waitingRequestId === undefined || string(v.waitingRequestId))
     && (v.ruleId === undefined || string(v.ruleId))
     && (v.consumesLatestStart === undefined || v.consumesLatestStart === true && v.reason === "due")

@@ -126,13 +126,13 @@ describe("shared reminder centre presentation", () => {
 
 describe("step 0 presentation helpers (2026-11-27)", () => {
   it("Send all feedback counts today, not only this click, and keeps a failure apart", () => {
-    expect(sendAllFeedback(3, 0, null)).toBe("Simulated for all 3 today.")
-    expect(sendAllFeedback(1, 0, null)).toBe("Simulated for 1 person today.")
-    expect(sendAllFeedback(2, 1, null)).toBe("Simulated for 2 people. 1 was recorded earlier today.")
-    expect(sendAllFeedback(1, 2, null)).toBe("Simulated for 1 person. 2 were recorded earlier today.")
-    expect(sendAllFeedback(2, 0, "One email changed.")).toBe("Simulated for 2 people. One email changed.")
+    expect(sendAllFeedback(3, 0, null)).toBe("Approved for all 3 today.")
+    expect(sendAllFeedback(1, 0, null)).toBe("Approved for 1 person today.")
+    expect(sendAllFeedback(2, 1, null)).toBe("Approved for 2 people. 1 was recorded earlier today.")
+    expect(sendAllFeedback(1, 2, null)).toBe("Approved for 1 person. 2 were recorded earlier today.")
+    expect(sendAllFeedback(2, 0, "One email changed.")).toBe("Approved for 2 people. One email changed.")
     expect(sendAllFeedback(0, 1, "Not saved.")).toBe("Not saved.")
-    expect(sendAllFeedback(0, 0, null)).toBe("These simulations were not recorded. Please try again.")
+    expect(sendAllFeedback(0, 0, null)).toBe("These emails were not saved. Please try again.")
   })
 
   it("Follow up links to a person's row on the home page", () => {

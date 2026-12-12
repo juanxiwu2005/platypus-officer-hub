@@ -92,7 +92,7 @@ async function accessible(page: Page, include?: string) {
 }
 const screenshot = (page: Page, info: TestInfo, name: string) => page.screenshot({ path: info.outputPath(`${name}-${info.project.name}.png`), fullPage: true })
 function completeMail(delivery: ReminderDelivery, state: DemoState) {
-  expect(delivery.outcome).toBe("simulated")
+  expect(delivery.outcome).toBe("queued")
   expect(delivery.message).toMatchObject({ source: "rules", checked: true, recipientId: delivery.recipientId, channel: "email" })
   const mail = delivery.message!
   expect(mail.wordCount).toBeLessThanOrEqual(100)
@@ -178,11 +178,11 @@ test("Send all persists complete unique-link snapshots, survives reload, and rec
   await openLegacy(page, "review_then_auto")
   await activate(page)
   // Two people, so two emails.
-  await expect(page.getByTestId("rq-summary-line")).toContainText("2 simulations to approve")
-  await expect(page.getByTestId("send-all-digests")).toHaveText("Simulate 2 emails")
+  await expect(page.getByTestId("rq-summary-line")).toContainText("2 emails to approve")
+  await expect(page.getByTestId("send-all-digests")).toHaveText("Send 2 emails")
   await page.getByTestId("send-all-digests").click()
   await expect.poll(async () => (await read(page)).reminderRuntime!.deliveries.length).toBe(2)
-  await expect(page.getByTestId("rq-feedback")).toHaveText("Simulated for all 2 today.")
+  await expect(page.getByTestId("rq-feedback")).toHaveText("Approved for all 2 today.")
   const saved = await read(page), deliveries = saved.reminderRuntime!.deliveries
   for (const delivery of deliveries) completeMail(delivery, saved)
   expect(new Set(deliveries.map(d => d.candidateId)).size).toBe(2)
