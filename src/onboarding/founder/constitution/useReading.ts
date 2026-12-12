@@ -1,10 +1,8 @@
 import { useCallback, useEffect, useRef } from "react"
 import { useStore } from "../../../data/store"
-import { useServerSession } from "../../../server/session"
 import type { ConstitutionDoc } from "../../../components/setup/ConstitutionStep"
 import { callRetry } from "../../../lib/aiRetry"
 import { DUTY_BATCH, applyDuties, chunk, dutyItems, readLocally, requestExcerpt, sanitizeDuties, sanitizeRead, structureFromRead, type ConstitutionRead } from "../../../lib/constitution"
-import { saveLocalDoc } from "../../../lib/localDocs"
 import { useOnboardingDraft, type OnboardingDraft } from "../../draft"
 import { onboardingCopy } from "../../copy"
 
@@ -23,6 +21,8 @@ type Update = (fn: (d: OnboardingDraft) => OnboardingDraft) => void
  *  - If the walkthrough is left (Save & exit) the provider is gone: the writes are ignored by React and the job simply ends. Nothing is kept.
  *  - Every write checks that the draft still holds the same document (by checksum), so a job can never write into another document's draft.
  *  - Reloading the page loses a job in progress; the draft keeps the document and the shell starts the job again (useResumeReading).
+ *  - The full text lives only in the unfinished setup draft (draft.tsx). Finishing or resetting setup deletes it; the club keeps the roles.
+ *    Up to 2026-12-12 a second copy was written to the browser database and never read; forgetConstitutionCopy (lib/localDocs.ts) removes it.
  */
 let sink: Update | null = null
 let active = ""   // checksum of the document being read now; "" = nothing wanted
@@ -39,15 +39,14 @@ export function applyRead(d: OnboardingDraft, read: ConstitutionRead): Onboardin
   return { ...d, applied: true, club: { ...d.club, roles: built.roles, people: built.people, mission: read.source === "ai" && read.mission && !d.missionTouched ? read.mission : d.club.mission } }
 }
 
-export interface ReadOptions { aiEnabled: boolean; again?: boolean; keepLocalDocument?: boolean }
+export interface ReadOptions { aiEnabled: boolean; again?: boolean }
 /** Start reading `doc`. Resolves when the job ends. Does nothing if this document is already being read (unless `again`). */
-export async function runReading(doc: ConstitutionDoc, { aiEnabled, again = false, keepLocalDocument = true }: ReadOptions): Promise<void> {
+export async function runReading(doc: ConstitutionDoc, { aiEnabled, again = false }: ReadOptions): Promise<void> {
   const sum = doc.checksum
   if (!again && active === sum) return
   active = sum
   const current = () => active === sum
   write(sum, d => ({ ...d, applied: false, reading: { status: "reading" } }))
-  if (keepLocalDocument) void saveLocalDoc({ id: "constitution", kind: "constitution", fileName: doc.fileName, text: doc.text, checksum: sum, savedAt: new Date().toISOString() })
   const done = (read: ConstitutionRead, note: string, retry: boolean) => { if (current()) write(sum, d => applyRead({ ...d, reading: { status: "ready", read, note, retry, pending: 0 } }, read)) }
   if (!aiEnabled) { const r = readLocally(doc.text); return done(r, r.source === "template" ? text.noTitles : text.aiOff, false) }
   const excerpt = requestExcerpt(doc.text)
@@ -81,25 +80,23 @@ export async function runReading(doc: ConstitutionDoc, { aiEnabled, again = fals
 export function useResumeReading(paused = false) {
   const { update, draft } = useOnboardingDraft()
   const { state } = useStore()
-  const keepLocalDocument = useServerSession() === null
   const tried = useRef(false)
   useEffect(() => {
     if (paused || tried.current) return
     tried.current = true
     if (!draft.doc || draft.reading.status !== "idle" || draft.applied) return
     bindDraft(update)
-    void runReading(draft.doc, { aiEnabled: state.aiEnabled, keepLocalDocument })
-  }, [paused, draft.doc, draft.reading.status, draft.applied, update, state.aiEnabled, keepLocalDocument])
+    void runReading(draft.doc, { aiEnabled: state.aiEnabled })
+  }, [paused, draft.doc, draft.reading.status, draft.applied, update, state.aiEnabled])
 }
 
 /** For the Constitution screen: hands the draft's update function to the job, and gives the screen start and stop. */
 export function useReading() {
   const { update, draft } = useOnboardingDraft()
   const { state } = useStore()
-  const keepLocalDocument = useServerSession() === null
   const idle = draft.reading.status === "idle"
   // A fresh walkthrough (nothing read yet) must not inherit a job from an earlier one.
   useEffect(() => { bindDraft(update); if (idle) stopReading() }, [update])
-  const start = useCallback((doc: ConstitutionDoc, again = false) => { bindDraft(update); return runReading(doc, { aiEnabled: state.aiEnabled, again, keepLocalDocument }) }, [update, state.aiEnabled, keepLocalDocument])
+  const start = useCallback((doc: ConstitutionDoc, again = false) => { bindDraft(update); return runReading(doc, { aiEnabled: state.aiEnabled, again }) }, [update, state.aiEnabled])
   return { start, stop: stopReading }
 }
