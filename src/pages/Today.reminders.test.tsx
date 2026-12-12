@@ -433,19 +433,28 @@ describe("reminder centre (concept F): one email per person", () => {
     show({ ...vp, roles: vp.roles.map(r => r.id === "r-pres" ? { ...r, fn: "vice_president" as const } : r) })
     await openTask("t-news")
     expect(detail().queryByRole("button", { name: "Choose who it waits on" })).toBeNull()
-    expect(detail().getByRole("link", { name: "Open in Plan" })).toBeTruthy()
+    // The task's name is the link to it (Dec 12), with "Open in Task" on hover; there is no separate Open in Plan button.
+    const name = detail().getByTestId("board-open-task")
+    expect(name.textContent).toBe(vp.nodes.find(n => n.id === "t-news")!.title)
+    expect(name.getAttribute("title")).toBe("Open in Task")
+    expect(detail().queryByRole("link", { name: "Open in Plan" })).toBeNull()
   })
 
   it("Mark as read takes a tile out of the light's count and Mark as unread brings it back; Details mark it read after five seconds", async () => {
     show(seedClub())
     expect(summaryOf("amber")).toBe("4 waiting on someone · 2 stuck")
     await openTask("t-news")
-    // The inbox actions are real bordered buttons, never quiet text links.
-    for (const id of ["board-seen", "board-archive", "board-snooze"]) expect(detail().getByTestId(id).className.split(" ")).not.toContain("btn-quiet")
-    fireEvent.click(detail().getByTestId("board-seen"))
+    // Archive and Snooze are bordered icon buttons named on hover; Mark as read is a checkbox of its own (Dec 12).
+    for (const id of ["board-archive", "board-snooze"]) expect(detail().getByTestId(id).className.split(" ")).not.toContain("btn-quiet")
+    expect(detail().getByRole("button", { name: "Archive" }).getAttribute("title")).toBe("Archive")
+    expect(detail().getByRole("button", { name: "Snooze" }).getAttribute("title")).toBe("Snooze")
+    const read = detail().getByRole("checkbox", { name: "Mark as read" }) as HTMLInputElement
+    expect(read.checked).toBe(false)
+    fireEvent.click(read)
+    expect((detail().getByRole("checkbox", { name: "Read" }) as HTMLInputElement).checked).toBe(true)
     expect(summaryOf("amber")).toBe("3 waiting on someone · 2 stuck")
     expect(tiles("amber").find(t => t.dataset.node === "t-news")!.className.split(" ")).toContain("done")
-    fireEvent.click(detail().getByTestId("board-unread"))
+    fireEvent.click(detail().getByTestId("board-read"))
     expect(summaryOf("amber")).toBe("4 waiting on someone · 2 stuck")
     // Pressing Mark as unread keeps it unread for this visit, even after five seconds.
     vi.useFakeTimers()

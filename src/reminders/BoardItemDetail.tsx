@@ -15,6 +15,7 @@ import { PersonRow } from "./PersonRow"
 import { planTaskPath } from "./planEntry"
 import { isReminderRuntime } from "./runtime"
 import { hiddenAs, setArchived, setSeen, setSnoozed, useBoardMarks } from "./seen"
+import { ArchiveIcon, SnoozeIcon } from "./boardIcons"
 import "./board.css"
 import "./digest-centre.css"
 
@@ -34,7 +35,7 @@ const arrowsWalk = (t: EventTarget | null) => !(t instanceof HTMLElement) || t =
 /**
  * Details for one tile of the traffic-light board (z1 v4, 2026-12-02), in the layout of Task Details: a small line with the
  * event and the situation, the title, one line with the date and the owner, a row of inbox actions (read or unread, Archive,
- * Snooze, Open in Plan; Juanxi 2026-12-11), the task's own action, then History, collapsed. Previous / Next and the arrow keys
+ * Snooze; the task name links to the task since Dec 12; Juanxi 2026-12-11), the task's own action, then History, collapsed. Previous / Next and the arrow keys
  * walk the items on the board. Nothing here sends without its own Send button.
  */
 export default function BoardItemDetail({ id }: { id: string }) {
@@ -131,19 +132,20 @@ export default function BoardItemDetail({ id }: { id: string }) {
       : "This review was not saved. Check the current assignment and browser saving.")
   }
   const remindButton = (primary: boolean) => <button type="button" className={`btn small${primary ? " btn-primary" : " btn-quiet"}`} data-testid="board-remind" onClick={() => setComposing(true)}>Remind {first} now</button>
-  const planLink = planPath && <Link className="btn small bd-tool" to={planPath}>Open in Plan</Link>
+  // Juanxi 2026-12-12: the task's name is the link to it (no separate Open in Plan button); Mark as read is a checkbox that
+  // stands apart from the other actions; Archive and Snooze are Gmail-style icon buttons with their names on hover.
   const tools = node && item.seenKey && <div className="bd-tools" role="group" aria-label="Item actions" data-testid="board-tools">
-    {seenNow
-      ? <button type="button" className="btn small bd-tool" data-testid="board-unread" onClick={() => markSeen(false)}>Mark as unread</button>
-      : <button type="button" className="btn small bd-tool" data-testid="board-seen" onClick={() => markSeen(true)}>Mark as read</button>}
-    {!hidden && <button type="button" className="btn small bd-tool" data-testid="board-archive" onClick={archive}>Archive</button>}
+    <label className={`bd-read${seenNow ? " is-read" : ""}`}>
+      <input type="checkbox" data-testid="board-read" checked={seenNow} onChange={event => markSeen(event.target.checked)} />
+      <span>{seenNow ? "Read" : "Mark as read"}</span>
+    </label>
+    {!hidden && <button type="button" className="btn small bd-tool bd-icon" data-testid="board-archive" aria-label="Archive" title="Archive" onClick={archive}><ArchiveIcon /></button>}
     {!hidden && <span className="bd-snooze">
-      <button type="button" className="btn small bd-tool" data-testid="board-snooze" aria-expanded={snoozeOpen} aria-controls="bd-snooze-menu" onClick={() => setSnoozeOpen(o => !o)}>Snooze</button>
+      <button type="button" className="btn small bd-tool bd-icon" data-testid="board-snooze" aria-label="Snooze" title="Snooze" aria-expanded={snoozeOpen} aria-controls="bd-snooze-menu" onClick={() => setSnoozeOpen(o => !o)}><SnoozeIcon /></button>
       {snoozeOpen && <span id="bd-snooze-menu" className="bd-snooze-menu" role="group" aria-label="Snooze until">
         {SNOOZES.map(o => <button key={o.days} type="button" className="btn small bd-tool" data-testid={`board-snooze-${o.days}`} onClick={() => snooze(o.days)}>{o.label} <span className="muted">{fmtShort(addDays(state.today, o.days))}</span></button>)}
       </span>}
     </span>}
-    {planLink}
   </div>
   const composer = composing && node && <div className="bd-nudge" data-testid="board-composer">
     {inToday && ownerPerson
@@ -154,7 +156,7 @@ export default function BoardItemDetail({ id }: { id: string }) {
   </div>
   let control: ReactNode = null
   if (mail && recipient) control = <ul className="dg-list"><PersonRow p={recipient} mode={q.mode} forecast={forecast} sendingAll={false} standalone onSent={text => { setNote(text); setActed(true) }} /></ul>
-  else if (node && item.kind === "no_owner") control = <div className="bd-ctl"><TaskProgress key={`${node.id}:${node.ownerVersion ?? 0}`} node={node} actorId={person.id} /><div className="bd-links">{planLink}</div></div>
+  else if (node && item.kind === "no_owner") control = <div className="bd-ctl"><TaskProgress key={`${node.id}:${node.ownerVersion ?? 0}`} node={node} actorId={person.id} /></div>
   else if (node && (item.kind === "overdue" || item.kind === "behind")) control = <div className="bd-ctl">
     {composer || <>{canRemind && remindButton(true)}{remindNote && <p className="small muted" data-testid="board-remind-note">{remindNote}</p>}</>}
   </div>
@@ -169,14 +171,15 @@ export default function BoardItemDetail({ id }: { id: string }) {
     {item.blockedReason === "legacy_history"
       ? <button type="button" className="btn btn-primary small" disabled={persistenceFailed} onClick={reviewLegacy}>I checked · allow future reminders</button>
       : <button type="button" className="btn btn-primary small" onClick={() => rail.show({ kind: "node", id: node.id })}>Open task</button>}
-    {!tools && <div className="bd-links">{planLink}</div>}
   </div>
   const history = historyOf(state, item, summary)
   const lastSent = history.find(h => h.sent)?.on
   return <div className="bd" data-testid="board-detail" data-item={item.id}>
     <div className="bd-main">
       <p className="bd-eyebrow"><i className={DOT[item.band]} aria-hidden="true" />{mail ? `${KIND[item.kind]} · ${item.group}` : `${event?.name ?? "Club task"} · ${KIND[item.kind]}`}</p>
-      <h2 className="bd-title">{mail ? `Email to ${item.title}` : item.title}</h2>
+      <h2 className="bd-title">{mail ? `Email to ${item.title}` : planPath
+        ? <Link className="bd-title-link" to={planPath} title="Open in Task" data-testid="board-open-task">{item.title}</Link>
+        : item.title}</h2>
       <div className="bd-meta">
         {node && <MetaDate item={item} node={node} state={state} />}
         {mail && recipient && <span>{recipient.tasks.length} task{recipient.tasks.length === 1 ? "" : "s"}</span>}

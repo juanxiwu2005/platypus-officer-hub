@@ -73,6 +73,15 @@
 /* Inbox actions (Juanxi, 2026-12-11): real bordered buttons in one row, so they read as buttons. */
 .bd-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
 .bd-tool { min-height: 32px; border-color: var(--control-line); }
+/* Dec 12: Mark as read is a checkbox in the accent tint, apart from the icon buttons; the task name is the link to the task. */
+.bd-read { display: inline-flex; align-items: center; gap: var(--s2); min-height: 32px; padding: 0 var(--s3); border: 1px solid var(--accent); border-radius: var(--r-md); background: var(--accent-soft); color: var(--accent-ink); font-size: var(--fs-md); font-weight: 600; cursor: pointer; }
+.bd-read input { width: 16px; height: 16px; margin: 0; accent-color: var(--accent); cursor: pointer; }
+.bd-read:focus-within { box-shadow: var(--focus-ring); }
+.bd-read.is-read { border-color: var(--control-line); background: transparent; color: var(--muted); font-weight: 400; }
+.bd-icon { width: 32px; padding: 0; justify-content: center; }
+.bd-icon svg { width: 18px; height: 18px; }
+.bd-title-link { color: var(--accent-ink); text-decoration: underline; text-underline-offset: 0.15em; text-decoration-thickness: 1px; }
+.bd-title-link:hover { text-decoration-thickness: 2px; }
 .bd-snooze { position: relative; display: inline-flex; }
 .bd-snooze-menu { position: absolute; top: calc(100% + var(--s1)); left: 0; z-index: var(--z-menu); display: grid; gap: var(--s1); min-width: 180px; padding: var(--s2); background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-md); box-shadow: var(--shadow); }
 .bd-snooze-menu .btn { justify-content: space-between; width: 100%; }
