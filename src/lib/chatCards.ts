@@ -1,5 +1,6 @@
 import { sanitizeOps, type CommandContext, type CommandOp } from "./commands"
 import { groundedAnswer } from "./ruleAnswers"
+import { withUntrustedDataRule } from "./aiPrompts"
 
 /**
  * The only shapes an AI reply may take in the Ask panel (v1.1). The server and the browser both run
@@ -39,11 +40,13 @@ function dateKey(raw: string): string | null {
  * Dates come only from the rule engine (AGENTS.md rule 3). Since v1.2 the assistant may repeat a date the app
  * already knows (`allowed`, built from the club data it was shown); any other date it writes is masked.
  */
-export const stripDates = (t: string, allowed: Set<string> = new Set()) => t.replace(DATE_RE, raw => {
-  const key = dateKey(raw)
-  const ok = key && (key.startsWith("-") ? [...allowed].some(a => a.endsWith(key)) : allowed.has(key))
-  return ok ? raw : "[date in plan]"
-})
+const dateAllowed = (key: string | null, allowed: Set<string>) => !!key && (key.startsWith("-") ? [...allowed].some(a => a.endsWith(key)) : allowed.has(key))
+export const stripDates = (t: string, allowed: Set<string> = new Set()) => t.replace(DATE_RE, raw => dateAllowed(dateKey(raw), allowed) ? raw : "[date in plan]")
+
+/** Every date written in a text, with its key (the ISO date, or "-MM-DD" without a year; null when it is not a real date). */
+export const datesIn = (t: string): { raw: string; key: string | null }[] => [...t.matchAll(DATE_RE)].map(m => ({ raw: m[0], key: dateKey(m[0]) }))
+/** The dates in a text that stripDates would mask with this allowed set. */
+export const unknownDates = (t: string, allowed: Set<string>): string[] => datesIn(t).filter(d => !dateAllowed(d.key, allowed)).map(d => d.raw)
 
 const str = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) : "")
 
@@ -204,4 +207,27 @@ User: "<officer> has too much on their plate" → [{"kind":"tasks","scope":"team
 
 const CHAT_REMEMBER = `Remember: JSON only. Never write a date that is not in clubData. Never say something was done or sent unless it was.`
 
-export const CHAT_SYSTEM = [CHAT_ROLE, CHAT_DATA, CHAT_OUTPUT, CHAT_DECIDE, CHAT_ABILITIES, CHAT_HELP, CHAT_HARD_RULES, CHAT_EXAMPLES, CHAT_REMEMBER].join("\n\n")
+/**
+ * Ask AI on a Playbook question (docs/feedback-fix/PLAYBOOK_ASK_INTERFACE.md §3). Added to the chat prompt only when the
+ * request carries a checked `playbookQuestion`; see chatSystemFor. The reply stays inside the card contract above.
+ */
+export const PLAYBOOK_ANSWER_RULES = `Playbook question: the user JSON holds playbookQuestion, a question from the club's Playbook with the club's answers to it. Answer that question in a text card (a rule card may follow when a rule in rules also answers it). Do not offer forms or changes unless the officer asks for one.
+- Answer only from playbookQuestion, in this order: rules[] (what the school requires), then clubRules[] (the club's own standard), then tips[] (officers' experience). Do not add facts from general knowledge.
+- Cite a school rule by its sourceName, e.g. "(Source: <sourceName>)". Never write its policyId.
+- Cite a club rule as "Club rule · <author>" and a tip as "an officer's tip (<author>)"; with no author, write "Club rule" or "an officer's tip". A tip is advice, not a rule; prefer tips with more likes.
+- Never compute, convert or invent a date or deadline. Repeat a date or a time span only as the context writes it ("4 weeks before the event"), never as a calendar day.
+- If school rules and club answers disagree, say so in one sentence, give both, and suggest checking with the president or VP before acting.
+- If nothing in playbookQuestion answers the question, say plainly that the Playbook does not answer it yet, do not guess, and point to a person: the president, the VP, or the office a school rule names.`
+
+const chatParts = (playbookQuestion: boolean) => [CHAT_ROLE, CHAT_DATA, CHAT_OUTPUT, CHAT_DECIDE, CHAT_ABILITIES, CHAT_HELP, CHAT_HARD_RULES, CHAT_EXAMPLES, ...(playbookQuestion ? [PLAYBOOK_ANSWER_RULES] : []), CHAT_REMEMBER]
+
+/** The Ask prompt, starting with the shared untrusted-data rule (src/lib/aiPrompts.ts). */
+export const CHAT_SYSTEM = withUntrustedDataRule(chatParts(false).join("\n\n"))
+
+/**
+ * The chat prompt for one request: CHAT_SYSTEM, plus the Playbook answer rules (placed just before the last reminder) when the
+ * request carries a checked playbookQuestion. A form fill (`formOnly`) never gets them; /api/chat sends it no Playbook context.
+ */
+export function chatSystemFor(opts: { playbookQuestion: boolean; formOnly: boolean }): string {
+  return opts.playbookQuestion && !opts.formOnly ? withUntrustedDataRule(chatParts(true).join("\n\n")) : CHAT_SYSTEM
+}

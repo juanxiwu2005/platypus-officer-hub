@@ -1,6 +1,7 @@
 import type { Person, Role } from "../data/types"
 import { DUTY_TEMPLATES, MAX_DUTIES, MAX_ROLES, fnForRole, orderRoles, slug } from "../data/structure"
 import { stripDates } from "./chatCards"
+import { withUntrustedDataRule } from "./aiPrompts"
 
 /**
  * Reading a club constitution (M4). The browser extracts the text and, when the president presses Continue, sends only that
@@ -23,7 +24,7 @@ Remember: JSON only.`
  * The browser puts each position's duties on that position. If duties fail, standard duties fill in.
  * There are no departments: work is shared out by role, and the AI reads every role's duties when it does.
  */
-export const CONSTITUTION_STRUCTURE_SYSTEM = `You read the constitution of a student club for Platypus, the club's chief-of-staff assistant, and describe how the club is organised.
+export const CONSTITUTION_STRUCTURE_SYSTEM = withUntrustedDataRule(`You read the constitution of a student club for Platypus, the club's chief-of-staff assistant, and describe how the club is organised.
 Input JSON: {"text": "<the constitution, plain text>"}.
 
 Find:
@@ -35,16 +36,16 @@ Keep every string short. Do not write duties.
 
 Reply with JSON only: {"mission":null,"roles":[{"title":"","reportsTo":null,"isAdvisor":false}],"notes":[""]}
 
-${SHARED_RULES}`
+${SHARED_RULES}`)
 
-export const CONSTITUTION_DUTIES_SYSTEM = `You read the constitution of a student club for Platypus, the club's chief-of-staff assistant, and say what a few named positions are responsible for.
+export const CONSTITUTION_DUTIES_SYSTEM = withUntrustedDataRule(`You read the constitution of a student club for Platypus, the club's chief-of-staff assistant, and say what a few named positions are responsible for.
 Input JSON: {"text": "<the constitution, plain text>", "items": [{"name": "<exact position title>"}]}.
 
 For each item give duties: one or two short sentences copied or condensed from the text, starting with a verb ("Plans the weekly events and books venues."). Leave duties as an empty string when the text says nothing about it. Return every item once, with its exact name.
 
 Reply with JSON only: {"items":[{"name":"","duties":""}]}
 
-${SHARED_RULES}`
+${SHARED_RULES}`)
 
 /** The duties request names at most this many positions, so each answer is short enough to finish in time. */
 export const DUTY_BATCH = 6
