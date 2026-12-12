@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef } from "react"
 import { useStore } from "../../../data/store"
 import type { ConstitutionDoc } from "../../../components/setup/ConstitutionStep"
 import { callRetry } from "../../../lib/aiRetry"
-import { DUTY_BATCH, applyDuties, chunk, dutyItems, readLocally, relevantExcerpt, sanitizeDuties, sanitizeRead, structureFromRead, type ConstitutionRead } from "../../../lib/constitution"
+import { DUTY_BATCH, applyDuties, chunk, dutyItems, readLocally, requestExcerpt, sanitizeDuties, sanitizeRead, structureFromRead, type ConstitutionRead } from "../../../lib/constitution"
 import { saveLocalDoc } from "../../../lib/localDocs"
 import { useOnboardingDraft, type OnboardingDraft } from "../../draft"
 import { onboardingCopy } from "../../copy"
@@ -49,7 +49,7 @@ export async function runReading(doc: ConstitutionDoc, { aiEnabled, again = fals
   void saveLocalDoc({ id: "constitution", kind: "constitution", fileName: doc.fileName, text: doc.text, checksum: sum, savedAt: new Date().toISOString() })
   const done = (read: ConstitutionRead, note: string, retry: boolean) => { if (current()) write(sum, d => applyRead({ ...d, reading: { status: "ready", read, note, retry, pending: 0 } }, read)) }
   if (!aiEnabled) { const r = readLocally(doc.text); return done(r, r.source === "template" ? text.noTitles : text.aiOff, false) }
-  const excerpt = relevantExcerpt(doc.text, 40_000)
+  const excerpt = requestExcerpt(doc.text)
   const call = <T,>(body: Record<string, unknown>) => callRetry<T>("/setup/constitution", { text: excerpt, ...body }, current)
   let read: ConstitutionRead
   try { read = sanitizeRead(await call<unknown>({ part: "structure" }), "ai"); if (!read.roles.length) throw new Error("No positions found") }
