@@ -75,6 +75,20 @@ describe("creating an event with team leads", () => {
     expect(tasksOf(next, ops).find(node => node.stepKey === "plan")).toMatchObject({ ownerId: "maya", status: "accepted" })
     expect(tasksOf(next, ops).some(node => node.stepKey !== "plan" && node.ownerId === "jordan")).toBe(true)
   })
+  it("gives a template task on a team with no owner to that team's lead in the new event (Juanxi 2026-12-12)", () => {
+    const templates = getWorkflowTemplates(base).map(template => ({
+      ...template,
+      versions: template.versions.map(version => ({ ...version, steps: version.steps.map(step => step.key === "plan" ? { ...step, ownerRoleId: null } : step) })),
+    }))
+    const unset = { ...base, org: { ...base.org, workflowTemplates: templates } }
+    const chosen = create(unset, { [ops]: "maya" })
+    expect(tasksOf(chosen, ops).find(node => node.stepKey === "plan")).toMatchObject({ ownerId: "maya", status: "accepted" })
+    expect(chosen.events.find(item => item.id === "made:0")!.workflowRun!.snapshot.steps.find(step => step.key === "plan")).toMatchObject({ ownerRoleId: null, teamDefaultOwner: true })
+    // With no lead chosen, the team's default lead does it instead of leaving it unassigned.
+    expect(tasksOf(create(unset), ops).find(node => node.stepKey === "plan")).toMatchObject({ ownerId: "jordan", status: "accepted" })
+    // The saved template itself is unchanged.
+    expect(unset.org.workflowTemplates![0].versions[0].steps.find(step => step.key === "plan")!.teamDefaultOwner).toBeUndefined()
+  })
   it("keeps the workflow's owners when no leads are given, as the review card does", () => {
     const next = create(base)
     expect(next.events.find(item => item.id === "made:0")!.teamLeads).toBeUndefined()

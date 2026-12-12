@@ -29,7 +29,7 @@ export async function waitForDraftSave(page: Page) {
   await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
   await expect(status).not.toHaveText("Saving draft…")
 }
-/** Task Details keeps the less common fields (conditions, Team branch, Details, insert, delete) under Advanced. */
+/** Task Details keeps the less common fields (conditions, Team branch, Details, insert) under Advanced; Delete task is on the first level. */
 export async function openAdvanced(panel: Locator) {
   const section = panel.locator("details.wfb-advanced")
   await expect(section).toBeVisible()

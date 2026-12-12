@@ -11,7 +11,7 @@ import { createDisplayMilestoneGraph, createWorkflowMilestoneGraph, EVENT_DAY_CO
 import { withDefaultDeadlineGroups } from "../engine/deadlineGroups"
 import { sameJson } from "../lib/sameJson"
 import { customConditionsError, workflowQuestionSettingsError } from "../engine/eventQuestions"
-import { resolveTeamTaskOwners } from "./teamTaskOwner"
+import { resolveTeamTaskOwners, withTeamDefaultForUnsetOwners } from "./teamTaskOwner"
 import { holdsSeat } from "./seats"
 import { cleanTemplateRouteLinks } from "./routeDependencyCleanup"
 
@@ -398,6 +398,7 @@ export function instantiateWorkflowTemplate(s: DemoState, event: Event, selectio
   if (problem) return fail(problem)
   const { teams, teamIds, stepTeams } = executionTeamSnapshot(s, version)
   const snapshot = { ...copy(version), teams, teamMap: { version: 1 as const, workflowId: selection.templateId, stepTeams } }
+  snapshot.steps = withTeamDefaultForUnsetOwners(snapshot.steps, Object.fromEntries(Object.entries(stepTeams).filter(([, teamId]) => teamIds.has(teamId))))
   // The event length chosen at creation (DECISIONS §11.14), stored as the event days of the copy, exactly as its "Event lasts" stores
   // them later: a version without a milestone graph gets the graph Edit flow shows for it (runMilestoneGraph), only when it needs multiple days; one day on such a version leaves the copy as it always was.
   if (selection.eventDays !== undefined) {

@@ -8,6 +8,7 @@ import { WorkflowBuilder } from "./WorkflowBuilder"
 import { adoptDeadlineGroups, withDefaultDeadlineGroups } from "../../engine/deadlineGroups"
 import { createWorkflowMilestoneGraph, workflowMilestoneSteps } from "../../engine/workflowMilestones"
 import type { BuilderSnapshot } from "./model"
+import { EVENT_STEPS } from "../../engine/playbooks"
 
 const teams = [{ id: "events", name: "Events team" }, { id: "marketing", name: "Marketing team" }]
 const task = (key: string, dependsOn: string[] = []): StepTemplate => ({ key, title: key, fn: "programs", ownerRoleId: "r-events", phase: "prepare", placement: { branchId: "speaker", order: 0 }, stepKind: "situation", cond: "speaker", estDays: 1, tier: "light", dependsOn, why: "Do the work", source: "Manual", custom: true, anchor: { kind: "target", days: 7, unit: "calendar", label: "Human target" } })
@@ -262,14 +263,19 @@ describe("manual workflow builder", () => {
     expect(advancedSection.open).toBe(false)
     const ordered = [
       within(details).getByLabelText("Task name"), within(details).getByRole("group", { name: "Team" }), within(details).getByLabelText("Finish by (T±)"),
-      within(details).getByLabelText("Who does it"), within(details).getByLabelText("Days of work"),
+      within(details).getByText(/^Owner: /), within(details).getByLabelText("Days of work"),
     ]
+    // A template asks for no person (Juanxi 2026-12-12); Delete task is on the first level, after Advanced.
+    expect(within(details).queryByLabelText("Who does it")).toBeNull()
+    const remove = within(details).getByRole("button", { name: "Delete task" })
+    expect(advancedSection.contains(remove)).toBe(false)
+    expect(advancedSection.compareDocumentPosition(remove) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     for (const element of ordered) expect(advancedSection.contains(element)).toBe(false)
     for (let index = 1; index < ordered.length; index++) expect(ordered[index - 1].compareDocumentPosition(ordered[index]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(within(details).getByText(/^Preview target: /)).toBeTruthy()
     advanced()
     for (const label of ["Team branch", "Details"]) expect(advancedSection.contains(within(details).getByLabelText(label))).toBe(true)
-    for (const name of ["Add before", "Add next", "Delete task"]) expect(advancedSection.contains(within(details).getByRole("button", { name }))).toBe(true)
+    for (const name of ["Add before", "Add next"]) expect(advancedSection.contains(within(details).getByRole("button", { name }))).toBe(true)
     // B sits in the Speaker situation: "Only if …" Speaker, merged from the former "Required when".
     const create = within(details).getByRole("group", { name: "When this task applies" })
     expect(advancedSection.contains(create)).toBe(true)
@@ -280,8 +286,64 @@ describe("manual workflow builder", () => {
     fireEvent.click(within(create).getByRole("button", { name: "Always" }))
     expect(latest.steps.find(step => step.key === "B")?.placement?.branchId).toBe("main")
     expect(within(details).queryByLabelText("Only if")).toBeNull()
-    fireEvent.change(screen.getByLabelText("Who does it"), { target: { value: "r-mkt" } })
-    expect(latest.steps.find(step => step.key === "B")).toMatchObject({ ownerRoleId: "r-mkt", fn: "marketing" })
+    // An older fixed owner still shows and can be switched to the team's lead.
+    expect(within(details).getByText(/^Owner: Jordan Patel \(Events lead\)\./)).toBeTruthy()
+    fireEvent.click(within(details).getByRole("button", { name: "Use team lead" }))
+    expect(latest.steps.find(step => step.key === "B")).toMatchObject({ ownerRoleId: null, teamDefaultOwner: true })
+    expect(within(details).getByText("Owner: picked when you create an event. The team lead is suggested.")).toBeTruthy()
+  })
+
+  describe("Delete task (Juanxi 2026-12-12)", () => {
+    it("asks first from the first-level button; Cancel keeps the task and Undo brings a deleted one back", () => {
+      show()
+      fireEvent.click(screen.getByRole("button", { name: "Edit B" }))
+      fireEvent.click(within(screen.getByTestId("workflow-builder-details")).getByRole("button", { name: "Delete task" }))
+      let dialog = screen.getByRole("dialog", { name: "Delete this task?" })
+      expect(within(dialog).getByText("Are you sure you want to delete “B”? You can undo this.")).toBeTruthy()
+      fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }))
+      expect(screen.queryByRole("dialog")).toBeNull()
+      expect(latest.steps.map(step => step.key)).toEqual(["A", "B"])
+      fireEvent.click(within(screen.getByTestId("workflow-builder-details")).getByRole("button", { name: "Delete task" }))
+      dialog = screen.getByRole("dialog", { name: "Delete this task?" })
+      fireEvent.click(within(dialog).getByRole("button", { name: "Delete" }))
+      expect(latest.steps.map(step => step.key)).toEqual(["A"])
+      expect(screen.queryByRole("dialog")).toBeNull()
+      fireEvent.click(screen.getByRole("button", { name: "Undo edit" }))
+      expect(latest.steps.map(step => step.key)).toEqual(["A", "B"])
+    })
+
+    it("opens the same confirmation on Backspace or Delete, but not while typing or with a modifier key", () => {
+      show()
+      fireEvent.click(screen.getByRole("button", { name: "Edit B" }))
+      const name = screen.getByLabelText("Task name")
+      fireEvent.keyDown(name, { key: "Backspace" })
+      fireEvent.keyDown(document.body, { key: "Backspace", metaKey: true })
+      expect(screen.queryByRole("dialog")).toBeNull()
+      fireEvent.keyDown(document.body, { key: "Backspace" })
+      fireEvent.click(within(screen.getByRole("dialog", { name: "Delete this task?" })).getByRole("button", { name: "Cancel" }))
+      fireEvent.keyDown(screen.getByRole("button", { name: "Edit B" }), { key: "Delete" })
+      fireEvent.click(within(screen.getByRole("dialog", { name: "Delete this task?" })).getByRole("button", { name: "Delete" }))
+      expect(latest.steps.map(step => step.key)).toEqual(["A"])
+    })
+
+    it("explains why a school task cannot be deleted, from the key or the disabled button", () => {
+      const school = EVENT_STEPS.find(step => step.ruleIds?.length)!
+      show([task("A"), { ...task("S"), title: "School step", ruleIds: school.ruleIds }])
+      fireEvent.click(screen.getByRole("button", { name: "Edit School step" }))
+      expect((within(screen.getByTestId("workflow-builder-details")).getByRole("button", { name: "Delete task" }) as HTMLButtonElement).disabled).toBe(true)
+      fireEvent.keyDown(document.body, { key: "Backspace" })
+      const dialog = screen.getByRole("dialog", { name: "This task can't be deleted" })
+      expect(within(dialog).queryByRole("button", { name: "Delete" })).toBeNull()
+      fireEvent.click(within(dialog).getByRole("button", { name: "OK" }))
+      expect(latest.steps.map(step => step.key)).toEqual(["A", "S"])
+    })
+
+    it("has no Backspace shortcut in an event's own flow", () => {
+      render(<RailProvider><WorkflowBuilder state={seeded} steps={[task("A"), task("B")]} stepTeams={{ A: "events", B: "events" }} teams={teams} policy="custom" event={{ ...seeded.events[0] }} onChange={() => true} /><Details /></RailProvider>)
+      fireEvent.click(screen.getByRole("button", { name: "Edit B" }))
+      fireEvent.keyDown(document.body, { key: "Backspace" })
+      expect(screen.queryByRole("dialog")).toBeNull()
+    })
   })
 
   it("changes the team with Team buttons, moving the task to that team's branch", () => {
@@ -480,10 +542,9 @@ describe("manual workflow builder", () => {
       // Not copied from the row's last task (Secretary), and not left empty.
       expect(fresh).toMatchObject({ ownerRoleId: null, teamDefaultOwner: true, dependsOn: [] })
       expect(fresh.cond).toBeUndefined()
-      const who = screen.getByLabelText("Who does it") as HTMLSelectElement
-      expect(who.selectedOptions[0].textContent).toBe("Team default")
-      expect(screen.getByText("Team lead: Jordan Patel (Events lead).")).toBeTruthy()
-      expect([...who.querySelectorAll("optgroup")].map(group => group.label)).toEqual(["Events team", "Marketing team", "Other roles"])
+      // People are picked when an event is created; the template names no one.
+      expect(screen.queryByLabelText("Who does it")).toBeNull()
+      expect(screen.getByText("Owner: picked when you create an event. The team lead is suggested.")).toBeTruthy()
       expect(screen.queryByText("No lead set")).toBeNull()
     })
 
@@ -497,24 +558,34 @@ describe("manual workflow builder", () => {
       const fresh = latest.steps.find(step => step.title === "Post on Instagram")!
       expect(fresh).toMatchObject({ ownerRoleId: null, teamDefaultOwner: true })
       fireEvent.click(screen.getByRole("button", { name: "Edit Post on Instagram" }))
-      expect(screen.getByText("Staffed team fallback: Maya Chen (Treasurer).")).toBeTruthy()
-      expect((screen.getByLabelText("Who does it") as HTMLSelectElement).selectedOptions[0].textContent).toBe("Team default")
+      expect(screen.getByText("Owner: picked when you create an event. The team lead is suggested.")).toBeTruthy()
     })
 
-    it("moving a task to another team preserves explicit owners and resolves the new team default", () => {
+    it("moving a template task to another team hands it to that team's default owner, and Undo restores the old owner", () => {
       show([{ ...task("A"), ownerRoleId: null, teamDefaultOwner: true }, owned("B", "r-sec", "secretary")], led)
       fireEvent.click(screen.getByRole("button", { name: "Edit A" }))
       fireEvent.click(within(screen.getByRole("group", { name: "Team" })).getByRole("button", { name: "Marketing team" }))
       expect(latest.steps.find(step => step.key === "A")).toMatchObject({ ownerRoleId: null, teamDefaultOwner: true })
-      expect(screen.getByText("Staffed team fallback: Maya Chen (Treasurer).")).toBeTruthy()
       fireEvent.click(screen.getByRole("button", { name: "Edit B" }))
+      expect(screen.getByText(/^Owner: Priya .*\(Secretary\)\./)).toBeTruthy()
       fireEvent.click(within(screen.getByRole("group", { name: "Team" })).getByRole("button", { name: "Marketing team" }))
-      // The Secretary was picked by hand, so it stays.
-      expect(latest.steps.find(step => step.key === "B")?.ownerRoleId).toBe("r-sec")
+      // An Events-team Secretary no longer fits a Marketing task: the task follows the Marketing default.
+      expect(latest.steps.find(step => step.key === "B")).toMatchObject({ ownerRoleId: null, teamDefaultOwner: true })
       fireEvent.click(screen.getByRole("button", { name: "Undo edit" }))
+      expect(latest.steps.find(step => step.key === "B")).toMatchObject({ ownerRoleId: "r-sec" })
       fireEvent.click(screen.getByRole("button", { name: "Undo edit" }))
       expect(latest.stepTeams.A).toBe("events")
       expect(latest.steps.find(step => step.key === "A")?.teamDefaultOwner).toBe(true)
+    })
+
+    it("an event's own flow keeps Who does it, with the task's team listed first", () => {
+      const event = { ...seeded.events[0], teamLeads: {} }
+      render(<RailProvider><WorkflowBuilder state={led} steps={[{ ...task("A"), ownerRoleId: null, teamDefaultOwner: true }]} stepTeams={{ A: "marketing" }} teams={teams} policy="custom" event={event} onChange={() => true} /><Details /></RailProvider>)
+      fireEvent.click(screen.getByRole("button", { name: "Edit A" }))
+      const who = screen.getByLabelText("Who does it") as HTMLSelectElement
+      expect(who.selectedOptions[0].textContent).toBe("Team default")
+      expect([...who.querySelectorAll("optgroup")].map(group => group.label)).toEqual(["Marketing team", "Events team", "Other roles"])
+      expect(screen.getByText("Staffed team fallback: Maya Chen (Treasurer).")).toBeTruthy()
     })
   })
 

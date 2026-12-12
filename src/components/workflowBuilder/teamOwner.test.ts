@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { resolveTeamTaskOwners } from "../../data/teamTaskOwner"
+import { resolveTeamTaskOwners, withTeamDefaultForUnsetOwners } from "../../data/teamTaskOwner"
 import type { StepTemplate } from "../../data/types"
 import { seedDemo } from "../../data/seed"
 import type { BuilderSnapshot } from "./model"
@@ -37,10 +37,19 @@ describe("team default owner (DECISIONS §6a)", () => {
     expect(resolveTeamTaskOwners(state, moved.steps, moved.stepTeams).map(item => item.ownerRoleId)).toEqual(["r-events", "r-fin"])
   })
 
+  it("at event creation, a team task with no owner follows the team default; fixed owners and teamless tasks stay", () => {
+    const steps = [step("unset", null), { ...step("missing", null), ownerRoleId: undefined }, step("fixed", "r-sec"), step("teamless", null)]
+    const marked = withTeamDefaultForUnsetOwners(steps, { unset: "fin", missing: "ops", fixed: "fin" })
+    expect(marked.map(item => [item.key, item.ownerRoleId ?? null, item.teamDefaultOwner ?? false])).toEqual([["unset", null, true], ["missing", null, true], ["fixed", "r-sec", false], ["teamless", null, false]])
+    expect(marked[2]).toBe(steps[2])
+  })
+
   it("labels each choice with the person and the role, grouped by team", () => {
     expect(ownerOptionLabel(state, "r-events")).toBe("Jordan Patel (Events lead)")
     const open = { ...state, roles: state.roles.map(role => role.id === "r-sec" ? { ...role, holderId: null } : role) }
     expect(ownerOptionLabel(open, "r-sec")).toBe("Open seat (Secretary)")
     expect(ownerGroups(context)).toEqual([{ label: "Operations", roleIds: ["r-events", "r-sec"] }, { label: "Finance", roleIds: ["r-fin", "r-mkt"] }, { label: "Other roles", roleIds: ["r-pres"] }])
+    // A task's own team comes first; the rest keep team order.
+    expect(ownerGroups(context, "fin").map(group => group.label)).toEqual(["Finance", "Operations", "Other roles"])
   })
 })
