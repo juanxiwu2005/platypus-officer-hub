@@ -21,6 +21,8 @@ Findings: Send was off because the note had fewer than 10 characters, not becaus
 
 - Resend assignment email (Claude thread "Resend for Platypus", 2026-12-11): `netlify/lib/assignmentEmail.mts`, `netlify/functions/assignment-email.mts`, `src/server/assignmentEmail.test.ts`, `docs/server-migration/ASSIGNMENT_EMAIL.md`. It rebases before each push and touches no other thread's files.
 
+- Feature tour (Claude thread "Platypus onboarding animation", 2026-12-12): a ten-slide animated tour that introduces every page. It opens once per browser on the first visit (never in automated browsers or unit tests), from "Take the tour" under Settings in the side navigation, or from a link with `?tour=1`. Owns `src/components/tour/*`, `src/styles/tr-01-feature-tour.css`, `src/test/featureTour.test.tsx` and `e2e/feature-tour.spec.ts`; one line each in `src/components/Layout.tsx` (mount), `src/components/chrome/SideNav.tsx` (button) and `src/styles/index.css` (import), and the `tr-` pattern in `.stylelintrc.json`. When a page is added or renamed, update `src/components/tour/tourSlides.ts` (a unit test fails if a navigation page has no slide).
+
 ### Parallel Playbook thread (from 2026-12-11)
 
 A second Claude thread works on the Playbook community library and the preset ASU Playbook on the same branch. It pulls and rebases before every push and never force-pushes. It owns these files; the fix queue above does not edit them without asking:

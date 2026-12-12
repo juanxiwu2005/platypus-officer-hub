@@ -8,6 +8,7 @@ import { PlaybookReviewDot } from "../settings/PlaybookReviewDot"
 import { myOpenWorkCount } from "../../data/myWork"
 import { myHandoverActions, myIncomingRoleId, visibleHandoverRoleIds } from "../../lib/handoverSteps"
 import { prefersReducedMotion } from "../../lib/motion"
+import { TourButton } from "../tour/TourButton"
 
 /**
  * Primary pages include Team. More only renders when it has active items; archived Partners and Help have no navigation entry.
@@ -68,6 +69,7 @@ export function SideNav() {
           {p.path === "/settings" && <PlaybookReviewDot count={reviewCount} testId="nav-playbook-review" />}
         </NavLink>
       ))}
+      <TourButton />
     </nav>
   )
 }
