@@ -62,7 +62,7 @@ describe("admin dashboard", () => {
     await screen.findByRole("heading", { name: c.overview })
     const calls = fetcher.mock.calls as unknown as [string, RequestInit][]
     expect(calls[0][1].headers).toEqual({ authorization: "Bearer fictional-admin-token" })
-    const summaryUrl = new URL(calls[1][0], "https://platypus.example.test")
+    const summaryUrl = calls.map(([u]) => new URL(u, "https://platypus.example.test")).find(u => u.searchParams.get("view") === "summary")!
     expect(summaryUrl.searchParams.get("view")).toBe("summary")
     const from = Date.parse(`${summaryUrl.searchParams.get("from")}T00:00:00Z`)
     const to = Date.parse(`${summaryUrl.searchParams.get("to")}T00:00:00Z`)
@@ -131,5 +131,23 @@ describe("admin dashboard", () => {
       ? reply({ ok: false, reason: "not_set_up", message: "x" }, 503) : undefined))
     render(<AdminDashboard token={token} />)
     expect((await screen.findByRole("alert")).textContent).toBe(c.notSetUp)
+  })
+})
+
+describe("reported answers", () => {
+  const reports = [
+    { clubId: "c1", clubName: "Robotics Club", isTest: false, source: "ask", id: "f1", on: "2026-12-10", done: false, question: "When is the budget due?", answer: "Friday.", reason: null, note: null, reporter: "p_1" },
+    { clubId: "c1", clubName: "Robotics Club", isTest: false, source: "playbook", id: "r1", on: "2026-12-09", done: false, question: "Who books rooms?", answer: "The VP.", reason: "outdated", note: "It moved to the events lead.", reporter: "p_2" },
+    { clubId: "c2", clubName: "Chess Club", isTest: true, source: "ask", id: "f2", on: "2026-12-01", done: true, question: "Old question", answer: "Old answer", reason: null, note: null, reporter: null },
+  ]
+  it("lists open reports from every club and shows resolved ones on request", async () => {
+    vi.stubGlobal("fetch", adminFetch(url => url.searchParams.get("view") === "reports" ? reply({ ok: true, reports, truncated: false }) : undefined))
+    render(<AdminDashboard token={token} />)
+    expect((await screen.findByTestId("admin-reports-count")).textContent).toBe("2 open of 3.")
+    expect(screen.getByText("When is the budget due?")).toBeTruthy()
+    expect(screen.getByText("Outdated: It moved to the events lead.")).toBeTruthy()
+    expect(screen.queryByText("Old question")).toBeNull()
+    fireEvent.click(screen.getByTestId("admin-reports-done"))
+    expect(screen.getByText("Old question")).toBeTruthy()
   })
 })

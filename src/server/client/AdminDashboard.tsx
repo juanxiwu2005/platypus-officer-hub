@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useId, useState, type CSSProperties, type ReactNode } from "react"
 import { EXPORT_ROW_LIMIT, type AdminSummary, type ExportKind } from "../usage/contract"
+import type { AdminReport } from "../usage/admin"
 import { fill, serverCopy } from "./copy"
 import "../../styles/admin.css"
 
@@ -144,10 +145,58 @@ export function AdminDashboard({ token, backHref = "#/" }: { token: () => Promis
       <p role="status" className="admin-muted admin-download-note">{download}</p>
     </section>
 
+    <Reports get={get} includeTest={includeTest} club={club} />
+
     {load.kind === "loading" && <p role="status">{c.loading}</p>}
     {load.kind === "failed" && <p role="alert">{load.message}</p>}
     {load.kind === "ready" && <Report summary={load.summary} />}
   </main></div>
+}
+
+type ReportsLoad = { kind: "loading" } | { kind: "failed" } | { kind: "ready"; reports: AdminReport[]; truncated: boolean }
+
+/** Every "This is wrong" report on Ask and Playbook answers across clubs, open ones first. The date range does not apply. */
+function Reports({ get, includeTest, club }: { get: (params: Record<string, string>, signal?: AbortSignal) => Promise<Response>; includeTest: boolean; club: string }) {
+  const [load, setLoad] = useState<ReportsLoad>({ kind: "loading" })
+  const [showDone, setShowDone] = useState(false)
+  useEffect(() => {
+    const controller = new AbortController()
+    setLoad({ kind: "loading" })
+    void (async () => {
+      try {
+        const res = await get({ view: "reports", ...(includeTest ? { test: "1" } : {}), ...(club ? { club } : {}) }, controller.signal)
+        if (controller.signal.aborted) return
+        if (!res.ok) { setLoad({ kind: "failed" }); return }
+        const body = await res.json() as { reports?: AdminReport[]; truncated?: boolean }
+        setLoad({ kind: "ready", reports: body.reports ?? [], truncated: !!body.truncated })
+      } catch {
+        if (!controller.signal.aborted) setLoad({ kind: "failed" })
+      }
+    })()
+    return () => controller.abort()
+  }, [get, includeTest, club])
+  const r = c.reports
+  return <Section title={r.title} wide>
+    {load.kind === "loading" && <p role="status">{c.loading}</p>}
+    {load.kind === "failed" && <p role="alert">{c.failed}</p>}
+    {load.kind === "ready" && (() => {
+      const open = load.reports.filter(x => !x.done).length
+      const shown = showDone ? load.reports : load.reports.filter(x => !x.done)
+      return <>
+        <p className="admin-muted" data-testid="admin-reports-count">{fill(r.count, { open: num(open), all: num(load.reports.length) })}{load.truncated ? ` ${r.truncated}` : ""}</p>
+        <label className="admin-check">
+          <input type="checkbox" checked={showDone} onChange={e => setShowDone(e.target.checked)} data-testid="admin-reports-done" />
+          {r.showDone}
+        </label>
+        <Table caption={r.title} numeric={99} headers={[r.on, r.club, r.source, r.question, r.answer, r.why, r.status]}
+          rows={shown.map(x => ({ key: `${x.clubId}/${x.source}/${x.id}`, cells: [
+            x.on, x.isTest ? `${x.clubName} (${c.test})` : x.clubName, r.sources[x.source], x.question ?? "—", x.answer ?? "—",
+            [x.reason ? r.reasons[x.reason as keyof typeof r.reasons] ?? x.reason : null, x.note].filter(Boolean).join(": ") || "—",
+            x.done ? r.done : r.open,
+          ] }))} />
+      </>
+    })()}
+  </Section>
 }
 
 function Labeled({ label, children }: { label: string; children: (id: string) => ReactNode }) {

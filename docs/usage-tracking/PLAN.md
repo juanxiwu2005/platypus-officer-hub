@@ -30,7 +30,7 @@ Open and click tracking is a Resend domain setting. Account and sign-in emails m
 
 There is no shared password. The owner signs in with his own account; `public.platform_admins` lists who may open `#/admin` and `/api/admin/usage`. Rows are added by hand (see the migration header). Claude reads the same data through the database tools.
 
-The dashboard shows totals, weekly activity, clubs, pages, features, accepted actions, task flow (assigned to claimed, claimed to done, gap between actions, per workflow step), the email funnel, retention (day 1, 7, 14), hour-of-week activity, devices and onboarding. Downloads: `events`, `sessions`, `emails`, `tasks` (CSV, up to 25,000 rows each, account and seat ids replaced by salted hashes, formula injection neutralised).
+The dashboard shows totals, weekly activity, clubs, pages, features, accepted actions, task flow (assigned to claimed, claimed to done, gap between actions, per workflow step), the email funnel, retention (day 1, 7, 14), hour-of-week activity, devices and onboarding. A "Reported answers" table (`view=reports`) lists every "This is wrong" report on Ask answers (`clubs.state.feedback`) and Playbook answers (`clubs.state.playbook.reports`) across clubs, open ones first, with the question, the answer, the reason and the member's note; reporters are pseudonymized. Downloads: `events`, `sessions`, `emails`, `tasks` (CSV, up to 25,000 rows each, account and seat ids replaced by salted hashes, formula injection neutralised).
 
 ## Privacy policy
 

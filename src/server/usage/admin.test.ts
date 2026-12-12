@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest"
 import type { DemoState } from "../../data/types"
 import { EXPORT_ROW_LIMIT, type AdminQuery, type AdminSummary } from "./contract"
-import { csvCell, handleAdminUsage, parseRange, personPseudonym, toCsv, userPseudonym, type AdminDb, type AdminReply } from "./admin"
+import { askQuestion, csvCell, handleAdminUsage, parseRange, personPseudonym, toCsv, userPseudonym, type AdminDb, type AdminReply } from "./admin"
 
 const ADMIN = "11111111-1111-4111-8111-111111111111"
 const MEMBER = "22222222-2222-4222-8222-222222222222"
@@ -222,5 +222,43 @@ describe("exports", () => {
     expect(loadClubState).toHaveBeenCalledExactlyOnceWith(CLUB)
     expect(clubIds).not.toHaveBeenCalled()
     expect(reply.text).toBe("club_id,task_id,title,status,template_id,step_key,owner,created_on,assigned_on,completed_on,club_deadline\r\n")
+  })
+})
+
+describe("reported answers", () => {
+  const state = {
+    feedback: [
+      { id: "f1", outputId: "ask:When is it: really?:Friday at noon", text: "Friday at noon. Bring the form.", reportedBy: "p-ana", on: "2026-12-10", resolved: false },
+      { id: "f2", outputId: "ask:Old:Yes", text: "Yes", reportedBy: "p-ana", on: "2026-12-01", resolved: true },
+    ],
+    playbook: {
+      questions: [{ id: "q1", text: "Who books rooms?" }],
+      answers: [{ id: "a1", questionId: "q1", text: "The VP books rooms." }],
+      reports: [{ id: "r1", answerId: "a1", reason: "outdated", note: "The events lead does it now.", by: "p-ben", on: "2026-12-11" }],
+    },
+  } as unknown as DemoState
+  const clubs = [{ id: CLUB, name: "Fictional Robotics Club", is_test: true }]
+
+  it("splits an Ask output id at the answer, even when the question has a colon", () => {
+    expect(askQuestion("ask:When is it: really?:Friday at noon", "Friday at noon. Bring the form.")).toBe("When is it: really?")
+    expect(askQuestion("rule:R01", "x")).toBeNull()
+  })
+
+  it("lists Ask and Playbook reports across clubs, open first and newest first, with pseudonymous reporters", async () => {
+    const db = fakeDb({ loadClubState: vi.fn(async () => state), clubIds: vi.fn(async () => clubs) })
+    const body = jsonOf(await call(db, { view: "reports", test: "1" })).body as { reports: Record<string, unknown>[]; truncated: boolean }
+    expect(db.clubIds).toHaveBeenCalledWith(true)
+    expect(body.truncated).toBe(false)
+    expect(body.reports.map(r => r.id)).toEqual(["r1", "f1", "f2"])
+    expect(body.reports[0]).toMatchObject({ source: "playbook", question: "Who books rooms?", answer: "The VP books rooms.", reason: "outdated", note: "The events lead does it now.", done: false, clubName: "Fictional Robotics Club" })
+    expect(body.reports[1]).toMatchObject({ source: "ask", question: "When is it: really?", answer: "Friday at noon. Bring the form." })
+    expect(body.reports[1].reporter).toBe(personPseudonym(SALT, CLUB, "p-ana"))
+    expect(JSON.stringify(body)).not.toContain("p-ben")
+  })
+
+  it("refuses reports to a non-admin", async () => {
+    const db = fakeDb({ loadClubState: vi.fn(async () => state), clubIds: vi.fn(async () => clubs) })
+    expect(jsonOf(await call(db, { view: "reports" }, "member-token")).status).toBe(403)
+    expect(db.loadClubState).not.toHaveBeenCalled()
   })
 })

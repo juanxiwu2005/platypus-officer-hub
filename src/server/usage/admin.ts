@@ -7,6 +7,7 @@ import { EXPORT_KINDS, EXPORT_ROW_LIMIT, type AdminQuery, type ExportKind, type 
  *   GET ?view=me                                         { ok, admin: true, email } for a platform admin
  *   GET ?view=summary&from=&to=&test=1&club=<uuid>       AdminSummary (dates are America/Phoenix days, both inclusive)
  *   GET ?view=export&kind=events|sessions|emails|tasks   CSV download with the same filters
+ *   GET ?view=reports&test=1&club=<uuid>                 every "This is wrong" report on Ask answers and Playbook answers, newest first
  * Everyone who is not a platform admin gets 403 not_admin and learns nothing else. Exports replace account and member ids with
  * salted pseudonyms; club ids stay so rows can be grouped by club.
  */
@@ -121,6 +122,87 @@ export function taskRows(clubId: string, state: DemoState, salt: string): Record
   }))
 }
 
+/** One "This is wrong" report, read from a club's saved state (Ask: state.feedback; Playbook: state.playbook.reports). */
+export interface AdminReport {
+  clubId: string
+  clubName: string
+  isTest: boolean
+  source: "ask" | "playbook" | "other"
+  id: string
+  /** The day the member reported it (the club's own date). */
+  on: string
+  /** True once the club resolved or reviewed it. */
+  done: boolean
+  question: string | null
+  answer: string | null
+  /** Playbook only: outdated, untrue, missing or other. */
+  reason: string | null
+  /** Playbook only: the member's own note, if any. */
+  note: string | null
+  reporter: string | null
+}
+export const REPORT_LIMIT = 500
+const cut = (text: string | null | undefined, max = 1_000) => (typeof text === "string" && text ? text.slice(0, max) : null)
+
+/**
+ * Split an Ask output id ("ask:<question>:<answer start>", src/components/rail/AnswerCard.tsx) into the question, using the stored
+ * answer text to find where the question ends (a question may itself contain a colon).
+ */
+export function askQuestion(outputId: string, answer: string): string | null {
+  if (!outputId.startsWith("ask:")) return null
+  const rest = outputId.slice(4)
+  for (let i = rest.indexOf(":"); i >= 0; i = rest.indexOf(":", i + 1)) {
+    const tail = rest.slice(i + 1)
+    if (tail && answer.startsWith(tail)) return rest.slice(0, i)
+  }
+  const last = rest.lastIndexOf(":")
+  return last > 0 ? rest.slice(0, last) : rest
+}
+
+/**
+ * The reports of one club. Answer texts and the members' notes are the club's own saved data, which the platform owner may read to
+ * fix wrong AI and Playbook answers (owner decision, 2026-12-12); reporters are pseudonymized like the exports.
+ */
+export function clubReports(club: AdminClub, state: DemoState, salt: string): AdminReport[] {
+  const base = { clubId: club.id, clubName: club.name, isTest: club.is_test }
+  const who = (person: string | null | undefined) => (person ? personPseudonym(salt, club.id, person) : null)
+  const rows: AdminReport[] = (state.feedback ?? []).map(f => ({
+    ...base,
+    source: f.outputId?.startsWith("ask:") ? "ask" : "other",
+    id: f.id,
+    on: f.on,
+    done: !!f.resolved,
+    question: cut(askQuestion(f.outputId ?? "", f.text ?? "")),
+    answer: cut(f.text),
+    reason: null,
+    note: null,
+    reporter: who(f.reportedBy),
+  }))
+  const playbook = state.playbook
+  for (const r of playbook?.reports ?? []) {
+    const answer = playbook?.answers?.find(a => a.id === r.answerId)
+    const question = answer ? playbook?.questions?.find(q => q.id === answer.questionId) : undefined
+    rows.push({
+      ...base, source: "playbook", id: r.id, on: r.on, done: !!r.reviewedOn,
+      question: cut(question?.text), answer: cut(answer?.text), reason: r.reason ?? null, note: cut(r.note, 500), reporter: who(r.by),
+    })
+  }
+  return rows
+}
+
+async function allReports(q: AdminQuery, db: AdminDb, salt: string): Promise<{ reports: AdminReport[]; truncated: boolean }> {
+  if (!db.loadClubState || !db.clubIds) return { reports: [], truncated: false }
+  const clubs = (await db.clubIds(q.includeTest)).filter(c => !q.clubId || c.id === q.clubId)
+  const reports: AdminReport[] = []
+  for (const club of clubs) {
+    const state = await db.loadClubState(club.id)
+    if (state) reports.push(...clubReports(club, state, salt))
+  }
+  // Open reports first, then newest first.
+  reports.sort((a, b) => Number(a.done) - Number(b.done) || (a.on < b.on ? 1 : a.on > b.on ? -1 : 0))
+  return { reports: reports.slice(0, REPORT_LIMIT), truncated: reports.length > REPORT_LIMIT }
+}
+
 async function exportRows(kind: ExportKind, q: AdminQuery, db: AdminDb, salt: string): Promise<{ rows: Record<string, Cell>[]; truncated: boolean; columns?: string[] }> {
   const rows: Record<string, Cell>[] = []
   if (kind === "tasks") {
@@ -151,7 +233,7 @@ export async function handleAdminUsage(req: AdminRequest, db: AdminDb, opts: { s
 
   const view = req.query.get("view") ?? "summary"
   if (view === "me") return ok({ admin: true, email: user.email })
-  if (view !== "summary" && view !== "export") return failed(400, "invalid", "Unknown view.")
+  if (view !== "summary" && view !== "export" && view !== "reports") return failed(400, "invalid", "Unknown view.")
 
   const range = parseRange(req.query, req.now)
   if (!range.ok) return failed(400, "invalid", range.message)
@@ -160,6 +242,8 @@ export async function handleAdminUsage(req: AdminRequest, db: AdminDb, opts: { s
   const q: AdminQuery = { from: range.from, to: range.to, includeTest: req.query.get("test") === "1", clubId: club }
 
   if (view === "summary") return ok({ summary: await db.adminSummary(q) })
+  // Reports are read whole from each club's state; the date range does not apply.
+  if (view === "reports") return ok(await allReports(q, db, opts.salt))
 
   const kind = req.query.get("kind") as ExportKind | null
   if (!kind || !(EXPORT_KINDS as readonly string[]).includes(kind)) return failed(400, "invalid", "Choose events, sessions, emails or tasks.")
