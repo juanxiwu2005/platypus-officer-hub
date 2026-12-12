@@ -154,5 +154,23 @@
     "line": "const EVENT_DATE_RE = /\\b(?:change|move|reschedule|push|shift|set|update)\\b.*\\b(?:date|event|it|to)\\b|\u6539.*(?:\u65e5\u671f|\u65f6\u95f4)|\u63a8\u8fdf|\u5ef6\u671f\u5230/i",
     "count": 1,
     "reason": "Existing Chinese-language intent recognition patterns."
+  },
+  {
+    "path": "src/lib/knowledgeSearch.ts",
+    "line": "  [/^\\s*who\\b|\\bwho (?:can|may|must|should|is allowed|approves|signs|submits)\\b|\u8c01/i, [\"only\", \"officer\", \"advisor\", \"member\", \"president\", \"three\", \"eligible\", \"allowed\"]],",
+    "count": 1,
+    "reason": "Functional search data: Chinese question words (who) so a question typed in Chinese still finds the matching rule passages."
+  },
+  {
+    "path": "src/lib/knowledgeSearch.ts",
+    "line": "  [/^\\s*(?:when|how (?:far|long|soon|early|late))\\b|\\bdeadline\\b|\\bdue\\b|\\bhow many (?:days|weeks)\\b|\u4ec0\u4e48\u65f6\u5019|\u622a\u6b62|\u63d0\u524d/i, [\"before\", \"day\", \"week\", \"deadline\", \"due\", \"least\", \"advance\"]],",
+    "count": 1,
+    "reason": "Functional search data: Chinese question words (when, deadline, how early) so a question typed in Chinese still finds the matching rule passages."
+  },
+  {
+    "path": "src/lib/knowledgeSearch.ts",
+    "line": "  [/\\bhow much\\b|\\bcost\\b|\\bfee\\b|\\bprice\\b|\\bcap\\b|\\bmaximum\\b|\u591a\u5c11\u94b1|\u4e0a\u9650/i, [\"fee\", \"cost\", \"amount\", \"maximum\", \"per\", \"cap\", \"up\"]],",
+    "count": 1,
+    "reason": "Functional search data: Chinese question words (how much, cap) so a question typed in Chinese still finds the matching rule passages."
   }
 ]
