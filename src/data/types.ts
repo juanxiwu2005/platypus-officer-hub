@@ -218,7 +218,8 @@ export interface WorkflowMilestoneGraph {
 }
 
 /** Event form order and which optional questions appear before More conditions. */
-export interface WorkflowQuestionSetting { id: string; common: boolean }
+/** `removed` hides a built-in question from this workflow; a task that uses it again still gets it asked. */
+export interface WorkflowQuestionSetting { id: string; common: boolean; removed?: true }
 
 export interface WorkflowTemplateContent {
   /** Optional, version-scoped multi-day authoring graph. Historical templates remain unchanged. */

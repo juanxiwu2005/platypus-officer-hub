@@ -23,6 +23,8 @@ export interface Question {
   options?: QuestionOption[]
   section: QuestionSection
   common?: boolean
+  /** A built-in question deleted from this workflow (Manage conditions). */
+  removed?: boolean
 }
 
 /** The answers the form edits. Matches the create_event fields plus the template's own conditions. */
@@ -108,7 +110,7 @@ export function workflowQuestionCatalog(version: QuestionContent): Question[] {
     const question = setting && byId.get(setting.id)
     if (!question || typeof setting.common !== "boolean") return []
     byId.delete(setting.id)
-    return [{ ...question, common: setting.common }]
+    return [{ ...question, common: setting.common, ...(setting.removed === true && !question.id.startsWith(CUSTOM_QUESTION_PREFIX) ? { removed: true } : {}) }]
   })
   return [...ordered, ...byId.values()]
 }
@@ -121,14 +123,18 @@ export function workflowQuestionSettingsError(version: QuestionContent): string 
   const seen = new Set<string>()
   for (const row of settings) {
     if (!row || typeof row !== "object" || typeof row.id !== "string" || !allowed.has(row.id) || seen.has(row.id)
-      || typeof row.common !== "boolean" || Object.keys(row).some(key => key !== "id" && key !== "common")) return "Choose valid event questions."
+      || typeof row.common !== "boolean" || Object.keys(row).some(key => key !== "id" && key !== "common" && key !== "removed")
+      || (row.removed !== undefined && (row.removed !== true || row.id.startsWith(CUSTOM_QUESTION_PREFIX)))) return "Choose valid event questions."
     seen.add(row.id)
   }
   return null
 }
 
 export const questionSettingsOf = (version: QuestionContent): WorkflowQuestionSetting[] =>
-  workflowQuestionCatalog(version).map(({ id, common }) => ({ id, common: common !== false }))
+  workflowQuestionCatalog(version).map(({ id, common, removed }) => ({ id, common: common !== false, ...(removed ? { removed: true as const } : {}) }))
+
+/** The event-form questions a task condition depends on ("usgFood" needs Food and Funding). Custom conditions are `custom:<id>`. */
+export const conditionQuestionIds = (condition: StepCond): readonly string[] => FACTS[condition] ?? []
 
 /** The form's questions for this version: questions the workflow uses and the fixed ASU requirements. */
 export function templateQuestions(version: Pick<WorkflowTemplateContent, "kind" | "steps" | "branches" | "customConditions" | "eventQuestionSettings">): { workflow: Question[]; school: Question[] } {
@@ -136,6 +142,7 @@ export function templateQuestions(version: Pick<WorkflowTemplateContent, "kind" 
   const facts = new Set(used.standard.flatMap(condition => FACTS[condition]))
   const custom = new Set(used.custom.map(id => `${CUSTOM_QUESTION_PREFIX}${id}`))
   const workflow = workflowQuestionCatalog(version).filter(question => facts.has(question.id) || custom.has(question.id))
+    // A deleted built-in question that a task uses again is still asked: the task depends on its answer.
     .map(question => question.id.startsWith(CUSTOM_QUESTION_PREFIX) ? question : { ...workflowQuestion(question.id, used.standard), common: question.common })
   return { workflow, school: SCHOOL_IDS.map(schoolQuestion) }
 }

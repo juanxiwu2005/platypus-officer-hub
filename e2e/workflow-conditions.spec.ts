@@ -19,7 +19,7 @@ test("a saved condition order and Common choice reach the event form without cha
   await expect(questions.nth(2)).toContainText("Guest speaker or performer")
   await speaker.getByRole("button", { name: "Move Guest speaker or performer up" }).press("Enter")
   await expect(questions.nth(1)).toContainText("Guest speaker or performer")
-  const handle = speaker.locator("[draggable]")
+  const handle = speaker.locator("[data-drag-handle]")
   if (!isMobile) await handle.dragTo(questions.nth(0))
   else {
     const from = (await handle.boundingBox())!, to = (await questions.nth(0).boundingBox())!
@@ -31,6 +31,13 @@ test("a saved condition order and Common choice reach the event form without cha
     await client.detach()
   }
   await expect(questions.nth(0)).toContainText("Guest speaker or performer")
+  // Delete asks first, says which tasks use the question, and can be undone before saving.
+  await dialog.getByRole("button", { name: "Delete Content to produce or share" }).click()
+  const confirm = page.getByRole("dialog", { name: "Delete “Content to produce or share”?" })
+  await confirm.getByRole("button", { name: "Delete question" }).click()
+  await expect(questions.filter({ hasText: "Content to produce or share" })).toHaveCount(0)
+  await dialog.getByRole("button", { name: "Undo" }).click()
+  await expect(questions.filter({ hasText: "Content to produce or share" })).toHaveCount(1)
   await funding.getByRole("checkbox").uncheck()
   await expect(dialog.getByRole("heading", { name: "School requirements" })).toBeVisible()
   await expect(dialog.getByRole("checkbox", { name: /Common: Venue/ })).toHaveCount(0)
