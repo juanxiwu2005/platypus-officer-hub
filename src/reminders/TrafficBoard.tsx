@@ -4,6 +4,7 @@ import { groupByScope, isOpenItem } from "./board"
 import "./board.css"
 
 const LIGHT = { red: "tb-l-red", amber: "tb-l-amber", green: "tb-l-green" } as const
+const lightOf = (b: BandInfo) => b.band === "red" && !b.urgent ? "tb-l-calm" : LIGHT[b.band]
 
 /**
  * The three lights (Juanxi 2026-12-02, z1 v4). Every band starts collapsed and opens when its header is pressed. Only one
@@ -23,7 +24,19 @@ export function TrafficBoard({ bands, seen, selected, onPick, action, summaryRef
   const ownerScope = ownerItem?.scope ? `${ownerItem.band}:${ownerItem.scope.id}` : null
   useEffect(() => { if (ownerScope) setOpenScope(ownerScope) }, [ownerScope, selected])
   const toggle = (band: string) => setOpen(o => o === band ? null : band)
-  return <div className="tb-bands" data-testid="traffic-board">{bands.map(b => {
+  // Juanxi 2026-12-12: day to day only "Needs you now" shows; the other lights fold behind one line, and open for an item
+  // shown in Details.
+  const [showAll, setShowAll] = useState(false)
+  useEffect(() => { if (owner && owner !== "red") setShowAll(true) }, [owner, selected])
+  const others = bands.filter(b => b.band !== "red")
+  const moreCount = others.reduce((n, b) => n + b.items.length, 0)
+  const shown = showAll ? bands : bands.filter(b => b.band === "red")
+  const more = others.length > 0 && <p className="tb-more" data-testid="tb-more">
+    {showAll ? null : <span>{moreCount ? `${moreCount} more in Keep an eye on and Reminder activity.` : "Reminder activity is quiet."}</span>}
+    <button type="button" className="btn btn-quiet small" data-testid="tb-show-all" aria-expanded={showAll} onClick={() => setShowAll(v => !v)}>
+      {showAll ? "Hide other reminders" : "Show all reminders"}</button>
+  </p>
+  return <div className="tb-bands" data-testid="traffic-board">{shown.map(b => {
     const expanded = open === b.band && b.items.length > 0
     const region = `tb-tiles-${b.band}`
     let group = ""
@@ -33,7 +46,7 @@ export function TrafficBoard({ bands, seen, selected, onPick, action, summaryRef
         <h2 className="tb-h">
           <button ref={b.band === "red" ? summaryRef : undefined} type="button" className="tb-head" aria-expanded={expanded} aria-controls={region} disabled={!b.items.length}
             data-testid={`band-toggle-${b.band}`} onClick={() => toggle(b.band)}>
-            <span className={`tb-light ${LIGHT[b.band]}${b.count ? "" : " off"}`} aria-hidden="true">{b.count}</span>
+            <span className={`tb-light ${lightOf(b)}${b.count ? "" : " off"}`} aria-hidden="true">{b.count}</span>
             <span className="tb-head-text">
               <span className="tb-title">{b.heading}<span className="sr-only">: {b.count}.</span></span>{" "}
               <span className="tb-sum" data-testid={b.band === "red" ? "rq-summary-line" : `band-summary-${b.band}`}>{b.summary}</span>
@@ -58,7 +71,7 @@ export function TrafficBoard({ bands, seen, selected, onPick, action, summaryRef
         </>
       })()}</div>
     </section>
-  })}</div>
+  })}{more}</div>
 }
 
 function TileWithHeading({ heading, item: x, done, selected, onPick }: { heading: ReactNode; item: BoardItem; done: boolean; selected: boolean; onPick: (id: string) => void }) {

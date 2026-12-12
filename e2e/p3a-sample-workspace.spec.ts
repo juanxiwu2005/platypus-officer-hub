@@ -1,7 +1,7 @@
 import { continueSetup, setupToTeam } from "./setupHelpers"
 import { expect, test, type Page } from "@playwright/test"
 import { closeRail } from "./helpers"
-import { openBand, openEmail } from "./reminderHelpers"
+import { openBand, openEmail, showAllLights } from "./reminderHelpers"
 
 // P3-A: after the founder walkthrough creates the club (Continue on Who does what since ob-7; Start workspace before), the participant's club keeps the sample scenario: the three sample event
 // templates (plus the event they planned), board tasks, an at-risk item to remind about, and an open handoff season.
@@ -48,6 +48,7 @@ test("Setup keeps the sample events, tasks, risks and handoff in the new club", 
   // owners' emails were already sent (under "Platypus is on it"); one of them opens in Details.
   await expect(page.getByTestId("band-toggle-red")).toContainText(/[1-9]\d* behind schedule/)
   await page.clock.fastForward(31_000)
+  await showAllLights(page)
   await expect(page.getByTestId("band-toggle-green")).toContainText(/[1-9]\d* recorded today/)
   await openBand(page, "green")
   const sent = await page.getByTestId("band-green").locator('[data-testid="rq-tile"][data-recipient]').first().getAttribute("data-recipient")

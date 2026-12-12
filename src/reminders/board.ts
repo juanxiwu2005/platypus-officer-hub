@@ -3,6 +3,8 @@ import { orphanFollowupIds } from "../data/followupLinks"
 import type { DemoState, Node } from "../data/types"
 import { fmtShort } from "../lib/dates"
 import { firstName, reminderRecordLabel, type DigestCentre, type DigestPerson, type ReminderCentre } from "./centre"
+import { forecastFor } from "../engine/forecast"
+import { urgentItems, urgentLine } from "./urgency"
 
 /**
  * Traffic-light board (Juanxi approved z1 v4 on 2026-12-02). Three bands, each a grid of small tiles:
@@ -30,8 +32,11 @@ export interface BoardItem {
   blockedReason?: string
   /** A task's event, or the club's own tasks; a crowded light groups its tiles by this (Juanxi, 2026-12-11). */
   scope?: { id: string; name: string }
+  /** Urgent (urgency.ts, Dec 12): the only items that turn the light red. Set on task tiles in the red band. */
+  urgent?: true
 }
-export interface BandInfo { band: Band; heading: string; summary: string; count: number; items: BoardItem[] }
+/** `urgent` counts the urgent items: the red band's light is red only then; otherwise it is a quiet grey count. */
+export interface BandInfo { band: Band; heading: string; summary: string; count: number; items: BoardItem[]; urgent?: number }
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 const nameOf = (state: DemoState, id: string | null | undefined) => state.people.find(p => p.id === id)?.name ?? null
@@ -147,6 +152,17 @@ export function boardItems(state: DemoState, q: ReminderCentre, dc: DigestCentre
     else if (!p.group && p.held > 0) green.push({ id: `held:${p.recipientId}`, band: "green", kind: "held", recipientId: p.recipientId, group: "Next email",
       title: p.name, meta: `${plural(p.held, "task")} in the next email`, tag: { label: "Next email", tone: "plain" } })
   }
+  // Urgent tasks lead the red band under their own heading, with the reason in plain words (urgency.ts).
+  const urgent = new Map(urgentItems(state, forecastFor(state)).map(u => [u.nodeId, u]))
+  for (const x of redAll) {
+    const u = x.nodeId && x.kind !== "fix" ? urgent.get(x.nodeId) : undefined
+    if (!u) continue
+    x.urgent = true
+    x.group = "Urgent"
+    x.meta = `${x.kind === "no_owner" ? "No owner" : short(state, nodes.get(x.nodeId!)?.ownerId)} · ${urgentLine(u)}`
+    if (x.tag.tone === "late") x.tag = { label: "Urgent", tone: "late" }
+  }
+  redAll.sort((a, b) => Number(!!b.urgent) - Number(!!a.urgent))
   const groupOrder = ["Recorded today", "Queued to simulate", "Next email"]
   green.sort((a, b) => groupOrder.indexOf(a.group) - groupOrder.indexOf(b.group))
   return [...redAll, ...amber, ...green]
@@ -162,7 +178,10 @@ export function bands(state: DemoState, q: ReminderCentre, dc: DigestCentre, ite
   const open = (list: BoardItem[]) => list.filter(x => isOpenItem(x, seen))
   const red = of("red"), amber = of("amber"), green = of("green")
   const count = (list: BoardItem[], ...kinds: BoardKind[]) => open(list).filter(x => kinds.includes(x.kind)).length
-  const mails = count(red, "mail"), owners = count(red, "no_owner"), late = count(red, "overdue", "behind"), fixes = count(red, "fix")
+  // Urgent tasks are counted once, as urgent, and not again under their kind.
+  const urgentNow = open(red).filter(x => x.urgent).length
+  const calm = (list: BoardItem[]) => list.filter(x => !x.urgent)
+  const mails = count(red, "mail"), owners = count(calm(red), "no_owner"), late = count(calm(red), "overdue", "behind"), fixes = count(red, "fix")
   const redSummary = [mails && plural(mails, "simulation to approve", "simulations to approve"),
     owners && `${owners} without an owner`, late && `${late} behind schedule`, fixes && plural(fixes, "to fix", "to fix")].filter(Boolean).join(" · ")
   const waiting = count(amber, "waiting"), stuck = count(amber, "stuck")
@@ -173,7 +192,8 @@ export function bands(state: DemoState, q: ReminderCentre, dc: DigestCentre, ite
   const greenSummary = onHold ? "Review drafts before simulating."
     : [`${sent} recorded today`, sent ? `${replied} replied` : null, dc.nextCheck ? `next check ${fmtShort(dc.nextCheck.on)}` : null].filter(Boolean).join(" · ")
   return [
-    { band: "red", heading: "Needs you now", summary: redSummary || "Nothing needs you right now.", count: open(red).length, items: red },
+    { band: "red", heading: "Needs you now", summary: urgentNow ? [plural(urgentNow, "urgent task"), redSummary].filter(Boolean).join(" · ") : redSummary ? `Nothing urgent · ${redSummary}` : "Nothing needs you right now.",
+      count: urgentNow || open(red).length, items: red, urgent: urgentNow },
     { band: "amber", heading: "Keep an eye on", summary: amberSummary || "Nothing is waiting or stuck.", count: open(amber).length, items: amber },
     { band: "green", heading: onHold ? "Drafts are ready" : "Reminder activity", summary: greenSummary, count: green.length, items: green },
   ]

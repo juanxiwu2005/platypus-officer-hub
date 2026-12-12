@@ -19,7 +19,9 @@
 .tb-head:disabled .tb-chev { visibility: hidden; }
 .tb-light { display: grid; place-items: center; font-variant-numeric: tabular-nums; width: 46px; height: 46px; border-radius: var(--r-circle); font-family: var(--serif); font-size: var(--fs-xl); font-weight: 700; color: var(--on-solid); flex: none; }
 /* "Needs you now" glows orange, not alarm red (Juanxi, 2026-12-11): a mix of the late and the at-risk colours. */
-.tb-l-red { --tb-orange: color-mix(in srgb, var(--late) 40%, var(--risk-yellow)); background: var(--tb-orange); box-shadow: 0 0 0 5px color-mix(in srgb, var(--tb-orange) 18%, transparent); }
+/* Dec 12: the light is red only for urgent tasks (urgency.ts); other things that need the president show as a quiet grey count. */
+.tb-l-red { background: var(--late); box-shadow: 0 0 0 5px color-mix(in srgb, var(--late) 18%, transparent); }
+.tb-l-calm { background: var(--surface-2); color: var(--ink); box-shadow: 0 0 0 1px var(--control-line); }
 .tb-l-amber { background: var(--warn); box-shadow: 0 0 0 5px var(--warn-soft); }
 .tb-l-green { background: var(--good); box-shadow: 0 0 0 5px var(--good-soft); }
 .tb-light.off { background: var(--surface-2); box-shadow: none; color: var(--muted); }
@@ -75,7 +77,7 @@
 .bd-tool { min-height: 32px; border-color: var(--control-line); }
 /* Dec 12: Mark as read is a checkbox in the accent tint, apart from the icon buttons; the task name is the link to the task. */
 .bd-read { display: inline-flex; align-items: center; gap: var(--s2); min-height: 32px; padding: 0 var(--s3); border: 1px solid var(--accent); border-radius: var(--r-md); background: var(--accent-soft); color: var(--accent-ink); font-size: var(--fs-md); font-weight: 600; cursor: pointer; }
-.bd-read input { width: 16px; height: 16px; margin: 0; accent-color: var(--accent); cursor: pointer; }
+.bd-read input { margin: 0; accent-color: var(--accent); cursor: pointer; }
 .bd-read:focus-within { box-shadow: var(--focus-ring); }
 .bd-read.is-read { border-color: var(--control-line); background: transparent; color: var(--muted); font-weight: 400; }
 .bd-icon { width: 32px; padding: 0; justify-content: center; }
@@ -97,3 +99,5 @@
 .bd-hist li span { color: var(--muted); font-variant-numeric: tabular-nums; }
 .bd-foot { position: sticky; bottom: 0; display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: var(--s3); padding: var(--s3) var(--s4); border-top: 1px solid var(--line); background: var(--surface); }
 .bd-foot span { text-align: center; color: var(--muted); font-size: var(--fs-md); font-variant-numeric: tabular-nums; }
+/* Dec 12: Keep an eye on and Reminder activity stay folded behind one quiet line until asked for. */
+.tb-more { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); margin: 0; color: var(--muted); font-size: var(--fs-md); }

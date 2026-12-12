@@ -3,7 +3,7 @@ import { waitOn } from "./taskHelpers"
 import AxeBuilder from "@axe-core/playwright"
 import { closeRail, demoClock, viewAs } from "./helpers"
 import { savedDemo } from "./demo-contract"
-import { openBand, openEmail as openEmailTile, openTaskTile } from "./reminderHelpers"
+import { openBand, openEmail as openEmailTile, openTaskTile, showAllLights } from "./reminderHelpers"
 import type { DemoState, ReminderMode } from "../src/data/types"
 import { applySchedule } from "../src/engine/schedule"
 import { addDays } from "../src/lib/dates"
@@ -200,6 +200,7 @@ test("Simulate automatically: the email is recorded without a button, survives r
   await expect(page.getByTestId("send-all-digests")).toHaveCount(0)
   await expect(page.getByTestId("open-first-draft")).toHaveCount(0)
   // Traffic-light board: the email sent today is in the green light.
+  await showAllLights(page)
   await expect(page.getByTestId("band-summary-green")).toContainText("1 recorded today")
   await expect(page.getByTestId("rq-summary-line")).not.toContainText("email")
   await openEmailTile(page, "jordan")

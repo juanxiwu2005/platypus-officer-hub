@@ -28,7 +28,7 @@ export const TOUR_SLIDES: TourSlide[] = [
     id: "reminders",
     title: "Reminders",
     body: "A traffic-light board shows whose work needs a nudge. Platypus emails each person at most once a day.",
-    points: ["Needs you now, then Keep an eye on", "Open a tile to see its Details", "Remind now, Snooze, Archive; the task name opens the task", "History lists every reminder sent"],
+    points: ["Needs you now; Show all for the rest", "Open a tile to see its Details", "Remind now, Snooze, Archive", "History lists every reminder sent"],
     path: "/",
     pathLabel: "Open Reminders",
   },

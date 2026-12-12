@@ -11,7 +11,7 @@ import type { DemoState, ReminderMode } from "../data/types"
 import { createReminderRuntime } from "../reminders/engine"
 import * as digest from "../reminders/digest"
 import type { PreparedDigest, ReminderDigestSnapshot } from "../reminders/digestContracts"
-import { BoardDetails, closeDetails, openBand, openEmail, openTask } from "../test/boardHarness"
+import { BoardDetails, closeDetails, openBand, openEmail, openTask, showAllLights } from "../test/boardHarness"
 import { addDays } from "../lib/dates"
 import type { ReminderDelivery } from "../reminders/contracts"
 import Today from "./Today"
@@ -44,7 +44,9 @@ function fixture(mode: ReminderMode = "review_then_auto", active = true): DemoSt
 }
 /** The shipped seed club on its demo day (Sat Oct 31): 3 people, 5 tasks, 8 to fix. */
 const seedClub = (mode: ReminderMode | null = "review_then_auto") => reducer({ ...seedDemo(undefined, "v2"), org: { ...seedDemo(undefined, "v2").org, settings: { ...seedDemo(undefined, "v2").org.settings, reminderMode: mode ?? undefined } } }, { type: "upgradeReminderPlan" })
-const show = (state = fixture(), path = "/") => render(<MemoryRouter initialEntries={[path]}><StoreProvider initial={state}><RailProvider><Observer /><Today /><BoardDetails /></RailProvider></StoreProvider></MemoryRouter>)
+const showFolded = (state = fixture(), path = "/") => render(<MemoryRouter initialEntries={[path]}><StoreProvider initial={state}><RailProvider><Observer /><Today /><BoardDetails /></RailProvider></StoreProvider></MemoryRouter>)
+/** Most checks read all three lights, so this unfolds them first ("Show all reminders", Dec 12); showFolded keeps the default. */
+const show = (state = fixture(), path = "/") => { const view = showFolded(state, path); showAllLights(); return view }
 const feedback = () => screen.getByTestId("rq-feedback")
 const section = (id: string) => within(screen.getByTestId(id))
 /** A light's tiles, opening that light first (which folds the others); with no light, the tiles showing now. */
@@ -119,14 +121,14 @@ describe("reminder centre (concept F): one email per person", () => {
     show(s)
     const groups = digest.planReminderDigests(s).groups
     // Each light is a heading that reads its name, count and summary (the coloured count itself is hidden from screen readers).
-    for (const name of ["Needs you now: 10. 3 simulations to approve · 2 without an owner · 5 behind schedule", "Keep an eye on: 6. 4 waiting on someone · 2 stuck", "Drafts are ready: 0. Review drafts before simulating."])
+    for (const name of ["Needs you now: 2. 2 urgent tasks · 3 simulations to approve · 2 without an owner · 3 behind schedule", "Keep an eye on: 6. 4 waiting on someone · 2 stuck", "Drafts are ready: 0. Review drafts before simulating."])
       expect(screen.getByRole("button", { name })).toBeTruthy()
     const red = tiles("red")
     expect(red.filter(t => t.dataset.kind === "mail").map(t => t.dataset.recipient)).toEqual(groups.map(g => g.recipientId))
     expect(red.filter(t => t.dataset.kind === "no_owner").map(t => t.dataset.node)).toEqual(["t-photos", "t-tabling"])
     // Overdue first, then the tasks that should have started.
     expect(red.filter(t => ["overdue", "behind"].includes(t.dataset.kind!)).map(t => t.dataset.kind)).toEqual(["overdue", "overdue", "behind", "behind", "behind"])
-    expect(within(screen.getByTestId("band-red")).getAllByRole("heading", { level: 3 }).map(h => h.textContent)).toEqual(["Email simulations to approve", "No owner yet", "Behind schedule"])
+    expect(within(screen.getByTestId("band-red")).getAllByRole("heading", { level: 3 }).map(h => h.textContent)).toEqual(["Urgent", "Email simulations to approve", "No owner yet", "Behind schedule"])
     const amber = tiles("amber")
     expect(amber.map(t => t.dataset.kind)).toEqual(["waiting", "waiting", "waiting", "waiting", "stuck", "stuck"])
     expect(within(amber[0]).getByText(/^Maya · Waiting on a reply from the USG/)).toBeTruthy()
@@ -148,6 +150,24 @@ describe("reminder centre (concept F): one email per person", () => {
     expect(expanded()).toEqual(["green"])
     fireEvent.click(screen.getByTestId("band-toggle-green"))
     expect(expanded()).toEqual([])
+  })
+
+  it("day to day only Needs you now shows; the light is red only for urgent tasks (Juanxi 2026-12-12)", () => {
+    const s = seedClub()
+    showFolded(s)
+    expect(screen.getByTestId("band-red")).toBeTruthy()
+    expect(screen.queryByTestId("band-amber")).toBeNull()
+    expect(screen.queryByTestId("band-green")).toBeNull()
+    expect(screen.getByTestId("tb-more").textContent).toMatch(/^\d+ more in Keep an eye on and Reminder activity\./)
+    expect(screen.getByTestId("band-red").querySelector(".tb-light")!.classList.contains("tb-l-red")).toBe(true)
+    fireEvent.click(screen.getByTestId("tb-show-all"))
+    expect(screen.getByTestId("band-amber")).toBeTruthy()
+    expect(screen.getByTestId("tb-show-all").getAttribute("aria-expanded")).toBe("true")
+    cleanup()
+    // Overdue by less than three days, nothing is urgent: the light stays grey.
+    showFolded({ ...s, nodes: s.nodes.map(n => n.id === "t-recon" || n.id === "t-silence" ? { ...n, status: "done" as const } : n) })
+    expect(summaryOf("red")).toMatch(/^Nothing urgent · /)
+    expect(screen.getByTestId("band-red").querySelector(".tb-light")!.classList.contains("tb-l-calm")).toBe(true)
   })
 
   it("with nothing to send or watch, the lights say so and cannot be opened", () => {
@@ -370,7 +390,7 @@ describe("reminder centre (concept F): one email per person", () => {
     const sequence = runtime.sequence + earlier.length
     show({ ...s, reminderRuntime: { ...runtime, sequence, mailRequiredAfter: sequence, deliveries: [...runtime.deliveries, ...earlier] } })
     expect(tiles("red").filter(t => t.dataset.kind === "mail").map(t => t.dataset.recipient)).toEqual(["priya"])
-    expect(summaryOf("red")).toMatch(/^1 simulation to approve/)
+    expect(summaryOf("red")).toMatch(/^2 urgent tasks · 1 simulation to approve/)
     const held = tiles("green").filter(t => t.dataset.kind === "held")
     expect(held.map(t => t.dataset.recipient).sort()).toEqual(["jordan", "maya"])
     fireEvent.click(held.find(t => t.dataset.recipient === "maya")!)

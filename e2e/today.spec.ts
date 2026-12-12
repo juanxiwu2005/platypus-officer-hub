@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test"
 import { ask, closeRail, noOverflow, resetDemo, openMore, viewAs } from "./helpers"
 import { savedDemo, savedEvent } from "./demo-contract"
-import { draftTaskLinks, enableUpdatedReminders, firstEmailRecipient, openBand, openEmail } from "./reminderHelpers"
+import { draftTaskLinks, enableUpdatedReminders, firstEmailRecipient, openBand, openEmail, showAllLights } from "./reminderHelpers"
 
 test.beforeEach(async ({ page }) => {
   await page.route("**/api/health", r => r.fulfill({ json: { ok: true, configured: false, provider: null, model: null } }))
@@ -138,6 +138,7 @@ test("officers cannot prepare a reminder or approve a change", async ({ page }) 
 // once something is recorded.
 test("Reminders: three lights in place of the risk rows, event chains, goals and the weekly star", async ({ page }) => {
   await enableUpdatedReminders(page)
+  await showAllLights(page)
   for (const band of ["red", "amber", "green"]) await expect(page.getByTestId(`band-toggle-${band}`)).toHaveAttribute("aria-expanded", "false")
   await expect(page.getByTestId("rq-summary-line")).toContainText("3 simulations to approve")
   await openBand(page, "red")

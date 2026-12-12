@@ -18,11 +18,13 @@ describe("traffic-light board (z1 v4)", () => {
   it("review modes: emails to approve, no owner, then behind schedule in red; waiting and stuck in amber; green on hold", () => {
     const { items, lights } = board("review_then_auto")
     const red = items.filter(x => x.band === "red").map(x => x.id)
-    expect(red).toEqual(["mail:maya", "mail:jordan", "mail:priya", "task:t-photos", "task:t-tabling",
-      "task:t-recon", "task:t-silence", "task:e-founder:materials", "task:t-room", "task:t-agenda"])
+    // Tasks 3+ days overdue lead as urgent; the light counts only them.
+    expect(red).toEqual(["task:t-recon", "task:t-silence", "mail:maya", "mail:jordan", "mail:priya", "task:t-photos", "task:t-tabling",
+      "task:e-founder:materials", "task:t-room", "task:t-agenda"])
+    expect(items.filter(x => x.urgent).map(x => x.group)).toEqual(["Urgent", "Urgent"])
     expect(items.filter(x => x.band === "amber").map(x => x.kind)).toEqual(["waiting", "waiting", "waiting", "waiting", "stuck", "stuck"])
     expect(lights.map(b => [b.heading, b.summary, b.count])).toEqual([
-      ["Needs you now", "3 simulations to approve · 2 without an owner · 5 behind schedule", 10],
+      ["Needs you now", "2 urgent tasks · 3 simulations to approve · 2 without an owner · 3 behind schedule", 2],
       ["Keep an eye on", "4 waiting on someone · 2 stuck", 6],
       ["Drafts are ready", "Review drafts before simulating.", 0],
     ])
@@ -35,7 +37,7 @@ describe("traffic-light board (z1 v4)", () => {
     expect(items.some(x => x.kind === "mail")).toBe(false)
     expect(items.filter(x => x.band === "green").map(x => x.id)).toEqual(["going:maya", "going:jordan", "going:priya"])
     expect(lights[2].heading).toBe("Reminder activity")
-    expect(lights[0].summary).toBe("2 without an owner · 5 behind schedule")
+    expect(lights[0].summary).toBe("2 urgent tasks · 2 without an owner · 3 behind schedule")
   })
 
   // DECISIONS §7a: a club without a saved choice reviews its reminders; they are never off and never sent by hand.

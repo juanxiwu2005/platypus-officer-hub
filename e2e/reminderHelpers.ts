@@ -60,9 +60,16 @@ export const draftBody = (page: Page, recipientId: string) =>
  */
 export async function openBand(page: Page, band: "red" | "amber" | "green") {
   await closeRail(page)   // on a phone the side panel covers the board
+  if (band !== "red") await showAllLights(page)
   const toggle = page.getByTestId(`band-toggle-${band}`)
   if (await toggle.getAttribute("aria-expanded") === "false") await toggle.click()
   await expect(toggle).toHaveAttribute("aria-expanded", "true")
+}
+/** Day to day only "Needs you now" shows (Juanxi 2026-12-12); this unfolds the other two lights. */
+export async function showAllLights(page: Page) {
+  const more = page.getByTestId("tb-show-all")
+  if (await more.getAttribute("aria-expanded") === "false") await more.click()
+  await expect(more).toHaveAttribute("aria-expanded", "true")
 }
 /** Presses a person's email tile (red when it waits for you, else green) and returns that email in Details. */
 export async function openEmail(page: Page, recipientId: string) {
