@@ -159,7 +159,8 @@ test("Review, then simulate: the row's Send records the whole email; every task 
   await shot(page, "president-review-then-auto", isMobile)
   await openEmail(page)
   expect((await person(page).getByTestId("rq-draft-body").inputValue()).match(/^\[Open task: [^\]]+\]$/gm)).toHaveLength(3)
-  await expect(person(page).getByRole("link", { name: "Open in Gmail" })).toHaveCount(0)
+  // Juanxi 2026-12-12: the draft also opens in Gmail (a quiet link beside Send).
+  await expect(person(page).getByRole("link", { name: "Open in Gmail" })).toHaveAttribute("href", /^https:\/\/mail\.google\.com\/mail\/\?view=cm&/)
   await shot(page, "president-review-then-auto-expanded", isMobile)
   await sendRow(page)
   const saved = await demo(page)

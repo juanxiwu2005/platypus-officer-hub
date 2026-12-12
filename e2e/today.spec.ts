@@ -107,7 +107,7 @@ test("top tasks and the reminder centre's risk marks come from the app; a person
   await expect(body).not.toHaveValue(/We build a stronger club together\./)
   expect((await body.inputValue()).match(/^\[Open task: [^\]]+\]$/gm)).toHaveLength(lines.length)
   await expect(panel.getByRole("link", { name: /^(Done|Waiting on…|Need help|Need more time)$/ })).toHaveCount(0)
-  await expect(panel.getByRole("link", { name: "Open in Gmail" })).toHaveCount(0)
+  await expect(panel.getByRole("link", { name: "Open in Gmail" })).toHaveAttribute("href", /^https:\/\/mail\.google\.com\/mail\/\?view=cm&/)
   await expect(panel.getByRole("button", { name: "I sent this" })).toHaveCount(0)
   const links = await draftTaskLinks(page, recipient)
   lines.forEach((node, i) => expect(links[i]).toContain(`node=${encodeURIComponent(node)}&access=`))

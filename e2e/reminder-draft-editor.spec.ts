@@ -79,12 +79,12 @@ test("edit Maya's email: add a line, lose the link, put it back, undo and redo, 
   await expect(row.locator("pre")).toContainText(snap.taskUrls[0])
 })
 
-test("an edited draft stays while another email is open, has no Gmail draft or I sent this (§7a), and Send records it", async ({ page }) => {
+test("an edited draft stays while another email is open, opens in Gmail, has no I sent this, and Send records it", async ({ page }) => {
   await enableUpdatedReminders(page, "review_then_auto")
   const draft = await openDraft(page, "jordan")
   const body = draft.getByRole("textbox", { name: "Message" })
   await body.fill(`${await body.inputValue()}\n\nP.S. ${LINE}`)
-  await expect(draft.getByRole("link", { name: "Open in Gmail" })).toHaveCount(0)
+  await expect(person(page, "jordan").getByRole("link", { name: "Open in Gmail" })).toHaveAttribute("href", /^https:\/\/mail\.google\.com\/mail\/\?view=cm&/)
   await expect(draft.getByTestId("rq-person-sent-self")).toHaveCount(0)
   // Open another email in between, then reopen: the draft stays.
   await openDraft(page, "maya")
