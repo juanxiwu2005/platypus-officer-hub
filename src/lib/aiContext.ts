@@ -4,7 +4,7 @@ import { can, youCan } from "../data/capabilities"
 import { BUDGET_SOURCES, budgetFor, budgetTotal } from "../engine/eventBudget"
 import { forecastFor } from "../engine/forecast"
 import { workload } from "../engine/team"
-import { personalBuffer } from "../engine/schedule"
+import { earlyDays } from "./ownDates"
 import { RULES } from "../data/rules"
 import { dutiesOf } from "../data/structure"
 import { nextStep, orgName, visibleContacts } from "../data/crm"
@@ -30,7 +30,7 @@ export function aiSnapshot(s: DemoState) {
   const seenRoles = new Set(visibleHandoverRoleIds(s))
   return {
     today: s.today,
-    you: me && { id: me.id, name: me.name, role: role(me.roleId), can: youCan(s), canApprove: can(s, "changes.approve"), canCreateEvents: canCreateEvent(s), personalBufferDays: personalBuffer(s, me).days, remindAt: me.remindAt, channels: me.channels },
+    you: me && { id: me.id, name: me.name, role: role(me.roleId), can: youCan(s), canApprove: can(s, "changes.approve"), canCreateEvents: canCreateEvent(s), personalBufferDays: earlyDays(me), remindAt: me.remindAt, channels: me.channels },
     club: { name: s.org.name, school: s.org.school, mission: s.org.mission, goals: s.org.goals.map(({ label, target, current, unit }) => ({ label, target, current, unit })), clubBufferBusinessDays: s.org.settings.clubBufferBusinessDays, sendMode: s.org.settings.sendMode, tags: (s.org.board?.tags ?? []).map(({ id, label }) => ({ id, label })), planningNotes: s.org.workspace.planningNotes.slice(0, 1500) },
     roles: s.roles.map(r => ({ id: r.id, title: r.displayName, function: r.fn, holder: name(r.holderId), holderId: r.holderId, reportsTo: role(r.reportsToId), duties: dutiesOf(r) })),
     people: officers(s).map(p => {

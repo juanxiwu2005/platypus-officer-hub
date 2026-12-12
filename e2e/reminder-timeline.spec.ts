@@ -57,7 +57,7 @@ test("the weekday timeline and editor keep one list of rules with keyboard, sele
   await expect(settings.getByText(/quiet hours|send time/i)).toHaveCount(0)
 })
 
-test("one personal calendar day shifts the latest-start marker from Friday to Saturday without changing the club due date", async ({ page }) => {
+test("a member's days-early choice saves from My preferences and leaves the club's reminder timeline as it is", async ({ page }) => {
   await page.setViewportSize({ width: 400, height: 800 })
   await page.goto("/#/settings?tab=reminders")
   await closeRail(page)
@@ -66,11 +66,10 @@ test("one personal calendar day shifts the latest-start marker from Friday to Sa
   await expect(chart.getByLabel(/Friday · Latest start/)).toBeVisible()
   await expect(settings.getByText(/Due Tuesday · Aim to finish/)).toBeVisible()
   await page.getByRole("button", { name: "My preferences", exact: true }).click()
-  await page.getByLabel("Latest-start reminder delay").selectOption("1")
-  await expect.poll(async () => (await savedDemo(page)).people.find(person => person.id === "alex")?.latestStartReminderDelay).toBe(1)
-  await page.getByRole("link", { name: "Reminder timeline" }).click()
-  await expect(chart.getByLabel(/Saturday · Latest start/)).toHaveCount(1)
-  await expect(chart.getByLabel(/Friday · Latest start/)).toHaveCount(0)
+  await page.getByLabel("If a task is due Friday, when do you want it on your own calendar?").selectOption("2")
+  await expect.poll(async () => (await savedDemo(page)).people.find(person => person.id === "alex")?.daysEarly).toBe(2)
+  await page.getByRole("button", { name: "Reminders", exact: true }).click()
+  await expect(chart.getByLabel(/Friday · Latest start/)).toHaveCount(1)
   await expect(settings.getByText(/Due Tuesday · Aim to finish/)).toBeVisible()
   expect(await noOverflow(page)).toBeLessThanOrEqual(0)
   const handles = await chart.getByRole("button").all()
@@ -85,22 +84,22 @@ test("one personal calendar day shifts the latest-start marker from Friday to Sa
 })
 
 
-test("automatic simulation records one latest-start reminder on Saturday and none on Friday or Sunday", async ({ page }) => {
-  const friday = "2026-10-16", saturday = "2026-10-17", due = "2026-10-20"
+test("automatic simulation sends the latest-start reminder one working day early when the owner chose one day early", async ({ page }) => {
+  const wednesday = "2026-10-14", thursday = "2026-10-15", friday = "2026-10-16", due = "2026-10-20"
   await page.goto("/#/")
   const seed = await savedDemo(page)
   const task = seed.nodes.find(node => node.id === "t-room")!
   const state = applySchedule({
     ...seed,
     viewerId: "alex",
-    today: friday,
+    today: wednesday,
     events: [],
     nodes: [{
       ...task, title: "Check the workshop room", dependsOn: [], ownerId: "jordan", status: "accepted",
       estDays: 1, startPolicy: undefined, clubDeadlineOverride: null, anchor: { kind: "fixed", official: null, club: due },
     }],
     people: seed.people.map(person => person.id === "jordan"
-      ? { ...person, busyWeeks: [], personalBufferEnabled: false, latestStartReminderDelay: 1 }
+      ? { ...person, busyWeeks: [], personalBufferEnabled: false, daysEarly: 1 }
       : person),
     org: { ...seed.org, settings: { ...seed.org.settings, reminderMode: "auto_email", automaticReminderActivation: undefined,
       reminderRules: [{ id: "latest-start", anchor: "latest_start", days: 0 }] } },
@@ -113,7 +112,7 @@ test("automatic simulation records one latest-start reminder on Saturday and non
   await expect.poll(async () => (await savedDemo(page)).reminderRuntime?.version).toBe(2)
   expect((await savedDemo(page)).reminderRuntime?.deliveries).toHaveLength(0)
   await demoClock(page, 1)
-  const expected = [{ nodeId: task.id, recipientId: "jordan", reason: "start", scheduledOn: saturday, sentOn: saturday, via: "automatic" }]
+  const expected = [{ nodeId: task.id, recipientId: "jordan", reason: "start", scheduledOn: thursday, sentOn: thursday, via: "automatic" }]
   await expect.poll(async () => (await savedDemo(page)).reminderRuntime?.deliveries).toMatchObject(expected)
   await demoClock(page, 1)
   await page.reload()

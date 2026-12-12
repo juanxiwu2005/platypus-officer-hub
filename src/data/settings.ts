@@ -1,4 +1,5 @@
 import type { Channel, DemoState, Event, StepTemplate, Goal, LegacyReminderMode, OrgSettings, PermissionMap, Person, ReminderMode, Role, RoleFunction, WorkflowBranch, WorkflowTeam, WorkspaceConfig } from "./types"
+import { EARLY_CHOICES } from "../lib/ownDates"
 import { DEFAULT_REMINDER_MODE, isReminderMode } from "./reminderMode"
 import { MAX_DUTIES, MAX_ROLES, hasReportingLoop, orderRoles } from "./structure"
 import type { CommandOp } from "../lib/commands"
@@ -30,7 +31,7 @@ export type ClubDraft = { name: string; mission: string; goals: Goal[]; roles: R
  * A person's own preferences. Their one-off free and busy times (`availabilityOverrides`) are not part of it: Calendar sync and Meeting
  * time save those with saveAvailability, so a preferences autosave holding an older copy can never wipe them (S3, 2026-12-02).
  */
-export type ProfilePatch = Pick<Person, "name" | "email" | "phone" | "channels" | "remindAt" | "busyWeeks" | "careerGoal" | "interests" | "expectations" | "personalBufferDays" | "personalBufferEnabled" | "freeSlots" | "weeklyAvailabilityHistory" | "asuId">
+export type ProfilePatch = Pick<Person, "name" | "email" | "phone" | "channels" | "remindAt" | "busyWeeks" | "careerGoal" | "interests" | "expectations" | "personalBufferDays" | "personalBufferEnabled" | "daysEarly" | "freeSlots" | "weeklyAvailabilityHistory" | "asuId">
 /** The setup walkthrough's quick picks for days early, under their old name. The allowed range is CLUB_BUFFER_RANGE (settingsDefaults.ts). */
 export const BUFFER_CHOICES = CLUB_BUFFER_PRESETS
 /** The preferred channel goes first; the person's other channels stay, in their order (the channel picker shows only the first). */
@@ -86,6 +87,7 @@ export function validateProfile(p: ProfilePatch): string | null {
   if (!Array.isArray(p.busyWeeks) || p.busyWeeks.length > 20 || p.busyWeeks.some(d => !validDate(d) || new Date(d + "T12:00:00Z").getUTCDay() !== 1)) return "Choose valid busy weeks, beginning on Monday."
   if (![p.careerGoal, p.interests, p.expectations].every(v => typeof v === "string" && v.length <= 500)) return "Keep each profile note under 500 characters."
   if (!Number.isInteger(p.personalBufferDays) || p.personalBufferDays < 0 || p.personalBufferDays > 5 || typeof p.personalBufferEnabled !== "boolean") return "Extra days must be between zero and five working days."
+  if (p.daysEarly !== undefined && !(EARLY_CHOICES as readonly number[]).includes(p.daysEarly)) return "Choose the same day or 1, 2, 3 or 5 working days before."
   if (!validFreeSlots(p.freeSlots)) return "Each free slot needs a weekday and an end time later than its start."
   if (p.weeklyAvailabilityHistory !== undefined && (!Array.isArray(p.weeklyAvailabilityHistory) || p.weeklyAvailabilityHistory.length > 200 || p.weeklyAvailabilityHistory.some(v => !v || !validDate(v.startsOn) || !validFreeSlots(v.freeSlots)))) return "Weekly schedule history needs valid effective dates and times."
   return null
@@ -504,7 +506,7 @@ export function saveProfile(s: DemoState, input: ProfileSaveAction | string, ful
   const { personId, patch } = action
   const person = s.people.find(p => p.id === personId)!
   const filled = action.fieldsOnly ? { ...profilePatch(person), ...defined(patch) } : action.patch
-  const clean: ProfilePatch = { asuId: filled.asuId ?? "", name: filled.name.trim(), email: filled.email.trim(), phone: filled.phone.trim(), channels: filled.channels, remindAt: filled.remindAt, busyWeeks: [...new Set(filled.busyWeeks)], careerGoal: filled.careerGoal, interests: filled.interests, expectations: filled.expectations, personalBufferDays: filled.personalBufferDays, personalBufferEnabled: filled.personalBufferEnabled, freeSlots: filled.freeSlots, weeklyAvailabilityHistory: filled.weeklyAvailabilityHistory ?? [] }
+  const clean: ProfilePatch = { asuId: filled.asuId ?? "", name: filled.name.trim(), email: filled.email.trim(), phone: filled.phone.trim(), channels: filled.channels, remindAt: filled.remindAt, busyWeeks: [...new Set(filled.busyWeeks)], careerGoal: filled.careerGoal, interests: filled.interests, expectations: filled.expectations, personalBufferDays: filled.personalBufferDays, personalBufferEnabled: filled.personalBufferEnabled, ...(filled.daysEarly !== undefined ? { daysEarly: filled.daysEarly } : {}), freeSlots: filled.freeSlots, weeklyAvailabilityHistory: filled.weeklyAvailabilityHistory ?? [] }
   const changed = action.fieldsOnly
     ? Object.fromEntries(Object.keys(defined(patch)).filter(key => Object.hasOwn(clean, key)).map(key => [key, clean[key as keyof ProfilePatch]]))
     : { ...clean, setupCompletedOn: s.today }
@@ -590,4 +592,4 @@ export function startWorkspace(s: DemoState, d: ClubDraft, rawEvent: unknown, ev
 }
 
 export const clubDraft = (s: DemoState): ClubDraft => structuredClone({ name: s.org.name, mission: s.org.mission, goals: s.org.goals, roles: s.roles, people: s.people, workspace: s.org.workspace })
-export const profilePatch = (p: Person): ProfilePatch => ({ name: p.name, email: p.email, phone: p.phone, channels: p.channels, remindAt: p.remindAt, busyWeeks: p.busyWeeks, careerGoal: p.careerGoal, interests: p.interests, expectations: p.expectations, personalBufferDays: p.personalBufferDays, personalBufferEnabled: p.personalBufferEnabled, freeSlots: p.freeSlots, weeklyAvailabilityHistory: p.weeklyAvailabilityHistory ?? [], asuId: p.asuId ?? "" })
+export const profilePatch = (p: Person): ProfilePatch => ({ name: p.name, email: p.email, phone: p.phone, channels: p.channels, remindAt: p.remindAt, busyWeeks: p.busyWeeks, careerGoal: p.careerGoal, interests: p.interests, expectations: p.expectations, personalBufferDays: p.personalBufferDays, personalBufferEnabled: p.personalBufferEnabled, daysEarly: p.daysEarly ?? 0, freeSlots: p.freeSlots, weeklyAvailabilityHistory: p.weeklyAvailabilityHistory ?? [], asuId: p.asuId ?? "" })

@@ -24,7 +24,7 @@ const fixture = () => {
   return {
     ...state,
     people: state.people.map(person => person.id === "maya" ? {
-      ...person, latestStartReminderDelay: 2, channels: ["email", "sms"] as Person["channels"], personalBufferDays: 4,
+      ...person, latestStartReminderDelay: 2, channels: ["email", "sms"] as Person["channels"], personalBufferDays: 4, daysEarly: 3,
       expectations: "Private expectations", calendarLink: "Calendar owner only",
     } : person),
     notifications: [
@@ -82,6 +82,7 @@ describe("shared club member snapshot", () => {
     expect(view.nodes.find(node => node.id === "t-room")?.taskWork).toMatchObject({ files: [{ id: "submitted" }], drafts: [], submissions: [{ details: "Public team evidence" }] })
     expect(member(view, "maya")).toMatchObject({ personalBufferDays: 1, personalBufferEnabled: false, channels: ["email"], name: "Maya Chen" })
     expect(member(view, "maya")).not.toHaveProperty("asuId")
+    expect(member(view, "maya")).not.toHaveProperty("daysEarly")
     expect(scheduleForDisplay(view).nodes["t-room"]).toMatchObject({ latestStart: "2026-12-17", club: "2026-12-22" })
     expect(JSON.stringify(state)).toContain("Private expectations")
   })
@@ -93,6 +94,8 @@ describe("shared club member snapshot", () => {
     expect(JSON.stringify(maya)).toContain("Private CRM update")
     expect(member(maya, "maya")).toMatchObject({ calendarLink: "Calendar owner only", personalBufferDays: 4 })
     const lead = await load(state, "alex")
+    // The president builds reminders, so they need Maya's own early days to send hers on her dates.
+    expect(member(lead, "maya").daysEarly).toBe(3)
     expect(lead.feedback).toEqual(state.feedback)
     expect(lead.contacts.at(-1)?.name).toBe("Private contact")
     expect(lead.people.find(person => person.id === "maya")?.calendarLink).toBeUndefined()

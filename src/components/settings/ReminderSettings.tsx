@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from "react"
 import { Link, useSearchParams } from "react-router-dom"
 import { useOptionalRail } from "../rail/RailContext"
-import { useStore, useViewer } from "../../data/store"
+import { useStore } from "../../data/store"
 import type { ReminderRule, ReminderRuleAnchor } from "../../data/types"
 import { CLUB_BUFFER_RANGE, PERSON_WEEKLY_EMAIL_LIMIT, TASK_DUE_RANGE, clubTaskDueDays } from "../../data/settingsDefaults"
 import { ConfirmDialog } from "../workflowLibrary/ConfirmDialog"
 import { addDays } from "../../lib/dates"
 import {
-  datedReminderRules, MAX_REMINDER_OFFSET, MAX_REMINDER_RULES, personalDelay, planningTarget, REMINDER_ANCHORS, REMINDER_EXAMPLE,
+  datedReminderRules, MAX_REMINDER_OFFSET, MAX_REMINDER_RULES, planningTarget, REMINDER_ANCHORS, REMINDER_EXAMPLE,
   reminderRulesOf, weekday,
 } from "../../reminders/timing"
 import { useManagedBy } from "./ManagedBy"
@@ -23,7 +23,6 @@ const ruleName = (index: number) => index < names.length ? `${names[index]} remi
 
 export default function ReminderSettings() {
   const { state, confirmSave, getState, confirmDispatch } = useStore()
-  const { person } = useViewer()
   const rail = useOptionalRail()
   const readOnly = useManagedBy("reminders.edit")
   const settings = state.org.settings
@@ -60,7 +59,7 @@ export default function ReminderSettings() {
   const longestLead = Math.max(0, ...value.reminderRules.map(rule => rule.anchor === "before_due" ? rule.days : 0))
   const firstReminder = addDays(REMINDER_EXAMPLE.due, -longestLead)
   const created = firstReminder < REMINDER_EXAMPLE.created ? firstReminder : REMINDER_EXAMPLE.created
-  const dates = { ...REMINDER_EXAMPLE, created, delay: personalDelay(person.latestStartReminderDelay) }
+  const dates = { ...REMINDER_EXAMPLE, created, delay: 0 }
   const resolved = datedReminderRules(value.reminderRules, dates)
   const combinedWithDue = resolved.some(item => item.rule.anchor === "due") && resolved.some(item => item.rule.anchor === "latest_start" && item.day === dates.due)
   const displayOrder = [...resolved.map(r => r.rule), ...value.reminderRules.filter(rule => !resolved.some(r => r.rule.id === rule.id))]

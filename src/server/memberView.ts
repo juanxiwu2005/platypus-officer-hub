@@ -15,7 +15,8 @@ function directoryPerson(person: Person, directory: boolean, availability: boole
     email: directory ? person.email : "", phone: directory ? person.phone : "",
     ...(editRoles && person.asuId !== undefined ? { asuId: person.asuId } : {}),
     channels: reminders ? person.channels.slice(0, 1) : ["email"], remindAt: "morning",
-    ...(reminders ? { latestStartReminderDelay: person.latestStartReminderDelay } : {}),
+    // Whoever builds reminders needs each owner's own early days; nobody else sees them.
+    ...(reminders ? { latestStartReminderDelay: person.latestStartReminderDelay, daysEarly: person.daysEarly } : {}),
     careerGoal: "", interests: "", expectations: "", busyWeeks: [],
     personalBufferDays: DEFAULT_PERSONAL_BUFFER, personalBufferEnabled: false,
     freeSlots: availability ? person.freeSlots : [],

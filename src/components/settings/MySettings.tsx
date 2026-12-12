@@ -11,11 +11,11 @@ import { changedFields, useSectionSave } from "./useSectionSave"
 
 /**
  * Which parts of My preferences a person sees, and whether they can change them (Settings overhaul ③B, "Tabs"). The schedule is
- * for current officers, and extra days are unavailable to advisors.
+ * for current officers, advisors included.
  */
-export function myView(person: { incomingFor?: string; leftOn?: string | null }, fn: string | undefined) {
+export function myView(person: { incomingFor?: string; leftOn?: string | null }) {
   const former = !!person.leftOn, incoming = !former && !!person.incomingFor
-  return { former, incoming, schedule: !former && !incoming, buffer: !former && !incoming && fn !== "advisor", appearance: !former }
+  return { former, incoming, schedule: !former && !incoming, appearance: !former }
 }
 export const AFTER_HANDOVER = "You can change these after your handover."
 
@@ -24,7 +24,7 @@ export const AFTER_HANDOVER = "You can change these after your handover."
  * Schedule save with saveProfile through useSectionSave.
  * Removed on 2026-12-05 and kept as stored: "Messages from officers reach me by" (§9a), Busy weeks (§9b, §11.4) and the reminder time
  * (§11.19). Only the parts that apply are shown: an incoming officer reads Profile (the reducer refuses their changes until the handover),
- * a former officer sees Profile and Data, an advisor has no extra days.
+ * a former officer sees Profile and Data.
  */
 export default function MySettings() {
   const { person } = useViewer()
@@ -33,9 +33,9 @@ export default function MySettings() {
 
 function MyPreferences() {
   const { state, confirmSave, exportData } = useStore()
-  const { person, role } = useViewer()
+  const { person } = useViewer()
   const exportAllowed = !useServerSession()?.test?.actingAs
-  const view = myView(person, role?.fn)
+  const view = myView(person)
   const editable = can(state, "profile.editOwn")
   const { value, set, status } = useSectionSave<MyFields>({
     saved: myFields(profilePatch(person)), recoveryKey: editable ? "about-me" : undefined,
@@ -51,7 +51,7 @@ function MyPreferences() {
       <RoleCard state={state} personId={person.id} />
       <ProfileFields {...props} />
     </fieldset>
-    {view.schedule && <MySchedule {...props} editable={editable} showBuffer={view.buffer} />}
+    {view.schedule && <MySchedule {...props} editable={editable} />}
     {view.appearance && <div className="my-group form-stack"><AppearanceSetting /></div>}
     <div className="my-group form-stack">
       <h3>Data</h3>

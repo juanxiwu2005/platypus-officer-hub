@@ -78,13 +78,12 @@ describe("weekday timeline", () => {
     expect(planningTarget("2026-10-19", 1)).toBe("2026-10-18")
     expect(planningTarget("2026-10-19", 2)).toBe("2026-10-17")
   })
-  it("reflects the personal calendar-day delay in the same chart as the club schedule", async () => {
+  it("shows the club's own timeline, without anyone's old personal delay (Juanxi 2026-12-12)", async () => {
     const s = fixture()
     show({ ...s, people: s.people.map(p => p.id === s.viewerId ? { ...p, latestStartReminderDelay: 1 } : p) })
     const chart = within(await screen.findByTestId("reminder-timeline"))
-    expect(chart.getAllByText("Saturday").length).toBeGreaterThan(0)
-    expect(chart.getByLabelText(/Saturday · Latest start/)).toBeTruthy()
-    expect(chart.queryByLabelText(/Friday · Latest start/)).toBeNull()
+    expect(chart.getByLabelText(/Friday · Latest start/)).toBeTruthy()
+    expect(chart.queryByLabelText(/Saturday · Latest start/)).toBeNull()
     expect(chart.queryByText(/January|October|Recovery plan/)).toBeNull()
   })
 

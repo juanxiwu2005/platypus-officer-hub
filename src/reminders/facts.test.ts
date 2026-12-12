@@ -154,3 +154,16 @@ describe("who signs a reminder email (C2)", () => {
     expect(reminderSenderName({ ...base, viewerId: "maya" })).toBeNull()
   })
 })
+
+describe("the owner's days-early choice (Juanxi 2026-12-12)", () => {
+  it("moves the owner's Due and start that many working days earlier, and leaves the club's dates on the task", () => {
+    const s = roomState(40)
+    const owner = s.nodes.find(n => n.id === room.id)!.ownerId!
+    const early = (days: number) => buildReminderFacts({ ...s, people: s.people.map(p => p.id === owner ? { ...p, daysEarly: days } : p) }, room.id)!
+    expect([early(0).due, early(0).startOn]).toEqual(["2027-03-31", "2027-03-28"])
+    // Wednesday Mar 31 two working days earlier is Monday Mar 29; Sunday Mar 28 two working days earlier is Thursday Mar 25.
+    expect([early(2).due, early(2).startOn]).toEqual(["2027-03-29", "2027-03-25"])
+    expect(early(2).planKey).not.toBe(early(0).planKey)
+    expect(s.nodes.find(n => n.id === room.id)!.clubDeadline).toBe("2027-03-31")
+  })
+})

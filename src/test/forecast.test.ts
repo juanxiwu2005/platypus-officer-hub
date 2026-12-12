@@ -1,7 +1,8 @@
 import { describe,it,expect } from "vitest"
 import { seedDemo } from "../data/seed"
 import { computeForecast,forecastColor,forecastQueue } from "../engine/forecast"
-import { applySchedule,personalBuffer } from "../engine/schedule"
+import { applySchedule,computeSchedule,personalBuffer } from "../engine/schedule"
+import { earlyDays } from "../lib/ownDates"
 describe("WP5 forecast",()=>{
  it("is pure and deterministic across node order, with 1,000 samples per node",()=>{const s=seedDemo(),before=JSON.stringify(s),a=computeForecast(s);expect(computeForecast(s)).toEqual(a);expect(computeForecast({...s,nodes:[...s.nodes].reverse()})).toEqual(a);expect(JSON.stringify(s)).toBe(before);expect(Object.values(a.nodes).every(r=>r.runs===1000&&r.probability>=0&&r.probability<=1&&r.reasons.length<=2)).toBe(true)})
  it("uses exact traffic-light boundaries",()=>{expect([.499,.5,.799,.8].map(forecastColor)).toEqual(["red","yellow","yellow","green"])})
@@ -21,5 +22,16 @@ describe("personal buffer ethics and cold start",()=>{
   expect(personalBuffer(learned,{...person,bufferHistoryFrom:s.today}).days).toBe(1)
   expect(personalBuffer(learned,{...person,personalBufferEnabled:false}).days).toBe(1)
   expect(learned.contributions.every(c=>c.points===1)).toBe(true)
+ })
+})
+
+describe("a member's days-early choice (Juanxi 2026-12-12)",()=>{
+ it("never changes the club's plan or forecast, and reads only the member's own choice",()=>{
+  const s=seedDemo(),early={...s,people:s.people.map(p=>({...p,daysEarly:5}))}
+  expect(computeSchedule(early)).toEqual(computeSchedule(s))
+  expect(computeForecast(early)).toEqual(computeForecast(s))
+  const person=s.people.find(p=>p.id==='maya')!
+  expect([0,1,2,3,5].map(d=>earlyDays({...person,daysEarly:d}))).toEqual([0,1,2,3,5])
+  expect([earlyDays(undefined),earlyDays(person),earlyDays({...person,daysEarly:9})]).toEqual([0,0,0])
  })
 })

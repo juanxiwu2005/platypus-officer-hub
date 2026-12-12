@@ -28,12 +28,13 @@ describe("Settings › My preferences by status", () => {
     expect(heading(/^Notifications/)).toBeNull()
     expect(screen.queryByTestId("busy-weeks")).toBeNull()
     expect(screen.queryByTestId("my-club-reminders")).toBeNull()
-    expect(within(mine()).getByRole("heading", { level: 4, name: /Personal planning margin/i })).toBeTruthy()
-    expect(within(mine()).getByLabelText("Latest-start reminder delay")).toBeTruthy()
-    expect(within(screen.getByTestId("my-extra-days")).getByTestId("my-buffer").textContent).toMatch(/^Private: \d extra days?\.$/)
-    expect(within(screen.getByTestId("my-extra-days")).queryByLabelText(/Keep my extra days when I hand off/)).toBeNull()
-    // Free weekly times are set in Team › Meeting time.
-    expect(screen.getByTestId("my-free-times").getAttribute("href")).toBe("/team")
+    // Schedule is one plain question (Juanxi 2026-12-12); the old margin, delay, Saved/Undo and free-times lines are gone.
+    const early = within(mine()).getByLabelText(/If a task is due Friday, when do you want it on your own calendar\?/) as HTMLSelectElement
+    expect([...early.options].map(o => o.textContent)).toEqual(["Same day (Friday)", "1 working day before (Thursday)", "2 working days before (Wednesday)", "3 working days before (Tuesday)", "5 working days before (the Friday before)"])
+    for (const gone of [/Planning margin/i, /Latest-start reminder delay/i, /Customize planning margin/i]) expect(within(mine()).queryByLabelText(gone)).toBeNull()
+    expect(screen.queryByTestId("my-free-times")).toBeNull()
+    fireEvent.change(early, { target: { value: "3" } })
+    await waitFor(() => expect(current.people.find(p => p.id === "maya")!.daysEarly).toBe(3))
   })
 
   it("an incoming officer reads Profile with one note, without Calendar sync, and never sees Saved", () => {
@@ -47,7 +48,7 @@ describe("Settings › My preferences by status", () => {
     expect(current.people.find(p => p.id === "riley")!.name).toBe("Riley Example")
     expect(heading("Schedule")).toBeNull()
     expect(screen.queryByTestId("calendar-sync")).toBeNull()
-    expect(screen.queryByTestId("my-buffer")).toBeNull()
+    expect(screen.queryByTestId("my-early-days")).toBeNull()
     expect((screen.getByTestId("export-data") as HTMLButtonElement).matches(":disabled")).toBe(false)
   })
 
@@ -61,15 +62,14 @@ describe("Settings › My preferences by status", () => {
     expect(screen.getByTestId("export-data").matches(":disabled")).toBe(false)
   })
 
-  it("an advisor has a schedule without calendar import, extra days, busy weeks or Notifications", () => {
+  it("an advisor has the days-early question, without calendar import, busy weeks or Notifications", () => {
     show(withAdvisor(base("lee")), <MySettings />)
     expect(screen.queryByTestId("my-read-only")).toBeNull()
     expect(heading("Schedule")).toBeTruthy()
     expect(screen.queryByTestId("calendar-sync")).toBeNull()
     expect(heading(/^Notifications/)).toBeNull()
-    expect(screen.queryByTestId("my-buffer")).toBeNull()
+    expect(screen.getByTestId("my-early-days")).toBeTruthy()
     expect(screen.queryByTestId("busy-weeks")).toBeNull()
-    expect(screen.queryByLabelText(/Keep my extra days/)).toBeNull()
     expect(within(mine()).getByLabelText("Fictional name").matches(":disabled")).toBe(false)
   })
 })

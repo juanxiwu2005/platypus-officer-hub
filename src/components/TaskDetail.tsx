@@ -7,6 +7,7 @@ import { Avatar } from "./ui"
 import { canLead, isOfficer } from "../data/permissions"
 import { planningTarget } from "../reminders/timing"
 import { dueOf, isLate } from "../lib/taskDue"
+import { ownDue } from "../lib/ownDates"
 import { buildReminderFacts, taskDescription } from "../reminders/facts"
 import { taskLinks } from "../taskDetails/links"
 import { TaskSubmission } from "../taskDetails/TaskSubmission"
@@ -23,13 +24,15 @@ export function TaskDetail({ node, actorId, token, accessToken, standalone = fal
   useEffect(() => { heading.current?.focus() }, [node.id])
   const [editing, setEditing] = useState(false)
   const closeEditor = useCallback(() => setEditing(false), [])
-  const schedule = useSchedule().nodes[node.id], due = dueOf(node, schedule)
+  const schedule = useSchedule().nodes[node.id], club = dueOf(node, schedule)
+  // The owner sees their own task on their own date (My preferences › Schedule); everyone else sees the club's Due.
+  const due = ownDue(state, node, club, actorId)
   const event = state.events.find(e => e.id === node.eventId), owner = state.people.find(p => p.id === node.ownerId)
   const authorization: TaskAuthorization | undefined = accessToken ? { kind: "access", token: accessToken } : token ? { kind: "legacy", token } : undefined
   const canEdit = !readOnly && !authorization && actorId === state.viewerId && canLead(state) && state.people.some(p => p.id === actorId && isOfficer(p))
   const facts = buildReminderFacts(state, node.id), links = taskLinks(state, node)
   const planningDays = state.org.settings.planningBufferDays ?? state.org.settings.clubBufferBusinessDays
-  const target = due && planningDays && planningDays > 0 && node.status !== "done" ? planningTarget(due, planningDays) : null
+  const target = club && planningDays && planningDays > 0 && node.status !== "done" ? planningTarget(club, planningDays) : null
   const issues = (schedule?.issues ?? []).filter(i => i.severity !== "info" && i.code !== "start_passed" && i.code !== "club_passed")
   const schoolDeadlineWarnings = issues.filter(i => i.code === "official_missed" || i.code === "official_passed")
   const otherIssues = issues.filter(i => !schoolDeadlineWarnings.includes(i))
@@ -39,7 +42,7 @@ export function TaskDetail({ node, actorId, token, accessToken, standalone = fal
       {event ? eventLink && <p className="td-event small"><Link to={`/events?event=${encodeURIComponent(event.id)}`}>{node.clubTask ? "Club task · linked to " : "← "}{event.name}</Link></p> : <p className="td-event small">Club task</p>}
       <div className="task-title-row">{title}{canEdit && <button type="button" className="btn small task-edit-trigger" onClick={() => setEditing(true)}><span aria-hidden="true">✎</span> Edit</button>}</div>
       <div className="task-identity">
-        <span className={`task-compact-due${isLate(node, due, state.today) ? " late-text" : ""}`} data-testid={standalone ? "single-task-due" : "task-due"}>Due <strong>{due ? fmtShort(due) : "Not set"}</strong></span>
+        <span className={`task-compact-due${isLate(node, due, state.today) ? " late-text" : ""}`} data-testid={standalone ? "single-task-due" : "task-due"}>Due <strong>{due ? fmtShort(due) : "Not set"}</strong>{due && club && due !== club && <span className="small muted" data-testid="task-club-due"> · club date {fmtShort(club)}</span>}</span>
         <span className="who"><Avatar name={owner?.name} size="sm" /><span>{owner?.name ?? "No owner yet"}</span></span>
       </div>
       {target && !standalone && !authorization && <p className="small muted">Planning target {fmtShort(target)}</p>}

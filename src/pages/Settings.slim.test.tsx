@@ -5,7 +5,6 @@ import Settings from "./Settings"
 import { seedDemo } from "../data/seed"
 import { StoreProvider, useStore } from "../data/store"
 import type { DemoState } from "../data/types"
-import { personalBuffer } from "../engine/schedule"
 import { RailProvider } from "../components/rail/RailContext"
 
 // S6: Settings keeps fewer controls. What it no longer edits stays stored and readable.
@@ -190,7 +189,7 @@ describe("slimmer Settings", () => {
     expect(open()).toBe("Start here")
   })
 
-  it("My preferences: plain labels, no career fields, and the private buffer from the engine", async () => {
+  it("My preferences: plain labels, no career fields, and the days-early question", async () => {
     const s = seedDemo(undefined, "v2")
     show(s, "/settings?tab=me")
     const mine = await screen.findByTestId("my-settings")
@@ -200,8 +199,8 @@ describe("slimmer Settings", () => {
     expect(within(mine).queryByLabelText("Expectations for this role")).toBeNull()
     expect(mine.textContent).not.toContain("Use a fictional 555-01xx number")
     const viewer = s.people.find(p => p.id === s.viewerId)!
-    const days = personalBuffer(s, viewer).days
-    expect(screen.getByTestId("my-buffer").textContent).toBe(`Private: ${days} extra ${days === 1 ? "day" : "days"}.`)
+    const early = within(screen.getByTestId("my-early-days")).getByRole("combobox") as HTMLSelectElement
+    expect(early.value).toBe(String(viewer.daysEarly ?? 0))
     fireEvent.change(within(mine).getByLabelText("Fictional name"), { target: { value: `${viewer.name} Jr` } })
     await waitFor(() => expect(current.state.people.find(p => p.id === viewer.id)!.name).toBe(`${viewer.name} Jr`))
     const saved = current.state.people.find(p => p.id === viewer.id)!

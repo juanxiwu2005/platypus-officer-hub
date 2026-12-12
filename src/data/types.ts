@@ -418,6 +418,11 @@ export interface Person {
   personalBufferDays: number
   personalBufferEnabled: boolean
   latestStartReminderDelay?: number
+  /**
+   * Working days early this person wants their own tasks on their own calendar (My preferences › Schedule, Juanxi 2026-12-12).
+   * Moves only their own Due and the reminders sent to them; the club's dates stay. Absent means the same day.
+   */
+  daysEarly?: number
   retainBufferAtHandoff?: boolean
   bufferHistoryFrom?: string
   /**

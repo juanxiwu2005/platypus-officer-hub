@@ -2,7 +2,8 @@ import { inactiveEventIds, onInactiveEvent } from "../data/eventLifecycle"
 import type { DemoState, Event, Node } from "../data/types"
 import { isOfficer } from "../data/permissions"
 import { can, isLead } from "../data/capabilities"
-import { personalDelay, reminderRulesOf } from "./timing"
+import { reminderRulesOf } from "./timing"
+import { earlier, ownerEarlyDays } from "../lib/ownDates"
 import { clubTaskDueDays, effectiveReminderMode, reminderTimelineOf } from "../data/settingsDefaults"
 import { fmtShort, fromISO, toISO } from "../lib/dates"
 import { taskActionLink } from "./actionLinks"
@@ -71,8 +72,10 @@ export function buildReminderFacts(state: DemoState, nodeId: string): ReminderTa
   const node = state.nodes.find(n => n.id === nodeId)
   if (!node) return null
   const event = state.events.find(e => e.id === node.eventId)
+  // The owner's "days early" choice (My preferences › Schedule) moves their Due and start, so every reminder in the club's
+  // timeline reaches them that many working days earlier; the club's own dates stay on the node (Juanxi 2026-12-12).
+  const early = ownerEarlyDays(state, node)
   // Campus routing does not apply to off-campus venues.
-  const delay = personalDelay(state.people.find(p => p.id === node.ownerId)?.latestStartReminderDelay)
   const actionLink = node.stepKey === "venue" && event?.venue === "offcampus" ? null : taskActionLink(node)
   return {
     nodeId: node.id,
@@ -86,15 +89,14 @@ export function buildReminderFacts(state: DemoState, nodeId: string): ReminderTa
     ownerId: node.ownerId,
     ownerVersion: node.ownerVersion ?? 0,
     status: node.status,
-    due: node.clubDeadline,
-    startOn: node.latestStart,
-    startDelay: delay,
+    due: earlier(node.clubDeadline, early),
+    startOn: earlier(node.latestStart, early),
     createdOn: node.createdOn ?? null,
     waitingOn: node.waitingOn,
     waitingOnPersonId: node.waitingOnPersonId ?? null,
     actionLink,
     source: node.source,
-    planKey: JSON.stringify([node.id, node.ownerId, node.ownerVersion ?? 0, node.clubDeadline, node.latestStart, ...(delay ? [delay] : [])]),
+    planKey: JSON.stringify([node.id, node.ownerId, node.ownerVersion ?? 0, node.clubDeadline, node.latestStart, ...(early ? [early] : [])]),
   }
 }
 
