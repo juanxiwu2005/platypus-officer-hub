@@ -202,7 +202,10 @@ describe("reminder centre (concept F): one email per person", () => {
     expect(body.match(/\[Open task: [^\]]+\]/g)).toHaveLength(1)
     expect(body).not.toMatch(/https?:/)
     expect(prepare.mock.calls[0][3]).toBe("manual")
-    expect(email.getByRole("link", { name: "Open email draft" }).getAttribute("href")).toContain("mailto:maya%40example.org")
+    const gmail = email.getByRole("link", { name: "Open in Gmail" })
+    expect(gmail.getAttribute("href")).toMatch(/^https:\/\/mail\.google\.com\/mail\/\?view=cm&/)
+    expect(gmail.getAttribute("href")).toContain("to=maya%40example.org")
+    expect(gmail.getAttribute("target")).toBe("_blank")
     expect(email.getByRole("button", { name: "Mark as sent" })).toBeTruthy()
     closeDetails()
     expect(screen.queryByTestId("board-detail")).toBeNull()
@@ -267,14 +270,13 @@ describe("reminder centre (concept F): one email per person", () => {
   })
 
   // DECISIONS §7a: "I review, then I send" is withdrawn. An old stored manual choice, and no choice, both review through Platypus.
-  it.each(["review_then_self", null] as const)("an old reminder mode %s reviews like review_then_auto: Simulate, never Open in Gmail", async mode => {
+  it.each(["review_then_self", null] as const)("an old reminder mode %s reviews like review_then_auto: Simulate, never I sent this", async mode => {
     show(seedClub(mode as ReminderMode | null))
     expect(screen.getByTestId("send-all-digests").textContent).toBe("Simulate 3 emails")
     expect(summaryOf("red")).toContain("3 simulations to approve")
     expect(screen.queryByTestId("choose-mode")).toBeNull()
     const maya = within(await openEmail("maya"))
     expect(await maya.findByRole("button", { name: "Simulate email for Maya" })).toBeTruthy()
-    expect(maya.queryByRole("link", { name: "Open in Gmail" })).toBeNull()
     expect(maya.queryByRole("button", { name: "I sent this" })).toBeNull()
   })
 

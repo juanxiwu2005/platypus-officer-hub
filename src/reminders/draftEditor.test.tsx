@@ -98,13 +98,11 @@ describe("the editable email in a person's row", () => {
     expect(bodyOf("jordan").value.endsWith(LINE)).toBe(true)
   })
 
-  // DECISIONS §7a: "I review, then I send" is withdrawn, so a draft never offers Open in Gmail or I sent this; an old stored manual
-  // choice reads as review and shows the same editor with Simulate email.
-  it("an old manual choice reviews like review_then_auto: no Open in Gmail, no I sent this", async () => {
+  // DECISIONS §7a: "I review, then I send" is withdrawn, so a draft never offers I sent this; an old stored manual choice reads as
+  // review and shows the same editor with Simulate email. (Open in Gmail is the quiet draft link every review draft has, Dec 12.)
+  it("an old manual choice reviews like review_then_auto: no I sent this", async () => {
     show("review_then_self" as ReminderMode)
     await openRow("maya", "Maya Chen")
-    expect(row("maya").queryByRole("link", { name: "Open in Gmail" })).toBeNull()
-    expect(row("maya").queryByRole("button", { name: "Open in Gmail" })).toBeNull()
     expect(row("maya").queryByTestId("rq-person-sent-self")).toBeNull()
     expect(row("maya").getByRole("button", { name: "Simulate email for Maya" })).toBeTruthy()
   })

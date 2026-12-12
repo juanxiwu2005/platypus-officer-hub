@@ -10,6 +10,7 @@ import { Mail, digestVia, usePreparedDigest } from "./DigestMail"
 import { ReasonChip } from "./ReasonChip"
 import { Icons } from "../components/icons"
 import { loadedDraftModule, useRowDraft } from "./draftLoader"
+import { gmailComposeUrl } from "./gmail"
 
 // The compose box loads when a row first opens, so it adds nothing to the startup bundle.
 const DraftEditor = lazy(() => import("./DraftEditor"))
@@ -87,7 +88,7 @@ export function PersonRow({ p, mode, forecast, sendingAll, reveal = 0, onAction,
   const draftText = prepared && editable && !blocker ? ((editing && drafts?.draftEditFor(editing, prepared.digest)) || prepared.digest) : null
   const draftBody = draftText ? `${draftText.subject}\n\n${draftText.body}` : null
   const address = prepared?.digest.intendedEmail
-  const draftUrl = address && draftText ? `mailto:${encodeURIComponent(address)}?subject=${encodeURIComponent(draftText.subject)}&body=${encodeURIComponent(draftText.body)}` : null
+  const draftUrl = address && draftText ? gmailComposeUrl(address, draftText.subject, draftText.body) : null
   const preparing = !problem && !persistenceFailed && <p className="small muted" role="status">Preparing the email…</p>
   return <li className={`dg-person${standalone ? " dg-person-standalone" : ""}`} data-testid="rq-person" data-recipient={p.recipientId} data-state={status} data-open={open || undefined}>
     <div className="dg-person-head">
@@ -116,11 +117,12 @@ export function PersonRow({ p, mode, forecast, sendingAll, reveal = 0, onAction,
         ? editing ? <>
           <Suspense fallback={preparing}><DraftEditor draft={editing} name={p.name} /></Suspense>
           <div className="action-row">
-            {draftUrl && <a className="btn small" href={draftUrl}>Open email draft</a>}
-            {draftBody && navigator.clipboard && <button className="btn small" type="button" onClick={() => {
+            {/* The email opens in Gmail's compose window in a new tab, not the device's default mail app. */}
+            {draftUrl && <a className="btn btn-quiet small" href={draftUrl} target="_blank" rel="noopener noreferrer" data-testid="rq-open-gmail">Open in Gmail</a>}
+            {draftBody && navigator.clipboard && <button className="btn btn-quiet small" type="button" onClick={() => {
               void navigator.clipboard.writeText(draftBody).then(() => setCopied(draftBody), () => setNote("Could not copy the draft."))
             }}>{copied === draftBody ? "Copied" : "Copy draft"}</button>}
-            <button type="button" className="btn small" data-testid="rq-mark-sent" disabled={busy || sendingAll || persistenceFailed || !address || !draftText}
+            <button type="button" className="btn btn-quiet small" data-testid="rq-mark-sent" disabled={busy || sendingAll || persistenceFailed || !address || !draftText}
               onClick={event => record("manual", event.detail)}>{busy ? "Recording…" : "Mark as sent"}</button>
           </div>
         </> : preparing
