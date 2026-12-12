@@ -91,7 +91,7 @@ export const onboardingCopy = {
       emailBody: "Subject: Preview officer setup for {club}\n\nHi everyone,\n\nThis link previews {club} officer setup in the browser profile where the club was set up. Open it there to try the steps.\n{link}\n\n{name}",
       chatBody: "Preview {club} officer setup in the browser profile where the club was set up: {link}",
     },
-    ready: { title: "{club} is ready.", roles: "roles", groups: "work groups", named: "officers named", today: "Go to Reminders", preview: "See what your officers will see" },
+    ready: { title: "{club} is ready.", roles: "roles", groups: "work groups", named: "officers named", today: "Go to Reminders" },
   },
   // member preview (OB-07, OB-08): Invitation (with name and email since ob-6), Reminders, Done (Busy weeks removed 2026-12-05)
   member: {

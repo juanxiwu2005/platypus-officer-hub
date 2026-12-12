@@ -168,34 +168,25 @@ test("blocked clipboard access selects the preview message and explains manual c
   expect(await previewMessage(page).evaluate((input: HTMLTextAreaElement) => input.selectionStart === 0 && input.selectionEnd === input.value.length)).toBe(true)
 })
 
-test("Ready shows the club and its chart; See what your officers will see continues the same attempt into the member preview", async ({ page }) => {
+test("Ready shows the club and its chart, and offers no member preview (2026-12-12)", async ({ page }) => {
   await toReady(page)
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Maple Club is ready.")
   await expect(page.locator(".ob7-card")).toHaveCount(6)
   await expect(page.locator(".ob7-stats")).toContainText("6")
-  const before = (await onboardingRecord(page)).attempts.length
-  await page.getByRole("button", { name: t.ready.preview }).click()
-  await expect(page).toHaveURL(/#\/welcome\/member\/invitation$/)
-  expect((await onboardingRecord(page)).attempts.at(-1)!.outcome, "the attempt is still open").toBeUndefined()
-  await cont(page); await cont(page)                                                           // Invitation, Reminders
-  await expect(page).toHaveURL(/member\/done$/)                                                // no Busy weeks (DECISIONS §9b)
-  await page.getByRole("button", { name: "Open my tasks" }).click()
-  await expect(page).toHaveURL(/#\/tasks$/)
-  const record = await onboardingRecord(page)
-  expect(record.attempts, "one attempt for the whole walkthrough").toHaveLength(before)
-  const attempt = record.attempts.at(-1)!
-  expect(attempt.outcome).toBe("completed")
-  expect(attempt.flowVersion).toBe("ob-7")
-  const steps = attempt.steps.map(x => x.step)
-  for (const gone of ["founder.reminders", "founder.constitution", "founder.goals", "founder.first-event", "founder.confirm", "member.you", "member.about", "member.busy-weeks"]) expect(steps, gone).not.toContain(gone)
-  for (const id of ["founder.name", "founder.mission", "founder.start", "founder.groups", "founder.team", "founder.invite", "founder.ready", "member.invitation", "member.reminders", "member.done"]) expect(steps, id).toContain(id)
+  await expect(page.getByRole("button", { name: "See what your officers will see" })).toHaveCount(0)
+  await expect(page.getByRole("button", { name: t.ready.today })).toBeVisible()
 })
 
 test("Go to Reminders on Ready ends the walkthrough as completed", async ({ page }) => {
   await toReady(page)
   await page.getByRole("button", { name: t.ready.today }).click()
   await expect(page).toHaveURL(/#\/$/)
-  expect((await onboardingRecord(page)).attempts.at(-1)!.outcome).toBe("completed")
+  const attempt = (await onboardingRecord(page)).attempts.at(-1)!
+  expect(attempt.outcome).toBe("completed")
+  expect(attempt.flowVersion).toBe("ob-7")
+  const steps = attempt.steps.map(x => x.step)
+  for (const gone of ["founder.reminders", "founder.constitution", "founder.goals", "founder.first-event", "founder.confirm", "member.invitation", "member.reminders", "member.done"]) expect(steps, gone).not.toContain(gone)
+  for (const id of ["founder.name", "founder.mission", "founder.start", "founder.groups", "founder.team", "founder.invite", "founder.ready"]) expect(steps, id).toContain(id)
 })
 
 test("Who does what, Invite and Ready have no accessibility problems, in light and dark, and stay short", async ({ page }) => {
