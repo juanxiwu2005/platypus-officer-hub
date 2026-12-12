@@ -34,10 +34,14 @@ const KEY_ICON = line("M14.5 4a5.5 5.5 0 11-4.9 8L4 17.6V20h2.4v-2h2v-2h2l1.2-1.
 /**
  * The product tour: a modal of ten short slides that introduces every part
  * of Platypus, each with a small looping illustration of that page. It opens by itself on a person's first visit (once per
- * browser), from the "Take the tour" button (OPEN_TOUR_EVENT) and from a link with `?tour=1`. Any way of closing marks it seen.
+ * browser), from the "Take the tour" button (`presses`) or OPEN_TOUR_EVENT, and from a link with `?tour=1`. Any way of closing marks it seen.
  * It is portalled to <body>, outside <main>, so its words never count toward a page's word budget.
  */
-export function FeatureTour() {
+/**
+ * `presses`: how many times "Take the tour" was pressed (TourButton). TourButton loads this file only when the tour is wanted,
+ * so the press that loaded it opens it at once, and each later press opens it again from the first slide.
+ */
+export function FeatureTour({ presses = 0 }: { presses?: number } = {}) {
   const location = useLocation()
   const navigate = useNavigate()
   const [open, setOpen] = useState(false)
@@ -61,6 +65,8 @@ export function FeatureTour() {
     if (mount ? tourRequested(window.location.search, location.search) : tourRequested(location.search)) { start(); return }
     if (mount && shouldAutoOpenTour({ seen: hasSeenTour(), webdriver: navigator.webdriver === true, mode: buildMode() })) start()
   }, [location.search, start])
+
+  useEffect(() => { if (presses) start() }, [presses, start])
 
   useEffect(() => {
     const onOpen = () => start()
@@ -375,3 +381,5 @@ function SettingsArt() {
     </span>
   </div>
 }
+
+export default FeatureTour

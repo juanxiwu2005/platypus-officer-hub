@@ -1,11 +1,12 @@
 /**
  * The feature tour's small amount of state: whether this browser has seen it, whether a link asks for it, and the event
- * that opens it from anywhere (the "Take the tour" button). Kept free of React so tests and other modules can use it.
+ * that opens a loaded tour from anywhere. Kept free of React so tests and other modules can use it.
  */
 
-/** localStorage key: "1" once the tour was closed in this browser. A per-browser viewer preference, not club data. */
-export const TOUR_SEEN_KEY = "platypus.v1.tour.seen"
-/** Dispatched on window to open the tour from its first slide. */
+import { TOUR_SEEN_KEY } from "./tourKeys"
+
+export { TOUR_SEEN_KEY }
+/** Dispatched on window to open the tour from its first slide, once FeatureTour is loaded. */
 export const OPEN_TOUR_EVENT = "platypus:open-tour"
 
 // With storage blocked (private mode, a strict browser setting) the choice lasts until reload.

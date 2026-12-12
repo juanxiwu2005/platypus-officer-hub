@@ -8,7 +8,6 @@ import { ViewingAsBanner } from "./chrome/ViewingAsBanner"
 import { SideNav } from "./chrome/SideNav"
 import { useToast } from "./chrome/Toast"
 import { CardsHost } from "./cheers/CardsHost"
-import { FeatureTour } from "./tour/FeatureTour"
 
 export function Layout() {
   return <BtsProvider><RailProvider><Frame /></RailProvider></BtsProvider>
@@ -103,7 +102,6 @@ function Frame() {
       </button>}
       {toastNode}
       <CardsHost />
-      <FeatureTour />
     </>
   )
 }

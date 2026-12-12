@@ -348,15 +348,43 @@ describe("FeatureTour", () => {
 })
 
 describe("TourButton", () => {
-  it("opens the tour from the first slide", () => {
-    renderTour("/", <TourButton />)
+  it("is a plain Take the tour button that loads nothing until the tour is wanted", () => {
+    render(<MemoryRouter initialEntries={["/"]}><TourButton /></MemoryRouter>)
     const button = screen.getByTestId("tour-replay")
     expect(button.tagName).toBe("BUTTON")
     expect(button.getAttribute("type")).toBe("button")
     expect(button.textContent).toContain("Take the tour")
     expect(tour()).toBeNull()
-    act(() => { fireEvent.click(button) })
+  })
+  it("loads the tour on a press and opens it from the first slide", async () => {
+    render(<MemoryRouter initialEntries={["/"]}><TourButton /></MemoryRouter>)
+    act(() => { fireEvent.click(screen.getByTestId("tour-replay")) })
+    expect(await screen.findByTestId("feature-tour")).toBeTruthy()
+    expect(slideId()).toBe("welcome")
+  })
+  it("reopens the loaded tour from the first slide on a later press", async () => {
+    render(<MemoryRouter initialEntries={["/"]}><TourButton /></MemoryRouter>)
+    act(() => { fireEvent.click(screen.getByTestId("tour-replay")) })
+    await screen.findByTestId("feature-tour")
+    act(() => { fireEvent.click(screen.getByTestId("tour-next")) })
+    act(() => { fireEvent.click(screen.getByTestId("tour-close")) })
+    expect(tour()).toBeNull()
+    act(() => { fireEvent.click(screen.getByTestId("tour-replay")) })
     expect(tour()).toBeTruthy()
     expect(slideId()).toBe("welcome")
+  })
+  it("loads and opens the tour for a link with ?tour=1 after the # (the app's HashRouter)", async () => {
+    window.history.replaceState(null, "", "/#/team?tour=1")
+    try {
+      render(<MemoryRouter initialEntries={["/team?tour=1"]}><TourButton /></MemoryRouter>)
+      expect(await screen.findByTestId("feature-tour")).toBeTruthy()
+    } finally { window.history.replaceState(null, "", "/") }
+  })
+  it("loads and opens the tour for a link with ?tour=1 before the #", async () => {
+    window.history.replaceState(null, "", "/?tour=1#/")
+    try {
+      render(<MemoryRouter initialEntries={["/"]}><TourButton /></MemoryRouter>)
+      expect(await screen.findByTestId("feature-tour")).toBeTruthy()
+    } finally { window.history.replaceState(null, "", "/") }
   })
 })
