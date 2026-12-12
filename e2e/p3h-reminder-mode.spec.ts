@@ -4,7 +4,7 @@ import { onboardingCopy as c } from "../src/onboarding/copy"
 import { toRows } from "../scripts/export-to-csv.mjs"
 import { onboardingRecord } from "./ob-helpers"
 import { closeRail } from "./helpers"
-import { finishSetup, setupToTeam } from "./setupHelpers"
+import { finishSetup, markAvailability, setupToTeam } from "./setupHelpers"
 
 // S2 (Juanxi 2026-11-22), flow version ob-5: the founder walkthrough's Reminders screen (P3-H, ob-4) is removed, and the export has no answer
 // for the attempt (reminderModeChoice null). An old link to the screen lands on Who does what. Since ob-7 (Juanxi, 2026-12-02) new clubs from
@@ -47,6 +47,7 @@ test("the walkthrough asks nothing about reminders: three stages, none for Remin
   await expect(page.getByTestId("confirm-reminders")).toHaveCount(0)
   await expect(page.getByRole("radio")).toHaveCount(0)
   await page.getByRole("button", { name: c.next, exact: true }).click()
+  await markAvailability(page)                                                       // required since 2026-12-12
   await h1(page, c.founder.invite.title)
   await expect.poll(async () => (await demo(page))?.org.name).toBe("Fictional Heron Club")
   expect((await demo(page)).org.settings.reminderMode).toBe("auto_email")         // Juanxi, 2026-12-02

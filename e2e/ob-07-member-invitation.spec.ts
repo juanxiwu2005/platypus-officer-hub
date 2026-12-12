@@ -106,7 +106,7 @@ test("Reminders go by email only: no WhatsApp, SMS, phone or ASU ID (Juanxi, 202
   await expect(page.locator("main")).not.toContainText(/ASU ID/i)
   await expect(page.getByRole("radiogroup", { name: "When should reminder emails arrive?" }).getByRole("radio")).toHaveCount(2)
   await page.getByRole("button", { name: "Continue" }).click()
-  await expect(page).toHaveURL(/member\/done$/)   // DECISIONS §9b: no Busy weeks screen
+  await expect(page).toHaveURL(/member\/availability$/)   // the required Availability screen (2026-12-12); no Busy weeks screen (DECISIONS §9b)
 })
 test("the example email is about one of the officer's real tasks, sends nothing, and does not move between Morning and Evening", async ({ page }) => {
   const requests: string[] = []
@@ -157,9 +157,11 @@ test("the preview keeps its choices in sessionStorage only, changes nothing in t
   expect(calls).toEqual([])
 })
 test("the screens fit the phone: no sideways scroll, big tap targets, the main button in reach", async ({ page }) => {
-  for (const path of ["invitation", "reminders"]) {
+  // Availability (2026-12-12) holds Team's grid: it must fit the phone too, scrolling inside its card rather than the page.
+  for (const path of ["invitation", "reminders", "availability"]) {
     await page.goto(`/#/welcome/member/${path}`)
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true)
+    await expect(page.locator("main h1")).toBeVisible()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), path).toBe(true)
     const next = page.getByRole("button", { name: "Continue" })
     const box = (await next.boundingBox())!
     expect(box.height).toBeGreaterThanOrEqual(44)
