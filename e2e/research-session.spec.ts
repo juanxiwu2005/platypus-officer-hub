@@ -38,7 +38,7 @@ test("an earlier day is cleared, the link opened twice keeps both sessions; Star
   await expect(page.locator("main h1")).toHaveText("Tasks")
   await page.getByRole("combobox", { name: "Task scope" }).selectOption({ label: "Team tasks" })
 
-  // Session 2: the link opened again; setup to the end, then the officer preview and Exit.
+  // Session 2: the link opened again; setup to the end, then Exit on Ready.
   await page.goto("/#/start")
   await h1(page, c.founder.name.title)
   await page.getByLabel(c.founder.name.field).fill("Fictional Heron Club")
@@ -54,8 +54,7 @@ test("an earlier day is cleared, the link opened twice keeps both sessions; Star
   await next()
   await h1(page, c.founder.invite.title)
   await next()
-  await page.getByRole("button", { name: c.founder.ready.preview }).click()
-  await expect(page).toHaveURL(/#\/welcome\/member\/invitation$/)
+  await expect(page).toHaveURL(/#\/welcome\/founder\/ready$/)
   await page.getByRole("button", { name: c.exit, exact: true }).click()
   await expect(page.locator("main h1")).toHaveText("Reminders")
 

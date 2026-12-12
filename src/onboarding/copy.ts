@@ -91,7 +91,7 @@ export const onboardingCopy = {
       serverLinkLabel: "Invite link",
       serverLinkNote: "Anyone with this link can join {club}. Each officer opens it, picks their own position and signs in with their own email. Share it only with your officers.",
     },
-    ready: { title: "{club} is ready.", roles: "roles", groups: "teams", named: "officers named", today: "Go to Reminders", preview: "See what your officers will see" },
+    ready: { title: "{club} is ready.", roles: "roles", groups: "teams", named: "officers named", today: "Go to Reminders" },
   },
   // member preview (OB-07, OB-08): Invitation (with name and email since ob-6), Reminders, Done (Busy weeks removed 2026-12-05)
   member: {
