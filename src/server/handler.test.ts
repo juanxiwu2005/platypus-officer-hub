@@ -1268,7 +1268,7 @@ describe("a member's email is their sign-in email (Juanxi, 2026-12-12)", () => {
     const saved = await call(db, "actions", "t-jordan", { clubId, actions: [{ type: "saveProfile", personId: "p-c-vpf", fieldsOnly: true, patch: { phone: "480 555 1234" } }] })
     expect((saved.body as ActionsResponse).refused).toEqual([])
     expect(person(db, clubId, "p-c-vpf")).toMatchObject({ email: "jordan@example.test", phone: "480 555 1234" })
-    expect(db.audits.at(-1)?.note.actions).toEqual(["saveProfile", "syncAccountEmail"])
+    expect((db.audits.at(-1)?.note as AuditNote).actions).toEqual(["saveProfile", "syncAccountEmail"])
   })
 
   it("every current member sees every member's email in People & teams", async () => {

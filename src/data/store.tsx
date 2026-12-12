@@ -1078,9 +1078,24 @@ function readingsLog(list: unknown) {
   return { items: items.length, club: items.filter(r => r?.kind === "club").length, ids: items.map(r => typeof r?.id === "string" ? r.id.slice(0, 20) : null).slice(0, 12) }
 }
 
+/**
+ * Contact details as the log records them: whether each is filled, never the value. Since 2026-12-12 they are real people's email
+ * addresses, phone numbers and ASU IDs, and the on-device log outlives sign-out (docs/legal/PRIVACY_POLICY.md, Section 13).
+ */
+const CONTACT_KEYS = ["email", "phone", "asuId"] as const
+function withoutContacts(o: unknown): unknown {
+  if (!o || typeof o !== "object" || Array.isArray(o)) return o
+  const r = o as Record<string, unknown>
+  return Object.fromEntries(Object.entries(r).map(([k, v]) => (CONTACT_KEYS as readonly string[]).includes(k) ? [k, typeof v === "string" && v.trim() !== "" ? "[given]" : ""] : [k, v]))
+}
+
 /** The action's arguments as they go into the log. */
 function payloadOf(a: Action): unknown {
   switch (a.type) {
+    // Contact details: filled or not, never their values; the invite code a local preview's save carries is a join secret.
+    case "saveProfile": return slim({ personId: a.personId, ...(a.fieldsOnly ? { fieldsOnly: true } : {}), patch: withoutContacts(a.patch) })
+    case "saveDirectory": return slim({ entries: (Array.isArray(a.entries) ? a.entries : []).map(withoutContacts) })
+    case "saveClubSettings": case "completeSetup": { const { type: _type, ...rest } = a; void _type; const people = Array.isArray(a.draft?.people) ? a.draft.people.map(withoutContacts) : a.draft?.people; return slim({ ...rest, draft: a.draft && { ...a.draft, people } }) }
     case "updateTaskTarget": return { nodeId: a.nodeId, date: a.input.date, message: a.input.message, notifyPersonIds: a.input.notifyPersonIds }
     case "saveTaskWork": return { nodeId: a.nodeId, submit: a.input.submit, revision: a.input.expectedRevision, detailsLength: a.input.details?.length, attachments: a.input.attachments?.map(f => ({ id: f.id, name: f.name, size: f.size })) }
     case "recordReminderBatch": return { via: a.via, candidateIds: a.entries.map(e => e.candidateId), count: a.entries.length }
@@ -1183,11 +1198,11 @@ function beforeOf(s: DemoState, a: Action): unknown {
     case "saveOnboardingChecklist": { const c = s.org.onboardingChecklist, ok = Array.isArray(c?.modules) && c!.modules.every(m => Array.isArray(m?.items)); out = { onboardingModules: ok ? c!.modules.length : 0, onboardingItems: ok ? countItems(c!) : 0 }; break }
     case "saveWorkflow": case "resetWorkflow": out = { eventWorkflow: s.org.eventWorkflow }; break
     case "saveClubSettings": out = { name: s.org.name, mission: s.org.mission, settings: s.org.settings }; break
-    case "saveProfile": out = fields(s.people.find(p => p.id === a.personId), Object.keys(a.patch)); break
+    case "saveProfile": out = withoutContacts(fields(s.people.find(p => p.id === a.personId), Object.keys(a.patch ?? {}))) as object | undefined; break
     // The part saves: only the fields each one writes.
     case "saveClubProfile": out = { name: s.org.name, mission: s.org.mission, goals: s.org.goals, planningNotes: s.org.workspace.planningNotes }; break
     case "saveRoles": out = { roles: s.roles.map(r => ({ id: r.id, displayName: r.displayName, fn: r.fn, holderId: r.holderId, reportsToId: r.reportsToId })), workflowTeams: s.org.workflowTeams, workflowRoleTeams: s.org.workflowRoleTeams }; break
-    case "saveDirectory": out = { people: (Array.isArray(a.entries) ? a.entries : []).map(e => ({ id: e?.id, ...fields(s.people.find(p => p.id === e?.id), ["name", "email", "phone", "asuId"]) })) }; break
+    case "saveDirectory": out = { people: (Array.isArray(a.entries) ? a.entries : []).map(e => withoutContacts({ id: e?.id, ...fields(s.people.find(p => p.id === e?.id), ["name", "email", "phone", "asuId"]) })) }; break
     case "saveClubRules": out = { settings: s.org.settings }; break
     case "savePermissions": out = { permissions: s.org.settings.permissions }; break
     case "saveAvailability": { const p = s.people.find(x => x.id === a.personId); out = p ? { availabilityOverrides: Object.keys(p.availabilityOverrides ?? {}).length } : undefined; break }
