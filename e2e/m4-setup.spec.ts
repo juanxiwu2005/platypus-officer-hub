@@ -23,6 +23,7 @@ test.beforeEach(async ({ page }) => {
 
 import { chartTitles, continueSetup, finishSetup, openConstitution, pickRole, setupToStart } from "./setupHelpers"
 import type { Page } from "@playwright/test"
+import { uploadTestConstitution } from "./constitutionFixture"
 
 /** Name and Mission, then Start with "Import your constitution" open (ob-7; on Team in ob-6). */
 const toReading = async (page: Page, mission?: string) => {
@@ -61,7 +62,7 @@ test("constitution roles and duties flow through the shared setup into saved rol
 test("local reading retains the hierarchy and supports manual role creation/removal", async ({ page }) => {
   await page.route("**/api/**", r => r.fulfill({ status: 503, json: {} }))
   await toReading(page)
-  await page.getByRole("button", { name: /Use sample/ }).click()
+  await uploadTestConstitution(page)
   await expect(page.getByTestId("reading-note")).toBeVisible({ timeout: 15000 })
   await toTeam(page)
   await expect.poll(() => chartTitles(page)).toContain("Executive Vice President")
@@ -82,7 +83,7 @@ test("failed structure requests retry, keep local roles, and allow a deliberate 
     return calls <= 3 ? r.fulfill({ status: 504, json: { message: "Timeout" } }) : r.fulfill({ json: r.request().postDataJSON().part === "duties" ? DUTIES : REPLY })
   })
   await toReading(page)
-  await page.getByRole("button", { name: /Use sample/ }).click()
+  await uploadTestConstitution(page)
   await expect(page.getByRole("button", { name: "Try AI again", exact: true })).toBeVisible({ timeout: 15000 })
   await page.getByRole("button", { name: "Try AI again", exact: true }).click()
   await expect(page.getByTestId("reading-note")).toContainText("Suggested by AI")
@@ -96,7 +97,7 @@ test("structure and duty requests retry independently without dropping duties", 
     return [1, 3].includes(calls) ? r.fulfill({ status: 504, json: {} }) : r.fulfill({ json: r.request().postDataJSON().part === "duties" ? DUTIES : REPLY })
   })
   await toReading(page)
-  await page.getByRole("button", { name: /Use sample/ }).click()
+  await uploadTestConstitution(page)
   await expect(page.getByTestId("reading-note")).toContainText("Suggested by AI", { timeout: 15000 })
   expect(calls).toBe(4)
 })

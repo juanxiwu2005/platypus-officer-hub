@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test"
 import { onboardingRecord } from "./ob-helpers"
 import { chartTitles } from "./setupHelpers"
 import { onboardingCopy as c } from "../src/onboarding/copy"
+import { uploadTestConstitution } from "./constitutionFixture"
 
 // P3-D: a reload in the middle of the founder flow (or a phone reloading the tab after switching apps) keeps everything the president typed and
 // stays on the same screen; a new attempt (the study link again, Start walkthrough, Replay) starts from a fresh draft. Desktop and Pixel 7.
@@ -64,7 +65,7 @@ test("a reload on Who does what keeps the constitution and its reading, the edit
   await page.getByRole("button", { name: c.founder.mission.presets[0] }).click()
   await cont(page)
   await page.getByRole("button", { name: new RegExp(c.founder.start.constitution) }).click()
-  await page.getByRole("button", { name: new RegExp(c.founder.constitution.sample) }).click()
+  await uploadTestConstitution(page)
   await expect(page.getByTestId("reading-note")).toBeVisible()
   await cont(page); await cont(page)                                       // Start, Work groups
   await h1(page, c.founder.team.title)
