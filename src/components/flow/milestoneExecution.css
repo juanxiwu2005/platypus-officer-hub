@@ -30,3 +30,13 @@
 .mxe-task.is-shared strong, .mxe-task.is-shared > span { --wfx-halo: var(--surface); padding: 0 var(--s2); text-shadow: 0 0 1px var(--wfx-halo), 1px 1px 0 var(--wfx-halo), -1px -1px 0 var(--wfx-halo), 1px -1px 0 var(--wfx-halo), -1px 1px 0 var(--wfx-halo), 0 2px 0 var(--wfx-halo), 2px 0 0 var(--wfx-halo), 0 -2px 0 var(--wfx-halo), -2px 0 0 var(--wfx-halo), 0 0 4px var(--wfx-halo); }
 .mxe-task:focus-visible { outline: 2px solid var(--accent); outline-offset: var(--s1); border-radius: var(--r-sm); }
 .mxe-unplaced { display: flex; flex-wrap: wrap; gap: var(--s4); margin-top: var(--s5); }
+/* Deadline-group runs (DeadlineExecutionView) reuse the Settings Milestones layout (wf-01-deadline-views.css), read only. */
+.mxe-ms .wfdv-ms-label.mxe-ms-label { flex-direction: column; gap: var(--s1); margin: 0; cursor: default; }
+.mxe-ms-label time { font-family: var(--sans); font-size: var(--fs-sm); font-weight: 400; color: var(--muted); }
+.mxe-ms .wfdv-item.mxe-ms-task { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); cursor: pointer; }
+.mxe-ms-task .mxe-key { --wfx-line: color-mix(in srgb, var(--wfx-team, var(--mline-main)) 55%, var(--mline-main)); border-color: var(--wfx-line); }
+.mxe-ms-task .mxe-key.is-done { background: var(--wfx-line); }
+.mxe-ms-task .mxe-key.is-now { background: radial-gradient(circle, var(--wfx-line) 0 3px, var(--surface) 3.5px); }
+.mxe-ms-task .wfdv-task-title { flex: 1 1 10rem; min-width: 0; }
+.mxe-ms-meta { color: var(--muted); font-size: var(--fs-xs); white-space: nowrap; }
+.mxe-ms-task:focus-visible { outline: 2px solid var(--accent); outline-offset: var(--s1); }

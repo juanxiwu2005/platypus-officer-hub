@@ -114,3 +114,19 @@ describe("shared workflow draft editor", () => {
     expect(screen.getByRole("alert").textContent).toContain("edits that have not been saved")
   })
 })
+
+describe("draft versus saved version hint", () => {
+  // Juanxi 2026-12-11: events looked different from Settings because the Settings edits were an unsaved draft.
+  it("says plainly when the page shows a draft that new events do not use yet", async () => {
+    const session = editor()
+    session.open()
+    expect(screen.queryByTestId("workflow-draft-not-used")).toBeNull()
+    expect(screen.getByText(/^New events use the last saved version \(Version 1\), which is what this page shows\.$/)).toBeTruthy()
+    session.type("Fictional renamed workflow")
+    expect(screen.getByTestId("workflow-draft-not-used").textContent).toBe("New events use the last saved version (Version 1). The changes shown here are a draft: new events will not use them until you Save version.")
+    await waitFor(() => expect(session.writes.length).toBe(1))
+    await session.settle(0, true)
+    expect(getWorkflowTemplate(session.state(), STANDARD_WORKFLOW_TEMPLATE_ID)?.draft?.name).toBe("Fictional renamed workflow")
+    expect(screen.getByTestId("workflow-draft-not-used")).toBeTruthy()
+  })
+})

@@ -1,5 +1,5 @@
 import type { DemoState } from "../../data/types"
-import { findWorkflowTemplateVersion, publishedWorkflowTemplates, STANDARD_WORKFLOW_TEMPLATE_ID } from "../../data/workflowTemplates"
+import { findWorkflowTemplateVersion, getWorkflowTemplate, hasUnsavedWorkflowChanges, publishedWorkflowTemplates, STANDARD_WORKFLOW_TEMPLATE_ID } from "../../data/workflowTemplates"
 
 export interface WorkflowChoice { templateId: string; templateVersion: number }
 
@@ -22,11 +22,15 @@ export function WorkflowTemplatePicker({ state, value, onChange }: { state: Demo
   const optionValue = (choice: WorkflowChoice) => `${choice.templateId}@${choice.templateVersion}`
   const currentValue = value ? optionValue(value) : ""
   const available = !!value && options.some(item => optionValue(item) === currentValue)
-  return <label>Workflow template<select aria-label="Workflow template" value={currentValue} onChange={event => {
+  // Settings edits stay a draft until Save version (Juanxi 2026-12-11), so say when the chosen workflow has newer, unsaved changes.
+  const template = value ? getWorkflowTemplate(state, value.templateId) : undefined
+  const newerDraft = !!template && hasUnsavedWorkflowChanges(template) && template.versions.at(-1)?.version === value?.templateVersion
+  return <><label>Workflow template<select aria-label="Workflow template" value={currentValue} onChange={event => {
     const next = options.find(item => optionValue(item) === event.target.value)
     if (next) onChange({ templateId: next.templateId, templateVersion: next.templateVersion })
   }}>
     {!available && <option value={currentValue}>{value ? "Saved version unavailable — choose a workflow" : "Choose a saved workflow"}</option>}
     {options.map(item => <option key={optionValue(item)} value={optionValue(item)}>{item.name} · v{item.templateVersion}</option>)}
   </select></label>
+  {newerDraft && <p className="small muted" data-testid="workflow-draft-note">{`Settings has newer changes to this workflow that are not saved as a version yet, so this event uses v${value!.templateVersion}.`}</p>}</>
 }

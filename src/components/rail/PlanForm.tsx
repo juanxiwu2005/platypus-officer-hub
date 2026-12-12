@@ -10,6 +10,7 @@ import { sanitizeOps, type CommandOp } from "../../lib/commands"
 import { draftEventNodes, eventBlocked, previewNewEvent, validateReview, type HumanInputs } from "../../data/changeReview"
 import { can } from "../../data/capabilities"
 import { teamLeadChoices } from "../../data/teamLeads"
+import { holdsSeat } from "../../data/seats"
 import { sourceName } from "../../lib/sourceNames"
 import { eventLengthChoices, findWorkflowTemplateVersion, usualEventDays } from "../../data/workflowTemplates"
 import { answerQuestion, eventTaskPlan, normalizeAnswers, questionValue, templateQuestions, type EventTaskPlan, type Question } from "../../engine/eventQuestions"
@@ -189,6 +190,9 @@ export function PlanForm({ card, onDone, mode }: { card: FormCard; onDone: PlanD
   const rewired = plan?.rewired.filter(item => !flaggedKeys.has(waitKey(item))) ?? []
   const finals = /^\d{4}-\d{2}-\d{2}$/.test(date) ? findPeriod(date, FINALS) : null
   const nameOf = (id: string) => state.people.find(p => p.id === id)?.name ?? "Unknown"
+  const leadName = (id: string) => holdsSeat(state, id) ? nameOf(id) : `${nameOf(id)} (not joined yet)`
+  const leadless = teams.filter(team => !chosenLeads[team.teamId]).length
+  const waitChanges = (plan?.flagged.length ?? 0) + rewired.length
   return <form className="mini-card plan-form" data-testid="plan-form" data-form-id={card.id} autoComplete="off" onSubmit={e => {
     e.preventDefault()
     if (completed.current) return
@@ -248,22 +252,30 @@ export function PlanForm({ card, onDone, mode }: { card: FormCard; onDone: PlanD
     </fieldset>
     {plan && <div className="question-preview small" data-testid="question-preview" aria-live="polite">
       <p className="muted" data-testid="question-preview-count">{`Creates ${plan.tasks.length} ${plan.tasks.length === 1 ? "task" : "tasks"}${plan.notNeeded.length ? ` · ${plan.notNeeded.length} not needed` : ""}`}</p>
-      {plan.flagged.length > 0 && <ul className="warn-text" data-testid="flagged-waits">{plan.flagged.map(item => <li key={waitKey(item)}>{`${item.task.title} waited for ${item.skipped.title}, ${item.reason === "asu" ? "a school-required task" : "an approval"} this event skips. Check before you create.`}</li>)}</ul>}
-      {rewired.length > 0 && <ul className="muted" data-testid="rewired-waits">{rewired.map(item => <li key={waitKey(item)}>{item.waitsFor.length ? `${item.task.title} waits for ${titles(item.waitsFor)} instead of ${item.skipped.title}.` : `${item.task.title} no longer waits for ${item.skipped.title}.`}</li>)}</ul>}
+      {/* The waits your answers change are secondary (Juanxi 2026-12-11): folded, one plain line each, no call to act. */}
+      {waitChanges > 0 && <details className="plan-form-more" data-testid="wait-changes">
+        <summary>{`${waitChanges} ${waitChanges === 1 ? "task waits" : "tasks wait"} differently for these answers`}</summary>
+        {plan.flagged.length > 0 && <ul data-testid="flagged-waits">{plan.flagged.map(item => <li key={waitKey(item)}>{`${item.task.title} usually waits for ${item.skipped.title}, which this event skips.`}</li>)}</ul>}
+        {rewired.length > 0 && <ul data-testid="rewired-waits">{rewired.map(item => <li key={waitKey(item)}>{item.waitsFor.length ? `${item.task.title} waits for ${titles(item.waitsFor)} instead of ${item.skipped.title}.` : `${item.task.title} no longer waits for ${item.skipped.title}.`}</li>)}</ul>}
+      </details>}
     </div>}
-    {teams.length > 0 && <fieldset className="team-leads" data-testid="team-leads">
-      <legend>Team leads</legend>
-      {teams.map(t => <div key={t.teamId} className="team-lead-row">
-        {/* The name only: the step count does not help choose a lead (Juanxi 2026-12-02). */}
-        <span className="team-lead-name">{t.name}</span>
-        {/* Always a dropdown (Juanxi 2026-12-02): eligible officers on the team first, then other eligible officers. */}
-        <label><span className="sr-only">{t.name} lead</span><select aria-label={`${t.name} lead`} value={chosenLeads[t.teamId] ?? ""} onChange={e => setLeads(prev => { const next = { ...prev }; if (e.target.value) next[t.teamId] = e.target.value; else delete next[t.teamId]; return next })}>
-          {!t.defaultLeadId && <option value="">No lead yet</option>}
-          {t.members.length > 0 && <optgroup label={`On ${t.name}`}>{t.members.map(id => <option key={id} value={id}>{nameOf(id)}</option>)}</optgroup>}
-          {t.others.length > 0 && <optgroup label="Other officers">{t.others.map(id => <option key={id} value={id}>{nameOf(id)}</option>)}</optgroup>}
-        </select></label>
-      </div>)}
-    </fieldset>}
+    {teams.length > 0 && <details className="plan-form-more" data-testid="team-leads-more">
+      {/* Folded (Juanxi 2026-12-11): each team already has its default lead; open to change one. */}
+      <summary>{`Team leads · ${teams.length} ${teams.length === 1 ? "team" : "teams"}${leadless ? ` · ${leadless} without a lead` : ""}`}</summary>
+      <fieldset className="team-leads" data-testid="team-leads" aria-label="Team leads">
+        {teams.map(t => <div key={t.teamId} className="team-lead-row">
+          {/* The name only: the step count does not help choose a lead (Juanxi 2026-12-02). */}
+          <span className="team-lead-name">{t.name}</span>
+          {/* Always a dropdown (Juanxi 2026-12-02): officers on the team first, then other officers, joined or not (2026-12-11). */}
+          <label><span className="sr-only">{t.name} lead</span><select aria-label={`${t.name} lead`} value={chosenLeads[t.teamId] ?? ""} onChange={e => setLeads(prev => { const next = { ...prev }; if (e.target.value) next[t.teamId] = e.target.value; else delete next[t.teamId]; return next })}>
+            {!t.defaultLeadId && <option value="">No lead yet</option>}
+            {t.members.length > 0 && <optgroup label={`On ${t.name}`}>{t.members.map(id => <option key={id} value={id}>{leadName(id)}</option>)}</optgroup>}
+            {t.others.length > 0 && <optgroup label="Other officers">{t.others.map(id => <option key={id} value={id}>{leadName(id)}</option>)}</optgroup>}
+          </select></label>
+        </div>)}
+        {Object.values(chosenLeads).some(id => !holdsSeat(state, id)) && <p className="small muted" data-testid="unjoined-lead-note">A lead who has not joined yet gets their team's tasks in Not claimed until they join.</p>}
+      </fieldset>
+    </details>}
     <label>Details<textarea rows={3} maxLength={500} autoComplete="off" value={f.details} onChange={e => edit({ details: e.target.value })} placeholder="Describe the event, agenda, audience, venue needs, partners, supplies, accessibility needs, and anything a form or assistant should know." /></label>
     {blocked && <p className="small muted">{blocked}</p>}
     {error && <p ref={errorBox} className="small late-text" role="alert" tabIndex={-1}>{error}</p>}

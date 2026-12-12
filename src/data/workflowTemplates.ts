@@ -78,6 +78,13 @@ export function workflowDraftHead(template: WorkflowTemplate) {
   return { version: latestVersion(cleaned)?.version ?? 0, draft: cleaned.draft ?? null }
 }
 
+/** True when the template has a draft whose content differs from its last saved version: new events will not use those edits yet. */
+export function hasUnsavedWorkflowChanges(template: WorkflowTemplate): boolean {
+  if (!template.draft) return false
+  const latest = latestVersion(template)
+  return !latest || !sameJson(contentOf(latest), contentOf(template.draft))
+}
+
 export function publishedWorkflowTemplates(s: DemoState): { id: string; name: string; version: number }[] {
   return getWorkflowTemplates(s).flatMap(template => {
     const version = latestVersion(template)

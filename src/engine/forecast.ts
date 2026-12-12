@@ -36,7 +36,9 @@ export function computeForecast(state: DemoState, seed = 20261022): Forecast {
     const plan = schedule.nodes[node.id]
     if (!plan) return []
     const ownerId = node.ownerId
-    const unresolved = !ownerId || invalid.has(node.id) || node.dependsOn.some(id => !byId.has(id))
+    // A task nobody has taken yet is forecast on ASU business days, as if it were taken today (Juanxi 2026-12-11): it needs an
+    // owner, which its reason says, but it is not at risk for that alone. Its colour stops at yellow below.
+    const unresolved = invalid.has(node.id) || node.dependsOn.some(id => !byId.has(id))
     const event = state.events.find(item => item.id === node.eventId)
     const calibrated = !!node.timing && event?.workflowRun?.snapshot.teamExecution !== "sequential"
     let buffer = 0
@@ -105,7 +107,8 @@ export function computeForecast(state: DemoState, seed = 20261022): Forecast {
     if (n.status === "blocked") reasons.push("The owner has asked for help.")
     if (probability < .8) reasons.push("The remaining work and dependencies leave little time before the club deadline.")
     if (!reasons.length) reasons.push("The remaining steps fit within the current planning window.")
-    nodes[n.id] = { nodeId:n.id, probability, color:forecastColor(probability), reasons:reasons.slice(0,2), runs:FORECAST_RUNS }
+    const color = forecastColor(probability)
+    nodes[n.id] = { nodeId:n.id, probability, color: !n.ownerId && color === "red" && n.status !== "done" ? "yellow" : color, reasons:reasons.slice(0,2), runs:FORECAST_RUNS }
   }
   const events: Forecast["events"] = {}
   for (const e of state.events) {

@@ -91,9 +91,14 @@ describe("creating an event with team leads", () => {
     const op = sanitizeOps([{ name: "Pitch Workshop", op: "create_event" }], setup)[0]
     const human: HumanInputs = { date, workflowTemplateId: "standard-event", workflowTemplateVersion: 1 }
     const operations = teamLeadChoices(setup, draftEventNodes(setup, op, human)).find(item => item.teamId === ops)!
-    expect(operations.others).not.toContain("maya")
+    // An officer who has not joined yet can be chosen (Juanxi 2026-12-11); an advisor still cannot.
+    expect(operations.others).toContain("maya")
+    expect(operations.defaultLeadId).not.toBe("maya")
     expect(operations.others).not.toContain(advisor.id)
-    expect(validateReview(setup, op, { ...human, teamLeads: { [ops]: "maya" } })).toMatch(/Choose a current officer/)
+    expect(validateReview(setup, op, { ...human, teamLeads: { [ops]: "maya" } })).toBeNull()
+    const unjoined = create(setup, { [ops]: "maya" })
+    expect(unjoined.events.find(item => item.id === "made:0")!.teamLeads?.[ops]).toBe("maya")
+    expect(tasksOf(unjoined, ops).filter(node => node.ownerId === "maya").every(node => node.status === "unclaimed")).toBe(true)
     expect(validateReview(setup, op, { ...human, teamLeads: { [ops]: advisor.id } })).toMatch(/Choose a current officer/)
     const next = create(setup, { [ops]: "priya" })
     const task = tasksOf(next, ops)[0]
@@ -142,5 +147,19 @@ describe("the New event form", () => {
     fireEvent.change(select, { target: { value: "priya" } })
     fireEvent.click(screen.getByRole("button", { name: "Review event" }))
     expect(done).toHaveBeenCalledWith(expect.anything(), expect.anything(), expect.objectContaining({ [ops]: "priya", [teamId("Finance")]: "maya" }), 1)
+  })
+
+  // Juanxi 2026-12-11: only he could be picked, because no other officer had finished joining yet.
+  it("folds the leads away and offers officers who have not joined, labelled as such", () => {
+    store.state = { ...base, org: { ...base.org, setupCompletedOn: base.today }, people: base.people.map(person => ({ ...person, setupCompletedOn: person.id === base.viewerId ? base.today : null })) }
+    render(<PlanForm card={form()} onDone={vi.fn(() => null)} />)
+    const more = screen.getByTestId("team-leads-more") as HTMLDetailsElement
+    expect(more.open).toBe(false)
+    expect(more.querySelector("summary")!.textContent).toMatch(/^Team leads · \d+ teams/)
+    const select = within(screen.getByRole("group", { name: "Team leads" })).getByLabelText("Operations lead") as HTMLSelectElement
+    expect([...select.querySelectorAll("option")].some(o => o.textContent === "Maya Chen (not joined yet)")).toBe(true)
+    expect(screen.queryByTestId("unjoined-lead-note")).toBeNull()
+    fireEvent.change(select, { target: { value: "maya" } })
+    expect(screen.getByTestId("unjoined-lead-note").textContent).toBe("A lead who has not joined yet gets their team's tasks in Not claimed until they join.")
   })
 })

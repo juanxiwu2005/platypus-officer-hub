@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import type { DemoState, Event, Node, StepTemplate, WorkflowMilestoneGraph } from "../../data/types"
 import { seedDemo } from "../../data/seed"
 import { projectMilestoneExecution } from "./milestoneExecution"
+import { milestoneSections } from "../workflowBuilder/views/deadlineLayout"
 
 export function milestoneExecutionFixture() {
   const state = seedDemo(undefined, "v2")
@@ -101,5 +102,27 @@ describe("milestone activity viewport", () => {
     const top = Number.parseFloat(screen.getByTestId("flow-node-between").style.top)
     expect(viewport.scrollTop).toBeLessThan(400)
     expect(viewport.scrollTop).toBeLessThanOrEqual(top)
+  })
+})
+
+describe("deadline-group activity chart", () => {
+  // Juanxi 2026-12-11: an event made from a deadline-group workflow must read the same as Settings → Workflow → Milestones.
+  it("shows the same deadline groups, team blocks and task order as Settings, with the event's real tasks", () => {
+    const { state, event, graph } = milestoneExecutionFixture(), onSelect = vi.fn()
+    graph.deadlineGroups = [{ id: "group-early", offsetDays: -14 }, { id: "group-event-day", offsetDays: 0 }, { id: "group-after", offsetDays: 7 }]
+    graph.taskAnchors = { prepare: { eventDayId: "__event__", offsetDays: -14 }, check: { eventDayId: "__event__", offsetDays: -14 }, between: { eventDayId: "__event__", offsetDays: 0 }, after: { eventDayId: "__event2__", offsetDays: 6 } }
+    const snapshot = event.workflowRun!.snapshot
+    const settings = milestoneSections({ steps: snapshot.steps, stepTeams: snapshot.teamMap!.stepTeams, milestoneGraph: graph }, snapshot.teams, [])
+      .filter(section => section.blocks.length).map(section => [section.column.group.id, section.blocks.flatMap(block => block.stepKeys)])
+    render(<RailProvider><MilestoneExecutionChart state={state} eventId={event.id} sched={{ nodes: {}, events: {} }} forecast={{ nodes: {}, events: {} }} selectedId={null} onSelect={onSelect} /></RailProvider>)
+    const view = screen.getByTestId("deadline-execution-view")
+    expect(screen.queryByTestId("flow-chart")).toBeNull()
+    const shown = [...view.querySelectorAll<HTMLElement>("[data-testid^='execution-group-']")].map(group => [group.dataset.testid!.replace("execution-group-", ""), [...group.querySelectorAll<HTMLElement>("[data-step-id]")].map(task => task.dataset.stepId)])
+    expect(shown).toEqual(settings)
+    expect(within(screen.getByTestId("execution-group-group-early")).getByText("Apr 2")).toBeTruthy()
+    expect(within(view).getAllByTestId(/^flow-node-/)).toHaveLength(4)
+    expect(screen.getByTestId("flow-node-prepare").textContent).toContain("Current prepare")
+    fireEvent.click(screen.getByTestId("flow-node-prepare"))
+    expect(onSelect).toHaveBeenCalledWith("actual:prepare")
   })
 })

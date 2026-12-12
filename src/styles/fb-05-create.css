@@ -82,6 +82,10 @@
 .plan-form .question-preview { display: grid; gap: var(--s2); min-width: 0; padding-bottom: var(--s4); border-bottom: 1px dashed var(--control-line); }
 .plan-form .question-preview p { margin: 0; }
 .plan-form .question-preview ul { display: grid; gap: var(--s1); margin: 0; padding-left: var(--s5); }
+/* Secondary parts of the form, folded (Juanxi 2026-12-11): the waits your answers change, and the team leads. */
+.plan-form .plan-form-more { display: grid; gap: var(--s2); min-width: 0; }
+.plan-form .plan-form-more > summary { width: fit-content; min-height: var(--control-h-sm); align-content: center; font-size: var(--fs-sm); color: var(--muted); cursor: pointer; }
+.plan-form .plan-form-more ul { color: var(--muted); }
 
 /* The card that follows Create event: the event's name, Open event and Undo. */
 .created-card .action-row { gap: var(--control-gap); }

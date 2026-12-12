@@ -8,7 +8,8 @@ import { holdsSeat } from "./seats"
  * the event gets one lead for this event. Workflow tasks that use the team default prefer their staffed event lead.
  * Leads are chosen only by someone who may create events. A lead can reassign their team's open tasks to people on that team.
  * Every team's lead is a dropdown (Juanxi 2026-12-02): the team's members come first, and any other current officer can be
- * picked too, so a team with one member or none still offers a choice. Saved workflows require a staffed, non-advisor seat.
+ * picked too, so a team with one member or none still offers a choice. Saved workflows offer every named, non-advisor officer,
+ * including one who has not finished their welcome yet (Juanxi 2026-12-11); only an officer who holds their seat is the default.
  */
 
 /** Current officers on an organization team, through the roles mapped to it in Settings → Roles & teams, in role order. */

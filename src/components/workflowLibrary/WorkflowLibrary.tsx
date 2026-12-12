@@ -1,7 +1,7 @@
 import { useCallback, useContext, useEffect, useRef, useState, type MutableRefObject, type ReactNode } from "react"
 import { downloadText, reducer, useStore, type Action } from "../../data/store"
 import type { StepTemplate, WorkflowBranch, WorkflowTemplate, WorkflowTemplateDraft, WorkflowMilestoneGraph, WorkflowQuestionSetting, DemoState } from "../../data/types"
-import { getWorkflowTemplate, getWorkflowTemplates, originalWorkflowPreset, publishedWorkflowTemplates, STANDARD_WORKFLOW_TEMPLATE_ID, workflowDraftHead, workflowTemplatePublishError, type WorkflowDraftExpectation } from "../../data/workflowTemplates"
+import { getWorkflowTemplate, getWorkflowTemplates, hasUnsavedWorkflowChanges, originalWorkflowPreset, publishedWorkflowTemplates, STANDARD_WORKFLOW_TEMPLATE_ID, workflowDraftHead, workflowTemplatePublishError, type WorkflowDraftExpectation } from "../../data/workflowTemplates"
 import { WorkflowBuilder } from "../workflowBuilder/WorkflowBuilder"
 import { createDisplayMilestoneGraph } from "../../engine/workflowMilestones"
 import { presetWorkflowStepTeams } from "../../data/workflowTeamDefaults"
@@ -390,8 +390,11 @@ function TemplateEditor({ template, archived, picker, badges, onSelect, flush, n
       {badges}
       <p className="save-line wfl-autosave" role="status">{persistenceFailed ? "Saving failed. Keep this page open and retry." : (pending || savingDraft) && !problem ? "Saving draft…" : status}</p>
     </div>
-    {/* REVIEW §4 save hint: drafts save on their own, but only a saved version reaches new events. */}
-    <p className="small muted wfl-save-hint">New events use the last saved version{latest ? ` (Version ${latest.version})` : ""}. Save version to use these changes.</p>
+    {/* REVIEW §4 save hint: drafts save on their own, but only a saved version reaches new events. With unsaved changes the line
+        says so plainly (Juanxi 2026-12-11: events looked different from Settings because the edits were still a draft). */}
+    {latest && (hasUnsavedWorkflowChanges(template) || pending)
+      ? <p className="small warn-text wfl-save-hint" data-testid="workflow-draft-not-used">New events use the last saved version (Version {latest.version}). The changes shown here are a draft: new events will not use them until you Save version.</p>
+      : <p className="small muted wfl-save-hint">New events use the last saved version{latest ? ` (Version ${latest.version})` : ""}{latest ? ", which is what this page shows." : ". Save version to use these changes."}</p>}
     {error && !problem && <p role="alert">{error}{saveFailed && <> <button type="button" className="link" onClick={() => save()}>Retry saving</button></>}</p>}
     {recoveryFailed && !problem && <p role="alert">This tab could not keep a recovery copy of your latest edits. <button type="button" className="link" onClick={() => downloadText("platypus-workflow-draft.json", JSON.stringify(currentDraft.current, null, 2))}>Download my edits</button></p>}
     {problem && <div className="form-stack tight">

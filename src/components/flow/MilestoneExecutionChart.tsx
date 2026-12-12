@@ -12,6 +12,7 @@ import { statusStyles } from "../ui"
 import { useRail } from "../rail/RailContext"
 import { buildLaneLayout } from "../workflowBuilder/laneLayout"
 import { projectMilestoneExecution } from "./milestoneExecution"
+import { DeadlineExecutionView } from "./DeadlineExecutionView"
 import { currentRunTeams } from "../../data/workflowTeamSettings"
 import { teamTone } from "../../engine/teamOrgChart"
 import "../workflowBuilder/lane-editor.css"
@@ -90,6 +91,17 @@ export function MilestoneExecutionChart({ state, sched, forecast, eventId, selec
     </button>
   }
   if (!event || !projection) return null
+  const legend = <div className="mxe-legend small" aria-label="Legend"><span><i className="mxe-key" aria-hidden="true" />Not started</span><span><i className="mxe-key is-now" aria-hidden="true" />Started or due</span><span><i className="mxe-key is-done" aria-hidden="true" />Done</span><span><i className="mxe-key is-risk" aria-hidden="true" />At risk</span><span><i className="mxe-key is-situation" aria-hidden="true" />Conditional step</span></div>
+  const footer = <>
+    {!!projection.issues.length && <div role="status">{projection.issues.map(issue => <p className="small muted" key={issue}>{issue}</p>)}</div>}
+    {!!projection.unplaced.length && <section className="mxe-unplaced" aria-label="Other activity tasks">{projection.unplaced.map(node => <button type="button" className="btn small" data-task-id={node.id} key={node.id} onClick={() => selectTask(node)}>{node.title}</button>)}</section>}
+  </>
+  // A deadline-group workflow is drawn as Settings draws it (Milestones), so the event and its template read the same.
+  if (projection.graph?.deadlineGroups) return <div className="mxe" data-testid="milestone-execution-chart">
+    <DeadlineExecutionView state={state} sched={sched} forecast={forecast} event={event} projection={projection} selectedId={selectedId} onSelect={selectTask} />
+    {legend}
+    {footer}
+  </div>
   return <div className="mxe" data-testid="milestone-execution-chart">
     {layout && graph && <div className="wfx-scroll mxe-scroll" data-testid="flow-chart" ref={viewport} tabIndex={0} role="region" aria-label="Activity workflow: main line and team branches" style={{ "--wfx-scale": scale} as CSSProperties}>
       <div className="wfx-size" style={{ width: layout.width * scale, height: layout.height * scale }}><div className="wfx-stage" style={{ width: layout.width, height: layout.height }}>
@@ -110,8 +122,7 @@ export function MilestoneExecutionChart({ state, sched, forecast, eventId, selec
         {layout.points.map(point => renderTask(point.step.key, point.x, point.y, false, toneOf(layout.lanes.find(lane => lane.branch.id === point.branchId)?.branch.teamId ?? "")))}
       </div></div>
     </div>}
-    {layout && <div className="mxe-legend small" aria-label="Legend"><span><i className="mxe-key" aria-hidden="true" />Not started</span><span><i className="mxe-key is-now" aria-hidden="true" />Started or due</span><span><i className="mxe-key is-done" aria-hidden="true" />Done</span><span><i className="mxe-key is-risk" aria-hidden="true" />At risk</span><span><i className="mxe-key is-situation" aria-hidden="true" />Conditional step</span></div>}
-    {!!projection.issues.length && <div role="status">{projection.issues.map(issue => <p className="small muted" key={issue}>{issue}</p>)}</div>}
-    {!!projection.unplaced.length && <section className="mxe-unplaced" aria-label="Other activity tasks">{projection.unplaced.map(node => <button type="button" className="btn small" data-task-id={node.id} key={node.id} onClick={() => selectTask(node)}>{node.title}</button>)}</section>}
+    {layout && legend}
+    {footer}
   </div>
 }
