@@ -2,6 +2,7 @@ import type { DemoState } from "../../src/data/types.ts"
 import type { ClubDb, ClubRow, ClubVersion, MemberRow } from "../../src/server/handler.ts"
 import type { HistorySource } from "../../src/server/taskSubmissionHistory.ts"
 import type { TaskExportSource } from "../../src/server/personalTaskExport.ts"
+import { CLUB_HISTORY_PAGE, type ClubExportMember, type ClubHistoryRow } from "../../src/server/clubExportContracts.ts"
 
 /**
  * Supabase for /api/club/* (server migration step 1). Plain fetch, no client library. The secret key stays on the server:
@@ -41,6 +42,19 @@ export async function rest<T>(c: SupabaseConfig, path: string, init: RequestInit
 }
 
 export const eq = (value: string) => `eq.${encodeURIComponent(value)}`
+
+const ACCOUNT_EMAIL_BATCH = 8
+/** Above this many seats the backup lists members without their sign-in email (one Auth read per seat). */
+const MAX_ACCOUNT_EMAILS = 200
+
+async function accountEmail(c: SupabaseConfig, userId: string): Promise<string | null> {
+  try {
+    const res = await fetch(`${c.url}/auth/v1/admin/users/${encodeURIComponent(userId)}`, { headers: serverHeaders(c) })
+    if (!res.ok) return null
+    const user = await res.json() as { email?: unknown }
+    return typeof user.email === "string" && user.email ? user.email : null
+  } catch { return null }
+}
 
 function fullLegacyWorkspace(row: ClubRow): ClubRow {
   if (!Array.isArray(row.state?.nodes)) throw new SupabaseError("Club storage requires assembled reads")
@@ -109,6 +123,25 @@ export function supabaseClubDb(c: SupabaseConfig, options: { testTools?: boolean
         if (e instanceof SupabaseError && e.code === "PGRST202") return undefined
         throw e
       }
+    },
+    async clubExportRecords(clubId) {
+      const [club] = await rest<{ created_at: string | null }[]>(c, `clubs?select=created_at&id=${eq(clubId)}`)
+      if (!club) return null
+      const rows = await rest<{ user_id: string; person_id: string; is_admin: boolean; joined_at: string | null }[]>(c,
+        `club_members?select=user_id,person_id,is_admin,joined_at&club_id=${eq(clubId)}&order=joined_at.asc`)
+      // Each seat's sign-in email, from Supabase Auth's admin read (server key only); one that cannot be read stays null.
+      const members: ClubExportMember[] = []
+      for (let i = 0; i < rows.length; i += ACCOUNT_EMAIL_BATCH) {
+        members.push(...await Promise.all(rows.slice(i, i + ACCOUNT_EMAIL_BATCH).map(async row => ({
+          personId: row.person_id, isAdmin: row.is_admin, joinedAt: row.joined_at,
+          accountEmail: rows.length <= MAX_ACCOUNT_EMAILS ? await accountEmail(c, row.user_id) : null,
+        }))))
+      }
+      return { createdAt: club.created_at, members, accountEmails: rows.length <= MAX_ACCOUNT_EMAILS }
+    },
+    async clubHistory(clubId, offset) {
+      return rest<ClubHistoryRow[]>(c, `audit_events?select=created_at,kind,person_id,detail&club_id=${eq(clubId)}`
+        + `&order=created_at.asc,id.asc&limit=${CLUB_HISTORY_PAGE}&offset=${Math.max(0, Math.floor(offset))}`)
     },
     async loadClub(clubId) {
       if (assembledStorage) return workspace<ClubRow | null>("club_workspace_by_id", { p_club: clubId })

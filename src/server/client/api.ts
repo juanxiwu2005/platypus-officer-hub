@@ -4,6 +4,7 @@ import { PlaybookImportError, type ImportRequest } from "./playbookImport"
 import type { ActionsRequest, ActionsResponse, BootstrapResponse, ClubError, ClubSnapshot, CreateRequest, LoadResponse, MeResponse, SeatsResponse, TestToolResponse } from "../contract"
 import type { SharedTaskAttachment, TaskAttachment } from "../../taskDetails/contracts"
 import type { PersonalTaskExportPage, PersonalTaskExportQuery } from "../../taskDetails/personalExportContracts"
+import type { ClubExportResponse, ClubHistoryPage } from "../clubExportContracts"
 
 /** The browser's calls to /api/club/* (server migration step 1). Each carries the signed-in account's access token. */
 
@@ -26,6 +27,9 @@ export interface ClubApi {
   personalTaskExportPage?(clubId: string, query: PersonalTaskExportQuery, after?: string): Promise<PersonalTaskExportPage>
   personalTaskExportFile?(clubId: string, query: PersonalTaskExportQuery, nodeId: string, fileId: string): Promise<SubmissionHistoryFile>
   verifyPersonalTaskExport?(clubId: string, query: PersonalTaskExportQuery): Promise<{ ok: true }>
+  /** A club lead's backup (GET /club-export); with `history`, the change-history page from that offset. */
+  clubExport?(clubId: string): Promise<ClubExportResponse>
+  clubExportHistory?(clubId: string, offset: number): Promise<ClubHistoryPage>
   me(): Promise<MeResponse>
   bootstrap(preferredClubId?: string, signal?: AbortSignal): Promise<BootstrapResponse>
   /** `actAs`: test-mode member switching, the person to load the club as (the server ignores it unless it allows it). */
@@ -144,6 +148,8 @@ export function clubApi(token: () => Promise<string | null>, base = "/api/club",
     personalTaskExportPage: (club, query, after) => call(personalExportPath(club, query, after ? { after } : {})),
     personalTaskExportFile: (club, query, node, file) => call(personalExportPath(club, query, { node, file })),
     verifyPersonalTaskExport: (club, query) => call(personalExportPath(club, query, { verify: "1" })),
+    clubExport: club => call(`club-export?${new URLSearchParams({ club })}`),
+    clubExportHistory: (club, offset) => call(`club-export?${new URLSearchParams({ club, history: String(offset) })}`),
     me: () => call("me"),
     taskSubmissions: (clubId, query, actor, signal) => call(historyPath(clubId, query, actor), undefined, { signal }),
     taskSubmissionFile: (clubId, query, submission, file, actor, signal) => call(historyPath(clubId, query, actor, { submission, file }), undefined, { signal }),

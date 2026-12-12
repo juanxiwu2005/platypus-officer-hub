@@ -132,6 +132,20 @@ describe("ClubSync", () => {
     await expect(exportClient.verify()).rejects.toBeInstanceOf(PersonalTaskExportChanged)
   })
 
+  it("reads a lead's club backup for the club it started in and refuses a test-mode view", async () => {
+    const { api } = scriptedApi()
+    const initial = snap(base(), 4)
+    api.clubExport = vi.fn(async () => ({ ok: true as const, export: { history: { complete: true, entries: [], next: null } } }))
+    api.clubExportHistory = vi.fn(async () => ({ ok: true as const, entries: [], next: null }))
+    const reader = new ClubSync(api, initial).openClubExport()
+    await reader.first()
+    await reader.page(1000)
+    expect(api.clubExport).toHaveBeenCalledExactlyOnceWith(CLUB)
+    expect(api.clubExportHistory).toHaveBeenCalledExactlyOnceWith(CLUB, 1000)
+    const acting = new ClubSync(api, { ...initial, actingAs: "maya" }).openClubExport()
+    await expect(acting.first()).rejects.toBeInstanceOf(PersonalTaskExportChanged)
+  })
+
   it("honors one short rate window before verifying an in-progress personal export", async () => {
     vi.useFakeTimers()
     try {

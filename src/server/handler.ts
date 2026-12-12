@@ -11,6 +11,9 @@ import { mutationHash, mutationReceipt, withMutationReceipt, withoutMutationRece
 import { allowsStagedTaskFile, requestedTaskFiles, type TaskFilesDb } from "./taskFiles"
 import { fallbackTaskExportSource, parseTaskExportRead, type TaskExportRead, type TaskExportSource } from "./personalTaskExport"
 import { PERSONAL_TASK_EXPORT_PAGE_SIZE, type PersonalTaskExportPage } from "../taskDetails/personalExportContracts"
+import { isLead } from "../data/capabilities"
+import { buildClubExport } from "./clubExport"
+import { historyEntry, nextHistoryOffset, type ClubExportRecords, type ClubHistoryPage, type ClubHistoryRow } from "./clubExportContracts"
 
 /**
  * /api/club/* without the network (server migration step 1). netlify/functions/club.mts reads the request and passes the
@@ -70,6 +73,10 @@ export interface ClubDb {
   /** A scoped history slice. Undefined means the optional RPC has not been installed yet. */
   taskSubmissionSource?(userId: string, clubId: string, read: HistoryRead): Promise<HistorySource | null | undefined>
   personalTaskExportSource?(userId: string, clubId: string, read: TaskExportRead): Promise<TaskExportSource | null | undefined>
+  /** A lead's club backup: when the club was made and who holds which seat, with each account's sign-in email where it can be read. */
+  clubExportRecords?(clubId: string): Promise<ClubExportRecords | null>
+  /** A lead's club backup: up to CLUB_HISTORY_PAGE of the club's audit rows from `offset`, oldest first. */
+  clubHistory?(clubId: string, offset: number): Promise<ClubHistoryRow[]>
   loadClub(clubId: string): Promise<ClubRow | null>
   clubByInvite(invite: string): Promise<ClubRow | null>
   /**
@@ -95,7 +102,7 @@ export interface ClubDb {
 
 export interface Reply { status: number; body: unknown }
 
-export type ClubOp = "me" | "bootstrap" | "load" | "task_submissions" | "personal_task_export" | "actions" | "create" | "join" | "seats" | "test_reset" | "test_fresh" | "test_clock"
+export type ClubOp = "me" | "bootstrap" | "load" | "task_submissions" | "personal_task_export" | "club_export" | "actions" | "create" | "join" | "seats" | "test_reset" | "test_fresh" | "test_clock"
 
 const MESSAGES: Record<ClubErrorReason, string> = {
   signin: "Sign in again to continue.",
@@ -109,8 +116,9 @@ const MESSAGES: Record<ClubErrorReason, string> = {
   export_changed: "Your club data or access changed. Start the export again.",
   unavailable: "The club could not be reached. Try again in a moment.",
   not_allowed: "Test tools are not switched on for this club.",
+  lead_only: "Only a club lead can download the club backup.",
 }
-const STATUS: Record<ClubErrorReason, number> = { signin: 401, not_member: 403, invalid: 400, seat_taken: 409, already_member: 409, already_in_other_club: 409, busy: 409, history_changed: 409, export_changed: 409, unavailable: 503, not_allowed: 403 }
+const STATUS: Record<ClubErrorReason, number> = { signin: 401, not_member: 403, invalid: 400, seat_taken: 409, already_member: 409, already_in_other_club: 409, busy: 409, history_changed: 409, export_changed: 409, unavailable: 503, not_allowed: 403, lead_only: 403 }
 
 export const fail = (reason: ClubErrorReason): Reply => ({ status: STATUS[reason], body: { ok: false, reason, message: MESSAGES[reason] } satisfies ClubError })
 const ok = (body: unknown): Reply => ({ status: 200, body })
@@ -190,6 +198,8 @@ export async function handleClub(req: ClubRequest, db: ClubDb): Promise<Reply> {
       return readTaskSubmissions(req, db, user.id)
     case "personal_task_export":
       return readPersonalTaskExport(req, db, user.id)
+    case "club_export":
+      return readClubExport(req, db, user.id)
     case "actions": {
       const body = req.body as { clubId?: unknown; expectedPersonId?: unknown; actions?: unknown; actAs?: unknown; atomic?: unknown; mutationId?: unknown } | undefined
       const clubId = typeof body?.clubId === "string" ? body.clubId : ""
@@ -386,6 +396,36 @@ async function readPersonalTaskExport(req: ClubRequest, db: ClubDb, userId: stri
   const entries = source.entries.slice(0, PERSONAL_TASK_EXPORT_PAGE_SIZE)
   const next = source.entries.length > PERSONAL_TASK_EXPORT_PAGE_SIZE ? entries.at(-1)?.cursor ?? null : null
   return ok({ ok: true, entries, next } satisfies PersonalTaskExportPage)
+}
+
+/**
+ * GET /club-export (Preview 24, 2026-12-12): a club lead's backup of the whole club, read from the stored club record
+ * (src/server/clubExport.ts says what it holds and leaves out). `history=<offset>` reads a later page of the change history.
+ * Only the account's own seat counts, never a test-mode actAs, and every page rechecks the membership and the lead role.
+ */
+async function readClubExport(req: ClubRequest, db: ClubDb, userId: string): Promise<Reply> {
+  const clubId = req.query?.get("club") ?? ""
+  const from = req.query?.get("history")
+  const offset = from === null || from === undefined ? null : Number(from)
+  if (!UUID.test(clubId) || req.query?.has("actAs") || (offset !== null && (!/^\d{1,9}$/.test(from ?? "") || !Number.isSafeInteger(offset)))) return fail("invalid")
+  const member = await db.membership(userId, clubId)
+  if (!member) return fail("not_member")
+  const row = await db.loadClub(clubId)
+  if (!row || (await db.membership(userId, clubId))?.person_id !== member.person_id
+    || !row.state.people.some(person => person.id === member.person_id)) return fail("not_member")
+  if (!isLead(row.state, member.person_id)) return fail("lead_only")
+  const page = async (start: number): Promise<ClubHistoryPage | null> => {
+    if (!db.clubHistory) return null
+    const rows = await db.clubHistory(clubId, start)
+    return { ok: true, entries: rows.map(historyEntry), next: nextHistoryOffset(start, rows.length) }
+  }
+  if (offset !== null) {
+    const later = await page(offset)
+    return later ? ok(later) : fail("unavailable")
+  }
+  const state = catchUpToday(row.state, dateIn(row.timezone, req.now))
+  const [records, history] = await Promise.all([db.clubExportRecords ? db.clubExportRecords(clubId) : null, page(0)])
+  return ok({ ok: true, export: buildClubExport(row, state, member.person_id, records, history, req.now) })
 }
 
 /** The club for one member. With an actor acting as someone else, the state is that person's view and `actingAs` names them. */

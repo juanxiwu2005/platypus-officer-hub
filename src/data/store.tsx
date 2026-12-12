@@ -1,4 +1,5 @@
 import { PersonalTaskExportChanged, type PersonalTaskExportClient } from "../taskDetails/personalExportContracts"
+import type { ClubExportReader } from "../server/clubExportContracts"
 import { scheduleForDisplay } from "../engine/memberSchedule"
 import { tickPresidentHandoff, withoutPresidentHandoffReviews, type PresidentHandoffItem } from "./presidentHandoff"
 import { changeHandoff, repairLegacyHandoff, withSanitizedChecklists, withSanitizedMeetings, type HandoffAction } from "./handoff"
@@ -1454,6 +1455,8 @@ export interface RemoteStore {
   readonly ownPersonId?: string | null
   downloadTaskFile?(nodeId: string, attachmentId: string): Promise<Blob>
   openPersonalTaskExport?(): PersonalTaskExportClient
+  /** A club lead's backup of the whole club (server mode). */
+  openClubExport?(): ClubExportReader
   send(actions: readonly Action[]): void
   automaticReminderNow?(): number | null
   confirm(action: Action): Promise<boolean>
@@ -1484,6 +1487,7 @@ export function StoreProvider({ children, initial, initialLog, remote }: { child
   const [exportingData, setExportingData] = useState(false)
   const [exportError, setExportError] = useState<"changed" | "failed" | null>(null)
   const [exportPartial, setExportPartial] = useState(false)
+  const [clubBackupFailed, setClubBackupFailed] = useState(false)
   // Data and log are saved separately: a click changes only the log, so the (larger) demo data is not rewritten for it.
   const saved = useRef({ app: true, log: true })
   const savedApp = useRef<DemoState | null>(null)
@@ -1645,7 +1649,7 @@ export function StoreProvider({ children, initial, initialLog, remote }: { child
   const getLog = useCallback(() => rootRef.current!.log, [])
   const downloadCurrent = useCallback(() => {
     if (exporting.current) return
-    setExportError(null); setExportPartial(false)
+    setExportError(null); setExportPartial(false); setClubBackupFailed(false)
     const { app, log } = rootRef.current!
     const ownPersonId = remote?.ownPersonId
     if (remote && (!ownPersonId || ownPersonId !== app.viewerId)) { setExportError("failed"); return }
@@ -1668,10 +1672,20 @@ export function StoreProvider({ children, initial, initialLog, remote }: { child
       })
       const result = await preparePersonalExport(app, ownPersonId, log, at, downloadShared, remote?.openPersonalTaskExport?.())
       if (!sameScope()) throw new PersonalTaskExportChanged()
-      downloadText(`platypus-personal-${new Date(at).toISOString().slice(0, 10)}.json`, JSON.stringify(result.data, null, 2))
-      return result
+      const day = new Date(at).toISOString().slice(0, 10)
+      // A lead's file also holds the whole club from the server (Preview 24); without it, the personal file alone, said on screen.
+      const openClub = canLead(app) ? remote?.openClubExport?.bind(remote) : undefined
+      const club = openClub && await (await import("./clubBackup")).readClubBackup(openClub)
+      if (!sameScope()) throw new PersonalTaskExportChanged()
+      if (club) downloadText(`platypus-club-backup-${day}.json`, JSON.stringify({ format: "platypus-club-backup", club, personal: result.data }, null, 2))
+      else downloadText(`platypus-personal-${day}.json`, JSON.stringify(result.data, null, 2))
+      return { ...result, clubFailed: club === null }
     }
-    void download().then(r => { if (!r.complete && exportEpoch.current === epoch) setExportPartial(true) })
+    void download().then(r => {
+      if (exportEpoch.current !== epoch) return
+      if (!r.complete) setExportPartial(true)
+      if ("clubFailed" in r && r.clubFailed) setClubBackupFailed(true)
+    })
       .catch(error => { if (exportEpoch.current === epoch) setExportError(error instanceof PersonalTaskExportChanged ? "changed" : "failed") })
       .finally(() => {
         exporting.current = false
@@ -1720,6 +1734,7 @@ export function StoreProvider({ children, initial, initialLog, remote }: { child
   return <StoreContext.Provider value={value}>
     {exportingData && remote && <div role="status" className="save-status">Preparing your export…</div>}
     {exportPartial && <div role="status" className="save-status err">The export is missing some task files or private drafts. Some files may only be available on the original device. <button type="button" className="btn small" onClick={downloadCurrent}>Retry export</button></div>}
+    {clubBackupFailed && <div role="status" className="save-status err">The club backup could not be read, so the file holds only your own data. <button type="button" className="btn small" onClick={downloadCurrent}>Retry export</button></div>}
     {exportError && <div role="alert" className="save-status err">{exportError === "changed" ? "Your club data or access changed. Start the export again." : "Your full export could not be downloaded. Your saved data is kept here."} <button type="button" className="btn small" onClick={downloadCurrent}>Retry export</button></div>}
     {shown && <StorageBanner notice={shown} onDownload={() => {
       if (shown.kind === "save_failed" || shown.kind === "storage_conflict") downloadCurrent()

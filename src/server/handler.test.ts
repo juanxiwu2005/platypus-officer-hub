@@ -16,6 +16,8 @@ import type { DemoState, Role, RoleFunction } from "../data/types"
 import type { ActionsResponse, BootstrapResponse, ClubSnapshot, LoadResponse, MeResponse, TestToolResponse } from "./contract"
 import { arizonaToday, catchUpToday, dateIn, newClub } from "./core"
 import { handleTaskFile, type TaskFileRow, type TaskFilesDb } from "./taskFiles"
+import { CLUB_HISTORY_PAGE, type ClubExportRecords, type ClubExportResponse, type ClubHistoryPage } from "./clubExportContracts"
+import { readClubBackup } from "../data/clubBackup"
 import { handleClub, SAVE_ATTEMPTS, type AuditNote, type ClubDb, type ClubOp, type ClubRow, type CreateOutcome, type JoinOutcome, type MemberRow, type TestAuditNote } from "./handler"
 
 // Server migration step 1 (docs/server-migration/PLAN.md): the club API with an in-memory database.
@@ -1171,5 +1173,95 @@ describe("automatic reminder activation", () => {
     const results = await Promise.all([post([current], NOW + 60_000), post([current], NOW + 60_000)])
     expect(results.map(result => (result.body as ActionsResponse).refused.length).sort()).toEqual([0, 1])
     expect(db.clubs.get(clubId)!.state.reminderRuntime!.deliveries).toMatchObject([{ outcome: "simulated", via: "automatic" }])
+  })
+})
+
+describe("club lead backup (GET /club-export)", () => {
+  const rows = (clubId: string, count: number) => Array.from({ length: count }, (_, i) => ({
+    club_id: clubId, actor_user_id: "secret-account", created_at: new Date(Date.UTC(2026, 11, 1) + i * 1000).toISOString(),
+    kind: i === 0 ? "club_created" : "actions_saved", person_id: "p-c-pres", detail: i === 0 ? {} : { from: i, to: i + 1, actions: ["saveProfile"] },
+  }))
+  class ExportDb extends FakeDb {
+    history: ReturnType<typeof rows> = []
+    async clubExportRecords(clubId: string): Promise<ClubExportRecords> {
+      return { createdAt: "2026-12-01T00:00:00.000Z", accountEmails: true, members: this.members.filter(m => m.club_id === clubId)
+        .map(m => ({ personId: m.person_id, isAdmin: m.is_admin, joinedAt: "2026-12-01T00:00:00.000Z", accountEmail: `${m.user_id}@example.test` })) }
+    }
+    async clubHistory(clubId: string, offset: number) {
+      return this.history.filter(row => row.club_id === clubId).slice(offset, offset + CLUB_HISTORY_PAGE)
+        .map(({ created_at, kind, person_id, detail }) => ({ created_at, kind, person_id, detail }))
+    }
+  }
+  async function exportClub() {
+    const db = new ExportDb()
+    const created = await call(db, "create", "t-pres", { action: setup() })
+    const clubId = (created.body as { snapshot: ClubSnapshot }).snapshot.clubId
+    await call(db, "join", "t-casey", { invite: INVITE, person: "p-c-vpf" })
+    await call(db, "join", "t-emery", { invite: INVITE, person: "p-c-doe" })
+    const row = db.clubs.get(clubId)!
+    const node = { ...seedDemo().nodes[0], id: "backup-task", ownerId: "p-c-doe", status: "doing" as const }
+    const file = { id: "evidence", name: "evidence.txt", size: 11, dataUrl: "data:application/octet-stream;base64,U0VDUkVULUZJTEU=" }
+    row.state = {
+      ...row.state,
+      people: row.state.people.map(person => person.id === "p-c-doe"
+        ? { ...person, phone: "555-0100", calendarLink: "https://calendar.example.test/secret-feed", careerGoal: "Private career goal" } : person),
+      nodes: [...row.state.nodes, { ...node, taskWork: { version: 1, revision: 2, files: [file],
+        drafts: [{ authorId: "p-c-doe", details: "Unsent private draft", attachmentIds: [], savedOn: TODAY }],
+        submissions: [{ id: "s1", authorId: "p-c-doe", details: "Shared submission", attachmentIds: [file.id], savedOn: TODAY, ownerVersion: 0 }] } }],
+      cheers: { cheers: [
+        { id: "ch-1", fromId: "p-c-vpf", toIds: ["p-c-doe"], points: 2, note: "Secret cheer between two officers", card: "star", on: TODAY, seenBy: [] },
+        { id: "ch-2", fromId: "p-c-doe", toIds: ["p-c-pres"], points: 1, note: "Thanks for the help with the room", card: "thanks", on: TODAY, seenBy: [] },
+      ] },
+      officerGrants: [{ id: "g1", nodeId: node.id, ownerId: "p-c-doe", ownerVersion: 0, issuedOn: TODAY, expiresOn: TODAY, signature: "secret-signature", usedOn: null }],
+      demoLinkKey: "secret-link-key",
+    } as DemoState
+    db.history = rows(clubId, 2 * CLUB_HISTORY_PAGE + 50)
+    return { db, clubId }
+  }
+
+  it("lets the president download the whole club with contacts, task states, settings and members", async () => {
+    const { db, clubId } = await exportClub()
+    const reply = await call(db, "club_export", "t-pres", undefined, { club: clubId })
+    expect(reply.status).toBe(200)
+    const data = (reply.body as ClubExportResponse).export as Record<string, any>
+    expect(data).toMatchObject({ format: "platypus-club-export", formatVersion: 1, exportedBy: "p-c-pres",
+      club: { id: clubId, name: "Fictional Robotics Guild", timezone: "America/Phoenix", createdAt: "2026-12-01T00:00:00.000Z" } })
+    expect(data.state.people.find((p: { id: string }) => p.id === "p-c-doe")).toMatchObject({ email: expect.stringContaining("@"), phone: "555-0100", calendarLink: "[omitted]" })
+    expect(data.state.nodes.find((n: { id: string }) => n.id === "backup-task")).toMatchObject({ status: "doing",
+      taskWork: { drafts: [], submissions: [{ details: "Shared submission" }], files: [{ id: "evidence", name: "evidence.txt", contentOmitted: true }] } })
+    expect(data.state.org.settings).toBeTruthy()
+    expect(data.members).toEqual(expect.arrayContaining([expect.objectContaining({ personId: "p-c-doe", accountEmail: "emery@example.test" })]))
+    expect(data.state.cheers.cheers.map((c: { id: string }) => c.id)).toEqual(["ch-2"])
+    expect(data.state.officerGrants[0].signature).toBe("[omitted]")
+    const encoded = JSON.stringify(data)
+    for (const secret of [INVITE, "secret-link-key", "secret-feed", "Private career goal", "Unsent private draft", "U0VDUkVULUZJTEU",
+      "Secret cheer between two officers", "secret-signature", "secret-account", "actor_user_id", "actionReceipts"]) expect(encoded).not.toContain(secret)
+    expect(data.history).toMatchObject({ complete: false, next: CLUB_HISTORY_PAGE })
+    expect(data.history.entries[0]).toEqual({ at: "2026-12-01T00:00:00.000Z", kind: "club_created", personId: "p-c-pres", detail: {} })
+  })
+
+  it("pages the full history oldest first and the browser joins every page", async () => {
+    const { db, clubId } = await exportClub()
+    const reader = {
+      first: async () => (await call(db, "club_export", "t-pres", undefined, { club: clubId })).body as ClubExportResponse,
+      page: async (offset: number) => (await call(db, "club_export", "t-pres", undefined, { club: clubId, history: String(offset) })).body as ClubHistoryPage,
+    }
+    const backup = await readClubBackup(() => reader) as Record<string, any>
+    expect(backup.history.complete).toBe(true)
+    expect(backup.history.count).toBe(2 * CLUB_HISTORY_PAGE + 50)
+    const times = backup.history.entries.map((entry: { at: string }) => entry.at)
+    expect(times).toEqual([...times].sort())
+    expect(backup.history.entries.at(-1).detail).toEqual({ from: 2049, to: 2050, actions: ["saveProfile"] })
+    expect(await readClubBackup(() => ({ ...reader, page: async () => { throw new Error("offline") } }))).toBeNull()
+  })
+
+  it("refuses anyone who is not a club lead, test-mode acting as, and other clubs", async () => {
+    const { db, clubId } = await exportClub()
+    expect((await call(db, "club_export", "t-casey", undefined, { club: clubId })).body).toMatchObject({ ok: false, reason: "lead_only" })
+    expect((await call(db, "club_export", "t-emery", undefined, { club: clubId, history: "0" })).body).toMatchObject({ ok: false, reason: "lead_only" })
+    expect((await call(db, "club_export", "t-stranger", undefined, { club: clubId })).body).toMatchObject({ ok: false, reason: "not_member" })
+    expect((await call(db, "club_export", "t-pres", undefined, { club: clubId, actAs: "p-c-doe" })).status).toBe(400)
+    expect((await call(db, "club_export", "t-pres", undefined, { club: clubId, history: "-1" })).status).toBe(400)
+    expect((await call(db, "club_export", null, undefined, { club: clubId })).status).toBe(401)
   })
 })

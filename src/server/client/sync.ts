@@ -9,6 +9,7 @@ import type { ClubSnapshot } from "../contract"
 import { MAX_ACTIONS_PER_REQUEST } from "../contract"
 import type { TestViewResult } from "../session"
 import { ClubApiError, type ClubApi } from "./api"
+import type { ClubExportReader } from "../clubExportContracts"
 
 /**
  * Keeps one browser's club in step with the server (server migration step 1, docs/server-migration/PLAN.md).
@@ -142,6 +143,23 @@ export class ClubSync implements RemoteStore {
       file: async (nodeId, fileId) => (await read(() => this.api.personalTaskExportFile?.(clubId, query, nodeId, fileId), true)).file,
       cloud: (nodeId, fileId) => read(() => this.downloadTaskFile(nodeId, fileId), true),
       verify: async () => { await read(() => this.api.verifyPersonalTaskExport?.(clubId, query), true) },
+    }
+  }
+
+  /** A club lead's backup, read as the account's own seat; it stops when the club, seat or test view changes. */
+  openClubExport(): ClubExportReader {
+    const from = this.confirmed, api = this.api
+    const current = () => !this.stopped && !this.switchingView && !this.actingAs
+      && this.confirmed?.clubId === from?.clubId && this.confirmed?.personId === from?.personId
+    const read = async <T,>(operation?: () => Promise<T>): Promise<T> => {
+      if (!from || !operation || !current()) throw new PersonalTaskExportChanged()
+      const result = await operation()
+      if (!current()) throw new PersonalTaskExportChanged()
+      return result
+    }
+    return {
+      first: () => read(api.clubExport && (() => api.clubExport!(from!.clubId))),
+      page: offset => read(api.clubExportHistory && (() => api.clubExportHistory!(from!.clubId, offset))),
     }
   }
 

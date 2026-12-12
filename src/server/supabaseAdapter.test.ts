@@ -47,6 +47,26 @@ describe("Supabase club adapter", () => {
     expect(header(calls[0], "authorization")).toBe("Bearer eyJlegacy")
   })
 
+  it("reads a lead's backup records: creation time, seats with sign-in emails, and history pages oldest first", async () => {
+    const calls = recordFetch([
+      [{ created_at: "2026-12-01T00:00:00Z" }],
+      [{ user_id: "u1", person_id: "p1", is_admin: true, joined_at: "2026-12-01T00:00:00Z" }, { user_id: "u2", person_id: "p2", is_admin: false, joined_at: null }],
+      { id: "u1", email: "lead@example.test" }, new Response("{}", { status: 404 }),
+      [{ created_at: "2026-12-01T00:00:00Z", kind: "club_created", person_id: "p1", detail: {} }],
+    ])
+    const db = supabaseClubDb({ url: URL_, key: "sb_secret_x" })
+    expect(await db.clubExportRecords!("c1")).toEqual({ createdAt: "2026-12-01T00:00:00Z", accountEmails: true, members: [
+      { personId: "p1", isAdmin: true, joinedAt: "2026-12-01T00:00:00Z", accountEmail: "lead@example.test" },
+      { personId: "p2", isAdmin: false, joinedAt: null, accountEmail: null },
+    ] })
+    expect(calls[0].url).toBe(`${URL_}/rest/v1/clubs?select=created_at&id=eq.c1`)
+    expect(calls[1].url).toBe(`${URL_}/rest/v1/club_members?select=user_id,person_id,is_admin,joined_at&club_id=eq.c1&order=joined_at.asc`)
+    expect(calls.slice(2, 4).map(call => call.url).sort()).toEqual([`${URL_}/auth/v1/admin/users/u1`, `${URL_}/auth/v1/admin/users/u2`])
+    expect(header(calls[2], "apikey")).toBe("sb_secret_x")
+    expect(await db.clubHistory!("c1", 1000)).toHaveLength(1)
+    expect(calls[4].url).toBe(`${URL_}/rest/v1/audit_events?select=created_at,kind,person_id,detail&club_id=eq.c1&order=created_at.asc,id.asc&limit=1000&offset=1000`)
+  })
+
   it("checks a person's token with Supabase Auth and treats 401 as signed out", async () => {
     const calls = recordFetch([{ id: "u1", email: "a@example.test" }, new Response("{}", { status: 401 })])
     const db = supabaseClubDb({ url: URL_, key: "sb_secret_x" })

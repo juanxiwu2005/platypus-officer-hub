@@ -1,5 +1,5 @@
 import { useStore, useViewer } from "../../data/store"
-import { blockedReason, can } from "../../data/capabilities"
+import { blockedReason, can, isLead } from "../../data/capabilities"
 import { profilePatch } from "../../data/settings"
 import { useServerSession } from "../../server/session"
 import { RoleCard } from "../SettingsForms"
@@ -32,7 +32,7 @@ export default function MySettings() {
 }
 
 function MyPreferences() {
-  const { state, confirmSave, exportData } = useStore()
+  const { state, confirmSave, exportData, serverBacked } = useStore()
   const { person, role } = useViewer()
   const exportAllowed = !useServerSession()?.test?.actingAs
   const view = myView(person, role?.fn)
@@ -56,6 +56,7 @@ function MyPreferences() {
     <div className="my-group form-stack">
       <h3>Data</h3>
       <div className="action-row"><button type="button" className="btn" data-testid="export-data" disabled={!exportAllowed} onClick={exportData}>Export my data</button></div>
+      {serverBacked && exportAllowed && isLead(state) && <p className="st-note" data-testid="export-club-hint">Includes the whole club: people, events, tasks, settings and the history of changes.</p>}
     </div>
   </SettingsSection>
 }
