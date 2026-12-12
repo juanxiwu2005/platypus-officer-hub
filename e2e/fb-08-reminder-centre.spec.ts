@@ -4,7 +4,7 @@ import AxeBuilder from "@axe-core/playwright"
 import { closeRail, demoClock, viewAs } from "./helpers"
 import { savedDemo } from "./demo-contract"
 import { openBand, openEmail as openEmailTile, openTaskTile, showAllLights } from "./reminderHelpers"
-import type { DemoState, ReminderMode } from "../src/data/types"
+import type { DemoState, ReminderMode, ReminderRule } from "../src/data/types"
 import { applySchedule } from "../src/engine/schedule"
 import { addDays } from "../src/lib/dates"
 
@@ -31,7 +31,7 @@ test.afterEach(async ({ page }) => {
 const demo = (page: Page) => page.evaluate(() => JSON.parse(localStorage.getItem("platypus.v1.demo")!) as DemoState)
 const TASKS = ["centre-room", "centre-layout", "centre-access", "centre-next"]
 /** Begin with an older saved club; loading it upgrades it to the current rule plan (S2). Jordan has three tasks due today and one next week. */
-async function open(page: Page, mode?: ReminderMode, legacyHistory = false) {
+async function open(page: Page, mode?: ReminderMode, legacyHistory = false, reminderRules?: ReminderRule[]) {
   await page.goto("/#/")
   const s = await savedDemo(page)
   const template = s.nodes.find(n => n.id === "t-room")!
@@ -45,8 +45,8 @@ async function open(page: Page, mode?: ReminderMode, legacyHistory = false) {
   }))
   const nudges = legacyHistory ? [{ id: "earlier-reminder", nodeId: "centre-room", channel: "email" as const, text: "Earlier message with no recipient snapshot", sentBy: "alex", sentOn: addDays(today, -4), response: null }] : []
   const saved: DemoState = applySchedule({ ...s, today, nodes, events: [], nudges, protocolLog: [], silenceCases: [], notifications: [], funding: [], extensionRequests: [], taskAccessGrants: [], reminderRuntime: undefined,
-    people: s.people.map(p => p.id === "jordan" ? { ...p, busyWeeks: [], personalBufferDays: 1 } : p),
-    org: { ...s.org, settings: { ...s.org.settings, reminderMode: mode, matchingMode: "legacy" } } })
+    people: s.people.map(p => p.id === "jordan" ? { ...p, busyWeeks: [], daysEarly: 0 } : p),
+    org: { ...s.org, settings: { ...s.org.settings, reminderMode: mode, matchingMode: "legacy", ...(reminderRules ? { reminderRules } : {}) } } })
   await page.evaluate(state => localStorage.setItem("platypus.v1.demo", JSON.stringify(state)), saved)
   await page.reload()
   await expect(page.locator("main h1")).toHaveText("Reminders")
@@ -226,7 +226,8 @@ test("Simulate automatically: the email is recorded without a button, survives r
 })
 
 test("Follow up: a recorded email starts the no-reply clock; Follow up opens that person's next email", async ({ page }) => {
-  await open(page, "review_then_auto")
+  // The default reminders end on the due day (Juanxi 2026-12-12); this club also kept a reminder three days after the due date.
+  await open(page, "review_then_auto", false, [{ id: "start-day", anchor: "latest_start", days: 0 }, { id: "due-day", anchor: "due", days: 0 }, { id: "three-after", anchor: "overdue", days: 3 }])
   await sendRow(page)
   await closeRail(page)
   await openHistory(page)

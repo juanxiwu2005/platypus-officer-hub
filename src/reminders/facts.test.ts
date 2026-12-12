@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest"
 import { seedDemo } from "../data/seed"
-import type { DemoState } from "../data/types"
+import type { DemoState, Node } from "../data/types"
+import { applySchedule } from "../engine/schedule"
+import { isBusinessDay, shiftWork } from "../engine/calendar"
 import { buildReminderFacts, buildReminderInput, reminderPeople, reminderSenderName } from "./facts"
 import type { ReminderRuntime } from "./contracts"
 
@@ -155,15 +157,27 @@ describe("who signs a reminder email (C2)", () => {
   })
 })
 
-describe("the owner's days-early choice (Juanxi 2026-12-12)", () => {
-  it("moves the owner's Due and start that many working days earlier, and leaves the club's dates on the task", () => {
+describe("the owner's extra days and the task-created date (Juanxi 2026-12-12)", () => {
+  it("keeps the task's own due date and takes the latest start the rule engine set with the owner's extra days", () => {
     const s = roomState(40)
     const owner = s.nodes.find(n => n.id === room.id)!.ownerId!
-    const early = (days: number) => buildReminderFacts({ ...s, people: s.people.map(p => p.id === owner ? { ...p, daysEarly: days } : p) }, room.id)!
-    expect([early(0).due, early(0).startOn]).toEqual(["2027-03-31", "2027-03-28"])
-    // Wednesday Mar 31 two working days earlier is Monday Mar 29; Sunday Mar 28 two working days earlier is Thursday Mar 25.
-    expect([early(2).due, early(2).startOn]).toEqual(["2027-03-29", "2027-03-25"])
-    expect(early(2).planKey).not.toBe(early(0).planKey)
-    expect(s.nodes.find(n => n.id === room.id)!.clubDeadline).toBe("2027-03-31")
+    const early = (days: number) => {
+      const planned = applySchedule({ ...s, people: s.people.map(p => p.id === owner ? { ...p, daysEarly: days } : p) })
+      return { facts: buildReminderFacts(planned, room.id)!, node: planned.nodes.find(n => n.id === room.id)! }
+    }
+    const none = early(0), two = early(2)
+    expect(two.facts.due).toBe(none.facts.due)
+    expect(two.facts.due).toBe(two.node.clubDeadline)
+    expect(two.facts.startOn).toBe(two.node.latestStart)
+    expect(two.facts.startOn).toBe(shiftWork(none.facts.startOn!, -2, isBusinessDay))
+    expect(two.facts.planKey).not.toBe(none.facts.planKey)
+  })
+  it("dates the task-created reminder on the day the task reached its current owner", () => {
+    const s = roomState(40)
+    const facts = (patch: Partial<Node>) => buildReminderFacts({ ...s, nodes: s.nodes.map(n => n.id === room.id ? { ...n, ...patch } : n) }, room.id)!.createdOn
+    expect(facts({ createdOn: undefined, assignedOn: "2027-03-01" })).toBe("2027-03-01")
+    expect(facts({ createdOn: "2027-03-01", assignedOn: "2027-03-04" })).toBe("2027-03-04")
+    expect(facts({ createdOn: "2027-03-05", assignedOn: "2027-03-04" })).toBe("2027-03-05")
+    expect(facts({ createdOn: undefined, assignedOn: undefined })).toBeNull()
   })
 })

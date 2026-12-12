@@ -28,13 +28,20 @@ describe("Settings › My preferences by status", () => {
     expect(heading(/^Notifications/)).toBeNull()
     expect(screen.queryByTestId("busy-weeks")).toBeNull()
     expect(screen.queryByTestId("my-club-reminders")).toBeNull()
-    // Schedule is one plain question (Juanxi 2026-12-12); the old margin, delay, Saved/Undo and free-times lines are gone.
-    const early = within(mine()).getByLabelText(/If a task is due Friday, when do you want it on your own calendar\?/) as HTMLSelectElement
-    expect([...early.options].map(o => o.textContent)).toEqual(["Same day (Friday)", "1 working day before (Thursday)", "2 working days before (Wednesday)", "3 working days before (Tuesday)", "5 working days before (the Friday before)"])
-    for (const gone of [/Planning margin/i, /Latest-start reminder delay/i, /Customize planning margin/i]) expect(within(mine()).queryByLabelText(gone)).toBeNull()
+    // Schedule holds two plain settings (Juanxi 2026-12-12): extra working days and when the daily email arrives; the old margin, delay and free-times lines are gone.
+    const early = within(mine()).getByLabelText("Remind me to start this many working days early") as HTMLInputElement
+    expect([early.type, early.min, early.max, early.value]).toEqual(["number", "0", "10", String(before.daysEarly ?? 0)])
+    expect(within(mine()).getByText("0 means on the last day you can still start.")).toBeTruthy()
+    for (const gone of [/Planning margin/i, /Latest-start reminder delay/i, /Customize planning margin/i, /If a task is due Friday/i]) expect(within(mine()).queryByLabelText(gone)).toBeNull()
     expect(screen.queryByTestId("my-free-times")).toBeNull()
     fireEvent.change(early, { target: { value: "3" } })
     await waitFor(() => expect(current.people.find(p => p.id === "maya")!.daysEarly).toBe(3))
+    const time = within(mine()).getByLabelText("My daily reminder email arrives") as HTMLSelectElement
+    expect([...time.options].map(o => o.textContent)).toEqual(["In the morning", "In the evening"])
+    expect(time.value).toBe("morning")
+    fireEvent.change(time, { target: { value: "evening" } })
+    await waitFor(() => expect(current.people.find(p => p.id === "maya")!.reminderTime).toBe("evening"))
+    expect(current.people.find(p => p.id === "maya")!.daysEarly).toBe(3)
   })
 
   it("an incoming officer reads Profile with one note, without Calendar sync, and never sees Saved", () => {

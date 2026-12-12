@@ -62,8 +62,15 @@ export interface OrgSettings {
    * data from before the timeline (settingsDefaults.ts, withSettingsDefaults); readers use reminderTimelineOf, which fills it the same way.
    */
   reminderTimeline?: ReminderTimeline
-  /** Owner-facing reminder rules and planning buffer. Older dates and private follow-ups keep their saved configuration. */
+  /**
+   * Owner-facing reminder rules. Absent: the rules the stage switches mean. A club still on the pre-2026-12-12 default reads the new
+   * default of three emails: task created, latest start day, Due day if unfinished (reminders/timing.ts, reminderRulesOf).
+   */
   reminderRules?: ReminderRule[]
+  /**
+   * The withdrawn planning buffer (Juanxi 2026-12-12): it only drew an "Aim to finish" / "Planning target" date and overlapped the
+   * days of work. Kept readable in saved data; nothing reads or saves it. Members add their own extra days instead (Person.daysEarly).
+   */
   planningBufferDays?: number
   /** Server-stamped time gate and generation for automatic reminders. */
   automaticReminderActivation?: { generation: number; notBefore: number | null }
@@ -414,13 +421,17 @@ export interface Person {
   busyWeeks: string[]
   careerGoal: string
   interests: string
-  /** Personal buffer in days. Visible only to the person and used only for scheduling (plan §9). */
+  /**
+   * The older personal buffer and latest-start reminder delay (plan §9). Kept readable in saved data; since 2026-12-12 no date reads
+   * them: `daysEarly` replaced them.
+   */
   personalBufferDays: number
   personalBufferEnabled: boolean
   latestStartReminderDelay?: number
   /**
-   * Working days early this person wants their own tasks on their own calendar (My preferences › Schedule, Juanxi 2026-12-12).
-   * Moves only their own Due and the reminders sent to them; the club's dates stay. Absent means the same day.
+   * My preferences › Schedule (Juanxi 2026-12-12): "Remind me to start this many working days early." The latest start of this
+   * person's tasks is the due date minus the days of work minus these working days, in every view; the due date never moves.
+   * Private to the person (and to whoever builds reminders). Absent means 0.
    */
   daysEarly?: number
   /**

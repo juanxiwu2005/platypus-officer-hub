@@ -6,7 +6,7 @@ import type { DemoState } from "../src/data/types"
 
 // Concept F (Juanxi 2026-11-19) on the shipped seed club (Sat Oct 31, "Review, then simulate"), drawn as the traffic-light board
 // (Juanxi approved z1 v4, 2026-12-02): one email per person; three lights, all collapsed until pressed; a tile opens its email or
-// task in Details. Nothing is sent.
+// task in Details. Nothing is sent. enableUpdatedReminders saves the four older reminders, so the plan stays Maya 1, Jordan 3, Priya 1.
 const read = (page: Page) => page.evaluate(() => JSON.parse(localStorage.getItem("platypus.v1.demo")!) as DemoState)
 const serious = async (page: Page) => (await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze())
   .violations.filter(v => v.impact === "serious" || v.impact === "critical").map(v => `${v.id}: ${v.nodes.map(n => n.target.join(" ")).slice(0, 3).join(" ; ")}`)
@@ -27,7 +27,7 @@ test.beforeEach(async ({ page, context }) => {
   await expect(page.getByTestId("rq-summary")).toBeVisible()
 })
 
-test("the seed fits in a short page: three collapsed lights; red holds 3 emails, 2 tasks with no owner and 5 behind schedule", async ({ page, isMobile }) => {
+test("the seed fits in a short page: three collapsed lights; red holds 3 emails, 2 tasks with no owner and 3 late tasks", async ({ page, isMobile }) => {
   // Tasks three or more days late lead as urgent (Juanxi 2026-12-12); they are still counted among the late tasks' tiles below.
   await expect(page.getByTestId("rq-summary-line")).toHaveText(/^(\d+ urgent tasks? · )?3 simulations to approve · 2 without an owner · \d+ behind schedule$/)
   await expect(page.getByTestId("send-all-digests")).toHaveText("Simulate 3 emails")
@@ -46,7 +46,8 @@ test("the seed fits in a short page: three collapsed lights; red holds 3 emails,
   const red = page.getByTestId("band-red")
   expect(await red.locator('[data-testid="rq-tile"][data-kind="mail"]').evaluateAll(list => list.map(t => (t as HTMLElement).dataset.recipient))).toEqual(["maya", "jordan", "priya"])
   await expect(red.locator('[data-testid="rq-tile"][data-kind="no_owner"]')).toHaveCount(2)
-  await expect(red.locator('[data-testid="rq-tile"][data-kind="overdue"], [data-testid="rq-tile"][data-kind="behind"]')).toHaveCount(5)
+  // Two overdue and one that should have started (Juanxi 2026-12-12: the stored personal buffers no longer pull starts earlier).
+  await expect(red.locator('[data-testid="rq-tile"][data-kind="overdue"], [data-testid="rq-tile"][data-kind="behind"]')).toHaveCount(3)
   expect((await red.getByRole("heading", { level: 3 }).allTextContents()).filter(h => h !== "Urgent")).toEqual(["Email simulations to approve", "No owner yet", "Behind schedule"])
   await openBand(page, "amber")
   await expect(page.getByTestId("band-amber").getByTestId("rq-tile")).toHaveCount(6)

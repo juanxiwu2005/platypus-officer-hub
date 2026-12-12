@@ -21,6 +21,9 @@ Juanxi reviewed the nine prototypes and gave these decisions in Chinese on 2026-
 - §11 Answers to the open questions
 - §12 Order of work
 - §13 Acceptance round 1 (Juanxi, 2026-12-06)
+- §14 Preview 24 acceptance round 2 feedback (Juanxi, 2026-12-06)
+- §15 Preview 24 acceptance round 3 (Juanxi, 2026-12-06)
+- §16 Task timing and default reminders (Juanxi, 2026-12-12)
 
 Each section lists Juanxi's decision and the changes it requires. "Prototype" means `prototypes/<folder>/index.html`. "App" means the React code under `src/`.
 
@@ -335,3 +338,15 @@ The [round 3 record](ACCEPTANCE_ROUND_3.md) tracks the approved chart, onboardin
 - Delete Workflow is recoverable from workflow management. An existing event can continue to use its pinned version.
 - Current members can submit handoff material. The actual current President can publish reviewed experiences and undo a publication. Undo withdraws the experiences from the active Playbook and retains the original in the club’s private archive.
 - Run independent worktrees, merge the changes, resolve the senior reviewer’s findings and pass the work-branch tests and key acceptance flows before updating Preview 24.
+
+## §16 Task timing and default reminders (Juanxi, 2026-12-12)
+
+Juanxi's decision, translated from Chinese. It replaces the planning margin, the planning buffer and the latest-start reminder delay (§7b's personal buffer line, §9, and D7 in §14), and replaces the first version of the days-early choice, which moved a member's own Due.
+
+- **One extra-days setting.** My preferences › Schedule keeps one plain number: "Remind me to start this many working days early" (0 to 10, default 0; "0 means on the last day you can still start"), stored as `Person.daysEarly`. Everything else there is gone. Example: due Friday with one day of work, 0 extra days means Thursday is the last day to start; 1 extra day means Wednesday.
+- **The due date never moves for it.** The due date stays as set when the task was created. Only the latest start moves: latest start = due − days of work − the owner's extra days, in the owner's working days, the same in every view (club plan, Tasks, Task Details, reminders). No member preference changes the club's forecast.
+- **The planning buffer is removed** from Settings › Reminders with its rules, and the old personal buffer (`personalBufferDays`, `personalBufferEnabled`, the adaptive buffer) and the latest-start reminder delay no longer affect any date. All of them stay readable in stored data. `clubBufferBusinessDays` is a different setting (the club deadline a few business days before an official ASU deadline) and is unchanged.
+- **Daily email time.** The same section has "My daily reminder email arrives": In the morning or In the evening, stored as `Person.reminderTime` (absent = morning) and saved with the rest of My preferences.
+- **Default reminders are three emails:** when the task is created or assigned (only while that is at most two days old, so older tasks are not announced as new), on the latest start day, and on the due day if the task is not finished. A new club gets exactly these rules: ids `created`, `latest-start`, `due`; anchors `created`, `latest_start`, `due`; 0 days each.
+- **Saved clubs.** A club whose saved or derived rules are exactly the old default (latest start, 3 days before due, due, 3 days overdue) reads as the new default; nothing stored is rewritten. A club that changed its reminders keeps its own rules.
+- **Kept:** Settings › Reminders › Task defaults › "Default due date for new tasks" (`taskDueDays`).

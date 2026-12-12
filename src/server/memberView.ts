@@ -15,7 +15,8 @@ function directoryPerson(person: Person, directory: boolean, availability: boole
     email: directory ? person.email : "", phone: directory ? person.phone : "",
     ...(editRoles && person.asuId !== undefined ? { asuId: person.asuId } : {}),
     channels: reminders ? person.channels.slice(0, 1) : ["email"], remindAt: "morning",
-    // Whoever builds reminders needs each owner's own early days; nobody else sees them.
+    // A member's extra days stay private: the server's plan already holds them in each task's saved latest start, which every view
+    // shows (memberSchedule.ts). Whoever builds reminders also gets them, so a plan recomputed in their browser matches the server's.
     ...(reminders ? { latestStartReminderDelay: person.latestStartReminderDelay, daysEarly: person.daysEarly } : {}),
     careerGoal: "", interests: "", expectations: "", busyWeeks: [],
     personalBufferDays: DEFAULT_PERSONAL_BUFFER, personalBufferEnabled: false,

@@ -9,7 +9,8 @@ import { nudgeBlocked, nudgeCheck } from "../lib/nudges"
 
 const s = seedDemo()
 const personal = (id: string) => ({ ...seedDemo(), viewerId: id })
-const clockCase = () => ({ ...seedDemo(), nodes: s.nodes.filter(n => n.id === "t-silence") })
+// Jordan chose two extra working days, so the one-day task due Tue Oct 27 starts today, Thu Oct 22 (Juanxi 2026-12-12: daysEarly, not the old buffer).
+const clockCase = () => ({ ...seedDemo(), nodes: s.nodes.filter(n => n.id === "t-silence"), people: s.people.map(p => p.id === "jordan" ? { ...p, daysEarly: 2 } : p) })
 describe("claim handshake and status permissions", () => {
   it("only the proposed owner can claim; accepts a previously unassigned task atomically", () => {
     const id = "e-speaker:flyer"

@@ -1,19 +1,19 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { webcrypto } from "node:crypto"
-import { seedDemo } from "../data/seed"
 import { appendLog, buildExport, reducer, type Action } from "../data/store"
 import type { DemoState } from "../data/types"
 import type { DigestEdit, PreparedDigest } from "./digestContracts"
 import { EDITED_TEXT_OMITTED, planReminderDigests, prepareReminderDigest, recordReminderDigests, sendReminderDigests, withoutEditedText } from "./digest"
 import { draftLinks, draftTitleOf, fromTokens, toTokens } from "./draft"
 import { isReminderRuntime } from "./runtime"
+import { olderRemindersClub } from "../test/olderRemindersFixture"
 
 // R-S0 §4: a lead's edited email is recorded only when every task link is exactly as granted and the limits hold.
 const ORIGIN = "https://demo.example.org"
 const LINE = "Thanks for jumping on this, it really helps the team."
 function seed(): DemoState {
-  const s = seedDemo(undefined, "v2")
-  return { ...reducer({ ...s, org: { ...s.org, settings: { ...s.org.settings, reminderMode: "review_then_auto" } } }, { type: "upgradeReminderPlan" }), viewerId: "alex" }
+  // The seed club with the four older reminders, so the plan stays small (see the fixture).
+  return { ...olderRemindersClub("review_then_auto"), viewerId: "alex" }
 }
 function memory(initial: DemoState) {
   let state = initial

@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { webcrypto } from "node:crypto"
-import { seedDemo } from "../data/seed"
 import { appendLog, loggedReducer, reducer, type Action } from "../data/store"
 import type { DemoState, ReminderMode } from "../data/types"
 import { addDays } from "../lib/dates"
@@ -14,13 +13,13 @@ import { buildReminderDigestMail, checkReminderDigestMail, type ReminderDigestMa
 import { digestWordBudget, DIGEST_TASK_CAP } from "./policy"
 import { digestCentre } from "./centre"
 import { isReminderRuntime } from "./runtime"
+import { olderRemindersClub } from "../test/olderRemindersFixture"
 import { taskAccessToken, verifyTaskAccessGrant } from "./taskAccess"
 
 const ORIGIN = "https://demo.example.org"
-/** The real seed club on its demo day (Sat Oct 31) after "Enable updated reminders"; viewer is the president. */
+/** The real seed club on its demo day (Sat Oct 31) with the four older reminders (see the fixture); viewer is the president. */
 function seed(mode: ReminderMode = "review_then_auto", viewerId = "alex"): DemoState {
-  const s = seedDemo(undefined, "v2")
-  return { ...reducer({ ...s, org: { ...s.org, settings: { ...s.org.settings, reminderMode: mode } } }, { type: "upgradeReminderPlan" }), viewerId }
+  return { ...olderRemindersClub(mode), viewerId }
 }
 function memory(initial: DemoState, intercept?: (s: DemoState, a: Action) => DemoState) {
   let state = initial

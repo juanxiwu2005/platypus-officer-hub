@@ -1,6 +1,6 @@
 import type { DemoState, Node, Tier } from "../data/types"
 import { needsUsgApproval } from "./eventBudget"
-import { DEFAULT_PERSONAL_BUFFER, computeSchedule, forecastClock, personalBuffer, topoOrder } from "./schedule"
+import { DEFAULT_PERSONAL_BUFFER, computeSchedule, forecastClock, topoOrder } from "./schedule"
 
 export const FORECAST_RUNS = 1000
 export const EFFORT: Record<Tier, [number, number]> = { light: [1, 2], medium: [3, 5], heavy: [5, 10] }
@@ -30,7 +30,6 @@ export function computeForecast(state: DemoState, seed = 20261022): Forecast {
   const draw = (lo: number, hi: number) => lo + Math.floor(rng() * (hi-lo+1))
   const clock = forecastClock(state)
   const blockedDate = "9999-12-31"
-  const bufferByOwner = new Map<string, number>()
   // Keep the same simulation order and random draws. Prepare facts that do not vary by run once.
   const tasks = order.flatMap(node => {
     const plan = schedule.nodes[node.id]
@@ -41,15 +40,10 @@ export function computeForecast(state: DemoState, seed = 20261022): Forecast {
     const unresolved = invalid.has(node.id) || node.dependsOn.some(id => !byId.has(id))
     const event = state.events.find(item => item.id === node.eventId)
     const calibrated = !!node.timing && event?.workflowRun?.snapshot.teamExecution !== "sequential"
-    let buffer = 0
-    if (ownerId && !unresolved && node.status !== "done") {
-      let personal = bufferByOwner.get(ownerId)
-      if (personal === undefined) {
-        personal = personalBuffer(state, state.people.find(person => person.id === ownerId)).days
-        bufferByOwner.set(ownerId, personal)
-      }
-      buffer = calibrated ? (node.phase === "close" ? 0 : Math.max(0, personal - DEFAULT_PERSONAL_BUFFER)) : personal
-    }
+    // The club's standard margin of one day on an uncalibrated step (a calibrated window already includes it). A member's extra
+    // days (My preferences › Schedule) only remind them earlier and the old personal buffer no longer counts, so no member
+    // preference changes the forecast (Juanxi 2026-12-12).
+    const buffer = ownerId && !unresolved && node.status !== "done" && !calibrated ? DEFAULT_PERSONAL_BUFFER : 0
     let earliest = state.today
     if (node.phase === "close" && event) {
       if (event.date > earliest) earliest = event.date

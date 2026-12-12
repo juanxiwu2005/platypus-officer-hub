@@ -17,6 +17,7 @@ import type { ReminderDelivery } from "../reminders/contracts"
 import Today from "./Today"
 import { clearDrafts } from "../reminders/draft"
 import { AUTO_READ_MS } from "../reminders/BoardItemDetail"
+import { olderRemindersClub } from "../test/olderRemindersFixture"
 
 // The engine's prepare/record/send are owned elsewhere; the page is tested against the frozen contract.
 // By default each mock calls the real function, so engine-driven paths (automatic mode) keep their real behaviour.
@@ -42,8 +43,8 @@ function fixture(mode: ReminderMode = "review_then_auto", active = true): DemoSt
   const state = { ...scheduled, today: scheduled.nodes[0].latestStart! }
   return active ? reducer(state, { type: "upgradeReminderPlan" }) : state
 }
-/** The shipped seed club on its demo day (Sat Oct 31): 3 people, 5 tasks, 8 to fix. */
-const seedClub = (mode: ReminderMode | null = "review_then_auto") => reducer({ ...seedDemo(undefined, "v2"), org: { ...seedDemo(undefined, "v2").org, settings: { ...seedDemo(undefined, "v2").org.settings, reminderMode: mode ?? undefined } } }, { type: "upgradeReminderPlan" })
+/** The shipped seed club on its demo day (Sat Oct 31) with the four older reminders (see the fixture): 3 people, 5 tasks, 8 to fix. */
+const seedClub = (mode: ReminderMode | null = "review_then_auto") => olderRemindersClub(mode)
 const showFolded = (state = fixture(), path = "/") => render(<MemoryRouter initialEntries={[path]}><StoreProvider initial={state}><RailProvider><Observer /><Today /><BoardDetails /></RailProvider></StoreProvider></MemoryRouter>)
 /** Most checks read all three lights, so this unfolds them first ("Show all reminders", Dec 12); showFolded keeps the default. */
 const show = (state = fixture(), path = "/") => { const view = showFolded(state, path); showAllLights(); return view }
@@ -121,13 +122,13 @@ describe("reminder centre (concept F): one email per person", () => {
     show(s)
     const groups = digest.planReminderDigests(s).groups
     // Each light is a heading that reads its name, count and summary (the coloured count itself is hidden from screen readers).
-    for (const name of ["Needs you now: 2. 2 urgent tasks · 3 simulations to approve · 2 without an owner · 3 behind schedule", "Keep an eye on: 6. 4 waiting on someone · 2 stuck", "Drafts are ready: 0. Review drafts before simulating."])
+    for (const name of ["Needs you now: 2. 2 urgent tasks · 3 simulations to approve · 2 without an owner · 1 behind schedule", "Keep an eye on: 6. 4 waiting on someone · 2 stuck", "Drafts are ready: 0. Review drafts before simulating."])
       expect(screen.getByRole("button", { name })).toBeTruthy()
     const red = tiles("red")
     expect(red.filter(t => t.dataset.kind === "mail").map(t => t.dataset.recipient)).toEqual(groups.map(g => g.recipientId))
     expect(red.filter(t => t.dataset.kind === "no_owner").map(t => t.dataset.node)).toEqual(["t-photos", "t-tabling"])
     // Overdue first, then the tasks that should have started.
-    expect(red.filter(t => ["overdue", "behind"].includes(t.dataset.kind!)).map(t => t.dataset.kind)).toEqual(["overdue", "overdue", "behind", "behind", "behind"])
+    expect(red.filter(t => ["overdue", "behind"].includes(t.dataset.kind!)).map(t => t.dataset.kind)).toEqual(["overdue", "overdue", "behind"])
     expect(within(screen.getByTestId("band-red")).getAllByRole("heading", { level: 3 }).map(h => h.textContent)).toEqual(["Urgent", "Email simulations to approve", "No owner yet", "Behind schedule"])
     const amber = tiles("amber")
     expect(amber.map(t => t.dataset.kind)).toEqual(["waiting", "waiting", "waiting", "waiting", "stuck", "stuck"])
@@ -531,7 +532,9 @@ describe("reminder centre (concept F): one email per person", () => {
     const s = seedClub()
     const room = s.nodes.find(n => n.id === "t-room")!
     const event = s.events[0]
-    const crowd = Array.from({ length: 14 }, (_, i) => ({ ...room, id: `crowd-${i}`, title: `Crowd task ${i}`, eventId: i < 7 ? event.id : null }))
+    // Each crowd task should have started yesterday (due Mon Nov 2 with one day of work).
+    const crowd = Array.from({ length: 14 }, (_, i) => ({ ...room, id: `crowd-${i}`, title: `Crowd task ${i}`, eventId: i < 7 ? event.id : null,
+      anchor: { kind: "fixed" as const, official: null, club: "2026-11-02" }, clubDeadline: "2026-11-02", latestStart: "2026-10-30" }))
     show({ ...s, nodes: [...s.nodes, ...crowd] })
     openBand("red")
     const red = within(screen.getByTestId("band-red"))
@@ -557,11 +560,11 @@ describe("reminder centre (concept F): one email per person", () => {
 
   it("a task behind schedule offers Remind now: inside today's email it opens that person's email, and nothing is sent until Send", async () => {
     show(seedClub("review_then_auto"))
-    await openTask("t-agenda")
+    await openTask("e-founder:materials")
     expect(detail().getByText(/^Start by/)).toBeTruthy()
     fireEvent.click(detail().getByTestId("board-remind"))
-    await waitFor(() => expect(screen.getByTestId("rq-person").dataset.recipient).toBe("priya"))
-    expect(detail().getByText("In Priya's reminder draft today.")).toBeTruthy()
+    await waitFor(() => expect(screen.getByTestId("rq-person").dataset.recipient).toBe("jordan"))
+    expect(detail().getByText("In Jordan's reminder draft today.")).toBeTruthy()
     expect(record).not.toHaveBeenCalled()
     expect(sendAll).not.toHaveBeenCalled()
   })

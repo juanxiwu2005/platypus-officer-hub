@@ -19,12 +19,13 @@ describe("traffic-light board (z1 v4)", () => {
     const { items, lights } = board("review_then_auto")
     const red = items.filter(x => x.band === "red").map(x => x.id)
     // Tasks 3+ days overdue lead as urgent; the light counts only them.
-    expect(red).toEqual(["task:t-recon", "task:t-silence", "mail:maya", "mail:jordan", "mail:priya", "task:t-photos", "task:t-tabling",
-      "task:e-founder:materials", "task:t-room", "task:t-agenda"])
+    // Speaker Night's tasks were assigned today, so all five owners get today's email (the "created" reminder, Juanxi 2026-12-12).
+    expect(red).toEqual(["task:t-recon", "task:t-silence", "mail:maya", "mail:jordan", "mail:sam", "mail:alex", "mail:priya", "task:t-photos",
+      "task:t-tabling", "task:e-founder:materials"])
     expect(items.filter(x => x.urgent).map(x => x.group)).toEqual(["Urgent", "Urgent"])
     expect(items.filter(x => x.band === "amber").map(x => x.kind)).toEqual(["waiting", "waiting", "waiting", "waiting", "stuck", "stuck"])
     expect(lights.map(b => [b.heading, b.summary, b.count])).toEqual([
-      ["Needs you now", "2 urgent tasks · 3 simulations to approve · 2 without an owner · 3 behind schedule", 2],
+      ["Needs you now", "2 urgent tasks · 5 simulations to approve · 2 without an owner · 1 behind schedule", 2],
       ["Keep an eye on", "4 waiting on someone · 2 stuck", 6],
       ["Drafts are ready", "Review drafts before simulating.", 0],
     ])
@@ -35,15 +36,15 @@ describe("traffic-light board (z1 v4)", () => {
   it("auto_email: today's emails are in green as going out, never in red", () => {
     const { items, lights } = board("auto_email")
     expect(items.some(x => x.kind === "mail")).toBe(false)
-    expect(items.filter(x => x.band === "green").map(x => x.id)).toEqual(["going:maya", "going:jordan", "going:priya"])
+    expect(items.filter(x => x.band === "green").map(x => x.id)).toEqual(["going:maya", "going:jordan", "going:sam", "going:alex", "going:priya"])
     expect(lights[2].heading).toBe("Reminder activity")
-    expect(lights[0].summary).toBe("2 urgent tasks · 2 without an owner · 3 behind schedule")
+    expect(lights[0].summary).toBe("2 urgent tasks · 2 without an owner · 1 behind schedule")
   })
 
   // DECISIONS §7a: a club without a saved choice reviews its reminders; they are never off and never sent by hand.
   it("no mode: the same as review, with emails to approve and drafts ready", () => {
     const { items, lights } = board(null)
-    expect(items.filter(x => x.kind === "mail").map(x => x.group)).toEqual(["Email simulations to approve", "Email simulations to approve", "Email simulations to approve"])
+    expect(items.filter(x => x.kind === "mail").map(x => x.group)).toEqual(Array(5).fill("Email simulations to approve"))
     expect(lights[2]).toMatchObject({ heading: "Drafts are ready", summary: "Review drafts before simulating." })
   })
 

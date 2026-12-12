@@ -60,7 +60,8 @@ describe("slimmer Settings", () => {
     fireEvent.click(tab("Reminders"))
     const rules = await screen.findByTestId("reminder-settings")
     expect(within(rules).getByText("Task defaults")).toBeTruthy()
-    expect(within(rules).getByLabelText("Planning buffer")).toBeTruthy()
+    // The planning buffer is withdrawn (Juanxi 2026-12-12); members choose extra days in My preferences instead.
+    expect(within(rules).queryByLabelText("Planning buffer")).toBeNull()
     expect(within(rules).getByTestId("reminder-timeline")).toBeTruthy()
     expect(within(rules).queryByText("Who can create events")).toBeNull()
     for (const label of ["Reminder limit per task", "Private check day", "Temporary owner day", "Recovery day"]) expect(within(rules).queryByLabelText(label)).toBeNull()
@@ -199,8 +200,9 @@ describe("slimmer Settings", () => {
     expect(within(mine).queryByLabelText("Expectations for this role")).toBeNull()
     expect(mine.textContent).not.toContain("Use a fictional 555-01xx number")
     const viewer = s.people.find(p => p.id === s.viewerId)!
-    const early = within(screen.getByTestId("my-early-days")).getByRole("combobox") as HTMLSelectElement
+    const early = within(screen.getByTestId("my-early-days")).getByRole("spinbutton") as HTMLInputElement
     expect(early.value).toBe(String(viewer.daysEarly ?? 0))
+    expect((within(screen.getByTestId("my-reminder-time")).getByRole("combobox") as HTMLSelectElement).value).toBe(viewer.reminderTime ?? "morning")
     fireEvent.change(within(mine).getByLabelText("Fictional name"), { target: { value: `${viewer.name} Jr` } })
     await waitFor(() => expect(current.state.people.find(p => p.id === viewer.id)!.name).toBe(`${viewer.name} Jr`))
     const saved = current.state.people.find(p => p.id === viewer.id)!

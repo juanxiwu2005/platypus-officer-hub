@@ -320,17 +320,16 @@ describe("the universal task page and edit drawer", () => {
   })
 })
 
-describe("the owner's own date (Juanxi 2026-12-12)", () => {
-  it("the owner sees Due moved by their days-early choice with the club date beside it; the president sees the club date", async () => {
+describe("the task's own due date (Juanxi 2026-12-12)", () => {
+  it("owner and president both see the due date set for the task; the owner's extra days never move it", async () => {
     const early = (viewerId: string) => { const s = fixture({}, viewerId); return { ...s, people: s.people.map(p => p.id === "jordan" ? { ...p, daysEarly: 2 } : p) } }
     const mine = early("jordan"), club = mine.nodes[0].clubDeadline!
     await show(mine)
-    const own = screen.getByTestId("task-due").textContent!
-    expect(own).toContain(`club date ${fmtShort(club)}`)
-    expect(own).not.toMatch(new RegExp(`^Due ${fmtShort(club)}`))
+    expect(screen.getByTestId("task-due").textContent).toBe(`Due ${fmtShort(club)}`)
+    expect(screen.queryByText(/club date/i)).toBeNull()
+    expect(screen.queryByText(/Planning target/i)).toBeNull()
     cleanup()
     await show(early("alex"))
     expect(screen.getByTestId("task-due").textContent).toBe(`Due ${fmtShort(club)}`)
-    expect(screen.queryByTestId("task-club-due")).toBeNull()
   })
 })

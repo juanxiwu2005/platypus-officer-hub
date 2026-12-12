@@ -59,7 +59,8 @@ describe("what counts as mine", () => {
     const s = demo()
     const row = (id: string) => [myOpenWorkCount(s, id), myTaskListOpen(s, id).length, workload(s, id).nodes.length]
     expect(row("maya")).toEqual([3, 3, 3])
-    expect(row("jordan")).toEqual([8, 8, 8])
+    // Jordan's stored two-day buffer no longer pulls a latest start into the two-week horizon (Juanxi 2026-12-12).
+    expect(row("jordan")).toEqual([7, 7, 7])
     expect(row("sam")).toEqual([2, 2, 2])
     expect(unclaimedOpenWork(s).length).toBe(2)
     expect(row("alex")).toEqual([4, 4, 2]) // the president also holds the two open tasks nobody owns yet

@@ -8,6 +8,9 @@ import type {
   ReminderReason, ReminderRuntime, ReminderTaskFacts, ReminderTransition, WaitingRequest,
 } from "./contracts"
 
+/** A "task created" reminder that has not gone out within this many days of the task reaching its owner is dropped. */
+export const CREATED_REMINDER_DAYS = 2
+
 /** Rule-only state: activation records no invented historical messages. */
 export function createReminderRuntime(today: string): ReminderRuntime {
   return { version: 1, activatedOn: today, sequence: 0, updates: [], deliveries: [], waitingRequests: [] }
@@ -198,7 +201,8 @@ export function planReminders(input: ReminderInput): ReminderPlan {
       }]
     } else {
       if (!canReceive(people.get(task.ownerId), input.mode === "auto_email" || input.mode === "review_then_auto")) { blocked.push({ nodeId: task.nodeId, recipientId: task.ownerId, reason: "unavailable_recipient" }); continue }
-      const dates = { created: task.createdOn ?? null, latestStart: task.startOn, due: task.due, delay: task.startDelay ?? 0 }
+      // The older startDelay is ignored (Juanxi 2026-12-12): the owner's extra days are already in the latest start.
+      const dates = { created: task.createdOn ?? null, latestStart: task.startOn, due: task.due }
       const hasStartReply = (start: string | null) => !!start && input.runtime.updates.some(update => update.nodeId === task.nodeId
         && sameOwner(update, task) && update.ownerReply && update.on >= start && update.on <= input.today)
       if (stages.rules) {
@@ -206,6 +210,9 @@ export function planReminders(input: ReminderInput): ReminderPlan {
         const delayedStart = latestStartReminder(dates)
         candidates = datedReminderRules(stages.rules, dates).flatMap(({ rule, day }) => {
           const reason = rule.anchor === "latest_start" ? "start" : rule.anchor
+          // "Task created" is news only while it is fresh: a task that reached its owner long ago (or before this reminder was on)
+          // is not announced as new.
+          if (reason === "created" && daysBetween(day, input.today) > CREATED_REMINDER_DAYS) return []
           if (reason === "start" && (task.status === "in_progress" || hasStartReply(task.startOn) || task.due && input.today > task.due)) return []
           const candidate = taskCandidate(task, reason, day, input.today, reason === "before_due" || reason === "overdue" ? rule.id : undefined)
           return [reason === "due" && includesLatestStart && delayedStart === day ? { ...candidate, consumesLatestStart: true } : candidate]

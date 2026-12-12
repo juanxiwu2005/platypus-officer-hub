@@ -52,39 +52,41 @@ describe("ASU calendar", () => {
 describe("three deadlines: the plan's own example (§4)", () => {
   it("USG food request for Networking Night on Thu Nov 19", () => {
     const p = plan(base(), "usg")
-    expect(p.latestStart).toBe("2026-10-28")
+    // No extra days (Juanxi 2026-12-12): the latest start is the club deadline minus the day of work.
+    expect(p.latestStart).toBe("2026-10-29")
     expect(p.club).toBe("2026-10-30")
     expect(p.official).toBe("2026-11-04")
     expect(p.explain.official).toContain("USG Spending Guidelines")
     expect(p.explain.official).not.toMatch(/\bR09\b/)
     expect(p.explain.club).toContain("days early")
-    expect(p.explain.latestStart).toContain("Maya")
+    expect(p.explain.latestStart).toBe("Fri, Oct 30 minus 1 day of work")
   })
 })
 
 describe("every date of the example event", () => {
   // [latest start, club deadline, ASU deadline]. Checked by hand against the ASU calendar (Veterans Day 11/11, Thanksgiving 11/26–27).
+  // Since 2026-12-12 no owner has extra days by default, so each latest start is the club deadline minus the days of work.
   const expected: Record<string, [string, string, string | null]> = {
-    draft: ["2026-09-22", "2026-09-28", null],
-    mktneeds: ["2026-09-29", "2026-10-01", null],
-    budget: ["2026-10-02", "2026-10-07", null],
-    approve: ["2026-10-08", "2026-10-12", null],
-    registry: ["2026-10-13", "2026-10-15", "2026-10-20"],
-    flyer: ["2026-10-21", "2026-10-26", null],
-    venue: ["2026-10-22", "2026-10-27", "2026-11-03"],
-    rsvp: ["2026-10-27", "2026-10-29", null],
-    quote: ["2026-10-23", "2026-10-27", null],
-    promo: ["2026-10-30", "2026-11-05", null],
-    ritm: ["2026-10-28", "2026-11-02", "2026-11-05"],
-    usg: ["2026-10-28", "2026-10-30", "2026-11-04"],
-    foodex: ["2026-10-29", "2026-11-02", "2026-11-05"],
-    review: ["2026-11-03", "2026-11-05", null],
-    runshow: ["2026-11-06", "2026-11-12", null],
-    advisor: ["2026-11-09", "2026-11-12", null],
-    headcount: ["2026-11-09", "2026-11-13", null],
-    feedback: ["2026-11-20", "2026-11-24", null],
-    closeout: ["2026-11-23", "2026-11-30", null],
-    archive: ["2026-12-01", "2026-12-03", null],
+    draft: ["2026-09-30", "2026-10-02", null],
+    mktneeds: ["2026-10-05", "2026-10-06", null],
+    budget: ["2026-10-07", "2026-10-09", null],
+    approve: ["2026-10-12", "2026-10-13", null],
+    registry: ["2026-10-14", "2026-10-15", "2026-10-20"],
+    flyer: ["2026-10-23", "2026-10-27", null],
+    venue: ["2026-10-28", "2026-10-29", "2026-11-03"],
+    rsvp: ["2026-10-28", "2026-10-29", null],
+    quote: ["2026-10-27", "2026-10-28", null],
+    promo: ["2026-11-02", "2026-11-05", null],
+    ritm: ["2026-10-30", "2026-11-02", "2026-11-05"],
+    usg: ["2026-10-29", "2026-10-30", "2026-11-04"],
+    foodex: ["2026-10-30", "2026-11-02", "2026-11-05"],
+    review: ["2026-11-04", "2026-11-05", null],
+    runshow: ["2026-11-10", "2026-11-12", null],
+    advisor: ["2026-11-10", "2026-11-12", null],
+    headcount: ["2026-11-12", "2026-11-13", null],
+    feedback: ["2026-11-23", "2026-11-24", null],
+    closeout: ["2026-11-24", "2026-11-30", null],
+    archive: ["2026-12-02", "2026-12-03", null],
   }
 
   it("has exactly these 20 steps", () => {
@@ -126,9 +128,9 @@ describe("every date of the example event", () => {
 
 describe("changing a date moves later steps and flags rule breaks", () => {
   it("a later flyer pushes the USG request past its ASU deadline (red)", () => {
-    const s = setClub(base(), "flyer", "2026-11-02")
+    const s = setClub(base(), "flyer", "2026-11-03")
     const usg = plan(s, "usg")
-    expect(usg.latestStart).toBe("2026-11-03")
+    expect(usg.latestStart).toBe("2026-11-04")
     expect(usg.club).toBe("2026-11-05")
     expect(usg.pushedBy).toBe("e-night:flyer")
     expect(codes(s, "usg")).toContain("official_missed")
@@ -148,8 +150,8 @@ describe("changing a date moves later steps and flags rule breaks", () => {
 
   it("an earlier date for one step does not move the steps after it", () => {
     const s = setClub(base(), "usg", "2026-10-29")
-    expect(plan(s, "usg").latestStart).toBe("2026-10-27")
-    expect(plan(s, "review").latestStart).toBe("2026-11-03")
+    expect(plan(s, "usg").latestStart).toBe("2026-10-28")
+    expect(plan(s, "review").latestStart).toBe("2026-11-04")
   })
 
   it("a later date within the ASU deadline is allowed, with a note", () => {
@@ -188,16 +190,32 @@ describe("changing a date moves later steps and flags rule breaks", () => {
     expect(plan(s, "registry").official).toBe("2026-11-03")
   })
 
-  it("a new owner changes the personal buffer and receives the task in To do", () => {
+  it("a new owner's extra days move only the latest start, and the owner receives the task in To do", () => {
     const s = reducer(base(), { type: "updateNode", id: "e-night:usg", patch: { ownerId: "jordan" } })
     const n = s.nodes.find(x => x.id === "e-night:usg")!
     expect(n.status).toBe("accepted")
-    expect(plan(s, "usg").latestStart).toBe("2026-10-27") // Jordan keeps a 2-day buffer
+    // Jordan's older 2-day personal buffer no longer counts (Juanxi 2026-12-12).
+    expect([plan(s, "usg").latestStart, plan(s, "usg").club]).toEqual(["2026-10-29", "2026-10-30"])
+    const early = reducer({ ...base(), people: base().people.map(p => p.id === "jordan" ? { ...p, daysEarly: 1 } : p) }, { type: "updateNode", id: "e-night:usg", patch: { ownerId: "jordan" } })
+    expect([plan(early, "usg").latestStart, plan(early, "usg").club]).toEqual(["2026-10-28", "2026-10-30"])
+  })
+
+  it("members' extra days never move a due date, only their own latest starts (Juanxi 2026-12-12)", () => {
+    const s = base(), early = { ...s, people: s.people.map(p => ({ ...p, daysEarly: 2 })) }
+    const before = computeSchedule(s), after = computeSchedule(early)
+    for (const n of s.nodes) {
+      expect(after.nodes[n.id].club).toBe(before.nodes[n.id].club)
+      expect(after.nodes[n.id].latestStart <= before.nodes[n.id].latestStart).toBe(true)
+    }
+    // Due Thu Oct 15 with one day of work: Wednesday with no extra days; with two, Monday.
+    expect(before.nodes["e-night:registry"].latestStart).toBe("2026-10-14")
+    expect(after.nodes["e-night:registry"].latestStart).toBe("2026-10-12")
+    expect(after.nodes["e-night:registry"].explain.latestStart).toBe("Thu, Oct 15 minus 1 day of work and 2 days of Alex's extra days")
   })
 
   it("more effort means an earlier start", () => {
     const s = reducer(base(), { type: "updateNode", id: "e-night:usg", patch: { estDays: 3 } })
-    expect(plan(s, "usg").latestStart).toBe("2026-10-26")
+    expect(plan(s, "usg").latestStart).toBe("2026-10-27")
   })
 })
 

@@ -97,12 +97,22 @@ describe("personal preferences and invitations", () => {
     expect(usg(next).latestStart).toBe(usg(s).latestStart)
     expect(usg(next).officialDeadline).toBe("2026-11-04")
   })
-  it("uses the default buffer when customization is disabled", () => {
+  // Juanxi 2026-12-12: only the member's extra days (daysEarly) move their latest start; the old personal buffer stays stored but inert.
+  it("moves only the member's own latest start by their extra days, and ignores the stored personal buffer", () => {
     const s = { ...base(), viewerId: "maya" }, p = profilePatch(s.people[1])
-    const custom = saveProfile(s, "maya", { ...p, personalBufferDays: 5 })
-    const off = saveProfile(custom, "maya", { ...p, personalBufferDays: 5, personalBufferEnabled: false })
-    expect(computeSchedule(off).nodes["e-night:usg"].latestStart).toBe(computeSchedule(s).nodes["e-night:usg"].latestStart)
-    expect(computeSchedule(custom).nodes["e-night:usg"].latestStart).not.toBe(computeSchedule(off).nodes["e-night:usg"].latestStart)
+    const stored = saveProfile(s, "maya", { ...p, personalBufferDays: 5, personalBufferEnabled: true })
+    expect(computeSchedule(stored).nodes["e-night:usg"].latestStart).toBe(computeSchedule(s).nodes["e-night:usg"].latestStart)
+    const early = saveProfile(s, "maya", { ...p, daysEarly: 3 })
+    expect(early.people[1].daysEarly).toBe(3)
+    expect(computeSchedule(early).nodes["e-night:quote"].latestStart < computeSchedule(s).nodes["e-night:quote"].latestStart).toBe(true)
+    expect(computeSchedule(early).nodes["e-night:quote"].club).toBe(computeSchedule(s).nodes["e-night:quote"].club)
+  })
+  it("saves when the daily reminder email arrives, morning by default", () => {
+    const s = { ...base(), viewerId: "maya" }, p = profilePatch(s.people[1])
+    expect(p.reminderTime).toBe("morning")
+    expect(saveProfile(s, "maya", { ...p, reminderTime: "evening" }).people[1].reminderTime).toBe("evening")
+    expect(validateProfile({ ...p, reminderTime: "noon" as never })).toBeTruthy()
+    expect(validateProfile({ ...p, daysEarly: 11 })).toBeTruthy()
   })
   it("rejects real contact details, invalid times and non-Monday busy weeks", () => {
     const p = profilePatch(base().people[0]); expect(validateProfile({ ...p, email: "real@gmail.com" })).toBeTruthy()

@@ -1,22 +1,37 @@
 import { expect, type Page } from "@playwright/test"
-import type { ReminderMode } from "../src/data/types"
+import type { ReminderMode, ReminderRule } from "../src/data/types"
 import { closeRail } from "./helpers"
 import { savedDemo } from "./demo-contract"
+
+/**
+ * The four older reminders (latest start, 3 days before due, due, 3 days overdue), saved as a club's own rules so they are not read
+ * as the old default. Since Juanxi 2026-12-12 a club gets "created / latest start / due"; the seed's Speaker Night tasks are assigned
+ * on the demo day, so under that default every owner gets a long "new task" email. The specs that test drafting, editing and
+ * recording emails on the seed club keep the small plan these rules give: Maya 1 task, Jordan 3, Priya 1.
+ */
+export const OLDER_REMINDER_RULES: ReminderRule[] = [
+  { id: "start-day", anchor: "latest_start", days: 0 },
+  { id: "three-before", anchor: "before_due", days: 3 },
+  { id: "due-day", anchor: "due", days: 0 },
+  { id: "three-after", anchor: "overdue", days: 3 },
+]
 
 /**
  * Opens the reminder centre on the current reminder plan. Since S2 (2026-11-22) every loaded, reset or imported demo is upgraded
  * automatically, so this only checks that: the "Enable updated reminders" card must not appear. The name is kept for older specs.
  * `mode` saves another sending choice first (the sample club starts on "review_then_auto"), the way Settings would store it.
+ * `rules` saves the club's reminders the same way: the four older reminders unless a spec passes null to keep the club's default.
  */
-export async function enableUpdatedReminders(page: Page, mode?: ReminderMode) {
+export async function enableUpdatedReminders(page: Page, mode?: ReminderMode, rules: ReminderRule[] | null = OLDER_REMINDER_RULES) {
   await page.goto("/#/")
-  if (mode) {
+  if (mode || rules) {
     await savedDemo(page)
-    await page.evaluate(mode => {
+    await page.evaluate(({ mode, rules }) => {
       const s = JSON.parse(localStorage.getItem("platypus.v1.demo")!)
-      s.org.settings.reminderMode = mode
+      if (mode) s.org.settings.reminderMode = mode
+      if (rules) s.org.settings.reminderRules = rules
       localStorage.setItem("platypus.v1.demo", JSON.stringify(s))
-    }, mode)
+    }, { mode, rules })
     await page.reload()
   }
   await expect(page.getByTestId("reminder-centre")).toBeVisible()

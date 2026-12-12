@@ -3,7 +3,6 @@ import type { DemoState, Event, Node } from "../data/types"
 import { isOfficer } from "../data/permissions"
 import { can, isLead } from "../data/capabilities"
 import { reminderRulesOf } from "./timing"
-import { earlier, ownerEarlyDays } from "../lib/ownDates"
 import { clubTaskDueDays, effectiveReminderMode, reminderTimelineOf } from "../data/settingsDefaults"
 import { fmtShort, fromISO, toISO } from "../lib/dates"
 import { taskActionLink } from "./actionLinks"
@@ -67,14 +66,17 @@ function importance(state: DemoState, node: Node, event: Event | undefined): str
   return `Part of ${event?.name.trim() ? `the plan for ${event.name.trim()}` : "the club's work"}.`
 }
 
+/** The day a task reached its current owner: the later of the day it was created and the day it was assigned, when known. */
+function addedOn(node: Pick<Node, "createdOn" | "assignedOn">): string | null {
+  const created = node.createdOn ?? null, assigned = node.assignedOn ?? null
+  return created && assigned ? (assigned > created ? assigned : created) : created ?? assigned
+}
+
 /** Facts for rules, mail and task pages. */
 export function buildReminderFacts(state: DemoState, nodeId: string): ReminderTaskFacts | null {
   const node = state.nodes.find(n => n.id === nodeId)
   if (!node) return null
   const event = state.events.find(e => e.id === node.eventId)
-  // The owner's "days early" choice (My preferences › Schedule) moves their Due and start, so every reminder in the club's
-  // timeline reaches them that many working days earlier; the club's own dates stay on the node (Juanxi 2026-12-12).
-  const early = ownerEarlyDays(state, node)
   // Campus routing does not apply to off-campus venues.
   const actionLink = node.stepKey === "venue" && event?.venue === "offcampus" ? null : taskActionLink(node)
   return {
@@ -89,14 +91,17 @@ export function buildReminderFacts(state: DemoState, nodeId: string): ReminderTa
     ownerId: node.ownerId,
     ownerVersion: node.ownerVersion ?? 0,
     status: node.status,
-    due: earlier(node.clubDeadline, early),
-    startOn: earlier(node.latestStart, early),
-    createdOn: node.createdOn ?? null,
+    // The due date is the task's own (Juanxi 2026-12-12). The latest start already holds the owner's extra days: the rule engine
+    // dates it (src/engine/schedule.ts), so the latest-start reminder goes out on the day every view shows.
+    due: node.clubDeadline,
+    startOn: node.latestStart,
+    // The "task created" reminder goes out the day the task reached its current owner: when it was created, or assigned later.
+    createdOn: addedOn(node),
     waitingOn: node.waitingOn,
     waitingOnPersonId: node.waitingOnPersonId ?? null,
     actionLink,
     source: node.source,
-    planKey: JSON.stringify([node.id, node.ownerId, node.ownerVersion ?? 0, node.clubDeadline, node.latestStart, ...(early ? [early] : [])]),
+    planKey: JSON.stringify([node.id, node.ownerId, node.ownerVersion ?? 0, node.clubDeadline, node.latestStart]),
   }
 }
 

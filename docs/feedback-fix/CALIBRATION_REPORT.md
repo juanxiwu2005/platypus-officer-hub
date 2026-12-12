@@ -16,7 +16,7 @@ Every step's Effort days and all three official ASU deadlines match the file. De
 
 - Each standard step gains a time window: **start date = event date − start offset; due date = event date − due offset**. The start date is the reminder day.
 - **Due date:** choose the earlier of the date calculated from your due offset and the official ASU deadline minus the club buffer. If it falls on a weekend/holiday, use the previous business day, or the next business day for post-event work.
-- **Start date:** if the owner cannot work that day—weekend, holiday, finals, semester gap, or personal busy week—move backward to an available workday. Only personal buffer above the default 1 day is additional: defaults match the file, while a 3-day personal buffer starts 2 workdays earlier.
+- **Start date:** if the owner cannot work that day—weekend, holiday, finals, semester gap, or personal busy week—move backward to an available workday. The owner's extra days (My preferences › Schedule, default 0) move the start earlier: defaults match the file, while 2 extra days start 2 workdays earlier. The due date never moves for them (owner decision, 2026-12-12; the old personal buffer no longer counts).
 - **Depends on means completion order only:** move a step later only when its predecessor is unfinished and its due date is later than this step's; show yellow “Moved later”. Same-day due dates are allowed. Windows may overlap, such as five Plan/Prepare steps all running 2/10 → 2/15.
 - **Closeout:** Headcount may start/finish on event day; other closeout starts no earlier than the next business day.
 - **Manual due-date edits:** use the person's date; choose the earlier of the original start and new due date minus effort.
@@ -76,20 +76,20 @@ These steps—speaker, advisor, safety, alcohol, drones, RSVP, etc.—are absent
 <!-- conditional:start -->
 | Conditional step | Start | Due | ASU deadline | Deadline source (engine explanation) |
 | --- | --- | --- | --- | --- |
-| Meet the partner | 2027-03-10 (Wed) | 2027-03-12 (Fri) | — | Must be done before “Collect speaker details” starts (Mon, Mar 15) |
-| Collect speaker details | 2027-03-15 (Mon) | 2027-03-18 (Thu) | — | Must be done before “Plan guest travel” starts (Fri, Mar 19) |
-| Plan guest travel | 2027-03-19 (Fri) | 2027-03-24 (Wed) | — | Must be done before “Review guest requirements” starts (Thu, Mar 25) |
-| Review guest requirements | 2027-03-25 (Thu) | 2027-03-29 (Mon) | — | Must be done before “Arrange guest parking” starts (Tue, Mar 30) |
-| Arrange guest parking | 2027-03-30 (Tue) | 2027-04-01 (Thu) | — | Must be done before “Run the final check” starts (Fri, Apr 2) |
-| Involve the advisor | 2027-01-28 (Thu) | 2027-02-01 (Mon) | — | Must be done before “Check accessibility” starts (Tue, Feb 2) |
-| Check accessibility | 2027-02-02 (Tue) | 2027-02-08 (Mon) | — | Must be done before “Plan security” starts (Tue, Feb 9) |
-| Plan security | 2027-02-09 (Tue) | 2027-02-16 (Tue) | — | Must be done before “Write the EAMS plan” starts (Wed, Feb 17) |
-| Write the EAMS plan | 2027-02-17 (Wed) | 2027-02-23 (Tue) | — | Must be done before “Get permits and insurance” starts (Wed, Feb 24) |
-| Get permits and insurance | 2027-02-24 (Wed) | 2027-03-02 (Tue) | — | Must be done before “Get the alcohol permit” starts (Wed, Mar 3) |
-| Get the alcohol permit | 2027-03-03 (Wed) | 2027-03-25 (Thu) | 2027-04-01 (Thu) | Must be done before “Get school approval” starts (Fri, Mar 26) |
-| Get drone approval | 2027-03-15 (Mon) | 2027-03-25 (Thu) | 2027-04-01 (Thu) | Must be done before “Get school approval” starts (Fri, Mar 26) |
-| Get school approval | 2027-03-26 (Fri) | 2027-04-01 (Thu) | — | Must be done before “Run the final check” starts (Fri, Apr 2) |
-| Open RSVPs | 2027-03-24 (Wed) | 2027-03-26 (Fri) | — | RSVPs open three weeks ahead |
+| Meet the partner | 2027-03-17 (Wed) | 2027-03-18 (Thu) | — | Must be done before “Collect speaker details” starts (Fri, Mar 19) |
+| Collect speaker details | 2027-03-19 (Fri) | 2027-03-23 (Tue) | — | Must be done before “Plan guest travel” starts (Wed, Mar 24) |
+| Plan guest travel | 2027-03-24 (Wed) | 2027-03-26 (Fri) | — | Must be done before “Review guest requirements” starts (Mon, Mar 29) |
+| Review guest requirements | 2027-03-29 (Mon) | 2027-03-30 (Tue) | — | Must be done before “Arrange guest parking” starts (Wed, Mar 31) |
+| Arrange guest parking | 2027-03-31 (Wed) | 2027-04-01 (Thu) | — | Must be done before “Run the final check” starts (Fri, Apr 2) |
+| Involve the advisor | 2027-02-08 (Mon) | 2027-02-09 (Tue) | — | Must be done before “Check accessibility” starts (Wed, Feb 10) |
+| Check accessibility | 2027-02-10 (Wed) | 2027-02-15 (Mon) | — | Must be done before “Plan security” starts (Tue, Feb 16) |
+| Plan security | 2027-02-16 (Tue) | 2027-02-22 (Mon) | — | Must be done before “Write the EAMS plan” starts (Tue, Feb 23) |
+| Write the EAMS plan | 2027-02-23 (Tue) | 2027-02-26 (Fri) | — | Must be done before “Get permits and insurance” starts (Mon, Mar 1) |
+| Get permits and insurance | 2027-03-01 (Mon) | 2027-03-04 (Thu) | — | Must be done before “Get the alcohol permit” starts (Fri, Mar 5) |
+| Get the alcohol permit | 2027-03-05 (Fri) | 2027-03-26 (Fri) | 2027-04-01 (Thu) | Must be done before “Get school approval” starts (Mon, Mar 29) |
+| Get drone approval | 2027-03-17 (Wed) | 2027-03-26 (Fri) | 2027-04-01 (Thu) | Must be done before “Get school approval” starts (Mon, Mar 29) |
+| Get school approval | 2027-03-29 (Mon) | 2027-04-01 (Thu) | — | Must be done before “Run the final check” starts (Fri, Apr 2) |
+| Open RSVPs | 2027-03-25 (Thu) | 2027-03-26 (Fri) | — | RSVPs open three weeks ahead |
 <!-- conditional:end -->
 
 ## 5. Effects on existing data

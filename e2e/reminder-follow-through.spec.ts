@@ -11,13 +11,17 @@ const KEY = "platypus.v1.demo", ID = "follow-through-room"
 const read = (page: Page): Promise<DemoState> => page.evaluate(key => JSON.parse(localStorage.getItem(key)!), KEY)
 async function open(page: Page, waiting = false, mode: ReminderMode = "review_then_auto", priority = false) {
   const s = seedDemo("2027-03-28", "v2"), source = s.nodes.find(n => n.id === "t-room")!
+  // Jordan chose two extra working days, so the five-day task due Sat Apr 10 starts Thu Apr 1 (Juanxi 2026-12-12). The club keeps the
+  // four older reminders, which enableUpdatedReminders saves, so the before-due reminder below still exists.
   let state = applySchedule({ ...s, viewerId: "alex", aiEnabled: false, events: [], funding: [], notifications: [], protocolLog: [], nudges: [], silenceCases: [], extensionRequests: [],
+    people: s.people.map(p => p.id === "jordan" ? { ...p, daysEarly: 2 } : p),
     org: { ...s.org, settings: { ...s.org.settings, reminderMode: mode, maxRemindersPerTask: 3 } },
     nodes: Array.from({ length: priority ? 3 : 1 }, (_, i) => ({ ...source, id: i ? `${ID}-${i}` : ID, eventId: null, stepKey: null, timing: undefined,
       status: waiting ? "waiting" : "accepted", title: `Confirm room ${i + 1}`, ownerId: "jordan", ownerVersion: 0, tier: "light", estDays: 5,
       dependsOn: [], ruleIds: [], anchor: { kind: "fixed", official: null, club: "2027-04-10" }, clubDeadlineOverride: null,
       waitingOn: waiting ? "Please provide the room confirmation" : null, waitingOnPersonId: waiting ? "sam" : null })), reminderRuntime: undefined, taskAccessGrants: [] })
   state = { ...state, today: state.nodes[0].latestStart! }
+  expect(state.today).toBe("2027-04-01")
   if (priority) state = applySchedule({ ...state, nodes: state.nodes.map((n, i) => i ? { ...n, anchor: { kind: "fixed", official: null, club: i === 1 ? state.today : addDays(state.today, -3) } } : n) })
   await page.goto("/#/")
   await page.evaluate(({ key, state }) => localStorage.setItem(key, JSON.stringify(state)), { key: KEY, state })

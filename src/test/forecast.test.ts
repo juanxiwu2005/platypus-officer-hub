@@ -12,26 +12,28 @@ describe("WP5 forecast",()=>{
  it("finishes a representative 1,000-run forecast within one second",()=>{const start=performance.now();computeForecast(seedDemo());expect(performance.now()-start).toBeLessThan(1000)})
 })
 
-describe("personal buffer ethics and cold start",()=>{
- it("uses only dated local completed tasks, gradually adjusts, and resets at handoff",()=>{
+describe("the old personal buffer is stored but inert (Juanxi 2026-12-12)",()=>{
+ it("reads only the owner's extra days: no history, no on/off switch, no stored buffer",()=>{
   const s=seedDemo(),person=s.people.find(p=>p.id==='maya')!
-  expect(personalBuffer(s,person).days).toBe(1)
+  expect(personalBuffer(s,person).days).toBe(0)
   const completed=s.nodes.slice(0,6).map(n=>({...n,ownerId:person.id,status:'done' as const,completedOn:'2026-10-21'}))
   const learned={...s,nodes:completed,contributions:completed.map(n=>({personId:person.id,nodeId:n.id,points:1,onTime:false,completedOn:'2026-10-21'}))}
-  expect(personalBuffer(learned,person).days).toBe(2)
-  expect(personalBuffer(learned,{...person,bufferHistoryFrom:s.today}).days).toBe(1)
-  expect(personalBuffer(learned,{...person,personalBufferEnabled:false}).days).toBe(1)
+  expect(personalBuffer(learned,person).days).toBe(0)
+  const stored={...person,personalBufferDays:4,personalBufferEnabled:true}
+  expect(personalBuffer(learned,stored).days).toBe(0)
+  expect(personalBuffer(learned,{...person,daysEarly:2}).days).toBe(2)
   expect(learned.contributions.every(c=>c.points===1)).toBe(true)
  })
 })
 
-describe("a member's days-early choice (Juanxi 2026-12-12)",()=>{
- it("never changes the club's plan or forecast, and reads only the member's own choice",()=>{
+describe("a member's extra days (Juanxi 2026-12-12)",()=>{
+ it("move only their own latest starts, never a due date or the club's forecast",()=>{
   const s=seedDemo(),early={...s,people:s.people.map(p=>({...p,daysEarly:5}))}
-  expect(computeSchedule(early)).toEqual(computeSchedule(s))
+  const a=computeSchedule(s),b=computeSchedule(early)
+  for(const id of Object.keys(a.nodes)){expect(b.nodes[id].club).toBe(a.nodes[id].club);expect(b.nodes[id].latestStart<=a.nodes[id].latestStart).toBe(true)}
   expect(computeForecast(early)).toEqual(computeForecast(s))
   const person=s.people.find(p=>p.id==='maya')!
-  expect([0,1,2,3,5].map(d=>earlyDays({...person,daysEarly:d}))).toEqual([0,1,2,3,5])
-  expect([earlyDays(undefined),earlyDays(person),earlyDays({...person,daysEarly:9})]).toEqual([0,0,0])
+  expect([0,1,2,3,5,10].map(d=>earlyDays({...person,daysEarly:d}))).toEqual([0,1,2,3,5,10])
+  expect([earlyDays(undefined),earlyDays(person),earlyDays({...person,daysEarly:11}),earlyDays({...person,daysEarly:1.5})]).toEqual([0,0,0,0])
  })
 })

@@ -3,7 +3,8 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { MemoryRouter } from "react-router-dom"
 import Settings from "../pages/Settings"
 import { RailProvider, useRail } from "../components/rail/RailContext"
-import { planningTarget } from "./timing"
+import { DEFAULT_REMINDER_RULES, LEGACY_DEFAULT_REMINDER_RULES, defaultReminderRules, reminderRulesOf } from "./timing"
+import { DEFAULT_REMINDER_TIMELINE } from "../data/settingsDefaults"
 import { seedDemo } from "../data/seed"
 import { reducer, STORAGE_KEY, StoreProvider, useStore } from "../data/store"
 import type { DemoState } from "../data/types"
@@ -74,9 +75,17 @@ describe("automatic reminder settings", () => {
 })
 
 describe("weekday timeline", () => {
-  it("counts planning days through a weekend", () => {
-    expect(planningTarget("2026-10-19", 1)).toBe("2026-10-18")
-    expect(planningTarget("2026-10-19", 2)).toBe("2026-10-17")
+  it("starts a club on three reminders: task created, latest start and the due day if unfinished, with no planning buffer (Juanxi 2026-12-12)", async () => {
+    show()
+    const chart = within(await screen.findByTestId("reminder-timeline"))
+    expect(chart.getByLabelText(/Monday · When the task is created/)).toBeTruthy()
+    expect(chart.getByLabelText(/Friday · Latest start/)).toBeTruthy()
+    expect(chart.getByLabelText(/Tuesday · Due day if unfinished/)).toBeTruthy()
+    expect(chart.queryByRole("button", { name: /Before the due date|After the due date/ })).toBeNull()
+    expect(screen.queryByLabelText(/Planning buffer/)).toBeNull()
+    expect(screen.queryByText(/Aim to finish/)).toBeNull()
+    expect(screen.getByLabelText("Default due date for new tasks")).toBeTruthy()
+    expect(reminderRulesOf(settings())).toEqual(DEFAULT_REMINDER_RULES)
   })
   it("shows the club's own timeline, without anyone's old personal delay (Juanxi 2026-12-12)", async () => {
     const s = fixture()
@@ -91,12 +100,12 @@ describe("weekday timeline", () => {
     show()
     const chart = within(await screen.findByTestId("reminder-timeline"))
     fireEvent.click(screen.getByRole("button", { name: "Add a reminder" }))
-    fireEvent.change(screen.getByLabelText("Reminder timing"), { target: { value: "created" } })
+    expect((screen.getByRole("option", { name: "When the task is created" }) as HTMLOptionElement).disabled).toBe(true)
+    fireEvent.change(screen.getByLabelText("Reminder timing"), { target: { value: "overdue" } })
     fireEvent.click(screen.getByRole("button", { name: /^Add reminder$/ }))
-    expect(chart.getByLabelText(/Monday · When the task is created/)).toBeTruthy()
     const overdue = chart.getByRole("button", { name: /After the due date/ })
     fireEvent.keyDown(overdue, { key: "ArrowRight" })
-    expect(settings().reminderRules?.find(r => r.anchor === "overdue")?.days).toBe(4)
+    expect(settings().reminderRules?.find(r => r.anchor === "overdue")?.days).toBe(2)
     fireEvent.click(chart.getByRole("button", { name: /Monday · When the task is created/ }))
     fireEvent.click(screen.getByRole("button", { name: "Remove reminder" }))
     expect(settings().reminderRules?.some(r => r.anchor === "created")).toBe(false)
@@ -107,21 +116,39 @@ describe("weekday timeline", () => {
   it("keeps a long before-due rule visible and editable on the chart", async () => {
     show()
     const chart = within(await screen.findByTestId("reminder-timeline"))
+    fireEvent.click(screen.getByRole("button", { name: "Add a reminder" }))
+    fireEvent.change(screen.getByLabelText("Reminder timing"), { target: { value: "before_due" } })
+    fireEvent.click(screen.getByRole("button", { name: /^Add reminder$/ }))
     fireEvent.click(chart.getByRole("button", { name: /Before the due date/ }))
-    fireEvent.change(screen.getByLabelText(/Second reminder offset|First reminder offset/), { target: { value: "20" } })
+    fireEvent.change(screen.getByLabelText(/reminder offset/), { target: { value: "20" } })
     fireEvent.click(screen.getByRole("button", { name: "Save reminder" }))
     expect(chart.getByRole("button", { name: /Wednesday · Before the due date/ })).toBeTruthy()
     expect(chart.getByLabelText(/Friday · Latest start/)).toBeTruthy()
   })
 
+  it("moves a club still on the old default to the new one once, and keeps a club's own rules", async () => {
+    const legacy = [...LEGACY_DEFAULT_REMINDER_RULES]
+    const s = fixture()
+    expect(reminderRulesOf({ ...s.org.settings, reminderRules: legacy })).toEqual(DEFAULT_REMINDER_RULES)
+    // Rules a president added carry their own ids, so an edited club never matches the old default again.
+    const own = legacy.map((rule, i) => ({ ...rule, id: `own-${i}` }))
+    expect(reminderRulesOf({ ...s.org.settings, reminderRules: own })).toEqual(own)
+    expect(reminderRulesOf({ ...s.org.settings, reminderRules: undefined, reminderTimeline: DEFAULT_REMINDER_TIMELINE })).toEqual(DEFAULT_REMINDER_RULES)
+    expect(defaultReminderRules(1).map(r => r.anchor)).toEqual(["created"])
+    expect(defaultReminderRules(2).map(r => r.anchor)).toEqual(["created", "latest_start"])
+    expect(defaultReminderRules(3).map(r => r.anchor)).toEqual(["created", "latest_start", "due"])
+  })
+
   it("shows saved legacy rules without saving, and leaves follow-up settings intact", async () => {
     const s = fixture()
     const t = { nudgeDays: 2, checkDays: 2, overdueDays: 4, stages: { start: true, nudge: false, club: true, check: false, over: true } }
-    show({ ...s, org: { ...s.org, settings: { ...s.org.settings, reminderTimeline: t } } })
-    await screen.findByTestId("reminder-timeline")
+    show({ ...s, org: { ...s.org, settings: { ...s.org.settings, reminderTimeline: t, planningBufferDays: 2 } } })
+    const chart = within(await screen.findByTestId("reminder-timeline"))
     expect(screen.queryByText("Before the due date")).toBeNull()
+    expect(chart.getByRole("button", { name: /After the due date/ })).toBeTruthy()
+    expect(chart.queryByLabelText(/When the task is created/)).toBeNull()
     expect(settings().reminderRules).toBeUndefined()
-    fireEvent.change(screen.getByLabelText("Planning buffer"), { target: { value: "2" } })
+    expect(screen.queryByLabelText(/Planning buffer/)).toBeNull()
     expect(settings().planningBufferDays).toBe(2)
     expect(settings().reminderTimeline).toEqual(t)
     expect(settings().clubBufferBusinessDays).toBe(s.org.settings.clubBufferBusinessDays)

@@ -64,15 +64,16 @@ describe("calibrated steps: the latest start (reminder day)", () => {
     expect(s.people.find(p => p.id === "alex")?.busyWeeks).toEqual(["2027-02-08"])
   })
 
-  it("counts only the personal buffer above the default one day", () => {
-    const one = world([node("plan", { startDays: 65, dueDays: 60 })])
-    expect(plan(one, "plan").latestStart).toBe("2027-02-10")
-    const three = world([node("plan", { startDays: 65, dueDays: 60 })], person("alex", { personalBufferDays: 3 }))
-    expect(plan(three, "plan").latestStart).toBe("2027-02-08") // two more working days
-    expect(plan(three, "plan").explain.latestStart).toContain("Alex's extra day")
-    expect(plan(three, "plan").club).toBe("2027-02-15") // the deadline does not move
-    const off = world([node("plan", { startDays: 65, dueDays: 60 })], person("alex", { personalBufferDays: 3, personalBufferEnabled: false }))
-    expect(plan(off, "plan").latestStart).toBe("2027-02-10")
+  // Juanxi 2026-12-12: the owner's extra days (daysEarly) move only the latest start; the stored personal buffer counts for nothing.
+  it("moves the latest start earlier by the owner's extra days, never the deadline", () => {
+    const none = world([node("plan", { startDays: 65, dueDays: 60 })])
+    expect(plan(none, "plan").latestStart).toBe("2027-02-10")
+    const two = world([node("plan", { startDays: 65, dueDays: 60 })], person("alex", { daysEarly: 2 }))
+    expect(plan(two, "plan").latestStart).toBe("2027-02-08") // two more working days
+    expect(plan(two, "plan").explain.latestStart).toContain("Alex's extra days")
+    expect(plan(two, "plan").club).toBe("2027-02-15") // the deadline does not move
+    const stored = world([node("plan", { startDays: 65, dueDays: 60 })], person("alex", { daysEarly: 0, personalBufferDays: 3, personalBufferEnabled: true }))
+    expect(plan(stored, "plan").latestStart).toBe("2027-02-10")
   })
 
   it("never starts after its own deadline", () => {
@@ -155,7 +156,7 @@ describe("calibrated steps: links mean finish order", () => {
     expect(dates(s, "down")).toEqual(["2027-02-10", "2027-02-15"])
     const late = world([{ ...up, clubDeadlineOverride: "2027-02-12" }, down])
     const p = plan(late, "down")
-    expect([p.latestStart, p.club, p.pushedBy]).toEqual(["2027-02-15", "2027-02-23", "cal:up"]) // 5 days of work + 1 day buffer
+    expect([p.latestStart, p.club, p.pushedBy]).toEqual(["2027-02-15", "2027-02-22", "cal:up"]) // 5 days of work
     expect(codes(late, "down")).toContain("pushed")
   })
 
@@ -195,7 +196,7 @@ describe("calibrated steps: a deadline set by a person", () => {
 
   it("uses the person's deadline; the start is the earlier of the calibrated start and the deadline minus the work", () => {
     const early = plan(mod("2027-03-01"), "moderator")
-    expect([early.latestStart, early.club, early.recommendedClub]).toEqual(["2027-02-12", "2027-03-01", "2027-03-22"]) // 10 days of work + 1 day buffer
+    expect([early.latestStart, early.club, early.recommendedClub]).toEqual(["2027-02-15", "2027-03-01", "2027-03-22"]) // 10 days of work
     const later = plan(mod("2027-04-01"), "moderator")
     expect([later.latestStart, later.club]).toEqual(["2027-02-15", "2027-04-01"])
     expect(later.issues.map(i => i.code)).toContain("override_later")

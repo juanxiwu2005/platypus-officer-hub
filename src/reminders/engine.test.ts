@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 import { addDays } from "../lib/dates"
 import type { ReminderDelivery, ReminderInput, ReminderRuntime, ReminderTaskFacts } from "./contracts"
-import { confirmReminderDelivery, createReminderRuntime, planReminders, runAutomaticReminders, transitionReminderRuntime } from "./engine"
+import { CREATED_REMINDER_DAYS, confirmReminderDelivery, createReminderRuntime, planReminders, runAutomaticReminders, transitionReminderRuntime } from "./engine"
 
 const TODAY = "2027-03-28"
 const task = (patch: Partial<ReminderTaskFacts> = {}): ReminderTaskFacts => {
@@ -377,30 +377,28 @@ describe("editable reminder rules", () => {
     { id: "due", anchor: "due", days: 0 },
   ] as const
   const planned = (today: string, patch: Partial<ReminderTaskFacts> = {}, runtime = createReminderRuntime(fri)) =>
-    input({ today, tasks: [task({ startOn: fri, due: mon, startDelay: 1, ...patch })], runtime,
+    input({ today, tasks: [task({ startOn: fri, due: mon, ...patch })], runtime,
       stages: { ...input().stages, rules: [...rules], nudgeDays: 3, overdueDays: 3, on: { start: true, nudge: true, club: true, over: true } } })
 
-  it("delays Friday to Saturday, and a later preference edit cannot re-send the same reminder", () => {
-    expect(planReminders(planned(fri)).ready).toEqual([])
-    expect(planReminders(planned(fri)).upcoming[0]).toMatchObject({ reason: "start", scheduledOn: sat })
-    const sent = send(planned(sat), "manual")
+  it("sends the latest-start reminder on the latest start day and ignores the older personal delay (Juanxi 2026-12-12)", () => {
+    expect(planReminders(planned(fri, { startDelay: 1 })).ready[0]).toMatchObject({ reason: "start", scheduledOn: fri })
+    const sent = send(planned(fri), "manual")
     expect(sent.deliveries).toHaveLength(1)
-    expect(planReminders(planned("2027-04-04", { startDelay: 2 }, sent)).ready).toEqual([])
-    expect(planReminders(planned("2027-04-04", { startDelay: 2, ownerVersion: 1 }, sent)).ready[0]?.reason).toBe("start")
+    expect(planReminders(planned(sat, {}, sent)).ready).toEqual([])
+    expect(planReminders(planned(sat, { ownerVersion: 1 }, sent)).ready[0]?.reason).toBe("start")
   })
 
-  it("records the due reminder once when latest start has moved onto the same day", () => {
-    const same = planned(sat, { due: sat })
+  it("records the due reminder once when latest start falls on the due day", () => {
+    const same = planned(sat, { startOn: sat, due: sat })
     expect(planReminders(same).ready[0]).toMatchObject({ scheduledOn: sat, reason: "due", consumesLatestStart: true })
     const sent = send(same)
-    const changed = planned("2027-04-04", { due: mon, startDelay: 2 }, sent)
-    expect(planReminders(changed).ready).toEqual([])
+    expect(planReminders(planned("2027-04-04", { startOn: sat, due: sat }, sent)).ready).toEqual([])
   })
 
   it("explains the actual rule and drops a missed latest-start reminder once the task is overdue", () => {
-    const before = planned(fri, { createdOn: "2027-03-25" })
+    const before = planned("2027-04-01", { createdOn: "2027-03-25" })
     const stage = before.stages!
-    const replaced = { ...before, stages: { ...stage, rules: [{ id: "early", anchor: "before_due" as const, days: 3 }, rules[1]] } }
+    const replaced = { ...before, stages: { ...stage, rules: [{ id: "early", anchor: "before_due" as const, days: 4 }, rules[1]] } }
     expect(planReminders(replaced).ready[0]).toMatchObject({ reason: "before_due", explanation: "The due date is coming up." })
     const late = { ...replaced, today: "2027-04-06", stages: { ...stage, rules: [rules[1]] } }
     expect(planReminders(late).ready).toEqual([])
@@ -408,7 +406,18 @@ describe("editable reminder rules", () => {
   })
 
   it("does not invent creation provenance or schedule a latest start beyond the due date", () => {
-    expect(planReminders(planned(fri, { due: sat, startDelay: 2 })).upcoming.map(c => c.reason)).toEqual(["due"])
-    expect(planReminders(planned(fri, { createdOn: fri })).ready[0]?.reason).toBe("created")
+    expect(planReminders(planned(fri, { due: "2027-04-01" })).upcoming.map(c => c.reason)).toEqual([])
+    expect(planReminders(planned("2027-03-30", { due: "2027-04-01", startOn: fri })).upcoming.map(c => c.reason)).toEqual(["due"])
+    expect(planReminders(planned("2027-03-30", { createdOn: "2027-03-30" })).ready[0]?.reason).toBe("created")
+  })
+
+  it("sends the task-created reminder the day the task reaches its owner, and not once it is stale", () => {
+    const created = "2027-03-29"
+    expect(planReminders(planned(created, { createdOn: created })).ready[0]).toMatchObject({ reason: "created", scheduledOn: created, explanation: "This task was added to your plan." })
+    expect(planReminders(planned(addDays(created, CREATED_REMINDER_DAYS), { createdOn: created })).ready[0]?.reason).toBe("created")
+    expect(planReminders(planned(addDays(created, CREATED_REMINDER_DAYS + 1), { createdOn: created })).ready).toEqual([])
+    // A finished task gets none of the three, the due-day one included.
+    expect(planReminders(planned(mon, { createdOn: mon, status: "done" })).ready).toEqual([])
+    expect(planReminders(planned(mon)).ready[0]).toMatchObject({ reason: "due", scheduledOn: mon })
   })
 })

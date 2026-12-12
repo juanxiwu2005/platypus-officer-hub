@@ -1,20 +1,26 @@
-import { EARLY_CHOICES, earlyDays, earlyLabel } from "../../lib/ownDates"
+import { MAX_EARLY_DAYS, earlyDays, reminderTimeOf, type ReminderTime } from "../../lib/ownDates"
 import type { MyFields } from "./MyPreferencesForm"
 
 /**
- * My preferences › Schedule, one plain question (Juanxi 2026-12-12). The answer moves this member's own Due and every reminder the
- * club's timeline sends them that many working days earlier; the president keeps the club date (src/lib/ownDates.ts). It saves with
- * the rest of My preferences.
+ * My preferences › Schedule (Juanxi 2026-12-12): two plain settings that save with the rest of My preferences.
+ * - How many working days early to be reminded to start (Person.daysEarly). The number moves the latest start of this member's own
+ *   tasks that many working days earlier, in every view; the due date stays as set when the task was created (src/lib/ownDates.ts).
+ * - When the member's one daily reminder email arrives, morning or evening (Person.reminderTime, absent = morning).
  */
 export function MySchedule({ value, set, editable }: { value: MyFields; set: (patch: Partial<MyFields>) => void; editable: boolean }) {
   const days = earlyDays(value)
+  const whole = (text: string) => Math.max(0, Math.min(MAX_EARLY_DAYS, Math.floor(Number(text)) || 0))
   return <fieldset className="my-group form-stack" disabled={!editable} aria-label="Schedule">
     <h3>Schedule</h3>
-    <label data-testid="my-early-days">If a task is due Friday, when do you want it on your own calendar?
-      <select value={days} onChange={event => set({ daysEarly: Number(event.target.value) })}>
-        {EARLY_CHOICES.map(choice => <option key={choice} value={choice}>{earlyLabel(choice)}</option>)}
+    <label data-testid="my-early-days">Remind me to start this many working days early
+      <input type="number" inputMode="numeric" min={0} max={MAX_EARLY_DAYS} step={1} value={days} onChange={event => set({ daysEarly: whole(event.target.value) })} />
+    </label>
+    <p className="st-line">0 means on the last day you can still start.</p>
+    <label data-testid="my-reminder-time">My daily reminder email arrives
+      <select value={reminderTimeOf(value)} onChange={event => set({ reminderTime: event.target.value as ReminderTime })}>
+        <option value="morning">In the morning</option>
+        <option value="evening">In the evening</option>
       </select>
     </label>
-    <p className="small muted">Your reminder emails move with it. Your president still sees the club's date.</p>
   </fieldset>
 }

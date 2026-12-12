@@ -2,6 +2,7 @@ import type { DemoState, Event, Node, Person, StepTiming } from "../data/types"
 import { RULES, ruleSourceName } from "../data/rules"
 import { addDays, daysBetween, fmtLong } from "../lib/dates"
 import { workflowMilestoneDates, workflowMilestoneGraphError, workflowMilestoneTaskDate } from "./workflowMilestones"
+import { earlyDays } from "../lib/ownDates"
 import {
   BREAKS, CALENDAR_END, CALENDAR_START, FINALS, HOLIDAYS, TERMS, findPeriod, isWeekend, onOrAfter, onOrBefore, outsideCalendar,
   busyDays, isBusinessDay, scheduledBusyWeeks, personalWorkDay, shiftWork, skippedReasons, studentOffReason, type WorkDay,
@@ -16,8 +17,10 @@ import {
  *     - the official ASU deadline minus the club buffer (default 3 business days),
  *     - the club timing from the playbook (e.g. SEO T-14 checklist),
  *     - the business day before any step that depends on it must start.
- *     Latest start = club deadline minus effort days and the owner's personal buffer, on the owner's
- *     working days (business days; busy weeks are no longer used, DECISIONS §9b).
+ *     Latest start = club deadline minus the days of work and the owner's extra days (My preferences › Schedule, Person.daysEarly,
+ *     0 unless they chose more), on the owner's working days (business days; busy weeks are no longer used, DECISIONS §9b).
+ *     The extra days move only the latest start (Juanxi 2026-12-12): no due date depends on them, so a parent's deadline is set by
+ *     the child's start without its owner's extra days, and a start pushed later moves the deadline only by the days of work.
  *  2. Forward pass (what people decided). A club deadline set by a person replaces the recommended one;
  *     if an unfinished upstream step ends later than a step could start, that step moves later.
  *  3. Issues. Red (error) = an ASU deadline is missed or the plan runs past the event. Amber (warn) =
@@ -26,8 +29,7 @@ import {
  * Calibrated steps (FB-6: the node has `timing`, from the owner's timing table) are dated from their own window instead:
  *  - club deadline = the earlier of (ASU deadline - club buffer) and (event day - dueDays), moved to the business day
  *    before when it lands on a closed day (after-event steps: the business day after);
- *  - latest start = event day - startDays, moved earlier to the owner's working day; only the part of the personal
- *    buffer above the default one day moves it further;
+ *  - latest start = event day - startDays, moved earlier to the owner's working day, then the owner's extra days earlier;
  *  - the backward pass does not pull them earlier for a later step's start;
  *  - between two calibrated steps a link means finish order only: an unfinished upstream step moves this one later only
  *    when its deadline is later than this one's (the same day is fine). This also holds after a calibrated step for an
@@ -36,17 +38,22 @@ import {
  *  - a later calibrated step's ASU deadline is a hard limit for the calibrated steps before it (backward pass), and the
  *    template's own finish order is part of the recommended deadline, so a fresh event shows no "Moved later" warning.
  * Steps without `timing` (hand-made tasks, conditional steps, events built before FB-6) retain their earlier rules unless explicitly edited.
- * New workflow snapshots with `teamExecution: sequential` instead use full effort plus personal buffer and
+ * New workflow snapshots with `teamExecution: sequential` instead use full effort plus the owner's extra days and
  * finish-to-start dependencies. Calibrated due targets and official limits remain; start windows cannot force overlap.
  * Historical snapshots without that explicit flag retain the rules above.
  * An explicit `startPolicy: effort` keeps calibrated due dates and link semantics, but dates its start from the
- * work estimate and the full personal buffer. If a real start constraint leaves too little time, its feasible
+ * work estimate and the owner's extra days. If a real start constraint leaves too little time, its feasible
  * finish is shown with an effort_window warning; the original target and official deadline remain available.
  * New workflow snapshots marked teamExecution: sequential instead treat every dependency as finish-to-start.
  * Their calibrated due offsets remain targets, while starts come from work estimates and downstream needs;
  * calibrated start windows never prevent starting early enough. Existing snapshots retain the rules above.
  */
 
+/**
+ * What the older personal buffer meant when nothing was set. No date reads it any more (Juanxi 2026-12-12): the owner's extra days
+ * (Person.daysEarly, default 0) replaced the personal buffer, its adaptive part and the latest-start reminder delay. Still the
+ * forecast's standard one-day margin on an uncalibrated step, and kept for the member view, which fills the stored, unused fields.
+ */
 export const DEFAULT_PERSONAL_BUFFER = 1
 
 export type Severity = "error" | "warn" | "info"
@@ -89,38 +96,44 @@ interface Ctx {
   state: DemoState
   byId: Map<string, Node>
   peopleById: Map<string, Person>
-  buffers: Map<Person | undefined, number>
+  early: Map<Person | undefined, number>
 }
 
 function ownerOf(ctx: Ctx, n: Node): Person | undefined {
   return n.ownerId ? ctx.peopleById.get(n.ownerId) : undefined
 }
 
-/** Local, opt-out scheduling adjustment. Legacy records without a completion date do not train it. */
-export function personalBuffer(state: DemoState, person?: Person) {
-  if (!person || person.personalBufferEnabled === false) return { days: DEFAULT_PERSONAL_BUFFER, count: 0, explanation: "Standard: one extra day." }
-  const records = state.contributions.filter((c,i,all) => c.personId === person.id && c.completedOn && (!person.bufferHistoryFrom || c.completedOn > person.bufferHistoryFrom) && all.findIndex(x=>x.nodeId===c.nodeId && x.personId===c.personId)===i && state.nodes.some(n=>n.id===c.nodeId && n.status==="done"))
-  const late = records.filter(c=>!c.onTime).length
-  // Five completed records before adaptation; five equal prior observations soften early swings.
-  const extra = records.length >= 5 ? Math.floor(3 * late / (records.length + 5)) : 0
-  const days = Math.min(5, Math.max(0, person.personalBufferDays) + extra)
-  return { days, count: records.length, explanation: `Your base: ${plural(person.personalBufferDays, "extra day")}${extra ? `, plus ${plural(extra, "day")} from your recent finishes` : ""}. Never used for contributions.` }
+/**
+ * The owner's extra days: how many working days earlier than the due date minus the days of work their latest start is
+ * (My preferences › Schedule, Juanxi 2026-12-12). The older personal buffer (personalBufferDays, personalBufferEnabled, its
+ * adaptive part from recent finishes) and the latest-start reminder delay stay readable in saved data but no longer move a date.
+ */
+export function personalBuffer(_state: DemoState, person?: Pick<Person, "daysEarly"> | null) {
+  const days = earlyDays(person)
+  return { days, explanation: days ? `${plural(days, "working day")} earlier than the last day to start. Never used for contributions.` : "No extra days: the latest start is the due date minus the days of work." }
 }
 
-function effortOf(ctx: Ctx, n: Node) {
+/**
+ * The work facts for a task. `days` counts back from a deadline to the latest start: the days of work plus, unless `withExtra` is
+ * false, the owner's extra days. `workDays` counts forward from a start to a finish: the days of work only, so the extra days never
+ * move a due date.
+ */
+function effortOf(ctx: Ctx, n: Node, withExtra = true) {
   const p = ownerOf(ctx, n)
-  let buffer = ctx.buffers.get(p)
-  if (buffer === undefined) {
-    buffer = personalBuffer(ctx.state, p).days
-    ctx.buffers.set(p, buffer)
+  let early = ctx.early.get(p)
+  if (early === undefined) {
+    early = personalBuffer(ctx.state, p).days
+    ctx.early.set(p, early)
   }
+  const buffer = withExtra ? early : 0
   const work: WorkDay = personalWorkDay(scheduledBusyWeeks(p))
-  return { days: Math.max(0, n.estDays) + buffer, buffer, work, person: p }
+  const workDays = Math.max(0, n.estDays)
+  return { days: workDays + buffer, workDays, buffer, work, person: p }
 }
 
 function startWhy(club: string, n: Node, e: ReturnType<typeof effortOf>, start: string) {
   const first = e.person?.name.split(" ")[0]
-  let s = `${fmtLong(club)} minus ${plural(n.estDays, "day")} of work and ${plural(e.buffer, "day")} of ${first ? `${first}'s` : "default"} extra days`
+  let s = `${fmtLong(club)} minus ${plural(n.estDays, "day")} of work${e.buffer ? ` and ${plural(e.buffer, "day")} of ${first ? `${first}'s` : "the owner's"} extra days` : ""}`
   const skipped = skippedReasons(start, club, scheduledBusyWeeks(e.person)).map(r => (r === "busy week" && first ? `${first}'s busy week` : r))
   if (skipped.length) s += `, skipping ${skipped.join(" and ")}`
   return s
@@ -185,8 +198,8 @@ const closeFloorWhy = (n: Node) => (n.timing?.dueDays === 0 ? "Starts on the eve
 const createdWhy = (on: string) => `Not before ${fmtLong(on)}, when the event was created`
 
 /** A person changed the work estimate: count real working days, including the full buffer, back from the deadline. */
-function effortStart(ctx: Ctx, n: Node, club: string): { date: string; why: string } {
-  const e = effortOf(ctx, n)
+function effortStart(ctx: Ctx, n: Node, club: string, withExtra = true): { date: string; why: string } {
+  const e = effortOf(ctx, n, withExtra)
   const finish = onOrBefore(club, e.work)
   const date = shiftWork(finish, -e.days, e.work)
   let why = startWhy(club, n, e, date)
@@ -195,9 +208,9 @@ function effortStart(ctx: Ctx, n: Node, club: string): { date: string; why: stri
 }
 
 /** Latest start of a calibrated step: its window opens `startDays` before the event, on the owner's working day. */
-function timingStart(ctx: Ctx, n: Node, ev: Event, t: StepTiming, club: string): { date: string; why: string } {
-  if (n.startPolicy === "effort") return effortStart(ctx, n, club)
-  const e = effortOf(ctx, n)
+function timingStart(ctx: Ctx, n: Node, ev: Event, t: StepTiming, club: string, withExtra = true): { date: string; why: string } {
+  if (n.startPolicy === "effort") return effortStart(ctx, n, club, withExtra)
+  const e = effortOf(ctx, n, withExtra)
   const first = e.person?.name.split(" ")[0]
   const raw = fromEvent(ev, t.startDays, t.unit)
   let date = onOrBefore(raw, e.work)
@@ -206,12 +219,12 @@ function timingStart(ctx: Ctx, n: Node, ev: Event, t: StepTiming, club: string):
     const off = isBusinessDay(raw) ? studentOffReason(raw, busyDays(scheduledBusyWeeks(e.person))) ?? "closed day" : closedReason(raw)
     why += `; ${fmtLong(raw)} is ${off === "busy week" && first ? `in ${first}'s busy week` : `a ${off}`}, so the working day before`
   }
-  // The default personal buffer (1 day) is already part of the owner's timing table; only a larger buffer starts earlier.
-  const extra = Math.max(0, e.buffer - DEFAULT_PERSONAL_BUFFER)
+  // The owner's extra days (My preferences › Schedule) start the work that many working days earlier.
+  const extra = e.buffer
   if (extra) {
     date = shiftWork(date, -extra, e.work)
-    why += `, then ${plural(extra, "more working day")} of ${first ? `${first}'s` : "the"} extra days`
-  } else if (first) why += ` (${first}'s extra day is already part of this timing)`
+    why += `, then ${plural(extra, "more working day")} of ${first ? `${first}'s` : "the owner's"} extra days`
+  }
   if (n.phase === "close" && date < closeFloor(n, ev)) {
     date = closeFloor(n, ev)
     why = closeFloorWhy(n)
@@ -260,6 +273,8 @@ interface Rec {
   clubWhy: string
   start: string
   startWhy: string
+  /** The latest start without the owner's extra days. A step before this one must be done by then, so no due date depends on them. */
+  baseStart: string
   /** Calibrated steps: the club deadline is set by an ASU deadline (this step's own, or a later step's). */
   asu?: boolean
 }
@@ -302,7 +317,9 @@ function planEvent(ctx: Ctx, ev: Event, nodes: Node[], out: Schedule) {
       if (createdOn && best.date < createdOn) best = { date: createdOn, why: createdWhy(createdOn) }
       const st0 = timingStart(ctx, n, ev, n.timing, best.date)
       const st = createdOn && st0.date < createdOn ? { date: createdOn, why: createdWhy(createdOn) } : st0
-      rec.set(n.id, { official, club: best.date, clubWhy: best.why, start: st.date, startWhy: st.why, asu })
+      const base0 = timingStart(ctx, n, ev, n.timing, best.date, false).date
+      const baseStart = createdOn && base0 < createdOn ? createdOn : base0
+      rec.set(n.id, { official, club: best.date, clubWhy: best.why, start: st.date, startWhy: st.why, baseStart, asu })
       continue
     }
     const cands: { date: string; why: string }[] = []
@@ -315,7 +332,7 @@ function planEvent(ctx: Ctx, ev: Event, nodes: Node[], out: Schedule) {
       if (r && !loopedIds.has(c)) {
         const child = ctx.byId.get(c)!
         const floor = sequential && child.phase === "close" ? onOrAfter(closeFloor(child, ev), effortOf(ctx, child).work) : null
-        const start = floor && floor > r.start ? floor : r.start
+        const start = floor && floor > r.baseStart ? floor : r.baseStart
         cands.push({ date: shiftWork(start, -1), why: `Must be done before “${child.title}” starts (${fmtLong(start)})` })
       }
     }
@@ -323,21 +340,28 @@ function planEvent(ctx: Ctx, ev: Event, nodes: Node[], out: Schedule) {
       cands.push(n.phase === "close" ? { date: shiftWork(ev.date, 3), why: "Three business days after the event" } : { date: shiftWork(ev.date, -1), why: "The business day before the event" })
     }
     const best = cands.reduce((a, b) => (b.date < a.date ? b : a))
-    const e = effortOf(ctx, n)
+    // The deadline comes from the plan without the owner's extra days; the extra days then move only the latest start.
+    const base = effortOf(ctx, n, false), e = effortOf(ctx, n)
     let club = best.date
     let clubWhy = best.why
-    const explicit = sequential || n.startPolicy === "effort" ? effortStart(ctx, n, club) : null
+    const effort = sequential || n.startPolicy === "effort"
+    let baseStart = effort ? effortStart(ctx, n, club, false).date : shiftWork(club, -base.days, base.work)
+    if (!effort && n.phase === "close" && baseStart < afterEvent) {
+      baseStart = onOrAfter(afterEvent, base.work)
+      club = shiftWork(baseStart, base.workDays, base.work)
+      clubWhy = "Close-out work can only start after the event"
+    }
+    const explicit = effort ? effortStart(ctx, n, club) : null
     let start = explicit?.date ?? shiftWork(club, -e.days, e.work)
     let sWhy = explicit?.why ?? startWhy(club, n, e, start)
-    if (!explicit && n.phase === "close" && start < afterEvent) {
+    if (!effort && n.phase === "close" && start < afterEvent) {
       start = onOrAfter(afterEvent, e.work)
       sWhy = "The first business day after the event"
-      club = shiftWork(start, e.days, e.work)
-      clubWhy = "Close-out work can only start after the event"
     }
     if (createdOn && club < createdOn) { club = createdOn; clubWhy = createdWhy(createdOn) }
     if (createdOn && start < createdOn) { start = createdOn; sWhy = createdWhy(createdOn) }
-    rec.set(n.id, { official, club, clubWhy, start, startWhy: sWhy })
+    if (createdOn && baseStart < createdOn) baseStart = createdOn
+    rec.set(n.id, { official, club, clubWhy, start, startWhy: sWhy, baseStart })
   }
 
   // 2. Forward pass
@@ -366,11 +390,13 @@ function planEvent(ctx: Ctx, ev: Event, nodes: Node[], out: Schedule) {
     let clubWhy = n.clubDeadlineOverride ? `Set by a person (Platypus recommends ${fmtLong(r.club)})` : r.clubWhy
     let start = n.clubDeadlineOverride ? shiftWork(club, -e.days, e.work) : r.start
     let sWhy = n.clubDeadlineOverride ? startWhy(club, n, e, start) : r.startWhy
+    // A start pushed later moves the deadline only once it passes the start without the owner's extra days.
+    const baseStart = n.clubDeadlineOverride ? shiftWork(club, -e.workDays, e.work) : r.baseStart
     if (n.phase === "close" && start < afterEvent) {
       start = onOrAfter(afterEvent, e.work)
       sWhy = "The first business day after the event"
       if (club < start) {
-        club = shiftWork(start, e.days, e.work)
+        club = shiftWork(start, e.workDays, e.work)
         clubWhy = "Close-out work can only start after the event"
       }
     }
@@ -389,9 +415,11 @@ function planEvent(ctx: Ctx, ev: Event, nodes: Node[], out: Schedule) {
     }
     if (earliest && start < earliest) {
       start = onOrAfter(earliest, e.work)
-      club = shiftWork(start, e.days, e.work)
       const u = ctx.byId.get(pushedBy!)!
-      clubWhy = `Moved later: “${u.title}” finishes ${fmtLong(out.nodes[u.id].club)}`
+      if (start > baseStart) {
+        club = shiftWork(start, e.workDays, e.work)
+        clubWhy = `Moved later: “${u.title}” finishes ${fmtLong(out.nodes[u.id].club)}`
+      } else pushedBy = null
       sWhy = `The business day after “${u.title}” finishes`
     } else pushedBy = null
     for (const u of n.dependsOn) {
@@ -405,7 +433,7 @@ function planEvent(ctx: Ctx, ev: Event, nodes: Node[], out: Schedule) {
 
     if (n.recoveryFrom && n.status !== "done" && start < n.recoveryFrom) {
       start = onOrAfter(n.recoveryFrom, e.work)
-      club = shiftWork(start, e.days, e.work)
+      if (start > baseStart) club = shiftWork(start, e.workDays, e.work)
       clubWhy = "Recovery plan approved by the president; ASU deadline stays unchanged"
       sWhy = "First available working day in the approved recovery plan"
     }
@@ -442,7 +470,7 @@ function shortLeadSqueeze(ctx: Ctx, ev: Event, nodes: Node[], authored: (node: N
     if (node.status === "done" || node.clubDeadlineOverride || node.phase === "close") continue
     const target = authored(node)
     if (target >= firstDay) continue
-    const start = effortStart(ctx, node, target).date
+    const start = effortStart(ctx, node, target, false).date
     if (!begin || start < begin) begin = start
   }
   if (!begin || begin >= created) return date => date
@@ -590,7 +618,7 @@ function planCalibrated(ctx: Ctx, n: Node, ev: Event, r: Rec, out: Schedule, loo
     // On plan, and the owner has no working day left before the deadline (finals, a semester break): the next business day.
     if (!slipped && start > club) start = onOrAfter(earliest)
     sWhy = `The business day after “${u.title}” finishes`
-    const byEffort = slipped ? shiftWork(start, e.days, e.work) : start
+    const byEffort = slipped && start > r.baseStart ? shiftWork(start, e.workDays, e.work) : start
     if (byEffort > club) {
       club = byEffort
       clubWhy = `Moved later: “${u.title}” finishes ${fmtLong(out.nodes[u.id].club)}`
@@ -599,7 +627,7 @@ function planCalibrated(ctx: Ctx, n: Node, ev: Event, r: Rec, out: Schedule, loo
   }
   if (n.recoveryFrom && n.status !== "done" && start < n.recoveryFrom) {
     start = onOrAfter(n.recoveryFrom, e.work)
-    const byEffort = shiftWork(start, e.days, e.work)
+    const byEffort = start > r.baseStart ? shiftWork(start, e.workDays, e.work) : start
     if (byEffort > club) club = byEffort
     clubWhy = "Recovery plan approved by the president; ASU deadline stays unchanged"
     sWhy = "First available working day in the approved recovery plan"
@@ -676,14 +704,16 @@ function planExplicitEffort(ctx: Ctx, n: Node, ev: Event, r: Rec, out: Schedule,
       sWhy = "First available working day in the approved recovery plan"
     }
   }
-  const finish = shiftWork(start, e.days, e.work)
+  // The extra days are the owner's own margin: only a start later than the one without them can miss the target.
+  const baseStart = effortStart(ctx, n, club, false).date
+  const finish = start > baseStart ? shiftWork(start, e.workDays, e.work) : club
   const insufficient = finish > club
   if (insufficient) {
     club = finish
-    clubWhy = `${constraint ?? "The available work window is too short"}. ${plural(n.estDays, "working day")} of work and ${plural(e.buffer, "working day")} of extra days move the planned finish from ${fmtLong(target)} to ${fmtLong(finish)}; the original target and ASU deadline stay unchanged`
+    clubWhy = `${constraint ?? "The available work window is too short"}. ${plural(n.estDays, "working day")} of work move the planned finish from ${fmtLong(target)} to ${fmtLong(finish)}; the original target and ASU deadline stay unchanged`
   }
   const issues = nodeIssues(ctx, n, { official: r.official?.date ?? null, club, start, rec: r.club, pushedBy, looped: loopedIds.has(n.id) }, ev)
-  if (insufficient && n.status !== "done") issues.push({ code: "effort_window", severity: "warn", text: `The work and extra days do not fit the target of ${fmtLong(target)}. Earliest feasible finish: ${fmtLong(finish)}. The target has not been met.` })
+  if (insufficient && n.status !== "done") issues.push({ code: "effort_window", severity: "warn", text: `The work does not fit the target of ${fmtLong(target)}. Earliest feasible finish: ${fmtLong(finish)}. The target has not been met.` })
   out.nodes[n.id] = {
     id: n.id, official: r.official?.date ?? null, club, latestStart: start, recommendedClub: r.club,
     explain: { official: r.official?.why ?? null, club: clubWhy, latestStart: sWhy }, pushedBy, issues,
@@ -701,7 +731,8 @@ function planStandalone(ctx: Ctx, n: Node, out: Schedule) {
   let start = explicit?.date ?? shiftWork(club, -e.days, e.work)
   if (n.recoveryFrom && n.status !== "done" && start < n.recoveryFrom) {
     start = onOrAfter(n.recoveryFrom, e.work)
-    club = shiftWork(start, e.days, e.work)
+    const baseStart = explicit ? effortStart(ctx, n, club, false).date : shiftWork(club, -e.workDays, e.work)
+    if (start > baseStart) club = shiftWork(start, e.workDays, e.work)
   }
   const issues = nodeIssues(ctx, n, { official, club, start, rec: fixedClub, pushedBy: null, looped: false }, null)
   if (explicit && club > target && n.status !== "done") issues.push({ code: "effort_window", severity: "warn", text: `The approved recovery start leaves too little time before ${fmtLong(target)}. Earliest feasible finish: ${fmtLong(club)}. The target has not been met.` })
@@ -794,7 +825,7 @@ function eventIssues(ctx: Ctx, ev: Event, nodes: Node[], out: Schedule, looped: 
 function scheduleContext(state: DemoState): Ctx {
   const peopleById = new Map<string, Person>()
   for (const person of state.people) if (!peopleById.has(person.id)) peopleById.set(person.id, person)
-  return { state, byId: new Map(state.nodes.map(node => [node.id, node])), peopleById, buffers: new Map() }
+  return { state, byId: new Map(state.nodes.map(node => [node.id, node])), peopleById, early: new Map() }
 }
 
 function groupScheduledTasks(state: DemoState) {

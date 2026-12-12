@@ -59,7 +59,7 @@ const CHECKS: EventChecks = { food: true, externalFood: true, funding: true }
 const ALL_CHECKS: EventChecks = { food: true, externalFood: true, funding: true, speaker: true, partner: true, travel: true, parking: true, advisor: true, access: true, safety: true, outdoor: true, alcohol: true, drone: true, media: true, prize: true, schoolApproval: true, content: true, rsvp: true }
 const event = (checks: EventChecks, patch: Partial<Event> = {}): Event => ({ id: "cal", name: "Calibration event", date: EVENT_DAY, type: "social", headcount: 60, venue: "campus", food: "offsite", funding: "usg", speaker: false, checks, goalId: null, playbookId: "seo-event", ...patch })
 
-/** The sample club's roles with default officer settings: one-day personal buffer, no busy weeks, no history. */
+/** The sample club's roles with default officer settings: no extra days (the stored one-day personal buffer no longer counts), no busy weeks, no history. */
 function world(ev: Event, today = "2027-01-04"): DemoState {
   const base = seedDemo(today, "v2")
   return { ...base, today, events: [ev], nodes: buildEventNodes(ev, base.roles), contributions: [], funding: [], people: base.people.map(p => ({ ...p, personalBufferDays: 1, personalBufferEnabled: true, busyWeeks: [] })) }

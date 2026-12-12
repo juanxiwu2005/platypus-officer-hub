@@ -3,16 +3,16 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { MemoryRouter } from "react-router-dom"
 import { webcrypto } from "node:crypto"
 import { RailProvider } from "../components/rail/RailContext"
-import { StoreProvider, reducer, useStore } from "../data/store"
-import { seedDemo } from "../data/seed"
+import { StoreProvider, useStore } from "../data/store"
 import type { DemoState, LogEntry, ReminderMode } from "../data/types"
 import { installEditCapture, installUiCapture, type UiEvent } from "../lib/uiLog"
 import Today from "../pages/Today"
 import { BoardDetails, closeDetails, openBand, openEmail } from "../test/boardHarness"
 import { clearDrafts } from "./draft"
 import { planReminderDigests } from "./digest"
+import { olderRemindersClub } from "../test/olderRemindersFixture"
 
-// R-S0 §4 on the shipped seed club (Sat Oct 31): Maya 1 task, Jordan 3, Priya 1. Real prepare and record; nothing is sent.
+// R-S0 §4 on the shipped seed club (Sat Oct 31) with the four older reminders: Maya 1 task, Jordan 3, Priya 1. Real prepare and record; nothing is sent.
 const LINE = "Thanks for jumping on this one."
 let latest: DemoState
 let log: () => LogEntry[]
@@ -24,8 +24,8 @@ const rename = (recipientId: string, index: number, title: string) => {
   act(() => { expect(store.tryDispatch({ type: "updateNode", id: nodeId, patch: { title } })).toBe(true) })
 }
 const club = (mode: ReminderMode) => {
-  const s = seedDemo(undefined, "v2")
-  return reducer({ ...s, org: { ...s.org, settings: { ...s.org.settings, reminderMode: mode } } }, { type: "upgradeReminderPlan" })
+  // The seed club with the four older reminders, so the plan stays small (see the fixture).
+  return olderRemindersClub(mode)
 }
 const show = (mode: ReminderMode) => render(<MemoryRouter><StoreProvider initial={club(mode)}><RailProvider><Observer /><Today /><BoardDetails /></RailProvider></StoreProvider></MemoryRouter>)
 const row = (id: string) => within(document.querySelector<HTMLElement>(`[data-testid="rq-person"][data-recipient="${id}"]`)!)

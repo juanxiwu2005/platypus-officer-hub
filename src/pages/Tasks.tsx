@@ -17,7 +17,6 @@ import { isClubTask, taskKind } from "../data/clubTasks"
 import { planTaskPath, resolvePlanEntry } from "../reminders/planEntry"
 import { useTaskAccess } from "../reminders/useTaskAccess"
 import { useServerSession } from "../server/session"
-import { ownDue } from "../lib/ownDates"
 
 /** The Tasks page is an action horizon, not the whole semester's project plan (src/data/myWork.ts). */
 export { isInTaskHorizon }
@@ -97,9 +96,7 @@ function TaskTable({ nodes, showOwner }: { nodes: Node[]; showOwner: boolean }) 
   const rail = useRail()
   const [toggled, setToggled] = useState<Record<string, boolean>>({})
   const [doneOpen, setDoneOpen] = useState(false)
-  // The viewer's own tasks show on their own date (My preferences › Schedule); others keep the club's Due.
-  const dueOf = (n: Node) => ownDue(state, n, n.clubDeadline, state.viewerId)
-  const byDue = (a: Node, b: Node) => (dueOf(a) ?? "9999").localeCompare(dueOf(b) ?? "9999") || (a.latestStart ?? "9999").localeCompare(b.latestStart ?? "9999") || a.id.localeCompare(b.id)
+  const byDue = (a: Node, b: Node) => (a.clubDeadline ?? "9999").localeCompare(b.clubDeadline ?? "9999") || (a.latestStart ?? "9999").localeCompare(b.latestStart ?? "9999") || a.id.localeCompare(b.id)
   const open = nodes.filter(n => n.status !== "done").sort(byDue)
   const done = nodes.filter(n => n.status === "done").sort((a, b) => (b.completedOn ?? b.lastUpdate ?? "").localeCompare(a.completedOn ?? a.lastUpdate ?? "") || a.id.localeCompare(b.id))
   const eventGroups = state.events.map(e => ({ id: e.id, name: e.name, rows: open.filter(n => n.eventId === e.id && !isClubTask(n)) })).filter(g => g.rows.length)
@@ -108,7 +105,7 @@ function TaskTable({ nodes, showOwner }: { nodes: Node[]; showOwner: boolean }) 
   const folded = (g: { id: string; rows: Node[] }) => toggled[g.id] ?? g.rows.every(n => n.latestStart && daysBetween(state.today, n.latestStart) > 21)
   const cols = showOwner ? 3 : 2
   const row = (n: Node, nested = false) => {
-    const due = dueOf(n)
+    const due = n.clubDeadline
     const late = n.status !== "done" && due && due < state.today
     const chip = taskChip(state, n)
     return [<tr key={n.id} data-testid="task-card" className={nested ? "task-row-nested" : undefined}>
