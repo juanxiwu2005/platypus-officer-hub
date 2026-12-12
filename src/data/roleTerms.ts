@@ -1,7 +1,7 @@
 import type { DemoState, RoleTerm } from "./types"
 
 /**
- * Keeps `roleTerms` in step with the rest of the state (Handoff stage 3). It runs after every action, so no reducer has to
+ * Keeps `roleTerms` in step with the rest of the state (Handoff stage 3). It runs after each applied action, so no reducer has to
  * remember to write terms, and it returns the SAME object when nothing needs to change (callers rely on that to detect refused actions).
  *
  *  - active   = the role's current holder (`Role.holderId`); a term whose person no longer holds the role becomes former.

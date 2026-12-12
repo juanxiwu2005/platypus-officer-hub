@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto"
-import { reducer, withOrgSettingsDefaults, type Action } from "../data/store"
+import { reducer, reduceServerAction, withOrgSettingsDefaults, type Action } from "../data/store"
 import { seedDemo } from "../data/seed"
 import { clubDraft } from "../data/settings"
 import { isOfficer, isPresident } from "../data/permissions"
@@ -138,7 +138,7 @@ export function applyForPerson(state: DemoState, personId: string, actions: read
             next = { ...next, handoffRoles: state.handoffRoles.map(entry => entry === role ? { ...entry, inviteCode } : entry) }
           }
         }
-      } else next = reducer(current, serverAction(raw, personId), true)
+      } else next = reduceServerAction(current, serverAction(raw, personId))
     } catch { refused.push(index); return }
     next = stampAutomaticActivation(current, next, now)
     if (next === current) { refused.push(index); return }

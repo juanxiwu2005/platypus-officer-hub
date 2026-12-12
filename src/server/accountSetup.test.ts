@@ -29,20 +29,28 @@ describe("server account onboarding", () => {
   it("lets an incoming officer complete only their own onboarding after recording availability", () => {
     const s = seedDemo(date, "v2")
     const officer = s.people.find(person => person.id !== s.viewerId)!
-    const person = { ...cleanSetupPerson(officer), incomingFor: officer.roleId, accountEmail: email, accountSetup: "member" as const }
-    const initial = { ...s, people: s.people.map(item => item.id === person.id ? person : item) }
+    const nomination = applyForPerson(s, s.viewerId, [{ type: "handoffAction", action: {
+      kind: "setIncoming", roleId: officer.roleId,
+      successor: { kind: "new", name: "Fictional Successor", email: "successor@sample-club.edu" },
+    } }])
+    expect(nomination.refused).toEqual([])
+    const personId = nomination.state.handoffRoles.find(role => role.roleId === officer.roleId)!.incomingId!
+    const initial = syncVerifiedAccountEmail(nomination.state, personId, email)
+    const person = initial.people.find(item => item.id === personId)!
     const finish = { type: "saveProfile" as const, personId: person.id, fieldsOnly: true as const,
       patch: { remindAt: "evening" as const }, acceptedPolicyVersion: PRIVACY_POLICY_VERSION }
     expect(applyForPerson(initial, person.id, [finish]).refused).toEqual([0])
     expect(allowsSetupAction(person, { ...finish, personId: s.viewerId })).toBe(false)
     expect(allowsSetupAction(person, { ...finish, patch: { email: "spoof@example.test" } })).toBe(false)
     expect(allowsSetupAction(person, { type: "setAi", enabled: true })).toBe(false)
-    const ready = { ...initial, people: initial.people.map(item => item.id === person.id
-      ? { ...item, availabilityOverrides: { [`${date}:540`]: true } } : item) }
-    const saved = applyForPerson(ready, person.id, [finish])
+    const availability = applyForPerson(initial, person.id, [{
+      type: "saveAvailability", personId: person.id, overrides: { [`${date}:18`]: true },
+    }])
+    expect(availability.refused).toEqual([])
+    const saved = applyForPerson(availability.state, person.id, [finish])
     expect(saved.refused).toEqual([])
     expect(saved.state.people.find(item => item.id === person.id)).toMatchObject({
-      email: officer.email, accountEmail: email, setupCompletedOn: date, remindAt: "evening",
+      email: person.email, accountEmail: email, incomingFor: officer.roleId, setupCompletedOn: date, remindAt: "evening",
       reminderEmailConsent: { policyVersion: PRIVACY_POLICY_VERSION, acceptedOn: date },
     })
     expect(saved.state.people.find(item => item.id === person.id)?.accountSetup).toBeUndefined()

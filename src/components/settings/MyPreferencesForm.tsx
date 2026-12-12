@@ -16,7 +16,7 @@ export function ProfileFields({ value: p, set }: Props) {
   const session = useServerSession()
   return <div className="form-grid">
     <label>{session ? "Name" : "Fictional name"}<input value={p.name} maxLength={80} onChange={e => set({ name: e.target.value })} /></label>
-    {session ? <label>Sign-in email<input type="email" value={session.email} readOnly /></label>
+    {session ? <label>Sign-in email<input type="email" value={session.email ?? ""} readOnly /></label>
       : <label>Demo email (example.org)<input type="email" value={p.email} onChange={e => set({ email: e.target.value })} /></label>}
     <label>{session ? "Phone (optional)" : "Demo phone (optional)"}<input placeholder="480-555-0100" value={p.phone} onChange={e => set({ phone: e.target.value })} /></label>
     <label>ASU ID (optional)<input inputMode="numeric" placeholder="9999000001" maxLength={10} value={p.asuId ?? ""} onChange={e => set({ asuId: e.target.value.replace(/\D/g, "") })} /></label>

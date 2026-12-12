@@ -16,9 +16,10 @@ import { withSampleScenario } from "./sampleScenario"
 import { sameJson } from "../lib/sameJson"
 import { teamsProblem, withDefaultTeams, withTeams } from "./workflowTeamSettings"
 import { PRIVACY_POLICY_VERSION } from "../server/client/consent"
-import { hasAccountAvailability } from "./accountAvailability"
+import { allowsSetupAction, hasAccountAvailability } from "./accountAvailability"
 import { reminderRulesProblem, validPersonalDelay } from "../reminders/timing"
 import { looksLikeCalendarLink } from "../lib/calendarLink"
+import { operationalEmail } from "../lib/operationalEmail"
 
 export const ROLE_FUNCTIONS: { value: RoleFunction; label: string }[] = [
   { value: "president", label: "President" }, { value: "vice_president", label: "Vice president" },
@@ -80,8 +81,10 @@ export const validPlanningNotes = (notes: unknown): notes is string => typeof no
 const demoEmail = (email: unknown) => typeof email === "string" && /^[^\s@]+@example\.org$/i.test(email)
 const demoPhone = (phone: unknown) => typeof phone === "string" && (!phone.replace(/[ ()+-]/g, "") || /^(1)?[2-9]\d{2}55501\d{2}$/.test(phone.replace(/[ ()+-]/g, "")))
 const demoAsuId = (asuId: unknown) => asuId === undefined || asuId === "" || (typeof asuId === "string" && /^9999\d{6}$/.test(asuId))
-export function validateProfile(p: ProfilePatch): string | null {
-  if (!nonempty(p.name, 80) || !demoEmail(p.email)) return "Enter a fictional name and an example.org demo email."
+export function validateProfile(p: ProfilePatch, allowOperationalEmail = false): string | null {
+  if (!nonempty(p.name, 80) || (!demoEmail(p.email) && !(allowOperationalEmail && operationalEmail(p.email)))) {
+    return allowOperationalEmail ? "Enter a name and valid email address." : "Enter a fictional name and an example.org demo email."
+  }
   if (!demoPhone(p.phone)) return "Leave the number blank or use a fictional US 555-01xx number."
   if (!demoAsuId(p.asuId)) return "Leave the ASU ID blank or use a fictional 10-digit one starting with 9999."
   if (!Array.isArray(p.channels) || !p.channels.length || new Set(p.channels).size !== p.channels.length || p.channels.some(c => !["whatsapp", "sms", "email"].includes(c)) || !["morning", "evening"].includes(p.remindAt)) return "Choose a preferred channel and morning/evening reminder time."
@@ -292,9 +295,9 @@ export function rolesProblem(s: DemoState, roles: Role[]): string | null {
 /** The checks behind every part save and saveProfile, in one place: the reducers refuse exactly when this returns a refusal. */
 export function whyRefused(s: DemoState, a: SaveAction): SaveRefusal | null {
   const invalid = (message: string | null): SaveRefusal | null => message ? { reason: "invalid", message } : null
-  // The reducer refuses every Settings save from an incoming or former officer (coreReducer); say so, never "Saved".
+  // Incoming and former officers can change Settings only when the account setup rules allow the action.
   const viewer = s.people.find(p => p.id === s.viewerId)
-  if (viewer && !isOfficer(viewer)) return { reason: "denied", message: viewer.leftOn ? "Former officers can no longer change Settings." : "You can change these after your handover." }
+  if (viewer && !isOfficer(viewer) && !allowsSetupAction(viewer, a)) return { reason: "denied", message: viewer.leftOn ? "Former officers can no longer change Settings." : "You can change these after your handover." }
   if (a.type === "saveReminderDelay") {
     if (!viewer || a.personId !== viewer.id) return { reason: "denied", message: "Change your own reminder delay." }
     return validPersonalDelay(a.days) ? null : invalid("Choose zero to fourteen calendar days.")
@@ -309,7 +312,7 @@ export function whyRefused(s: DemoState, a: SaveAction): SaveRefusal | null {
       return invalid("Verify your email, save your availability and agree to the current Privacy Policy.")
     }
     const patch = a.fieldsOnly ? { ...profilePatch(person), ...defined(a.patch) } : a.patch
-    const error = validateProfile(patch)
+    const error = validateProfile(patch, !!person.accountEmail && allowsSetupAction(person, a))
     if (error) return invalid(error)
     return invalid(s.people.some(p => p.id !== a.personId && p.name.toLowerCase() === patch.name.trim().toLowerCase())
       ? person.accountEmail ? "Choose a name that identifies you in this club." : "Choose a distinct fictional name."

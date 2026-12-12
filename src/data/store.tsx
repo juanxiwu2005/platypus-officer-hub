@@ -437,12 +437,20 @@ function cleanBudgetPatch(raw: Partial<Omit<BudgetLineItem, "id">>): Partial<Omi
   return patch
 }
 
+export function reducer(state: DemoState, action: Action): DemoState {
+  return reduceAction(state, action, false)
+}
+
+export function reduceServerAction(state: DemoState, action: Action): DemoState {
+  return reduceAction(state, action, true)
+}
+
 /**
  * Every action, then the activity record (R0, docs/feedback-fix/CHEERS_R0_CONTRACT.md): one place compares the state before and after,
  * so every path that changes a task is recorded once. Reset, import and first-time setup start a new record from existing data instead.
  * Internal calls use coreReducer so a nested action is not recorded twice. Returns the same object when nothing changed.
  */
-export function reducer(state: DemoState, action: Action, server = false): DemoState {
+function reduceAction(state: DemoState, action: Action, server: boolean): DemoState {
   // DECISIONS.md §1.4: the one-time cleanup of route-made Waits for runs before the action, so the action sees cleaned templates.
   // The server runs this reducer through applyForPerson, so a club saved there is cleaned too. The cleanup is kept only with a change
   // the action makes, so an action that changes nothing is still reported as refused.
@@ -476,8 +484,9 @@ function coreReducer(state: DemoState, action: Action, server = false): DemoStat
   const grant = action.type === "officerAction" ? usableGrant(state, action.token) : undefined
   const access = action.type === "taskAccessAction" ? usableTaskAccessGrant(state, action.token) : undefined
   const actorId = actorOf(state, action)
-  let next = normalizeTerms(baseReducer(state, action, server))
-  if (next === state) return state
+  const changed = baseReducer(state, action, server)
+  if (changed === state) return state
+  let next = normalizeTerms(changed)
   // A follow-up ("Review the handover: …") goes with the task it reviews, whatever removed that task (followupLinks.ts).
   if (next.nodes !== state.nodes) next = withoutOrphanFollowups(next)
   if (action.type === "completeSetup" && (next.reminderRuntime !== undefined || next.taskAccessGrants !== undefined)) {
