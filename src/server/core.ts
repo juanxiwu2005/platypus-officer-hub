@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto"
 import { reducer, withOrgSettingsDefaults, type Action } from "../data/store"
 import { seedDemo } from "../data/seed"
+import { newClubPeople, withOwnClubIdentity } from "../data/newClub"
 import { clubDraft } from "../data/settings"
 import { isOfficer, isPresident } from "../data/permissions"
 import { can, isPresidentAs, withPermissionMap, type SeatView } from "../data/capabilities"
@@ -224,5 +225,20 @@ export function newClub(request: CreateRequest | undefined, today: string): NewC
   if (state === start || !state.org.setupCompletedOn) return { ok: false }
   const name = state.org.name.trim()
   if (!name || !/^[a-f0-9-]{36}$/i.test(state.org.inviteCode ?? "")) return { ok: false }
+  // Its own id and no sample school, and no sample contact detail from an older browser's draft (src/data/newClub.ts).
+  state = { ...withOwnClubIdentity(state), people: newClubPeople(state.people) }
   return { ok: true, state, personId: state.viewerId, name, invite: state.org.inviteCode }
+}
+
+/**
+ * The account's email on its own seat (Juanxi, 2026-12-12): a member's email in the club is their sign-in email, shown to every member
+ * in People & teams. It wins over anything typed elsewhere, so a different stored email is replaced. Returns the same object when
+ * nothing changes: no email on the account, no such person, or the same email already.
+ */
+export function withAccountEmail(state: DemoState, personId: string, email: string | null | undefined): DemoState {
+  const address = typeof email === "string" ? email.trim() : ""
+  if (!address || address.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)) return state
+  const person = state.people.find(p => p.id === personId)
+  if (!person || person.email === address) return state
+  return { ...state, people: state.people.map(p => p.id === personId ? { ...p, email: address } : p) }
 }

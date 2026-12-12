@@ -10,11 +10,18 @@ import type { ProfilePatch } from "../../data/settings"
 export type MyFields = Pick<ProfilePatch, "name" | "email" | "phone" | "asuId" | "personalBufferEnabled" | "personalBufferDays">
 export const myFields = (p: ProfilePatch): MyFields => ({ name: p.name, email: p.email, phone: p.phone, asuId: p.asuId ?? "", personalBufferEnabled: p.personalBufferEnabled, personalBufferDays: p.personalBufferDays })
 type Props = { value: MyFields; set: (patch: Partial<MyFields>) => void }
+export const SIGN_IN_EMAIL = "Your sign-in email"
 
-export function ProfileFields({ value: p, set }: Props) {
+/**
+ * `signInEmail`: on the server a member's email is their account's (src/server/core.ts withAccountEmail), so it is shown read-only
+ * and never saved from here.
+ */
+export function ProfileFields({ value: p, set, signInEmail }: Props & { signInEmail?: string | null }) {
   return <div className="form-grid">
     <label>Name<input value={p.name} maxLength={80} onChange={e => set({ name: e.target.value })} /></label>
-    <label>Email<input type="email" value={p.email} onChange={e => set({ email: e.target.value })} /></label>
+    {signInEmail !== undefined && signInEmail !== null
+      ? <label>{SIGN_IN_EMAIL}<input type="email" value={signInEmail} readOnly data-testid="sign-in-email" /></label>
+      : <label>Email<input type="email" value={p.email} onChange={e => set({ email: e.target.value })} /></label>}
     <label>Phone (optional)<input type="tel" value={p.phone} onChange={e => set({ phone: e.target.value })} /></label>
     <label>ASU ID (optional)<input inputMode="numeric" maxLength={10} value={p.asuId ?? ""} onChange={e => set({ asuId: e.target.value.replace(/\D/g, "") })} /></label>
   </div>

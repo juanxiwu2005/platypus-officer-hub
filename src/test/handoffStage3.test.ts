@@ -64,7 +64,7 @@ describe("the next officer exists before the handover (B3)", () => {
     const s = name(season(), "r-fin", { kind: "new", name: "Taylor Example" })
     const p = s.people.find(x => x.name === "Taylor Example")!
     expect(p).toMatchObject({ incomingFor: "r-fin", roleId: "r-fin" })
-    expect(p.email).toMatch(/@example\.org$/)
+    expect(p.email).toBe("")
     expect(record(s, "r-fin")).toMatchObject({ incomingId: p.id, completed: false })
     expect(holder(s, "r-fin")).toBe("maya") // Maya still holds the role
     expect(isOfficer(p)).toBe(false)

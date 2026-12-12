@@ -129,3 +129,21 @@ describe("Settings › People & teams: remove, team and directory", () => {
     expect(screen.queryByRole("columnheader", { name: "ASU ID" })).toBeNull()
   })
 })
+
+describe("Settings › People & teams on the server", () => {
+  it("shows a joined officer's sign-in email read-only, and keeps a not-yet-joined officer's email editable", async () => {
+    const s = base()
+    const club: DemoState = { ...s, org: { ...s.org, setupCompletedOn: s.today }, people: s.people.map(p => p.id === "maya" ? { ...p, setupCompletedOn: s.today } : p.id === "priya" ? { ...p, email: "", setupCompletedOn: null } : p) }
+    show(club, <PeopleSettings />, { email: "alex@gmail.com", menu: null })
+    pick("Treasurer, Maya Chen")
+    expect(within(inspector()).queryByLabelText("Email")).toBeNull()
+    expect(within(inspector()).getByText("Sign-in email").parentElement!.textContent).toContain("maya.chen@example.org")
+    pick("Secretary, Priya Nair")
+    const email = within(inspector()).getByLabelText("Email") as HTMLInputElement
+    expect(email.value).toBe("")
+    // A blank email is accepted for an officer who has not joined yet: renaming them saves.
+    fireEvent.change(within(inspector()).getByLabelText("Officer name"), { target: { value: "Priya N" } })
+    await waitFor(() => expect(current.people.find(p => p.id === "priya")!.name).toBe("Priya N"))
+    expect(current.people.find(p => p.id === "priya")!.email).toBe("")
+  })
+})

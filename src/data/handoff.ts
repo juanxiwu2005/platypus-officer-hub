@@ -1,5 +1,4 @@
 import type { DemoState, HandoverChecklistItem, HandoverMeeting, Person, Role, RoleHandoff } from "./types"
-import { demoEmail } from "./structure"
 import { validDate } from "../lib/commands"
 import { handoffDates, applySchedule } from "../engine/schedule"
 import { addNotices } from "./taskWorkflow"
@@ -179,8 +178,8 @@ export function syncSeasonRoles(s:DemoState):DemoState{
 }
 /**
  * Saves from before the Handoff redesign (v14–v21): a finished handoff there left the outgoing officer looking like a current officer
- * without a role and gave the new one an empty email, so Settings could never be saved again (B1). Mark such people as former officers
- * and give a new officer with no email a fictional example.org one. Nothing else changes; returns the same object when nothing is wrong.
+ * without a role, so Settings could never be saved again (B1). Mark such people as former officers. A new officer's empty email is
+ * left empty: Settings accepts a blank email since 2026-12-12. Nothing else changes; returns the same object when nothing is wrong.
  */
 export function repairLegacyHandoff(s:DemoState):DemoState{
  const holds=new Set(s.roles.map(r=>r.holderId).filter(Boolean))
@@ -189,8 +188,7 @@ export function repairLegacyHandoff(s:DemoState):DemoState{
  const people=s.people.map(p=>{
   let q=p
   if(!p.leftOn&&!p.incomingFor&&!holds.has(p.id)&&outgoing.has(p.id)){q={...q,leftOn:s.handoffRoles.find(h=>h.completed&&h.outgoingId===p.id)?.completedOn??s.today};changed=true}
-  if(!p.email.trim()&&p.id.startsWith("incoming:")){q={...q,email:uniqueDemoEmail(s,p.name)};changed=true}
-  return q
+   return q
  })
  return changed?{...s,people}:s
 }
@@ -204,12 +202,6 @@ export function invitationEmailProblem(s:DemoState,raw:string):string|null{
  if(email.length>254||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))return "Enter an email address, for example name@example.org."
  if(s.people.some(p=>p.email.trim().toLowerCase()===email))return "Someone in the club already uses this email."
  return null
-}
-/** A fictional example.org address for a new officer, distinct from everyone's (Settings requires one). */
-function uniqueDemoEmail(s:DemoState,name:string):string{
- const taken=new Set(s.people.map(p=>p.email.toLowerCase()))
- const base=demoEmail(name),[local]=base.split("@")
- for(let n=1;;n++){const email=n===1?base:`${local}.${n}@example.org`;if(!taken.has(email.toLowerCase()))return email}
 }
 
 const blankPerson=(roleId:string):Omit<Person,"id"|"name"|"email">=>({roleId,channels:["email"],remindAt:"morning",busyWeeks:[],careerGoal:"",interests:"",personalBufferDays:1,personalBufferEnabled:true,phone:"",expectations:"",freeSlots:[],setupCompletedOn:null})
@@ -350,16 +342,16 @@ export function withSanitizedChecklists(s:DemoState):DemoState{
  return {...s,handoffRoles:handoffRoles as RoleHandoff[],...(handoffHistory?{handoffHistory}:{})}
 }
 
-/** A new fictional person for a role, with a free id, name and example.org email; null when the name is empty, too long or already in the club. */
+/** A new person for a role, with a free id, name and the email given (blank when none); null when the name is empty, too long or already in the club. */
 function newPerson(s:DemoState,role:Role,rawName:string,rawEmail?:string):Person|null{
  const name=rawName.trim()
  if(!name||name.length>80||s.people.some(p=>p.name.toLowerCase()===name.toLowerCase()))return null
- // An email given for the invitation must look like one and belong to nobody else in the club; none given: a fictional one.
+ // An email given for the invitation must look like one and belong to nobody else in the club; none given: blank until they join.
  const email=typeof rawEmail==="string"?rawEmail.trim().toLowerCase():""
  if(email&&invitationEmailProblem(s,email))return null
  // Never reuse the id of someone named and then dropped: old notices and history would point at the new person.
  const used=new Set([...s.people.map(p=>p.id),...s.notifications.map(n=>n.recipientId),...(s.roleTerms??[]).map(t=>t.personId),...s.handoffRoles.flatMap(h=>[h.incomingId,h.outgoingId]),...(s.handoffHistory??[]).flatMap(h=>[h.incomingId,h.outgoingId])])
  let id=`incoming:${s.handoff!.id}:${role.id}`
  for(let n=2;used.has(id);n++)id=`incoming:${s.handoff!.id}:${role.id}:${n}`
- return {...blankPerson(role.id),id,name,email:email||uniqueDemoEmail(s,name),bufferHistoryFrom:s.today}
+ return {...blankPerson(role.id),id,name,email,bufferHistoryFrom:s.today}
 }

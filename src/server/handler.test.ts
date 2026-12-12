@@ -6,7 +6,7 @@ import { getWorkflowTemplate, instantiateWorkflowTemplate, STANDARD_WORKFLOW_TEM
 import { createDisplayMilestoneGraph } from "../engine/workflowMilestones"
 import { isAsuStep } from "../engine/workflowPolicy"
 import { clubDraft, type ClubDraft } from "../data/settings"
-import { blankPerson, demoEmail, DUTY_TEMPLATES } from "../data/structure"
+import { blankPerson, DUTY_TEMPLATES } from "../data/structure"
 import { reducer, type Action } from "../data/store"
 import { planReminderDigests, prepareReminderDigest } from "../reminders/digest"
 import { reminderBatchContext } from "../reminders/deliveryContracts"
@@ -18,20 +18,23 @@ import { arizonaToday, catchUpToday, dateIn, newClub } from "./core"
 import { handleTaskFile, type TaskFileRow, type TaskFilesDb } from "./taskFiles"
 import { handleClub, SAVE_ATTEMPTS, type AuditNote, type ClubDb, type ClubOp, type ClubRow, type CreateOutcome, type JoinOutcome, type MemberRow, type TestAuditNote } from "./handler"
 
+
 // Server migration step 1 (docs/server-migration/PLAN.md): the club API with an in-memory database.
 const INVITE = "12345678-1234-1234-1234-123456789abc"
 const NOW = Date.UTC(2026, 11, 3, 18) // 2026-12-03, 11:00 in Arizona
 const TODAY = "2026-12-03"
 
 function draft(s: DemoState, prefix = "c"): ClubDraft {
-  const rows: [string, string, RoleFunction, string | null][] = [
-    [`${prefix}-pres`, "President", "president", "Avery Quinn"],
-    [`${prefix}-vpf`, "Vice President of Finance", "finance", "Casey Ito"],
-    [`${prefix}-doe`, "Director of Events", "programs", "Emery Shah"],
-    [`${prefix}-adv`, "Faculty Advisor", "advisor", null],
+  // Each officer's email is already the sign-in email of the account that usually takes the seat here (FakeDb: t-pres, t-casey,
+  // t-emery), so joining saves nothing more; the sign-in email sync is tested on its own.
+  const rows: [string, string, RoleFunction, string | null, string][] = [
+    [`${prefix}-pres`, "President", "president", "Avery Quinn", "pres"],
+    [`${prefix}-vpf`, "Vice President of Finance", "finance", "Casey Ito", "casey"],
+    [`${prefix}-doe`, "Director of Events", "programs", "Emery Shah", "emery"],
+    [`${prefix}-adv`, "Faculty Advisor", "advisor", null, ""],
   ]
   const roles: Role[] = rows.map(([id, displayName, fn, who], i) => ({ id, displayName, fn, holderId: who ? `p-${id}` : null, reportsToId: i ? `${prefix}-pres` : null, duties: DUTY_TEMPLATES[fn] }))
-  const people = rows.filter(([, , , who]) => who).map(([id, , , who]) => ({ ...blankPerson(`p-${id}`, id, who!), email: demoEmail(who!) }))
+  const people = rows.filter(([, , , who]) => who).map(([id, , , who, account]) => ({ ...blankPerson(`p-${id}`, id, who!), email: `${account}@example.test` }))
   return { name: "Fictional Robotics Guild", mission: "Build and race small robots together.", goals: [], roles, people, workspace: s.org.workspace }
 }
 const setup = (): Extract<Action, { type: "completeSetup" }> => ({ type: "completeSetup", draft: draft(seedDemo(undefined, "v2")), event: null, date: "", inviteCode: INVITE, reminderMode: "auto_email" })
@@ -1171,5 +1174,75 @@ describe("automatic reminder activation", () => {
     const results = await Promise.all([post([current], NOW + 60_000), post([current], NOW + 60_000)])
     expect(results.map(result => (result.body as ActionsResponse).refused.length).sort()).toEqual([0, 1])
     expect(db.clubs.get(clubId)!.state.reminderRuntime!.deliveries).toMatchObject([{ outcome: "simulated", via: "automatic" }])
+  })
+})
+
+describe("a member's email is their sign-in email (Juanxi, 2026-12-12)", () => {
+  const person = (db: FakeDb, clubId: string, id: string) => db.clubs.get(clubId)!.state.people.find(p => p.id === id)!
+  const founderSetup = (): Extract<Action, { type: "completeSetup" }> => {
+    const action = setup()
+    return { ...action, draft: { ...action.draft, people: action.draft.people.map(p => ({ ...p, email: "" })) } }
+  }
+
+  it("creating a club gives the founder's seat the account's email, with no extra write", async () => {
+    const db = new FakeDb()
+    const created = (await call(db, "create", "t-steve", { action: founderSetup() })).body as { snapshot: ClubSnapshot }
+    const clubId = created.snapshot.clubId
+    expect(person(db, clubId, "p-c-pres").email).toBe("steve@example.test")
+    expect(created.snapshot.state.people.find(p => p.id === "p-c-pres")!.email).toBe("steve@example.test")
+    // The officers named in setup have no email until they join.
+    expect(person(db, clubId, "p-c-vpf").email).toBe("")
+    expect(db.writes).toBe(0)
+    await call(db, "bootstrap", "t-steve")
+    expect(db.writes).toBe(0)
+  })
+
+  it("joining gives the claimed seat the account's email, audited by name only", async () => {
+    const db = new FakeDb()
+    const clubId = ((await call(db, "create", "t-steve", { action: founderSetup() })).body as { snapshot: ClubSnapshot }).snapshot.clubId
+    const joined = (await call(db, "join", "t-jordan", { invite: INVITE, person: "p-c-vpf" })).body as { snapshot: ClubSnapshot }
+    expect(person(db, clubId, "p-c-vpf").email).toBe("jordan@example.test")
+    expect(joined.snapshot.state.people.find(p => p.id === "p-c-vpf")!.email).toBe("jordan@example.test")
+    expect(joined.snapshot.version).toBe(2)
+    expect(db.audits.at(-1)).toEqual({ clubId, note: { userId: "jordan", personId: "p-c-vpf", actions: ["syncAccountEmail"] } })
+    expect(JSON.stringify(db.audits)).not.toContain("jordan@example.test")
+  })
+
+  it("a join whose email save keeps losing races still opens the club; the next load saves the email", async () => {
+    const db = new FakeDb()
+    const clubId = ((await call(db, "create", "t-steve", { action: founderSetup() })).body as { snapshot: ClubSnapshot }).snapshot.clubId
+    db.loseRaces = SAVE_ATTEMPTS
+    const joined = await call(db, "join", "t-jordan", { invite: INVITE, person: "p-c-vpf" })
+    expect(joined.status).toBe(200)
+    expect(person(db, clubId, "p-c-vpf").email).toBe("")
+    await call(db, "bootstrap", "t-jordan")
+    expect(person(db, clubId, "p-c-vpf").email).toBe("jordan@example.test")
+  })
+
+  it("the account's email wins over one typed elsewhere: the next load puts it back, once", async () => {
+    const db = new FakeDb()
+    const clubId = ((await call(db, "create", "t-steve", { action: founderSetup() })).body as { snapshot: ClubSnapshot }).snapshot.clubId
+    await call(db, "join", "t-jordan", { invite: INVITE, person: "p-c-vpf" })
+    // The president types another address for this officer in People & teams.
+    const typed = await call(db, "actions", "t-steve", { clubId, actions: [{ type: "saveDirectory", entries: [{ id: "p-c-vpf", email: "typed@elsewhere.test" }] }] })
+    expect((typed.body as ActionsResponse).refused).toEqual([])
+    expect(person(db, clubId, "p-c-vpf").email).toBe("typed@elsewhere.test")
+    const writes = db.writes
+    const loaded = (await call(db, "load", "t-jordan", undefined, { club: clubId })).body as LoadResponse
+    expect("snapshot" in loaded && loaded.snapshot.state.people.find(p => p.id === "p-c-vpf")!.email).toBe("jordan@example.test")
+    expect(person(db, clubId, "p-c-vpf").email).toBe("jordan@example.test")
+    expect(db.writes).toBe(writes + 1)
+    await call(db, "bootstrap", "t-jordan")
+    expect(db.writes).toBe(writes + 1)
+  })
+
+  it("every current member sees every member's email in People & teams", async () => {
+    const db = new FakeDb()
+    const clubId = ((await call(db, "create", "t-steve", { action: founderSetup() })).body as { snapshot: ClubSnapshot }).snapshot.clubId
+    await call(db, "join", "t-jordan", { invite: INVITE, person: "p-c-doe" })
+    const asOfficer = ((await call(db, "load", "t-jordan", undefined, { club: clubId })).body as { snapshot: ClubSnapshot }).snapshot
+    const asPresident = ((await call(db, "load", "t-steve", undefined, { club: clubId })).body as { snapshot: ClubSnapshot }).snapshot
+    expect(asOfficer.state.people.find(p => p.id === "p-c-pres")!.email).toBe("steve@example.test")
+    expect(asPresident.state.people.find(p => p.id === "p-c-doe")!.email).toBe("jordan@example.test")
   })
 })

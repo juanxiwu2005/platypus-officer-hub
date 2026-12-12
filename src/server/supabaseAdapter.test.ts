@@ -128,11 +128,13 @@ describe("Supabase club adapter", () => {
     vi.stubEnv("PLATYPUS_TEST_VIEW_AS", "on")
     vi.useFakeTimers({ toFake: ["Date"] })
     vi.setSystemTime(new Date("2026-12-07T19:00:00Z"))
-    const state = seedDemo("2026-12-07", "v2")
+    const auth = { id: "u1", email: "officer@example.test" }
+    // The seat already has the account's sign-in email, so loading saves nothing (no write requests to stub).
+    const seeded = seedDemo("2026-12-07", "v2")
+    const state = { ...seeded, people: seeded.people.map(p => p.id === seeded.viewerId ? { ...p, email: auth.email } : p) }
     const id = "aaaaaaaa-0000-4000-8000-000000000001"
     const row = { id, name: "Fictional Guild", version: 1, is_test: true, timezone: "America/Phoenix", state }
     const membership = { club_id: id, person_id: state.viewerId, is_admin: true, clubs: row }
-    const auth = { id: "u1", email: "officer@example.test" }
     const calls = recordFetch([auth, [membership], auth, [membership]])
     const request = () => new Request("https://launch.example.test/api/club/bootstrap", {
       headers: { authorization: "Bearer fictional-auth-token-for-tests" },

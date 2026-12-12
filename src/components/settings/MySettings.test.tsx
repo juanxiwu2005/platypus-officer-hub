@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest"
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { base, current, show, withAdvisor, withFormer, withIncoming } from "../../test/roleViewsFixtures"
 import MySettings, { AFTER_HANDOVER } from "./MySettings"
+import { SIGN_IN_EMAIL } from "./MyPreferencesForm"
 
 beforeEach(() => localStorage.clear())
 afterEach(() => { cleanup(); localStorage.clear() })
@@ -71,5 +72,24 @@ describe("Settings › My preferences by status", () => {
     expect(screen.queryByTestId("busy-weeks")).toBeNull()
     expect(screen.queryByLabelText(/Keep my extra days/)).toBeNull()
     expect(within(mine()).getByLabelText("Name").matches(":disabled")).toBe(false)
+  })
+})
+
+describe("Settings › My preferences on the server", () => {
+  it("shows the sign-in email read-only, and a save leaves the stored email alone", async () => {
+    show(base("maya"), <MySettings />, { email: "maya.real@gmail.com", menu: null })
+    const field = within(mine()).getByLabelText(SIGN_IN_EMAIL) as HTMLInputElement
+    expect(field.value).toBe("maya.real@gmail.com")
+    expect(field.readOnly).toBe(true)
+    expect(within(mine()).queryByLabelText("Email")).toBeNull()
+    const before = current.people.find(p => p.id === "maya")!.email
+    fireEvent.change(within(mine()).getByLabelText("Phone (optional)"), { target: { value: "480-965-0199" } })
+    await waitFor(() => expect(current.people.find(p => p.id === "maya")!.phone).toBe("480-965-0199"))
+    expect(current.people.find(p => p.id === "maya")!.email).toBe(before)
+  })
+  it("keeps the editable email field outside server mode", () => {
+    show(base("maya"), <MySettings />)
+    expect(within(mine()).getByLabelText("Email")).toBeTruthy()
+    expect(within(mine()).queryByTestId("sign-in-email")).toBeNull()
   })
 })

@@ -9,10 +9,15 @@ import { DEFAULT_PERSONAL_BUFFER } from "../engine/schedule"
 import { handoverLearning, visibleHandoverRoleIds } from "../lib/handoverSteps"
 import { formerTask, incomingTask, projectNode } from "../taskDetails/memberWork"
 
-function directoryPerson(person: Person, directory: boolean, availability: boolean, editRoles: boolean, reminders: boolean): Person {
+/**
+ * Another member as the viewer may see them. `email`: every current member sees everyone's email (their sign-in email once they
+ * joined; Juanxi, 2026-12-12), including a next officer who has not taken their role yet. `directory`: the rest of the officer
+ * directory (phone, setup state) for current officers.
+ */
+function directoryPerson(person: Person, email: boolean, directory: boolean, availability: boolean, editRoles: boolean, reminders: boolean): Person {
   return {
     id: person.id, name: person.name, roleId: person.roleId,
-    email: directory ? person.email : "", phone: directory ? person.phone : "",
+    email: email ? person.email : "", phone: directory ? person.phone : "",
     ...(editRoles && person.asuId !== undefined ? { asuId: person.asuId } : {}),
     channels: reminders ? person.channels.slice(0, 1) : ["email"], remindAt: "morning",
     ...(reminders ? { latestStartReminderDelay: person.latestStartReminderDelay } : {}),
@@ -113,7 +118,7 @@ export function memberView(state: DemoState, personId: string, ownerId = personI
     },
     roles: state.roles.map(role => roleView(role, !former && visibleRoles.has(role.id), active || (!former && visibleRoles.has(role.id)))),
     people: state.people.map(entry => entry.id === ownerId ? entry : directoryPerson(entry,
-      active && (!entry.leftOn || editRoles), active && isOfficer(entry), editRoles, reminders)),
+      !former && (!entry.leftOn || editRoles), active && (!entry.leftOn || editRoles), active && isOfficer(entry), editRoles, reminders)),
     nodes,
     events: active ? state.events : state.events.filter(event => eventIds.has(event.id)).map(incomingEvent),
     nudges: reminders ? state.nudges : [],

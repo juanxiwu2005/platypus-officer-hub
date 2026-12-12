@@ -6,6 +6,7 @@ import { StoreProvider, useStore } from "../data/store"
 import { RailProvider, useRail } from "../components/rail/RailContext"
 import { ensureWorkflowPresetTeams } from "../data/workflowTeamDefaults"
 import type { DemoState } from "../data/types"
+import { ServerSessionContext, type ServerSession } from "../server/session"
 
 /*
  * Fictional clubs for the Settings role views (Settings overhaul ③B): the seed club as each kind of viewer sees it.
@@ -32,4 +33,8 @@ export function Details() {
   const rail = useRail()
   return <aside aria-label="Details">{rail.detail?.kind === "roles" && <button type="button" onClick={rail.closeDetail}>Close details</button>}{rail.workflowDetail}</aside>
 }
-export const show = (state: DemoState, ui: ReactNode) => render(<MemoryRouter><StoreProvider initial={state}><RailProvider><Probe />{ui}<Details /></RailProvider></StoreProvider></MemoryRouter>)
+/** `server`: render as in server mode, with this session around everything (the side panel included). */
+export const show = (state: DemoState, ui: ReactNode, server?: ServerSession) => {
+  const tree = <MemoryRouter><StoreProvider initial={state}><RailProvider><Probe />{ui}<Details /></RailProvider></StoreProvider></MemoryRouter>
+  return render(server ? <ServerSessionContext.Provider value={server}>{tree}</ServerSessionContext.Provider> : tree)
+}

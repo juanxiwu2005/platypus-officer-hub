@@ -34,7 +34,10 @@ export default function MySettings() {
 function MyPreferences() {
   const { state, confirmSave, exportData } = useStore()
   const { person, role } = useViewer()
-  const exportAllowed = !useServerSession()?.test?.actingAs
+  const server = useServerSession()
+  const exportAllowed = !server?.test?.actingAs
+  // On the server the email is the account's own: the signed-in email for their own seat, the stored one while viewing as someone else.
+  const signInEmail = server ? (server.test?.actingAs ? person.email : server.email?.trim() || person.email) : null
   const view = myView(person, role?.fn)
   const editable = can(state, "profile.editOwn")
   const { value, set, status } = useSectionSave<MyFields>({
@@ -49,7 +52,7 @@ function MyPreferences() {
     <fieldset className="my-group form-stack" disabled={!editable} aria-label="About Me">
       <h3>About Me</h3>
       <RoleCard state={state} personId={person.id} />
-      <ProfileFields {...props} />
+      <ProfileFields {...props} signInEmail={signInEmail} />
     </fieldset>
     {view.schedule && <MySchedule {...props} editable={editable} showBuffer={view.buffer} />}
     {view.appearance && <div className="my-group form-stack"><AppearanceSetting /></div>}
