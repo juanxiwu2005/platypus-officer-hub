@@ -29,7 +29,11 @@ A second Claude thread works on the Playbook community library and the preset AS
 - `src/pages/Playbook.tsx`, `src/components/playbook/*` (including `CommunityRow.tsx`, `PlaybookImport.tsx`, `PlaybookDetail.tsx`)
 - `src/styles/pb-05-community.css`, `src/test/playbookCommunity.test.tsx`, `docs/settings-redesign/PLAYBOOK_IMPORT.md`
 
-Not yet done: a server table for community questions and answers (pending or approved, readable by every ASU club, written only through a server function) and an admin review list. Both need Juanxi's approval before any migration.
+Server side (2026-12-12, approved by Juanxi): `supabase/migrations/20261212000000_playbook_community.sql` adds `playbook_community` (submitted answers with pending, approved or declined status) and `community_admins` (reviewers, added by hand; Juanxi's account only for now). Both are applied to the hosted database. Every read and write goes through `/api/club/playbook-community`. The thread also owns:
+
+- `src/server/community/*`, `netlify/functions/playbook-community.mts`, `netlify/lib/playbookCommunityStorage.mts`, `src/server/client/playbookCommunity.ts`
+- `src/components/playbook/useCommunity.ts`, `src/components/playbook/CommunityReview.tsx`, `src/test/playbookCommunityServer.test.tsx`
+- small additions in `src/server/client/api.ts`, `src/server/session.ts`, `src/server/client/ServerRoot.tsx` and `src/server/client/Workspace.tsx` (the `playbookCommunity` client only)
 
 ## Where things are
 

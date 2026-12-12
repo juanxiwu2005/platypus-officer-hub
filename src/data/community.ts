@@ -1,15 +1,17 @@
 import { ASU_PLAYBOOK } from "./asuPlaybook"
 import type { PlaybookCategory } from "./types"
 import { similarIn, type SimilarOptions } from "../lib/playbookMatch"
+import type { CommunityEntry } from "../server/community/contract"
 
 /**
  * The ASU community library (Juanxi, 2026-12-11): questions and answers that every club can read, next to the club's own
  * Playbook. The page's scope menu picks what the list shows: only the club's own questions, only the community's, or both.
  *
- * Phase 1 (this file): the community holds the preset ASU Playbook (src/data/asuPlaybook.ts), read-only. A club's President can
- * mark a new question's first answer "Submit to the community"; it is kept in the club's Playbook as `share: "pending"`
- * until an admin approves it. The shared server table and the admin review list come with the database change described in
- * docs/settings-redesign/PROGRESS.md; until then nothing a club writes reaches another club.
+ * The community holds the preset ASU Playbook (src/data/asuPlaybook.ts) and, on the server, the answers clubs submitted that a
+ * community admin approved (src/server/community/handler.ts, Juanxi approved the table on 2026-12-12). A club's President can
+ * mark a new question's first answer "Submit to the community"; it is kept in the club's Playbook as `share: "pending"`, sent to
+ * the server's review list, and other clubs read it only after an admin approves it. Without the server (the demo) the
+ * community is the preset alone. Everything in the community is read-only to clubs.
  *
  * Duplicates (Juanxi's choice "A", 2026-12-11): while someone types a new question the form suggests similar questions from
  * the club and from the community, so they can add their answer there. Admins do not merge questions at review.
@@ -33,6 +35,8 @@ export interface CommunityAnswer {
   text: string
   /** For rule answers: the policy record it summarises (src/data/policyCatalog.ts). */
   policyId?: string
+  /** "club": an approved answer a club submitted. The list never names the club. */
+  from?: "club"
 }
 export interface CommunityQuestion {
   id: string
@@ -45,13 +49,44 @@ export interface CommunityQuestion {
 
 /** Who wrote a community answer, as the list shows it. */
 export const COMMUNITY_AUTHOR: Record<CommunityAnswer["kind"], string> = { rule: "ASU rule book", experience: "Platypus team" }
+export const CLUB_AUTHOR = "An ASU club"
+export const authorOf = (a: CommunityAnswer) => a.from === "club" ? CLUB_AUTHOR : COMMUNITY_AUTHOR[a.kind]
 
-/** The community's questions, optionally of one category, in the library's order. */
-export function communityQuestions(category?: string | null): CommunityQuestion[] {
-  return category ? ASU_PLAYBOOK.filter(q => q.category === category) : ASU_PLAYBOOK
+/** A shared question's id in the list; a President who reuses it sends this id as the question's communityId. */
+export const sharedQuestionId = (entryId: string) => `shared-${entryId}`
+
+/**
+ * The preset plus the approved entries. An entry whose question reused a community question adds its answer under that question;
+ * any other entry becomes a question of its own after the preset, oldest approval first.
+ */
+export function mergeCommunity(entries: readonly CommunityEntry[], preset: readonly CommunityQuestion[] = ASU_PLAYBOOK): CommunityQuestion[] {
+  if (!entries.length) return preset as CommunityQuestion[]
+  const list = preset.map(q => ({ ...q, answers: [...q.answers] }))
+  const byId = new Map(list.map(q => [q.id, q]))
+  const ordered = [...entries].sort((a, b) => a.approvedOn.localeCompare(b.approvedOn) || a.id.localeCompare(b.id))
+  const later: CommunityEntry[] = []
+  const answer = (e: CommunityEntry): CommunityAnswer => ({ id: e.id, kind: "experience", text: e.answer, from: "club" })
+  for (const entry of ordered) {
+    if (entry.communityId) { later.push(entry); continue }
+    const q: CommunityQuestion = { id: sharedQuestionId(entry.id), text: entry.question, category: entry.category, policyIds: [], answers: [answer(entry)] }
+    list.push(q)
+    byId.set(q.id, q)
+  }
+  // Answers to a reused question attach once every shared question exists; an unknown target becomes its own question.
+  for (const entry of later) {
+    const target = byId.get(entry.communityId as string)
+    if (target) target.answers.push(answer(entry))
+    else list.push({ id: sharedQuestionId(entry.id), text: entry.question, category: entry.category, policyIds: [], answers: [answer(entry)] })
+  }
+  return list
 }
 
-export const communityQuestion = (id: string | null | undefined) => (id ? ASU_PLAYBOOK.find(q => q.id === id) : undefined)
+/** The community's questions, optionally of one category, in the library's order. */
+export function communityQuestions(category?: string | null, list: readonly CommunityQuestion[] = ASU_PLAYBOOK): CommunityQuestion[] {
+  return (category ? list.filter(q => q.category === category) : list) as CommunityQuestion[]
+}
+
+export const communityQuestion = (id: string | null | undefined, list: readonly CommunityQuestion[] = ASU_PLAYBOOK) => (id ? list.find(q => q.id === id) : undefined)
 
 /** Up to three community questions most like `text` (same rules as the club's own suggestions). */
-export const similarCommunityQuestions = (text: string, opts: SimilarOptions = {}) => similarIn(ASU_PLAYBOOK, text, opts)
+export const similarCommunityQuestions = (text: string, opts: SimilarOptions = {}, list: readonly CommunityQuestion[] = ASU_PLAYBOOK) => similarIn(list, text, opts)

@@ -17,6 +17,7 @@ export class ClubApiError extends Error {
 
 export interface ClubApi {
   playbookImport?: ImportRequest
+  playbookCommunity?: ImportRequest
   uploadTaskFile?(clubId: string, nodeId: string, ownerVersion: number, file: TaskAttachment, bytes: Blob): Promise<SharedTaskAttachment>
   downloadTaskFile?(clubId: string, nodeId: string, attachmentId: string): Promise<Blob>
   taskSubmissions?(clubId: string, query: SubmissionHistoryQuery, actor?: string, signal?: AbortSignal): Promise<SubmissionHistoryPage>
@@ -112,6 +113,7 @@ export function clubApi(token: () => Promise<string | null>, base = "/api/club",
       ...(actor ? { actAs: actor } : {}), ...(after ? { after } : {}), ...file })}`
   return {
     playbookImport: (path, body) => call(path, body),
+    playbookCommunity: (path, body) => call(path, body),
     uploadTaskFile: async (clubId, nodeId, ownerVersion, file, bytes) => {
       const result = await call<{ attachment?: SharedTaskAttachment }>(`task-files?${new URLSearchParams({
         club: clubId, node: nodeId, id: file.id, ownerVersion: String(ownerVersion),

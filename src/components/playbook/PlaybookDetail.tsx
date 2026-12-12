@@ -1,11 +1,12 @@
 import { useEffect, useId, useRef, useState } from "react"
 import { SAVE_MESSAGES, useStore } from "../../data/store"
 import { can } from "../../data/capabilities"
-import { answerSet, canDeleteAnswer, canEditAnswer, canReport, liveQuestion, MAX_QUESTION_TEXT, MAX_REPORT_NOTE, newPlaybookId, ownReportOn, playbookOf, REPORT_REASONS, reportsOn, type PlaybookAction } from "../../data/playbook"
+import { answerSet, canDeleteAnswer, canEditAnswer, canReport, liveQuestion, MAX_QUESTION_TEXT, PLAYBOOK_CATEGORIES, MAX_REPORT_NOTE, newPlaybookId, ownReportOn, playbookOf, REPORT_REASONS, reportsOn, type PlaybookAction } from "../../data/playbook"
 import { policySourceById } from "../../data/policyCatalog"
 import { sourceName } from "../../lib/sourceNames"
 import { similarQuestions } from "../../lib/playbookMatch"
 import { communityQuestion, similarCommunityQuestions, type CommunityQuestion } from "../../data/community"
+import { useCommunityLibrary } from "./useCommunity"
 import type { DemoState, PlaybookAnswer, PlaybookQuestion, PlaybookReportReason } from "../../data/types"
 import { useRail, type Detail } from "../rail/RailContext"
 import { AnswerFields } from "./AnswerFields"
@@ -90,13 +91,17 @@ function AnswerFacts({ a, viewer, onDown }: { a: PlaybookAnswer; viewer: Playboo
   // One vote per officer: thumbs up and thumbs down are one choice, so pressing the other moves the vote and pressing it again takes it back.
   const up = a.votes.up.includes(viewer.id), down = a.votes.down.includes(viewer.id), ups = a.votes.up.length, downs = a.votes.down.length
   const vote = (v: 1 | -1 | 0) => { dispatch(playbookDispatch({ kind: "vote", answerId: a.id, vote: v })); onDown(v === -1) }
+  // The server's review status wins over the club's own mark (src/components/playbook/useCommunity.ts).
+  const reviewed = useCommunityLibrary().status.get(a.id)
+  const share = reviewed ?? (a.share === "shared" ? "approved" : a.share === "pending" ? "pending" : null)
+  const shareLabel = share === "pending" ? "Waiting for an admin's review" : share === "approved" ? "Shared with other ASU clubs"
+    : share === "declined" ? "Not added to the community library" : null
   return <>
     <p className="pb-detail-text" data-testid="pb-detail-text">{a.text}</p>
     <dl className="event-facts" data-testid="pb-facts">
       <div><dt>Source</dt><dd><Source state={state} a={a} /></dd></div>
       <div><dt>Last updated</dt><dd><time dateTime={a.verifiedOn ?? a.on}>{dayLabel(a.verifiedOn ?? a.on)}</time></dd></div>
-      {a.share === "pending" && <div><dt>Community</dt><dd data-testid="pb-share-status">Waiting for an admin's review</dd></div>}
-      {a.share === "shared" && <div><dt>Community</dt><dd data-testid="pb-share-status">Shared with other ASU clubs</dd></div>}
+      {shareLabel && <div><dt>Community</dt><dd data-testid="pb-share-status">{shareLabel}</dd></div>}
       {reports.length > 0 && <div><dt>Reports</dt><dd className="late-text" data-testid="pb-reports">{reports.length} open · {REASON_LABEL[reports[0].reason]}</dd></div>}
     </dl>
     {a.kind !== "rule" && (viewer.canVote
@@ -237,6 +242,7 @@ export function PlaybookNewDetail({ n, category: startCategory }: { n: number; c
   const [submit, setSubmit] = useState(false)
   /** The community question the writer picked as the same one: the new question takes its words. */
   const [sameAs, setSameAs] = useState<string | null>(null)
+  const library = useCommunityLibrary()
   useEffect(() => { firstField.current?.focus() }, [n, posted])
   if (!viewer.officer) return <p className="empty">Former officers can read the Playbook but not add to it.</p>
   if (posted) return <section className="pb-detail" aria-label="New question" data-testid="pb-new-detail">
@@ -250,8 +256,10 @@ export function PlaybookNewDetail({ n, category: startCategory }: { n: number; c
   const similar = similarQuestions(state, question, { category })[0]
   // Suggestion A (Juanxi, 2026-12-11): a similar community question too, unless the writer already picked it. Only the club's
   // own match is offered when both exist, so the form shows at most one suggestion per source.
-  const linked = communityQuestion(sameAs)
-  const similarCommunity = linked && linked.text === question.trim() ? undefined : similarCommunityQuestions(question, { category })[0]
+  const linked = communityQuestion(sameAs, library.questions)
+  const similarCommunity = linked && linked.text === question.trim() ? undefined : similarCommunityQuestions(question, { category }, library.questions)[0]
+  // The community uses the seven shared categories only, so a question in one of the club's own categories stays in the club.
+  const shareable = PLAYBOOK_CATEGORIES.some(c => c.id === category)
   const ready = !!question.trim() && !!text.trim()
   const useCommunity = (target: CommunityQuestion) => { setQuestion(target.text); setCategory(target.category); setSameAs(target.id) }
   const useSimilar = (target: PlaybookQuestion) => {
@@ -268,14 +276,14 @@ export function PlaybookNewDetail({ n, category: startCategory }: { n: number; c
       const questionId = newPlaybookId(state, "pq-")
       const actions: PlaybookAction[] = [
         { kind: "addQuestion", id: questionId, text: question, category, roleIds: "all", ...(linked && linked.text === question.trim() ? { communityId: linked.id } : {}) },
-        { kind: "addAnswer", id: newPlaybookId(state, "pa-"), questionId, answerKind: viewer.manage ? kind : "experience", text, ...(viewer.president && submit ? { submit: true } : {}) },
+        { kind: "addAnswer", id: newPlaybookId(state, "pa-"), questionId, answerKind: viewer.manage ? kind : "experience", text, ...(viewer.president && submit && shareable ? { submit: true } : {}) },
       ]
       // The model is pure: try the save first, and when it would be refused keep the form (and the text) with a short reason.
       const check = previewPlaybook(state, actions)
       if (check.error !== null) { setError(check.error); return }
       for (const x of actions) dispatch(playbookDispatch(x))
       showInPlaybook({ questionId })
-      setPosted({ text: question.trim(), submitted: viewer.president && submit })
+      setPosted({ text: question.trim(), submitted: viewer.president && submit && shareable })
     }}>
       <label className="field"><span>Question</span><input ref={firstField} data-testid="pb-new-question" maxLength={MAX_QUESTION_TEXT} placeholder="e.g. Who signs a vendor contract?" value={question} onChange={e => setQuestion(e.target.value)} /></label>
       <div aria-live="polite">
@@ -284,7 +292,7 @@ export function PlaybookNewDetail({ n, category: startCategory }: { n: number; c
       </div>
       <CategorySelect state={state} value={category} onChange={setCategory} />
       <AnswerFields manage={viewer.manage} kind={kind} setKind={setKind} text={text} setText={setText} />
-      {viewer.president && <label className="pb-share"><input type="checkbox" data-testid="pb-share" checked={submit} onChange={e => setSubmit(e.target.checked)} />
+      {viewer.president && shareable && <label className="pb-share"><input type="checkbox" data-testid="pb-share" checked={submit} onChange={e => setSubmit(e.target.checked)} />
         <span>Also submit to the community library, so other ASU clubs can read it after an admin approves it</span></label>}
       {error && <p className="small late-text" role="alert">{error}</p>}
       <div className="action-row"><button type="submit" className="btn btn-primary" data-testid="pb-new-post" disabled={!ready}>Post</button><button type="button" className="btn" onClick={rail.closeDetail}>Discard</button></div>

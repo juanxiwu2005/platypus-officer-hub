@@ -218,7 +218,7 @@ export function ServerRoot({ config }: { config: ServerConfig }) {
       try { await joinSeat(signal, phase.invite, phase.person, phase.email, () => void begin()) }
       catch (e) { if (!signal.aborted) setPhase({ ...phase, error: shown(e) }) }
     }} />
-  return <phase.Workspace state={phase.state} sync={phase.sync} email={phase.email} importRequest={api.playbookImport} onSignOut={() => void signOut()}
+  return <phase.Workspace state={phase.state} sync={phase.sync} email={phase.email} importRequest={api.playbookImport} communityRequest={api.playbookCommunity} onSignOut={() => void signOut()}
     onOtherClub={() => {
       invalidate()
       setPhase({ kind: "otherClub", email: phase.email, join: false })

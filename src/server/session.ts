@@ -1,6 +1,7 @@
 import { createContext, useContext, type ReactNode } from "react"
 import type { SubmissionHistoryClient } from "../taskDetails/contracts"
 import type { PlaybookImportClient } from "./client/playbookImport"
+import type { PlaybookCommunityClient } from "./client/playbookCommunity"
 import type { SharedTaskAttachment, TaskAttachment } from "../taskDetails/contracts"
 
 export type TestViewResult = { ok: true } | { ok: false; message: string }
@@ -34,6 +35,8 @@ export interface ServerSession {
   menu: ReactNode
   test?: TestBridge
   playbookImport?: PlaybookImportClient
+  /** The shared ASU community library (src/server/community/handler.ts). */
+  playbookCommunity?: PlaybookCommunityClient
   taskFiles?: SharedTaskFiles
   assignmentMail?: { readonly canQueueAssignmentEmail: boolean }
   submissionHistory?: SubmissionHistoryClient

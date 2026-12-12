@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from "react"
 import { useSearchParams } from "react-router-dom"
 import { PageHead } from "../components/Page"
+import { CommunityReview } from "../components/playbook/CommunityReview"
 import { CommunityRow } from "../components/playbook/CommunityRow"
+import { useCommunityLibrary, useCommunitySubmissions } from "../components/playbook/useCommunity"
 import { PlaybookImportActions } from "../components/playbook/PlaybookImport"
 import { QuestionRow } from "../components/playbook/QuestionRow"
 import { categoriesOf, focusSoon, PLAYBOOK_SHOW, playbookDispatch, playbookViewer, rowButton, showInPlaybook, type PlaybookShowDetail } from "../components/playbook/shared"
@@ -29,12 +31,16 @@ type Entry = { from: "club"; q: PlaybookQuestion } | { from: "community"; q: Com
  * category chips plus one "More" that reveals the club's own, and answers only inside an open row.
  * Community library (Juanxi 2026-12-11): the "Show" menu beside the actions picks the club's own questions, the ASU community's
  * (read-only, src/data/community.ts) or both; with both, the club's come first. A club with no questions starts at both, so it
- * can read the preset ASU Playbook right away, under its "No questions yet" card.
+ * can read the preset ASU Playbook right away, under its "No questions yet" card. On the server, approved club submissions join
+ * the community, the President's marked answers are sent for review, and a community admin sees "Review submissions".
  */
 export default function Playbook() {
   const { state, dispatch, getState } = useStore()
   const viewer = playbookViewer(state)
   const session = useServerSession()
+  const community = useCommunityLibrary()
+  useCommunitySubmissions(state, viewer.president, viewer.id)
+  const [reviewOpen, setReviewOpen] = useState(false)
   const [category, setCategory] = useState<string>("all")
   // A club with no questions of its own starts with the community too; a club with its own starts with them (Juanxi 2026-12-11).
   const [scope, setScope] = useState<PlaybookScope>(() => questionsFor(state).length ? "club" : DEFAULT_SCOPE)
@@ -116,7 +122,7 @@ export default function Playbook() {
   const clubQuestions = scope === "community" ? [] : questionsFor(state, { category: catFilter })
   const questions: Entry[] = [
     ...clubQuestions.map(q => ({ from: "club" as const, q })),
-    ...(scope === "club" ? [] : communityQuestions(catFilter).map(q => ({ from: "community" as const, q }))),
+    ...(scope === "club" ? [] : communityQuestions(catFilter, community.questions).map(q => ({ from: "community" as const, q }))),
   ]
   const lastStart = Math.floor(Math.max(0, questions.length - 1) / QUESTIONS_PER_VIEW) * QUESTIONS_PER_VIEW
   const offset = Math.min(start, lastStart)
@@ -171,10 +177,13 @@ export default function Playbook() {
           {PLAYBOOK_SCOPES.map(option => <option key={option.id} value={option.id}>{option.label}</option>)}
         </select>
       </label>
+      {community.admin && <button type="button" className="btn small" aria-expanded={reviewOpen} data-testid="pb-review-open"
+        onClick={() => { if (!reviewOpen) void community.reload(); setReviewOpen(!reviewOpen) }}>Review submissions ({community.review.length})</button>}
       {session?.playbookImport && session.test?.ownPersonId === state.viewerId && <PlaybookImportActions client={session.playbookImport}
         categories={categoriesOf(state)} questions={questionsFor(state).map(question => ({ id: question.id, label: question.text }))} />}
       {viewer.officer && !clubEmpty && <button ref={addButton} type="button" className="btn btn-primary small" onClick={openNew} data-testid="pb-add-open">+ Add experience</button>}
     </>} />
+    {community.admin && reviewOpen && <CommunityReview items={community.review} decide={community.decide} />}
     {clubEmpty && <section className="card pb-empty" data-testid="pb-empty">
       <p>No questions yet.</p>
       {viewer.officer && <div className="action-row">

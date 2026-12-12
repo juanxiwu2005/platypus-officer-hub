@@ -18,3 +18,10 @@
 .pb-share { display: flex; align-items: flex-start; gap: var(--s3); font-size: var(--fs-base); }
 .pb-share input { margin-top: 3px; }
 .pb-pending { margin: var(--s3) 0 0; }
+
+/* A community admin's review list (CommunityReview.tsx), above the questions. */
+.pb-review-title { margin: 0 0 var(--s3); font-size: var(--fs-md); }
+.pb-review-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s4); }
+.pb-review-item { display: grid; gap: var(--s2); padding-bottom: var(--s4); border-bottom: 1px solid var(--line); }
+.pb-review-item:last-child { padding-bottom: 0; border-bottom: 0; }
+.pb-review-item p { margin: 0; }

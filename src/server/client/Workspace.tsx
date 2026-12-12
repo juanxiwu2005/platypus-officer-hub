@@ -15,6 +15,7 @@ import { AuthLayout } from "./AccountScreens"
 import type { ClubApi } from "./api"
 import { fill, serverCopy as c } from "./copy"
 import { playbookImportClient, type ImportRequest } from "./playbookImport"
+import { playbookCommunityClient } from "./playbookCommunity"
 import { ClubSync, POLL_MS, type SyncStatus } from "./sync"
 import "../../styles/index.css"
 
@@ -48,9 +49,10 @@ export function MoveCalendarLink({ sync }: { sync: Pick<ClubSync, "ownPersonId" 
   return null
 }
 
-export function Workspace({ state, sync, email, importRequest, onSignOut, onOtherClub }: WorkspaceData & {
+export function Workspace({ state, sync, email, importRequest, communityRequest, onSignOut, onOtherClub }: WorkspaceData & {
   email: string | null
   importRequest?: ImportRequest
+  communityRequest?: ImportRequest
   onSignOut: () => void
   onOtherClub: () => void
 }) {
@@ -81,7 +83,8 @@ export function Workspace({ state, sync, email, importRequest, onSignOut, onOthe
   // The top bar's Test pill (components/chrome/TestTools.tsx) reads ClubSync and shows only what the server allows.
   const session = useMemo(() => ({ email, menu: <AccountMenu email={email} onSignOut={onSignOut} />, test: sync, taskFiles: sync, assignmentMail: sync, submissionHistory: sync.submissionHistory,
     ...(importRequest ? { playbookImport: playbookImportClient(importRequest, () => sync.actingAs ? null : sync.clubId, () => sync.refresh()) } : {}),
-  }), [email, onSignOut, sync, importRequest])
+    ...(communityRequest ? { playbookCommunity: playbookCommunityClient(communityRequest, () => sync.actingAs ? null : sync.clubId) } : {}),
+  }), [email, onSignOut, sync, importRequest, communityRequest])
   if (closed) return <AuthLayout title={status.kind === "signin" ? c.sync.signin : c.sync.removed}>
     <button type="button" className="btn btn-primary server-submit" onClick={onSignOut}>
       {status.kind === "signin" ? c.sync.signInAgain : c.account.signOut}
