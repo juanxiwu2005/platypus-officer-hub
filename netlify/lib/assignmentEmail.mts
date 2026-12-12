@@ -1,13 +1,20 @@
 import { createHash } from "node:crypto"
 import { planTaskPath } from "../../src/reminders/planEntry.ts"
+import type { EmailEventRow } from "../../src/server/usage/contract.ts"
+import { mailRef } from "../../src/server/usage/mailRef.ts"
 import { rest, type SupabaseConfig } from "./supabase.mts"
 
 /**
  * Test-phase limits, each set only by its own Netlify variable and removed by deleting that variable (owner decision,
  * 2026-12-11): `allowlist` sends only to the listed addresses, `dailyCap` stops claiming work after that many accepted emails
  * in the last 24 hours, and `subjectPrefix` marks the subject line.
+ * `html` (PLATYPUS_MAIL_HTML=on, default off) adds an HTML body beside the plain text. Resend's open and click tracking, when
+ * turned on for the sending domain, works only on HTML emails; the text body is unchanged either way. Changing it while an
+ * email is being retried changes that email's envelope, so that one email stops as `envelope_changed` instead of sending.
  */
-interface MailConfig { key: string; from: string; origin: string; allowlist?: string[]; dailyCap?: number; subjectPrefix?: string }
+interface MailConfig {
+  key: string; from: string; origin: string; html: boolean; allowlist?: string[]; dailyCap?: number; subjectPrefix?: string
+}
 interface Lease { club_id: string; intent_key: string; lease_token: string; attempts: number; envelope_fingerprint: string | null }
 export interface Recipient {
   address: string; taskId: string; eventId: string | null
@@ -26,7 +33,7 @@ export function assignmentEmailConfig(env: (name: string) => string | undefined 
     if (url.protocol !== "https:" || url.username || url.password || url.pathname !== "/" || url.search || url.hash) return null
     origin = url.origin
   } catch { return null }
-  const config: MailConfig = { key, from, origin }
+  const config: MailConfig = { key, from, origin, html: env("PLATYPUS_MAIL_HTML")?.trim().toLowerCase() === "on" }
   // A test limit that is set but unreadable pauses the worker instead of sending without it.
   const allowlist = env("PLATYPUS_MAIL_ALLOWLIST")
   if (allowlist !== undefined) {
@@ -57,7 +64,12 @@ async function capacity(db: SupabaseConfig, mail: MailConfig, now: number): Prom
   return Math.max(0, Math.min(4, mail.dailyCap - sent.length))
 }
 
-export async function runAssignmentQueue(db: SupabaseConfig, mail: MailConfig, send: typeof fetch = fetch, now = Date.now()) {
+/**
+ * `record` (optional, best effort) stores a `sent` email event once Resend accepts an email (usage tracking,
+ * docs/usage-tracking/PLAN.md). Its errors never change the delivery outcome.
+ */
+export async function runAssignmentQueue(db: SupabaseConfig, mail: MailConfig, send: typeof fetch = fetch, now = Date.now(),
+  record?: (row: EmailEventRow) => Promise<unknown>) {
   const limit = await capacity(db, mail, now)
   if (limit === 0) return []
   const rpc = <T,>(name: string, body: object) => rest<T>(db, `rpc/${name}`, {
@@ -68,15 +80,20 @@ export async function runAssignmentQueue(db: SupabaseConfig, mail: MailConfig, s
     const id = { p_club: lease.club_id, p_intent: lease.intent_key, p_lease: lease.lease_token }
     const recipient = await rpc<Recipient | null>("assignment_mail_recipient", id)
     let delivery: Delivery
+    let sent: EmailEventRow | null = null
     if (!recipient) delivery = { outcome: "failed", error: "recipient_unavailable" }
     else if (mail.allowlist && !mail.allowlist.includes(recipient.address.trim().toLowerCase())) {
       delivery = { outcome: "failed", error: "not_on_test_allowlist" }
     } else {
-      const href = `${mail.origin}/#${planTaskPath(recipient.eventId, recipient.taskId)}`
+      // The ref is derived from the club and intent only, so every retry builds the same link, tags and fingerprint.
+      const ref = mailRef(lease.club_id, lease.intent_key)
+      const href = `${mail.origin}/?m=${ref}#${planTaskPath(recipient.eventId, recipient.taskId)}`
       const copy = assignmentEmailCopy(recipient, href, assignmentEmailVariant(lease.club_id, lease.intent_key))
+      const subject = `${mail.subjectPrefix ? `${mail.subjectPrefix} ` : ""}${copy.subject}`
       const envelope = JSON.stringify({
-        from: mail.from, to: [recipient.address], subject: `${mail.subjectPrefix ? `${mail.subjectPrefix} ` : ""}${copy.subject}`,
-        text: copy.text,
+        from: mail.from, to: [recipient.address], subject, text: copy.text,
+        ...(mail.html ? { html: assignmentEmailHtml({ subject, text: copy.text }, href) } : {}),
+        tags: [{ name: "kind", value: "task_assigned" }, { name: "ref", value: ref }],
       })
       const fingerprint = createHash("sha256").update(envelope).digest("hex")
       if (lease.envelope_fingerprint && lease.envelope_fingerprint !== fingerprint) {
@@ -85,13 +102,28 @@ export async function runAssignmentQueue(db: SupabaseConfig, mail: MailConfig, s
         const prepared = await rpc<boolean>("prepare_assignment_mail", { ...id, p_fingerprint: fingerprint })
         if (!prepared) return false
         delivery = await sendEmail(mail.key, `platypus/assignment/${lease.club_id}/${lease.intent_key}`, envelope, send)
+        if (delivery.outcome === "accepted") {
+          // recipient_id: assignment_mail_recipient does not return the outbox recipient id, so it is left empty here.
+          sent = {
+            type: "sent", ref, provider_id: delivery.id, club_id: lease.club_id, intent_key: lease.intent_key,
+            recipient_id: null, task_id: recipient.taskId, svix_id: null, link_kind: null, occurred_at: new Date().toISOString(),
+          }
+        }
       }
     }
-    return rpc<boolean>("finish_assignment_mail", {
-      ...id, p_outcome: delivery.outcome, p_provider_id: delivery.outcome === "accepted" ? delivery.id : null,
-      p_error: delivery.outcome === "accepted" ? null : delivery.error,
-      p_retry_seconds: delivery.outcome === "pending" ? Math.max(delivery.retrySeconds ?? 0, 30 * 2 ** lease.attempts) : null,
-    })
+    try {
+      return await rpc<boolean>("finish_assignment_mail", {
+        ...id, p_outcome: delivery.outcome, p_provider_id: delivery.outcome === "accepted" ? delivery.id : null,
+        p_error: delivery.outcome === "accepted" ? null : delivery.error,
+        p_retry_seconds: delivery.outcome === "pending" ? Math.max(delivery.retrySeconds ?? 0, 30 * 2 ** lease.attempts) : null,
+      })
+    } finally {
+      // Recorded after the outbox row is finished, so a slow or failing usage store never holds the lease or changes the outcome.
+      if (sent && record) {
+        const row = sent
+        await Promise.resolve().then(() => record(row)).catch(() => undefined)
+      }
+    }
   }))
 }
 
@@ -120,6 +152,30 @@ export const ASSIGNMENT_EMAIL_VARIANTS = 4
 
 export function assignmentEmailVariant(clubId: string, intentKey: string): number {
   return createHash("sha256").update(`${clubId}/${intentKey}`).digest()[0] % ASSIGNMENT_EMAIL_VARIANTS
+}
+
+const escapeHtml = (value: string) => value.replace(/[&<>"']/g, char =>
+  ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]!)
+
+/**
+ * A minimal HTML rendering of the same copy: one paragraph per text paragraph, line breaks kept, and the closing
+ * "Label: link" line as one link whose text is the label. Every value is escaped. No images, styles from elsewhere, or
+ * tracking pixel of our own; any open or click tracking is Resend's, set on the sending domain.
+ */
+export function assignmentEmailHtml(copy: { subject: string; text: string }, href: string): string {
+  const paragraphs = copy.text.split("\n\n").map(paragraph => {
+    const suffix = `: ${href}`
+    if (paragraph.endsWith(suffix) && !paragraph.includes("\n")) {
+      const label = paragraph.slice(0, -suffix.length).trim() || href
+      return `<p><a href="${escapeHtml(href)}">${escapeHtml(label)}</a></p>`
+    }
+    return `<p>${paragraph.split("\n").map(escapeHtml).join("<br>")}</p>`
+  })
+  return [
+    "<!doctype html>",
+    `<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${escapeHtml(copy.subject)}</title></head>`,
+    `<body style="font-family: Arial, Helvetica, sans-serif; font-size: 16px; line-height: 1.5">${paragraphs.join("")}</body></html>`,
+  ].join("\n")
 }
 
 const clean = (value: string | undefined, max: number) => {

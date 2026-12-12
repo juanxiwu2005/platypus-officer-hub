@@ -11,6 +11,8 @@ import { mutationHash, mutationReceipt, withMutationReceipt, withoutMutationRece
 import { allowsStagedTaskFile, requestedTaskFiles, type TaskFilesDb } from "./taskFiles"
 import { fallbackTaskExportSource, parseTaskExportRead, type TaskExportRead, type TaskExportSource } from "./personalTaskExport"
 import { PERSONAL_TASK_EXPORT_PAGE_SIZE, type PersonalTaskExportPage } from "../taskDetails/personalExportContracts"
+import type { UsageEventRow } from "./usage/contract"
+import { taskUsageEvents } from "./usage/taskEvents"
 
 /**
  * /api/club/* without the network (server migration step 1). netlify/functions/club.mts reads the request and passes the
@@ -91,6 +93,11 @@ export interface ClubDb {
    * the stored club (at `fromVersion`) is copied to a backup and the audit row names the tool. False when somebody saved first.
    */
   saveTestChange(clubId: string, fromVersion: number, state: DemoState, name: string, audit: TestAuditNote): Promise<boolean>
+  /**
+   * Usage tracking (docs/usage-tracking/PLAN.md): the task and action rows of an accepted /actions request. Best effort: called
+   * without waiting after the club is saved, and a failure never changes the reply. Absent: nothing is recorded.
+   */
+  recordUsage?(rows: UsageEventRow[]): Promise<void>
 }
 
 export interface Reply { status: number; body: unknown }
@@ -208,9 +215,10 @@ export async function handleClub(req: ClubRequest, db: ClubDb): Promise<Reply> {
       let refused: number[] = []
       let attachmentIds: string[] = []
       let missingSeat = false
-      const seen: { actor: Actor } = { actor: { ok: false } }
+      const seen: { actor: Actor; before?: DemoState; after?: DemoState; stored?: DemoState; replay?: boolean } = { actor: { ok: false } }
       const saved = await saveWith(db, clubId, (state, row) => {
         attachmentIds = []
+        seen.before = state; seen.stored = row.state; seen.after = undefined; seen.replay = false
         missingSeat = !state.people.some(person => person.id === member.person_id)
         if (missingSeat) return null
         // Test-mode member switching: an actAs the server does not allow refuses the whole request rather than running as the seat.
@@ -222,6 +230,7 @@ export async function handleClub(req: ClubRequest, db: ClubDb): Promise<Reply> {
           if (receipt) {
             if (receipt.hash !== hash) return null
             refused = receipt.refused
+            seen.replay = true
             return state
           }
         }
@@ -233,9 +242,10 @@ export async function handleClub(req: ClubRequest, db: ClubDb): Promise<Reply> {
         refused = atomic && r.refused.length ? actions.map((_, i) => i) : r.refused
         const next = refused.length === actions.length ? state : r.state
         if (next !== state) attachmentIds = [...new Set(r.attachedIds)]
-        return mutationId && hash && next !== state
+        seen.after = mutationId && hash && next !== state
           ? withMutationReceipt(next, { id: mutationId, userId: user.id, hash, refused, at: req.now }, state)
           : next
+        return seen.after
       }, req.now, () => ({
         ...note(member.person_id, actions.filter((_, i) => !refused.includes(i)).map(a => a.type), seen.actor),
         ...(attachmentIds.length ? { attachmentIds } : {}),
@@ -245,6 +255,14 @@ export async function handleClub(req: ClubRequest, db: ClubDb): Promise<Reply> {
       if (saved === "revoked") return fail("not_member")
       if (saved === "refused") return fail(missingSeat ? "not_member" : "invalid")
       if (!saved) return fail("busy")
+      // Usage rows only for a change this request wrote for the member's own seat: not a replayed mutation, not member switching.
+      if (db.recordUsage && seen.actor.ok && !seen.actor.actingAs && !seen.replay && seen.before && seen.after
+        && seen.after !== seen.stored && saved.row.state === seen.after) {
+        recordUsage(db, seen.before, seen.after, {
+          userId: user.id, clubId, personId: member.person_id, now: req.now,
+          actionTypes: actions.filter((_, i) => !refused.includes(i)).map(a => a.type),
+        })
+      }
       return ok({ ok: true, snapshot: snapshot(saved.row, user.id, member.person_id, gateFor(req, saved.row), seen.actor, req.now, db), refused } satisfies ActionsResponse)
     }
     case "create": {
@@ -279,6 +297,17 @@ export async function handleClub(req: ClubRequest, db: ClubDb): Promise<Reply> {
     }
     case "test_reset": case "test_fresh": case "test_clock":
       return testTool(req, db, user.id)
+  }
+}
+
+/** Best effort and not awaited: computing or storing usage rows never delays or changes the reply. */
+function recordUsage(db: ClubDb, before: DemoState, after: DemoState, ctx: Parameters<typeof taskUsageEvents>[2]) {
+  try {
+    const rows = taskUsageEvents(before, after, ctx)
+    if (!rows.length || !db.recordUsage) return
+    void Promise.resolve(db.recordUsage(rows)).catch(() => console.error("usage recording failed"))
+  } catch {
+    console.error("usage recording failed")
   }
 }
 

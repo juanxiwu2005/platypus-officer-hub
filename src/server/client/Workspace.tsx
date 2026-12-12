@@ -17,6 +17,8 @@ import { fill, serverCopy as c } from "./copy"
 import { playbookImportClient, type ImportRequest } from "./playbookImport"
 import { playbookCommunityClient } from "./playbookCommunity"
 import { ClubSync, POLL_MS, type SyncStatus } from "./sync"
+import { startUsageTracker, usageSender } from "./usageTracker"
+import { BUILD_INFO } from "../../lib/buildInfo"
 import "../../styles/index.css"
 
 export interface WorkspaceData { state: DemoState; sync: ClubSync }
@@ -49,10 +51,32 @@ export function MoveCalendarLink({ sync }: { sync: Pick<ClubSync, "ownPersonId" 
   return null
 }
 
-export function Workspace({ state, sync, email, importRequest, communityRequest, onSignOut, onOtherClub }: WorkspaceData & {
+/**
+ * Usage tracking for the club pilot (src/server/client/usageTracker.ts): started once for the signed-in member's workspace. Events wait
+ * until the club exists and are dropped while the president views the club as another member. Renders nothing.
+ */
+export function UsageTracking({ sync, token }: { sync: Pick<ClubSync, "clubId" | "actingAs">; token: () => Promise<string | null> }) {
+  const latest = useRef(token)
+  latest.current = token
+  useEffect(() => {
+    try {
+      const version = BUILD_INFO.commit === "unknown" ? BUILD_INFO.version : `${BUILD_INFO.version}+${BUILD_INFO.commit.slice(0, 7)}`
+      return startUsageTracker({
+        send: usageSender(() => latest.current()), clubId: () => sync.clubId, paused: () => !!sync.actingAs, appVersion: version,
+      })
+    } catch {
+      return undefined
+    }
+  }, [sync])
+  return null
+}
+
+export function Workspace({ state, sync, email, importRequest, communityRequest, usageToken, onSignOut, onOtherClub }: WorkspaceData & {
   email: string | null
   importRequest?: ImportRequest
   communityRequest?: ImportRequest
+  /** The signed-in account's access token for /api/usage. Absent: no usage tracking. */
+  usageToken?: () => Promise<string | null>
   onSignOut: () => void
   onOtherClub: () => void
 }) {
@@ -93,6 +117,8 @@ export function Workspace({ state, sync, email, importRequest, communityRequest,
   return <ServerSessionContext.Provider value={session}>
     <StoreProvider initial={state} initialLog={[]} remote={sync}>
       <MoveCalendarLink sync={sync} />
+      {/* Before the router, so its UI listener exists before UiLogger records the first page. */}
+      {usageToken && <UsageTracking sync={sync} token={usageToken} />}
       <SettingsDraftBoundary sync={sync}>
         <HashRouter>
           <UiLogger />

@@ -16,6 +16,7 @@ import type { DemoState, Role, RoleFunction } from "../data/types"
 import type { ActionsResponse, BootstrapResponse, ClubSnapshot, LoadResponse, MeResponse, TestToolResponse } from "./contract"
 import { arizonaToday, catchUpToday, dateIn, newClub } from "./core"
 import { handleTaskFile, type TaskFileRow, type TaskFilesDb } from "./taskFiles"
+import type { UsageEventRow } from "./usage/contract"
 import { handleClub, SAVE_ATTEMPTS, type AuditNote, type ClubDb, type ClubOp, type ClubRow, type CreateOutcome, type JoinOutcome, type MemberRow, type TestAuditNote } from "./handler"
 
 // Server migration step 1 (docs/server-migration/PLAN.md): the club API with an in-memory database.
@@ -1171,5 +1172,71 @@ describe("automatic reminder activation", () => {
     const results = await Promise.all([post([current], NOW + 60_000), post([current], NOW + 60_000)])
     expect(results.map(result => (result.body as ActionsResponse).refused.length).sort()).toEqual([0, 1])
     expect(db.clubs.get(clubId)!.state.reminderRuntime!.deliveries).toMatchObject([{ outcome: "simulated", via: "automatic" }])
+  })
+})
+
+describe("usage rows from accepted actions (docs/usage-tracking/PLAN.md)", () => {
+  const make: Action = { type: "createTasks", id: "usage-fixture", sentence: "Check the fictional sign-in sheet", tasks: [
+    { title: "Check the fictional sign-in sheet", ownerId: "p-c-vpf", eventId: null },
+  ], date: TODAY, buffered: false }
+
+  it("records task and action rows for an accepted request, without any title", async () => {
+    const { db, clubId } = await withClub()
+    const recordUsage = vi.fn(async (_rows: UsageEventRow[]) => {})
+    Object.assign(db, { recordUsage })
+    const reply = await call(db, "actions", "t-pres", { clubId, actions: [make] })
+    expect(reply.body).toMatchObject({ ok: true, refused: [] })
+    expect(recordUsage).toHaveBeenCalledTimes(1)
+    const rows = recordUsage.mock.calls[0][0]
+    expect(rows.map(r => r.event)).toEqual(expect.arrayContaining(["action", "task_created", "task_assigned"]))
+    expect(rows.find(r => r.event === "action")).toMatchObject({ user_id: "pres", club_id: clubId, person_id: "p-c-pres", props: { type: "createTasks" } })
+    expect(rows.find(r => r.event === "task_created")).toMatchObject({ task_id: "usage-fixture:0" })
+    expect(JSON.stringify(rows)).not.toContain("sign-in sheet")
+  })
+
+  it("records nothing for a refused request, a request that changed nothing, or a replayed mutation", async () => {
+    const { db, clubId } = await withClub()
+    const recordUsage = vi.fn(async (_rows: UsageEventRow[]) => {})
+    Object.assign(db, { recordUsage })
+    // Refused as a whole: member switching is off.
+    expect((await call(db, "actions", "t-pres", { clubId, actions: [make], actAs: "p-c-doe" })).status).toBe(400)
+    // Every action refused: an unknown task.
+    const unknown: Action = { type: "sendTaskEmail", nodeId: "missing-task" }
+    expect((await call(db, "actions", "t-pres", { clubId, actions: [unknown] })).body).toMatchObject({ refused: [0] })
+    expect(recordUsage).not.toHaveBeenCalled()
+    const mutationId = "abcdefab-1234-4234-8234-abcdefabcdef"
+    await call(db, "actions", "t-pres", { clubId, actions: [make], mutationId })
+    expect(recordUsage).toHaveBeenCalledTimes(1)
+    await call(db, "actions", "t-pres", { clubId, actions: [make], mutationId })
+    expect(recordUsage).toHaveBeenCalledTimes(1)
+  })
+
+  it("records nothing while the president acts as another member", async () => {
+    const { db, clubId } = await withClub()
+    await call(db, "join", "t-emery", { invite: INVITE, person: "p-c-doe" })
+    const recordUsage = vi.fn(async (_rows: UsageEventRow[]) => {})
+    Object.assign(db, { recordUsage })
+    const me = db.clubs.get(clubId)!.state.people.find(p => p.id === "p-c-doe")!
+    const reply = await call(db, "actions", "t-pres", { clubId, actions: [{ type: "saveProfile", personId: "p-c-doe", patch: { ...me, name: "Emery Test" } }], actAs: "p-c-doe" }, undefined, NOW, true)
+    expect(reply.body).toMatchObject({ ok: true, refused: [] })
+    expect(recordUsage).not.toHaveBeenCalled()
+  })
+
+  it("answers as usual when recording fails or throws", async () => {
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {})
+    for (const recordUsage of [
+      vi.fn(async () => { throw new Error("database text that must not leak") }),
+      vi.fn(() => { throw new Error("thrown at once") }),
+    ]) {
+      const { db, clubId } = await withClub()
+      Object.assign(db, { recordUsage })
+      const reply = await call(db, "actions", "t-pres", { clubId, actions: [make] })
+      expect(reply).toMatchObject({ status: 200, body: { ok: true, refused: [] } })
+      expect(recordUsage).toHaveBeenCalledTimes(1)
+      expect(db.clubs.get(clubId)!.state.nodes.some(n => n.id === "usage-fixture:0")).toBe(true)
+    }
+    await new Promise(resolve => setTimeout(resolve, 0))
+    expect(errors.mock.calls.flat().join(" ")).not.toContain("database text")
+    errors.mockRestore()
   })
 })

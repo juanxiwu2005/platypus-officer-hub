@@ -93,4 +93,47 @@ describe("server startup", () => {
     expect(fetcher).not.toHaveBeenCalled()
     expect(fake.finishWorkspace).not.toHaveBeenCalled()
   })
+
+  it("opens the admin page on #/admin without loading a club, and returns to the workspace from its link", async () => {
+    fake.start.mockResolvedValue(signedIn)
+    window.location.hash = "#/admin"
+    const fetcher = vi.fn(async (url: string) => url.startsWith("/api/admin/usage")
+      ? new Response(JSON.stringify({ ok: false, reason: "not_admin", message: "x" }), { status: 403 })
+      : boot({ clubId: "fictional-club" }))
+    vi.stubGlobal("fetch", fetcher)
+
+    render(<ServerRoot config={config} />)
+
+    expect((await screen.findByTestId("admin-denied")).textContent).toBe(c.admin.notAdmin)
+    expect(fetcher).toHaveBeenCalledExactlyOnceWith("/api/admin/usage?view=me", expect.objectContaining({
+      headers: { authorization: "Bearer fictional-token-for-tests" },
+    }))
+    expect(fake.finishWorkspace).not.toHaveBeenCalled()
+
+    await act(async () => {
+      window.location.hash = "#/"
+      window.dispatchEvent(new HashChangeEvent("hashchange"))
+    })
+    await screen.findByText("Test workspace is ready")
+    expect(fetcher).toHaveBeenLastCalledWith("/api/club/bootstrap", expect.anything())
+  })
+
+  it("switches from the open workspace to the admin page when the address changes to #/admin", async () => {
+    fake.start.mockResolvedValue(signedIn)
+    const fetcher = vi.fn(async (url: string) => url.startsWith("/api/admin/usage")
+      ? new Response(JSON.stringify({ ok: false, reason: "not_admin", message: "x" }), { status: 403 })
+      : boot({ clubId: "fictional-club" }))
+    vi.stubGlobal("fetch", fetcher)
+
+    render(<ServerRoot config={config} />)
+    await screen.findByText("Test workspace is ready")
+    const stop = fake.finishWorkspace.mock.results[0].value.sync.stop
+
+    await act(async () => {
+      window.location.hash = "#/admin"
+      window.dispatchEvent(new HashChangeEvent("hashchange"))
+    })
+    await screen.findByTestId("admin-denied")
+    expect(stop).toHaveBeenCalled()
+  })
 })

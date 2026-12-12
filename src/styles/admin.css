@@ -1,0 +1,60 @@
+/* The platform owner's usage page (#/admin, src/server/client/AdminDashboard.tsx). Existing tokens only; no motion. */
+.admin-page { min-height: 100vh; min-height: 100dvh; background: var(--bg); color: var(--ink); }
+.admin-main { box-sizing: border-box; max-width: 1200px; margin: 0 auto; padding: var(--s7) var(--s6); display: grid; gap: var(--s6); }
+.admin-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s5); }
+.admin-head h1 { font-size: var(--fs-2xl); }
+.admin-muted { color: var(--muted); font-size: var(--fs-sm); }
+.admin-sr {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0;
+}
+
+.admin-card {
+  box-sizing: border-box; min-width: 0; display: grid; gap: var(--s5); align-content: start; padding: var(--s6);
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg);
+}
+.admin-card h2 { font-size: var(--fs-lg); }
+.admin-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s6); }
+.admin-wide { grid-column: 1 / -1; }
+
+.admin-filters { display: flex; flex-wrap: wrap; align-items: end; gap: var(--s5) var(--s6); }
+.admin-field { display: grid; gap: var(--s2); }
+.admin-field label { font-size: var(--fs-sm); font-weight: 600; }
+.admin-check { display: inline-flex; align-items: center; gap: var(--s4); min-height: var(--control-h); font-size: var(--fs-md); cursor: pointer; }
+.admin-downloads { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s4); }
+.admin-download-note:empty { display: none; }
+
+.admin-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: var(--s5); margin: 0; }
+.admin-tile { padding: var(--s5); background: var(--surface-2); border-radius: var(--r-md); display: grid; gap: var(--s2); }
+.admin-tile dt { font-size: var(--fs-sm); color: var(--muted); }
+.admin-tile dd { margin: 0; font-size: var(--fs-2xl); font-weight: 600; font-variant-numeric: tabular-nums; }
+
+.admin-scroll { overflow-x: auto; }
+.admin-table th[scope="row"] { font-weight: 600; text-align: left; color: var(--ink); white-space: nowrap; }
+.admin-table td { font-variant-numeric: tabular-nums; }
+
+.admin-bars { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s4); }
+.admin-bars li { display: grid; grid-template-columns: minmax(0, 10rem) minmax(0, 1fr) auto; align-items: center; gap: var(--s5); font-size: var(--fs-sm); }
+.admin-bar-label { overflow-wrap: anywhere; }
+.admin-bar-track { display: block; height: var(--s5); background: var(--surface-2); border-radius: var(--r-xs); overflow: hidden; }
+.admin-bar-fill { display: block; height: 100%; background: var(--accent); border-radius: var(--r-xs); }
+.admin-bar-value { font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+.admin-heat { display: grid; grid-template-columns: auto repeat(24, minmax(0, 1fr)); gap: var(--s1); font-size: var(--fs-xs); color: var(--muted); }
+.admin-heat-row { display: contents; }
+.admin-heat-day { padding-right: var(--s3); }
+.admin-heat-hour { text-align: left; }
+.admin-heat-cell {
+  --heat: 0;
+  aspect-ratio: 1; min-height: var(--s5); border-radius: var(--r-xs);
+  background: color-mix(in srgb, var(--accent) calc(var(--heat) * 100%), var(--surface-2));
+}
+.admin-details summary { cursor: pointer; color: var(--accent-ink); font-size: var(--fs-sm); }
+.admin-heat-table td, .admin-heat-table th { height: auto; padding: var(--s1) var(--s3); }
+
+@media (max-width: 760px) {
+  .admin-main { padding: var(--s6) var(--s5); }
+  .admin-grid { grid-template-columns: minmax(0, 1fr); }
+  .admin-bars li { grid-template-columns: minmax(0, 1fr) auto; }
+  .admin-bar-track { grid-column: 1 / -1; grid-row: 2; }
+  .admin-heat-hour { visibility: hidden; }
+}

@@ -30,8 +30,12 @@ type Phase =
   /** One club per account: joining (`join`) or creating another club was refused because this account already has one. */
   | { kind: "otherClub"; email: string | null; join: boolean }
   | ({ kind: "ready"; email: string | null; Workspace: typeof import("./Workspace").Workspace } & WorkspaceData)
+  /** The platform owner's usage page (#/admin). The server decides who may read it; anyone else sees a short refusal. */
+  | { kind: "admin"; Admin: typeof import("./AdminDashboard").AdminDashboard }
 
 export const CLUB_KEY = "platypus.server.club"
+const ADMIN_HASH = "#/admin"
+const isAdminHash = () => window.location.hash.startsWith(ADMIN_HASH)
 
 const welcomeHash = (invite: string, person: string) => `#/welcome/member/invitation?invite=${encodeURIComponent(invite)}&person=${encodeURIComponent(person)}`
 const openSeat = (seats: SeatsResponse, person: string | null | undefined) => person && seats.seats.some(s => s.personId === person) ? person : null
@@ -41,6 +45,7 @@ export function ServerRoot({ config }: { config: ServerConfig }) {
   const auth = useMemo(() => createAuth(config), [config])
   const api = useMemo(() => clubApi(() => auth.token(), "/api/club", () => auth.refresh()), [auth])
   const [phase, setPhase] = useState<Phase>({ kind: "starting" })
+  const usageToken = useCallback(() => auth.token(), [auth])
   // The AI endpoints answer only signed-in club members in server mode (netlify/lib/aiAccess.mts); /api calls carry the token.
   useEffect(() => { setApiToken(() => auth.token()); return () => setApiToken(null) }, [auth])
 
@@ -118,6 +123,11 @@ export function ServerRoot({ config }: { config: ServerConfig }) {
       if (signal.aborted) return
       if (session.signedIn && session.recovery) { clearSettingsDrafts(); setPhase({ kind: "recovery" }); return }
       if (session.signedIn) restorePage()
+      if (session.signedIn && isAdminHash()) {
+        const { AdminDashboard } = await import("./AdminDashboard")
+        if (!signal.aborted) setPhase({ kind: "admin", Admin: AdminDashboard })
+        return
+      }
       const address = inviteInAddress(window.location.hash)
       const pending = readPendingJoin()
       if (!session.signedIn) {
@@ -165,6 +175,18 @@ export function ServerRoot({ config }: { config: ServerConfig }) {
     return () => { off(); invalidate() }
   }, [auth, begin, invalidate])
 
+  // Opening #/admin from a signed-in screen, or leaving it, restarts so the right screen opens (and the workspace sync stops).
+  const kind = useRef(phase.kind)
+  useEffect(() => { kind.current = phase.kind }, [phase.kind])
+  useEffect(() => {
+    const changed = () => {
+      const now = kind.current
+      if (now === "admin" ? !isAdminHash() : isAdminHash() && (now === "ready" || now === "choose" || now === "otherClub")) void begin()
+    }
+    window.addEventListener("hashchange", changed)
+    return () => window.removeEventListener("hashchange", changed)
+  }, [begin])
+
   const signOut = useCallback(async () => {
     const signal = nextOperation()
     clearSettingsDrafts()
@@ -183,6 +205,7 @@ export function ServerRoot({ config }: { config: ServerConfig }) {
   </AuthLayout>
   if (phase.kind === "otherClub") return <OneClub email={phase.email} join={phase.join} onSignOut={() => void signOut()}
     onOpen={() => { window.location.hash = "#/"; void begin() }} />
+  if (phase.kind === "admin") return <phase.Admin token={() => auth.token()} />
   if (phase.kind === "recovery") return <SetPassword auth={auth} onDone={() => void begin()} />
   if (phase.kind === "signin") {
     const seat = phase.seat
@@ -218,7 +241,7 @@ export function ServerRoot({ config }: { config: ServerConfig }) {
       try { await joinSeat(signal, phase.invite, phase.person, phase.email, () => void begin()) }
       catch (e) { if (!signal.aborted) setPhase({ ...phase, error: shown(e) }) }
     }} />
-  return <phase.Workspace state={phase.state} sync={phase.sync} email={phase.email} importRequest={api.playbookImport} communityRequest={api.playbookCommunity} onSignOut={() => void signOut()}
+  return <phase.Workspace state={phase.state} sync={phase.sync} email={phase.email} importRequest={api.playbookImport} communityRequest={api.playbookCommunity} usageToken={usageToken} onSignOut={() => void signOut()}
     onOtherClub={() => {
       invalidate()
       setPhase({ kind: "otherClub", email: phase.email, join: false })

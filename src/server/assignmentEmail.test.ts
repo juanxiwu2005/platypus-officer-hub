@@ -1,9 +1,14 @@
 // @vitest-environment node
 import { afterEach, describe, expect, it, vi } from "vitest"
-import { ASSIGNMENT_EMAIL_VARIANTS, assignmentEmailConfig, assignmentEmailCopy, assignmentEmailVariant, runAssignmentQueue } from "../../netlify/lib/assignmentEmail.mts"
+import {
+  ASSIGNMENT_EMAIL_VARIANTS, assignmentEmailConfig, assignmentEmailCopy, assignmentEmailHtml, assignmentEmailVariant, runAssignmentQueue,
+} from "../../netlify/lib/assignmentEmail.mts"
+import type { EmailEventRow } from "./usage/contract.ts"
+import { mailRef } from "./usage/mailRef.ts"
 
 const db = { url: "https://fictional.supabase.co", key: "sb_secret_fixture" }
-const mail = { key: "re_fixture", from: "Platypus <officers@example.test>", origin: "https://club.example.test" }
+const mail = { key: "re_fixture", from: "Platypus <officers@example.test>", origin: "https://club.example.test", html: false }
+const ref = mailRef("test-club", "task-intent")
 const lease = { club_id: "test-club", intent_key: "task-intent", lease_token: "test-lease", attempts: 1, envelope_fingerprint: null as string | null }
 const recipient = { address: "verified@example.test", taskId: "task 1", eventId: null }
 const accepted = () => Response.json({ id: "provider-fixture" })
@@ -47,7 +52,7 @@ describe("assignment email queue", () => {
       expect(new Headers(options?.headers).get("idempotency-key")).toBe("platypus/assignment/test-club/task-intent")
       const envelope = JSON.parse(String(options?.body))
       expect(envelope.to).toEqual([recipient.address])
-      expect(envelope.text).toContain("https://club.example.test/#/events?node=task+1")
+      expect(envelope.text).toContain(`https://club.example.test/?m=${ref}#/events?node=task+1`)
       return accepted()
     })
     expect(await runAssignmentQueue(db, mail, send)).toEqual([{ status: "fulfilled", value: true }])
@@ -83,6 +88,68 @@ describe("assignment email queue", () => {
     expect(assignmentEmailConfig(name => name === "PLATYPUS_MAIL_ALLOWLIST" ? "not-an-address" : get(name))).toBeNull()
     expect(assignmentEmailConfig(name => name === "PLATYPUS_MAIL_SUBJECT_PREFIX" ? "x".repeat(41) : get(name))).toBeNull()
     expect(assignmentEmailConfig(name => name === "PLATYPUS_MAIL_ALLOWLIST" ? "" : get(name))?.allowlist).toEqual([])
+  })
+
+  it("turns the HTML body on only with PLATYPUS_MAIL_HTML=on", () => {
+    const env: Record<string, string> = { PLATYPUS_ASSIGNMENT_EMAIL: "on", RESEND_API_KEY: mail.key, PLATYPUS_MAIL_FROM: mail.from, PLATYPUS_MAIL_ORIGIN: mail.origin }
+    expect(assignmentEmailConfig(name => env[name])?.html).toBe(false)
+    expect(assignmentEmailConfig(name => name === "PLATYPUS_MAIL_HTML" ? "yes" : env[name])?.html).toBe(false)
+    expect(assignmentEmailConfig(name => name === "PLATYPUS_MAIL_HTML" ? "on" : env[name])?.html).toBe(true)
+  })
+
+  it("tags the email with its kind and ref, links with the ref, and keeps the envelope identical across retries", async () => {
+    expect(ref).toMatch(/^[a-f0-9]{16}$/)
+    const envelopes: string[] = []
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      outbox()
+      await runAssignmentQueue(db, mail, vi.fn<typeof fetch>(async (_url, options) => { envelopes.push(String(options?.body)); return accepted() }))
+    }
+    expect(envelopes[0]).toBe(envelopes[1])
+    const envelope = JSON.parse(envelopes[0])
+    expect(envelope.tags).toEqual([{ name: "kind", value: "task_assigned" }, { name: "ref", value: ref }])
+    expect(envelope.text).toContain(`https://club.example.test/?m=${ref}#/`)
+    expect(envelope).not.toHaveProperty("html")
+  })
+
+  it("adds an escaped HTML body with the task link when HTML is on", async () => {
+    outbox({ recipient: { ...recipient, taskTitle: `<script>alert("x")</script> & "more"`, clubName: "Fictional <b>Club</b>" } as typeof recipient })
+    let html = ""
+    await runAssignmentQueue(db, { ...mail, html: true }, vi.fn<typeof fetch>(async (_url, options) => {
+      const envelope = JSON.parse(String(options?.body))
+      html = envelope.html
+      expect(envelope.text).not.toContain("<p>")
+      return accepted()
+    }))
+    expect(html).toContain(`<a href="https://club.example.test/?m=${ref}#/events?node=task+1">`)
+    expect(html.match(/<a /g)).toHaveLength(1)
+    expect(html).not.toMatch(/<script|<b>|<img|src=|url\(/i)
+    expect(html).toContain("&lt;script&gt;")
+    expect(html).toContain("Fictional &lt;b&gt;Club&lt;/b&gt;")
+  })
+
+  it("records a sent event only after the provider accepts the email, and ignores recorder failures", async () => {
+    const calls = outbox()
+    const rows: EmailEventRow[] = []
+    expect(await runAssignmentQueue(db, mail, vi.fn<typeof fetch>(async () => accepted()), Date.now(), async row => { rows.push(row) }))
+      .toEqual([{ status: "fulfilled", value: true }])
+    expect(calls.at(-1)?.name).toBe("finish_assignment_mail")
+    expect(rows).toEqual([{
+      type: "sent", ref, provider_id: "provider-fixture", club_id: "test-club", intent_key: "task-intent", recipient_id: null,
+      task_id: "task 1", svix_id: null, link_kind: null, occurred_at: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T.*Z$/),
+    }])
+
+    const record = vi.fn(async () => { throw new Error("usage store down") })
+    outbox()
+    await runAssignmentQueue(db, mail, vi.fn<typeof fetch>(async () => Response.json({ name: "rate_limit_exceeded" }, { status: 429 })), Date.now(), record)
+    outbox({ recipient: null })
+    await runAssignmentQueue(db, mail, vi.fn<typeof fetch>(async () => accepted()), Date.now(), record)
+    outbox()
+    await runAssignmentQueue(db, mail, vi.fn<typeof fetch>(async () => Response.json({ name: "validation_error" }, { status: 422 })), Date.now(), record)
+    expect(record).not.toHaveBeenCalled()
+    outbox()
+    expect(await runAssignmentQueue(db, mail, vi.fn<typeof fetch>(async () => accepted()), Date.now(), record))
+      .toEqual([{ status: "fulfilled", value: true }])
+    expect(record).toHaveBeenCalledOnce()
   })
 
   it("skips an address that is not on the test allowlist and marks the subject", async () => {
@@ -153,6 +220,18 @@ describe("assignment email copy", () => {
       expect(copy.text).toContain(href)
       expect(copy.text).not.toMatch(/undefined|null/)
       expect(copy.subject).not.toMatch(/undefined|null/)
+    }
+  })
+
+  it("renders the HTML body as escaped paragraphs with one descriptive task link", () => {
+    for (let variant = 0; variant < ASSIGNMENT_EMAIL_VARIANTS; variant += 1) {
+      const copy = assignmentEmailCopy({ ...full, taskTitle: `Fish & <chips>` }, href, variant)
+      const html = assignmentEmailHtml(copy, href)
+      expect(html).toMatch(/^<!doctype html>\n<html lang="en">/)
+      expect(html.match(/<a href="([^"]+)">([^<]+)<\/a>/)?.slice(1)).toEqual([href, expect.not.stringContaining("http")])
+      expect(html.match(/<a /g)).toHaveLength(1)
+      expect(html).not.toContain("<chips>")
+      expect(html).toContain("<br>")
     }
   })
 

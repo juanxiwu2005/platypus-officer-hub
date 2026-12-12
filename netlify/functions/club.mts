@@ -9,6 +9,8 @@ import { handleTaskFile } from "../../src/server/taskFiles.ts"
 import { boundedBody } from "../lib/playbookImportStorage.mts"
 import { supabaseTaskFiles } from "../lib/taskFileStorage.mts"
 import { assignmentEmailConfig } from "../lib/assignmentEmail.mts"
+import { supabaseUsageDb } from "../lib/usageStorage.mts"
+import { usageMode } from "../../src/server/usage/contract.ts"
 
 /**
  * Shared club storage (server migration step 1, docs/server-migration/PLAN.md): /api/club/me, /bootstrap, /load, /actions, /create, /join, /seats,
@@ -56,6 +58,18 @@ export default async (req: Request, context?: Context) => {
     db.assignmentEmail = assignmentEmail
     db.taskFileUploads = process.env[TASK_FILES_ENV] === "on"
     if (db.taskFileUploads || process.env[TASK_FILE_READS_ENV] === "on") db.taskFiles = supabaseTaskFiles(config)
+    // Usage tracking (docs/usage-tracking/PLAN.md): task and action rows of accepted /actions requests. The handler does not wait
+    // for this; waitUntil keeps the function running until the rows are stored. Before the migration is applied
+    // (PGRST202 / PGRST205), nothing is recorded and nothing is reported.
+    const mode = usageMode()
+    if (mode !== "off") db.recordUsage = rows => {
+      const stored = supabaseUsageDb(config).insertEvents(rows, mode).then(() => undefined, (e: unknown) => {
+        if (e instanceof SupabaseError && (e.code === "PGRST202" || e.code === "PGRST205")) return
+        console.error("usage recording failed")
+      })
+      context?.waitUntil?.(stored)
+      return stored
+    }
     if (fileRoute) {
       rateLimit(req)
       if (!db.taskFiles || !token) {
