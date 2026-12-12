@@ -14,7 +14,7 @@ import { boardItems, isOpenItem, waitingPhrase, type BoardItem } from "./board"
 import { PersonRow } from "./PersonRow"
 import { planTaskPath } from "./planEntry"
 import { isReminderRuntime } from "./runtime"
-import { hiddenAs, setArchived, setSeen, setSnoozed, useBoardMarks } from "./seen"
+import { hiddenAs, useBoardMarkActions, useBoardMarks } from "./seen"
 import { ArchiveIcon, SnoozeIcon } from "./boardIcons"
 import "./board.css"
 import "./digest-centre.css"
@@ -43,6 +43,7 @@ export default function BoardItemDetail({ id }: { id: string }) {
   const { person } = useViewer()
   const rail = useRail()
   const marks = useBoardMarks()
+  const { setSeen, setArchived, setSnoozed } = useBoardMarkActions()
   const seen = marks.seen
   const q = useMemo(() => reminderCentre(state), [state])
   const dc = useMemo(() => digestCentre(state, q), [state, q])
@@ -70,7 +71,7 @@ export default function BoardItemDetail({ id }: { id: string }) {
     if (!autoKey) return
     const timer = window.setTimeout(() => setSeen(autoKey, true), AUTO_READ_MS)
     return () => window.clearTimeout(timer)
-  }, [autoKey])
+  }, [autoKey, setSeen])
   const navRef = useRef<(step: number) => void>(() => {})
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {

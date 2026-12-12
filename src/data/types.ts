@@ -865,6 +865,8 @@ export interface DemoState {
   /** Server snapshot only: the people the lead may recognize this week. */
   weeklyRecognition?: string[]
   taskAccessGrants?: import("../reminders/accessContracts").TaskAccessGrant[]
+  /** Each person's read, archived and snoozed tiles on the Reminders board, by person id (src/reminders/marks.ts). */
+  reminderMarks?: Record<string, import("../reminders/marks").ReminderMarks>
   /** Versioned rule reminders; legacy saves require an explicit upgrade to complete-mail delivery. */
   reminderRuntime?: import("../reminders/contracts").ReminderRuntime
   /** Archived prototype snapshots: retained verbatim for export and future explicit recovery. */

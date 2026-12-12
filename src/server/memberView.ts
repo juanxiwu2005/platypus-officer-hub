@@ -167,6 +167,7 @@ export function memberView(state: DemoState, personId: string, ownerId = personI
       })),
       ...(book.weeklyLineDismissed?.[personId] ? { weeklyLineDismissed: { [personId]: book.weeklyLineDismissed[personId] } } : {}),
     } } : {}),
+    ...(state.reminderMarks?.[personId] ? { reminderMarks: { [personId]: state.reminderMarks[personId] } } : {}),
     ...(state.learning ? { learning: privateId && state.learning[privateId] ? { [privateId]: state.learning[privateId] } : {} } : {}),
   }
 }

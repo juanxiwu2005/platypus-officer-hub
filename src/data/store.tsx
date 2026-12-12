@@ -75,6 +75,7 @@ import { taskWorkActor } from "../taskDetails/authorization"
 import type { TaskAuthorization, TaskWorkInput } from "../taskDetails/contracts"
 import { updateTaskTarget, type TaskTargetInput } from "../taskDetails/targetDates"
 import { sameJson } from "../lib/sameJson"
+import { applyReminderMark, type ReminderMarkOp } from "../reminders/marks"
 
 /**
  * Demo store (v1.0): all data lives in this browser only (plan §11, decision 3).
@@ -216,6 +217,7 @@ export type Action =
   | { type: "reviewExtension"; id: string; approve: boolean }
   | { type: "advanceClock"; days: number }
   | { type: "markNoticeRead"; id: string }
+  | { type: "reminderMark"; op: ReminderMarkOp }
   | { type: "temporaryOwner"; entryId: string }
   | { type: "approveRecovery"; entryId: string }
   | { type: "issueOfficerGrant"; grant: OfficerGrant }
@@ -489,7 +491,7 @@ function coreReducer(state: DemoState, action: Action): DemoState {
   if (action.type === "completeSetup") return enableReminderPlan(next)
   // A reset demo or an imported file starts on the current reminder plan, like a loaded save (withCurrentReminders).
   if (action.type === "reset" || action.type === "replace") return withCurrentReminders(next)
-  if (!remindersEnabled(state) || ["reset", "replace", "enableReminderPlan", "upgradeReminderPlan", "reviewLegacyReminder", "recordReminderBatch", "recordReminderDigests", "advanceClock"].includes(action.type)) return next
+  if (!remindersEnabled(state) || ["reset", "replace", "enableReminderPlan", "upgradeReminderPlan", "reviewLegacyReminder", "recordReminderBatch", "recordReminderDigests", "advanceClock", "reminderMark"].includes(action.type)) return next
   const updated = action.type === "saveTaskWork" ? action.input.submit ? [action.nodeId] : [] : action.type === "claimTask" || action.type === "replyTask" || action.type === "updateTaskTarget" ? [action.nodeId]
     : action.type === "officerAction" && grant ? [grant.nodeId]
     : action.type === "taskAccessAction" && access?.scope === "owner" ? [access.nodeId]
@@ -782,6 +784,7 @@ function baseReducer(state: DemoState, action: Action): DemoState {
     case "replyTask": return replyToTask(state, action.nodeId, state.viewerId, action.reply, action.input)
     case "reviewExtension": return reviewExtension(state, action.id, action.approve)
     case "advanceClock": return canLead(state) ? state.reminderRuntime !== undefined ? advancePlannedClock(state, action.days) : advanceClock(state, action.days) : state
+    case "reminderMark": return applyReminderMark(state, action.op)
     case "markNoticeRead": return { ...state, notifications: state.notifications.map(n => n.id === action.id && n.recipientId === state.viewerId ? { ...n, read: true } : n) }
     case "temporaryOwner": {
       if (!can(state, "reminders.edit")) return state
