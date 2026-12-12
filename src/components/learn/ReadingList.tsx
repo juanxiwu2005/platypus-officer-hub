@@ -12,8 +12,6 @@ export interface ReadingItem {
   read: boolean
   /** The viewer opened its link (open first, 2026-11-30): only then may it be marked read. */
   opened?: boolean
-  /** Club-written text (a club link, or a changed school item): the research log gets fixed names and no address for it. */
-  custom?: boolean
 }
 export interface ReadingListProps {
   items: ReadingItem[]
@@ -43,17 +41,15 @@ export function ReadingList({ items, onToggle, onOpen, readOnly, handover }: Rea
       // An item with no link has nothing to open, so it is never locked.
       const locked = !item.read && !item.opened && !!item.href
       const hintId = `${hint}-${item.id}`
-      const logName = item.custom ? { "data-log-name": handover ? "I read this (club reading)" : "Mark read (club reading)" } : {}
-      const toggle = { "aria-pressed": item.read, disabled: locked, "aria-describedby": locked ? hintId : undefined, onClick: () => onToggle(item.id, !item.read), ...logName }
+      const toggle = { "aria-pressed": item.read, disabled: locked, "aria-describedby": locked ? hintId : undefined, onClick: () => onToggle(item.id, !item.read) }
       return <li key={item.id} className={item.read ? "is-read" : undefined} data-reading-id={item.id}>
         <span className="lp-reading-title">
           {item.href
-            ? <a href={item.href} target="_blank" rel="noopener noreferrer" aria-label={`${item.title} (opens in a new tab)`} onClick={opened(item.id)} onAuxClick={opened(item.id)}
-              {...(item.custom ? { "data-log-name": "Club reading", "data-log-href": "omit" } : {})}>{item.title}</a>
+            ? <a href={item.href} target="_blank" rel="noopener noreferrer" aria-label={`${item.title} (opens in a new tab)`} onClick={opened(item.id)} onAuxClick={opened(item.id)}>{item.title}</a>
             : item.title}
           {handover && item.why && <span className="lp-reading-why">{item.why}</span>}
         </span>
-        {!handover && item.why && <RevealTip label={`Why read ${item.title}`} logName={item.custom ? "Why read (club reading)" : undefined}>{item.why}</RevealTip>}
+        {!handover && item.why && <RevealTip label={`Why read ${item.title}`}>{item.why}</RevealTip>}
         {readOnly
           ? item.read && <span className="lp-read-state">{Icons.check}Read</span>
           : <span className="lp-read-act">

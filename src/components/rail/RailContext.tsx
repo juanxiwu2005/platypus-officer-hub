@@ -1,5 +1,4 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
-import { emitUi } from "../../lib/uiLog"
 import type { PlaybookAskContext } from "../../lib/playbookAsk"
 import type { NewTaskCreated } from "./NewTaskDetail"
 
@@ -124,15 +123,12 @@ export function RailProvider({ children }: { children: ReactNode }) {
     if (a instanceof HTMLElement && a !== document.body && !a.closest(".rail")) returnFocus.current = a
     else if (!detailOpen.current) returnFocus.current = null
     detailOpen.current = true
-    // Research log: what was opened (kind and id of fictional data), not its content.
-    emitUi("ui.details", { action: "open", kind: d.kind, id: "id" in d ? d.id : "eventId" in d ? d.eventId : null })
     setDetail(d)
     setTab("details")
     if (!openRef.current) openedForDetail.current = true
     setOpenState(true)
   }, [])
   const closeDetail = useCallback(() => {
-    if (detailOpen.current) emitUi("ui.details", { action: "close" })
     detailOpen.current = false
     const back = returnFocus.current
     returnFocus.current = null

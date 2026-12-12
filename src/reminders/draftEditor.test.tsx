@@ -6,7 +6,6 @@ import { RailProvider } from "../components/rail/RailContext"
 import { StoreProvider, reducer, useStore } from "../data/store"
 import { seedDemo } from "../data/seed"
 import type { DemoState, LogEntry, ReminderMode } from "../data/types"
-import { installEditCapture, installUiCapture, type UiEvent } from "../lib/uiLog"
 import Today from "../pages/Today"
 import { BoardDetails, closeDetails, openBand, openEmail } from "../test/boardHarness"
 import { clearDrafts } from "./draft"
@@ -217,32 +216,25 @@ describe("the editable email in a person's row", () => {
   })
 })
 
-describe("research logging", () => {
-  it("typed subject and body never reach the interaction log; buttons log fixed names", async () => {
-    const events: UiEvent[] = []
-    const stopClicks = installUiCapture(document, e => events.push(e), { trustedOnly: false })
-    const stopEdits = installEditCapture(document, e => events.push(e), { trustedOnly: false })
-    try {
-      show("review_then_auto")
-      await openRow("maya", "Maya Chen")
-      const secret = "SECRET-TYPED-LINE-73"
-      const subject = row("maya").getByRole("textbox", { name: "Subject" }) as HTMLInputElement
-      act(() => subject.focus())
-      type(subject, `Hello ${secret}`)
-      const body = bodyOf("maya")
-      act(() => body.focus())
-      type(body, `${body.value}\n${secret} body`)
-      type(body, body.value.replace(/\[Open task: [^\]]+\]/, ""))
-      for (const id of ["rq-draft-putback", "rq-draft-undo", "rq-draft-redo", "rq-draft-restore", "rq-draft-undo"]) fireEvent.click(row("maya").getByTestId(id))
-      await waitFor(() => expect((row("maya").getByRole("button", { name: "Simulate email for Maya" }) as HTMLButtonElement).disabled).toBe(false))
-      fireEvent.click(row("maya").getByRole("button", { name: "Simulate email for Maya" }), { detail: 1 })
-      await waitFor(() => expect(latest.reminderRuntime!.digests).toHaveLength(1), { timeout: 8000 })
-      expect(latest.reminderRuntime!.digests![0].body).toContain(secret)
-      const written = JSON.stringify([events, log()])
-      expect(written).not.toContain(secret)
-      expect(written).not.toContain("[Open task:")
-      expect(events.filter(e => e.type === "ui.edit").map(e => e.payload.field)).toEqual(expect.arrayContaining(["Subject", "Message"]))
-      expect(events.filter(e => e.type === "ui.click").map(e => e.payload.testid)).toEqual(expect.arrayContaining(["rq-draft-putback", "rq-draft-undo", "rq-draft-redo", "rq-draft-restore", "rq-person-send"]))
-    } finally { stopClicks(); stopEdits() }
+describe("the action log", () => {
+  it("typed subject and body never reach the log, also after sending", async () => {
+    show("review_then_auto")
+    await openRow("maya", "Maya Chen")
+    const secret = "SECRET-TYPED-LINE-73"
+    const subject = row("maya").getByRole("textbox", { name: "Subject" }) as HTMLInputElement
+    act(() => subject.focus())
+    type(subject, `Hello ${secret}`)
+    const body = bodyOf("maya")
+    act(() => body.focus())
+    type(body, `${body.value}\n${secret} body`)
+    type(body, body.value.replace(/\[Open task: [^\]]+\]/, ""))
+    for (const id of ["rq-draft-putback", "rq-draft-undo", "rq-draft-redo", "rq-draft-restore", "rq-draft-undo"]) fireEvent.click(row("maya").getByTestId(id))
+    await waitFor(() => expect((row("maya").getByRole("button", { name: "Simulate email for Maya" }) as HTMLButtonElement).disabled).toBe(false))
+    fireEvent.click(row("maya").getByRole("button", { name: "Simulate email for Maya" }), { detail: 1 })
+    await waitFor(() => expect(latest.reminderRuntime!.digests).toHaveLength(1), { timeout: 8000 })
+    expect(latest.reminderRuntime!.digests![0].body).toContain(secret)
+    const written = JSON.stringify(log())
+    expect(written).not.toContain(secret)
+    expect(written).not.toContain("[Open task:")
   })
 })

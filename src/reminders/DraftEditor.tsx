@@ -6,8 +6,7 @@ import "./draft-editor.css"
  * A plain, Gmail-like compose box for one person's reminder email (R-S0 §4): To (read only), Subject, the body, and a small
  * toolbar with Undo, Redo and Restore original. No formatting, attachments or CC. Platypus sends it in every mode (DECISIONS §7a).
  * Task links show as `[Open task: <title>]` tokens; a missing one is listed with one "Put back links" button.
- * What is typed stays in the in-memory draft (src/reminders/draft.ts); it is never logged (src/lib/uiLog.ts reads no
- * typed value, and every button here has a fixed name and data-testid).
+ * What is typed stays in the in-memory draft (src/reminders/draft.ts); it is never logged.
  */
 export default function DraftEditor({ draft, name }: { draft: ReminderDraft; name: string }) {
   const id = useId()

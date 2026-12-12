@@ -2,7 +2,6 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { HashRouter } from "react-router-dom"
 import App from "../../App"
 import { PilotAnalytics } from "../../pilot/PilotAnalytics"
-import { UiLogger } from "../../components/UiLogger"
 import { clearSettingsDrafts, discardForeignSettingsDrafts, SettingsDraftRecovery, tabSettingsDrafts } from "../../components/settings/draftRecovery"
 import { seedDemo } from "../../data/seed"
 import { StoreProvider, useStore } from "../../data/store"
@@ -101,7 +100,6 @@ export function Workspace({ state, sync, email, importRequest, communityRequest,
       <MoveCalendarLink sync={sync} />
       <SettingsDraftBoundary sync={sync}>
         <HashRouter>
-          <UiLogger />
           <AccountSetupGate sync={sync}>
             <PilotAnalytics clubId={sync.clubId} ownPersonId={sync.ownPersonId} actingAs={sync.actingAs}>
               <App />

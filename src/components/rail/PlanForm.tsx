@@ -21,7 +21,7 @@ import { initialWorkflowChoice, WorkflowTemplatePicker, type WorkflowChoice } fr
  * Review option B (Juanxi 2026-11-28): Review event drafts the event and the chat shows it in the change list, with what it
  * would make (tasks, people, first due date). Nothing is saved and nobody gets a task until Create event is pressed there.
  * Creating goes through the same store path as every reviewed change (draftChanges, then reviewChange "applied"), so
- * validation, permissions, the pinned workflow version and the research log are unchanged.
+ * validation, permissions, the pinned workflow version and the action log are unchanged.
  */
 
 type FormCard = Extract<ChatCard, { kind: "form" }>

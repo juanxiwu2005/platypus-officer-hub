@@ -299,8 +299,8 @@ function InvitePanel({ roleId }: { roleId: string }) {
       : legacyOn ? `Gmail draft requested on ${fmtShort(legacyOn)}. Delivery is unconfirmed.` : `Prepare an invitation for ${first}.`}</p>
     <p className="small muted">{localLinkNote}</p>
     <div className="action-row">
-      <a className="btn small btn-primary" href={composeUrl("email", body, subject, p.email)} target="_blank" rel="noopener noreferrer" data-log-name="handover-invite-email" onClick={() => setDraftRecipient(p.id)}>Open Gmail draft</a>
-      <button type="button" className="btn small" data-log-name="handover-invite-copy" onClick={copy}>{copied === "yes" ? "Copied" : "Copy link"}</button>
+      <a className="btn small btn-primary" href={composeUrl("email", body, subject, p.email)} target="_blank" rel="noopener noreferrer" onClick={() => setDraftRecipient(p.id)}>Open Gmail draft</a>
+      <button type="button" className="btn small" onClick={copy}>{copied === "yes" ? "Copied" : "Copy link"}</button>
       <button type="button" className="btn small" disabled={confirmedOn === state.today} onClick={() => {
         setSaveFailed(!tryDispatch({ type: "handoffAction", action: { kind: "invite", roleId } }))
       }}>I sent the invitation</button>

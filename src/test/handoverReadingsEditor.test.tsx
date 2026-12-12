@@ -133,12 +133,4 @@ describe("Handover readings editor", () => {
     expect(screen.queryByTestId("handover-readings-status")).toBeNull()
     expect(ids()).toEqual([...READING_IDS])
   })
-
-  it("gives the research log fixed names, never the club's titles or links", () => {
-    const s = seedDemo(undefined, "v2")
-    show({ ...s, org: { ...s.org, handoverReadings: [{ id: "club-1", title: "Fictional secret plan", url: "https://example.org/secret", kind: "club" }] } })
-    const row = rows()[0]
-    expect(within(row).getByRole("link").getAttribute("data-log-href")).toBe("omit")
-    for (const el of [within(row).getByRole("link"), ...within(row).getAllByRole("button")]) expect(el.getAttribute("data-log-name") ?? "", el.outerHTML).not.toMatch(/secret/i)
-  })
 })

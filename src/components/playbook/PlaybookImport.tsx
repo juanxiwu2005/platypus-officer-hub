@@ -217,7 +217,7 @@ function ImportEditor({ client, categories, questions, imports, onClose, returnF
   }
 
   return createPortal(<div className="pbi-backdrop">
-    <div className="pbi-panel" role="dialog" aria-modal="true" aria-labelledby={title} ref={box} data-ui-log="skip">
+    <div className="pbi-panel" role="dialog" aria-modal="true" aria-labelledby={title} ref={box}>
       <header className="pbi-header">
         <h2 id={title}>Import handoff</h2>
         <button type="button" className="btn small" ref={closeButton} onClick={onClose} disabled={busy || choosingSource}>Close</button>

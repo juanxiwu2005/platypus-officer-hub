@@ -13,9 +13,6 @@ import { CategorySelect, Chevron, Dots, focusSoon, KIND_LABEL, playbookDispatch,
  * row expands in place (AGENTS.md §6 Playbook exception) to a short list of its answers, each a button: a small bullet, the text,
  * and on the right the answer type (with "Reported" and the score on hover). Pressing an answer opens it in Details and marks it
  * selected; pressing it again clears both. Its answers are rendered only while the row is open, so closed rows add no words.
- *
- * Research log: the row's button, its Ask AI button and each answer carry `data-log-name`, so a press is logged by a fixed name and
- * the club's text never enters the log; their accessible names still name the question or the answer.
  */
 export function QuestionRow({ q, read, open, onToggle, onDelete, viewer, selectedId, onPick, showAll, onShowAll }: {
   q: PlaybookQuestion; read: boolean; open: boolean; onToggle: () => void; onDelete: () => void; viewer: PlaybookViewer
@@ -42,12 +39,12 @@ export function QuestionRow({ q, read, open, onToggle, onDelete, viewer, selecte
   }
   return <li className={`pb-q${read ? " is-read" : ""}${open ? " is-open" : ""}${menu.length ? " has-menu" : ""}`} data-testid="pb-question" data-question-id={q.id}>
     <div className="pb-q-head">
-      <button type="button" className="pb-q-btn" id={headId} data-log-name="Playbook question" aria-expanded={open} aria-controls={open ? `${headId}-answers` : undefined} onClick={() => { if (open) { setConfirming(false); setEditingQuestion(false) } onToggle() }}>
+      <button type="button" className="pb-q-btn" id={headId} aria-expanded={open} aria-controls={open ? `${headId}-answers` : undefined} onClick={() => { if (open) { setConfirming(false); setEditingQuestion(false) } onToggle() }}>
         <span className="pb-q-text">{q.text}</span>
         {!read && <span className="pb-new">New</span>}
         <Chevron />
       </button>
-      <button type="button" className="btn small icon-btn pb-ask" data-log-name="Playbook Ask AI" aria-label={`Ask AI about ${q.text}`} title="Ask AI" onClick={askAi}><Spark /></button>
+      <button type="button" className="btn small icon-btn pb-ask" aria-label={`Ask AI about ${q.text}`} title="Ask AI" onClick={askAi}><Spark /></button>
       {menu.length > 0 && <span className="pb-q-more"><MenuButton label={<Dots />} ariaLabel="More actions for this question" className="pb-icon pb-more" items={menu} /></span>}
     </div>
     {open && <Answers q={q} viewer={viewer} id={`${headId}-answers`} labelledBy={headId} onDelete={onDelete} selectedId={selectedId} onPick={onPick} showAll={showAll} onShowAll={onShowAll}
@@ -88,7 +85,7 @@ function Answers({ q, viewer, id, labelledBy, onDelete, selectedId, onPick, show
 function AnswerRow({ a, selected, onPick }: { a: PlaybookAnswer; selected: boolean; onPick: () => void }) {
   const { state } = useStore()
   const reported = a.kind !== "rule" && can(state, "reports.review") && reportsOn(state, a.id).length > 0
-  return <button type="button" className={`pb-ans${selected ? " is-selected" : ""}`} data-testid="pb-answer" data-kind={a.kind} data-answer-id={a.id} data-log-name="Playbook answer" aria-pressed={selected} onClick={onPick}>
+  return <button type="button" className={`pb-ans${selected ? " is-selected" : ""}`} data-testid="pb-answer" data-kind={a.kind} data-answer-id={a.id} aria-pressed={selected} onClick={onPick}>
     <span className="pb-ans-text">{a.text}</span>
     <span className="pb-ans-side">
       <span className="pb-hover">

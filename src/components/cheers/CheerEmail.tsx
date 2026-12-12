@@ -11,7 +11,7 @@ export const canSeeEmail = (s: DemoState, c: Cheer, viewerId: string): boolean =
 
 /** The small "Email" control: shows or hides the email text. Its log name is fixed, like every Cheers control. */
 export function EmailToggle({ open, onToggle, controls }: { open: boolean; onToggle: () => void; controls: string }) {
-  return <button type="button" className="ch-link" aria-expanded={open} aria-controls={controls} data-testid="cheer-email-toggle" data-log-name="cheer-email" onClick={onToggle}>Email</button>
+  return <button type="button" className="ch-link" aria-expanded={open} aria-controls={controls} data-testid="cheer-email-toggle" onClick={onToggle}>Email</button>
 }
 
 /** The text itself: the viewer's own email when they received it, else the first recipient's (each got it with their own name). */

@@ -3,7 +3,6 @@ import { NavLink } from "react-router-dom"
 import { useStore, useViewer, type TestToolRequest } from "../../data/store"
 import { getHealth, type Health } from "../../lib/api"
 import { addDays, daysBetween, fmtLong } from "../../lib/dates"
-import { currentTask, routeOf, STUDY_TASKS, taskMarks } from "../../lib/uiLog"
 import { useServerSession } from "../../server/session"
 import { useBts } from "../Bts"
 import { Avatar } from "../ui"
@@ -66,7 +65,7 @@ export function TestTools({ onNotice }: { onNotice: (message: string) => void })
   const server = useServerSession()
   const demo = !server
   const bridge = server?.test
-  const { state, dispatch, testTool, getLog, logUi } = useStore()
+  const { state, dispatch, testTool } = useStore()
   const { canNudge } = useViewer()
   const viewAs = useViewAs()
   const [open, setOpen] = useState(false)
@@ -79,8 +78,6 @@ export function TestTools({ onNotice }: { onNotice: (message: string) => void })
   const pill = useRef<HTMLButtonElement>(null)
   // Where focus goes when a confirm step is cancelled: the button that asked for it.
   const returnTo = useRef<string | null>(null)
-  // Study task markers (Phase 3, `ui.task`): which task is running comes from the log itself, so a reload keeps it.
-  const [task, setTask] = useState(() => currentTask(getLog())?.task ?? null)
   const [health, setHealth] = useState<Health | null>(null)
   const bts = useBts()
   useEffect(() => { if (demo) void getHealth().then(setHealth) }, [demo])
@@ -129,11 +126,6 @@ export function TestTools({ onNotice }: { onNotice: (message: string) => void })
     if (result.ok) done()
     else setError(result.message)
   }
-  const mark = (start: number | null) => {
-    taskMarks(getLog(), start, Date.now(), routeOf(window.location.hash).path).forEach(logUi)
-    setTask(currentTask(getLog())?.task ?? null)
-    done()
-  }
   const ask = (next: Confirming, from: string) => { returnTo.current = from; setError(""); setConfirming(next) }
   const run = async (request: TestToolRequest) => {
     setBusy(true); setError("")
@@ -159,7 +151,7 @@ export function TestTools({ onNotice }: { onNotice: (message: string) => void })
     <button type="button" ref={pill} className={`demo-pill test-pill${viewAs.me && viewAs.current !== viewAs.me ? " on" : ""}`} aria-haspopup="dialog" aria-expanded={open} aria-controls="test-tools-pop"
       onClick={() => (open ? close(true) : show())} data-testid="test-tools">
       <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 2h4M6.75 2v4.2L3.2 12.4A1.1 1.1 0 004.15 14h7.7a1.1 1.1 0 00.95-1.6L9.25 6.2V2M4.9 10h6.2" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" /></svg>
-      {words.pill} · <span data-testid="demo-date">{fmtLong(state.today)}</span>{demo && task !== null && <span className="demo-task" data-testid="demo-task"> · Task {task}</span>}
+      {words.pill} · <span data-testid="demo-date">{fmtLong(state.today)}</span>
     </button>
     <div className="menu test-pop" id="test-tools-pop" ref={pop} role="dialog" aria-labelledby="test-tools-title" hidden={!open}>
       <div className="test-head">
@@ -237,12 +229,6 @@ export function TestTools({ onNotice }: { onNotice: (message: string) => void })
       {error && <p className="small test-error" role="alert" data-testid="test-error">{error}</p>}
 
       {demo && <>
-        {/* Each press writes its own "ui.task" entry, so the page listener skips these buttons (data-ui-log="skip"). */}
-        <div className="menu-row study-tasks" role="group" aria-label="Study tasks" data-ui-log="skip" data-testid="study-tasks">
-          <span className="small">Study task</span>
-          {STUDY_TASKS.map(n => <button key={n} type="button" className="btn small" aria-label={`Start task ${n}`} aria-pressed={task === n} data-testid={`task-start-${n}`} onClick={() => mark(n)}>{n}</button>)}
-          <button type="button" className="btn small" aria-label="Task done" disabled={task === null} data-testid="task-done" onClick={() => mark(null)}>Done</button>
-        </div>
         {canNudge && <div className="menu-row" role="group" aria-label="Onboarding">
           <NavLink className="btn small" to="/welcome/start" onClick={() => close(false)}>Replay walkthrough</NavLink>
           <NavLink className="btn small" to="/welcome/test/president" data-testid="test-onboarding-president" onClick={() => close(false)}>Test Onboarding Page President</NavLink>
