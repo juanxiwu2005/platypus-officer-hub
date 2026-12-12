@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test"
 import AxeBuilder from "@axe-core/playwright"
 import { getWorkflowTemplates } from "../src/data/workflowTemplates"
 import { EVENT_STEPS } from "../src/engine/playbooks"
-import { closeRail, noOverflow } from "./helpers"
+import { closeRail, expandRunWorkflow, noOverflow } from "./helpers"
 import { addDays } from "../src/lib/dates"
 import type { DemoState } from "../src/data/types"
 
@@ -86,6 +86,7 @@ test("arbitrary team names survive reload and the preset still creates grouped P
   // The run reads as Settings → Workflow → Milestones; each team block carries a renamed team name.
   await expect(page.getByTestId("milestone-execution-chart")).toHaveCount(1)
   const runView = page.getByTestId("deadline-execution-view")
+  await expandRunWorkflow(page)
   const shownTeams = await runView.locator(".wfdv-block .wfdv-team").allTextContents()
   expect(shownTeams.length).toBeGreaterThan(0)
   expect(shownTeams.every(name => renamed.includes(name))).toBe(true)

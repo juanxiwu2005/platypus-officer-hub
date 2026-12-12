@@ -3,7 +3,7 @@ import { waitOn } from "./taskHelpers"
 import AxeBuilder from "@axe-core/playwright"
 import type { DemoState, StepTemplate, WorkflowMilestoneGraph, WorkflowTemplate } from "../src/data/types"
 import { getWorkflowTemplates } from "../src/data/workflowTemplates"
-import { noOverflow } from "./helpers"
+import { expandRunWorkflow, noOverflow } from "./helpers"
 import { openMenu, waitForDraftSave } from "./workflowLegacyHelpers"
 
 const ID = "milestone-browser-fixture"
@@ -136,6 +136,7 @@ test("saved two-day workflows open actual Plan tasks while day stations remain f
   expect(Object.fromEntries(tasks.map(node => [node.stepKey, node.clubDeadline]))).toEqual({ prepare: "2027-04-13", shared: "2027-04-15", between: "2027-04-16", after: "2027-04-19" })
   expect(tasks.some(node => ["__start__", "__end__", "__event__", "__event2__"].includes(node.stepKey ?? ""))).toBe(false)
   await expect(page.getByTestId("milestone-execution-chart")).toBeVisible()
+  await expandRunWorkflow(page)
   await expect(page.getByTestId("deadline-execution-view").locator("[data-testid^='flow-node-']")).toHaveCount(4)
   await expect(page.getByTestId("flow-event-day-2")).toContainText("Apr 17")
   await page.getByTestId("flow-event-day-2").click()
@@ -154,6 +155,7 @@ test("saved two-day workflows open actual Plan tasks while day stations remain f
   expect(state.nodes.find(node => node.id === shared.id)?.status).toBe("waiting")
   await expect(page.getByTestId("flow-event-day-2")).toContainText("Apr 17")
   await page.reload(); await closeRail(page)
+  await expandRunWorkflow(page)
   await page.getByTestId("flow-node-shared").scrollIntoViewIfNeeded()
   await expect(page.getByTestId("flow-node-shared")).toBeInViewport()
   await expect(page.getByTestId("flow-event-day-2")).toContainText("Apr 17")

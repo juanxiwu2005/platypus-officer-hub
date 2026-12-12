@@ -83,3 +83,15 @@ export async function ask(page: Page, text: string) {
   await page.locator("#ask-input").press("Enter")
 }
 export const noOverflow = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)
+
+/**
+ * Juanxi 2026-12-12: an event's deadline groups that are not due yet start folded. Open every group so a test can reach
+ * all of the run's tasks.
+ */
+export async function expandRunWorkflow(page: Page) {
+  const view = page.getByTestId("deadline-execution-view")
+  await view.waitFor()
+  const expand = view.getByRole("button", { name: "Expand all", exact: true })
+  if (await expand.count()) await expand.click()
+  await view.getByRole("button", { name: "Collapse all", exact: true }).waitFor()
+}

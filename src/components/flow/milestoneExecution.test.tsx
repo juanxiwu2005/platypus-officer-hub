@@ -4,7 +4,7 @@ import { MilestoneExecutionChart } from "./MilestoneExecutionChart"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import type { DemoState, Event, Node, StepTemplate, WorkflowMilestoneGraph } from "../../data/types"
 import { seedDemo } from "../../data/seed"
-import { projectMilestoneExecution } from "./milestoneExecution"
+import { openDeadlineGroups, projectMilestoneExecution } from "./milestoneExecution"
 import { milestoneSections } from "../workflowBuilder/views/deadlineLayout"
 
 export function milestoneExecutionFixture() {
@@ -126,6 +126,7 @@ describe("deadline-group activity chart", () => {
     render(<RailProvider><MilestoneExecutionChart state={state} eventId={event.id} sched={{ nodes: {}, events: {} }} forecast={{ nodes: {}, events: {} }} selectedId={null} onSelect={onSelect} /></RailProvider>)
     const view = screen.getByTestId("deadline-execution-view")
     expect(screen.queryByTestId("flow-chart")).toBeNull()
+    fireEvent.click(within(view).getByRole("button", { name: "Expand all" }))
     const shown = [...view.querySelectorAll<HTMLElement>("[data-testid^='execution-group-']")].map(group => [group.dataset.testid!.replace("execution-group-", ""), [...group.querySelectorAll<HTMLElement>("[data-step-id]")].map(task => task.dataset.stepId)])
     // Every day of the event shows with its date, as in Settings, even with no task due that day.
     expect(shown.filter(([, keys]) => keys.length)).toEqual(settings)
@@ -135,5 +136,63 @@ describe("deadline-group activity chart", () => {
     expect(screen.getByTestId("flow-node-prepare").textContent).toContain("Current prepare")
     fireEvent.click(screen.getByTestId("flow-node-prepare"))
     expect(onSelect).toHaveBeenCalledWith("actual:prepare")
+  })
+})
+
+describe("deadline groups fold around today", () => {
+  // Juanxi 2026-12-12: an event showed every task at once. Groups that are not due yet start folded; the current
+  // window and the next group stay open, and a click opens any other group.
+  const groups = [
+    { id: "t60", date: "2026-11-22", unfinished: true },
+    { id: "t30", date: "2026-12-22", unfinished: true },
+    { id: "t14", date: "2027-01-07", unfinished: true },
+    { id: "t0", date: "2027-01-21", unfinished: true },
+  ]
+
+  it("opens the current window and the next group, and the first two before the first date", () => {
+    expect([...openDeadlineGroups(groups, "2026-12-19")]).toEqual(["t60", "t30"])
+    expect([...openDeadlineGroups(groups, "2026-11-01")]).toEqual(["t60", "t30"])
+    expect([...openDeadlineGroups(groups.map(group => ({ ...group, unfinished: false })), "2027-01-21")]).toEqual(["t0"])
+  })
+
+  it("keeps an earlier group open while it has unfinished work", () => {
+    const done = groups.map(group => group.id === "t60" ? { ...group, unfinished: false } : group)
+    expect([...openDeadlineGroups(done, "2027-01-08")].sort()).toEqual(["t0", "t14", "t30"])
+    expect([...openDeadlineGroups(groups, "2027-01-08")].sort()).toEqual(["t0", "t14", "t30", "t60"])
+  })
+
+  function renderAt(today: string, doneKeys: string[] = []) {
+    const { state, event, graph } = milestoneExecutionFixture()
+    graph.deadlineGroups = [{ id: "group-early", offsetDays: -14 }, { id: "group-event-day", offsetDays: 0 }, { id: "group-after", offsetDays: 7 }]
+    graph.taskAnchors = { prepare: { eventDayId: "__event__", offsetDays: -14 }, check: { eventDayId: "__event__", offsetDays: -14 }, between: { eventDayId: "__event__", offsetDays: 0 }, after: { eventDayId: "__event2__", offsetDays: 6 } }
+    const nodes = state.nodes.map(node => ({ ...node, status: doneKeys.includes(node.stepKey ?? "") ? "done" as const : "accepted" as const }))
+    render(<RailProvider><MilestoneExecutionChart state={{ ...state, today, nodes }} eventId={event.id} sched={{ nodes: {}, events: {} }} forecast={{ nodes: {}, events: {} }} selectedId={null} onSelect={() => {}} /></RailProvider>)
+    const head = (groupId: string) => screen.getByTestId(`execution-block-events-${groupId}`).querySelector<HTMLElement>(".wfdv-block-head")!
+    return { view: screen.getByTestId("deadline-execution-view"), head }
+  }
+
+  it("folds groups that are not due yet and opens one on a click", () => {
+    const { view, head } = renderAt("2027-03-01")
+    expect(head("group-early").getAttribute("aria-expanded")).toBe("true")
+    expect(head("group-event-day").getAttribute("aria-expanded")).toBe("true")
+    expect(head("group-after").getAttribute("aria-expanded")).toBe("false")
+    expect(within(head("group-after")).getByText("1 task")).toBeTruthy()
+    expect(within(view).queryByTestId("flow-node-after")).toBeNull()
+    fireEvent.click(head("group-after"))
+    expect(head("group-after").getAttribute("aria-expanded")).toBe("true")
+    expect(within(view).getByTestId("flow-node-after")).toBeTruthy()
+    fireEvent.click(within(view).getByRole("button", { name: "Collapse all" }))
+    expect(within(view).queryAllByTestId(/^flow-node-/)).toHaveLength(0)
+    fireEvent.click(within(view).getByRole("button", { name: "Expand all" }))
+    expect(within(view).getAllByTestId(/^flow-node-/)).toHaveLength(4)
+  })
+
+  it("folds a past group once its tasks are done", () => {
+    expect(renderAt("2027-04-20", ["prepare", "check"]).head("group-early").getAttribute("aria-expanded")).toBe("false")
+    cleanup()
+    const { head } = renderAt("2027-04-20", ["prepare"])
+    expect(head("group-early").getAttribute("aria-expanded")).toBe("true")
+    expect(head("group-event-day").getAttribute("aria-expanded")).toBe("true")
+    expect(head("group-after").getAttribute("aria-expanded")).toBe("true")
   })
 })

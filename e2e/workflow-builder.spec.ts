@@ -4,7 +4,7 @@ import AxeBuilder from "@axe-core/playwright"
 import type { DemoState, Event, Node, StepTemplate, WorkflowMilestoneGraph } from "../src/data/types"
 import { addDays } from "../src/lib/dates"
 import { computeSchedule } from "../src/engine/schedule"
-import { noOverflow } from "./helpers"
+import { expandRunWorkflow, noOverflow } from "./helpers"
 import { openAdvanced, openMenu, pasteTasks, waitForDraftSave } from "./workflowLegacyHelpers"
 
 type Version = { name: string; version: number; steps: StepTemplate[]; milestoneGraph?: WorkflowMilestoneGraph; teamMap?: { stepTeams: Record<string, string> } }
@@ -94,6 +94,7 @@ test("five manually entered tasks save, instantiate as Plan dots and reopen afte
   expect(tasks.every(node => node.dependsOn.every(id => tasks.some(other => other.id === id)))).toBe(true)
   expect(tasks.every(node => node.latestStart && node.clubDeadline)).toBe(true)
   // A new workflow has deadline groups, so its event draws the Settings Milestones view (Juanxi 2026-12-11).
+  await expandRunWorkflow(page)
   await expect(page.getByTestId("deadline-execution-view").locator("[data-testid^='flow-node-']")).toHaveCount(5)
   await expect(page.getByTestId("workflow-builder")).toHaveCount(0)
   await page.getByTestId("deadline-execution-view").scrollIntoViewIfNeeded()
@@ -108,6 +109,7 @@ test("five manually entered tasks save, instantiate as Plan dots and reopen afte
   saved = await read(page)
   expect(saved.nodes.filter(node => node.eventId === event.id).map(node => node.id)).toEqual(tasks.map(node => node.id))
   expect(saved.nodes.find(node => node.id === tasks[0].id)?.status).toBe("waiting")
+  await expandRunWorkflow(page)
   await expect(page.getByTestId("deadline-execution-view").locator("[data-testid^='flow-node-']")).toHaveCount(5)
   expect(calls).toEqual([])
 })
@@ -135,6 +137,7 @@ test("the default standard workflow draws its Settings branches and main line as
   // A saved-template run reads as Settings → Workflow → Milestones (Juanxi 2026-12-12), even for a version saved before
   // deadline groups: the same default groups Settings shows, not one row per team and not the older branch chart.
   const runView = page.getByTestId("deadline-execution-view")
+  await expandRunWorkflow(page)
   await expect(runView.locator("[data-testid^='flow-node-']")).toHaveCount(tasks.length)
   await expect(page.getByTestId("milestone-execution-chart")).toHaveCount(1)
   await expect(page.getByTestId("team-execution-chart")).toHaveCount(0)
@@ -159,6 +162,7 @@ test("the default standard workflow draws its Settings branches and main line as
   await expect(page.getByTestId("run-flow-editor")).toHaveCount(0)
   // The event's copy now has deadline groups (the editor uses them), so the event draws the Settings Milestones view
   // (Juanxi 2026-12-11: an event and its workflow in Settings must look the same).
+  await expandRunWorkflow(page)
   await expect(page.getByTestId("deadline-execution-view").locator("[data-testid^='flow-node-']")).toHaveCount(tasks.length + 2)
   const edited = await read(page)
   expect(edited.nodes.filter(node => node.eventId === event.id && tasks.some(task => task.id === node.id))).toHaveLength(tasks.length)
@@ -169,6 +173,7 @@ test("a second template version creates independent tasks without rewriting an e
   const template = await createTemplate(page, "Reusable visit")
   const first = await createEvent(page, "April reusable visit", template)
   const before = (await read(page)).nodes.filter(node => node.eventId === first.id)
+  await expandRunWorkflow(page)
   await page.getByTestId(`flow-node-${before[0].stepKey}`).click()
   const detail = page.getByTestId("task-detail")
   await detail.getByTestId("task-submission").getByLabel("Details", { exact: true }).fill("Fictional April host confirmed the visit.")

@@ -84,3 +84,27 @@ export function projectMilestoneExecution(event: Event, nodes: Node[]): Mileston
     issues: unplaced.length ? ["Some activity tasks are outside the saved diagram. They remain available below."] : [],
   }
 }
+
+export interface DeadlineGroupWindow {
+  id: string
+  /** The group's target date, YYYY-MM-DD. */
+  date: string
+  /** True when the group still has a task that is not done. */
+  unfinished: boolean
+}
+
+/**
+ * Juanxi 2026-12-12: an event shows the deadline groups that matter now and folds the rest. Open by default:
+ * the latest group whose date has come (the current window) and the group after it; before the first date,
+ * the first two groups. An earlier group stays open while it still has unfinished work, so late tasks never
+ * hide. Every other group starts folded and opens on a click. Groups come in display order.
+ */
+export function openDeadlineGroups(groups: readonly DeadlineGroupWindow[], today: string): Set<string> {
+  let current = -1
+  groups.forEach((group, index) => { if (group.date <= today) current = index })
+  const open = new Set<string>()
+  const first = Math.max(current, 0)
+  for (let index = first; index <= first + 1 && index < groups.length; index++) open.add(groups[index].id)
+  for (let index = 0; index < current; index++) if (groups[index].unfinished) open.add(groups[index].id)
+  return open
+}

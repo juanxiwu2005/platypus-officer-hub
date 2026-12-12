@@ -10,7 +10,7 @@ import { isAtRisk } from "../../lib/nextUp"
 import { firstName } from "../../pages/helpers"
 import { statusStyles } from "../ui"
 import { cellId, milestoneSections } from "../workflowBuilder/views/deadlineLayout"
-import type { MilestoneExecutionProjection } from "./milestoneExecution"
+import { openDeadlineGroups, type MilestoneExecutionProjection } from "./milestoneExecution"
 
 interface Props {
   state: DemoState
@@ -33,7 +33,8 @@ const STATUS_KEY: Record<string, string> = { done: "is-done", now: "is-now", ris
  * real task, with its status, owner and due date. Read only: changes happen in the task panel or in Settings.
  */
 export function DeadlineExecutionView({ state, sched, forecast, event, projection, selectedId, onSelect, onEventDay, selectedDayId }: Props) {
-  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set())
+  // What the person opened or folded; every other block follows the default window around today.
+  const [chosen, setChosen] = useState<ReadonlyMap<string, boolean>>(new Map())
   const graph = projection.graph
   if (!graph?.deadlineGroups) return null
   const snapshot = { steps: projection.steps, branches: event.workflowBranches, stepTeams: event.workflowRun?.snapshot.teamMap?.stepTeams ?? {}, milestoneGraph: graph }
@@ -41,18 +42,24 @@ export function DeadlineExecutionView({ state, sched, forecast, event, projectio
   const byKey = new Map(projection.steps.map(step => [step.key, step]))
   const styles = statusStyles(state)
   const blockIds = sections.flatMap(({ column, blocks }) => blocks.map(block => cellId(block.row.id, column.group.id)))
-  const allOpen = blockIds.every(id => !collapsed.has(id))
-  const toggle = (id: string) => setCollapsed(previous => {
-    const next = new Set(previous)
-    if (next.has(id)) next.delete(id)
-    else next.add(id)
-    return next
-  })
+  const isDone = (key: string) => projection.nodeByStep.get(key)?.status === "done"
+  const openGroups = openDeadlineGroups(sections.filter(({ blocks }) => blocks.length > 0).map(({ column, blocks }) => ({
+    id: column.group.id,
+    date: addDays(event.date, column.group.offsetDays),
+    unfinished: blocks.some(block => block.stepKeys.some(key => !isDone(key))),
+  })), state.today)
+  const selectedBlocks = new Set(sections.flatMap(({ column, blocks }) => blocks
+    .filter(block => block.stepKeys.some(key => projection.nodeByStep.get(key)?.id === selectedId))
+    .map(block => cellId(block.row.id, column.group.id))))
+  const isOpen = (id: string, groupId: string) => chosen.get(id) ?? (openGroups.has(groupId) || selectedBlocks.has(id))
+  const allOpen = sections.every(({ column, blocks }) => blocks.every(block => isOpen(cellId(block.row.id, column.group.id), column.group.id)))
+  const toggle = (id: string, groupId: string) => setChosen(previous => new Map(previous).set(id, !isOpen(id, groupId)))
+  const setAll = (open: boolean) => setChosen(new Map(blockIds.map(id => [id, open])))
 
   return <section className="wfdv mxe-ms" aria-label="Activity workflow by deadline" data-testid="deadline-execution-view">
     <header className="wfdv-head">
       <div className="wfdv-heading"><h3 className="wfdv-title">Workflow</h3><p className="wfdv-sub">{event.workflowRun?.templateName} · v{event.workflowRun?.templateVersion} · {projection.steps.length} {projection.steps.length === 1 ? "task" : "tasks"}</p></div>
-      {blockIds.length > 0 && <button type="button" className="btn small" onClick={() => setCollapsed(allOpen ? new Set(blockIds) : new Set())}>{allOpen ? "Collapse all" : "Expand all"}</button>}
+      {blockIds.length > 0 && <button type="button" className="btn small" onClick={() => setAll(!allOpen)}>{allOpen ? "Collapse all" : "Expand all"}</button>}
     </header>
     <ol className="wfdv-ms">{sections.map(({ column, blocks }) => {
       const groupId = column.group.id, date = addDays(event.date, column.group.offsetDays)
@@ -66,9 +73,9 @@ export function DeadlineExecutionView({ state, sched, forecast, event, projectio
           ? <button type="button" className="wfdv-ms-label mxe-ms-label mxe-ms-day" data-testid={`flow-event-day-${dayIndex + 1}`} aria-pressed={selectedDayId === dayId} aria-label={`View ${graph.eventDays[dayIndex].title}, ${fmtShort(date)}`} onClick={() => onEventDay(dayId!)}>{label}</button>
           : <p className="wfdv-ms-label mxe-ms-label">{label}</p>}
         <div className="wfdv-ms-blocks">{blocks.map(({ row, stepKeys }) => {
-          const id = cellId(row.id, groupId), open = !collapsed.has(id), count = stepKeys.length
+          const id = cellId(row.id, groupId), open = isOpen(id, groupId), count = stepKeys.length
           return <section key={row.id} className={`wfdv-block wfx-tone-${row.tone}`} data-testid={`execution-block-${row.id}-${groupId}`}>
-            <button type="button" className="wfdv-block-head" aria-expanded={open} onClick={() => toggle(id)}><span className="wfdv-team">{row.name}</span><span className="wfdv-count">{count} {count === 1 ? "task" : "tasks"}</span></button>
+            <button type="button" className="wfdv-block-head" aria-expanded={open} onClick={() => toggle(id, groupId)}><span className="wfdv-team">{row.name}</span><span className="wfdv-count">{count} {count === 1 ? "task" : "tasks"}</span></button>
             {open && <ul className="wfdv-block-tasks">{stepKeys.map(key => {
               const node = projection.nodeByStep.get(key), step = byKey.get(key)
               if (!node || !step) return null

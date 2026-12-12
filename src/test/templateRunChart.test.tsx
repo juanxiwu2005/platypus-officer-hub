@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest"
-import { cleanup, render, screen, within } from "@testing-library/react"
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react"
 import type { DemoState, Event, Node, WorkflowMilestoneGraph } from "../data/types"
 import type { CommandOp } from "../lib/commands"
 import { sanitizeOps } from "../lib/commands"
@@ -201,6 +201,7 @@ describe("chart selection", () => {
     await screen.findByTestId("milestone-execution-chart")
     const view = screen.getByTestId("deadline-execution-view")
     expect(screen.queryByTestId("flow-chart")).toBeNull()
+    fireEvent.click(within(view).getByRole("button", { name: "Expand all" }))
     expect(within(view).getAllByTestId(/^flow-node-/)).toHaveLength(nodes.length)
     for (const id of ["flow-event-day-1", "flow-node-finalcheck", "flow-node-checkin", "flow-node-headcount"]) expect(within(view).getByTestId(id)).toBeTruthy()
     const graph = withDefaultDeadlineGroups(projection.graph!)
