@@ -22,7 +22,7 @@ const walkthrough = <K extends keyof typeof import("./onboarding/screens")>(name
   lazy(() => import("./onboarding/screens").then(m => ({ default: m[name] as ComponentType<Record<string, unknown>> })))
 const OnboardingShell = walkthrough("OnboardingShell"), OnboardingDraftProvider = walkthrough("OnboardingDraftProvider")
 const Name = walkthrough("Name"), Mission = walkthrough("Mission"), Start = walkthrough("Start"), Groups = walkthrough("Groups")
-const OnboardingTeam = walkthrough("Team"), FounderAvailability = walkthrough("FounderAvailability"), Invite = walkthrough("Invite"), Ready = walkthrough("Ready")
+const OnboardingTeam = walkthrough("Team"), FounderAvailability = walkthrough("FounderAvailability"), FounderReminders = walkthrough("FounderReminders"), Invite = walkthrough("Invite"), Ready = walkthrough("Ready")
 const Invitation = walkthrough("Invitation"), Reminders = walkthrough("Reminders"), MemberAvailability = walkthrough("MemberAvailability"), Done = walkthrough("Done")
 const Welcome = walkthrough("Welcome"), StartWalkthrough = walkthrough("StartWalkthrough"), TestWalkthrough = walkthrough("TestWalkthrough")
 
@@ -41,16 +41,16 @@ export default function App() {
     <Routes>
       <Route path="welcome" element={screen(<OnboardingDraftProvider><OnboardingShell /></OnboardingDraftProvider>, "Opening setup…", true)}>
         <Route index element={<Welcome />} /><Route path="start" element={<StartWalkthrough />} /><Route path="test/president" element={<TestWalkthrough to={FOUNDER_START} />} /><Route path="test/invite" element={<TestWalkthrough to="/welcome/member/invitation" />} />
-        {/* ob-7 (2026-12-02): name, mission, start, work groups, who does what (creates the club), availability (required, 2026-12-12), invite, ready. */}
+        {/* ob-7 (2026-12-02): name, mission, start, work groups, who does what (creates the club), availability and reminders (required, 2026-12-12), invite, ready. */}
         <Route path="founder/name" element={<Name />} /><Route path="founder/mission" element={<Mission />} /><Route path="founder/start" element={<Start />} /><Route path="founder/groups" element={<Groups />} />
-        <Route path="founder/team" element={<OnboardingTeam />} /><Route path="founder/availability" element={<FounderAvailability />} /><Route path="founder/invite" element={<Invite />} /><Route path="founder/ready" element={<Ready />} />
+        <Route path="founder/team" element={<OnboardingTeam />} /><Route path="founder/availability" element={<FounderAvailability />} /><Route path="founder/reminders" element={<FounderReminders />} /><Route path="founder/invite" element={<Invite />} /><Route path="founder/ready" element={<Ready />} />
         <Route path="member/invitation" element={<Invitation />} /><Route path="member/reminders" element={<Reminders />} /><Route path="member/availability" element={<MemberAvailability />} /><Route path="member/done" element={<Done />} />
         {/* ob-6 (S6, 2026-11-23): old addresses go to the screen that now does their job. Setup doors that are not the study link record nothing,
             and neither do invitation links (classic-join here, /join below). Setup no longer opens the member screens (2026-12-12).
-            Constitution, Goals, the old Reminders screen and Confirm fold into Team; First event is on the first screen; You is on Invitation;
+            Constitution, Goals and Confirm fold into Team (the old Reminders screen's address is a step again since 2026-12-12); First event is on the first screen; You is on Invitation;
             About you led to Done. The classic setup and join pages, the legacy-draft importer and the "Coming soon" page are gone. */}
         <Route path="setup" element={<Redirect to={FOUNDER_START} outside />} /><Route path="classic" element={<Redirect to={FOUNDER_START} outside />} /><Route path="classic-join" element={<Redirect to="/welcome/member/invitation" keepQuery outside />} />
-        <Route path="founder/constitution" element={<Redirect to="/welcome/founder/start" />} /><Route path="founder/goals" element={<Redirect to="/welcome/founder/groups" />} /><Route path="founder/first-event" element={<Redirect to={FOUNDER_START} />} /><Route path="founder/reminders" element={<Redirect to="/welcome/founder/team" />} /><Route path="founder/confirm" element={<Redirect to="/welcome/founder/team" />} />
+        <Route path="founder/constitution" element={<Redirect to="/welcome/founder/start" />} /><Route path="founder/goals" element={<Redirect to="/welcome/founder/groups" />} /><Route path="founder/first-event" element={<Redirect to={FOUNDER_START} />} /><Route path="founder/confirm" element={<Redirect to="/welcome/founder/team" />} />
         <Route path="member/you" element={<Redirect to="/welcome/member/invitation" keepQuery />} /><Route path="member/about" element={<Redirect to="/welcome/member/done" />} />
         {/* Settings redesign (DECISIONS.md §9b, 2026-12-05): the member preview no longer asks for busy weeks. */}
         <Route path="member/busy-weeks" element={<Redirect to="/welcome/member/done" />} />

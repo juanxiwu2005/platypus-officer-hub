@@ -20,14 +20,15 @@ const code = "12345678-1234-1234-1234-123456789abc"
 const c = REMINDER_MODE_COPY
 const read = (f: string) => readFileSync(join(__dirname, "..", f), "utf8")
 
-describe("the founder flow without the Reminders screen (since ob-5)", () => {
-  it("has eight steps (seven since ob-7, Availability added 2026-12-12), none of them Reminders, and the flow version says ob-7", () => {
+// Since 2026-12-12 (Juanxi) a Reminders step is back after Availability, but it no longer asks how reminders go out: they go automatically,
+// and the president picks how many each task gets (src/test/onboardingFounderReminders.test.tsx).
+describe("the founder flow without the old reminder-mode screen (since ob-5)", () => {
+  it("has nine steps (seven since ob-7, Availability and Reminders added 2026-12-12), and the flow version says ob-7", () => {
     expect(FLOW_VERSION).toBe("ob-7")
-    expect(FOUNDER_STEPS.map(s => s.id)).toEqual(["founder.name", "founder.mission", "founder.start", "founder.groups", "founder.team", "founder.availability", "founder.invite", "founder.ready"])
-    expect(FOUNDER_STEPS.some(s => /reminder/i.test(s.id) || /reminder/i.test(s.path) || /reminder/i.test(s.label))).toBe(false)
-    expect(stepAt("/welcome/founder/reminders")).toBeNull()
+    expect(FOUNDER_STEPS.map(s => s.id)).toEqual(["founder.name", "founder.mission", "founder.start", "founder.groups", "founder.team", "founder.availability", "founder.reminders", "founder.invite", "founder.ready"])
+    expect(stepAt("/welcome/founder/reminders")).toEqual({ flow: "founder", index: FOUNDER_STEPS.findIndex(s => s.id === "founder.reminders") })
   })
-  it("removes the screen, its stylesheet and its draft field; Continue on Team starts new clubs on automatic reminders (Juanxi, 2026-12-02)", () => {
+  it("removes the mode screen, its stylesheet and its draft field; Continue on Team starts new clubs on automatic reminders (Juanxi, 2026-12-02)", () => {
     expect(existsSync(join(__dirname, "../onboarding/founder/ReminderMode.tsx"))).toBe(false)
     expect(existsSync(join(__dirname, "../styles/ob-10-reminder-mode.css"))).toBe(false)
     expect(read("styles/index.css")).not.toMatch(/ob-10-reminder-mode/)
@@ -38,8 +39,9 @@ describe("the founder flow without the Reminders screen (since ob-5)", () => {
     expect(team).toMatch(/type: "completeSetup"/)
     expect("reminders" in onboardingCopy.founder || "reminderMode" in onboardingCopy.founder.team).toBe(false)
   })
-  it("sends the old address on to Team, which now finishes setup (Confirm folded into it in ob-6)", () => {
-    expect(read("App.tsx")).toMatch(/<Route path="founder\/reminders" element=\{<Redirect to="\/welcome\/founder\/team" \/>\} \/>/)
+  it("opens the Reminders step at its address, no longer a redirect to Team (2026-12-12)", () => {
+    expect(read("App.tsx")).toMatch(/<Route path="founder\/reminders" element=\{<FounderReminders \/>\} \/>/)
+    expect(read("App.tsx")).not.toMatch(/<Route path="founder\/reminders" element=\{<Redirect/)
   })
 })
 

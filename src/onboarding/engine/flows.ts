@@ -15,6 +15,8 @@ export type FlowName = "founder" | "member"
 // Availability (Juanxi, 2026-12-12): Team > Meeting time > My availability is a required step for everyone. The president marks it right
 // after Who does what creates the club (so their person exists, also on the server); an officer marks it after Reminders. Done and Ready
 // send anyone without a usual free half hour back to it.
+// Reminders (Juanxi, 2026-12-12): after Availability the president chooses how many reminder emails each task gets, their own reminder
+// time and the reminder-email consent (required). Ready sends a president without that consent back to it.
 export const FOUNDER_STEPS: FlowStep[] = [
   { id: "founder.name", path: "founder/name", label: "Club name", optional: false, section: "club" },
   { id: "founder.mission", path: "founder/mission", label: "Mission", optional: false, section: "club" },
@@ -22,6 +24,7 @@ export const FOUNDER_STEPS: FlowStep[] = [
   { id: "founder.groups", path: "founder/groups", label: "Teams", optional: false, section: "team" },
   { id: "founder.team", path: "founder/team", label: "Who does what", optional: false, section: "team" },
   { id: "founder.availability", path: "founder/availability", label: "Availability", optional: false, section: "team" },
+  { id: "founder.reminders", path: "founder/reminders", label: "Reminders", optional: false, section: "team" },
   { id: "founder.invite", path: "founder/invite", label: "Invite", optional: false, section: "invite" },
   { id: "founder.ready", path: "founder/ready", label: "Ready", optional: false },
 ]

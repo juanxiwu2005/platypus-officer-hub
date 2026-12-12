@@ -14,7 +14,7 @@ import { StepFooter } from "./invitation/StepFooter"
 import { usePreview } from "./invitation/usePreview"
 import { useStore } from "../../data/store"
 import { useServerSession } from "../../server/session"
-import { PRIVACY_POLICY_VERSION } from "../../server/client/consent"
+import { reminderEmailConsent } from "../reminders/plan"
 
 const c = onboardingCopy.member.done
 
@@ -53,7 +53,7 @@ export function Done() {
       interests: extra?.interests ?? person.interests, expectations: extra?.expectations ?? person.expectations,
       channels: ["email"],
       ...(server && accountEmail ? { email: accountEmail } : {}),
-      ...(stored.emailsAt ? { reminderEmailConsent: { at: stored.emailsAt, policyVersion: PRIVACY_POLICY_VERSION } } : {}),
+      ...(stored.emailsAt ? { reminderEmailConsent: reminderEmailConsent(stored.emailsAt) } : {}),
     })
     const consent = stored.emailsAt ? null : c.consentMissing
     return { patch, consent, problem: consent ?? previewProblem(state.people, person, patch) }

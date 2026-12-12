@@ -65,6 +65,7 @@ describe("the availability step in the flows", () => {
     expect(member.at(-1)).toBe("member.done")
     expect(founder.indexOf("founder.availability")).toBe(founder.indexOf("founder.team") + 1)
     expect(founder.indexOf("founder.availability")).toBeLessThan(founder.indexOf("founder.invite"))
+    expect(founder.indexOf("founder.reminders")).toBe(founder.indexOf("founder.availability") + 1)
   })
 })
 
@@ -192,7 +193,7 @@ function mountFounder(state: DemoState, start: string, session?: ServerSession, 
     <MemoryRouter initialEntries={[start]}>
       <OnboardingDraftProvider><Routes>
         <Route path="/welcome/founder/availability" element={<FounderAvailability />} />
-        <Route path="/welcome/founder/invite" element={<p>invite screen</p>} />
+        <Route path="/welcome/founder/reminders" element={<p>reminders screen</p>} />
         <Route path="/welcome/founder/ready" element={<Ready />} />
         <Route path="*" element={<p>elsewhere</p>} />
       </Routes></OnboardingDraftProvider>
@@ -205,7 +206,7 @@ function mountFounder(state: DemoState, start: string, session?: ServerSession, 
 const bridge = (ownPersonId: string | null): TestBridge => ({ testViewAs: false, testTools: false, ownPersonId, actingAs: null, actAs: async () => ({ ok: true }) })
 
 describe("president availability", () => {
-  it("is asked after the club exists, holds Continue until a time is marked, then goes on to Invite", async () => {
+  it("is asked after the club exists, holds Continue until a time is marked, then goes on to Reminders", async () => {
     const state = founded()
     expect(state.org.setupCompletedOn).not.toBeNull()
     const { me } = mountFounder(state, "/welcome/founder/availability")
@@ -219,7 +220,7 @@ describe("president availability", () => {
     expect(hasWeeklyAvailability(me(), state.today)).toBe(true)
     expect(screen.queryByTestId("availability-required")).toBeNull()
     await press(onboardingCopy.next)
-    expect(screen.getByText("invite screen")).toBeTruthy()
+    expect(screen.getByText("reminders screen")).toBeTruthy()
   })
 
   it("on the server waits for the club to be created before showing the grid, so no save is lost", async () => {

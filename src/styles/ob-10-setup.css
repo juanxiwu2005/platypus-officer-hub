@@ -46,6 +46,9 @@
 .ob7-group input:hover, .ob7-group input:focus { border-color: var(--control-line); background: var(--surface); }
 .ob7-x { font-size: var(--fs-xl); line-height: 1; min-width: 40px; }
 .ob7-error { color: var(--late); margin: 0; font-size: var(--fs-md); }
+/* Reminders: each question with its answers (2026-12-12). */
+.ob7-ask { display: grid; gap: var(--s4); max-width: 680px; }
+.ob7-ask-h { font-size: var(--fs-lg); margin: 0; }
 .ob7-warn { color: var(--warn); margin: 0; font-size: var(--fs-md); }
 
 /* Who does what: the chart and, beside it, the one role being edited. */
