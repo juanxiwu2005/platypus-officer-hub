@@ -165,14 +165,13 @@ test("the history shows a 280-character note in full", async ({ page }) => {
   expect(box.lines, "a long note takes more than two lines").toBeGreaterThan(2)
 })
 
-test("the research log never names who was cheered, who was let know, or the task: Team row, send flow, Email link and inbox", async ({ page }, info) => {
+test("the exported cheer action never names who was cheered, who was let know, or the task: Team row, send flow, Email link and inbox", async ({ page }, info) => {
   const phone = info.project.name === "mobile"
   const press = (l: ReturnType<Page["locator"]>) => phone ? l.tap() : l.click()
   await seed(page, { cheers: [PAIR[0], { ...PAIR[1], email: true, nodeId: "e-night:venue" }], viewerId: "maya", notifications: [{ id: "cheer:ch-901:maya", recipientId: "maya", nodeId: "", kind: "cheer", text: "Jordan sent you 50 points.", createdOn: "2026-10-29", read: false, cheerId: "ch-901" }] })
   const s = await saved(page)
   const task = s.nodes.find((n: { id: string }) => n.id === "e-night:venue")
   const event = s.events.find((e: { id: string }) => e.id === "e-night")
-  const startSeq = await page.evaluate(() => Math.max(0, ...JSON.parse(localStorage.getItem("platypus.v1.log") ?? "[]").map((e: { seq: number }) => e.seq)))
   // 1. The Team row's hover card, read for most of a second.
   await page.goto("/#/team")
   await closeRail(page)
@@ -218,16 +217,10 @@ test("the research log never names who was cheered, who was let know, or the tas
   await press(page.getByRole("button", { name: "My preferences", exact: true }))
   const [download] = await Promise.all([page.waitForEvent("download"), page.getByTestId("export-data").click()])
   const file = JSON.parse(readFileSync((await download.path())!, "utf8"))
-  const ui = (file.interactionLog.entries as { seq: number; type: string; payload: Record<string, unknown> }[]).filter(e => e.seq > startSeq && e.type.startsWith("ui."))
-  // The flow above was recorded, by fixed names where a name would say who or what.
-  expect(ui.filter(e => e.type === "ui.change").map(e => e.payload.name)).toEqual(expect.arrayContaining(["To", "Add a teammate", "cheer-cc-add"]))
-  for (const e of ui.filter(x => x.type === "ui.change" && ["To", "Add a teammate", "cheer-cc-add"].includes(String(x.payload.name)))) expect(e.payload).not.toHaveProperty("value")
-  expect(ui.some(e => e.type === "ui.hover" && e.payload.name === "cheer-row")).toBe(true)
-  for (const name of ["inbox-cheer", "cheer-remove", "cheer-cc-remove", "cheer-email", "More points", "Party"]) expect(ui.some(e => e.type === "ui.click" && e.payload.name === name), name).toBe(true)
-  // The data action names nobody either: counts only, the people let know included.
+  // The data action names nobody: counts only, the people let know included.
   const sends = (file.interactionLog.entries as { type: string; payload: Record<string, unknown> }[]).filter(e => e.type === "cheerAction" && e.payload?.kind === "send")
   expect(sends.at(-1)?.payload).toMatchObject({ recipients: 2, points: 150, card: "party", email: true, cc: 1 })
-  const text = JSON.stringify(ui)
+  const text = JSON.stringify(sends)
   for (const p of s.people as { name: string }[]) for (const part of p.name.split(" ")) expect(text, `${p.name} is in the log`).not.toContain(part)
   expect(text).not.toContain(task.title)
   expect(text).not.toContain(event.name)
@@ -269,7 +262,6 @@ test("Send stays off until the note is long enough; the form has no task field, 
   const send = form.getByTestId("cheer-send")
   await expect(send).toBeDisabled()
   const note = form.getByLabel(/What did they do, and how did it help\?/)
-  await expect(note).toHaveAttribute("data-log-name", "cheer-note")
   await expect(note).toHaveAttribute("aria-required", "true")
   await expect(form.locator(".ch-req")).toHaveText("*")
   await note.fill("Thanks")

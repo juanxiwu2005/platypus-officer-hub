@@ -186,10 +186,10 @@ function EmailAsk({ nodeId, onDone }: { nodeId: string; onDone: (sent: string | 
       <p id="email-ask-text" className="small">{delivery ? `Queues an assignment email about “${node.title}” for the officer's verified account.` : `Records a demo email about “${node.title}” in this browser. No email is sent.`}</p>
       {error && <p role="alert" className="small late-text">{delivery ? "Could not queue the email. Try again." : "Could not record the simulation. Check browser saving and try again."}</p>}
       <div className="email-ask-buttons ctl-row">
-        <button ref={send} type="button" className="btn btn-primary" data-log-name="new-task-email-send" disabled={saving} onClick={record}>
+        <button ref={send} type="button" className="btn btn-primary" disabled={saving} onClick={record}>
           {saving ? "Saving…" : delivery ? "Queue email" : "Record simulation"}
         </button>
-        <button type="button" className="btn" data-log-name="new-task-email-skip" disabled={saving} onClick={() => close(null)}>Not now</button>
+        <button type="button" className="btn" disabled={saving} onClick={() => close(null)}>Not now</button>
       </div>
     </div>
   </div>

@@ -3,7 +3,6 @@ import { useStore } from "../../../data/store"
 import type { ConstitutionDoc } from "../../../components/setup/ConstitutionStep"
 import { callRetry } from "../../../lib/aiRetry"
 import { DUTY_BATCH, applyDuties, chunk, dutyItems, readLocally, requestExcerpt, sanitizeDuties, sanitizeRead, structureFromRead, type ConstitutionRead } from "../../../lib/constitution"
-import { saveLocalDoc } from "../../../lib/localDocs"
 import { useOnboardingDraft, type OnboardingDraft } from "../../draft"
 import { onboardingCopy } from "../../copy"
 
@@ -22,6 +21,8 @@ type Update = (fn: (d: OnboardingDraft) => OnboardingDraft) => void
  *  - If the walkthrough is left (Save & exit) the provider is gone: the writes are ignored by React and the job simply ends. Nothing is kept.
  *  - Every write checks that the draft still holds the same document (by checksum), so a job can never write into another document's draft.
  *  - Reloading the page loses a job in progress; the draft keeps the document and the shell starts the job again (useResumeReading).
+ *  - The full text lives only in the unfinished setup draft (draft.tsx). Finishing or resetting setup deletes it; the club keeps the roles.
+ *    Up to 2026-12-12 a second copy was written to the browser database and never read; forgetConstitutionCopy (lib/localDocs.ts) removes it.
  */
 let sink: Update | null = null
 let active = ""   // checksum of the document being read now; "" = nothing wanted
@@ -46,7 +47,6 @@ export async function runReading(doc: ConstitutionDoc, { aiEnabled, again = fals
   active = sum
   const current = () => active === sum
   write(sum, d => ({ ...d, applied: false, reading: { status: "reading" } }))
-  void saveLocalDoc({ id: "constitution", kind: "constitution", fileName: doc.fileName, text: doc.text, checksum: sum, savedAt: new Date().toISOString() })
   const done = (read: ConstitutionRead, note: string, retry: boolean) => { if (current()) write(sum, d => applyRead({ ...d, reading: { status: "ready", read, note, retry, pending: 0 } }, read)) }
   if (!aiEnabled) { const r = readLocally(doc.text); return done(r, r.source === "template" ? text.noTitles : text.aiOff, false) }
   const excerpt = requestExcerpt(doc.text)

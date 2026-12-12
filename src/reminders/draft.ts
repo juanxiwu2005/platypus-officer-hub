@@ -30,7 +30,7 @@ export function draftProblems(subject: string, body: string, links: DraftLink[])
  *
  * Drafts live only in memory for this browser tab (the module-level store at the end of this file), keyed by digest group
  * id, so collapsing a row, opening another row or visiting another page keeps the edit and the Gmail "draft opened" flag.
- * A reload loses unsent edits on purpose: typed text is never saved to the browser or written to the research log.
+ * A reload loses unsent edits on purpose: typed text is never saved to the browser or written to the log.
  * Drafts belong to one club and one viewer: a demo reset, an import, first-time setup and "View as" clear them all, and a
  * change of sending mode forgets every "draft opened in Gmail" (the store calls draftsAfterAction, src/reminders/draftLoader.ts).
  */

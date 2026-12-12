@@ -81,7 +81,7 @@ function eventWorkflowChoice(s: DemoState, human: HumanInputs) {
 /** Validate against fresh state before any mutation. No arbitrary patch or AI date reaches store. */
 export function validateReview(s: DemoState, raw: unknown, human: HumanInputs = {}): string | null {
   const op = sanitizeOps([raw], commandContext(s))[0]
-  if (!op) return "This change no longer matches the current demo. Please draft it again."
+  if (!op) return "This change no longer matches the club's current data. Please draft it again."
   if (!canApplyOp(s, op)) {
     if (op.op === "set_funding_amount" || op.op === "advance_funding") return notAllowedText(op)
     return op.op === "create_event" ? "Only the president, VP or officers they choose can create events." : "Only the president or vice president can approve changes."

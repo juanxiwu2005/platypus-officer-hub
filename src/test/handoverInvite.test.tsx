@@ -7,6 +7,7 @@ import { seedDemo } from "../data/seed"
 import type { DemoState } from "../data/types"
 import { invitationEmailProblem, type HandoffAction } from "../data/handoff"
 import HandoverRolePage from "../pages/handover/RolePage"
+import { ServerSessionContext } from "../server/session"
 
 /**
  * Juanxi 2026-12-01: naming a new person as the next officer takes their email too, and the lead invites them with the club's join
@@ -86,6 +87,17 @@ describe("the role page", () => {
     fireEvent.click(within(panel).getByRole("button", { name: "I sent the invitation" }))
     expect(within(panel).getByTestId("invite-status").textContent).toMatch(/^You reported sending the invitation on /)
     expect(within(panel).getByRole("link", { name: "Open Gmail draft" })).toBeTruthy()
+  })
+  it("on the server the invitation is a real join link: no demo or browser wording, and the note says who can use it", () => {
+    const s = name(fresh(), "taylor@example.org")
+    render(<MemoryRouter initialEntries={["/handoff/r-fin"]}><ServerSessionContext.Provider value={{ email: "alex@example.org", menu: null }}><StoreProvider initial={s}><RailProvider><main><HandoverRolePage roleId="r-fin" /></main></RailProvider></StoreProvider></ServerSessionContext.Provider></MemoryRouter>)
+    const panel = screen.getByTestId("handover-invite")
+    const body = new URL(within(panel).getByRole("link", { name: "Open Gmail draft" }).getAttribute("href")!).searchParams.get("body")!
+    expect(body).toContain(`Here is your link to join ${s.org.name} on Platypus as the next Treasurer.`)
+    expect(body).toMatch(/#\/join\?invite=[^&\s]+&person=incoming%3A/)
+    expect(body).not.toMatch(/demo|browser/i)
+    expect(panel.textContent).toContain(`Anyone with this link can join ${s.org.name}. Send it only to Taylor.`)
+    expect(panel.textContent).not.toMatch(/demo|browser/i)
   })
   it("keeps a legacy Gmail draft date without treating it as confirmation", () => {
     const s = name(fresh(), "taylor@example.org")

@@ -85,7 +85,7 @@ function HandoffReview({ reviews }: { reviews: PresidentHandoffReview[] }) {
     setFailed(!saved && !!saveProblem())
   }
   return <SettingsSection title="Start here" testId="start-here">
-    <section className="sh-review" aria-labelledby="sh-review-title" data-testid="president-handoff-review" data-ui-log="skip">
+    <section className="sh-review" aria-labelledby="sh-review-title" data-testid="president-handoff-review">
       <div className="sh-review-head">
         <div>
           <h3 className="st-subhead" id="sh-review-title">Post-handover checklist</h3>

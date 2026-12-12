@@ -8,7 +8,6 @@ import { serverCopy as c } from "./copy"
 import { createWorkspace, Workspace } from "./Workspace"
 
 vi.mock("../../App", () => ({ default: () => <p>Fictional club workspace</p> }))
-vi.mock("../../components/UiLogger", () => ({ UiLogger: () => null }))
 
 afterEach(() => {
   cleanup()

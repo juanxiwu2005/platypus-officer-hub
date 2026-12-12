@@ -50,8 +50,8 @@ describe("Test tools in the browser demo", () => {
     expect(document.activeElement).toBe(screen.getByTestId("view-as-alex"))
     expect(screen.getByTestId("view-as-alex").getAttribute("aria-pressed")).toBe("true")
     expect(text(screen.getByTestId("view-as-alex"))).toContain("You")
-    // The study-task controls stay in the same dialog, unchanged; an open seat is listed but cannot be picked.
-    expect(within(dialog()).getByRole("button", { name: "Start task 2" })).toBeTruthy()
+    // The research-only study-task markers are gone from the dialog; View as stays.
+    expect(within(dialog()).queryByRole("button", { name: /task \d/i })).toBeNull()
     await press(screen.getByTestId("view-as-maya"))
     expect(current.viewerId).toBe("maya")
     expect(pill.getAttribute("aria-expanded")).toBe("false")

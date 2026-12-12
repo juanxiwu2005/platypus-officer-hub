@@ -218,8 +218,6 @@ test("Ask AI on a row: Ask opens with the question filled in and the focus chip,
   await expect(page.getByTestId("focus-chip")).toHaveText(`Looking at: ${FUNDING_Q}×`)
   await page.waitForTimeout(500)
   expect(calls).toEqual([])
-  const log = await page.evaluate(() => JSON.parse(localStorage.getItem("platypus.v1.log") ?? "[]") as { type: string }[])
-  expect(log.filter(e => e.type === "ui.ask")).toEqual([])
   // Closing the chip ends the question's context: Ask looks at the page again.
   await page.getByTestId("focus-chip").getByRole("button", { name: "Stop using this context" }).click()
   await expect(page.getByTestId("focus-chip")).toHaveText("Looking at: Playbook×")
@@ -349,7 +347,7 @@ test("no horizontal overflow with rows open, an answer in Details and the add fo
   expect(await noOverflow(page)).toBeLessThanOrEqual(1)
 })
 
-// ───────────── Focus, logging names, delete, rights, bounded lists and words ─────────────
+// ───────────── Focus, delete, rights, bounded lists and words ─────────────
 
 const logOf = (page: Page) => page.evaluate(() => JSON.parse(localStorage.getItem("platypus.v1.log") ?? "[]") as { type: string; payload: Record<string, unknown>; applied?: boolean }[])
 const focusedId = (page: Page) => page.evaluate(() => document.activeElement?.id ?? "")
@@ -378,18 +376,6 @@ function largePlaybook(s: DemoState): DemoState {
   const answers = questions.slice(0, 50).flatMap((q, i) => [0, 1, 2].map(j => ({ id: `pa-x${i}-${j}`, questionId: q.id, kind: j ? "experience" as const : "club" as const, text: "An answer of ordinary length. ".repeat(12).trim(), authorId: "maya", on: "2026-11-01", status: "active" as const, votes: { up: [], down: [] } })))
   return { ...s, playbook: { questions, answers, categories } }
 }
-
-test("opening a row and Ask AI log fixed names, never the question text; the screen-reader names stay the question", async ({ page }) => {
-  await openPlaybook(page)
-  await expect(head(page, FUNDING_Q)).toHaveAccessibleName(new RegExp(`^${FUNDING_Q.replace(/[?$]/g, "\\$&")}`))
-  await head(page, FUNDING_Q).click()
-  await row(page, FUNDING_Q).getByRole("button", { name: "1 more" }).click()
-  await askAi(page, FUNDING_Q).click()
-  await expect.poll(async () => (await logOf(page)).filter(e => e.type === "ui.click").map(e => e.payload.name)).toEqual(expect.arrayContaining(["Playbook question", "Playbook Ask AI"]))
-  const log = JSON.stringify(await logOf(page))
-  expect(log).not.toContain("How far ahead")
-  expect(log).not.toContain("vendor quote")
-})
 
 test("empty Playbook: Add experience, and the president starts from the handoff notes", async ({ page }) => {
   await openPlaybook(page)

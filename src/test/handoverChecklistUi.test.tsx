@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react"
 import { MemoryRouter, Route, Routes } from "react-router-dom"
 import { StoreProvider, useStore } from "../data/store"
-import { installUiCapture, type UiEvent } from "../lib/uiLog"
 import { RailProvider } from "../components/rail/RailContext"
 import { seedDemo } from "../data/seed"
 import { starterChecklist } from "../data/checklistStarter"
@@ -156,24 +155,14 @@ describe("step 4: Go through these together", () => {
   })
 })
 
-describe("the interaction log", () => {
-  it("a tick logs a fixed control name and no item title or module name, on screen or in the store's log", () => {
-    const events: UiEvent[] = []
-    const stop = installUiCapture(document, e => events.push(e), { trustedOnly: false })
+describe("the action log", () => {
+  it("a tick is logged by item id only: no item title or module name in the store's log", () => {
     let store: ReturnType<typeof useStore> | null = null
     const Probe = () => { store = useStore(); return null }
     render(<MemoryRouter initialEntries={[`/handoff/${ROLE}`]}><StoreProvider initial={atMeet()}><RailProvider><main><HandoverRolePage roleId={ROLE} /><Probe /></main></RailProvider></StoreProvider></MemoryRouter>)
-    try {
-      fireEvent.click(screen.getByRole("checkbox", { name: "Review the budget sheet" }))
-      fireEvent.click(screen.getByRole("checkbox", { name: "Get added to the bank account" }))
-    } finally { stop() }
-    const changes = events.filter(e => e.type === "ui.change")
-    expect(changes).toHaveLength(2)
-    expect(changes.map(e => e.payload.name)).toEqual(["handover-checklist-item", "handover-checklist-item"])
-    // A tick of an open item, then an untick of a ticked one.
-    expect(changes.map(e => e.payload.checked)).toEqual([true, false])
-    expect(changes.every(e => e.payload.group === undefined)).toBe(true)
-    const logged = JSON.stringify(events) + JSON.stringify(store!.getLog())
+    fireEvent.click(screen.getByRole("checkbox", { name: "Review the budget sheet" }))
+    fireEvent.click(screen.getByRole("checkbox", { name: "Get added to the bank account" }))
+    const logged = JSON.stringify(store!.getLog())
     for (const text of [...LIST.map(i => i.title), ...new Set(LIST.map(i => i.module))]) expect(logged).not.toContain(text)
     expect(sent()).toHaveLength(2)
   })

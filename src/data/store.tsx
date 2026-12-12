@@ -49,7 +49,6 @@ import { advanceFundingLines, budgetFor, budgetLinesFor, NEW_BUDGET_LINE, syncBu
 import { attemptLastAt, firstEventChoice, loadOnboardingRecord, rearm, reminderModeChoice, type OnboardingAttempt, type OnboardingRecord } from "../lib/onboardingRecord"
 import { azTime, currentSession, keeper, loadBook, onSessionStart, SITTING_MS, type Book, type Keep, type StudySession } from "../lib/studySession"
 import { FLOW_VERSION } from "../onboarding/record"
-import { onUi, type UiEvent } from "../lib/uiLog"
 import { buildTimeline } from "../lib/timeline"
 import { BUILD_INFO } from "../lib/buildInfo"
 import { normalizeTerms } from "./roleTerms"
@@ -1238,37 +1237,6 @@ export function loggedReducer(root: Root, msg: Msg): Root {
   return { app, log: appendLog(root.log, root.app, app, msg.action, msg.at, msg.session) }
 }
 
-/** The same press or event twice within this time is one thing (a double event, React's development double-run). */
-export const UI_REPEAT_MS = 600
-/** A link click already says where it went; the page change that follows within this time is not written again. */
-const LINK_NAV_MS = 2000
-
-/**
- * Append one screen event (src/lib/uiLog.ts) to the same log, same entry shape and numbering.
- * UI entries have no `before` (they change no data) and `applied` is true unless the control was switched off
- * or the answer failed. Noise is folded: an identical event right after the last one is dropped, except a
- * repeated click, which is counted in `payload.repeat` on the first entry. Pure: the caller supplies the time.
- */
-export function appendUiLog(log: LogEntry[], actor: string, ev: UiEvent, at: number, session?: string | null): LogEntry[] {
-  const payload = slim(ev.payload) as Record<string, unknown>
-  const last = log[log.length - 1]
-  if (last && last.type === ev.type && at - last.at <= UI_REPEAT_MS && last.applied === (ev.applied ?? true)) {
-    const { repeat, ...rest } = (last.payload ?? {}) as Record<string, unknown>
-    if (sameJson(rest, payload)) {
-      if (ev.type !== "ui.click") return log
-      return [...log.slice(0, -1), { ...last, payload: { ...rest, repeat: (typeof repeat === "number" ? repeat : 1) + 1 } }]
-    }
-  }
-  if (ev.type === "ui.navigate" && last?.type === "ui.click" && at - last.at <= LINK_NAV_MS) {
-    const pressed = (last.payload ?? {}) as Record<string, unknown>
-    if (pressed.to === payload.to) return log
-    // A button that changed the page ("Continue"): the click entry gets where it led, instead of a second entry.
-    if (pressed.to === undefined && !pressed.external) return [...log.slice(0, -1), { ...last, payload: { ...pressed, to: payload.to } }]
-  }
-  const entry: LogEntry = { seq: (last?.seq ?? 0) + 1, at, actor, type: ev.type, payload, applied: ev.applied ?? true, ...(session ? { session } : {}) }
-  return log.length >= LOG_LIMIT ? [...log.slice(log.length - LOG_LIMIT + 1), entry] : [...log, entry]
-}
-
 /* ───────────── Export (A7c) ───────────── */
 
 const iso = (ms: number | undefined) => (typeof ms === "number" && Number.isFinite(ms) ? new Date(ms).toISOString() : null)
@@ -1417,8 +1385,6 @@ interface StoreValue {
   testTool: (request: TestToolRequest) => Promise<TestToolResult>
   /** The interaction log as it is right now, oldest first (read at call time, so it is never stale). */
   getLog: () => LogEntry[]
-  /** Record one screen event into the log (the page listener and components use `emitUi`, which ends up here). */
-  logUi: (e: UiEvent) => void
   /** "Export my data": record the export, then download the file with everything up to and including it. */
   exportData: () => void
 }
@@ -1634,13 +1600,6 @@ export function StoreProvider({ children, initial, initialLog, remote }: { child
   }, [held, storageUnchanged, sessionAt, persistApp, commit, remote])
   const getState = useCallback(() => rootRef.current!.app, [])
   const saveProblem = useCallback((): SaveProblem => conflict.current ? "other-tab" : held || !saved.current.app ? "storage" : null, [held])
-  const logUi = useCallback((e: UiEvent) => {
-    const r = rootRef.current!
-    const at = Date.now()
-    const log = appendUiLog(r.log, r.app.viewerId, e, at, sessionAt(at))
-    if (log !== r.log) commit({ app: r.app, log })
-  }, [commit, sessionAt])
-  useEffect(() => onUi(logUi), [logUi])
   const getLog = useCallback(() => rootRef.current!.log, [])
   const downloadCurrent = useCallback(() => {
     if (exporting.current) return
@@ -1677,10 +1636,7 @@ export function StoreProvider({ children, initial, initialLog, remote }: { child
         if (exportEpoch.current === epoch) setExportingData(false)
       })
   }, [remote])
-  const exportData = useCallback(() => {
-    logUi({ type: "ui.export", payload: { entries: rootRef.current!.log.length + 1 } })
-    downloadCurrent()
-  }, [logUi, downloadCurrent])
+  const exportData = useCallback(() => { downloadCurrent() }, [downloadCurrent])
   const resetHere = useCallback((): boolean => {
     if (held || !storageUnchanged(true)) return false
     void clearLocalDocs(); rearm(); dispatch({ type: "reset" })
@@ -1714,7 +1670,7 @@ export function StoreProvider({ children, initial, initialLog, remote }: { child
   const automaticReminders = useAutomaticReminders(root.app, held || (!!remote && !can(root.app, "reminders.edit")), getState, tryDispatch, automaticNow)
   // The log is left out of the value on purpose: a click must not re-render every screen that reads the store.
   const serverBacked = !!remote
-  const value = useMemo(() => ({ state: root.app, serverBacked, persistenceFailed, automaticReminders, dispatch, tryDispatch, confirmDispatch, tryCommitPlan, trySave, confirmSave, registerSettingsSave, saveProblem, getState, reset, testTool, getLog, logUi, exportData }), [root.app, serverBacked, persistenceFailed, automaticReminders, dispatch, tryDispatch, confirmDispatch, tryCommitPlan, trySave, confirmSave, registerSettingsSave, saveProblem, getState, reset, testTool, getLog, logUi, exportData])
+  const value = useMemo(() => ({ state: root.app, serverBacked, persistenceFailed, automaticReminders, dispatch, tryDispatch, confirmDispatch, tryCommitPlan, trySave, confirmSave, registerSettingsSave, saveProblem, getState, reset, testTool, getLog, exportData }), [root.app, serverBacked, persistenceFailed, automaticReminders, dispatch, tryDispatch, confirmDispatch, tryCommitPlan, trySave, confirmSave, registerSettingsSave, saveProblem, getState, reset, testTool, getLog, exportData])
   const shown: StorageNotice | null = notice?.kind === "storage_conflict" ? notice : saveFailed ? { kind: "save_failed" } : notice
   return <StoreContext.Provider value={value}>
     {exportingData && remote && <div role="status" className="save-status">Preparing your export…</div>}

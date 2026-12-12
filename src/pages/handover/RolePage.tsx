@@ -19,6 +19,7 @@ import {
 } from "../../lib/handoverSteps"
 import { checklistItems, checklistOpen } from "../../lib/handoverChecklist"
 import { ClubChecklist } from "./ClubChecklist"
+import { useServerSession } from "../../server/session"
 import "../../styles/fb-12-handover.css"
 
 /** The next officer's reading, cards and half of the one-on-one (W2). Loaded lazily, so the card content never reaches the entry. */
@@ -246,10 +247,12 @@ function NameStep({ roleId, isLead }: { roleId: string; isLead: boolean }) {
  * The invitation for a new next officer (Juanxi 2026-12-01): a Gmail draft to their email with the club's join link for them
  * (`/join?invite=<club code>&person=<id>`, the same link the founder's Invite screen shares), which opens the member welcome
  * pages where they confirm their name and email and set their reminders. Platypus sends no email itself: the lead sends the draft.
- * In this demo everything lives in one browser, so the link opens their welcome page in this browser only.
+ * In the demo build everything lives in one browser, so the link opens their welcome page in this browser only. On the server the
+ * link opens the club's open seats with theirs chosen, and they sign in with their own email.
  */
 function InvitePanel({ roleId }: { roleId: string }) {
   const { state, tryDispatch } = useStore()
+  const server = !!useServerSession()
   const [copied, setCopied] = useState<"yes" | "no" | null>(null)
   const [draftRecipient, setDraftRecipient] = useState<string | null>(null)
   const [saveFailed, setSaveFailed] = useState(false)
@@ -261,23 +264,25 @@ function InvitePanel({ roleId }: { roleId: string }) {
   const lead = firstName(state, handoverLeadId(state, roleId)) ?? ""
   const link = `${window.location.origin}${window.location.pathname}#/join?invite=${encodeURIComponent(state.org.inviteCode)}&person=${encodeURIComponent(p.id)}`
   const subject = `Join ${state.org.name} on Platypus`
-  const localLinkNote = "Works only in the browser where the club was set up."
-  const body = `Hi ${first},\n\nThis is a handover demo link for ${role} in ${state.org.name}. ${localLinkNote}\n${link}\n\n${lead}`
+  const linkNote = server ? `Anyone with this link can join ${state.org.name}. Send it only to ${first}.` : "Works only in the browser where the club was set up."
+  const body = server
+    ? `Hi ${first},\n\nHere is your link to join ${state.org.name} on Platypus as the next ${role}. Open it, check that your position is chosen and sign in with your own email.\n${link}\n\n${lead}`
+    : `Hi ${first},\n\nThis is a handover demo link for ${role} in ${state.org.name}. ${linkNote}\n${link}\n\n${lead}`
   const confirmedOn = p.invitationConfirmedOn && validDate(p.invitationConfirmedOn) ? p.invitationConfirmedOn : null
   const legacyOn = p.invitedOn && validDate(p.invitedOn) ? p.invitedOn : null
   const copy = () => {
     const done = (ok: boolean) => setCopied(ok ? "yes" : "no")
     try { navigator.clipboard.writeText(link).then(() => done(true), () => done(false)) } catch { done(false) }
   }
-  if (p.setupCompletedOn) return <p className="small good-text" data-testid="invite-status">{first} completed setup in this browser.</p>
+  if (p.setupCompletedOn) return <p className="small good-text" data-testid="invite-status">{server ? `${first} completed setup.` : `${first} completed setup in this browser.`}</p>
   return <div className="hand-invite" data-testid="handover-invite">
     <p className="small" role="status" data-testid="invite-status">{confirmedOn ? `You reported sending the invitation on ${fmtShort(confirmedOn)}.`
       : draftRecipient === p.id ? "Gmail draft requested. Confirm here after you send it."
       : legacyOn ? `Gmail draft requested on ${fmtShort(legacyOn)}. Delivery is unconfirmed.` : `Prepare an invitation for ${first}.`}</p>
-    <p className="small muted">{localLinkNote}</p>
+    <p className="small muted">{linkNote}</p>
     <div className="action-row">
-      <a className="btn small btn-primary" href={composeUrl("email", body, subject, p.email)} target="_blank" rel="noopener noreferrer" data-log-name="handover-invite-email" onClick={() => setDraftRecipient(p.id)}>Open Gmail draft</a>
-      <button type="button" className="btn small" data-log-name="handover-invite-copy" onClick={copy}>{copied === "yes" ? "Copied" : "Copy link"}</button>
+      <a className="btn small btn-primary" href={composeUrl("email", body, subject, p.email)} target="_blank" rel="noopener noreferrer" onClick={() => setDraftRecipient(p.id)}>Open Gmail draft</a>
+      <button type="button" className="btn small" onClick={copy}>{copied === "yes" ? "Copied" : "Copy link"}</button>
       <button type="button" className="btn small" disabled={confirmedOn === state.today} onClick={() => {
         setSaveFailed(!tryDispatch({ type: "handoffAction", action: { kind: "invite", roleId } }))
       }}>I sent the invitation</button>
