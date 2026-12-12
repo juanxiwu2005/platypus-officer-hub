@@ -46,7 +46,7 @@ export default function App() {
         <Route path="founder/team" element={<OnboardingTeam />} /><Route path="founder/invite" element={<Invite />} /><Route path="founder/ready" element={<Ready />} />
         <Route path="member/invitation" element={<Invitation />} /><Route path="member/reminders" element={<Reminders />} /><Route path="member/done" element={<Done />} />
         {/* ob-6 (S6, 2026-11-23): old addresses go to the screen that now does their job. Setup doors that are not the study link record nothing,
-            and neither do invitation links (classic-join here, /join below): only "See what your officers will see" on Invite records the member screens.
+            and neither do invitation links (classic-join here, /join below). Setup no longer opens the member screens (2026-12-12).
             Constitution, Goals, the old Reminders screen and Confirm fold into Team; First event is on the first screen; You is on Invitation;
             About you led to Done. The classic setup and join pages, the legacy-draft importer and the "Coming soon" page are gone. */}
         <Route path="setup" element={<Redirect to={FOUNDER_START} outside />} /><Route path="classic" element={<Redirect to={FOUNDER_START} outside />} /><Route path="classic-join" element={<Redirect to="/welcome/member/invitation" keepQuery outside />} />

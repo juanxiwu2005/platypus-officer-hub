@@ -3,7 +3,7 @@ import type { ClubDraft } from "../../../data/settings"
 import { MAX_ROLES, newRole, presidentRole } from "../../../data/structure"
 import { WORKFLOW_PRESET_TEAMS, defaultTeamFor } from "../../../data/workflowTeamDefaults"
 import { MAX_WORKFLOW_TEAMS, teamNameError } from "../../../data/workflowTeamSettings"
-import { setPersonName, treeOrderRoles } from "../team/rows"
+import { treeOrderRoles } from "../team/rows"
 import { onboardingCopy } from "../../copy"
 
 /**
@@ -36,7 +36,7 @@ export function setupRoleTeams(teams: readonly WorkflowTeam[], roleTeams: Readon
   return Object.fromEntries(roles.filter(r => r.fn !== "advisor").map(r => [r.id, groupOf(teams, roleTeams, r)]))
 }
 
-/** Add a group named "New group", "New group 2"… Null at the limit Settings uses. */
+/** Add a group named "New team", "New team 2"… (the name Settings gives a new team). Null at the limit Settings uses. */
 export function addGroup(teams: readonly WorkflowTeam[]): { teams: WorkflowTeam[]; id: string } | null {
   if (teams.length >= MAX_WORKFLOW_TEAMS) return null
   const used = new Set(teams.map(t => t.name.trim().toLowerCase()))
@@ -86,18 +86,4 @@ export function addRoleUnder(roles: Role[], parentId: string | null): { roles: R
   const parent = roles.find(r => r.id === parentId) ?? presidentRole(roles) ?? null
   const role = newRole(title, parent?.id ?? null)
   return { roles: treeOrderRoles([...roles, role]), id: role.id }
-}
-
-/** Fictional names for "Use sample names" (study rule: fictional people only). Names already in use are skipped. */
-export const SAMPLE_NAMES = ["Jordan Lee", "Sam Patel", "Riley Chen", "Morgan Diaz", "Taylor Kim", "Casey Nguyen", "Jamie Park", "Avery Brooks", "Quinn Foster", "Drew Alvarez"]
-export function sampleNames(roles: Role[], people: Person[]): { roles: Role[]; people: Person[] } {
-  const used = new Set(people.map(p => p.name.trim().toLowerCase()))
-  const free = SAMPLE_NAMES.filter(n => !used.has(n.toLowerCase()))
-  let out = { roles, people }
-  for (const r of roles) {
-    if (!free.length) break
-    if (r.fn === "president" || out.people.some(p => p.id === r.holderId && p.name.trim())) continue
-    out = setPersonName(out.roles, out.people, r.id, free.shift()!)
-  }
-  return out
 }

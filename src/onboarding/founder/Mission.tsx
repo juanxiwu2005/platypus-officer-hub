@@ -8,7 +8,7 @@ const text = onboardingCopy.founder.mission
 const MAX_MISSION = 300
 
 /**
- * Founder screen 2 (ob-7): the club's mission in one sentence. Five ambitious ideas sit under the field; choosing one types it into the
+ * Founder screen 2 (ob-7): the club's mission in one sentence. Six concrete ideas from different kinds of clubs sit under the field; choosing one types it into the
  * field (two letters a frame, at once under Reduce Motion), and it can then be edited. Ask reads the mission as part of the club's context.
  */
 export function Mission() {

@@ -7,13 +7,13 @@
 export const onboardingCopy = {
   // shell
   exit: "Exit", back: "Back", next: "Continue", skip: "Skip for now", progress: "Walkthrough progress", enterHint: "to continue",
-  sections: { club: "Club", team: "Team", invite: "Preview" },
-  demo: "Demo", demoNote: "Fictional data. It stays in this browser.",
+  sections: { club: "Club", team: "Team", invite: "Invite" },
+  demo: "Demo",
   // welcome gate (OB-03)
   welcomeTitle: "Welcome to Platypus", welcomeLead: "Your club's chief of staff.",
   welcomeBody: "Set up your club in about 3 minutes.",
   start: "Start walkthrough", explore: "Explore the sample club",
-  // founder flow (ob-7): name, mission, start, work groups, who does what, invite, ready. firstEvent is kept for the phase 2 tour (not shown in setup).
+  // founder flow (ob-7): name, mission, start, teams (called work groups up to 2026-12-12), who does what, invite, ready. firstEvent is kept for the phase 2 tour (not shown in setup).
   founder: {
     // ob-7 (2026-12-02): one question per screen. Club: name, then mission.
     name: {
@@ -21,23 +21,26 @@ export const onboardingCopy = {
     },
     mission: {
       title: "In one sentence, what does {club} do?", titleFallback: "your club", field: "Mission", example: "Write one sentence",
+      // Concrete examples from different kinds of subject clubs, each from its own angle (Juanxi, 2026-12-12): industry contacts,
+      // startups, learning to code, competitions and careers, belonging, and members' own projects.
       presetsLabel: "Mission ideas",
       presets: [
-        "Turn curious students into leaders who build things that last.",
-        "Take on projects none of us could pull off alone.",
-        "Give every member a team, a stage and a reason to stay.",
-        "Leave this campus better than we found it, one event at a time.",
-        "Make this the club people call the best part of college.",
+        "Connect supply chain students with industry mentors on site visits.",
+        "Help student founders pitch, test and launch their first startup.",
+        "Teach beginners to code through weekly workshops and study nights.",
+        "Prepare business students for case competitions and job interviews.",
+        "Bring new students together for weekly dinners and game nights.",
+        "Help members build their own projects, from first idea to demo day.",
       ],
     },
     start: {
       title: "How should we start your team?",
-      standard: "Standard officers", standardNote: "6 roles, 4 work groups",
+      standard: "Standard officers", standardNote: "6 roles, 4 teams",
       constitution: "Import your constitution", constitutionNote: "AI reads the officer titles",
       solo: "Just me for now", soloNote: "Add roles later",
     },
     groups: {
-      title: "Name your work groups.", name: "Work group name", add: "+ Work group", remove: "Remove", newGroup: "New group",
+      title: "Name your teams.", name: "Team name", add: "+ Team", remove: "Remove", newGroup: "New team",
     },
     constitution: {
       open: "Import roles from your constitution", upload: "Upload a file", uploadHint: "PDF, Word (.docx), .txt or .md", paste: "Paste text",
@@ -53,8 +56,8 @@ export const onboardingCopy = {
     },
     team: {
       title: "Who does what?", role: "Role", officer: "Officer name", you: "Your name", example: "e.g. Alexander", noName: "No name yet", youTag: "you",
-      reportsTo: "Reports to", nobody: "Nobody (top)", group: "Work group", addUnder: "+ Role under {role}", add: "+ Role", remove: "Remove",
-      nextRole: "Next role", sample: "Use sample names", chart: "Your club's organization chart", editing: "Selected role",
+      reportsTo: "Reports to", nobody: "Nobody (top)", group: "Team", addUnder: "+ Role under {role}", add: "+ Role", remove: "Remove",
+      nextRole: "Next role", chart: "Your club's organization chart", editing: "Selected role",
       newRole: "New role", sameName: "Each officer needs a different name.",
       suggested: "AI suggested roles.", use: "Use these suggestions",
       // Continue on this screen creates the club (ob-7; Start workspace up to ob-6). Stored values stay "start-workspace" / "keep-demo".
@@ -86,8 +89,12 @@ export const onboardingCopy = {
       subject: "Preview officer setup for {club}", message: "Preview {club} officer setup in the browser profile where the club was set up: {link}",
       emailBody: "Subject: Preview officer setup for {club}\n\nHi everyone,\n\nThis link previews {club} officer setup in the browser profile where the club was set up. Open it there to try the steps.\n{link}\n\n{name}",
       chatBody: "Preview {club} officer setup in the browser profile where the club was set up: {link}",
+      // Server mode (2026-12-12): the link is a real invitation. Officers choose their role and create an account; nothing previews.
+      serverTitle: "Invite your officers",
+      serverEmailBody: "Subject: Join {club} on Platypus\n\nHi everyone,\n\nI set up {club} on Platypus to keep our tasks and reminders in one place. Open this link, choose your role and create your account:\n{link}\n\n{name}",
+      serverChatBody: "Join {club} on Platypus: open this link, choose your role and create your account. {link}",
     },
-    ready: { title: "{club} is ready.", roles: "roles", groups: "work groups", named: "officers named", today: "Go to Reminders", preview: "See what your officers will see" },
+    ready: { title: "{club} is ready.", roles: "roles", groups: "teams", named: "officers named", today: "Go to Reminders" },
   },
   // member preview (OB-07, OB-08): Invitation (with name and email since ob-6), Reminders, Done (Busy weeks removed 2026-12-05)
   member: {

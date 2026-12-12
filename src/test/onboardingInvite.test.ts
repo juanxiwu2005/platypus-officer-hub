@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest"
 import { clubDraft } from "../data/settings"
 import { seedDemo } from "../data/seed"
 import { emailHref, inviteMessage, inviteUrl, officerRows, whatsappHref } from "../onboarding/founder/invite/links"
+import { inviteText } from "../onboarding/founder/Invite"
 
 // OB-09: the invitation links and the officer list, plus a guard on the Team (Start workspace, since ob-6) and Invite screens' files.
 const state = seedDemo(undefined, "v2")
@@ -22,6 +23,23 @@ describe("OB-09 invitation links", () => {
   it("never carries an officer's email or phone", () => {
     const text = decodeURIComponent(whatsappHref(club.name, link) + emailHref(club.name, link))
     for (const p of state.people) { if (p.email) expect(text).not.toContain(p.email); if (p.phone) expect(text).not.toContain(p.phone) }
+  })
+})
+
+describe("Invite messages (2026-12-12)", () => {
+  const link = inviteUrl("12345678-1234-1234-1234-123456789abc", "https://example.org", "/")
+  it("on the server, invite officers to choose their role and create an account, with no preview or browser-profile wording", () => {
+    for (const kind of ["email", "chat"] as const) {
+      const text = inviteText(kind, "Maple Club", link, "Alex Rivera", true)
+      expect(text).toContain(link)
+      expect(text).toContain("Maple Club")
+      expect(text).toMatch(/choose your role and create your account/)
+      expect(text).not.toMatch(/preview|browser profile/i)
+    }
+    expect(inviteText("email", "Maple Club", link, "Alex Rivera", true)).toMatch(/^Subject: Join Maple Club on Platypus\n[\s\S]*\nAlex Rivera$/)
+  })
+  it("in the demo build, keeps describing the local preview", () => {
+    expect(inviteText("chat", "Maple Club", link, "Alex Rivera")).toBe(`Preview Maple Club officer setup in the browser profile where the club was set up: ${link}`)
   })
 })
 

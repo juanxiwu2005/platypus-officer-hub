@@ -3,6 +3,7 @@ import { expect, test, type Page } from "@playwright/test"
 import { readFileSync } from "node:fs"
 import { onboardingCopy as c } from "../src/onboarding/copy"
 import { ask, closeRail } from "./helpers"
+import { nameStandardOfficers } from "./setupHelpers"
 
 // Phase 3 research log (docs/PHASE3_DATA_DICTIONARY.md): a short participant session, then Export my data.
 // The exported file must hold every step below, in order, with real and increasing times. Nothing leaves the browser:
@@ -38,8 +39,8 @@ async function session(page: Page) {
   await page.getByRole("button", { name: new RegExp(c.founder.start.standard) }).click()
   await expect(page).toHaveURL(/#\/welcome\/founder\/groups$/)
   await page.getByRole("button", { name: c.next, exact: true }).click()
-  // Standard officers start with empty seats (ob-7); the fictional sample names give the reminder below an officer to reach.
-  await page.getByRole("button", { name: c.founder.team.sample }).click()
+  // Standard officers start with empty seats (ob-7); naming them gives the reminder below an officer to reach.
+  await nameStandardOfficers(page)
   await next(page)
   await expect(page.getByRole("heading", { level: 1, name: c.founder.invite.title })).toBeVisible()
   await page.getByRole("button", { name: c.next, exact: true }).click()

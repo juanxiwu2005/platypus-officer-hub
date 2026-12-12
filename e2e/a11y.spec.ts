@@ -40,7 +40,7 @@ test("no accessibility violations on any setup step, with a constitution read", 
   // ob-7: every founder screen, the constitution read on Start, the chart on Who does what, then Invite and Ready.
   const next = () => page.getByRole("button", { name: "Continue", exact: true }).click()
   await next()
-  await page.getByRole("button", { name: "Turn curious students into leaders who build things that last." }).click()
+  await page.getByRole("button", { name: "Connect supply chain students with industry mentors on site visits." }).click()
   expect(await scan(page)).toEqual([])
   await next()
   await page.getByRole("button", { name: /Import your constitution/ }).click()
@@ -48,7 +48,7 @@ test("no accessibility violations on any setup step, with a constitution read", 
   await expect(page.getByTestId("reading-note")).toBeVisible()
   expect(await scan(page)).toEqual([])
   await next()
-  await expect(page.getByRole("heading", { level: 1, name: "Name your work groups." })).toBeVisible()
+  await expect(page.getByRole("heading", { level: 1, name: "Name your teams." })).toBeVisible()
   expect(await scan(page)).toEqual([])
   await next()
   await expect(page.getByRole("heading", { level: 1, name: "Who does what?" })).toBeVisible()
