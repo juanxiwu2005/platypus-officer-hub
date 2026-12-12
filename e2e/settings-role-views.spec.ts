@@ -72,7 +72,7 @@ test("an incoming officer's My preferences is read-only with one note and never 
   const mine = page.getByTestId("my-settings")
   await expect(mine.getByTestId("my-read-only")).toHaveText("You can change these after your handover.")
   await expect(mine.getByTestId("role-card")).toContainText("Incoming Treasurer · from")
-  await expect(mine.getByLabel("Fictional name", { exact: true })).toBeDisabled()
+  await expect(mine.getByLabel("Name", { exact: true })).toBeDisabled()
   await expect(mine.getByTestId("calendar-sync")).toHaveCount(0)
   await expect(mine.getByRole("group", { name: "Schedule", exact: true })).toHaveCount(0)
   await expect(mine.getByRole("group", { name: "Reminder email", exact: true })).toHaveCount(0)
