@@ -79,3 +79,10 @@
 /* Test-mode member switching: the "Testing as" line reuses the demo's "Viewing as" line, with a stronger edge so it is not missed. */
 .testing-as { border-bottom: 2px solid var(--accent); }
 @media (max-width: 640px) { .server-account-email { display: none; } }
+
+/* Sign-up consent box: an unticked checkbox beside its sentence, and the Privacy Policy links. */
+.server-agree { display: grid; grid-template-columns: auto 1fr; gap: var(--s2) var(--s3); align-items: start; }
+.server-agree input[type="checkbox"] { width: 1.15rem; height: 1.15rem; margin-top: 0.15rem; }
+.server-agree label { font-size: var(--fs-sm); color: var(--ink); line-height: 1.45; }
+.server-agree .server-field-err { grid-column: 2; }
+.server-policy-link { color: inherit; text-decoration: underline; text-underline-offset: 2px; }

@@ -27,7 +27,12 @@ export const serverCopy = {
     haveAccount: "Have an account?",
     signIn: "Sign in",
     exists: "An account with this email already exists. Sign in instead.",
+    agreeBefore: "I have read and agree to the Platypus ",
+    agreeLink: "Privacy Policy",
+    agreeAfter: ", including the content license and research terms in Section 7. I am at least 18 years old, or at least 13 with permission from a parent or guardian.",
+    mustAgree: "Tick the box to agree to the Privacy Policy before you create an account.",
   },
+  privacy: "Privacy Policy",
   confirm: {
     title: "Check your email",
     body: "We sent a confirmation link to {email}. Open it to finish creating your account.",
@@ -44,6 +49,7 @@ export const serverCopy = {
     verify: "Sign in",
     other: "Use another email",
     password: "Sign in with a password",
+    noAccount: "No account uses this email yet. Create an account first.",
   },
   forgot: {
     title: "Reset your password",

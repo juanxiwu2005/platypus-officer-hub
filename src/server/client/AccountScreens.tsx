@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState, type FormEvent, type InputHTMLAttri
 import { Logo } from "../../components/icons"
 import type { SeatsResponse } from "../contract"
 import type { Auth } from "./auth"
+import { PRIVACY_PATH, policyAcceptance } from "./consent"
 import { fill, serverCopy as c } from "./copy"
 import { parseInvite, passwordProblems, validEmail, type Invite } from "./forms"
 
@@ -24,7 +25,7 @@ export function AuthLayout({ title, children, below, wide = false }: { title: st
       {children}
     </main>
     {below && <div className="server-below">{below}</div>}
-    <footer className="server-footer">{c.footer}</footer>
+    <footer className="server-footer">{c.footer} · <PolicyLink testId="privacy-footer">{c.privacy}</PolicyLink></footer>
   </div>
 }
 
@@ -35,6 +36,21 @@ function Field({ label, error, hint, ...input }: { label: string; error?: string
     <label htmlFor={id}>{label}</label>
     <input id={id} aria-invalid={error ? true : undefined} aria-describedby={note} {...input} />
     {error ? <p id={note} className="server-field-err">{error}</p> : hint ? <p id={note} className="server-hint">{hint}</p> : null}
+  </div>
+}
+
+/** Opens the public Privacy Policy in a new tab, so a half-filled form is kept. */
+const PolicyLink = ({ children, testId }: { children: ReactNode; testId?: string }) =>
+  <a href={PRIVACY_PATH} target="_blank" rel="noopener" className="server-policy-link" data-testid={testId}>{children}</a>
+
+/** The sign-up consent box: unticked by default, links the policy, and names its Section 7 terms. */
+function AgreeBox({ checked, error, onChange }: { checked: boolean; error: string | null; onChange: (checked: boolean) => void }) {
+  const id = useId()
+  return <div className="server-agree">
+    <input id={id} type="checkbox" checked={checked} required aria-invalid={error ? true : undefined} aria-describedby={error ? `${id}-err` : undefined}
+      onChange={e => onChange(e.target.checked)} data-testid="agree-privacy" />
+    <label htmlFor={id}>{c.signUp.agreeBefore}<PolicyLink testId="privacy-signup">{c.signUp.agreeLink}</PolicyLink>{c.signUp.agreeAfter}</label>
+    {error && <p id={`${id}-err`} className="server-field-err">{error}</p>}
   </div>
 }
 
@@ -61,8 +77,10 @@ export function AccountFlow({ auth, error, initial = "signin", context, onSigned
   const [problem, setProblem] = useState<string | null>(error)
   const [note, setNote] = useState<string | null>(null)
   const [unconfirmed, setUnconfirmed] = useState(false)
+  const [agreed, setAgreed] = useState(false)
+  const [agreeError, setAgreeError] = useState<string | null>(null)
   const [fieldErrors, setFieldErrors] = useState<{ email?: string; password?: string; confirm?: string }>({})
-  const go = (next: AccountView) => { setView(next); setProblem(null); setNote(null); setUnconfirmed(false); setFieldErrors({}); setPassword(""); setConfirm(""); setCodeSent(false); setCode("") }
+  const go = (next: AccountView) => { setView(next); setProblem(null); setNote(null); setUnconfirmed(false); setFieldErrors({}); setPassword(""); setConfirm(""); setCodeSent(false); setCode(""); setAgreed(false); setAgreeError(null) }
   const address = email.trim()
   const run = async (work: () => Promise<void>) => { setBusy(true); setProblem(null); setNote(null); try { await work() } finally { setBusy(false) } }
   const emailOk = () => { if (validEmail(address)) return true; setFieldErrors({ email: c.problems.badEmail }); return false }
@@ -83,9 +101,10 @@ export function AccountFlow({ auth, error, initial = "signin", context, onSigned
     e.preventDefault()
     const errors = { email: validEmail(address) ? undefined : c.problems.badEmail, ...passwordProblems(password, confirm) }
     setFieldErrors(errors)
-    if (errors.email || errors.password || errors.confirm) return
+    setAgreeError(agreed ? null : c.signUp.mustAgree)
+    if (errors.email || errors.password || errors.confirm || !agreed) return
     void run(async () => {
-      const r = await auth.signUp(address, password)
+      const r = await auth.signUp(address, password, policyAcceptance())
       if (!r.ok) { setProblem(r.problem); return }
       if (r.confirm) go("confirm"); else onSignedIn()
     })
@@ -119,8 +138,9 @@ export function AccountFlow({ auth, error, initial = "signin", context, onSigned
       {emailField}
       <Field label={c.password} type="password" value={password} autoComplete="new-password" required minLength={8} hint={c.passwordHint} error={fieldErrors.password} onChange={e => { setPassword(e.target.value); setFieldErrors(f => ({ ...f, password: undefined })) }} />
       <Field label={c.confirmPassword} type="password" value={confirm} autoComplete="new-password" required error={fieldErrors.confirm} onChange={e => { setConfirm(e.target.value); setFieldErrors(f => ({ ...f, confirm: undefined })) }} />
+      <AgreeBox checked={agreed} error={agreeError} onChange={on => { setAgreed(on); if (on) setAgreeError(null) }} />
       <Problem text={problem} />
-      <Submit busy={busy} label={c.signUp.submit} busyLabel={c.signUp.busy} />
+      <Submit busy={busy} label={c.signUp.submit} busyLabel={c.signUp.busy} disabled={!agreed} />
     </form>
   </AuthLayout>
 

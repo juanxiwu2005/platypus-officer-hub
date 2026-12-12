@@ -1,6 +1,7 @@
 import { AuthClient, isAuthRetryableFetchError, type AuthError } from "@supabase/auth-js"
 import type { ServerConfig } from "./config"
 import { serverCopy } from "./copy"
+import type { PolicyAcceptance } from "./consent"
 
 /**
  * Sign-in with Supabase Auth (server migration step 1). Accounts use an email and a password; a new account confirms its address
@@ -28,7 +29,8 @@ export interface Auth {
   /** Read an emailed link in the address, if any, and the saved session. Throws when Supabase cannot be reached. */
   start(): Promise<{ email: string | null; signedIn: boolean; linkError: string | null; recovery: boolean }>
   signIn(email: string, password: string): Promise<SignInResult>
-  signUp(email: string, password: string): Promise<SignUpResult>
+  /** Create an account. `acceptance` (the Privacy Policy version and the time its box was ticked) is stored with the account. */
+  signUp(email: string, password: string, acceptance: PolicyAcceptance): Promise<SignUpResult>
   /** Send the confirmation email again. Resolves to a problem, or null when sent. */
   resendConfirmation(email: string): Promise<string | null>
   sendReset(email: string): Promise<string | null>
@@ -45,6 +47,8 @@ export interface Auth {
 
 const p = serverCopy.problems
 const backHere = () => `${window.location.origin}${window.location.pathname}`
+/** Supabase refuses an emailed sign-in for an address with no account when shouldCreateUser is false. */
+const noAccount = (error: AuthError) => error.code === "otp_disabled" || error.code === "signup_disabled" || error.code === "user_not_found" || /signups? not allowed/i.test(error.message)
 const limited = (error: AuthError) => error.status === 429 || /rate_limit/.test(error.code ?? "")
 
 export function createAuth(config: ServerConfig): Auth {
@@ -80,9 +84,9 @@ export function createAuth(config: ServerConfig): Auth {
       if (isAuthRetryableFetchError(error)) return { ok: false, problem: p.offline }
       return { ok: false, problem: error.code === "invalid_credentials" || error.status === 400 ? serverCopy.signIn.wrong : p.failed }
     },
-    async signUp(email, password) {
+    async signUp(email, password, acceptance) {
       rememberPage()
-      const { data, error } = await client.signUp({ email, password, options: { emailRedirectTo: backHere() } })
+      const { data, error } = await client.signUp({ email, password, options: { emailRedirectTo: backHere(), data: acceptance } })
       if (error) {
         if (error.code === "user_already_exists") return { ok: false, problem: serverCopy.signUp.exists }
         if (error.code === "weak_password") return { ok: false, problem: p.weak }
@@ -112,8 +116,12 @@ export function createAuth(config: ServerConfig): Auth {
     },
     async sendEmail(email) {
       rememberPage()
-      const { error } = await client.signInWithOtp({ email, options: { emailRedirectTo: backHere(), shouldCreateUser: true } })
-      return error ? (limited(error) ? p.tooMany : p.send) : null
+      // The emailed link or code only signs in existing accounts: a new account is created on the sign-up screen, where its
+      // owner agrees to the Privacy Policy (src/server/client/consent.ts).
+      const { error } = await client.signInWithOtp({ email, options: { emailRedirectTo: backHere(), shouldCreateUser: false } })
+      if (!error) return null
+      if (limited(error)) return p.tooMany
+      return noAccount(error) ? serverCopy.link.noAccount : p.send
     },
     async verifyCode(email, code) {
       const { error } = await client.verifyOtp({ email, token: code, type: "email" })
