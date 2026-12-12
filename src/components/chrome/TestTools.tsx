@@ -10,6 +10,7 @@ import { Avatar } from "../ui"
 import { Switch } from "../ui/Switch"
 import { useViewAs } from "./useViewAs"
 import { viewAsPeople, viewerRole } from "./viewAs"
+import { clearAskHistory } from "../../lib/askHistory"
 
 const WorkspaceRecovery = lazy(() => import("./WorkspaceRecovery"))
 
@@ -141,7 +142,7 @@ export function TestTools({ onNotice }: { onNotice: (message: string) => void })
     setBusy(false)
     if (!result.ok) { setConfirming(null); setError(result.message); return }
     if (request.kind !== "clock") {
-      try { window.localStorage.removeItem("platypus.v1.chat") } catch { /* storage unavailable */ }
+      clearAskHistory()
       window.dispatchEvent(new Event("platypus:reset"))
     }
     close(true)

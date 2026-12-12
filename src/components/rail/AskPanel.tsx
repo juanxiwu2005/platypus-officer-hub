@@ -19,6 +19,7 @@ import { AiWait } from "../AiWait"
 import { playbookAskContext } from "../../lib/playbookAsk"
 import type { ChangeSet, DemoState } from "../../data/types"
 import type { PlanResult } from "./PlanForm"
+import { appendChat, chatOwner, readChat, writeChat } from "../../lib/askHistory"
 
 // The New event form and its "created" card load on demand (Option A): the startup bundle has no room for them.
 const PlanFormCard = lazy(() => import("./PlanForm"))
@@ -26,22 +27,19 @@ const AnswerCard = lazy(() => import("./AnswerCard"))
 const CreatedCard = lazy(() => import("./PlanForm").then(module => ({ default: module.CreatedCard })))
 const loadingForm = <p className="small muted" data-testid="form-loading">Opening the form…</p>
 
-const CHAT_KEY = "platypus.v1.chat"
-const load = (): ChatMsg[] => {
-  try { const v = JSON.parse(window.localStorage.getItem(CHAT_KEY) ?? "[]"); return Array.isArray(v) ? settlePendingForms(v.slice(-60)) : [] } catch { return [] }
-}
-const save = (m: ChatMsg[]) => { try { window.localStorage.setItem(CHAT_KEY, JSON.stringify(m.slice(-60))) } catch { /* storage unavailable */ } }
+const load = (owner: string): ChatMsg[] => settlePendingForms(readChat<ChatMsg>(owner))
 const uid = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
 
 /** What the wait card says while Ask works (2026-12-12): one short line at a time, chosen by the kind of message. */
 const RULE_WORDS = /\?\s*$|\b(?:rule|polic|asu|usg|fund|budget|permit|allowed|approv|deadline|submit|register|reserv|food|alcohol|raffle|sponsor)|规则|政策|经费|报销|申请|可以吗/i
 const PLAN_WORDS = /\b(?:plan|add|create|make|set up|schedule|host|assign|move|rename|mark|remind)\b|任务|活动|安排|提醒/i
 const FOOD_WORDS = /\b(?:cater\w*|restaurants?|menus?|pizzas?|lunch|dinner|breakfast|meals?|vegan|vegetarian|halal)\b|吃|餐|披萨|套餐|外卖/i
+const ai = (...lines: string[]) => lines.map(line => `Platypus AI is ${line}…`)
 function waitSteps(text: string): string[] {
-  if (FOOD_WORDS.test(text)) return ["Platypus AI is reading your question…", "Platypus AI is checking restaurant menus and packages…", "Platypus AI is checking the ASU food rules…", "Platypus AI is writing the answer…"]
-  if (PLAN_WORDS.test(text) && !/\?\s*$/.test(text)) return ["Platypus AI is reading your request…", "Platypus AI is checking your club's events and tasks…", "Platypus AI is getting it ready…"]
-  if (RULE_WORDS.test(text)) return ["Platypus AI is reading your question…", "Platypus AI is checking the ASU rules…", "Platypus AI is looking through the Playbook…", "Platypus AI is reading your club's data…", "Platypus AI is writing the answer…"]
-  return ["Platypus AI is reading your question…", "Platypus AI is reading your club's data…", "Platypus AI is writing the answer…"]
+  if (FOOD_WORDS.test(text)) return ai("reading your question", "checking restaurant menus and packages", "checking the ASU food rules", "writing the answer")
+  if (PLAN_WORDS.test(text) && !/\?\s*$/.test(text)) return ai("reading your request", "checking your club's events and tasks", "getting it ready")
+  if (RULE_WORDS.test(text)) return ai("reading your question", "checking the ASU rules", "looking through the Playbook", "reading your club's data", "writing the answer")
+  return ai("reading your question", "reading your club's data", "writing the answer")
 }
 
 /**
@@ -82,7 +80,11 @@ export function AskPanel() {
   const { person } = useViewer()
   const rail = useRail()
   const location = useLocation()
-  const [messages, setMessages] = useState<ChatMsg[]>(load)
+  const chatFor = chatOwner(state)
+  const [messages, setMessages] = useState<ChatMsg[]>(() => load(chatFor))
+  // Another club or person in this browser gets their own chat, never the previous one's.
+  const [loadedFor, setLoadedFor] = useState(chatFor)
+  if (loadedFor !== chatFor) { setLoadedFor(chatFor); setMessages(load(chatFor)) }
   // Messages that were already there when the panel opened do not animate; only ones added afterwards do (DX-17).
   const alreadyThere = useRef<ReadonlySet<string>>(new Set(messages.map(m => m.id)))
   const [text, setText] = useState("")
@@ -147,7 +149,7 @@ export function AskPanel() {
   }
 
   useEffect(invalidateRequests, [state.viewerId, state.org.id, state.org.inviteCode, state.demoLinkKey, state.aiEnabled, invalidateRequests])
-  useEffect(() => save(messages), [messages])
+  useEffect(() => { if (loadedFor === chatFor) writeChat(chatFor, messages) }, [messages, chatFor, loadedFor])
   // FB-1: learn the server's AI time budget once, so the wait (and "can take up to N s") follows it.
   useEffect(() => { void readAiBudget() }, [])
   // An answer that arrived while the panel was closed was saved to the chat: show it, and keep the wait while one is still coming.
@@ -195,7 +197,7 @@ export function AskPanel() {
     owner.current = ctrl
     const started = Date.now()
     const currentScope = checkRequestScope(state, { routeBound: true })
-    setSteps(["Platypus AI is reading the new event…", "Platypus AI is checking the ASU rules…", "Platypus AI is listing what to watch…"])
+    setSteps(ai("reading the new event", "checking the ASU rules", "listing what to watch"))
     reviewEvent(state, toReview, ctrl.signal).then(reply => {
       if (!currentScope() || reviewing.current?.controller !== ctrl) return
       // After Stop the reply is the rule engine's own check (FB-1): logged as "stopped".
@@ -254,7 +256,7 @@ export function AskPanel() {
     /** The answer goes into the chat; when the panel closed while it was on its way, into the saved chat. */
     const deliver = (message: ChatMsg) => {
       if (mounted.current) setMessages(m => [...m, message])
-      else { save([...load(), message]); announceBackground(message) }
+      else { appendChat(chatOwner(basis), message); announceBackground(message) }
     }
     try {
       const reply = await respond(t, basis, basis.viewerId, lookingAt, location.pathname, messages, ctrl.signal)
