@@ -21,9 +21,9 @@ const rolePage = (initial: DemoState) => render(<MemoryRouter initialEntries={["
 afterEach(cleanup)
 
 describe("naming a new person with an email", () => {
-  it("keeps the email given (trimmed, lower case); without one, a fictional example.org address as before", () => {
+  it("keeps the email given (trimmed, lower case); without one, no email until they join", () => {
     expect(taylor(name(fresh(), "  Taylor.Example@Example.ORG "))?.email).toBe("taylor.example@example.org")
-    expect(taylor(name(fresh()))?.email).toMatch(/@example\.org$/)
+    expect(taylor(name(fresh()))?.email).toBe("")
   })
   it("refuses an email that is not one, or that someone in the club already uses", () => {
     const s = fresh()

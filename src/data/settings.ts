@@ -84,8 +84,14 @@ export const validPlanningNotes = (notes: unknown): notes is string => typeof no
 const validEmail = (email: unknown) => typeof email === "string" && email.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
 const validPhone = (phone: unknown) => typeof phone === "string" && (!phone.replace(/[ ().+-]/g, "") || /^\d{10,15}$/.test(phone.replace(/[ ().+-]/g, "")))
 const validAsuId = (asuId: unknown) => asuId === undefined || asuId === "" || (typeof asuId === "string" && /^\d{10}$/.test(asuId))
-export function validateProfile(p: ProfilePatch): string | null {
-  if (!nonempty(p.name, 80) || !validEmail(p.email)) return "Enter a name and a valid email address."
+/** Blank, or an email address: an officer named before they join has no email yet (their sign-in email fills it when they join). */
+const optionalEmail = (email: unknown) => email === "" || validEmail(email)
+/**
+ * A person's own profile needs an email. `blankEmail`: the club setup and the officer directory, where an officer who has not joined
+ * yet may have none (Juanxi, 2026-12-12: no made-up example.org addresses any more).
+ */
+export function validateProfile(p: ProfilePatch, { blankEmail = false }: { blankEmail?: boolean } = {}): string | null {
+  if (!nonempty(p.name, 80) || !(blankEmail ? optionalEmail(typeof p.email === "string" ? p.email.trim() : p.email) : validEmail(p.email))) return "Enter a name and a valid email address."
   if (!validPhone(p.phone)) return "Leave the phone blank or enter a number with 10 to 15 digits."
   if (!validAsuId(p.asuId)) return "Leave the ASU ID blank or enter its 10 digits."
   if (!Array.isArray(p.channels) || !p.channels.length || new Set(p.channels).size !== p.channels.length || p.channels.some(c => !["whatsapp", "sms", "email"].includes(c)) || !["morning", "evening"].includes(p.remindAt)) return "Choose a preferred channel and morning/evening reminder time."
@@ -101,7 +107,7 @@ const PLANNING_NOTES_ERROR = "Keep planning notes under 2,000 characters."
 export function validateClub(d: ClubDraft): string | null {
   if (!nonempty(d.name, 80) || !nonempty(d.mission, 300)) return "Enter a club name and mission (up to 300 characters)."
   if (!Array.isArray(d.people) || !d.people.some(isOfficer) || d.people.filter(isOfficer).length > MAX_ROLES || new Set(d.people.map(p => p.id)).size !== d.people.length || new Set(d.people.map(p => p.name.toLowerCase().trim())).size !== d.people.length) return "Give each officer a different name."
-  for (const p of d.people) { const error = validateProfile(p); if (error) return error }
+  for (const p of d.people) { const error = validateProfile(p, { blankEmail: true }); if (error) return error }
   // Of the workspace only planning notes are still edited; the withdrawn links and files are not checked (see validateWorkspace).
   return validateGoals(d.goals) ?? validateRoles(d.roles, d.people) ?? (validPlanningNotes(d.workspace?.planningNotes) ? null : PLANNING_NOTES_ERROR)
 }
@@ -231,6 +237,9 @@ export const clubRulesProblem = (s: DemoState, patch: Partial<ClubRules>): strin
     : validateDefaults(mergeRules(s.org.settings, patch), s)
 
 /** Settings → directory: the first problem, naming the person and the field, so one officer's bad email says whose it is. */
+/** Owner decision (Juanxi, 2026-12-12): a member's email in the club is the email they sign in with, and nobody can change it in Platypus. */
+const SIGN_IN_EMAIL_FIXED = "A member's email is the one they sign in with and cannot be changed here."
+
 export function directoryProblem(s: DemoState, entries: DirectoryEntry[]): { personId: string | null; field: "name" | "email" | "phone" | "asuId" | null; message: string } | null {
   if (!Array.isArray(entries) || entries.length > 100 || entries.some(e => !e || typeof e.id !== "string") || new Set(entries.map(e => e.id)).size !== entries.length) return { personId: null, field: null, message: "Save each person once." }
   const merged = s.people.map(p => { const e = entries.find(x => x.id === p.id); return e ? { ...p, ...defined(e) } : p })
@@ -240,7 +249,8 @@ export function directoryProblem(s: DemoState, entries: DirectoryEntry[]): { per
     const p = merged.find(x => x.id === e.id)!, who = before.name.trim() || "This officer"
     if (!nonempty(p.name, 80)) return { personId: p.id, field: "name", message: `${who}: enter a name (up to 80 characters).` }
     if (merged.some(x => x.id !== p.id && typeof x.name === "string" && x.name.trim().toLowerCase() === p.name.trim().toLowerCase())) return { personId: p.id, field: "name", message: `${p.name.trim()}: another person already has this name. Use a different name.` }
-    if (!validEmail(typeof p.email === "string" ? p.email.trim() : p.email)) return { personId: p.id, field: "email", message: `${who}: enter a valid email address.` }
+    if (!optionalEmail(typeof p.email === "string" ? p.email.trim() : p.email)) return { personId: p.id, field: "email", message: `${who}: enter a valid email address.` }
+    if (before.accountEmail && typeof e.email === "string" && e.email.trim() !== before.email.trim()) return { personId: p.id, field: "email", message: `${who}: ${SIGN_IN_EMAIL_FIXED}` }
     if (!validPhone(p.phone ?? "")) return { personId: p.id, field: "phone", message: `${who}: leave the phone blank or enter a number with 10 to 15 digits.` }
     if (!validAsuId(p.asuId)) return { personId: p.id, field: "asuId", message: `${who}: leave the ASU ID blank or enter its 10 digits.` }
   }
@@ -313,7 +323,10 @@ export function whyRefused(s: DemoState, a: SaveAction): SaveRefusal | null {
       return invalid("Verify your email, save your availability and agree to the current Privacy Policy.")
     }
     const patch = a.fieldsOnly ? { ...profilePatch(person), ...defined(a.patch) } : a.patch
-    const error = validateProfile(patch)
+    // A member with an account signs in with Person.accountEmail, which is their email in the club; no save changes the stored one.
+    if (person.accountEmail && typeof patch.email === "string" && patch.email.trim() !== person.email.trim()) return invalid(SIGN_IN_EMAIL_FIXED)
+    // An officer named before they joined may still have no email: keeping it blank is not a new problem.
+    const error = validateProfile(patch, { blankEmail: !person.email.trim() })
     if (error) return invalid(error)
     return invalid(s.people.some(p => p.id !== a.personId && p.name.toLowerCase() === patch.name.trim().toLowerCase()) ? "Another person already has this name. Choose a different one." : null)
   }

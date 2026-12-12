@@ -3,12 +3,15 @@ import { DEMO_TODAY, seedDemo } from "../data/seed"
 import { clubDraft, completeSetup, startWorkspace, type ClubDraft } from "../data/settings"
 import { DEFAULT_ORG_SETTINGS } from "../data/settingsDefaults"
 import { sampleMaps, withSampleScenario } from "../data/sampleScenario"
-import { blankPerson, demoEmail, DUTY_TEMPLATES } from "../data/structure"
+import { blankPerson, DUTY_TEMPLATES } from "../data/structure"
 import { parseCommand } from "../lib/commands"
 import { applySchedule } from "../engine/schedule"
 import { forecastFor, forecastQueue } from "../engine/forecast"
 import { reducer } from "../data/store"
 import type { DemoState, Role, RoleFunction } from "../data/types"
+
+/** A fictional address for a fixture officer (the app itself never makes one up). */
+const fixtureEmail = (name: string) => `${name.toLowerCase().replace(/[^a-z0-9]+/g, ".")}@example.org`
 
 // P3-A: after Start workspace the participant's own club keeps the sample scenario (three event templates, tasks, risks, funding,
 // contacts, handoff), moved onto the participant's roles and officers. Dates come from the rule engine.
@@ -33,7 +36,7 @@ function constitutionClub(s: DemoState, drop: RoleFunction[] = []): ClubDraft {
   ]
   const kept = rows.filter(([, , fn]) => !drop.includes(fn))
   const roles: Role[] = kept.map(([id, displayName, fn, who], i) => ({ id, displayName, fn, holderId: who ? `p-${id}` : null, reportsToId: i ? "c-pres" : null, duties: DUTY_TEMPLATES[fn] }))
-  const people = kept.filter(([, , , who]) => who).map(([id, , , who]) => ({ ...blankPerson(`p-${id}`, id, who!), email: demoEmail(who!) }))
+  const people = kept.filter(([, , , who]) => who).map(([id, , , who]) => ({ ...blankPerson(`p-${id}`, id, who!), email: fixtureEmail(who!) }))
   return { name: "Fictional Robotics Guild", mission: "Build and race small robots together.", goals: [{ id: "g-new", label: "Build nights", target: 8, current: 3, unit: "nights" }], roles, people, workspace: s.org.workspace }
 }
 

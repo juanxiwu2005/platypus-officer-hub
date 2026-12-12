@@ -128,7 +128,7 @@ describe("B5: a role nobody holds can be handed over", () => {
     s = finish(s, "r-fin", { kind: "new", name: "Riley Example" })
     const riley = holder(s, "r-fin")!
     expect(s.people.find(p => p.id === riley)).toMatchObject({ name: "Riley Example", roleId: "r-fin" })
-    expect(s.people.find(p => p.id === riley)!.email).toMatch(/@example\.org$/)
+    expect(s.people.find(p => p.id === riley)!.email).toBe("")
     expect(officers(s).some(p => p.id === riley)).toBe(true)
     expect(validateClub(clubDraft(s))).toBeNull()
   })

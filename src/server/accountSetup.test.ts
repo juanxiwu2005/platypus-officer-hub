@@ -73,6 +73,8 @@ describe("server account onboarding", () => {
     }]).refused).toEqual([0])
     expect(applyForPerson(promotion.state, s.viewerId, [preferences]).refused).toEqual([0])
     const unverified = syncVerifiedAccountEmail(promotion.state, person.id, null)
-    expect(applyForPerson(unverified, person.id, [preferences]).refused).toEqual([0])
+    // Real emails are accepted since the research phase ended (2026-12-01), so a seat without a confirmed sign-in email keeps its
+    // stored address and may still save its preferences; only a seat an account holds has its email fixed.
+    expect(applyForPerson(unverified, person.id, [preferences]).refused).toEqual([])
   })
 })

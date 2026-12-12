@@ -32,17 +32,17 @@ describe("B1: the club keeps working after a role handoff", () => {
     expect(saved.org.name).toBe("Renamed Club")
   })
 
-  it("the new officer gets a valid, distinct example.org email", () => {
+  it("the new officer named without an email has none (no made-up address), and Settings still saves", () => {
     const s = handedOver()
     const incoming = s.people.find(p => p.id === s.roles.find(r => r.id === "r-fin")!.holderId)!
-    expect(incoming.email).toMatch(/^[^\s@]+@example\.org$/i)
-    expect(s.people.filter(p => p.email.toLowerCase() === incoming.email.toLowerCase())).toHaveLength(1)
+    expect(incoming.email).toBe("")
+    expect(validateClub(clubDraft(s))).toBeNull()
   })
 
-  it("an email already in use gets a numbered one instead", () => {
-    const s = handedOver("Taylor Example", prep => ({ ...prep, people: prep.people.map(p => p.id === "jordan" ? { ...p, email: "taylor.example@example.org" } : p) }))
+  it("an empty email is never taken as already in use", () => {
+    const s = handedOver("Taylor Example", prep => ({ ...prep, people: prep.people.map(p => p.id === "jordan" ? { ...p, email: "" } : p) }))
     const incoming = s.people.find(p => p.id === s.roles.find(r => r.id === "r-fin")!.holderId)!
-    expect(incoming.email).toBe("taylor.example.2@example.org")
+    expect(incoming).toMatchObject({ name: "Taylor Example", email: "" })
     expect(validateClub(clubDraft(s))).toBeNull()
   })
 

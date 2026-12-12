@@ -1,12 +1,12 @@
 import type { Person, Role } from "../../../data/types"
 import { validateProfile, validateRoles, type ClubDraft } from "../../../data/settings"
-import { MAX_DUTIES, MAX_ROLES, dropRole, fillEmails, newRole, orderRoles, presidentRole, rederiveFn, setHolder, withBelow } from "../../../data/structure"
+import { MAX_DUTIES, MAX_ROLES, dropRole, newRole, orderRoles, presidentRole, rederiveFn, setHolder, withBelow } from "../../../data/structure"
 import { structureFromRead, type ConstitutionRead } from "../../../lib/constitution"
 import { onboardingCopy } from "../../copy"
 
 /**
  * The Team screen edits the draft's roles and people as rows of two cells (Role, Person). Everything here is pure so it can be tested without a page.
- * No email, phone or ASU ID is asked: an email is made from the name when the screen is left (fillEmails), the rest are left blank for the officer.
+ * No email, phone or ASU ID is asked: they stay blank, and each officer's sign-in email fills their email when they join.
  */
 const c = onboardingCopy.founder.team
 
@@ -16,8 +16,8 @@ export function renameRole(roles: Role[], id: string, title: string): Role[] {
 }
 
 /**
- * Set the name of the person in a role. An empty name makes the role an open position (the person is removed). A new name drops the old demo
- * email so a fresh one is made from the new name when the screen is left.
+ * Set the name of the person in a role. An empty name makes the role an open position (the person is removed). A new name drops any old
+ * email: the person's own sign-in email fills it when they join.
  */
 export function setPersonName(roles: Role[], people: Person[], roleId: string, name: string): { roles: Role[]; people: Person[] } {
   if (!name.trim()) return setHolder(roles, people, roleId, { name: "", email: "", phone: "", asuId: "" })
@@ -88,11 +88,11 @@ export function removeRole(roles: Role[], people: Person[], id: string): { roles
   return dropRole(roles, people, id)
 }
 
-/** What stops Continue, and the people with their demo emails filled in. The messages come from the same rules the rest of the app uses. */
+/** What stops Continue, and the people as they will be saved. The messages come from the same rules the rest of the app uses. */
 export function validateTeam(club: Pick<ClubDraft, "roles" | "people">): { error: string | null; people: Person[] } {
-  const people = fillEmails(club.people)
+  const people = club.people
   const error = validateRoles(club.roles, people)
-    ?? people.map(p => validateProfile({ ...p, asuId: p.asuId ?? "" })).find(Boolean)
+    ?? people.map(p => validateProfile({ ...p, asuId: p.asuId ?? "" }, { blankEmail: true })).find(Boolean)
     ?? (new Set(people.map(p => p.name.trim().toLowerCase())).size !== people.length ? c.sameName : null)
   return { error: error ?? null, people }
 }
