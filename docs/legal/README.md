@@ -18,7 +18,9 @@ then `/tmp/body.html` is placed at `$body$`, `privacy-page.css` at `$styles$` an
 
 ## Acceptance
 
-The sign-up screen (`src/server/client/AccountScreens.tsx`) requires an unticked-by-default checkbox before **Create account** is enabled. The accepted version (`PRIVACY_POLICY_VERSION` in `src/server/client/consent.ts`) and time are stored in the new account's Supabase Auth user metadata. That metadata is editable by its owner, so it is a record, not tamper-proof evidence; a server-written acceptance table and a re-consent screen are planned. When the policy changes materially, raise `PRIVACY_POLICY_VERSION`.
+The sign-up screen (`src/server/client/AccountScreens.tsx`) requires an unticked-by-default checkbox before **Create account** is enabled. The accepted version (`PRIVACY_POLICY_VERSION` in `src/server/client/consent.ts`) and time are stored in the new account's Supabase Auth user metadata. That metadata is editable by its owner, so it is a record, not tamper-proof evidence; a server-written acceptance table and a re-consent screen are planned. When the policy changes materially, raise `PRIVACY_POLICY_VERSION`: a signed-in account whose stored version differs sees the policy-update screen (`PolicyUpdate` in `AccountScreens.tsx`) and must tick the box again before it continues; the new version and time are saved to the same user metadata.
+
+**Version 1.1 is a draft.** It describes the usage records and task email tracking that are planned but not built. Ship it together with that tracking, and set its effective date then.
 
 The emailed sign-in link and code no longer create accounts (`shouldCreateUser: false` in `src/server/client/auth.ts`).
 

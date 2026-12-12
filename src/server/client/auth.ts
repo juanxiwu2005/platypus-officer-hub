@@ -27,10 +27,12 @@ export type Refresh = "ok" | "gone" | "offline"
 
 export interface Auth {
   /** Read an emailed link in the address, if any, and the saved session. Throws when Supabase cannot be reached. */
-  start(): Promise<{ email: string | null; signedIn: boolean; linkError: string | null; recovery: boolean }>
+  start(): Promise<{ email: string | null; signedIn: boolean; linkError: string | null; recovery: boolean; policyVersion: string | null }>
   signIn(email: string, password: string): Promise<SignInResult>
   /** Create an account. `acceptance` (the Privacy Policy version and the time its box was ticked) is stored with the account. */
   signUp(email: string, password: string, acceptance: PolicyAcceptance): Promise<SignUpResult>
+  /** Store a new acceptance with the signed-in account (after a policy version change). Resolves to a problem, or null when saved. */
+  acceptPolicy(acceptance: PolicyAcceptance): Promise<string | null>
   /** Send the confirmation email again. Resolves to a problem, or null when sent. */
   resendConfirmation(email: string): Promise<string | null>
   sendReset(email: string): Promise<string | null>
@@ -74,7 +76,9 @@ export function createAuth(config: ServerConfig): Auth {
       if (!data.session && error && isAuthRetryableFetchError(error)) throw new Error("offline")
       const email = data.session?.user.email ?? null
       if (!data.session) setRecovery(false)
-      return { email, signedIn: Boolean(data.session), linkError: linkError ?? (error ? p.link : null), recovery: Boolean(data.session) && recovery }
+      const accepted = data.session?.user.user_metadata?.privacy_policy_version
+      const policyVersion = typeof accepted === "string" ? accepted : null
+      return { email, signedIn: Boolean(data.session), linkError: linkError ?? (error ? p.link : null), recovery: Boolean(data.session) && recovery, policyVersion }
     },
     async signIn(email, password) {
       const { error } = await client.signInWithPassword({ email, password })
@@ -97,6 +101,11 @@ export function createAuth(config: ServerConfig): Auth {
       // With "Confirm email" on, Supabase answers an address that already has an account with a user that has no identities.
       if (data.user && !data.session && data.user.identities?.length === 0) return { ok: false, problem: serverCopy.signUp.exists }
       return { ok: true, confirm: !data.session }
+    },
+    async acceptPolicy(acceptance) {
+      const { error } = await client.updateUser({ data: acceptance })
+      if (!error) return null
+      return isAuthRetryableFetchError(error) ? p.offline : p.failed
     },
     async resendConfirmation(email) {
       rememberPage()

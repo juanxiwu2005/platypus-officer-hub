@@ -29,10 +29,17 @@ export const serverCopy = {
     exists: "An account with this email already exists. Sign in instead.",
     agreeBefore: "I have read and agree to the Platypus ",
     agreeLink: "Privacy Policy",
-    agreeAfter: ", including the content license and research terms in Section 7. I am at least 18 years old, or at least 13 with permission from a parent or guardian.",
+    agreeAfter: ", including the content license and research terms in Section 7 and the usage records in Section 4.6. I am at least 18 years old, or at least 13 with permission from a parent or guardian.",
     mustAgree: "Tick the box to agree to the Privacy Policy before you create an account.",
   },
   privacy: "Privacy Policy",
+  policyUpdate: {
+    title: "Our Privacy Policy changed",
+    body: "We updated the Privacy Policy. Read it and tick the box to keep using Platypus.",
+    submit: "Continue",
+    busy: "Saving…",
+    mustAgree: "Tick the box to agree to the updated Privacy Policy.",
+  },
   confirm: {
     title: "Check your email",
     body: "We sent a confirmation link to {email}. Open it to finish creating your account.",
