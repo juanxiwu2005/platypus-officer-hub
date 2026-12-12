@@ -14,7 +14,7 @@ Draft documents for review. A lawyer (for example ASU Student Legal Services) sh
 pandoc -f gfm -t html5 docs/legal/PRIVACY_POLICY.md -o /tmp/body.html
 ```
 
-then `/tmp/body.html` is placed at `$body$` and `privacy-page.css` at `$styles$` in `privacy-page-template.html`.
+then `/tmp/body.html` is placed at `$body$`, `privacy-page.css` at `$styles$` and `Privacy Policy · Platypus` at `$pagetitle$` in `privacy-page-template.html`.
 
 ## Acceptance
 

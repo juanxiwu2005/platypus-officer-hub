@@ -1,22 +1,22 @@
 # Platypus Privacy Policy
 
-**Version 1.0 · Effective [EFFECTIVE DATE]**
+**Version 1.0 · Effective December 12, 2026**
 
 This document has three parts: **Part A, Privacy Policy** (what we collect and why), **Part B, Data Sharing Policy** (who receives what) and **Part C, Data Privacy and Handling Policy** (how we protect, keep and delete data), together "this policy." Boxes marked **What this means for you** are plain-language notes; the section text is what counts.
 
 ## Summary
 
-1. **Platypus is a student project, not an ASU service.** It is run by [OPERATOR NAME], an independent student developer in Arizona, and is not operated, sponsored or endorsed by Arizona State University.
+1. **Platypus is a student project, not an ASU service.** It is run by Platypus Hub (platypushub.com), an independent project of a student developer in Arizona, and is not operated, sponsored or endorsed by Arizona State University.
 2. **Demo mode keeps your club in your browser; account mode stores it on our servers** (Supabase, United States) so your officers can share one copy. Even in demo mode, AI features and the meeting-time finder send the data they need through our server.
 3. **What we collect:** your account details, the profile and club information you and other officers enter, files and Playbook content, and limited technical data.
 4. **Officers enter information about other people.** If your club added you to a seat, your name, role and contact details are in Platypus even if you never signed up. You can ask us to see, fix or delete them.
-5. **Who sees what.** Current officers see each other's names, roles, email and phone; your career goal, interests and calendar link are hidden from others. Invite-link holders see names in unclaimed seats. [OPERATOR NAME] can access stored data to run Platypus.
+5. **Who sees what.** Current officers see each other's names, roles, email and phone; your career goal, interests and calendar link are hidden from others. Invite-link holders see names in unclaimed seats. Platypus Hub can access stored data to run Platypus.
 6. **AI features send club information to ASU AIR**, an AI service run by ASU Research Computing: names, roles, tasks, extension-request reasons and, for the person asking, their own career goal and interests. Email addresses are not sent. We do not train AI models, and we do not yet know how long ASU AIR keeps requests.
 7. **Research, learning and sharing: please read Section 7.** We use your club's Playbook content and other information, with names and contact details removed, to improve Platypus, study and teach about student organizations, and publish what we learn (for example in the honors thesis, papers, open datasets and templates for other clubs), including Playbook content never shared to the community library. You can opt out of future use.
 8. **Outside Platypus, we do not publish your identifiable personal data or use it for human-subjects research without your separate, optional consent** under a protocol approved, or determined exempt, by an Institutional Review Board. Ticking the sign-up box is not that consent.
 9. **The community library is shared across clubs.** If your President shares an answer and our reviewer approves it, every signed-in Platypus user can read it without your club's name, and it stays after your club leaves unless withdrawn. Emails and phone numbers are masked automatically; names are not, so the reviewer declines answers that name people.
 10. **No sale, no ads, no tracking cookies.** Your browser keeps some Platypus data, including an on-device activity log, after you sign out; clear site data on shared computers.
-11. **Your rights.** Download your data with **Settings > Export my data**. Email [PRIVACY EMAIL] to correct or delete data, withdraw community content or opt out of research; we answer within 30 days. If a breach affects you, we notify you as the law requires (within 45 days under Arizona law).
+11. **Your rights.** Download your data with **Settings > Export my data**. Email privacy@platypushub.com to correct or delete data, withdraw community content or opt out of research; we answer within 30 days. If a breach affects you, we notify you as the law requires (within 45 days under Arizona law).
 12. **Accepting and changes.** To create an account you must be at least 18, or at least 13 with a parent's or guardian's permission, and tick a box at sign-up; we keep the version and time with your account. For material changes we ask you again, and data you gave earlier stays under the earlier terms unless you agree.
 
 ## Table of contents
@@ -73,13 +73,13 @@ This document has three parts: **Part A, Privacy Policy** (what we collect and w
 
 Platypus is a web app that helps officers of student organizations ("clubs") run their club: seats and roles, events, tasks, reminders, recognition ("cheers"), meeting times, officer handoffs, a Playbook of club know-how, a community library shared across clubs, and AI features.
 
-**Platypus is operated by [OPERATOR NAME], an independent student developer based in Arizona** ("we", "us", "our"). It began as a prototype for an honors thesis at Barrett, The Honors College, and is free and non-commercial.
+**Platypus is operated by Platypus Hub (platypushub.com), an independent project of a student developer based in Arizona** ("we", "us", "our"). It began as a prototype for an honors thesis at Barrett, The Honors College, and is free and non-commercial.
 
 **Platypus is not an ASU service.** It is not operated, sponsored or endorsed by Arizona State University, Barrett, The Honors College, any ASU office or the Arizona Board of Regents. We do not act on behalf of ASU, and ASU has not reviewed this policy. We use ASU names only to describe the clubs we help and the public ASU policies the app points to; ASU names and marks belong to the Arizona Board of Regents. ASU's rules for student organizations apply to your club whatever Platypus shows you, and nothing in Platypus is official ASU advice.
 
-For the personal data in this policy, [OPERATOR NAME] decides why and how it is processed (in GDPR terms, the "controller").
+For the personal data in this policy, Platypus Hub decides why and how it is processed (in GDPR terms, the "controller").
 
-**Privacy contact: [PRIVACY EMAIL]**, for questions, data requests, research opt-outs, community library withdrawals and security reports.
+**Privacy contact: privacy@platypushub.com**, for questions, data requests, research opt-outs, community library withdrawals and security reports.
 
 
 ## 2. What this policy covers
@@ -98,7 +98,7 @@ Services Platypus links to or opens, such as ASU systems, Google, Apple iCloud, 
 - **Officer**: a person holding a seat in a club, including the President. Platypus accounts belong to people who hold, are about to hold ("incoming officers") or used to hold ("former officers") a seat.
 - **President**: the officer whose seat has the club's President role and its administrative controls.
 - **Listed person**: anyone recorded in a club, with or without an account.
-- **Reviewer**: the person who approves or declines community library submissions (Section 7.3); today, [OPERATOR NAME].
+- **Reviewer**: the person who approves or declines community library submissions (Section 7.3); today, Platypus Hub.
 - **De-identified data**: data with names, contact details, ID numbers and other details that could reasonably identify a person or club removed under Section 7.5. **Aggregated data**: combined figures about groups that do not describe any one person.
 
 ## 3. How you accept this policy
@@ -130,7 +130,7 @@ We collect only what Platypus needs: from you, from other officers about you, an
 | Calendar link (optional) | The secret iCal address of your Google or iCloud calendar | Find meeting times (Section 4.4) |
 | Club content | Tasks, events, budgets, notes, Playbook questions, answers and votes, cheers, extension-request reasons, handoff interviews and reviews, feedback, constitution text | What Platypus is for |
 | Files | Task files (up to 2 MB); imported handoff documents (PDF, DOC, DOCX or TXT up to 3 MB, pasted text, or, where available, a Google Drive file) | Proof of work; Playbook import |
-| Messages to us | Emails to [PRIVACY EMAIL] | Answer you and record your request |
+| Messages to us | Emails to privacy@platypushub.com | Answer you and record your request |
 
 ### 4.2 Information other officers give us about you
 
@@ -201,7 +201,7 @@ AI requests go through our server (Netlify) to **ASU AIR**, an AI service operat
 
 ### 6.5 Turning AI off
 
-Each club has an AI setting, but **there is no in-app control for it yet**. The President can email [PRIVACY EMAIL] and we will turn it off. When it is off, the Ask panel, event review and constitution reading use Platypus's built-in rules instead. **Playbook import always uses AI**, so do not start an import if your club wants no AI. No one can yet keep only their own information out of AI requests; leave your optional career goal and interests blank, or email us and we will remove them.
+Each club has an AI setting, but **there is no in-app control for it yet**. The President can email privacy@platypushub.com and we will turn it off. When it is off, the Ask panel, event review and constitution reading use Platypus's built-in rules instead. **Playbook import always uses AI**, so do not start an import if your club wants no AI. No one can yet keep only their own information out of AI requests; leave your optional career goal and interests blank, or email us and we will remove them.
 
 ### 6.6 Changing AI providers
 
@@ -219,7 +219,7 @@ You, your club, or whoever owns it keeps ownership of content in Platypus, such 
 
 ### 7.2 License to run Platypus
 
-You grant [OPERATOR NAME] and any successor operator of Platypus a **non-exclusive, worldwide, royalty-free license** to host, store, copy, adapt (for example format, translate, summarize or split into Playbook entries), display and share the content you submit **within Platypus**, as needed to run it for your club, and to let our service providers do so on our behalf. This license ends when the content is deleted, except for copies kept for the limited times in Section 30.
+You grant Platypus Hub and any successor operator of Platypus a **non-exclusive, worldwide, royalty-free license** to host, store, copy, adapt (for example format, translate, summarize or split into Playbook entries), display and share the content you submit **within Platypus**, as needed to run it for your club, and to let our service providers do so on our behalf. This license ends when the content is deleted, except for copies kept for the limited times in Section 30.
 
 ### 7.3 The community library
 
@@ -231,18 +231,18 @@ The **community library** is a shared collection of Playbook answers from clubs 
 - **Review.** A reviewer, who sees your club's name, approves or declines each submission without editing it. **The reviewer declines any submission that names a person or contains private details**; the President can remove them and submit again.
 - **Who can read it.** Once approved, the answer is visible to **every signed-in user of every club on Platypus**, shown as from "An ASU club", **without your club's name**. Other clubs can read it, reuse the question in their own Playbook, and copy or adapt the wording by hand.
 
-For content shared to the community library, the club (through the President) grants [OPERATOR NAME] and any successor operator an additional **non-exclusive, worldwide, royalty-free, perpetual license** to publish it to users of other clubs, to let them view, copy and adapt it for their own club's Playbook, to edit it for clarity or remove identifying details, and to **keep it in the library after your club leaves Platypus or deletes its club**, unless it is withdrawn (Section 7.8).
+For content shared to the community library, the club (through the President) grants Platypus Hub and any successor operator an additional **non-exclusive, worldwide, royalty-free, perpetual license** to publish it to users of other clubs, to let them view, copy and adapt it for their own club's Playbook, to edit it for clarity or remove identifying details, and to **keep it in the library after your club leaves Platypus or deletes its club**, unless it is withdrawn (Section 7.8).
 
 ### 7.4 Research, learning and sharing
 
-**We use de-identified and aggregated data for research, learning and sharing.** You agree that [OPERATOR NAME] and any successor operator may create and use **de-identified or aggregated data** from information in Platypus, **including Playbook content stripped of names and contact details**, to:
+**We use de-identified and aggregated data for research, learning and sharing.** You agree that Platypus Hub and any successor operator may create and use **de-identified or aggregated data** from information in Platypus, **including Playbook content stripped of names and contact details**, to:
 
 - **operate and improve** Platypus;
 - **study** how student organizations work, such as officer handoffs and workload;
 - **teach**, for example in classes, workshops and officer guides;
 - **publish and share** what we learn, for example in the **honors thesis**, academic papers, presentations, coursework, blog posts, **open datasets** and **templates or examples for other clubs**.
 
-**License for de-identified content.** For de-identified content, you grant [OPERATOR NAME] and any successor operator a **non-exclusive, worldwide, royalty-free, perpetual license** to copy, adapt, translate, publish and distribute it **outside Platypus** in research, teaching, templates and publications about Platypus and student organizations, and to release de-identified datasets and templates under an open license that forbids re-identification. People who receive them may use them on that license's terms.
+**License for de-identified content.** For de-identified content, you grant Platypus Hub and any successor operator a **non-exclusive, worldwide, royalty-free, perpetual license** to copy, adapt, translate, publish and distribute it **outside Platypus** in research, teaching, templates and publications about Platypus and student organizations, and to release de-identified datasets and templates under an open license that forbids re-identification. People who receive them may use them on that license's terms.
 
 **Scope.** This applies to content in your club's Playbook **even if your President never shared it to the community library**. It also applies to information officers entered about people without an account; we use that only after de-identifying it, and those people can opt out the same way (Section 7.8). It does not let us publish anything that identifies you or cover identifiable research (Section 7.6). **We do not sell, and will not sell, your content or data**, identifiable or de-identified.
 
@@ -268,12 +268,12 @@ Before we use or share data as "de-identified", we:
 
 ### 7.7 Your promises about content
 
-When you submit content, you promise that you have the right to submit it and to grant the licenses above (it is your own writing, club material you are authorized to share, or material you have permission to use); that any information about other people in it is information you may enter (Section 9); and, if you are the President sharing to the community library, that you have removed names and private details. If you believe content in Platypus infringes your rights or exposes your personal information, email [PRIVACY EMAIL]; we will review it and remove it where appropriate.
+When you submit content, you promise that you have the right to submit it and to grant the licenses above (it is your own writing, club material you are authorized to share, or material you have permission to use); that any information about other people in it is information you may enter (Section 9); and, if you are the President sharing to the community library, that you have removed names and private details. If you believe content in Platypus infringes your rights or exposes your personal information, email privacy@platypushub.com; we will review it and remove it where appropriate.
 
 ### 7.8 Opting out and withdrawing
 
-- **Withdraw a community library answer.** There is no in-app button yet. The President, or anyone the answer is about, can email [PRIVACY EMAIL], and we remove it within 30 days. Copies other clubs already made, and de-identified copies already published, are not recalled.
-- **Opt out of research, learning and sharing.** Email [PRIVACY EMAIL] with the subject "Research opt-out": for your own data, for the club's Playbook (the President), or for information about you if you are listed without an account. We exclude that data from research datasets, publications, teaching materials and templates we prepare after we receive the request.
+- **Withdraw a community library answer.** There is no in-app button yet. The President, or anyone the answer is about, can email privacy@platypushub.com, and we remove it within 30 days. Copies other clubs already made, and de-identified copies already published, are not recalled.
+- **Opt out of research, learning and sharing.** Email privacy@platypushub.com with the subject "Research opt-out": for your own data, for the club's Playbook (the President), or for information about you if you are listed without an account. We exclude that data from research datasets, publications, teaching materials and templates we prepare after we receive the request.
 - **What an opt-out does not stop:** ordinary operation and improvement of Platypus, or de-identified works and figures already published or distributed (such as a submitted thesis or a downloaded dataset). Identifiable research consent is withdrawn as its consent form describes.
 
 ### 7.9 When this applies
@@ -299,7 +299,7 @@ Officers often add people who have not signed up: incoming officers, other seat 
 - you enter only what the club needs, and no sensitive information (Section 10), children's information (Section 11) or records you may not share (Section 12);
 - you correct or remove information when it is wrong, no longer needed, or the person asks.
 
-**Anyone whose information is in Platypus** can email [PRIVACY EMAIL] to see, correct or delete it, **with or without an account**. We may check with the President before deleting shared club records, such as a completed task, but **we will not refuse to remove a person's contact details, optional personal details or ASU ID**.
+**Anyone whose information is in Platypus** can email privacy@platypushub.com to see, correct or delete it, **with or without an account**. We may check with the President before deleting shared club records, such as a completed task, but **we will not refuse to remove a person's contact details, optional personal details or ASU ID**.
 
 > **What this means for you:** If you're the President, a short message ("We use Platypus to plan tasks; here's its privacy policy") is usually enough notice. Skip optional fields you don't need, like ASU ID.
 
@@ -314,7 +314,7 @@ If sensitive information is entered anyway, it is handled like other club data, 
 - Platypus is **not for children under 13**, and we do not knowingly collect personal information from them.
 - To **create an account**, you must be **at least 18**, or **at least 13 with permission from a parent or guardian**, which you confirm when you tick the sign-up box. If you are under 18, please review this policy with your parent or guardian.
 - Officers must **not enter information about children under 13**, for example youth outreach participants.
-- If we learn we hold personal information from or about a child under 13, we delete it promptly. Tell us at [PRIVACY EMAIL].
+- If we learn we hold personal information from or about a child under 13, we delete it promptly. Tell us at privacy@platypushub.com.
 - **California residents under 18** can ask us to remove content they posted (Cal. Bus. & Prof. Code §22581); this does not reach copies others made or de-identified content.
 
 ## 12. ASU, FERPA and official records
@@ -354,7 +354,7 @@ Platypus uses your browser's local storage, session storage and IndexedDB, **not
 
 An assignment email contains your and the assigner's first names, the task title, deadline, event name, club name and a task link, with no tracking pixels or tracked links.
 
-**Stopping assignment emails.** There is no per-person setting yet. Email [PRIVACY EMAIL]; we will ask the assigning officers to stop, and turn the emails off for you as soon as an in-app setting exists. We send **no** marketing emails. If we ever want to, we will ask for your consent first and include an unsubscribe link and a postal address.
+**Stopping assignment emails.** There is no per-person setting yet. Email privacy@platypushub.com; we will ask the assigning officers to stop, and turn the emails off for you as soon as an in-app setting exists. We send **no** marketing emails. If we ever want to, we will ask for your consent first and include an unsubscribe link and a postal address.
 
 ## 15. How long we keep information
 
@@ -378,7 +378,7 @@ We give **the same rights to everyone**, wherever you live and whether or not yo
 
 ## 17. Security
 
-We use reasonable measures for a small student-run service, described with their known limitations in Sections 26 to 28. No online service is perfectly secure, and we cannot guarantee security. You help by using a strong, unique password, not sharing your account, clearing site data on shared computers, and telling us at once at [PRIVACY EMAIL] if you suspect unauthorized access.
+We use reasonable measures for a small student-run service, described with their known limitations in Sections 26 to 28. No online service is perfectly secure, and we cannot guarantee security. You help by using a strong, unique password, not sharing your account, clearing site data on shared computers, and telling us at once at privacy@platypushub.com if you suspect unauthorized access.
 
 If a breach affects your personal information, we notify you and the authorities as the law requires, including within **45 days** under Arizona law (A.R.S. §18-552). See Section 32.
 
@@ -406,7 +406,7 @@ You have the rights of access, rectification, erasure, restriction, portability 
 
 ## 19. Changes to this policy
 
-This is **version 1.0**, effective **[EFFECTIVE DATE]**. Earlier versions are available on request.
+This is **version 1.0**, effective **December 12, 2026**. Earlier versions are available on request.
 
 - **Minor changes:** we update the page and the date.
 - **Material changes** (such as a new kind of data, a new recipient, a new AI provider, or a change to Section 7): we tell you by email and in the app before the change takes effect, at least 30 days ahead where we can, unless the law or a security problem requires a change sooner. We will ask you to accept the new version before it applies to you.
@@ -415,9 +415,9 @@ This is **version 1.0**, effective **[EFFECTIVE DATE]**. Earlier versions are av
 
 ## 20. Governing law and contact
 
-This policy is governed by the laws of the State of Arizona and applicable US federal law, without regard to conflict-of-laws rules. If you have a concern, email [PRIVACY EMAIL] first; we will try to resolve it within 30 days. If we cannot, either of us may bring the dispute in the state or federal courts located in Maricopa County, Arizona, or in small-claims court where eligible. There is no arbitration requirement or class-action waiver, and nothing here limits rights you cannot waive under the law where you live, including complaining to a regulator.
+This policy is governed by the laws of the State of Arizona and applicable US federal law, without regard to conflict-of-laws rules. If you have a concern, email privacy@platypushub.com first; we will try to resolve it within 30 days. If we cannot, either of us may bring the dispute in the state or federal courts located in Maricopa County, Arizona, or in small-claims court where eligible. There is no arbitration requirement or class-action waiver, and nothing here limits rights you cannot waive under the law where you live, including complaining to a regulator.
 
-**Contact:** [OPERATOR NAME], Arizona, United States · [PRIVACY EMAIL].
+**Contact:** Platypus Hub, Arizona, United States · privacy@platypushub.com.
 
 ---
 
@@ -467,7 +467,7 @@ Our server sends each signed-in person a **filtered copy** of the club based on 
 | Community library (approved) | **Every signed-in user of every club**, shown as from "An ASU club" | Matching passages |
 | Community library (pending) | The reviewer, with your club's name | No |
 | On-device activity log | People using that browser, and anyone you send your export to | No |
-| All stored data | [OPERATOR NAME], through administrative tools (Section 27) | Not applicable |
+| All stored data | Platypus Hub, through administrative tools (Section 27) | Not applicable |
 
 ## 24. Rules for officers
 
@@ -511,7 +511,7 @@ These are our commitments for how Platypus is built and run.
 - **Private files.** Task files and imported documents sit in private storage. Task files download through signed-in requests; imported originals open through links that expire after 60 seconds.
 - **Secret keys stay on the server;** the app refuses to run with the database's administrative key in the browser.
 - **Audit records** are written in the same step as each club save.
-- **Operator access.** Only [OPERATOR NAME] has administrative access to the database and hosting. We access club content only to run and fix Platypus, answer requests, review community submissions, investigate abuse or security problems, prepare de-identified data under Section 7, or meet legal duties.
+- **Operator access.** Only Platypus Hub has administrative access to the database and hosting. We access club content only to run and fix Platypus, answer requests, review community submissions, investigate abuse or security problems, prepare de-identified data under Section 7, or meet legal duties.
 - **Test tools are off in production.** Tools that reset clubs or let a President act as another person exist only on preview sites and are switched off by code in production.
 
 ## 28. Security measures and known limitations
@@ -559,7 +559,7 @@ These are our commitments for how Platypus is built and run.
 
 ## 31. How deletion works today
 
-- **By email.** Self-service deletion is not built yet. Email [PRIVACY EMAIL] from the address on your account (or club record) saying what to delete: your account, yourself from a club, a club, or a person's record. We complete verified requests within 30 days.
+- **By email.** Self-service deletion is not built yet. Email privacy@platypushub.com from the address on your account (or club record) saying what to delete: your account, yourself from a club, a club, or a person's record. We complete verified requests within 30 days.
 - **If you created a club,** your account is tied to it. Before we can delete your account, the club needs a new owner or must be deleted; we will help you hand it over.
 - **Removing a person.** We remove or anonymize their contact and optional details. Shared records, such as a completed task, stay with the name replaced by a label like "Former officer".
 - **Deleting a club.** At the President's request we delete the club record, its tables and files. Community library answers stay unless also withdrawn.
@@ -576,11 +576,11 @@ If we discover or are told about a possible security incident, we will:
 5. **Notify authorities as required:** under Arizona law (A.R.S. §18-551 and §18-552), we notify affected individuals within **45 days** after determining a breach of covered personal information, and, if more than 1,000 Arizona residents must be notified, also the Arizona Attorney General and the three nationwide consumer reporting agencies. We follow other states' laws where they apply, including shorter deadlines. We delay notice only if law enforcement asks us to, for as long as it asks.
 6. **Learn from it:** fix the cause and update this policy if needed.
 
-To report a suspected vulnerability or incident, email [PRIVACY EMAIL] with the subject "Security".
+To report a suspected vulnerability or incident, email privacy@platypushub.com with the subject "Security".
 
 ## 33. Accountability and review
 
-[OPERATOR NAME] is responsible for this policy and our choice of providers. We review it at least yearly, and whenever we collect a new kind of data, add a recipient, or change how data is used.
+Platypus Hub is responsible for this policy and our choice of providers. We review it at least yearly, and whenever we collect a new kind of data, add a recipient, or change how data is used.
 
 ---
 

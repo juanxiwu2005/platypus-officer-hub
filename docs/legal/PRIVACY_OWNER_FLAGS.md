@@ -4,7 +4,7 @@ Not legal advice. ASU Student Legal Services reviews documents like this for fre
 
 ## (a) Placeholders and decisions you must make
 
-1. **Fill the three placeholders:** [OPERATOR NAME] (your legal name), [PRIVACY EMAIL] (an inbox you will check; you promise 30-day answers), [EFFECTIVE DATE] (the day the policy and the sign-up checkbox go live together).
+1. **Placeholders filled (Dec 12, 2026):** operator Platypus Hub (platypushub.com), contact privacy@platypushub.com, effective December 12, 2026. Open points: "Platypus Hub" is not a registered entity, so the legal operator is still the student developer personally; and privacy@platypushub.com must actually receive mail (the domain is set up for sending only), because the policy promises 30-day answers.
 2. **Numbers you are now promising (keep or change before launch):** acceptance records kept up to 3 years after account deletion; your emails and requests kept up to 3 years; no published figures about fewer than 5 people or clubs; 30 days for requests, deletions, community withdrawals and reconsideration; 30 days' notice before a project transfer; "30 days ahead where we can" before material changes; yearly review. The FTC can hold you to every number you keep.
 3. **Manual promises you must actually do by hand, on deadline:** delete accounts/clubs/people, turn AI off for a club, stop someone's assignment emails, replace a leaked invite link, withdraw community answers, honor research opt-outs. If you will not do one of these, delete that sentence instead.
 4. **Community reviewer rule:** the policy says the reviewer *declines any submission that names a person or contains private details*. You are the reviewer; follow this every time, because names are not masked automatically.
