@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 import { allowsSetupAction } from "../data/accountAvailability"
 import { seedDemo } from "../data/seed"
+import { readyToHandOver } from "../test/handoverHelpers"
 import { PRIVACY_POLICY_VERSION } from "./client/consent"
 import { memberView } from "./memberView"
 import { applyForPerson } from "./core"
@@ -26,7 +27,7 @@ describe("server account onboarding", () => {
     expect(syncVerifiedAccountEmail(synced, candidate.id, null).people.find(person => person.id === candidate.id)?.accountEmail).toBeUndefined()
   })
 
-  it("lets an incoming officer complete only their own onboarding after recording availability", () => {
+  it("lets a verified nominee record availability, complete setup, and update their own preferences after handover", () => {
     const s = seedDemo(date, "v2")
     const officer = s.people.find(person => person.id !== s.viewerId)!
     const nomination = applyForPerson(s, s.viewerId, [{ type: "handoffAction", action: {
@@ -54,5 +55,24 @@ describe("server account onboarding", () => {
       reminderEmailConsent: { policyVersion: PRIVACY_POLICY_VERSION, acceptedOn: date },
     })
     expect(saved.state.people.find(item => item.id === person.id)?.accountSetup).toBeUndefined()
+
+    const promotion = applyForPerson(readyToHandOver(saved.state, officer.roleId), s.viewerId, [{
+      type: "handoffAction", action: { kind: "complete", roleId: officer.roleId },
+    }])
+    expect(promotion.refused).toEqual([])
+    expect(promotion.state.roles.find(role => role.id === officer.roleId)?.holderId).toBe(person.id)
+    const preferences = { type: "saveProfile" as const, personId: person.id, fieldsOnly: true as const,
+      patch: { remindAt: "morning" as const } }
+    const updated = applyForPerson(promotion.state, person.id, [preferences])
+    expect(updated.refused).toEqual([])
+    expect(updated.state.people.find(item => item.id === person.id)).toMatchObject({
+      email: person.email, accountEmail: email, remindAt: "morning",
+    })
+    expect(applyForPerson(promotion.state, person.id, [{
+      ...preferences, patch: { email: "replacement@sample-club.edu" },
+    }]).refused).toEqual([0])
+    expect(applyForPerson(promotion.state, s.viewerId, [preferences]).refused).toEqual([0])
+    const unverified = syncVerifiedAccountEmail(promotion.state, person.id, null)
+    expect(applyForPerson(unverified, person.id, [preferences]).refused).toEqual([0])
   })
 })

@@ -9,6 +9,7 @@ import { can } from "../data/capabilities"
 import { teamLeadOf } from "../data/teamLeads"
 import { dueOf, isLate } from "../lib/taskDue"
 import { buildReminderFacts, taskDescription } from "../reminders/facts"
+import { isReminderRuntime } from "../reminders/runtime"
 import { taskLinks } from "../taskDetails/links"
 import { TaskSubmission } from "../taskDetails/TaskSubmission"
 import { TaskProgress } from "../taskDetails/TaskProgress"
@@ -34,8 +35,8 @@ export function TaskDetail({ node, actorId, token, accessToken, standalone = fal
   const isClubTask = !node.eventId || node.clubTask
   const description = isClubTask && node.instructions !== undefined ? node.instructions.trim()
     : isClubTask && node.why === "Supports our club's plan." ? "" : facts ? taskDescription(state, node) : node.instructions ?? node.title
-  const reminderHistory = state.reminderRuntime?.deliveries.filter(delivery => delivery.nodeId === node.id
-    && "providerId" in delivery && typeof delivery.providerId === "string" && !!delivery.providerId).slice().reverse() ?? []
+  const runtime = isReminderRuntime(state.reminderRuntime) ? state.reminderRuntime : null
+  const reminderHistory = (runtime?.deliveries ?? []).filter(delivery => delivery.nodeId === node.id && delivery.outcome === "accepted").reverse()
   const issues = (schedule?.issues ?? []).filter(i => i.severity !== "info" && i.code !== "start_passed" && i.code !== "club_passed")
   const schoolDeadlineWarnings = issues.filter(i => i.code === "official_missed" || i.code === "official_passed")
   const otherIssues = issues.filter(i => !schoolDeadlineWarnings.includes(i))

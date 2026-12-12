@@ -21,7 +21,7 @@ test("Invitation shows the club, the role, its reports-to line and duties", asyn
   await expect(card).toContainText("Reports to President")
   await expect(card).toContainText("budget")
   await expect(page.getByTestId("member-strip")).toContainText("Previewing as Maya Chen")
-  await expect(page.locator("main li")).toHaveCount(3)
+  await expect(page.locator("main li")).toHaveCount(1)
   await expect(page.locator("main")).toContainText("Changes stay in this browser")
   expect(await words(page)).toBeLessThanOrEqual(60)
 })

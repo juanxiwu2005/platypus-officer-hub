@@ -73,6 +73,6 @@ describe("member preview: copy", () => {
     expect(text).toContain("this evening")
     expect(text).toContain("Reply")
     expect(fill(c.bubble, { name: "Maya", when: c.whenMorning })).toContain("this morning")
-    expect(onboardingCopy.member.invitation.gets).toHaveLength(3)
+    expect(onboardingCopy.member.invitation.gets).toHaveLength(1)
   })
 })

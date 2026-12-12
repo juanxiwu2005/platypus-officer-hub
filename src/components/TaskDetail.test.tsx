@@ -136,7 +136,7 @@ describe("the universal task page and edit drawer", () => {
     fireEvent.change(within(editor).getByLabelText("Link 2 URL"), { target: { value: "https://example.org/rooms" } })
     expect(store.state.nodes[0].title).not.toBe("Room confirmed")
     fireEvent.click(within(editor).getByRole("button", { name: "Save changes" }))
-    expect(screen.queryByRole("dialog")).toBeNull()
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Edit task" })).toBeNull())
     expect(store.state.nodes[0].title).toBe("Room confirmed")
     expect(store.state.nodes[0].externalLinks?.[1].url).toBe("https://example.org/rooms")
     expect(store.state.org.eventWorkflow).toBe(template)
@@ -151,7 +151,7 @@ describe("the universal task page and edit drawer", () => {
     fireEvent.click(screen.getByRole("button", { name: "Edit" }))
     act(() => store.dispatch({ type: "updateNode", id: "details-task", patch: { title: "Newer edit" } }))
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }))
-    expect(screen.getByRole("alert").textContent).toContain("not saved")
+    expect((await within(screen.getByRole("dialog", { name: "Edit task" })).findByRole("alert")).textContent).toContain("not saved")
     expect(store.state.nodes[0].title).toBe("Newer edit")
   })
   it("withholds editing and claiming through an invalid legacy link", async () => {

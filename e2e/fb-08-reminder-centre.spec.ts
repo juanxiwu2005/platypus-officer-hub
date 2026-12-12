@@ -106,7 +106,7 @@ test("no mode opens manual drafts and an automatic simulation takes effect only 
   await expect(choice).not.toBeChecked()
   expect((await demo(page)).org.settings.reminderMode).toBeUndefined()
   await choice.click()
-  await expect(confirm).toContainText("Preview records each reminder as a simulation")
+  await expect(confirm).toContainText("The demo records automatic reminders.")
   await expect(confirm.getByRole("button", { name: "Turn on automatic sending" })).toHaveClass(/btn-danger/)
   expect((await demo(page)).org.settings.reminderMode).toBeUndefined()
   await confirm.getByRole("button", { name: "Cancel" }).press("Escape")

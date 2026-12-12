@@ -126,9 +126,9 @@ button, select, input, textarea { font: inherit; color: inherit; }
 /* Touch screens: every text field, select and text area is at least 16px, so iPhone Safari does not zoom the page on focus.
    Desktop keeps the component sizes (14-15px). The :not(#…) argument only lifts specificity to one id, so this beats every
    component rule (all class-based, up to .tbl.ck-table textarea.ck-title) without !important; src/test/controlContrast.test.ts
-   checks that. The workflow name field is already larger (--fs-lg, as large as the section heading) and keeps its size. */
+   checks that. */
 @media (pointer: coarse) {
-  :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="button"], [type="submit"], [type="reset"], [type="image"]), select, textarea):not(#fs-input-guard, .wfl-name input) { font-size: var(--fs-input); }
+  :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="button"], [type="submit"], [type="reset"], [type="image"]), select, textarea):not(#fs-input-guard) { font-size: var(--fs-input); }
 }
 /* ---- Controls (CT-01, docs/DESIGN_TOKENS.md section 12) ----------------------------------------------------------
    Every text field, select and text area gets its size and chrome here, at zero specificity (:where), so a page rule only

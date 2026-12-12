@@ -191,18 +191,20 @@ describe("the standalone owner task", () => {
     expect(saved.reminderRuntime).toEqual(malformed)
   })
 
-  it("requires the existing claim handshake before offering progress actions", async () => {
-    const { state, token } = await issued(fixture({ status: "unclaimed", acceptedOn: null }))
+  it("lets the granted owner immediately submit an assigned task with a legacy unclaimed status", async () => {
+    const { state, token, grant } = await issued(fixture({ status: "unclaimed", acceptedOn: null }))
     await show(state, token)
-    expect(screen.queryByRole("button", { name: "Done" })).toBeNull()
-    fireEvent.click(screen.getByRole("button", { name: "I've got it" }))
-    await screen.findByRole("button", { name: "Waiting on someone…" })
-    expect(latest.nodes[0].status).toBe("accepted")
-    expect(latest.nodes[0].ownerId).toBe("jordan")
-    expect(usableTaskAccessGrant(latest, token)).toBeTruthy()
-    fireEvent.change(screen.getByLabelText("Details"), { target: { value: "Room confirmed; reference saved." } }); fireEvent.click(screen.getByRole("button", { name: "Submit & mark done" }))
-    await waitFor(() => expect(latest.nodes[0].status).toBe("done"))
-    expect(usableTaskAccessGrant(latest, token)).toBeTruthy()
+    expect(screen.queryByRole("button", { name: "I've got it" })).toBeNull()
+    expect(screen.getByRole("button", { name: "Waiting on someone…" })).toBeTruthy()
+    expect(latest.nodes[0]).toMatchObject({ status: "unclaimed", ownerId: "jordan", acceptedOn: null })
+    expect(usableTaskAccessGrant(latest, token)?.id).toBe(grant.id)
+    const details = "Room confirmed; reference saved."
+    fireEvent.change(screen.getByLabelText("Details"), { target: { value: details } })
+    fireEvent.click(screen.getByRole("button", { name: "Submit & mark done" }))
+    await waitFor(() => expect(latest.nodes[0]).toMatchObject({ status: "done", ownerId: "jordan", acceptedOn: null }))
+    expect(latest.nodes[0].taskWork?.submissions).toMatchObject([{ authorId: "jordan", details }])
+    expect(latest.viewerId).toBe("alex")
+    expect(usableTaskAccessGrant(latest, token)?.id).toBe(grant.id)
   })
 
   it("saves the actual waiting detail and target, while excluding self and former people from the chooser", async () => {

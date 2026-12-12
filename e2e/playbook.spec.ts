@@ -236,7 +236,7 @@ test("sending from Ask AI includes playbookQuestion in the /api/chat request (se
   await page.getByRole("button", { name: "Send", exact: true }).click()
   await expect.poll(() => bodies.length).toBe(1)
   const body = bodies[0] as { focus: unknown; playbookQuestion: { kind: string; questionId: string; question: string; category: string; rules: { sourceName: string; text: string }[]; clubRules: { author: string }[]; tips: { author: string; likes: number }[] } }
-  expect(body.focus).toEqual({ kind: "playbook-question", id: "pq-1", title: FUNDING_Q })
+  expect(body.focus).toEqual({ kind: "playbook-question", id: "pq-1", title: FUNDING_Q, selected: true })
   expect(body.playbookQuestion).toMatchObject({ kind: "playbook-question", questionId: "pq-1", question: FUNDING_Q, category: "Funding" })
   expect(body.playbookQuestion.rules[0].sourceName).toBe("The Bylaws of the Undergraduate Student Government - Tempe of Arizona State University")
   expect(body.playbookQuestion.clubRules.map(c => c.author)).toEqual(["Alex Rivera"])

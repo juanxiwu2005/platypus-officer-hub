@@ -10,9 +10,7 @@
 
 .wfl-save-hint { margin: 0; }
 .wfl-name { flex: 1 1 8rem; min-width: 0; }
-.wfl-name input { width: 100%; padding: var(--s2) var(--s3); border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); color: var(--ink); font-size: var(--fs-md); font-weight: 600; }
-.wfl-name input:hover { border-color: var(--control-line); }
-.wfl-name input:focus-visible { border-color: var(--accent); outline: 2px solid var(--accent-soft); background: var(--surface); }
+.wfl-name input { width: 100%; font-weight: 600; }
 .wfl-autosave { margin: 0; min-height: 1lh; }
 .wfl-autosave[hidden] { display: none; }
 .wfl-actions { margin-inline-start: auto; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s4); }

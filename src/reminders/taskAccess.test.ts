@@ -51,13 +51,14 @@ describe("reusable task entry and effective actor", () => {
     expect(act(done, grant, { kind: "working" }).nodes[0]).toMatchObject({ status: "in_progress", completedOn: undefined })
     expect(await makeTaskAccessGrant(working, id)).toEqual(grant)
   })
-  it("claiming a proposed task does not consume its link or skip the handshake", async () => {
+  it("lets the assigned owner update a legacy unclaimed task with the same reusable link", async () => {
     const s = fixture()
-    const { state, grant } = await issue({ ...s, nodes: s.nodes.map(n => ({ ...n, status: "unclaimed", acceptedOn: null })) })
-    expect(act(state, grant, { kind: "working" }).nodes[0].status).toBe("unclaimed")
-    const claimed = act(state, grant, { kind: "claim" })
-    expect(claimed.nodes[0].status).toBe("accepted")
-    expect(act(claimed, grant, { kind: "working" }).nodes[0].status).toBe("in_progress")
+    const { state, grant, token } = await issue({ ...s, nodes: s.nodes.map(n => ({ ...n, status: "unclaimed", acceptedOn: null })) })
+    const working = act(state, grant, { kind: "working" })
+    expect(working.nodes[0]).toMatchObject({ status: "in_progress", ownerId: "jordan", acceptedOn: null })
+    const done = act(working, grant, { kind: "done" })
+    expect(done.nodes[0]).toMatchObject({ status: "done", ownerId: "jordan", acceptedOn: null })
+    expect(usableTaskAccessGrant(done, token)?.id).toBe(grant.id)
   })
   it("keeps archived matching data inert when claiming through a reminder after the preview 14 rollback", async () => {
     const s = fixture()
@@ -66,7 +67,6 @@ describe("reusable task entry and effective actor", () => {
     s.matchingContext = { retired: true }
     s.nodes = s.nodes.map(n => ({ ...n, status: "unclaimed", acceptedOn: null, matching: { retired: true, eligiblePersonIds: [] } }))
     const { state, grant } = await issue(s)
-    expect(act(state, grant, { kind: "working" }).nodes[0].status).toBe("unclaimed")
     const claimed = act(state, grant, { kind: "claim" })
     const working = act(claimed, grant, { kind: "working" })
     expect(claimed.nodes[0]).toMatchObject({ status: "accepted", ownerId: state.nodes[0].ownerId })

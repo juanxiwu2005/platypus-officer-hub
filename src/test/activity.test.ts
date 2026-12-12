@@ -333,7 +333,7 @@ describe("live activity through the real reducer", () => {
   it("no event carries a task title, details text or a person's name or email", () => {
     const s0 = seed()
     const steps: ((s: DemoState) => Action)[] = [
-      () => ({ type: "createTasks", id: "photos", sentence: PHOTO_TITLE, tasks: [{ title: PHOTO_TITLE, ownerId: "jordan", eventId: null }], date: "2026-11-06", buffered: false }),
+      () => ({ type: "createTasks", id: "photos", sentence: PHOTO_TITLE, tasks: [{ title: PHOTO_TITLE, ownerId: null, eventId: null }], date: "2026-11-06", buffered: false }),
       () => ({ type: "updateNode", id: "t-tabling", patch: { ownerId: "sam" } }),
       () => ({ type: "confirmNudgeSent", nodeId: "t-sdc", channel: "email", text: "Fictional reminder body" }),
       () => ({ type: "setViewer", viewerId: "jordan" }),

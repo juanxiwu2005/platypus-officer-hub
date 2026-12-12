@@ -64,7 +64,6 @@ const ALLOWED: Record<string, string> = {
   "src/styles/ob-10-setup.css|.ob7-message textarea": "the invitation message: a multi-line message box, not a form field",
   "src/styles/dx-04-touch-targets.css|:is(select, input:not([type=\"checkbox\"], [type=\"radio\"], [type=\"range\"], [type=\"color\"]))": "DX-04 touch floor for fields (agrees with the medium tier on touch)",
   "src/styles/dx-04-touch-targets.css|:is(.tbl, .mini-card, .crm-card, .task-card, .menu, .m-menu) :is(.btn, .chip, select)": "DX-04 touch floor for dense rows (agrees with the small tier on touch)",
-  "src/components/workflowLibrary/workflowLibrary.css|.wfl-bar .wfl-name input": "the workflow title, edited in place at heading size",
   "src/taskDetails/detail.css|.task-target-form .task-target-person input": "a checkbox",
 }
 

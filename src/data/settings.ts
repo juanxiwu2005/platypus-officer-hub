@@ -312,7 +312,8 @@ export function whyRefused(s: DemoState, a: SaveAction): SaveRefusal | null {
       return invalid("Verify your email, save your availability and agree to the current Privacy Policy.")
     }
     const patch = a.fieldsOnly ? { ...profilePatch(person), ...defined(a.patch) } : a.patch
-    const error = validateProfile(patch, !!person.accountEmail && allowsSetupAction(person, a))
+    const keepsDirectoryEmail = a.fieldsOnly === true && !!person.accountEmail && a.patch.email === undefined
+    const error = validateProfile(patch, keepsDirectoryEmail)
     if (error) return invalid(error)
     return invalid(s.people.some(p => p.id !== a.personId && p.name.toLowerCase() === patch.name.trim().toLowerCase())
       ? person.accountEmail ? "Choose a name that identifies you in this club." : "Choose a distinct fictional name."

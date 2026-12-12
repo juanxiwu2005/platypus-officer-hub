@@ -31,7 +31,7 @@ it("opens the form in Details, adds the task and closes Details with the page no
   fireEvent.click(within(form).getByRole("button", { name: "Add" }))
   expect(screen.queryByTestId("new-task-form")).toBeNull()
   expect(screen.getByRole("status").textContent).toContain("Added to your To do.")
-  const task = within(screen.getByTestId("my-tasks")).getByRole("button", { name: "Order name tags" })
+  const task = within(screen.getByTestId("my-tasks")).getByRole("button", { name: /Order name tags$/ })
   fireEvent.click(task)
   expect(await screen.findByText("Use recycled card stock.")).toBeTruthy()
 })

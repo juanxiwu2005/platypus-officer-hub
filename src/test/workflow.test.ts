@@ -24,11 +24,13 @@ describe("claim handshake and status permissions", () => {
     expect(free.nodes.find(n => n.id === "e-night:rsvp")).toMatchObject({ ownerId: "jordan", status: "accepted" })
     expect(reducer({ ...free, viewerId: "sam" }, { type: "claimTask", nodeId: "e-night:rsvp" })).toMatchObject({ nodes: free.nodes })
   })
-  it("requires a claim before status updates and denies another officer", () => {
+  it("allows assigned owners to update legacy tasks and requires unowned tasks to be claimed", () => {
     expect(reducer({ ...s, viewerId: "maya" }, { type: "replyTask", nodeId: "t-news", reply: "done" })).toEqual({ ...s, viewerId: "maya" })
     const seed = personal("sam")
     const sam = { ...seed, nodes: seed.nodes.map(n => n.id === "e-speaker:flyer" ? { ...n, status: "unclaimed" as const, acceptedOn: null } : n) }
-    expect(reducer(sam, { type: "replyTask", nodeId: "e-speaker:flyer", reply: "done" })).toBe(sam)
+    const done = reducer(sam, { type: "replyTask", nodeId: "e-speaker:flyer", reply: "done" })
+    expect(done.nodes.find(n => n.id === "e-speaker:flyer")).toMatchObject({ ownerId: "sam", status: "done", acceptedOn: null })
+    expect(reducer(s, { type: "replyTask", nodeId: "e-night:rsvp", reply: "done" })).toBe(s)
     expect(validateReply(sam, sam.nodes.find(n => n.id === "t-news")!, "sam", "hack" as never, {})).toMatch(/supported/)
   })
 

@@ -20,7 +20,9 @@ export function usePreview(requested: string | null = null) {
     return personParam && state.people.some(p => p.id === personParam) && stored?.personId !== personParam ? { v: 1, personId: personParam, scope } : stored
   })
   const [picking, setPicking] = useState(false)
-  const person = state.people.find(p => p.id === (server ? personParam : choice?.personId ?? defaultPersonId(state.people, state.roles))) ?? null
+  const selected = state.people.find(p => p.id === (server ? personParam : choice?.personId))
+  const fallbackId = !server && !selected ? defaultPersonId(state.people, state.roles) : null
+  const person = selected ?? (fallbackId ? state.people.find(p => p.id === fallbackId) : undefined) ?? null
   const role = state.roles.find(r => r.id === person?.roleId) ?? null
   const boss = state.roles.find(r => r.id === role?.reportsToId) ?? null
   // Choices only count for the officer they were made for.
