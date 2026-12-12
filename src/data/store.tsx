@@ -1714,7 +1714,8 @@ export function StoreProvider({ children, initial, initialLog, remote }: { child
     return { ok: true }
   }, [remote, resetHere, persistAction])
   const persistenceFailed = saveFailed || held
-  const automaticReminders = useAutomaticReminders(root.app, held || (!!remote && !can(root.app, "reminders.edit")), getState, tryDispatch, automaticNow)
+  // Signed in, the server's reminder job records and sends automatic emails (docs/reminders/DAILY_EMAIL.md); the browser never does.
+  const automaticReminders = useAutomaticReminders(root.app, held || !!remote, getState, tryDispatch, automaticNow)
   // The log is left out of the value on purpose: a click must not re-render every screen that reads the store.
   const serverBacked = !!remote
   const value = useMemo(() => ({ state: root.app, serverBacked, persistenceFailed, automaticReminders, dispatch, tryDispatch, confirmDispatch, tryCommitPlan, trySave, confirmSave, registerSettingsSave, saveProblem, getState, reset, testTool, getLog, logUi, exportData }), [root.app, serverBacked, persistenceFailed, automaticReminders, dispatch, tryDispatch, confirmDispatch, tryCommitPlan, trySave, confirmSave, registerSettingsSave, saveProblem, getState, reset, testTool, getLog, logUi, exportData])

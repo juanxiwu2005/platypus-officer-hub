@@ -5,7 +5,10 @@ import { automaticReminderEligible } from "./activation"
 import { isReminderRuntime } from "./runtime"
 import { planReminderDigests, sendReminderDigests } from "./digest"
 
-/** Schedule simulated deliveries while the app is open. The server still controls eligibility in server mode. */
+/**
+ * The local demo build only: record "Send automatically" reminders while the app is open. The demo cannot send email, so these
+ * records say so. Signed in, the store suspends this hook and the server's reminder job does the work (docs/reminders/DAILY_EMAIL.md).
+ */
 export function useAutomaticReminders(state: DemoState, suspended: boolean, getState: () => DemoState, tryDispatch: (a: Action) => boolean, clock: () => number | null) {
   const [busy, setBusy] = useState(false), [error, setError] = useState<string | null>(null), [attempt, setAttempt] = useState(0)
   const retry = useCallback(() => setAttempt(n => n + 1), [])

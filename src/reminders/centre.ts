@@ -7,7 +7,9 @@ import { addDays, daysBetween, fmtLong } from "../lib/dates"
 import { buildReminderFacts, buildReminderInput } from "./facts"
 import { planReminders } from "./engine"
 import { isReminderRuntime } from "./runtime"
-import type { ReminderCandidate, ReminderDelivery, ReminderReason } from "./contracts"
+import type { ReminderCandidate, ReminderDelivery, ReminderNotSentReason, ReminderOutcome, ReminderReason } from "./contracts"
+import { emailOutcome, outcomeLabel, outcomeSentence } from "./dailyEmail"
+import { serverBuild } from "../server/session"
 import type { ReminderMailSnapshot } from "./accessContracts"
 import { planReminderDigests } from "./digest"
 import type { ReminderDigestGroup, ReminderDigestSnapshot } from "./digestContracts"
@@ -20,7 +22,7 @@ export interface CentreRow {
   reason: ReminderReason | null; explanation: string; risk: boolean; taskAvailable: boolean
   candidateId?: string; scheduledOn?: string; blockedReason?: string
   deliveryId?: string; sentOn?: string; via?: ReminderDelivery["via"] | "legacy"
-  outcome?: ReminderDelivery["outcome"]; message?: ReminderMailSnapshot; digestId?: string
+  outcome?: ReminderDelivery["outcome"]; notSentReason?: ReminderNotSentReason; message?: ReminderMailSnapshot; digestId?: string
   reply?: string; days?: number; legacy?: boolean; sequence?: number
 }
 export interface ReminderCentre {
@@ -76,7 +78,7 @@ export function reminderCentre(state: DemoState): ReminderCentre {
     eventName: d.eventName, taskTitle: d.taskTitle, recipientId: d.recipientId, recipientName: d.recipientName,
     ownerId: d.ownerId, ownerVersion: d.ownerVersion, due: d.due, reason: d.reason,
     explanation: d.waitingRequestId ? "A request for help." : d.reason === "no_reply" ? "A follow-up after no reply." : "Recorded reminder.",
-    sentOn: d.sentOn, scheduledOn: d.scheduledOn, via: d.via, outcome: d.outcome, message: d.message, sequence: d.sequence, digestId: d.digestId })
+    sentOn: d.sentOn, scheduledOn: d.scheduledOn, via: d.via, outcome: d.outcome, notSentReason: d.notSentReason, message: d.message, sequence: d.sequence, digestId: d.digestId })
   for (const n of state.nudges) sent.push({ ...base(n.nodeId), id: `legacy:${n.id}`, legacy: true,
     eventName: null, taskTitle: n.message?.subject ?? "Earlier reminder", recipientId: n.message?.recipientId ?? null,
     recipientName: name(state, n.message?.recipientId ?? null), ownerId: null, ownerVersion: null, due: null,
@@ -219,16 +221,24 @@ const countPeople = (n: number) => n === 1 ? "1 person" : `${n} people`
  */
 export function sendAllFeedback(sent: number, earlier: number, error: string | null): string {
   const parts: string[] = []
-  if (sent && !earlier && !error) parts.push(sent === 1 ? "Simulated for 1 person today." : `Simulated for all ${sent} today.`)
-  else if (sent) parts.push(`Simulated for ${countPeople(sent)}.`)
+  // Send approves the email; the server sends it at each person's chosen time (DAILY_EMAIL.md).
+  if (sent && !earlier && !error) parts.push(sent === 1 ? "Approved for 1 person today." : `Approved for all ${sent} today.`)
+  else if (sent) parts.push(`Approved for ${countPeople(sent)}.`)
   if (sent && earlier) parts.push(`${earlier} ${earlier === 1 ? "was" : "were"} recorded earlier today.`)
   if (error) parts.push(error)
-  return parts.join(" ") || "These simulations were not recorded. Please try again."
+  return parts.join(" ") || "These emails were not saved. Please try again."
 }
 
-export function reminderRecordLabel(via: CentreRow["via"]): string {
-  return via === "manual" ? "Reported sent" : via === "automatic" || via === "platypus" ? "Simulated" : "Recorded"
+/** A recorded reminder's short state: Reported sent, Queued, Sent or Not sent (dailyEmail.ts outcomeLabel). */
+export function reminderRecordLabel(via: CentreRow["via"], outcome?: ReminderOutcome): string {
+  return outcomeLabel(via, outcome, serverBuild())
 }
+/** The same with the reason an email was not sent, for history lines. */
+export function reminderRecordSentence(via: CentreRow["via"], outcome?: ReminderOutcome, reason?: ReminderNotSentReason): string {
+  return outcomeSentence(via, outcome, reason, serverBuild())
+}
+/** The outcome of a recorded person digest, read from its deliveries. */
+export const digestOutcome = (state: DemoState, digest: Pick<ReminderDigestSnapshot, "id">) => emailOutcome(state, digest.id) ?? { outcome: undefined, notSentReason: undefined }
 
 /**
  * History → Follow up opens that person's row on the home page (step 0): the page reads `?person=<recipientId>`, opens the

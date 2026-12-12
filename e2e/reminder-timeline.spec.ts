@@ -99,7 +99,7 @@ test("a member's extra days and email time save from My preferences and leave th
 
 // Juanxi 2026-12-12: the owner's extra day moves the latest start itself (due Tue, 1 day of work, 1 extra day: Friday); the reminder
 // goes out on that day and the due date stays Tuesday.
-test("automatic simulation sends the latest-start reminder on the latest start, which the owner's extra day moved earlier", async ({ page }) => {
+test("automatic demo reminder records the latest-start reminder on the latest start, which the owner's extra day moved earlier", async ({ page }) => {
   const wednesday = "2026-10-14", thursday = "2026-10-15", friday = "2026-10-16", due = "2026-10-20"
   await page.goto("/#/")
   const seed = await savedDemo(page)

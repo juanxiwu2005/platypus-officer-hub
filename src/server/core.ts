@@ -88,6 +88,8 @@ export function applyForPerson(state: DemoState, personId: string, actions: read
   actions.forEach((raw, index) => {
     if (!isAction(raw) || SERVER_REFUSED_ACTIONS.has(raw.type)) { refused.push(index); return }
     if ((raw.type === "recordReminderBatch" || raw.type === "recordReminderDigests") && !can(current, "reminders.edit")) { refused.push(index); return }
+    // Automatic reminders are recorded and sent by the server's reminder job alone (docs/reminders/DAILY_EMAIL.md), never by a browser.
+    if ((raw.type === "recordReminderBatch" || raw.type === "recordReminderDigests") && raw.via === "automatic") { refused.push(index); return }
     if (raw.type === "reviewChange" && !can(current, "changes.approve")
       && current.changeSets.find(change => change.id === raw.id)?.by !== personId) { refused.push(index); return }
     if (!reminderActionEligible(current, raw, now)) { refused.push(index); return }

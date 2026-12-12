@@ -3,7 +3,7 @@ import { useNavigate } from "react-router-dom"
 import { useStore } from "../data/store"
 import { railBesidePage, useRail } from "../components/rail/RailContext"
 import { fmtLong, fmtShort } from "../lib/dates"
-import { digestCentre, firstName, personRowPath, reminderCentre, reminderRecordLabel, type CentreRow } from "./centre"
+import { digestCentre, digestOutcome, firstName, personRowPath, reminderCentre, reminderRecordSentence, type CentreRow } from "./centre"
 import type { ReminderDigestSnapshot } from "./digestContracts"
 import { isReminderRuntime } from "./runtime"
 import "./digest-centre.css"
@@ -40,14 +40,14 @@ export function ReminderHistoryPanel() {
       <h3 id="dg-sent-h">Recorded <span className="dg-n">{total}</span></h3>
       <ul className="dg-hist-list">
         {digests.map(d => <li key={d.id} className="dg-hist" data-testid="rq-row" data-digest={d.id}>
-          <span className="dg-hist-line">To <b>{firstName(d.recipientName)}</b> · {d.nodeIds.length} task{d.nodeIds.length === 1 ? "" : "s"} · {fmtLong(d.sentOn)} · {reminderRecordLabel(d.via)}{d.edited && <> <span className="rq-tag" data-testid="rq-edited">Edited</span></>}</span>
+          <span className="dg-hist-line">To <b>{firstName(d.recipientName)}</b> · {d.nodeIds.length} task{d.nodeIds.length === 1 ? "" : "s"} · {fmtLong(d.sentOn)} · {reminderRecordSentence(d.via, digestOutcome(state, d).outcome, digestOutcome(state, d).notSentReason)}{d.edited && <> <span className="rq-tag" data-testid="rq-edited">Edited</span></>}</span>
           <details className="rc-snapshot"><summary>Recorded email</summary>
             <ul className="dg-hist-tasks">{d.nodeIds.map(id => <li key={id} data-node={id}>{titleOf(d.id, id)}</li>)}</ul>
             <pre>{d.text}</pre>
           </details>
         </li>)}
         {single.map(x => <li key={x.id} className="dg-hist" data-testid="rq-row" data-node={x.nodeId}>
-          <span className="dg-hist-line"><b>{x.taskTitle}</b> · {x.recipientName ? <>To {x.recipientName}</> : x.legacy ? "Recipient not recorded" : "Earlier reminder"} · {fmtShort(x.sentOn!)} <span className="rq-tag">{reminderRecordLabel(x.via)}</span></span>
+          <span className="dg-hist-line"><b>{x.taskTitle}</b> · {x.recipientName ? <>To {x.recipientName}</> : x.legacy ? "Recipient not recorded" : "Earlier reminder"} · {fmtShort(x.sentOn!)} <span className="rq-tag">{reminderRecordSentence(x.via, x.outcome, x.notSentReason)}</span></span>
           <span className="dg-hist-note">{x.explanation}</span>
           {x.message && <details className="rc-snapshot"><summary>Recorded email</summary><pre>{x.message.text}</pre></details>}
         </li>)}

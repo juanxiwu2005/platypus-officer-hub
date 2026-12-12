@@ -8,7 +8,9 @@ import { Avatar } from "../components/ui"
 import { forecastFor } from "../engine/forecast"
 import { addDays, fmtShort } from "../lib/dates"
 import { TaskProgress } from "../taskDetails/TaskProgress"
-import { digestCentre, firstName, reminderCentre, reminderRecordLabel, taskReminderSummary, type TaskReminderSummary } from "./centre"
+import { digestCentre, digestOutcome, firstName, reminderCentre, reminderRecordSentence, taskReminderSummary, type TaskReminderSummary } from "./centre"
+import { reminderTimeLabel, reminderTimeOf } from "./dailyEmail"
+import { serverBuild } from "../server/session"
 import type { DemoState, Node } from "../data/types"
 import { boardItems, isOpenItem, waitingPhrase, type BoardItem } from "./board"
 import { PersonRow } from "./PersonRow"
@@ -118,10 +120,14 @@ export default function BoardItemDetail({ id }: { id: string }) {
   const sentToday = !!ownerPerson?.sent?.nodeIds.includes(node?.id ?? "")
   const canRemind = q.mode !== "auto_email" && (inToday || !!summary?.canPrepare)
   const first = owner ? firstName(owner.name) : ""
+  const sentOutcome = ownerPerson?.sent ? digestOutcome(state, ownerPerson.sent) : null
   const recordedReminder = ownerPerson?.sent?.via === "manual"
-    ? `You reported sending a reminder to ${first} today.` : `A simulated reminder for ${first} was recorded today.`
+    ? `You reported sending a reminder to ${first} today.`
+    : `Today's reminder email to ${first}: ${reminderRecordSentence(ownerPerson?.sent?.via, sentOutcome?.outcome, sentOutcome?.notSentReason)}.`
   const remindNote = sentToday ? recordedReminder
-    : inToday && q.mode === "auto_email" ? `A simulated reminder for ${first} is queued today.`
+    : inToday && q.mode === "auto_email" ? serverBuild()
+      ? `Platypus emails ${first} today at ${reminderTimeLabel(reminderTimeOf(owner ?? undefined))} club time.`
+      : `A reminder for ${first} is planned today. This demo does not send email.`
     : !canRemind ? summary?.explanation ?? "" : ""
   const canChooseWaiting = isPresident(state) || node?.ownerId === state.viewerId
   const reviewLegacy = () => {
@@ -219,9 +225,12 @@ interface HistoryLine { on: string; text: string; sent: boolean }
 function historyOf(state: DemoState, item: BoardItem, summary: TaskReminderSummary | null): HistoryLine[] {
   const lines: HistoryLine[] = []
   if (item.nodeId && summary) {
-    for (const r of summary.history) if (r.sentOn) lines.push({ on: r.sentOn, sent: true, text: `${reminderRecordLabel(r.via)} reminder for ${r.recipientName ?? "an earlier recipient"}` })
+    for (const r of summary.history) if (r.sentOn) lines.push({ on: r.sentOn, sent: true, text: `Reminder for ${r.recipientName ?? "an earlier recipient"} · ${reminderRecordSentence(r.via, r.outcome, r.notSentReason)}` })
   } else if (item.recipientId && isReminderRuntime(state.reminderRuntime)) {
-    for (const d of state.reminderRuntime.digests ?? []) if (d.recipientId === item.recipientId) lines.push({ on: d.sentOn, sent: true, text: `${reminderRecordLabel(d.via)} reminder with ${d.nodeIds.length} task${d.nodeIds.length === 1 ? "" : "s"}` })
+    for (const d of state.reminderRuntime.digests ?? []) if (d.recipientId === item.recipientId) {
+      const result = digestOutcome(state, d)
+      lines.push({ on: d.sentOn, sent: true, text: `Reminder with ${d.nodeIds.length} task${d.nodeIds.length === 1 ? "" : "s"} · ${reminderRecordSentence(d.via, result.outcome, result.notSentReason)}` })
+    }
   }
   return lines.sort((a, b) => b.on.localeCompare(a.on)).slice(0, 12)
 }

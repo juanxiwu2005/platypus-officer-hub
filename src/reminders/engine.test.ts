@@ -305,16 +305,16 @@ describe("durable delivery, modes and limits", () => {
     expect(confirmReminderDelivery(value, planReminders(value).ready[0].id, "automatic")).toBe(value.runtime)
     expect(planReminders(value).ready[0].reason).toBe("waiting_on")
   })
-  it("records simulated automatic delivery once, on the actual day rather than the old scheduled date", () => {
+  it("records a queued automatic delivery once, on the actual day rather than the old scheduled date", () => {
     const value = input({ mode: "auto_email", today: "2027-04-06" })
     const runtime = runAutomaticReminders(value)
     expect(runtime.deliveries).toHaveLength(1)
-    expect(runtime.deliveries[0]).toMatchObject({ sentOn: "2027-04-06", scheduledOn: "2027-04-03", outcome: "simulated" })
+    expect(runtime.deliveries[0]).toMatchObject({ sentOn: "2027-04-06", scheduledOn: "2027-04-03", outcome: "queued" })
     expect(runAutomaticReminders({ ...value, runtime })).toBe(runtime)
     expect(runtime.deliveries[0].reason).toBe("overdue")
   })
-  it("distinguishes a simulated approval from a recorded manual send", () => {
-    expect(send(input()).deliveries[0].outcome).toBe("simulated")
+  it("distinguishes a queued Platypus approval from a recorded manual send", () => {
+    expect(send(input()).deliveries[0].outcome).toBe("queued")
     const value = input(), id = planReminders(value).ready[0].id
     expect(confirmReminderDelivery(value, id, "manual").deliveries[0].outcome).toBe("recorded_by_sender")
   })

@@ -78,7 +78,7 @@ describe("stage three complete-mail delivery", () => {
     show({...active("auto_email"), viewerId: "jordan"})
     await waitFor(() => expect(store.state.reminderRuntime!.deliveries).toHaveLength(1))
     const delivery = store.state.reminderRuntime!.deliveries[0]
-    expect(delivery).toMatchObject({via: "automatic", outcome: "simulated", recipientId: "jordan"})
+    expect(delivery).toMatchObject({via: "automatic", outcome: "queued", recipientId: "jordan"})
     expect(delivery.message?.checked).toBe(true)
     expect(JSON.parse(localStorage.getItem(STORAGE_KEY)!).reminderRuntime.deliveries).toEqual([delivery])
     // Automatic mode records one person digest per recipient (2026-11-19), so the log shows the digest action.

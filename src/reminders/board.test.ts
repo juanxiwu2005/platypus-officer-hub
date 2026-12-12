@@ -25,9 +25,9 @@ describe("traffic-light board (z1 v4)", () => {
     expect(items.filter(x => x.urgent).map(x => x.group)).toEqual(["Urgent", "Urgent"])
     expect(items.filter(x => x.band === "amber").map(x => x.kind)).toEqual(["waiting", "waiting", "waiting", "waiting", "stuck", "stuck"])
     expect(lights.map(b => [b.heading, b.summary, b.count])).toEqual([
-      ["Needs you now", "2 urgent tasks · 5 simulations to approve · 2 without an owner · 1 behind schedule", 2],
+      ["Needs you now", "2 urgent tasks · 5 emails to approve · 2 without an owner · 1 behind schedule", 2],
       ["Keep an eye on", "4 waiting on someone · 2 stuck", 6],
-      ["Drafts are ready", "Review drafts before simulating.", 0],
+      ["Drafts are ready", "Review drafts before sending.", 0],
     ])
     // Every item is listed once.
     expect(new Set(items.map(x => x.id)).size).toBe(items.length)
@@ -44,8 +44,8 @@ describe("traffic-light board (z1 v4)", () => {
   // DECISIONS §7a: a club without a saved choice reviews its reminders; they are never off and never sent by hand.
   it("no mode: the same as review, with emails to approve and drafts ready", () => {
     const { items, lights } = board(null)
-    expect(items.filter(x => x.kind === "mail").map(x => x.group)).toEqual(Array(5).fill("Email simulations to approve"))
-    expect(lights[2]).toMatchObject({ heading: "Drafts are ready", summary: "Review drafts before simulating." })
+    expect(items.filter(x => x.kind === "mail").map(x => x.group)).toEqual(Array(5).fill("Emails to approve"))
+    expect(lights[2]).toMatchObject({ heading: "Drafts are ready", summary: "Review drafts before sending." })
   })
 
   it("a seen item leaves the count; the seen key changes when the task's owner, status or dates change", () => {
@@ -71,7 +71,7 @@ describe("traffic-light board (z1 v4)", () => {
     const task = (i: number, scope: { id: string; name: string }, kind: BoardItem["kind"]): BoardItem =>
       ({ id: `task:n${i}`, band: "red", kind, nodeId: `n${i}`, seenKey: `k${i}`, scope, group: "Behind schedule", title: `Task ${i}`, meta: "", tag: { label: "", tone: "late" } })
     const gala = { id: "e-gala", name: "Spring Gala" }, pitch = { id: "e-pitch", name: "Pitch Night" }
-    const mail: BoardItem = { id: "mail:maya", band: "red", kind: "mail", recipientId: "maya", group: "Email simulations to approve", title: "Maya", meta: "", tag: { label: "", tone: "plain" } }
+    const mail: BoardItem = { id: "mail:maya", band: "red", kind: "mail", recipientId: "maya", group: "Emails to approve", title: "Maya", meta: "", tag: { label: "", tone: "plain" } }
     const items = [mail, ...Array.from({ length: GROUP_AT + 1 }, (_, i) => task(i, i < 4 ? gala : i < 10 ? pitch : CLUB_SCOPE, i % 3 ? "overdue" : "behind"))]
     // Short lights stay flat, and so does a crowded light with a single event.
     expect(groupByScope(items.slice(0, GROUP_AT + 1), new Set())).toBeNull()

@@ -2,7 +2,8 @@ import { inactiveEventIds, onInactiveEvent } from "../data/eventLifecycle"
 import { orphanFollowupIds } from "../data/followupLinks"
 import type { DemoState, Node } from "../data/types"
 import { fmtShort } from "../lib/dates"
-import { firstName, reminderRecordLabel, type DigestCentre, type DigestPerson, type ReminderCentre } from "./centre"
+import { digestOutcome, firstName, reminderRecordLabel, type DigestCentre, type DigestPerson, type ReminderCentre } from "./centre"
+import { reminderTimeLabel, reminderTimeOf } from "./dailyEmail"
 import { forecastFor } from "../engine/forecast"
 import { urgentItems, urgentLine } from "./urgency"
 
@@ -99,7 +100,7 @@ export function boardItems(state: DemoState, q: ReminderCentre, dc: DigestCentre
   const events = new Map(state.events.map(e => [e.id, e.name]))
   const scopeOf = (n: Node) => n.eventId && events.has(n.eventId) ? { id: n.eventId, name: events.get(n.eventId)! } : CLUB_SCOPE
   if (review) for (const p of dc.people) if (p.group) red.push({ id: `mail:${p.recipientId}`, band: "red", kind: "mail", recipientId: p.recipientId,
-    group: "Email simulations to approve", title: p.name, meta: mailMeta(p),
+    group: "Emails to approve", title: p.name, meta: mailMeta(p),
     tag: { label: plural(p.tasks.length, "task"), tone: "plain" } })
   // A follow-up whose task was deleted is never shown, even before the stored record is cleaned (followupLinks.ts).
   const taken = orphanFollowupIds(state)
@@ -146,9 +147,10 @@ export function boardItems(state: DemoState, q: ReminderCentre, dc: DigestCentre
   const replied = new Set(q.replies.filter(r => r.sentOn === today).map(r => r.recipientId))
   for (const p of dc.people) {
     if (p.sent) green.push({ id: `sent:${p.recipientId}`, band: "green", kind: "sent", recipientId: p.recipientId, group: "Recorded today",
-      title: p.name, meta: `${plural(p.sent.nodeIds.filter(id => nodes.has(id)).length, "task")}`, tag: replied.has(p.recipientId) ? { label: "Replied", tone: "good" } : { label: reminderRecordLabel(p.sent.via), tone: "plain" } })
-    else if (p.group && !review) green.push({ id: `going:${p.recipientId}`, band: "green", kind: "going", recipientId: p.recipientId, group: "Queued to simulate",
-      title: p.name, meta: mailMeta(p), tag: { label: "Automatic", tone: "plain" } })
+      title: p.name, meta: `${plural(p.sent.nodeIds.filter(id => nodes.has(id)).length, "task")}`, tag: replied.has(p.recipientId) ? { label: "Replied", tone: "good" } : { label: reminderRecordLabel(p.sent.via, digestOutcome(state, p.sent).outcome), tone: "plain" } })
+    // "Send automatically": the server's reminder job records and sends this email at the person's chosen time (DAILY_EMAIL.md).
+    else if (p.group && !review) green.push({ id: `going:${p.recipientId}`, band: "green", kind: "going", recipientId: p.recipientId, group: "Going out today",
+      title: p.name, meta: mailMeta(p), tag: { label: reminderTimeLabel(reminderTimeOf(state.people.find(x => x.id === p.recipientId))), tone: "plain" } })
     else if (!p.group && p.held > 0) green.push({ id: `held:${p.recipientId}`, band: "green", kind: "held", recipientId: p.recipientId, group: "Next email",
       title: p.name, meta: `${plural(p.held, "task")} in the next email`, tag: { label: "Next email", tone: "plain" } })
   }
@@ -163,7 +165,7 @@ export function boardItems(state: DemoState, q: ReminderCentre, dc: DigestCentre
     if (x.tag.tone === "late") x.tag = { label: "Urgent", tone: "late" }
   }
   redAll.sort((a, b) => Number(!!b.urgent) - Number(!!a.urgent))
-  const groupOrder = ["Recorded today", "Queued to simulate", "Next email"]
+  const groupOrder = ["Recorded today", "Going out today", "Next email"]
   green.sort((a, b) => groupOrder.indexOf(a.group) - groupOrder.indexOf(b.group))
   return [...redAll, ...amber, ...green]
 }
@@ -182,14 +184,14 @@ export function bands(state: DemoState, q: ReminderCentre, dc: DigestCentre, ite
   const urgentNow = open(red).filter(x => x.urgent).length
   const calm = (list: BoardItem[]) => list.filter(x => !x.urgent)
   const mails = count(red, "mail"), owners = count(calm(red), "no_owner"), late = count(calm(red), "overdue", "behind"), fixes = count(red, "fix")
-  const redSummary = [mails && plural(mails, "simulation to approve", "simulations to approve"),
+  const redSummary = [mails && plural(mails, "email to approve", "emails to approve"),
     owners && `${owners} without an owner`, late && `${late} behind schedule`, fixes && plural(fixes, "to fix", "to fix")].filter(Boolean).join(" · ")
   const waiting = count(amber, "waiting"), stuck = count(amber, "stuck")
   const amberSummary = [waiting && `${waiting} waiting on someone`, stuck && `${stuck} stuck`].filter(Boolean).join(" · ")
   const sent = dc.sentToday, replied = new Set(q.replies.filter(r => r.sentOn === state.today).map(r => r.recipientId)).size
   // Reminders are never off: a club without a saved choice reviews them (DECISIONS §7a).
   const onHold = q.mode !== "auto_email" && dc.groups.length > 0 && sent === 0
-  const greenSummary = onHold ? "Review drafts before simulating."
+  const greenSummary = onHold ? "Review drafts before sending."
     : [`${sent} recorded today`, sent ? `${replied} replied` : null, dc.nextCheck ? `next check ${fmtShort(dc.nextCheck.on)}` : null].filter(Boolean).join(" · ")
   return [
     { band: "red", heading: "Needs you now", summary: urgentNow ? [plural(urgentNow, "urgent task"), redSummary].filter(Boolean).join(" · ") : redSummary ? `Nothing urgent · ${redSummary}` : "Nothing needs you right now.",

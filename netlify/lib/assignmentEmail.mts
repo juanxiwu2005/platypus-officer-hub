@@ -95,7 +95,7 @@ export async function runAssignmentQueue(db: SupabaseConfig, mail: MailConfig, s
   }))
 }
 
-async function sendEmail(key: string, idempotency: string, envelope: string, send: typeof fetch): Promise<Delivery> {
+export async function sendEmail(key: string, idempotency: string, envelope: string, send: typeof fetch): Promise<Delivery> {
   try {
     const response = await send("https://api.resend.com/emails", {
       method: "POST", body: envelope, signal: AbortSignal.timeout(5_000),
