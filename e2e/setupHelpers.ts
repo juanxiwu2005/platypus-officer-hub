@@ -1,8 +1,9 @@
 import { expect, type Page } from "@playwright/test"
 import { onboardingCopy as c } from "../src/onboarding/copy"
+import { remindersCopy } from "../src/onboarding/reminders/copy"
 
-// ob-7 (2026-12-02): name → mission → start → work groups → who does what (Continue creates the club) → availability (required,
-// 2026-12-12) → invite → ready.
+// ob-7 (2026-12-02): name → mission → start → work groups → who does what (Continue creates the club) → availability and reminders
+// (required, 2026-12-12) → invite → ready.
 export const continueSetup = (page: Page) => page.getByRole("button", { name: c.next, exact: true }).click()
 export const h1 = (page: Page, name: string) => expect(page.getByRole("heading", { level: 1, name })).toBeVisible()
 /** Every public setup entrance uses Start's founder screens. Stops on screen 1 with the name typed. */
@@ -28,17 +29,30 @@ export async function setupToTeam(page: Page, name?: string, path?: string) {
   await continueSetup(page)
   await expect(page).toHaveURL(/#\/welcome\/founder\/team$/)
 }
-/** Availability (required since 2026-12-12): mark Weekday evenings, then Continue to Invite. */
+/** Availability (required since 2026-12-12): mark Weekday evenings, then Continue to Reminders. */
 export async function markAvailability(page: Page) {
   await expect(page).toHaveURL(/#\/welcome\/founder\/availability$/)
   await page.getByRole("button", { name: "Weekday evenings", exact: true }).click()
   await continueSetup(page)
+  await expect(page).toHaveURL(/#\/welcome\/founder\/reminders$/)
+}
+/** Reminders (required since 2026-12-12): keep 3 reminders and Morning, tick the reminder-email consent, then Continue to Invite. */
+export async function chooseReminders(page: Page) {
+  await expect(page).toHaveURL(/#\/welcome\/founder\/reminders$/)
+  await expect(page.getByRole("heading", { level: 1, name: remindersCopy.title })).toBeVisible()
+  await page.getByTestId("agree-emails").check()
+  await continueSetup(page)
   await expect(page).toHaveURL(/#\/welcome\/founder\/invite$/)
 }
-/** Continue on Who does what creates the club, then Availability → Invite → Ready → Go to Reminders. */
+/** Availability, then Reminders: the two required steps between Who does what and Invite. */
+export async function passAvailabilityAndReminders(page: Page) {
+  await markAvailability(page)
+  await chooseReminders(page)
+}
+/** Continue on Who does what creates the club, then Availability → Reminders → Invite → Ready → Go to Reminders. */
 export async function finishSetup(page: Page) {
   await continueSetup(page)
-  await markAvailability(page)
+  await passAvailabilityAndReminders(page)
   await continueSetup(page)
   await expect(page).toHaveURL(/#\/welcome\/founder\/ready$/)
   await page.getByRole("button", { name: c.founder.ready.today, exact: true }).click()

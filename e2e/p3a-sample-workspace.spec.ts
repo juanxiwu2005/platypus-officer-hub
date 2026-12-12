@@ -1,4 +1,4 @@
-import { continueSetup, markAvailability, nameStandardOfficers, setupToTeam } from "./setupHelpers"
+import { continueSetup, nameStandardOfficers, passAvailabilityAndReminders, setupToTeam } from "./setupHelpers"
 import { expect, test, type Page } from "@playwright/test"
 import { closeRail } from "./helpers"
 import { openBand, openEmail, showAllLights } from "./reminderHelpers"
@@ -16,7 +16,7 @@ async function startWorkspace(page: Page) {
   // Standard officers start with empty seats (ob-7): naming them gives the sample tasks officers.
   await nameStandardOfficers(page)
   await continueSetup(page)                                                  // Who does what creates the club
-  await markAvailability(page)                                               // required since 2026-12-12; ends on Invite
+  await passAvailabilityAndReminders(page)                                   // required since 2026-12-12; ends on Invite
   await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("platypus.v1.demo") ?? "{}").org?.name)).toBe("Maple Club")
 }
 

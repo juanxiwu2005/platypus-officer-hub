@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test"
 import { readFileSync } from "node:fs"
 import { onboardingCopy as c } from "../src/onboarding/copy"
 import { closeRail } from "./helpers"
-import { markAvailability } from "./setupHelpers"
+import { passAvailabilityAndReminders } from "./setupHelpers"
 import { toRows } from "../scripts/export-to-csv.mjs"
 
 // Phase 3 study sessions (docs/PHASE3_DATA_DICTIONARY.md §1.1): the study link begins a session. Its start removes only data from an earlier
@@ -43,7 +43,7 @@ test("an earlier day is cleared, the link opened twice keeps both sessions; Star
   await page.goto("/#/start")
   await h1(page, c.founder.name.title)
   await page.getByLabel(c.founder.name.field).fill("Fictional Heron Club")
-  // The ob-7 founder flow: Mission, Start, Work groups, Who does what (Continue creates the club), Availability (2026-12-12), Invite, Ready.
+  // The ob-7 founder flow: Mission, Start, Work groups, Who does what (Continue creates the club), Availability and Reminders (2026-12-12), Invite, Ready.
   const next = () => page.getByRole("button", { name: c.next, exact: true }).click()
   await next()
   await page.getByRole("button", { name: c.founder.mission.presets[0] }).click()
@@ -53,7 +53,7 @@ test("an earlier day is cleared, the link opened twice keeps both sessions; Star
   await next()
   await h1(page, c.founder.team.title)
   await next()
-  await markAvailability(page)                                       // required since 2026-12-12
+  await passAvailabilityAndReminders(page)                           // required since 2026-12-12
   await h1(page, c.founder.invite.title)
   await next()
   await expect(page).toHaveURL(/#\/welcome\/founder\/ready$/)

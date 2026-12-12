@@ -16,6 +16,8 @@ test("the founder flow shows three stages, Club, Team and Invite, and the chain 
   await page.goto("/#/welcome/founder/groups")
   await expect(chain.locator("[aria-current=step]")).toHaveText(/Team/)
   await expect(chain.locator(".is-done")).toHaveCount(1)
+  await page.goto("/#/welcome/founder/reminders")                       // Reminders (2026-12-12) is part of the Team stage
+  await expect(chain.locator("[aria-current=step]")).toHaveText(/Team/)
   await page.goto("/#/welcome/founder/invite")
   await expect(chain.locator("[aria-current=step]")).toHaveText(/Invite/)
   await expect(chain.locator(".is-done")).toHaveCount(2)
@@ -37,7 +39,6 @@ const REDIRECTS: [string, RegExp][] = [
   ["/#/welcome/founder/constitution", /#\/welcome\/founder\/start$/],
   ["/#/welcome/founder/goals", /#\/welcome\/founder\/groups$/],
   ["/#/welcome/founder/first-event", /#\/welcome\/founder\/name$/],
-  ["/#/welcome/founder/reminders", /#\/welcome\/founder\/team$/],
   ["/#/welcome/founder/confirm", /#\/welcome\/founder\/team$/],
   ["/#/welcome/member/you", /#\/welcome\/member\/invitation$/],
   ["/#/welcome/classic", /#\/welcome\/founder\/name$/],

@@ -1,7 +1,8 @@
 import { expect, test, type Page } from "@playwright/test"
 import AxeBuilder from "@axe-core/playwright"
 import { onboardingRecord } from "./ob-helpers"
-import { markAvailability } from "./setupHelpers"
+import { chooseReminders, markAvailability, passAvailabilityAndReminders } from "./setupHelpers"
+import { remindersCopy } from "../src/onboarding/reminders/copy"
 import { onboardingCopy as c } from "../src/onboarding/copy"
 import { availabilityCopy } from "../src/onboarding/availability/copy"
 
@@ -56,7 +57,7 @@ const toTeam = async (page: Page, club = "Maple Club") => {
   await cont(page)
   await expect(page.getByRole("heading", { level: 1, name: t.team.title })).toBeVisible()
 }
-const toInvite = async (page: Page, club?: string) => { await toTeam(page, club); await cont(page); await markAvailability(page) }
+const toInvite = async (page: Page, club?: string) => { await toTeam(page, club); await cont(page); await passAvailabilityAndReminders(page) }
 const toReady = async (page: Page, club?: string) => { await toInvite(page, club); await cont(page); await expect(page).toHaveURL(/#\/welcome\/founder\/ready$/) }
 const previewMessage = (page: Page) => page.getByRole("textbox", { name: t.invite.text })
 
@@ -68,6 +69,7 @@ test("Continue on Who does what creates the club once (a double click too): name
   await expect(page).toHaveURL(/#\/welcome\/founder\/availability$/)
   await expect(page.getByRole("heading", { level: 1, name: availabilityCopy.title })).toBeVisible()
   await expect.poll(async () => (await demo(page)).org.name).toBe("Maple Club")
+  await passAvailabilityAndReminders(page)                              // Availability and Reminders (2026-12-12), then Invite
   const s = await demo(page) as Saved & { org: { settings: { reminderMode: string }; workflowTeams: { name: string }[] } }
   // No setup event any more; the three sample event templates the workspace keeps (P3-A) are there once (the double click made one club).
   expect(s.events.map(e => e.name)).toEqual(["Networking Night", "Spring Speaker Night", "Founder Dinner"])
@@ -188,11 +190,11 @@ test("Go to Reminders on Ready ends the walkthrough as completed", async ({ page
   expect(attempt.outcome).toBe("completed")
   expect(attempt.flowVersion).toBe("ob-7")
   const steps = attempt.steps.map(x => x.step)
-  for (const gone of ["founder.reminders", "founder.constitution", "founder.goals", "founder.first-event", "founder.confirm", "member.invitation", "member.reminders", "member.done"]) expect(steps, gone).not.toContain(gone)
-  for (const id of ["founder.name", "founder.mission", "founder.start", "founder.groups", "founder.team", "founder.availability", "founder.invite", "founder.ready"]) expect(steps, id).toContain(id)
+  for (const gone of ["founder.constitution", "founder.goals", "founder.first-event", "founder.confirm", "member.invitation", "member.reminders", "member.done"]) expect(steps, gone).not.toContain(gone)
+  for (const id of ["founder.name", "founder.mission", "founder.start", "founder.groups", "founder.team", "founder.availability", "founder.reminders", "founder.invite", "founder.ready"]) expect(steps, id).toContain(id)
 })
 
-test("Who does what, Availability, Invite and Ready have no accessibility problems, in light and dark, and stay short", async ({ page }) => {
+test("Who does what, Availability, Reminders, Invite and Ready have no accessibility problems, in light and dark, and stay short", async ({ page }) => {
   for (const scheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme: scheme })
     await toTeam(page)
@@ -204,6 +206,10 @@ test("Who does what, Availability, Invite and Ready have no accessibility proble
     const grid = await page.locator("main").evaluate(el => el.scrollWidth > el.clientWidth + 1)
     expect(grid, "the availability grid fits without sideways scroll").toBe(false)
     await markAvailability(page)
+    await expect(page.getByRole("heading", { level: 1, name: remindersCopy.title })).toBeVisible()
+    expect(await scan(page), `reminders ${scheme}`).toEqual([])
+    expect(await words(page), "reminders words").toBeLessThanOrEqual(70)
+    await chooseReminders(page)
     expect(await scan(page), `invite ${scheme}`).toEqual([])
     expect(await words(page), "invite words").toBeLessThanOrEqual(20)
     await cont(page)
