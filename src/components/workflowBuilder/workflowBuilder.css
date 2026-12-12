@@ -91,12 +91,41 @@
 .wfb-paste-preview { max-height: 140px; overflow: auto; margin: 0; padding-left: var(--s7); }
 .wfb-paste p { margin: 0; }
 
-.wfl-dialog.wfb-condition-dialog { width: min(100%, 680px); }
-.wfb-condition-list { display: grid; padding: 0; margin: 0; list-style: none; }
-.wfb-condition-list > li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; min-width: 0; gap: var(--s2) var(--s4); padding-block: var(--s2); border-top: 1px solid var(--line); }
-.wfb-condition-list > li.is-drop-target { box-shadow: inset 0 2px var(--accent); }
-.wfb-condition-title { flex: 1 1 10rem; min-width: 0; overflow-wrap: anywhere; }
-.wfb-condition-list .action-row { flex-wrap: wrap; }
-.wfb-condition-list .check-label { font-size: var(--fs-sm); }
-.wfb-condition-handle { padding-inline: var(--s3); font-size: var(--fs-lg); cursor: grab; touch-action: none; user-select: none; }
-.wfb-condition-school { display: flex; flex-wrap: wrap; gap: var(--s2) var(--s5); margin: var(--s3) 0 0; padding-inline-start: var(--s5); }
+/* Manage conditions: the header and buttons stay put and only the question list scrolls, without scrolling the page behind. */
+.wfl-dialog.wfb-condition-dialog { width: min(100%, 680px); grid-template-rows: auto minmax(0, 1fr); gap: var(--s5); overflow: hidden; }
+.wfb-condition-head { display: grid; gap: var(--s3); }
+.wfb-condition-head p { color: var(--muted); }
+.wfb-condition-body { display: grid; align-content: start; gap: var(--s5); min-height: 0; overflow-y: auto; overscroll-behavior: contain; margin-inline: calc(-1 * var(--s3)); padding: var(--s2) var(--s3); }
+.wfb-condition-add-button { justify-self: start; }
+.wfb-condition-add { display: flex; flex-wrap: wrap; align-items: end; gap: var(--s4); }
+.wfb-condition-add label { display: grid; flex: 1 1 16rem; gap: var(--s2); font-size: var(--fs-sm); color: var(--muted); }
+.wfb-condition-add input { width: 100%; }
+.wfb-condition-list { display: grid; padding: 0; margin: 0; list-style: none; border-bottom: 1px solid var(--line); }
+/* One set of columns for every row, so handles, arrows, Common and Delete line up. */
+.wfb-condition-list > li { display: grid; grid-template-columns: 1.75rem minmax(0, 1fr) auto auto auto auto; grid-template-areas: "handle name up down common delete"; align-items: center; gap: var(--s2) var(--s3); min-height: 44px; padding-block: var(--s1); border-top: 1px solid var(--line); background: var(--surface); transform: translateY(var(--wfb-drag-y, 0)); }
+.wfb-condition-list.is-sorting { cursor: grabbing; user-select: none; }
+.wfb-condition-list.is-sorting > li:not(.is-dragging) { transition: transform var(--dur-fast) var(--ease-out); }
+.wfb-condition-list > li.is-dragging { position: relative; z-index: var(--z-raised); border-radius: var(--r-sm); border-color: transparent; box-shadow: var(--elev-2); }
+.wfb-condition-handle { grid-area: handle; display: grid; place-items: center; min-height: 36px; font-size: var(--fs-lg); color: var(--muted); cursor: grab; touch-action: none; user-select: none; }
+.is-sorting .wfb-condition-handle { cursor: grabbing; }
+.wfb-condition-name { grid-area: name; justify-self: start; min-width: 0; max-width: 100%; padding: var(--s2) var(--s3); margin-inline-start: calc(-1 * var(--s3)); border: 0; border-radius: var(--r-sm); background: none; color: inherit; font: inherit; text-align: start; overflow-wrap: anywhere; }
+button.wfb-condition-name { cursor: text; }
+button.wfb-condition-name:hover { background: var(--surface-2); }
+.wfb-condition-name-input { grid-area: name; width: 100%; min-width: 0; }
+.wfb-condition-list > li > .icon-btn { min-width: 36px; min-height: 36px; }
+.wfb-condition-up { grid-area: up; }
+.wfb-condition-down { grid-area: down; }
+.wfb-condition-list .check-label { grid-area: common; font-size: var(--fs-sm); }
+.wfb-condition-list > li > .wfb-condition-delete { grid-area: delete; color: var(--muted); }
+.wfb-condition-list > li > .wfb-condition-delete:hover { color: var(--late); background: var(--late-soft); }
+.wfb-condition-school { display: grid; gap: var(--s3); }
+.wfb-condition-school h4 { margin: 0; font-size: var(--fs-md); }
+.wfb-condition-school p { color: var(--muted); }
+.wfb-condition-school ul { display: grid; gap: var(--s2); margin: 0; padding-inline-start: var(--s6); }
+.wfb-condition-undo { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s4); padding: var(--s3) var(--s5); border-radius: var(--r-sm); background: var(--surface-2); font-size: var(--fs-sm); }
+@media (max-width: 560px) {
+  .wfb-condition-list > li { grid-template-columns: 1.75rem auto auto minmax(0, 1fr) auto; grid-template-areas: "handle name name name name" ". up down common delete"; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .wfb-condition-list.is-sorting > li:not(.is-dragging) { transition: none; }
+}
