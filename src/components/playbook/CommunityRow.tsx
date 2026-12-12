@@ -15,12 +15,12 @@ export function CommunityRow({ q, open, onToggle }: { q: CommunityQuestion; open
   const headId = `pb-q-${q.id}`
   return <li className={`pb-q pb-q-community${open ? " is-open" : ""}`} data-testid="pb-community-question" data-question-id={q.id}>
     <div className="pb-q-head">
-      <button type="button" className="pb-q-btn" id={headId} data-log-name="Playbook community question" aria-expanded={open} aria-controls={open ? `${headId}-answers` : undefined} onClick={onToggle}>
+      <button type="button" className="pb-q-btn" id={headId} aria-expanded={open} aria-controls={open ? `${headId}-answers` : undefined} onClick={onToggle}>
         <span className="pb-q-text">{q.text}</span>
         <span className="pb-tag-community">Community</span>
         <Chevron />
       </button>
-      <button type="button" className="btn small icon-btn pb-ask" data-log-name="Playbook Ask AI" aria-label={`Ask AI about ${q.text}`} title="Ask AI" onClick={() => rail.ask(q.text, false)}><Spark /></button>
+      <button type="button" className="btn small icon-btn pb-ask" aria-label={`Ask AI about ${q.text}`} title="Ask AI" onClick={() => rail.ask(q.text, false)}><Spark /></button>
     </div>
     {open && <div className="pb-answers" id={`${headId}-answers`} role="region" aria-labelledby={headId}>
       {q.answers.map(a => <div key={a.id} className="pb-ans pb-ans-static" data-testid="pb-community-answer" data-kind={a.kind}>

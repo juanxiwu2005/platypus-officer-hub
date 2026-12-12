@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { HashRouter } from "react-router-dom"
 import App from "../../App"
-import { UiLogger } from "../../components/UiLogger"
 import { clearSettingsDrafts, discardForeignSettingsDrafts, SettingsDraftRecovery, tabSettingsDrafts } from "../../components/settings/draftRecovery"
 import { seedDemo } from "../../data/seed"
 import { StoreProvider, useStore } from "../../data/store"
@@ -95,7 +94,6 @@ export function Workspace({ state, sync, email, importRequest, communityRequest,
       <MoveCalendarLink sync={sync} />
       <SettingsDraftBoundary sync={sync}>
         <HashRouter>
-          <UiLogger />
           <App />
         </HashRouter>
       </SettingsDraftBoundary>

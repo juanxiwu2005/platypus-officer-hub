@@ -241,15 +241,15 @@ export default function OnboardingChecklist() {
               className={`ck-item${confirming ? " is-confirming" : ""}${drag.itemId === item.id ? " is-moving" : ""}${drag.target?.when === group.when && drag.target.beforeItemId === item.id ? " is-drop-before" : ""}`}>
               <div className="ck-item-controls" aria-hidden={confirming || undefined}>
                 {editable && <button type="button" className="ck-grip" id={handleId(item.id)} aria-label={`Move ${item.title}`} title="Drag or use the arrow keys to move"
-                  data-log-name="Move onboarding item" {...drag.handlers(item.id)} onKeyDown={event => moveByKey(event, item.id, group.when)}><span aria-hidden="true">≡</span></button>}
+                  {...drag.handlers(item.id)} onKeyDown={event => moveByKey(event, item.id, group.when)}><span aria-hidden="true">≡</span></button>}
                 <label className="ck-check check-label"><input type="checkbox" aria-label={`Preview: ${item.title}`} aria-describedby="ck-preview-hint"
-                  data-ui-log="skip" checked={previewTicks.has(item.id)} onChange={event => {
+                  checked={previewTicks.has(item.id)} onChange={event => {
                     const checked = event.target.checked
                     setPreviewTicks(previous => { const next = new Set(previous); if (checked) next.add(item.id); else next.delete(item.id); return next })
                   }} /><span aria-hidden="true" className="ck-check-mark" /></label>
                 {editable ? <div className="ck-title">
                   <span className="ck-title-sizer" aria-hidden="true">{title}{"\u200b"}</span>
-                  <textarea rows={1} value={title} maxLength={MAX_ITEM_TITLE} aria-label={`Item: ${item.title}`} data-log-name="Onboarding item text"
+                  <textarea rows={1} value={title} maxLength={MAX_ITEM_TITLE} aria-label={`Item: ${item.title}`}
                     onChange={event => changeTitle(item.id, event.target.value)} onBlur={() => { if (editRef.current?.id === item.id) commitTitle(true) }}
                     onKeyDown={event => {
                       if (event.nativeEvent.isComposing) return
@@ -259,11 +259,11 @@ export default function OnboardingChecklist() {
                 </div> : <span className="ck-title-read">{title}</span>}
                 {item.source && <span className="ck-source rule-id" data-source-id={item.source} title={sourceName(item.source)}>ASU rule</span>}
                 {editable ? <>
-                  <select id={deadlineId(item.id)} className="ck-deadline" aria-label={`Deadline for ${item.title}`} data-log-name="Onboarding deadline" value={group.when}
+                  <select id={deadlineId(item.id)} className="ck-deadline" aria-label={`Deadline for ${item.title}`} value={group.when}
                     onChange={event => move(item.id, { when: event.target.value as ChecklistWhen, beforeItemId: null }, deadlineId(item.id))}>
                     {CHECKLIST_WHEN.map(when => <option key={when} value={when}>{WHEN_LABEL[when]}</option>)}
                   </select>
-                  <button type="button" id={deleteId(item.id)} className="ck-del" aria-label={`Delete ${item.title}`} title="Delete item" data-log-name="Delete onboarding item"
+                  <button type="button" id={deleteId(item.id)} className="ck-del" aria-label={`Delete ${item.title}`} title="Delete item"
                     onClick={() => { if (flush()) { setConfirm(item.id); focusLater(cancelId(item.id)) } }}>×</button>
                 </> : <span className="ck-deadline">{WHEN_LABEL[group.when]}</span>}
               </div>
@@ -300,7 +300,7 @@ export default function OnboardingChecklist() {
       return <p key={roleId} className="ck-copy" data-testid="onboarding-copy-note" data-role-id={roleId}>
         <span>{name}'s handover ({role}) already has its own copy. Changes here apply to the next person you name.
           {changes > 0 && <> <b>{plural(changes, "change")} not in that copy.</b></>}</span>
-        {changes > 0 && <button type="button" className="link ck-copy-b" data-log-name="Update handover copy" onClick={() => updateCopy(roleId, name)}>
+        {changes > 0 && <button type="button" className="link ck-copy-b" onClick={() => updateCopy(roleId, name)}>
           {officer?.name.trim() ? `Update ${name.split(/\s+/)[0]}'s copy too` : "Update that copy too"}
         </button>}
       </p>

@@ -18,20 +18,12 @@ export const DEFAULT_HANDOVER_READINGS: readonly HandoverReading[] = REQUIRED_RE
 /** One reading as the screens show it. */
 export interface ListedReading extends HandoverReading {
   id: ReadingId
-  /**
-   * True when the club wrote any of it (a club link, or a school item whose title or link was changed). The screens then give
-   * the research log a fixed name and no address for its link and buttons (src/lib/uiLog.ts).
-   */
-  custom: boolean
 }
-
-const DEFAULT_BY_ID = new Map(DEFAULT_HANDOVER_READINGS.map(r => [r.id, r]))
-const isCustom = (r: HandoverReading) => { const d = DEFAULT_BY_ID.get(r.id); return !d || d.title !== r.title || d.url !== r.url }
 
 /** The club's list, in order: the saved one (read clean), or the six school documents. */
 export function handoverReadingList(s: DemoState): ListedReading[] {
   const list = sanitizeHandoverReadings(s.org?.handoverReadings) ?? DEFAULT_HANDOVER_READINGS
-  return list.map(r => ({ ...r, id: r.id as ReadingId, custom: isCustom(r) }))
+  return list.map(r => ({ ...r, id: r.id as ReadingId }))
 }
 
 /**

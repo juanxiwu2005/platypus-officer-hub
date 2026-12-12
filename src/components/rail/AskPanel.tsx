@@ -13,7 +13,6 @@ import { OwnerPicker, ownersToPeople, TaskDueFields } from "./TaskFields"
 import { canChangeEvent, eventBlocked } from "../../data/changeReview"
 import { policySourceById } from "../../data/policyCatalog"
 import { distinctSources, sourceName } from "../../lib/sourceNames"
-import { answerSummary, emitUi } from "../../lib/uiLog"
 import { readAiBudget } from "../../lib/api"
 import { AiWait } from "../AiWait"
 import { playbookAskContext } from "../../lib/playbookAsk"
@@ -193,18 +192,14 @@ export function AskPanel() {
     const ctrl = track()
     reviewing.current = { eventId: toReview, controller: ctrl }
     owner.current = ctrl
-    const started = Date.now()
     const currentScope = checkRequestScope(state, { routeBound: true })
     setSteps(["Platypus AI is reading the new event…", "Platypus AI is checking the ASU rules…", "Platypus AI is listing what to watch…"])
     reviewEvent(state, toReview, ctrl.signal).then(reply => {
       if (!currentScope() || reviewing.current?.controller !== ctrl) return
-      // After Stop the reply is the rule engine's own check (FB-1): logged as "stopped".
-      emitUi("ui.answer", { ...answerSummary(reply, Date.now() - started), trigger: "plan-check", ...(ctrl.signal.aborted ? { answer: "stopped", fallback: true } : {}) })
+      // After Stop the reply is the rule engine's own check (FB-1).
       if (reply.changeSet) dispatch({ type: "draftChanges", changeSet: reply.changeSet })
       setMessages(m => [...m, { id: uid(), role: "assistant", cards: reply.cards, source: reply.source }])
-    }).catch(() => {
-      if (currentScope()) emitUi("ui.answer", { answer: "error", trigger: "plan-check", ms: Date.now() - started }, false)
-    }).finally(() => {
+    }).catch(() => { /* the check failed: nothing is added to the chat */ }).finally(() => {
       untrack(ctrl)
       if (!mounted.current) return
       if (reviewing.current?.controller === ctrl) { reviewing.current = null; rail.takeReview(toReview) }
@@ -235,8 +230,8 @@ export function AskPanel() {
   }, [askContext, rail.detail, location.pathname, location.search, state.nodes, state.events, state.playbook, state.people])
   const activeFocus = focus && focusOff !== `${focus.kind}:${focus.id}` ? focus : null
 
-  /** `via`: typed in the box, a suggestion chip, or a question sent from elsewhere ("Ask about this rule"). */
-  async function send(raw: string, via: "typed" | "suggestion" | "handoff" = "typed", source?: Focus) {
+  /** `source`: what a question sent from elsewhere ("Ask about this rule") is about; otherwise what Ask is looking at. */
+  async function send(raw: string, source?: Focus) {
     const t = raw.trim()
     if (!t || owner.current) return
     const basis = getState(), currentScope = checkRequestScope(basis, { background: true })
@@ -244,9 +239,6 @@ export function AskPanel() {
     const lookingAt = source ?? activeFocus
     const user: ChatMsg = { id: uid(), role: "user", text: t }
     setMessages(m => [...m, user]); setText(""); setBusy(true); setSteps(waitSteps(t))
-    // Research log: the question (cut to 200 characters by the log) and, below, the KIND of answer — never the answer text.
-    emitUi("ui.ask", { question: t, via, route: location.pathname, focus: lookingAt ? lookingAt.kind : null })
-    const started = Date.now()
     const ctrl = track()
     sends.current.add(ctrl)
     owner.current = ctrl
@@ -259,8 +251,7 @@ export function AskPanel() {
     try {
       const reply = await respond(t, basis, basis.viewerId, lookingAt, location.pathname, messages, ctrl.signal)
       if (!currentScope() || turn !== latestSend.current) return
-      // After Stop the reply is the local answer (FB-1). Same kind of record, with answer "stopped".
-      emitUi("ui.answer", ctrl.signal.aborted ? { ...answerSummary(reply, Date.now() - started), answer: "stopped", fallback: true } : answerSummary(reply, Date.now() - started))
+      // After Stop the reply is the local answer (FB-1).
       const staleChange = reply.autoSet && (ctrl.signal.aborted || !unchangedTargets(reply.autoSet, basis, getState()))
       if (reply.autoSet && !staleChange) dispatch({ type: "aiAutoApply", changeSet: reply.autoSet })
       if (reply.changeSet) dispatch({ type: "draftChanges", changeSet: reply.changeSet })
@@ -277,16 +268,14 @@ export function AskPanel() {
         void reply.refine.then(r => {
           if (!currentScope()) return
           if (ctrl.signal.aborted) r = null // never fill the form after Stop
-          emitUi("ui.answer", r ? { ...answerSummary(r, Date.now() - started), refine: true } : { answer: miss(), refine: true, fallback: true, ms: Date.now() - started }); applyRefine(msgId, r, miss())
+          applyRefine(msgId, r, miss())
         }, () => {
           if (!currentScope()) return
-          emitUi("ui.answer", { answer: ctrl.signal.aborted ? "stopped" : "unavailable", refine: true, fallback: true, ms: Date.now() - started })
           applyRefine(msgId, null, ctrl.signal.aborted ? "stopped" : "unavailable")
         }).finally(() => untrack(ctrl))
       }
     } catch {
       if (!currentScope() || turn !== latestSend.current) return
-      emitUi("ui.answer", { answer: "error", ms: Date.now() - started }, false)
       deliver({ id: uid(), role: "assistant", cards: [{ kind: "text", text: "Something went wrong. Try again." }], source: "Platypus" })
     } finally {
       sends.current.delete(ctrl)
@@ -304,7 +293,7 @@ export function AskPanel() {
     if (p.send) {
       const policy = p.policySourceId ? policySourceById(p.policySourceId) : null
       if (policy) invalidateRequests()
-      void send(p.text, "handoff", policy ? { kind: "policy-source", id: policy.recordId, title: policy.officialName } : undefined)
+      void send(p.text, policy ? { kind: "policy-source", id: policy.recordId, title: policy.officialName } : undefined)
     }
     else { setText(p.text); setTimeout(() => input.current?.focus(), 30) }
   }, [rail.pending?.n])
@@ -353,7 +342,7 @@ export function AskPanel() {
   }
   const suggestions = suggestionsFor(location.pathname, state)
   // The same row sits with the greeting before the first message, and at the foot of the panel afterwards (never both).
-  const suggestionRow = <div className="chips" aria-label="Suggestions">{suggestions.map(s => <button key={s} type="button" className="chip" onClick={() => send(s, "suggestion")} disabled={busy}>{s}</button>)}</div>
+  const suggestionRow = <div className="chips" aria-label="Suggestions">{suggestions.map(s => <button key={s} type="button" className="chip" onClick={() => send(s)} disabled={busy}>{s}</button>)}</div>
 
   return <section className="ask" aria-label="Ask Platypus" data-testid="ask-panel">
     <header className="ask-head">

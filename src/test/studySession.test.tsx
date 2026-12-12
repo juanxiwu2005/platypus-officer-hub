@@ -2,12 +2,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { act, cleanup, render } from "@testing-library/react"
 import { seedDemo } from "../data/seed"
 import type { LogEntry } from "../data/types"
-import { appendUiLog, buildExport, keepSitting, LOG_KEY, LOG_LIMIT, StoreProvider, useStore } from "../data/store"
+import { buildExport, keepSitting, LOG_KEY, LOG_LIMIT, loggedReducer, StoreProvider, useStore } from "../data/store"
 import { firstEventChoice, loadOnboardingRecord, recordStep, reminderModeChoice, startAttempt, type OnboardingAttempt } from "../lib/onboardingRecord"
 import { buildTimeline } from "../lib/timeline"
 import { azTime, currentSession, keeper, loadBook, resetSessionForTests, SESSION_KEY, SITTING_MS } from "../lib/studySession"
 import { beginWalkthrough, endWalkthrough, forgetWalkthrough, recordEvent, recordSetup } from "../onboarding/record"
-import { emitUi } from "../lib/uiLog"
 
 // Study sessions (docs/PHASE3_DATA_DICTIONARY.md §1.1): a recorded walkthrough begins a session. Its start removes only data from an earlier
 // sitting (older than 6 hours), counted; the last 6 hours stay, so opening the study link again mid-session loses nothing. Fictional data only.
@@ -23,13 +22,16 @@ beforeEach(() => {
 })
 afterEach(() => { cleanup(); vi.restoreAllMocks() })
 
+let mounted: (() => ReturnType<typeof useStore>) | null = null
 function mount(initialLog?: LogEntry[]) {
   let api!: ReturnType<typeof useStore>
   const Probe = () => { api = useStore(); return null }
   render(initialLog ? <StoreProvider initial={seedDemo("2026-10-22")} initialLog={initialLog}><Probe /></StoreProvider> : <StoreProvider><Probe /></StoreProvider>)
-  return () => api
+  mounted = () => api
+  return mounted
 }
-const click = (name: string) => act(() => emitUi("ui.click", { route: "/", role: "button", name }))
+/** One logged data action, told apart by `id` (a notice that does not exist: nothing changes, and the action is still logged). */
+const click = (name: string) => act(() => mounted!().dispatch({ type: "markNoticeRead", id: name }))
 
 describe("a study session begins with a recorded walkthrough", () => {
   it("removes only entries older than 6 hours (counted), keeps the last 6 hours, and tags new entries; numbering goes on", () => {
@@ -76,7 +78,7 @@ describe("a study session begins with a recorded walkthrough", () => {
     act(() => { beginWalkthrough() })
     expect(currentSession()!.previousEntriesCleared).toBe(1)
     expect(currentSession()!.previousAttemptsCleared).toBe(1)
-    expect(store().getLog().map(e => e.payload)).toEqual([expect.objectContaining({ name: "Evening, no session" })])
+    expect(store().getLog().map(e => e.payload)).toEqual([expect.objectContaining({ id: "Evening, no session" })])
     expect(loadOnboardingRecord().attempts).toHaveLength(1)
   })
 
@@ -105,8 +107,9 @@ describe("the 2,000-entry cap covers the whole kept log", () => {
     const id = currentSession()!.id
     expect(currentSession()!.previousEntriesCleared).toBe(10)
     expect(loadBook().seqCleared).toBe(10)
-    let log: LogEntry[] = store().getLog()
-    for (let i = 0; i < 15; i++) log = appendUiLog(log, "alex", { type: "ui.click", payload: { route: "/", role: "button", name: `B${i}` } }, T + i * 1000, id)
+    let root = { app: seedDemo("2026-10-22"), log: store().getLog() }
+    for (let i = 0; i < 15; i++) root = loggedReducer(root, { action: { type: "markNoticeRead", id: `B${i}` }, at: T + i * 1000, session: id })
+    const log: LogEntry[] = root.log
     expect(log).toHaveLength(LOG_LIMIT)
     expect(log[0].seq).toBe(26)                                        // 10 cleared by age, then the 15 oldest dropped by the cap
     const out = buildExport(seedDemo("2026-10-22"), log, T + 60_000)
@@ -192,7 +195,7 @@ describe("the export", () => {
     const log = [...entries(1, T - 30 * H, 99), ...store().getLog()]
     const out = buildExport(seedDemo("2026-10-22"), log, T + 5000)
     expect(out.formatVersion).toBe(3)
-    expect(out.interactionLog.entries.map(e => e.payload)).toEqual([expect.objectContaining({ name: "Now" })])
+    expect(out.interactionLog.entries.map(e => e.payload)).toEqual([expect.objectContaining({ id: "Now" })])
     expect(out.onboarding.attempts.map(a => a.id)).toEqual([attempt.id])
     expect(out.onboarding.attempts.map(a => a.id)).not.toContain(explored)
     const item = {

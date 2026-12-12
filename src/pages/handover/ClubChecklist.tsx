@@ -15,9 +15,6 @@ import "../../styles/fb-12-handover.css"
  *
  * Only the role's handover lead and its named next officer see it and may tick (mayTickChecklist); everyone else sees nothing.
  * Loaded with the role page chunk (RolePage and LearnSteps import it), never in the entry bundle.
- *
- * Titles and module names are club text and are never recorded with screen events: each checkbox carries a fixed
- * `data-log-name`, and the list uses no fieldset, legend or role="group" (whose name would be recorded as the checkbox's group).
  */
 /** Consecutive items of one module, in list order (the list keeps the template's order, so a module is one run). */
 function byModule(list: HandoverChecklistItem[]): { module: string; items: HandoverChecklistItem[] }[] {
@@ -62,7 +59,7 @@ export function ClubChecklist({ roleId }: { roleId: string }) {
                 name is the title alone) and read as the checkbox's description instead. */}
             <label>
               {/* The title is the club's own text: screen events record this fixed name instead. */}
-              <input type="checkbox" data-log-name="handover-checklist-item" checked={!!item.doneOn} aria-describedby={when ? whenId : undefined} onChange={e => tick(item.id, e.currentTarget.checked)} />
+              <input type="checkbox" checked={!!item.doneOn} aria-describedby={when ? whenId : undefined} onChange={e => tick(item.id, e.currentTarget.checked)} />
               <span className="hc-title">{item.title}</span>
               {when && <span className="hc-when" id={whenId} aria-hidden="true">{when}</span>}
             </label>
