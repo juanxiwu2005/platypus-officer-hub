@@ -20,7 +20,7 @@ Findings: Send was off because the note had fewer than 10 characters, not becaus
 
 ### Other writers to this branch
 
-- Resend assignment email (Claude thread "Resend for Platypus", 2026-12-11): `netlify/lib/assignmentEmail.mts`, `netlify/functions/assignment-email.mts`, `src/server/assignmentEmail.test.ts`, `docs/server-migration/ASSIGNMENT_EMAIL.md`. It rebases before each push and touches no other thread's files.
+- Resend assignment email (Claude thread "Resend for Platypus", 2026-12-11): `netlify/lib/assignmentEmail.mts`, `netlify/functions/assignment-email.mts`, `src/server/assignmentEmail.test.ts`, `docs/server-migration/ASSIGNMENT_EMAIL.md`, `supabase/migrations/20261212010000_assignment_email_details.sql`. It rebases before each push and touches no other thread's files.
 
 - Feature tour (Claude thread "Platypus onboarding animation", 2026-12-12): a ten-slide animated tour that introduces every page. It opens once per browser on the first visit (never in automated browsers or unit tests), from "Take the tour" under Settings in the side navigation, or from a link with `?tour=1`. Owns `src/components/tour/*`, `src/styles/tr-01-feature-tour.css`, `src/test/featureTour.test.tsx` and `e2e/feature-tour.spec.ts`; one line in `src/components/chrome/SideNav.tsx` (the button, which also loads the tour lazily; Layout is untouched) and `src/styles/index.css` (import), and the `tr-` pattern in `.stylelintrc.json`. When a page is added or renamed, update `src/components/tour/tourSlides.ts` (a unit test fails if a navigation page has no slide).
 

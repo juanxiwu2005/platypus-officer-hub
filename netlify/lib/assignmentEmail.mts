@@ -9,7 +9,10 @@ import { rest, type SupabaseConfig } from "./supabase.mts"
  */
 interface MailConfig { key: string; from: string; origin: string; allowlist?: string[]; dailyCap?: number; subjectPrefix?: string }
 interface Lease { club_id: string; intent_key: string; lease_token: string; attempts: number; envelope_fingerprint: string | null }
-interface Recipient { address: string; taskId: string; eventId: string | null }
+export interface Recipient {
+  address: string; taskId: string; eventId: string | null
+  recipientName?: string; senderName?: string; taskTitle?: string; deadline?: string; eventName?: string; clubName?: string
+}
 type Delivery = { outcome: "accepted"; id: string } | { outcome: "failed" | "pending"; error: string; retrySeconds?: number }
 
 export function assignmentEmailConfig(env: (name: string) => string | undefined = name => process.env[name]): MailConfig | null {
@@ -70,9 +73,10 @@ export async function runAssignmentQueue(db: SupabaseConfig, mail: MailConfig, s
       delivery = { outcome: "failed", error: "not_on_test_allowlist" }
     } else {
       const href = `${mail.origin}/#${planTaskPath(recipient.eventId, recipient.taskId)}`
+      const copy = assignmentEmailCopy(recipient, href, assignmentEmailVariant(lease.club_id, lease.intent_key))
       const envelope = JSON.stringify({
-        from: mail.from, to: [recipient.address], subject: `${mail.subjectPrefix ? `${mail.subjectPrefix} ` : ""}You have a new task in Platypus`,
-        text: `A teammate assigned you a new task in Platypus. Sign in to review the assignment.\n\n${href}`,
+        from: mail.from, to: [recipient.address], subject: `${mail.subjectPrefix ? `${mail.subjectPrefix} ` : ""}${copy.subject}`,
+        text: copy.text,
       })
       const fingerprint = createHash("sha256").update(envelope).digest("hex")
       if (lease.envelope_fingerprint && lease.envelope_fingerprint !== fingerprint) {
@@ -105,4 +109,70 @@ async function sendEmail(key: string, idempotency: string, envelope: string, sen
     }
     return { outcome: "failed", error: "provider_rejected" }
   } catch { return { outcome: "pending", error: "provider_unreachable" } }
+}
+
+/**
+ * Warm, rotating assignment copy (owner decision, 2026-12-11 America/Phoenix): presidents asked for emails that read like the
+ * club encouraging a member and finishing the work together. Each email uses one of four versions, chosen from its club and
+ * intent so a retry keeps the same envelope. Every detail is optional and falls back to generic wording.
+ */
+export const ASSIGNMENT_EMAIL_VARIANTS = 4
+
+export function assignmentEmailVariant(clubId: string, intentKey: string): number {
+  return createHash("sha256").update(`${clubId}/${intentKey}`).digest()[0] % ASSIGNMENT_EMAIL_VARIANTS
+}
+
+const clean = (value: string | undefined, max: number) => {
+  const text = (value ?? "").replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim()
+  return text ? (text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text) : null
+}
+const firstName = (value: string | undefined) => clean(value, 60)?.split(" ")[0] ?? null
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+const dueLabel = (value: string | undefined) => {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value ?? "")
+  const month = match ? Number(match[2]) : 0, day = match ? Number(match[3]) : 0
+  return match && month >= 1 && month <= 12 && day >= 1 && day <= 31 ? `${MONTHS[month - 1]} ${day}` : null
+}
+
+export function assignmentEmailCopy(recipient: Recipient, href: string, variant: number): { subject: string; text: string } {
+  const first = firstName(recipient.recipientName), sender = firstName(recipient.senderName)
+  const task = clean(recipient.taskTitle, 80), event = clean(recipient.eventName, 80), due = dueLabel(recipient.deadline)
+  const club = clean(recipient.clubName, 80)
+  const hi = `Hi ${first ?? "there"},`, signOff = club ?? "Your officer team"
+  const quoted = task ? `"${task}"` : "a new task", forEvent = event ? ` for ${event}` : ""
+  const lines = (subject: string, ...body: (string | null)[]) =>
+    ({ subject, text: body.filter((line): line is string => line !== null).join("\n\n") })
+  switch (((variant % ASSIGNMENT_EMAIL_VARIANTS) + ASSIGNMENT_EMAIL_VARIANTS) % ASSIGNMENT_EMAIL_VARIANTS) {
+    case 0: return lines(
+      `${sender ? `${sender} picked you` : "You've been picked"} for ${event ?? "a new task"}`,
+      hi,
+      `${sender ?? "Your team"} just asked you to take on ${quoted}${forEvent}.${due ? ` It's due ${due}.` : ""}`,
+      `Pieces like this are how ${club ?? "our club"} pulls off great events, and we're really glad you're on it.`,
+      `Open your task: ${href}`,
+      `Go team,\n${signOff}`)
+    case 1: return lines(
+      event ? `A new piece of ${event} is yours` : "A new task is yours",
+      hi,
+      `Good news: you've got a new task${forEvent}.`,
+      task ? `${task}${due ? `, due ${due}` : ""}.` : due ? `It's due ${due}.` : null,
+      "If anything is unclear, leave a note on the task and the team will jump in.",
+      `See the details: ${href}`,
+      `Thanks for building this with us,\n${signOff}`)
+    case 2: return lines(
+      task ? `Let's get "${task}" done together` : "Let's get this done together",
+      `Hey ${first ?? "there"},`,
+      `${event ? `${club ?? "The club"} is getting ${event} ready, and ${sender ?? "the team"}` : sender ?? "The team"} asked you to take on ${quoted}${due ? ` (due ${due})` : ""}.`,
+      "You're not doing it alone. The officer team can see progress in Platypus and help along the way.",
+      `Start here: ${href}`,
+      `See you there,\n${signOff}`)
+    default: return lines(
+      event ? `Your next step for ${event}` : "Your next step in Platypus",
+      hi,
+      `Here's your next step${forEvent}: ${task ?? "a new task"}.`,
+      due ? `It's due ${due}${sender ? `, and ${sender} is the one to ask if you have questions` : ""}.`
+        : sender ? `${sender} is the one to ask if you have questions.` : null,
+      "Small steps like this add up to great events. Thank you for being part of it.",
+      `Open in Platypus: ${href}`,
+      `Cheers,\n${signOff}`)
+  }
 }

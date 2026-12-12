@@ -33,7 +33,7 @@ Changing the prefix or the from address while a send is retrying changes the env
 
 The enqueue record and task change commit together. Before a send, the worker reloads the current task ownership and verified
 Supabase Auth address. Completed tasks and seats without a confirmed account are ineligible. The email includes a signed-in
-task link and generic copy. The outbox retains an envelope fingerprint and provider ID. It does not keep the auth email address.
+task link and the warm copy described below. The outbox retains an envelope fingerprint and provider ID. It does not keep the auth email address.
 
 Retryable errors use the same [Resend idempotency key](https://resend.com/docs/dashboard/emails/idempotency-keys) within a
 23-hour, five-attempt window. A changed address or envelope stops the retry. `accepted` means Resend returned a message ID.
@@ -41,3 +41,17 @@ Use the Resend dashboard to verify final delivery, bounces or blocks. The applic
 
 Supabase sign-up, one-time codes and password reset use a separate [Resend SMTP setting in Supabase Auth](https://resend.com/docs/send-with-supabase-smtp).
 Configure and verify the sign-up and code templates in Supabase for the staging and production projects that need those flows.
+
+## Warm, rotating copy
+
+Juanxi asked on 2026-12-11 (America/Phoenix) for friendlier assignment emails: club presidents want the copy to read like the
+club encouraging a member and finishing the work together, with several versions in rotation. He approved four drafts.
+
+- `20261212010000_assignment_email_details.sql` extends `assignment_mail_recipient` with optional `recipientName`,
+  `senderName` (omitted when the assigner is the recipient), `taskTitle`, `deadline` (the club deadline override, else the
+  club deadline), `eventName` and `clubName`. Eligibility checks are unchanged.
+- `assignmentEmailCopy` in `netlify/lib/assignmentEmail.mts` writes one of four plain-text versions. It uses first names
+  only, formats the deadline as `Dec 20`, strips control characters, shortens long titles and falls back to generic wording
+  for any missing detail.
+- `assignmentEmailVariant` picks the version from a hash of the club and intent, so a retry keeps the same envelope and
+  fingerprint. Where the migration is missing, the worker receives no details and sends the generic fallback wording. It is applied to the hosted project (December 12, with his yes).

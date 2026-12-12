@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { afterEach, describe, expect, it, vi } from "vitest"
-import { assignmentEmailConfig, runAssignmentQueue } from "../../netlify/lib/assignmentEmail.mts"
+import { ASSIGNMENT_EMAIL_VARIANTS, assignmentEmailConfig, assignmentEmailCopy, assignmentEmailVariant, runAssignmentQueue } from "../../netlify/lib/assignmentEmail.mts"
 
 const db = { url: "https://fictional.supabase.co", key: "sb_secret_fixture" }
 const mail = { key: "re_fixture", from: "Platypus <officers@example.test>", origin: "https://club.example.test" }
@@ -118,5 +118,48 @@ describe("assignment email queue", () => {
       expect(requests[0]).toContain(`finished_at=gte.${encodeURIComponent("2026-12-11T12:00:00.000Z")}`)
       expect(claimed).toEqual(expectedLimit === 0 ? [] : [expectedLimit])
     }
+  })
+})
+
+describe("assignment email copy", () => {
+  const href = "https://club.example.test/#/events?node=task+1"
+  const full = {
+    address: "verified@example.test", taskId: "task 1", eventId: "event 1", recipientName: "Maya Chen", senderName: "Alex Rivera",
+    taskTitle: "Book the room", deadline: "2026-12-20", eventName: "Spring Pitch Night", clubName: "Fictional Founders Club",
+  }
+
+  it("keeps the same version for the same email and uses every version across emails", () => {
+    expect(assignmentEmailVariant("club", "intent")).toBe(assignmentEmailVariant("club", "intent"))
+    const seen = new Set(Array.from({ length: 64 }, (_, index) => assignmentEmailVariant("club", `intent-${index}`)))
+    expect(seen).toEqual(new Set(Array.from({ length: ASSIGNMENT_EMAIL_VARIANTS }, (_, index) => index)))
+  })
+
+  it("names the member, the assigner, the task, the deadline, the event and the club in every version", () => {
+    const subjects = new Set<string>()
+    for (let variant = 0; variant < ASSIGNMENT_EMAIL_VARIANTS; variant += 1) {
+      const copy = assignmentEmailCopy(full, href, variant)
+      subjects.add(copy.subject)
+      for (const part of ["Maya", "Book the room", "Dec 20", href, "Fictional Founders Club"]) expect(copy.text).toContain(part)
+      expect(copy.text).not.toContain("Chen")
+      expect(copy.subject).not.toMatch(/[\r\n]/)
+    }
+    expect(subjects.size).toBe(ASSIGNMENT_EMAIL_VARIANTS)
+    expect(assignmentEmailCopy(full, href, 0).subject).toBe("Alex picked you for Spring Pitch Night")
+  })
+
+  it("falls back to friendly generic wording when details are missing", () => {
+    for (let variant = 0; variant < ASSIGNMENT_EMAIL_VARIANTS; variant += 1) {
+      const copy = assignmentEmailCopy({ address: "verified@example.test", taskId: "task 1", eventId: null }, href, variant)
+      expect(copy.text).toContain(href)
+      expect(copy.text).not.toMatch(/undefined|null/)
+      expect(copy.subject).not.toMatch(/undefined|null/)
+    }
+  })
+
+  it("strips line breaks and control characters from club-entered text and shortens long titles", () => {
+    const copy = assignmentEmailCopy({ ...full, taskTitle: `Line one\r\nBcc: someone@example.test ${"x".repeat(200)}`, deadline: "soon" }, href, 2)
+    expect(copy.subject).not.toMatch(/[\r\n]/)
+    expect(copy.subject.length).toBeLessThan(120)
+    expect(copy.text).not.toContain("due soon")
   })
 })
