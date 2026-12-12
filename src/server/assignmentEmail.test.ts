@@ -71,4 +71,52 @@ describe("assignment email queue", () => {
       else expect(calls.at(-1)?.body).toMatchObject({ p_outcome: "failed" })
     }
   })
+
+  it("reads the test-phase limits and pauses the worker when one is set but unreadable", () => {
+    const env: Record<string, string> = {
+      PLATYPUS_ASSIGNMENT_EMAIL: "on", RESEND_API_KEY: mail.key, PLATYPUS_MAIL_FROM: mail.from, PLATYPUS_MAIL_ORIGIN: mail.origin,
+      PLATYPUS_MAIL_ALLOWLIST: " Tester@Example.test, second@example.test ", PLATYPUS_MAIL_DAILY_CAP: "80", PLATYPUS_MAIL_SUBJECT_PREFIX: "[Test]",
+    }
+    const get = (name: string) => env[name]
+    expect(assignmentEmailConfig(get)).toEqual({ ...mail, allowlist: ["tester@example.test", "second@example.test"], dailyCap: 80, subjectPrefix: "[Test]" })
+    expect(assignmentEmailConfig(name => name === "PLATYPUS_MAIL_DAILY_CAP" ? "eighty" : get(name))).toBeNull()
+    expect(assignmentEmailConfig(name => name === "PLATYPUS_MAIL_ALLOWLIST" ? "not-an-address" : get(name))).toBeNull()
+    expect(assignmentEmailConfig(name => name === "PLATYPUS_MAIL_SUBJECT_PREFIX" ? "x".repeat(41) : get(name))).toBeNull()
+    expect(assignmentEmailConfig(name => name === "PLATYPUS_MAIL_ALLOWLIST" ? "" : get(name))?.allowlist).toEqual([])
+  })
+
+  it("skips an address that is not on the test allowlist and marks the subject", async () => {
+    const calls = outbox()
+    const send = vi.fn<typeof fetch>(async () => accepted())
+    await runAssignmentQueue(db, { ...mail, allowlist: ["someone-else@example.test"] }, send)
+    expect(send).not.toHaveBeenCalled()
+    expect(calls.at(-1)).toEqual({ name: "finish_assignment_mail", body: expect.objectContaining({ p_outcome: "failed", p_error: "not_on_test_allowlist" }) })
+
+    outbox()
+    const marked = vi.fn<typeof fetch>(async (_url, options) => {
+      expect(JSON.parse(String(options?.body)).subject).toBe("[Test] You have a new task in Platypus")
+      return accepted()
+    })
+    await runAssignmentQueue(db, { ...mail, allowlist: ["verified@example.test"], subjectPrefix: "[Test]" }, marked)
+    expect(marked).toHaveBeenCalledOnce()
+  })
+
+  it("claims only what the daily cap still allows and claims nothing once it is reached", async () => {
+    const now = Date.parse("2026-12-12T12:00:00Z")
+    for (const [sentToday, expectedLimit] of [[78, 2], [80, 0], [10, 4]] as const) {
+      const requests: string[] = []
+      const claimed: unknown[] = []
+      vi.stubGlobal("fetch", vi.fn<typeof fetch>(async (input, options) => {
+        const url = String(input)
+        requests.push(url)
+        if (url.includes("/notification_outbox?")) return Response.json(Array.from({ length: sentToday }, (_, i) => ({ intent_key: `k${i}` })))
+        if (url.endsWith("/claim_assignment_mail")) { claimed.push(JSON.parse(String(options?.body)).p_limit); return Response.json([]) }
+        throw new Error("Unexpected database request")
+      }))
+      expect(await runAssignmentQueue(db, { ...mail, dailyCap: 80 }, vi.fn<typeof fetch>(), now)).toEqual([])
+      expect(requests[0]).toContain("status=in.(accepted,delivered)")
+      expect(requests[0]).toContain(`finished_at=gte.${encodeURIComponent("2026-12-11T12:00:00.000Z")}`)
+      expect(claimed).toEqual(expectedLimit === 0 ? [] : [expectedLimit])
+    }
+  })
 })

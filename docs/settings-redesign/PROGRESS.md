@@ -15,6 +15,10 @@ Juanxi is testing Preview 24 (branch `fix/batch1-pre-study-fixes`, PR #24) and s
 
 Findings: Send was off because the note had fewer than 10 characters, not because of the database. A 10+ character cheer saves through the club API (`handler.test.ts`, "Give points through the club API"). The hosted database has only the five migrations up to `20261205010000_one_club_per_account`; the Preview uses the legacy `save_club` path, which is the same write that other actions use.
 
+### Other writers to this branch
+
+- Resend assignment email (Claude thread "Resend for Platypus", 2026-12-11): `netlify/lib/assignmentEmail.mts`, `netlify/functions/assignment-email.mts`, `src/server/assignmentEmail.test.ts`, `docs/server-migration/ASSIGNMENT_EMAIL.md`. It rebases before each push and touches no other thread's files.
+
 ## Where things are
 
 | Thing | Value |

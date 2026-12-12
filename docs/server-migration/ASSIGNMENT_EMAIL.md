@@ -16,6 +16,21 @@ simulation. Historical simulations stay `held`. Reminder digests still use their
    task link under the receiving account. Use Netlify's **Run now** for a preview. The two-minute schedule runs on published
    deploys. See [Netlify Scheduled Functions](https://docs.netlify.com/build/functions/scheduled-functions/).
 
+## Test-phase limits
+
+Juanxi asked on 2026-12-11 (America/Phoenix) for limits during the short test before the December 15 launch, removable later
+without a code change. Each limit is its own Netlify variable, and deleting the variable removes it. A limit that is set but
+unreadable pauses the worker instead of sending without it.
+
+| Variable | Example | Effect |
+| --- | --- | --- |
+| `PLATYPUS_MAIL_ALLOWLIST` | `a@example.com, b@example.com` | Sends only to these addresses (case ignored). Others finish as `failed` with `not_on_test_allowlist` and are not retried. Set but empty sends to no one. |
+| `PLATYPUS_MAIL_DAILY_CAP` | `80` | Counts `accepted` or `delivered` assignment emails finished in the last 24 hours and claims only what is left (at most four per run). Resend Free allows 100 a day and 3,000 a month; 80 leaves room for Supabase Auth email sent through Resend SMTP. |
+| `PLATYPUS_MAIL_SUBJECT_PREFIX` | `[Test]` | Prefixes the subject line. At most 40 characters. |
+
+Changing the prefix or the from address while a send is retrying changes the envelope, and that send stops as
+`envelope_changed`.
+
 The enqueue record and task change commit together. Before a send, the worker reloads the current task ownership and verified
 Supabase Auth address. Completed tasks and seats without a confirmed account are ineligible. The email includes a signed-in
 task link and generic copy. The outbox retains an envelope fingerprint and provider ID. It does not keep the auth email address.
