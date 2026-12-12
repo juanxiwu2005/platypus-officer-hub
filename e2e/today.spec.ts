@@ -26,7 +26,7 @@ test("plans an event from one sentence: form, Create event, flow chart; persists
   await expect(page.getByTestId("change-item")).toHaveCount(0)
   expect((await savedEvent(page, "Founder Dinner Preview")).date).toBe("2027-02-18")
   await expect(page.locator("main").getByRole("heading", { name: "Founder Dinner Preview" })).toBeVisible()
-  await expect(page.getByTestId("flow-chart")).toBeVisible()
+  await expect(page.getByTestId("milestone-execution-chart")).toBeVisible()
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem("platypus.v1.demo")!).changeSets[0].status)).toBe("applied")
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem("platypus.v1.demo")!).changeSets[0].ops[0].food)).toBe("offsite")
   expect(chatCalls).toBe(1) // M2b: the AI reads the sentence once; the form is already up from local rules and this 503 changes nothing

@@ -107,7 +107,7 @@ test("when on: the new-task form explains its one date and the plan check says w
   await page.getByTestId("plan-form").getByRole("button", { name: "Review event" }).click()
   // Review option B: the form drafts; Create event in the change list is the approval.
   await page.getByTestId("change-set").last().getByRole("button", { name: "Create event" }).click()
-  await expect(page.getByTestId("flow-chart")).toBeVisible()
+  await expect(page.getByTestId("milestone-execution-chart")).toBeVisible()
   await openAsk(page) // Navigation closes the side panel on phones; reopen it to read the plan check.
   const review = page.getByTestId("event-review")
   await expect(review.locator(".bts.k-rule").first()).toContainText(/Rule engine check · AI off.*No AI wrote this list/)
