@@ -8,11 +8,6 @@ import { StoreProvider, useStore, STORAGE_KEY } from "../data/store"
 import type { DemoState, Node } from "../data/types"
 import { applySchedule } from "../engine/schedule"
 import { fmtShort } from "../lib/dates"
-import { sanitizeOps } from "../lib/commands"
-import { EVENT_CHECKLIST } from "../data/eventChecklist"
-import { ensureWorkflowPresetTeams } from "../data/workflowTeamDefaults"
-import { newObjects, validateReview } from "../data/changeReview"
-import { findWorkflowTemplateVersion, STANDARD_WORKFLOW_TEMPLATE_ID } from "../data/workflowTemplates"
 
 vi.mock("../taskDetails/fileStorage", async original => ({ ...await original<typeof import("../taskDetails/fileStorage")>(), ...await import("../test/taskFileStorageMock") }))
 
@@ -22,23 +17,6 @@ let store: ReturnType<typeof useStore>
 function fixture(patch: Partial<Node> = {}, viewerId = "jordan"): DemoState {
   const s = seedDemo(undefined, "v2"), source = s.nodes.find(n => n.stepKey === "venue")!
   return applySchedule({ ...s, viewerId, today: "2027-03-28", events: s.events.map(e => e.id === source.eventId ? { ...e, name: "Speaker Night", headcount: 40, venue: "campus" } : e), nodes: [{ ...source, id: "details-task", ownerId: "jordan", status: "accepted", dependsOn: [], instructions: "Book an accessible room for 40 attendees.", ...patch }], nudges: [], protocolLog: [], silenceCases: [], notifications: [] })
-}
-// Option A (Juanxi 2026-11-28): an event made from the standard workflow with Jordan as the Operations lead.
-const operationsId = (s: DemoState) => s.org.workflowTeams!.find(team => team.name === "Operations")!.id
-function teamLeadFixture(viewerId: string): DemoState {
-  const base = ensureWorkflowPresetTeams(seedDemo(undefined, "v2"))
-  const version = findWorkflowTemplateVersion(base, STANDARD_WORKFLOW_TEMPLATE_ID)!
-  const checks = Object.fromEntries(EVENT_CHECKLIST.map(item => [item.key, true]))
-  const op = sanitizeOps([{ op: "create_event", name: "Led event", type: "speaker", headcount: 60, venue: "campus", food: "offsite", funding: "usg", speaker: true, checks }], base)[0]
-  const human = { date: "2027-04-15", workflowTemplateId: STANDARD_WORKFLOW_TEMPLATE_ID, workflowTemplateVersion: version.version, teamLeads: { [operationsId(base)]: "jordan" } }
-  expect(validateReview(base, op, human)).toBeNull()
-  const created = newObjects(base, op, "led-1", human)
-  return applySchedule({ ...base, viewerId, events: created.events!, nodes: created.nodes!, nudges: [], protocolLog: [], silenceCases: [], notifications: [] })
-}
-function LiveNode({ id }: { id: string }) { store = useStore(); return <TaskDetail node={store.state.nodes.find(n => n.id === id)!} actorId={store.state.viewerId} /> }
-async function showNode(state: DemoState, id: string) {
-  render(<MemoryRouter><StoreProvider initial={state}><LiveNode id={id} /></StoreProvider></MemoryRouter>)
-  await waitFor(() => expect(screen.queryByText("Opening draft…")).toBeNull())
 }
 function Live({ token }: { token?: string }) { store = useStore(); return <TaskDetail node={store.state.nodes[0]} actorId={store.state.viewerId} token={token} /> }
 async function show(state = fixture(), token?: string) {
@@ -58,7 +36,8 @@ describe("the universal task page and edit drawer", () => {
     expect(screen.getByLabelText("Details").tagName).toBe("TEXTAREA")
     expect(screen.queryByText("Reminder plan")).toBeNull()
     expect(screen.queryByText("Why it matters:")).toBeNull()
-    expect(screen.queryByRole("button", { name: "Edit" })).toBeNull()
+    // Juanxi 2026-12-12: every officer can edit a task's Details, not only the president and VP.
+    expect(screen.getByRole("button", { name: "Edit" })).toBeTruthy()
   })
   it("describes a task with no instructions by its purpose, not by repeating its title (item 4)", async () => {
     await show(fixture({ stepKey: "contentCreation", title: "Content Creation", instructions: "", why: "Create approved copy, graphics, and campaign assets" }))
@@ -98,13 +77,13 @@ describe("the universal task page and edit drawer", () => {
     expect(store.state.nodes[0].taskWork?.submissions[0].authorId).toBe("jordan")
     expect(screen.getByText(/Submitted by Jordan/)).toBeTruthy()
   })
-  it("lets a president read a member's submission while other members get a read-only result", async () => {
+  it("lets every officer, not only the owner and the president, edit Details and submit a teammate's task", async () => {
     await show(); fireEvent.change(screen.getByLabelText("Details"), { target: { value: "Room 204, east entrance" } }); fireEvent.click(screen.getByRole("button", { name: "Submit & mark done" }))
     await waitFor(() => expect(store.state.nodes[0].status).toBe("done"))
     const saved = store.state; cleanup(); await show({ ...saved, viewerId: "sam" })
-    expect(screen.getByText("Room 204, east entrance")).toBeTruthy()
-    expect(screen.queryByRole("textbox", { name: "Details" })).toBeNull()
-    expect(screen.queryByRole("button", { name: /Submit|Save draft|Edit/ })).toBeNull()
+    expect((screen.getByLabelText("Details") as HTMLTextAreaElement).value).toBe("Room 204, east entrance")
+    expect(screen.getByRole("button", { name: "Update submission" })).toBeTruthy()
+    expect(screen.getByRole("button", { name: "Edit" })).toBeTruthy()
     cleanup(); await show({ ...saved, viewerId: "alex" })
     expect((screen.getByLabelText("Details") as HTMLTextAreaElement).value).toBe("Room 204, east entrance")
     expect(screen.getByRole("button", { name: "Edit" })).toBeTruthy()
@@ -241,45 +220,24 @@ describe("the universal task page and edit drawer", () => {
     expect((await screen.findByRole("alert")).textContent).toBe("Add the result in Details before you submit.")
     expect(store.state.nodes[0].taskWork?.submissions).toHaveLength(1)
   })
-  it("lets the president take or assign a Not claimed task, and reassign a Stuck one, from Task Details", async () => {
-    await show(fixture({ status: "unclaimed", ownerId: null }, "alex"))
-    const row = screen.getByTestId("task-assign")
-    expect(screen.getByRole("button", { name: "I've got it" })).toBeTruthy()
-    fireEvent.change(within(row).getByRole("combobox", { name: "Assign to" }), { target: { value: "sam" } })
+  it("has no claim step or assign menu: an unowned task offers I've got it, and Edit's Owner reassigns any task", async () => {
+    // Juanxi 2026-12-12: a task with an owner is accepted; changing the owner in Edit (Save changes) is how it is reassigned.
+    await show(fixture({ status: "unclaimed", ownerId: null }, "sam"))
+    expect(screen.queryByTestId("task-assign")).toBeNull()
+    expect(screen.queryByText("Not claimed")).toBeNull()
+    fireEvent.click(screen.getByRole("button", { name: "I've got it" }))
     expect(store.state.nodes[0]).toMatchObject({ ownerId: "sam", status: "accepted" })
-    expect(screen.getByText("Assigned to Sam.").getAttribute("role")).toBe("status")
-    expect(screen.queryByTestId("task-assign")).toBeNull()   // an assigned To do task needs no assign row
-    cleanup(); await show(fixture({ status: "blocked", ownerId: "jordan" }, "alex"))
-    fireEvent.click(within(screen.getByTestId("task-assign")).getByRole("button", { name: "I've got it" }))
+    cleanup(); await show(fixture({ status: "blocked", ownerId: "jordan" }, "sam"))
+    expect(screen.queryByTestId("task-assign")).toBeNull()
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }))
+    fireEvent.change(screen.getByTestId("owner-select"), { target: { value: "alex" } })
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }))
     expect(store.state.nodes[0]).toMatchObject({ ownerId: "alex", status: "accepted" })
+    expect(screen.queryByText("Not claimed")).toBeNull()
   })
-  it("lets an event's team lead hand an open team task to a teammate, and nobody else (option A)", async () => {
-    const s = teamLeadFixture("jordan")
-    const node = s.nodes.find(n => n.eventId === "led-1" && n.teamId === operationsId(s) && n.ownerId === "jordan")!
-    await showNode(s, node.id)
-    const row = screen.getByTestId("task-assign")
-    const select = within(row).getByRole("combobox", { name: "Assign to" })
-    const options = within(select).getAllByRole("option").map(o => o.textContent)
-    expect(options).toEqual(["Hand to a teammate…", "Priya Nair"])
-    expect(within(row).queryByRole("button", { name: "I've got it" })).toBeNull()
-    fireEvent.change(select, { target: { value: "priya" } })
-    expect(store.state.nodes.find(n => n.id === node.id)).toMatchObject({ ownerId: "priya", status: "accepted" })
-    expect(screen.getByText("Assigned to Priya.").getAttribute("role")).toBe("status")
-    // A teammate who is not the lead gets no row, and neither does a done task.
-    const handed = store.state; cleanup(); await showNode({ ...handed, viewerId: "priya" }, node.id)
-    expect(screen.queryByTestId("task-assign")).toBeNull()
-    cleanup(); await showNode({ ...s, nodes: s.nodes.map(n => n.id === node.id ? { ...n, status: "done" } : n) }, node.id)
-    expect(screen.queryByTestId("task-assign")).toBeNull()
-  })
-  it("shows no assign row to an officer who is not a lead, or on a task in progress", async () => {
-    await show(fixture({ status: "blocked" }, "jordan"))
-    expect(screen.queryByTestId("task-assign")).toBeNull()
-    cleanup(); await show(fixture({ status: "in_progress" }, "alex"))
-    expect(screen.queryByTestId("task-assign")).toBeNull()
-  })
-  it("offers no completion button to a teammate who may not complete the task or to an unclaimed task, and a budget step submits a result", async () => {
+  it("offers completion to any officer but not on an unowned task, and a budget step submits a result", async () => {
     await show(fixture({}, "sam"))
-    expect(screen.queryByRole("button", { name: "Submit & mark done" })).toBeNull()
+    expect((screen.getByRole("button", { name: "Submit & mark done" }) as HTMLButtonElement).disabled).toBe(false)
     cleanup(); await show(fixture({ status: "unclaimed", ownerId: null }))
     expect(screen.queryByRole("button", { name: "Submit & mark done" })).toBeNull()
     expect(screen.getByRole("button", { name: "I've got it" })).toBeTruthy()

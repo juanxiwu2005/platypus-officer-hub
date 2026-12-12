@@ -53,6 +53,13 @@
 .task-submission .task-file-limit, .task-submission .task-submission-author { margin: 0; }
 .task-submit-actions { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--s4); padding-top: var(--s6); border-top: 1px solid var(--line); }
 .task-schedule-notes { padding-top: var(--s4); border-top: 1px solid var(--line); }
+/* Juanxi 2026-12-12: the task's reminder emails, collapsed under one line (TaskReminderHistory). */
+.task-reminders { padding-top: var(--s4); border-top: 1px solid var(--line); }
+.task-reminders summary { cursor: pointer; }
+.task-reminders summary:focus-visible { outline: 2px solid var(--accent); outline-offset: var(--s1); }
+.task-reminders ol { list-style: none; margin: var(--s3) 0 0; padding: 0; display: grid; gap: var(--s2); }
+.task-reminders time { color: var(--muted); font-variant-numeric: tabular-nums; margin-right: var(--s2); }
+.task-reminders p { margin: var(--s3) 0 0; }
 .task-detail-standalone { padding: var(--s7); border: 1px solid var(--line); border-radius: var(--r-lg); }
 .task-detail-standalone .task-identity { flex-wrap: nowrap; }
 .task-edit-backdrop { position: fixed; inset: 0; z-index: var(--z-menu); background: color-mix(in srgb, var(--ink) 16%, transparent); }

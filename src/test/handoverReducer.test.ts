@@ -272,7 +272,7 @@ describe("tasks move to the next officer automatically", () => {
     for (const n of moved) {
       const old = before.get(n.id)!
       expect(n).toMatchObject({ ownerId: taylor, assignedOn: done.today, ownerVersion: (old.ownerVersion ?? 0) + 1 })
-      if (n.id === ids.unclaimed) expect(n).toMatchObject({ status: "accepted", acceptedOn: done.today })
+      if (n.id === ids.unclaimed) expect(n.status).toBe("accepted")
       else expect(n).toMatchObject({ status: old.status, acceptedOn: old.acceptedOn })
     }
     expect(done.nodes.find(n => n.id === ids.waiting)).toMatchObject({ status: "waiting", waitingOn: "A reply" })

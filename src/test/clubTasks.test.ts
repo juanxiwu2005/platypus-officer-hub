@@ -60,7 +60,7 @@ describe("creating a linked club task", () => {
     const due = addDays(base.today, 7)
     const next = create(as(lead), "sam", "e-night", due)
     const node = made(next)!
-    expect(node).toMatchObject({ eventId: "e-night", clubTask: true, ownerId: "sam", status: "unclaimed", clubDeadline: due, placement: { branchId: "marketing" } })
+    expect(node).toMatchObject({ eventId: "e-night", clubTask: true, ownerId: "sam", status: "accepted", clubDeadline: due, placement: { branchId: "marketing" } })
     expect(isClubTask(node)).toBe(true)
     expect(officialLabel(node)).toBe("Due date")
     // The event's own steps keep their dates.

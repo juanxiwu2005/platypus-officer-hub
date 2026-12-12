@@ -11,7 +11,7 @@ async function archivedBrowser(page: Page) {
   state.matchingContext = { source: "Fictional constitution", untouched: true }
   state.org.settings.matchingMode = "responsibilities"
   state.org.matchingWorkspaceId = "fictional-retired-workspace"
-  state.nodes.push({ ...source, id: "fictional-retired-task", title: "Fictional archived task", eventId: null, stepKey: null, phase: null, dependsOn: [], status: "unclaimed", acceptedOn: null, ownerId: "maya", matching: { opaque: "retained" } })
+  state.nodes.push({ ...source, id: "fictional-retired-task", title: "Fictional archived task", eventId: null, stepKey: null, phase: null, dependsOn: [], status: "accepted", acceptedOn: state.today, ownerId: "maya", matching: { opaque: "retained" } })
   const scheduled = applySchedule(state)
   await page.addInitScript(value => { if (!sessionStorage.getItem("rollback-seeded")) { localStorage.setItem("platypus.v1.demo", JSON.stringify(value)); sessionStorage.setItem("rollback-seeded", "1") } }, scheduled)
   return scheduled
@@ -57,14 +57,16 @@ test("withdraws responsibility pages and creates tasks through the previous owne
   for (const node of original.nodes) expect(after.nodes.find(candidate => candidate.id === node.id)).toEqual(node)
 })
 
-test("existing assigned work remains claimable without the withdrawn responsibility configuration", async ({ page }) => {
+// Juanxi 2026-12-12: an assigned task is accepted, so the archived task opens ready to work, with no claim step.
+test("existing assigned work stays workable without the withdrawn responsibility configuration", async ({ page }) => {
   await archivedBrowser(page)
   await page.goto("/#/tasks")
   await viewAs(page, "maya")
   await page.goto("/#/tasks?node=fictional-retired-task")
   await expect(page.getByTestId("task-matching")).toHaveCount(0)
-  await page.getByRole("button", { name: "I've got it", exact: true }).click()
-  await expect.poll(async () => (await savedDemo(page)).nodes.find(node => node.id === "fictional-retired-task")?.status).toBe("accepted")
+  await expect(page.getByRole("button", { name: "I've got it", exact: true })).toHaveCount(0)
+  await expect(page.getByTestId("task-detail").getByRole("textbox", { name: "Details", exact: true })).toBeEditable()
+  expect((await savedDemo(page)).nodes.find(node => node.id === "fictional-retired-task")?.status).toBe("accepted")
   await page.reload()
   expect((await savedDemo(page)).matching).toEqual(retired)
 })

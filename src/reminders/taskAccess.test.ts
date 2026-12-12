@@ -51,25 +51,21 @@ describe("reusable task entry and effective actor", () => {
     expect(act(done, grant, { kind: "working" }).nodes[0]).toMatchObject({ status: "in_progress", completedOn: undefined })
     expect(await makeTaskAccessGrant(working, id)).toEqual(grant)
   })
-  it("claiming a proposed task does not consume its link or skip the handshake", async () => {
+  it("an assigned task saved as Not claimed needs no claim through its link (Juanxi 2026-12-12)", async () => {
     const s = fixture()
     const { state, grant } = await issue({ ...s, nodes: s.nodes.map(n => ({ ...n, status: "unclaimed", acceptedOn: null })) })
-    expect(act(state, grant, { kind: "working" }).nodes[0].status).toBe("unclaimed")
-    const claimed = act(state, grant, { kind: "claim" })
-    expect(claimed.nodes[0].status).toBe("accepted")
-    expect(act(claimed, grant, { kind: "working" }).nodes[0].status).toBe("in_progress")
+    const working = act(state, grant, { kind: "working" })
+    expect(working.nodes[0].status).toBe("in_progress")
+    expect(usableTaskAccessGrant(working, taskAccessToken(grant))?.id).toBe(grant.id)
   })
-  it("keeps archived matching data inert when claiming through a reminder after the preview 14 rollback", async () => {
+  it("keeps archived matching data inert when working through a reminder after the preview 14 rollback", async () => {
     const s = fixture()
     s.org.settings.matchingMode = "responsibilities"
     s.matching = { schemaVersion: 99, opaque: "Fictional retired responsibility configuration" }
     s.matchingContext = { retired: true }
     s.nodes = s.nodes.map(n => ({ ...n, status: "unclaimed", acceptedOn: null, matching: { retired: true, eligiblePersonIds: [] } }))
     const { state, grant } = await issue(s)
-    expect(act(state, grant, { kind: "working" }).nodes[0].status).toBe("unclaimed")
-    const claimed = act(state, grant, { kind: "claim" })
-    const working = act(claimed, grant, { kind: "working" })
-    expect(claimed.nodes[0]).toMatchObject({ status: "accepted", ownerId: state.nodes[0].ownerId })
+    const working = act(state, grant, { kind: "working" })
     expect(working.nodes[0].status).toBe("in_progress")
     expect(working.matching).toEqual(s.matching)
     expect(working.matchingContext).toEqual(s.matchingContext)

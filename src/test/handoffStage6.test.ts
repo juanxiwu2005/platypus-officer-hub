@@ -77,11 +77,11 @@ describe("a new role starts with something to hand over", () => {
 describe("moving work between roles", () => {
   const mayaTasks = (s: DemoState) => s.nodes.filter(n => n.ownerId === "maya" && n.status !== "done").map(n => n.id)
 
-  it("tasks go to the other role's holder as Not claimed, contacts change owner, and the new holder is told", () => {
+  it("tasks go to the other role's holder, ready in their To do (Juanxi 2026-12-12), contacts change owner, and the new holder is told", () => {
     const s0 = as(sample(), "alex")
     const ids = mayaTasks(s0).slice(0, 2)
     const s = change(s0, { kind: "moveWork", fromRoleId: "r-fin", toRoleId: "r-mkt", taskIds: ids, contactIds: ["c-caterer"] })
-    for (const id of ids) expect(s.nodes.find(n => n.id === id)).toMatchObject({ ownerId: "sam", status: "unclaimed", acceptedOn: null, fn: "marketing" })
+    for (const id of ids) expect(s.nodes.find(n => n.id === id)).toMatchObject({ ownerId: "sam", status: "accepted", fn: "marketing" })
     expect(s.contacts.find(c => c.id === "c-caterer")!.ownerRoleId).toBe("r-mkt")
     expect(s.notifications.some(n => n.recipientId === "sam" && n.text.includes("moved from Treasurer"))).toBe(true)
     expect(s.nodes.find(n => n.id === mayaTasks(s0)[2])!.ownerId).toBe("maya") // what was not picked stays
@@ -128,7 +128,7 @@ describe("closing a role keeps its history (D-6a)", () => {
   it("its contacts, tasks and RACI roles move to the other role; nothing points at the closed one", () => {
     const s = close(withNewRole())
     expect(s.contacts.find(c => c.id === "c-caterer")!.ownerRoleId).toBe("r-pres")
-    expect(s.nodes.find(n => n.id === "t-out")).toMatchObject({ fn: "president", ownerId: "alex", status: "unclaimed", approverRoleId: "r-pres", consultedRoleIds: ["r-pres"] })
+    expect(s.nodes.find(n => n.id === "t-out")).toMatchObject({ fn: "president", ownerId: "alex", status: "accepted", approverRoleId: "r-pres", consultedRoleIds: ["r-pres"] })
     expect(s.contacts.some(c => c.ownerRoleId === "r-out")).toBe(false)
     expect(JSON.stringify(s.nodes.map(n => [n.approverRoleId, n.consultedRoleIds, n.informedRoleIds]))).not.toContain("r-out")
   })

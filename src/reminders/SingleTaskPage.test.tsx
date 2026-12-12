@@ -191,13 +191,12 @@ describe("the standalone owner task", () => {
     expect(saved.reminderRuntime).toEqual(malformed)
   })
 
-  it("requires the existing claim handshake before offering progress actions", async () => {
+  it("opens an assigned task saved as Not claimed ready to work, with no claim step (Juanxi 2026-12-12)", async () => {
     const { state, token } = await issued(fixture({ status: "unclaimed", acceptedOn: null }))
     await show(state, token)
-    expect(screen.queryByRole("button", { name: "Done" })).toBeNull()
-    fireEvent.click(screen.getByRole("button", { name: "I've got it" }))
+    expect(screen.queryByRole("button", { name: "I've got it" })).toBeNull()
+    expect(screen.queryByText("Not claimed")).toBeNull()
     await screen.findByRole("button", { name: "Waiting on someone…" })
-    expect(latest.nodes[0].status).toBe("accepted")
     expect(latest.nodes[0].ownerId).toBe("jordan")
     expect(usableTaskAccessGrant(latest, token)).toBeTruthy()
     fireEvent.change(screen.getByLabelText("Details"), { target: { value: "Room confirmed; reference saved." } }); fireEvent.click(screen.getByRole("button", { name: "Submit & mark done" }))

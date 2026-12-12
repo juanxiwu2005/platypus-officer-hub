@@ -89,10 +89,9 @@ describe("stage one: actual reducer integration", () => {
     const repeated = replyWaiting(s)
     expect(repeated.reminderRuntime!.waitingRequests.filter(w => !w.closedOn)).toHaveLength(1)
     expect(plan(repeated).ready[0].id).toBe(q.ready[0].id)
+    // Juanxi 2026-12-12: any officer may update any task, so the person it waits on can finish it too.
     const targetView = { ...s, viewerId: "sam" }
-    const denied = reducer(targetView, { type: "replyTask", nodeId: NODE, reply: "done" })
-    expect(denied.nodes[0].status).toBe("waiting")
-    expect(denied.reminderRuntime!.waitingRequests).toEqual(s.reminderRuntime!.waitingRequests)
+    expect(reducer(targetView, { type: "replyTask", nodeId: NODE, reply: "done" }).nodes[0].status).toBe("done")
   })
 
   it("auto mode persists a prepared target mail once, with the original task still owned by the requester", async () => {

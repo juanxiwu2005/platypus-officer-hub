@@ -1,5 +1,5 @@
 import type { DemoState, Node } from "../data/types"
-import { isOfficer, isPresident } from "../data/permissions"
+import { isOfficer } from "../data/permissions"
 import { replyToTask } from "../data/taskWorkflow"
 import { isBudgetControlledNode } from "../engine/eventBudget"
 import type { TaskAttachment, TaskExternalLink, TaskWork, TaskWorkInput } from "./contracts"
@@ -39,7 +39,8 @@ export const taskDefinitionKey = (n: Node) => JSON.stringify([n.title, n.instruc
 /** An atomic business write: content, files and completion succeed or fail together. */
 export function saveTaskWork(s: DemoState, id: string, actorId: string, input: TaskWorkInput): DemoState {
   const node = s.nodes.find(n => n.id === id), actor = s.people.find(p => p.id === actorId)
-  if (!node || !actor || !isOfficer(actor) || (node.ownerId !== actorId && !isPresident(s, actorId)) || node.status === "unclaimed") return s
+  // Juanxi 2026-12-12: every officer can add Details and submit for any task in the club, not only its owner.
+  if (!node || !actor || !isOfficer(actor) || node.status === "unclaimed") return s
   const work = taskWork(node)
   if (!work || !input || work.revision !== input.expectedRevision || node.ownerId !== input.expectedOwnerId || (node.ownerVersion ?? 0) !== input.expectedOwnerVersion || typeof input.submit !== "boolean" || typeof input.details !== "string" || input.details.length > 20_000 || !Array.isArray(input.attachments) || input.attachments.length > MAX_FILES || !input.attachments.every(validAttachment) || new Set(input.attachments.map(f => f.id)).size !== input.attachments.length) return s
   const details = input.details.trim()

@@ -242,9 +242,8 @@ export function createTasks(s: DemoState, a: { id: string; sentence: string; tas
   ops.forEach((op, i) => {
     const id = `${a.id}:${i}`
     next = { ...next, ...newObjects(next, op, id, { date: a.date, buffered: a.buffered }) }
-    // M2b (AGENTS.md rule 3): a task given to someone else is theirs only once they accept it, so it waits in
-    // Not claimed with them as owner until they press "I've got it" (claimTask). Your own task is To do at once.
-    if (op.ownerId && op.ownerId !== s.viewerId) next = { ...next, nodes: next.nodes.map(n => n.id === id ? { ...n, status: "unclaimed", acceptedOn: null } : n) }
+    // Juanxi 2026-12-12: an assigned task counts as accepted, so a task given to someone else is in their To do at once
+    // (newObjects already sets accepted when there is an owner). Only a task with no owner waits in Not claimed.
     const link = a.tasks[i].link
     // Linked club task: the event's flow shows it at the end of its owner's branch; its dates stay its own (engine/schedule.ts).
     if (link) next = { ...next, nodes: next.nodes.map(n => n.id === id ? { ...n, eventId: link.eventId, clubTask: true, phase: "prepare", placement: { branchId: link.branchId, order: link.order }, ...(link.teamId ? { teamId: link.teamId } : {}) } : n) }

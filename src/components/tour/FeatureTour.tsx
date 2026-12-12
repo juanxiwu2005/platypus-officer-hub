@@ -257,7 +257,7 @@ const STOPS = [
   { date: "Feb 3", kind: "done" }, { date: "Feb 17", kind: "done" }, { date: "Feb 24", kind: "now" }, { date: "Mar 1", kind: "todo" }, { date: "Mar 3", kind: "event" },
 ] as const
 
-/** Plan → Events: the metro line draws stop by stop, each with its date, then Next up rises. */
+/** Plan → Events: the metro line draws stop by stop, each with its date, then an at-risk task rises. */
 function EventsArt() {
   const s = useLoop(9, 7)
   const shown = Math.min(s, STOPS.length)
@@ -272,7 +272,7 @@ function EventsArt() {
         <i className="ta-node">{stop.kind === "done" && Icons.check}</i><span className="ta-stop-date">{stop.date}</span>
       </span>)}
     </span>
-    <span className={`ta-next ta-rise${on(s >= 6)}`}><span className="ta-next-tag">Next up</span><b className="ta-line w50" /><i className="ta-av" /></span>
+    <span className={`ta-next ta-rise${on(s >= 6)}`}><span className="ta-next-tag">At risk</span><b className="ta-line w50" /><i className="ta-av" /></span>
   </div>
 }
 

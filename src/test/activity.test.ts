@@ -10,10 +10,7 @@ import { taskTargetKey } from "../taskDetails/targetDates"
 import { planReminderDigests, sendReminderDigests } from "../reminders/digest"
 import { withActivityBackfill } from "../data/activityBackfill"
 import { firstResponse } from "../lib/activityQuery"
-import { applySchedule } from "../engine/schedule"
-import { addDays } from "../lib/dates"
 import { cannotDelete } from "../lib/flowEdit"
-import { makeTaskAccessGrant, taskAccessToken } from "../reminders/taskAccess"
 
 /** Free text typed in these tests: none of it may ever reach the activity record. */
 const DETAILS = "Booked the fictional photographer and shared the shot list"
@@ -32,7 +29,7 @@ const submit = (s: DemoState, nodeId: string, details: string, attachments: Task
   return { type: "saveTaskWork", nodeId, input: { details, attachments, expectedRevision: n.taskWork?.revision ?? 0, expectedOwnerId: n.ownerId, expectedOwnerVersion: n.ownerVersion ?? 0, submit: true } }
 }
 const PHOTO_TITLE = "Take fictional club photos"
-/** The president creates a task for Jordan; it waits in Not claimed until Jordan accepts it. */
+/** The president creates a task for Jordan; an assigned task is accepted, so it is in his To do at once (Juanxi 2026-12-12). */
 const photoId = (s: DemoState) => s.nodes.find(n => n.title === PHOTO_TITLE)!.id
 const createdForJordan = () => run(seed(), { type: "createTasks", id: "photos", sentence: PHOTO_TITLE, tasks: [{ title: PHOTO_TITLE, ownerId: "jordan", eventId: null }], date: "2026-11-06", buffered: false }, { type: "setViewer", viewerId: "jordan" })
 const withoutActivity = (s: DemoState): DemoState => { const { activity: _drop, ...rest } = s; void _drop; return rest }
@@ -43,32 +40,27 @@ const responseOf = (s: DemoState, nodeId: string) => {
   const r = firstResponse(s, nodeId)
   return r && { trigger: [r.trigger.kind, r.trigger.on, r.trigger.personIds], response: r.response && [r.response.kind, r.response.on, r.response.actorId], days: r.days }
 }
-/** Jordan's t-room, given to him on 2026-10-28 and still waiting in Not claimed for him to accept it. */
+/** Jordan's t-room, given to him on 2026-10-28 and saved as Not claimed by an older build (before an assigned task counted as accepted). */
 const proposedRoom = (s: DemoState): DemoState => ({ ...s, nodes: s.nodes.map(n => n.id === "t-room" ? { ...n, status: "unclaimed" as const, acceptedOn: null, assignedOn: "2026-10-28" } : n) })
 
 beforeEach(() => { localStorage.clear(); vi.stubGlobal("crypto", webcrypto) })
 afterEach(() => { vi.unstubAllGlobals(); localStorage.clear() })
 
 describe("live activity through the real reducer", () => {
-  it("claim, then submit with details: claimed, two status changes, submitted and done, with the right facts", () => {
+  it("a task created for someone needs no claim; submit with details: status change, submitted and done, with the right facts", () => {
     const created = createdForJordan()
     const [creation, assignment] = created.activity ?? []
     // A task created for Jordan is recorded as created and assigned (contract §3).
     expect(created.activity).toHaveLength(2)
-    expect(creation).toMatchObject({ kind: "task.created", actorId: "alex", personIds: ["jordan"], facts: { status: "unclaimed", eventId: null } })
+    expect(creation).toMatchObject({ kind: "task.created", actorId: "alex", personIds: ["jordan"], facts: { status: "accepted", eventId: null } })
     expect(assignment).toMatchObject({ kind: "task.assigned", actorId: "alex", personIds: ["jordan"], nodeId: creation.nodeId, facts: { from: null } })
     const id = creation.nodeId!
-    expect(node(created, id)).toMatchObject({ ownerId: "jordan", status: "unclaimed" })
+    expect(node(created, id)).toMatchObject({ ownerId: "jordan", status: "accepted" })
+    // Nothing to claim: the claim action changes nothing.
+    expect(reducer(created, { type: "claimTask", nodeId: id })).toBe(created)
 
-    const claimed = reducer(created, { type: "claimTask", nodeId: id })
-    const claim = added(created, claimed)
-    expect(kinds(claim)).toEqual(["task.claimed", "task.status"])
-    expect(claim[0]).toMatchObject({ nodeId: id, actorId: "jordan", personIds: ["jordan"], on: created.today, source: "live" })
-    expect(claim[0].facts).toBeUndefined()
-    expect(claim[1].facts).toEqual({ from: "unclaimed", to: "accepted" })
-
-    const done = reducer(claimed, submit(claimed, id, DETAILS, [file("shot-list", "fictional shot list")]))
-    const delivery = added(claimed, done)
+    const done = reducer(created, submit(created, id, DETAILS, [file("shot-list", "fictional shot list")]))
+    const delivery = added(created, done)
     expect(kinds(delivery)).toEqual(["task.status", "task.submitted", "task.done"])
     expect(delivery.every(e => e.actorId === "jordan" && e.nodeId === id && e.on === "2026-10-31")).toBe(true)
     expect(delivery[0].facts).toEqual({ from: "accepted", to: "done" })
@@ -80,9 +72,9 @@ describe("live activity through the real reducer", () => {
 
     // Numbered in recording order, append only.
     const all = done.activity!
-    expect(all.map(e => e.seq)).toEqual([1, 2, 3, 4, 5, 6, 7])
-    expect(all.map(e => e.id)).toEqual(["act:1", "act:2", "act:3", "act:4", "act:5", "act:6", "act:7"])
-    expect(all.slice(0, 4)).toEqual(claimed.activity)
+    expect(all.map(e => e.seq)).toEqual([1, 2, 3, 4, 5])
+    expect(all.map(e => e.id)).toEqual(["act:1", "act:2", "act:3", "act:4", "act:5"])
+    expect(all.slice(0, 2)).toEqual(created.activity)
   })
 
   it("claiming a task nobody owned also records who took it", () => {
@@ -179,38 +171,24 @@ describe("live activity through the real reducer", () => {
     expect(JSON.stringify(sent.activity)).not.toContain("Fictional reminder text")
   })
 
-  it("a lead's assignment is not a claim; the owner's acceptance is, in the app and through a task link", async () => {
+  it("a lead's assignment is not a claim, and a task with an owner has nothing left to claim", () => {
     // The lead gives an unclaimed task to Sam: updateNode moves it to To do and sets acceptedOn, but Sam accepted nothing.
     const s = seed(), assigned = reducer(s, { type: "updateNode", id: "t-tabling", patch: { ownerId: "sam" } })
     expect(node(assigned, "t-tabling")).toMatchObject({ ownerId: "sam", status: "accepted", acceptedOn: s.today })
     expect(kinds(added(s, assigned))).toEqual(["task.assigned", "task.status"])
     expect(added(s, assigned)[1].facts).toEqual({ from: "unclaimed", to: "accepted" })
 
-    // The owner accepts a task waiting for him, in the app (claimTask as Jordan).
+    // A task an older build saved as Not claimed with an owner opens as accepted, so claiming it changes nothing.
     const proposed = run(withActivityBackfill(proposedRoom(seed())), { type: "setViewer", viewerId: "jordan" })
-    const claimed = reducer(proposed, { type: "claimTask", nodeId: "t-room" })
-    expect(kinds(added(proposed, claimed))).toEqual(["task.claimed", "task.status"])
-    expect(added(proposed, claimed)[0]).toMatchObject({ actorId: "jordan", personIds: ["jordan"], nodeId: "t-room", on: "2026-10-31" })
-
-    // The same acceptance through the task link in a reminder email: the link holder is the actor, not the viewer (Alex).
-    const s0 = seed(), room = node(s0, "t-room")
-    const fixed = applySchedule({ ...s0, org: { ...s0.org, settings: { ...s0.org.settings, reminderMode: "review_then_self" } }, nodes: [{ ...room, anchor: { kind: "fixed", official: null, club: "2026-11-05" }, clubDeadlineOverride: null, ownerVersion: 0, dependsOn: [], status: "unclaimed", acceptedOn: null, waitingOn: null, waitingOnPersonId: null }], events: [], funding: [], nudges: [], protocolLog: [], silenceCases: [], notifications: [] })
-    const today = fixed.nodes[0].latestStart!
-    const linked = withActivityBackfill({ ...fixed, today, nodes: fixed.nodes.map(n => ({ ...n, assignedOn: addDays(today, -2) })) })
-    const grant = await makeTaskAccessGrant(linked, "t-room")
-    const issued = reducer(linked, { type: "issueTaskAccessGrant", grant })
-    const viaLink = reducer(issued, { type: "taskAccessAction", token: taskAccessToken(grant), update: { kind: "claim" } })
-    expect(viaLink.viewerId).toBe("alex")
-    expect(kinds(added(issued, viaLink))).toEqual(["task.claimed", "task.status"])
-    expect(added(issued, viaLink)[0]).toMatchObject({ actorId: "jordan", personIds: ["jordan"], on: today })
+    expect(reducer(proposed, { type: "claimTask", nodeId: "t-room" })).toBe(proposed)
+    // The owner's first reply is still their response to the assignment.
+    const working = reducer(proposed, { type: "replyTask", nodeId: "t-room", reply: "working" })
+    expect(node(working, "t-room").status).toBe("in_progress")
+    expect(responseOf(working, "t-room")).toMatchObject({ trigger: ["task.assigned", "2026-10-28", ["jordan"]], response: ["task.status", "2026-10-31", "jordan"], days: 3 })
 
     // firstResponse reads the same before and after the record is rebuilt from the other records.
     expect(responseOf(assigned, "t-tabling")).toEqual({ trigger: ["task.assigned", s.today, ["sam"]], response: null, days: null })
     expect(responseOf(rebuilt(assigned), "t-tabling")).toEqual(responseOf(assigned, "t-tabling"))
-    expect(responseOf(claimed, "t-room")).toEqual({ trigger: ["task.assigned", "2026-10-28", ["jordan"]], response: ["task.claimed", "2026-10-31", "jordan"], days: 3 })
-    expect(responseOf(rebuilt(claimed), "t-room")).toEqual(responseOf(claimed, "t-room"))
-    expect(responseOf(viaLink, "t-room")).toEqual({ trigger: ["task.assigned", addDays(today, -2), ["jordan"]], response: ["task.claimed", today, "jordan"], days: 2 })
-    expect(responseOf(rebuilt(viaLink), "t-room")).toEqual(responseOf(viaLink, "t-room"))
   })
 
   it("restoring a removed step (the chart's Undo) records its creation again, marked as restored", () => {
@@ -229,7 +207,7 @@ describe("live activity through the real reducer", () => {
     // Earlier events are untouched, and a task created for the first time carries no restored fact.
     expect(back.activity!.slice(0, gone.activity!.length)).toEqual(gone.activity)
     const fresh = added(seed(), createdForJordan())[0]
-    expect(fresh.facts).toEqual({ status: "unclaimed", eventId: null })
+    expect(fresh.facts).toEqual({ status: "accepted", eventId: null })
   })
 
   it("undoing an AI change that applied at once records the reversal as new events", () => {
@@ -249,12 +227,12 @@ describe("live activity through the real reducer", () => {
     const created = reducer(s, { type: "createTasks", id: "photos", sentence: PHOTO_TITLE, tasks: [{ title: PHOTO_TITLE, ownerId: "jordan", eventId: null }], date: "2026-11-06", buffered: false })
     const removed = reducer(created, { type: "undoAuto", id: "photos" })
     expect(kinds(added(created, removed))).toEqual(["task.removed"])
-    expect(added(created, removed)[0]).toMatchObject({ nodeId: "photos:0", actorId: "alex", personIds: ["jordan"], facts: { status: "unclaimed" } })
+    expect(added(created, removed)[0]).toMatchObject({ nodeId: "photos:0", actorId: "alex", personIds: ["jordan"], facts: { status: "accepted" } })
   })
 
   it("live events and the record rebuilt from the same end state agree on what the rebuild can know", async () => {
-    // A realistic stretch on the reminder plan: assignments, a task created for Jordan, two days pass, Jordan accepts and
-    // delivers it, a late completion, then the automatic reminder emails. The rebuild reads only the end state.
+    // A realistic stretch on the reminder plan: assignments, a task created for Jordan, two days pass, Jordan delivers it
+    // (an assigned task needs no claim), a late completion, then the automatic reminder emails. The rebuild reads only the end state.
     const base = seed()
     const upgraded = reducer({ ...base, org: { ...base.org, settings: { ...base.org.settings, reminderMode: "auto_email" } } }, { type: "upgradeReminderPlan" })
     const start = withActivityBackfill(withoutActivity(upgraded))
@@ -264,7 +242,6 @@ describe("live activity through the real reducer", () => {
       { type: "createTasks", id: "photos", sentence: PHOTO_TITLE, tasks: [{ title: PHOTO_TITLE, ownerId: "jordan", eventId: null }], date: "2026-11-06", buffered: false },
       { type: "advanceClock", days: 2 },
       { type: "setViewer", viewerId: "jordan" },
-      { type: "claimTask", nodeId: "photos:0" },
     )
     state = run(state, submit(state, "photos:0", DETAILS, [file("shot-list", "fictional shot list")]), { type: "replyTask", nodeId: "t-news", reply: "done" }, { type: "setViewer", viewerId: "alex" })
     const store = { getState: () => state, tryDispatch: (a: Action) => { const next = reducer(state, a); if (next === state) return false; state = next; return true } }
@@ -272,7 +249,7 @@ describe("live activity through the real reducer", () => {
     expect(ids.length).toBeGreaterThan(0)
     expect((await sendReminderDigests(store, ids, "https://demo.example.org", "automatic")).error).toBeNull()
 
-    const KNOWN = ["task.assigned", "task.claimed", "task.submitted", "task.done", "reminder.recorded"]
+    const KNOWN = ["task.assigned", "task.submitted", "task.done", "reminder.recorded"]
     // The rebuild cannot know whom a task was taken from, so an assignment is compared without its `from` fact.
     const shape = (e: ActivityEvent) => JSON.stringify([e.kind, e.nodeId ?? null, e.eventId ?? null, e.on, e.personIds, e.kind === "task.assigned" ? null : e.facts ?? null])
     const record = state.activity!.filter(e => e.source === "live")
@@ -299,7 +276,7 @@ describe("live activity through the real reducer", () => {
       const match = liveEvents.find(x => shape(x) === shape(e))!
       expect(match.actorId, shape(e)).toBe(e.actorId)
     }
-    // A lead's assignment has no claim to answer it, live or rebuilt (status replies are not rebuilt, so only claims compare).
+    // A lead's assignment has no response yet, live or rebuilt.
     expect(responseOf(state, "t-tabling")?.response).toBeNull()
     expect(responseOf(rebuilt(state), "t-tabling")).toEqual(responseOf(state, "t-tabling"))
   })
@@ -314,7 +291,8 @@ describe("live activity through the real reducer", () => {
     // Each retro task is created and, having an owner, assigned (contract §3).
     expect(events.map(e => [e.kind, e.nodeId])).toEqual(retros.flatMap(n => [["task.created", n.id], ...(n.ownerId ? [["task.assigned", n.id]] : [])]))
     expect(events.every(e => e.actorId === "system:clock" && e.on === "2026-11-01")).toBe(true)
-    expect(events.filter(e => e.kind === "task.created").every(e => e.facts?.status === "unclaimed")).toBe(true)
+    // A retro task with an owner is accepted at once; one with no owner waits in Not claimed.
+    expect(events.filter(e => e.kind === "task.created").every(e => e.facts?.status === (e.personIds.length ? "accepted" : "unclaimed"))).toBe(true)
     expect(events.filter(e => e.kind === "task.created").map(e => e.personIds)).toEqual(retros.map(n => n.ownerId ? [n.ownerId] : []))
   })
 
@@ -344,7 +322,7 @@ describe("live activity through the real reducer", () => {
       () => ({ type: "updateNode", id: "t-tabling", patch: { ownerId: "sam" } }),
       () => ({ type: "confirmNudgeSent", nodeId: "t-sdc", channel: "email", text: "Fictional reminder body" }),
       () => ({ type: "setViewer", viewerId: "jordan" }),
-      s => ({ type: "claimTask", nodeId: photoId(s) }),
+      () => ({ type: "claimTask", nodeId: "t-photos" }),
       s => submit(s, photoId(s), DETAILS, [file("notes", "fictional notes")]),
       () => ({ type: "replyTask", nodeId: "t-room", reply: "waiting", input: { waitingOn: WAITING_TEXT, waitingOnPersonId: "maya" } }),
       () => ({ type: "replyTask", nodeId: "t-volunteers", reply: "help" }),

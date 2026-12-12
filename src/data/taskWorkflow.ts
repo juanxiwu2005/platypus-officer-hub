@@ -1,6 +1,6 @@
 import type { DemoState, ExtensionRequest, Node, Notice } from "./types"
 import { nextCounter } from "../lib/ids"
-import { isOfficer, isPresident } from "./permissions"
+import { isOfficer } from "./permissions"
 import { LEAD_FUNCTIONS } from "./capabilities"
 import { validDate } from "../lib/commands"
 import { applySchedule, computeSchedule } from "../engine/schedule"
@@ -61,7 +61,8 @@ export function routeTaskChange(s: DemoState, n: Node, kind: "done" | "todo" | "
 
 export function validateReply(s: DemoState, n: Node, actorId: string, reply: TaskReply, input: ReplyInput): string | null {
   if (!["done", "todo", "working", "waiting", "help", "extension"].includes(reply)) return "Choose a supported task update."
-  if (n.ownerId !== actorId && !isPresident(s, actorId)) return "Only this task's owner or the president can send an update."
+  // Juanxi 2026-12-12: every officer can update any task in the club, not only its owner.
+  if (!s.people.some(p => p.id === actorId && isOfficer(p))) return "Only current club officers can update this task."
   if (n.status === "done" && (isBudgetControlledNode(n) || !["todo", "working", "waiting", "help"].includes(reply))) return "This task is already complete."
   if (n.status === "unclaimed") return "Tap “I've got it” before updating this task."
   if (reply === "waiting" && !input.waitingOn?.trim()) return "Choose who or what you are waiting on."
@@ -77,6 +78,15 @@ export function validateReply(s: DemoState, n: Node, actorId: string, reply: Tas
 
 export function closeSilence(s: DemoState, nodeId: string): DemoState {
   return { ...s, silenceCases: s.silenceCases.map(c => c.nodeId === nodeId && !c.closedOn ? { ...c, closedOn: s.today } : c) }
+}
+/**
+ * Juanxi 2026-12-12: an assigned task is accepted. Whoever a task is assigned to (a workflow role, Edit's Owner, a hand-over)
+ * has it in To do at once, with no "I've got it" step; only a task with no owner waits for someone to take it.
+ * Returns the same object when no task changes, so callers can tell a no-op from a change.
+ */
+export function acceptAssignedTasks(s: DemoState): DemoState {
+  if (!s.nodes.some(n => n.ownerId && n.status === "unclaimed")) return s
+  return applySchedule({ ...s, nodes: s.nodes.map(n => n.ownerId && n.status === "unclaimed" ? { ...n, status: "accepted" as const, acceptedOn: n.acceptedOn ?? n.assignedOn ?? s.today } : n) })
 }
 export function claimTask(s: DemoState, nodeId: string, actorId: string): DemoState {
   const n = s.nodes.find(n => n.id === nodeId)

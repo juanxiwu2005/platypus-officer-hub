@@ -4,7 +4,7 @@ import { useSchedule, useStore } from "../data/store"
 import type { Node } from "../data/types"
 import { fmtShort } from "../lib/dates"
 import { Avatar } from "./ui"
-import { canLead, isOfficer } from "../data/permissions"
+import { isOfficer } from "../data/permissions"
 import { planningTarget } from "../reminders/timing"
 import { dueOf, isLate } from "../lib/taskDue"
 import { buildReminderFacts, taskDescription } from "../reminders/facts"
@@ -12,6 +12,7 @@ import { taskLinks } from "../taskDetails/links"
 import { TaskSubmission } from "../taskDetails/TaskSubmission"
 import { TaskProgress } from "../taskDetails/TaskProgress"
 import { TaskEditPanel } from "../taskDetails/TaskEditPanel"
+import { TaskReminderHistory } from "../taskDetails/TaskReminderHistory"
 import type { TaskAuthorization } from "../taskDetails/contracts"
 import { ThankPrompt } from "./cheers/ThankPrompt"
 import "../taskDetails/detail.css"
@@ -26,7 +27,8 @@ export function TaskDetail({ node, actorId, token, accessToken, standalone = fal
   const schedule = useSchedule().nodes[node.id], due = dueOf(node, schedule)
   const event = state.events.find(e => e.id === node.eventId), owner = state.people.find(p => p.id === node.ownerId)
   const authorization: TaskAuthorization | undefined = accessToken ? { kind: "access", token: accessToken } : token ? { kind: "legacy", token } : undefined
-  const canEdit = !readOnly && !authorization && actorId === state.viewerId && canLead(state) && state.people.some(p => p.id === actorId && isOfficer(p))
+  // Juanxi 2026-12-12: every officer can edit a task's Details; changing the Owner here is how a task is reassigned.
+  const canEdit = !readOnly && !authorization && actorId === state.viewerId && state.people.some(p => p.id === actorId && isOfficer(p))
   const facts = buildReminderFacts(state, node.id), links = taskLinks(state, node)
   const planningDays = state.org.settings.planningBufferDays ?? state.org.settings.clubBufferBusinessDays
   const target = due && planningDays && planningDays > 0 && node.status !== "done" ? planningTarget(due, planningDays) : null
@@ -50,6 +52,7 @@ export function TaskDetail({ node, actorId, token, accessToken, standalone = fal
     {/* Cheers (R1, F4): only in the app, as the viewer; not on an emailed task link or a read-only view. */}
     {!standalone && !authorization && !readOnly && actorId === state.viewerId && node.status === "done" && <ThankPrompt nodeId={node.id} />}
     <TaskSubmission key={`${node.id}:${actorId}`} node={node} actorId={actorId} authorization={authorization} readOnly={readOnly} />
+    {!standalone && !authorization && <TaskReminderHistory state={state} node={node} />}
     {schoolDeadlineWarnings.map(issue => <p key={issue.code} className="small late-text" role="alert">{issue.text}</p>)}
     {otherIssues.length > 0 && <details className="task-schedule-notes small"><summary>Schedule notes ({otherIssues.length})</summary><ul>{otherIssues.map(issue => <li key={issue.code}>{issue.text}</li>)}</ul></details>}
     {editing && canEdit && <TaskEditPanel node={node} due={due} onClose={closeEditor} />}

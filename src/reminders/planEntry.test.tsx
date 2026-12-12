@@ -107,7 +107,8 @@ describe("Plan task panel", () => {
   it("uses normal member permissions for a direct Plan bookmark without a token", async () => {
     await show(planEntryFixture("jordan"), planTaskPath(PLAN_EVENT, PLAN_OTHER))
     expect(screen.getByText("40 attendees. Accessible room. Projector required.")).toBeTruthy()
-    expect(screen.queryByRole("textbox", { name: "Details" })).toBeNull()
+    // Juanxi 2026-12-12: every officer may write Details on a teammate's task, but never sees the teammate's own unsaved draft.
+    await waitFor(() => expect((screen.getByLabelText("Details") as HTMLTextAreaElement).value).not.toContain("PRIVATE"))
     expect(screen.queryByText("PRIVATE unsubmitted notes")).toBeNull()
   })
 })

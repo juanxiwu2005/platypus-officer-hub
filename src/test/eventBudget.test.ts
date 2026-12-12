@@ -29,7 +29,8 @@ describe("Event Budget", () => {
     expect(state.nodes.find(node => node.eventId === eventId && node.stepKey === "foodCompliance")!.status).toBe("done")
 
     state = reducer(state, { type: "budgetLineUpdate", eventId, id: line.id, patch: { status: "not_started" } })
-    expect(state.nodes.find(node => node.eventId === eventId && node.stepKey === "financeRecord")!.status).toBe("unclaimed")
+    // Reopened by the budget; it has an owner, so it is back in To do (Juanxi 2026-12-12: assigned means accepted).
+    expect(state.nodes.find(node => node.eventId === eventId && node.stepKey === "financeRecord")!.status).toBe("accepted")
     expect(state.nodes.find(node => node.eventId === eventId && node.stepKey === "foodCompliance")!.status).toBe("done")
   })
 

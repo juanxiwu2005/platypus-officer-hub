@@ -123,7 +123,8 @@ test.describe("+ New event (PLAN 8.1)", () => {
 })
 
 test.describe("+ New task: assign a person, one Due (PLAN 8.2, 8.3)", () => {
-  test("the president gives a task to Sam: it waits in Not claimed until Sam accepts", async ({ page }, info) => {
+  // Juanxi 2026-12-12: an assigned task is accepted, so a task given to Sam is in Sam's To do at once, with no claim step.
+  test("the president gives a task to Sam: it is in Sam's To do at once", async ({ page }, info) => {
     await page.goto("/#/tasks")
     await closeRail(page)
     const s = await savedDemo(page)
@@ -150,15 +151,15 @@ test.describe("+ New task: assign a person, one Due (PLAN 8.2, 8.3)", () => {
     await expect(page.getByTestId("new-task")).toBeFocused()
     expect((await savedDemo(page)).taskEmails ?? []).toEqual([])
     const task = await savedTask(page, "Print the sign-in sheet")
-    expect(task).toMatchObject({ ownerId: "sam", status: "unclaimed", clubDeadline: addDays(s.today, s.org.settings.taskDueDays ?? 5) })
+    expect(task).toMatchObject({ ownerId: "sam", status: "accepted", clubDeadline: addDays(s.today, s.org.settings.taskDueDays ?? 5) })
     expect((await demo(page)).notifications.some(n => n.nodeId === task.id && n.recipientId === "sam")).toBe(true)
-    // Sam sees it as Not claimed in their own task list and accepts it.
+    // Sam sees it in their own task list, not as Not claimed, and it opens with nothing to claim.
     await viewAs(page, "sam")
     await closeRail(page)
     const mine = page.getByTestId("my-tasks").getByTestId("task-card").filter({ hasText: "Print the sign-in sheet" })
-    await expect(mine).toContainText("Not claimed")
+    await expect(mine).not.toContainText("Not claimed")
     await mine.getByRole("button", { name: "Print the sign-in sheet" }).click()
-    await page.getByTestId("task-detail").getByRole("button", { name: "I've got it", exact: true }).click()
+    await expect(page.getByTestId("task-detail").getByRole("button", { name: "I've got it", exact: true })).toHaveCount(0)
     expect(await savedTask(page, task.id)).toMatchObject({ ownerId: "sam", status: "accepted" })
   })
 

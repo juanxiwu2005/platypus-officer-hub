@@ -41,12 +41,13 @@ describe("universal work on actual task nodes", () => {
     expect(corrected.nodes[0].taskWork?.submissions.map(s => s.details)).toEqual(["Student Union, Room 204", "Updated room: 205"])
     expect(corrected.nodes[0].taskWork?.files).toEqual([file])
   })
-  it("rejects stale work, reassigned work, other members, former officers and unclaimed tasks", () => {
+  it("rejects stale work, reassigned work, former officers and unowned tasks, and accepts any current officer (Juanxi 2026-12-12)", () => {
     const start = fixture(), original = input(start), draft = save(start)
     expect(save(draft, original)).toBe(draft)
     const reassigned = reducer({ ...start, viewerId: "alex" }, { type: "updateNode", id: start.nodes[0].id, patch: { ownerId: "sam" } })
     expect(save({ ...reassigned, viewerId: "jordan" }, original).nodes[0].taskWork).toBeUndefined()
-    for (const s of [{ ...start, viewerId: "sam" }, { ...start, people: start.people.map(p => p.id === "jordan" ? { ...p, leftOn: start.today } : p) }, { ...start, nodes: start.nodes.map(n => ({ ...n, status: "unclaimed" as const })) }]) expect(save(s).nodes).toBe(s.nodes)
+    for (const s of [{ ...start, people: start.people.map(p => p.id === "jordan" ? { ...p, leftOn: start.today } : p) }, { ...start, nodes: start.nodes.map(n => ({ ...n, ownerId: null, status: "unclaimed" as const })) }]) expect(save(s).nodes).toBe(s.nodes)
+    expect(save({ ...start, viewerId: "sam" }).nodes[0].taskWork?.drafts[0].authorId).toBe("sam")
   })
   it("does not overwrite a corrupt or future-version submission", () => {
     const s = fixture()

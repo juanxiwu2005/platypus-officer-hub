@@ -37,7 +37,7 @@ import { DEFAULT_WORKFLOW_BRANCHES, branchConditions, conditionsOf, placementOf,
 import { isAsuStep, isCoreStep } from "../engine/workflowPolicy"
 import { parseEffortDays } from "../lib/workflowEffort"
 import { advanceClock } from "../engine/followup"
-import { addNotices, claimTask, closeSilence, replyToTask, reviewExtension, type ReplyInput, type TaskReply } from "./taskWorkflow"
+import { acceptAssignedTasks, addNotices, claimTask, closeSilence, replyToTask, reviewExtension, type ReplyInput, type TaskReply } from "./taskWorkflow"
 import { usableGrant } from "../lib/officerLinks"
 import type { OfficerGrant } from "./types"
 import { clubDraft, startWorkspace, resetWorkflow, saveClubSettings, saveProfile, saveWorkflow, applySectionSave, whyRefused, withLocalCalendarLinks, type ClubDraft, type ProfileSaveAction, type SaveAction, type SectionSaveAction } from "./settings"
@@ -441,7 +441,9 @@ export function reducer(state: DemoState, action: Action): DemoState {
   // DECISIONS.md §1.4: the one-time cleanup of route-made Waits for runs before the action, so the action sees cleaned templates.
   // The server runs this reducer through applyForPerson, so a club saved there is cleaned too. The cleanup is kept only with a change
   // the action makes, so an action that changes nothing is still reported as refused.
-  const base = withoutRouteDerivedDependencies(state)
+  // Juanxi 2026-12-12: an assigned task is accepted (acceptAssignedTasks). Older saved tasks are moved along with the action's own change,
+  // and any task the action assigns is accepted too.
+  const base = acceptAssignedTasks(withoutRouteDerivedDependencies(state))
   let prepared = action
   if (base !== state && action.type === "publishWorkflowTemplate" && action.expectedDraft !== undefined) {
     // A publication refers to the exact stored draft the editor saw. Verify it before migrating the draft's legacy route links.
@@ -450,8 +452,9 @@ export function reducer(state: DemoState, action: Action): DemoState {
     if (!cleanedDraft) return state
     prepared = { ...action, expectedDraft: cleanedDraft }
   }
-  const next = coreReducer(base, prepared)
-  if (next === base) return state
+  const changed = coreReducer(base, prepared)
+  if (changed === base) return state
+  const next = acceptAssignedTasks(changed)
   // First-time setup replaces the demo club with a new one, so its record starts again from the new club's data.
   if (action.type === "completeSetup") { const { activity: _old, cheers: _oldCheers, learning: _oldLearning, ...fresh } = next; void _old; void _oldCheers; void _oldLearning; return withActivityBackfill(fresh) }
   if (action.type === "reset" || action.type === "replace") return withoutRouteDerivedDependencies(withPermissionMap(withOrgSettingsDefaults(withEventCreatorRoles(withActivityBackfill(withSanitizedLearning(withSanitizedReadings(withSanitizedCheers(withSanitizedChecklists(withSanitizedMeetings(next))))))))))
@@ -464,6 +467,9 @@ export function actorOf(state: DemoState, action: Action): string {
   const access = action.type === "taskAccessAction" ? usableTaskAccessGrant(state, action.token) : undefined
   return (action.type === "saveTaskWork" || action.type === "updateTaskTarget") ? taskWorkActor(state, action.nodeId, action.authorization) ?? state.viewerId : (action.type === "recordReminderBatch" || action.type === "recordReminderDigests") && action.via === "automatic" ? "system:reminders" : access?.recipientId ?? grant?.ownerId ?? state.viewerId
 }
+
+/** The fields Task Details › Edit saves; any officer may change these on any task (updateNode). */
+const TASK_DETAIL_FIELDS = ["title", "instructions", "ownerId", "externalLinks", "clubDeadlineOverride"] as const
 
 /** Every action, then keep role terms in step with who holds what (src/data/roleTerms.ts). Returns the same object when nothing changed. */
 function coreReducer(state: DemoState, action: Action): DemoState {
@@ -595,7 +601,10 @@ function baseReducer(state: DemoState, action: Action): DemoState {
         ? withWorkflowTeams(applySchedule(withOrgSettingsDefaults({ ...action.state, schemaVersion: SCHEMA_VERSION }))) : state
     case "updateNode": {
       const node = state.nodes.find(n => n.id === action.id)
-      if (!canLead(state) || !node || (action.expectedTask !== undefined && action.expectedTask !== taskDefinitionKey(node))) return state
+      // Juanxi 2026-12-12: every officer can edit a task's Details (Task Details › Edit: name, instructions, due date, owner, links).
+      // Every other field stays with the leads.
+      const detailsOnly = Object.keys(action.patch).every(key => (TASK_DETAIL_FIELDS as readonly string[]).includes(key))
+      if (!(canLead(state) || (detailsOnly && state.people.some(p => p.id === state.viewerId && isOfficer(p)))) || !node || (action.expectedTask !== undefined && action.expectedTask !== taskDefinitionKey(node))) return state
       const next = updateNode(state, action.id, action.patch)
       return next === state ? state : applySchedule(next)
     }
@@ -931,7 +940,8 @@ export function loadStateWithNotice(): { state: DemoState; notice: StorageNotice
 }
 
 function normalizeLoadedDemo(state: DemoState): DemoState {
-  return withoutOrphanFollowups(withoutRouteDerivedDependencies(withPermissionMap(withStandardTemplateName(withEventCreatorRoles(withActivityBackfill(withSanitizedLearning(withSanitizedReadings(withSanitizedCheers(withSanitizedChecklists(withSanitizedMeetings(withCurrentReminders(withWorkflowTeams(withOrgSettingsDefaults(state))))))))))))))
+  // acceptAssignedTasks: a task saved as Not claimed with an owner opens as accepted (Juanxi 2026-12-12).
+  return acceptAssignedTasks(withoutOrphanFollowups(withoutRouteDerivedDependencies(withPermissionMap(withStandardTemplateName(withEventCreatorRoles(withActivityBackfill(withSanitizedLearning(withSanitizedReadings(withSanitizedCheers(withSanitizedChecklists(withSanitizedMeetings(withCurrentReminders(withWorkflowTeams(withOrgSettingsDefaults(state)))))))))))))))
 }
 
 /** Protect changes to the sample club as well as clubs already created in setup. */

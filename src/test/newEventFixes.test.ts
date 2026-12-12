@@ -83,12 +83,12 @@ describe("§11.5 fix 2: a seat nobody holds yet is not an accepted assignee", ()
     expect(holdsSeat(s, s.viewerId)).toBe(true)
     expect(holdsSeat(s, "p-unjoined")).toBe(false)
   })
-  it("template tasks for an unjoined officer wait in Not claimed, named to them", () => {
+  it("template tasks for an unjoined officer are named to them and, assigned, need no claim (Juanxi 2026-12-12)", () => {
     const s = withUnjoinedOfficer(foundedClub(), "finance")
     const { nodes } = createEvent(s, addDays(TODAY, 60), { funding: "usg" })
     const theirs = nodes.filter(n => n.ownerId === "p-unjoined")
     expect(theirs.length).toBeGreaterThan(0)
-    expect(theirs.every(n => n.status === "unclaimed" && n.acceptedOn === null)).toBe(true)
+    expect(theirs.every(n => n.status === "accepted")).toBe(true)
     expect(nodes.filter(n => n.ownerId === s.viewerId).every(n => n.status === "accepted")).toBe(true)
   })
   it("an unjoined member is never the default team lead; one chosen anyway gets the tasks unclaimed", () => {

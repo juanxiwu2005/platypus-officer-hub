@@ -23,15 +23,11 @@ test("the whole handover, as the president, the next officer and the outgoing of
   page.on("request", r => { if (/\/api\/(chat|handbook)/.test(r.url())) ai.push(r.url()) })
 
   // 1. The president names a new person. The outgoing officer is told there is nothing for her to do.
-  // One of Maya's open tasks is assigned to her but Not claimed yet, so the move from Not claimed to To do is seen.
+  // An assigned task is accepted (Juanxi 2026-12-12), so none of Maya's open tasks is Not claimed.
   await page.goto("/#/handoff")
-  await rewriteDemo(page, (s: DemoState) => {
-    const id = s.nodes.find(n => n.ownerId === "maya" && n.status !== "done")!.id
-    return { ...s, nodes: s.nodes.map(n => n.id === id ? { ...n, status: "unclaimed" as const, acceptedOn: null } : n) }
-  })
   await openRolePage(page, "r-fin", "Treasurer")
   const before = ((await savedDemo(page)).nodes as Task[]).filter(n => n.ownerId === "maya" && n.status !== "done")
-  expect(before.some(n => n.status === "unclaimed")).toBe(true)
+  expect(before.some(n => n.status === "unclaimed")).toBe(false)
   await nameNext(page, { name: "Taylor Example" })
   const taylor = await incomingIdOf(page, "r-fin")
   await viewAs(page, "maya")
@@ -95,7 +91,7 @@ test("the whole handover, as the president, the next officer and the outgoing of
   await expectStep(page, "handover", "done")
   await expect(page.getByTestId("handed-over")).toContainText("Handed over to Taylor Example on")
 
-  // The tasks are Taylor's at once: Not claimed became To do, every other status stayed.
+  // The tasks are Taylor's at once, every status kept.
   const after = await savedDemo(page)
   for (const old of before) {
     const now = (after.nodes as Task[]).find(n => n.id === old.id)!

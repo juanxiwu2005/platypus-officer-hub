@@ -20,7 +20,7 @@ import { SubmissionHistory } from "./SubmissionHistory"
 export function TaskSubmission({ node, actorId, authorization, readOnly = false }: { node: Node; actorId: string; authorization?: TaskAuthorization; readOnly?: boolean }) {
   const { state } = useStore()
   const work = useMemo(() => taskWork(node), [node])
-  const editable = !readOnly && !!work && taskWorkActor(state, node.id, authorization) === actorId && state.people.some(p => p.id === actorId && isOfficer(p)) && (node.ownerId === actorId || isPresident(state, actorId)) && node.status !== "unclaimed"
+  const editable = !readOnly && !!work && taskWorkActor(state, node.id, authorization) === actorId && state.people.some(p => p.id === actorId && isOfficer(p)) && node.status !== "unclaimed"
   if (!work) return <section className="task-submission" data-testid="task-submission"><p role="alert">This saved submission needs recovery before it can be edited.</p></section>
   return <>
     {editable ? <EditableSubmission key={`${node.id}:${actorId}:${node.ownerId}:${node.ownerVersion ?? 0}`} node={node} actorId={actorId} authorization={authorization} work={work} /> : <ReadSubmission node={node} work={work} />}
@@ -36,7 +36,6 @@ function ReadSubmission({ node, work }: { node: Node; work: TaskWork }) {
     {node.draftLink && safeTaskUrl(node.draftLink) && <a className="small" href={node.draftLink} target="_blank" rel="noreferrer">Open current draft ↗</a>}
     {!!published?.attachmentIds.length && <ul className="task-file-list" aria-label="Attachments">{work.files.filter(f => published.attachmentIds.includes(f.id)).map(file => <li key={file.id}><button type="button" className="task-file-download" aria-label={`Download ${file.name}`} onClick={() => { void downloadTaskAttachment(file, undefined, files && (() => files.downloadTaskFile(node.id, file.id))).catch(() => setError("This saved file could not be downloaded. Please try again.")) }}><span aria-hidden="true">▤</span><span>{file.name}</span></button></li>)}</ul>}
     {published && <p className="small muted">Submitted by {state.people.find(p => p.id === published.authorId)?.name ?? "Former teammate"} · {published.savedOn}</p>}
-    {node.status === "unclaimed" && <p className="small muted">Claim this task before adding your submission.</p>}
     {error && <p className="small late-text" role="alert">{error}</p>}
   </section>
 }
@@ -49,7 +48,8 @@ const undoOffers = new Map<string, UndoOffer>()
 function EditableSubmission({ node, actorId, authorization, work }: { node: Node; actorId: string; authorization?: TaskAuthorization; work: TaskWork }) {
   const { state, serverBacked, confirmDispatch, tryDispatch, saveProblem, getState } = useStore()
   const files = useServerSession()?.taskFiles
-  const canAddFiles = !serverBacked || files?.canUploadTaskFiles === true
+  // The club's shared file store still accepts files from the task owner or the president only (task_attachments), so others write Details.
+  const canAddFiles = !serverBacked || (files?.canUploadTaskFiles === true && (node.ownerId === actorId || isPresident(state, actorId)))
   const detailsId = useId(), input = useRef<HTMLInputElement>(null), section = useRef<HTMLElement>(null), detailsBox = useRef<HTMLTextAreaElement>(null)
   const initialRecord = work.drafts.find(d => d.authorId === actorId) ?? work.submissions.at(-1)
   const session = useMemo(() => taskDraftSession({ workspaceKey: state.demoLinkKey, nodeId: node.id, actorId, ownerId: node.ownerId, ownerVersion: node.ownerVersion ?? 0, workRevision: work.revision, details: initialRecord?.details ?? "", files: (initialRecord?.attachmentIds ?? []).flatMap(id => work.files.find(f => f.id === id) ?? []), hasDraft: work.drafts.some(d => d.authorId === actorId) }), [state.demoLinkKey, node.id, node.ownerId, node.ownerVersion, actorId])
@@ -136,7 +136,8 @@ function EditableSubmission({ node, actorId, authorization, work }: { node: Node
     <div className="task-details-field"><label htmlFor={detailsId}>Details</label><textarea id={detailsId} ref={detailsBox} value={draft.details} disabled={draft.loading || submitting} aria-required="true" aria-invalid={missing || undefined} aria-describedby={missing ? `${detailsId}-missing` : undefined} onChange={e => { session.setDetails(e.target.value); setNotice(""); if (e.target.value.trim()) setMissing(false) }} maxLength={20_000} rows={6} placeholder="Required: the result, location or reference numbers." />{missing && <p className="small late-text task-details-missing" id={`${detailsId}-missing`} role="alert">{completes ? "Add the result in Details before you mark this done." : "Add the result in Details before you submit."}</p>}</div>
     {node.draftLink && safeTaskUrl(node.draftLink) && <a className="small" href={node.draftLink} target="_blank" rel="noreferrer">Open current draft ↗</a>}
     {draft.files.length > 0 && <ul className="task-file-list" aria-label="Attachments">{draft.files.map(file => <li key={file.id}><button type="button" className="task-file-download" aria-label={`Download ${file.name}`} onClick={() => { void downloadTaskAttachment(file, session.pendingBlob(file), files && (() => files.downloadTaskFile(node.id, file.id))).catch(() => setError("This file could not be downloaded. Please try again.")) }}><span aria-hidden="true">▤</span><span>{file.name}</span></button><button type="button" className="btn btn-quiet small" aria-label={`Remove ${file.name}`} disabled={draft.loading || submitting} onClick={() => { session.removeFile(file.id); setNotice("") }}>×</button></li>)}</ul>}
-    {!canAddFiles ? <p className="small muted">File upload is unavailable in this view.</p> : <>
+    {/* Juanxi 2026-12-12: where files cannot be added yet, the button is simply left out; uploads come in a later stage. */}
+    {canAddFiles && <>
       <input ref={input} className="sr-only" tabIndex={-1} type="file" multiple accept=".pdf,.txt,.md,.csv,.docx,.xlsx,.png,.jpg,.jpeg,.webp" aria-label="Attach files" disabled={draft.loading || submitting} onChange={e => addFiles(e.target.files)} />
       <button type="button" className="btn task-add-files" disabled={draft.loading || submitting || full} aria-describedby={full ? `${detailsId}-files-max` : undefined} onClick={() => input.current?.click()}>+ Add files</button>
       {full && <p className="small muted task-file-limit" id={`${detailsId}-files-max`} data-testid="files-max">{MAX_FILES} files max</p>}

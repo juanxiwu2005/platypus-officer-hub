@@ -10,36 +10,37 @@ import { nudgeBlocked, nudgeCheck } from "../lib/nudges"
 const s = seedDemo()
 const personal = (id: string) => ({ ...seedDemo(), viewerId: id })
 const clockCase = () => ({ ...seedDemo(), nodes: s.nodes.filter(n => n.id === "t-silence") })
-describe("claim handshake and status permissions", () => {
-  it("only the proposed owner can claim; accepts a previously unassigned task atomically", () => {
+describe("claim step and status permissions (Juanxi 2026-12-12: assigned means accepted; every officer may update any task)", () => {
+  it("an assigned task needs no claim; only a task with no owner is taken with I've got it", () => {
     const id = "e-speaker:flyer"
     expect(reducer(s, { type: "claimTask", nodeId: id })).toBe(s)
     const seed = personal("sam")
     const sam = { ...seed, nodes: seed.nodes.map(n => n.id === id ? { ...n, status: "unclaimed" as const, acceptedOn: null } : n) }
-    const claimed = reducer(sam, { type: "claimTask", nodeId: id })
-    expect(claimed.nodes.find(n => n.id === id)).toMatchObject({ status: "accepted", acceptedOn: s.today, ownerId: "sam" })
-    expect(reducer(claimed, { type: "claimTask", nodeId: id })).toBe(claimed)
+    // An older task saved as Not claimed with an owner is accepted with the next change; claiming it changes nothing.
+    expect(reducer(sam, { type: "claimTask", nodeId: id })).toBe(sam)
+    const working = reducer(sam, { type: "replyTask", nodeId: id, reply: "working" })
+    expect(working.nodes.find(n => n.id === id)).toMatchObject({ status: "in_progress", ownerId: "sam" })
     const jordan = personal("jordan")
     const free = reducer(jordan, { type: "claimTask", nodeId: "e-night:rsvp" })
     expect(free.nodes.find(n => n.id === "e-night:rsvp")).toMatchObject({ ownerId: "jordan", status: "accepted" })
     expect(reducer({ ...free, viewerId: "sam" }, { type: "claimTask", nodeId: "e-night:rsvp" })).toMatchObject({ nodes: free.nodes })
   })
-  it("requires a claim before status updates and denies another officer", () => {
-    expect(reducer({ ...s, viewerId: "maya" }, { type: "replyTask", nodeId: "t-news", reply: "done" })).toEqual({ ...s, viewerId: "maya" })
-    const seed = personal("sam")
-    const sam = { ...seed, nodes: seed.nodes.map(n => n.id === "e-speaker:flyer" ? { ...n, status: "unclaimed" as const, acceptedOn: null } : n) }
-    expect(reducer(sam, { type: "replyTask", nodeId: "e-speaker:flyer", reply: "done" })).toBe(sam)
+  it("lets any current officer update any task, and refuses an unsupported update", () => {
+    const sam = personal("sam")
+    const done = reducer(sam, { type: "replyTask", nodeId: "t-news", reply: "done" })
+    expect(done.nodes.find(n => n.id === "t-news")?.status).toBe("done")
     expect(validateReply(sam, sam.nodes.find(n => n.id === "t-news")!, "sam", "hack" as never, {})).toMatch(/supported/)
-  })
-
-  it("lets the president update any assigned task but not another officer", () => {
     const node = s.nodes.find(n => n.id === "t-news")!
     expect(validateReply({ ...s, viewerId: "alex" }, node, "alex", "help", {})).toBeNull()
-    expect(validateReply({ ...s, viewerId: "maya" }, node, "maya", "help", {})).toMatch(/owner or the president/)
+    expect(validateReply({ ...s, viewerId: "sam" }, node, "sam", "help", {})).toBeNull()
+    const gone = { ...s, people: s.people.map(p => p.id === "sam" ? { ...p, leftOn: s.today } : p) }
+    expect(validateReply(gone, node, "sam", "help", {})).toMatch(/officers/)
   })
-  it("does not allow ordinary officers to rewrite assignments or club dates", () => {
+  it("lets ordinary officers edit a task's Details, owner and due date, but no other field", () => {
     const sam = personal("sam")
-    expect(reducer(sam, { type: "updateNode", id: "t-news", patch: { ownerId: "maya", clubDeadlineOverride: "2099-01-01" } })).toBe(sam)
+    const edited = reducer(sam, { type: "updateNode", id: "t-news", patch: { ownerId: "maya", clubDeadlineOverride: "2099-01-01" } })
+    expect(edited.nodes.find(n => n.id === "t-news")).toMatchObject({ ownerId: "maya", clubDeadlineOverride: "2099-01-01", status: "accepted" })
+    expect(reducer(sam, { type: "updateNode", id: "t-news", patch: { status: "done" } as never })).toBe(sam)
   })
   it("records waiting and help; does not change any deadline", () => {
     const sam = personal("sam")
@@ -139,8 +140,9 @@ describe("reopening a completed task", () => {
       expect(reopened.notifications.some(n => n.nodeId === "downstream" && n.kind === "delay" && /reopened/.test(n.text))).toBe(true)
       expect(reducer(reopened, { type: "replyTask", nodeId: source.id, reply: "done" }).contributions.filter(c => c.nodeId === source.id)).toHaveLength(1)
     }
+    // Any officer may reopen it (Juanxi 2026-12-12).
     const other = { ...done, viewerId: "sam" }
-    expect(reducer(other, { type: "replyTask", nodeId: source.id, reply: "working" })).toBe(other)
+    expect(reducer(other, { type: "replyTask", nodeId: source.id, reply: "working" }).nodes[0].status).toBe("in_progress")
     const budget = { ...done, nodes: done.nodes.map(n => n.id === source.id ? { ...n, eventId: "e-night", stepKey: "budgetRequest" } : n) }
     expect(reducer(budget, { type: "replyTask", nodeId: source.id, reply: "working" })).toBe(budget)
   })

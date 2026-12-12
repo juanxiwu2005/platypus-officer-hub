@@ -88,7 +88,7 @@ describe("command boundary and review", () => {
     const funding = state.funding[0]
     const operations: CommandOp[] = [
       { op: "set_funding_amount", eventId: funding.eventId, amount: funding.amount + 50 },
-      { op: "assign_owner", nodeId: "t-news", ownerId: "priya" },
+      // Juanxi 2026-12-12: any officer may change a task's owner, so assign_owner is no longer refused here.
       { op: "update_event", eventId: state.events[0].id, name: "Fictional revised event" },
     ]
     const configured = {
@@ -100,7 +100,7 @@ describe("command boundary and review", () => {
       type: "draftChanges", changeSet: { id: "limited-review", sentence: "Fictional edits", ops: operations, status: "pending" },
     })
     const response = applyForPerson(drafted, "sam", operations.map((_, index) => review(index)))
-    expect(response.refused).toEqual([0, 1, 2])
+    expect(response.refused).toEqual([0, 1])
     expect(response.state.changeSets).toBe(drafted.changeSets)
     expect(response.state.funding).toBe(drafted.funding)
     expect(response.state.nodes).toBe(drafted.nodes)
