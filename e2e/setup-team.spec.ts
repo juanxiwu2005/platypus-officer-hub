@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test"
 import { finishSetup, pickRole, setupToTeam } from "./setupHelpers"
 import { onboardingCopy as c } from "../src/onboarding/copy"
+import { availabilityCopy } from "../src/onboarding/availability/copy"
 import { closeRail, resetDemo } from "./helpers"
 
 test.beforeEach(async ({ page }) => {
@@ -63,7 +64,10 @@ test("Settings → Open officer preview opens the member walkthrough (ob-6), whi
   await page.getByRole("button", { name: c.next, exact: true }).click()
   await page.getByRole("radio", { name: "Morning" }).check()
   await page.getByRole("button", { name: c.next, exact: true }).click()
-  // DECISIONS §9b / §11.4: no Busy weeks screen; Done follows Reminders.
+  // Availability is required (2026-12-12); Maya's usual times from the sample club are already marked, so Continue goes on.
+  await expect(page.getByRole("heading", { name: availabilityCopy.title, exact: true })).toBeVisible()
+  await page.getByRole("button", { name: c.next, exact: true }).click()
+  // DECISIONS §9b / §11.4: no Busy weeks screen; Done follows Availability.
   await expect(page.getByRole("heading", { name: c.member.done.title, exact: true })).toBeVisible()
   expect(Date.now() - started).toBeLessThan(120000)
   await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("platypus.v1.demo")!).people.find((p: { id: string }) => p.id === "maya").setupCompletedOn)).not.toBeNull()
@@ -260,7 +264,8 @@ test("Settings and officer setup keep drafts and report browser storage failure 
   // The member walkthrough keeps its choices in this tab and saves only on Done, which says when the browser refuses the save.
   await page.getByTestId("agree-policy").check(); await page.getByTestId("agree-emails").check()
   await page.getByRole("button", { name: c.next, exact: true }).click()
-  await page.getByRole("button", { name: c.next, exact: true }).click()   // Reminders is the last question (Busy weeks removed, DECISIONS §9b)
+  await page.getByRole("button", { name: c.next, exact: true }).click()   // Reminders (Busy weeks removed, DECISIONS §9b)
+  await page.getByRole("button", { name: c.next, exact: true }).click()   // Availability: Maya's sample times are already marked (2026-12-12)
   await expect(page.getByTestId("save-refused")).toContainText(c.member.done.storageFailed)
   expect(await page.evaluate(() => localStorage.getItem("platypus.v1.demo"))).toBe(savedClub)
   expect(await page.evaluate(() => sessionStorage.getItem("platypus.v1.onboarding.member"))).not.toBeNull()   // kept for Try again

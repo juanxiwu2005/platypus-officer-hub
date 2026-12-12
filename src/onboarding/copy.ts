@@ -13,7 +13,7 @@ export const onboardingCopy = {
   welcomeTitle: "Welcome to Platypus", welcomeLead: "Your club's chief of staff.",
   welcomeBody: "Set up your club in about 3 minutes.",
   start: "Start walkthrough", explore: "Explore the sample club",
-  // founder flow (ob-7): name, mission, start, teams (called work groups up to 2026-12-12), who does what, invite, ready. firstEvent is kept for the phase 2 tour (not shown in setup).
+  // founder flow (ob-7): name, mission, start, teams (called work groups up to 2026-12-12), who does what, availability (2026-12-12, its words in availability/copy.ts), invite, ready. firstEvent is kept for the phase 2 tour (not shown in setup).
   founder: {
     // ob-7 (2026-12-02): one question per screen. Club: name, then mission.
     name: {
@@ -96,7 +96,7 @@ export const onboardingCopy = {
     },
     ready: { title: "{club} is ready.", roles: "roles", groups: "teams", named: "officers named", today: "Go to Reminders" },
   },
-  // member preview (OB-07, OB-08): Invitation (with name and email since ob-6), Reminders, Done (Busy weeks removed 2026-12-05).
+  // member preview (OB-07, OB-08): Invitation (with name and email since ob-6), Reminders, Availability (required, 2026-12-12; its words in availability/copy.ts), Done (Busy weeks removed 2026-12-05).
   // Officer onboarding launch polish (Juanxi, 2026-12-12): no "gets" lines and no role duties card; the verified account email,
   // consent to the Privacy Policy and to reminder emails; reminders by email only, with an email preview built from a real task.
   member: {

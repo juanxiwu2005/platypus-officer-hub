@@ -1,7 +1,8 @@
 import { expect, type Page } from "@playwright/test"
 import { onboardingCopy as c } from "../src/onboarding/copy"
 
-// ob-7 (2026-12-02): name → mission → start → work groups → who does what (Continue creates the club) → invite → ready.
+// ob-7 (2026-12-02): name → mission → start → work groups → who does what (Continue creates the club) → availability (required,
+// 2026-12-12) → invite → ready.
 export const continueSetup = (page: Page) => page.getByRole("button", { name: c.next, exact: true }).click()
 export const h1 = (page: Page, name: string) => expect(page.getByRole("heading", { level: 1, name })).toBeVisible()
 /** Every public setup entrance uses Start's founder screens. Stops on screen 1 with the name typed. */
@@ -27,10 +28,17 @@ export async function setupToTeam(page: Page, name?: string, path?: string) {
   await continueSetup(page)
   await expect(page).toHaveURL(/#\/welcome\/founder\/team$/)
 }
-/** Continue on Who does what creates the club, then Invite → Ready → Go to Reminders. */
-export async function finishSetup(page: Page) {
+/** Availability (required since 2026-12-12): mark Weekday evenings, then Continue to Invite. */
+export async function markAvailability(page: Page) {
+  await expect(page).toHaveURL(/#\/welcome\/founder\/availability$/)
+  await page.getByRole("button", { name: "Weekday evenings", exact: true }).click()
   await continueSetup(page)
   await expect(page).toHaveURL(/#\/welcome\/founder\/invite$/)
+}
+/** Continue on Who does what creates the club, then Availability → Invite → Ready → Go to Reminders. */
+export async function finishSetup(page: Page) {
+  await continueSetup(page)
+  await markAvailability(page)
   await continueSetup(page)
   await expect(page).toHaveURL(/#\/welcome\/founder\/ready$/)
   await page.getByRole("button", { name: c.founder.ready.today, exact: true }).click()

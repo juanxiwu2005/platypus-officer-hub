@@ -2,8 +2,8 @@ import { expect, test, type Page } from "@playwright/test"
 import AxeBuilder from "@axe-core/playwright"
 import { WELCOME_ON, onboardingRecord } from "./ob-helpers"
 
-// OB-08: the last member screen, Done (About you was removed in ob-6; Busy weeks on 2026-12-05, DECISIONS.md §9b and §11.4). Run on
-// desktop and phone.
+// OB-08: the last member screen, Done (About you was removed in ob-6; Busy weeks on 2026-12-05, DECISIONS.md §9b and §11.4), and the required
+// Availability screen before it (2026-12-12; the sample officers already have usual times, so Continue goes on). Run on desktop and phone.
 const MEMBER_KEY = "platypus.v1.onboarding.member"
 const EXTRA_KEY = "platypus.v1.onboarding.member.extra"
 const scan = async (page: Page) => (await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze()).violations.map(v => v.id)
@@ -33,7 +33,9 @@ test("Busy weeks is gone: its address goes on to Done, no week strip is shown, a
   const was = (await club(page)).people.find(p => p.id === "maya")!
   await agree(page)
   await cont(page)   // invitation -> reminders
-  await cont(page)   // reminders -> done
+  await cont(page)   // reminders -> availability
+  await expect(page).toHaveURL(/member\/availability$/)
+  await cont(page)   // availability -> done
   await expect(page).toHaveURL(/member\/done$/)
   await expect(page.getByTestId("week-strip")).toHaveCount(0)
   expect((await club(page)).people.find(p => p.id === "maya")!.busyWeeks).toEqual(was.busyWeeks)
@@ -56,7 +58,9 @@ test("the whole preview: Done saves the officer once, with no ASU ID, keeps the 
   await agree(page)
   await cont(page)   // invitation -> reminders
   await page.getByRole("radio", { name: "Morning" }).check()
-  await cont(page)   // reminders -> done
+  await cont(page)   // reminders -> availability
+  await expect(page.getByTestId("onboarding-availability")).toBeVisible()
+  await cont(page)   // availability -> done
   await expect(page).toHaveURL(/member\/done$/)
   await expect(page.getByRole("heading", { name: "Preview complete." })).toBeVisible()
 
@@ -121,7 +125,7 @@ test("Done does not save a profile that fails the Settings rules, and says so", 
   expect((await club(page)).people).toEqual(before.people)
   expect(await session(page, MEMBER_KEY)).not.toBeNull()   // kept, so Back can fix it
   await page.getByRole("button", { name: "Back" }).click()
-  await expect(page).toHaveURL(/member\/reminders$/)
+  await expect(page).toHaveURL(/member\/availability$/)   // the screen before Done since 2026-12-12
 })
 test("Done with no task for the officer shows the empty line and a Tasks preview line", async ({ page }) => {
   await page.goto("/#/welcome/member/invitation")
@@ -154,9 +158,12 @@ test("Done: the chart box appears with a fade only; with reduced motion it is si
   expect(parseFloat(await box.evaluate(el => getComputedStyle(el).animationDuration))).toBeLessThan(0.01)
   await expect(box).toHaveCSS("border-top-width", "2px")
 })
-test("Done has no accessibility problems, in light and dark", async ({ page }) => {
+test("Availability and Done have no accessibility problems, in light and dark", async ({ page }) => {
   for (const scheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme: scheme })
+    await page.goto("/#/welcome/member/availability")
+    await expect(page.getByTestId("onboarding-availability")).toBeVisible()
+    expect(await scan(page), `availability ${scheme}`).toEqual([])
     await page.goto("/#/welcome/member/done")
     await expect(page.getByTestId("first-task")).toBeVisible()
     expect(await scan(page), `done ${scheme}`).toEqual([])
@@ -166,10 +173,11 @@ test("each screen stays within 40 words you see at once, and nothing overflows t
   await page.goto("/#/welcome/member/invitation"); await agree(page); await cont(page)
   await expect(page).toHaveURL(/member\/reminders$/)
   // Wait for the screen itself: the previous screen's heading is also a visible h1, so counting after `main h1` alone can read Reminders.
-  for (const [path, mark] of [["done", "join-chart"]]) {
+  // Availability holds Team's grid (seven day headings), so only its fit is checked here, not the 40 words.
+  for (const [path, mark] of [["availability", "onboarding-availability"], ["done", "join-chart"]]) {
     await page.evaluate(p => { location.hash = `#/welcome/member/${p}` }, path)
     await expect(page.getByTestId(mark)).toBeVisible()
-    expect(await words(page), path).toBeLessThanOrEqual(40)
+    if (path !== "availability") expect(await words(page), path).toBeLessThanOrEqual(40)
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), path).toBe(true)
     const next = page.getByRole("button", { name: path === "done" ? "Open my tasks" : "Continue" })
     expect((await next.boundingBox())!.height).toBeGreaterThanOrEqual(44)

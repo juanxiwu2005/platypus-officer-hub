@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { useNavigate } from "react-router-dom"
+import { Navigate, useNavigate } from "react-router-dom"
+import { hasWeeklyAvailability } from "../../components/MyAvailability"
 import { OrgChart } from "../../components/setup/OrgChart"
 import { fmtLong } from "../../lib/dates"
 import { onboardingCopy } from "../copy"
@@ -18,13 +19,15 @@ import { PRIVACY_POLICY_VERSION } from "../../server/client/consent"
 const c = onboardingCopy.member.done
 
 /**
- * Member screen 3 of 3 (ob-6; Busy weeks removed 2026-12-05): the one place the preview is saved: name, email (on the server the
+ * Member screen 4 of 4 (ob-6; Busy weeks removed 2026-12-05; Availability added before it 2026-12-12): the one place the preview is saved: name, email (on the server the
  * account's verified address), email reminders at the chosen time, and the reminder-email consent with its time (2026-12-12). On arrival the choices made on the earlier screens are checked with the same rules as
  * Settings (validateProfile) and saved once with saveProfile; if they do not pass, nothing is saved and the screen says why.
  * Since ob-6 this is also where a shared invitation link (/join) ends, so a save the browser refuses is said too (as the classic Join page did):
  * the staged choices are kept and Try again saves them. An invitation link records nothing (gate/Redirect.tsx `outside`), so here endWalkthrough
  * only completes an attempt when the member screens were reached from Invite inside a recorded walkthrough.
  * Open my tasks ends the walkthrough and goes to Tasks. It never changes who is viewing: the person walking through is the president.
+ * Availability is required (Juanxi, 2026-12-12): without a usual free half hour (an address typed past that step) nothing is saved and
+ * the screen goes back to Availability. The weekly times saved there are part of the person, so the patch below keeps them.
  */
 export function Done() {
   const preview = usePreview()
@@ -36,6 +39,7 @@ export function Done() {
   const saved = useRef(false)
   const [failed, setFailed] = useState(false)
   const chart = useRef<HTMLDivElement>(null)
+  const missingTimes = !!person && !hasWeeklyAvailability(person, state.today)
 
   // What would be saved (null when nothing was staged, for example when this page is opened directly).
   const plan = useMemo(() => {
@@ -63,10 +67,10 @@ export function Done() {
   }, [tryDispatch, person, plan, state.org.inviteCode])
   // Save once. The ref also stops React's development double-run from saving twice.
   useEffect(() => {
-    if (saved.current || !person || !plan || plan.problem) return
+    if (saved.current || !person || !plan || plan.problem || missingTimes) return
     saved.current = true
     save()
-  }, [person, plan, save])
+  }, [person, plan, save, missingTimes])
 
   // The chosen officer's box in the chart appears once (opacity and scale only; see the stylesheet).
   useEffect(() => {
@@ -83,6 +87,7 @@ export function Done() {
   }, [person, state.nodes])
 
   if (!person) return null
+  if (missingTimes) return <Navigate to="/welcome/member/availability" replace />
   const open = () => { if (flow) recordEvent(flow.current.id, "complete"); endWalkthrough("completed"); navigate("/tasks") }
   return <div className="ob-m-page">
     <section className="ob-card ob-m-card">

@@ -4,7 +4,7 @@ import { useServerSession } from "../../../server/session"
 import { defaultPersonId, mergeChoice, readChoice, writeChoice, type MemberChoice } from "./choice"
 
 /**
- * Shared by the three member screens: who is being previewed (always an officer of the club in this browser) and what has been chosen so far.
+ * Shared by the member screens: who is being previewed (always an officer of the club in this browser) and what has been chosen so far.
  * It never writes to the club's data and never changes the viewer; the visitor's choices wait in sessionStorage until OB-08's Done screen.
  */
 export function usePreview(requested: string | null = null) {

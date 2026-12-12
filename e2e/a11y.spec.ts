@@ -37,7 +37,7 @@ test("no accessibility violations on any setup step, with a constitution read", 
   await page.goto("/#/setup")
   await page.getByLabel("Club name").fill("Fictional accessible club")
   expect(await scan(page)).toEqual([])
-  // ob-7: every founder screen, the constitution read on Start, the chart on Who does what, then Invite and Ready.
+  // ob-7: every founder screen, the constitution read on Start, the chart on Who does what, then Availability (2026-12-12), Invite and Ready.
   const next = () => page.getByRole("button", { name: "Continue", exact: true }).click()
   await next()
   await page.getByRole("button", { name: "Connect supply chain students with industry mentors on site visits." }).click()
@@ -53,6 +53,10 @@ test("no accessibility violations on any setup step, with a constitution read", 
   await next()
   await expect(page.getByRole("heading", { level: 1, name: "Who does what?" })).toBeVisible()
   expect(await scan(page)).toEqual([])
+  await next()
+  await expect(page.getByRole("heading", { level: 1, name: "When are you free for club meetings?" })).toBeVisible()
+  expect(await scan(page)).toEqual([])
+  await page.getByRole("button", { name: "Weekday evenings", exact: true }).click()
   await next()
   await expect(page.getByRole("heading", { level: 1, name: "Preview officer setup" })).toBeVisible()
   expect(await scan(page)).toEqual([])

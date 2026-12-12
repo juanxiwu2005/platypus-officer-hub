@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test"
 import { onboardingRecord } from "./ob-helpers"
-import { chartTitles } from "./setupHelpers"
+import { chartTitles, markAvailability } from "./setupHelpers"
 import { onboardingCopy as c } from "../src/onboarding/copy"
 import { uploadTestConstitution } from "./constitutionFixture"
 
@@ -87,7 +87,7 @@ test("a reload on Who does what keeps the constitution and its reading, the edit
   await cont(page); await cont(page)
   await expect(page.locator(".ob7-card", { hasText: "Dana Cole" })).toHaveCount(1)          // the edits survived Back too
   await cont(page)                                                         // creates the club
-  await expect(page).toHaveURL(/#\/welcome\/founder\/invite$/)
+  await markAvailability(page)                                             // required since 2026-12-12; ends on Invite
   await expect.poll(async () => JSON.parse((await page.evaluate(() => localStorage.getItem("platypus.v1.demo"))) ?? "{}")?.org?.name).toBe("Sun Devil Robotics Club")
   await expect.poll(() => saved(page)).toBeNull()                         // finishing deletes the saved draft
   await page.reload()
@@ -100,7 +100,9 @@ test("after a finished attempt, the study link starts a fresh draft", async ({ p
   await cont(page)
   await page.getByRole("button", { name: new RegExp(c.founder.start.standard) }).click()
   await expect(page).toHaveURL(/#\/welcome\/founder\/groups$/)
-  await cont(page); await cont(page); await cont(page)                     // Work groups, Who does what, Invite
+  await cont(page); await cont(page)                                       // Work groups, Who does what (creates the club)
+  await markAvailability(page)                                             // required since 2026-12-12
+  await cont(page)                                                         // Invite
   await page.getByRole("button", { name: c.founder.ready.today }).click()
   await expect(page.locator("main h1")).toHaveText("Reminders")
 

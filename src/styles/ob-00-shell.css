@@ -24,4 +24,11 @@
 /* The Demo strip: same amber as the Demo pill in the app. */
 .ob-demo-strip { margin: 0; padding: var(--s3) var(--s6); background: var(--warn-soft); color: var(--warn); border-bottom: 1px solid var(--warn-line); font-size: var(--fs-sm); text-align: center; }
 
+/* The required availability step (2026-12-12): Team's My availability grid inside the walkthrough card. It keeps its own columns and, on a
+   narrow phone, scrolls sideways inside the card instead of widening the page. Continue looks unavailable until a time is marked. */
+.ob-avail { min-width: 0; overflow-x: auto; }
+.ob-avail .mt-mine { min-width: 300px; max-width: none; }
+.ob-avail .mt-frame { margin-inline: 0; padding-inline: 0; }
+.ob-main .btn[aria-disabled="true"] { opacity: .55; cursor: not-allowed; }
+
 @media (max-width: 600px) { .ob-header { padding-inline: var(--s5); } .ob-main { padding-inline: var(--s5); } .ob-card { margin-top: var(--s6); } }

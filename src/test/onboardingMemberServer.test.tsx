@@ -6,10 +6,12 @@ import { seedDemo } from "../data/seed"
 import { StoreProvider, useStore } from "../data/store"
 import type { DemoState } from "../data/types"
 import { onboardingCopy } from "../onboarding/copy"
+import { availabilityCopy } from "../onboarding/availability/copy"
 import { OnboardingDraftProvider } from "../onboarding/draft"
 import { Done } from "../onboarding/member/Done"
 import { Invitation } from "../onboarding/member/Invitation"
 import { Reminders } from "../onboarding/member/Reminders"
+import { MemberAvailability } from "../onboarding/member/Availability"
 import { PRIVACY_POLICY_VERSION } from "../server/client/consent"
 import { applyForPerson, serverAction } from "../server/core"
 import { profilePatch } from "../data/settings"
@@ -32,6 +34,7 @@ function walk(session: ServerSession | null) {
       <OnboardingDraftProvider><Routes>
         <Route path="/welcome/member/invitation" element={<Invitation />} />
         <Route path="/welcome/member/reminders" element={<Reminders />} />
+        <Route path="/welcome/member/availability" element={<MemberAvailability />} />
         <Route path="/welcome/member/done" element={<Done />} />
         <Route path="*" element={<p>elsewhere</p>} />
       </Routes></OnboardingDraftProvider>
@@ -88,6 +91,9 @@ describe("officer onboarding on the server", () => {
     expect(screen.getByTestId("sample-subject").textContent).toBe(subject)
     expect(mail.textContent).toContain("Hi Maya,")
 
+    // Availability (required, 2026-12-12): Maya's usual times from the sample club are already marked, so Continue goes on.
+    await press("Continue")
+    await screen.findByRole("heading", { name: availabilityCopy.title })
     await press("Continue")
     await screen.findByText(onboardingCopy.member.done.joinedTitle)
     await waitFor(() => expect(maya().setupCompletedOn).not.toBeNull())

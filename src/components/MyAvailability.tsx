@@ -32,17 +32,33 @@ type Saved = Pick<Person, "freeSlots" | "weeklyAvailabilityHistory" | "availabil
 
 const sameSet = (a: Set<string>, b: Set<string>) => a.size === b.size && [...a].every(x => b.has(x))
 
+/** Whether a person has at least one usual (every-week) half hour on the grid, as of `today`: what onboarding requires (Juanxi 2026-12-12). */
+export const hasWeeklyAvailability = (p: Pick<Person, "freeSlots" | "weeklyAvailabilityHistory">, today: string) =>
+  slotsToCells(weeklySlotsOn(p as Person, today)).size > 0
+
+export interface MyAvailabilityProps {
+  /**
+   * Onboarding's required availability step (Juanxi 2026-12-12): the grid is editable from the start and changes apply to Every week.
+   * The week arrows, Every week / Only this week and Edit / Done are hidden; Weekday evenings, Clear and Undo stay. The person's own
+   * seat saves only its weekly times (saveProfile with fieldsOnly), so the rest of their setup is still saved once, on the last screen.
+   */
+  onboarding?: boolean
+  /** Whose times: the viewer by default. The local member preview passes the previewed officer and the club's invite code. */
+  personId?: string
+  invite?: string
+}
+
 /**
  * My availability (Meeting time v6, option C, Juanxi 2026-12-02). The grid is view-only until Edit. Edit shows
  * Every week / Only this week (always starting on Every week), Weekday evenings, Clear (asked first) and Undo.
  * Every-week time is teal, only-this-week time is purple, and a usual half hour taken off this week is an empty cell
  * with a teal edge. Only this week draws a dashed purple frame that names the week.
  */
-export function MyAvailability() {
+export function MyAvailability({ onboarding = false, personId, invite }: MyAvailabilityProps = {}) {
   const { state, dispatch } = useStore()
-  const me = state.people.find(p => p.id === state.viewerId) ?? state.people[0]
+  const me = state.people.find(p => p.id === (personId ?? state.viewerId)) ?? state.people[0]
   const [week, setWeek] = useState(0)
-  const [editing, setEditing] = useState(false)
+  const [editing, setEditing] = useState(onboarding)
   const [scope, setScope] = useState<"week" | "once">("week")
   const [confirming, setConfirming] = useState(false)
   const [draft, setDraftState] = useState<Draft | null>(null)
@@ -70,8 +86,12 @@ export function MyAvailability() {
   const snapshot = (): Saved => ({ freeSlots: me.freeSlots, weeklyAvailabilityHistory: me.weeklyAvailabilityHistory, availabilityOverrides: me.availabilityOverrides })
   // The weekly times are part of the profile; the one-off times are saved on their own (saveAvailability), each only when it changed.
   const save = (next: Saved) => {
-    if (!sameJson(next.freeSlots, me.freeSlots) || !sameJson(next.weeklyAvailabilityHistory ?? [], me.weeklyAvailabilityHistory ?? []))
-      dispatch({ type: "saveProfile", personId: me.id, patch: { ...profilePatch(me), freeSlots: next.freeSlots, weeklyAvailabilityHistory: next.weeklyAvailabilityHistory ?? [] } })
+    if (!sameJson(next.freeSlots, me.freeSlots) || !sameJson(next.weeklyAvailabilityHistory ?? [], me.weeklyAvailabilityHistory ?? [])) {
+      const weekly = { freeSlots: next.freeSlots, weeklyAvailabilityHistory: next.weeklyAvailabilityHistory ?? [] }
+      dispatch(onboarding && me.id === state.viewerId
+        ? { type: "saveProfile", personId: me.id, fieldsOnly: true, patch: weekly }
+        : { type: "saveProfile", personId: me.id, patch: { ...profilePatch(me), ...weekly }, ...(invite ? { invite } : {}) })
+    }
     if (!sameJson(next.availabilityOverrides ?? {}, me.availabilityOverrides ?? {})) dispatch({ type: "saveAvailability", personId: me.id, overrides: next.availabilityOverrides ?? {} })
   }
   /** Saves a changed draft, remembering what was there before so Undo can bring it back. */
@@ -143,14 +163,14 @@ export function MyAvailability() {
 
   return <div className="mt-mine" data-testid="my-availability">
     <div className="mt-tools">
-      <span className="mt-weeknav">
+      {!onboarding && <span className="mt-weeknav">
         <button type="button" className="btn small" disabled={week === 0} onClick={() => { setWeek(week - 1); setConfirming(false) }} aria-label="Previous week">‹</button>
         <span>{weekLabel(start)}</span>
         <button type="button" className="btn small" disabled={week >= 20} onClick={() => { setWeek(week + 1); setConfirming(false) }} aria-label="Next week">›</button>
-      </span>
+      </span>}
       <span className="mt-grow" />
       {/* The week arrows stay alone on the left; Every week / Only this week sits on the right with the edit tools (Juanxi 2026-12-02). */}
-      {editing && <div className="seg" role="group" aria-label="Changes apply to">
+      {editing && !onboarding && <div className="seg" role="group" aria-label="Changes apply to">
         <button type="button" aria-pressed={scope === "week"} onClick={() => { setScope("week"); setConfirming(false) }}>Every week</button>
         <button type="button" aria-pressed={scope === "once"} onClick={() => { setScope("once"); setConfirming(false) }}>Only this week</button>
       </div>}
@@ -159,7 +179,7 @@ export function MyAvailability() {
         <button type="button" className="btn small" onClick={() => { if (freeHours(saved) > 0) setConfirming(true) }}>Clear</button>
         <button type="button" className="btn small" disabled={!history.current.length} onClick={undo}>↶ Undo</button>
       </span>}
-      <button type="button" className={editing ? "btn small btn-primary" : "btn small"} onClick={toEdit}>{editing ? "Done" : "Edit"}</button>
+      {!onboarding && <button type="button" className={editing ? "btn small btn-primary" : "btn small"} onClick={toEdit}>{editing ? "Done" : "Edit"}</button>}
     </div>
     {confirming && <div className="mt-confirm" role="alertdialog" aria-label="Confirm clear" data-testid="mt-clear-confirm">
       <span className="small">{scope === "week"
@@ -201,6 +221,6 @@ export function MyAvailability() {
         </div>)}
       </div>
     </div>
-    <div className="mt-keys" aria-hidden="true"><span><i className="w" /> Every week</span><span><i className="o" /> Only this week</span><span><i className="f" /> Usually available, off this week</span></div>
+    <div className="mt-keys" aria-hidden="true"><span><i className="w" /> Every week</span>{!onboarding && <><span><i className="o" /> Only this week</span><span><i className="f" /> Usually available, off this week</span></>}</div>
   </div>
 }

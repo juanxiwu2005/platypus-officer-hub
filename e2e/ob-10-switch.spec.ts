@@ -114,6 +114,8 @@ for (const door of ["Settings → Open officer preview", "/join", "/welcome/clas
     else await page.goto(`/#${door}${query}`)
     await expect(page).toHaveURL(/#\/welcome\/member\/invitation\?invite=/)
     await next(page).click(); await next(page).click()                            // invitation, reminders (no Busy weeks: DECISIONS §9b)
+    await expect(page).toHaveURL(/#\/welcome\/member\/availability$/)
+    await next(page).click()                                                       // availability (required since 2026-12-12)
     await expect(page).toHaveURL(/#\/welcome\/member\/done$/)
     await page.getByRole("button", { name: c.member.done.cta }).click()
     await expect(page).toHaveURL(/#\/tasks/)

@@ -3,7 +3,7 @@ import { expect, test, type Page } from "@playwright/test"
 import { readFileSync } from "node:fs"
 import { onboardingCopy as c } from "../src/onboarding/copy"
 import { ask, closeRail } from "./helpers"
-import { nameStandardOfficers } from "./setupHelpers"
+import { markAvailability, nameStandardOfficers } from "./setupHelpers"
 
 // Phase 3 research log (docs/PHASE3_DATA_DICTIONARY.md): a short participant session, then Export my data.
 // The exported file must hold every step below, in order, with real and increasing times. Nothing leaves the browser:
@@ -32,7 +32,7 @@ async function session(page: Page) {
   await page.goto("/#/start")
   await expect(page.getByRole("heading", { level: 1, name: "What's your club called?" })).toBeVisible()
   await page.getByLabel(c.founder.name.field).fill("Fictional Lantern Society")
-  // The ob-7 founder flow: Mission, Start, Work groups, Who does what (Continue creates the club), Invite, Ready.
+  // The ob-7 founder flow: Mission, Start, Work groups, Who does what (Continue creates the club), Availability (2026-12-12), Invite, Ready.
   await page.getByRole("button", { name: c.next, exact: true }).click()
   await page.getByRole("button", { name: c.founder.mission.presets[0] }).click()
   await page.getByRole("button", { name: c.next, exact: true }).click()
@@ -42,6 +42,7 @@ async function session(page: Page) {
   // Standard officers start with empty seats (ob-7); naming them gives the reminder below an officer to reach.
   await nameStandardOfficers(page)
   await next(page)
+  await markAvailability(page)
   await expect(page.getByRole("heading", { level: 1, name: c.founder.invite.title })).toBeVisible()
   await page.getByRole("button", { name: c.next, exact: true }).click()
   await page.getByRole("button", { name: c.founder.ready.today }).click()
