@@ -193,6 +193,16 @@ describe("shared club member snapshot", () => {
     expect(JSON.stringify(view)).not.toMatch(/incoming-working|Public team evidence|Private event plan/)
   })
 
+  it("shows every current member's email to every member, the next officer included; phones stay with current officers", async () => {
+    const state = act(oldSeason(fixture()), { kind: "setIncoming", roleId: "r-fin", successor: { kind: "new", name: "Taylor Example", email: "taylor@gmail.com" } })
+    const incoming = incomingFor(state, "r-fin")!
+    const officer = await load(state, "sam")
+    for (const p of state.people) expect(member(officer, p.id).email).toBe(p.email)
+    const next = await load(state, incoming)
+    expect(member(next, "maya")).toMatchObject({ email: "maya.chen@example.org", phone: "" })
+    expect(member(next, "alex").email).toBe("alex.rivera@example.org")
+  })
+
   it("retains private data on role and directory writes from a smaller projection", () => {
     const state = fixture()
     state.org.settings.permissions = { "roles.edit": ["r-mkt"] }

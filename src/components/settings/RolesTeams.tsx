@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react"
 import { createPortal } from "react-dom"
 import { useStore } from "../../data/store"
+import { useServerSession } from "../../server/session"
 import type { Person, Role, WorkflowTeam } from "../../data/types"
 import { MAX_DUTIES, dutiesOf } from "../../data/structure"
 import { addRole, asuDigits, bossTitle, canAddRole, canRemoveRole, holderOf, patchRole, removeRole, reportsToChoices, type PersonPatch } from "../../data/roleEdits"
@@ -148,6 +149,7 @@ function RoleInspector({ role, roles, people, teams, teamId, onRoles, onVicePres
   readOnly: boolean; fieldError: FieldError; onRemoved: () => void; tools?: (roleId: string) => ReactNode
 }) {
   const { state } = useStore()
+  const server = useServerSession()
   const [confirmVicePresident, setConfirmVicePresident] = useState(false)
   const vicePresidentButton = useRef<HTMLButtonElement>(null)
   const cancelDesignation = useRef<HTMLButtonElement>(null)
@@ -166,6 +168,8 @@ function RoleInspector({ role, roles, people, teams, teamId, onRoles, onVicePres
   const removable = canRemoveRole(role, people) && !used
   const errorOf = (field: string) => errorProps(fieldError, person?.id, field).props
   const title = role.displayName.trim() || "Untitled role"
+  // On the server an officer who has joined has their sign-in email here (src/server/core.ts withAccountEmail): not edited by others.
+  const signInEmail = !!server && !!person && !!state.people.find(p => p.id === person.id)?.setupCompletedOn
 
   if (readOnly) return <>
     <h3 id="rt-inspector-title" className="rt-inspector-title">{title}</h3>
@@ -192,8 +196,10 @@ function RoleInspector({ role, roles, people, teams, teamId, onRoles, onVicePres
       : <div className="rt-field" data-testid="role-team"><span className="cap">Team</span><p>{teamLine}</p></div>}
     <label>Reports to<select aria-label="Reports to" value={role.reportsToId ?? ""} onChange={e => onRoles(patchRole(roles, role.id, { reportsToId: e.target.value || null }), true)}><option value="">Nobody (top)</option>{reportsToChoices(roles, role.id).map(x => <option key={x.id} value={x.id}>{x.displayName}</option>)}</select></label>
     {person && <>
-      <label>Email<input type="email" value={person.email} maxLength={120} {...errorOf("email")} onChange={e => onPerson(person.id, { email: e.target.value })} /></label>
-      <FieldMessage fieldError={fieldError} personId={person.id} field="email" />
+      {signInEmail
+        ? <Field label="Sign-in email">{person.email || "—"}</Field>
+        : <><label>Email<input type="email" value={person.email} maxLength={120} {...errorOf("email")} onChange={e => onPerson(person.id, { email: e.target.value })} /></label>
+          <FieldMessage fieldError={fieldError} personId={person.id} field="email" /></>}
       <div className="rt-pair">
         <label>Phone<input type="tel" value={person.phone} maxLength={18} {...errorOf("phone")} onChange={e => onPerson(person.id, { phone: e.target.value })} /></label>
         <label>ASU ID<input type="text" inputMode="numeric" maxLength={10} value={person.asuId ?? ""} {...errorOf("asuId")} onChange={e => onPerson(person.id, { asuId: asuDigits(e.target.value) })} /></label>

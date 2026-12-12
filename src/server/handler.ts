@@ -3,7 +3,7 @@ import "../data/runFlow" // Register the event editor reducer in this server ent
 import type { DemoState } from "../data/types"
 import type { TestToolKind } from "../data/store"
 import type { ActionsResponse, BootstrapResponse, ClubError, ClubErrorReason, ClubSnapshot, LoadResponse, MeResponse, SeatsResponse, TestToolResponse } from "./contract"
-import { actorFor, applyForPerson, catchUpToday, claimableSeat, dateIn, DEFAULT_TIME_ZONE, mayTestViewAs, mayUseTestTools, moveClubClock, newClub, personalize, rebuildClub, validActions, type Actor, type TestGate } from "./core"
+import { actorFor, applyForPerson, catchUpToday, claimableSeat, dateIn, DEFAULT_TIME_ZONE, mayTestViewAs, mayUseTestTools, moveClubClock, newClub, personalize, rebuildClub, validActions, withAccountEmail, type Actor, type TestGate } from "./core"
 import type { SubmissionHistoryFile, SubmissionHistoryPage } from "../taskDetails/contracts"
 import { validAttachment } from "../taskDetails/data"
 import { fallbackHistorySource, HISTORY_PAGE_SIZE, historyAuthority, memberReadScope, parseHistoryRead, type HistoryRead, type HistorySource } from "./taskSubmissionHistory"
@@ -154,7 +154,7 @@ export async function handleClub(req: ClubRequest, db: ClubDb): Promise<Reply> {
         : (await db.memberships(user.id)).map(member => ({ ...member, club: undefined }))
       const member = memberships.find(row => row.club_id === preferred) ?? memberships[0]
       if (!member) return ok({ ok: true, email: user.email, snapshot: null } satisfies BootstrapResponse)
-      const loaded = await loadForMember(req, db, user.id, member, actor => note(member.person_id, [], actor), { initial: member.club })
+      const loaded = await loadForMember(req, db, user, member, (actor, actions) => note(member.person_id, actions, actor), { initial: member.club })
       if (!loaded) return fail("busy")
       if (loaded === "refused") return fail("not_member")
       return ok({ ok: true, email: user.email, snapshot: snapshot(loaded.row, user.id, member.person_id, gateFor(req, loaded.row), loaded.actor, req.now, db) } satisfies BootstrapResponse)
@@ -178,7 +178,7 @@ export async function handleClub(req: ClubRequest, db: ClubDb): Promise<Reply> {
         member = await db.membership(user.id, clubId)
       }
       if (!member) return fail("not_member")
-      const loaded = await loadForMember(req, db, user.id, member, actor => note(member.person_id, [], actor), { actAs })
+      const loaded = await loadForMember(req, db, user, member, (actor, actions) => note(member.person_id, actions, actor), { actAs })
       if (!loaded) return fail("busy")
       if (loaded === "refused") return fail("not_member")
       if (canCheckVersion && since === loaded.row.version && (!seat || seat === member.person_id)) {
@@ -252,7 +252,8 @@ export async function handleClub(req: ClubRequest, db: ClubDb): Promise<Reply> {
       if (!club.ok) return fail("invalid")
       // One club per account: checked here first, and again by create_club in the same transaction as the insert.
       if ((await db.memberships(user.id)).length) return fail("already_in_other_club")
-      const state = stampAutomaticActivation(null, club.state, req.now)
+      // The founder's email in the club is their sign-in email.
+      const state = stampAutomaticActivation(null, withAccountEmail(club.state, club.personId, user.email), req.now)
       const created = await db.createClub(user.id, club.name, club.invite, club.personId, state)
       if (created.outcome !== "created") return fail(created.outcome)
       // A new club is never a test club: the owner marks one in the database.
@@ -274,8 +275,13 @@ export async function handleClub(req: ClubRequest, db: ClubDb): Promise<Reply> {
       const joined = db.bootstrapMemberships ? (await db.bootstrapMemberships(user.id)).find(row => row.club_id === club.id) : undefined
       const current = db.bootstrapMemberships ? joined?.club : await db.loadClub(club.id)
       const member = db.bootstrapMemberships ? joined : await db.membership(user.id, club.id)
-      if (!current || member?.person_id !== person || !current.state.people.some(entry => entry.id === person)) return fail("not_member")
-      return ok({ ok: true, snapshot: snapshot(current, user.id, person, gateFor(req, current), { ok: true, personId: person }, req.now, db) })
+      if (!current || !member || member.person_id !== person || !current.state.people.some(entry => entry.id === person)) return fail("not_member")
+      // The claimed seat takes the account's sign-in email (saved like a load). Should that save lose every race, the club opens
+      // as it is and the next load saves the email.
+      const synced = await loadForMember(req, db, user, member, (actor, actions) => note(person, actions, actor), { initial: current })
+      if (synced === "refused") return fail("not_member")
+      const row = synced?.row ?? current
+      return ok({ ok: true, snapshot: snapshot(row, user.id, person, gateFor(req, row), { ok: true, personId: person }, req.now, db) })
     }
     case "test_reset": case "test_fresh": case "test_clock":
       return testTool(req, db, user.id)
@@ -318,18 +324,29 @@ async function testTool(req: ClubRequest, db: ClubDb, userId: string): Promise<R
   return fail("busy")
 }
 
-/** Verify the bound seat and compute the authorized view while loading or advancing the club date. */
-async function loadForMember(req: ClubRequest, db: ClubDb, userId: string, member: MemberRow, audit: (actor: Actor) => AuditNote,
+/** The audit name of the sign-in email sync that a load may save (an action type name, never the email itself). */
+export const ACCOUNT_EMAIL_SYNC = "syncAccountEmail"
+
+/**
+ * Verify the bound seat and compute the authorized view while loading or advancing the club date. The account's own seat also takes
+ * its sign-in email here (withAccountEmail), so a member's email in the club always matches the account they sign in with.
+ */
+async function loadForMember(req: ClubRequest, db: ClubDb, user: { id: string; email: string | null }, member: MemberRow,
+  audit: (actor: Actor, actions: string[]) => AuditNote,
   { initial, actAs }: { initial?: ClubRow; actAs?: string }): Promise<{ row: ClubRow; actor: Actor } | "refused" | null> {
+  const userId = user.id
   const own: Actor = { ok: true, personId: member.person_id }
   let seen: Actor = own
+  let synced = false
   const result = await saveWith(db, member.club_id, (state, row) => {
     if (!row.state.people.some(person => person.id === member.person_id)) return null
     const actor = actorFor(state, member.person_id, actAs, gateFor(req, row))
     // An unavailable test viewer falls back to the account's real seat on a read.
     seen = actor.ok ? actor : own
-    return state
-  }, req.now, () => audit(seen), {
+    const next = withAccountEmail(state, member.person_id, user.email)
+    synced = next !== state
+    return next
+  }, req.now, () => audit(seen, synced ? [ACCOUNT_EMAIL_SYNC] : []), {
     initial, stillAuthorized: async () => (await db.membership(userId, member.club_id))?.person_id === member.person_id,
   })
   if (!result || typeof result === "string") return result === "revoked" ? "refused" : result
