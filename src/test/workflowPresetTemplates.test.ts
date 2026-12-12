@@ -28,6 +28,16 @@ describe("preset event workflows", () => {
     }
   })
 
+  it("gives every task to its team lead, not a fixed role, and keeps its days of work", () => {
+    for (const template of presetWorkflowTemplates(club())) {
+      for (const step of template.versions[0].steps) {
+        expect(step.teamDefaultOwner, `${template.id} ${step.key}`).toBe(true)
+        expect(step.ownerRoleId, `${template.id} ${step.key}`).toBeUndefined()
+        expect(step.estDays, `${template.id} ${step.key}`).toBeGreaterThan(0)
+      }
+    }
+  })
+
   it("puts each club task on a deadline group and keeps school deadlines on their rules", () => {
     for (const template of presetWorkflowTemplates(club())) {
       const { steps, milestoneGraph: graph } = template.versions[0]

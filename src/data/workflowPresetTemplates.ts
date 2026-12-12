@@ -11,8 +11,8 @@ import { WORKFLOW_PRESET_TEAMS } from "./workflowTeamDefaults"
  * cover most club events. Fundraising is a template question ("collects money"), not its own template.
  *
  * Data only: each template is an ordinary custom workflow built with the existing milestone and deadline-group helpers.
- * Teams follow the club's preset team slots; each task is owned by the club's first role with its function, else by its
- * team's default owner. School rule IDs in `source` (like R004-039) come from the ASU rules review
+ * Teams follow the club's preset team slots; every task is owned by its team's default owner (the team lead), never by a
+ * fixed role (Juanxi, 2026-12-12). School rule IDs in `source` (like R004-039) come from the ASU rules review
  * (asu-rules-review/rules.json); `ruleIds` only use the rule engine's own rules, so only the three tasks with a school
  * deadline are school-required.
  */
@@ -268,13 +268,12 @@ export function presetWorkflowContent(s: DemoState, definition: PresetDefinition
     const team = teamFor(s, task.team)
     if (!team) return null
     stepTeams[task.key] = team
-    const role = s.roles.find(item => item.fn === task.fn && item.fn !== "advisor")
     const school = task.ruleStep ? ruleSource(task.ruleStep) : undefined
     steps.push({
       key: task.key,
       title: task.title,
       fn: task.fn,
-      ...(role ? { ownerRoleId: role.id } : { teamDefaultOwner: true as const }),
+      teamDefaultOwner: true,
       phase: school?.phase ?? phaseOf(task),
       placement: { branchId: branchFor(task, school?.phase ?? phaseOf(task)), order },
       ...(school ? { anchor: structuredClone(school.anchor), ruleIds: [...school.ruleIds!] } : {}),
