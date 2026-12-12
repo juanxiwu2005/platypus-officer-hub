@@ -27,6 +27,24 @@ export const PLAYBOOK_SCOPES: { id: PlaybookScope; label: string }[] = [
 export const DEFAULT_SCOPE: PlaybookScope = "both"
 export const isScope = (value: unknown): value is PlaybookScope => PLAYBOOK_SCOPES.some(scope => scope.id === value)
 
+/**
+ * The "Show" choice is a viewer preference, not club data (Juanxi, 2026-12-12): every Playbook visit starts at "Our club + Our
+ * community" until the viewer picks another, and then at their last pick. Kept per browser and per person in localStorage.
+ */
+export const SCOPE_KEY_PREFIX = "platypus.v1.playbookScope."
+const scopeStorage = (): Pick<Storage, "getItem" | "setItem"> | null => { try { return window.localStorage } catch { return null } }
+
+export function readScope(personId: string, storage = scopeStorage()): PlaybookScope {
+  try {
+    const stored = storage?.getItem(SCOPE_KEY_PREFIX + personId)
+    return isScope(stored) ? stored : DEFAULT_SCOPE
+  } catch { return DEFAULT_SCOPE }
+}
+
+export function saveScope(personId: string, scope: PlaybookScope, storage = scopeStorage()) {
+  try { storage?.setItem(SCOPE_KEY_PREFIX + personId, scope) } catch { /* Unavailable storage: the pick lasts for this visit. */ }
+}
+
 export interface CommunityAnswer {
   id: string
   /** "rule": a summary of an ASU policy record; "experience": general advice from the Platypus team or an approved club. */

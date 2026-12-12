@@ -2,9 +2,12 @@
    Details, so it loads with the lazy Playbook chunk only. Tokens only. Community rows reuse the club rows' layout
    (pb-01-playbook.css); their answers are read-only text, not buttons. */
 
-/* "Show: Our club / Our community / both", beside Import and Add experience. */
+/* "Show: Our club / Our community / both" on the left of the head's actions; Review submissions, Import handoff and Add
+   experience right-aligned (Juanxi, 2026-12-12), also when the actions wrap under the title. */
 .pb-scope { display: inline-flex; align-items: center; gap: var(--s3); font-size: var(--fs-base); color: var(--muted); }
 .pb-scope select { font: inherit; color: var(--ink); }
+.page-actions:has(> .pb-head-buttons) { flex: 1 1 auto; }
+.pb-head-buttons { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--control-gap); margin-left: auto; }
 
 /* The tag sits where a club row shows "New". */
 .pb-tag-community { grid-area: new; padding: 0 var(--s3); border-radius: var(--r-pill); background: var(--surface-2); color: var(--muted); font-size: var(--fs-sm); font-weight: 600; white-space: nowrap; }

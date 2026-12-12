@@ -5,7 +5,7 @@ import App from "../App"
 import { StoreProvider, useStore } from "../data/store"
 import { seedDemo } from "../data/seed"
 import { ASU_PLAYBOOK } from "../data/asuPlaybook"
-import { communityQuestions, similarCommunityQuestions } from "../data/community"
+import { communityQuestions, readScope, SCOPE_KEY_PREFIX, similarCommunityQuestions } from "../data/community"
 import { changePlaybook, MAX_ANSWER_TEXT, MAX_QUESTION_TEXT, PLAYBOOK_CATEGORIES, playbookOf } from "../data/playbook"
 import { policySourceById } from "../data/policyCatalog"
 import type { DemoState } from "../data/types"
@@ -56,9 +56,10 @@ describe("the preset ASU Playbook", () => {
 })
 
 describe("Show: Our club / Our community / both", () => {
-  it("a club with its own questions starts with them; the menu adds the community, read-only", async () => {
+  it("starts at both, and the menu narrows to the club or to the read-only community", async () => {
     await open(seedDemo(undefined, "v2"))
-    expect(scope().value).toBe("club")
+    expect(scope().value).toBe("both")
+    fireEvent.change(scope(), { target: { value: "club" } })
     expect(screen.queryAllByTestId("pb-community-question")).toHaveLength(0)
     expect(screen.getAllByTestId("pb-question").length).toBeGreaterThan(0)
 
@@ -89,6 +90,29 @@ describe("Show: Our club / Our community / both", () => {
     expect(screen.getAllByTestId("pb-community-question").length).toBeGreaterThan(0)
     fireEvent.change(scope(), { target: { value: "club" } })
     expect(screen.queryAllByTestId("pb-community-question")).toHaveLength(0)
+  })
+
+  it("remembers each viewer's last pick in this browser", async () => {
+    const s = seedDemo(undefined, "v2")
+    await open(s)
+    fireEvent.change(scope(), { target: { value: "community" } })
+    expect(window.localStorage.getItem(SCOPE_KEY_PREFIX + s.viewerId)).toBe("community")
+    cleanup()
+    await open(s)
+    expect(scope().value).toBe("community")
+    cleanup()
+    const other = s.people.find(person => person.id !== s.viewerId)?.id ?? "someone-else"
+    expect(readScope(other)).toBe("both")
+    window.localStorage.setItem(SCOPE_KEY_PREFIX + s.viewerId, "nonsense")
+    expect(readScope(s.viewerId)).toBe("both")
+  })
+
+  it("keeps Show on the left and the action buttons together on the right", async () => {
+    await open(seedDemo(undefined, "v2"))
+    const actions = document.querySelector(".page-actions") as HTMLElement
+    const buttons = within(actions).getByTestId("pb-add-open").closest(".pb-head-buttons")
+    expect(buttons?.parentElement).toBe(actions)
+    expect(buttons?.contains(scope())).toBe(false)
   })
 })
 

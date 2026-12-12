@@ -11,6 +11,11 @@ import type { DemoState } from "../src/data/types"
 
 test.beforeEach(async ({ page }) => {
   await page.route("**/api/**", route => route.fulfill({ status: 503, json: { configured: false } }))
+  // These tests count and page through the club's own questions, so every demo seat starts on "Our club"; the default of
+  // "Our club + Our community" and the remembered pick are covered in src/test/playbookCommunity.test.tsx.
+  await page.addInitScript(() => {
+    for (const id of ["alex", "maya", "jordan", "sam", "priya"]) localStorage.setItem(`platypus.v1.playbookScope.${id}`, "club")
+  })
 })
 
 const FUNDING_Q = "How far ahead must an event funding request go in?"
