@@ -244,7 +244,7 @@ describe("the universal task page and edit drawer", () => {
   it("lets the president assign a task through Edit without showing a parallel assign menu", async () => {
     await show(fixture({ status: "unclaimed", ownerId: null }, "alex"))
     expect(screen.getByRole("button", { name: "I've got it" })).toBeTruthy()
-    fireEvent.click(screen.getByRole("button", { name: "Edit", exact: true }))
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }))
     const editor = within(screen.getByTestId("task-edit"))
     fireEvent.change(editor.getByTestId("owner-select"), { target: { value: "sam" } })
     fireEvent.click(editor.getByRole("button", { name: "Save changes" }))
@@ -255,7 +255,7 @@ describe("the universal task page and edit drawer", () => {
     const s = teamLeadFixture("jordan")
     const node = s.nodes.find(n => n.eventId === "led-1" && n.teamId === operationsId(s) && n.ownerId === "jordan")!
     await showNode(s, node.id)
-    fireEvent.click(screen.getByRole("button", { name: "Edit", exact: true }))
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }))
     const editor = within(screen.getByTestId("task-edit"))
     const select = editor.getByTestId("owner-select")
     const options = within(select).getAllByRole("option").map(o => o.getAttribute("value"))
@@ -265,9 +265,9 @@ describe("the universal task page and edit drawer", () => {
     fireEvent.click(editor.getByRole("button", { name: "Save changes" }))
     await waitFor(() => expect(store.state.nodes.find(n => n.id === node.id)).toMatchObject({ ownerId: "priya", status: "accepted" }))
     const handed = store.state; cleanup(); await showNode({ ...handed, viewerId: "priya" }, node.id)
-    expect(screen.queryByRole("button", { name: "Edit", exact: true })).toBeNull()
+    expect(screen.queryByRole("button", { name: "Edit" })).toBeNull()
     cleanup(); await showNode({ ...s, nodes: s.nodes.map(n => n.id === node.id ? { ...n, status: "done" } : n) }, node.id)
-    expect(screen.queryByRole("button", { name: "Edit", exact: true })).toBeNull()
+    expect(screen.queryByRole("button", { name: "Edit" })).toBeNull()
   })
   it("lets active teammates submit event work and keeps standalone task completion scoped", async () => {
     await show(fixture({}, "sam"))
