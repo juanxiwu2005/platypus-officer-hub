@@ -297,6 +297,22 @@ export function OneClub({ email, join, onOpen, onSignOut }: { email: string | nu
   </AuthLayout>
 }
 
+/**
+ * An invite link opened by an account that already holds a seat in that club (for example its president testing the link): say
+ * so, instead of opening the club without a word. Sign out leads back to the club's seats for the officer's own account.
+ */
+export function AlreadyMember({ email, club, role, onOpen, onSignOut }: { email: string | null; club: string | null; role: string | null; onOpen: () => void; onSignOut: () => void }) {
+  const name = club ?? c.alreadyMember.clubFallback
+  return <AuthLayout title={club ? fill(c.alreadyMember.title, { club }) : c.alreadyMember.titleFallback}
+    below={email ? <span className="server-email">{fill(c.account.label, { email })}</span> : undefined}>
+    <p role="alert" className="server-lead" data-testid="already-member">{role ? fill(c.alreadyMember.body, { club: name, role }) : fill(c.alreadyMember.bodyNoRole, { club: name })}</p>
+    <div className="server-actions">
+      <button type="button" className="btn btn-primary server-submit" onClick={onOpen} data-testid="open-my-club">{c.alreadyMember.open}</button>
+      <button type="button" className="btn server-submit" onClick={onSignOut} data-testid="already-member-sign-out">{c.alreadyMember.signOut}</button>
+    </div>
+  </AuthLayout>
+}
+
 /** An invite link: the club's name and its open officer seats. Signed out, Continue leads to the account screens. */
 export function JoinSeats({ seats, person, error, signedIn, email, onPick, onContinue, onSkip, onSignOut }: {
   seats: SeatsResponse; person: string | null; error: string | null; signedIn: boolean; email: string | null

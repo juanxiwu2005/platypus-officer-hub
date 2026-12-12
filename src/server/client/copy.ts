@@ -105,6 +105,15 @@ export const serverCopy = {
     open: "Open my club",
     pick: "Choose your position.",
   },
+  alreadyMember: {
+    title: "You're already in {club}",
+    titleFallback: "You're already in this club",
+    body: "You're already in {club} as {role}. To join as another officer, sign out and open the link with that officer's account.",
+    bodyNoRole: "This account is already in {club}. To join as another officer, sign out and open the link with that officer's account.",
+    clubFallback: "this club",
+    open: "Open my club",
+    signOut: "Sign out",
+  },
   oneClub: {
     title: "You already have a club",
     join: "This account already belongs to a club. For now, an account can be in only one club. To join this club, sign out and use another email.",
