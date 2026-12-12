@@ -59,8 +59,8 @@ test("Settings → Open officer preview opens the member walkthrough (ob-6), whi
   await expect(page.getByRole("navigation", { name: "Sections" })).toHaveCount(0)
   await expect(page.getByTestId("member-strip")).toContainText("Previewing as Maya Chen")
   const was = await page.evaluate(() => JSON.parse(localStorage.getItem("platypus.v1.demo")!).people.find((p: { id: string }) => p.id === "maya"))
+  await page.getByTestId("agree-policy").check(); await page.getByTestId("agree-emails").check()   // consent on the Invitation (2026-12-12)
   await page.getByRole("button", { name: c.next, exact: true }).click()
-  await page.getByRole("radio", { name: "Email" }).check()
   await page.getByRole("radio", { name: "Morning" }).check()
   await page.getByRole("button", { name: c.next, exact: true }).click()
   // DECISIONS §9b / §11.4: no Busy weeks screen; Done follows Reminders.
@@ -218,7 +218,7 @@ for (const width of [375, 390, 768]) {
     await expect(settings.getByRole("link", { name: "Open officer preview", exact: true })).toBeVisible()
     await page.screenshot({ path: `output/playwright/wp04-settings-${width}-${info.project.name}.png`, fullPage: true })
     await activate(settings.getByRole("link", { name: "Open officer preview", exact: true }))
-    await expect(page.getByTestId("role-card")).toBeVisible()
+    await expect(page.getByTestId("invite-line")).toBeVisible()
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1)
   })
 }
@@ -258,8 +258,8 @@ test("Settings and officer setup keep drafts and report browser storage failure 
   await page.getByTestId("people-settings").getByRole("link", { name: "Open officer preview", exact: true }).click()
   await blockWrites(true)
   // The member walkthrough keeps its choices in this tab and saves only on Done, which says when the browser refuses the save.
+  await page.getByTestId("agree-policy").check(); await page.getByTestId("agree-emails").check()
   await page.getByRole("button", { name: c.next, exact: true }).click()
-  await page.getByRole("radio", { name: "Email" }).check()
   await page.getByRole("button", { name: c.next, exact: true }).click()   // Reminders is the last question (Busy weeks removed, DECISIONS §9b)
   await expect(page.getByTestId("save-refused")).toContainText(c.member.done.storageFailed)
   expect(await page.evaluate(() => localStorage.getItem("platypus.v1.demo"))).toBe(savedClub)

@@ -58,7 +58,6 @@ const ALLOWED: Record<string, string> = {
   "src/styles.css|.ask-form textarea": "the Ask composer: a multi-line message box, not a form field",
   "src/styles.css|.owner-picker input": "the inner field of a composite picker; its wrapper takes the field size",
   "src/styles/ch-01-cheers.css|.ch-field select": "the inner menu of a composite field; its wrapper takes the field size",
-  "src/styles/ob-07-member-invitation.css|.ob-m-opt input": "a radio inside a whole-row option",
   "src/styles/ob-07-member-invitation.css|.ob-m-seg input": "an invisible radio over a segment",
   "src/styles/ob-10-setup.css|.ob7-group input": "a work-group name edited in place at heading size, like the workflow title",
   "src/styles/ob-10-setup.css|.ob7-message textarea": "the invitation message: a multi-line message box, not a form field",

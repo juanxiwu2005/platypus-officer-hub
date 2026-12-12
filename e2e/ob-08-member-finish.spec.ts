@@ -16,6 +16,8 @@ const words = (page: Page) => page.evaluate(() => {
 })
 const club = (page: Page) => page.evaluate(() => JSON.parse(localStorage.getItem("platypus.v1.demo") ?? "null") as { viewerId: string; today: string; org: { inviteCode: string }; people: Record<string, unknown>[]; nodes: { id: string; title: string; ownerId: string | null; status: string; clubDeadline: string | null }[] })
 const cont = (page: Page) => page.getByRole("button", { name: "Continue" }).click()
+/** The Invitation's two consent boxes (local preview, 2026-12-12): ticked before its Continue. */
+const agree = async (page: Page) => { await page.getByTestId("agree-policy").check(); await page.getByTestId("agree-emails").check() }
 /** Start a recorded walkthrough, then jump to the member preview (the founder screens are other packages). */
 const begin = async (page: Page) => {
   await page.goto(WELCOME_ON)
@@ -23,12 +25,13 @@ const begin = async (page: Page) => {
   // The start route creates the attempt before navigating here; do not unmount it by jumping ahead.
   await expect(page).toHaveURL(/#\/welcome\/founder\/name$/)
   await page.evaluate(() => { location.hash = "#/welcome/member/invitation" })
-  await expect(page.getByTestId("role-card")).toBeVisible()
+  await expect(page.getByTestId("consent")).toBeVisible()
 }
 
 test("Busy weeks is gone: its address goes on to Done, no week strip is shown, and the officer's stored weeks are kept", async ({ page }) => {
   await begin(page)
   const was = (await club(page)).people.find(p => p.id === "maya")!
+  await agree(page)
   await cont(page)   // invitation -> reminders
   await cont(page)   // reminders -> done
   await expect(page).toHaveURL(/member\/done$/)
@@ -50,9 +53,8 @@ test("the whole preview: Done saves the officer once, with no ASU ID, keeps the 
   await begin(page)
   const before = await club(page)
   await page.getByLabel("Name").fill("Maya C.")   // on the Invitation since ob-6
+  await agree(page)
   await cont(page)   // invitation -> reminders
-  await page.getByRole("radio", { name: "SMS" }).check()
-  await page.getByLabel("Phone (optional)").fill("480-555-0142")
   await page.getByRole("radio", { name: "Morning" }).check()
   await cont(page)   // reminders -> done
   await expect(page).toHaveURL(/member\/done$/)
@@ -61,7 +63,10 @@ test("the whole preview: Done saves the officer once, with no ASU ID, keeps the 
   const after = await club(page)
   const maya = after.people.find(p => p.id === "maya")!
   const was = before.people.find(p => p.id === "maya")!
-  expect(maya).toMatchObject({ name: "Maya C.", phone: "480-555-0142", channels: ["sms"], remindAt: "morning", busyWeeks: was.busyWeeks })
+  // Email only since 2026-12-12; the phone is set in Settings and stays as it was. The reminder-email consent is saved with its time.
+  expect(maya).toMatchObject({ name: "Maya C.", phone: was.phone, channels: ["email"], remindAt: "morning", busyWeeks: was.busyWeeks })
+  expect(maya.reminderEmailConsent).toMatchObject({ policyVersion: expect.any(String) })
+  expect(Date.parse((maya.reminderEmailConsent as { at: string }).at)).not.toBeNaN()
   // Not asked since ob-6: the officer's career goal, interests and expectations stay as they were.
   expect({ careerGoal: maya.careerGoal, interests: maya.interests, expectations: maya.expectations }).toEqual({ careerGoal: was.careerGoal, interests: was.interests, expectations: was.expectations })
   expect(maya.asuId ?? "").toBe("")
@@ -92,13 +97,26 @@ test("the whole preview: Done saves the officer once, with no ASU ID, keeps the 
   expect(attempt.steps.some(s => s.step === "member.done" && s.event === "complete")).toBe(true)
   expect(calls).toEqual([])
 })
-test("Done does not save a profile that fails the Settings rules, and says so", async ({ page }) => {
+test("Done does not save without the reminder-email consent, and Back returns to the Invitation", async ({ page }) => {
   await page.goto("/#/welcome/member/invitation")
+  await agree(page)
   await cont(page)   // the club exists now
   const before = await club(page)
-  await page.evaluate(k => sessionStorage.setItem(k, JSON.stringify({ v: 1, personId: "maya", email: "maya@gmail.com" })), MEMBER_KEY)
+  await page.evaluate(k => sessionStorage.setItem(k, JSON.stringify({ v: 1, personId: "maya", channel: "email", remindAt: "morning" })), MEMBER_KEY)
   await page.evaluate(() => { location.hash = "#/welcome/member/done" })
-  await expect(page.getByRole("alert")).toContainText("example.org")
+  await expect(page.getByRole("alert")).toContainText("allow reminder emails on the first screen")
+  expect((await club(page)).people).toEqual(before.people)
+  await page.getByRole("button", { name: "Back" }).click()
+  await expect(page).toHaveURL(/member\/invitation$/)
+})
+test("Done does not save a profile that fails the Settings rules, and says so", async ({ page }) => {
+  await page.goto("/#/welcome/member/invitation")
+  await agree(page)
+  await cont(page)   // the club exists now
+  const before = await club(page)
+  await page.evaluate(k => sessionStorage.setItem(k, JSON.stringify({ v: 1, personId: "maya", email: "maya@gmail", emailsAt: new Date().toISOString() })), MEMBER_KEY)
+  await page.evaluate(() => { location.hash = "#/welcome/member/done" })
+  await expect(page.getByRole("alert")).toContainText("valid email")
   await expect(page.getByRole("alert")).toContainText("We couldn't save your choices")
   expect((await club(page)).people).toEqual(before.people)
   expect(await session(page, MEMBER_KEY)).not.toBeNull()   // kept, so Back can fix it
@@ -107,6 +125,7 @@ test("Done does not save a profile that fails the Settings rules, and says so", 
 })
 test("Done with no task for the officer shows the empty line and a Tasks preview line", async ({ page }) => {
   await page.goto("/#/welcome/member/invitation")
+  await agree(page)
   await cont(page)
   await page.getByRole("button", { name: "Back" }).click()
   await page.getByRole("button", { name: "Change" }).click()
@@ -123,6 +142,7 @@ test("Done with no task for the officer shows the empty line and a Tasks preview
 })
 test("Done: the chart box appears with a fade only; with reduced motion it is simply highlighted", async ({ page }) => {
   await page.goto("/#/welcome/member/invitation")
+  await agree(page)
   await cont(page)
   await page.emulateMedia({ reducedMotion: "no-preference" })
   await page.evaluate(() => { location.hash = "#/welcome/member/done" })
@@ -143,7 +163,7 @@ test("Done has no accessibility problems, in light and dark", async ({ page }) =
   }
 })
 test("each screen stays within 40 words you see at once, and nothing overflows the phone", async ({ page }) => {
-  await page.goto("/#/welcome/member/invitation"); await cont(page)
+  await page.goto("/#/welcome/member/invitation"); await agree(page); await cont(page)
   await expect(page).toHaveURL(/member\/reminders$/)
   // Wait for the screen itself: the previous screen's heading is also a visible h1, so counting after `main h1` alone can read Reminders.
   for (const [path, mark] of [["done", "join-chart"]]) {

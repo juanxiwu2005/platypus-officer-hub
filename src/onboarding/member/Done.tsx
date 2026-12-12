@@ -13,11 +13,13 @@ import { StepFooter } from "./invitation/StepFooter"
 import { usePreview } from "./invitation/usePreview"
 import { useStore } from "../../data/store"
 import { useServerSession } from "../../server/session"
+import { PRIVACY_POLICY_VERSION } from "../../server/client/consent"
 
 const c = onboardingCopy.member.done
 
 /**
- * Member screen 3 of 3 (ob-6; Busy weeks removed 2026-12-05): the one place the preview is saved. On arrival the choices made on the earlier screens are checked with the same rules as
+ * Member screen 3 of 3 (ob-6; Busy weeks removed 2026-12-05): the one place the preview is saved: name, email (on the server the
+ * account's verified address), email reminders at the chosen time, and the reminder-email consent with its time (2026-12-12). On arrival the choices made on the earlier screens are checked with the same rules as
  * Settings (validateProfile) and saved once with saveProfile; if they do not pass, nothing is saved and the screen says why.
  * Since ob-6 this is also where a shared invitation link (/join) ends, so a save the browser refuses is said too (as the classic Join page did):
  * the staged choices are kept and Try again saves them. An invitation link records nothing (gate/Redirect.tsx `outside`), so here endWalkthrough
@@ -30,7 +32,7 @@ export function Done() {
   const server = useServerSession() !== null
   const flow = useFlow()
   const navigate = useNavigate()
-  const { state, person, role, stored } = preview
+  const { state, person, role, stored, accountEmail } = preview
   const saved = useRef(false)
   const [failed, setFailed] = useState(false)
   const chart = useRef<HTMLDivElement>(null)
@@ -40,12 +42,18 @@ export function Done() {
     if (!person || !stored) return null
     const extra = readExtra(person.id)
     // Busy weeks are no longer asked for (DECISIONS.md §9b): the person's stored weeks are kept as they are.
+    // Since 2026-12-12: reminders go by email only; on the server the email is the account's verified one (never a typed address);
+    // the reminder-email consent ticked on Invitation is saved with its time and the Privacy Policy version it was given under.
     const patch = previewPatch(person, stored, {
       busyWeeks: person.busyWeeks, careerGoal: extra?.careerGoal ?? person.careerGoal,
       interests: extra?.interests ?? person.interests, expectations: extra?.expectations ?? person.expectations,
+      channels: ["email"],
+      ...(server && accountEmail ? { email: accountEmail } : {}),
+      ...(stored.emailsAt ? { reminderEmailConsent: { at: stored.emailsAt, policyVersion: PRIVACY_POLICY_VERSION } } : {}),
     })
-    return { patch, problem: previewProblem(state.people, person, patch) }
-  }, [person, stored, state.people])
+    const consent = stored.emailsAt ? null : c.consentMissing
+    return { patch, consent, problem: consent ?? previewProblem(state.people, person, patch) }
+  }, [person, stored, state.people, server, accountEmail])
 
   const save = useCallback(() => {
     if (!person || !plan || plan.problem) return
@@ -90,6 +98,6 @@ export function Done() {
           : <article className="ob-m-task"><p>{c.empty}</p><p className="small muted">{c.emptyPreview}</p></article>}
       </div>
     </section>
-    <StepFooter onBack={plan?.problem ? () => { flow?.back() } : undefined} onNext={open} label={c.cta} />
+    <StepFooter onBack={plan?.problem ? () => { if (plan.consent) navigate("/welcome/member/invitation"); else flow?.back() } : undefined} onNext={open} label={c.cta} />
   </div>
 }

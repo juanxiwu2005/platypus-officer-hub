@@ -54,7 +54,7 @@ test("constitution roles and duties flow through the shared setup into saved rol
   // The local preview link opens that officer's setup in the same browser profile.
   await page.goto(`/#/join?invite=${saved.org.inviteCode}&person=${role.holderId}`)
   await expect(page).toHaveURL(/#\/welcome\/member\/invitation\?/)
-  await expect(page.getByTestId("role-card")).toContainText("Leads promotion.")
+  await expect(page.getByTestId("invite-line")).toContainText("Director of Marketing")   // the duties card left the Invitation on 2026-12-12
   await expect(page.getByLabel("Name")).toHaveValue("Sam Okafor")
 })
 
