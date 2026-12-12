@@ -13,6 +13,7 @@ import { sameJson } from "../lib/sameJson"
 import { customConditionsError, workflowQuestionSettingsError } from "../engine/eventQuestions"
 import { resolveTeamTaskOwners, withTeamDefaultForUnsetOwners, withTeamDefaultOwners } from "./teamTaskOwner"
 import { cleanTemplateRouteLinks } from "./routeDependencyCleanup"
+import { presetWorkflowTemplates } from "./workflowPresetTemplates"
 
 /** This built-in identity is scoped by Org.id; user-created templates use generated IDs. */
 export const STANDARD_WORKFLOW_TEMPLATE_ID = "standard-event"
@@ -79,7 +80,9 @@ export function withStandardTemplateName(s: DemoState): DemoState {
 
 /** Read compatibility only: opening Settings must not mutate data or recreate existing event tasks. */
 export function getWorkflowTemplates(s: DemoState): WorkflowTemplate[] {
-  const templates = presetTasksFollowTeamLeads(s, renameOldStandardTemplate(s.org.workflowTemplates ?? []))
+  const stored = presetTasksFollowTeamLeads(s, renameOldStandardTemplate(s.org.workflowTemplates ?? []))
+  // Preset workflows (src/data/workflowPresetTemplates.ts) read in until the club saves them, like the standard template.
+  const templates = [...stored, ...presetWorkflowTemplates(s).filter(preset => !stored.some(template => template.id === preset.id))]
   if (templates.some(template => template.id === STANDARD_WORKFLOW_TEMPLATE_ID)) return copy(templates)
   const steps = withOwners(copy(orgSteps(s)), s.roles)
   const stepTeams = presetWorkflowStepTeams(s, steps)

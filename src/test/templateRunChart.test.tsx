@@ -36,7 +36,9 @@ const appState = (workflow: "v2" | "legacy" = "v2") => ensureWorkflowPresetTeams
 function createRun(state: DemoState, templateId: string, id = "run-1", checks: Record<string, boolean> = allChecks): { state: DemoState; event: Event; nodes: Node[] } {
   const version = findWorkflowTemplateVersion(state, templateId)!
   const human = { date: "2027-04-15", workflowTemplateId: templateId, workflowTemplateVersion: version.version }
-  const op = sanitizeOps([{ ...raw, checks }], state)[0]
+  // With every checklist box ticked, the template's own questions are answered yes too, so every task is generated.
+  const customChecks = checks === allChecks ? Object.fromEntries((version.customConditions ?? []).map(item => [item.id, true])) : {}
+  const op = sanitizeOps([{ ...raw, checks, ...(Object.keys(customChecks).length ? { customChecks } : {}) }], state)[0]
   expect(validateReview(state, op, human)).toBeNull()
   const created = newObjects(state, op, id, human)
   const next = { ...state, events: created.events!, nodes: created.nodes! }
@@ -103,7 +105,7 @@ describe("events created from saved workflow templates draw like the template in
   it("covers every template the default application seed offers", () => {
     const state = appState()
     const templates = getWorkflowTemplates(state)
-    expect(templates.map(template => template.versions.at(-1)?.name)).toEqual(["General event"])
+    expect(templates.map(template => template.versions.at(-1)?.name)).toEqual(["General event", "Social or general meeting", "Showcase or gala", "Competition or hackathon", "Trip, retreat or conference travel"])
     for (const template of templates) expectRunMatchesSettings(state, template.id)
   })
 
