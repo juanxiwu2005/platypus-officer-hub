@@ -2,7 +2,7 @@ import type { Config } from "@netlify/functions"
 import { chatJSON, syncAiBudgetMs } from "../lib/ai.mts"
 import { BadRequest, fail, json, readJSON, str } from "../lib/http.mts"
 import { commandContext, parseCommand } from "../../src/lib/commands.ts"
-import { chatSystemFor, sanitizeCards } from "../../src/lib/chatCards.ts"
+import { chatSystemFor, datesIn, sanitizeCards } from "../../src/lib/chatCards.ts"
 import { RULES } from "../../src/data/rules.ts"
 import { SHARED_POOL } from "../../src/data/sharedPool.ts"
 import { aiSnapshot, formSnapshot, knownDates } from "../../src/lib/aiContext.ts"
@@ -10,6 +10,9 @@ import { cleanData, contextFrom } from "../lib/clean.mts"
 import { cleanPlaybookAsk } from "../../src/lib/playbookAskWire.ts"
 import { isClubQuestion, playbookContextById } from "../../src/lib/playbookAskMatch.ts"
 import { aiAccess } from "../lib/aiAccess.mts"
+import { askSources } from "../lib/knowledge.mts"
+import { cleanPlaybookHits, searchPlaybook } from "../../src/lib/clubKnowledge.ts"
+import { POLICY_SOURCE_COUNT } from "../../src/data/policyCatalog.ts"
 
 /**
  * /api/chat — the single entry point behind the Ask panel (v1.1).
@@ -51,9 +54,16 @@ export default async (req: Request) => {
     const playbookQuestion = asked && server
       ? cleanPlaybookAsk(playbookContextById(server, asked.questionId)) ?? (isClubQuestion(server, asked.questionId) ? null : { ...asked, clubRules: [] })
       : asked
+    // The sources for this message (AI harness, 2026-12-12): the club's Playbook questions closest to it (read from the club's own
+    // Playbook in server mode; in demo mode the browser's checked hits) and the policy archive passages that answer it. A form fill
+    // needs none. The AI may cite only the archive records it was shown, and repeat only the dates written in them.
+    const query = playbookQuestion ? `${message}\n${playbookQuestion.question}` : message
+    const sources = formOnly ? [] : askSources(query, server ? searchPlaybook(server, query) : cleanPlaybookHits(body.playbookHits))
+    const policyIds = [...new Set(sources.filter(x => x.kind === "policy").map(x => x.id))]
+    const sourceDates = [...new Set(sources.filter(x => x.kind === "policy").flatMap(x => datesIn(x.text).flatMap(d => d.key ? [d.key] : [])))]
     const user = formOnly
       ? { message, page: str(body.page, 40), focus, history, clubData: data }
-      : { message, page: str(body.page, 40), focus, history, clubData: data, sharedPool: SHARED_POOL, rules: RULES.map(({ id, short, text }) => ({ id, short, text })), ...(playbookQuestion ? { playbookQuestion } : {}) }
+      : { message, page: str(body.page, 40), focus, history, clubData: data, sharedPool: SHARED_POOL, rules: RULES.map(({ id, short, text }) => ({ id, short, text })), policyArchiveSourceCount: POLICY_SOURCE_COUNT, sources, ...(playbookQuestion ? { playbookQuestion } : {}) }
     const { data: reply, model, provider } = await chatJSON({ task: "chat",
       system: chatSystemFor({ playbookQuestion: !!playbookQuestion, formOnly }),
       user: JSON.stringify(user),
@@ -65,8 +75,8 @@ export default async (req: Request) => {
       // line) and the browser waited for nothing. Stop in time and answer with a clean error; the browser falls back.
       timeoutMs: syncAiBudgetMs(),
     })
-    const cards = sanitizeCards(reply, ctx, allowedDates)
-    return json({ cards: formOnly ? cards.filter(card => card.kind === "form" || card.kind === "text") : cards, source: "ai", model, provider })
+    const cards = sanitizeCards(reply, ctx, allowedDates, { policyIds: new Set(policyIds), dates: new Set(sourceDates) })
+    return json({ cards: formOnly ? cards.filter(card => card.kind === "form" || card.kind === "text") : cards, source: "ai", model, provider, ...(formOnly ? {} : { sources: { policyIds, dates: sourceDates } }) })
   } catch (e) { return fail(e) }
 }
 export const config: Config = { path: "/api/chat", method: "POST" }
