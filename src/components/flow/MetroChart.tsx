@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState, type CSSPropertie
 import type { DemoState, Node, WorkflowBranch } from "../../data/types"
 import type { Schedule } from "../../engine/schedule"
 import type { Forecast } from "../../engine/forecast"
-import { fmtShort } from "../../lib/dates"
+import { fmtMonthDay, fmtShort } from "../../lib/dates"
 import { firstName, worstIssue } from "../../pages/helpers"
 import { isAtRisk } from "../../lib/nextUp"
 import { useStatusStyles, useTouch } from "../ui"
@@ -356,7 +356,7 @@ function LegacyMetroChart({ state, sched, forecast, eventId, selectedId, onSelec
       onFocus={() => setFocusedId(n.id)} onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) setFocusedId(null) }}>
       <button type="button" className={`m-dot${tpl ? "" : " plan-task-dot"} ${kind} ${st} ${issue ? `has-${issue.severity}` : ""}${mark ? ` mark-${mark}` : ""}`} onClick={e => { if (justDragged.current) { justDragged.current = false; return } if (on && touch && e.detail > 0) openNode(n.id, e); else onSelect(n.id) }} aria-label={`${label}.${tpl ? kind === "baseline" ? " Core event step." : " Situation-based step." : startReached ? " Start date reached." : ""}${on ? " Drag to move it, double-click for more, or press Alt and an arrow key to move it." : ""}`} data-testid={`flow-node-${n.stepKey ?? n.id}`}
         aria-describedby={showCard ? cardId : undefined} onPointerDown={e => onDown(e, n.id)} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onCancel} onDoubleClick={e => openNode(n.id, e)} onContextMenu={e => { if (on) { e.preventDefault(); openNode(n.id, e) } }} onKeyDown={e => onKey(e, n.id)} />
-      <span className="m-label" aria-hidden="true"><b>{shortTitle(n)}</b><span>{tpl ? tpl.sublabel(n) : showOwner ? firstName(state, n.ownerId) : null}</span>{!tpl && plan && <time className={startReached ? "late-text" : "muted"} dateTime={plan.club}>{fmtShort(plan.club)}</time>}</span>
+      <span className="m-label" aria-hidden="true"><b>{shortTitle(n)}</b><span>{tpl ? tpl.sublabel(n) : showOwner ? firstName(state, n.ownerId) : null}</span>{!tpl && plan && <time className={startReached ? "late-text" : "muted"} dateTime={plan.club}>{fmtMonthDay(plan.club)}</time>}</span>
       {showCard && <span id={cardId} className="m-card" role="tooltip">
         <b>{n.title}</b>
         {tpl ? tpl.lines(n).slice(1).map((t, i) => <span key={i}>{t}</span>) : <>
