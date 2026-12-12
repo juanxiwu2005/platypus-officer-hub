@@ -63,7 +63,8 @@ export default function WorkflowLibrary() {
     <li className="tag">{latest ? `Version ${latest.version}` : "Unpublished"}</li>
   </ul>
   return <section className="form-stack wfl-root" data-testid="workflow-settings" aria-labelledby="wfl-heading">
-    <h3 id="wfl-heading" className="st-subhead">Workflow templates</h3>
+    {/* The Settings panel already says "Event workflows"; the picker shows the template, so this heading only names the region. */}
+    <h3 id="wfl-heading" className="sr-only">Workflow templates</h3>
     {error && <p role="alert">{error}</p>}
     {template
       ? <TemplateEditor key={template.id} template={template} archived={archived} picker={picker} badges={badges} flush={flush} newWorkflowActions={newWorkflowActions} onSelect={setSelected} />
@@ -372,8 +373,10 @@ function TemplateEditor({ template, archived, picker, badges, onSelect, flush, n
   const replacements = publishedWorkflowTemplates(state).filter(item => item.id !== template.id)
   const previewVersion = template.versions.find(item => item.version === versionToRestore)
   return <div className="form-stack wfl-editor" data-testid="workflow-template-editor">
+    {/* One header row: which template, its status, and the template actions (Juanxi 2026-12-12: the top was too tall). */}
     <header className="wfl-header">
       {picker}
+      {badges}
       <div className="wfl-actions">
         <MenuButton label="Workflow actions" items={[
           ...newWorkflowActions,
@@ -385,16 +388,16 @@ function TemplateEditor({ template, archived, picker, badges, onSelect, flush, n
         <button type="button" className="btn small btn-primary" onClick={() => void saveVersion()} disabled={publishing || savingAction || !!problem || !!template.archivedOn}>{publishing ? "Saving version…" : "Save version"}</button>
       </div>
     </header>
+    {/* The one title: the template's name, edited in place, with one short line on which version new events use.
+        REVIEW §4 save hint: drafts save on their own, but only a saved version reaches new events. With unsaved changes the line
+        says so plainly (Juanxi 2026-12-11: events looked different from Settings because the edits were still a draft). */}
     <div className="wfl-bar">
       <label className="wfl-name"><span className="sr-only">Workflow name</span><input value={draft.name} placeholder="Untitled workflow" maxLength={80} onChange={e => edit({ ...draft, name: e.target.value })} disabled={!!template.archivedOn || savingAction} /></label>
-      {badges}
+      {latest && (hasUnsavedWorkflowChanges(template) || pending)
+        ? <p className="small warn-text wfl-save-hint" data-testid="workflow-draft-not-used">Draft: new events use Version {latest.version} until you Save version.</p>
+        : <p className="small muted wfl-save-hint">{latest ? `New events use Version ${latest.version}.` : "New events can use this after you Save version."}</p>}
       <p className="save-line wfl-autosave" role="status">{persistenceFailed ? "Saving failed. Keep this page open and retry." : (pending || savingDraft) && !problem ? "Saving draft…" : status}</p>
     </div>
-    {/* REVIEW §4 save hint: drafts save on their own, but only a saved version reaches new events. With unsaved changes the line
-        says so plainly (Juanxi 2026-12-11: events looked different from Settings because the edits were still a draft). */}
-    {latest && (hasUnsavedWorkflowChanges(template) || pending)
-      ? <p className="small warn-text wfl-save-hint" data-testid="workflow-draft-not-used">New events use the last saved version (Version {latest.version}). The changes shown here are a draft: new events will not use them until you Save version.</p>
-      : <p className="small muted wfl-save-hint">New events use the last saved version{latest ? ` (Version ${latest.version})` : ""}{latest ? ". This page shows that version." : ". Save version to use these changes."}</p>}
     {error && !problem && <p role="alert">{error}{saveFailed && <> <button type="button" className="link" onClick={() => save()}>Retry saving</button></>}</p>}
     {recoveryFailed && !problem && <p role="alert">This tab could not keep a recovery copy of your latest edits. <button type="button" className="link" onClick={() => downloadText("platypus-workflow-draft.json", JSON.stringify(currentDraft.current, null, 2))}>Download my edits</button></p>}
     {problem && <div className="form-stack tight">
@@ -442,6 +445,7 @@ function TemplateEditor({ template, archived, picker, badges, onSelect, flush, n
     {confirming === "restore" && <ConfirmDialog title="Restore preset" message="Restore the original Platypus preset? This replaces the current draft. Saved versions and activities are not changed. Save version to keep it." confirmLabel="Restore preset" confirmDisabled={savingDraft || savingAction} onConfirm={restorePreset} onCancel={() => { if (!savingAction) setConfirming(null) }} />}
     {confirming === "reopen" && <ConfirmDialog title="Open shared draft?" message="Your unsaved edits will be discarded. Download a copy first if you want to keep them." confirmLabel="Open shared draft" onConfirm={() => { setConfirming(null); reload("Shared draft opened") }} onCancel={() => setConfirming(null)} />}
     {confirming === "replace" && <ConfirmDialog title="Replace shared draft?" message="Your edits will replace the current shared draft if it has not changed again. Published versions are kept." confirmLabel="Replace shared draft" onConfirm={replaceShared} onCancel={() => setConfirming(null)} />}
-    {!template.archivedOn && <WorkflowBuilder defaultGroups key={revision} state={state} steps={draft.steps} branches={draft.branches} stepTeams={draft.teamMap?.stepTeams ?? {}} teams={state.org.workflowTeams ?? []} policy={draft.kind} graph={draft.milestoneGraph} templateName={draft.name} customConditions={draft.customConditions ?? []} eventQuestionSettings={draft.eventQuestionSettings} onChange={update} />}
+    {/* No templateName: the title above already names the workflow, so the builder shows only its task count. */}
+    {!template.archivedOn && <WorkflowBuilder defaultGroups key={revision} state={state} steps={draft.steps} branches={draft.branches} stepTeams={draft.teamMap?.stepTeams ?? {}} teams={state.org.workflowTeams ?? []} policy={draft.kind} graph={draft.milestoneGraph} customConditions={draft.customConditions ?? []} eventQuestionSettings={draft.eventQuestionSettings} onChange={update} />}
   </div>
 }

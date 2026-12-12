@@ -57,7 +57,7 @@ async function createTemplate(page: Page, name: string, taskNames = names) {
   await page.getByRole("button", { name: "Save version", exact: true }).click()
   await expect.poll(async () => (await templateByName(page, name))?.versions.length).toBe(1)
   // REVIEW §4 save hint: only a saved version reaches new events.
-  await expect(page.getByTestId("workflow-template-editor").getByText(/^New events use the last saved version \(Version 1\)\./)).toBeVisible()
+  await expect(page.getByTestId("workflow-template-editor").getByText(/^New events use Version 1\.$/)).toBeVisible()
   return (await templateByName(page, name))
 }
 

@@ -4,6 +4,9 @@
 .wfb-card { display: grid; gap: var(--s5); min-width: 0; padding: 0 var(--s5) var(--s5); background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg); }
 .wfb-card > .wfb-toolbar { margin: 0 calc(var(--s5) * -1); padding: var(--s4) var(--s5); background: var(--surface-2); border-bottom: 1px solid var(--line); border-radius: var(--r-lg) var(--r-lg) 0 0; }
 .wfb-card > p { margin: 0; }
+/* Deadline groups: no card here, the views' own frame is the only one; messages sit just above it. */
+.wfb-stack { display: grid; gap: var(--s4); min-width: 0; }
+.wfb-stack > p { margin: 0; }
 .wfb-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s4); }
 .wfb-lasts { color: var(--muted); font-size: var(--fs-sm); }
 .wfb-toolbar .btn[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-ink); border-color: var(--accent); }

@@ -311,6 +311,9 @@ describe("manual workflow builder", () => {
     expect(latest.milestoneGraph?.deadlineGroups?.map(group => group.offsetDays)).toEqual([-60, -30, -14, -7, 0, 7])
     expect(latest.milestoneGraph?.routeDependencies).toBe(false)
     expect(screen.getByText("Deadline groups are ready.")).toBeTruthy()
+    // Juanxi 2026-12-12: the deadline views are the only frame; no card around them (that was a box inside a box).
+    expect(screen.getByTestId("workflow-builder").querySelector(".wfb-card")).toBeNull()
+    expect(screen.getByTestId("deadline-workflow-views").parentElement?.className).toBe("wfb-stack")
     expect(screen.queryByRole("button", { name: "Use deadline groups" })).toBeNull()
     expect(screen.queryByLabelText("Finish by (T±)")).toBeNull()
     fireEvent.click(screen.getByRole("button", { name: "Undo edit" }))

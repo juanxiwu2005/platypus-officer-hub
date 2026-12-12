@@ -29,7 +29,8 @@ function Host({ onAddTask = vi.fn(), onSelectGroup = vi.fn(), onChange = vi.fn()
 describe("deadline workflow views", () => {
   it("offers Milestones and Lanes and shared team filter chips", () => {
     render(<Host />)
-    expect(screen.getByRole("heading", { name: "Workflow" })).toBeTruthy()
+    // Juanxi 2026-12-12: no "Workflow" heading of its own; the task count sits in the tool row, with the name when one is given.
+    expect(screen.queryByRole("heading", { name: "Workflow" })).toBeNull()
     expect(screen.getByText(`${FIXTURE_TEMPLATE_NAME} · 43 tasks`)).toBeTruthy()
     const buttons = within(screen.getByRole("group", { name: "Workflow view" })).getAllByRole("button")
     expect(buttons.map(button => [button.textContent, button.getAttribute("aria-pressed")])).toEqual([["Milestones", "true"], ["Lanes", "false"]])
@@ -59,6 +60,22 @@ describe("deadline workflow views", () => {
     fireEvent.click(screen.getByRole("button", { name: "Edit deadline group T−45" }))
     fireEvent.click(screen.getByRole("button", { name: "+ Deadline group" }))
     expect(onSelectGroup.mock.calls).toEqual([["group-45"], [NEW_DEADLINE_GROUP]])
+  })
+
+  it("puts Collapse all at the end of the team filter row, not on a row of its own", () => {
+    render(<Host />)
+    const chips = screen.getByRole("group", { name: "Team filter" })
+    const collapse = screen.getByRole("button", { name: "Collapse all" })
+    expect(collapse.closest(".wfdv-controls")).toBe(chips.closest(".wfdv-controls"))
+    expect(chips.compareDocumentPosition(collapse) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    fireEvent.click(collapse)
+    expect(screen.queryByTestId("workflow-task-ops-book")).toBeNull()
+    fireEvent.click(screen.getByRole("button", { name: "Expand all" }))
+    expect(screen.getByTestId("workflow-task-ops-book")).toBeTruthy()
+    // The view switch, the task count and the tools share the first row.
+    const bar = screen.getByRole("group", { name: "Workflow view" }).parentElement!
+    expect(within(bar).getByText(`${FIXTURE_TEMPLATE_NAME} · 43 tasks`)).toBeTruthy()
+    expect(within(bar).getByRole("button", { name: "+ Deadline group" })).toBeTruthy()
   })
 
   it("keeps team and stored task order", () => {
