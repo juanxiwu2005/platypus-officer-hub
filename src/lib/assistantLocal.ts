@@ -10,7 +10,9 @@ import { checkPreflight, fundingApplicationPackage } from "./preflight"
 import { HANDOVER_STEP_IDS, HANDOVER_STEP_TITLES } from "./handoverSteps"
 import { policySourceById } from "../data/policyCatalog"
 import { RULES } from "../data/rules"
-import { aiWaitMs, callApi } from "./api"
+import { aiMiss, aiWaitMs, ApiError, callApi } from "./api"
+import { groundedAnswer, type RuleAnswer } from "./ruleAnswers"
+import { keywordRules } from "./assistant"
 import { stripDates } from "./chatCards"
 
 /** Local Ask answers that respond (assistant.ts) imports on first use, so they stay out of the startup bundle. */
@@ -102,3 +104,44 @@ export function fundingMissing(s: DemoState, eventId: string | undefined): ChatC
 
 /** "What are the handover steps?": the five steps in their fixed order; each opens when the one before it is done. */
 export const handoverStepsAnswer = (): ChatCard => textCard([...HANDOVER_STEP_IDS.map((id, i) => `${i + 1}. ${HANDOVER_STEP_TITLES[id]}`), "Each step opens when the one before it is done."].join("\n"))
+
+interface PolicyAnswer { inScope: boolean; answer: string; citations: string[]; model: string | null; provider?: string }
+
+/**
+ * Why the AI gave no answer, in words a person can act on (Juanxi 2026-12-12: "AI unavailable" told him nothing). A 403 is a club
+ * whose data may not reach the AI yet; a 401 a sign-in that ran out; a 429 too many questions at once.
+ */
+export function aiRefusal(e: unknown): string {
+  const status = e instanceof ApiError ? e.status : 0
+  if (status === 401) return "sign in again to use AI"
+  if (status === 403) return "AI can't read this club's data yet"
+  if (status === 429) return "too many AI questions, try again in a minute"
+  return aiMiss(e) === "timeout" ? "AI didn't answer in time" : "AI unavailable"
+}
+
+/** A rule question answered without the chat AI (loaded on first use with the other local answers, outside the startup bundle). */
+export async function ruleReply(question: string, s: DemoState, signal?: AbortSignal, alreadyAsked = false, error?: unknown): Promise<Reply> {
+  let answer: Pick<RuleAnswer, "inScope" | "answer" | "citations" | "model" | "provider">, label: string
+  // The AI answered but found no checked source: say so, instead of calling the AI unavailable (2026-12-12).
+  let noSource = false
+  try {
+    if (!s.aiEnabled || alreadyAsked) throw new Error("Use the local rule book")
+    // A question that names a rule-book id (R01–R16) keeps its deterministic renderer. Everything else is searched in the
+    // 64-record policy archive on the server; detailed text never enters the browser bundle. (Until 2026-12-12 a keyword such as
+    // "purchase" also sent a question to the 16-rule book, so "Who can submit purchase requests?" never reached the archive.)
+    if (/\bR\d{2}\b/i.test(question)) {
+      const r = await callApi<RuleAnswer>("/ask", { question }, aiWaitMs(), signal)
+      answer = groundedAnswer({ ...r, confidence: 1 }, r.model, r.provider)
+    } else {
+      const r = await callApi<PolicyAnswer>("/policy-answer", { question }, aiWaitMs(), signal)
+      if (!r.inScope || !r.answer || !r.citations.length) { noSource = true; throw new Error("No grounded policy answer") }
+      answer = r
+    }
+    label = `AI checked policy sources · ${answer.provider ?? "provider"}`
+  } catch {
+    const ids = keywordRules(question)
+    answer = groundedAnswer({ inScope: ids.length > 0, confidence: 1, citations: ids }, null)
+    label = !s.aiEnabled ? "Matched by keywords · AI off" : signal?.aborted ? "Matched by keywords · AI stopped" : noSource ? "Matched by keywords · AI found no checked source" : `Matched by keywords · ${error === undefined ? "AI unavailable" : aiRefusal(error)}`
+  }
+  return { cards: [{ kind: "rule", question, answer: answer.answer, citations: answer.citations, inScope: answer.inScope, label }], source: label }
+}

@@ -370,7 +370,8 @@ export function AskPanel() {
         ? <div key={m.id} className={`bubble user${alreadyThere.current.has(m.id) ? "" : " is-new"}`}>{m.text}</div>
         : <div key={m.id} className={`bubble bot${alreadyThere.current.has(m.id) ? "" : " is-new"}`} data-testid="bot-reply">
           {m.cards?.map((c, i) => <CardView key={i} card={c} onPlan={(card, result) => planCreated(m.id, i, card, result)} onTask={card => submitTask(m.id, i, card)} onMoved={card => patchCard(m.id, i, card)} />)}
-          {m.source && <span className="ask-source">{m.source}</span>}
+          {/* An answer card shows its own label (AI draft · model), so the message does not repeat it (Juanxi 2026-12-12). */}
+          {m.source && !m.cards?.some(c => c.kind === "answer" || c.kind === "rule") && <span className="ask-source">{m.source}</span>}
         </div>)}
       {(waiting > 0 || backgroundWaiting > 0) && <AiWait key={waitKey} onStop={stopAll} stopTestId="ask-stop" steps={steps ?? waitSteps("")} />}
     </div>

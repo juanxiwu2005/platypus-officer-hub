@@ -28,9 +28,12 @@ function contextText(c: PlaybookAskContext): string {
   return lines.join("\n").slice(0, MAX_PLAYBOOK_HIT_CHARS)
 }
 
-/** Every Playbook question the club can read (its own first, then the community library's), as passages. */
-export function playbookPassages(s: DemoState, community: readonly CommunityQuestion[] = ASU_PLAYBOOK): (Passage & { policyIds: string[] })[] {
-  const club = playbookOf(s).questions.filter(q => !q.mergedInto).flatMap(q => {
+/**
+ * Every Playbook question the club can read (its own first, then the community library's), as passages. With no club (`null`: a
+ * club whose data may not reach the AI yet), only the community library's.
+ */
+export function playbookPassages(s: DemoState | null, community: readonly CommunityQuestion[] = ASU_PLAYBOOK): (Passage & { policyIds: string[] })[] {
+  const club = !s ? [] : playbookOf(s).questions.filter(q => !q.mergedInto).flatMap(q => {
     const c = playbookAskContext(s, q.id)
     return c && (c.rules.length || c.clubRules.length || c.tips.length) ? [{ id: q.id, source: "Club Playbook", text: contextText(c), policyIds: q.policyIds.slice(0, 5) }] : []
   })
@@ -42,7 +45,7 @@ export function playbookPassages(s: DemoState, community: readonly CommunityQues
 }
 
 /** The Playbook passages closest to a message, best first (none when nothing shares a search word with it). */
-export function searchPlaybook(s: DemoState, message: string, community: readonly CommunityQuestion[] = ASU_PLAYBOOK): PlaybookHit[] {
+export function searchPlaybook(s: DemoState | null, message: string, community: readonly CommunityQuestion[] = ASU_PLAYBOOK): PlaybookHit[] {
   return searchPassages(buildIndex(playbookPassages(s, community)), message, { limit: MAX_PLAYBOOK_HITS, perSource: MAX_PLAYBOOK_HITS, maxChars: MAX_PLAYBOOK_HITS * MAX_PLAYBOOK_HIT_CHARS })
     .map(p => ({ id: p.id, source: p.source, text: p.text, policyIds: (p as Passage & { policyIds?: string[] }).policyIds ?? [] }))
 }

@@ -322,5 +322,17 @@
     "line": "    const fifty = searchCatering(\"\u6211\u60f3\u8ba2\u8d2d 50 \u4e2a\u4eba\u7684\u9910\u98df\uff0c\u6709\u6ca1\u6709\u4ec0\u4e48\u5957\u9910\u63a8\u8350\")",
     "count": 1,
     "reason": "Chinese test inputs for the Ask answer format and catering search (the user asks in Chinese); preserve multilingual coverage."
+  },
+  {
+    "path": "src/components/rail/AnswerCard.tsx",
+    "line": "  if (/[\\u3400-\\u9fff]/.test(conclusion)) return count === 1 ? \"\u6211\u67e5\u4e86 1 \u4e2a\u6765\u6e90\uff0c\u7ed3\u8bba\u662f\uff1a\" : `\u6211\u67e5\u4e86 ${count} \u4e2a\u6765\u6e90\uff0c\u7ed3\u8bba\u662f\uff1a`",
+    "count": 1,
+    "reason": "Chinese opening line for an answer to a question asked in Chinese (Ask replies in the language of the question)."
+  },
+  {
+    "path": "src/test/askAnswerCard.test.ts",
+    "line": "    expect(answerLead(2, \"\u53ea\u6709\u524d\u4e09\u540d\u5e72\u90e8\u53ef\u4ee5\u63d0\u4ea4\u3002\")).toBe(\"\u6211\u67e5\u4e86 2 \u4e2a\u6765\u6e90\uff0c\u7ed3\u8bba\u662f\uff1a\")",
+    "count": 1,
+    "reason": "Chinese answer lead test; checks the reply opens in the user's language."
   }
 ]

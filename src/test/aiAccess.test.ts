@@ -68,15 +68,31 @@ describe("AI access in server mode", () => {
     expect(chat).not.toHaveBeenCalled()
   })
 
-  it("keeps a real club's data off ASU AIR until PLATYPUS_AI_CLUB_DATA is on", async () => {
+  it("keeps a real club's data off ASU AIR until PLATYPUS_AI_CLUB_DATA is on, and still answers from public sources", async () => {
     fakeDb.current = makeDb(state, { isTest: false })
-    const res = await chatFn(post("chat", { message: "How is the club doing?" }))
-    expect(res.status).toBe(403)
-    expect(await res.json()).toMatchObject({ error: "club_data_off" })
+    // Event review and form fills need the club's data, so they are refused.
+    const review = await eventReviewFn(post("event-review", { eventId: state.events[0].id }))
+    expect(review.status).toBe(403)
+    expect(await review.json()).toMatchObject({ error: "club_data_off" })
+    const form = await chatFn(post("chat", { message: "Add a task to book the room", purpose: "form" }))
+    expect(form.status).toBe(403)
     expect(chat).not.toHaveBeenCalled()
-    vi.stubEnv("PLATYPUS_AI_CLUB_DATA", "on")
+    // A question gets an answer from the policy archive, the community Playbook and the catering planner, with no club data
+    // (Juanxi 2026-12-12: a new, unapproved club saw "AI unavailable" on a pizza question).
     chat.mockResolvedValue({ data: { cards: [{ kind: "text", text: "Fine." }] }, model: "mock", provider: "mock" })
+    const res = await chatFn(post("chat", { message: "We want pizza for 30 people at a social", data: { club: { name: "Forged" } }, context: { events: [{ id: "e1", name: "Forged night" }] } }))
+    expect(res.status).toBe(200)
+    expect(await res.json()).toMatchObject({ source: "ai", clubData: "off" })
+    const sent = JSON.parse(chat.mock.calls[0][0].user)
+    expect(sent.clubData).toBeNull()
+    expect(sent.clubDataOff).toMatch(/not shared with the AI/)
+    expect(sent.sources.some((x: { kind: string }) => x.kind === "catering")).toBe(true)
+    const text = JSON.stringify(sent)
+    for (const name of [...state.people.map(p => p.name), ...state.events.map(e => e.name), "Forged"]) expect(text).not.toContain(name)
+    vi.stubEnv("PLATYPUS_AI_CLUB_DATA", "on")
+    chat.mockClear()
     expect((await chatFn(post("chat", { message: "How is the club doing?" }))).status).toBe(200)
+    expect(JSON.parse(chat.mock.calls[0][0].user).clubData).not.toBeNull()
   })
 
   it("reads the club from the server and ignores club data the browser sends", async () => {
