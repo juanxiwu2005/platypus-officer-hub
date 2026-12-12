@@ -77,8 +77,14 @@ export function reminderTimelineProblem(t: unknown, startDays: number): string |
   return null
 }
 
-/** At most this many reminder emails reach one person in any seven days (two of them kept for important reminders). Not a club setting. */
+/** Default for clubs that have not saved a weekly email limit. */
 export const PERSON_WEEKLY_EMAIL_LIMIT = 6
+export const WEEKLY_REMINDER_EMAIL_CHOICES = [3, PERSON_WEEKLY_EMAIL_LIMIT, 10, "unlimited"] as const
+type WeeklyReminderEmailLimit = NonNullable<OrgSettings["weeklyReminderEmailLimit"]>
+export const validWeeklyReminderEmailLimit = (value: unknown): value is WeeklyReminderEmailLimit =>
+  WEEKLY_REMINDER_EMAIL_CHOICES.some(option => option === value)
+export const weeklyReminderEmailLimit = (settings: Pick<OrgSettings, "weeklyReminderEmailLimit">): WeeklyReminderEmailLimit =>
+  validWeeklyReminderEmailLimit(settings.weeklyReminderEmailLimit) ? settings.weeklyReminderEmailLimit : PERSON_WEEKLY_EMAIL_LIMIT
 /** After an owner says "acknowledged", Platypus expects their input this many days later unless they pick a date. Not a club setting. */
 export const FOLLOWUP_DAYS = 2
 

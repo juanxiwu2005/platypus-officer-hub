@@ -1,5 +1,6 @@
 import { useCallback, useRef, useState } from "react"
 import { useStore } from "../../data/store"
+import { useServerSession } from "../../server/session"
 import { can, isOfficer } from "../../data/capabilities"
 import { directoryProblem, type DirectoryEntry } from "../../data/settings"
 import type { DemoState, Role, WorkflowTeam } from "../../data/types"
@@ -54,6 +55,7 @@ export function saveRolesAction(saved: Pick<DemoState, "roles" | "org">, draft: 
 /** Save the organization chart and directory edits, with a shared status and Undo. */
 export default function PeopleSettings() {
   const { state, confirmSave, tryDispatch, getState } = useStore()
+  const server = useServerSession() !== null
   const managedBy = useManagedBy("roles.edit")
   const readOnly = !!managedBy
   const structure = useSectionSave<Structure>({ saved: structureOf(state), save: next => confirmSave(saveRolesAction(getState(), next)) })
@@ -116,7 +118,7 @@ export default function PeopleSettings() {
   const deleteLine = last === "delete" && deleted && <p role="status" className={`save-line ${deleted.failed ? "err" : "ok"}`} data-testid="team-deleted">
     {deleted.failed ? `${deleted.name} cannot come back: another team has its name, or there are already 30 teams.` : <>{deleted.name} deleted<span aria-hidden="true">·</span><button type="button" className="link" onClick={undoDelete}>Undo</button></>}
   </p>
-  const invite = can(state, "invite") && <details className="rt-invite" data-testid="invite-officers"><summary className="btn small">Officer setup preview</summary><div className="rt-invite-panel"><InviteLink code={state.org.inviteCode} /></div></details>
+  const invite = can(state, "invite") && <details className="rt-invite" data-testid="invite-officers"><summary className="btn small">{server ? "Invite officers" : "Officer setup preview"}</summary><div className="rt-invite-panel"><InviteLink code={state.org.inviteCode} /></div></details>
   const roleTools = useCallback((roleId: string) => <div className="form-stack" onClickCapture={flushStructure}><RoleTools roleId={roleId} /></div>, [flushStructure])
 
   const moved = last === "roles" && moveMessage && structure.status.kind === "saved" ? structure.status : null

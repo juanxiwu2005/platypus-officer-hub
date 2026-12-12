@@ -1,13 +1,15 @@
-import { useEffect, useId, useRef, useState, type DragEvent, type PointerEvent } from "react"
+import { useEffect, useId, useRef, useState, type CSSProperties, type DragEvent, type PointerEvent } from "react"
 import { createPortal } from "react-dom"
 import {
-  addCustomCondition, conditionOptions, CUSTOM_QUESTION_PREFIX, MAX_CUSTOM_CONDITIONS, MAX_CUSTOM_CONDITION_LABEL,
+  addCustomCondition, conditionOptions, conditionUsesQuestion, CUSTOM_QUESTION_PREFIX, MAX_CUSTOM_CONDITIONS, MAX_CUSTOM_CONDITION_LABEL,
   questionSettingsOf, renameCustomCondition, templateQuestions, tidyQuestionLabel, workflowQuestionCatalog,
 } from "../../engine/eventQuestions"
 import { sameJson } from "../../lib/sameJson"
 import { isolateDialog, trapTabKey } from "../../lib/focus"
+import type { StepCond } from "../../data/types"
+import { ConfirmDialog } from "../workflowLibrary/ConfirmDialog"
 import type { BuilderPolicy, BuilderSnapshot } from "./model"
-import { deleteBuilderCondition, hasFixedCondition } from "./taskCondition"
+import { hasFixedCondition, removeBuilderQuestion, tasksUsingQuestion } from "./taskCondition"
 
 type Edit = { kind: "add" } | { kind: "rename" | "delete"; id: string }
 
@@ -25,13 +27,16 @@ export function ManageConditionsDialog({ snapshot, policy, onChange, onClose }: 
   const [notice, setNotice] = useState("")
   const [error, setError] = useState("")
   const [target, setTarget] = useState("")
+  const [dragging, setDragging] = useState<{ id: string; size: number; x: number; y: number; native?: true } | null>(null)
+  const [undo, setUndo] = useState<{ before: BuilderSnapshot; removed: BuilderSnapshot } | null>(null)
   const dragId = useRef("")
-  const touchDrag = useRef<{ id: string; pointer: number; y: number } | null>(null)
+  const touchDrag = useRef<{ id: string; pointer: number; x: number; y: number; size: number } | null>(null)
   const custom = draft.customConditions ?? []
-  const catalog = workflowQuestionCatalog(draft)
+  const removed = new Set(draft.eventQuestionSettings?.filter(setting => setting.removed).map(setting => setting.id))
+  const catalog = workflowQuestionCatalog(draft).filter(question => !removed.has(question.id) || tasksUsingQuestion(draft, policy, question.id).length)
   const school = templateQuestions({ kind: policy, steps: [], branches: [] }).school
-  const edited = edit && "id" in edit ? custom.find(question => question.id === edit.id) : undefined
-  const affected = edited ? draft.steps.filter(step => step.customCond === edited.id) : []
+  const edited = edit && "id" in edit ? catalog.find(question => question.id === edit.id) : undefined
+  const affected = edited ? tasksUsingQuestion(draft, policy, edited.id) : []
   const fixed = affected.some(step => hasFixedCondition(step, policy))
   const changed = !sameJson(draft, snapshot)
 
@@ -40,13 +45,21 @@ export function ManageConditionsDialog({ snapshot, policy, onChange, onClose }: 
     if (!element) return
     const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null
     const restore = isolateDialog(element)
+    const previousOverflow = document.body.style.overflow
+    document.body.style.overflow = "hidden"
     title.current?.focus()
     const keys = (event: KeyboardEvent) => {
+      if ([...document.querySelectorAll('[aria-modal="true"].wfl-dialog')].at(-1) !== element) return
       trapTabKey(event, element)
       if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); close.current() }
     }
     document.addEventListener("keydown", keys, true)
-    return () => { document.removeEventListener("keydown", keys, true); restore(); opener?.focus() }
+    return () => {
+      document.removeEventListener("keydown", keys, true)
+      document.body.style.overflow = previousOverflow
+      restore()
+      opener?.focus()
+    }
   }, [])
 
   const start = (next: Edit | null, text = "") => {
@@ -54,18 +67,20 @@ export function ManageConditionsDialog({ snapshot, policy, onChange, onClose }: 
     if (!next) title.current?.focus()
   }
   const adjust = (fromId: string, toIndex: number) => {
-    const next = questionSettingsOf(draft), index = next.findIndex(row => row.id === fromId)
-    if (index < 0 || toIndex < 0 || toIndex >= next.length || index === toIndex) return
+    const sourceIndex = catalog.findIndex(question => question.id === fromId)
+    if (sourceIndex < 0 || toIndex < 0 || toIndex >= catalog.length || sourceIndex === toIndex) return
+    const next = questionSettingsOf(draft)
+    const index = next.findIndex(row => row.id === fromId), destination = next.findIndex(row => row.id === catalog[toIndex].id)
     const [item] = next.splice(index, 1)
-    next.splice(toIndex, 0, item)
+    next.splice(destination, 0, item)
     setDraft({ ...draft, eventQuestionSettings: next })
-    setNotice(`${catalog[index].label} moved to position ${toIndex + 1}.`)
+    setNotice(`${catalog[sourceIndex].label} moved to position ${toIndex + 1}.`)
   }
   const toggle = (questionId: string, common: boolean) => setDraft({
     ...draft, eventQuestionSettings: questionSettingsOf(draft).map(row => row.id === questionId ? { ...row, common } : row),
   })
   const keep = () => {
-    const result = edited ? renameCustomCondition(draft, edited.id, label) : addCustomCondition(draft, label)
+    const result = edited ? renameCustomCondition(draft, edited.id.slice(CUSTOM_QUESTION_PREFIX.length), label) : addCustomCondition(draft, label)
     if (result.error) { setError(result.error); return }
     setDraft(result.content)
     setNotice(edited ? "Question renamed." : "Question added.")
@@ -73,14 +88,25 @@ export function ManageConditionsDialog({ snapshot, policy, onChange, onClose }: 
   }
   const remove = () => {
     if (!edited || fixed || (affected.length && !replacement)) return
-    setDraft(deleteBuilderCondition(draft, policy, edited.id, replacement))
+    const next = removeBuilderQuestion(draft, policy, edited.id, replacement)
+    setUndo({ before: draft, removed: next })
+    setDraft(next)
     setNotice("Question removed.")
     start(null)
   }
+  const finishDrag = () => { dragId.current = ""; touchDrag.current = null; setTarget(""); setDragging(null) }
   const drop = (event: DragEvent<HTMLElement>, index: number) => {
     event.preventDefault()
     adjust(dragId.current, index)
-    dragId.current = ""; setTarget("")
+    finishDrag()
+  }
+  const offset = (index: number) => {
+    if (!dragging) return 0
+    const from = catalog.findIndex(question => question.id === dragging.id)
+    const to = catalog.findIndex(question => question.id === target)
+    if (from < index && index <= to) return -dragging.size
+    if (to >= 0 && to <= index && index < from) return dragging.size
+    return 0
   }
   const touchPosition = (event: PointerEvent<HTMLElement>) => {
     const drag = touchDrag.current
@@ -93,7 +119,7 @@ export function ManageConditionsDialog({ snapshot, policy, onChange, onClose }: 
     if (!drag || drag.pointer !== event.pointerId) return
     const id = touchPosition(event)
     if (id) adjust(drag.id, catalog.findIndex(question => question.id === id))
-    touchDrag.current = null; setTarget("")
+    finishDrag()
   }
 
   return createPortal(<div className="wfl-dialog-backdrop">
@@ -101,59 +127,77 @@ export function ManageConditionsDialog({ snapshot, policy, onChange, onClose }: 
       <h3 ref={title} id={id} tabIndex={-1}>Manage conditions</h3>
       <p>Common questions appear before More conditions when tasks use them. To change the order, drag a handle or use the arrow buttons.</p>
       <button type="button" className="btn small" disabled={custom.length >= MAX_CUSTOM_CONDITIONS || !!edit} onClick={() => start({ kind: "add" })}>Add question</button>
-      {!!edit && edit.kind !== "delete" && <div className="form-stack tight" role="group" aria-label={edited ? "Rename question" : "New question"}>
+      {edit?.kind === "add" && <div className="form-stack tight" role="group" aria-label="New question">
         <label>Question text<input value={label} maxLength={MAX_CUSTOM_CONDITION_LABEL} autoFocus onChange={event => { setLabel(event.target.value); setError("") }} /></label>
         <div className="action-row">
-          <button type="button" className="btn small" disabled={!tidyQuestionLabel(label)} onClick={keep}>{edited ? "Save question" : "Add custom question"}</button>
+          <button type="button" className="btn small" disabled={!tidyQuestionLabel(label)} onClick={keep}>Add custom question</button>
           <button type="button" className="btn small" onClick={() => start(null)}>Cancel</button>
         </div>
       </div>}
-      {edit?.kind === "delete" && edited && <div className="form-stack tight" role="group" aria-label="Confirm question deletion">
-        <strong>Delete “{edited.label}”?</strong>
+      {edit?.kind === "delete" && edited && <ConfirmDialog title={`Delete “${edited.label}”?`} danger confirmLabel="Confirm delete question" confirmDisabled={fixed || (!!affected.length && !replacement)}
+        onConfirm={remove} onCancel={() => start(null)}>
         {!!affected.length && <>
           <p>Used by {affected.map(step => step.title).join(", ")}.</p>
-          <label>For tasks using this question<select autoFocus value={replacement} onChange={event => setReplacement(event.target.value)}>
+          <label>For tasks using this question<select value={replacement} onChange={event => setReplacement(event.target.value)}>
             <option value="">Choose what happens</option><option value="always">Always create these tasks</option>
-            {conditionOptions(draft).filter(option => option.kind !== "custom" || option.value !== edited.id).map(option =>
+            {conditionOptions(draft).filter(option => option.kind === "custom"
+              ? `${CUSTOM_QUESTION_PREFIX}${option.value}` !== edited.id
+              : !conditionUsesQuestion(option.value as StepCond, edited.id)).map(option =>
               <option key={`${option.kind}:${option.value}`} value={`${option.kind === "standard" ? "condition" : "custom"}:${option.value}`}>{option.label}</option>)}
           </select></label>
         </>}
-        <div className="action-row">
-          <button type="button" className="btn small wfb-danger" disabled={fixed || (!!affected.length && !replacement)} onClick={remove}>Confirm delete question</button>
-          <button type="button" className="btn small" onClick={() => start(null)}>Cancel</button>
-        </div>
-      </div>}
+      </ConfirmDialog>}
       {error && <p className="small late-text" role="alert">{error}</p>}
-      <ol className="wfb-condition-list" aria-label="Event form questions">{catalog.map((question, index) => {
-        const customId = question.id.startsWith(CUSTOM_QUESTION_PREFIX) ? question.id.slice(CUSTOM_QUESTION_PREFIX.length) : null
-        const protectedQuestion = !!customId && draft.steps.some(step => step.customCond === customId && hasFixedCondition(step, policy))
-        return <li key={question.id} data-condition-id={question.id} className={target === question.id ? "is-drop-target" : undefined}
+      <ol className={`wfb-condition-list${dragging ? " is-dragging" : ""}`} aria-label="Event form questions">{catalog.map((question, index) => {
+        const custom = question.id.startsWith(CUSTOM_QUESTION_PREFIX)
+        const protectedQuestion = tasksUsingQuestion(draft, policy, question.id).some(step => hasFixedCondition(step, policy))
+        const rename = edit?.kind === "rename" && edit.id === question.id
+        const moving = dragging?.id === question.id ? dragging : undefined
+        return <li key={question.id} data-condition-id={question.id}
           onDragOver={event => { if (dragId.current) { event.preventDefault(); event.dataTransfer.dropEffect = "move"; setTarget(question.id) } }}
           onDragLeave={event => { if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) setTarget("") }}
           onDrop={event => drop(event, index)}>
-          <span className="wfb-condition-title">{question.label}</span>
+          <div className={`wfb-condition-row${moving?.native ? " is-native-held" : moving ? " is-held" : ""}`} style={{ "--question-x": `${moving?.x ?? 0}px`, "--question-y": `${moving?.y ?? offset(index)}px` } as CSSProperties}>
+          {rename ? <div className="wfb-condition-title form-stack tight">
+            <label>Question text<input value={label} maxLength={MAX_CUSTOM_CONDITION_LABEL} autoFocus onChange={event => { setLabel(event.target.value); setError("") }} onKeyDown={event => { if (event.key === "Enter") { event.preventDefault(); keep() } }} /></label>
+            <div className="action-row"><button type="button" className="btn small" disabled={!tidyQuestionLabel(label)} onClick={keep}>Save question</button>
+              <button type="button" className="btn small" onClick={() => start(null)}>Cancel</button></div>
+          </div> : custom ? <button type="button" className="link wfb-condition-title" disabled={!!edit} onClick={() => start({ kind: "rename", id: question.id }, question.label)}>{question.label}</button>
+            : <span className="wfb-condition-title">{question.label}</span>}
           <div className="action-row">
             <span className="wfb-condition-handle" draggable aria-hidden="true" onDragStart={event => {
-              dragId.current = question.id; event.dataTransfer.effectAllowed = "move"; event.dataTransfer.setData("text/plain", question.id)
-            }} onDragEnd={() => { dragId.current = ""; setTarget("") }}
+              if (edit) { event.preventDefault(); return }
+              const card = event.currentTarget.closest<HTMLElement>(".wfb-condition-row")!
+              const rect = card.getBoundingClientRect()
+              dragId.current = question.id
+              event.dataTransfer.effectAllowed = "move"
+              event.dataTransfer.setData("text/plain", question.id)
+              event.dataTransfer.setDragImage(card, event.clientX - rect.left, event.clientY - rect.top)
+              setDragging({ id: question.id, x: 0, y: 0, size: rect.height, native: true })
+            }} onDragEnd={finishDrag}
               onPointerDown={event => {
-                if (event.pointerType !== "touch") return
-                touchDrag.current = { id: question.id, pointer: event.pointerId, y: event.clientY }
+                if (event.pointerType !== "touch" || edit) return
+                const size = event.currentTarget.closest<HTMLElement>(".wfb-condition-row")?.offsetHeight ?? 0
+                touchDrag.current = { id: question.id, pointer: event.pointerId, x: event.clientX, y: event.clientY, size }
                 event.currentTarget.setPointerCapture(event.pointerId)
               }}
-              onPointerMove={event => { if (touchDrag.current) setTarget(touchPosition(event) ?? "") }}
-              onPointerUp={finishTouch} onPointerCancel={() => { touchDrag.current = null; setTarget("") }}>⠿</span>
+              onPointerMove={event => {
+                const held = touchDrag.current, hit = touchPosition(event)
+                if (!held || !hit) return
+                setDragging({ id: held.id, x: event.clientX - held.x, y: event.clientY - held.y, size: held.size })
+                setTarget(hit)
+              }}
+              onPointerUp={finishTouch} onPointerCancel={finishDrag} onLostPointerCapture={finishDrag}>⠿</span>
             <button type="button" className="btn btn-quiet small" aria-label={`Move ${question.label} up`} aria-disabled={index === 0} onClick={() => adjust(question.id, index - 1)}>↑</button>
             <button type="button" className="btn btn-quiet small" aria-label={`Move ${question.label} down`} aria-disabled={index === catalog.length - 1} onClick={() => adjust(question.id, index + 1)}>↓</button>
             <label className="check-label"><input type="checkbox" checked={question.common !== false} aria-label={`Common: ${question.label}`} onChange={event => toggle(question.id, event.target.checked)} /> Common</label>
-            {customId && <>
-              <button type="button" className="btn btn-quiet small" disabled={!!edit} aria-label={`Rename ${question.label}`} onClick={() => start({ kind: "rename", id: customId }, question.label)}>Rename</button>
-              <button type="button" className="btn btn-quiet small" disabled={!!edit || protectedQuestion} aria-label={`Delete ${question.label}`} onClick={() => start({ kind: "delete", id: customId })}>Delete</button>
-            </>}
+            <button type="button" className="btn btn-quiet small wfb-condition-delete" disabled={!!edit || protectedQuestion} aria-label={`Delete ${question.label}`} title={protectedQuestion ? "Used by a fixed or school task" : undefined} onClick={() => start({ kind: "delete", id: question.id })}>Delete</button>
+          </div>
           </div>
         </li>
       })}</ol>
       {notice && <p role="status" className="sr-only">{notice}</p>}
+      {undo?.removed === draft && <button type="button" className="btn small" onClick={() => { setDraft(undo.before); setUndo(null); setNotice("Question restored.") }}>Undo delete</button>}
       <section aria-labelledby={`${id}-school`}>
         <h4 id={`${id}-school`}>School requirements</h4>
         <p>These questions always appear in the event form.</p>

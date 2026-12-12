@@ -79,7 +79,7 @@ export async function handleTaskFile({ token, query, content, name = "" }: { tok
   if (!bound || !club) return notAvailable()
   const person = club.state.people.find(p => p.id === bound.person_id)
   const node = club.state.nodes.find(n => n.id === nodeId)
-  if (!person || !node) return notAvailable()
+  if (!person || person.accountSetup === "member" || (account.verifiedEmail && !person.setupCompletedOn) || !node) return notAvailable()
 
   if (content === undefined) {
     const evidence = taskSubmissionEvidence(node, person, bound.person_id)

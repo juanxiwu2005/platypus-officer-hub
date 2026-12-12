@@ -1,7 +1,6 @@
 import type { DemoState, Event, Node } from "./types"
 import { officers } from "./permissions"
 import { eligibleEventTeamLeads, teamTaskOwner } from "./teamTaskOwner"
-import { holdsSeat } from "./seats"
 
 /**
  * Team leads for an event (Juanxi 2026-11-28, option A). When an event is created, each organization team that has work in
@@ -75,8 +74,7 @@ export function withTeamLeads(s: DemoState, event: Event, nodes: Node[], chosen:
       const lead = dynamic ? teamTaskOwner(s, node.teamId, node.teamId ? leads[node.teamId] : undefined).role?.holderId
         : node.teamId ? leads[node.teamId] : undefined
       if (!lead || node.ownerId === lead) return node
-      // A lead who has not joined yet is named, but the tasks wait in Not claimed until they accept them (§11.5).
-      return holdsSeat(s, lead) ? { ...node, ownerId: lead, status: "accepted" as const, acceptedOn: s.today, assignedOn: s.today } : { ...node, ownerId: lead, status: "unclaimed" as const, acceptedOn: null, assignedOn: s.today }
+      return { ...node, ownerId: lead, status: "accepted", acceptedOn: s.today, assignedOn: s.today }
     }),
   }
 }

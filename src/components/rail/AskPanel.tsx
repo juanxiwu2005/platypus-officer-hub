@@ -17,6 +17,7 @@ import { answerSummary, emitUi } from "../../lib/uiLog"
 import { readAiBudget } from "../../lib/api"
 import { AiWait } from "../AiWait"
 import { playbookAskContext } from "../../lib/playbookAsk"
+import { useServerSession, type ServerSession } from "../../server/session"
 import type { ChangeSet, DemoState } from "../../data/types"
 import type { PlanResult } from "./PlanForm"
 
@@ -27,10 +28,18 @@ const CreatedCard = lazy(() => import("./PlanForm").then(module => ({ default: m
 const loadingForm = <p className="small muted" data-testid="form-loading">Opening the form…</p>
 
 const CHAT_KEY = "platypus.v1.chat"
-const load = (): ChatMsg[] => {
-  try { const v = JSON.parse(window.localStorage.getItem(CHAT_KEY) ?? "[]"); return Array.isArray(v) ? settlePendingForms(v.slice(-60)) : [] } catch { return [] }
+function chatKey(session: ServerSession | null, viewerId: string): string | null {
+  if (!session) return CHAT_KEY
+  const scope = session.chatScope?.()
+  return scope?.personId === viewerId ? `${CHAT_KEY}.${JSON.stringify([scope.accountId, scope.clubId, scope.personId])}` : null
 }
-const save = (m: ChatMsg[]) => { try { window.localStorage.setItem(CHAT_KEY, JSON.stringify(m.slice(-60))) } catch { /* storage unavailable */ } }
+const load = (key: string | null): ChatMsg[] => {
+  if (!key) return []
+  try { const v = JSON.parse(window.localStorage.getItem(key) ?? "[]"); return Array.isArray(v) ? settlePendingForms(v.slice(-60)) : [] } catch { return [] }
+}
+const save = (key: string | null, m: ChatMsg[]) => {
+  try { if (key) window.localStorage.setItem(key, JSON.stringify(m.slice(-60))) } catch { /* storage unavailable */ }
+}
 const uid = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
 
 /** What the wait card says while Ask works (2026-12-12): one short line at a time, chosen by the kind of message. */
@@ -49,9 +58,11 @@ function waitSteps(text: string): string[] {
  * longer cancels a message. On a phone or tablet a new page closes the panel, so its request goes on here and the answer is
  * saved to the chat; a panel opened meanwhile shows the wait and picks the answer up. Stop ends these too.
  */
-const background = new Set<AbortController>()
+const background = new Map<string, Set<AbortController>>()
+const discarded = new WeakSet<AbortController>()
 const BACKGROUND_EVENT = "platypus:ask-background"
-const announceBackground = (answer?: ChatMsg) => window.dispatchEvent(new CustomEvent<ChatMsg | undefined>(BACKGROUND_EVENT, { detail: answer }))
+interface BackgroundNotice { key: string; answer?: ChatMsg }
+const announceBackground = (key: string, answer?: ChatMsg) => window.dispatchEvent(new CustomEvent<BackgroundNotice>(BACKGROUND_EVENT, { detail: { key, answer } }))
 
 const isForm = (card: ChatCard) => card.kind === "form" || card.kind === "taskform"
 function settlePendingForms(messages: ChatMsg[]): ChatMsg[] {
@@ -78,11 +89,19 @@ function unchangedTargets(change: ChangeSet, before: DemoState, now: DemoState):
 
 /** The Ask tab: the one AI conversation, available from every page (v1.1 decision 1). */
 export function AskPanel() {
+  const { state } = useStore()
+  const session = useServerSession()
+  const key = chatKey(session, state.viewerId)
+  const ownsChat = useCallback((viewerId: string) => key === chatKey(session, viewerId), [key, session])
+  return <AskConversation key={key ?? `temporary:${state.viewerId}`} storageKey={key} ownsChat={ownsChat} />
+}
+
+function AskConversation({ storageKey, ownsChat }: { storageKey: string | null; ownsChat: (viewerId: string) => boolean }) {
   const { state, dispatch, getState } = useStore()
   const { person } = useViewer()
   const rail = useRail()
   const location = useLocation()
-  const [messages, setMessages] = useState<ChatMsg[]>(load)
+  const [messages, setMessages] = useState<ChatMsg[]>(() => load(storageKey))
   // Messages that were already there when the panel opened do not animate; only ones added afterwards do (DX-17).
   const alreadyThere = useRef<ReadonlySet<string>>(new Set(messages.map(m => m.id)))
   const [text, setText] = useState("")
@@ -95,7 +114,7 @@ export function AskPanel() {
   const controllers = useRef(new Set<AbortController>())
   /** The controllers of typed or suggested messages: these carry on in the background when the panel closes. */
   const sends = useRef(new Set<AbortController>())
-  const [backgroundWaiting, setBackgroundWaiting] = useState(background.size)
+  const [backgroundWaiting, setBackgroundWaiting] = useState(() => storageKey ? background.get(storageKey)?.size ?? 0 : 0)
   const [waiting, setWaiting] = useState(0)
   const [steps, setSteps] = useState<string[] | undefined>(undefined)
   const [waitKey, setWaitKey] = useState(0)
@@ -118,18 +137,22 @@ export function AskPanel() {
     owner.current = null; setBusy(false)
     all.forEach(c => c.abort())
     // A message sent before the panel last closed is still waiting in the background: Stop ends it as well.
-    const left = [...background]
-    background.clear()
-    left.forEach(c => c.abort())
-    if (left.length) announceBackground()
-  }, [])
+    const left = storageKey ? background.get(storageKey) : undefined
+    if (storageKey && left) {
+      background.delete(storageKey)
+      left.forEach(c => c.abort())
+      announceBackground(storageKey)
+    }
+  }, [storageKey])
   /** Stop leaves the local fallback available for this request. Leaving the view or resetting discards its result. */
   const invalidateRequests = useCallback(() => {
     scopeVersion.current += 1
-    if (!controllers.current.size) return
+    const waiting = storageKey ? background.get(storageKey) : undefined
+    waiting?.forEach(c => discarded.add(c))
+    if (!controllers.current.size && !waiting?.size) return
     abortRequests()
     setMessages(settlePendingForms)
-  }, [abortRequests])
+  }, [abortRequests, storageKey])
   function stopAll() { abortRequests(); input.current?.focus() }
   /**
    * Whether a reply still belongs to the conversation that asked. A new viewer, club, demo link or AI setting discards it; a
@@ -140,26 +163,34 @@ export function AskPanel() {
     const version = scopeVersion.current, route = routeKey.current
     return () => {
       const now = getState()
-      return (mounted.current || !!opts.background) && version === scopeVersion.current && (!opts.routeBound || route === routeKey.current)
+      return (mounted.current || !!opts.background && !!storageKey) && ownsChat(basis.viewerId)
+        && version === scopeVersion.current && (!opts.routeBound || route === routeKey.current)
         && now.viewerId === basis.viewerId && now.org.id === basis.org.id && now.aiEnabled === basis.aiEnabled
         && now.org.inviteCode === basis.org.inviteCode && now.demoLinkKey === basis.demoLinkKey
     }
   }
 
-  useEffect(invalidateRequests, [state.viewerId, state.org.id, state.org.inviteCode, state.demoLinkKey, state.aiEnabled, invalidateRequests])
-  useEffect(() => save(messages), [messages])
+  const requestScope = JSON.stringify([state.viewerId, state.org.id, state.org.inviteCode, state.demoLinkKey, state.aiEnabled])
+  const previousScope = useRef(requestScope)
+  useEffect(() => {
+    if (previousScope.current === requestScope) return
+    previousScope.current = requestScope
+    invalidateRequests()
+  }, [requestScope, invalidateRequests])
+  useEffect(() => save(storageKey, messages), [storageKey, messages])
   // FB-1: learn the server's AI time budget once, so the wait (and "can take up to N s") follows it.
   useEffect(() => { void readAiBudget() }, [])
   // An answer that arrived while the panel was closed was saved to the chat: show it, and keep the wait while one is still coming.
   useEffect(() => {
     const sync = (e: Event) => {
-      setBackgroundWaiting(background.size)
-      const answer = (e as CustomEvent<ChatMsg | undefined>).detail
+      const { key, answer } = (e as CustomEvent<BackgroundNotice>).detail
+      if (key !== storageKey) return
+      setBackgroundWaiting(background.get(key)?.size ?? 0)
       if (answer) setMessages(m => m.some(x => x.id === answer.id) ? m : [...m, answer])
     }
     window.addEventListener(BACKGROUND_EVENT, sync)
     return () => window.removeEventListener(BACKGROUND_EVENT, sync)
-  }, [])
+  }, [storageKey])
   useEffect(() => {
     const clear = () => { invalidateRequests(); setMessages([]) }
     window.addEventListener("platypus:reset", clear)
@@ -179,14 +210,18 @@ export function AskPanel() {
       mounted.current = false
       reviewing.current = null
       // A message keeps going when the panel closes (its answer is saved to the chat); plan checks and form fills end here.
+      const waiting = storageKey ? background.get(storageKey) ?? new Set<AbortController>() : null
       for (const controller of controllers.current) {
-        if (sends.current.has(controller)) background.add(controller)
+        if (waiting && sends.current.has(controller)) waiting.add(controller)
         else controller.abort()
       }
       controllers.current.clear()
-      if (background.size) announceBackground()
+      if (storageKey && waiting?.size) {
+        background.set(storageKey, waiting)
+        announceBackground(storageKey)
+      }
     }
-  }, [])
+  }, [storageKey])
   useEffect(() => {
     if (!toReview || reviewing.current?.eventId === toReview || !state.events.some(e => e.id === toReview)) return
     setBusy(true)
@@ -219,8 +254,9 @@ export function AskPanel() {
     // Ask AI on a Playbook question: recomputed from the current state, so votes and edits since the click count; a question
     // deleted since then has no context.
     if (askContext && location.pathname === "/playbook") {
-      const now = playbookAskContext(state, askContext.questionId)
-      if (now) return { kind: "playbook-question", id: now.questionId, title: now.question, playbookQuestion: now }
+      const id = askContext.questionId
+      const now = id.startsWith("asu-q-") || id.startsWith("shared-") ? askContext : playbookAskContext(state, id)
+      if (now) return { kind: "playbook-question", id: now.questionId, title: now.question, playbookQuestion: now, selected: true }
     }
     const d = rail.detail
     if (d && (d.kind === "node" || d.kind === "task" || d.kind === "nudge")) { const n = state.nodes.find(x => x.id === d.id); if (n) return { kind: "node", id: n.id, title: n.title } }
@@ -254,11 +290,11 @@ export function AskPanel() {
     /** The answer goes into the chat; when the panel closed while it was on its way, into the saved chat. */
     const deliver = (message: ChatMsg) => {
       if (mounted.current) setMessages(m => [...m, message])
-      else { save([...load(), message]); announceBackground(message) }
+      else if (storageKey) { save(storageKey, [...load(storageKey), message]); announceBackground(storageKey, message) }
     }
     try {
       const reply = await respond(t, basis, basis.viewerId, lookingAt, location.pathname, messages, ctrl.signal)
-      if (!currentScope() || turn !== latestSend.current) return
+      if (!currentScope() || discarded.has(ctrl) || turn !== latestSend.current) return
       // After Stop the reply is the local answer (FB-1). Same kind of record, with answer "stopped".
       emitUi("ui.answer", ctrl.signal.aborted ? { ...answerSummary(reply, Date.now() - started), answer: "stopped", fallback: true } : answerSummary(reply, Date.now() - started))
       const staleChange = reply.autoSet && (ctrl.signal.aborted || !unchangedTargets(reply.autoSet, basis, getState()))
@@ -285,12 +321,18 @@ export function AskPanel() {
         }).finally(() => untrack(ctrl))
       }
     } catch {
-      if (!currentScope() || turn !== latestSend.current) return
+      if (!currentScope() || discarded.has(ctrl) || turn !== latestSend.current) return
       emitUi("ui.answer", { answer: "error", ms: Date.now() - started }, false)
       deliver({ id: uid(), role: "assistant", cards: [{ kind: "text", text: "Something went wrong. Try again." }], source: "Platypus" })
     } finally {
       sends.current.delete(ctrl)
-      if (background.delete(ctrl)) announceBackground()
+      if (storageKey) {
+        const waiting = background.get(storageKey)
+        if (waiting?.delete(ctrl)) {
+          if (!waiting.size) background.delete(storageKey)
+          announceBackground(storageKey)
+        }
+      }
       if (!refining) untrack(ctrl)
       if (owner.current === ctrl) { owner.current = null; setBusy(false) }
     }

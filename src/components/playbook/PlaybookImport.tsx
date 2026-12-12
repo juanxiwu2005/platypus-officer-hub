@@ -2,13 +2,14 @@ import { useCallback, useEffect, useId, useRef, useState, type RefObject } from 
 import { createPortal } from "react-dom"
 import { MAX_ANSWER_TEXT, MAX_QUESTION_TEXT } from "../../data/playbook"
 import { isolateDialog, trapTabKey } from "../../lib/focus"
+import { handoffSourceLinks } from "../../lib/playbookSourceLinks"
 import { PlaybookImportError, type ImportBatch, type ImportCandidate, type ImportSelection, type ImportSource, type ImportStatus, type ImportSummary, type PlaybookImportClient } from "../../server/client/playbookImport"
 import { IMPORT_FILE_BYTES, IMPORT_TEXT_CHARACTERS } from "../../server/playbookImport/contract"
 import { ConfirmDialog } from "../workflowLibrary/ConfirmDialog"
 import "../../styles/pb-04-import.css"
 
 interface Choice { id: string; label: string }
-interface Props { client: PlaybookImportClient; categories: Choice[]; questions: Choice[] }
+interface Props { client: PlaybookImportClient; categories: Choice[]; questions: Choice[]; buttonLabel?: string }
 type Draft = ImportSelection & { include: boolean }
 
 const labels: Record<ImportStatus, string> = {
@@ -26,9 +27,10 @@ function errorMessage(error: unknown) {
   return error instanceof Error ? error.message : "Something went wrong. Try again."
 }
 
-export function PlaybookImportActions({ client, ...choices }: Props) {
+export function PlaybookImportActions({ client, buttonLabel = "Import handoff", ...choices }: Props) {
   const openButton = useRef<HTMLButtonElement>(null)
-  const [open, setOpen] = useState(false)
+  const reviewButton = useRef<HTMLButtonElement>(null)
+  const [open, setOpen] = useState<{ reviewId?: string } | null>(null)
   const [imports, setImports] = useState<ImportSummary[]>([])
   const [canPublish, setCanPublish] = useState(false)
   const [undo, setUndo] = useState<ImportSummary | null>(null)
@@ -49,7 +51,15 @@ export function PlaybookImportActions({ client, ...choices }: Props) {
     return () => { listRequest.current++ }
   }, [sync])
 
+  const processing = imports.some(pending)
+  useEffect(() => {
+    if (open || !processing) return
+    const timer = window.setInterval(() => void sync().catch(() => undefined), 5_000)
+    return () => window.clearInterval(timer)
+  }, [open, processing, sync])
+
   const latest = imports.find(item => item.status === "published")
+  const ready = imports.find(item => item.status === "review")
   const withdraw = async () => {
     if (!undo || busy) return
     setBusy(true)
@@ -66,9 +76,11 @@ export function PlaybookImportActions({ client, ...choices }: Props) {
   }
   return <>
     {canPublish && latest && <button type="button" className="btn small" onClick={() => { setNotice(""); setUndo(latest) }}>Undo import</button>}
-    <button type="button" className="btn small" ref={openButton} onClick={() => { setNotice(""); setOpen(true) }}>Import handoff</button>
+    <button type="button" className="btn small" ref={openButton} onClick={() => { setNotice(""); setOpen({}) }}>{buttonLabel}</button>
+    {ready && <button type="button" className="btn small" ref={reviewButton} onClick={() => { setNotice(""); setOpen({ reviewId: ready.id }) }}>Review import</button>}
     {notice && <p role="status" className="pbi-notice">{notice}</p>}
-    {open && <ImportEditor client={client} {...choices} onClose={() => setOpen(false)} returnFocus={openButton} sync={sync} />}
+    {open && <ImportEditor client={client} {...choices} imports={imports} initialReviewId={open.reviewId} onClose={() => setOpen(null)}
+      returnFocus={open.reviewId ? reviewButton : openButton} fallbackFocus={openButton} sync={sync} />}
     {undo && <ConfirmDialog title={`Undo ${undo.name}?`} message={undoMessage} confirmLabel="Undo import" danger busy={busy}
       onConfirm={() => void withdraw()} onCancel={() => { if (!busy) setUndo(null) }} />}
   </>
@@ -76,19 +88,20 @@ export function PlaybookImportActions({ client, ...choices }: Props) {
 
 type Sync = () => Promise<void>
 
-function ImportEditor({ client, categories, questions, onClose, returnFocus, sync }: Props & { onClose: () => void; returnFocus: RefObject<HTMLButtonElement>; sync: Sync }) {
+function ImportEditor({ client, categories, questions, imports, onClose, returnFocus, fallbackFocus, sync, initialReviewId }: Props & {
+  imports: ImportSummary[]; onClose: () => void; returnFocus: RefObject<HTMLButtonElement>; fallbackFocus: RefObject<HTMLButtonElement>; sync: Sync; initialReviewId?: string
+}) {
   const box = useRef<HTMLDivElement>(null)
   const closeButton = useRef<HTMLButtonElement>(null)
   const batchHeading = useRef<HTMLHeadingElement>(null)
   const originalLink = useRef<HTMLAnchorElement>(null)
   const title = useId()
-  const [imports, setImports] = useState<ImportSummary[]>([])
   const [canPublish, setCanPublish] = useState(false)
-  const [tab, setTab] = useState<"new" | "history">("new")
+  const [tab, setTab] = useState<"new" | "history">(initialReviewId ? "history" : "new")
   const [batch, setBatch] = useState<ImportBatch | null>(null)
   const [drafts, setDrafts] = useState<Record<string, Draft>>({})
   const [selected, setSelected] = useState<string | null>(null)
-  const [busy, setBusy] = useState(false)
+  const [busy, setBusy] = useState(!!initialReviewId)
   const [choosingSource, setChoosingSource] = useState(false)
   const [error, setError] = useState("")
   const [originalUrl, setOriginalUrl] = useState("")
@@ -116,17 +129,25 @@ function ImportEditor({ client, categories, questions, onClose, returnFocus, syn
       document.body.style.overflow = overflow
       restore()
       if (opener?.isConnected) opener.focus()
+      else fallbackFocus.current?.focus()
     }
-  }, [returnFocus])
+  }, [returnFocus, fallbackFocus])
 
   useEffect(() => {
-    if (tab !== "history" || batchId) return
+    if (!initialReviewId) return
     let active = true
-    void client.list().then(result => {
-      if (active) { setImports(result.imports); setCanPublish(result.canPublish) }
-    }).catch(failure => { if (active) setError(errorMessage(failure)) })
+    void client.load(initialReviewId).then(result => {
+      if (active) accept(result.batch, result.canPublish)
+    }).catch(failure => { if (active) setError(errorMessage(failure)) }).finally(() => { if (active) setBusy(false) })
     return () => { active = false }
-  }, [client, tab, batchId])
+  }, [client, initialReviewId])
+
+  useEffect(() => {
+    if (tab !== "history" || batchId || busy) return
+    let active = true
+    void sync().catch(failure => { if (active) setError(errorMessage(failure)) })
+    return () => { active = false }
+  }, [sync, tab, batchId, busy])
 
   useEffect(() => { if (batchId) batchHeading.current?.focus() }, [batchId])
   useEffect(() => { if (originalUrl) originalLink.current?.focus() }, [originalUrl])
@@ -142,6 +163,7 @@ function ImportEditor({ client, categories, questions, onClose, returnFocus, syn
         setError("")
         accept(result.batch, result.canPublish)
         if (pending(result.batch)) timer = setTimeout(poll, 2000)
+        else void sync().catch(() => undefined)
       } catch (failure) {
         if (!active) return
         setError(errorMessage(failure))
@@ -150,16 +172,15 @@ function ImportEditor({ client, categories, questions, onClose, returnFocus, syn
     }
     timer = setTimeout(poll, 1200)
     return () => { active = false; clearTimeout(timer) }
-  }, [batchId, awaitingReview, client])
+  }, [batchId, awaitingReview, client, sync])
 
   function accept(next: ImportBatch, permission: boolean) {
     setBatch(next)
     setCanPublish(permission)
-    setImports(items => [next, ...items.filter(item => item.id !== next.id)].sort((a, b) => b.createdOn.localeCompare(a.createdOn)))
     if (next.status === "review") {
       setDrafts(Object.fromEntries(next.candidates.map(candidate => [candidate.id, {
         id: candidate.id, question: candidate.question, category: candidate.category, experience: candidate.experience,
-        questionId: candidate.questionId, include: true,
+        questionId: candidate.questionId, include: true, sourceLinks: handoffSourceLinks(candidate.sourceLinks),
       }])))
       setSelected(next.candidates[0]?.id ?? null)
     }
@@ -186,9 +207,14 @@ function ImportEditor({ client, categories, questions, onClose, returnFocus, syn
     setError("")
   }
   const chosen = selected ? batch?.candidates.find(candidate => candidate.id === selected) : undefined
+  const available = batch?.candidates.filter(candidate => drafts[candidate.id]) ?? []
   const included = Object.values(drafts).filter(candidate => candidate.include)
   const publishable = included.length > 0 && included.every(draft => (draft.questionId || draft.question.trim()) && draft.experience.trim())
   const update = (draft: Draft) => setDrafts(previous => ({ ...previous, [draft.id]: draft }))
+  const remove = (id: string) => {
+    setDrafts(previous => Object.fromEntries(Object.entries(previous).filter(([candidateId]) => candidateId !== id)))
+    setSelected(available.find(candidate => candidate.id !== id)?.id ?? null)
+  }
 
   return createPortal(<div className="pbi-backdrop">
     <div className="pbi-panel" role="dialog" aria-modal="true" aria-labelledby={title} ref={box} data-ui-log="skip">
@@ -218,7 +244,7 @@ function ImportEditor({ client, categories, questions, onClose, returnFocus, syn
                 void client.original(batch.id).then(result => setOriginalUrl(result.url)).catch(failure => setError(errorMessage(failure))).finally(() => setBusy(false))
               }}>Get private original</button>)}
           </div>
-          {awaitingReview && <p>You can close this window. The result will appear in Import history.</p>}
+          {awaitingReview && <p>You can close this window and come back later. Select Review import in Playbook when it’s ready.</p>}
           {missingOriginal && <p>{missingOriginal.canResubmit
             ? "The original did not finish saving. Submit the same source to resume this import."
             : "Ask the original submitter to finish adding the source."}</p>}
@@ -226,10 +252,10 @@ function ImportEditor({ client, categories, questions, onClose, returnFocus, syn
           {batch.retryable && <button type="button" className="btn" disabled={busy} onClick={() => void run(() => client.retry(batch.id))}>Try reading again</button>}
           {batch.status === "review" && <>
             <p>{canPublish ? "Check the source and edit each experience before publishing." : "Your President can review and publish this import."}</p>
-            {batch.candidates.length === 0 && <p>No experiences were found in this document.</p>}
-            {!!batch.candidates.length && <div className="pbi-review">
+            {available.length === 0 && <p>{batch.candidates.length ? "All drafts were removed from this review." : "No experiences were found in this document."}</p>}
+            {!!available.length && <div className="pbi-review">
               <ul className="pbi-candidates" aria-label="Candidate experiences">
-                {batch.candidates.map(candidate => <li key={candidate.id}>
+                {available.map(candidate => <li key={candidate.id}>
                   <button type="button" aria-pressed={candidate.id === selected} onClick={() => setSelected(candidate.id)}>
                     <strong>{drafts[candidate.id]?.question || candidate.question}</strong>
                     {canPublish && <span>{drafts[candidate.id]?.include ? "Included" : "Skipped"}</span>}
@@ -237,7 +263,7 @@ function ImportEditor({ client, categories, questions, onClose, returnFocus, syn
                 </li>)}
               </ul>
               {chosen && drafts[chosen.id] && <CandidateEditor key={chosen.id} candidate={chosen} draft={drafts[chosen.id]} onChange={update}
-                categories={categories} questions={questions} disabled={!canPublish || busy} />}
+                categories={categories} questions={questions} disabled={!canPublish || busy} onRemove={() => remove(chosen.id)} />}
             </div>}
           </>}
           {batch.status === "withdrawn" && <p>The private original is still archived.</p>}
@@ -248,8 +274,8 @@ function ImportEditor({ client, categories, questions, onClose, returnFocus, syn
       {batch && canPublish && (batch.status === "review" || batch.status === "published") && <footer className="pbi-footer">
         {batch.status === "review"
           ? <button type="button" className="btn btn-primary" disabled={!publishable || busy} onClick={() => void run(() =>
-            client.publish(batch.id, included.map(({ id, question, category, experience, questionId }) =>
-              ({ id, question, category, experience, questionId }))), true)}>Publish {included.length} {included.length === 1 ? "experience" : "experiences"}</button>
+            client.publish(batch.id, included.map(({ include: _include, sourceLinks, ...item }) =>
+              ({ ...item, ...(sourceLinks?.length ? { sourceLinks } : {}) }))), true)}>{included.length === available.length ? "Import all" : `Import selected (${included.length})`}</button>
           : undo
             ? <><p>{undoMessage}</p><button type="button" className="btn" disabled={busy} onClick={() => setUndo(false)}>Cancel</button>
               <button type="button" className="btn btn-danger" disabled={busy} onClick={() => void run(() => client.undo(batch.id), true)}>Confirm undo</button></>
@@ -331,13 +357,14 @@ function SourceForm({ busy, recovery, submit, onPreparing }: {
   </form>
 }
 
-function CandidateEditor({ candidate, draft, categories, questions, disabled, onChange }: {
-  candidate: ImportCandidate; draft: Draft; categories: Choice[]; questions: Choice[]; disabled: boolean; onChange: (draft: Draft) => void
+function CandidateEditor({ candidate, draft, categories, questions, disabled, onChange, onRemove }: {
+  candidate: ImportCandidate; draft: Draft; categories: Choice[]; questions: Choice[]; disabled: boolean; onChange: (draft: Draft) => void; onRemove: () => void
 }) {
+  const links = handoffSourceLinks(candidate.sourceLinks)
   return <div className="pbi-candidate">
     <fieldset disabled={disabled}>
       <legend className="sr-only">Selected experience</legend>
-      {!disabled && <label className="pbi-check"><input type="checkbox" checked={draft.include} onChange={event => onChange({ ...draft, include: event.target.checked })} /> Include in publication</label>}
+      {!disabled && <label className="pbi-check"><input type="checkbox" checked={draft.include} onChange={event => onChange({ ...draft, include: event.target.checked })} /> Include in this import</label>}
       <label className="field"><span>Playbook question</span><select value={draft.questionId ?? ""} onChange={event => onChange({ ...draft, questionId: event.target.value || undefined })}>
         <option value="">Create a question</option>
         {draft.questionId && !questions.some(question => question.id === draft.questionId) && <option value={draft.questionId}>Question no longer available</option>}
@@ -350,6 +377,12 @@ function CandidateEditor({ candidate, draft, categories, questions, disabled, on
         </select></label>
       </>}
       <label className="field"><span>Experience</span><textarea rows={6} maxLength={MAX_ANSWER_TEXT} value={draft.experience} onChange={event => onChange({ ...draft, experience: event.target.value })} /></label>
+      {links.map((url, index) => <div className="action-row" key={url}>
+        {!disabled && <label className="pbi-check"><input type="checkbox" checked={draft.sourceLinks?.includes(url) ?? false}
+          onChange={event => onChange({ ...draft, sourceLinks: links.filter(link => link === url ? event.target.checked : draft.sourceLinks?.includes(link)) })} /> Include source {index + 1}</label>}
+        <a className="small" href={url} title={url} target="_blank" rel="noreferrer">Open {new URL(url).hostname} ↗</a>
+      </div>)}
+      {!disabled && <button className="btn btn-quiet small" type="button" onClick={onRemove}>Remove draft</button>}
     </fieldset>
     {(candidate.appliesWhen || candidate.observedResult) && <dl className="pbi-context">
       {candidate.appliesWhen && <><dt>Applies when</dt><dd>{candidate.appliesWhen}</dd></>}

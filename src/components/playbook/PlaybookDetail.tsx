@@ -100,6 +100,8 @@ function AnswerFacts({ a, viewer, onDown }: { a: PlaybookAnswer; viewer: Playboo
     <p className="pb-detail-text" data-testid="pb-detail-text">{a.text}</p>
     <dl className="event-facts" data-testid="pb-facts">
       <div><dt>Source</dt><dd><Source state={state} a={a} /></dd></div>
+      {!!a.sourceLinks?.length && <div><dt>Handoff links</dt><dd>{a.sourceLinks.map((url, index) =>
+        <div key={url}><a href={url} title={url} target="_blank" rel="noreferrer">Source {index + 1} ↗</a></div>)}</dd></div>}
       <div><dt>Last updated</dt><dd><time dateTime={a.verifiedOn ?? a.on}>{dayLabel(a.verifiedOn ?? a.on)}</time></dd></div>
       {shareLabel && <div><dt>Community</dt><dd data-testid="pb-share-status">{shareLabel}</dd></div>}
       {reports.length > 0 && <div><dt>Reports</dt><dd className="late-text" data-testid="pb-reports">{reports.length} open · {REASON_LABEL[reports[0].reason]}</dd></div>}

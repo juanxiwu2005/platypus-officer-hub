@@ -1135,7 +1135,7 @@ describe("automatic reminder activation", () => {
     })
   })
 
-  it("uses the server clock, rejects an old activation, and persists only one simulated digest through a race", async () => {
+  it("uses the server clock and rejects browser-generated automatic digests across activation and concurrent requests", async () => {
     const { db, clubId } = await withClub()
     const row = db.clubs.get(clubId)!
     const demo = seedDemo(undefined, "v2")
@@ -1162,14 +1162,17 @@ describe("automatic reminder activation", () => {
     }
 
     expect((await post([enable], NOW)).body).toMatchObject({ refused: [] })
+    expect(db.clubs.get(clubId)!.state.org.settings.automaticReminderActivation?.notBefore).toBe(NOW + 30_000)
     const stale = await attempt(NOW + 29_999)
     expect(db.clubs.get(clubId)!.state.reminderRuntime!.deliveries).toEqual([])
     expect((await post([disable, enable], NOW + 30_000)).body).toMatchObject({ refused: [] })
+    const { state: activeState, version: activeVersion } = db.clubs.get(clubId)!
+    expect(activeState.org.settings.automaticReminderActivation?.notBefore).toBe(NOW + 60_000)
     const current = await attempt(NOW + 59_999)
     expect((await post([stale], NOW + 60_000)).body).toMatchObject({ refused: [0] })
-    db.loseRaces = 1
     const results = await Promise.all([post([current], NOW + 60_000), post([current], NOW + 60_000)])
-    expect(results.map(result => (result.body as ActionsResponse).refused.length).sort()).toEqual([0, 1])
-    expect(db.clubs.get(clubId)!.state.reminderRuntime!.deliveries).toMatchObject([{ outcome: "simulated", via: "automatic" }])
+    expect(results.map(result => (result.body as ActionsResponse).refused)).toEqual([[0], [0]])
+    expect(db.clubs.get(clubId)!.version).toBe(activeVersion)
+    expect(db.clubs.get(clubId)!.state.reminderRuntime!.deliveries).toEqual([])
   })
 })

@@ -163,7 +163,8 @@ test("an old save is upgraded on load without changing custom settings or histor
   await screenshot(page, info, "details-universal-submission")
   await page.goto("/#/settings?reminders=1")
   await expect(page.getByRole("heading", { level: 1, name: "Settings", exact: true })).toBeVisible()
-  await expect(page.getByTestId("reminder-plan-settings")).toHaveText("Up to 6 reminder emails per person a week. Review plan")
+  await expect(page.getByTestId("reminder-plan-settings")).toHaveText("Up to one automatic reminder email per person per day. Review plan")
+  await expect(page.getByLabel("Reminder emails per person in seven days")).toHaveValue("6")
   // The legacy cap of two is still represented by latest-start and due-day reminders.
   await expect(page.getByRole("navigation", { name: "Settings sections" }).getByRole("button", { name: "Reminders", exact: true })).toHaveAttribute("aria-current", "page")
   const markers = page.getByTestId("reminder-timeline").getByRole("button")

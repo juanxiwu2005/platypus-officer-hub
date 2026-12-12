@@ -23,7 +23,7 @@ test("a blank workflow starts with date groups and offers an empty cell for each
   await expect(builder.getByTestId("wfdv-milestone").getByText("No tasks yet", { exact: true })).toHaveCount(6)
   await builder.getByRole("button", { name: "Add task for Marketing, Event day", exact: true }).click()
   await expect(page.getByLabel("Task name", { exact: true })).toHaveValue("New task")
-  await expect(page.getByRole("combobox", { name: "Who does it", exact: true })).toHaveValue("__team_default__")
+  await expect(page.getByRole("combobox", { name: "Who does it (optional)", exact: true })).toHaveValue("__team_default__")
   await closeRail(page)
   await waitForDraftSave(page)
   const { draft } = (await readWorkflowState(page)).org.workflowTemplates.at(-1)

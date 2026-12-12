@@ -1,7 +1,7 @@
 import type { DemoState, HandoverChecklistItem, RoleHandoff } from "../data/types"
 import { effectiveWhen, isWhen, itemsForRole, capText, MAX_CHECKLIST_ITEMS, MAX_ITEM_TITLE, MAX_MODULE_TITLE } from "./checklist"
 import { validDate } from "./commands"
-import { handoverLeadId } from "./handoverSteps"
+import { mayManageHandover } from "./handoverSteps"
 
 /**
  * The club checklist inside a handover (option A, Juanxi 2026-11-30; docs/feedback-fix/HANDOVER_CHECKLIST_CONTRACT.md). When the
@@ -99,7 +99,7 @@ export function mayTickChecklist(s: DemoState, roleId: string): boolean {
   const r = s.handoffRoles.find(h => h.roleId === roleId)
   const me = s.viewerId
   if (!me || !r?.incomingId || !checklistItems(s, roleId).length) return false
-  return me === r.incomingId || me === handoverLeadId(s, roleId)
+  return me === r.incomingId || mayManageHandover(s, roleId)
 }
 
 /**
@@ -108,7 +108,7 @@ export function mayTickChecklist(s: DemoState, roleId: string): boolean {
  */
 export function mayAddChecklist(s: DemoState, roleId: string): boolean {
   const r = s.handoffRoles.find(h => h.roleId === roleId)
-  return !!s.viewerId && s.viewerId === handoverLeadId(s, roleId) && !!r?.incomingId && !r.completed && r.checklist === undefined && checklistSnapshot(s, roleId).length > 0
+  return mayManageHandover(s, roleId) && !!r?.incomingId && !r.completed && r.checklist === undefined && checklistSnapshot(s, roleId).length > 0
 }
 
 /**

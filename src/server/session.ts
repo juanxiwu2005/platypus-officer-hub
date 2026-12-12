@@ -34,12 +34,19 @@ export interface ServerSession {
   email: string | null
   menu: ReactNode
   test?: TestBridge
+  /** Server-confirmed identity for local Ask history. It disappears when this account or seat loses access. */
+  chatScope?: () => { accountId: string; clubId: string; personId: string } | null
   playbookImport?: PlaybookImportClient
   /** The shared ASU community library (src/server/community/handler.ts). */
   playbookCommunity?: PlaybookCommunityClient
   taskFiles?: SharedTaskFiles
   assignmentMail?: { readonly canQueueAssignmentEmail: boolean }
+  handoverMail?: {
+    readonly canSendHandoverInvite: boolean
+    sendHandoverInvite(roleId: string, personId: string): Promise<"accepted" | "retry" | "not_allowed">
+  }
   submissionHistory?: SubmissionHistoryClient
+  clubBackup?: { prepareClubBackup(): Promise<object> }
 }
 
 export const ServerSessionContext = createContext<ServerSession | null>(null)

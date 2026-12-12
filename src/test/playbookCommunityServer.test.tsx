@@ -34,8 +34,8 @@ function fakeClient(overview: Partial<CommunityOverview> = {}) {
   return client
 }
 
-async function open(s: DemoState, client: PlaybookCommunityClient) {
-  window.location.hash = "#/playbook"
+async function open(s: DemoState, client: PlaybookCommunityClient, questionId?: string) {
+  window.location.hash = questionId ? `#/playbook?question=${encodeURIComponent(questionId)}` : "#/playbook"
   const session: ServerSession = { email: null, menu: null, playbookCommunity: client }
   render(<ServerSessionContext.Provider value={session}><StoreProvider initial={s}><HashRouter><App /></HashRouter></StoreProvider></ServerSessionContext.Provider>)
   expect(await screen.findByRole("heading", { level: 1, name: "Playbook" })).toBeTruthy()
@@ -53,6 +53,13 @@ describe("merging approved entries", () => {
 })
 
 describe("the community library with the server", () => {
+  it("opens an approved question from an Ask source link after the community catalog loads", async () => {
+    const questionId = sharedQuestionId(approved.id)
+    await open({ ...seedDemo(undefined, "v2"), viewerId: "alex" }, fakeClient(), questionId)
+    expect(await screen.findByText(approved.answer, { exact: false })).toBeTruthy()
+    expect(screen.getByRole("button", { name: new RegExp(approved.question.slice(0, -1)), expanded: true })).toBeTruthy()
+    expect(window.location.hash).toBe("#/playbook")
+  })
   it("shows an approved club answer in Our community as from an ASU club", async () => {
     const client = fakeClient()
     await open({ ...seedDemo(undefined, "v2"), viewerId: "alex" }, client)

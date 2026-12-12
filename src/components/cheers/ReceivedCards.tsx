@@ -81,7 +81,7 @@ export default function ReceivedCards({ offered }: { offered: OfferedCards }) {
     : mine ? `You have ${fmtPoints(receivedThisTerm(state, viewer))} points this term.`
     : sharedWithMe ? `${firstName(fullName(state, cheer.fromId))} shared this with you.`
     : ""
-  const withEmail = canSeeEmail(cheer, viewer)
+  const withEmail = canSeeEmail(state, cheer, viewer)
   return <CheerDialog labelledBy="ch-card-h" onClose={close} narrow testId="cheer-card">
     <div className={`ch-card ch-card-${cheer.card}`} data-cheer={cheer.id}>
       <span className="ch-deco" aria-hidden="true">{CHEER_CARD_EMOJI[cheer.card] ?? CHEER_CARD_EMOJI.trophy}</span>

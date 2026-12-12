@@ -273,7 +273,7 @@ export function PlanForm({ card, onDone, mode }: { card: FormCard; onDone: PlanD
             {t.others.length > 0 && <optgroup label="Other officers">{t.others.map(id => <option key={id} value={id}>{leadName(id)}</option>)}</optgroup>}
           </select></label>
         </div>)}
-        {Object.values(chosenLeads).some(id => !holdsSeat(state, id)) && <p className="small muted" data-testid="unjoined-lead-note">A lead who has not joined yet gets their team's tasks in Not claimed until they join.</p>}
+        {Object.values(chosenLeads).some(id => !holdsSeat(state, id)) && <p className="small muted" data-testid="unjoined-lead-note">A lead who has not joined yet can see their assigned tasks after joining.</p>}
       </fieldset>
     </details>}
     <label>Details<textarea rows={3} maxLength={500} autoComplete="off" value={f.details} onChange={e => edit({ details: e.target.value })} placeholder="Describe the event, agenda, audience, venue needs, partners, supplies, accessibility needs, and anything a form or assistant should know." /></label>

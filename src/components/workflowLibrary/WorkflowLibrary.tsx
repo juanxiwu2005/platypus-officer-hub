@@ -12,6 +12,7 @@ import { sameJson, stableJson } from "../../lib/sameJson"
 import { checksum } from "../../lib/localDocs"
 import { SettingsDraftRecovery } from "../settings/draftRecovery"
 import { SettingsSaves } from "../settings/useSectionSave"
+import { eventPresetDraft, eventPresets } from "./eventPresets"
 
 const rawDraftOf = (template: WorkflowTemplate): WorkflowTemplateDraft => {
   if (template.draft) return structuredClone(template.draft)
@@ -43,13 +44,20 @@ export default function WorkflowLibrary() {
   const own = templates.filter(item => item.id !== STANDARD_WORKFLOW_TEMPLATE_ID)
   const defaultId = state.org.defaultWorkflowTemplateId ?? STANDARD_WORKFLOW_TEMPLATE_ID
   const latest = template?.versions[template.versions.length - 1]
-  const create = () => {
+  const create = (preset?: typeof eventPresets[number]) => {
     if (!flush.current()) return
     const id = crypto.randomUUID()
-    if (!tryDispatch({ type: "newWorkflowTemplate", id, name: "Untitled workflow" })) { setError("Could not create. Try again."); return }
+    const draft = preset ? eventPresetDraft(state, id, preset) : undefined
+    if (draft === null) { setError("Set up your work groups before using a preset."); return }
+    if (!tryDispatch({ type: "newWorkflowTemplate", id, name: draft?.name ?? "Untitled workflow", ...(draft ? { draft } : {}) })) {
+      setError("Could not create the workflow. Try again."); return
+    }
     setSelected(id); setError("")
   }
-  const newWorkflowActions: MenuButtonItem[] = [{ label: "New workflow", onSelect: create }]
+  const newWorkflowActions: MenuButtonItem[] = [
+    { label: "New workflow", onSelect: () => create() },
+    ...eventPresets.map(preset => ({ label: `Use preset: ${preset.name}`, onSelect: () => create(preset), hint: preset.description })),
+  ]
   const option = (item: WorkflowTemplate) => <option key={item.id} value={item.id}>{templateName(item)}{item.draft ? " · Draft" : ""}</option>
   const picker = <label className="wfl-picker"><span className="sr-only">Saved workflow</span><select aria-label="Saved workflow" value={template?.id ?? ""} onChange={e => { if (flush.current()) { setSelected(e.target.value); setError("") } }}>
     {preset && <optgroup label="Platypus preset">{option(preset)}</optgroup>}
@@ -374,6 +382,8 @@ function TemplateEditor({ template, archived, picker, badges, onSelect, flush, n
   return <div className="form-stack wfl-editor" data-testid="workflow-template-editor">
     <header className="wfl-header">
       {picker}
+      <label className="wfl-name"><span className="sr-only">Workflow name</span><input value={draft.name} placeholder="Untitled workflow" maxLength={80} onChange={e => edit({ ...draft, name: e.target.value })} disabled={!!template.archivedOn || savingAction} /></label>
+      {badges}
       <div className="wfl-actions">
         <MenuButton label="Workflow actions" items={[
           ...newWorkflowActions,
@@ -385,11 +395,7 @@ function TemplateEditor({ template, archived, picker, badges, onSelect, flush, n
         <button type="button" className="btn small btn-primary" onClick={() => void saveVersion()} disabled={publishing || savingAction || !!problem || !!template.archivedOn}>{publishing ? "Saving version…" : "Save version"}</button>
       </div>
     </header>
-    <div className="wfl-bar">
-      <label className="wfl-name"><span className="sr-only">Workflow name</span><input value={draft.name} placeholder="Untitled workflow" maxLength={80} onChange={e => edit({ ...draft, name: e.target.value })} disabled={!!template.archivedOn || savingAction} /></label>
-      {badges}
-      <p className="save-line wfl-autosave" role="status">{persistenceFailed ? "Saving failed. Keep this page open and retry." : (pending || savingDraft) && !problem ? "Saving draft…" : status}</p>
-    </div>
+    <p className="save-line wfl-autosave" role="status" hidden={!persistenceFailed && !pending && !savingDraft && !status}>{persistenceFailed ? "Saving failed. Keep this page open and retry." : (pending || savingDraft) && !problem ? "Saving draft…" : status}</p>
     {/* REVIEW §4 save hint: drafts save on their own, but only a saved version reaches new events. With unsaved changes the line
         says so plainly (Juanxi 2026-12-11: events looked different from Settings because the edits were still a draft). */}
     {latest && (hasUnsavedWorkflowChanges(template) || pending)

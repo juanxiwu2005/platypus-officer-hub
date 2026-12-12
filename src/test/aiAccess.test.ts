@@ -6,6 +6,7 @@ vi.mock("../../netlify/lib/supabase.mts", async importOriginal => ({
   ...await importOriginal<object>(),
   supabaseConfig: () => ({ url: "https://example.supabase.co", key: "test" }),
   supabaseClubDb: () => fakeDb.current,
+  rest: async () => [],
 }))
 import chatFn from "../../netlify/functions/chat.mts"
 import eventReviewFn from "../../netlify/functions/event-review.mts"
@@ -70,13 +71,52 @@ describe("AI access in server mode", () => {
 
   it("keeps a real club's data off ASU AIR until PLATYPUS_AI_CLUB_DATA is on", async () => {
     fakeDb.current = makeDb(state, { isTest: false })
-    const res = await chatFn(post("chat", { message: "How is the club doing?" }))
+    const res = await chatFn(post("chat", { message: "Help me create an event.", purpose: "form" }))
     expect(res.status).toBe(403)
     expect(await res.json()).toMatchObject({ error: "club_data_off" })
     expect(chat).not.toHaveBeenCalled()
     vi.stubEnv("PLATYPUS_AI_CLUB_DATA", "on")
     chat.mockResolvedValue({ data: { cards: [{ kind: "text", text: "Fine." }] }, model: "mock", provider: "mock" })
     expect((await chatFn(post("chat", { message: "How is the club doing?" }))).status).toBe(200)
+  })
+
+  it("answers public catering questions without sending private club context", async () => {
+    fakeDb.current = makeDb(state, { isTest: false })
+    chat.mockResolvedValue({ data: { cards: [{ kind: "text", text: "Compare the nearby pizza packages." }] }, model: "mock", provider: "mock" })
+    const reply = await chatFn(post("chat", {
+      message: "Where can we order pizza for 50 people?", data: { club: { name: "Private operation" } },
+      page: "Private page", history: [{ role: "user", text: "Private conversation" }],
+      focus: { kind: "event", id: "event", title: "Private fundraiser" },
+    }))
+    expect(reply.status).toBe(200)
+    const sent = JSON.parse(chat.mock.calls[0][0].user)
+    expect(sent).toMatchObject({ clubData: null, history: [], focus: null, page: "" })
+    expect(sent.sources).toContainEqual(expect.objectContaining({ kind: "catering" }))
+    expect(chat.mock.calls[0][0].user).not.toContain("Private ")
+  })
+
+  it("keeps a prefilled private Playbook question off AIR even when the text matches public resources", async () => {
+    fakeDb.current = makeDb(state, { isTest: false })
+    const question = "Where does our confidential pizza fundraiser order for 50 people?"
+    const playbookQuestion = { questionId: "pq-private", question }
+    const reply = await chatFn(post("chat", { message: question.slice(0, -1), playbookQuestion }))
+    expect(reply.status).toBe(403)
+    expect(await reply.json()).toMatchObject({ error: "club_data_off" })
+    expect((await chatFn(post("chat", {
+      message: `${question} What else?`, playbookQuestion, focus: { kind: "playbook-question", selected: true },
+    }))).status).toBe(403)
+    expect(chat).not.toHaveBeenCalled()
+  })
+
+  it("keeps incoming and former officers out of private AI context when club AI is enabled", async () => {
+    vi.stubEnv("PLATYPUS_AI_CLUB_DATA", "on")
+    for (const seat of [{ incomingFor: "president" }, { leftOn: "2026-12-10" }]) {
+      fakeDb.current = makeDb({ ...state, people: state.people.map(person => person.id === "alex" ? { ...person, ...seat } : person) })
+      const reply = await chatFn(post("chat", { message: "Help me plan an event.", purpose: "form" }))
+      expect(reply.status).toBe(403)
+      expect(await reply.json()).toMatchObject({ error: "not_member" })
+    }
+    expect(chat).not.toHaveBeenCalled()
   })
 
   it("reads the club from the server and ignores club data the browser sends", async () => {

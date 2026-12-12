@@ -14,7 +14,7 @@ test("changing the owner role preserves the chosen team, business branch and pre
   const team = (await savedWorkflow(page)).teamMap!.stepTeams.contentCreation
   let panel = await openWorkflowStep(page, "contentCreation")
   await expect(panel.getByText(/^Fixed template rule/)).toBeVisible()
-  await panel.getByRole("combobox", { name: "Who does it", exact: true }).selectOption("r-events")
+  await panel.getByRole("combobox", { name: "Who does it (optional)", exact: true }).selectOption("r-events")
   await expect.poll(async () => (await savedWorkflowStep(page, "contentCreation"))?.ownerRoleId).toBe("r-events")
   const moved = (await savedWorkflowStep(page, "contentCreation"))!
   expect(moved.placement).toEqual(before.placement)
@@ -23,8 +23,8 @@ test("changing the owner role preserves the chosen team, business branch and pre
   expect((await savedWorkflow(page)).teamMap!.stepTeams.contentCreation).toBe(team)
   await page.reload(); await page.getByRole("button", { name: "Event workflows", exact: true }).click()
   panel = await openWorkflowStep(page, "contentCreation")
-  await expect(panel.getByRole("combobox", { name: "Who does it", exact: true })).toHaveValue("r-events")
-  await panel.getByRole("combobox", { name: "Who does it", exact: true }).selectOption("r-mkt")
+  await expect(panel.getByRole("combobox", { name: "Who does it (optional)", exact: true })).toHaveValue("r-events")
+  await panel.getByRole("combobox", { name: "Who does it (optional)", exact: true }).selectOption("r-mkt")
   await expect.poll(async () => (await savedWorkflowStep(page, "contentCreation"))?.ownerRoleId).toBe("r-mkt")
   expect((await savedWorkflowStep(page, "contentCreation"))?.dependsOn).toEqual(moved.dependsOn)
 })

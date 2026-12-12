@@ -208,7 +208,7 @@ export function sendTaskEmail(s: DemoState, nodeId: string, delivery?: import(".
 export function assignedNotice(s: DemoState, node: Node): DemoState {
   if (!node.ownerId || node.ownerId === s.viewerId) return s
   const who = s.people.find(p => p.id === s.viewerId)?.name.split(" ")[0] ?? "A teammate"
-  return addNotices(s, node.id, [node.ownerId], "info", `${who} gave you a new task: “${node.title}”. Claim it when you're ready.`, `assigned:${node.id}`)
+  return addNotices(s, node.id, [node.ownerId], "info", `${who} gave you a new task: “${node.title}”.`, `assigned:${node.id}`)
 }
 
 /**
@@ -216,16 +216,17 @@ export function assignedNotice(s: DemoState, node: Node): DemoState {
  * out of the startup bundle); `eventId` stays null for club tasks.
  */
 export interface TaskLink { eventId: string; branchId: string; order: number; teamId?: string }
-export interface NewTask { title: string; ownerId: string | null; eventId: string | null; tier?: Tier; link?: TaskLink }
+export const MAX_NEW_TASK_NOTES = 1200
+export interface NewTask { title: string; ownerId: string | null; eventId: string | null; tier?: Tier; link?: TaskLink; notes?: string }
 /**
  * The Ask task form and the Tasks page form (M2b, FB-5): one task per owner, applied at once as the viewer, with Undo.
- * Anyone may create tasks for themselves or for anyone else (Juanxi, 2026-10-27); someone else's waits in Not claimed
- * until they accept it. Standalone tasks need a due date from today on. Both forms now send `buffered: false` (one
+ * An assigned task is ready for its owner. Standalone tasks need a due date from today on.
+ * Both forms send `buffered: false` (one
  * date, Due); the parameter stays so older change records still read (engine/taskDates.ts).
  */
 export function createTasks(s: DemoState, a: { id: string; sentence: string; tasks: NewTask[]; date: string; buffered: boolean; source?: string }): DemoState {
   if (s.changeSets.some(c => c.id === a.id) || !a.tasks.length || a.tasks.length > 10) return s
-  if (a.tasks.some(task => task.eventId !== null)) return s
+  if (a.tasks.some(task => task.eventId !== null || (task.notes !== undefined && (typeof task.notes !== "string" || task.notes.length > MAX_NEW_TASK_NOTES)))) return s
   // A linked club task needs an event still ahead and a due date before its event day (clubTasks.ts linkError says why to the user).
   // A malformed branch place is harmless: placementOf (engine/workflowBranches.ts) shows it as an unrecognized branch.
   if (a.tasks.some(({ link }) => link && !(s.events.some(e => e.id === link.eventId && e.date > s.today && a.date < e.date)))) return s
@@ -242,9 +243,8 @@ export function createTasks(s: DemoState, a: { id: string; sentence: string; tas
   ops.forEach((op, i) => {
     const id = `${a.id}:${i}`
     next = { ...next, ...newObjects(next, op, id, { date: a.date, buffered: a.buffered }) }
-    // M2b (AGENTS.md rule 3): a task given to someone else is theirs only once they accept it, so it waits in
-    // Not claimed with them as owner until they press "I've got it" (claimTask). Your own task is To do at once.
-    if (op.ownerId && op.ownerId !== s.viewerId) next = { ...next, nodes: next.nodes.map(n => n.id === id ? { ...n, status: "unclaimed", acceptedOn: null } : n) }
+    const notes = a.tasks[i].notes?.trim()
+    if (notes !== undefined) next = { ...next, nodes: next.nodes.map(n => n.id === id ? { ...n, instructions: notes, why: "" } : n) }
     const link = a.tasks[i].link
     // Linked club task: the event's flow shows it at the end of its owner's branch; its dates stay its own (engine/schedule.ts).
     if (link) next = { ...next, nodes: next.nodes.map(n => n.id === id ? { ...n, eventId: link.eventId, clubTask: true, phase: "prepare", placement: { branchId: link.branchId, order: link.order }, ...(link.teamId ? { teamId: link.teamId } : {}) } : n) }

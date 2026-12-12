@@ -2,7 +2,7 @@
 
 The assignment prompt queues a real email only when the server advertises delivery. The workspace confirms the queue write.
 The worker records provider acceptance separately in `notification_outbox`. The in-browser demo and test clubs retain the
-simulation. Historical simulations stay `held`. Reminder digests still use their simulation flow.
+simulation. Historical simulations stay `held`. The daily reminder worker has its own deployment flag and consent checks.
 
 ## Staging setup
 
@@ -55,3 +55,13 @@ club encouraging a member and finishing the work together, with several versions
   for any missing detail.
 - `assignmentEmailVariant` picks the version from a hash of the club and intent, so a retry keeps the same envelope and
   fingerprint. Where the migration is missing, the worker receives no details and sends the generic fallback wording. It is applied to the hosted project (December 12, with his yes).
+
+## Automatic daily task reminders
+
+The daily worker uses the same Resend sender, origin, allowlist, subject prefix and daily capacity settings as assignment mail. Its own deployment flag is `PLATYPUS_REMINDER_EMAIL=on`. It also requires the reminder delivery migration and the assembled workspace RPCs. Keep the deployment flag unset while checking the migration and the application. A test club can run the worker only with a nonempty allowlist. The recipient must hold a current seat and have completed account setup, accepted reminder email in onboarding or My preferences, and verified the same genuine address shown in People & teams.
+
+- The club's local clock opens a morning window at 8 AM and an evening window at 6 PM. Each window lasts one hour and the worker checks every five minutes. Each eligible member can receive one digest per club per local date.
+- Default stages are task creation, the latest start computed from the saved deadline and work estimate, and the due date for unfinished work. The member's extra workdays affect only the start reminder. A task created after the member's window can be included on the next day. One email includes the highest-priority eight eligible tasks. The President can choose a rolling seven-day limit of 3, 6, 10, or unlimited per member. Older clubs default to 6. The one-email-per-day limit still applies.
+- The worker skips completed tasks and tasks of cancelled or archived events. An email accepted by the assignment worker can satisfy the creation stage for the same assignment. In automatic mode, once the daily worker is configured, a queued explicit assignment email is delegated to that workflow.
+- Delivery history is stored after Resend accepts the message. Accepted means the provider queued it, and inbox receipt is a separate check. Old simulated entries are preserved in stored data and hidden from the hosted reminder feed. The email links go to signed-in task Details and contain no public access grant.
+- If the shared urgency rule turns the Reminders light red, the worker puts up to eight priority club tasks at the top of the current President's digest. The same consent, verified address and daily envelope apply even if the President has no personal tasks. Club warnings are recorded as digest items without treating the President as the task owner.

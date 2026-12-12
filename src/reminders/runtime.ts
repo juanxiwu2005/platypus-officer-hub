@@ -7,6 +7,7 @@ const object = (v: unknown): v is Record<string, unknown> => !!v && typeof v ===
 const string = (v: unknown) => typeof v === "string" && v.length > 0
 const integer = (v: unknown) => Number.isSafeInteger(v) && (v as number) >= 0
 const oneOf = (v: unknown, values: string) => typeof v === "string" && values.split("|").includes(v)
+const accepted = (v: Record<string, unknown>) => string(v.providerId) && string(v.acceptedAt) && Number.isFinite(Date.parse(v.acceptedAt as string))
 const day = (v: unknown) => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v)
   && Number.isFinite(Date.parse(`${v}T12:00:00Z`)) && new Date(`${v}T12:00:00Z`).toISOString().slice(0, 10) === v
 const nullable = (v: unknown, check: (v: unknown) => boolean) => v === null || check(v)
@@ -37,12 +38,13 @@ export function isReminderRuntime(value: unknown): value is ReminderRuntime {
     && fields(v, "candidateId recipientId ownerId planKey recipientName taskTitle", string)
     && fields(v, "scheduledOn sentOn", day) && nullable(v.eventName, v => typeof v === "string") && nullable(v.due, day)
     && oneOf(v.reason, "created|before_due|start|due|overdue|waiting_on|no_reply|waiting_followup") && oneOf(v.via, "manual|platypus|automatic")
-    && v.outcome === (v.via === "manual" ? "recorded_by_sender" : "simulated")
+    && (v.outcome === "accepted" ? v.via === "automatic" && accepted(v)
+      : v.providerId === undefined && v.acceptedAt === undefined && v.outcome === (v.via === "manual" ? "recorded_by_sender" : "simulated"))
     && (v.waitingRequestId === undefined || string(v.waitingRequestId))
     && (v.ruleId === undefined || string(v.ruleId))
     && (v.consumesLatestStart === undefined || v.consumesLatestStart === true && v.reason === "due")
     && (v.digestId === undefined || string(v.digestId))
-    && (v.message === undefined ? value.version !== 2 || (v.sequence as number) <= (value.mailRequiredAfter as number) : message(v.message)))) return false
+    && (v.message === undefined ? v.outcome === "accepted" || value.version !== 2 || (v.sequence as number) <= (value.mailRequiredAfter as number) : message(v.message)))) return false
   if (!Array.isArray(value.waitingRequests) || !value.waitingRequests.every(v => entry(v)
     && string(v.ownerId) && nullable(v.recipientId, string) && typeof v.waitingOn === "string"
     && day(v.createdOn) && nullable(v.closedOn, day)
@@ -71,22 +73,29 @@ function digestsValid(value: Record<string, unknown>, sequence: number, sequence
     if (!oneOf(v.channel, "email|sms|whatsapp") || !fields(v, "preparedOn sentOn", day) || (v.preparedOn as string) > (v.sentOn as string)
       || !oneOf(v.via, "manual|platypus|automatic") || !nullable(v.intendedEmail, string) || v.source !== "rules" || v.checked !== true
       || v.text !== `${v.subject}\n\n${v.body}` || !Array.isArray(v.taskUrls) || !Array.isArray(v.nodeIds)) return false
+    if (v.providerId !== undefined || v.acceptedAt !== undefined) {
+      if (v.via !== "automatic" || !accepted(v)) return false
+    }
+    const urgentCount = Array.isArray(v.urgentNodeIds) ? v.urgentNodeIds.length : 0
+    if (v.urgentNodeIds !== undefined && (!accepted(v) || !Array.isArray(v.urgentNodeIds)
+      || urgentCount < 1 || urgentCount > DIGEST_TASK_CAP || !v.urgentNodeIds.every(string)
+      || new Set(v.urgentNodeIds).size !== urgentCount)) return false
     const count = (v.taskUrls as unknown[]).length
     // R-S0: an edited email has `edited: true` and the rule-written `original`; its words are bounded by the editor's limit.
     const edited = v.edited === true
     if (v.edited !== undefined && !edited) return false
     if (edited !== (v.original !== undefined)) return false
     if (edited && !(object(v.original) && Object.keys(v.original).length === 2 && fields(v.original, "subject body", string))) return false
-    if (count < 1 || count > DIGEST_TASK_CAP || (v.nodeIds as unknown[]).length !== count
+    if (count + urgentCount < 1 || count > DIGEST_TASK_CAP || (v.nodeIds as unknown[]).length !== count
       || !(v.taskUrls as unknown[]).every(string) || !(v.nodeIds as unknown[]).every(string)
-      || !integer(v.wordCount) || (v.wordCount as number) > (edited ? EDITED_WORD_CAP : digestWordBudget(count))) return false
+      || !integer(v.wordCount) || (v.wordCount as number) > (edited ? EDITED_WORD_CAP : digestWordBudget(count + urgentCount) + (urgentCount ? 40 : 0))) return false
     byId.set(v.id as string, v)
   }
   const members = new Map<string, Record<string, unknown>[]>()
   for (const d of deliveries) {
     if (d.digestId === undefined) continue
     const digest = byId.get(d.digestId as string)
-    if (!digest || d.recipientId !== digest.recipientId || d.sentOn !== digest.sentOn || d.via !== digest.via) return false
+    if (!digest || d.recipientId !== digest.recipientId || d.sentOn !== digest.sentOn || d.via !== digest.via || d.providerId !== digest.providerId || d.acceptedAt !== digest.acceptedAt) return false
     members.set(digest.id as string, [...(members.get(digest.id as string) ?? []), d])
   }
   return [...byId.values()].every(digest => {

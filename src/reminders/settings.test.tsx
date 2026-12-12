@@ -3,7 +3,6 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { MemoryRouter } from "react-router-dom"
 import Settings from "../pages/Settings"
 import { RailProvider, useRail } from "../components/rail/RailContext"
-import { planningTarget } from "./timing"
 import { seedDemo } from "../data/seed"
 import { reducer, STORAGE_KEY, StoreProvider, useStore } from "../data/store"
 import type { DemoState } from "../data/types"
@@ -74,17 +73,12 @@ describe("automatic reminder settings", () => {
 })
 
 describe("weekday timeline", () => {
-  it("counts planning days through a weekend", () => {
-    expect(planningTarget("2026-10-19", 1)).toBe("2026-10-18")
-    expect(planningTarget("2026-10-19", 2)).toBe("2026-10-17")
-  })
-  it("reflects the personal calendar-day delay in the same chart as the club schedule", async () => {
+  it("keeps the shared timeline independent of personal timing", async () => {
     const s = fixture()
     show({ ...s, people: s.people.map(p => p.id === s.viewerId ? { ...p, latestStartReminderDelay: 1 } : p) })
     const chart = within(await screen.findByTestId("reminder-timeline"))
-    expect(chart.getAllByText("Saturday").length).toBeGreaterThan(0)
-    expect(chart.getByLabelText(/Saturday · Latest start/)).toBeTruthy()
-    expect(chart.queryByLabelText(/Friday · Latest start/)).toBeNull()
+    expect(chart.getByLabelText(/Friday · Latest start/)).toBeTruthy()
+    expect(chart.queryByLabelText(/Saturday · Latest start/)).toBeNull()
     expect(chart.queryByText(/January|October|Recovery plan/)).toBeNull()
   })
 
@@ -122,8 +116,8 @@ describe("weekday timeline", () => {
     await screen.findByTestId("reminder-timeline")
     expect(screen.queryByText("Before the due date")).toBeNull()
     expect(settings().reminderRules).toBeUndefined()
-    fireEvent.change(screen.getByLabelText("Planning buffer"), { target: { value: "2" } })
-    expect(settings().planningBufferDays).toBe(2)
+    expect(screen.queryByLabelText("Planning buffer")).toBeNull()
+    expect(settings().planningBufferDays).toBeUndefined()
     expect(settings().reminderTimeline).toEqual(t)
     expect(settings().clubBufferBusinessDays).toBe(s.org.settings.clubBufferBusinessDays)
   })

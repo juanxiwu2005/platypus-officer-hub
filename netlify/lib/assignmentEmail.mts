@@ -7,7 +7,7 @@ import { rest, type SupabaseConfig } from "./supabase.mts"
  * 2026-12-11): `allowlist` sends only to the listed addresses, `dailyCap` stops claiming work after that many accepted emails
  * in the last 24 hours, and `subjectPrefix` marks the subject line.
  */
-interface MailConfig { key: string; from: string; origin: string; allowlist?: string[]; dailyCap?: number; subjectPrefix?: string }
+export interface MailConfig { key: string; from: string; origin: string; allowlist?: string[]; dailyCap?: number; subjectPrefix?: string }
 interface Lease { club_id: string; intent_key: string; lease_token: string; attempts: number; envelope_fingerprint: string | null }
 export interface Recipient {
   address: string; taskId: string; eventId: string | null
@@ -16,7 +16,11 @@ export interface Recipient {
 type Delivery = { outcome: "accepted"; id: string } | { outcome: "failed" | "pending"; error: string; retrySeconds?: number }
 
 export function assignmentEmailConfig(env: (name: string) => string | undefined = name => process.env[name]): MailConfig | null {
-  if (env("PLATYPUS_ASSIGNMENT_EMAIL") !== "on") return null
+  return mailConfig("PLATYPUS_ASSIGNMENT_EMAIL", env)
+}
+
+export function mailConfig(flag: string, env: (name: string) => string | undefined = name => process.env[name]): MailConfig | null {
+  if (env(flag) !== "on") return null
   const key = env("RESEND_API_KEY")?.trim()
   const from = env("PLATYPUS_MAIL_FROM")?.trim()
   if (!key || !from || from.length > 254 || /[\r\n]/.test(from)) return null
@@ -47,28 +51,31 @@ export function assignmentEmailConfig(env: (name: string) => string | undefined 
 }
 
 /** How many more emails the daily cap allows in this run (at most the usual batch of four). */
-async function capacity(db: SupabaseConfig, mail: MailConfig, now: number): Promise<number> {
+export async function mailCapacity(db: SupabaseConfig, mail: MailConfig, now: number): Promise<number> {
   if (mail.dailyCap === undefined) return 4
   if (mail.dailyCap === 0) return 0
   const since = encodeURIComponent(new Date(now - 24 * 60 * 60 * 1000).toISOString())
   const sent = await rest<unknown[]>(db,
-    `notification_outbox?select=intent_key&kind=eq.task_assigned&status=in.(accepted,delivered)&finished_at=gte.${since}&limit=${mail.dailyCap}`,
+    `notification_outbox?select=intent_key&status=in.(accepted,delivered)&finished_at=gte.${since}&limit=${mail.dailyCap}`,
     { signal: AbortSignal.timeout(4_500) })
   return Math.max(0, Math.min(4, mail.dailyCap - sent.length))
 }
 
 export async function runAssignmentQueue(db: SupabaseConfig, mail: MailConfig, send: typeof fetch = fetch, now = Date.now()) {
-  const limit = await capacity(db, mail, now)
+  const limit = await mailCapacity(db, mail, now)
   if (limit === 0) return []
   const rpc = <T,>(name: string, body: object) => rest<T>(db, `rpc/${name}`, {
     method: "POST", body: JSON.stringify(body), signal: AbortSignal.timeout(4_500),
   })
   const leases = await rpc<Lease[]>("claim_assignment_mail", { p_limit: limit })
+  const useDailyReminders = mailConfig("PLATYPUS_REMINDER_EMAIL") !== null
   return Promise.allSettled(leases.map(async lease => {
     const id = { p_club: lease.club_id, p_intent: lease.intent_key, p_lease: lease.lease_token }
-    const recipient = await rpc<Recipient | null>("assignment_mail_recipient", id)
+    const dailyReminders = useDailyReminders && await rpc<boolean>("uses_daily_reminder_mail", { p_club: lease.club_id })
+    const recipient = dailyReminders ? null : await rpc<Recipient | null>("assignment_mail_recipient", id)
     let delivery: Delivery
-    if (!recipient) delivery = { outcome: "failed", error: "recipient_unavailable" }
+    if (dailyReminders) delivery = { outcome: "failed", error: "managed_by_daily_reminders" }
+    else if (!recipient) delivery = { outcome: "failed", error: "recipient_unavailable" }
     else if (mail.allowlist && !mail.allowlist.includes(recipient.address.trim().toLowerCase())) {
       delivery = { outcome: "failed", error: "not_on_test_allowlist" }
     } else {
@@ -95,7 +102,7 @@ export async function runAssignmentQueue(db: SupabaseConfig, mail: MailConfig, s
   }))
 }
 
-async function sendEmail(key: string, idempotency: string, envelope: string, send: typeof fetch): Promise<Delivery> {
+export async function sendEmail(key: string, idempotency: string, envelope: string, send: typeof fetch): Promise<Delivery> {
   try {
     const response = await send("https://api.resend.com/emails", {
       method: "POST", body: envelope, signal: AbortSignal.timeout(5_000),

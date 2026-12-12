@@ -14,6 +14,7 @@ export interface ImportCandidate {
   appliesWhen?: string
   observedResult?: string
   sourceAnchors: ImportAnchor[]
+  sourceLinks?: string[]
   reviewFlags: string[]
 }
 export type ImportStatus = "staged" | "processing" | "review" | "published" | "withdrawn" | "failed"
@@ -28,7 +29,7 @@ export interface ImportSummary {
   error?: string
 }
 export interface ImportBatch extends ImportSummary { candidates: ImportCandidate[]; canResubmit: boolean }
-export interface ImportSelection { id: string; question: string; category: string; experience: string; questionId?: string }
+export interface ImportSelection { id: string; question: string; category: string; experience: string; questionId?: string; sourceLinks?: string[] }
 
 export type ImportSource =
   | { kind: "text"; name: string; text: string }

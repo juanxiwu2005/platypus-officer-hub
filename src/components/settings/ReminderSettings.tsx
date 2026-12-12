@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState } from "react"
 import { Link, useSearchParams } from "react-router-dom"
 import { useOptionalRail } from "../rail/RailContext"
-import { useStore, useViewer } from "../../data/store"
+import { useStore } from "../../data/store"
 import type { ReminderRule, ReminderRuleAnchor } from "../../data/types"
-import { CLUB_BUFFER_RANGE, PERSON_WEEKLY_EMAIL_LIMIT, TASK_DUE_RANGE, clubTaskDueDays } from "../../data/settingsDefaults"
+import { isPresidentAs } from "../../data/capabilities"
+import { TASK_DUE_RANGE, WEEKLY_REMINDER_EMAIL_CHOICES, clubTaskDueDays, validWeeklyReminderEmailLimit, weeklyReminderEmailLimit } from "../../data/settingsDefaults"
 import { ConfirmDialog } from "../workflowLibrary/ConfirmDialog"
 import { addDays } from "../../lib/dates"
 import {
-  datedReminderRules, MAX_REMINDER_OFFSET, MAX_REMINDER_RULES, personalDelay, planningTarget, REMINDER_ANCHORS, REMINDER_EXAMPLE,
+  datedReminderRules, MAX_REMINDER_OFFSET, MAX_REMINDER_RULES, REMINDER_ANCHORS, REMINDER_EXAMPLE,
   reminderRulesOf, weekday,
 } from "../../reminders/timing"
 import { useManagedBy } from "./ManagedBy"
@@ -15,15 +16,14 @@ import { SettingsGroup, SettingsSection } from "./SettingsSection"
 import { useSectionSave } from "./useSectionSave"
 import { ReminderRuleTimeline } from "./ReminderRuleTimeline"
 
-type TimelineDraft = { reminderRules: ReminderRule[]; planningBufferDays: number; taskDueDays: number }
+type TimelineDraft = { reminderRules: ReminderRule[]; taskDueDays: number; weeklyLimit: ReturnType<typeof weeklyReminderEmailLimit> }
 const offsetAnchor = (anchor: ReminderRuleAnchor) => anchor === "before_due" || anchor === "overdue"
 const anchorKeys = Object.keys(REMINDER_ANCHORS) as ReminderRuleAnchor[]
 const names = ["First", "Second", "Third", "Fourth", "Fifth", "Sixth", "Seventh", "Eighth", "Ninth", "Tenth"]
 const ruleName = (index: number) => index < names.length ? `${names[index]} reminder` : `Reminder ${index + 1}`
 
 export default function ReminderSettings() {
-  const { state, confirmSave, getState, confirmDispatch } = useStore()
-  const { person } = useViewer()
+  const { state, confirmSave, getState, confirmDispatch, serverBacked } = useStore()
   const rail = useOptionalRail()
   const readOnly = useManagedBy("reminders.edit")
   const settings = state.org.settings
@@ -35,7 +35,7 @@ export default function ReminderSettings() {
   const switchGroup = useRef<HTMLDivElement>(null)
   useEffect(() => { if (params.has("reminders")) switchGroup.current?.scrollIntoView?.({ block: "center" }) }, [])
 
-  const saved: TimelineDraft = { reminderRules: reminderRulesOf(settings), planningBufferDays: settings.planningBufferDays ?? settings.clubBufferBusinessDays, taskDueDays: clubTaskDueDays(settings) }
+  const saved: TimelineDraft = { reminderRules: reminderRulesOf(settings, serverBacked), taskDueDays: clubTaskDueDays(settings), weeklyLimit: weeklyReminderEmailLimit(settings) }
   const { value, set, status } = useSectionSave({
     saved, recoveryKey: !readOnly ? "reminder-timeline" : undefined,
     save: draft => {
@@ -43,8 +43,8 @@ export default function ReminderSettings() {
       const dueChanged = draft.taskDueDays !== clubTaskDueDays(current)
       return confirmSave({ type: "saveClubRules", rules: {
         ...(dueChanged ? { taskDueDays: draft.taskDueDays } : {}),
-        ...(dueChanged || JSON.stringify(draft.reminderRules) !== JSON.stringify(reminderRulesOf(current)) ? { reminderRules: draft.reminderRules } : {}),
-        ...(draft.planningBufferDays !== (current.planningBufferDays ?? current.clubBufferBusinessDays) ? { planningBufferDays: draft.planningBufferDays } : {}),
+        ...(draft.weeklyLimit !== weeklyReminderEmailLimit(current) ? { weeklyReminderEmailLimit: draft.weeklyLimit } : {}),
+        ...(dueChanged || JSON.stringify(draft.reminderRules) !== JSON.stringify(reminderRulesOf(current, serverBacked)) ? { reminderRules: draft.reminderRules } : {}),
       } })
     },
   })
@@ -60,7 +60,7 @@ export default function ReminderSettings() {
   const longestLead = Math.max(0, ...value.reminderRules.map(rule => rule.anchor === "before_due" ? rule.days : 0))
   const firstReminder = addDays(REMINDER_EXAMPLE.due, -longestLead)
   const created = firstReminder < REMINDER_EXAMPLE.created ? firstReminder : REMINDER_EXAMPLE.created
-  const dates = { ...REMINDER_EXAMPLE, created, delay: personalDelay(person.latestStartReminderDelay) }
+  const dates = { ...REMINDER_EXAMPLE, created }
   const resolved = datedReminderRules(value.reminderRules, dates)
   const combinedWithDue = resolved.some(item => item.rule.anchor === "due") && resolved.some(item => item.rule.anchor === "latest_start" && item.day === dates.due)
   const displayOrder = [...resolved.map(r => r.rule), ...value.reminderRules.filter(rule => !resolved.some(r => r.rule.id === rule.id))]
@@ -85,7 +85,7 @@ export default function ReminderSettings() {
         closeDetail?.()
       } : undefined} />)
     return () => setDetail(null)
-  }, [shownRule, value.reminderRules, readOnly, dates.delay, setDetail, closeDetail])
+  }, [shownRule, value.reminderRules, readOnly, setDetail, closeDetail])
 
   const changeOffset = (id: string, days: number) => {
     set(current => ({ ...current, reminderRules: current.reminderRules.map(rule => rule.id === id ? { ...rule, days } : rule) }), true)
@@ -96,7 +96,9 @@ export default function ReminderSettings() {
       <div className="rr-mode">
         <div>
           <h3>Automatic sending</h3>
-          <p className="st-line">{enabled ? "Preview records reminders automatically without sending email." : "Open a draft and send the email yourself."}</p>
+          <p className="st-line">{enabled
+            ? serverBacked ? "Platypus groups tasks into one daily email at each member’s preferred time." : "The demo records automatic reminders."
+            : "Open a draft and send the email yourself."}</p>
         </div>
         <label className="switch">
           <span className="sr-only">Send reminders automatically</span>
@@ -105,22 +107,20 @@ export default function ReminderSettings() {
         </label>
       </div>
       {confirm !== null && !readOnly && <ConfirmDialog danger title={confirm ? "Turn on automatic reminders?" : "Turn off automatic reminders?"}
-        message={modeError || (confirm ? "Reminders will run without your review. Preview records each reminder as a simulation." : "Queued automatic reminders will stop. You can prepare and send reminders yourself.")}
+        message={modeError || (confirm ? (serverBacked ? "Platypus can email members with verified addresses at their preferred time." : "The demo records automatic reminders.") : "Queued automatic reminders will stop. You can prepare and send reminders yourself.")}
         confirmLabel={confirm ? "Turn on automatic sending" : "Turn off automatic sending"}
         busy={savingMode} onConfirm={() => void saveMode(confirm)} onCancel={() => { if (!savingMode) { setModeError(""); setConfirm(null) } }} />}
-      <p className="st-line" data-testid="reminder-plan-settings">Up to {PERSON_WEEKLY_EMAIL_LIMIT} reminder emails per person a week. <Link to="/">Review plan</Link></p>
+      <label>Reminder emails per person in seven days
+        <select disabled={!isPresidentAs(state)} value={value.weeklyLimit} onChange={event => {
+          const choice = event.target.value === "unlimited" ? "unlimited" : Number(event.target.value)
+          if (validWeeklyReminderEmailLimit(choice)) set(current => ({ ...current, weeklyLimit: choice }), true)
+        }}>
+          {WEEKLY_REMINDER_EMAIL_CHOICES.map(option => <option key={option} value={option}>{option === "unlimited" ? "Unlimited" : option}</option>)}
+        </select>
+      </label>
+      <p className="st-line" data-testid="reminder-plan-settings">Up to one automatic reminder email per person per day. <Link to="/">Review plan</Link></p>
     </div>
     <SettingsGroup title="Reminder timeline" testId="reminder-timeline-group">
-      <div className="rr-buffer">
-        <label>Planning buffer <select disabled={!!readOnly} value={value.planningBufferDays} onChange={e => {
-          const days = Number(e.target.value)
-          set(current => ({ ...current, planningBufferDays: days }), true)
-        }}>
-          {Array.from({ length: CLUB_BUFFER_RANGE.max + 1 }, (_, days) => <option value={days} key={days}>{days} {days === 1 ? "day" : "days"}</option>)}
-        </select></label>
-        <p className="st-line">Due {weekday(dates.due)} · Aim to finish {weekday(planningTarget(dates.due, value.planningBufferDays))}</p>
-      </div>
-      {dates.delay > 0 && <p className="st-line">Your latest-start reminder delay is {dates.delay} calendar {dates.delay === 1 ? "day" : "days"}. <Link to="/settings?tab=me">About Me</Link></p>}
       <div className="rr-chart">
         <div className="rr-chart-actions">
           <button className="btn small" type="button" disabled={!!readOnly || value.reminderRules.length >= MAX_REMINDER_RULES}

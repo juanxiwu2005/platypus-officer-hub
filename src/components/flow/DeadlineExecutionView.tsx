@@ -2,10 +2,8 @@ import { useState } from "react"
 import type { DemoState, Event, Node } from "../../data/types"
 import type { Forecast } from "../../engine/forecast"
 import type { Schedule } from "../../engine/schedule"
-import { workflowStepKind } from "../../engine/workflowStepKind"
 import { isAsuStep } from "../../engine/workflowPolicy"
 import { addDays, fmtShort } from "../../lib/dates"
-import { nodeStop } from "../../lib/phases"
 import { isAtRisk } from "../../lib/nextUp"
 import { firstName } from "../../pages/helpers"
 import { statusStyles } from "../ui"
@@ -24,8 +22,6 @@ interface Props {
   onEventDay?: (eventDayId: string) => void
   selectedDayId?: string | null
 }
-
-const STATUS_KEY: Record<string, string> = { done: "is-done", now: "is-now", risk: "is-risk" }
 
 /**
  * Juanxi 2026-12-11: an event made from a deadline-group workflow reads the same as Settings → Workflow → Milestones.
@@ -80,17 +76,17 @@ export function DeadlineExecutionView({ state, sched, forecast, event, projectio
               const node = projection.nodeByStep.get(key), step = byKey.get(key)
               if (!node || !step) return null
               const plan = sched.nodes[node.id]
-              const status = nodeStop(node, state.today, isAtRisk(state, sched, forecast, node))
-              const conditional = workflowStepKind(node, event.workflowBranches) === "situation"
+              const done = node.status === "done"
+              const atRisk = !done && isAtRisk(state, sched, forecast, node)
+              const startReached = !done && !!plan?.latestStart && plan.latestStart <= state.today
               const owner = state.people.find(person => person.id === node.ownerId)?.name ?? "No owner"
               return <li key={key}>
-                <button type="button" className={`wfdv-item mxe-ms-task${conditional ? " is-conditional" : ""}${status === "done" ? " is-done" : ""}`} data-testid={`flow-node-${node.stepKey ?? node.id}`} data-task-id={node.id} data-step-id={key} aria-pressed={selectedId === node.id}
-                  aria-label={`${node.title}. ${styles[node.status].label}.${status === "risk" ? " At risk." : ""} Owner ${owner}. Due ${plan ? fmtShort(plan.club) : "pending"}.`} onClick={() => onSelect(node)}>
-                  <i className={`mxe-key ${STATUS_KEY[status] ?? ""}${conditional ? " is-situation" : ""}`} aria-hidden="true" />
+                <button type="button" className={`wfdv-item mxe-ms-task${done ? " is-done" : ""}`} data-testid={`flow-node-${node.stepKey ?? node.id}`} data-task-id={node.id} data-step-id={key} aria-pressed={selectedId === node.id}
+                  aria-label={`${node.title}. ${styles[node.status].label}.${atRisk ? " At risk." : ""}${startReached ? " Start date reached." : ""} Owner ${owner}. Due ${plan ? fmtShort(plan.club) : "pending"}.`} onClick={() => onSelect(node)}>
+                  <i className={`mxe-key ${done ? "is-done" : atRisk ? "is-risk" : ""}`} aria-hidden="true" />
                   <span className="wfdv-task-title">{node.title}</span>
                   {isAsuStep(step) && <span className="wfdv-tag">ASU</span>}
-                  {conditional && <span className="wfdv-tag">If needed</span>}
-                  <span className="mxe-ms-meta">{firstName(state, node.ownerId)}{plan ? ` · ${fmtShort(plan.club)}` : ""}</span>
+                  <span className="mxe-ms-meta">{firstName(state, node.ownerId)}{plan && <> · <time dateTime={plan.club} className={startReached ? "late-text" : undefined}>{fmtShort(plan.club)}</time></>}</span>
                 </button>
               </li>
             })}</ul>}

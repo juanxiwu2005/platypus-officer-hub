@@ -6,13 +6,14 @@ import { canReviewExtension } from "../data/taskWorkflow"
 import { DEFAULT_ORG_SETTINGS } from "../data/settingsDefaults"
 import type { DemoState, Event, Node, Person, Role, RoleHandoff } from "../data/types"
 import { DEFAULT_PERSONAL_BUFFER } from "../engine/schedule"
-import { handoverLearning, visibleHandoverRoleIds } from "../lib/handoverSteps"
+import { handoverLearning, mayManageHandover, visibleHandoverRoleIds } from "../lib/handoverSteps"
 import { formerTask, incomingTask, projectNode } from "../taskDetails/memberWork"
 
-function directoryPerson(person: Person, directory: boolean, availability: boolean, editRoles: boolean, reminders: boolean): Person {
+function directoryPerson(person: Person, directory: boolean, availability: boolean, editRoles: boolean, reminders: boolean, accountDirectory: boolean): Person {
   return {
     id: person.id, name: person.name, roleId: person.roleId,
     email: directory ? person.email : "", phone: directory ? person.phone : "",
+    ...(accountDirectory && !person.leftOn && !person.incomingFor && person.accountEmail ? { accountEmail: person.accountEmail } : {}),
     ...(editRoles && person.asuId !== undefined ? { asuId: person.asuId } : {}),
     channels: reminders ? person.channels.slice(0, 1) : ["email"], remindAt: "morning",
     ...(reminders ? { latestStartReminderDelay: person.latestStartReminderDelay } : {}),
@@ -58,19 +59,23 @@ function formerHandover(record: RoleHandoff): RoleHandoff {
   }
 }
 
-function handoverView(record: RoleHandoff, viewer: DemoState): RoleHandoff {
+function handoverView(record: RoleHandoff, viewer: DemoState, allowInvite = false): RoleHandoff {
+  const { inviteCode, ...projected } = record
+  const view = inviteCode && allowInvite && !record.completed && mayManageHandover(viewer, record.roleId)
+    ? { ...projected, inviteCode } : projected
   // The former day 7/30 questionnaire was visible to the President and successor only.
-  if (viewer.viewerId === record.incomingId || isPresidentAs(viewer)) return record
-  const { reviews: _reviews, ...shared } = record
+  if (viewer.viewerId === record.incomingId || isPresidentAs(viewer)) return view
+  const { reviews: _reviews, ...shared } = view
   void _reviews
   return shared
 }
 
 /** Allowlisted browser state. Only the server reducer gets the unprojected versioned club record. */
 export function memberView(state: DemoState, personId: string, ownerId = personId, compact = false): DemoState {
-  const viewer = { ...state, viewerId: personId }
+  const viewer: DemoState = { ...state, viewerId: personId, memberSnapshot: true }
   const person = state.people.find(p => p.id === personId)
-  const active = !!person && isOfficer(person)
+  const pending = person?.accountSetup === "member"
+  const active = !!person && !pending && isOfficer(person)
   const leftOn = person?.leftOn ?? ""
   const former = !person || !!leftOn
   const reminders = active && can(viewer, "reminders.edit")
@@ -78,7 +83,7 @@ export function memberView(state: DemoState, personId: string, ownerId = personI
   const editRoles = active && can(viewer, "roles.edit")
   const approver = active && can(viewer, "changes.approve")
   const privateId = personId === ownerId ? ownerId : null
-  const open = active || former ? [] : state.nodes.filter(node => node.status !== "done")
+  const open = active || former || pending ? [] : state.nodes.filter(node => node.status !== "done")
   const openIds = new Set(open.map(node => node.id))
   const nodes = active ? state.nodes.map(node => projectNode(node, privateId, "club", compact))
     : former ? formerNodes(state, personId, leftOn, privateId !== null, compact) : open.map(node => incomingTask(node, privateId, openIds, compact))
@@ -89,18 +94,19 @@ export function memberView(state: DemoState, personId: string, ownerId = personI
   const participated = (record: RoleHandoff) => record.outgoingId === personId || record.incomingId === personId
   const pastHandover = (record: RoleHandoff) => participated(record) && record.completed && (!record.completedOn || record.completedOn <= leftOn)
   const onRecord = (on: string) => !former || on <= leftOn
-  const handoffRoles = state.handoffRoles.filter(record => former ? pastHandover(record) : visibleRoles.has(record.roleId))
-  const learnerIds = new Set(handoffRoles.flatMap(record => record.incomingId && !record.completed && record.incomingId !== privateId ? [record.incomingId] : []))
+  const handoffRoles = state.handoffRoles.filter(record => pending ? !record.completed && record.incomingId === personId
+    : former ? pastHandover(record) : visibleRoles.has(record.roleId))
+  const learnerIds = new Set(pending ? [] : handoffRoles.flatMap(record => record.incomingId && !record.completed && record.incomingId !== privateId ? [record.incomingId] : []))
   const protocols = active ? state.protocolLog.filter(entry => reminders || entry.recipientIds.includes(personId)) : []
   const caseIds = new Set(protocols.map(entry => entry.caseId))
-  const scopedNotice = (notice: { recipientId: string; createdOn: string }) => notice.recipientId === personId && onRecord(notice.createdOn)
+  const scopedNotice = (notice: { recipientId: string; createdOn: string }) => !pending && notice.recipientId === personId && onRecord(notice.createdOn)
   const runtime = active ? state.reminderRuntime : undefined
   const deleted = active && (state.deletedEvent?.by === personId || approver) ? state.deletedEvent : undefined
   const book = state.cheers && cheersOf(state)
   const canInvite = active && (reminders || can(viewer, "invite"))
   return {
     memberSnapshot: true, schemaVersion: state.schemaVersion, today: state.today, viewerId: personId,
-    ...(isLead(viewer) ? { weeklyRecognition: weeklyLine(state, personId)?.personIds ?? [] } : {}),
+    ...(active && isLead(viewer) ? { weeklyRecognition: weeklyLine(state, personId)?.personIds ?? [] } : {}),
     aiEnabled: active && state.aiEnabled,
     org: active ? {
       ...state.org, inviteCode: canInvite ? state.org.inviteCode : "",
@@ -109,26 +115,28 @@ export function memberView(state: DemoState, personId: string, ownerId = personI
       id: state.org.id, name: state.org.name, school: state.org.school, mission: former ? "" : state.org.mission, goals: [],
       settings: { ...DEFAULT_ORG_SETTINGS, permissions: {} }, setupCompletedOn: state.org.setupCompletedOn, inviteCode: "",
       workspace: { calendarUrl: "", driveLink: "", planningNotes: "", files: [], messaging: "email" },
-      handoverReadings: former ? state.org.handoverReadings?.filter(reading => reading.kind === "school") : state.org.handoverReadings,
+      handoverReadings: pending ? undefined : former ? state.org.handoverReadings?.filter(reading => reading.kind === "school") : state.org.handoverReadings,
     },
-    roles: state.roles.map(role => roleView(role, !former && visibleRoles.has(role.id), active || (!former && visibleRoles.has(role.id)))),
-    people: state.people.map(entry => entry.id === ownerId ? entry : directoryPerson(entry,
-      active && (!entry.leftOn || editRoles), active && isOfficer(entry), editRoles, reminders)),
+    roles: state.roles.map(role => pending ? { ...roleView(role, false, false), reportsToId: role.reportsToId }
+      : roleView(role, !former && visibleRoles.has(role.id), active || (!former && visibleRoles.has(role.id)))),
+    people: state.people.filter(entry => !pending || entry.id === personId || entry.id === ownerId).map(entry => entry.id === ownerId ? entry : directoryPerson(entry,
+      active && (!entry.leftOn || editRoles), active && isOfficer(entry), editRoles, reminders, active && !person?.accountSetup)),
     nodes,
     events: active ? state.events : state.events.filter(event => eventIds.has(event.id)).map(incomingEvent),
     nudges: reminders ? state.nudges : [],
-    contributions: state.contributions.filter(entry => entry.personId === privateId && (!former || !!entry.completedOn && onRecord(entry.completedOn))),
+    contributions: pending ? [] : state.contributions.filter(entry => entry.personId === privateId && (!former || !!entry.completedOn && onRecord(entry.completedOn))),
     contacts,
     organizations: active ? state.organizations : [],
     interactions: active ? state.interactions.filter(entry => !entry.contactId || contactIds.has(entry.contactId)) : [],
     funding: active ? state.funding : [],
-    handoff: !former && state.handoff ? { ...state.handoff, roleIds: state.handoff.roleIds.filter(id => visibleRoles.has(id)) } : null,
-    handoffRoles: handoffRoles.map(record => former ? formerHandover(record) : handoverView(record, viewer)),
-    ...(state.handoffHistory ? { handoffHistory: state.handoffHistory.filter(record => former ? pastHandover(record) : participated(record) || isPresidentAs(viewer))
+    handoff: !pending && !former && state.handoff ? { ...state.handoff, roleIds: state.handoff.roleIds.filter(id => visibleRoles.has(id)) } : null,
+    handoffRoles: handoffRoles.map(record => pending ? { ...formerHandover(record), completed: false }
+      : former ? formerHandover(record) : handoverView(record, viewer, personId === ownerId)),
+    ...(!pending && state.handoffHistory ? { handoffHistory: state.handoffHistory.filter(record => former ? pastHandover(record) : participated(record) || isPresidentAs(viewer))
       .map(record => ({ ...(former ? formerHandover(record) : handoverView(record, viewer)), season: record.season })) } : {}),
     ...(privateId && isPresidentAs(viewer) && state.presidentHandoffReviews ? { presidentHandoffReviews: state.presidentHandoffReviews } : {}),
     ...(learnerIds.size ? { handoverLearningSummary: Object.fromEntries([...learnerIds].map(id => [id, handoverLearning(state, id)])) } : {}),
-    ...(state.playbook ? { playbook: {
+    ...(!pending && state.playbook ? { playbook: {
       ...state.playbook,
       ...(state.playbook.reads ? { reads: state.playbook.reads[personId] ? { [personId]: state.playbook.reads[personId] } : {} } : {}),
       ...(state.playbook.asked ? { asked: state.playbook.asked.filter(question => question.askedBy === personId) } : {}),
@@ -136,7 +144,7 @@ export function memberView(state: DemoState, personId: string, ownerId = personI
     } } : {}),
     roleTerms: active ? state.roleTerms : state.roleTerms.filter(term => term.personId === personId && (!former || term.status === "former")),
     archivedRoles: active ? state.archivedRoles.map(role => ({ ...roleView(role, visibleRoles.has(role.id) || isPresidentAs(viewer), true), archivedOn: role.archivedOn, closedInto: role.closedInto })) : [],
-    feedback: state.feedback.filter(entry => (reports || entry.reportedBy === personId) && onRecord(entry.on)),
+    feedback: pending ? [] : state.feedback.filter(entry => (reports || entry.reportedBy === personId) && onRecord(entry.on)),
     changeSets: active ? state.changeSets.filter(change => change.by === personId || approver).map(change => change.before ? {
       ...change, before: { nodes: change.before.nodes.map(node => projectNode(node, privateId, "club", compact)), contacts: change.before.contacts.filter(contact => canSeeContact(viewer, contact)) },
     } : change) : [],
@@ -146,7 +154,7 @@ export function memberView(state: DemoState, personId: string, ownerId = personI
       ...deleted, nodes: deleted.nodes.map(node => projectNode(node, privateId, "club", compact)),
       linkedTasks: deleted.linkedTasks.map(node => projectNode(node, privateId, "club", compact)), notifications: deleted.notifications.filter(scopedNotice),
     } } : {}),
-    ...(state.taskEmails ? { taskEmails: state.taskEmails.filter(mail => (mail.toId === personId || mail.fromId === personId) && onRecord(mail.sentOn)) } : {}),
+    ...(!pending && state.taskEmails ? { taskEmails: state.taskEmails.filter(mail => (mail.toId === personId || mail.fromId === personId) && onRecord(mail.sentOn)) } : {}),
     silenceCases: active ? state.silenceCases.filter(entry => reminders || entry.ownerId === personId || caseIds.has(entry.id)) : [],
     protocolLog: protocols,
     officerGrants: active ? state.officerGrants.filter(grant => grant.ownerId === personId) : [],
@@ -160,12 +168,12 @@ export function memberView(state: DemoState, personId: string, ownerId = personI
       waitingRequests: runtime.waitingRequests.filter(request => request.ownerId === personId || request.recipientId === personId),
       ...(runtime.digests ? { digests: runtime.digests.filter(digest => digest.recipientId === personId) } : {}),
     } } : {}),
-    ...(book ? { cheers: {
+    ...(!pending && book ? { cheers: {
       cheers: book.cheers.filter(cheer => isInCheer(cheer, personId) && onRecord(cheer.on)).map(cheer => ({
         ...cheer, seenBy: cheer.seenBy.filter(id => id === personId),
       })),
       ...(book.weeklyLineDismissed?.[personId] ? { weeklyLineDismissed: { [personId]: book.weeklyLineDismissed[personId] } } : {}),
     } } : {}),
-    ...(state.learning ? { learning: privateId && state.learning[privateId] ? { [privateId]: state.learning[privateId] } : {} } : {}),
+    ...(!pending && state.learning ? { learning: privateId && state.learning[privateId] ? { [privateId]: state.learning[privateId] } : {} } : {}),
   }
 }

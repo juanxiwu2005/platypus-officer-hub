@@ -42,4 +42,6 @@ export function addRole(roles: Role[]): { roles: Role[]; role: Role } {
 /** Only an open position that is not the president can be removed here; officers' roles are closed in Handoff. */
 export const canRemoveRole = (role: Role, people: Person[]) => !holderOf(people, role) && role.fn !== "president"
 export const removeRole = (roles: Role[], id: string): Role[] => roles.filter(x => x.id !== id)
-export const allEmails = (roles: Role[], people: Person[]) => roles.map(r => holderOf(people, r)?.email ?? "").filter(Boolean).join(", ")
+export const directoryEmail = (person: Person | undefined, hosted: boolean): string => (hosted ? person?.accountEmail : person?.email) ?? ""
+export const allEmails = (roles: Role[], people: Person[], hosted = false) =>
+  roles.map(role => directoryEmail(holderOf(people, role), hosted)).filter(Boolean).join(", ")

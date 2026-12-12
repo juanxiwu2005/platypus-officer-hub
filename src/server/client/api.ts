@@ -4,6 +4,7 @@ import { PlaybookImportError, type ImportRequest } from "./playbookImport"
 import type { ActionsRequest, ActionsResponse, BootstrapResponse, ClubError, ClubSnapshot, CreateRequest, LoadResponse, MeResponse, SeatsResponse, TestToolResponse } from "../contract"
 import type { SharedTaskAttachment, TaskAttachment } from "../../taskDetails/contracts"
 import type { PersonalTaskExportPage, PersonalTaskExportQuery } from "../../taskDetails/personalExportContracts"
+import type { ClubBackupAuditPage, ClubBackupSnapshot } from "../clubBackup"
 
 /** The browser's calls to /api/club/* (server migration step 1). Each carries the signed-in account's access token. */
 
@@ -16,6 +17,11 @@ export class ClubApiError extends Error {
 }
 
 export interface ClubApi {
+  clubBackup?: {
+    snapshot(clubId: string): Promise<ClubBackupSnapshot>
+    audit(clubId: string, version: number, through: string, before: ClubBackupAuditPage["next"]): Promise<ClubBackupAuditPage>
+    verify(clubId: string, version: number, through: string): Promise<{ ok: true }>
+  }
   playbookImport?: ImportRequest
   playbookCommunity?: ImportRequest
   uploadTaskFile?(clubId: string, nodeId: string, ownerVersion: number, file: TaskAttachment, bytes: Blob): Promise<SharedTaskAttachment>
@@ -33,6 +39,7 @@ export interface ClubApi {
   actions(clubId: string, actions: Action[], actAs: string | undefined, options: Pick<ActionsRequest, "expectedPersonId" | "atomic" | "mutationId">): Promise<ActionsResponse>
   create(action: CreateRequest["action"]): Promise<{ ok: true; snapshot: ClubSnapshot }>
   seats(invite: string, signal?: AbortSignal): Promise<SeatsResponse>
+  sendHandoverInvite?(clubId: string, roleId: string, personId: string): Promise<{ outcome: "accepted" | "retry" | "not_allowed" }>
   join(invite: string, person: string, signal?: AbortSignal): Promise<{ ok: true; snapshot: ClubSnapshot }>
   /** The test tools (POST /test/reset, /test/fresh, /test/clock); `date` is the club date for the clock. */
   test(kind: TestToolKind, clubId: string, date?: string, actAs?: string): Promise<TestToolResponse>
@@ -112,6 +119,13 @@ export function clubApi(token: () => Promise<string | null>, base = "/api/club",
     `task-submissions?${new URLSearchParams({ club: clubId, node: nodeId, revision: String(revision), scope,
       ...(actor ? { actAs: actor } : {}), ...(after ? { after } : {}), ...file })}`
   return {
+    clubBackup: {
+      snapshot: club => call(`backup?${new URLSearchParams({ club })}`),
+      audit: (club, version, through, before) => call(`backup?${new URLSearchParams({
+        op: "audit", club, version: String(version), through, ...(before ? { beforeAt: before.at, beforeId: before.id } : {}),
+      })}`),
+      verify: (club, version, through) => call(`backup?${new URLSearchParams({ op: "verify", club, version: String(version), through })}`),
+    },
     playbookImport: (path, body) => call(path, body),
     playbookCommunity: (path, body) => call(path, body),
     uploadTaskFile: async (clubId, nodeId, ownerVersion, file, bytes) => {
@@ -142,6 +156,7 @@ export function clubApi(token: () => Promise<string | null>, base = "/api/club",
     // Readable before sign-in: an invite link shows its club's name and open seats first.
     seats: (invite, signal) => call(`seats?invite=${encodeURIComponent(invite)}`, undefined, { anonymous: true, signal }),
     join: (invite, person, signal) => call("join", { invite, person }, { signal }),
+    sendHandoverInvite: (clubId, roleId, personId) => call("handover-invite", { clubId, roleId, personId }),
     test: (kind, clubId, date, actAs) => call(`test/${kind}`, { clubId, ...(date === undefined ? {} : { date }), ...(actAs ? { actAs } : {}) }),
   }
 }

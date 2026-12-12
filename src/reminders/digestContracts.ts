@@ -36,6 +36,8 @@ export interface ReminderDigestSnapshot {
   preparedOn: string
   sentOn: string
   via: ReminderDelivery["via"]
+  providerId?: string
+  acceptedAt?: string
   subject: string
   body: string
   /** `${subject}\n\n${body}` */
@@ -43,6 +45,7 @@ export interface ReminderDigestSnapshot {
   /** One task entry URL per task, in the same order as the group's candidates. */
   taskUrls: string[]
   nodeIds: string[]
+  urgentNodeIds?: string[]
   wordCount: number
   checked: boolean
   source: "rules"
@@ -53,6 +56,11 @@ export interface ReminderDigestSnapshot {
   edited?: true
   original?: { subject: string; body: string }
 }
+/** A president's digest can contain club-wide alerts in addition to their own reminders. */
+export function digestNodeIds(digest: ReminderDigestSnapshot): string[] {
+  return digest.urgentNodeIds ? [...new Set([...digest.nodeIds, ...digest.urgentNodeIds])] : digest.nodeIds
+}
+
 /** A lead's edit of one person's email: the subject and body as sent, with every task link as its real URL. */
 export interface DigestEdit { subject: string; body: string }
 /** A group ready to record: per-task grants and per-task mail snapshots plus the combined email. */

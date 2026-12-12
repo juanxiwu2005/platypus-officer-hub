@@ -3,23 +3,27 @@ import { createPortal } from "react-dom"
 import type { Node } from "../data/types"
 import { useStore } from "../data/store"
 import { officers } from "../data/permissions"
+import { teamMembers } from "../data/teamLeads"
 import { saveFailedText, taskDefinitionKey, validTaskLinks } from "./data"
 import { taskLinks } from "./links"
 import { buildReminderFacts } from "../reminders/facts"
 import { sameJson } from "../lib/sameJson"
 
-export function TaskEditPanel({ node, due, onClose }: { node: Node; due: string | null; onClose: () => void }) {
-  const { state, tryDispatch, saveProblem, getState } = useStore()
+export function TaskEditPanel({ node, due, ownerOnly = false, onClose }: { node: Node; due: string | null; ownerOnly?: boolean; onClose: () => void }) {
+  const { state, confirmDispatch, saveProblem, getState } = useStore()
   const [title, setTitle] = useState(node.title), [instructions, setInstructions] = useState(node.instructions ?? buildReminderFacts(state, node.id)?.requirement ?? "")
   const [owner, setOwner] = useState(node.ownerId ?? ""), [date, setDate] = useState(due ?? "")
   const [links, setLinks] = useState(() => taskLinks(state, node).map((link, index) => ({ ...link, key: `existing-${index}` })))
   const [error, setError] = useState("")
+  const [saving, setSaving] = useState(false)
+  const eligible = ownerOnly ? new Set(teamMembers(state, node.teamId ?? "")) : null
+  const owners = officers(state).filter(person => !eligible || eligible.has(person.id))
   const base = useRef(taskDefinitionKey(node)), originalDate = useRef(due)
   const panel = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const opener = document.activeElement as HTMLElement | null, previous = document.body.style.overflow
     document.body.style.overflow = "hidden"
-    panel.current?.querySelector<HTMLInputElement>("input")?.focus()
+    panel.current?.querySelector<HTMLElement>("input, select")?.focus()
     function key(event: KeyboardEvent) {
       if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); onClose() }
       if (event.key !== "Tab") return
@@ -32,28 +36,49 @@ export function TaskEditPanel({ node, due, onClose }: { node: Node; due: string 
     document.addEventListener("keydown", key, true)
     return () => { document.body.style.overflow = previous; document.removeEventListener("keydown", key, true); opener?.focus() }
   }, [onClose])
-  function save() {
+  async function save() {
+    if (saving) return
+    if (ownerOnly) {
+      setSaving(true)
+      try {
+        if (owner !== node.ownerId && !await confirmDispatch({ type: "assignTeamTask", nodeId: node.id, ownerId: owner, expectedTask: base.current })) {
+          setError(saveFailedText(saveProblem(), "Owner not saved. Try again.")); return
+        }
+        onClose()
+      } finally { setSaving(false) }
+      return
+    }
     const externalLinks = links.map(({ label, url }) => ({ label: label.trim(), url: url.trim() }))
     if (!title.trim()) { setError("Enter a task name."); return }
     if (!validTaskLinks(externalLinks)) { setError("Give each link a label and a complete http or https URL, without sign-in credentials."); return }
     if (date && !/^\d{4}-\d{2}-\d{2}$/.test(date)) { setError("Choose a valid due date."); return }
     const patch = { title: title.trim(), instructions: instructions.trim(), ownerId: owner || null, externalLinks, ...(date !== originalDate.current ? { clubDeadlineOverride: date || null } : {}) }
-    const accepted = tryDispatch({ type: "updateNode", id: node.id, patch, expectedTask: base.current })
-    const saved = getState().nodes.find(n => n.id === node.id)
-    if (!accepted || saved?.title !== patch.title || saved.instructions !== patch.instructions || saved.ownerId !== patch.ownerId || !sameJson(saved.externalLinks, externalLinks)) { setError(saveFailedText(saveProblem(), "Changes not saved. Try again.")); return }
-    onClose()
+    setSaving(true)
+    try {
+      const accepted = await confirmDispatch({ type: "updateNode", id: node.id, patch, expectedTask: base.current })
+      const saved = getState().nodes.find(n => n.id === node.id)
+      if (!accepted || saved?.title !== patch.title || saved.instructions !== patch.instructions || saved.ownerId !== patch.ownerId || !sameJson(saved.externalLinks, externalLinks)) { setError(saveFailedText(saveProblem(), "Changes not saved. Try again.")); return }
+      onClose()
+    } finally { setSaving(false) }
   }
   return createPortal(<div className="task-edit-backdrop"><div className="task-edit-panel" role="dialog" aria-modal="true" aria-labelledby="edit-task-heading" ref={panel} data-testid="task-edit">
     <header><h2 id="edit-task-heading">Edit task</h2><button type="button" className="btn btn-quiet" aria-label="Close task editor" onClick={onClose}>×</button></header>
-    <form onSubmit={e => { e.preventDefault(); save() }}>
+    <form onSubmit={e => { e.preventDefault(); void save() }}>
       <div className="task-edit-fields">
-        <label>Task name<input value={title} maxLength={100} required onChange={e => setTitle(e.target.value)} /></label>
-        <label>Task instructions<textarea aria-label="Task instructions" value={instructions} maxLength={1200} rows={4} onChange={e => setInstructions(e.target.value)} /></label>
-        <div className="task-edit-pair"><label>Due<input type="date" value={date} data-testid="due-input" onChange={e => setDate(e.target.value)} /></label><label>Owner<select value={owner} data-testid="owner-select" onChange={e => setOwner(e.target.value)}><option value="">No owner</option>{officers(state).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}{owner && !officers(state).some(p => p.id === owner) && <option value={owner} disabled>{state.people.find(p => p.id === owner)?.name ?? "Former teammate"}</option>}</select></label></div>
-        <fieldset className="task-link-editor"><legend>External links</legend>{links.map((link, index) => <div className="task-link-row" key={link.key}><label><span className="sr-only">Link {index + 1} label</span><input value={link.label} maxLength={100} placeholder="Label" onChange={e => setLinks(links.map(x => x.key === link.key ? { ...x, label: e.target.value } : x))} /></label><label><span className="sr-only">Link {index + 1} URL</span><input type="url" value={link.url} maxLength={2048} placeholder="https://…" onChange={e => setLinks(links.map(x => x.key === link.key ? { ...x, url: e.target.value } : x))} /></label><button type="button" className="btn btn-quiet small" aria-label={`Remove link ${index + 1}`} onClick={() => setLinks(links.filter(x => x.key !== link.key))}>×</button></div>)}<button type="button" className="btn small" disabled={links.length >= 8} onClick={() => setLinks([...links, { key: crypto.randomUUID(), label: "", url: "" }])}>+ Add link</button></fieldset>
+        {!ownerOnly && <><label>Task name<input value={title} maxLength={100} required onChange={e => setTitle(e.target.value)} /></label>
+        <label>Task instructions<textarea aria-label="Task instructions" value={instructions} maxLength={1200} rows={4} onChange={e => setInstructions(e.target.value)} /></label></>}
+        <div className="task-edit-pair">
+          {!ownerOnly && <label>Due<input type="date" value={date} data-testid="due-input" onChange={e => setDate(e.target.value)} /></label>}
+          <label>Owner<select value={owner} data-testid="owner-select" onChange={e => setOwner(e.target.value)}>
+            {(!ownerOnly || !node.ownerId) && <option value="" disabled={ownerOnly}>No owner</option>}
+            {owners.map(person => <option key={person.id} value={person.id}>{person.name}</option>)}
+            {node.ownerId && !owners.some(person => person.id === node.ownerId) && <option value={node.ownerId}>{state.people.find(person => person.id === node.ownerId)?.name ?? "Former teammate"}</option>}
+          </select></label>
+        </div>
+        {!ownerOnly && <fieldset className="task-link-editor"><legend>External links</legend>{links.map((link, index) => <div className="task-link-row" key={link.key}><label><span className="sr-only">Link {index + 1} label</span><input value={link.label} maxLength={100} placeholder="Label" onChange={e => setLinks(links.map(x => x.key === link.key ? { ...x, label: e.target.value } : x))} /></label><label><span className="sr-only">Link {index + 1} URL</span><input type="url" value={link.url} maxLength={2048} placeholder="https://…" onChange={e => setLinks(links.map(x => x.key === link.key ? { ...x, url: e.target.value } : x))} /></label><button type="button" className="btn btn-quiet small" aria-label={`Remove link ${index + 1}`} onClick={() => setLinks(links.filter(x => x.key !== link.key))}>×</button></div>)}<button type="button" className="btn small" disabled={links.length >= 8} onClick={() => setLinks([...links, { key: crypto.randomUUID(), label: "", url: "" }])}>+ Add link</button></fieldset>}
         {error && <p role="alert" className="small late-text">{error}</p>}
       </div>
-      <footer><button type="button" className="btn" onClick={onClose}>Cancel</button><button type="submit" className="btn btn-primary">Save changes</button></footer>
+      <footer><button type="button" className="btn" onClick={onClose}>Cancel</button><button type="submit" className="btn btn-primary" disabled={saving}>{saving ? "Saving…" : "Save changes"}</button></footer>
     </form>
   </div></div>, document.body)
 }

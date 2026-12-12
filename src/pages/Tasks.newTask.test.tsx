@@ -27,10 +27,13 @@ it("opens the form in Details, adds the task and closes Details with the page no
   fireEvent.click(within(form).getByRole("button", { name: "Add" }))
   expect(within(form).getByRole("alert").textContent).toBe("Give the task a name.")
   fireEvent.change(within(form).getByLabelText("New task name"), { target: { value: "Order name tags" } })
+  fireEvent.change(within(form).getByLabelText("Notes (optional)"), { target: { value: "Use recycled card stock." } })
   fireEvent.click(within(form).getByRole("button", { name: "Add" }))
   expect(screen.queryByTestId("new-task-form")).toBeNull()
   expect(screen.getByRole("status").textContent).toContain("Added to your To do.")
-  expect(within(screen.getByTestId("my-tasks")).getByText("Order name tags")).toBeTruthy()
+  const task = within(screen.getByTestId("my-tasks")).getByRole("button", { name: "Order name tags" })
+  fireEvent.click(task)
+  expect(await screen.findByText("Use recycled card stock.")).toBeTruthy()
 })
 
 it("Cancel closes the form without adding anything", async () => {

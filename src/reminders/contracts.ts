@@ -1,4 +1,4 @@
-import type { Channel, DemoState, NodeStatus, ReminderMode, ReminderRule } from "../data/types"
+import type { Channel, DemoState, NodeStatus, OrgSettings, ReminderMode, ReminderRule } from "../data/types"
 
 /** Versioned, rule-only reminder runtime. No wall clock, AI calls or external sends. */
 export interface ReminderPerson { id: string; name: string; email: string; active: boolean; lead: boolean; channel: Channel }
@@ -80,7 +80,9 @@ export interface ReminderDelivery {
   due: string | null
   waitingRequestId?: string
   /** Demo outcomes are explicit, never a claim of external delivery. */
-  outcome: "recorded_by_sender" | "simulated"
+  outcome: "recorded_by_sender" | "simulated" | "accepted"
+  providerId?: string
+  acceptedAt?: string
   /** Set when this task went out inside a person digest (one email for several tasks). */
   digestId?: string
 }
@@ -113,6 +115,8 @@ export interface ReminderStagePlan {
 }
 export interface ReminderInput {
   today: string
+  realEmail?: boolean
+  weeklyReminderEmailLimit?: OrgSettings["weeklyReminderEmailLimit"]
   mode: ReminderMode | null
   /** The older "Reminders per task" limit. Read only when `stages` is absent, to choose the stages it meant (settingsDefaults.ts stagesFromCap). */
   maxPerTask?: number

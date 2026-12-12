@@ -41,11 +41,11 @@ export default defineConfig(({ mode }) => ({
           if (/\/node_modules\/(react|react-dom|scheduler)\//.test(id)) return "react-runtime"
           // The shared deterministic reminders have no store or UI dependency.
           if (/\/src\/reminders\/(engine|runtime)\.ts$/.test(id)) return "reminder-rules"
-          // Keep the shared graph/template/calendar rules cacheable across editor and execution screens.
+          // Keep shared workflow rules and activity history cacheable across screens.
           // This pure dependency closure has no store or React imports, so its initializers cannot
           // depend on the entry module. It remains an eager shared download: splitting improves cache
           // boundaries and entry artifact size, not the total JavaScript needed or parsed by Today.
-          if (/\/src\/(?:data\/(?:capabilities|presidentHandoff|seats|teamLeads|teamTaskOwner|workflowTemplates|workflowTeamDefaults|workflowTeamSettings)|engine\/(?:playbooks|schedule|calendar|workflow(?:Branches|Policy)?)|lib\/(?:flowEdit|flowOrder|stepOrder|workflowEffort)|components\/flow\/metro)\.ts$/.test(id)) return "workflow-rules"
+          if (/\/src\/(?:data\/(?:activity|activityBackfill|capabilities|presidentHandoff|seats|teamLeads|teamTaskOwner|workflowTemplates|workflowTeamDefaults|workflowTeamSettings)|engine\/(?:playbooks|schedule|calendar|workflow(?:Branches|Policy)?)|lib\/(?:flowEdit|flowOrder|stepOrder|workflowEffort)|components\/flow\/metro)\.ts$/.test(id)) return "workflow-rules"
           // The five-step handover's rules and the saved learning progress they count (ids only, no card content). Same reasoning:
           // a closed set of pure modules that import only each other at runtime (types are erased), with no store or React import,
           // so the entry imports the chunk and the chunk never imports the entry. Also an eager shared download, for cache

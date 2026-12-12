@@ -1,6 +1,5 @@
 import { useRef, useState, type KeyboardEvent } from "react"
 import { useStore } from "../data/store"
-import { profilePatch } from "../data/settings"
 import type { Person } from "../data/types"
 import { GRID_FROM, GRID_ROWS, GRID_STEP, availabilityKey, cellKey, cellsToSlots, slotsToCells, sundayOf, weeklySlotsOn } from "../engine/team"
 import { addDays, fmtShort, fromISO } from "../lib/dates"
@@ -38,11 +37,11 @@ const sameSet = (a: Set<string>, b: Set<string>) => a.size === b.size && [...a].
  * Every-week time is teal, only-this-week time is purple, and a usual half hour taken off this week is an empty cell
  * with a teal edge. Only this week draws a dashed purple frame that names the week.
  */
-export function MyAvailability() {
+export function MyAvailability({ startEditing = false }: { startEditing?: boolean } = {}) {
   const { state, dispatch } = useStore()
   const me = state.people.find(p => p.id === state.viewerId) ?? state.people[0]
   const [week, setWeek] = useState(0)
-  const [editing, setEditing] = useState(false)
+  const [editing, setEditing] = useState(startEditing)
   const [scope, setScope] = useState<"week" | "once">("week")
   const [confirming, setConfirming] = useState(false)
   const [draft, setDraftState] = useState<Draft | null>(null)
@@ -71,7 +70,7 @@ export function MyAvailability() {
   // The weekly times are part of the profile; the one-off times are saved on their own (saveAvailability), each only when it changed.
   const save = (next: Saved) => {
     if (!sameJson(next.freeSlots, me.freeSlots) || !sameJson(next.weeklyAvailabilityHistory ?? [], me.weeklyAvailabilityHistory ?? []))
-      dispatch({ type: "saveProfile", personId: me.id, patch: { ...profilePatch(me), freeSlots: next.freeSlots, weeklyAvailabilityHistory: next.weeklyAvailabilityHistory ?? [] } })
+      dispatch({ type: "saveProfile", personId: me.id, fieldsOnly: true, patch: { freeSlots: next.freeSlots, weeklyAvailabilityHistory: next.weeklyAvailabilityHistory ?? [] } })
     if (!sameJson(next.availabilityOverrides ?? {}, me.availabilityOverrides ?? {})) dispatch({ type: "saveAvailability", personId: me.id, overrides: next.availabilityOverrides ?? {} })
   }
   /** Saves a changed draft, remembering what was there before so Undo can bring it back. */

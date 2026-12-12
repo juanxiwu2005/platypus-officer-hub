@@ -12,7 +12,6 @@ import { withDefaultDeadlineGroups } from "../engine/deadlineGroups"
 import { sameJson } from "../lib/sameJson"
 import { customConditionsError, workflowQuestionSettingsError } from "../engine/eventQuestions"
 import { resolveTeamTaskOwners } from "./teamTaskOwner"
-import { holdsSeat } from "./seats"
 import { cleanTemplateRouteLinks } from "./routeDependencyCleanup"
 
 /** This built-in identity is scoped by Org.id; user-created templates use generated IDs. */
@@ -190,10 +189,15 @@ function replaceTemplate(s: DemoState, template: WorkflowTemplate): DemoState {
   return { ...s, org: { ...s.org, workflowTemplates: getWorkflowTemplates(s).map(old => old.id === template.id ? copy(template) : old) } }
 }
 
-export function newWorkflowTemplate(s: DemoState, id: string, name = "Untitled workflow"): DemoState {
+export function newWorkflowTemplate(s: DemoState, id: string, name = "Untitled workflow", seed?: WorkflowTemplateDraft): DemoState {
   if (!can(s, "workflow.edit") || !text(id, 100) || !text(name, 100) || getWorkflowTemplate(s, id) || getWorkflowTemplates(s).length >= MAX_WORKFLOW_TEMPLATES) return s
-  const template: WorkflowTemplate = { id, versions: [], draft: { name: name.trim(), kind: "custom", teamExecution: "dependencies", steps: [], baseVersion: 0, teamMap: { version: 1, workflowId: id, stepTeams: {} }, milestoneGraph: withDefaultDeadlineGroups(createWorkflowMilestoneGraph([], {}), false) }, updatedOn: s.today }
-  return { ...s, org: { ...s.org, workflowTemplates: [...getWorkflowTemplates(s), template] } }
+  const draft: WorkflowTemplateDraft = { name: name.trim(), kind: "custom", teamExecution: "dependencies", steps: [], baseVersion: 0, teamMap: { version: 1, workflowId: id, stepTeams: {} }, milestoneGraph: withDefaultDeadlineGroups(createWorkflowMilestoneGraph([], {}), false) }
+  const template: WorkflowTemplate = { id, versions: [], draft, updatedOn: s.today }
+  const created = { ...s, org: { ...s.org, workflowTemplates: [...getWorkflowTemplates(s), template] } }
+  if (seed === undefined) return created
+  if (!seed || seed.name !== draft.name || seed.teamMap?.workflowId !== id) return s
+  const seeded = saveWorkflowTemplateDraft(created, id, seed)
+  return seeded === created ? s : seeded
 }
 
 export function saveWorkflowTemplateDraft(s: DemoState, id: string, draft: WorkflowTemplateDraft): DemoState {
@@ -418,9 +422,7 @@ export function instantiateWorkflowTemplate(s: DemoState, event: Event, selectio
   const steps = resolveTeamTaskOwners(s, definition, stepTeams, withRun.teamLeads)
   const generated = buildEventNodes(withRun, s.roles, { steps, branches: snapshot.branches, mode: snapshot.kind, explicitOwnersOnly: true, restoreMissingCore: false })
   const ids = new Map(generated.map(node => [node.id, `${runId}:${node.stepKey}`]))
-  // Only someone who holds their seat is an accepted assignee (§11.5): a task for a seat nobody holds yet waits in Not claimed, named to them.
-  const ready = (ownerId: string | null) => ownerId !== null && holdsSeat(s, ownerId)
-  const nodes = generated.map(node => ({ ...node, id: ids.get(node.id)!, dependsOn: node.dependsOn.map(id => ids.get(id)!).filter(Boolean), workflowSource: { runId, templateId: selection.templateId, templateVersion: version.version, templateStepId: node.stepKey! }, ...(stepTeams[node.stepKey!] && teamIds.has(stepTeams[node.stepKey!]) ? { teamId: stepTeams[node.stepKey!] } : {}), assignedOn: s.today, ownerVersion: 0, status: ready(node.ownerId) ? "accepted" as const : "unclaimed" as const, acceptedOn: ready(node.ownerId) ? s.today : null }))
+  const nodes = generated.map(node => ({ ...node, id: ids.get(node.id)!, dependsOn: node.dependsOn.map(id => ids.get(id)!).filter(Boolean), workflowSource: { runId, templateId: selection.templateId, templateVersion: version.version, templateStepId: node.stepKey! }, ...(stepTeams[node.stepKey!] && teamIds.has(stepTeams[node.stepKey!]) ? { teamId: stepTeams[node.stepKey!] } : {}), assignedOn: s.today, ownerVersion: 0, status: node.ownerId ? "accepted" as const : "unclaimed" as const, acceptedOn: node.ownerId ? s.today : null }))
   if (nodes.some(node => s.nodes.some(old => old.id === node.id))) return fail("A task with this execution ID already exists. No tasks were added.")
   return { event: withRun, nodes }
 }

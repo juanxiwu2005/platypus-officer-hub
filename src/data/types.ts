@@ -40,6 +40,8 @@ export interface OrgSettings {
    * limit on reminders about one waiting request, and it fills the switches once for saved data from before the timeline.
    */
   maxRemindersPerTask: number
+  /** Maximum actual reminder emails per member over seven days. Older clubs default to six. */
+  weeklyReminderEmailLimit?: 3 | 6 | 10 | "unlimited"
   /** "review": AI drafts, a person sends. "auto": v1.5+, email only, internal only. */
   sendMode: "review" | "auto"
   quietHours: { from: string; to: string }
@@ -62,8 +64,9 @@ export interface OrgSettings {
    * data from before the timeline (settingsDefaults.ts, withSettingsDefaults); readers use reminderTimelineOf, which fills it the same way.
    */
   reminderTimeline?: ReminderTimeline
-  /** Owner-facing reminder rules and planning buffer. Older dates and private follow-ups keep their saved configuration. */
+  /** Owner-facing reminder rules. Older dates and private follow-ups keep their saved configuration. */
   reminderRules?: ReminderRule[]
+  /** Legacy export field. The former planning target is no longer used when calculating reminder dates. */
   planningBufferDays?: number
   /** Server-stamped time gate and generation for automatic reminders. */
   automaticReminderActivation?: { generation: number; notBefore: number | null }
@@ -218,7 +221,7 @@ export interface WorkflowMilestoneGraph {
 }
 
 /** Event form order and which optional questions appear before More conditions. */
-export interface WorkflowQuestionSetting { id: string; common: boolean }
+export interface WorkflowQuestionSetting { id: string; common: boolean; removed?: true }
 
 export interface WorkflowTemplateContent {
   /** Optional, version-scoped multi-day authoring graph. Historical templates remain unchanged. */
@@ -404,10 +407,16 @@ export interface ArchivedRole extends Role {
 }
 
 export interface Person {
+  /** Own reminder-board triage, shared across this account's devices. */
+  reminderInbox?: import("../reminders/inboxMarks").InboxMark[]
   id: string
   name: string
   roleId: string
   email: string
+  /** Sign-in address copied from a confirmed Supabase account for the club directory. */
+  accountEmail?: string
+  accountSetup?: "founder" | "member"
+  reminderEmailConsent?: { policyVersion: string; acceptedOn: string }
   channels: Channel[]
   remindAt: "morning" | "evening"
   /** ISO dates of Mondays of busy weeks (exams, travel). */
@@ -418,6 +427,8 @@ export interface Person {
   personalBufferDays: number
   personalBufferEnabled: boolean
   latestStartReminderDelay?: number
+  /** Private extra workdays for the start reminder. The shared deadline stays fixed. */
+  latestStartExtraWorkdays?: number
   retainBufferAtHandoff?: boolean
   bufferHistoryFrom?: string
   /**
@@ -1001,7 +1012,7 @@ export interface HandoverMeeting { on?:string|null; presidentOn?:string|null; in
  * in progress. `when` stays a relative label (never a date). Ticked when `doneOn` is set; `doneBy` is the person who ticked it.
  */
 export interface HandoverChecklistItem { id:string; title:string; module:string; when:ChecklistWhen; doneOn?:string; doneBy?:string }
-export interface RoleHandoff { roleId:string; outgoingId:string|null; interview:string[]; entries:HandbookEntry[]; sources:HandbookSource[]; startDate?:string; fingerprint:string; source:string; model:string|null; confirmed:boolean; approved:boolean; checks:string[]; completed:boolean; reviewed:boolean; incomingId:string|null; completedOn?:string|null; questions?:HandoffQuestion[]; reading?:Record<string,"got"|"unclear">; readBack?:ReadBack|null; shadowNodeId?:string|null; reviews?:HandoffReview[]; meeting?:HandoverMeeting; checklist?:HandoverChecklistItem[] }
+export interface RoleHandoff { roleId:string; outgoingId:string|null; interview:string[]; entries:HandbookEntry[]; sources:HandbookSource[]; startDate?:string; fingerprint:string; source:string; model:string|null; confirmed:boolean; approved:boolean; checks:string[]; completed:boolean; reviewed:boolean; incomingId:string|null; nominationVersion?:number; inviteCode?:string; completedOn?:string|null; questions?:HandoffQuestion[]; reading?:Record<string,"got"|"unclear">; readBack?:ReadBack|null; shadowNodeId?:string|null; reviews?:HandoffReview[]; meeting?:HandoverMeeting; checklist?:HandoverChecklistItem[] }
 /** A question for the outgoing officer (Handoff stage 5). "gap" questions come from holes in the role's records; "unclear" ones from the new officer's reading. Answers become interview lines. */
 export interface HandoffQuestion { id:string; text:string; kind:"gap"|"unclear"; status:"open"|"answered"|"skipped"; answer:string }
 /** The new officer's own words on three fixed questions, and which answers the handbook does not seem to cover. Nothing here is a score. */
@@ -1069,6 +1080,8 @@ export interface PlaybookAnswer {
   authorId: string | null
   /** For rule answers: the policy record ID it quotes (shown as the source name). */
   policyId?: string
+  /** Reviewed links from the original handoff notes, visible only in the club's Playbook. */
+  sourceLinks?: string[]
   on: string
   verifiedOn?: string
   /** Hiding was removed on 2026-11-26 (delete instead); an old save's "hidden" answers are dropped when read (src/data/playbook.ts). */

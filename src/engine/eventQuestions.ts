@@ -52,6 +52,8 @@ const FACTS: Record<StepCond, readonly string[]> = {
   access: ["access"], safety: ["safety"], outdoor: ["outdoor"], alcohol: ["alcohol"], drone: ["drone"], media: ["media"], prize: ["prize"],
   schoolApproval: ["schoolApproval"], content: ["content"], rsvp: ["rsvp"], large: ["travel", "outdoor", "safety", "alcohol", "drone"],
 }
+export const conditionUsesQuestion = (condition: StepCond, questionId: string): boolean => FACTS[condition]?.includes(questionId) === true
+
 /** Conditions that need to know who provides the food, not only whether there is food. */
 const PROVIDER_CONDITIONS = new Set<StepCond>(["offsite", "dining", "onsite", "tbd", "externalFood", "onsiteFood"])
 /** Conditions that need the funding source, not only whether funding is needed. */
@@ -121,14 +123,17 @@ export function workflowQuestionSettingsError(version: QuestionContent): string 
   const seen = new Set<string>()
   for (const row of settings) {
     if (!row || typeof row !== "object" || typeof row.id !== "string" || !allowed.has(row.id) || seen.has(row.id)
-      || typeof row.common !== "boolean" || Object.keys(row).some(key => key !== "id" && key !== "common")) return "Choose valid event questions."
+      || typeof row.common !== "boolean" || (row.removed !== undefined && (row.removed !== true || row.id.startsWith(CUSTOM_QUESTION_PREFIX)))
+      || Object.keys(row).some(key => key !== "id" && key !== "common" && key !== "removed")) return "Choose valid event questions."
     seen.add(row.id)
   }
   return null
 }
 
-export const questionSettingsOf = (version: QuestionContent): WorkflowQuestionSetting[] =>
-  workflowQuestionCatalog(version).map(({ id, common }) => ({ id, common: common !== false }))
+export function questionSettingsOf(version: QuestionContent): WorkflowQuestionSetting[] {
+  const removed = new Set(version.eventQuestionSettings?.filter(setting => setting.removed).map(setting => setting.id))
+  return workflowQuestionCatalog(version).map(({ id, common }) => ({ id, common: common !== false, ...(removed.has(id) ? { removed: true as const } : {}) }))
+}
 
 /** The form's questions for this version: questions the workflow uses and the fixed ASU requirements. */
 export function templateQuestions(version: Pick<WorkflowTemplateContent, "kind" | "steps" | "branches" | "customConditions" | "eventQuestionSettings">): { workflow: Question[]; school: Question[] } {

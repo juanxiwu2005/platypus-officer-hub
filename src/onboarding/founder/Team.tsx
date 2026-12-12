@@ -25,7 +25,7 @@ const c = onboardingCopy.founder.team
  * reminders sent automatically (Juanxi, 2026-12-02); the first event comes later, in the tour.
  */
 export function Team() {
-  const { state, getState, tryDispatch, exportData } = useStore()
+  const { state, getState, tryDispatch, confirmDispatch, exportData } = useStore()
   const { draft, update, clear } = useOnboardingDraft()
   const flow = useFlow()
   const { roles, people } = draft.club
@@ -110,7 +110,8 @@ export function Team() {
         if (confirmed) await backUpWorkspace(archive)
         if (!mounted.current) return
       }
-      if (current !== getState() || !tryDispatch({ type: "completeSetup", draft: plan.club, event: null, date: "", inviteCode: draft.inviteCode, reminderMode: "auto_email", teams: plan.teams })) {
+      const create = { type: "completeSetup" as const, draft: plan.club, event: null, date: "", inviteCode: draft.inviteCode, reminderMode: "auto_email" as const, teams: plan.teams }
+      if (current !== getState() || !(server ? await confirmDispatch(create) : tryDispatch(create))) {
         setSaveError(c.saveFailed)
         return
       }
@@ -135,7 +136,7 @@ export function Team() {
         <div className="ob7-legend" aria-hidden="true">{draft.teams.map((t, i) => <span key={t.id} className={`wfx-tone-${i % TEAM_TONES}`}>{t.name} · {roles.filter(r => groupOf(draft.teams, draft.roleTeams, r) === t.id).length}</span>)}</div>
         <div className="ob7-row">
           <button type="button" className="btn small" onClick={() => addUnder(null)}>{c.add}</button>
-          <button type="button" className="btn btn-quiet small" onClick={() => editClub(club => sampleNames(club.roles, club.people))}>{c.sample}</button>
+          {!server && <button type="button" className="btn btn-quiet small" onClick={() => editClub(club => sampleNames(club.roles, club.people))}>{c.sample}</button>}
         </div>
       </div>
       {selected && <aside ref={editor} key={selected.id} className="ob7-editor" aria-label={c.editing}>

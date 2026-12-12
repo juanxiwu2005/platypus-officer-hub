@@ -5,6 +5,7 @@ import {
 } from "../../data/playbook"
 import type { DemoState, PlaybookAnswer, PlaybookCategory, PlaybookQuestion } from "../../data/types"
 import { sameJson } from "../../lib/sameJson"
+import { extractHandoffSourceLinks, handoffSourceLinks, hideHandoffUrls } from "../../lib/playbookSourceLinks"
 import { IMPORT_MAX_CANDIDATES, type ImportAnchor, type ImportCandidate, type ImportSelection } from "./contract"
 
 export const IMPORT_CATEGORIES = PLAYBOOK_CATEGORIES.map(item => item.id)
@@ -43,15 +44,18 @@ export function importCandidates(raw: unknown, anchors: ImportAnchor[], start: n
     if (!item || typeof item !== "object") return []
     const question = clean(item.question, MAX_QUESTION_TEXT), experience = clean(item.experience, MAX_ANSWER_TEXT)
     if (!question || !experience || !importCategory(item.category) || !Array.isArray(item.sourceAnchors)) return []
-    const sourceAnchors = [...new Set(item.sourceAnchors.slice(0, 3))].flatMap(id => {
+    const sections = [...new Set(item.sourceAnchors.slice(0, 3))].flatMap(id => {
       const section = typeof id === "string" ? byId.get(id) : undefined
-      return section ? [{ ...section, text: section.text.slice(0, 480) }] : []
+      return section ? [section] : []
     })
-    if (!sourceAnchors.length) return []
+    if (!sections.length) return []
+    const sourceAnchors = sections.map(section => ({ ...section, text: hideHandoffUrls(section.text).slice(0, 480) }))
+    const sourceLinks = handoffSourceLinks(sections.flatMap(section => extractHandoffSourceLinks(section.text)))
     const reviewFlags = Array.isArray(item.reviewFlags) ? item.reviewFlags.filter((flag: unknown): flag is string =>
       typeof flag === "string" && ["conflicting", "outdated", "context_needed"].includes(flag)).slice(0, 3) : []
     const appliesWhen = clean(item.appliesWhen, 120), observedResult = clean(item.observedResult, 120)
     return [{ id: `candidate-${start + index}`, question, category: item.category, experience, sourceAnchors, reviewFlags,
+      ...(sourceLinks.length ? { sourceLinks } : {}),
       ...(appliesWhen ? { appliesWhen } : {}), ...(observedResult ? { observedResult } : {}) }]
   })
 }
@@ -65,7 +69,7 @@ export function publishExperienceBatch(
 ): Publication {
   if (!importPresident(state, personId)) return { error: "Only the President can publish an import." }
   if (!Array.isArray(selections) || !selections.length || selections.length > IMPORT_MAX_CANDIDATES) return { error: "Choose at least one experience to import." }
-  const known = new Set(offered.map(item => item.id)), seen = new Set<string>()
+  const known = new Map(offered.map(item => [item.id, item])), seen = new Set<string>()
   const currentPlaybook = playbookOf(state)
   if (currentPlaybook.answers.length + selections.length > MAX_ANSWERS) return { error: "The Playbook is at its experience limit." }
   let projected = { ...state, viewerId: personId, today: date }
@@ -73,9 +77,14 @@ export function publishExperienceBatch(
   for (const [index, value] of selections.entries()) {
     if (!value || typeof value !== "object") return { error: "Review each selected experience before publishing." }
     const item = value as ImportSelection
+    const candidate = known.get(item.id)
     const question = clean(item.question, MAX_QUESTION_TEXT), experience = clean(item.experience, MAX_ANSWER_TEXT)
-    if (!known.has(item.id) || seen.has(item.id) || !question || !experience || question !== item.question.trim() || experience !== item.experience.trim()) {
+    if (!candidate || seen.has(item.id) || !question || !experience || question !== item.question.trim() || experience !== item.experience.trim()) {
       return { error: "Review each selected experience and remove personal information before publishing." }
+    }
+    const sourceLinks = handoffSourceLinks(item.sourceLinks)
+    if (item.sourceLinks !== undefined && (!sameJson(sourceLinks, item.sourceLinks) || sourceLinks.some(url => !candidate.sourceLinks?.includes(url)))) {
+      return { error: "Choose only source links from this draft." }
     }
     seen.add(item.id)
     let playbook = playbookOf(projected)
@@ -102,10 +111,12 @@ export function publishExperienceBatch(
     const id = `import:${batchId}:answer:${index}`
     const next = changePlaybook(projected, { kind: "addAnswer", id, questionId: matched.id, answerKind: "experience", text: experience })
     if (next === projected) return { error: "An experience could not be saved. Review the import." }
-    const answer = playbookOf(next).answers.find(entry => entry.id === id)
+    const playbookAfter = playbookOf(next)
+    const answer = playbookAfter.answers.find(entry => entry.id === id)
     if (!answer) return { error: "An experience could not be saved. Review the import." }
-    newAnswers.push(answer)
-    projected = next
+    const saved = sourceLinks.length ? { ...answer, sourceLinks } : answer
+    newAnswers.push(saved)
+    projected = sourceLinks.length ? { ...next, playbook: { ...playbookAfter, answers: playbookAfter.answers.map(entry => entry.id === id ? saved : entry) } } : next
   }
   return { state: { ...state, playbook: projected.playbook }, receipt: { answers: newAnswers, questions: newQuestions } }
 }

@@ -1,6 +1,7 @@
 import type { OrgSettings, ReminderRule, ReminderRuleAnchor } from "../data/types"
-import { reminderTimelineOf } from "../data/settingsDefaults"
+import { DEFAULT_REMINDER_TIMELINE, DEFAULT_REMINDERS_PER_TASK, REMINDER_STAGES, reminderTimelineOf, stagesFromCap } from "../data/settingsDefaults"
 import { addDays, fromISO } from "../lib/dates"
+import { onOrBefore, shiftWork } from "../engine/calendar"
 
 export const MAX_REMINDER_RULES = 20
 export const MAX_REMINDER_OFFSET = 30
@@ -35,9 +36,26 @@ export function reminderRulesProblem(value: unknown): string | null {
   return null
 }
 
-export function reminderRulesOf(settings: Pick<OrgSettings, "reminderRules" | "reminderTimeline" | "maxRemindersPerTask">): ReminderRule[] {
+export function defaultReminderRules(count = DEFAULT_REMINDERS_PER_TASK): ReminderRule[] {
+  const first: ReminderRule = { id: "created", anchor: "created", days: 0 }
+  const start: ReminderRule = { id: "latest-start", anchor: "latest_start", days: 0 }
+  const due: ReminderRule = { id: "due", anchor: "due", days: 0 }
+  if (count === 1) return [first]
+  return count === 2 ? [first, due] : [first, start, due]
+}
+
+/** Count backward from the saved deadline without moving it or changing the club plan. */
+export function latestStartWithExtraDays(due: string, workDays: number, extraDays: number): string {
+  return shiftWork(onOrBefore(due), -(Math.max(0, Math.ceil(workDays)) + extraDays))
+}
+
+export function reminderRulesOf(settings: Pick<OrgSettings, "reminderRules" | "reminderTimeline" | "maxRemindersPerTask">, server = false): ReminderRule[] {
   if (settings.reminderRules && !reminderRulesProblem(settings.reminderRules)) return settings.reminderRules
   const t = reminderTimelineOf(settings)
+  const standard = DEFAULT_REMINDER_TIMELINE
+  const legacyStages = settings.maxRemindersPerTask === DEFAULT_REMINDERS_PER_TASK ? standard.stages : stagesFromCap(settings.maxRemindersPerTask)
+  if (server && t.nudgeDays === standard.nudgeDays && t.checkDays === standard.checkDays && t.overdueDays === standard.overdueDays
+    && REMINDER_STAGES.every(stage => t.stages[stage] === legacyStages[stage])) return defaultReminderRules(settings.maxRemindersPerTask)
   const rules: ReminderRule[] = []
   if (t.stages.start) rules.push({ id: "latest-start", anchor: "latest_start", days: 0 })
   if (t.stages.nudge) rules.push({ id: "before-due", anchor: "before_due", days: t.nudgeDays })
@@ -75,7 +93,3 @@ export function datedReminderRules(rules: readonly ReminderRule[], dates: Remind
 
 export const REMINDER_EXAMPLE = { created: "2026-10-12", latestStart: "2026-10-16", due: "2026-10-20", delay: 0 } satisfies ReminderDates
 export const weekday = (date: string) => new Intl.DateTimeFormat("en-US", { weekday: "long" }).format(fromISO(date))
-
-export function planningTarget(due: string, days: number): string {
-  return addDays(due, -days)
-}

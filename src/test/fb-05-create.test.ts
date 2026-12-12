@@ -29,13 +29,13 @@ describe("assigning a person when adding a task (PLAN 8.2)", () => {
     expect(next.notifications.filter(n => n.nodeId === "fb5:0")).toEqual([])
     expect(newTaskNotice(as("maya"), "maya")).toBe("Added to your To do.")
   })
-  it("for someone else it waits in Not claimed until they accept it, and they get a notice", () => {
+  it("for someone else it is ready immediately and they get a notice", () => {
     const next = create(as("maya"), "sam")
-    expect(made(next)).toMatchObject({ ownerId: "sam", status: "unclaimed", acceptedOn: null })
+    expect(made(next)).toMatchObject({ ownerId: "sam", status: "accepted", acceptedOn: next.today })
     expect(next.notifications.find(n => n.nodeId === "fb5:0")).toMatchObject({ recipientId: "sam", text: expect.stringContaining("Maya gave you a new task") })
     expect(newTaskNotice(as("maya"), "sam")).toBe("Assigned to Sam.")
-    const accepted = reducer(as("sam", next), { type: "claimTask", nodeId: "fb5:0" })
-    expect(made(accepted)).toMatchObject({ ownerId: "sam", status: "accepted" })
+    const recipient = as("sam", next)
+    expect(reducer(recipient, { type: "claimTask", nodeId: "fb5:0" })).toBe(recipient)
   })
   it("Anyone (open) from the president or VP has no owner; from an officer the task is their own", () => {
     expect(made(create(base, null))).toMatchObject({ ownerId: null, status: "unclaimed" })

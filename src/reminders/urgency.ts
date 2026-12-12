@@ -12,7 +12,7 @@ import { daysBetween, fmtShort } from "../lib/dates"
  * - it is URGENT_OVERDUE_DAYS or more days past its due date, or
  * - its event is within URGENT_EVENT_DAYS days and the task has no owner, or
  * - its event is within URGENT_EVENT_DAYS days and the forecast (when given) says it is likely to be late (red).
- * The forecast runs in the browser; the server re-check passes none and uses the first two rules.
+ * Both the board and the worker pass a forecast computed from their current workspace view.
  */
 export const URGENT_OVERDUE_DAYS = 3
 export const URGENT_EVENT_DAYS = 7
@@ -55,7 +55,9 @@ export function urgentLine(item: UrgentItem): string {
  * club tasks last. Plain text, no links: the president opens Platypus to act.
  */
 export function urgentDigestText(state: DemoState, items: UrgentItem[]): { subject: string; body: string } {
-  const names = new Map(state.events.map(e => [e.id, e.name]))
+  const clean = (value: string, fallback: string) => value.replace(/(?:[a-z][a-z\d+.-]*:\/\/|www\.)\S+/gi, "")
+    .replace(/[\u0000-\u001f\u007f]/g, " ").trim().split(/\s+/).slice(0, 12).join(" ").slice(0, 100) || fallback
+  const names = new Map(state.events.map(e => [e.id, clean(e.name, "Event")]))
   const groups = new Map<string, UrgentItem[]>()
   for (const item of items) {
     const key = item.eventId && names.has(item.eventId) ? names.get(item.eventId)! : "Club tasks"
@@ -63,11 +65,11 @@ export function urgentDigestText(state: DemoState, items: UrgentItem[]): { subje
   }
   const order = [...groups.keys()].sort((a, b) => Number(a === "Club tasks") - Number(b === "Club tasks") || a.localeCompare(b))
   const count = items.length
-  const subject = `${count} urgent task${count === 1 ? "" : "s"} in ${state.org.name}`
+  const subject = `${count} urgent task${count === 1 ? "" : "s"} in ${clean(state.org.name, "your club")}`
   const lines = [`${count === 1 ? "One task needs" : `${count} tasks need`} your attention today.`, ""]
   for (const name of order) {
     lines.push(name)
-    for (const item of groups.get(name)!) lines.push(`- ${item.title}: ${urgentLine(item)}`)
+    for (const item of groups.get(name)!) lines.push(`- ${clean(item.title, "Task")}: ${urgentLine(item)}`)
     lines.push("")
   }
   lines.push("Open Platypus to follow up with the owners.")

@@ -6,6 +6,7 @@ import type { DemoState, Event, Node, StepTemplate, WorkflowMilestoneGraph } fro
 import { seedDemo } from "../../data/seed"
 import { openDeadlineGroups, projectMilestoneExecution } from "./milestoneExecution"
 import { milestoneSections } from "../workflowBuilder/views/deadlineLayout"
+import type { NodePlan } from "../../engine/schedule"
 
 export function milestoneExecutionFixture() {
   const state = seedDemo(undefined, "v2")
@@ -87,13 +88,15 @@ describe("milestone activity chart", () => {
 
 describe("activity chart status and version", () => {
   // Juanxi 2026-12-12: a submitted task has to read as done at a glance, in green, not in the team's colour.
-  it("marks a done task green with a check and a task whose start date has come with a dot", () => {
+  it("marks a done task green with a check and shows a red date after work should have started", () => {
     const { state, event } = milestoneExecutionFixture()
     const updated: DemoState = { ...state, today: "2027-04-14", nodes: state.nodes.map(node => node.stepKey === "prepare" ? { ...node, status: "done" as const } : { ...node, status: "accepted" as const, latestStart: "2027-04-10" }) }
-    render(<RailProvider><MilestoneExecutionChart state={updated} eventId={event.id} sched={{ nodes: {}, events: {} }} forecast={{ nodes: {}, events: {} }} selectedId={null} onSelect={() => {}} /></RailProvider>)
+    const check: NodePlan = { id: "actual:check", official: null, club: "2027-04-15", latestStart: "2027-04-10", recommendedClub: "2027-04-15", explain: { official: null, club: "Fixture", latestStart: "Fixture" }, pushedBy: null, issues: [] }
+    render(<RailProvider><MilestoneExecutionChart state={updated} eventId={event.id} sched={{ nodes: { [check.id]: check }, events: {} }} forecast={{ nodes: {}, events: {} }} selectedId={null} onSelect={() => {}} /></RailProvider>)
     expect(screen.getByTestId("flow-node-prepare").querySelector(".mxe-key")!.classList).toContain("is-done")
     expect(screen.getByTestId("flow-node-prepare").classList).toContain("is-done")
-    expect(screen.getByTestId("flow-node-check").querySelector(".mxe-key")!.classList).toContain("is-now")
+    expect(screen.getByTestId("flow-node-check").querySelector("time")!.classList).toContain("late-text")
+    expect(screen.getByTestId("flow-node-check").querySelector(".mxe-key")!.classList).not.toContain("is-now")
     const legend = screen.getByLabelText("Legend")
     expect(legend.compareDocumentPosition(screen.getByTestId("deadline-execution-view")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })

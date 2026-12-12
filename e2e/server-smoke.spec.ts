@@ -19,6 +19,10 @@ test.skip(process.env.VITE_PLATYPUS_SERVER !== "on", "Requires the signed-in bui
 test("signs in with one bootstrap, exports private work and confirms settings saves", async ({ page }) => {
   const now = Date.now()
   const state = seedDemo(dateIn(DEFAULT_TIME_ZONE, now), "v2")
+  // This fixture signs in to an existing club with completed onboarding. The first pending save belongs to profile editing.
+  state.people = state.people.map(person => person.id === state.viewerId
+    ? { ...person, setupCompletedOn: state.today, accountEmail: email }
+    : person)
   const priorWork = "Prior work known only after explicit export."
   const teammateWork = "A teammate's previous work."
   state.nodes[0] = { ...state.nodes[0], taskWork: { version: 2, revision: 3, files: [], drafts: [], submissions: [
@@ -28,14 +32,15 @@ test("signs in with one bootstrap, exports private work and confirms settings sa
   ] } }
   const row: ClubRow = { id: clubId, name: state.org.name, invite_code: "8d534f27-d02a-454d-a9ef-7c0418d02421", state, version: 1, timezone: DEFAULT_TIME_ZONE }
   const member = { club_id: clubId, person_id: state.viewerId, is_admin: true }
-  const user = { id: "fictional-officer", aud: "authenticated", role: "authenticated", email, app_metadata: {}, user_metadata: {}, created_at: new Date(now).toISOString() }
+  const confirmedAt = new Date(now).toISOString()
+  const user = { id: "fictional-officer", aud: "authenticated", role: "authenticated", email, app_metadata: {}, user_metadata: {}, created_at: confirmedAt, email_confirmed_at: confirmedAt }
   const expiry = Math.floor(now / 1000) + 3600
   const token = "fixture." + Buffer.from(JSON.stringify({ exp: expiry })).toString("base64url") + ".fixture"
   const operations: string[] = []
   let membershipActive = true
   const pendingSave = Promise.withResolvers<void>()
   const db: ClubDb = {
-    userFromToken: async value => value === token ? user : null,
+    userFromToken: async value => value === token ? { id: user.id, email: user.email, verifiedEmail: email } : null,
     memberships: async id => id === user.id ? [{ ...member, name: row.name }] : [],
     membership: async (id, club) => membershipActive && id === user.id && club === clubId ? member : null,
     loadClub: async club => club === clubId ? row : null,
@@ -119,7 +124,8 @@ test("signs in with one bootstrap, exports private work and confirms settings sa
   expect(exported).toContain(priorWork)
   expect(exported).not.toContain(teammateWork)
   expect(operations.filter(op => op === "personal_task_export")).toHaveLength(2)
-  const name = settings.getByLabel("Fictional name")
+  await expect(settings.getByLabel("Sign-in email", { exact: true })).toHaveValue(email)
+  const name = settings.getByLabel("Name", { exact: true })
   const write = page.waitForRequest(request => request.url().endsWith("/api/club/actions") && request.postDataJSON()?.actions?.some((action: { type: string }) => action.type === "saveProfile"))
   await name.fill("Preview Fixture")
   const submitted = await write

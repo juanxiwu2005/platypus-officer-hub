@@ -134,10 +134,10 @@ function taskLimitReason(input: ReminderInput, candidate: ReminderCandidate): Bl
 /**
  * Per-person limits count EMAILS, not tasks: a recorded digest (shared digestId) is one email, a delivery without
  * digestId is its own email, and an email is important when any task in it is. Today's ready tasks for this person are
- * evaluated as one more email, important when any of them is: at most 6 emails a week (2 kept for important ones)
- * and 2 a day (the second kept for an important one).
+ * evaluated as one more email, important when any of them is. Hosted delivery uses one per local day and the club's seven-day cap.
+ * The demo's earlier reserved slots still apply to legacy recordings.
  */
-function emailLimitReason(input: ReminderInput, recipientId: string, important: boolean): BlockedReminder["reason"] | null {
+export function emailLimitReason(input: ReminderInput, recipientId: string, important: boolean): BlockedReminder["reason"] | null {
   const weekStart = addDays(input.today, -6)
   const emails = new Map<string, { important: boolean; today: boolean }>()
   for (const delivery of input.runtime.deliveries) {
@@ -145,11 +145,18 @@ function emailLimitReason(input: ReminderInput, recipientId: string, important: 
     const key = deliveryEmailKey(delivery), prior = emails.get(key)
     emails.set(key, { important: !!prior?.important || importantDelivery(delivery), today: !!prior?.today || delivery.sentOn === input.today })
   }
+  for (const digest of input.runtime.digests ?? []) {
+    if (!digest.providerId || digest.recipientId !== recipientId || digest.sentOn < weekStart || digest.sentOn > input.today) continue
+    emails.set(digest.id, { important: !!digest.urgentNodeIds?.length || !!emails.get(digest.id)?.important, today: digest.sentOn === input.today })
+  }
   const week = [...emails.values()]
-  if (week.length >= PERSON_WEEKLY_EMAIL_LIMIT) return "weekly_limit"
-  if (!important && week.filter(email => !email.important).length >= 4) return "weekly_reserved"
+  const limit = input.weeklyReminderEmailLimit ?? PERSON_WEEKLY_EMAIL_LIMIT
+  if (limit !== "unlimited") {
+    if (week.length >= limit) return "weekly_limit"
+    if (!input.realEmail && !important && week.filter(email => !email.important).length >= limit - 2) return "weekly_reserved"
+  }
   const day = week.filter(email => email.today)
-  if (day.length >= 2) return "daily_limit"
+  if (day.length >= (input.realEmail ? 1 : 2)) return "daily_limit"
   if (!important && day.some(email => !email.important)) return "daily_reserved"
   return null
 }
@@ -171,13 +178,13 @@ export function planReminders(input: ReminderInput): ReminderPlan {
   const legacy = new Set((input.runtime as ReminderRuntime & { legacyUnresolvedNodeIds?: string[] }).legacyUnresolvedNodeIds ?? [])
   for (const task of input.tasks) {
     if (task.status === "done") continue
-    if (legacy.has(task.nodeId)) { blocked.push({ nodeId: task.nodeId, reason: "legacy_history" as BlockedReminder["reason"] }); continue }
+    if (!input.realEmail && legacy.has(task.nodeId)) { blocked.push({ nodeId: task.nodeId, reason: "legacy_history" as BlockedReminder["reason"] }); continue }
     if (!task.ownerId) { blocked.push({ nodeId: task.nodeId, reason: "no_owner" }); continue }
     if (!people.get(task.ownerId)?.active) { blocked.push({ nodeId: task.nodeId, recipientId: task.ownerId, reason: "unavailable_recipient" }); continue }
-    if (task.status === "blocked") { blocked.push({ nodeId: task.nodeId, recipientId: task.ownerId, reason: "paused" }); continue }
+    if (task.status === "blocked" && !input.realEmail) { blocked.push({ nodeId: task.nodeId, recipientId: task.ownerId, reason: "paused" }); continue }
 
     let candidates: ReminderCandidate[]
-    if (task.status === "waiting") {
+    if (task.status === "waiting" && !input.realEmail) {
       const request = input.runtime.waitingRequests.find(value => value.nodeId === task.nodeId && !value.closedOn && sameWaiting(value, task))
       if (request?.response === "provided") continue
       if (!request?.recipientId || request.recipientId === task.ownerId) { blocked.push({ nodeId: task.nodeId, reason: "unresolved_waiting" }); continue }
@@ -206,6 +213,7 @@ export function planReminders(input: ReminderInput): ReminderPlan {
         const delayedStart = latestStartReminder(dates)
         candidates = datedReminderRules(stages.rules, dates).flatMap(({ rule, day }) => {
           const reason = rule.anchor === "latest_start" ? "start" : rule.anchor
+          if (input.realEmail && day < input.today && (reason !== "created" || day < addDays(input.today, -1))) return []
           if (reason === "start" && (task.status === "in_progress" || hasStartReply(task.startOn) || task.due && input.today > task.due)) return []
           const candidate = taskCandidate(task, reason, day, input.today, reason === "before_due" || reason === "overdue" ? rule.id : undefined)
           return [reason === "due" && includesLatestStart && delayedStart === day ? { ...candidate, consumesLatestStart: true } : candidate]

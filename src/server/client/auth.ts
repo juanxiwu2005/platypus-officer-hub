@@ -2,6 +2,8 @@ import { AuthClient, isAuthRetryableFetchError, type AuthError } from "@supabase
 import type { ServerConfig } from "./config"
 import { serverCopy } from "./copy"
 import type { PolicyAcceptance } from "./consent"
+import { inviteInAddress, joinHash, parseInvite } from "./forms"
+import { sessionId, sessionLifetime } from "./sessionLifetime"
 
 /**
  * Sign-in with Supabase Auth (server migration step 1). Accounts use an email and a password; a new account confirms its address
@@ -13,7 +15,8 @@ import type { PolicyAcceptance } from "./consent"
  * restored from RETURN_KEY afterwards. A reset link carries `type=recovery`; it is read before auth-js clears the address.
  *
  * The session is kept in localStorage (persistSession) and its access token is refreshed before it expires (autoRefreshToken),
- * so a person stays signed in across reloads and new tabs until they sign out or Supabase revokes the refresh token.
+ * so a person stays signed in across reloads and new tabs. Inactivity is capped at fourteen days in this browser; the provider
+ * can still revoke a session sooner. Ordinary access-token refreshes do not change the inactivity clock.
  */
 export const RETURN_KEY = "platypus.server.returnTo"
 export const AUTH_STORAGE_KEY = "platypus.server.auth"
@@ -46,7 +49,20 @@ export interface Auth {
 }
 
 const p = serverCopy.problems
+const JOIN_CALLBACK = "platypus_invite"
+const SEAT_CALLBACK = "platypus_seat"
 const backHere = () => `${window.location.origin}${window.location.pathname}`
+
+/** The signup confirmation may open on another device with no browser draft. Carry only the opaque invite and seat. */
+function membershipReturn() {
+  const invite = inviteInAddress(window.location.hash)
+  const verified = invite && parseInvite(joinHash(invite))
+  if (!verified?.person) return backHere()
+  const url = new URL(backHere())
+  url.searchParams.set(JOIN_CALLBACK, verified.invite)
+  url.searchParams.set(SEAT_CALLBACK, verified.person)
+  return url.href
+}
 /** Supabase refuses an emailed sign-in for an address with no account when shouldCreateUser is false. */
 const noAccount = (error: AuthError) => error.code === "otp_disabled" || error.code === "signup_disabled" || error.code === "user_not_found" || /signups? not allowed/i.test(error.message)
 const limited = (error: AuthError) => error.status === 429 || /rate_limit/.test(error.code ?? "")
@@ -67,14 +83,16 @@ export function createAuth(config: ServerConfig): Auth {
   })
   client.onAuthStateChange(event => { if (event === "PASSWORD_RECOVERY") setRecovery(true) })
   const linkError = readLinkError()
+  const activity = sessionLifetime(() => window.localStorage)
   return {
     async start() {
       const { data, error } = await client.getSession()
       // A refresh that could not reach Supabase keeps the saved session: say so instead of showing the sign-in screen.
       if (!data.session && error && isAuthRetryableFetchError(error)) throw new Error("offline")
-      const email = data.session?.user.email ?? null
+      const accepted = data.session && activity.accepts(sessionId(data.session.access_token), true)
+      const email = accepted ? data.session?.user.email ?? null : null
       if (!data.session) setRecovery(false)
-      return { email, signedIn: Boolean(data.session), linkError: linkError ?? (error ? p.link : null), recovery: Boolean(data.session) && recovery }
+      return { email, signedIn: Boolean(accepted), linkError: linkError ?? (error ? p.link : null), recovery: Boolean(accepted) && recovery }
     },
     async signIn(email, password) {
       const { error } = await client.signInWithPassword({ email, password })
@@ -86,7 +104,7 @@ export function createAuth(config: ServerConfig): Auth {
     },
     async signUp(email, password, acceptance) {
       rememberPage()
-      const { data, error } = await client.signUp({ email, password, options: { emailRedirectTo: backHere(), data: acceptance } })
+      const { data, error } = await client.signUp({ email, password, options: { emailRedirectTo: membershipReturn(), data: acceptance } })
       if (error) {
         if (error.code === "user_already_exists") return { ok: false, problem: serverCopy.signUp.exists }
         if (error.code === "weak_password") return { ok: false, problem: p.weak }
@@ -100,7 +118,7 @@ export function createAuth(config: ServerConfig): Auth {
     },
     async resendConfirmation(email) {
       rememberPage()
-      const { error } = await client.resend({ type: "signup", email, options: { emailRedirectTo: backHere() } })
+      const { error } = await client.resend({ type: "signup", email, options: { emailRedirectTo: membershipReturn() } })
       return error ? (limited(error) ? p.tooMany : p.send) : null
     },
     async sendReset(email) {
@@ -129,11 +147,11 @@ export function createAuth(config: ServerConfig): Auth {
     },
     async token() {
       const { data } = await client.getSession()
-      return data.session?.access_token ?? null
+      return data.session && activity.accepts(sessionId(data.session.access_token)) ? data.session.access_token : null
     },
     async refresh() {
       const { data, error } = await client.refreshSession()
-      if (data.session) return "ok"
+      if (data.session) return activity.accepts(sessionId(data.session.access_token)) ? "ok" : "gone"
       return error && isAuthRetryableFetchError(error) ? "offline" : "gone"
     },
     async signOut() {
@@ -142,7 +160,14 @@ export function createAuth(config: ServerConfig): Auth {
     },
     onSignedOut(listener) {
       const { data } = client.onAuthStateChange(event => { if (event === "SIGNED_OUT") listener() })
-      return () => data.subscription.unsubscribe()
+      const interact = () => activity.touch()
+      window.addEventListener("pointerdown", interact)
+      window.addEventListener("keydown", interact)
+      return () => {
+        window.removeEventListener("pointerdown", interact)
+        window.removeEventListener("keydown", interact)
+        data.subscription.unsubscribe()
+      }
     },
   }
 }
@@ -172,5 +197,13 @@ function rememberPage() {
 export function restorePage() {
   let to: string | null = null
   try { to = window.localStorage.getItem(RETURN_KEY); window.localStorage.removeItem(RETURN_KEY) } catch { /* storage unavailable */ }
+  const url = new URL(window.location.href)
+  if (url.searchParams.has(JOIN_CALLBACK) || url.searchParams.has(SEAT_CALLBACK)) {
+    const invite = parseInvite(joinHash({ invite: url.searchParams.get(JOIN_CALLBACK) ?? "", person: url.searchParams.get(SEAT_CALLBACK) }))
+    url.searchParams.delete(JOIN_CALLBACK)
+    url.searchParams.delete(SEAT_CALLBACK)
+    if (invite?.person && !url.hash.startsWith("#/")) url.hash = joinHash(invite)
+    window.history.replaceState(window.history.state, "", url)
+  }
   if (to && to.startsWith("#/") && !window.location.hash.startsWith("#/")) window.location.hash = to
 }

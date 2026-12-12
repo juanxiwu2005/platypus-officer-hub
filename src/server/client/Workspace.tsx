@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { HashRouter } from "react-router-dom"
 import App from "../../App"
+import { PilotAnalytics } from "../../pilot/PilotAnalytics"
 import { UiLogger } from "../../components/UiLogger"
 import { clearSettingsDrafts, discardForeignSettingsDrafts, SettingsDraftRecovery, tabSettingsDrafts } from "../../components/settings/draftRecovery"
 import { seedDemo } from "../../data/seed"
@@ -11,6 +12,7 @@ import { FOUNDER_START } from "../../onboarding/target"
 import type { ClubSnapshot } from "../contract"
 import { arizonaToday } from "../../lib/clubDate"
 import { ServerSessionContext } from "../session"
+import { AccountSetupGate } from "./AccountSetupGate"
 import { AuthLayout } from "./AccountScreens"
 import type { ClubApi } from "./api"
 import { fill, serverCopy as c } from "./copy"
@@ -81,7 +83,11 @@ export function Workspace({ state, sync, email, importRequest, communityRequest,
   }, [sync])
   const [dismissed, setDismissed] = useState<SyncStatus | null>(null)
   // The top bar's Test pill (components/chrome/TestTools.tsx) reads ClubSync and shows only what the server allows.
-  const session = useMemo(() => ({ email, menu: <AccountMenu email={email} onSignOut={onSignOut} />, test: sync, taskFiles: sync, assignmentMail: sync, submissionHistory: sync.submissionHistory,
+  const session = useMemo(() => ({ email, menu: <AccountMenu email={email} onSignOut={onSignOut} />, test: sync, taskFiles: sync, assignmentMail: sync, handoverMail: sync, submissionHistory: sync.submissionHistory, clubBackup: sync,
+    chatScope: () => {
+      const { draftAccountId: accountId, clubId, ownPersonId: personId } = sync
+      return accountId && clubId && personId && !sync.actingAs ? { accountId, clubId, personId } : null
+    },
     ...(importRequest ? { playbookImport: playbookImportClient(importRequest, () => sync.actingAs ? null : sync.clubId, () => sync.refresh()) } : {}),
     ...(communityRequest ? { playbookCommunity: playbookCommunityClient(communityRequest, () => sync.actingAs ? null : sync.clubId) } : {}),
   }), [email, onSignOut, sync, importRequest, communityRequest])
@@ -96,7 +102,11 @@ export function Workspace({ state, sync, email, importRequest, communityRequest,
       <SettingsDraftBoundary sync={sync}>
         <HashRouter>
           <UiLogger />
-          <App />
+          <AccountSetupGate sync={sync}>
+            <PilotAnalytics clubId={sync.clubId} ownPersonId={sync.ownPersonId} actingAs={sync.actingAs}>
+              <App />
+            </PilotAnalytics>
+          </AccountSetupGate>
         </HashRouter>
       </SettingsDraftBoundary>
     </StoreProvider>

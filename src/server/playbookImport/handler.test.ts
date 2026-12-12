@@ -242,6 +242,27 @@ describe("Private Playbook imports", () => {
     s.generator.mockResolvedValue({ model: "test", provider: "test", ms: 0, data: { candidates: [{ ...candidate, sourceAnchors: ["invented"] }] } })
     await expect(extractCandidates([{ label: "Page 1", text: handoff }], s.state(), s.generator)).resolves.toEqual([])
   })
+
+  it("publishes only reviewed links found in the handoff notes and distinguishes retries", async () => {
+    const s = database()
+    const source = "https://example.org/room-booking"
+    const signed = "https://example.org/invite?token=fictional"
+    await s.post("member-account", { clubId, id, op: "submit", approved: true, source: {
+      kind: "text", name: documentName, text: `${handoff} Use ${source}. Ignore the expired invitation at ${signed}.`,
+    } })
+    await s.process()
+    expect(s.generator.mock.calls[0]?.[0].user).not.toContain("https://example.org")
+    expect(s.items.get(id)?.candidates[0].sourceLinks).toEqual([source])
+    const publish = (sourceLinks: string[]) => s.post("president-account", { ...choices, op: "publish", candidates: [{ ...candidate, sourceLinks }] })
+    expect((await publish([signed])).status).toBe(409)
+    expect((await publish(["https://example.org/not-in-the-notes"])).status).toBe(409)
+    expect((await publish([source])).status).toBe(200)
+    expect((await publish([source])).status).toBe(200)
+    expect((await publish([])).status).toBe(409)
+    expect(playbookOf(s.state()).answers.find(answer => answer.text === advice)?.sourceLinks).toEqual([source])
+    expect((await s.post("president-account", { clubId, id, op: "undo" })).status).toBe(200)
+    expect(playbookOf(s.state()).answers.some(answer => answer.text === advice)).toBe(false)
+  })
 })
 
 function textPdf(text: string) {

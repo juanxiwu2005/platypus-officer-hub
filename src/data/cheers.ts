@@ -10,8 +10,8 @@ import { sameJson } from "../lib/sameJson"
  * Cheers model (R1, docs/feedback-fix/CHEERS_R1_CONTRACT.md §2, amended by §8 for R1.1). Dates come only from the demo clock
  * (`state.today`). A cheer is visible to its sender, its recipients and the officers the sender chose to let know (`ccIds`), and
  * its note never leaves this module except to those people: the notice to each let-know person carries it (the sender chose to
- * share it with them); no recipient notice, activity fact or log entry does. Since R1.1 every cheer is also emailed to its
- * recipients (the demo records `email: true` and sends nothing), and a cheer can no longer be withdrawn.
+ * share it with them); no recipient notice, activity fact or log entry does. The browser demo includes a preview of an
+ * email for study purposes. Server-mode cheers create in-app notices. A cheer can no longer be withdrawn.
  *
  * This module is in the entry chunk (the store's reducer and loading, the card host and the inbox use it). The read helpers only
  * the Cheers screens use (`weeklyLine`, `thankPromptFor`, `cheerRecipients`, `receivedThisTerm`, `givenThisTerm`) are in
@@ -141,7 +141,7 @@ const readNotices = (notices: Notice[], cheerIds: Set<string>, recipientId?: str
     : notices
 
 /** The reducer case. Returns `state` itself when the action is refused or changes nothing. */
-export function changeCheers(state: DemoState, action: CheerAction, actorId: string): DemoState {
+export function changeCheers(state: DemoState, action: CheerAction, actorId: string, emailPreview = !state.memberSnapshot): DemoState {
   if (!action || typeof action !== "object") return state
   const book = cheersOf(state)
   switch (action.kind) {
@@ -149,10 +149,9 @@ export function changeCheers(state: DemoState, action: CheerAction, actorId: str
       if (validateCheer(state, actorId, action)) return state
       const sender = personOf(state, actorId)
       const id = `ch-${nextCounter(book.cheers.map(c => c.id), /^ch-(\d+)$/)}`
-      // Every cheer is emailed to its recipients (§8.8): the demo records that and sends nothing.
       const cheer = shape({
         id, fromId: actorId, toIds: uniqueIds(action.toIds), ccIds: uniqueIds(action.ccIds), points: action.points, note: action.note.trim(),
-        nodeId: action.nodeId || undefined, card: action.card, on: state.today, email: true, seenBy: [],
+        nodeId: action.nodeId || undefined, card: action.card, on: state.today, ...(emailPreview ? { email: true } : {}), seenBy: [],
       })
       const notices = [...state.notifications]
       const add = (n: Notice) => { if (!notices.some(x => x.id === n.id)) notices.push(n) }

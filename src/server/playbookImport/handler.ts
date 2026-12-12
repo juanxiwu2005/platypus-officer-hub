@@ -1,5 +1,7 @@
 import type { Reply, ClubDb, ClubRow } from "../handler"
 import { dateIn } from "../core"
+import { handoffSourceLinks } from "../../lib/playbookSourceLinks"
+import { sameJson } from "../../lib/sameJson"
 import type { DemoState } from "../../data/types"
 import { IMPORT_FILE_BYTES, IMPORT_MAX_CANDIDATES, IMPORT_TEXT_CHARACTERS, type ImportBatch, type ImportCandidate, type ImportDispatchTicket, type ImportStatus, type ImportSummary } from "./contract"
 import { importOfficer, importPresident, importTextProblem, publishExperienceBatch, withdrawExperienceBatch, type ImportReceipt } from "./model"
@@ -66,10 +68,12 @@ const record = (value: unknown): Record<string, unknown> => value && typeof valu
 /** Ignore wire key order and outer whitespace when identifying an exact publication retry. */
 function publicationPayload(value: unknown): string | null {
   if (!Array.isArray(value) || !value.length || value.length > IMPORT_MAX_CANDIDATES) return null
-  const selections = value.map(record).map(({ id, question, category, experience, questionId }) => {
+  const selections = value.map(record).map(({ id, question, category, experience, questionId, sourceLinks }) => {
     if (typeof id !== "string" || typeof question !== "string" || typeof category !== "string" || typeof experience !== "string"
       || (questionId !== undefined && typeof questionId !== "string")) return null
-    return { id, question: question.trim(), category, experience: experience.trim(), questionId }
+    const links = handoffSourceLinks(sourceLinks)
+    if (sourceLinks !== undefined && !sameJson(sourceLinks, links)) return null
+    return { id, question: question.trim(), category, experience: experience.trim(), questionId, ...(links.length ? { sourceLinks: links } : {}) }
   })
   return selections.some(item => !item) ? null : JSON.stringify(selections)
 }

@@ -9,11 +9,11 @@ const mine = () => screen.getByTestId("my-settings")
 const heading = (name: string | RegExp) => within(mine()).queryByRole("heading", { name, level: 3 })
 
 describe("Settings › My preferences by status", () => {
-  // DECISIONS §9a, §9b, §11.4, §11.19: no channel, busy weeks or reminder time here; their stored values are kept on save.
+  // Channel and busy weeks stay stored; reminders have a delivery window and a private start offset.
   it("a current officer sees About Me first; changes save for real, with Undo, and keep the stored channel, time and busy weeks", async () => {
     show(base("maya"), <MySettings />)
     const before = current.people.find(p => p.id === "maya")!
-    expect(within(mine()).getAllByRole("heading", { level: 3 }).map(h => h.textContent)).toEqual(["About Me", "Schedule", "Data"])
+    expect(within(mine()).getAllByRole("heading", { level: 3 }).map(h => h.textContent)).toEqual(["About Me", "Schedule", "Reminder email", "Data"])
     expect(screen.queryByTestId("calendar-sync")).toBeNull()
     expect(within(mine()).queryByRole("button", { name: "Connect calendar" })).toBeNull()
     expect(within(mine()).getByTestId("role-card").textContent).toContain("Treasurer · reports to President")
@@ -28,12 +28,13 @@ describe("Settings › My preferences by status", () => {
     expect(heading(/^Notifications/)).toBeNull()
     expect(screen.queryByTestId("busy-weeks")).toBeNull()
     expect(screen.queryByTestId("my-club-reminders")).toBeNull()
-    expect(within(mine()).getByRole("heading", { level: 4, name: /Personal planning margin/i })).toBeTruthy()
-    expect(within(mine()).getByLabelText("Latest-start reminder delay")).toBeTruthy()
-    expect(within(screen.getByTestId("my-extra-days")).getByTestId("my-buffer").textContent).toMatch(/^Private: \d extra days?\.$/)
-    expect(within(screen.getByTestId("my-extra-days")).queryByLabelText(/Keep my extra days when I hand off/)).toBeNull()
-    // Free weekly times are set in Team › Meeting time.
-    expect(screen.getByTestId("my-free-times").getAttribute("href")).toBe("/team")
+    const extra = within(mine()).getByLabelText(/How many extra workdays/)
+    expect(within(mine()).getByTestId("my-reminder-date").textContent).toMatch(/would be Thursday.*still due Friday/)
+    fireEvent.change(extra, { target: { value: "1" } })
+    await waitFor(() => expect(current.people.find(p => p.id === "maya")!.latestStartExtraWorkdays).toBe(1))
+    expect(within(mine()).getByTestId("my-reminder-date").textContent).toMatch(/would be Wednesday.*still due Friday/)
+    expect(within(mine()).getByLabelText(/When would you like to receive reminders/)).toBeTruthy()
+    expect(within(mine()).queryByLabelText("Latest-start reminder delay")).toBeNull()
   })
 
   it("an incoming officer reads Profile with one note, without Calendar sync, and never sees Saved", () => {
@@ -61,10 +62,11 @@ describe("Settings › My preferences by status", () => {
     expect(screen.getByTestId("export-data").matches(":disabled")).toBe(false)
   })
 
-  it("an advisor has a schedule without calendar import, extra days, busy weeks or Notifications", () => {
+  it("an advisor can pick an email window without an extra-workday setting", () => {
     show(withAdvisor(base("lee")), <MySettings />)
     expect(screen.queryByTestId("my-read-only")).toBeNull()
-    expect(heading("Schedule")).toBeTruthy()
+    expect(heading("Schedule")).toBeNull()
+    expect(heading("Reminder email")).toBeTruthy()
     expect(screen.queryByTestId("calendar-sync")).toBeNull()
     expect(heading(/^Notifications/)).toBeNull()
     expect(screen.queryByTestId("my-buffer")).toBeNull()

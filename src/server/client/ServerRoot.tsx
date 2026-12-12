@@ -33,7 +33,7 @@ type Phase =
 
 export const CLUB_KEY = "platypus.server.club"
 
-const welcomeHash = (invite: string, person: string) => `#/welcome/member/invitation?invite=${encodeURIComponent(invite)}&person=${encodeURIComponent(person)}`
+const welcomeHash = "#/welcome/member/invitation"
 const openSeat = (seats: SeatsResponse, person: string | null | undefined) => person && seats.seats.some(s => s.personId === person) ? person : null
 const shown = (e: unknown) => e instanceof ClubApiError && e.status !== 0 && e.status < 500 ? e.message : c.failed
 
@@ -45,6 +45,7 @@ export function ServerRoot({ config }: { config: ServerConfig }) {
   useEffect(() => { setApiToken(() => auth.token()); return () => setApiToken(null) }, [auth])
 
   const current = useRef<{ controller: AbortController; workspace?: WorkspaceData } | null>(null)
+  const manualSignOut = useRef(false)
   const invalidate = useCallback(() => {
     current.current?.controller.abort()
     current.current?.workspace?.sync.stop()
@@ -73,7 +74,7 @@ export function ServerRoot({ config }: { config: ServerConfig }) {
       const joined = await api.join(invite, person, signal)
       if (signal.aborted) return
       clearPendingJoin()
-      window.location.hash = welcomeHash(invite, person)
+      window.location.hash = welcomeHash
       await open(signal, email, joined.snapshot)
     } catch (e) {
       if (signal.aborted) return
@@ -87,7 +88,17 @@ export function ServerRoot({ config }: { config: ServerConfig }) {
         if (!signal.aborted) setPhase({ kind: "join", invite, seats, person: null, error: e.message, signedIn: true, email })
         return
       }
-      if (e.reason === "invalid") { clearPendingJoin(); setPhase({ kind: "failed", message: c.join.invalid }); return }
+      if (e.reason === "invalid") {
+        clearPendingJoin()
+        try {
+          const seats = await api.seats(invite, signal)
+          if (!signal.aborted) setPhase({ kind: "join", invite, seats, person: openSeat(seats, person),
+            error: "This account could not claim the selected seat. Sign in with the email address that received the invitation.", signedIn: true, email })
+        } catch (seatError) {
+          if (!signal.aborted) setPhase({ kind: "failed", message: seatError instanceof ClubApiError && seatError.reason === "invalid" ? c.join.invalid : shown(seatError) })
+        }
+        return
+      }
       throw e
     }
   }, [api, open])
@@ -97,7 +108,6 @@ export function ServerRoot({ config }: { config: ServerConfig }) {
     // clubApi has already tried a token refresh. A genuine 401 or lost session returns to sign-in.
     if (e instanceof ClubApiError && e.reason === "signin") {
       clearSettingsDrafts()
-      await auth.signOut()
       if (!signal.aborted) setPhase({ kind: "signin", error: null })
       return
     }
@@ -107,7 +117,7 @@ export function ServerRoot({ config }: { config: ServerConfig }) {
       return
     }
     setPhase({ kind: "failed", message: shown(e) })
-  }, [auth])
+  }, [])
 
   const begin = useCallback(async (): Promise<void> => {
     const signal = nextOperation()
@@ -157,6 +167,7 @@ export function ServerRoot({ config }: { config: ServerConfig }) {
 
   useEffect(() => {
     const off = auth.onSignedOut(() => {
+      if (manualSignOut.current) return
       clearSettingsDrafts()
       invalidate()
       setPhase({ kind: "signin", error: null })
@@ -171,10 +182,13 @@ export function ServerRoot({ config }: { config: ServerConfig }) {
     clearPendingJoin()
     setPhase({ kind: "starting" })
     try {
+      manualSignOut.current = true
       await auth.signOut()
-      if (!signal.aborted) setPhase({ kind: "signin", error: null })
+      if (!signal.aborted && inviteInAddress(window.location.hash)) void begin()
+      else if (!signal.aborted) setPhase({ kind: "signin", error: null })
     } catch (e) { await failed(signal, e) }
-  }, [auth, failed, nextOperation])
+    finally { manualSignOut.current = false }
+  }, [auth, begin, failed, nextOperation])
 
   if (phase.kind === "starting") return <AuthLayout title={c.loading}><span className="spin" role="status" aria-label={c.loading} /></AuthLayout>
   if (phase.kind === "failed") return <AuthLayout title={c.failedTitle}>

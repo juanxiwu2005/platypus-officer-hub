@@ -8,7 +8,8 @@ import { MAX_FILE_BYTES } from "../../src/taskDetails/data.ts"
 import { handleTaskFile } from "../../src/server/taskFiles.ts"
 import { boundedBody } from "../lib/playbookImportStorage.mts"
 import { supabaseTaskFiles } from "../lib/taskFileStorage.mts"
-import { assignmentEmailConfig } from "../lib/assignmentEmail.mts"
+import { assignmentEmailConfig, mailConfig } from "../lib/assignmentEmail.mts"
+import { sendHandoverInvitation } from "../lib/handoverMail.mts"
 
 /**
  * Shared club storage (server migration step 1, docs/server-migration/PLAN.md): /api/club/me, /bootstrap, /load, /actions, /create, /join, /seats,
@@ -25,6 +26,7 @@ const OPS: Record<string, { op: ClubOp; method: "GET" | "POST" }> = {
   actions: { op: "actions", method: "POST" },
   create: { op: "create", method: "POST" },
   join: { op: "join", method: "POST" },
+  "handover-invite": { op: "handover_invite", method: "POST" },
   seats: { op: "seats", method: "GET" },
   "test/reset": { op: "test_reset", method: "POST" },
   "test/fresh": { op: "test_fresh", method: "POST" },
@@ -52,8 +54,10 @@ export default async (req: Request, context?: Context) => {
     const testViewAs = !production && process.env[TEST_VIEW_AS_ENV] === "on"
     const testTools = !production && process.env[TEST_TOOLS_ENV] === "on"
     const assignmentEmail = !!assignmentEmailConfig()
-    const db = supabaseClubDb(config, { testTools: testTools || assignmentEmail })
+    const handoverMail = mailConfig("PLATYPUS_HANDOVER_EMAIL")
+    const db = supabaseClubDb(config, { testTools: testTools || assignmentEmail || !!handoverMail })
     db.assignmentEmail = assignmentEmail
+    if (handoverMail) db.sendHandoverMail = request => sendHandoverInvitation(config, handoverMail, request)
     db.taskFileUploads = process.env[TASK_FILES_ENV] === "on"
     if (db.taskFileUploads || process.env[TASK_FILE_READS_ENV] === "on") db.taskFiles = supabaseTaskFiles(config)
     if (fileRoute) {
@@ -82,7 +86,10 @@ export default async (req: Request, context?: Context) => {
     }
     if (!route) return json({ ok: false, reason: "invalid", message: "Unknown club request." }, 404)
     let body: unknown
-    if (route.method === "POST") body = await readJSON(req, MAX_REQUEST_BYTES)
+    if (route.method === "POST") {
+      if (route.op === "handover_invite") rateLimit(req)
+      body = await readJSON(req, MAX_REQUEST_BYTES)
+    }
     else rateLimit(req)
     const reply = await handleClub({ op: route.op, token, body, query: url.searchParams, now: Date.now(), testViewAs, testTools }, db)
     return json(reply.body, reply.status)
@@ -101,4 +108,4 @@ export default async (req: Request, context?: Context) => {
   }
 }
 
-export const config: Config = { path: ["/api/club/me", "/api/club/bootstrap", "/api/club/load", "/api/club/task-submissions", "/api/club/personal-task-export", "/api/club/actions", "/api/club/create", "/api/club/join", "/api/club/seats", "/api/club/test/reset", "/api/club/test/fresh", "/api/club/test/clock", "/api/club/task-files"] }
+export const config: Config = { path: ["/api/club/me", "/api/club/bootstrap", "/api/club/load", "/api/club/task-submissions", "/api/club/personal-task-export", "/api/club/actions", "/api/club/create", "/api/club/join", "/api/club/handover-invite", "/api/club/seats", "/api/club/test/reset", "/api/club/test/fresh", "/api/club/test/clock", "/api/club/task-files"] }

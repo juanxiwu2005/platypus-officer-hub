@@ -60,8 +60,11 @@ export function supabaseClubDb(c: SupabaseConfig, options: { testTools?: boolean
       const res = await fetch(`${c.url}/auth/v1/user`, { headers: { apikey: c.key, authorization: `Bearer ${token}` } })
       if (res.status === 401 || res.status === 403) return null
       if (!res.ok) throw new SupabaseError(`Supabase Auth ${res.status}`)
-      const user = await res.json() as { id?: unknown; email?: unknown }
-      return typeof user.id === "string" ? { id: user.id, email: typeof user.email === "string" ? user.email : null } : null
+      const user = await res.json() as { id?: unknown; email?: unknown; email_confirmed_at?: unknown }
+      const email = typeof user.email === "string" ? user.email : null
+      return typeof user.id === "string" ? { id: user.id, email,
+        verifiedEmail: typeof user.email_confirmed_at === "string" && user.email_confirmed_at ? email : null,
+      } : null
     },
     async personalTaskExportSource(userId, clubId, read) {
       try {
@@ -97,6 +100,12 @@ export function supabaseClubDb(c: SupabaseConfig, options: { testTools?: boolean
       if (!row) return null
       const { clubs, ...member } = row
       return { ...member, club: clubs }
+    },
+    async memberSetupPending(userId, clubId) {
+      const [row] = await rest<{ person_id: string; clubs: { people: DemoState["people"] | null } }[]>(c,
+        `club_members?select=person_id,clubs!inner(people:state->people)&user_id=${eq(userId)}&club_id=${eq(clubId)}`)
+      const person = row?.clubs.people?.find(entry => entry.id === row.person_id)
+      return person ? person.accountSetup === "member" || !person.setupCompletedOn : null
     },
     async taskSubmissionSource(userId, clubId, read) {
       try {
@@ -140,6 +149,17 @@ export function supabaseClubDb(c: SupabaseConfig, options: { testTools?: boolean
       if (rows[0]?.outcome === "already_in_other_club") return { outcome: "already_in_other_club" }
       if (!rows[0]?.club_id) throw new SupabaseError("create_club returned no club")
       return { outcome: "created", clubId: rows[0].club_id }
+    },
+    async handoverInviteSeat(invite, userId) {
+      try {
+        const rows = await rest<{ club_id: string; club_name: string; person_id: string; person_name: string; role_name: string }[]>(
+          c, "rpc/handover_invite_seat", { method: "POST", body: JSON.stringify({ p_invite: invite, p_user: userId ?? null }) })
+        const row = rows[0]
+        return row ? { clubId: row.club_id, club: row.club_name, personId: row.person_id, name: row.person_name, role: row.role_name } : null
+      } catch (err) {
+        if (err instanceof SupabaseError && (err.code === "PGRST202" || err.code === "42883")) return null
+        throw err
+      }
     },
     async joinClub(userId, invite, personId) {
       const rows = await rest<{ outcome: string }[]>(c, "rpc/join_club", { method: "POST", body: JSON.stringify({ p_user: userId, p_invite: invite, p_person: personId }) })

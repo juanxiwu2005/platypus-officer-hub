@@ -15,7 +15,7 @@ export default function Team() {
   const { state } = useStore()
   return <>
     <PageHead path="/team" />
-    <div className="grid-2">
+    {state.memberSnapshot ? <YourCheers /> : <div className="grid-2">
       <section className="card" aria-labelledby="off-h">
         <header><h2 id="off-h">Workload</h2><Info>Next 14 days.</Info></header>
         <table className="tbl" data-testid="officers"><tbody>{officers(state).map(p => {
@@ -32,7 +32,7 @@ export default function Team() {
       </section>
       {/* Cheers (R1): every viewer's own cheers replace the Contributions board, which returns later for the president only. */}
       <YourCheers />
-    </div>
+    </div>}
     <MeetingFinder />
   </>
 }

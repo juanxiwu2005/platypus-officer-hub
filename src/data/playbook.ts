@@ -1,6 +1,7 @@
 import type { DemoState, Person, Playbook, PlaybookAnswer, PlaybookAsked, PlaybookCategory, PlaybookQuestion, PlaybookReport, PlaybookReportReason, PlaybookSettings } from "./types"
 import { canLead, isOfficer } from "./permissions"
 import { can } from "./capabilities"
+import { handoffSourceLinks } from "../lib/playbookSourceLinks"
 
 /**
  * Playbook (phase 1; docs/feedback-fix/PLAYBOOK_P1_CONTRACT.md). Pure model: sanitized reading, permissions, ranking and the reducer.
@@ -203,9 +204,11 @@ function sanitize(raw: Playbook, people: Person[]): Playbook {
     const up0 = idList(votes.up, id => known.has(id), known.size), down0 = idList(votes.down, id => known.has(id), known.size)
     // Someone listed as both liking and disliking: the vote is unclear, so neither counts.
     const up = up0.filter(id => !down0.includes(id)), down = down0.filter(id => !up0.includes(id))
+    const sourceLinks = a.kind !== "rule" ? handoffSourceLinks(a.sourceLinks) : []
     const next: PlaybookAnswer = {
       id: a.id, questionId: target.id, kind: a.kind as PlaybookAnswer["kind"], text, authorId: typeof a.authorId === "string" ? a.authorId : null,
       ...(typeof a.policyId === "string" && ID.test(a.policyId) ? { policyId: a.policyId } : {}),
+      ...(sourceLinks.length ? { sourceLinks } : {}),
       on: date(a.on), ...(date(a.verifiedOn) ? { verifiedOn: a.verifiedOn as string } : {}),
       status: typeof a.status === "string" && STATUSES.has(a.status) ? a.status as PlaybookAnswer["status"] : "active",
       votes: { up, down }, ...(typeof a.share === "string" && SHARES.has(a.share) ? { share: a.share as PlaybookAnswer["share"] } : {}),

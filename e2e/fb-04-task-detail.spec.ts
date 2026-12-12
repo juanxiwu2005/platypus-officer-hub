@@ -112,19 +112,28 @@ test("the president on an officer's task: Edit owner and Due through the store, 
   if (info.project.name === "mobile") expect(await noOverflow(page)).toBeLessThanOrEqual(0)
 })
 
-test("another officer: a read-only status, no buttons, no Remind and no Edit", async ({ page }, info) => {
+test("another officer can submit an event result without editing the task definition", async ({ page }, info) => {
   const { n, other } = await ruledStep(page)
   const before = await savedTask(page, n.id)
   const detail = await openAs(page, other, n.id)
   await expect(detail.getByTestId("single-task-status").getByRole("button")).toHaveCount(0)
   await expect(detail.getByRole("combobox", { name: "Task status" })).toHaveCount(0)
-  await expect(detail.getByRole("textbox")).toHaveCount(0)
-  await expect(detail.locator(".btn-primary")).toHaveCount(0)
+  await expect(detail.getByLabel("Details", { exact: true })).toBeEnabled()
+  await expect(detail.locator(".btn-primary")).toHaveText("Submit & mark done")
+  await expect(detail.getByRole("button", { name: "Add files" })).toHaveCount(0)
   await expect(detail.getByRole("button", { name: /^Remind/ })).toHaveCount(0)
   await expect(detail.getByRole("button", { name: /Edit/ })).toHaveCount(0)
   await shot(page, "officer", info.project.name)
   expect(await scan(page)).toEqual([])
   expect(await savedTask(page, n.id)).toEqual(before)
+  const result = "The event result was verified by a teammate."
+  await detail.getByLabel("Details", { exact: true }).fill(result)
+  await detail.getByRole("button", { name: "Submit & mark done", exact: true }).click()
+  await expect.poll(() => savedTask(page, n.id)).toMatchObject({
+    ownerId: before.ownerId,
+    status: "done",
+    taskWork: { submissions: [expect.objectContaining({ authorId: other, details: result })] },
+  })
 })
 
 test("a budget step: Done is not offered here and Event Budget is one tap away", async ({ page }) => {

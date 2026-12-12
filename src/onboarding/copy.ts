@@ -23,11 +23,11 @@ export const onboardingCopy = {
       title: "In one sentence, what does {club} do?", titleFallback: "your club", field: "Mission", example: "Write one sentence",
       presetsLabel: "Mission ideas",
       presets: [
-        "Turn curious students into leaders who build things that last.",
-        "Take on projects none of us could pull off alone.",
-        "Give every member a team, a stage and a reason to stay.",
-        "Leave this campus better than we found it, one event at a time.",
-        "Make this the club people call the best part of college.",
+        "Connect supply chain students with industry professionals through site visits, panels and mentorship.",
+        "Help student founders test business ideas and practice pitching them to local entrepreneurs.",
+        "Teach students to code through beginner workshops and support them in building independent projects.",
+        "Organize volunteer teams to help local food banks sort donations and prepare grocery boxes.",
+        "Help students find friends and feel at home on campus through weekly game nights and peer meetups.",
       ],
     },
     start: {
@@ -94,7 +94,7 @@ export const onboardingCopy = {
   member: {
     invitation: {
       cta: "Continue", lead: "Preview setup for", joined: "You joined as", boss: "Reports to {boss}",
-      gets: ["One thing at a time.", "Reminders where you choose.", "Never called out in public."],
+      gets: ["Review your role and choose when to receive reminders."],
       trust: "Changes stay in this browser.",
       previewing: "Previewing as", change: "Change", changeLabel: "Preview as",
       name: "Name", email: "Email", duplicate: "Choose a distinct fictional name.",

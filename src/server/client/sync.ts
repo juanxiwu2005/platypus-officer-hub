@@ -6,6 +6,7 @@ import { reminderActionEligible } from "../../reminders/activation"
 import { draftsAfterAction } from "../../reminders/draftLoader"
 import type { SubmissionHistoryClient } from "../../taskDetails/contracts"
 import type { ClubSnapshot } from "../contract"
+import type { ClubBackupAuditPage } from "../clubBackup"
 import { MAX_ACTIONS_PER_REQUEST } from "../contract"
 import type { TestViewResult } from "../session"
 import { ClubApiError, type ClubApi } from "./api"
@@ -70,6 +71,21 @@ export class ClubSync implements RemoteStore {
 
   constructor(private api: ClubApi, snapshot: ClubSnapshot | null, private wait: (ms: number, run: () => void) => ReturnType<typeof setTimeout> = (ms, run) => setTimeout(run, ms)) {
     this.confirmed = snapshot
+  }
+
+  get canSendHandoverInvite(): boolean {
+    return !this.stopped && !this.switchingView && !this.actingAs && !!this.confirmed?.handoverMail && !!this.api.sendHandoverInvite
+  }
+
+  async sendHandoverInvite(roleId: string, personId: string): Promise<"accepted" | "retry" | "not_allowed"> {
+    const club = this.confirmed?.clubId
+    if (!club || !this.canSendHandoverInvite || !this.api.sendHandoverInvite) return "not_allowed"
+    try {
+      return (await this.api.sendHandoverInvite(club, roleId, personId)).outcome
+    } catch (error) {
+      this.failed(error, false)
+      return "retry"
+    }
   }
 
   readonly submissionHistory: SubmissionHistoryClient = {
@@ -144,6 +160,34 @@ export class ClubSync implements RemoteStore {
   }
 
   get clubId(): string | null { return this.confirmed?.clubId ?? null }
+
+  async prepareClubBackup(): Promise<object> {
+    const api = this.api.clubBackup
+    const clubId = this.clubId
+    const generation = this.privateReadGeneration
+    const checkAccess = () => {
+      if (this.stopped || this.switchingView || this.actingAs || this.privateReadGeneration !== generation || this.clubId !== clubId) {
+        throw new PersonalTaskExportChanged("Club access changed. Start the backup again.")
+      }
+    }
+    if (!api || !clubId) throw new Error("Club backups are temporarily unavailable.")
+    checkAccess()
+    const { version, through, contents } = await api.snapshot(clubId)
+    const activityLog: ClubBackupAuditPage["records"] = []
+    let before: ClubBackupAuditPage["next"] = null
+    do {
+      checkAccess()
+      const page = await api.audit(clubId, version, through, before)
+      checkAccess()
+      if (page.next && before?.at === page.next.at && before?.id === page.next.id) throw new Error("The club activity log could not advance.")
+      activityLog.push(...page.records)
+      before = page.next
+    } while (before)
+    await api.verify(clubId, version, through)
+    checkAccess()
+    return { format: "platypus-club-backup", version: 1, revision: version, exportedAt: through, ...contents, activityLog }
+  }
+
   get canUseTaskFiles(): boolean { return !this.stopped && !this.switchingView && this.actingAs === null && this.confirmed?.taskFiles === true }
   get canUploadTaskFiles(): boolean { return this.canUseTaskFiles && this.confirmed?.taskFileUploads === true }
   get canQueueAssignmentEmail(): boolean { return !this.stopped && !this.switchingView && !this.actingAs && this.confirmed?.assignmentEmail === true }
@@ -292,6 +336,13 @@ export class ClubSync implements RemoteStore {
 
   /** Queue a change whose caller waits for the server verdict. Keep it out of the optimistic view. */
   confirm(action: Action): Promise<boolean> {
+    if (!this.confirmed && action.type === "completeSetup") {
+      if (this.stopped || this.busy) return Promise.resolve(false)
+      return new Promise(resolve => {
+        this.pending = [{ action: { ...action, sample: false }, actAs: null, confirmation: { resolve } }]
+        this.flush()
+      })
+    }
     return this.confirmPlan([action])
   }
 
@@ -369,6 +420,7 @@ export class ClubSync implements RemoteStore {
         this.retries = 0
         this.take(r.snapshot)
         for (const listener of this.createdListeners) listener(r.snapshot)
+        batch[0].confirmation?.resolve(true)
       } else {
         const { actAs, confirmation } = batch[0]
         const r = await this.api.actions(this.confirmed.clubId, batch.map(q => q.action), actAs ?? undefined, {

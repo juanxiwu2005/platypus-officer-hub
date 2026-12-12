@@ -33,11 +33,12 @@ export interface StoredCommunityEntry {
 }
 export type NewCommunityEntry = Pick<StoredCommunityEntry, "club_id" | "club_name" | "person_id" | "answer_id" | "question_id"
   | "community_id" | "category" | "question" | "answer"> & { submitted_by: string }
+export type ApprovedCommunityRow = Pick<StoredCommunityEntry, "id" | "category" | "question" | "answer" | "community_id" | "created_at" | "reviewed_at">
 
 export interface CommunityDb {
   club: Pick<ClubDb, "userFromToken" | "membership" | "loadClub">
   isAdmin(userId: string): Promise<boolean>
-  approved(limit: number): Promise<StoredCommunityEntry[]>
+  approved(limit: number, signal?: AbortSignal): Promise<ApprovedCommunityRow[]>
   pending(limit: number): Promise<StoredCommunityEntry[]>
   clubEntries(clubId: string): Promise<Pick<StoredCommunityEntry, "answer_id" | "status">[]>
   counts(clubId: string, since: string): Promise<{ pending: number; recent: number }>
@@ -59,7 +60,7 @@ const ok = (body: object): Reply => ({ status: 200, body: { ok: true, ...body } 
 const record = (value: unknown): Record<string, unknown> => value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {}
 const day = (iso: string | null) => (iso ?? "").slice(0, 10)
 
-const entryOf = (row: StoredCommunityEntry): CommunityEntry => ({
+const entryOf = (row: ApprovedCommunityRow): CommunityEntry => ({
   id: row.id, category: row.category, question: row.question, answer: row.answer,
   ...(row.community_id ? { communityId: row.community_id } : {}), approvedOn: day(row.reviewed_at ?? row.created_at),
 })
@@ -67,6 +68,10 @@ const reviewOf = (row: StoredCommunityEntry): CommunityReviewItem => ({
   id: row.id, clubName: row.club_name, category: row.category, question: row.question, answer: row.answer,
   ...(row.community_id ? { communityId: row.community_id } : {}), submittedOn: day(row.created_at),
 })
+
+export async function readApprovedCommunity(db: Pick<CommunityDb, "approved">, signal?: AbortSignal): Promise<CommunityEntry[]> {
+  return (await db.approved(COMMUNITY_READ_LIMIT, signal)).map(entryOf)
+}
 
 export async function handleCommunity(req: CommunityRequest, db: CommunityDb): Promise<Reply> {
   const actor = req.token ? await db.club.userFromToken(req.token) : null
@@ -80,10 +85,10 @@ export async function handleCommunity(req: CommunityRequest, db: CommunityDb): P
   if (req.method === "GET") {
     const admin = await db.isAdmin(actor.id)
     const [approved, own, waiting] = await Promise.all([
-      db.approved(COMMUNITY_READ_LIMIT), db.clubEntries(clubId), admin ? db.pending(REVIEW_LIMIT) : Promise.resolve([]),
+      readApprovedCommunity(db), db.clubEntries(clubId), admin ? db.pending(REVIEW_LIMIT) : Promise.resolve([]),
     ])
     const overview: CommunityOverview = {
-      ok: true, entries: approved.map(entryOf), admin,
+      ok: true, entries: approved, admin,
       mine: own.map((row): CommunitySubmission => ({ answerId: row.answer_id, status: row.status })),
       ...(admin ? { review: waiting.map(reviewOf) } : {}),
     }

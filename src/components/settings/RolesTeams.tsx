@@ -1,3 +1,4 @@
+import { useServerSession } from "../../server/session"
 import { useEffect, useId, useRef, useState, type ReactNode } from "react"
 import { createPortal } from "react-dom"
 import { useStore } from "../../data/store"
@@ -151,6 +152,7 @@ function RoleInspector({ role, roles, people, teams, teamId, onRoles, onVicePres
   const [confirmVicePresident, setConfirmVicePresident] = useState(false)
   const vicePresidentButton = useRef<HTMLButtonElement>(null)
   const cancelDesignation = useRef<HTMLButtonElement>(null)
+  const server = useServerSession() !== null
   const person = holderOf(people, role)
   const saved = state.roles.find(r => r.id === role.id)
   const team = teams.find(t => t.id === teamId)
@@ -173,7 +175,7 @@ function RoleInspector({ role, roles, people, teams, teamId, onRoles, onVicePres
     <Field label="Officer">{person?.name || "Open position"}</Field>
     <Field label="Team">{teamLine}</Field>
     <Field label="Reports to">{bossTitle(roles, role)}</Field>
-    {person && <Field label="Email">{person.email || "—"}</Field>}
+    {person && <Field label="Email">{server ? person.accountEmail || "Waiting for account confirmation" : person.email || "—"}</Field>}
     {person?.phone && <Field label="Phone">{person.phone}</Field>}
     <Field label="Duties">{dutiesOf(role)}</Field>
   </>
@@ -192,8 +194,10 @@ function RoleInspector({ role, roles, people, teams, teamId, onRoles, onVicePres
       : <div className="rt-field" data-testid="role-team"><span className="cap">Team</span><p>{teamLine}</p></div>}
     <label>Reports to<select aria-label="Reports to" value={role.reportsToId ?? ""} onChange={e => onRoles(patchRole(roles, role.id, { reportsToId: e.target.value || null }), true)}><option value="">Nobody (top)</option>{reportsToChoices(roles, role.id).map(x => <option key={x.id} value={x.id}>{x.displayName}</option>)}</select></label>
     {person && <>
-      <label>Email<input type="email" value={person.email} maxLength={120} {...errorOf("email")} onChange={e => onPerson(person.id, { email: e.target.value })} /></label>
-      <FieldMessage fieldError={fieldError} personId={person.id} field="email" />
+      {server ? <Field label="Sign-in email">{person.accountEmail || "Waiting for account confirmation"}</Field> : <>
+        <label>Email<input type="email" value={person.email} maxLength={120} {...errorOf("email")} onChange={e => onPerson(person.id, { email: e.target.value })} /></label>
+        <FieldMessage fieldError={fieldError} personId={person.id} field="email" />
+      </>}
       <div className="rt-pair">
         <label>Phone<input type="tel" value={person.phone} maxLength={18} {...errorOf("phone")} onChange={e => onPerson(person.id, { phone: e.target.value })} /></label>
         <label>ASU ID<input type="text" inputMode="numeric" maxLength={10} value={person.asuId ?? ""} {...errorOf("asuId")} onChange={e => onPerson(person.id, { asuId: asuDigits(e.target.value) })} /></label>

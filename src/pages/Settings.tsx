@@ -8,6 +8,7 @@ import { PageHead } from "../components/Page"
 import { SETTINGS_GROUPS, SETTINGS_TAB_LIST, SettingsNavContext, linkedSettingsTab, useSettingsNav, type SettingsGroup, type SettingsTab } from "../components/settings/settingsNav"
 import { SettingsSection } from "../components/settings/SettingsSection"
 import { useManagedBy } from "../components/settings/ManagedBy"
+import { PilotConsent } from "../pilot/PilotAnalytics"
 import StartHere from "../components/settings/StartHere"
 import { SettingsSaves } from "../components/settings/useSectionSave"
 import { SettingsDraftRecovery } from "../components/settings/draftRecovery"
@@ -108,7 +109,7 @@ function TabBody({ tab }: { tab: SettingsTab }) {
     case "permissions": return <PermissionsSettings />
     case "workflow": return <WorkflowTab />
     case "playbook": return <PlaybookSettings />
-    case "me": return <MySettings />
+    case "me": return <><MySettings /><PilotConsent /></>
   }
 }
 

@@ -1,8 +1,8 @@
 import type { DemoState } from "./types"
 
 /**
- * Whether a person holds their officer seat (Settings redesign §11.5, Juanxi 2026-12-05). Only someone who holds their seat can
- * be an accepted assignee: a task given to a seat nobody holds yet waits in Not claimed, named to them, until they accept it.
+ * Whether a person holds their officer seat (Settings redesign §11.5). A named officer can be assigned before joining.
+ * This check identifies the staffed choices that appear by default.
  *
  * - The person acting (the viewer, who creates the event) holds their seat.
  * - In a club someone set up (`org.setupCompletedOn`, the founder's setup in this browser or on the server), an officer the

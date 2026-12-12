@@ -30,6 +30,8 @@ export interface ClubSnapshot {
   taskFileUploads?: boolean
   /** This club can request delivery of a newly assigned task email. */
   assignmentEmail?: boolean
+  /** This deployment can request delivery of a targeted handover invitation. */
+  handoverMail?: boolean
 }
 
 export interface Membership {

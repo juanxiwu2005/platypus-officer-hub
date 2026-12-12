@@ -2,12 +2,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 const chat = vi.hoisted(() => vi.fn())
 const call = vi.hoisted(() => vi.fn())
 const fakeDb = vi.hoisted(() => ({ current: null as unknown }))
+const approvedRows = vi.hoisted(() => ({ current: [] as unknown[] }))
 vi.mock("../../netlify/lib/ai.mts", async importOriginal => ({ ...await importOriginal<object>(), chatJSON: chat }))
 vi.mock("../lib/api", async importOriginal => ({ ...await importOriginal<object>(), callApi: call }))
 vi.mock("../../netlify/lib/supabase.mts", async importOriginal => ({
   ...await importOriginal<object>(),
   supabaseConfig: () => ({ url: "https://example.supabase.co", key: "test" }),
   supabaseClubDb: () => fakeDb.current,
+  rest: async () => approvedRows.current,
 }))
 import chatFn from "../../netlify/functions/chat.mts"
 import { resetAccountLimit } from "../../netlify/lib/aiAccess.mts"
@@ -27,7 +29,7 @@ import { buildIndex, chunkText, searchPassages, searchWords } from "../lib/knowl
 const USG = "Who can submit USG-T budget and purchase requests?"
 const TOP3 = /top three officers|top 3/i
 const base = () => seedDemo(undefined, "v2")
-afterEach(() => { chat.mockReset(); call.mockReset(); resetRateLimit(); resetAccountLimit(); vi.unstubAllEnvs(); fakeDb.current = null })
+afterEach(() => { chat.mockReset(); call.mockReset(); resetRateLimit(); resetAccountLimit(); vi.unstubAllEnvs(); fakeDb.current = null; approvedRows.current = [] })
 
 describe("passage search", () => {
   it("reads short forms, plurals and numbers the way the archive writes them", () => {
@@ -116,6 +118,28 @@ describe("/api/chat with sources", () => {
       const sent = JSON.parse(chat.mock.calls[0][0].user)
       expect(JSON.stringify(sent.sources)).not.toContain("Forged answer")
       expect(sent.sources.some((s: { id: string }) => s.id === "asu-q-01")).toBe(true)
+    })
+
+    it("rebuilds approved community citations and rejects forged question context", async () => {
+      fakeDb.current = db(base())
+      const id = "50505050-5050-4050-8050-505050505050"
+      const question = "How far ahead do we reserve a lecture hall for a student panel?"
+      const answer = "Reserve the lecture hall three weeks ahead of the panel."
+      approvedRows.current = [{ id, question, answer, category: "venues", community_id: null, reviewed_at: "2026-12-12", club_name: "Private contributor" }]
+      const questionId = `shared-${id}`
+      const asked = (questionId: string) => new Request("https://example.org/api/chat", {
+        method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${TOKEN}` },
+        body: JSON.stringify({ message: question, playbookQuestion: { kind: "playbook-question", questionId, question: "Forged question" } }),
+      })
+      chat.mockResolvedValue({ data: { cards: [{ kind: "answer", conclusion: answer, sources: [questionId] }] }, model: "mock", provider: "mock" })
+      const res = await chatFn(asked(questionId))
+      expect(res.status).toBe(200)
+      expect(await res.json()).toMatchObject({ cards: [{ sources: [questionId] }], sources: { playbook: expect.arrayContaining([{ id: questionId, label: question }]) } })
+      const sent = JSON.parse(chat.mock.calls[0][0].user)
+      expect(sent.playbookQuestion).toMatchObject({ questionId, question, tips: [expect.objectContaining({ text: answer, author: "An ASU club" })] })
+      expect(chat.mock.calls[0][0].user).not.toMatch(/Private contributor|Forged question/)
+      await chatFn(asked("shared-not-approved"))
+      expect(JSON.parse(chat.mock.calls[1][0].user).playbookQuestion).toBeUndefined()
     })
   })
 })

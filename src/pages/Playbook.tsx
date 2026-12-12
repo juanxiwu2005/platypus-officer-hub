@@ -31,7 +31,7 @@ type Entry = { from: "club"; q: PlaybookQuestion } | { from: "community"; q: Com
  * category chips plus one "More" that reveals the club's own, and answers only inside an open row.
  * Community library (Juanxi 2026-12-11): the "Show" menu beside the actions picks the club's own questions, the ASU community's
  * (read-only, src/data/community.ts) or both; with both, the club's come first. Every visit starts at both until the viewer picks
- * another, then at their last pick (Juanxi 2026-12-12). An empty club reads the preset ASU Playbook under "No questions yet".
+ * another, then at their last pick (Juanxi 2026-12-12). An empty club can read the community Playbook.
  * The action buttons sit at the right of the head, with the "Show" menu on the left. On the server, approved club submissions join
  * the community, the President's marked answers are sent for review, and a community admin sees "Review submissions".
  */
@@ -54,6 +54,7 @@ export default function Playbook() {
   const rail = useRail()
   const [params, setParams] = useSearchParams()
   const linkedAnswer = params.get("answer")
+  const linkedQuestion = params.get("question")
   const presses = useRef(0)
   const detail = rail.detail?.kind === "playbookAnswer" ? rail.detail : null
   const selectedId = detail && rail.open && rail.tab === "details" ? detail.answerId ?? null : null
@@ -103,6 +104,23 @@ export default function Playbook() {
   }, [dispatch, getState])
 
   const showDetail = rail.show
+  useEffect(() => {
+    if (!linkedQuestion) return
+    const clubQuestion = liveQuestion(playbookOf(getState()), linkedQuestion)
+    const sharedIndex = community.questions.findIndex(question => question.id === linkedQuestion)
+    if (!clubQuestion && sharedIndex < 0) return
+    if (clubQuestion) showInPlaybook({ questionId: clubQuestion.id })
+    else {
+      setScope("community")
+      setCategory("all")
+      setStart(Math.floor(sharedIndex / QUESTIONS_PER_VIEW) * QUESTIONS_PER_VIEW)
+      setLimit(QUESTIONS_PER_VIEW)
+      setOpenIds([linkedQuestion])
+      setAllIds([])
+    }
+    setParams(previous => { const next = new URLSearchParams(previous); next.delete("question"); return next }, { replace: true })
+  }, [linkedQuestion, community.questions, getState, setParams])
+
   useEffect(() => {
     if (!linkedAnswer) return
     // The shell closes the previous page's side panel on navigation. Open the linked answer after that reset.
@@ -180,17 +198,18 @@ export default function Playbook() {
       <span className="pb-head-buttons">
       {community.admin && <button type="button" className="btn small" aria-expanded={reviewOpen} data-testid="pb-review-open"
         onClick={() => { if (!reviewOpen) void community.reload(); setReviewOpen(!reviewOpen) }}>Review submissions ({community.review.length})</button>}
-      {session?.playbookImport && session.test?.ownPersonId === state.viewerId && <PlaybookImportActions client={session.playbookImport}
+      {viewer.officer && session?.playbookImport && session.test?.ownPersonId === state.viewerId && <PlaybookImportActions client={session.playbookImport}
+        buttonLabel={clubEmpty ? "Start from your handoff notes" : "Import handoff"}
         categories={categoriesOf(state)} questions={questionsFor(state).map(question => ({ id: question.id, label: question.text }))} />}
       {viewer.officer && !clubEmpty && <button ref={addButton} type="button" className="btn btn-primary small" onClick={openNew} data-testid="pb-add-open">+ Add experience</button>}
       </span>
     </>} />
     {community.admin && reviewOpen && <CommunityReview items={community.review} decide={community.decide} />}
     {clubEmpty && <section className="card pb-empty" data-testid="pb-empty">
-      <p>No questions yet.</p>
+      <p>{session ? scope === "club" ? "Your club has not added a question yet." : "Your club has not added a question yet. Explore community questions below." : "No questions yet."}</p>
       {viewer.officer && <div className="action-row">
         <button ref={addButton} type="button" className="btn btn-primary small" onClick={openNew} data-testid="pb-add-open">+ Add experience</button>
-        {viewer.lead && <button type="button" className="btn small" onClick={importStarter}>Start from your handoff notes</button>}
+        {!session && viewer.lead && <button type="button" className="btn small" onClick={importStarter}>Start from your handoff notes</button>}
       </div>}
     </section>}
     {(!clubEmpty || scope !== "club") && <section className="card pb-list" aria-label="Questions">

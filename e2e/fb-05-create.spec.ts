@@ -123,7 +123,7 @@ test.describe("+ New event (PLAN 8.1)", () => {
 })
 
 test.describe("+ New task: assign a person, one Due (PLAN 8.2, 8.3)", () => {
-  test("the president gives a task to Sam: it waits in Not claimed until Sam accepts", async ({ page }, info) => {
+  test("the president gives a task to Sam, who can work on it immediately", async ({ page }, info) => {
     await page.goto("/#/tasks")
     await closeRail(page)
     const s = await savedDemo(page)
@@ -150,15 +150,15 @@ test.describe("+ New task: assign a person, one Due (PLAN 8.2, 8.3)", () => {
     await expect(page.getByTestId("new-task")).toBeFocused()
     expect((await savedDemo(page)).taskEmails ?? []).toEqual([])
     const task = await savedTask(page, "Print the sign-in sheet")
-    expect(task).toMatchObject({ ownerId: "sam", status: "unclaimed", clubDeadline: addDays(s.today, s.org.settings.taskDueDays ?? 5) })
+    expect(task).toMatchObject({ ownerId: "sam", status: "accepted", clubDeadline: addDays(s.today, s.org.settings.taskDueDays ?? 5) })
     expect((await demo(page)).notifications.some(n => n.nodeId === task.id && n.recipientId === "sam")).toBe(true)
-    // Sam sees it as Not claimed in their own task list and accepts it.
+    // Sam can submit work from the task without a claim step.
     await viewAs(page, "sam")
     await closeRail(page)
     const mine = page.getByTestId("my-tasks").getByTestId("task-card").filter({ hasText: "Print the sign-in sheet" })
-    await expect(mine).toContainText("Not claimed")
     await mine.getByRole("button", { name: "Print the sign-in sheet" }).click()
-    await page.getByTestId("task-detail").getByRole("button", { name: "I've got it", exact: true }).click()
+    await expect(page.getByTestId("task-detail").getByRole("button", { name: "I've got it", exact: true })).toHaveCount(0)
+    await expect(page.getByTestId("task-detail").getByRole("button", { name: "Submit & mark done", exact: true })).toBeVisible()
     expect(await savedTask(page, task.id)).toMatchObject({ ownerId: "sam", status: "accepted" })
   })
 

@@ -98,7 +98,7 @@ describe("creating an event with team leads", () => {
     expect(validateReview(setup, op, { ...human, teamLeads: { [ops]: "maya" } })).toBeNull()
     const unjoined = create(setup, { [ops]: "maya" })
     expect(unjoined.events.find(item => item.id === "made:0")!.teamLeads?.[ops]).toBe("maya")
-    expect(tasksOf(unjoined, ops).filter(node => node.ownerId === "maya").every(node => node.status === "unclaimed")).toBe(true)
+    expect(tasksOf(unjoined, ops).filter(node => node.ownerId === "maya").every(node => node.status === "accepted")).toBe(true)
     expect(validateReview(setup, op, { ...human, teamLeads: { [ops]: advisor.id } })).toMatch(/Choose a current officer/)
     const next = create(setup, { [ops]: "priya" })
     const task = tasksOf(next, ops)[0]
@@ -160,6 +160,6 @@ describe("the New event form", () => {
     expect([...select.querySelectorAll("option")].some(o => o.textContent === "Maya Chen (not joined yet)")).toBe(true)
     expect(screen.queryByTestId("unjoined-lead-note")).toBeNull()
     fireEvent.change(select, { target: { value: "maya" } })
-    expect(screen.getByTestId("unjoined-lead-note").textContent).toBe("A lead who has not joined yet gets their team's tasks in Not claimed until they join.")
+    expect(screen.getByTestId("unjoined-lead-note").textContent).toBe("A lead who has not joined yet can see their assigned tasks after joining.")
   })
 })

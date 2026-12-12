@@ -24,6 +24,7 @@ import { readCalendarLink } from "../lib/calendarLink"
 import { applySchedule, topoOrder, type Schedule } from "../engine/schedule"
 import { buildEventNodes, CORE_EVENT_STEP_KEYS, EVENT_STEPS, orgSteps } from "../engine/playbooks"
 import { archiveWorkflowTemplate, restoreArchivedWorkflowTemplate, restoreWorkflowTemplateVersion, getWorkflowTemplate, newWorkflowTemplate, saveWorkflowTemplateDraft, publishWorkflowTemplate, duplicateWorkflowTemplate, setDefaultWorkflowTemplate, discardWorkflowTemplateDraft, restoreWorkflowPreset, withStandardTemplateName, type WorkflowDraftExpectation } from "./workflowTemplates"
+import { changeInboxMarks, type InboxMarkChange } from "../reminders/inboxMarks"
 import { applySetupTeams, ensureWorkflowPresetTeams, withWorkflowTeams } from "./workflowTeamDefaults"
 import { withoutRouteDerivedDependencies } from "./routeDependencyCleanup"
 import { deleteTeam, undoDeleteTeam } from "./workflowTeamSettings"
@@ -40,6 +41,7 @@ import { advanceClock } from "../engine/followup"
 import { addNotices, claimTask, closeSilence, replyToTask, reviewExtension, type ReplyInput, type TaskReply } from "./taskWorkflow"
 import { usableGrant } from "../lib/officerLinks"
 import type { OfficerGrant } from "./types"
+import { allowsSetupAction } from "./accountAvailability"
 import { clubDraft, startWorkspace, resetWorkflow, saveClubSettings, saveProfile, saveWorkflow, applySectionSave, whyRefused, withLocalCalendarLinks, type ClubDraft, type ProfileSaveAction, type SaveAction, type SectionSaveAction } from "./settings"
 import { withSettingsDefaults } from "./settingsDefaults"
 import type { LegacyReminderMode, NodeStatus, OrgSettings, ReminderMode } from "./types"
@@ -65,6 +67,7 @@ import type { ReminderBatch } from "../reminders/deliveryContracts"
 import { applyReminderDigests, withoutEditedText, type ReminderDigestBatch } from "../reminders/digest"
 import { reminderActionEligible, stampAutomaticActivation } from "../reminders/activation"
 import { useAutomaticReminders } from "../reminders/useAutomaticReminders"
+import { PRIVACY_POLICY_VERSION } from "../server/client/consent"
 import { draftsAfterAction } from "../reminders/draftLoader"
 import type { ReminderMailSnapshot, TaskAccessGrant, TaskAccessUpdate } from "../reminders/accessContracts"
 import { taskAccessIssueValid, usableTaskAccessGrant } from "../reminders/taskAccess"
@@ -143,6 +146,7 @@ export type Action =
   | { type: "handoffAction"; action:HandoffAction }
   | { type: "tickPresidentHandoff"; roundId: string; item: PresidentHandoffItem; done: boolean }
   | { type: "cheerAction"; action: CheerAction }
+  | { type: "setReminderInboxMark"; change: InboxMarkChange }
   /** Learning path (option B): the viewer marks a required reading or a rule card. Changes only the viewer's own progress. */
   | { type: "learnAction"; action: LearningAction }
   | { type: "roleChange"; change: RoleChange }
@@ -199,6 +203,7 @@ export type Action =
   /** Undo on the "created" card of the New event form: removes the events this change set created, with their tasks and notices. */
   | { type: "undoCreatedEvent"; id: string }
   | { type: "createTasks"; id: string; sentence: string; tasks: NewTask[]; date: string; buffered: boolean; source?: string }
+  | { type: "setReminderEmailConsent"; allowed: boolean }
   | { type: "sendTaskEmail"; nodeId: string; delivery?: import("./types").TaskEmailDelivery }
   | { type: "reviewChange"; id: string; index: number; decision: "applied" | "rejected"; op?: unknown; human?: HumanInputs }
   | { type: "confirmNudgeSent"; nodeId: string; channel: Channel; text: string; via?: NudgeVia; message?: ReminderMailSnapshot }
@@ -227,7 +232,7 @@ export type Action =
   | { type: "completeSetup"; draft: ClubDraft; event: unknown; date: string; inviteCode: string; taskDueDays?: number; clubBufferBusinessDays?: number; workflow?: StepTemplate[]; workflowBranches?: WorkflowBranch[]; /** The withdrawn "review_then_self" is accepted and stored as "review_then_auto" (DECISIONS §7a). */ reminderMode?: ReminderMode | LegacyReminderMode | null; teams?: { teams: WorkflowTeam[]; roleTeams: Record<string, string> }; /** false: no fictional sample scenario (a real club on the server, docs/server-migration/PLAN.md). */ sample?: boolean }
   | { type: "saveWorkflow"; steps: StepTemplate[]; branches?: WorkflowBranch[] }
   | { type: "resetWorkflow" }
-  | { type: "newWorkflowTemplate"; id: string; name: string }
+  | { type: "newWorkflowTemplate"; id: string; name: string; draft?: WorkflowTemplateDraft }
   | { type: "saveWorkflowTemplateDraft"; id: string; draft: WorkflowTemplateDraft; expected?: WorkflowDraftExpectation }
   | { type: "publishWorkflowTemplate"; id: string; expectedDraft?: WorkflowTemplateDraft }
   | { type: "duplicateWorkflowTemplate"; sourceId: string; id: string; name: string }
@@ -437,7 +442,7 @@ function cleanBudgetPatch(raw: Partial<Omit<BudgetLineItem, "id">>): Partial<Omi
  * so every path that changes a task is recorded once. Reset, import and first-time setup start a new record from existing data instead.
  * Internal calls use coreReducer so a nested action is not recorded twice. Returns the same object when nothing changed.
  */
-export function reducer(state: DemoState, action: Action): DemoState {
+export function reducer(state: DemoState, action: Action, server = false): DemoState {
   // DECISIONS.md §1.4: the one-time cleanup of route-made Waits for runs before the action, so the action sees cleaned templates.
   // The server runs this reducer through applyForPerson, so a club saved there is cleaned too. The cleanup is kept only with a change
   // the action makes, so an action that changes nothing is still reported as refused.
@@ -450,7 +455,7 @@ export function reducer(state: DemoState, action: Action): DemoState {
     if (!cleanedDraft) return state
     prepared = { ...action, expectedDraft: cleanedDraft }
   }
-  const next = coreReducer(base, prepared)
+  const next = coreReducer(base, prepared, server)
   if (next === base) return state
   // First-time setup replaces the demo club with a new one, so its record starts again from the new club's data.
   if (action.type === "completeSetup") { const { activity: _old, cheers: _oldCheers, learning: _oldLearning, ...fresh } = next; void _old; void _oldCheers; void _oldLearning; return withActivityBackfill(fresh) }
@@ -466,12 +471,12 @@ export function actorOf(state: DemoState, action: Action): string {
 }
 
 /** Every action, then keep role terms in step with who holds what (src/data/roleTerms.ts). Returns the same object when nothing changed. */
-function coreReducer(state: DemoState, action: Action): DemoState {
-  if (!READ_ONLY_OK.has(action.type) && state.people.some(p => p.id === state.viewerId && !isOfficer(p))) return state
+function coreReducer(state: DemoState, action: Action, server = false): DemoState {
+  if (!READ_ONLY_OK.has(action.type) && state.people.some(p => p.id === state.viewerId && !isOfficer(p) && !allowsSetupAction(p, action))) return state
   const grant = action.type === "officerAction" ? usableGrant(state, action.token) : undefined
   const access = action.type === "taskAccessAction" ? usableTaskAccessGrant(state, action.token) : undefined
   const actorId = actorOf(state, action)
-  let next = normalizeTerms(baseReducer(state, action))
+  let next = normalizeTerms(baseReducer(state, action, server))
   if (next === state) return state
   // A follow-up ("Review the handover: …") goes with the task it reviews, whatever removed that task (followupLinks.ts).
   if (next.nodes !== state.nodes) next = withoutOrphanFollowups(next)
@@ -501,12 +506,20 @@ function coreReducer(state: DemoState, action: Action): DemoState {
  * reads, works through their own handoff steps and switches view, but cannot claim, create or change tasks, contacts, events or settings.
  */
 const READ_ONLY_OK = new Set<Action["type"]>(["handoffAction", "cheerAction", "learnAction", "playbookAction", "setViewer", "setAi", "reset", "replace", "advanceClock", "markNoticeRead", "reportOutput", "taskAccessAction", "recordReminderBatch", "recordReminderDigests", "saveTaskWork", "updateTaskTarget"])
-function baseReducer(state: DemoState, action: Action): DemoState {
+function baseReducer(state: DemoState, action: Action, server: boolean): DemoState {
   switch (action.type) {
     case "handoffAction": return changeHandoff(state,action.action)
     case "tickPresidentHandoff": return tickPresidentHandoff(state, action.roundId, action.item, action.done)
     // Cheers (R1): who may send, withdraw or mark seen is checked in changeCheers (incoming officers may only mark their cards seen).
-    case "cheerAction": return changeCheers(state, action.action, state.viewerId)
+    case "cheerAction": return changeCheers(state, action.action, state.viewerId, !server && !state.memberSnapshot)
+    case "setReminderInboxMark": {
+      const person = state.people.find(item => item.id === state.viewerId)
+      if (!person || !isOfficer(person)) return state
+      const reminderInbox = changeInboxMarks(person.reminderInbox, action.change)
+      return reminderInbox === person.reminderInbox ? state : {
+        ...state, people: state.people.map(item => item.id === person.id ? { ...item, reminderInbox } : item),
+      }
+    }
     // Learning path (option B): everyone studies, a next officer before they take the role included; only their own entry changes.
     case "learnAction": return changeLearning(state, action.action, state.viewerId)
     case "roleChange": return changeRole(state,action.change)
@@ -664,6 +677,14 @@ function baseReducer(state: DemoState, action: Action): DemoState {
     case "undoDeleteEvent": return undoDeleteEvent(state, action.id)
     case "forgetDeletedEvent": return forgetDeletedEvent(state)
     case "createTasks": return createTasks(state, action)
+    case "setReminderEmailConsent": {
+      if (typeof action.allowed !== "boolean" || !can(state, "profile.editOwn")) return state
+      const actor = state.people.find(person => person.id === state.viewerId)
+      if (!actor || Boolean(actor.reminderEmailConsent) === action.allowed
+        && (!action.allowed || actor.reminderEmailConsent?.policyVersion === PRIVACY_POLICY_VERSION)) return state
+      const consent = action.allowed ? { policyVersion: PRIVACY_POLICY_VERSION, acceptedOn: state.today } : undefined
+      return { ...state, people: state.people.map(person => person.id === actor.id ? { ...person, reminderEmailConsent: consent } : person) }
+    }
     case "sendTaskEmail": return sendTaskEmail(state, action.nodeId, action.delivery)
     case "reviewChange": {
       const change = state.changeSets.find(c => c.id === action.id)
@@ -759,7 +780,7 @@ function baseReducer(state: DemoState, action: Action): DemoState {
     case "saveTaskWork": {
       const actor = taskWorkActor(state, action.nodeId, action.authorization)
       if (!actor) return state
-      const next = saveTaskWork(state, action.nodeId, actor, action.input)
+      const next = saveTaskWork(state, action.nodeId, actor, action.input, !action.authorization)
       if (next !== state && action.input.submit && action.authorization?.kind === "legacy") {
         const grant = usableGrant(state, action.authorization.token)
         return { ...next, officerGrants: next.officerGrants.map(g => g.id === grant?.id ? { ...g, usedOn: state.today } : g) }
@@ -823,7 +844,7 @@ function baseReducer(state: DemoState, action: Action): DemoState {
       // ob-7: the work groups named in setup are stored first; the preset check then only fills what is missing.
       return next === state ? state : ensureWorkflowPresetTeams(action.teams ? applySetupTeams(next, action.teams.teams, action.teams.roleTeams) : next)
     }
-    case "newWorkflowTemplate": return newWorkflowTemplate(state, action.id, action.name)
+    case "newWorkflowTemplate": return newWorkflowTemplate(state, action.id, action.name, action.draft)
     case "saveWorkflowTemplateDraft": return saveWorkflowTemplateDraft(state, action.id, action.draft)
     case "publishWorkflowTemplate": return publishWorkflowTemplate(state, action.id, action.expectedDraft)
     case "duplicateWorkflowTemplate": return duplicateWorkflowTemplate(state, action.sourceId, action.id, action.name)
@@ -1711,7 +1732,7 @@ export function StoreProvider({ children, initial, initialLog, remote }: { child
     return { ok: true }
   }, [remote, resetHere, persistAction])
   const persistenceFailed = saveFailed || held
-  const automaticReminders = useAutomaticReminders(root.app, held || (!!remote && !can(root.app, "reminders.edit")), getState, tryDispatch, automaticNow)
+  const automaticReminders = useAutomaticReminders(root.app, held || !!remote, getState, tryDispatch, automaticNow)
   // The log is left out of the value on purpose: a click must not re-render every screen that reads the store.
   const serverBacked = !!remote
   const value = useMemo(() => ({ state: root.app, serverBacked, persistenceFailed, automaticReminders, dispatch, tryDispatch, confirmDispatch, tryCommitPlan, trySave, confirmSave, registerSettingsSave, saveProblem, getState, reset, testTool, getLog, logUi, exportData }), [root.app, serverBacked, persistenceFailed, automaticReminders, dispatch, tryDispatch, confirmDispatch, tryCommitPlan, trySave, confirmSave, registerSettingsSave, saveProblem, getState, reset, testTool, getLog, logUi, exportData])

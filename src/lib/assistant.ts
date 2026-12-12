@@ -51,7 +51,7 @@ export interface ChatMsg { id: string; role: "user" | "assistant"; text?: string
  */
 export type Focus =
   | { kind: "node" | "event" | "page" | "policy-source"; id: string; title: string }
-  | { kind: "playbook-question"; id: string; title: string; playbookQuestion: PlaybookAskContext }
+  | { kind: "playbook-question"; id: string; title: string; playbookQuestion: PlaybookAskContext; selected?: boolean }
 /**
  * `refine`: the assistant's reading of the same message, still on its way. The panel shows the reply at once and
  * lets the assistant fill in the form when it answers (ASU AIR can take tens of seconds; Juanxi wants speed).
@@ -284,7 +284,7 @@ async function aiReply(t: string, s: DemoState, viewerId: string, focus: Focus |
     // the club's own Playbook instead and ignores these.
     const playbookHits = opts.purpose === "form" ? [] : (await import("./clubKnowledge")).searchPlaybook(s, focus?.kind === "playbook-question" ? `${t}\n${focus.playbookQuestion?.question ?? ""}` : t)
     const r = await callApi<{ cards: unknown; source: string; model?: string; provider?: string; sources?: { policyIds?: unknown; dates?: unknown; playbook?: unknown; catering?: unknown } }>("/chat", {
-      message: t, page, focus: focus && { kind: focus.kind, id: focus.id, title: focus.title }, context: commandContext(s), data, ...(opts.purpose ? { purpose: opts.purpose } : {}),
+      message: t, page, focus: focus && { kind: focus.kind, id: focus.id, title: focus.title, ...(focus.kind === "playbook-question" && focus.selected ? { selected: true } : {}) }, context: commandContext(s), data, ...(opts.purpose ? { purpose: opts.purpose } : {}),
       ...(playbookHits.length ? { playbookHits } : {}),
       // The Playbook question's context, as data for the assistant (a future AI harness answers from it; see PLAYBOOK_ASK_INTERFACE.md).
       ...(focus?.kind === "playbook-question" && opts.purpose !== "form" ? { playbookQuestion: focus.playbookQuestion } : {}),

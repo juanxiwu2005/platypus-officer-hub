@@ -5,6 +5,7 @@ import { IMPORT_ID, IMPORT_MAX_ATTEMPTS, ImportProblem, type ImportDb, type Orig
 import { IMPORT_PROMPT_VERSION, IMPORT_SYSTEM_PROMPT, importCandidates, importTextProblem, safeImportText } from "../../src/server/playbookImport/model.ts"
 import { playbookOf } from "../../src/data/playbook.ts"
 import type { DemoState } from "../../src/data/types.ts"
+import { hideHandoffUrls } from "../../src/lib/playbookSourceLinks.ts"
 import { chatJSON, getConfig, isAirPreset, isConfigured } from "./ai.mts"
 
 interface Job { clubId: string; id: string; revision: number; expires: number }
@@ -100,7 +101,7 @@ export async function extractCandidates(
     if (!group.length || proposals.length === IMPORT_MAX_CANDIDATES) return
     const result = await generate({
       task: "playbook_import", system: IMPORT_SYSTEM_PROMPT, temperature: 0, maxTokens: 2_600, timeoutMs: 42_000,
-      user: JSON.stringify({ promptVersion: IMPORT_PROMPT_VERSION, sourceSections: group }),
+      user: JSON.stringify({ promptVersion: IMPORT_PROMPT_VERSION, sourceSections: group.map(section => ({ ...section, text: hideHandoffUrls(section.text) })) }),
     })
     const candidates = importCandidates(result.data, group, index)
     index += 8

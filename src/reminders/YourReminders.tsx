@@ -42,6 +42,6 @@ export function YourReminders({ q }: { q: Centre }) {
     <h3 className="rq-sub">Coming up</h3>
     {upcoming.length ? <ul className="rq-list">{upcoming.slice(0, 5).map(x => <Row key={x.id} x={x} viewerId={viewerId} note={<>Planned reminder {fmtLong(x.scheduledOn!)}</>} />)}</ul> : <p className="rq-empty">Nothing this week.</p>}
     <h3 className="rq-sub">Recorded for you</h3>
-    {received.length ? <ul className="rq-list">{received.map(x => <Row key={x.id} x={x} viewerId={viewerId} action={<span className="rq-tag">{reminderRecordLabel(x.via)}</span>} note={<>Recorded {fmtShort(x.sentOn!)}</>} />)}</ul> : <p className="rq-empty">No recorded reminders yet.</p>}
+    {received.length ? <ul className="rq-list">{received.map(x => <Row key={x.id} x={x} viewerId={viewerId} action={<span className="rq-tag">{reminderRecordLabel(x.via, x.outcome === "accepted")}</span>} note={<>Recorded {fmtShort(x.sentOn!)}</>} />)}</ul> : <p className="rq-empty">No recorded reminders yet.</p>}
   </section>
 }

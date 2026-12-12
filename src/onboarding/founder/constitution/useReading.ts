@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef } from "react"
 import { useStore } from "../../../data/store"
+import { useServerSession } from "../../../server/session"
 import type { ConstitutionDoc } from "../../../components/setup/ConstitutionStep"
 import { callRetry } from "../../../lib/aiRetry"
 import { DUTY_BATCH, applyDuties, chunk, dutyItems, readLocally, relevantExcerpt, sanitizeDuties, sanitizeRead, structureFromRead, type ConstitutionRead } from "../../../lib/constitution"
@@ -38,15 +39,15 @@ export function applyRead(d: OnboardingDraft, read: ConstitutionRead): Onboardin
   return { ...d, applied: true, club: { ...d.club, roles: built.roles, people: built.people, mission: read.source === "ai" && read.mission && !d.missionTouched ? read.mission : d.club.mission } }
 }
 
-export interface ReadOptions { aiEnabled: boolean; again?: boolean }
+export interface ReadOptions { aiEnabled: boolean; again?: boolean; keepLocalDocument?: boolean }
 /** Start reading `doc`. Resolves when the job ends. Does nothing if this document is already being read (unless `again`). */
-export async function runReading(doc: ConstitutionDoc, { aiEnabled, again = false }: ReadOptions): Promise<void> {
+export async function runReading(doc: ConstitutionDoc, { aiEnabled, again = false, keepLocalDocument = true }: ReadOptions): Promise<void> {
   const sum = doc.checksum
   if (!again && active === sum) return
   active = sum
   const current = () => active === sum
   write(sum, d => ({ ...d, applied: false, reading: { status: "reading" } }))
-  void saveLocalDoc({ id: "constitution", kind: "constitution", fileName: doc.fileName, text: doc.text, checksum: sum, savedAt: new Date().toISOString() })
+  if (keepLocalDocument) void saveLocalDoc({ id: "constitution", kind: "constitution", fileName: doc.fileName, text: doc.text, checksum: sum, savedAt: new Date().toISOString() })
   const done = (read: ConstitutionRead, note: string, retry: boolean) => { if (current()) write(sum, d => applyRead({ ...d, reading: { status: "ready", read, note, retry, pending: 0 } }, read)) }
   if (!aiEnabled) { const r = readLocally(doc.text); return done(r, r.source === "template" ? text.noTitles : text.aiOff, false) }
   const excerpt = relevantExcerpt(doc.text, 40_000)
@@ -80,23 +81,25 @@ export async function runReading(doc: ConstitutionDoc, { aiEnabled, again = fals
 export function useResumeReading(paused = false) {
   const { update, draft } = useOnboardingDraft()
   const { state } = useStore()
+  const keepLocalDocument = useServerSession() === null
   const tried = useRef(false)
   useEffect(() => {
     if (paused || tried.current) return
     tried.current = true
     if (!draft.doc || draft.reading.status !== "idle" || draft.applied) return
     bindDraft(update)
-    void runReading(draft.doc, { aiEnabled: state.aiEnabled })
-  }, [paused, draft.doc, draft.reading.status, draft.applied, update, state.aiEnabled])
+    void runReading(draft.doc, { aiEnabled: state.aiEnabled, keepLocalDocument })
+  }, [paused, draft.doc, draft.reading.status, draft.applied, update, state.aiEnabled, keepLocalDocument])
 }
 
 /** For the Constitution screen: hands the draft's update function to the job, and gives the screen start and stop. */
 export function useReading() {
   const { update, draft } = useOnboardingDraft()
   const { state } = useStore()
+  const keepLocalDocument = useServerSession() === null
   const idle = draft.reading.status === "idle"
   // A fresh walkthrough (nothing read yet) must not inherit a job from an earlier one.
   useEffect(() => { bindDraft(update); if (idle) stopReading() }, [update])
-  const start = useCallback((doc: ConstitutionDoc, again = false) => { bindDraft(update); return runReading(doc, { aiEnabled: state.aiEnabled, again }) }, [update, state.aiEnabled])
+  const start = useCallback((doc: ConstitutionDoc, again = false) => { bindDraft(update); return runReading(doc, { aiEnabled: state.aiEnabled, again, keepLocalDocument }) }, [update, state.aiEnabled, keepLocalDocument])
   return { start, stop: stopReading }
 }

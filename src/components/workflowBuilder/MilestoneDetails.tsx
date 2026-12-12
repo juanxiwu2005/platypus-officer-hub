@@ -16,6 +16,7 @@ import { ownerContext, ownerGroups, ownerOptionLabel, teamDefaultOwner } from ".
 import { teamTone } from "../../engine/teamOrgChart"
 import { waitOptions, WORKFLOW_DEPENDENCIES_VISIBLE } from "./waitsFor"
 import { WaitsForCombobox } from "./WaitsForCombobox"
+import { ConfirmDialog } from "../workflowLibrary/ConfirmDialog"
 import { changeTaskCondition, hasFixedCondition, taskConditionSituations } from "./taskCondition"
 
 interface Props {
@@ -114,6 +115,7 @@ function BranchDetails({ selected, snapshot, graph, teams, onChange, onSelect, o
 function TaskDetails({ step, graph, snapshot, state, teams, policy, eventDate, onChange, onInsert, onClose, onConnect, onManageConditions, event }: Props & { step: StepTemplate; graph: WorkflowMilestoneGraph }) {
   const { steps } = snapshot
   const [deadlineNote, setDeadlineNote] = useState<{ text: string; error: boolean } | null>(null)
+  const [confirmDelete, setConfirmDelete] = useState(false)
   const patch = (value: Partial<StepTemplate>) => onChange({ ...snapshot, steps: steps.map(item => item.key === step.key ? { ...item, ...value } : item) })
   const locked = isAsuStep(step), cannotDelete = builderDeletionReason(step, policy, steps)
   // A step that came with the preset can be brought back by Versions → Restore Platypus preset.
@@ -128,6 +130,18 @@ function TaskDetails({ step, graph, snapshot, state, teams, policy, eventDate, o
   const owners = ownerContext(state, teams), teamDefault = teamDefaultOwner(owners, teamId || undefined, event?.teamLeads?.[teamId])
   const ownerLabels = roleLabels(state.roles)
   const ownerOptions = ownerGroups(owners)
+  useEffect(() => {
+    if (cannotDelete || confirmDelete) return
+    const onKeyDown = (key: KeyboardEvent) => {
+      if (key.key !== "Backspace" || key.defaultPrevented || key.altKey || key.ctrlKey || key.metaKey || key.shiftKey || key.repeat || document.querySelector('[aria-modal="true"]')) return
+      const target = key.target instanceof HTMLElement ? key.target : document.activeElement
+      if (!(target instanceof HTMLElement) || target.isContentEditable || target.closest("input, textarea, select, [role=textbox]") || !target.closest('[data-testid="workflow-builder"], [data-testid="workflow-builder-details"]')) return
+      key.preventDefault()
+      setConfirmDelete(true)
+    }
+    document.addEventListener("keydown", onKeyDown)
+    return () => document.removeEventListener("keydown", onKeyDown)
+  }, [cannotDelete, confirmDelete])
   const listedOwner = !step.ownerRoleId || ownerOptions.some(item => item.roleIds.includes(step.ownerRoleId!))
   const chooseGroup = (groupId: string) => {
     const result = setTaskDeadlineGroup(steps, graph, step.key, groupId)
@@ -156,13 +170,13 @@ function TaskDetails({ step, graph, snapshot, state, teams, policy, eventDate, o
       {due && <p className="small muted">Preview target: {fmtLong(due)}.</p>}
     </div>
     <div className="form-stack tight">
-      <label>Who does it<select value={step.teamDefaultOwner ? "__team_default__" : step.ownerRoleId ?? ""} onChange={event => {
+      <label>{event ? "Who does it" : "Who does it (optional)"}<select value={step.teamDefaultOwner ? "__team_default__" : step.ownerRoleId ?? ""} onChange={event => {
         const value = event.target.value
         const role = state.roles.find(candidate => candidate.id === value)
         patch({ ownerRoleId: role?.id ?? null, teamDefaultOwner: value === "__team_default__" ? true : undefined, ...(role ? { fn: role.fn } : {}) })
       }}>
         <option value="">Not set</option>
-        {(teamId || step.teamDefaultOwner) && <option value="__team_default__">Team default</option>}
+        {(teamId || step.teamDefaultOwner) && <option value="__team_default__">Event team lead</option>}
         {!listedOwner && <option value={step.ownerRoleId!}>{ownerOptionLabel(state, step.ownerRoleId!, ownerLabels)}</option>}
         {ownerOptions.map(item => <optgroup key={item.label} label={item.label}>{item.roleIds.map(roleId => <option key={roleId} value={roleId}>{ownerOptionLabel(state, roleId, ownerLabels)}</option>)}</optgroup>)}
       </select></label>
@@ -176,17 +190,20 @@ function TaskDetails({ step, graph, snapshot, state, teams, policy, eventDate, o
     <details className="wfb-advanced">
       <summary>Advanced</summary>
       <div className="form-stack">
-        <ConditionField step={step} snapshot={snapshot} policy={policy} event={event} included={!!event && state.nodes.some(node => node.eventId === event.id && node.stepKey === step.key)} onChange={onChange} onManage={onManageConditions} />
+        {!event && <ConditionField step={step} snapshot={snapshot} policy={policy} onChange={onChange} onManage={onManageConditions} />}
         {!groups && <label>Team branch<select value={route?.id ?? "__main__"} onChange={event => onChange(moveMilestoneTask(snapshot, step.key, event.target.value))}><option value="__main__">Main line</option>{graph.teamBranches.map(branch => <option key={branch.id} value={branch.id}>{teams.find(team => team.id === branch.teamId)?.name ?? "Choose team"} · {milestoneStationTitle(graph, steps, branch.fromId)} → {milestoneStationTitle(graph, steps, branch.toId)}</option>)}</select></label>}
         <label>Details<textarea aria-label="Details" rows={4} maxLength={400} value={step.why} onChange={event => patch({ why: event.target.value })} /></label>
         {locked && <p className="small muted">Locked by a school rule.</p>}
         {WORKFLOW_DEPENDENCIES_VISIBLE && <div className="action-row"><button type="button" className="btn small" onClick={onConnect}>Connect on canvas</button></div>}
         {!groups && <div className="action-row"><button type="button" className="btn small" onClick={() => onInsert("before")}>Add before</button><button type="button" className="btn small" onClick={() => onInsert("after")}>Add next</button></div>}
-        <button type="button" className="btn small" disabled={!!cannotDelete} title={cannotDelete ?? undefined} onClick={() => { if (!cannotDelete && onChange(deleteBuilderStep(snapshot, step.key))) onClose() }}>Delete task</button>
-        {cannotDelete && <p className="small muted">{cannotDelete}</p>}
-        {restorable && <p className="small muted">Restore Platypus preset brings it back.</p>}
       </div>
     </details>
+    <div className="form-stack tight">
+      <button type="button" className="btn small wfb-danger" disabled={!!cannotDelete} aria-keyshortcuts="Backspace" title={cannotDelete ?? undefined} onClick={() => setConfirmDelete(true)}>Delete task</button>
+      {cannotDelete && <p className="small muted">{cannotDelete}</p>}
+    </div>
+    {confirmDelete && <ConfirmDialog title="Delete task?" message={restorable ? `Delete “${step.title}” from this workflow? Undo restores it.` : `Delete “${step.title}”?`} confirmLabel="Delete task" danger confirmDisabled={!!cannotDelete}
+      onCancel={() => setConfirmDelete(false)} onConfirm={() => { if (!cannotDelete && onChange(deleteBuilderStep(snapshot, step.key))) onClose() }} />}
   </>
 }
 
@@ -218,7 +235,7 @@ function WaitsForFields({ step, graph, snapshot, teams, eventDate, patch }: Pick
 
 
 /** Only a deliberate editor action replaces an older step's combined predicates. */
-function ConditionField({ step, snapshot, policy, event, included, onChange, onManage }: { step: StepTemplate; snapshot: BuilderSnapshot; policy: BuilderPolicy; event?: Event; included: boolean; onChange: (next: BuilderSnapshot) => boolean; onManage?: () => void }) {
+function ConditionField({ step, snapshot, policy, onChange, onManage }: { step: StepTemplate; snapshot: BuilderSnapshot; policy: BuilderPolicy; onChange: (next: BuilderSnapshot) => boolean; onManage?: () => void }) {
   const { steps, branches } = snapshot
   const custom = snapshot.customConditions ?? []
   const definitions = resolveBranches(steps, branches)
@@ -247,11 +264,10 @@ function ConditionField({ step, snapshot, policy, event, included, onChange, onM
     if (choose(`custom:${result.id}`, result.content)) { clearEdit(); setChoosing(false) }
   }
   const description = summary.length ? summary.join(" and ") : "Always"
-  if (event || fixed) {
+  if (fixed) {
     return <div className="form-stack tight">
       <strong className="small">When this task applies</strong>
-      <span className="small">{isAsuStep(step) ? "School requirement" : !event ? `Fixed template rule · ${description}` : description}</span>
-      {event && <span className="small muted">{included ? "Applies to this event" : "Does not apply to this event"}{currentCustom ? ` · ${currentCustom.label}: ${event.customChecks?.[currentCustom.id] ? "Yes" : "No"}` : ""}</span>}
+      <span className="small">{isAsuStep(step) ? "School requirement" : `Fixed template rule · ${description}`}</span>
     </div>
   }
 

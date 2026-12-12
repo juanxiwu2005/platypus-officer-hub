@@ -48,9 +48,9 @@ describe("Supabase club adapter", () => {
   })
 
   it("checks a person's token with Supabase Auth and treats 401 as signed out", async () => {
-    const calls = recordFetch([{ id: "u1", email: "a@example.test" }, new Response("{}", { status: 401 })])
+    const calls = recordFetch([{ id: "u1", email: "a@example.test", email_confirmed_at: "2026-12-12T12:00:00Z" }, new Response("{}", { status: 401 })])
     const db = supabaseClubDb({ url: URL_, key: "sb_secret_x" })
-    expect(await db.userFromToken("tok")).toEqual({ id: "u1", email: "a@example.test" })
+    expect(await db.userFromToken("tok")).toEqual({ id: "u1", email: "a@example.test", verifiedEmail: "a@example.test" })
     expect(calls[0].url).toBe(`${URL_}/auth/v1/user`)
     expect(header(calls[0], "authorization")).toBe("Bearer tok")
     expect(await db.userFromToken("expired")).toBeNull()

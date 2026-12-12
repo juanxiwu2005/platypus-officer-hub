@@ -116,7 +116,7 @@ function ReminderCentre({ q }: { q: Centre }) {
     {/* Cheers (R1, F7): president and VP, Monday to Wednesday. */}
     <WeeklyLine />
     {ready && <>
-      <p className="tb-mode small muted" data-testid="rq-mode">{serverBuild() ? (auto ? "Automatic reminder simulations. " : "Send reminders yourself. ") : q.mode ? <>Demo emails: {REMINDER_MODE_COPY.options[q.mode].title}. </> : null}<Link to="/settings?reminders=1">{q.mode ? "Change" : "Choose a reminder mode"}</Link></p>
+      <p className="tb-mode small muted" data-testid="rq-mode">{serverBuild() ? (auto ? "Automatic reminder emails. " : "Send reminders yourself. ") : q.mode ? <>Demo emails: {REMINDER_MODE_COPY.options[q.mode].title}. </> : null}<Link to="/settings?reminders=1">{q.mode ? "Change" : "Choose a reminder mode"}</Link></p>
       <TrafficBoard bands={lights} seen={seen} selected={selected} onPick={id => { setFeedback(""); rail.show({ kind: "reminderItem", id }) }} action={action} summaryRef={summary} />
       {hiddenCount > 0 && <p className="tb-hidden-note small muted" data-testid="rq-hidden">{hiddenCount} archived or snoozed{" "}
         <button type="button" className="btn btn-quiet small" data-testid="rq-hidden-toggle" aria-pressed={showHidden} onClick={() => setShowHidden(v => !v)}>{showHidden ? "Hide them" : "Show them"}</button></p>}

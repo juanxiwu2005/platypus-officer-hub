@@ -5,7 +5,6 @@ import Settings from "./Settings"
 import { seedDemo } from "../data/seed"
 import { StoreProvider, useStore } from "../data/store"
 import type { DemoState } from "../data/types"
-import { personalBuffer } from "../engine/schedule"
 import { RailProvider } from "../components/rail/RailContext"
 
 // S6: Settings keeps fewer controls. What it no longer edits stays stored and readable.
@@ -61,7 +60,7 @@ describe("slimmer Settings", () => {
     fireEvent.click(tab("Reminders"))
     const rules = await screen.findByTestId("reminder-settings")
     expect(within(rules).getByText("Task defaults")).toBeTruthy()
-    expect(within(rules).getByLabelText("Planning buffer")).toBeTruthy()
+    expect(within(rules).queryByLabelText("Planning buffer")).toBeNull()
     expect(within(rules).getByTestId("reminder-timeline")).toBeTruthy()
     expect(within(rules).queryByText("Who can create events")).toBeNull()
     for (const label of ["Reminder limit per task", "Private check day", "Temporary owner day", "Recovery day"]) expect(within(rules).queryByLabelText(label)).toBeNull()
@@ -190,7 +189,7 @@ describe("slimmer Settings", () => {
     expect(open()).toBe("Start here")
   })
 
-  it("My preferences: plain labels, no career fields, and the private buffer from the engine", async () => {
+  it("My preferences: plain labels, no career fields, and the private extra workdays for the start reminder", async () => {
     const s = seedDemo(undefined, "v2")
     show(s, "/settings?tab=me")
     const mine = await screen.findByTestId("my-settings")
@@ -200,8 +199,7 @@ describe("slimmer Settings", () => {
     expect(within(mine).queryByLabelText("Expectations for this role")).toBeNull()
     expect(mine.textContent).not.toContain("Use a fictional 555-01xx number")
     const viewer = s.people.find(p => p.id === s.viewerId)!
-    const days = personalBuffer(s, viewer).days
-    expect(screen.getByTestId("my-buffer").textContent).toBe(`Private: ${days} extra ${days === 1 ? "day" : "days"}.`)
+    expect(screen.getByTestId("my-reminder-date").textContent).toMatch(/would be Thursday.*still due Friday/)
     fireEvent.change(within(mine).getByLabelText("Fictional name"), { target: { value: `${viewer.name} Jr` } })
     await waitFor(() => expect(current.state.people.find(p => p.id === viewer.id)!.name).toBe(`${viewer.name} Jr`))
     const saved = current.state.people.find(p => p.id === viewer.id)!

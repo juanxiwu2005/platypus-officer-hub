@@ -3,11 +3,11 @@ import { cheerMail } from "../../lib/cheerMail"
 import { fullName, joinNames } from "./shared"
 
 /**
- * The email a cheer's recipients got (R1.1, docs/feedback-fix/CHEERS_R1_CONTRACT.md §8.8). Every cheer is emailed by Platypus;
- * the demo sends nothing, records `email: true`, and lets the sender and the recipients read the text here. People the sender
- * let know do not see it: it was addressed to the recipients. Cheers saved before R1.1 without an email show no link.
+ * Email preview in the browser demo (R1.1, docs/feedback-fix/CHEERS_R1_CONTRACT.md §8.8).
+ * The preview belongs to the sender and recipients. Signed-in clubs use in-app cheers.
  */
-export const canSeeEmail = (c: Cheer, viewerId: string): boolean => c.email === true && (c.fromId === viewerId || c.toIds.includes(viewerId))
+export const canSeeEmail = (s: DemoState, c: Cheer, viewerId: string): boolean =>
+  !s.memberSnapshot && c.email === true && (c.fromId === viewerId || c.toIds.includes(viewerId))
 
 /** The small "Email" control: shows or hides the email text. Its log name is fixed, like every Cheers control. */
 export function EmailToggle({ open, onToggle, controls }: { open: boolean; onToggle: () => void; controls: string }) {

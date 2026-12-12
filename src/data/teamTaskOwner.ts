@@ -5,11 +5,11 @@ import { defaultTeamFor } from "./workflowTeamDefaults"
 
 /**
  * A non-advisor seat with a current officer named to it. The president may choose such an officer as an event's team lead
- * even before they finish their welcome (Juanxi 2026-12-11): their tasks then wait in Not claimed, named to them (§11.5).
+ * even before they finish their welcome. Their assigned tasks are visible once they join.
  */
 const named = (s: DemoState, role: Role) => role.fn !== "advisor" && !!role.holderId
   && s.people.some(person => person.id === role.holderId && person.roleId === role.id && isOfficer(person))
-/** A named seat whose officer holds it, so tasks can be accepted for them. Only these are picked by default. */
+/** A named seat whose officer holds it. Only these are picked by default. */
 const staffed = (s: DemoState, role: Role) => named(s, role) && holdsSeat(s, role.holderId!)
 
 /** Everyone who can be chosen as an event's team lead: every named, non-advisor officer, joined or not. */

@@ -6,6 +6,7 @@ import { AskPanel } from "../components/rail/AskPanel"
 import { RailProvider } from "../components/rail/RailContext"
 import { seedDemo } from "../data/seed"
 import { StoreProvider } from "../data/store"
+import { ServerSessionContext, type ServerSession } from "../server/session"
 
 // Juanxi, 2026-12-12: "When I switch between Reminders, Plan, Team and Playbook, the answer is cut off." A new page used to cancel
 // the message on its way. Now the answer arrives on the new page, and when the panel closed meanwhile (a phone or tablet closes it
@@ -68,4 +69,28 @@ it("an answer that arrives with the panel closed is saved for later", async () =
   await waitFor(() => expect(localStorage.getItem("platypus.v1.chat")).toContain("Saved while closed."))
   fireEvent.click(screen.getByRole("button", { name: "Toggle panel" }))
   expect(await screen.findByText("Saved while closed.")).toBeTruthy()
+})
+
+it("keeps stored history and in-flight answers with the verified account", async () => {
+  const { request, finish } = stubChat()
+  const initial = seedDemo(undefined, "v2")
+  let accountId = "account-a"
+  const session: ServerSession = { email: null, menu: null, chatScope: () => ({ accountId, clubId: initial.org.id, personId: initial.viewerId }) }
+  const view = () => <MemoryRouter initialEntries={["/playbook"]}><StoreProvider initial={initial}>
+    <ServerSessionContext.Provider value={session}><RailProvider><Shell /></RailProvider></ServerSessionContext.Provider>
+  </StoreProvider></MemoryRouter>
+  const { rerender } = render(view())
+  await ask(request)
+  fireEvent.click(screen.getByRole("button", { name: "Toggle panel" }))
+  accountId = "account-b"
+  rerender(view())
+  fireEvent.click(screen.getByRole("button", { name: "Toggle panel" }))
+  expect(screen.queryByText("Tell me something fun about the club")).toBeNull()
+  expect(screen.queryByTestId("ai-wait")).toBeNull()
+  await act(async () => finish(Response.json({ source: "ai", cards: [{ kind: "text", text: "Private reply from account A." }] })))
+  expect(screen.queryByText("Private reply from account A.")).toBeNull()
+  expect(localStorage.getItem("platypus.v1.chat")).toBeNull()
+  accountId = "account-a"
+  rerender(view())
+  expect(screen.getByText("Tell me something fun about the club")).toBeTruthy()
 })

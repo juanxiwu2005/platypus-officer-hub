@@ -1,11 +1,13 @@
-import { useSyncExternalStore } from "react"
+import { useCallback, useMemo, useSyncExternalStore } from "react"
+import { useStore } from "../data/store"
+import type { InboxMarkChange } from "./inboxMarks"
 
 /**
  * How this browser has handled tiles on the traffic-light board, like an inbox (Juanxi, 2026-12-11; first "Mark as seen" 2026-12-02):
  * - seen: read. Opening a tile's Details for five seconds marks it; "Mark as unread" undoes it. Seen tiles leave the counts.
  * - archived: off the board until the task's facts change (the key holds its status, owner and dates, `board.ts`).
  * - snoozed: off the board until a club day (`state.today`), then back as unread.
- * Nothing here changes the shared plan or sends anything. Kept in this browser only; a reset of the sample data clears it.
+ * Signed-in members save marks to their own seat. The demo stores them in this browser and clears them when the sample resets.
  */
 const KEY = "platypus.v1.reminderSeen"
 const ARCHIVE_KEY = "platypus.v1.reminderArchived"
@@ -75,8 +77,26 @@ function subscribe(fn: () => void) {
   return () => { listeners.delete(fn); window.removeEventListener("platypus:reset", reset); window.removeEventListener("storage", storage) }
 }
 const EMPTY: BoardMarks = { seen: new Set(), archived: new Set(), snoozed: new Map() }
-export const useBoardMarks = (): BoardMarks => useSyncExternalStore(subscribe, read, () => EMPTY)
-export const useSeen = (): ReadonlySet<string> => useBoardMarks().seen
+const empty = () => EMPTY
+const ignore = () => () => {}
+
+export function useBoardMarks(): BoardMarks & { update(change: InboxMarkChange): void } {
+  const { state, serverBacked, tryDispatch } = useStore()
+  const local = useSyncExternalStore(serverBacked ? ignore : subscribe, serverBacked ? empty : read, empty)
+  const stored = state.people.find(person => person.id === state.viewerId)?.reminderInbox
+  const remote = useMemo<BoardMarks>(() => stored ? {
+    seen: new Set(stored.filter(mark => mark.seen).map(mark => mark.key)),
+    archived: new Set(stored.filter(mark => mark.archived).map(mark => mark.key)),
+    snoozed: new Map(stored.flatMap(mark => mark.snoozedUntil ? [[mark.key, mark.snoozedUntil] as const] : [])),
+  } : EMPTY, [stored])
+  const update = useCallback((change: InboxMarkChange) => {
+    if (serverBacked) { tryDispatch({ type: "setReminderInboxMark", change }); return }
+    if (change.kind === "seen") setSeen(change.key, change.on)
+    else if (change.kind === "archive") setArchived(change.key, change.on)
+    else if (change.kind === "snooze") setSnoozed(change.key, change.until)
+  }, [serverBacked, tryDispatch])
+  return useMemo(() => ({ ...(serverBacked ? remote : local), update }), [serverBacked, remote, local, update])
+}
 
 /** Why a tile is off the board today: archived, or snoozed until a later club day. */
 export function hiddenAs(key: string | undefined, marks: BoardMarks, today: string): { kind: "archived" } | { kind: "snoozed"; until: string } | null {

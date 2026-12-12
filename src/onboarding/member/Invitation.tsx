@@ -1,6 +1,7 @@
 import { useState } from "react"
 import { Link, useSearchParams } from "react-router-dom"
 import { useStore } from "../../data/store"
+import { useServerSession } from "../../server/session"
 import { dutiesOf } from "../../data/structure"
 import type { Person } from "../../data/types"
 import { onboardingCopy } from "../copy"
@@ -20,8 +21,9 @@ const c = onboardingCopy.member.invitation
 export function Invitation() {
   const [params] = useSearchParams()
   const { state } = useStore()
-  const personId = params.get("person")
-  if (inviteProblem(state.people, state.org.inviteCode, params.get("invite"), personId)) return <UnavailablePreview />
+  const server = useServerSession()
+  const personId = server ? null : params.get("person")
+  if (!server && inviteProblem(state.people, state.org.inviteCode, params.get("invite"), personId)) return <UnavailablePreview />
   return <LocalPreview personId={personId} />
 }
 
@@ -55,7 +57,10 @@ function InvitationForm({ preview, person }: { preview: Preview; person: Person 
   }
   return <form noValidate className="ob-m-page" onSubmit={event => {
     event.preventDefault()
-    const problem = previewProblem(state.people, person, previewPatch(person, stored, { name, email }))
+    const duplicate = state.people.some(item => item.id !== person.id && item.name.trim().toLowerCase() === name.trim().toLowerCase())
+    const problem = preview.server
+      ? !person.accountEmail ? "Verify your sign-in email before continuing." : !name.trim() ? "Enter your name." : duplicate ? "Choose a name that identifies you in this club." : null
+      : previewProblem(state.people, person, previewPatch(person, stored, { name, email }))
     if (problem) { setError(problem); return }
     save({ name: name.trim(), email: email.trim() === person.email ? undefined : email.trim() }); flow?.next()
   }}>
@@ -66,15 +71,17 @@ function InvitationForm({ preview, person }: { preview: Preview; person: Person 
       {role && <section className="ob-m-role" aria-label="Your role" data-testid="role-card">
         <p className="ob-m-role-name">{role.displayName}</p>
         {boss && <p className="muted">{fill(c.boss, { boss: boss.displayName })}</p>}
-        <p className="ob-m-duties">{dutiesOf(role)}</p>
+        {!preview.server && <p className="ob-m-duties">{dutiesOf(role)}</p>}
       </section>}
-      <ul className="ob-m-gets">{c.gets.map(line => <li key={line}>{line}</li>)}</ul>
+      {!preview.server && <ul className="ob-m-gets">{c.gets.map(line => <li key={line}>{line}</li>)}</ul>}
       <div className="ob-m-fields">
         <label className="field">{c.name}<input value={name} maxLength={80} autoComplete="off" aria-invalid={Boolean(error) || undefined} aria-describedby={error ? "ob-m-you-error" : undefined} onChange={e => edit({ name: e.target.value })} /></label>
-        <label className="field">{c.email}<input type="email" value={email} autoComplete="off" aria-invalid={Boolean(error) || undefined} aria-describedby={error ? "ob-m-you-error" : undefined} onChange={e => edit({ email: e.target.value })} /></label>
+        {preview.server
+          ? <label className="field">Verified sign-in email<input type="email" value={person.accountEmail ?? ""} readOnly /></label>
+          : <label className="field">{c.email}<input type="email" value={email} autoComplete="off" aria-invalid={Boolean(error) || undefined} aria-describedby={error ? "ob-m-you-error" : undefined} onChange={e => edit({ email: e.target.value })} /></label>}
       </div>
       {error && <p id="ob-m-you-error" role="alert" className="ob-m-error">{error}</p>}
-      <p className="muted">{c.trust}</p>
+      <p className="muted">{preview.server ? "Members of this club can see your sign-in email in People & teams." : c.trust}</p>
     </section>
     <StepFooter label={c.cta} />
   </form>

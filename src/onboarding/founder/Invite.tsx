@@ -27,12 +27,21 @@ export function Invite() {
   const [copied, setCopied] = useState<{ what: "message" | "link"; ok: boolean } | null>(null)
   const link = inviteUrl(state.org.inviteCode, window.location.origin, window.location.pathname)
   const president = state.people.find(p => p.id === presidentRole(state.roles)?.holderId)?.name ?? ""
-  const text = edited[kind] ?? inviteText(kind, state.org.name, link, president)
+  const email = `Subject: Join ${state.org.name} on Platypus
+
+Hi everyone,
+
+Open this invitation to join our club on Platypus and set up your officer account.
+${link}
+
+${president}`
+  const chat = `Join ${state.org.name} on Platypus and set up your officer account: ${link}`
+  const text = edited[kind] ?? (server ? kind === "email" ? email : chat : inviteText(kind, state.org.name, link, president))
   const copy = async (what: "message" | "link") => {
     try { await navigator.clipboard.writeText(what === "message" ? text : link); setCopied({ what, ok: true }) }
     catch { setCopied({ what, ok: false }); area.current?.focus(); area.current?.select() }
   }
-  return <SetupScreen id="ob-invite" title={c.title} back={false}>
+  return <SetupScreen id="ob-invite" title={server ? "Invite your officers" : c.title} back={false}>
     <div className="ob7-invite">
       {!server && <p className="small muted">{c.localOnly}</p>}
       <div className="ob7-row is-spread">

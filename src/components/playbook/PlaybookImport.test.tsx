@@ -52,7 +52,7 @@ describe("Playbook handoff import", () => {
     expect(client.submit).toHaveBeenCalledWith(expect.any(String), {
       kind: "text", name: "Operations notes", text: "  Ask for the room a month early.  ",
     })
-    expect(dialog.queryByRole("button", { name: /Publish/ })).toBeNull()
+    expect(dialog.queryByRole("button", { name: "Import all" })).toBeNull()
     expect((dialog.getByLabelText("Experience") as HTMLTextAreaElement).matches(":disabled")).toBe(true)
     fireEvent.click(dialog.getByRole("button", { name: "Close" }))
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Import handoff" }))
@@ -73,8 +73,8 @@ describe("Playbook handoff import", () => {
     fireEvent.change(dialog.getByLabelText("Experience"), { target: { value: "Contact the venue four weeks in advance." } })
     fireEvent.change(dialog.getByLabelText("Playbook question"), { target: { value: "q-existing" } })
     fireEvent.click(dialog.getByRole("button", { name: /Who keeps the key/ }))
-    fireEvent.click(dialog.getByRole("checkbox", { name: "Include in publication" }))
-    fireEvent.click(dialog.getByRole("button", { name: "Publish 1 experience" }))
+    fireEvent.click(dialog.getByRole("checkbox", { name: "Include in this import" }))
+    fireEvent.click(dialog.getByRole("button", { name: "Import selected (1)" }))
     await dialog.findByText("Published · 1 experience")
     expect(client.publish).toHaveBeenCalledWith(batch.id, [{ id: "a", question: batch.candidates[0].question,
       category: "venues", experience: "Contact the venue four weeks in advance.", questionId: "q-existing" }])
@@ -103,7 +103,7 @@ describe("Playbook handoff import", () => {
     fireEvent.click(dialog.getByRole("button", { name: "Submit for review" }))
     await dialog.findByLabelText("Experience")
     expect(document.activeElement).toBe(dialog.getByRole("heading", { name: batch.name }))
-    fireEvent.click(dialog.getByRole("button", { name: "Publish 2 experiences" }))
+    fireEvent.click(dialog.getByRole("button", { name: "Import all" }))
     await dialog.findByText("Published · 2 experiences")
     fireEvent.click(dialog.getByRole("button", { name: "Close" }))
     await screen.findByRole("button", { name: "Undo import" })
@@ -117,6 +117,20 @@ describe("Playbook handoff import", () => {
     const options = within(screen.getByRole("group", { name: "Source type" })).getAllByRole("button").map(button => button.textContent)
     expect(options).toEqual(["Paste text", "Upload file"])
     expect(screen.queryByText(/Google Drive/)).toBeNull()
+  })
+
+  it("opens a completed background import directly and omits a removed draft", async () => {
+    const client = fake(true, [batch])
+    render(<PlaybookImportActions client={client} {...choices} buttonLabel="Start from your handoff notes" />)
+    fireEvent.click(await screen.findByRole("button", { name: "Review import" }))
+    const dialog = within(screen.getByRole("dialog"))
+    await dialog.findByLabelText("Experience")
+    fireEvent.click(dialog.getByRole("button", { name: /Who keeps the key/ }))
+    fireEvent.click(dialog.getByRole("button", { name: "Remove draft" }))
+    expect(dialog.queryByRole("button", { name: /Who keeps the key/ })).toBeNull()
+    fireEvent.click(dialog.getByRole("button", { name: "Import all" }))
+    await dialog.findByText("Published · 1 experience")
+    expect(client.publish).toHaveBeenCalledWith(batch.id, [expect.objectContaining({ id: "a" })])
   })
 
   it("reopens an unfinished upload only for its submitter and keeps the original batch ID", async () => {

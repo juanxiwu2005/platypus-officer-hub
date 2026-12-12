@@ -13,6 +13,8 @@ import { StepFooter } from "./invitation/StepFooter"
 import { usePreview } from "./invitation/usePreview"
 import { useStore } from "../../data/store"
 import { useServerSession } from "../../server/session"
+import { myIncomingRoleId } from "../../lib/handoverSteps"
+import { AccountSetupFinish } from "../AccountSetupFinish"
 
 const c = onboardingCopy.member.done
 
@@ -25,9 +27,32 @@ const c = onboardingCopy.member.done
  * Open my tasks ends the walkthrough and goes to Tasks. It never changes who is viewing: the person walking through is the president.
  */
 export function Done() {
+  const server = useServerSession() !== null
+  return server ? <AccountDone /> : <DemoDone />
+}
+
+function AccountDone() {
+  const preview = usePreview()
+  const navigate = useNavigate()
+  const { state, person, stored } = preview
+  const flow = useFlow()
+  if (!person) return null
+  const outgoing = myIncomingRoleId(state)
+  const open = () => { clearStaged(); navigate(outgoing ? `/handoff/${encodeURIComponent(outgoing)}` : "/tasks", { replace: true }) }
+  if (person.accountSetup !== "member") return <section className="ob-card ob-m-card">
+    <h1>{c.joinedTitle}</h1><button type="button" className="btn btn-primary" onClick={open}>{outgoing ? "Open my handover" : c.cta}</button>
+  </section>
+  return <AccountSetupFinish
+    person={person}
+    profile={{ name: stored?.name ?? person.name, remindAt: stored?.remindAt ?? person.remindAt }}
+    onBack={() => flow?.back()}
+    onComplete={open}
+  />
+}
+
+function DemoDone() {
   const preview = usePreview()
   const { tryDispatch } = useStore()
-  const server = useServerSession() !== null
   const flow = useFlow()
   const navigate = useNavigate()
   const { state, person, role, stored } = preview
@@ -79,7 +104,7 @@ export function Done() {
   return <div className="ob-m-page">
     <section className="ob-card ob-m-card">
       <MemberStrip preview={preview} />
-      <h1>{server ? c.joinedTitle : c.title}</h1>
+      <h1>{c.title}</h1>
       {plan?.problem && <p role="alert" className="ob-m-error" data-testid="save-problem">{fill(c.saveFailed, { problem: plan.problem })}</p>}
       {failed && <p role="alert" className="ob-m-error" data-testid="save-refused">{c.storageFailed} <button type="button" className="btn small" onClick={save}>{c.retry}</button></p>}
       <div ref={chart} className="ob-m-chart" data-testid="join-chart"><OrgChart roles={state.roles} /></div>

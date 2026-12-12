@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto"
+import { createHash, randomUUID } from "node:crypto"
 import { reducer, withOrgSettingsDefaults, type Action } from "../data/store"
 import { seedDemo } from "../data/seed"
 import { clubDraft } from "../data/settings"
@@ -15,6 +15,8 @@ import { daysBetween } from "../lib/dates"
 import { sameJson, stableJson } from "../lib/sameJson"
 import { reminderActionEligible, stampAutomaticActivation } from "../reminders/activation"
 import { memberView } from "./memberView"
+import { cleanSetupPerson } from "./accountSetup"
+import { allowsSetupAction } from "../data/accountAvailability"
 import { MAX_ACTIONS_PER_REQUEST, MAX_CLOCK_DAYS, SERVER_REFUSED_ACTIONS, type CreateRequest } from "./contract"
 
 /**
@@ -85,7 +87,11 @@ export function applyForPerson(state: DemoState, personId: string, actions: read
   const attachedIds: string[] = []
   actions.forEach((raw, index) => {
     if (!isAction(raw) || SERVER_REFUSED_ACTIONS.has(raw.type)) { refused.push(index); return }
-    if ((raw.type === "recordReminderBatch" || raw.type === "recordReminderDigests") && !can(current, "reminders.edit")) { refused.push(index); return }
+    const actor = current.people.find(person => person.id === personId)
+    if (actor?.accountSetup && !allowsSetupAction(actor, raw)) { refused.push(index); return }
+    if ((raw.type === "recordReminderBatch" || raw.type === "recordReminderDigests" || raw.type === "confirmPlannedReminder")
+      && (raw.via !== "manual" || !can(current, "reminders.edit"))) { refused.push(index); return }
+    if (raw.type === "confirmNudgeSent" && raw.via === "platypus") { refused.push(index); return }
     if (raw.type === "reviewChange" && !can(current, "changes.approve")
       && current.changeSets.find(change => change.id === raw.id)?.by !== personId) { refused.push(index); return }
     if (!reminderActionEligible(current, raw, now)) { refused.push(index); return }
@@ -116,7 +122,23 @@ export function applyForPerson(state: DemoState, personId: string, actions: read
         // Shared submissions can add only reserved and verified cloud references. Older references can still be retained.
         if (additions.length && (!node || !raw.input.submit || !additions.every(file => acceptsNewFile?.(node, file)))) { refused.push(index); return }
       }
-      next = reducer(current, serverAction(raw, personId))
+      if (raw.type === "handoffAction") {
+        const projectedAuthority: DemoState = { ...current, memberSnapshot: true }
+        const result = reducer(projectedAuthority, raw)
+        if (result === projectedAuthority) { refused.push(index); return }
+        const { memberSnapshot: _projection, ...state } = result
+        void _projection
+        next = state
+        const action = raw.action
+        if (action.kind === "setIncoming" || action.kind === "prepareInvite") {
+          const role = state.handoffRoles.find(entry => entry.roleId === action.roleId && !entry.completed)
+          const nominee = state.people.find(person => person.id === role?.incomingId)
+          if (role && nominee?.incomingFor === role.roleId && !nominee.setupCompletedOn) {
+            const inviteCode = randomUUID()
+            next = { ...next, handoffRoles: state.handoffRoles.map(entry => entry === role ? { ...entry, inviteCode } : entry) }
+          }
+        }
+      } else next = reducer(current, serverAction(raw, personId), true)
     } catch { refused.push(index); return }
     next = stampAutomaticActivation(current, next, now)
     if (next === current) { refused.push(index); return }
@@ -220,7 +242,9 @@ export function newClub(request: CreateRequest | undefined, today: string): NewC
   const start = seedDemo(today, "v2")
   let state: DemoState
   // A real club starts with its own data only: no fictional sample scenario.
-  try { state = reducer(start, { ...action, sample: false }) } catch { return { ok: false } }
+  try {
+    state = reducer(start, { ...action, draft: { ...action.draft, people: action.draft.people.map(cleanSetupPerson) }, sample: false })
+  } catch { return { ok: false } }
   if (state === start || !state.org.setupCompletedOn) return { ok: false }
   const name = state.org.name.trim()
   if (!name || !/^[a-f0-9-]{36}$/i.test(state.org.inviteCode ?? "")) return { ok: false }

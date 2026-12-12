@@ -43,15 +43,12 @@ export function communityAskContext(q: CommunityQuestion): PlaybookAskContext {
 }
 
 /** The Ask context for a question id: the club's own question first, then the community library. */
-export function playbookContextById(s: DemoState, id: string, community: readonly CommunityQuestion[] = ASU_PLAYBOOK): PlaybookAskContext | null {
-  const club = playbookAskContext(s, id)
+export function playbookContextById(s: DemoState | null, id: string, community: readonly CommunityQuestion[] = ASU_PLAYBOOK): PlaybookAskContext | null {
+  const club = s ? playbookAskContext(s, id) : null
   if (club) return club
   const shared = community.find(q => q.id === id)
   return shared ? communityAskContext(shared) : null
 }
-
-/** True when `id` names one of the club's own Playbook questions (merged ones included). */
-export const isClubQuestion = (s: DemoState, id: string) => playbookOf(s).questions.some(q => q.id === id)
 
 /**
  * The Playbook question a message asks, or null. The same wording (ignoring case and punctuation) wins outright; otherwise the

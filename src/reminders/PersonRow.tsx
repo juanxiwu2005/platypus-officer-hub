@@ -32,7 +32,7 @@ export function PersonRow({ p, mode, forecast, sendingAll, reveal = 0, onAction,
   reveal?: number; onAction?: () => void; onSent?: (text: string) => void
   /** In the rail's Details (traffic-light board, 2026-12-02): the email is always shown and the name is not a toggle. */
   standalone?: boolean }) {
-  const { state, getState, tryDispatch, persistenceFailed } = useStore()
+  const { state, getState, tryDispatch, persistenceFailed, serverBacked } = useStore()
   const [open, setOpen] = useState(standalone)
   const [busy, setBusy] = useState(false)
   const [copied, setCopied] = useState<string | null>(null)
@@ -101,7 +101,7 @@ export function PersonRow({ p, mode, forecast, sendingAll, reveal = 0, onAction,
         </button>}
       </h3>
       {p.held > 0 && <span className="dg-state" data-testid="rq-person-held">+{p.held} in the next email</span>}
-      {status === "sent" ? <span className="dg-state sent">{Icons.check}{reminderRecordLabel(p.sent?.via)}</span>
+      {status === "sent" ? <span className="dg-state sent">{Icons.check}{reminderRecordLabel(p.sent?.via, !!p.sent?.providerId)}</span>
         : !serverBuild() && status === "next" && mode === "review_then_auto"
           ? <button type="button" className="btn small" data-testid="rq-person-send" aria-label={`Simulate email for ${first}`}
               disabled={busy || sendingAll || persistenceFailed || !!blocker} onClick={event => record("platypus", event.detail)}>{busy ? "Recording…" : "Simulate email"}</button>
@@ -122,8 +122,8 @@ export function PersonRow({ p, mode, forecast, sendingAll, reveal = 0, onAction,
             {draftBody && navigator.clipboard && <button className="btn btn-quiet small" type="button" onClick={() => {
               void navigator.clipboard.writeText(draftBody).then(() => setCopied(draftBody), () => setNote("Could not copy the draft."))
             }}>{copied === draftBody ? "Copied" : "Copy draft"}</button>}
-            <button type="button" className="btn btn-quiet small" data-testid="rq-mark-sent" disabled={busy || sendingAll || persistenceFailed || !address || !draftText}
-              onClick={event => record("manual", event.detail)}>{busy ? "Recording…" : "Mark as sent"}</button>
+            {!serverBacked && <button type="button" className="btn btn-quiet small" data-testid="rq-mark-sent" disabled={busy || sendingAll || persistenceFailed || !address || !draftText}
+              onClick={event => record("manual", event.detail)}>{busy ? "Recording…" : "Mark as sent"}</button>}
           </div>
         </> : preparing
         : <>

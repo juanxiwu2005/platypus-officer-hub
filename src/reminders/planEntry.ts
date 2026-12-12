@@ -13,14 +13,18 @@ export function planTaskPath(eventId: string | null | undefined, nodeId: string,
 }
 
 /** Mail contains only the canonical initial destination, with no action or arbitrary return URL. */
-export function isPlanTaskHash(hash: string): boolean {
+export const isPlanTaskHash = (hash: string) => planTaskHash(hash, true)
+export const isSignedInPlanTaskHash = (hash: string) => planTaskHash(hash, false)
+
+function planTaskHash(hash: string, grantRequired: boolean): boolean {
   const event = hash.startsWith("#/events?"), tasks = hash.startsWith("#/tasks?")
   if (!event && !tasks) return false
   const params = new URLSearchParams(hash.slice(hash.indexOf("?") + 1))
-  const keys = event && params.has("event") ? ["event", "node", "access"] : ["node", "access"]
+  const keys = event && params.has("event") ? ["event", "node"] : ["node"]
+  if (grantRequired) keys.push("access")
   return [...params].length === keys.length && keys.every(key => !!params.get(key))
     && [...params.keys()].every(key => keys.includes(key))
-    && /^[\w.%~-]+$/.test(params.get("access")!)
+    && (!grantRequired || /^[\w.%~-]+$/.test(params.get("access")!))
 }
 
 export const hasPlanMember = (state: DemoState) => state.people.some(person => person.id === state.viewerId && isOfficer(person))

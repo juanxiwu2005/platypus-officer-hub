@@ -19,7 +19,6 @@ import type { DemoState, Event } from "../data/types"
 import { SEVERITY_TONE } from "./helpers"
 import { EventBudget } from "../components/EventBudget"
 import { budgetLinesFor, budgetTotal } from "../engine/eventBudget"
-import { NextUp } from "../components/NextUp"
 import { isAtRisk } from "../lib/nextUp"
 
 import { resolvePlanEntry } from "../reminders/planEntry"
@@ -213,10 +212,9 @@ export default function Events() {
         {lead && view === "flow" && <button type="button" className="btn small" aria-pressed={editingFlow} onClick={() => setEditingFlow(editing => !editing)} data-testid="flow-edit-toggle">{editingFlow ? "Done editing" : "Edit flow"}</button>}
       </div>
 
-      {view === "flow" && <BtsRow><Bts label="Computed">{templateGraph ? "Branches and the main line come from this event's copy of its workflow template; Edit flow changes this event only. Dates come from the rule engine." : "Each dot's place comes from its dates. Colour: done when finished; at risk with a schedule error, a red forecast, Stuck status or a passed club deadline; started or due when work began or its start day has come; otherwise not started."}</Bts><Bts label="Forecast">{Math.round((forecast.events[ev.id]?.probability ?? 0) * 100)}% of {forecast.events[ev.id]?.runs.toLocaleString()} simulated runs finish this event on time.</Bts></BtsRow>}
+      {view === "flow" && <BtsRow><Bts label="Computed">{templateGraph ? "Branches and the main line come from this event's copy of its workflow template; Edit flow changes this event only. Dates come from the rule engine." : "Each dot's place comes from its dates. Colour: done when finished; at risk with a schedule error, a red forecast, Stuck status or a passed club deadline; red date when the work should have started; otherwise not started."}</Bts><Bts label="Forecast">{Math.round((forecast.events[ev.id]?.probability ?? 0) * 100)}% of {forecast.events[ev.id]?.runs.toLocaleString()} simulated runs finish this event on time.</Bts></BtsRow>}
       {view === "flow" && templateGraph && editingFlow && <Suspense fallback={<p className="small muted" role="status">Loading editor…</p>}><RunFlowEditor key={ev.id} eventId={ev.id} /></Suspense>}
       {view === "flow" && !(templateGraph && editingFlow) && <div className="metro-fade" ref={chart}><MetroChart key={ev.id} state={state} sched={sched} forecast={forecast} eventId={ev.id} selectedId={selected} onSelect={openNode} canEdit={lead && !templateGraph} editing={editingFlow} onEditingChange={setEditingFlow} /></div>}
-      {view === "flow" && !editingFlow && <NextUp eventId={ev.id} sched={sched} forecast={forecast} onOpen={openNode} />}
         {view === "budget" && <EventBudget event={ev} />}
       </div>
     </div>

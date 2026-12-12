@@ -1,5 +1,5 @@
 import type { ReminderMail, ReminderMailInput } from "./accessContracts"
-import { isPlanTaskHash } from "./planEntry"
+import { isPlanTaskHash, isSignedInPlanTaskHash } from "./planEntry"
 import { daysBetween, fmtShort, fromISO, toISO } from "../lib/dates"
 import { digestWordBudget, DIGEST_TASK_CAP, expectedInputOn } from "./policy"
 import type { ReminderCandidate, ReminderPerson, ReminderTaskFacts, WaitingRequest } from "./contracts"
@@ -25,11 +25,11 @@ const excerpt = (value: string, limit: number) => {
 const validDay = (value: string | null) => !!value && /^\d{4}-\d{2}-\d{2}$/.test(value) && toISO(fromISO(value)) === value
 const email = (value: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)
 
-function taskEntry(value: string) {
+function taskEntry(value: string, signedInLinks = false) {
   try {
     const url = new URL(value)
     return ["http:", "https:"].includes(url.protocol) && !url.username && !url.password
-      && (/^#\/officer\?access=[\w.%~-]+$/.test(url.hash) || isPlanTaskHash(url.hash))
+      && (/^#\/officer\?access=[\w.%~-]+$/.test(url.hash) || isPlanTaskHash(url.hash) || signedInLinks && isSignedInPlanTaskHash(url.hash))
   } catch { return false }
 }
 
@@ -144,6 +144,7 @@ export interface ReminderDigestMailItem {
 }
 export interface ReminderDigestMailInput {
   today: string; recipient: ReminderPerson; items: ReminderDigestMailItem[]
+  signedInLinks?: boolean
   /** Who signs the email: the president or VP preparing it (reminderSenderName); none for automatic sending. */
   senderName?: string | null
 }
@@ -166,21 +167,21 @@ const cut = (value: string, limit: number) => {
   return list.length > limit ? `${list.slice(0, limit).join(" ")}…` : list.join(" ")
 }
 /** The URL is a canonical Plan task entry for exactly this task (and this activity when one is known). */
-function entryFor(value: string, nodeId: string, eventId?: string | null): boolean {
+function entryFor(value: string, nodeId: string, eventId?: string | null, signedInLinks = false): boolean {
   try {
     const url = new URL(value)
-    if (!taskEntry(value) || !isPlanTaskHash(url.hash)) return false
+    if (!taskEntry(value, signedInLinks) || !(signedInLinks ? isSignedInPlanTaskHash(url.hash) : isPlanTaskHash(url.hash))) return false
     const params = new URLSearchParams(url.hash.slice(url.hash.indexOf("?") + 1))
     return params.get("node") === nodeId && (eventId === undefined || !params.has("event") || params.get("event") === eventId)
   } catch { return false }
 }
 
 /** Check the complete digest output: one valid entry link per task, no banned wording, a word budget that scales with items. */
-export function checkReminderDigestMail(mail: ReminderDigestMail): boolean {
+export function checkReminderDigestMail(mail: ReminderDigestMail, signedInLinks = false): boolean {
   const n = Array.isArray(mail.taskUrls) ? mail.taskUrls.length : -1
   if (mail.source !== "rules" || !mail.recipientId || n < 1 || n > DIGEST_TASK_CAP || !Array.isArray(mail.nodeIds) || mail.nodeIds.length !== n) return false
   if (new Set(mail.nodeIds).size !== n || new Set(mail.taskUrls).size !== n) return false
-  if (!mail.taskUrls.every((url, index) => typeof url === "string" && typeof mail.nodeIds[index] === "string" && !!mail.nodeIds[index] && entryFor(url, mail.nodeIds[index]))) return false
+  if (!mail.taskUrls.every((url, index) => typeof url === "string" && typeof mail.nodeIds[index] === "string" && !!mail.nodeIds[index] && entryFor(url, mail.nodeIds[index], undefined, signedInLinks))) return false
   const links = urls(mail.body)
   return typeof mail.subject === "string" && typeof mail.body === "string"
     && links.length === n && links.every((link, index) => link === mail.taskUrls[index]) && urls(mail.subject).length === 0
@@ -227,8 +228,8 @@ export function buildReminderDigestMail(input: ReminderDigestMailInput): Reminde
         && candidate.waitingRequestId === request.id
       : recipient.id === facts.ownerId && !candidate.waitingRequestId
     return scope && facts.status !== "done" && candidate.nodeId === facts.nodeId && candidate.recipientId === recipient.id
-      && entryFor(item.taskUrl, facts.nodeId, facts.eventId)
+      && entryFor(item.taskUrl, facts.nodeId, facts.eventId, input.signedInLinks)
   })
-  mail.checked = recipient.active && items.length > 0 && scoped && checkReminderDigestMail(mail)
+  mail.checked = recipient.active && items.length > 0 && scoped && checkReminderDigestMail(mail, input.signedInLinks)
   return mail
 }

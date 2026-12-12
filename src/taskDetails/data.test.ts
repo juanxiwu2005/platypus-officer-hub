@@ -5,6 +5,7 @@ import { buildExport, reducer } from "../data/store"
 import type { DemoState } from "../data/types"
 import { saveFailedText, taskDefinitionKey, taskWork } from "./data"
 import type { TaskWorkInput } from "./contracts"
+import { applyForPerson } from "../server/core"
 import { makeTaskAccessGrant, taskAccessToken } from "../reminders/taskAccess"
 
 beforeAll(() => vi.stubGlobal("crypto", webcrypto))
@@ -41,12 +42,32 @@ describe("universal work on actual task nodes", () => {
     expect(corrected.nodes[0].taskWork?.submissions.map(s => s.details)).toEqual(["Student Union, Room 204", "Updated room: 205"])
     expect(corrected.nodes[0].taskWork?.files).toEqual([file])
   })
-  it("rejects stale work, reassigned work, other members, former officers and unclaimed tasks", () => {
+  it("rejects stale or reassigned work and former officers", () => {
     const start = fixture(), original = input(start), draft = save(start)
     expect(save(draft, original)).toBe(draft)
     const reassigned = reducer({ ...start, viewerId: "alex" }, { type: "updateNode", id: start.nodes[0].id, patch: { ownerId: "sam" } })
     expect(save({ ...reassigned, viewerId: "jordan" }, original).nodes[0].taskWork).toBeUndefined()
-    for (const s of [{ ...start, viewerId: "sam" }, { ...start, people: start.people.map(p => p.id === "jordan" ? { ...p, leftOn: start.today } : p) }, { ...start, nodes: start.nodes.map(n => ({ ...n, status: "unclaimed" as const })) }]) expect(save(s).nodes).toBe(s.nodes)
+    const former = { ...start, people: start.people.map(person => person.id === "jordan" ? { ...person, leftOn: start.today } : person) }
+    expect(save(former).nodes).toBe(former.nodes)
+  })
+  it("allows server-backed event evidence and completion as the submitting member only", () => {
+    const start = fixture(), node = start.nodes[0]
+    const submission = { type: "saveTaskWork" as const, nodeId: node.id, input: { ...input(start, true), attachments: [] } }
+    const direct = { type: "replyTask" as const, nodeId: node.id, reply: "done" as const }
+    expect(applyForPerson(start, "sam", [direct]).refused).toEqual([0])
+    const result = applyForPerson(start, "sam", [submission])
+    expect(result.refused).toEqual([])
+    expect(result.state.nodes[0]).toMatchObject({ status: "done", ownerId: "jordan", taskWork: { submissions: [{ authorId: "sam" }] } })
+    expect(applyForPerson(start, "sam", [{ ...submission, input: { ...submission.input, attachments: [file] } }]).refused).toEqual([0])
+    expect(applyForPerson(start, "outsider", [submission]).refused).toEqual([0])
+    for (const person of [{ leftOn: start.today }, { incomingFor: "r-fin" }]) {
+      const inactive = { ...start, people: start.people.map(actor => actor.id === "sam" ? { ...actor, ...person } : actor) }
+      expect(applyForPerson(inactive, "sam", [submission]).refused).toEqual([0])
+    }
+    const budget = { ...start, nodes: [{ ...node, stepKey: "budgetRequest" }] }
+    expect(applyForPerson(budget, "sam", [submission]).state.nodes[0]).toMatchObject({ status: "accepted", taskWork: { submissions: [{ authorId: "sam" }] } })
+    const standalone = { ...start, nodes: [{ ...node, eventId: null }] }
+    expect(applyForPerson(standalone, "sam", [submission]).refused).toEqual([0])
   })
   it("does not overwrite a corrupt or future-version submission", () => {
     const s = fixture()

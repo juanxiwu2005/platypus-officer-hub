@@ -1,7 +1,8 @@
 import type { StepCond, StepTemplate, WorkflowBranch } from "../../data/types"
-import { branchConditions, placementOf, resolveBranches } from "../../engine/workflowBranches"
-import { isAsuStep, isCoreStep } from "../../engine/workflowPolicy"
+import { branchConditions, conditionsOf, placementOf, resolveBranches } from "../../engine/workflowBranches"
+import { coreCondition, isAsuStep, isCoreStep } from "../../engine/workflowPolicy"
 import type { BuilderPolicy, BuilderSnapshot } from "./model"
+import { conditionUsesQuestion, CUSTOM_QUESTION_PREFIX, questionSettingsOf } from "../../engine/eventQuestions"
 
 export function taskConditionSituations({ steps, branches }: BuilderSnapshot, policy: BuilderPolicy): WorkflowBranch[] {
   return resolveBranches(steps, branches).filter(branch => branchConditions(branch).length > 0
@@ -34,4 +35,29 @@ export function deleteBuilderCondition(snapshot: BuilderSnapshot, policy: Builde
       return replacement.startsWith("custom:") ? { ...step, customCond: replacement.slice(7) }
         : changeTaskCondition(step, replacement === "always" ? "" : replacement, situations)
     }) }
+}
+
+/** Which tasks currently cause the new event form to ask a particular question. */
+export function tasksUsingQuestion(snapshot: BuilderSnapshot, policy: BuilderPolicy, questionId: string): StepTemplate[] {
+  if (questionId.startsWith(CUSTOM_QUESTION_PREFIX)) return snapshot.steps.filter(step => step.customCond === questionId.slice(CUSTOM_QUESTION_PREFIX.length))
+  const branches = resolveBranches(snapshot.steps, snapshot.branches)
+  return snapshot.steps.filter(step => {
+    if (policy === "standard" && isCoreStep(step)) {
+      const condition = coreCondition(step)
+      return !!condition && conditionUsesQuestion(condition, questionId)
+    }
+    return conditionsOf(step, branches).some(condition => conditionUsesQuestion(condition, questionId))
+  })
+}
+
+export function removeBuilderQuestion(snapshot: BuilderSnapshot, policy: BuilderPolicy, questionId: string, replacement: string): BuilderSnapshot {
+  const affected = tasksUsingQuestion(snapshot, policy, questionId)
+  if (affected.some(step => hasFixedCondition(step, policy))) return snapshot
+  if (questionId.startsWith(CUSTOM_QUESTION_PREFIX)) return deleteBuilderCondition(snapshot, policy, questionId.slice(CUSTOM_QUESTION_PREFIX.length), replacement)
+  const affectedKeys = new Set(affected.map(step => step.key))
+  const situations = taskConditionSituations(snapshot, policy)
+  return { ...snapshot,
+    eventQuestionSettings: questionSettingsOf(snapshot).map(setting => setting.id === questionId ? { ...setting, removed: true } : setting),
+    steps: snapshot.steps.map(step => affectedKeys.has(step.key) ? changeTaskCondition(step, replacement === "always" ? "" : replacement, situations) : step),
+  }
 }

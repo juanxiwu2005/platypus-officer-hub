@@ -6,7 +6,6 @@ import { policySourceById } from "../../data/policyCatalog"
 import { distinctSources, withSourceNames } from "../../lib/sourceNames"
 import { Feedback } from "../Feedback"
 import { useRail } from "./RailContext"
-import { showInPlaybook } from "../playbook/shared"
 
 /**
  * An answer in the Ask panel, in one shape (Juanxi 2026-12-12): the conclusion in one sentence, the points behind it, a closing on
@@ -22,12 +21,7 @@ function SourceLink({ source }: { source: AnswerSource }) {
   const open = () => {
     if (source.kind === "task") rail.show({ kind: "task", id: source.id })
     else if (source.kind === "event") navigate(`/events?event=${encodeURIComponent(source.id)}`)
-    else if (source.kind === "playbook") {
-      navigate("/playbook")
-      // The Playbook page listens once it has mounted; on the Playbook already, the first call shows it.
-      showInPlaybook({ questionId: source.id })
-      window.setTimeout(() => showInPlaybook({ questionId: source.id }), 300)
-    }
+    else if (source.kind === "playbook") navigate(`/playbook?question=${encodeURIComponent(source.id)}`)
   }
   const what = source.kind === "task" ? "Task" : source.kind === "event" ? "Event" : source.kind === "playbook" ? "Playbook" : "Source"
   return source.kind === "task" || source.kind === "event" || source.kind === "playbook"

@@ -57,21 +57,20 @@ test("the weekday timeline and editor keep one list of rules with keyboard, sele
   await expect(settings.getByText(/quiet hours|send time/i)).toHaveCount(0)
 })
 
-test("one personal calendar day shifts the latest-start marker from Friday to Saturday without changing the club due date", async ({ page }) => {
+test("an extra workday moves a personal start reminder without changing the club timeline", async ({ page }) => {
   await page.setViewportSize({ width: 400, height: 800 })
   await page.goto("/#/settings?tab=reminders")
   await closeRail(page)
   const settings = page.getByTestId("reminder-settings")
   const chart = settings.getByTestId("reminder-timeline")
   await expect(chart.getByLabel(/Friday · Latest start/)).toBeVisible()
-  await expect(settings.getByText(/Due Tuesday · Aim to finish/)).toBeVisible()
+  await expect(settings.getByLabel("Planning buffer")).toHaveCount(0)
   await page.getByRole("button", { name: "My preferences", exact: true }).click()
-  await page.getByLabel("Latest-start reminder delay").selectOption("1")
-  await expect.poll(async () => (await savedDemo(page)).people.find(person => person.id === "alex")?.latestStartReminderDelay).toBe(1)
-  await page.getByRole("link", { name: "Reminder timeline" }).click()
-  await expect(chart.getByLabel(/Saturday · Latest start/)).toHaveCount(1)
-  await expect(chart.getByLabel(/Friday · Latest start/)).toHaveCount(0)
-  await expect(settings.getByText(/Due Tuesday · Aim to finish/)).toBeVisible()
+  await page.getByLabel(/How many extra workdays/).selectOption("1")
+  await expect.poll(async () => (await savedDemo(page)).people.find(person => person.id === "alex")?.latestStartExtraWorkdays).toBe(1)
+  await expect(page.getByTestId("my-reminder-date")).toContainText("would be Wednesday")
+  await page.goto("/#/settings?tab=reminders")
+  await expect(chart.getByLabel(/Friday · Latest start/)).toBeVisible()
   expect(await noOverflow(page)).toBeLessThanOrEqual(0)
   const handles = await chart.getByRole("button").all()
   for (const handle of handles) {

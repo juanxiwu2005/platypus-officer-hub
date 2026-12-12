@@ -13,8 +13,9 @@ import type { DemoState, Node } from "../data/types"
 import { boardItems, isOpenItem, waitingPhrase, type BoardItem } from "./board"
 import { PersonRow } from "./PersonRow"
 import { planTaskPath } from "./planEntry"
+import { digestNodeIds } from "./digestContracts"
 import { isReminderRuntime } from "./runtime"
-import { hiddenAs, setArchived, setSeen, setSnoozed, useBoardMarks } from "./seen"
+import { hiddenAs, useBoardMarks } from "./seen"
 import { ArchiveIcon, SnoozeIcon } from "./boardIcons"
 import "./board.css"
 import "./digest-centre.css"
@@ -43,6 +44,7 @@ export default function BoardItemDetail({ id }: { id: string }) {
   const { person } = useViewer()
   const rail = useRail()
   const marks = useBoardMarks()
+  const { update } = marks
   const seen = marks.seen
   const q = useMemo(() => reminderCentre(state), [state])
   const dc = useMemo(() => digestCentre(state, q), [state, q])
@@ -68,9 +70,9 @@ export default function BoardItemDetail({ id }: { id: string }) {
   const autoKey = item?.seenKey && !seen.has(item.seenKey) && !keptUnread.current.has(item.seenKey) ? item.seenKey : null
   useEffect(() => {
     if (!autoKey) return
-    const timer = window.setTimeout(() => setSeen(autoKey, true), AUTO_READ_MS)
+    const timer = window.setTimeout(() => update({ kind: "seen", key: autoKey, on: true }), AUTO_READ_MS)
     return () => window.clearTimeout(timer)
-  }, [autoKey])
+  }, [autoKey, update])
   const navRef = useRef<(step: number) => void>(() => {})
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -97,7 +99,7 @@ export default function BoardItemDetail({ id }: { id: string }) {
   const markSeen = (on: boolean) => {
     if (!item.seenKey) return
     if (!on) keptUnread.current.add(item.seenKey)
-    setSeen(item.seenKey, on)
+    update({ kind: "seen", key: item.seenKey, on })
   }
   // Archive and Snooze take the item off the board and open the next one, as an inbox does.
   const leave = (apply: () => void) => {
@@ -106,21 +108,26 @@ export default function BoardItemDetail({ id }: { id: string }) {
     apply()
     if (next) rail.show({ kind: "reminderItem", id: next.id }); else rail.closeDetail()
   }
-  const archive = () => item.seenKey && leave(() => setArchived(item.seenKey!, true))
-  const snooze = (days: number) => item.seenKey && leave(() => setSnoozed(item.seenKey!, addDays(state.today, days)))
-  const moveBack = () => { if (!item.seenKey) return; if (hidden?.kind === "snoozed") setSnoozed(item.seenKey, null); else setArchived(item.seenKey, false) }
+  const archive = () => item.seenKey && leave(() => update({ kind: "archive", key: item.seenKey!, on: true }))
+  const snooze = (days: number) => item.seenKey && leave(() => update({ kind: "snooze", key: item.seenKey!, until: addDays(state.today, days) }))
+  const moveBack = () => {
+    if (item.seenKey) update(hidden?.kind === "snoozed"
+      ? { kind: "snooze", key: item.seenKey, until: null }
+      : { kind: "archive", key: item.seenKey, on: false })
+  }
   const planPath = node ? node.eventId ? planTaskPath(node.eventId, node.id) : `/tasks?node=${encodeURIComponent(node.id)}` : null
   const summary = node ? taskReminderSummary(state, node.id) : null
   // The owner's email for today, when this task is already in it (one email per person per day).
   const ownerPerson = node?.ownerId ? dc.people.find(p => p.recipientId === node.ownerId) : undefined
   const inToday = !!ownerPerson?.group?.candidates.some(c => c.nodeId === node!.id)
   const sentToday = !!ownerPerson?.sent?.nodeIds.includes(node?.id ?? "")
-  const canRemind = q.mode !== "auto_email" && (inToday || !!summary?.canPrepare)
+  const canRemind = q.mode !== "auto_email" && (inToday || (!state.memberSnapshot && !!summary?.canPrepare))
   const first = owner ? firstName(owner.name) : ""
-  const recordedReminder = ownerPerson?.sent?.via === "manual"
-    ? `You reported sending a reminder to ${first} today.` : `A simulated reminder for ${first} was recorded today.`
+  const recordedReminder = ownerPerson?.sent?.providerId ? `Platypus emailed ${first} today.`
+    : ownerPerson?.sent?.via === "manual" ? `You reported sending a reminder to ${first} today.`
+    : `A simulated reminder for ${first} was recorded today.`
   const remindNote = sentToday ? recordedReminder
-    : inToday && q.mode === "auto_email" ? `A simulated reminder for ${first} is queued today.`
+    : inToday && q.mode === "auto_email" ? state.memberSnapshot ? `A reminder for ${first} is planned today.` : `A simulated reminder for ${first} is queued today.`
     : !canRemind ? summary?.explanation ?? "" : ""
   const canChooseWaiting = isPresident(state) || node?.ownerId === state.viewerId
   const reviewLegacy = () => {
@@ -218,9 +225,13 @@ interface HistoryLine { on: string; text: string; sent: boolean }
 function historyOf(state: DemoState, item: BoardItem, summary: TaskReminderSummary | null): HistoryLine[] {
   const lines: HistoryLine[] = []
   if (item.nodeId && summary) {
-    for (const r of summary.history) if (r.sentOn) lines.push({ on: r.sentOn, sent: true, text: `${reminderRecordLabel(r.via)} reminder for ${r.recipientName ?? "an earlier recipient"}` })
+    for (const r of summary.history) if (r.sentOn) lines.push({ on: r.sentOn, sent: true, text: `${reminderRecordLabel(r.via, r.outcome === "accepted")} reminder for ${r.recipientName ?? "an earlier recipient"}` })
   } else if (item.recipientId && isReminderRuntime(state.reminderRuntime)) {
-    for (const d of state.reminderRuntime.digests ?? []) if (d.recipientId === item.recipientId) lines.push({ on: d.sentOn, sent: true, text: `${reminderRecordLabel(d.via)} reminder with ${d.nodeIds.length} task${d.nodeIds.length === 1 ? "" : "s"}` })
+    for (const d of state.reminderRuntime.digests ?? []) {
+      if (d.recipientId !== item.recipientId || state.memberSnapshot && !d.providerId && d.via !== "manual") continue
+      const count = digestNodeIds(d).length
+      lines.push({ on: d.sentOn, sent: true, text: `${reminderRecordLabel(d.via, !!d.providerId)} reminder with ${count} task${count === 1 ? "" : "s"}` })
+    }
   }
   return lines.sort((a, b) => b.on.localeCompare(a.on)).slice(0, 12)
 }

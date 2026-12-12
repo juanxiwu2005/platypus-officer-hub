@@ -1,6 +1,9 @@
+import { beginFounderAccountSetup, isAccountSetupAcceptance, syncVerifiedAccountEmail } from "./accountSetup"
 import { stampAutomaticActivation } from "../reminders/activation"
 import "../data/runFlow" // Register the event editor reducer in this server entry too.
 import type { DemoState } from "../data/types"
+import { mayManageHandover } from "../lib/handoverSteps"
+import { operationalEmail } from "../lib/operationalEmail"
 import type { TestToolKind } from "../data/store"
 import type { ActionsResponse, BootstrapResponse, ClubError, ClubErrorReason, ClubSnapshot, LoadResponse, MeResponse, SeatsResponse, TestToolResponse } from "./contract"
 import { actorFor, applyForPerson, catchUpToday, claimableSeat, dateIn, DEFAULT_TIME_ZONE, mayTestViewAs, mayUseTestTools, moveClubClock, newClub, personalize, rebuildClub, validActions, type Actor, type TestGate } from "./core"
@@ -55,23 +58,43 @@ export type JoinOutcome = "joined" | "invalid" | "already_member" | "already_in_
 /** Who used which test tool, and for the clock the date it moved to. Never any club content. */
 export interface TestAuditNote { userId: string; personId: string; tool: TestToolKind; date?: string }
 
+export interface HandoverMailRequest {
+  clubId: string
+  version: number
+  userId: string
+  actorId: string
+  invite: string
+  personId: string
+  address: string
+  club: string
+  person: string
+  position: string
+  date: string
+  isTest: boolean
+}
+export type HandoverMailOutcome = "accepted" | "retry" | "not_allowed"
+
 export interface ClubDb {
+  sendHandoverMail?(request: HandoverMailRequest): Promise<HandoverMailOutcome>
   taskFiles?: TaskFilesDb
   taskFileUploads?: boolean
   assignmentEmail?: boolean
   /** The account an access token belongs to, or null when the token is missing, expired or not valid. */
-  userFromToken(token: string): Promise<{ id: string; email: string | null } | null>
+  userFromToken(token: string): Promise<{ id: string; email: string | null; verifiedEmail?: string | null } | null>
   memberships(userId: string): Promise<(MemberRow & { name: string })[]>
   membership(userId: string, clubId: string): Promise<MemberRow | null>
   /** The signed-in account's membership and snapshot, joined in a single database query. */
   bootstrapMemberships?(userId: string): Promise<(MemberRow & { club: ClubRow })[]>
   /** An account's membership and the bound club's version and date, read together without pulling its state. */
   memberClubVersion?(userId: string, clubId: string): Promise<(MemberRow & { club: ClubVersion }) | null>
+  /** Check the bound seat's onboarding marker without assembling private task data. */
+  memberSetupPending?(userId: string, clubId: string): Promise<boolean | null>
   /** A scoped history slice. Undefined means the optional RPC has not been installed yet. */
   taskSubmissionSource?(userId: string, clubId: string, read: HistoryRead): Promise<HistorySource | null | undefined>
   personalTaskExportSource?(userId: string, clubId: string, read: TaskExportRead): Promise<TaskExportSource | null | undefined>
   loadClub(clubId: string): Promise<ClubRow | null>
   clubByInvite(invite: string): Promise<ClubRow | null>
+  handoverInviteSeat?(invite: string, userId?: string): Promise<{ clubId: string; club: string; personId: string; name: string; role: string } | null>
   /**
    * Compare and swap: writes only while the stored version is still `fromVersion`, then the version becomes fromVersion + 1.
    * The audit row for the change is stored in the same transaction.
@@ -95,7 +118,7 @@ export interface ClubDb {
 
 export interface Reply { status: number; body: unknown }
 
-export type ClubOp = "me" | "bootstrap" | "load" | "task_submissions" | "personal_task_export" | "actions" | "create" | "join" | "seats" | "test_reset" | "test_fresh" | "test_clock"
+export type ClubOp = "me" | "bootstrap" | "load" | "task_submissions" | "personal_task_export" | "actions" | "create" | "join" | "seats" | "handover_invite" | "test_reset" | "test_fresh" | "test_clock"
 
 const MESSAGES: Record<ClubErrorReason, string> = {
   signin: "Sign in again to continue.",
@@ -154,7 +177,7 @@ export async function handleClub(req: ClubRequest, db: ClubDb): Promise<Reply> {
         : (await db.memberships(user.id)).map(member => ({ ...member, club: undefined }))
       const member = memberships.find(row => row.club_id === preferred) ?? memberships[0]
       if (!member) return ok({ ok: true, email: user.email, snapshot: null } satisfies BootstrapResponse)
-      const loaded = await loadForMember(req, db, user.id, member, actor => note(member.person_id, [], actor), { initial: member.club })
+      const loaded = await loadForMember(req, db, user.id, member, actor => note(member.person_id, [], actor), { initial: member.club, verifiedEmail: user.verifiedEmail })
       if (!loaded) return fail("busy")
       if (loaded === "refused") return fail("not_member")
       return ok({ ok: true, email: user.email, snapshot: snapshot(loaded.row, user.id, member.person_id, gateFor(req, loaded.row), loaded.actor, req.now, db) } satisfies BootstrapResponse)
@@ -178,7 +201,7 @@ export async function handleClub(req: ClubRequest, db: ClubDb): Promise<Reply> {
         member = await db.membership(user.id, clubId)
       }
       if (!member) return fail("not_member")
-      const loaded = await loadForMember(req, db, user.id, member, actor => note(member.person_id, [], actor), { actAs })
+      const loaded = await loadForMember(req, db, user.id, member, actor => note(member.person_id, [], actor), { actAs, verifiedEmail: user.verifiedEmail })
       if (!loaded) return fail("busy")
       if (loaded === "refused") return fail("not_member")
       if (canCheckVersion && since === loaded.row.version && (!seat || seat === member.person_id)) {
@@ -216,6 +239,10 @@ export async function handleClub(req: ClubRequest, db: ClubDb): Promise<Reply> {
         // Test-mode member switching: an actAs the server does not allow refuses the whole request rather than running as the seat.
         seen.actor = actorFor(state, member.person_id, body.actAs, gateFor(req, row))
         if (!seen.actor.ok) return null
+        const newConsent = actions.some(action => isAccountSetupAcceptance(action) || (action.type === "setReminderEmailConsent" && action.allowed))
+        if (seen.actor.actingAs && (newConsent || actions.some(action => action.type === "setReminderEmailConsent" || action.type === "setReminderInboxMark"))) return null
+        const verifiedEmail = user.verifiedEmail?.trim()
+        if (newConsent && (!verifiedEmail || verifiedEmail !== state.people.find(person => person.id === member.person_id)?.accountEmail)) return null
         const hash = mutationId ? mutationHash(atomic, seen.actor.personId, actions) : null
         if (mutationId) {
           const receipt = mutationReceipt(state, mutationId, user.id, req.now)
@@ -252,30 +279,58 @@ export async function handleClub(req: ClubRequest, db: ClubDb): Promise<Reply> {
       if (!club.ok) return fail("invalid")
       // One club per account: checked here first, and again by create_club in the same transaction as the insert.
       if ((await db.memberships(user.id)).length) return fail("already_in_other_club")
-      const state = stampAutomaticActivation(null, club.state, req.now)
+      const setup = user.verifiedEmail ? beginFounderAccountSetup(club.state, club.personId) : club.state
+      const state = stampAutomaticActivation(null, syncVerifiedAccountEmail(setup, club.personId, user.verifiedEmail), req.now)
       const created = await db.createClub(user.id, club.name, club.invite, club.personId, state)
       if (created.outcome !== "created") return fail(created.outcome)
       // A new club is never a test club: the owner marks one in the database.
       return ok({ ok: true, snapshot: snapshot({ id: created.clubId, version: 1, state }, user.id, club.personId, gateFor(req, null), { ok: true, personId: club.personId }, req.now, db) })
+    }
+    case "handover_invite": {
+      const body = req.body as { clubId?: unknown; roleId?: unknown; personId?: unknown } | undefined
+      if (!db.sendHandoverMail) return fail("unavailable")
+      const { clubId, roleId, personId } = body ?? {}
+      if (typeof clubId !== "string" || !UUID.test(clubId) || typeof roleId !== "string" || !roleId || roleId.length > 100 ||
+          typeof personId !== "string" || !personId || personId.length > 100) return fail("invalid")
+      const member = await db.membership(user.id, clubId)
+      if (!member) return fail("not_member")
+      const row = await db.loadClub(clubId)
+      if (!row || !mayManageHandover({ ...row.state, viewerId: member.person_id, memberSnapshot: true }, roleId)) return fail("not_member")
+      const record = row.state.handoffRoles.find(entry => entry.roleId === roleId && !entry.completed && entry.incomingId === personId)
+      const candidate = row.state.people.find(person => person.id === personId && person.incomingFor === roleId && !person.leftOn)
+      const address = operationalEmail(candidate?.email)
+      if (!record?.inviteCode || !UUID.test(record.inviteCode) || !candidate || !address || candidate.setupCompletedOn) return fail("invalid")
+      const outcome = await db.sendHandoverMail({
+        clubId, version: row.version, userId: user.id, actorId: member.person_id, invite: record.inviteCode, personId, address,
+        club: row.name, person: candidate.name, position: row.state.roles.find(role => role.id === roleId)?.displayName ?? "officer",
+        date: dateIn(row.timezone || DEFAULT_TIME_ZONE, req.now), isTest: row.is_test === true,
+      })
+      return ok({ ok: true, outcome })
     }
     case "join": {
       const body = req.body as { invite?: unknown; person?: unknown } | undefined
       const invite = typeof body?.invite === "string" ? body.invite : "", person = typeof body?.person === "string" ? body.person : ""
       if (!UUID.test(invite) || !person || person.length > 100) return fail("invalid")
       const club = await db.clubByInvite(invite)
-      if (!club || !claimableSeat(club.state, person)) return fail("invalid")
+      const targeted = club ? null : await db.handoverInviteSeat?.(invite, user.id)
+      const clubId = club?.id ?? targeted?.clubId
+      if (!clubId || (club ? !claimableSeat(club.state, person) : targeted?.personId !== person)) return fail("invalid")
       // One club per account: a member of this club keeps already_member (from join_club); any other club is refused here first,
       // and again by join_club in the same transaction as the insert.
       const clubs = await db.memberships(user.id)
-      if (clubs.length && !clubs.some(m => m.club_id === club.id)) return fail("already_in_other_club")
+      if (clubs.length && !clubs.some(m => m.club_id === clubId)) return fail("already_in_other_club")
       const outcome = await db.joinClub(user.id, invite, person)
       if (outcome !== "joined") return fail(outcome)
       // Re-read after the claim so a snapshot taken before a transfer never exposes the old officer view.
-      const joined = db.bootstrapMemberships ? (await db.bootstrapMemberships(user.id)).find(row => row.club_id === club.id) : undefined
-      const current = db.bootstrapMemberships ? joined?.club : await db.loadClub(club.id)
-      const member = db.bootstrapMemberships ? joined : await db.membership(user.id, club.id)
+      const joined = db.bootstrapMemberships ? (await db.bootstrapMemberships(user.id)).find(row => row.club_id === clubId) : undefined
+      const current = db.bootstrapMemberships ? joined?.club : await db.loadClub(clubId)
+      const member = db.bootstrapMemberships ? joined : await db.membership(user.id, clubId)
       if (!current || member?.person_id !== person || !current.state.people.some(entry => entry.id === person)) return fail("not_member")
-      return ok({ ok: true, snapshot: snapshot(current, user.id, person, gateFor(req, current), { ok: true, personId: person }, req.now, db) })
+      const loaded = await loadForMember(req, db, user.id, member, actor => note(person, [], actor),
+        { initial: current, verifiedEmail: user.verifiedEmail })
+      if (!loaded) return fail("busy")
+      if (loaded === "refused") return fail("not_member")
+      return ok({ ok: true, snapshot: snapshot(loaded.row, user.id, person, gateFor(req, loaded.row), loaded.actor, req.now, db) })
     }
     case "test_reset": case "test_fresh": case "test_clock":
       return testTool(req, db, user.id)
@@ -320,7 +375,7 @@ async function testTool(req: ClubRequest, db: ClubDb, userId: string): Promise<R
 
 /** Verify the bound seat and compute the authorized view while loading or advancing the club date. */
 async function loadForMember(req: ClubRequest, db: ClubDb, userId: string, member: MemberRow, audit: (actor: Actor) => AuditNote,
-  { initial, actAs }: { initial?: ClubRow; actAs?: string }): Promise<{ row: ClubRow; actor: Actor } | "refused" | null> {
+  { initial, actAs, verifiedEmail }: { initial?: ClubRow; actAs?: string; verifiedEmail?: string | null }): Promise<{ row: ClubRow; actor: Actor } | "refused" | null> {
   const own: Actor = { ok: true, personId: member.person_id }
   let seen: Actor = own
   const result = await saveWith(db, member.club_id, (state, row) => {
@@ -328,7 +383,7 @@ async function loadForMember(req: ClubRequest, db: ClubDb, userId: string, membe
     const actor = actorFor(state, member.person_id, actAs, gateFor(req, row))
     // An unavailable test viewer falls back to the account's real seat on a read.
     seen = actor.ok ? actor : own
-    return state
+    return syncVerifiedAccountEmail(state, member.person_id, verifiedEmail)
   }, req.now, () => audit(seen), {
     initial, stillAuthorized: async () => (await db.membership(userId, member.club_id))?.person_id === member.person_id,
   })
@@ -337,16 +392,24 @@ async function loadForMember(req: ClubRequest, db: ClubDb, userId: string, membe
 }
 
 /** Every page and file read rechecks membership, the actor and the task revision. */
+async function taskReadMember(db: ClubDb, userId: string, clubId: string): Promise<{ member: MemberRow; row: ClubRow } | null> {
+  const member = await db.membership(userId, clubId)
+  const row = member && await db.loadClub(clubId)
+  if (!member || !row || row.state.people.some(person => person.id === member.person_id && person.accountSetup === "member")) return null
+  return { member, row }
+}
+
 async function readTaskSubmissions(req: ClubRequest, db: ClubDb, userId: string): Promise<Reply> {
   const clubId = req.query?.get("club") ?? ""
   const read = parseHistoryRead(req.query)
   if (!UUID.test(clubId) || !read) return fail("invalid")
+  if (db.memberSetupPending && await db.memberSetupPending(userId, clubId) !== false) return fail("not_member")
   let source = await db.taskSubmissionSource?.(userId, clubId, read)
   if (source === undefined) {
-    const member = await db.membership(userId, clubId)
-    if (!member) return fail("not_member")
-    const row = await db.loadClub(clubId)
-    if (!row || (await db.membership(userId, clubId))?.person_id !== member.person_id) return fail("not_member")
+    const context = await taskReadMember(db, userId, clubId)
+    if (!context) return fail("not_member")
+    const { member, row } = context
+    if ((await db.membership(userId, clubId))?.person_id !== member.person_id) return fail("not_member")
     source = fallbackHistorySource(row, member, read)
   }
   if (!source || !source.authority.people.some(person => person.id === source.ownerId)) return fail("not_member")
@@ -367,12 +430,13 @@ async function readPersonalTaskExport(req: ClubRequest, db: ClubDb, userId: stri
   const clubId = req.query?.get("club") ?? ""
   const read = parseTaskExportRead(req.query)
   if (!UUID.test(clubId) || !read) return fail("invalid")
+  if (db.memberSetupPending && await db.memberSetupPending(userId, clubId) !== false) return fail("not_member")
   let source = await db.personalTaskExportSource?.(userId, clubId, read)
   if (source === undefined) {
-    const member = await db.membership(userId, clubId)
-    if (!member) return fail("not_member")
-    const row = await db.loadClub(clubId)
-    if (!row || (await db.membership(userId, clubId))?.person_id !== member.person_id) return fail("not_member")
+    const context = await taskReadMember(db, userId, clubId)
+    if (!context) return fail("not_member")
+    const { member, row } = context
+    if ((await db.membership(userId, clubId))?.person_id !== member.person_id) return fail("not_member")
     source = fallbackTaskExportSource(row, member, read)
   }
   if (!source || !source.authority.people.some(person => person.id === source.ownerId)) return fail("not_member")
@@ -402,6 +466,7 @@ function snapshot(row: Pick<ClubRow, "id" | "version" | "state" | "is_test">, ac
     ...(mayUseTestTools(row.state, personId, gate) ? { testTools: true } : {}),
     ...(db.taskFiles ? { taskFiles: true, taskFileUploads: db.taskFileUploads === true } : {}),
     ...(db.assignmentEmail && !row.is_test && !actingAs ? { assignmentEmail: true } : {}),
+    ...(db.sendHandoverMail && !actingAs ? { handoverMail: true } : {}),
   }
 }
 
@@ -414,7 +479,12 @@ async function openSeats(req: ClubRequest, db: ClubDb): Promise<Reply> {
   const invite = req.query?.get("invite") ?? ""
   if (!UUID.test(invite)) return fail("invalid")
   const club = await db.clubByInvite(invite)
-  if (!club) return fail("invalid")
+  if (!club) {
+    const targeted = await db.handoverInviteSeat?.(invite)
+    if (!targeted) return fail("invalid")
+    const { personId, name, role } = targeted
+    return ok({ ok: true, club: targeted.club, seats: [{ personId, name, role }] } satisfies SeatsResponse)
+  }
   const held = new Set(await db.seatHolders(club.id))
   const seats = club.state.people.filter(p => !held.has(p.id) && claimableSeat(club.state, p.id))
     .map(p => ({ personId: p.id, name: p.name, role: club.state.roles.find(r => r.id === p.roleId)?.displayName ?? "" }))

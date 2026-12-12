@@ -252,7 +252,7 @@ export function WorkflowBuilder({ state, steps, branches, stepTeams, graph: inpu
     }}><span aria-hidden="true">↶</span> Undo</button>
   </>
   return <section className="wfb form-stack" data-testid="workflow-builder" aria-label="Workflow builder">
-    <div className="wfb-card">
+    <div className={`wfb-card${graph.deadlineGroups ? " wfb-card-deadline" : ""}`}>
     {!graph.deadlineGroups && <div className="wfb-toolbar">
       {duration}
       <div className="wfb-tools">

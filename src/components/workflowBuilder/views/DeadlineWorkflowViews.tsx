@@ -45,7 +45,7 @@ export function DeadlineWorkflowViews({ templateName, snapshot, teams, view, onV
     </button>
   }
   return <section className="wfdv" aria-label="Workflow" data-testid="deadline-workflow-views">
-    <header className="wfdv-head">
+    <header className="sr-only">
       <div className="wfdv-heading"><h3 className="wfdv-title">Workflow</h3><p className="wfdv-sub">{templateName} · {snapshot.steps.length} {snapshot.steps.length === 1 ? "task" : "tasks"}</p></div>
     </header>
     <div className="wfdv-controls">

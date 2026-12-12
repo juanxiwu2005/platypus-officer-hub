@@ -58,6 +58,21 @@ const fixture = () => {
 }
 
 const member = (state: DemoState, id: string) => state.people.find(person => person.id === id)!
+
+it("gives a verified invitee onboarding data until the account setup is completed", () => {
+  const state = fixture()
+  state.people = state.people.map(person => person.id === "maya"
+    ? { ...person, accountEmail: "verified@example.org", accountSetup: "member" }
+    : person)
+  const pending = personalize(state, "maya")
+  expect(pending.people.map(person => person.accountEmail)).toEqual(["verified@example.org"])
+  expect(pending.roles.find(role => role.holderId === "maya")?.displayName).toBe("Treasurer")
+  expect(pending.nodes).toEqual([])
+  expect(pending.events).toEqual([])
+  expect(pending.contacts).toEqual([])
+  expect(pending.playbook).toBeUndefined()
+  expect(pending.aiEnabled).toBe(false)
+})
 const load = async (state: DemoState, personId: string) => {
   const db = {
     userFromToken: async () => ({ id: "fictional-account", email: null }),
@@ -96,7 +111,7 @@ describe("shared club member snapshot", () => {
     expect(lead.feedback).toEqual(state.feedback)
     expect(lead.contacts.at(-1)?.name).toBe("Private contact")
     expect(lead.people.find(person => person.id === "maya")?.calendarLink).toBeUndefined()
-    expect(buildReminderFacts(lead, "t-room")).toEqual(buildReminderFacts(state, "t-room"))
+    expect(buildReminderFacts(lead, "t-room")).toEqual(buildReminderFacts(state, "t-room", true))
     expect(reminderPeople(lead).find(person => person.id === "maya")).toEqual(reminderPeople(state).find(person => person.id === "maya"))
     const rejected = applyForPerson(state, "sam", [{ type: "recordReminderDigests", via: "automatic", context: { orgId: state.org.id, inviteCode: state.org.inviteCode, demoLinkKey: state.demoLinkKey }, digests: [] }])
     expect(rejected.refused).toEqual([0])

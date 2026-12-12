@@ -77,21 +77,21 @@ describe("§11.5 fix 1: a blank club starts with only its founding member", () =
   })
 })
 
-describe("§11.5 fix 2: a seat nobody holds yet is not an accepted assignee", () => {
+describe("Assignments to a pre-created seat", () => {
   it("the founder holds their seat; a named officer who has not joined does not", () => {
     const s = withUnjoinedOfficer(foundedClub(), "finance")
     expect(holdsSeat(s, s.viewerId)).toBe(true)
     expect(holdsSeat(s, "p-unjoined")).toBe(false)
   })
-  it("template tasks for an unjoined officer wait in Not claimed, named to them", () => {
+  it("template tasks for an unjoined officer are assigned and ready when they join", () => {
     const s = withUnjoinedOfficer(foundedClub(), "finance")
     const { nodes } = createEvent(s, addDays(TODAY, 60), { funding: "usg" })
     const theirs = nodes.filter(n => n.ownerId === "p-unjoined")
     expect(theirs.length).toBeGreaterThan(0)
-    expect(theirs.every(n => n.status === "unclaimed" && n.acceptedOn === null)).toBe(true)
+    expect(theirs.every(n => n.status === "accepted" && n.acceptedOn === s.today)).toBe(true)
     expect(nodes.filter(n => n.ownerId === s.viewerId).every(n => n.status === "accepted")).toBe(true)
   })
-  it("an unjoined member is never the default team lead; one chosen anyway gets the tasks unclaimed", () => {
+  it("an unjoined member is never the default team lead but can be chosen", () => {
     const base = withUnjoinedOfficer(foundedClub(), "finance")
     const role = base.roles.find(r => r.holderId === "p-unjoined")!
     const team = base.org.workflowTeams![0]
@@ -102,7 +102,7 @@ describe("§11.5 fix 2: a seat nobody holds yet is not an accepted assignee", ()
     expect(choice.members).toContain("p-unjoined")
     expect(choice.defaultLeadId).not.toBe("p-unjoined")
     const led = withTeamLeads(s, event, nodes, { [team.id]: "p-unjoined" })
-    expect(led.nodes[0]).toMatchObject({ ownerId: "p-unjoined", status: "unclaimed", acceptedOn: null })
+    expect(led.nodes[0]).toMatchObject({ ownerId: "p-unjoined", status: "accepted", acceptedOn: s.today })
   })
   it("the browser demo's sample officers still get their tasks ready in To do", () => {
     const s = seedDemo(TODAY, "v2")

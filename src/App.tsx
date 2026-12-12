@@ -17,6 +17,7 @@ const Playbook = lazy(() => import("./pages/Playbook"))
 const Rules = lazy(() => import("./pages/Rules"))
 const Settings = lazy(() => import("./pages/Settings"))
 const Officer = lazy(() => import("./pages/Officer"))
+const PilotDashboard = lazy(() => import("./pilot/Dashboard"))
 // The walkthrough loads as one chunk when /welcome opens (ob-7): every screen comes from src/onboarding/screens.ts.
 const walkthrough = <K extends keyof typeof import("./onboarding/screens")>(name: K) =>
   lazy(() => import("./onboarding/screens").then(m => ({ default: m[name] as ComponentType<Record<string, unknown>> })))
@@ -69,6 +70,7 @@ export default function App() {
         <Route path="events" element={screen(<Events />, "Loading events…")} />
         <Route path="tasks" element={screen(<Tasks />, "Loading tasks…")} />
         <Route path="team" element={screen(<Team />, "Loading your team…")} />
+        <Route path="admin" element={screen(<PilotDashboard />, "Loading pilot analytics…")} />
         <Route path="matching" element={<Navigate to="/settings" replace />} />
         <Route path="funding" element={<Navigate to="/events" replace />} />
         <Route path="playbook" element={screen(<Playbook />, "Loading Playbook…")} />

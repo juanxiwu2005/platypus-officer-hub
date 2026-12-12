@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react"
 import { useStore } from "../../data/store"
 import { newTaskNotice } from "../../data/board"
+import { MAX_NEW_TASK_NOTES } from "../../data/changeReview"
 import { canLead } from "../../data/changeReview"
 import { officers } from "../../data/permissions"
 import { addDays, fmtShort } from "../../lib/dates"
@@ -17,8 +18,8 @@ const ANYONE = "__anyone"
 
 /*
  * "+ New task" in Details (Juanxi, 2026-12-12): the Tasks page form (FB-5, M2b rules) opens on the right, like "+ New event",
- * instead of above the table. Task name, Assign to, Due. For yourself it is To do at once; for someone else it waits in
- * Not claimed until they press "I've got it", and they get a notice; "Anyone" (president or VP) has no owner. The one date is
+ * instead of above the table. A task with an owner is ready at once, and the assigned officer gets a notice.
+ * "Anyone" (president or VP) has no owner. The one date is
  * the task's due date, from the rule engine's default (AGENTS.md rule 3); it goes through createTasks. Add and Cancel close
  * Details and give focus back to "+ New task"; the Tasks page shows the notice with Undo. Loaded on demand.
  */
@@ -27,6 +28,7 @@ export default function NewTaskDetail({ n, onCreated }: { n: number; onCreated?:
   const rail = useRail()
   const lead = canLead(state)
   const [title, setTitle] = useState("")
+  const [notes, setNotes] = useState("")
   const [assignee, setAssignee] = useState(state.viewerId)
   const [due, setDue] = useState(() => defaultTaskDue(state))
   const [eventId, setEventId] = useState("")
@@ -52,7 +54,7 @@ export default function NewTaskDetail({ n, onCreated }: { n: number; onCreated?:
         const linkProblem = eventId ? linkError(state, eventId, due) : null
         if (linkProblem) return setError(linkProblem)
         const id = `tasks-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`
-        dispatch({ type: "createTasks", id, sentence: name, tasks: [{ title: name, ownerId, eventId: null, ...(event ? { link: { eventId: event.id, branchId: branch?.branchId ?? "event-lead", order: branch?.order ?? 0, ...(branch?.teamId ? { teamId: branch.teamId } : {}) } } : {}) }], date: due, buffered: false, source: "Added on the Tasks page" })
+        dispatch({ type: "createTasks", id, sentence: name, tasks: [{ title: name, notes, ownerId, eventId: null, ...(event ? { link: { eventId: event.id, branchId: branch?.branchId ?? "event-lead", order: branch?.order ?? 0, ...(branch?.teamId ? { teamId: branch.teamId } : {}) } } : {}) }], date: due, buffered: false, source: "Added on the Tasks page" })
         onCreated?.(newTaskNotice(state, ownerId), id, `${id}:0`, ownerId)
         rail.closeDetail()
       }}>
@@ -78,6 +80,7 @@ export default function NewTaskDetail({ n, onCreated }: { n: number; onCreated?:
         </select></label>
         {event && <p className="new-task-link-note small muted" data-testid="new-task-link-note">Also added to {owner ? `${owner.name.split(" ")[0]}'s` : "the"} <b>{branch?.title ?? "event"}</b> branch.</p>}
       </>}
+      <label>Notes (optional)<textarea value={notes} maxLength={MAX_NEW_TASK_NOTES} rows={3} onChange={e => setNotes(e.target.value)} /></label>
       {error && <p className="small late-text" role="alert">{error}</p>}
       <div className="new-task-buttons">
         <button className="btn btn-primary" type="submit">Add</button>

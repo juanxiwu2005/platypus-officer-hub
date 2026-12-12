@@ -1,6 +1,7 @@
 import { policySourceById } from "../../data/policyCatalog"
 import { authorOf, type CommunityAnswer, type CommunityQuestion } from "../../data/community"
 import { sourceName } from "../../lib/sourceNames"
+import { communityAskContext } from "../../lib/playbookAskMatch"
 import { useRail } from "../rail/RailContext"
 import { Chevron, KIND_LABEL, Spark } from "./shared"
 
@@ -20,7 +21,7 @@ export function CommunityRow({ q, open, onToggle }: { q: CommunityQuestion; open
         <span className="pb-tag-community">Community</span>
         <Chevron />
       </button>
-      <button type="button" className="btn small icon-btn pb-ask" data-log-name="Playbook Ask AI" aria-label={`Ask AI about ${q.text}`} title="Ask AI" onClick={() => rail.ask(q.text, false)}><Spark /></button>
+      <button type="button" className="btn small icon-btn pb-ask" data-log-name="Playbook Ask AI" aria-label={`Ask AI about ${q.text}`} title="Ask AI" onClick={() => rail.askAbout(communityAskContext(q))}><Spark /></button>
     </div>
     {open && <div className="pb-answers" id={`${headId}-answers`} role="region" aria-labelledby={headId}>
       {q.answers.map(a => <div key={a.id} className="pb-ans pb-ans-static" data-testid="pb-community-answer" data-kind={a.kind}>

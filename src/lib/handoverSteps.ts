@@ -55,11 +55,35 @@ const recordOf = (s: DemoState, roleId: string): RoleHandoff | undefined => s.ha
 export function handoverLeadId(s: DemoState, roleId: string): string | null {
   const role = s.roles.find(r => r.id === roleId)
   const president = presidentId(s)
-  if (role?.fn !== "president") return president
+  if (s.memberSnapshot || role?.fn !== "president") return president
   // Amendment §1.7a (2026-11-30): the president leads when a vice president is the named successor.
   const vps = vicePresidentIds(s)
   const incoming = recordOf(s, roleId)?.incomingId
   return incoming && vps.includes(incoming) ? president : vps[0] ?? president
+}
+
+/** Shared UI and reducer rule for active members of a hosted club. */
+export function mayManageHandover(s: DemoState, roleId: string): boolean {
+  const me = s.viewerId
+  if (!me) return false
+  if (!s.memberSnapshot) return handoverLeadId(s, roleId) === me
+  const viewer = s.people.find(person => person.id === me && !person.leftOn && !person.incomingFor)
+  const own = viewer && s.roles.find(role => role.id === viewer.roleId && role.holderId === me)
+  const target = s.roles.find(role => role.id === roleId)
+  if (!own || !target) return false
+  if (own.fn === "president") return true
+  if (target.fn === "president") return false
+  if (own.id === target.id) return true
+  const team = s.org.workflowRoleTeams?.[own.id]
+  if (team && s.org.workflowRoleTeams?.[target.id] === team) return true
+  const visited = new Set([target.id])
+  let parent = target.reportsToId
+  while (parent && !visited.has(parent)) {
+    if (parent === own.id) return true
+    visited.add(parent)
+    parent = s.roles.find(role => role.id === parent)?.reportsToId
+  }
+  return false
 }
 
 /**
@@ -70,6 +94,7 @@ export function handoverLeadId(s: DemoState, roleId: string): string | null {
 export function mayNameSuccessor(s: DemoState, roleId: string, personId: string | null): boolean {
   const me = s.viewerId
   if (!me || personId === me) return false
+  if (s.memberSnapshot) return mayManageHandover(s, roleId)
   if (personId && s.roles.find(r => r.id === roleId)?.fn === "president" && vicePresidentIds(s).includes(personId)) return presidentId(s) === me
   return handoverLeadId(s, roleId) === me
 }
@@ -97,9 +122,11 @@ export function handoverBlockers(s: DemoState, roleId: string): string[] {
   const r = recordOf(s, roleId)
   if (r?.completed) return []
   if (!r?.incomingId) return ["Name the next officer first."]
-  const first = s.people.find(p => p.id === r.incomingId)?.name.split(" ")[0] ?? "The next officer"
+  const candidate = s.people.find(p => p.id === r.incomingId)
+  const first = candidate?.name.split(" ")[0] ?? "The next officer"
   const l = handoverLearning(s, r.incomingId)
   const out: string[] = []
+  if (s.memberSnapshot && candidate?.incomingFor && !candidate.setupCompletedOn) out.push(`${first} has not finished officer setup yet.`)
   if (l.read < l.readings) out.push(`${first} has read ${l.read} of ${l.readings} documents.`)
   if (l.cards < l.required) out.push(`${first} has ${l.cards} of ${l.required} rule cards.`)
   if (!r.meeting?.presidentOn) out.push("The one-on-one is not marked as done yet.")
@@ -123,7 +150,7 @@ export function handoverSteps(s: DemoState, roleId: string): HandoverStep[] {
     meet: completed || meetingDone(m),
     handover: completed,
   }
-  const isLead = !!leadId && leadId === me
+  const isLead = mayManageHandover(s, roleId)
   const isIncoming = !!incomingId && incomingId === me
   const mineFor: Record<HandoverStepId, boolean> = {
     name: isLead,
@@ -183,11 +210,12 @@ export function visibleHandoverRoleIds(s: DemoState): string[] {
   const me = s.viewerId
   // The same rule as capabilities.ts `isLead`, written out: this file is in the closed handover-rules chunk (learningBundle.test.ts),
   // so it cannot import the data modules.
-  const lead = s.roles.some(r => r.holderId === me && (r.fn === "president" || r.fn === "vice_president"))
+  if (!me) return []
+  const lead = !s.memberSnapshot && s.roles.some(r => r.holderId === me && (r.fn === "president" || r.fn === "vice_president"))
   if (lead) return s.roles.map(r => r.id)
   return s.roles.filter(role => {
     const r = recordOf(s, role.id)
-    return role.holderId === me || r?.outgoingId === me || r?.incomingId === me
+    return mayManageHandover(s, role.id) || role.holderId === me || r?.outgoingId === me || r?.incomingId === me
   }).map(r => r.id)
 }
 
@@ -216,7 +244,7 @@ export function myHandoverActions(s: DemoState): MyHandoverAction[] {
     const r = s.handoffRoles.find(h => h.roleId === roleId)
     if (!r || r.completed) continue
     const step = handoverSteps(s, roleId).find(x => x.mine)
-    if (step) out.push({ roleId, step: step.id, lead: handoverLeadId(s, roleId) === me && step.id !== "read" && step.id !== "cards" && !(step.id === "meet" && r?.incomingId === me) })
+    if (step) out.push({ roleId, step: step.id, lead: mayManageHandover(s, roleId) && step.id !== "read" && step.id !== "cards" && !(step.id === "meet" && r?.incomingId === me) })
   }
   return out
 }

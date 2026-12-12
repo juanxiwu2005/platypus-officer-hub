@@ -1,4 +1,5 @@
 import type { DemoState } from "../../src/data/types.ts"
+import { isOfficer } from "../../src/data/capabilities.ts"
 import type { ClubDb } from "../../src/server/handler.ts"
 import { memberView } from "../../src/server/memberView.ts"
 import { supabaseClubDb, supabaseConfig } from "./supabase.mts"
@@ -29,6 +30,7 @@ export { AccessDenied as AiAccessError }
 export type AiAccess =
   | { mode: "demo" }
   | { mode: "account"; userId: string }
+  | { mode: "member-public"; userId: string }
   | { mode: "member"; userId: string; clubId: string; personId: string; isTest: boolean; state: DemoState }
 
 type Env = (name: string) => string | undefined
@@ -68,10 +70,10 @@ const dbFor = (deps: AiAccessDeps): ClubDb | null => {
 /**
  * Check the caller. `need`: "account" for endpoints that send no club data (rule questions, a constitution the president
  * uploads during setup, possibly before a club exists); "club" for endpoints that read the club; "club-if-member" for the
- * founder's first-event draft, which may run before the account has a club: a member gets the club gate and the club read
- * from the database, an account with no club yet gets "account".
+ * founder's first-event draft, which may run before the account has a club. "chat" requires a club member and may return
+ * "member-public" to answer from public sources while approval for private club data is pending.
  */
-export async function aiAccess(req: Request, need: "account" | "club" | "club-if-member", deps: AiAccessDeps = {}): Promise<AiAccess> {
+export async function aiAccess(req: Request, need: "account" | "club" | "club-if-member" | "chat", deps: AiAccessDeps = {}): Promise<AiAccess> {
   const env = deps.env ?? processEnv
   if (!aiServerMode(env)) return { mode: "demo" }
   const token = bearer(req)
@@ -87,8 +89,15 @@ export async function aiAccess(req: Request, need: "account" | "club" | "club-if
   if (!member) throw new AccessDenied(403, "not_member", "Join a club to use AI with club data.")
   const row = await db.loadClub(member.club_id)
   if (!row) throw new AccessDenied(403, "not_member", "Join a club to use AI with club data.")
+  const person = row.state.people.find(entry => entry.id === member.person_id)
+  if (!person || person.accountSetup || (user.verifiedEmail && !person.setupCompletedOn) || !isOfficer(person)) {
+    if (need === "chat") return { mode: "member-public", userId: user.id }
+    throw new AccessDenied(403, "not_member", "Only current officers can use AI with private club data.")
+  }
   const isTest = row.is_test === true
-  if (!isTest && env(AI_CLUB_DATA_ENV) !== "on")
+  if (!isTest && env(AI_CLUB_DATA_ENV) !== "on") {
+    if (need === "chat") return { mode: "member-public", userId: user.id }
     throw new AccessDenied(403, "club_data_off", "AI with club data is off for this club until its data is approved for ASU AIR.")
+  }
   return { mode: "member", userId: user.id, clubId: row.id, personId: member.person_id, isTest, state: memberView(row.state, member.person_id) }
 }

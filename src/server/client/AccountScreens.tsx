@@ -85,13 +85,18 @@ export function AccountFlow({ auth, error, initial = "signin", context, onSigned
   const run = async (work: () => Promise<void>) => { setBusy(true); setProblem(null); setNote(null); try { await work() } finally { setBusy(false) } }
   const emailOk = () => { if (validEmail(address)) return true; setFieldErrors({ email: c.problems.badEmail }); return false }
 
-  const signIn = (e: FormEvent) => {
+  const signIn = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault()
-    const errors = { email: validEmail(address) ? undefined : c.problems.badEmail, password: password ? undefined : c.problems.noPassword }
+    const form = new FormData(e.currentTarget)
+    // Password managers can fill the DOM without firing React change events before submitting.
+    const loginEmail = String(form.get("email") ?? address).trim()
+    const loginPassword = String(form.get("password") ?? password)
+    const errors = { email: validEmail(loginEmail) ? undefined : c.problems.badEmail, password: loginPassword ? undefined : c.problems.noPassword }
+    setEmail(loginEmail)
     setFieldErrors(errors)
     if (errors.email || errors.password) return
     void run(async () => {
-      const r = await auth.signIn(address, password)
+      const r = await auth.signIn(loginEmail, loginPassword)
       if (r.ok) { onSignedIn(); return }
       setUnconfirmed(Boolean(r.unconfirmed))
       setProblem(r.problem)
@@ -129,7 +134,7 @@ export function AccountFlow({ auth, error, initial = "signin", context, onSigned
     e.preventDefault()
     void run(async () => { const failed = await auth.verifyCode(address, code.trim()); if (failed) setProblem(failed); else onSignedIn() })
   }
-  const emailField = <Field label={c.email} type="email" value={email} autoComplete="username" autoFocus required error={fieldErrors.email} onChange={e => { setEmail(e.target.value); setFieldErrors(f => ({ ...f, email: undefined })) }} />
+  const emailField = <Field label={c.email} name="email" type="email" value={email} autoComplete="username" autoFocus required error={fieldErrors.email} onChange={e => { setEmail(e.target.value); setFieldErrors(f => ({ ...f, email: undefined })) }} />
   const ctx = context ? <div className="server-context">{context}</div> : null
 
   if (view === "signup") return <AuthLayout title={c.signUp.title} below={<>{c.signUp.haveAccount} <Quiet onClick={() => go("signin")} testId="to-sign-in">{c.signUp.signIn}</Quiet></>}>
@@ -189,7 +194,7 @@ export function AccountFlow({ auth, error, initial = "signin", context, onSigned
     {ctx}
     <form noValidate onSubmit={signIn} className="server-form" data-testid="sign-in-password">
       {emailField}
-      <Field label={c.password} type="password" value={password} autoComplete="current-password" required error={fieldErrors.password} onChange={e => { setPassword(e.target.value); setFieldErrors(f => ({ ...f, password: undefined })) }} />
+      <Field label={c.password} name="password" type="password" value={password} autoComplete="current-password" required error={fieldErrors.password} onChange={e => { setPassword(e.target.value); setFieldErrors(f => ({ ...f, password: undefined })) }} />
       <Problem text={problem} />
       {unconfirmed && <button type="button" className="btn server-submit" onClick={resend} disabled={busy}>{c.signIn.resend}</button>}
       {note && <p role="status" className="server-note">{note}</p>}

@@ -7,7 +7,7 @@ import { canLead, isOfficer } from "./permissions"
 import { can, cleanPermissionMap, isPresidentAs, type Capability } from "./capabilities"
 import { roleChangeError } from "./roleEdits"
 import { seasonRecord, syncSeasonRoles } from "./handoff"
-import { CLUB_BUFFER_PRESETS, DEFAULT_ORG_SETTINGS, EVENT_CREATOR_CHOICES, FOLLOWUP_DAY_RANGE, MAX_EVENT_CREATORS, REMINDER_CAP_RANGE, TASK_DUE_RANGE, capFromStages, clubTaskDueDays, currentReminderMode, reminderTimelineOf, reminderTimelineProblem, stagesFromCap, validClubBuffer, validTaskDueDays } from "./settingsDefaults"
+import { CLUB_BUFFER_PRESETS, DEFAULT_ORG_SETTINGS, EVENT_CREATOR_CHOICES, FOLLOWUP_DAY_RANGE, MAX_EVENT_CREATORS, REMINDER_CAP_RANGE, TASK_DUE_RANGE, capFromStages, clubTaskDueDays, currentReminderMode, reminderTimelineOf, reminderTimelineProblem, stagesFromCap, validClubBuffer, validTaskDueDays, validWeeklyReminderEmailLimit } from "./settingsDefaults"
 import { applySchedule } from "../engine/schedule"
 import { buildEventNodes } from "../engine/playbooks"
 import { MAX_STEPS, PHASE_LIST, checkWorkflow, describeWorkflow, withOwners } from "../engine/workflow"
@@ -15,6 +15,8 @@ import { seedDemo } from "./seed"
 import { withSampleScenario } from "./sampleScenario"
 import { sameJson } from "../lib/sameJson"
 import { teamsProblem, withDefaultTeams, withTeams } from "./workflowTeamSettings"
+import { PRIVACY_POLICY_VERSION } from "../server/client/consent"
+import { hasAccountAvailability } from "./accountAvailability"
 import { reminderRulesProblem, validPersonalDelay } from "../reminders/timing"
 import { looksLikeCalendarLink } from "../lib/calendarLink"
 
@@ -30,7 +32,7 @@ export type ClubDraft = { name: string; mission: string; goals: Goal[]; roles: R
  * A person's own preferences. Their one-off free and busy times (`availabilityOverrides`) are not part of it: Calendar sync and Meeting
  * time save those with saveAvailability, so a preferences autosave holding an older copy can never wipe them (S3, 2026-12-02).
  */
-export type ProfilePatch = Pick<Person, "name" | "email" | "phone" | "channels" | "remindAt" | "busyWeeks" | "careerGoal" | "interests" | "expectations" | "personalBufferDays" | "personalBufferEnabled" | "freeSlots" | "weeklyAvailabilityHistory" | "asuId">
+export type ProfilePatch = Pick<Person, "name" | "email" | "phone" | "channels" | "remindAt" | "busyWeeks" | "careerGoal" | "interests" | "expectations" | "personalBufferDays" | "personalBufferEnabled" | "latestStartExtraWorkdays" | "freeSlots" | "weeklyAvailabilityHistory" | "asuId">
 /** The setup walkthrough's quick picks for days early, under their old name. The allowed range is CLUB_BUFFER_RANGE (settingsDefaults.ts). */
 export const BUFFER_CHOICES = CLUB_BUFFER_PRESETS
 /** The preferred channel goes first; the person's other channels stay, in their order (the channel picker shows only the first). */
@@ -86,6 +88,7 @@ export function validateProfile(p: ProfilePatch): string | null {
   if (!Array.isArray(p.busyWeeks) || p.busyWeeks.length > 20 || p.busyWeeks.some(d => !validDate(d) || new Date(d + "T12:00:00Z").getUTCDay() !== 1)) return "Choose valid busy weeks, beginning on Monday."
   if (![p.careerGoal, p.interests, p.expectations].every(v => typeof v === "string" && v.length <= 500)) return "Keep each profile note under 500 characters."
   if (!Number.isInteger(p.personalBufferDays) || p.personalBufferDays < 0 || p.personalBufferDays > 5 || typeof p.personalBufferEnabled !== "boolean") return "Extra days must be between zero and five working days."
+  if (p.latestStartExtraWorkdays !== undefined && (!Number.isInteger(p.latestStartExtraWorkdays) || p.latestStartExtraWorkdays < 0 || p.latestStartExtraWorkdays > 5)) return "Extra days must be between zero and five working days."
   if (!validFreeSlots(p.freeSlots)) return "Each free slot needs a weekday and an end time later than its start."
   if (p.weeklyAvailabilityHistory !== undefined && (!Array.isArray(p.weeklyAvailabilityHistory) || p.weeklyAvailabilityHistory.length > 200 || p.weeklyAvailabilityHistory.some(v => !v || !validDate(v.startsOn) || !validFreeSlots(v.freeSlots)))) return "Weekly schedule history needs valid effective dates and times."
   return null
@@ -117,8 +120,8 @@ export function validateDefaults(d: OrgSettings, s?: Pick<DemoState, "reminderRu
   if (!p || ![p.presidentDay, p.reassignDay, p.retroDay].every(day) || !(p.presidentDay < p.reassignDay && p.reassignDay < p.retroDay)) return "Follow-up days must increase: private check, temporary owner, recovery (each 1 to 30)."
   if (!s?.reminderRuntime && (!Array.isArray(p.nudgeDays) || p.nudgeDays.length !== 2 || !p.nudgeDays.every(day) || !(p.nudgeDays[0] < p.nudgeDays[1] && p.nudgeDays[1] < p.presidentDay))) return `Follow-up days must increase: private check (after day ${Array.isArray(p.nudgeDays) ? p.nudgeDays[1] : "5"}), temporary owner, recovery.`
   if (!Number.isInteger(d.maxRemindersPerTask) || d.maxRemindersPerTask < REMINDER_CAP_RANGE.min || d.maxRemindersPerTask > REMINDER_CAP_RANGE.max) return "Keep the reminder limit between one and three."
+  if (d.weeklyReminderEmailLimit !== undefined && !validWeeklyReminderEmailLimit(d.weeklyReminderEmailLimit)) return "Choose a weekly email limit of 3, 6, 10, or unlimited."
   if (d.taskDueDays !== undefined && !validTaskDueDays(d.taskDueDays)) return `Choose ${TASK_DUE_RANGE.min} to ${TASK_DUE_RANGE.max} days for a usual task.`
-  if (d.planningBufferDays !== undefined && !validClubBuffer(d.planningBufferDays)) return "Planning buffer must be zero to ten days."
   if (d.reminderRules !== undefined) { const problem = reminderRulesProblem(d.reminderRules); if (problem) return problem }
   if (d.reminderTimeline !== undefined) { const problem = reminderTimelineProblem(d.reminderTimeline, d.reminderRules === undefined ? clubTaskDueDays(d) : TASK_DUE_RANGE.max); if (problem) return problem }
   if (d.reminderMode !== undefined && !isReminderMode(d.reminderMode)) return "Choose how reminders go out."
@@ -138,11 +141,11 @@ export type DirectoryEntry = { id: string } & Partial<Pick<Person, "name" | "ema
  * Settings → Reminders: the club rules. Only the fields given change; `silenceProtocol` merges field by field. Who can create
  * events is no longer a club rule: it is a right in the permissions map, which only the president changes (savePermissions).
  */
-export type ClubRules = Pick<OrgSettings, "clubBufferBusinessDays" | "maxRemindersPerTask" | "taskDueDays" | "reminderTimeline" | "reminderRules" | "planningBufferDays"> & {
+export type ClubRules = Pick<OrgSettings, "weeklyReminderEmailLimit" | "clubBufferBusinessDays" | "maxRemindersPerTask" | "taskDueDays" | "reminderTimeline" | "reminderRules"> & {
   reminderMode?: OrgSettings["reminderMode"] | null
   silenceProtocol: Partial<OrgSettings["silenceProtocol"]>
 }
-export const CLUB_RULE_KEYS = ["clubBufferBusinessDays", "maxRemindersPerTask", "taskDueDays", "reminderMode", "reminderTimeline", "reminderRules", "planningBufferDays"] as const satisfies readonly (keyof ClubRules)[]
+export const CLUB_RULE_KEYS = ["weeklyReminderEmailLimit", "clubBufferBusinessDays", "maxRemindersPerTask", "taskDueDays", "reminderMode", "reminderTimeline", "reminderRules"] as const satisfies readonly (keyof ClubRules)[]
 /** Fields a club-rules save must not carry: who can do what is set only in Permissions, by the president. */
 const PERMISSION_KEYS = ["eventCreators", "eventCreatorIds", "eventCreatorRoleIds", "permissions"] as const
 
@@ -164,7 +167,7 @@ export type SectionSaveAction =
   | { type: "savePermissions"; permissions: PermissionMap | null; explicitOverrides?: true }
 export type ProfileSaveAction = { type: "saveProfile"; personId: string } & (
   { patch: ProfilePatch; invite?: string; fieldsOnly?: false }
-  | { patch: Partial<ProfilePatch>; invite?: undefined; fieldsOnly: true }
+  | { patch: Partial<ProfilePatch>; invite?: undefined; fieldsOnly: true; acceptedPolicyVersion?: string }
 )
 /** What trySave accepts: the five part saves and a person's own preferences. */
 export type SaveAction = SectionSaveAction | ProfileSaveAction
@@ -301,10 +304,16 @@ export function whyRefused(s: DemoState, a: SaveAction): SaveRefusal | null {
     const person = s.people.find(p => p.id === a.personId)
     if (!person) return invalid("That person is no longer in the club.")
     if (!a.patch || typeof a.patch !== "object" || Array.isArray(a.patch)) return invalid("Nothing to save.")
+    if (a.fieldsOnly && a.acceptedPolicyVersion !== undefined && (a.acceptedPolicyVersion !== PRIVACY_POLICY_VERSION
+      || !person.accountSetup || !person.accountEmail || a.personId !== s.viewerId || !hasAccountAvailability(person))) {
+      return invalid("Verify your email, save your availability and agree to the current Privacy Policy.")
+    }
     const patch = a.fieldsOnly ? { ...profilePatch(person), ...defined(a.patch) } : a.patch
     const error = validateProfile(patch)
     if (error) return invalid(error)
-    return invalid(s.people.some(p => p.id !== a.personId && p.name.toLowerCase() === patch.name.trim().toLowerCase()) ? "Choose a distinct fictional name." : null)
+    return invalid(s.people.some(p => p.id !== a.personId && p.name.toLowerCase() === patch.name.trim().toLowerCase())
+      ? person.accountEmail ? "Choose a name that identifies you in this club." : "Choose a distinct fictional name."
+      : null)
   }
   if (a.type === "saveAvailability") {
     if (a.personId !== s.viewerId || !s.people.some(p => p.id === a.personId)) return { reason: "denied", message: "You can change only your own free times." }
@@ -320,6 +329,9 @@ export function whyRefused(s: DemoState, a: SaveAction): SaveRefusal | null {
   if (a.type === "savePermissions") {
     if (!isPresidentAs(s)) return { reason: "denied", message: PRESIDENT_ONLY_PERMISSIONS_MESSAGE }
     return invalid(a.permissions === null || cleanPermissionMap(s, a.permissions, a.explicitOverrides === true) ? null : "Choose roles from the list.")
+  }
+  if (a.type === "saveClubRules" && a.rules?.weeklyReminderEmailLimit !== undefined && !isPresidentAs(s)) {
+    return { reason: "denied", message: "Only the President can change the weekly reminder email limit." }
   }
   const capability: Capability = a.type === "saveRoles" || a.type === "saveDirectory" ? "roles.edit" : a.type === "saveClubRules" ? "reminders.edit" : "club.edit"
   if (!can(s, capability)) return { reason: "denied", message: LEADS_ONLY_MESSAGE }
@@ -415,7 +427,8 @@ export function savePermissions(s: DemoState, permissions: PermissionMap | null,
 /** Settings → Reminders: the OrgSettings numbers and the reminder mode. */
 export function saveClubRules(s: DemoState, rules: Partial<ClubRules>): DemoState {
   if (whyRefused(s, { type: "saveClubRules", rules })) return s
-  return applySchedule({ ...s, org: { ...s.org, settings: cleanRules(s, mergeRules(s.org.settings, rules)) } })
+  const next = { ...s, org: { ...s.org, settings: cleanRules(s, mergeRules(s.org.settings, rules)) } }
+  return Object.keys(rules).length === 1 && rules.weeklyReminderEmailLimit !== undefined ? next : applySchedule(next)
 }
 /** Calendar sync and Meeting time: the viewer's own one-off free and busy half-hours, and nothing else. */
 export function saveAvailability(s: DemoState, personId: string, overrides: Record<string, boolean>): DemoState {
@@ -504,12 +517,18 @@ export function saveProfile(s: DemoState, input: ProfileSaveAction | string, ful
   const { personId, patch } = action
   const person = s.people.find(p => p.id === personId)!
   const filled = action.fieldsOnly ? { ...profilePatch(person), ...defined(patch) } : action.patch
-  const clean: ProfilePatch = { asuId: filled.asuId ?? "", name: filled.name.trim(), email: filled.email.trim(), phone: filled.phone.trim(), channels: filled.channels, remindAt: filled.remindAt, busyWeeks: [...new Set(filled.busyWeeks)], careerGoal: filled.careerGoal, interests: filled.interests, expectations: filled.expectations, personalBufferDays: filled.personalBufferDays, personalBufferEnabled: filled.personalBufferEnabled, freeSlots: filled.freeSlots, weeklyAvailabilityHistory: filled.weeklyAvailabilityHistory ?? [] }
+  const clean: ProfilePatch = { asuId: filled.asuId ?? "", name: filled.name.trim(), email: filled.email.trim(), phone: filled.phone.trim(), channels: filled.channels, remindAt: filled.remindAt, busyWeeks: [...new Set(filled.busyWeeks)], careerGoal: filled.careerGoal, interests: filled.interests, expectations: filled.expectations, personalBufferDays: filled.personalBufferDays, personalBufferEnabled: filled.personalBufferEnabled, latestStartExtraWorkdays: filled.latestStartExtraWorkdays, freeSlots: filled.freeSlots, weeklyAvailabilityHistory: filled.weeklyAvailabilityHistory ?? [] }
+  const completion = action.fieldsOnly && action.acceptedPolicyVersion ? {
+    accountSetup: undefined,
+    setupCompletedOn: s.today,
+    reminderEmailConsent: { policyVersion: action.acceptedPolicyVersion, acceptedOn: s.today },
+  } : {}
   const changed = action.fieldsOnly
-    ? Object.fromEntries(Object.keys(defined(patch)).filter(key => Object.hasOwn(clean, key)).map(key => [key, clean[key as keyof ProfilePatch]]))
-    : { ...clean, setupCompletedOn: s.today }
+    ? { ...Object.fromEntries(Object.keys(defined(patch)).filter(key => Object.hasOwn(clean, key)).map(key => [key, clean[key as keyof ProfilePatch]])), ...completion }
+    : { ...clean, ...(!person.accountSetup ? { setupCompletedOn: s.today } : {}) }
   if (action.fieldsOnly && Object.entries(changed).every(([key, value]) => sameJson(person[key as keyof Person], value))) return s
-  return applySchedule({ ...s, people: s.people.map(p => p.id === personId ? { ...p, ...changed } : p) })
+  const next = { ...s, people: s.people.map(p => p.id === personId ? { ...p, ...changed } : p) }
+  return action.fieldsOnly && Object.keys(changed).every(key => key === "latestStartExtraWorkdays" || key === "remindAt") ? next : applySchedule(next)
 }
 
 /**
@@ -590,4 +609,4 @@ export function startWorkspace(s: DemoState, d: ClubDraft, rawEvent: unknown, ev
 }
 
 export const clubDraft = (s: DemoState): ClubDraft => structuredClone({ name: s.org.name, mission: s.org.mission, goals: s.org.goals, roles: s.roles, people: s.people, workspace: s.org.workspace })
-export const profilePatch = (p: Person): ProfilePatch => ({ name: p.name, email: p.email, phone: p.phone, channels: p.channels, remindAt: p.remindAt, busyWeeks: p.busyWeeks, careerGoal: p.careerGoal, interests: p.interests, expectations: p.expectations, personalBufferDays: p.personalBufferDays, personalBufferEnabled: p.personalBufferEnabled, freeSlots: p.freeSlots, weeklyAvailabilityHistory: p.weeklyAvailabilityHistory ?? [], asuId: p.asuId ?? "" })
+export const profilePatch = (p: Person): ProfilePatch => ({ name: p.name, email: p.email, phone: p.phone, channels: p.channels, remindAt: p.remindAt, busyWeeks: p.busyWeeks, careerGoal: p.careerGoal, interests: p.interests, expectations: p.expectations, personalBufferDays: p.personalBufferDays, personalBufferEnabled: p.personalBufferEnabled, latestStartExtraWorkdays: p.latestStartExtraWorkdays, freeSlots: p.freeSlots, weeklyAvailabilityHistory: p.weeklyAvailabilityHistory ?? [], asuId: p.asuId ?? "" })

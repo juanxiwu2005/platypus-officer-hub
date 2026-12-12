@@ -19,13 +19,13 @@ const parsePoints = (text: string): number => /^\d{1,9}$/.test(text.trim()) ? Nu
  * F2 (R1, amended by R1.1 §8): Give points, in the right rail's Details. To; points with − and + (steps of 50 from 100, any
  * whole number from 100 typed, at most what is left); the required note; a trophy; and "Also tell (optional)".
  * Send stays off until `validateCheer` allows it, then asks for confirmation in a dialog (a cheer cannot be undone). There is
- * no task field: a cheer opened from a finished task's thank prompt carries that task silently. Every cheer is emailed to its
- * recipients by Platypus (the demo records it and sends nothing), so there is no "Also email".
+ * no task field: a cheer opened from a finished task's thank prompt carries that task silently. Signed-in clubs receive
+ * cheers in the app. The demo keeps the study's email preview.
  * Research log: the selects that name people carry `data-log-value="omit"`, and the controls whose names say who carry a fixed
  * `data-log-name`, so the log never records who was cheered or who was let know.
  */
 export default function GiveCheer({ toIds: initialTo, nodeId: initialNode }: { toIds?: string[]; nodeId?: string }) {
-  const { state, tryDispatch } = useStore()
+  const { state, tryDispatch, confirmDispatch } = useStore()
   const rail = useRail()
   const viewer = state.viewerId
   const ids = useId()
@@ -39,6 +39,7 @@ export default function GiveCheer({ toIds: initialTo, nodeId: initialNode }: { t
   const [card, setCard] = useState<CheerCard>(CHEER_CARD_DEFAULT)
   const [cc, setCc] = useState<string[]>([])
   const [confirming, setConfirming] = useState(false)
+  const [sending, setSending] = useState(false)
   const [error, setError] = useState("")
   // A press on Send while it is off: the reason under the note turns red and shakes once (the count replays it on every press).
   const [nudge, setNudge] = useState<{ problem: string; count: number } | null>(null)
@@ -67,13 +68,22 @@ export default function GiveCheer({ toIds: initialTo, nodeId: initialNode }: { t
   // Red only while the reason that was pressed on still holds; a new reason starts quiet again.
   const nudged = !!problem && nudge?.problem === problem
 
-  const send = () => {
+  const send = async () => {
     setConfirming(false)
-    if (problem) return
-    if (!tryDispatch({ type: "cheerAction", action })) { setError("This cheer was not sent. Please try again."); return }
+    if (problem || sending) return
+    const dispatchAction = { type: "cheerAction", action } as const
+    setSending(true)
     setError("")
-    toast(`Cheer sent. ${toFirst} will ${to.length > 1 ? "each " : ""}get an email.`)
-    rail.closeDetail()
+    try {
+      const sent = state.memberSnapshot ? await confirmDispatch(dispatchAction) : tryDispatch(dispatchAction)
+      if (!sent) { setError("This cheer was not sent. Please try again."); return }
+      toast(state.memberSnapshot ? `Cheer sent to ${toFirst}.` : `Cheer sent. ${toFirst} will ${to.length > 1 ? "each " : ""}get an email.`)
+      rail.closeDetail()
+    } catch {
+      setError("This cheer was not sent. Please try again.")
+    } finally {
+      setSending(false)
+    }
   }
 
   const pick = (id: string) => { if (id) setTo(t => t.includes(id) ? t : [...t, id].slice(0, MAX_RECIPIENTS)); setAdding(false) }
@@ -83,6 +93,7 @@ export default function GiveCheer({ toIds: initialTo, nodeId: initialNode }: { t
   const ccAddable = ccOpen(candidates.suggested).length + ccOpen(candidates.others).length > 0
   return <form className="ch-panel" data-testid="give-cheer" aria-labelledby={`${ids}-h`} noValidate onSubmit={e => {
     e.preventDefault()
+    if (sending) return
     if (problem) setNudge(n => ({ problem, count: (n?.count ?? 0) + 1 }))
     else setConfirming(true)
   }}>
@@ -140,7 +151,7 @@ export default function GiveCheer({ toIds: initialTo, nodeId: initialNode }: { t
       {/* Send stays pressable while off (aria-disabled, not disabled): a press then points at the reason, and hovering or
           focusing it shows the same reason in a small card. Screen readers hear it through aria-describedby. */}
       <span className="hover ch-send-btn">
-        <button type="submit" className="btn btn-primary" data-testid="cheer-send" aria-disabled={problem ? true : undefined} aria-describedby={problem ? `${ids}-problem` : undefined}>{to.length > 1 ? `Send ${to.length} cheers` : "Send"}</button>
+        <button type="submit" className="btn btn-primary" data-testid="cheer-send" disabled={sending} aria-disabled={problem ? true : undefined} aria-describedby={problem ? `${ids}-problem` : undefined}>{sending ? "Sending…" : to.length > 1 ? `Send ${to.length} cheers` : "Send"}</button>
         {problem && <span className="hover-card" aria-hidden="true" data-testid="cheer-send-tip">{problem}</span>}
       </span>
     </div>
@@ -150,7 +161,7 @@ export default function GiveCheer({ toIds: initialTo, nodeId: initialNode }: { t
       <p className="small muted ch-confirm-text">You can't undo this.{ccIds.length > 0 && <> {joinNames(ccIds.map(id => firstName(fullName(state, id))))} will see it too.</>}</p>
       <div className="ch-row ch-confirm-act">
         <button type="button" className="btn" data-autofocus data-testid="cheer-confirm-cancel" onClick={() => setConfirming(false)}>Cancel</button>
-        <button type="button" className="btn btn-primary" data-testid="cheer-confirm-send" onClick={send}>Send</button>
+        <button type="button" className="btn btn-primary" data-testid="cheer-confirm-send" onClick={() => void send()}>Send</button>
       </div>
     </CheerDialog>}
   </form>

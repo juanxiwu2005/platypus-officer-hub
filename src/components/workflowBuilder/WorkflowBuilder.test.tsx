@@ -262,14 +262,15 @@ describe("manual workflow builder", () => {
     expect(advancedSection.open).toBe(false)
     const ordered = [
       within(details).getByLabelText("Task name"), within(details).getByRole("group", { name: "Team" }), within(details).getByLabelText("Finish by (T±)"),
-      within(details).getByLabelText("Who does it"), within(details).getByLabelText("Days of work"),
+      within(details).getByLabelText("Who does it (optional)"), within(details).getByLabelText("Days of work"),
     ]
     for (const element of ordered) expect(advancedSection.contains(element)).toBe(false)
     for (let index = 1; index < ordered.length; index++) expect(ordered[index - 1].compareDocumentPosition(ordered[index]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(within(details).getByText(/^Preview target: /)).toBeTruthy()
     advanced()
     for (const label of ["Team branch", "Details"]) expect(advancedSection.contains(within(details).getByLabelText(label))).toBe(true)
-    for (const name of ["Add before", "Add next", "Delete task"]) expect(advancedSection.contains(within(details).getByRole("button", { name }))).toBe(true)
+    for (const name of ["Add before", "Add next"]) expect(advancedSection.contains(within(details).getByRole("button", { name }))).toBe(true)
+    expect(advancedSection.contains(within(details).getByRole("button", { name: "Delete task" }))).toBe(false)
     // B sits in the Speaker situation: "Only if …" Speaker, merged from the former "Required when".
     const create = within(details).getByRole("group", { name: "When this task applies" })
     expect(advancedSection.contains(create)).toBe(true)
@@ -280,7 +281,7 @@ describe("manual workflow builder", () => {
     fireEvent.click(within(create).getByRole("button", { name: "Always" }))
     expect(latest.steps.find(step => step.key === "B")?.placement?.branchId).toBe("main")
     expect(within(details).queryByLabelText("Only if")).toBeNull()
-    fireEvent.change(screen.getByLabelText("Who does it"), { target: { value: "r-mkt" } })
+    fireEvent.change(screen.getByLabelText("Who does it (optional)"), { target: { value: "r-mkt" } })
     expect(latest.steps.find(step => step.key === "B")).toMatchObject({ ownerRoleId: "r-mkt", fn: "marketing" })
   })
 
@@ -425,21 +426,41 @@ describe("manual workflow builder", () => {
     const details = within(screen.getByTestId("workflow-builder-details"))
     fireEvent.click(details.getByRole("button", { name: "Manage conditions" }))
     const dialog = () => within(screen.getByRole("dialog", { name: "Manage conditions" }))
-    fireEvent.click(dialog().getByRole("button", { name: "Rename Livestream" }))
+    fireEvent.click(dialog().getByRole("button", { name: "Livestream", exact: true }))
     fireEvent.change(dialog().getByLabelText("Question text"), { target: { value: "Stream online" } })
     fireEvent.click(dialog().getByRole("button", { name: "Save question" }))
     fireEvent.click(dialog().getByRole("button", { name: "Save conditions" }))
     expect(latest.customConditions).toEqual([{ id: "cc-1", label: "Stream online" }])
     fireEvent.click(details.getByRole("button", { name: "Manage conditions" }))
     fireEvent.click(dialog().getByRole("button", { name: "Delete Stream online" }))
-    const confirm = dialog().getByRole("button", { name: "Confirm delete question" }) as HTMLButtonElement
-    expect(confirm.disabled).toBe(true)
-    fireEvent.change(dialog().getByLabelText("For tasks using this question"), { target: { value: "always" } })
-    fireEvent.click(confirm)
+    const deletion = () => within(screen.getByRole("dialog", { name: "Delete “Stream online”?" }))
+    const confirm = () => deletion().getByRole<HTMLButtonElement>("button", { name: "Confirm delete question" })
+    expect(confirm().disabled).toBe(true)
+    fireEvent.change(deletion().getByLabelText("For tasks using this question"), { target: { value: "always" } })
+    fireEvent.click(confirm())
+    fireEvent.click(dialog().getByRole("button", { name: "Undo delete" }))
+    expect(dialog().getByRole("button", { name: "Stream online", exact: true })).toBeTruthy()
+    fireEvent.click(dialog().getByRole("button", { name: "Delete Stream online" }))
+    fireEvent.change(deletion().getByLabelText("For tasks using this question"), { target: { value: "always" } })
+    fireEvent.click(confirm())
     fireEvent.click(dialog().getByRole("button", { name: "Save conditions" }))
     expect(latest.customConditions).toEqual([])
     expect(latest.steps.find(step => step.key === "A")!.customCond).toBeUndefined()
     expect(condition().getByRole("button", { name: "Always" }).getAttribute("aria-pressed")).toBe("true")
+  })
+  it("confirms a task deletion after Backspace and keeps it in Undo history", () => {
+    show()
+    const task = screen.getByRole("button", { name: "Edit B" })
+    fireEvent.click(task)
+    fireEvent.keyDown(screen.getByLabelText("Task name"), { key: "Backspace" })
+    expect(screen.queryByRole("dialog", { name: "Delete task?" })).toBeNull()
+    fireEvent.keyDown(task, { key: "Backspace" })
+    const dialog = within(screen.getByRole("dialog", { name: "Delete task?" }))
+    expect(latest.steps.some(step => step.key === "B")).toBe(true)
+    fireEvent.click(dialog.getByRole("button", { name: "Delete task" }))
+    expect(latest.steps.some(step => step.key === "B")).toBe(false)
+    fireEvent.click(screen.getByRole("button", { name: "Undo edit" }))
+    expect(latest.steps.some(step => step.key === "B")).toBe(true)
   })
   it("reorders and hides a common question without changing task predicates, and undoes both together", () => {
     show()
@@ -476,8 +497,8 @@ describe("manual workflow builder", () => {
       // Not copied from the row's last task (Secretary), and not left empty.
       expect(fresh).toMatchObject({ ownerRoleId: null, teamDefaultOwner: true, dependsOn: [] })
       expect(fresh.cond).toBeUndefined()
-      const who = screen.getByLabelText("Who does it") as HTMLSelectElement
-      expect(who.selectedOptions[0].textContent).toBe("Team default")
+      const who = screen.getByLabelText("Who does it (optional)") as HTMLSelectElement
+      expect(who.selectedOptions[0].textContent).toBe("Event team lead")
       expect(screen.getByText("Team lead: Jordan Patel (Events lead).")).toBeTruthy()
       expect([...who.querySelectorAll("optgroup")].map(group => group.label)).toEqual(["Events team", "Marketing team", "Other roles"])
       expect(screen.queryByText("No lead set")).toBeNull()
@@ -494,7 +515,7 @@ describe("manual workflow builder", () => {
       expect(fresh).toMatchObject({ ownerRoleId: null, teamDefaultOwner: true })
       fireEvent.click(screen.getByRole("button", { name: "Edit Post on Instagram" }))
       expect(screen.getByText("Staffed team fallback: Maya Chen (Treasurer).")).toBeTruthy()
-      expect((screen.getByLabelText("Who does it") as HTMLSelectElement).selectedOptions[0].textContent).toBe("Team default")
+      expect((screen.getByLabelText("Who does it (optional)") as HTMLSelectElement).selectedOptions[0].textContent).toBe("Event team lead")
     })
 
     it("moving a task to another team preserves explicit owners and resolves the new team default", () => {
