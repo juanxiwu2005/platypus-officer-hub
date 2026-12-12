@@ -423,6 +423,11 @@ export interface Person {
    * Moves only their own Due and the reminders sent to them; the club's dates stay. Absent means the same day.
    */
   daysEarly?: number
+  /**
+   * When this person's one reminder email of the day goes out (My preferences › Schedule, Juanxi 2026-12-12): "morning" or
+   * "evening" in the club's time. Absent means morning. Read by the server's daily reminder job.
+   */
+  reminderTime?: "morning" | "evening"
   retainBufferAtHandoff?: boolean
   bufferHistoryFrom?: string
   /**
