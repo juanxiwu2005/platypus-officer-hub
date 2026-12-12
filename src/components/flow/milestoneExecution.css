@@ -13,12 +13,13 @@
    empty = not started, centre dot = started or due, filled with a check = done, red corner mark = at risk. */
 .mxe-task > i, .mxe-key { position: relative; box-sizing: border-box; flex-shrink: 0; width: 24px; height: 24px; border-radius: var(--r-circle); border: 2px solid var(--wfx-line, var(--mline-main)); background: var(--surface); }
 .mxe-task.situation > i, .mxe-key.is-situation { border-style: dashed; }
-.mxe-task.done > i, .mxe-key.is-done { border-style: solid; background: var(--wfx-line, var(--mline-main)); }
+.mxe-task.done > i, .mxe-key.is-done { border-style: solid; border-color: var(--good); background: var(--good); }
 .mxe-task.done > i::before, .mxe-key.is-done::before { content: ""; position: absolute; left: 50%; top: 45%; width: 5px; height: 9px; border: solid var(--surface); border-width: 0 2px 2px 0; transform: translate(-50%, -50%) rotate(45deg); }
 .mxe-task.now > i, .mxe-key.is-now { background: radial-gradient(circle, var(--wfx-line, var(--mline-main)) 0 5px, var(--surface) 5.5px); }
 .mxe-task.risk > i::after, .mxe-key.is-risk::after { content: ""; position: absolute; top: -4px; right: -4px; width: 10px; height: 10px; box-sizing: border-box; border-radius: var(--r-circle); border: 2px solid var(--surface); background: var(--late); }
 .mxe-task[aria-pressed="true"] > i { box-shadow: 0 0 0 4px var(--accent-soft), 0 0 0 5px var(--accent); }
-.mxe-legend { display: flex; flex-wrap: wrap; gap: var(--s4) var(--s7); margin-top: var(--s5); color: var(--muted); }
+.mxe-legend { display: flex; flex-wrap: wrap; gap: var(--s4) var(--s7); margin-bottom: var(--s5); color: var(--muted); }
+.mxe-version-note { margin: 0 0 var(--s5); }
 .mxe-legend > span { display: inline-flex; align-items: center; gap: var(--s3); }
 .mxe-key { width: 16px; height: 16px; }
 .mxe-key.is-done::before { width: 4px; height: 7px; border-width: 0 1.5px 1.5px 0; }
@@ -32,10 +33,14 @@
 .mxe-unplaced { display: flex; flex-wrap: wrap; gap: var(--s4); margin-top: var(--s5); }
 /* Deadline-group runs (DeadlineExecutionView) reuse the Settings Milestones layout (wf-01-deadline-views.css), read only. */
 .mxe-ms .wfdv-ms-label.mxe-ms-label { flex-direction: column; gap: var(--s1); margin: 0; cursor: default; }
+.mxe-ms .mxe-ms-day { border: 0; background: transparent; padding: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.mxe-ms .mxe-ms-day:hover span, .mxe-ms .mxe-ms-day[aria-pressed="true"] span { color: var(--accent); }
+.mxe-ms .mxe-ms-day:focus-visible { outline: 2px solid var(--accent); outline-offset: var(--s1); }
 .mxe-ms-label time { font-family: var(--sans); font-size: var(--fs-sm); font-weight: 400; color: var(--muted); }
 .mxe-ms .wfdv-item.mxe-ms-task { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); cursor: pointer; }
 .mxe-ms-task .mxe-key { --wfx-line: color-mix(in srgb, var(--wfx-team, var(--mline-main)) 55%, var(--mline-main)); border-color: var(--wfx-line); }
-.mxe-ms-task .mxe-key.is-done { background: var(--wfx-line); }
+.mxe-ms-task .mxe-key.is-done { border-color: var(--good); background: var(--good); }
+.mxe-ms-task.is-done .wfdv-task-title { color: var(--muted); }
 .mxe-ms-task .mxe-key.is-now { background: radial-gradient(circle, var(--wfx-line) 0 3px, var(--surface) 3.5px); }
 .mxe-ms-task .wfdv-task-title { flex: 1 1 10rem; min-width: 0; }
 .mxe-ms-meta { color: var(--muted); font-size: var(--fs-xs); white-space: nowrap; }

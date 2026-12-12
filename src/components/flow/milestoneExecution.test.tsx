@@ -70,7 +70,7 @@ describe("milestone activity chart", () => {
   it("opens real task IDs and keeps event-day details separate from task actions", () => {
     const { state, event } = milestoneExecutionFixture(), onSelect = vi.fn(), before = structuredClone(state)
     render(<RailProvider><MilestoneExecutionChart state={state} eventId={event.id} sched={{ nodes: {}, events: {} }} forecast={{ nodes: {}, events: {} }} selectedId={null} onSelect={onSelect} /><StationDetails /></RailProvider>)
-    expect(within(screen.getByTestId("flow-chart")).getAllByTestId(/^flow-node-/)).toHaveLength(4)
+    expect(within(screen.getByTestId("deadline-execution-view")).getAllByTestId(/^flow-node-/)).toHaveLength(4)
     fireEvent.click(screen.getByTestId("flow-node-prepare"))
     expect(onSelect).toHaveBeenCalledWith("actual:prepare")
     fireEvent.click(screen.getByTestId("flow-event-day-2"))
@@ -85,23 +85,32 @@ describe("milestone activity chart", () => {
 })
 
 
-describe("milestone activity viewport", () => {
-  it("centers the main line once, preserves manual scrolling after progress updates and reveals a newly selected task", () => {
-    vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(200)
-    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(350)
-    const { state, event } = milestoneExecutionFixture(), onSelect = vi.fn()
-    const view = (next: DemoState, selectedId: string | null) => <RailProvider><MilestoneExecutionChart state={next} eventId={event.id} sched={{ nodes: {}, events: {} }} forecast={{ nodes: {}, events: {} }} selectedId={selectedId} onSelect={onSelect} /></RailProvider>
-    const rendered = render(view(state, null)), viewport = screen.getByTestId("flow-chart")
-    expect(viewport.scrollTop).toBeGreaterThan(0)
-    // Scroll well below the branch row (the Settings layout puts all three fixture branches above the main line).
-    viewport.scrollTop = 400
-    const updated: DemoState = { ...state, nodes: state.nodes.map((node, index) => index ? node : { ...node, status: "in_progress" }) }
-    rendered.rerender(view(updated, null))
-    expect(viewport.scrollTop).toBe(400)
-    rendered.rerender(view(updated, "actual:between"))
-    const top = Number.parseFloat(screen.getByTestId("flow-node-between").style.top)
-    expect(viewport.scrollTop).toBeLessThan(400)
-    expect(viewport.scrollTop).toBeLessThanOrEqual(top)
+describe("activity chart status and version", () => {
+  // Juanxi 2026-12-12: a submitted task has to read as done at a glance, in green, not in the team's colour.
+  it("marks a done task green with a check and a task whose start date has come with a dot", () => {
+    const { state, event } = milestoneExecutionFixture()
+    const updated: DemoState = { ...state, today: "2027-04-14", nodes: state.nodes.map(node => node.stepKey === "prepare" ? { ...node, status: "done" as const } : { ...node, status: "accepted" as const, latestStart: "2027-04-10" }) }
+    render(<RailProvider><MilestoneExecutionChart state={updated} eventId={event.id} sched={{ nodes: {}, events: {} }} forecast={{ nodes: {}, events: {} }} selectedId={null} onSelect={() => {}} /></RailProvider>)
+    expect(screen.getByTestId("flow-node-prepare").querySelector(".mxe-key")!.classList).toContain("is-done")
+    expect(screen.getByTestId("flow-node-prepare").classList).toContain("is-done")
+    expect(screen.getByTestId("flow-node-check").querySelector(".mxe-key")!.classList).toContain("is-now")
+    const legend = screen.getByLabelText("Legend")
+    expect(legend.compareDocumentPosition(screen.getByTestId("deadline-execution-view")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+  it("says when Settings has a newer saved version or unsaved changes than the one the event was made with", () => {
+    const { state, event } = milestoneExecutionFixture()
+    const version = { ...structuredClone(event.workflowRun!.snapshot), version: 1 }
+    const chart = (next: DemoState) => render(<RailProvider><MilestoneExecutionChart state={next} eventId={event.id} sched={{ nodes: {}, events: {} }} forecast={{ nodes: {}, events: {} }} selectedId={null} onSelect={() => {}} /></RailProvider>)
+    const withTemplate = (template: object): DemoState => ({ ...state, org: { ...state.org, workflowTemplates: [template as never] } })
+    chart(withTemplate({ id: "two-days", versions: [version], updatedOn: state.today }))
+    expect(screen.queryByTestId("execution-version-note")).toBeNull()
+    cleanup()
+    chart(withTemplate({ id: "two-days", versions: [version, { ...version, version: 2 }], updatedOn: state.today }))
+    expect(screen.getByTestId("execution-version-note").textContent).toBe("Settings now has Version 2 of Two days. This event keeps Version 1, the version it was made with. New events use Version 2.")
+    cleanup()
+    const { version: _version, savedOn: _savedOn, teams: _teams, ...content } = version
+    chart(withTemplate({ id: "two-days", versions: [version], draft: { ...content, baseVersion: 1, steps: [...content.steps.slice(1), content.steps[0]] }, updatedOn: state.today }))
+    expect(screen.getByTestId("execution-version-note").textContent).toContain("Press Save version in Settings")
   })
 })
 
@@ -118,7 +127,9 @@ describe("deadline-group activity chart", () => {
     const view = screen.getByTestId("deadline-execution-view")
     expect(screen.queryByTestId("flow-chart")).toBeNull()
     const shown = [...view.querySelectorAll<HTMLElement>("[data-testid^='execution-group-']")].map(group => [group.dataset.testid!.replace("execution-group-", ""), [...group.querySelectorAll<HTMLElement>("[data-step-id]")].map(task => task.dataset.stepId)])
-    expect(shown).toEqual(settings)
+    // Every day of the event shows with its date, as in Settings, even with no task due that day.
+    expect(shown.filter(([, keys]) => keys.length)).toEqual(settings)
+    expect(screen.getByTestId("flow-event-day-2").textContent).toContain("Apr 17")
     expect(within(screen.getByTestId("execution-group-group-early")).getByText("Apr 2")).toBeTruthy()
     expect(within(view).getAllByTestId(/^flow-node-/)).toHaveLength(4)
     expect(screen.getByTestId("flow-node-prepare").textContent).toContain("Current prepare")

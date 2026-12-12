@@ -20,6 +20,9 @@ interface Props {
   projection: MilestoneExecutionProjection
   selectedId: string | null
   onSelect: (node: Node) => void
+  /** An event day opens its details (fixed date and description) in the side panel. */
+  onEventDay?: (eventDayId: string) => void
+  selectedDayId?: string | null
 }
 
 const STATUS_KEY: Record<string, string> = { done: "is-done", now: "is-now", risk: "is-risk" }
@@ -29,7 +32,7 @@ const STATUS_KEY: Record<string, string> = { done: "is-done", now: "is-now", ris
  * The groups, team blocks and task order come from the same projection (milestoneSections); each task is the event's
  * real task, with its status, owner and due date. Read only: changes happen in the task panel or in Settings.
  */
-export function DeadlineExecutionView({ state, sched, forecast, event, projection, selectedId, onSelect }: Props) {
+export function DeadlineExecutionView({ state, sched, forecast, event, projection, selectedId, onSelect, onEventDay, selectedDayId }: Props) {
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set())
   const graph = projection.graph
   if (!graph?.deadlineGroups) return null
@@ -53,9 +56,15 @@ export function DeadlineExecutionView({ state, sched, forecast, event, projectio
     </header>
     <ol className="wfdv-ms">{sections.map(({ column, blocks }) => {
       const groupId = column.group.id, date = addDays(event.date, column.group.offsetDays)
-      if (!blocks.length) return null
+      const dayId = column.eventDay ? column.group.bindings.find(binding => binding.fixed)?.eventDayId : undefined
+      const dayIndex = dayId ? graph.eventDays.findIndex(day => day.id === dayId) : -1
+      // Event days always show, as in Settings, so every day of the event has its date; empty deadline groups do not.
+      if (!blocks.length && dayIndex < 0) return null
+      const label = <><span>{column.label}</span><time dateTime={date}>{fmtShort(date)}</time></>
       return <li key={groupId} className={`wfdv-ms-group${column.eventDay ? " is-event-day" : ""}`} data-testid={`execution-group-${groupId}`}>
-        <p className="wfdv-ms-label mxe-ms-label"><span>{column.label}</span><time dateTime={date}>{fmtShort(date)}</time></p>
+        {dayIndex >= 0 && onEventDay
+          ? <button type="button" className="wfdv-ms-label mxe-ms-label mxe-ms-day" data-testid={`flow-event-day-${dayIndex + 1}`} aria-pressed={selectedDayId === dayId} aria-label={`View ${graph.eventDays[dayIndex].title}, ${fmtShort(date)}`} onClick={() => onEventDay(dayId!)}>{label}</button>
+          : <p className="wfdv-ms-label mxe-ms-label">{label}</p>}
         <div className="wfdv-ms-blocks">{blocks.map(({ row, stepKeys }) => {
           const id = cellId(row.id, groupId), open = !collapsed.has(id), count = stepKeys.length
           return <section key={row.id} className={`wfdv-block wfx-tone-${row.tone}`} data-testid={`execution-block-${row.id}-${groupId}`}>
@@ -68,7 +77,7 @@ export function DeadlineExecutionView({ state, sched, forecast, event, projectio
               const conditional = workflowStepKind(node, event.workflowBranches) === "situation"
               const owner = state.people.find(person => person.id === node.ownerId)?.name ?? "No owner"
               return <li key={key}>
-                <button type="button" className={`wfdv-item mxe-ms-task${conditional ? " is-conditional" : ""}`} data-testid={`flow-node-${node.stepKey ?? node.id}`} data-task-id={node.id} data-step-id={key} aria-pressed={selectedId === node.id}
+                <button type="button" className={`wfdv-item mxe-ms-task${conditional ? " is-conditional" : ""}${status === "done" ? " is-done" : ""}`} data-testid={`flow-node-${node.stepKey ?? node.id}`} data-task-id={node.id} data-step-id={key} aria-pressed={selectedId === node.id}
                   aria-label={`${node.title}. ${styles[node.status].label}.${status === "risk" ? " At risk." : ""} Owner ${owner}. Due ${plan ? fmtShort(plan.club) : "pending"}.`} onClick={() => onSelect(node)}>
                   <i className={`mxe-key ${STATUS_KEY[status] ?? ""}${conditional ? " is-situation" : ""}`} aria-hidden="true" />
                   <span className="wfdv-task-title">{node.title}</span>

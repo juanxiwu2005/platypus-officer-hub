@@ -132,12 +132,14 @@ test("the default standard workflow draws its Settings branches and main line as
   expect(tasks.length).toBeGreaterThanOrEqual(24)
   expect(tasks.some(node => node.stepKey === "purchaseRequest")).toBe(false)
   expect(tasks.every(node => node.id === `${event.id}:${node.stepKey}`)).toBe(true)
-  await expect(page.getByTestId("flow-chart").locator("button.m-dot")).toHaveCount(tasks.length)
-  // A saved-template run draws its template's Settings graph (November 28, 2026), not one row per team.
+  // A saved-template run reads as Settings → Workflow → Milestones (Juanxi 2026-12-12), even for a version saved before
+  // deadline groups: the same default groups Settings shows, not one row per team and not the older branch chart.
+  const runView = page.getByTestId("deadline-execution-view")
+  await expect(runView.locator("[data-testid^='flow-node-']")).toHaveCount(tasks.length)
   await expect(page.getByTestId("milestone-execution-chart")).toHaveCount(1)
   await expect(page.getByTestId("team-execution-chart")).toHaveCount(0)
-  for (const id of ["flow-start", "flow-event-day-1", "flow-done", "flow-node-finalcheck", "flow-node-checkin", "flow-node-headcount"]) await expect(page.getByTestId(id)).toHaveCount(1)
-  await expect(page.getByTestId("milestone-execution-branch").first()).toHaveText(/^(Club leadership|Operations|Marketing|Finance) · \d+ steps?$/)
+  for (const id of ["flow-event-day-1", "flow-node-finalcheck", "flow-node-checkin", "flow-node-headcount"]) await expect(runView.getByTestId(id)).toHaveCount(1)
+  await expect(runView.locator(".wfdv-block .wfdv-team").first()).toHaveText(/^(Club leadership|Operations|Marketing|Finance)$/)
   // Edit flow (Juanxi 2026-11-28): the Settings editor opens on this event's own copy of the workflow, every change is
   // saved to the event, and Done editing shows it on the chart. The saved template is not changed.
   const templates = JSON.stringify(saved.org.workflowTemplates ?? null)
