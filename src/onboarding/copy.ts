@@ -8,7 +8,7 @@ export const onboardingCopy = {
   // shell
   exit: "Exit", back: "Back", next: "Continue", skip: "Skip for now", progress: "Walkthrough progress", enterHint: "to continue",
   sections: { club: "Club", team: "Team", invite: "Invite" },
-  demo: "Demo", demoNote: "Fictional data. It stays in this browser.",
+  demo: "Demo",
   // welcome gate (OB-03)
   welcomeTitle: "Welcome to Platypus", welcomeLead: "Your club's chief of staff.",
   welcomeBody: "Set up your club in about 3 minutes.",
@@ -55,7 +55,7 @@ export const onboardingCopy = {
     team: {
       title: "Who does what?", role: "Role", officer: "Officer name", you: "Your name", example: "e.g. Alexander", noName: "No name yet", youTag: "you",
       reportsTo: "Reports to", nobody: "Nobody (top)", group: "Team", addUnder: "+ Role under {role}", add: "+ Role", remove: "Remove",
-      nextRole: "Next role", sample: "Use sample names", chart: "Your club's organization chart", editing: "Selected role",
+      nextRole: "Next role", chart: "Your club's organization chart", editing: "Selected role",
       newRole: "New role", sameName: "Each officer needs a different name.",
       suggested: "AI suggested roles.", use: "Use these suggestions",
       // Continue on this screen creates the club (ob-7; Start workspace up to ob-6). Stored values stay "start-workspace" / "keep-demo".
