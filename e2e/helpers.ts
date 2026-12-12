@@ -91,6 +91,8 @@ export const noOverflow = (page: Page) => page.evaluate(() => document.documentE
 export async function expandRunWorkflow(page: Page) {
   const view = page.getByTestId("deadline-execution-view")
   await view.waitFor()
+  // On a phone a side panel restored after a reload covers the view; close it once the page has rendered.
+  if ((page.viewportSize()?.width ?? 1280) < 1200) await page.getByRole("button", { name: "Hide side panel", exact: true }).evaluateAll(buttons => buttons.forEach(button => (button as HTMLButtonElement).click()))
   const expand = view.getByRole("button", { name: "Expand all", exact: true })
   if (await expand.count()) await expand.click()
   await view.getByRole("button", { name: "Collapse all", exact: true }).waitFor()
