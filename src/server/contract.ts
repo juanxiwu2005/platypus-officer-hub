@@ -30,6 +30,8 @@ export interface ClubSnapshot {
   taskFileUploads?: boolean
   /** This club can request delivery of a newly assigned task email. */
   assignmentEmail?: boolean
+  /** Platypus can email a named next officer their handover invitation (src/server/handoverInvite.ts). */
+  handoverEmail?: boolean
 }
 
 export interface Membership {
@@ -103,8 +105,9 @@ export interface JoinRequest {
 /**
  * `already_in_other_club`: one club per account (docs/adr/0001-one-club-per-account.md). Creating a club, or joining a club the
  * account is not in, is refused while the account belongs to any club. Joining the same club again stays `already_member`.
+ * `wrong_account`: a named next officer's link was opened by an account whose email is not the one the invitation went to.
  */
-export type ClubErrorReason = "signin" | "not_member" | "invalid" | "seat_taken" | "already_member" | "already_in_other_club" | "busy" | "history_changed" | "export_changed" | "unavailable" | "not_allowed"
+export type ClubErrorReason = "signin" | "not_member" | "invalid" | "seat_taken" | "already_member" | "already_in_other_club" | "busy" | "history_changed" | "export_changed" | "unavailable" | "not_allowed" | "wrong_account"
 
 /**
  * POST /api/club/test/reset, /test/fresh and /test/clock (DECISIONS.md §10, REVIEW.md §5): the test tools. `date` (YYYY-MM-DD) is

@@ -237,7 +237,7 @@ describe("checklistTick", () => {
   })
 })
 
-describe("the President role: the lead ticks (amendment 7a), the outgoing president only when leading", () => {
+describe("the President role: the president leads and ticks (2026-12-12, replaces amendment 7a)", () => {
   const presidentOf = (s: DemoState) => s.roles.find(r => r.fn === "president")!.holderId
 
   it("the vice president named next president: the president leads and ticks, the vice president ticks, others are refused", () => {
@@ -257,17 +257,17 @@ describe("the President role: the lead ticks (amendment 7a), the outgoing presid
     }
   })
 
-  it("someone else named next president: the vice president (lead) and the next officer tick; the outgoing president and others are refused", () => {
-    const s = as(withVp(), "vera")
+  it("someone else named next president: the president (lead, 2026-12-12) and the next officer tick; the vice president and others are refused", () => {
+    const s = withVp()
     const named = act(s, { kind: "setIncoming", roleId: "r-pres", successor: { kind: "new", name: "Pat Example" } })
     const pat = incomingFor(named, "r-pres")!
     expect(pat).toBeTruthy()
     const items = rec(named, "r-pres").checklist!
-    const byVp = tick(named, items[0].id, true, "r-pres")
-    expect(rec(byVp, "r-pres").checklist![0]).toMatchObject({ doneOn: s.today, doneBy: "vera" })
-    const byPat = tick(as(byVp, pat), items[1].id, true, "r-pres")
+    const byPresident = tick(named, items[0].id, true, "r-pres")
+    expect(rec(byPresident, "r-pres").checklist![0]).toMatchObject({ doneOn: s.today, doneBy: "alex" })
+    const byPat = tick(as(byPresident, pat), items[1].id, true, "r-pres")
     expect(rec(byPat, "r-pres").checklist![1]).toMatchObject({ doneOn: s.today, doneBy: pat })
-    for (const viewer of ["alex", "maya", "jordan", "sam"]) {
+    for (const viewer of ["vera", "maya", "jordan", "sam"]) {
       const v = as(byPat, viewer)
       expect(tick(v, items[2].id, true, "r-pres"), viewer).toBe(v)
     }

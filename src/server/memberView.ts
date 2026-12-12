@@ -6,7 +6,7 @@ import { canReviewExtension } from "../data/taskWorkflow"
 import { DEFAULT_ORG_SETTINGS } from "../data/settingsDefaults"
 import type { DemoState, Event, Node, Person, Role, RoleHandoff } from "../data/types"
 import { DEFAULT_PERSONAL_BUFFER } from "../engine/schedule"
-import { handoverLearning, visibleHandoverRoleIds } from "../lib/handoverSteps"
+import { handoverLearning, mayManageHandover, visibleHandoverRoleIds } from "../lib/handoverSteps"
 import { formerTask, incomingTask, projectNode } from "../taskDetails/memberWork"
 
 function directoryPerson(person: Person, directory: boolean, availability: boolean, editRoles: boolean, reminders: boolean): Person {
@@ -97,7 +97,9 @@ export function memberView(state: DemoState, personId: string, ownerId = personI
   const runtime = active ? state.reminderRuntime : undefined
   const deleted = active && (state.deletedEvent?.by === personId || approver) ? state.deletedEvent : undefined
   const book = state.cheers && cheersOf(state)
-  const canInvite = active && (reminders || can(viewer, "invite"))
+  // Whoever manages an open handover with a named next officer copies that person's join link, so they get the club code too.
+  const managesInvite = state.handoffRoles.some(record => !record.completed && !!record.incomingId && mayManageHandover(viewer, record.roleId))
+  const canInvite = active && (reminders || can(viewer, "invite") || managesInvite)
   return {
     memberSnapshot: true, schemaVersion: state.schemaVersion, today: state.today, viewerId: personId,
     ...(isLead(viewer) ? { weeklyRecognition: weeklyLine(state, personId)?.personIds ?? [] } : {}),

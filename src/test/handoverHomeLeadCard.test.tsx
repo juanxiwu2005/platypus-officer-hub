@@ -298,20 +298,16 @@ describe("outside a handover", () => {
   })
 })
 
-describe("a next officer who also leads", () => {
-  it("sees the next-officer card first, then the lead card with one thing (singular)", async () => {
+describe("a next officer who also holds a role", () => {
+  it("a vice president named next officer gets only their own card: since 2026-12-12 only the president leads", async () => {
     const s = base()
-    // Priya as vice president leads the President role's handover, and is named the next Treasurer.
+    // Priya as vice president no longer leads the President role's handover; she is named the next Treasurer.
     const roles = s.roles.map(r => r.id === "r-sec" ? { ...r, fn: "vice_president" as const } : r)
-    // Every other role is handed over already, so the President role is Priya's one lead step.
     mount({ ...s, roles, viewerId: "priya", handoffRoles: s.handoffRoles.map(h => h.roleId === "r-fin" ? { ...fin(s), incomingId: "priya" } : h.roleId === "r-pres" ? h : { ...h, completed: true }) })
-    const lead = await card()
-    const next = screen.getByTestId("handover-home-card")
+    const next = await screen.findByTestId("handover-home-card")
     expect(next.textContent).toBe("You are taking over Treasurer · Step 2 of 5Continue")
-    expect(next.compareDocumentPosition(lead) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    expect(within(lead).getByRole("heading", { level: 2 }).textContent).toBe("Handover · 1 thing for you")
-    expect(rowsOf(lead).map(r => r.querySelector(".hp-home-role")!.textContent)).toEqual(["President"])
-    expect(within(lead).getByRole("link", { name: "Name… the next President" }).getAttribute("href")).toBe("/handoff/r-pres")
+    await new Promise(r => setTimeout(r, 50))
+    expect(screen.queryByTestId("handover-lead-card")).toBeNull()
   })
 
   it("a next officer without lead steps keeps only their own card", async () => {

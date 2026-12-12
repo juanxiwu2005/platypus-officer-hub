@@ -146,6 +146,7 @@ export class ClubSync implements RemoteStore {
   get clubId(): string | null { return this.confirmed?.clubId ?? null }
   get canUseTaskFiles(): boolean { return !this.stopped && !this.switchingView && this.actingAs === null && this.confirmed?.taskFiles === true }
   get canUploadTaskFiles(): boolean { return this.canUseTaskFiles && this.confirmed?.taskFileUploads === true }
+  get canSendHandoverInvite(): boolean { return !this.stopped && !this.switchingView && !this.actingAs && this.confirmed?.handoverEmail === true }
   get canQueueAssignmentEmail(): boolean { return !this.stopped && !this.switchingView && !this.actingAs && this.confirmed?.assignmentEmail === true }
 
   async uploadTaskFile(nodeId: string, ownerVersion: number, file: TaskAttachment, bytes: Blob) {

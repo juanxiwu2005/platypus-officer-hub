@@ -258,3 +258,16 @@ describe("shared club personal export", () => {
     expect(() => buildPersonalExport(source, "maya", [], 10)).toThrow(/your own account/)
   })
 })
+
+describe("handover invitations in the member snapshot (Juanxi 2026-12-12)", () => {
+  it("the outgoing officer who may manage their own handover gets the club code and the next officer's email, an outsider does not", async () => {
+    const base = fixture()
+    const named = act({ ...base, viewerId: "maya", handoff: null, handoffRoles: [] }, { kind: "setIncoming", roleId: "r-fin", successor: { kind: "new", name: "Taylor Example", email: "taylor@example.test" } })
+    const taylor = incomingFor(named, "r-fin")!
+    const maya = await load(named, "maya")
+    expect(maya.org.inviteCode).toBe(base.org.inviteCode)
+    expect(maya.people.find(p => p.id === taylor)?.email).toBe("taylor@example.test")
+    const sam = await load(named, "sam")
+    expect(sam.org.inviteCode).toBe("")
+  })
+})

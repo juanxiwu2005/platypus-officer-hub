@@ -23,7 +23,7 @@ test("the next officer is named first: they can be viewed as, see their own step
   await openRolePage(page, "r-fin", "Treasurer")
   await expectStep(page, "read", "mine")
   await expect(page.getByRole("button", { name: "Confirm the handover", exact: true })).toHaveCount(0)
-  await expect(page.getByRole("button", { name: "Change next officer" })).toHaveCount(0)
+  await expect(page.getByRole("button", { name: "Undo", exact: true })).toHaveCount(0)
 
   // Settings still save with someone waiting.
   await viewAs(page, "alex")
@@ -44,11 +44,11 @@ test("the handover makes the named person the officer, with one active term and 
   expect(await viewAsNames(page)).not.toContain("Maya Chen · Treasurer")
 })
 
-test("changing the next officer removes the unused person", async ({ page }) => {
+test("Undo on the next officer removes the unused person", async ({ page }) => {
   await openRolePage(page, "r-fin", "Treasurer")
   await nameNext(page, { name: "Taylor Example" })
   const step = await openStep(page, "name")
-  await step.getByRole("button", { name: "Change next officer" }).click()
+  await step.getByRole("button", { name: "Undo", exact: true }).click()
   await expect(step.getByLabel("Who takes over?")).toBeVisible()
   await expectStep(page, "name", "mine")
   await openMore(page)

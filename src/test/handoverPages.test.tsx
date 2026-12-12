@@ -166,7 +166,22 @@ describe("Handover role page", () => {
     fireEvent.click(within(screen.getByTestId("step-name")).getByRole("button", { name: /Step 1/ }))
     expect(bodies()).toHaveLength(1)
     expect(within(screen.getByTestId("step-name")).getByText(/Next officer:/)).toBeTruthy()
-    expect(screen.getByRole("button", { name: "Change next officer" })).toBeTruthy()
+    expect(screen.getByRole("button", { name: "Undo" })).toBeTruthy()
+  })
+
+  it("Undo takes the next officer off and opens step 1 again; naming the same name brings the same person back", () => {
+    rolePage(fresh())
+    fireEvent.change(screen.getByLabelText("Their name"), { target: { value: "Taylor Example" } })
+    fireEvent.change(screen.getByLabelText("Email"), { target: { value: "taylor@example.test" } })
+    fireEvent.click(screen.getByRole("button", { name: "Name" }))
+    fireEvent.click(within(screen.getByTestId("step-name")).getByRole("button", { name: /Step 1/ }))
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }))
+    expect(stateOf("name")).toBe("Your step")
+    // The dropped name and email are free again: no "already has this name" or "already uses this email".
+    fireEvent.change(screen.getByLabelText("Their name"), { target: { value: "Taylor Example" } })
+    fireEvent.change(screen.getByLabelText("Email"), { target: { value: "taylor@example.test" } })
+    expect(screen.queryByText(/already/)).toBeNull()
+    expect((screen.getByRole("button", { name: "Name" }) as HTMLButtonElement).disabled).toBe(false)
   })
 
   it("the lead can open step 5 early: the tasks that will move and the blockers under a disabled button", () => {
@@ -204,13 +219,18 @@ describe("Handover role page", () => {
     expect(screen.getByRole("link", { name: "Leave tips in Playbook" }).getAttribute("href")).toBe("/playbook")
     expect(stateOf("read")).toBe("Waiting on Taylor")
     expect(screen.queryByRole("button", { name: "Name" })).toBeNull()
-    expect(screen.queryByRole("button", { name: "Change next officer" })).toBeNull()
+    // Their own role (2026-12-12): they may take the choice back, in step 1.
+    fireEvent.click(within(screen.getByTestId("step-name")).getByRole("button", { name: /Step 1/ }))
+    expect(screen.getByRole("button", { name: "Undo" })).toBeTruthy()
   })
 
-  it("outgoing officer before naming: waits on the president", () => {
+  it("outgoing officer before naming: may name their own successor (Juanxi 2026-12-12)", () => {
     rolePage(as(fresh(), "maya"))
-    expect(stateOf("name")).toBe("Waiting on Alex")
-    expect(screen.getByText("Waiting on Alex to name the next officer.")).toBeTruthy()
+    expect(stateOf("name")).toBe("Your step")
+    expect(screen.getByRole("button", { name: "Name" })).toBeTruthy()
+    cleanup()
+    rolePage(as(fresh(), "sam"))
+    expect(screen.queryByRole("button", { name: "Name" })).toBeNull()
   })
 
   it("next officer: step 2 is theirs and shows their learning step; no board link", async () => {

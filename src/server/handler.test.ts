@@ -358,6 +358,37 @@ describe("club API", () => {
     expect((await call(db, "me", "t-casey")).body).toMatchObject({ clubs: [{ clubId, personId: "p-c-vpf", isAdmin: false }] })
   })
 
+  it("lets the named next officer join through their own link, only with the invited email (2026-12-12)", async () => {
+    const { db, clubId } = await withClub()
+    const name: Action = { type: "handoffAction", action: { kind: "setIncoming", roleId: "c-vpf", successor: { kind: "new", name: "Taylor Example", email: "taylor@example.test" } } }
+    expect(((await call(db, "actions", "t-pres", { clubId, actions: [name] })).body as ActionsResponse).refused).toEqual([])
+    const taylor = db.clubs.get(clubId)!.state.people.find(p => p.incomingFor === "c-vpf")!.id
+    // The seat list stays the officers' only: the next officer's seat is joined through their own link.
+    const seats = (await call(db, "seats", null, undefined, { invite: INVITE })).body as { seats: { personId: string }[] }
+    expect(seats.seats.map(s => s.personId)).not.toContain(taylor)
+    // Another account with the link is refused; the invited email joins as the next officer.
+    expect((await call(db, "join", "t-other", { invite: INVITE, person: taylor })).body).toMatchObject({ reason: "wrong_account" })
+    const joined = await call(db, "join", "t-taylor", { invite: INVITE, person: taylor })
+    expect(joined.status).toBe(200)
+    const snap = (joined.body as { snapshot: ClubSnapshot }).snapshot
+    expect(snap.personId).toBe(taylor)
+    expect(snap.state.handoffRoles.find(h => h.roleId === "c-vpf")?.incomingId).toBe(taylor)
+  })
+
+  it("a next officer named without an email joins with any account; after Undo the link stops working", async () => {
+    const { db, clubId } = await withClub()
+    const name: Action = { type: "handoffAction", action: { kind: "setIncoming", roleId: "c-doe", successor: { kind: "new", name: "Riley Example" } } }
+    await call(db, "actions", "t-pres", { clubId, actions: [name] })
+    const riley = db.clubs.get(clubId)!.state.people.find(p => p.incomingFor === "c-doe")!.id
+    const undo: Action = { type: "handoffAction", action: { kind: "clearIncoming", roleId: "c-doe" } }
+    expect(((await call(db, "actions", "t-pres", { clubId, actions: [undo] })).body as ActionsResponse).refused).toEqual([])
+    expect((await call(db, "join", "t-riley", { invite: INVITE, person: riley })).status).toBe(400)
+    await call(db, "actions", "t-pres", { clubId, actions: [name] })
+    const again = db.clubs.get(clubId)!.state.people.find(p => p.incomingFor === "c-doe")!.id
+    expect(again).not.toBe(riley)
+    expect((await call(db, "join", "t-anyone", { invite: INVITE, person: again })).status).toBe(200)
+  })
+
   it("returns the joined member's current projection after a concurrent role change", async () => {
     const { db, clubId } = await withClub()
     const lookup = db.clubByInvite.bind(db)

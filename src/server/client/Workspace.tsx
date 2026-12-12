@@ -16,6 +16,7 @@ import type { ClubApi } from "./api"
 import { fill, serverCopy as c } from "./copy"
 import { playbookImportClient, type ImportRequest } from "./playbookImport"
 import { playbookCommunityClient } from "./playbookCommunity"
+import { handoverInviteClient } from "./handoverInvite"
 import { ClubSync, POLL_MS, type SyncStatus } from "./sync"
 import "../../styles/index.css"
 
@@ -84,6 +85,7 @@ export function Workspace({ state, sync, email, importRequest, communityRequest,
   const session = useMemo(() => ({ email, menu: <AccountMenu email={email} onSignOut={onSignOut} />, test: sync, taskFiles: sync, assignmentMail: sync, submissionHistory: sync.submissionHistory,
     ...(importRequest ? { playbookImport: playbookImportClient(importRequest, () => sync.actingAs ? null : sync.clubId, () => sync.refresh()) } : {}),
     ...(communityRequest ? { playbookCommunity: playbookCommunityClient(communityRequest, () => sync.actingAs ? null : sync.clubId) } : {}),
+    ...(communityRequest ? { handoverInvite: handoverInviteClient(communityRequest, sync) } : {}),
   }), [email, onSignOut, sync, importRequest, communityRequest])
   if (closed) return <AuthLayout title={status.kind === "signin" ? c.sync.signin : c.sync.removed}>
     <button type="button" className="btn btn-primary server-submit" onClick={onSignOut}>

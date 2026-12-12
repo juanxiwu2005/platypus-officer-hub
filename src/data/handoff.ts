@@ -3,7 +3,7 @@ import { demoEmail } from "./structure"
 import { validDate } from "../lib/commands"
 import { handoffDates, applySchedule } from "../engine/schedule"
 import { addNotices } from "./taskWorkflow"
-import { handoverLeadId, handoverLearning, mayNameSuccessor, meetingDone } from "../lib/handoverSteps"
+import { handoverLeadId, handoverLearning, mayManageHandover, mayNameSuccessor, meetingDone } from "../lib/handoverSteps"
 import { checklistItems, checklistSnapshot, copyChanges, keepTicks, mayAddChecklist, mayTickChecklist, sanitizeHandoverChecklist, updatedCopy } from "../lib/handoverChecklist"
 import { can } from "./capabilities"
 import { recordCompletedPresidentHandoff } from "./presidentHandoff"
@@ -37,13 +37,15 @@ export function changeHandoff(s:DemoState,a:HandoffAction):DemoState{
  // Every action but the next officer's confirmation is the role's handover lead's (decision 7), not the vice president's for other roles.
  const leads=(roleId:string)=>!!s.viewerId&&handoverLeadId(s,roleId)===s.viewerId
  const update=(patch:object)=>({...s,handoffRoles:s.handoffRoles.map(r=>r===record?{...r,...patch}:r)})
- if(a.kind==="startRole")return leads(a.roleId)?openRole(s,a.roleId)??s:s
+ // Starting, naming, changing the next officer and the invitation belong to whoever may manage the role's handover (2026-12-12).
+ const manages=(roleId:string)=>mayManageHandover(s,roleId)
+ if(a.kind==="startRole")return manages(a.roleId)?openRole(s,a.roleId)??s:s
  // Naming, and leaving a role open with nobody named (the lead's separate decision, with no step gates), work for any role, with or
  // without a season: the role's record (and a one-role season) is opened in the same action. A refused action leaves the state
  // exactly as it was, without the record it would have opened.
  const vacant=a.kind==="complete"&&a.successor?.kind==="vacant"&&!record?.incomingId
  if(a.kind==="setIncoming"||vacant){
-  // Nobody names themself; for the President role only the president names the vice president (amendment §1.7a).
+  // Nobody names themself; only the president manages the President role (2026-12-12).
   if(a.kind==="setIncoming"?!mayNameSuccessor(s,a.roleId,a.successor.kind==="existing"?a.successor.personId:null):!leads(a.roleId))return s
   const opened=record&&!record.completed&&s.handoff?s:openRole(s,a.roleId)
   const rec=opened?.handoffRoles.find(h=>h.roleId===a.roleId)
@@ -81,13 +83,13 @@ export function changeHandoff(s:DemoState,a:HandoffAction):DemoState{
  // Only the lead can record an invitation for a new next officer before the handover is done.
  if(a.kind==="invite"){
   const p=s.people.find(x=>x.id===record.incomingId)
-  if(!leads(record.roleId)||record.completed||!p||p.incomingFor!==record.roleId||p.invitationConfirmedOn===s.today)return s
+  if(!manages(record.roleId)||record.completed||!p||p.incomingFor!==record.roleId||p.invitationConfirmedOn===s.today)return s
   return {...s,people:s.people.map(x=>x===p?{...x,invitationConfirmedOn:s.today}:x)}
  }
  // The reading, read-back, shadow task, one-on-one and club checklist belonged to the person no longer named; the next one starts
  // clean (naming copies the template again). Questions they raised stay for the outgoing officer.
  if(a.kind==="clearIncoming"){
-  if(!leads(record.roleId)||record.completed||!record.incomingId)return s
+  if(!manages(record.roleId)||record.completed||!record.incomingId)return s
   const {meeting:_meeting,checklist:_checklist,...rest}=record
   return {...s,handoffRoles:s.handoffRoles.map(r=>r===record?{...rest,incomingId:null,reading:{},readBack:null,shadowNodeId:null}:r)}
  }
@@ -204,6 +206,10 @@ export function invitationEmailProblem(s:DemoState,raw:string):string|null{
  if(email.length>254||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))return "Enter an email address, for example name@example.org."
  if(s.people.some(p=>p.email.trim().toLowerCase()===email))return "Someone in the club already uses this email."
  return null
+}
+/** Whether Platypus can email this address: the fictional example.org address a new officer gets without one does not count. */
+export function invitableEmail(email:string|undefined):email is string{
+ return typeof email==="string"&&email.trim().length<=254&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())&&!/@example\.org$/i.test(email.trim())
 }
 /** A fictional example.org address for a new officer, distinct from everyone's (Settings requires one). */
 function uniqueDemoEmail(s:DemoState,name:string):string{

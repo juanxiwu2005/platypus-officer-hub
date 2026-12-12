@@ -335,3 +335,13 @@ The [round 3 record](ACCEPTANCE_ROUND_3.md) tracks the approved chart, onboardin
 - Delete Workflow is recoverable from workflow management. An existing event can continue to use its pinned version.
 - Current members can submit handoff material. The actual current President can publish reviewed experiences and undo a publication. Undo withdraws the experiences from the active Playbook and retains the original in the club’s private archive.
 - Run independent worktrees, merge the changes, resolve the senior reviewer’s findings and pass the work-branch tests and key acceptance flows before updating Preview 24.
+
+## §16 Handover permissions, Undo and the invitation email (Juanxi, 2026-12-12)
+
+- Everyone may name a successor for their own role. They may manage the handover only of their own role, roles that report to it (at any depth) and roles on a team they lead.
+- The President may manage every role's handover, including the President role. Nobody else may manage the President role's handover; the vice president no longer stands in for it (this replaces the vice-president rule of §1.7a).
+- Planning and marking the one-on-one (step 4) and confirming the handover (step 5) stay with the President. Only the President is counted on to name a successor, so naming adds no badge or home card for anyone else.
+- After naming, the role has an **Undo**. Undo removes the named person; their old link stops working, and naming them again makes a new link.
+- After naming someone with an email, a popup asks "Send email invitation to ...?" with Send and Cancel. Send makes the server email the link through Resend; the browser never sends it. The switch is `PLATYPUS_HANDOVER_EMAIL=on`, with the same sender, allowlist and subject prefix as the assignment email. A test club sends only to the allowlist. The server allows one invitation per person per day and enforces these permissions.
+- The named next officer's link (`#/join?invite=...&person=...`) joins them as that person, only with the account whose email the invitation went to when a real email is on file. The seat list still shows current officers only. The database part is `supabase/migrations/20261212020000_join_named_successor.sql`, which needs Juanxi's yes before it is applied to the hosted project.
+

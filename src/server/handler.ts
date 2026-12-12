@@ -3,14 +3,16 @@ import "../data/runFlow" // Register the event editor reducer in this server ent
 import type { DemoState } from "../data/types"
 import type { TestToolKind } from "../data/store"
 import type { ActionsResponse, BootstrapResponse, ClubError, ClubErrorReason, ClubSnapshot, LoadResponse, MeResponse, SeatsResponse, TestToolResponse } from "./contract"
-import { actorFor, applyForPerson, catchUpToday, claimableSeat, dateIn, DEFAULT_TIME_ZONE, mayTestViewAs, mayUseTestTools, moveClubClock, newClub, personalize, rebuildClub, validActions, type Actor, type TestGate } from "./core"
+import { actorFor, applyForPerson, catchUpToday, claimableSeat, dateIn, joinableSeat, namedSuccessorRole, DEFAULT_TIME_ZONE, mayTestViewAs, mayUseTestTools, moveClubClock, newClub, personalize, rebuildClub, validActions, type Actor, type TestGate } from "./core"
 import type { SubmissionHistoryFile, SubmissionHistoryPage } from "../taskDetails/contracts"
 import { validAttachment } from "../taskDetails/data"
+import { invitableEmail } from "../data/handoff"
 import { fallbackHistorySource, HISTORY_PAGE_SIZE, historyAuthority, memberReadScope, parseHistoryRead, type HistoryRead, type HistorySource } from "./taskSubmissionHistory"
 import { mutationHash, mutationReceipt, withMutationReceipt, withoutMutationReceipts } from "./mutations"
 import { allowsStagedTaskFile, requestedTaskFiles, type TaskFilesDb } from "./taskFiles"
 import { fallbackTaskExportSource, parseTaskExportRead, type TaskExportRead, type TaskExportSource } from "./personalTaskExport"
 import { PERSONAL_TASK_EXPORT_PAGE_SIZE, type PersonalTaskExportPage } from "../taskDetails/personalExportContracts"
+import { handleHandoverInvite, type HandoverInviteMail } from "./handoverInvite"
 
 /**
  * /api/club/* without the network (server migration step 1). netlify/functions/club.mts reads the request and passes the
@@ -59,6 +61,8 @@ export interface ClubDb {
   taskFiles?: TaskFilesDb
   taskFileUploads?: boolean
   assignmentEmail?: boolean
+  /** Sends a named next officer their handover invitation (POST /handover-invite); absent while email is not set up. */
+  handoverInviteMail?: HandoverInviteMail
   /** The account an access token belongs to, or null when the token is missing, expired or not valid. */
   userFromToken(token: string): Promise<{ id: string; email: string | null } | null>
   memberships(userId: string): Promise<(MemberRow & { name: string })[]>
@@ -95,7 +99,7 @@ export interface ClubDb {
 
 export interface Reply { status: number; body: unknown }
 
-export type ClubOp = "me" | "bootstrap" | "load" | "task_submissions" | "personal_task_export" | "actions" | "create" | "join" | "seats" | "test_reset" | "test_fresh" | "test_clock"
+export type ClubOp = "me" | "bootstrap" | "load" | "task_submissions" | "personal_task_export" | "actions" | "create" | "join" | "seats" | "handover_invite" | "test_reset" | "test_fresh" | "test_clock"
 
 const MESSAGES: Record<ClubErrorReason, string> = {
   signin: "Sign in again to continue.",
@@ -109,8 +113,16 @@ const MESSAGES: Record<ClubErrorReason, string> = {
   export_changed: "Your club data or access changed. Start the export again.",
   unavailable: "The club could not be reached. Try again in a moment.",
   not_allowed: "Test tools are not switched on for this club.",
+  wrong_account: "This invitation was sent to a different email. Sign in with the email that got the invitation, or ask the president to name you again.",
 }
-const STATUS: Record<ClubErrorReason, number> = { signin: 401, not_member: 403, invalid: 400, seat_taken: 409, already_member: 409, already_in_other_club: 409, busy: 409, history_changed: 409, export_changed: 409, unavailable: 503, not_allowed: 403 }
+const STATUS: Record<ClubErrorReason, number> = { signin: 401, not_member: 403, invalid: 400, seat_taken: 409, already_member: 409, already_in_other_club: 409, busy: 409, history_changed: 409, export_changed: 409, unavailable: 503, not_allowed: 403, wrong_account: 403 }
+
+/** Whether the signed-in account may take a named next officer's seat: always when no real email is on file for them. */
+function sameInvitee(state: DemoState, personId: string, email: string | null): boolean {
+  const onFile = state.people.find(p => p.id === personId)?.email?.trim() ?? ""
+  if (!invitableEmail(onFile)) return true
+  return !!email && email.trim().toLowerCase() === onFile.toLowerCase()
+}
 
 export const fail = (reason: ClubErrorReason): Reply => ({ status: STATUS[reason], body: { ok: false, reason, message: MESSAGES[reason] } satisfies ClubError })
 const ok = (body: unknown): Reply => ({ status: 200, body })
@@ -139,6 +151,10 @@ const gateFor = (req: ClubRequest, row: Pick<ClubRow, "is_test"> | null): TestGa
 export async function handleClub(req: ClubRequest, db: ClubDb): Promise<Reply> {
   // The seat list needs no account: a person opening an invite link picks their seat before they sign up.
   if (req.op === "seats") return openSeats(req, db)
+  // Its own checks and replies (src/server/handoverInvite.ts), with this file's save and snapshot.
+  if (req.op === "handover_invite") return handleHandoverInvite(req, db, db.handoverInviteMail ?? null, {
+    save: (clubId, change, audit) => saveWith(db, clubId, change, req.now, () => audit),
+  })
   const user = req.token ? await db.userFromToken(req.token) : null
   if (!user) return fail("signin")
   const note = (personId: string, actions: string[], actor: Actor): AuditNote =>
@@ -263,7 +279,9 @@ export async function handleClub(req: ClubRequest, db: ClubDb): Promise<Reply> {
       const invite = typeof body?.invite === "string" ? body.invite : "", person = typeof body?.person === "string" ? body.person : ""
       if (!UUID.test(invite) || !person || person.length > 100) return fail("invalid")
       const club = await db.clubByInvite(invite)
-      if (!club || !claimableSeat(club.state, person)) return fail("invalid")
+      if (!club || !joinableSeat(club.state, person)) return fail("invalid")
+      // A named next officer's seat goes only to the account the invitation was emailed to, when a real address is on file.
+      if (namedSuccessorRole(club.state, person) && !sameInvitee(club.state, person, user.email)) return fail("wrong_account")
       // One club per account: a member of this club keeps already_member (from join_club); any other club is refused here first,
       // and again by join_club in the same transaction as the insert.
       const clubs = await db.memberships(user.id)
@@ -402,6 +420,8 @@ function snapshot(row: Pick<ClubRow, "id" | "version" | "state" | "is_test">, ac
     ...(mayUseTestTools(row.state, personId, gate) ? { testTools: true } : {}),
     ...(db.taskFiles ? { taskFiles: true, taskFileUploads: db.taskFileUploads === true } : {}),
     ...(db.assignmentEmail && !row.is_test && !actingAs ? { assignmentEmail: true } : {}),
+    // A test club sends only while the test address list is set (handoverInvite.ts refuses otherwise).
+    ...(db.handoverInviteMail && (!row.is_test || db.handoverInviteMail.allowlist) && !actingAs ? { handoverEmail: true } : {}),
   }
 }
 

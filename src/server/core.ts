@@ -208,6 +208,22 @@ export function claimableSeat(state: DemoState, personId: string): boolean {
   return Boolean(person && isOfficer(person))
 }
 
+/**
+ * The open handover a named next officer joins into (Juanxi 2026-12-12): the person must be the successor named on an open
+ * handover record for their role. Such a seat is joined only through its own link (`person=`), never offered in the seat list.
+ */
+export function namedSuccessorRole(state: DemoState, personId: string): string | null {
+  const person = state.people.find(p => p.id === personId)
+  if (!person || person.leftOn || !person.incomingFor) return null
+  const record = state.handoffRoles.find(h => h.roleId === person.incomingFor && !h.completed && h.incomingId === personId)
+  return record ? record.roleId : null
+}
+
+/** Whether the join link may claim `personId`: a current officer, or the next officer named on an open handover. */
+export function joinableSeat(state: DemoState, personId: string): boolean {
+  return claimableSeat(state, personId) || namedSuccessorRole(state, personId) !== null
+}
+
 export type NewClub = { ok: true; state: DemoState; personId: string; name: string; invite: string } | { ok: false }
 
 /**

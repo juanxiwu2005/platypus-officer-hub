@@ -38,6 +38,15 @@ Server side (2026-12-12, approved by Juanxi): `supabase/migrations/2026121200000
 - `src/components/playbook/useCommunity.ts`, `src/components/playbook/CommunityReview.tsx`, `src/test/playbookCommunityServer.test.tsx`
 - small additions in `src/server/client/api.ts`, `src/server/session.ts`, `src/server/client/ServerRoot.tsx` and `src/server/client/Workspace.tsx` (the `playbookCommunity` client only)
 
+### Handover thread (from 2026-12-12)
+
+A Claude thread (handover fixes and the demo-leftover audit) owns the handover permissions, Undo, the invitation email and the named next officer's join. Its work is held for the joint push Juanxi asked for. It owns:
+
+- `src/lib/handoverSteps.ts`, the permission parts of `src/data/handoff.ts`, `src/pages/handover/RolePage.tsx`
+- `src/server/handoverInvite.ts`, `netlify/lib/handoverInviteMail.mts`, `src/server/client/handoverInvite.ts`, `supabase/migrations/20261212020000_join_named_successor.sql`
+- `joinableSeat` and `namedSuccessorRole` in `src/server/core.ts`, the handoff branch of `ServerRoot.joinSeat` (after the onboarding branch lands)
+- small additions in `src/server/handler.ts` (`handover_invite`, the join check, `wrong_account`), `netlify/functions/club.mts`, `src/server/contract.ts`, `src/server/client/sync.ts`, `src/server/session.ts`, `src/server/client/Workspace.tsx` (the `handoverInvite` client only) and `canInvite` in `src/server/memberView.ts`
+
 ## Where things are
 
 | Thing | Value |

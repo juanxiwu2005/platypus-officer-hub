@@ -9,9 +9,10 @@ import { handleTaskFile } from "../../src/server/taskFiles.ts"
 import { boundedBody } from "../lib/playbookImportStorage.mts"
 import { supabaseTaskFiles } from "../lib/taskFileStorage.mts"
 import { assignmentEmailConfig } from "../lib/assignmentEmail.mts"
+import { handoverInviteMail } from "../lib/handoverInviteMail.mts"
 
 /**
- * Shared club storage (server migration step 1, docs/server-migration/PLAN.md): /api/club/me, /bootstrap, /load, /actions, /create, /join, /seats,
+ * Shared club storage (server migration step 1, docs/server-migration/PLAN.md): /api/club/me, /bootstrap, /load, /actions, /create, /join, /seats, /handover-invite,
  * and the test tools /api/club/test/reset, /test/fresh and /test/clock (DECISIONS.md §10; off unless PLATYPUS_TEST_TOOLS=on).
  * Every request but /seats needs the Supabase access token of a signed-in account; src/server/handler.ts checks membership and runs
  * the app's rules as that person. Disabled (503) until SUPABASE_URL and SUPABASE_SECRET_KEY are set.
@@ -26,6 +27,7 @@ const OPS: Record<string, { op: ClubOp; method: "GET" | "POST" }> = {
   create: { op: "create", method: "POST" },
   join: { op: "join", method: "POST" },
   seats: { op: "seats", method: "GET" },
+  "handover-invite": { op: "handover_invite", method: "POST" },
   "test/reset": { op: "test_reset", method: "POST" },
   "test/fresh": { op: "test_fresh", method: "POST" },
   "test/clock": { op: "test_clock", method: "POST" },
@@ -54,6 +56,7 @@ export default async (req: Request, context?: Context) => {
     const assignmentEmail = !!assignmentEmailConfig()
     const db = supabaseClubDb(config, { testTools: testTools || assignmentEmail })
     db.assignmentEmail = assignmentEmail
+    db.handoverInviteMail = handoverInviteMail() ?? undefined
     db.taskFileUploads = process.env[TASK_FILES_ENV] === "on"
     if (db.taskFileUploads || process.env[TASK_FILE_READS_ENV] === "on") db.taskFiles = supabaseTaskFiles(config)
     if (fileRoute) {
@@ -101,4 +104,4 @@ export default async (req: Request, context?: Context) => {
   }
 }
 
-export const config: Config = { path: ["/api/club/me", "/api/club/bootstrap", "/api/club/load", "/api/club/task-submissions", "/api/club/personal-task-export", "/api/club/actions", "/api/club/create", "/api/club/join", "/api/club/seats", "/api/club/test/reset", "/api/club/test/fresh", "/api/club/test/clock", "/api/club/task-files"] }
+export const config: Config = { path: ["/api/club/me", "/api/club/bootstrap", "/api/club/load", "/api/club/task-submissions", "/api/club/personal-task-export", "/api/club/actions", "/api/club/create", "/api/club/join", "/api/club/seats", "/api/club/handover-invite", "/api/club/test/reset", "/api/club/test/fresh", "/api/club/test/clock", "/api/club/task-files"] }
