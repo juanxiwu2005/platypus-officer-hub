@@ -204,8 +204,20 @@ const tasksCard = (s: DemoState, viewerId: string, scope: TaskScope, limit: numb
 /** The local answers that load with their first question (assistantLocal.ts), outside the startup bundle. */
 const local = () => import("./assistantLocal")
 
+/**
+ * The Playbook question a message asks (playbookAskMatch.ts, loaded on first use), as an Ask focus. A message the app reads as a
+ * change (assign, add a task, ...) is never matched: it keeps its own path.
+ */
+async function matchedPlaybook(t: string, s: DemoState): Promise<Extract<Focus, { kind: "playbook-question" }> | null> {
+  if (parseCommand(t, commandContext(s)).some(op => op.op !== "answer_question")) return null
+  const match = (await import("./playbookAskMatch")).matchPlaybookAsk(s, t)
+  return match ? { kind: "playbook-question", id: match.questionId, title: match.question, playbookQuestion: match } : null
+}
+
 async function ruleReply(question: string, s: DemoState, signal?: AbortSignal, alreadyAsked = false): Promise<Reply> {
   let answer: Pick<RuleAnswer, "inScope" | "answer" | "citations" | "model" | "provider">, label: string
+  // The AI answered but found no checked source: say so, instead of calling the AI unavailable (2026-12-12).
+  let noSource = false
   try {
     if (!s.aiEnabled || alreadyAsked) throw new Error("Use the local rule book")
     // Legacy R01–R16 questions retain their deterministic renderer. Everything else is searched in the
@@ -215,14 +227,14 @@ async function ruleReply(question: string, s: DemoState, signal?: AbortSignal, a
       answer = groundedAnswer({ ...r, confidence: 1 }, r.model, r.provider)
     } else {
       const r = await callApi<PolicyAnswer>("/policy-answer", { question }, aiWaitMs(), signal)
-      if (!r.inScope || !r.answer || !r.citations.length) throw new Error("No grounded policy answer")
+      if (!r.inScope || !r.answer || !r.citations.length) { noSource = true; throw new Error("No grounded policy answer") }
       answer = r
     }
     label = `AI checked policy sources · ${answer.provider ?? "provider"}`
   } catch {
     const ids = keywordRules(question)
     answer = groundedAnswer({ inScope: ids.length > 0, confidence: 1, citations: ids }, null)
-    label = !s.aiEnabled ? "Matched by keywords · AI off" : signal?.aborted ? "Matched by keywords · AI stopped" : "Matched by keywords · AI unavailable"
+    label = !s.aiEnabled ? "Matched by keywords · AI off" : signal?.aborted ? "Matched by keywords · AI stopped" : noSource ? "Matched by keywords · AI found no checked source" : "Matched by keywords · AI unavailable"
   }
   return { cards: [{ kind: "rule", question, answer: answer.answer, citations: answer.citations, inScope: answer.inScope, label }], source: label }
 }
@@ -345,11 +357,14 @@ export async function respond(text: string, s: DemoState, viewerId: string, focu
   // Asked from a Playbook question (Ask AI on its row): the message goes to /api/chat first, with the question's context as
   // `playbookQuestion`, so the assistant sees the club's answers. With AI off, or when the AI has nothing, the usual answers below
   // apply unchanged (a rule question still gets the rule book's keyword answer).
-  const askedPlaybook = focus?.kind === "playbook-question" && s.aiEnabled
+  // A question that matches one in the club's Playbook or the ASU community library (typed, or put here by Ask AI on a community
+  // row) gets that question's answers too, so the AI answers from the Playbook rather than only the rule book (2026-12-12).
+  const playbookFocus = focus?.kind === "playbook-question" ? focus : s.aiEnabled ? await matchedPlaybook(t, s) : null
+  const askedPlaybook = !!playbookFocus && s.aiEnabled
   let miss: AiMiss | undefined
   if (askedPlaybook) {
     try {
-      const ai = await aiReply(t, s, viewerId, focus, page, history, { rethrow: true, signal })
+      const ai = await aiReply(t, s, viewerId, playbookFocus, page, history, { rethrow: true, signal })
       if (ai?.cards.length) return ai
     } catch (e) {
       if (wasStopped(e)) return { cards: [textCard(`Stopped. ${HELP}`)], source: STOPPED_SOURCE }

@@ -8,7 +8,7 @@ import { SHARED_POOL } from "../../src/data/sharedPool.ts"
 import { aiSnapshot, formSnapshot, knownDates } from "../../src/lib/aiContext.ts"
 import { cleanData, contextFrom } from "../lib/clean.mts"
 import { cleanPlaybookAsk } from "../../src/lib/playbookAskWire.ts"
-import { playbookAskContext } from "../../src/lib/playbookAsk.ts"
+import { isClubQuestion, playbookContextById } from "../../src/lib/playbookAskMatch.ts"
 import { aiAccess } from "../lib/aiAccess.mts"
 
 /**
@@ -43,10 +43,14 @@ export default async (req: Request) => {
     const history = (Array.isArray(body.history) ? body.history : []).slice(-6).map(h => ({ role: h?.role === "assistant" ? "assistant" : "user", text: str(h?.text, 400) })).filter(h => h.text)
     // Ask AI on a Playbook question: its context (src/lib/playbookAsk.ts), checked and capped, passed to the model as data only.
     // The prompt then answers from it alone, source by source (chatSystemFor; docs/feedback-fix/PLAYBOOK_ASK_INTERFACE.md).
-    // In server mode only the question id is taken from the browser; the context is rebuilt from the member's own club.
+    // In server mode only the question id is taken from the browser; the context is rebuilt from the member's own club, or from
+    // the ASU community library. A shared community question the server cannot rebuild keeps the browser's checked context: it is
+    // public library text, never the club's data, and a club question id is never taken from the browser.
     // Its dates are not added to allowedDates: the assistant may not write them as new facts.
     const asked = formOnly ? null : cleanPlaybookAsk(body.playbookQuestion)
-    const playbookQuestion = asked && server ? cleanPlaybookAsk(playbookAskContext(server, asked.questionId)) : asked
+    const playbookQuestion = asked && server
+      ? cleanPlaybookAsk(playbookContextById(server, asked.questionId)) ?? (isClubQuestion(server, asked.questionId) ? null : { ...asked, clubRules: [] })
+      : asked
     const user = formOnly
       ? { message, page: str(body.page, 40), focus, history, clubData: data }
       : { message, page: str(body.page, 40), focus, history, clubData: data, sharedPool: SHARED_POOL, rules: RULES.map(({ id, short, text }) => ({ id, short, text })), ...(playbookQuestion ? { playbookQuestion } : {}) }
