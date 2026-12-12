@@ -92,7 +92,7 @@ describe("club CRM", () => {
 
   it("organizations: unique names, owner-or-lead edits, interactions on an organization show in its timeline", () => {
     let s = base()
-    expect(reducer(s, { type: "addOrganization", name: "desert table catering (fictional)", orgType: "Vendor" })).toBe(s)
+    expect(reducer(s, { type: "addOrganization", name: "desert table catering", orgType: "Vendor" })).toBe(s)
     expect(reducer(as(s, "sam"), { type: "updateOrganization", id: "o-caterer", patch: { notes: "x" } })).toEqual(as(s, "sam"))
     expect(reducer(as(s, "maya"), { type: "updateOrganization", id: "o-caterer", patch: { notes: "Updated", tags: ["Food"] } }).organizations.find(o => o.id === "o-caterer")).toMatchObject({ notes: "Updated", tags: ["food"] })
     s = reducer(as(s, "sam"), { type: "logInteraction", input: { contactId: null, organizationId: "o-osl", date: "2026-10-21", kind: "meeting", summary: "Visited the office" } })

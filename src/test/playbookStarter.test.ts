@@ -118,7 +118,7 @@ describe("Playbook starter questions (contract item 5)", () => {
 
   it("leaves out lines with a leads-only contact's first or last name (whole word, any case), email or phone digits", () => {
     const s = base()
-    const sponsor = s.contacts.find(c => c.visibility === "leads")! // "Morgan Hale (fictional)"
+    const sponsor = s.contacts.find(c => c.visibility === "leads")! // "Morgan Hale"
     const withDetails: DemoState = { ...s, contacts: s.contacts.map(c => c.id === sponsor.id ? { ...c, email: "mh@sponsor.example.org", phone: "480 555 0199" } : c) }
     const lines = [
       "Ask Morgan about the banner.",
