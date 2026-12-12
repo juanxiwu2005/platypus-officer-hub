@@ -88,6 +88,18 @@ describe("personal preferences and invitations", () => {
     expect(saveProfile(s, "maya", p, s.org.inviteCode).people[1].remindAt).toBe("morning")
     const reset = reducer(s, { type: "reset" }); expect(saveProfile(reset, "maya", p, s.org.inviteCode)).toBe(reset)
   })
+  it("saves an officer's verified email and reminder-email consent, and a later save without it keeps the record", () => {
+    const s = { ...base(), viewerId: "maya" }, consent = { at: "2026-12-12T15:00:00.000Z", policyVersion: "1.1" }
+    const next = saveProfile(s, "maya", { ...profilePatch(s.people[1]), email: "maya.chen@asu.edu", channels: ["email"], reminderEmailConsent: consent })
+    const maya = next.people.find(p => p.id === "maya")!
+    expect(maya).toMatchObject({ email: "maya.chen@asu.edu", channels: ["email"], reminderEmailConsent: consent })
+    expect(profilePatch(maya).reminderEmailConsent).toEqual(consent)
+    const { reminderEmailConsent: _drop, ...withoutConsent } = profilePatch(maya)
+    void _drop
+    const later = saveProfile(next, "maya", { ...withoutConsent, careerGoal: "Audit" })
+    expect(later.people.find(p => p.id === "maya")!.reminderEmailConsent).toEqual(consent)
+    expect(saveProfile(s, "maya", { ...profilePatch(s.people[1]), reminderEmailConsent: { at: "soon", policyVersion: "1.1" } })).toBe(s)
+  })
   // DECISIONS §9 / §11.4: busy weeks are kept but no longer move dates.
   it("stores busy weeks without rescheduling, and keeps official deadlines fixed", () => {
     const s = { ...base(), viewerId: "maya" }; const patch = { ...profilePatch(s.people[1]), busyWeeks: ["2026-10-26"] }
@@ -104,8 +116,13 @@ describe("personal preferences and invitations", () => {
     expect(computeSchedule(off).nodes["e-night:usg"].latestStart).toBe(computeSchedule(s).nodes["e-night:usg"].latestStart)
     expect(computeSchedule(custom).nodes["e-night:usg"].latestStart).not.toBe(computeSchedule(off).nodes["e-night:usg"].latestStart)
   })
-  it("rejects real contact details, invalid times and non-Monday busy weeks", () => {
-    const p = profilePatch(base().people[0]); expect(validateProfile({ ...p, email: "real@gmail.com" })).toBeTruthy()
+  it("rejects malformed emails, real phone numbers, invalid times and non-Monday busy weeks", () => {
+    const p = profilePatch(base().people[0]); expect(validateProfile({ ...p, email: "real@gmail" })).toBeTruthy()
+    // A real address is accepted since the research study ended: server-mode officers save their verified account email.
+    expect(validateProfile({ ...p, email: "real@gmail.com" })).toBeNull()
+    expect(validateProfile({ ...p, reminderEmailConsent: { at: "2026-12-12T15:00:00.000Z", policyVersion: "1.1" } })).toBeNull()
+    expect(validateProfile({ ...p, reminderEmailConsent: { at: "yesterday", policyVersion: "1.1" } })).toBeTruthy()
+    expect(validateProfile({ ...p, reminderEmailConsent: { at: "2026-12-12T15:00:00.000Z", policyVersion: "" } })).toBeTruthy()
     expect(validateProfile({ ...p, phone: "480-123-4567" })).toBeTruthy(); expect(validateProfile({ ...p, phone: "+1 480-555-0100" })).toBeNull()
     expect(validateProfile({ ...p, busyWeeks: ["2026-10-22"] })).toBeTruthy()
     expect(validateProfile({ ...p, freeSlots: [{ day: 1, from: "20:00", to: "18:00" }] })).toBeTruthy()

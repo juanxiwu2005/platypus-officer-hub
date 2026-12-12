@@ -117,11 +117,13 @@ describe("saveDirectory", () => {
   })
   it("S5: a problem names the person and the field", () => {
     const s = base()
-    expect(directoryProblem(s, [{ id: "maya", email: "maya@gmail.com" }])).toEqual({ personId: "maya", field: "email", message: "Maya Chen: use an example.org demo email." })
+    expect(directoryProblem(s, [{ id: "maya", email: "maya@" }])).toEqual({ personId: "maya", field: "email", message: "Maya Chen: enter a valid email address." })
+    // Since the research study ended a real address is accepted (officer onboarding saves the verified account email).
+    expect(directoryProblem(s, [{ id: "maya", email: "maya@gmail.com" }])).toBeNull()
     expect(directoryProblem(s, [{ id: "sam", phone: "480-123-4567" }])).toMatchObject({ personId: "sam", field: "phone" })
     expect(directoryProblem(s, [{ id: "sam", asuId: "1234" }])).toMatchObject({ personId: "sam", field: "asuId" })
     expect(directoryProblem(s, [{ id: "sam", name: "Maya Chen" }])).toMatchObject({ personId: "sam", field: "name", message: expect.stringMatching(/^Maya Chen: another person/) })
-    expect(whyRefused(s, { type: "saveDirectory", entries: [{ id: "maya", email: "maya@gmail.com" }] })).toEqual({ reason: "invalid", message: "Maya Chen: use an example.org demo email." })
+    expect(whyRefused(s, { type: "saveDirectory", entries: [{ id: "maya", email: "maya at gmail.com" }] })).toEqual({ reason: "invalid", message: "Maya Chen: enter a valid email address." })
     expect(saveDirectory(s, [{ id: "ghost", name: "Nobody" }])).toBe(s)
   })
   it("changes only name, email, phone and ASU ID", () => {

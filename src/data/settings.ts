@@ -1,4 +1,4 @@
-import type { Channel, DemoState, Event, StepTemplate, Goal, LegacyReminderMode, OrgSettings, PermissionMap, Person, ReminderMode, Role, RoleFunction, WorkflowBranch, WorkflowTeam, WorkspaceConfig } from "./types"
+import type { Channel, DemoState, Event, StepTemplate, Goal, LegacyReminderMode, OrgSettings, PermissionMap, Person, ReminderEmailConsent, ReminderMode, Role, RoleFunction, WorkflowBranch, WorkflowTeam, WorkspaceConfig } from "./types"
 import { DEFAULT_REMINDER_MODE, isReminderMode } from "./reminderMode"
 import { MAX_DUTIES, MAX_ROLES, hasReportingLoop, orderRoles } from "./structure"
 import type { CommandOp } from "../lib/commands"
@@ -30,7 +30,7 @@ export type ClubDraft = { name: string; mission: string; goals: Goal[]; roles: R
  * A person's own preferences. Their one-off free and busy times (`availabilityOverrides`) are not part of it: Calendar sync and Meeting
  * time save those with saveAvailability, so a preferences autosave holding an older copy can never wipe them (S3, 2026-12-02).
  */
-export type ProfilePatch = Pick<Person, "name" | "email" | "phone" | "channels" | "remindAt" | "busyWeeks" | "careerGoal" | "interests" | "expectations" | "personalBufferDays" | "personalBufferEnabled" | "freeSlots" | "weeklyAvailabilityHistory" | "asuId">
+export type ProfilePatch = Pick<Person, "name" | "email" | "phone" | "channels" | "remindAt" | "busyWeeks" | "careerGoal" | "interests" | "expectations" | "personalBufferDays" | "personalBufferEnabled" | "freeSlots" | "weeklyAvailabilityHistory" | "asuId" | "reminderEmailConsent">
 /** The setup walkthrough's quick picks for days early, under their old name. The allowed range is CLUB_BUFFER_RANGE (settingsDefaults.ts). */
 export const BUFFER_CHOICES = CLUB_BUFFER_PRESETS
 /** The preferred channel goes first; the person's other channels stay, in their order (the channel picker shows only the first). */
@@ -75,13 +75,22 @@ export function validateRoles(roles: Role[], people: Person[]): string | null {
   return null
 }
 export const validPlanningNotes = (notes: unknown): notes is string => typeof notes === "string" && notes.length <= 2000
-const demoEmail = (email: unknown) => typeof email === "string" && /^[^\s@]+@example\.org$/i.test(email)
+/**
+ * Any well-formed email address. Until the research study ended (Juanxi, 2026-12-02) only example.org demo addresses were accepted;
+ * server-mode officers now save the verified email of their account (officer onboarding, 2026-12-12), so a real address is allowed.
+ */
+const validEmail = (email: unknown) => typeof email === "string" && email.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
+/** A reminder-email consent record: an ISO time and a policy version, or absent. */
+const validConsent = (consent: unknown) => consent === undefined || (!!consent && typeof consent === "object" && !Array.isArray(consent)
+  && typeof (consent as ReminderEmailConsent).at === "string" && (consent as ReminderEmailConsent).at.length <= 40 && !Number.isNaN(Date.parse((consent as ReminderEmailConsent).at))
+  && nonempty((consent as ReminderEmailConsent).policyVersion, 20))
 const demoPhone = (phone: unknown) => typeof phone === "string" && (!phone.replace(/[ ()+-]/g, "") || /^(1)?[2-9]\d{2}55501\d{2}$/.test(phone.replace(/[ ()+-]/g, "")))
 const demoAsuId = (asuId: unknown) => asuId === undefined || asuId === "" || (typeof asuId === "string" && /^9999\d{6}$/.test(asuId))
 export function validateProfile(p: ProfilePatch): string | null {
-  if (!nonempty(p.name, 80) || !demoEmail(p.email)) return "Enter a fictional name and an example.org demo email."
+  if (!nonempty(p.name, 80) || !validEmail(p.email)) return "Enter a name and a valid email address."
   if (!demoPhone(p.phone)) return "Leave the number blank or use a fictional US 555-01xx number."
   if (!demoAsuId(p.asuId)) return "Leave the ASU ID blank or use a fictional 10-digit one starting with 9999."
+  if (!validConsent(p.reminderEmailConsent)) return "Record when reminder emails were allowed."
   if (!Array.isArray(p.channels) || !p.channels.length || new Set(p.channels).size !== p.channels.length || p.channels.some(c => !["whatsapp", "sms", "email"].includes(c)) || !["morning", "evening"].includes(p.remindAt)) return "Choose a preferred channel and morning/evening reminder time."
   if (!Array.isArray(p.busyWeeks) || p.busyWeeks.length > 20 || p.busyWeeks.some(d => !validDate(d) || new Date(d + "T12:00:00Z").getUTCDay() !== 1)) return "Choose valid busy weeks, beginning on Monday."
   if (![p.careerGoal, p.interests, p.expectations].every(v => typeof v === "string" && v.length <= 500)) return "Keep each profile note under 500 characters."
@@ -233,7 +242,7 @@ export function directoryProblem(s: DemoState, entries: DirectoryEntry[]): { per
     const p = merged.find(x => x.id === e.id)!, who = before.name.trim() || "This officer"
     if (!nonempty(p.name, 80)) return { personId: p.id, field: "name", message: `${who}: enter a fictional name (up to 80 characters).` }
     if (merged.some(x => x.id !== p.id && typeof x.name === "string" && x.name.trim().toLowerCase() === p.name.trim().toLowerCase())) return { personId: p.id, field: "name", message: `${p.name.trim()}: another person already has this name. Use a distinct fictional name.` }
-    if (!demoEmail(typeof p.email === "string" ? p.email.trim() : p.email)) return { personId: p.id, field: "email", message: `${who}: use an example.org demo email.` }
+    if (!validEmail(typeof p.email === "string" ? p.email.trim() : p.email)) return { personId: p.id, field: "email", message: `${who}: enter a valid email address.` }
     if (!demoPhone(p.phone ?? "")) return { personId: p.id, field: "phone", message: `${who}: leave the phone blank or use a fictional US 555-01xx number.` }
     if (!demoAsuId(p.asuId)) return { personId: p.id, field: "asuId", message: `${who}: leave the ASU ID blank or use a fictional 10-digit one starting with 9999.` }
   }
@@ -504,7 +513,7 @@ export function saveProfile(s: DemoState, input: ProfileSaveAction | string, ful
   const { personId, patch } = action
   const person = s.people.find(p => p.id === personId)!
   const filled = action.fieldsOnly ? { ...profilePatch(person), ...defined(patch) } : action.patch
-  const clean: ProfilePatch = { asuId: filled.asuId ?? "", name: filled.name.trim(), email: filled.email.trim(), phone: filled.phone.trim(), channels: filled.channels, remindAt: filled.remindAt, busyWeeks: [...new Set(filled.busyWeeks)], careerGoal: filled.careerGoal, interests: filled.interests, expectations: filled.expectations, personalBufferDays: filled.personalBufferDays, personalBufferEnabled: filled.personalBufferEnabled, freeSlots: filled.freeSlots, weeklyAvailabilityHistory: filled.weeklyAvailabilityHistory ?? [] }
+  const clean: ProfilePatch = { asuId: filled.asuId ?? "", name: filled.name.trim(), email: filled.email.trim(), phone: filled.phone.trim(), channels: filled.channels, remindAt: filled.remindAt, busyWeeks: [...new Set(filled.busyWeeks)], careerGoal: filled.careerGoal, interests: filled.interests, expectations: filled.expectations, personalBufferDays: filled.personalBufferDays, personalBufferEnabled: filled.personalBufferEnabled, freeSlots: filled.freeSlots, weeklyAvailabilityHistory: filled.weeklyAvailabilityHistory ?? [], ...(filled.reminderEmailConsent ? { reminderEmailConsent: { at: filled.reminderEmailConsent.at, policyVersion: filled.reminderEmailConsent.policyVersion.trim() } } : {}) }
   const changed = action.fieldsOnly
     ? Object.fromEntries(Object.keys(defined(patch)).filter(key => Object.hasOwn(clean, key)).map(key => [key, clean[key as keyof ProfilePatch]]))
     : { ...clean, setupCompletedOn: s.today }
@@ -590,4 +599,4 @@ export function startWorkspace(s: DemoState, d: ClubDraft, rawEvent: unknown, ev
 }
 
 export const clubDraft = (s: DemoState): ClubDraft => structuredClone({ name: s.org.name, mission: s.org.mission, goals: s.org.goals, roles: s.roles, people: s.people, workspace: s.org.workspace })
-export const profilePatch = (p: Person): ProfilePatch => ({ name: p.name, email: p.email, phone: p.phone, channels: p.channels, remindAt: p.remindAt, busyWeeks: p.busyWeeks, careerGoal: p.careerGoal, interests: p.interests, expectations: p.expectations, personalBufferDays: p.personalBufferDays, personalBufferEnabled: p.personalBufferEnabled, freeSlots: p.freeSlots, weeklyAvailabilityHistory: p.weeklyAvailabilityHistory ?? [], asuId: p.asuId ?? "" })
+export const profilePatch = (p: Person): ProfilePatch => ({ name: p.name, email: p.email, phone: p.phone, channels: p.channels, remindAt: p.remindAt, busyWeeks: p.busyWeeks, careerGoal: p.careerGoal, interests: p.interests, expectations: p.expectations, personalBufferDays: p.personalBufferDays, personalBufferEnabled: p.personalBufferEnabled, freeSlots: p.freeSlots, weeklyAvailabilityHistory: p.weeklyAvailabilityHistory ?? [], asuId: p.asuId ?? "", ...(p.reminderEmailConsent ? { reminderEmailConsent: p.reminderEmailConsent } : {}) })

@@ -453,7 +453,14 @@ export interface Person {
   /** The current weekly template, effective from the newest availability-history date onward. */
   freeSlots: FreeSlot[]
   setupCompletedOn: string | null
+  /**
+   * The officer allowed Platypus to email them periodic task reminders (officer onboarding, 2026-12-12): when, and under which
+   * Privacy Policy version. Recorded once on the Invitation screen and saved with the profile on Done. Absent: never recorded
+   * (an older club, or a person who has not finished onboarding). Only the person themselves sees it (server/memberView.ts).
+   */
+  reminderEmailConsent?: ReminderEmailConsent
 }
+export interface ReminderEmailConsent { at: string; policyVersion: string }
 
 export type EventType = "speaker" | "social" | "workshop" | "meeting" | "fundraiser" | "offcampus"
 
