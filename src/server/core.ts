@@ -82,7 +82,8 @@ export function applyForPerson(state: DemoState, personId: string, actions: read
   // Teams: the same one-time migration as the browser's load (withWorkflowTeams), so both modes place roles alike (REVIEW §3).
   // The club rules too: a missing rule gets its default, the withdrawn "I review, then I send" becomes "I review, then Platypus sends",
   // and the reminder timeline is filled from the reminder limit (DECISIONS §7a, §7b). A follow-up left without its task is removed (followupLinks.ts).
-  let current: DemoState = { ...withoutOrphanFollowups(withWorkflowTeams(withPermissionMap(withStandardTemplateName(withOrgSettingsDefaults(state))))), viewerId: personId }
+  // The preset's tasks follow the team lead (withStandardTemplateName) once the teams are in place, as in the browser's load.
+  let current: DemoState = { ...withoutOrphanFollowups(withStandardTemplateName(withWorkflowTeams(withPermissionMap(withOrgSettingsDefaults(state))))), viewerId: personId }
   const refused: number[] = []
   const attachedIds: string[] = []
   actions.forEach((raw, index) => {

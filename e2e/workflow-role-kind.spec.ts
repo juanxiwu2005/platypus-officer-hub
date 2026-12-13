@@ -7,26 +7,26 @@ test.beforeEach(async ({ page }) => {
   await page.route("**/api/**", route => route.fulfill({ status: 503, json: { message: "Offline workflow role check" } }))
 })
 
-// The workflow editor explicitly separates team, role and conditions.
-test("changing the owner role preserves the chosen team, business branch and prerequisites", async ({ page }) => {
+// The workflow editor explicitly separates team, owner and conditions. A template names no person (Juanxi 2026-12-12): every
+// Platypus preset task follows its team lead, keeping its team, business branch and prerequisites.
+test("a preset task follows its team lead and keeps the chosen team, business branch and prerequisites", async ({ page }) => {
   await openWorkflow(page)
   const before = (await savedWorkflowStep(page, "contentCreation"))!
   const team = (await savedWorkflow(page)).teamMap!.stepTeams.contentCreation
+  expect(team).toBeTruthy()
+  expect(before).toMatchObject({ teamDefaultOwner: true })
+  expect(before.ownerRoleId ?? null).toBeNull()
   let panel = await openWorkflowStep(page, "contentCreation")
   await expect(panel.getByText(/^Fixed template rule/)).toBeVisible()
-  await panel.getByRole("combobox", { name: "Who does it (optional)", exact: true }).selectOption("r-events")
-  await expect.poll(async () => (await savedWorkflowStep(page, "contentCreation"))?.ownerRoleId).toBe("r-events")
-  const moved = (await savedWorkflowStep(page, "contentCreation"))!
-  expect(moved.placement).toEqual(before.placement)
-  expect(moved.cond).toBe(before.cond)
-  expect(moved.dependsOn).toEqual(before.dependsOn)
-  expect((await savedWorkflow(page)).teamMap!.stepTeams.contentCreation).toBe(team)
+  await expect(panel.getByRole("combobox", { name: /^Who does it/ })).toHaveCount(0)
+  await expect(panel.getByRole("button", { name: "Use team lead", exact: true })).toHaveCount(0)
+  await expect(panel).toContainText("Owner: picked when you create an event. The team lead is suggested.")
   await page.reload(); await page.getByRole("button", { name: "Event workflows", exact: true }).click()
   panel = await openWorkflowStep(page, "contentCreation")
-  await expect(panel.getByRole("combobox", { name: "Who does it (optional)", exact: true })).toHaveValue("r-events")
-  await panel.getByRole("combobox", { name: "Who does it (optional)", exact: true }).selectOption("r-mkt")
-  await expect.poll(async () => (await savedWorkflowStep(page, "contentCreation"))?.ownerRoleId).toBe("r-mkt")
-  expect((await savedWorkflowStep(page, "contentCreation"))?.dependsOn).toEqual(moved.dependsOn)
+  await expect(panel).toContainText("Owner: picked when you create an event. The team lead is suggested.")
+  const after = (await savedWorkflowStep(page, "contentCreation"))!
+  expect({ placement: after.placement, cond: after.cond, dependsOn: after.dependsOn }).toEqual({ placement: before.placement, cond: before.cond, dependsOn: before.dependsOn })
+  expect((await savedWorkflow(page)).teamMap!.stepTeams.contentCreation).toBe(team)
 })
 
 test("changing the condition under Advanced updates the saved category and marker", async ({ page }, info) => {

@@ -38,3 +38,22 @@ export function resolveTeamTaskOwners(s: DemoState, steps: readonly StepTemplate
     return { ...step, ownerRoleId: role?.id ?? null, ...(role ? { fn: role.fn } : {}) }
   })
 }
+
+/**
+ * Workflow templates are organized by team, and people are picked when an event is created (Juanxi 2026-12-12). So a template
+ * task on a team with no owner follows the team default in the new event. A fixed owner, including an older saved one, stays.
+ */
+export function withTeamDefaultForUnsetOwners(steps: readonly StepTemplate[], stepTeams: Readonly<Record<string, string>>): StepTemplate[] {
+  return steps.map(step => step.teamDefaultOwner || step.ownerRoleId || !stepTeams[step.key] ? step : { ...step, ownerRoleId: null, teamDefaultOwner: true as const })
+}
+
+/**
+ * Every task on a team follows the team default: the Team lead picked for that team when an event is created (Juanxi 2026-12-12,
+ * "switch them all to the team lead"). A fixed owner on such a task is dropped; its function stays. A task with no team keeps its
+ * owner. Returns the same array when nothing changes.
+ */
+export function withTeamDefaultOwners(steps: readonly StepTemplate[], stepTeams: Readonly<Record<string, string>>): StepTemplate[] {
+  const fixed = (step: StepTemplate) => !!stepTeams[step.key] && (!step.teamDefaultOwner || !!step.ownerRoleId)
+  if (!steps.some(fixed)) return steps as StepTemplate[]
+  return steps.map(step => fixed(step) ? { ...step, ownerRoleId: null, teamDefaultOwner: true as const } : step)
+}

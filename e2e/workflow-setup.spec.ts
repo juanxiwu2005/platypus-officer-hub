@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test"
 import { closeRail, noOverflow } from "./helpers"
 import { chartTitles, continueSetup, finishSetup, openConstitution, savedSetupDraft, setupToStart, setupToTeam } from "./setupHelpers"
 
-import { insertedKey, openAdvanced, openWorkflow, openWorkflowStep, readWorkflowState, savedWorkflow, savedWorkflowStep } from "./workflowLegacyHelpers"
+import { insertedKey, openWorkflow, openWorkflowStep, readWorkflowState, savedWorkflow, savedWorkflowStep } from "./workflowLegacyHelpers"
 
 test.beforeEach(async ({ page }) => {
   await page.route("**/api/health", r => r.fulfill({ json: { ok: true, configured: true, provider: "mock", model: "mock" } }))
@@ -21,19 +21,23 @@ test("setup uses the standard workflow and never requests planning-material AI",
   expect(workflowCalls).toBe(0)
 })
 
-test("Settings workflow preserves school dependencies, Undo, manual owners, versions and persistence", async ({ page }) => {
+test("Settings workflow preserves school dependencies, Undo, owners, versions and persistence", async ({ page }) => {
   const settings = await openWorkflow(page)
   let panel = await openWorkflowStep(page, "budget")
   await panel.getByLabel("Task name", { exact: true }).fill("Club budget")
   await panel.getByLabel("Days of work").fill("4")
-  await panel.getByLabel("Who does it").selectOption("r-fin")
+  // Templates name no person (Juanxi 2026-12-12): every preset task follows its team lead, so there is nothing to switch.
+  await expect(panel.getByLabel("Who does it")).toHaveCount(0)
+  await expect(panel).toContainText("Owner: picked when you create an event. The team lead is suggested.")
+  await expect(panel.getByRole("button", { name: "Use team lead", exact: true })).toHaveCount(0)
+  await expect.poll(async () => (await savedWorkflowStep(page, "budget"))?.teamDefaultOwner).toBe(true)
   await expect.poll(async () => (await savedWorkflowStep(page, "budget"))?.estDays).toBe(4)
   const keys = (await savedWorkflow(page)).steps.map(step => step.key)
   await closeRail(page)
   await settings.getByRole("button", { name: "Add task for Finance, T−30", exact: true }).click()
   const added = await insertedKey(page, keys)
-  await openAdvanced(page.getByTestId("workflow-builder-details"))
-  await expect(page.getByTestId("workflow-builder-details").getByLabel("Who does it")).toHaveValue("__team_default__")
+  await expect(page.getByTestId("workflow-builder-details")).toContainText("Owner: picked when you create an event. The team lead is suggested.")
+  expect((await savedWorkflowStep(page, added))?.teamDefaultOwner).toBe(true)
   await closeRail(page)
   await settings.getByRole("button", { name: "Undo edit", exact: true }).click()
   await expect.poll(async () => !!(await savedWorkflowStep(page, added))).toBe(false)
@@ -57,7 +61,7 @@ test("Settings workflow preserves school dependencies, Undo, manual owners, vers
   panel = await openWorkflowStep(page, "budget")
   await expect(panel.getByLabel("Task name", { exact: true })).toHaveValue("Club budget")
   await expect(panel.getByLabel("Days of work")).toHaveValue("4")
-  await expect(panel.getByLabel("Who does it")).toHaveValue("r-fin")
+  await expect(panel).toContainText("Owner: picked when you create an event. The team lead is suggested.")
   await closeRail(page)
   expect(await noOverflow(page)).toBeLessThanOrEqual(1)
 })
