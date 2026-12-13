@@ -79,13 +79,17 @@ What the merged code does against the live function (no migration needed):
 
 Applying Codex's migration later: it was `20261212030000_targeted_handover_invites.sql`, which sorts BEFORE the live
 `20261212185401`. Pushed as is, `supabase db push` would stop on it as out of order (with `--include-all` it would be applied
-after the live one anyway, since it is the unapplied one). It is renamed here to
-`supabase/migrations/20261213000000_targeted_handover_invites.sql` (body unchanged, a header explains), so a normal push applies
-it after the live migration and its `join_club` becomes the final definition. That is what the code expects once
-`handover_invite_seat` exists; the fallback then stops being used. Recommended safe path, only with Juanxi's yes: back up
-`join_club` again, apply `20261213000000` alone, check that `handover_invite_seat`, `reserve_handover_invite_mail` and
-`revoke_withdrawn_handover` exist in `pg_proc`, then walk a targeted join on Preview. Once applied, a pending next officer can no
-longer join through the club-wide code (their own link still works); that is Codex's intended behaviour.
+after the live one anyway, since it is the unapplied one). This branch first renamed it to `20261213000000`; at integration
+(December 13) it became `supabase/migrations/20261213015000_targeted_handover_invites.sql` (body unchanged, a header explains),
+so a normal push applies it after the live migration and after `20261213010000_reminder_email_delivery.sql` (Codex's
+`20261212020000`, renamed at integration). Order matters: `reserve_handover_invite_mail` inserts `notification_outbox` rows of
+kind `handover_invite`, which only the reminder migration's `notification_outbox_kind_check` admits; applied without it, every
+Platypus handover email would fail with a check violation. Its `join_club` becomes the final definition. That is what the code
+expects once `handover_invite_seat` exists; the fallback then stops being used. Recommended safe path, only with Juanxi's yes:
+back up `join_club` again, apply `20261213010000` (if not already applied) and then `20261213015000`, check that
+`handover_invite_seat`, `reserve_handover_invite_mail` and `revoke_withdrawn_handover` exist in `pg_proc`, then walk a targeted
+join on Preview. Once applied, a pending next officer can no longer join through the club-wide code (their own link still works);
+that is Codex's intended behaviour.
 
 ## Tests and checks
 
@@ -100,4 +104,4 @@ longer join through the club-wide code (their own link still works); that is Cod
 - Fresh-browser walk-through on Preview 24 once merged: name with an email, Send, join from the email as that address, land on
   the handover page, Undo hidden.
 - Demo mode has no Platypus-sent email (Gmail draft only), by design.
-- Applying `20261213000000` needs Juanxi's yes.
+- Applying `20261213015000` (after `20261213010000`) needs Juanxi's yes.

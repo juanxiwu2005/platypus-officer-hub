@@ -31,7 +31,7 @@ export async function sendHandoverInvitation(db: SupabaseConfig, mail: MailConfi
     })
   } catch (err) {
     if (!missingFunction(err)) throw err
-    // The hosted database does not have migration 20261213000000_targeted_handover_invites yet (docs/handoff/handover.md), so
+    // The hosted database does not have migration 20261213015000_targeted_handover_invites yet (docs/handoff/handover.md), so
     // there is no outbox row to reserve. The handler has already checked who may send and to which saved address; here we only
     // refuse a person whose seat is already taken. The provider's idempotency key keeps a retried press to one email per address
     // and club day. Such a send is not counted by the daily cap.

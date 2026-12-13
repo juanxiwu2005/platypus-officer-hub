@@ -37,10 +37,10 @@ The held detailed tracking was not ported, because Codex's opt-in pilot covers t
 
 All of it remains on branch `held-usage` (files under `src/server/usage/`, `netlify/functions/usage.mts`, `admin-usage.mts`, `resend-webhook.mts`, `usage-retention.mts`, `netlify/lib/usageStorage.mts`, `src/server/client/usageTracker.ts`, `AdminDashboard.tsx`, `src/styles/admin.css`, and the decision record `docs/usage-tracking/PLAN.md`). Porting any of it would also need privacy policy changes: the current policy says the pilot adds no mail tracking.
 
-**Migration name collision:** the held migration `supabase/migrations/20261212020000_usage_tracking.sql` uses the same timestamp as the reminders migration `20261212020000_reminder_email_delivery.sql` already on the base. If it is ever ported, give it a new, later timestamp (after the live latest migration).
+**Migration name collision:** the held migration `supabase/migrations/20261212020000_usage_tracking.sql` uses the same timestamp as Codex's reminders migration `20261212020000_reminder_email_delivery.sql` (renamed at integration to `20261213010000_reminder_email_delivery.sql`). If it is ever ported, give it a new, later timestamp (after the live latest migration).
 
 ## Open items (each needs Juanxi's yes)
 
-- Apply the pilot analytics migration (`*_pilot_usage_analytics.sql`; the integrator plans to rename it so it sorts after the live latest migration) to the hosted project after a backup, then add his confirmed account to `pilot_admins`. Until then the view shows "not set up".
+- Apply the pilot analytics migration (`20261213020000_pilot_usage_analytics.sql`, renamed at integration from `20261212060000` so it sorts after the live latest migration) to the hosted project after a backup, then add his confirmed account to `pilot_admins`. Until then the view shows "not set up".
 - Optional: set `PLATYPUS_PILOT_PSEUDONYM_KEY` (32+ characters) so reporters show as codes; without it the Reporter column is empty. The same key is used by the pilot report, so do not rotate it casually.
 - Reading answer texts and members' notes as the operator rests on the owner's December 12, 2026 decision and the Privacy Policy's operator access clause (Section 27, "to run and fix Platypus"). The held branch's note that the policy should say this more explicitly still applies to the policy thread.

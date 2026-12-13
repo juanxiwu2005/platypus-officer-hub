@@ -96,7 +96,7 @@ export interface ClubDb {
   clubByInvite(invite: string): Promise<ClubRow | null>
   /**
    * The seat a targeted handover invitation names. `joinInvite` and `address` come only from the fallback for a database without
-   * migration 20261213000000 (handover_invite_seat missing): join_club is then called with the club's own invite (`joinInvite`),
+   * migration 20261213015000 (handover_invite_seat missing): join_club is then called with the club's own invite (`joinInvite`),
    * and the handler first requires the account's confirmed address to equal the nominee's saved `address`.
    */
   handoverInviteSeat?(invite: string, userId?: string): Promise<{ clubId: string; club: string; personId: string; name: string; role: string; joinInvite?: string; address?: string } | null>
@@ -320,7 +320,7 @@ export async function handleClub(req: ClubRequest, db: ClubDb): Promise<Reply> {
       const targeted = club ? null : await db.handoverInviteSeat?.(invite, user.id)
       const clubId = club?.id ?? targeted?.clubId
       if (!clubId || (club ? !claimableSeat(club.state, person) : targeted?.personId !== person)) return fail("invalid")
-      // Fallback for the hosted join_club without migration 20261213000000: the same confirmed-address check that migration does
+      // Fallback for the hosted join_club without migration 20261213015000: the same confirmed-address check that migration does
       // under the club lock, done here before the claim (the earlier join_club also compares the account's address).
       if (targeted?.address !== undefined && user.verifiedEmail?.trim().toLowerCase() !== targeted.address) return fail("invalid")
       // One club per account: a member of this club keeps already_member (from join_club); any other club is refused here first,

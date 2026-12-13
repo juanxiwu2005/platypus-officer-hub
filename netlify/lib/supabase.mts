@@ -193,7 +193,7 @@ export function supabaseClubDb(c: SupabaseConfig, options: { testTools?: boolean
         if (!(err instanceof SupabaseError && (err.code === "PGRST202" || err.code === "42883"))) throw err
       }
       // The hosted database has the earlier join_club (20261212185401_join_named_successor) and not yet migration
-      // 20261213000000_targeted_handover_invites, so handover_invite_seat is missing. Find the open handover in the stored club
+      // 20261213015000_targeted_handover_invites, so handover_invite_seat is missing. Find the open handover in the stored club
       // instead, with the same conditions as handover_invitee, and join through the club's own invite: that join_club accepts the
       // named next officer of an open handover. The handler checks the confirmed sign-in address against `address` first.
       const filter = encodeURIComponent(JSON.stringify([{ inviteCode: invite }]))

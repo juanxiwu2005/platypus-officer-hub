@@ -6,7 +6,8 @@ reference only; it is not merged. This file replaces the held branch's hand-off 
 
 Kept from Codex, unchanged in design: `netlify/lib/reminderEmail.mts` and `netlify/functions/reminder-email.mts` (one daily
 digest per person per club day, sent in the 8:00 or 18:00 club-time window, every 5 minutes), the migration
-`supabase/migrations/20261212020000_reminder_email_delivery.sql` (edited in place, see below), `src/reminders/inboxMarks.ts`
+`supabase/migrations/20261213010000_reminder_email_delivery.sql` (Codex's `20261212020000`, edited in place, see below, and renamed at
+integration so it sorts after the live `20261212185401`), `src/reminders/inboxMarks.ts`
 (per-account read / archive / snooze), extra working days 0-5, and the three default emails (created, latest start, due if
 unfinished). Owner's fixed rules hold: the due date never moves; latest start = due - work days - the person's extra days.
 
@@ -58,9 +59,12 @@ unfinished). Owner's fixed rules hold: the due date never moves; latest start = 
 5. Task links (commit 7b9823ae, from held f216c4d): a reply saved from an emailed task link is accepted on the server only for
    the signed-in account the link was sent to.
 
-## Database function signature changes (migration 20261212020000, edited in place, NOT applied)
+## Database function signature changes (migration 20261213010000, formerly 20261212020000, edited in place, NOT applied)
 
-Codex's file is the only one with that name; it is not applied to the hosted database. Changes:
+Codex's file is the only one with that name; it is not applied to the hosted database. At integration (December 13) it was
+renamed from `20261212020000` to `20261213010000`, because `supabase db push` refuses an unapplied migration that sorts before
+the live `20261212185401_join_named_successor`. The targeted handover invites migration (`20261213015000`) must come after it:
+this file's `notification_outbox_kind_check` admits its `handover_invite` rows. Changes:
 
 | Function | Before (Codex) | After |
 | --- | --- | --- |
@@ -93,7 +97,7 @@ and exercising each scope case (test/real club, wrong scope, null scope, unsent 
   "Send queues a real email" was not ported, because Codex's server sends only in automatic mode.
 
 ## Left open / for Juanxi
-- Apply the edited migration 20261212020000 to the hosted database only with his yes, then deploy code that calls the new
+- Apply the edited migration 20261213010000 to the hosted database only with his yes, then deploy code that calls the new
   signatures together with it (the old and new signatures differ; the job and SQL must match).
 - Sending stays off: no Netlify variable was changed.
 - No screen shows the recorded "not sent" reasons yet (outbox only).

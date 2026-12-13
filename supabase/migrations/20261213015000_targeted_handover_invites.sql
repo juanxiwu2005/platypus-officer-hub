@@ -1,8 +1,10 @@
 -- Written by Codex as 20261212030000_targeted_handover_invites; NOT applied to the hosted database as of 2026-12-13. Renamed to
--- 20261213000000 so it sorts after the live 20261212185401_join_named_successor: a later `supabase db push` then applies it last,
--- and its join_club (targeted invitation lookup, confirmed-address check, club-wide invite limited to current officers) is the final
--- definition, which is what the server expects once handover_invite_seat exists. Until then the server falls back to the live
--- join_club (netlify/lib/supabase.mts handoverInviteSeat). Applying it needs Juanxi's yes. Body unchanged.
+-- 20261213015000 so it sorts after the live 20261212185401_join_named_successor (a later `supabase db push` then applies it after
+-- that join_club, so its own join_club, with the targeted invitation lookup, confirmed-address check and club-wide invite limited
+-- to current officers, is the final definition, which is what the server expects once handover_invite_seat exists) and after
+-- 20261213010000_reminder_email_delivery, whose notification_outbox_kind_check admits the 'handover_invite' rows that
+-- reserve_handover_invite_mail inserts (the same order as Codex's original 020000 < 030000). Until it is applied the server falls
+-- back to the live join_club (netlify/lib/supabase.mts handoverInviteSeat). Applying it needs Juanxi's yes. Body unchanged.
 -- A targeted invitation identifies one open handover. The club-wide invite
 -- keeps listing ordinary seats and cannot claim a pending handover.
 create function public.handover_invitee(p_state jsonb, p_invite uuid)

@@ -30,7 +30,7 @@ Answer texts and members' notes are the club's own saved data. The owner decided
 
 These settings are prerequisites for a separately approved pilot, not part of the Preview code change.
 
-1. After a backup and isolated migration test, apply `20261212060000_pilot_usage_analytics.sql` to the approved database.
+1. After a backup and isolated migration test, apply `20261213020000_pilot_usage_analytics.sql` to the approved database.
 2. Add only agreed club IDs to `pilot_clubs`, and only the operator's confirmed account UUID to `pilot_admins`. A club must also have `is_test` enabled. Neither the database migration nor the code enrolls a club or grants a real account automatically.
 3. In the approved deploy context set `VITE_PLATYPUS_PILOT_ANALYTICS=on`, `PLATYPUS_PILOT_ANALYTICS=on`, and a private `PLATYPUS_PILOT_PSEUDONYM_KEY` of at least 32 characters. Rotating the key breaks continuity of exported codes. Run the daily expiry function in a deploy context that supports Netlify scheduled functions by setting `PLATYPUS_PILOT_RETENTION=on` there. Keep retention active if intake is paused.
 4. Check the refusal, opt-in, export and withdrawal path using fictional accounts and test clubs. Keep thesis and human-subject research use subject to the separate review and consent described in the Privacy Policy.

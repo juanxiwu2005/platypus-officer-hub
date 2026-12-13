@@ -1,6 +1,6 @@
 -- Recorded on the hosted database as version 20261212185401, name join_named_successor (applied 2026-12-12 with Juanxi's yes;
 -- the earlier definition is backed up in backup_20261212.join_club_before_named_successor). Kept under its live version number so
--- `supabase db push` sees it as already applied. Migration 20261213000000_targeted_handover_invites later replaces this join_club.
+-- `supabase db push` sees it as already applied. Migration 20261213015000_targeted_handover_invites later replaces this join_club.
 -- A named next officer joins through their handover link (owner request, 2026-12-12 America/Phoenix). Until now join_club accepted
 -- only current officers, so the person a president named for a handover could not create a membership and landed in the ordinary
 -- new-member flow. join_club now also accepts the successor named on an open handover record for their role. When a real email is
