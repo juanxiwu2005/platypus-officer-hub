@@ -1,7 +1,7 @@
 import type { ChangeSet, DemoState, Node } from "../data/types"
 import { AI_WAIT_MS, aiMiss, aiWaitMs, callApi, wasStopped, type AiMiss } from "./api"
 import { commandContext, eventFields, GATHERING, humanEventDate, isSmallOp, namesEvent, parseCommand, parseTaskIntent, TASK_WORD, type CommandOp } from "./commands"
-import { groundedAnswer, RULE_REFUSAL, type RuleAnswer } from "./ruleAnswers"
+import { RULE_REFUSAL } from "./ruleAnswers"
 import { aiSnapshot, formSnapshot, knownDates } from "./aiContext"
 import type { PlanPrefill, TaskScope } from "./chatCards"
 import { defaultTaskDue } from "../engine/taskDates"
@@ -13,8 +13,6 @@ import { RULES } from "../data/rules"
 import { canLead } from "../data/permissions"
 import { isLead } from "../data/capabilities"
 import type { PlaybookAskContext } from "./playbookAsk"
-
-interface PolicyAnswer { inScope: boolean; answer: string; citations: string[]; model: string | null; provider?: string }
 
 /** What the Ask panel shows. Cards are the "foundation" of the AI interaction (v1.1 plan, decision 1). */
 export type ChatCard =
@@ -224,32 +222,6 @@ async function matchedPlaybook(t: string, s: DemoState): Promise<Extract<Focus, 
   return match ? { kind: "playbook-question", id: match.questionId, title: match.question, playbookQuestion: match } : null
 }
 
-async function ruleReply(question: string, s: DemoState, signal?: AbortSignal, alreadyAsked = false): Promise<Reply> {
-  let answer: Pick<RuleAnswer, "inScope" | "answer" | "citations" | "model" | "provider">, label: string
-  // The AI answered but found no checked source: say so, instead of calling the AI unavailable (2026-12-12).
-  let noSource = false
-  try {
-    if (!s.aiEnabled || alreadyAsked) throw new Error("Use the local rule book")
-    // A question that names a rule-book id (R01–R16) keeps its deterministic renderer. Everything else is searched in the
-    // 64-record policy archive on the server; detailed text never enters the browser bundle. (Until 2026-12-12 a keyword such as
-    // "purchase" also sent a question to the 16-rule book, so "Who can submit purchase requests?" never reached the archive.)
-    if (/\bR\d{2}\b/i.test(question)) {
-      const r = await callApi<RuleAnswer>("/ask", { question }, aiWaitMs(), signal)
-      answer = groundedAnswer({ ...r, confidence: 1 }, r.model, r.provider)
-    } else {
-      const r = await callApi<PolicyAnswer>("/policy-answer", { question }, aiWaitMs(), signal)
-      if (!r.inScope || !r.answer || !r.citations.length) { noSource = true; throw new Error("No grounded policy answer") }
-      answer = r
-    }
-    label = `AI checked policy sources · ${answer.provider ?? "provider"}`
-  } catch {
-    const ids = keywordRules(question)
-    answer = groundedAnswer({ inScope: ids.length > 0, confidence: 1, citations: ids }, null)
-    label = !s.aiEnabled ? "Matched by keywords · AI off" : signal?.aborted ? "Matched by keywords · AI stopped" : noSource ? "Matched by keywords · AI found no checked source" : "Matched by keywords · AI unavailable"
-  }
-  return { cards: [{ kind: "rule", question, answer: answer.answer, citations: answer.citations, inScope: answer.inScope, label }], source: label }
-}
-
 function draftSet(sentence: string, ops: CommandOp[], source: string): ChangeSet {
   return { id: `change-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, sentence, ops, status: "pending", source }
 }
@@ -358,7 +330,7 @@ export async function respond(text: string, s: DemoState, viewerId: string, focu
   // row) gets that question's answers too, so the AI answers from the Playbook rather than only the rule book (2026-12-12).
   const playbookFocus = focus?.kind === "playbook-question" ? focus : s.aiEnabled ? await matchedPlaybook(t, s) : null
   const askedPlaybook = !!playbookFocus && s.aiEnabled
-  let miss: AiMiss | undefined
+  let miss: AiMiss | undefined, refusal: unknown
   if (askedPlaybook) {
     try {
       const ai = await aiReply(t, s, viewerId, playbookFocus, page, history, { rethrow: true, signal })
@@ -366,6 +338,7 @@ export async function respond(text: string, s: DemoState, viewerId: string, focu
     } catch (e) {
       if (wasStopped(e)) return { cards: [textCard(`Stopped. ${HELP}`)], source: STOPPED_SOURCE }
       miss = aiMiss(e)
+      refusal = e
     }
   }
   /**
@@ -375,13 +348,13 @@ export async function respond(text: string, s: DemoState, viewerId: string, focu
    * the keyword rule book). Before 2026-12-12 these questions went to the rule book alone, which never saw the club's data.
    */
   const ruleAnswer = async (): Promise<Reply> => {
-    if (!s.aiEnabled || askedPlaybook) return ruleReply(t, s, signal, askedPlaybook)
+    if (!s.aiEnabled || askedPlaybook) return (await local()).ruleReply(t, s, signal, askedPlaybook, refusal)
     try {
       const ai = await aiReply(t, s, viewerId, focus, page, history, { rethrow: true, signal })
-      return ai?.cards.length ? ai : ruleReply(t, s, signal)
-    } catch {
+      return ai?.cards.length ? ai : (await local()).ruleReply(t, s, signal)
+    } catch (e) {
       // Stopped or unreachable: the keyword rule book answers at once, labelled with why (FB-1).
-      return ruleReply(t, s, signal, true)
+      return (await local()).ruleReply(t, s, signal, true, e)
     }
   }
   // A policy/source question has precedence over shortcuts. This prevents "top three rules" from
