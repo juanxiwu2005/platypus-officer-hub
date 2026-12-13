@@ -56,6 +56,50 @@ describe("server startup", () => {
     }))
   })
 
+  it("can retry a preview's 401 without requesting another password or removing a draft", async () => {
+    fake.start.mockResolvedValue(signedIn)
+    const account = { accountId: "account", clubId: "club", personId: "seat" }
+    tabSettingsDrafts(account, () => true).stage("about-me", { name: "Before" }, { name: "My draft" })
+    const fetcher = vi.fn(async () => boot({ clubId: "fictional-club" }))
+      .mockResolvedValueOnce(new Response("<html>Login Redirect</html>", { status: 401, headers: { "content-type": "text/html" } }))
+    vi.stubGlobal("fetch", fetcher)
+
+    render(<ServerRoot auth={auth} />)
+
+    expect((await screen.findByRole("alert")).textContent).toBe(c.preview.locked)
+    expect(screen.getByRole("button", { name: c.preview.reload })).toBeTruthy()
+    expect(screen.queryByTestId("sign-in-password")).toBeNull()
+    expect(fake.finishWorkspace).not.toHaveBeenCalled()
+    expect(sessionStorage.getItem(SETTINGS_DRAFTS_KEY)).not.toBeNull()
+
+    fireEvent.click(screen.getByRole("button", { name: c.retry }))
+    await screen.findByText("Test workspace is ready")
+    expect(fake.refresh).not.toHaveBeenCalled()
+    expect(auth.signOut).not.toHaveBeenCalled()
+    expect(fake.signIn).not.toHaveBeenCalled()
+    expect(fetcher).toHaveBeenCalledTimes(2)
+  })
+
+  it("revalidates a selected invite seat after preview access returns and waits for Join", async () => {
+    fake.start.mockResolvedValue(signedIn)
+    window.history.replaceState(null, "", "/#/join?invite=12345678-1234-4234-8234-123456789abc")
+    const fetcher = vi.fn(async (url: string) => url.endsWith("/join")
+      ? new Response("<html>Login Redirect</html>", { status: 401, headers: { "content-type": "text/html" } })
+      : new Response(JSON.stringify({ ok: true, club: "Fictional club", seats: [{ personId: "seat", name: "", role: "Operations lead" }] })))
+    vi.stubGlobal("fetch", fetcher)
+
+    render(<ServerRoot auth={auth} />)
+
+    fireEvent.click(await screen.findByRole("radio", { name: "Operations lead" }))
+    fireEvent.click(screen.getByRole("button", { name: c.join.join }))
+    expect((await screen.findByRole("alert")).textContent).toBe(c.preview.locked)
+
+    fireEvent.click(screen.getByRole("button", { name: c.retry }))
+    expect((await screen.findByRole("radio", { name: "Operations lead" }) as HTMLInputElement).checked).toBe(true)
+    expect(fetcher.mock.calls.map(([url]) => url.split("?")[0])).toEqual(["/api/club/seats", "/api/club/join", "/api/club/seats"])
+    expect(fake.finishWorkspace).not.toHaveBeenCalled()
+  })
+
   it("ignores a late bootstrap response after another tab signs out", async () => {
     fake.start.mockResolvedValue(signedIn)
     let finish: (response: Response) => void = () => {}

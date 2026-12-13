@@ -19,6 +19,7 @@ import type { WorkspaceData } from "./Workspace"
  * sign-up and the email confirmation, and the join completes at the next signed-in start.
  */
 type JoinPhase = { kind: "join"; invite: string; seats: SeatsResponse; person: string | null; error: string | null; signedIn: boolean; email: string | null }
+type SeatChoice = Pick<JoinPhase, "invite" | "person">
 type SignInPhase = { kind: "signin"; error: string | null; view?: AccountView; seat?: JoinPhase; attempt?: number }
 type Phase =
   | { kind: "starting"; account?: SignInPhase }
@@ -26,6 +27,7 @@ type Phase =
   | { kind: "recovery" }
   | { kind: "choose"; email: string | null }
   | JoinPhase
+  | { kind: "locked"; seat?: SeatChoice }
   | { kind: "failed"; message: string }
   /** One club per account: joining (`join`) or creating another club was refused because this account already has one. */
   | { kind: "otherClub"; email: string | null; join: boolean }
@@ -36,6 +38,7 @@ export const CLUB_KEY = "platypus.server.club"
 const welcomeHash = "#/welcome/member/invitation"
 const openSeat = (seats: SeatsResponse, person: string | null | undefined) => person && seats.seats.some(s => s.personId === person) ? person : null
 const shown = (e: unknown) => e instanceof ClubApiError && e.status !== 0 && e.status < 500 ? e.message : c.failed
+const previewLocked = (e: unknown) => e instanceof ClubApiError && e.reason === "locked"
 // A quick failure can be batched before the loading screen mounts. Open a fresh password form for each failed attempt.
 const signInAgain = (error: string, account?: SignInPhase): SignInPhase =>
   ({ kind: "signin", view: "signin", seat: account?.seat, attempt: (account?.attempt ?? 0) + 1, error })
@@ -97,6 +100,7 @@ export function ServerRoot({ auth }: { auth: Auth }) {
           if (!signal.aborted) setPhase({ kind: "join", invite, seats, person: openSeat(seats, person),
             error: "This account could not claim the selected seat. Sign in with the email address that received the invitation.", signedIn: true, email })
         } catch (seatError) {
+          if (previewLocked(seatError)) throw seatError
           if (!signal.aborted) setPhase({ kind: "failed", message: seatError instanceof ClubApiError && seatError.reason === "invalid" ? c.join.invalid : shown(seatError) })
         }
         return
@@ -105,8 +109,9 @@ export function ServerRoot({ auth }: { auth: Auth }) {
     }
   }, [api, open])
 
-  const failed = useCallback(async (signal: AbortSignal, e: unknown, account?: SignInPhase) => {
+  const failed = useCallback(async (signal: AbortSignal, e: unknown, account?: SignInPhase, seat?: SeatChoice) => {
     if (signal.aborted) return
+    if (previewLocked(e)) { setPhase({ kind: "locked", seat }); return }
     // clubApi has already tried a token refresh. A genuine 401 or lost session returns to sign-in.
     if (e instanceof ClubApiError && e.reason === "signin") {
       clearSettingsDrafts()
@@ -121,7 +126,7 @@ export function ServerRoot({ auth }: { auth: Auth }) {
     setPhase({ kind: "failed", message: shown(e) })
   }, [])
 
-  const begin = useCallback(async (account?: SignInPhase): Promise<void> => {
+  const begin = useCallback(async (account?: SignInPhase, seat?: SeatChoice): Promise<void> => {
     const signal = nextOperation()
     setPhase({ kind: "starting", account })
     const restart = () => { void begin() }
@@ -131,6 +136,7 @@ export function ServerRoot({ auth }: { auth: Auth }) {
       if (session.signedIn && session.recovery) { clearSettingsDrafts(); setPhase({ kind: "recovery" }); return }
       if (session.signedIn) restorePage()
       const address = inviteInAddress(window.location.hash)
+      const personInInvite = seat && seat.invite === address?.invite ? seat.person : address?.person
       const pending = readPendingJoin()
       if (!session.signedIn) {
         clearSettingsDrafts()
@@ -141,7 +147,7 @@ export function ServerRoot({ auth }: { auth: Auth }) {
         if (address) {
           const seats = await api.seats(address.invite, signal)
           if (signal.aborted) return
-          const person = openSeat(seats, pending?.invite === address.invite ? pending.person : address.person)
+          const person = openSeat(seats, pending?.invite === address.invite ? pending.person : personInInvite)
           setPhase({ kind: "join", invite: address.invite, seats, person, error: session.linkError, signedIn: false, email: null })
           return
         }
@@ -152,7 +158,7 @@ export function ServerRoot({ auth }: { auth: Auth }) {
       if (pending && (!address || address.invite === pending.invite)) { await joinSeat(signal, pending.invite, pending.person, session.email, restart); return }
       if (address) {
         const seats = await api.seats(address.invite, signal)
-        if (!signal.aborted) setPhase({ kind: "join", invite: address.invite, seats, person: openSeat(seats, address.person), error: null, signedIn: true, email: session.email })
+        if (!signal.aborted) setPhase({ kind: "join", invite: address.invite, seats, person: openSeat(seats, personInInvite), error: null, signedIn: true, email: session.email })
         return
       }
       const preferred = remembered()
@@ -168,7 +174,7 @@ export function ServerRoot({ auth }: { auth: Auth }) {
       }
       if (window.location.hash.startsWith("#/join")) window.location.hash = "#/"
       await open(signal, loaded.email, loaded.snapshot)
-    } catch (e) { await failed(signal, e, account) }
+    } catch (e) { await failed(signal, e, account, seat) }
   }, [auth, api, nextOperation, open, joinSeat, failed])
 
   useEffect(() => {
@@ -198,6 +204,13 @@ export function ServerRoot({ auth }: { auth: Auth }) {
   }, [auth, begin, failed, nextOperation])
 
   if (phase.kind === "starting") return <AuthLayout title={c.loading}><span className="spin" role="status" aria-label={c.loading} /></AuthLayout>
+  if (phase.kind === "locked") return <AuthLayout title={c.preview.title}>
+    <p role="alert" className="server-lead">{c.preview.locked}</p>
+    <div className="server-actions">
+      <button type="button" className="btn btn-primary server-submit" onClick={() => window.location.reload()}>{c.preview.reload}</button>
+      <button type="button" className="server-link" onClick={() => void begin(undefined, phase.seat)}>{c.retry}</button>
+    </div>
+  </AuthLayout>
   if (phase.kind === "failed") return <AuthLayout title={c.failedTitle}>
     <p role="alert" className="server-lead">{phase.message}</p>
     <button type="button" className="btn btn-primary server-submit" onClick={() => void begin()}>{c.retry}</button>
@@ -237,7 +250,11 @@ export function ServerRoot({ auth }: { auth: Auth }) {
       }
       const signal = nextOperation()
       try { await joinSeat(signal, phase.invite, phase.person, phase.email, () => void begin()) }
-      catch (e) { if (!signal.aborted) setPhase({ ...phase, error: shown(e) }) }
+      catch (e) {
+        if (signal.aborted) return
+        if (previewLocked(e)) setPhase({ kind: "locked", seat: { invite: phase.invite, person: phase.person } })
+        else setPhase({ ...phase, error: shown(e) })
+      }
     }} />
   return <phase.Workspace state={phase.state} sync={phase.sync} email={phase.email} importRequest={api.playbookImport} communityRequest={api.playbookCommunity} onSignOut={() => void signOut()}
     onOtherClub={() => {

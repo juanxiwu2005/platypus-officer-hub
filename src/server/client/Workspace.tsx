@@ -110,7 +110,7 @@ export function Workspace({ state, sync, email, importRequest, communityRequest,
         </HashRouter>
       </SettingsDraftBoundary>
     </StoreProvider>
-    {status !== dismissed && <SyncLine status={status} onDismiss={() => setDismissed(status)} />}
+    {status !== dismissed && <SyncLine status={status} sync={sync} onDismiss={() => setDismissed(status)} />}
   </ServerSessionContext.Provider>
 }
 
@@ -128,8 +128,13 @@ function SettingsDraftBoundary({ sync, children }: { sync: ClubSync; children: R
   return <SettingsDraftRecovery.Provider value={ownView ? drafts : null}>{children}</SettingsDraftRecovery.Provider>
 }
 
-function SyncLine({ status, onDismiss }: { status: SyncStatus; onDismiss: () => void }) {
+function SyncLine({ status, sync, onDismiss }: { status: SyncStatus; sync: ClubSync; onDismiss: () => void }) {
   if (status.kind === "retrying") return <div role="status" className="save-status err server-sync" data-testid="server-sync">{c.sync.retrying}</div>
+  if (status.kind === "locked") return <div role="alert" className="save-status err server-sync ctl-row" data-testid="server-sync">
+    <span>{c.preview.locked} {c.preview.keepTab}</span>
+    <a className="btn small" href={window.location.origin + window.location.pathname} target="_blank" rel="noopener noreferrer">{c.preview.open}</a>
+    {sync.clubId && <button type="button" className="btn small" onClick={() => void sync.reconnect()}>{c.retry}</button>}
+  </div>
   if (status.kind === "refused") return <div role="alert" className="save-status err server-sync" data-testid="server-sync">{c.sync.refused} <button type="button" className="btn small" onClick={onDismiss}>{c.sync.dismiss}</button></div>
   return null
 }

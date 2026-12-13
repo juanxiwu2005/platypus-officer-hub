@@ -244,6 +244,73 @@ describe("ClubSync", () => {
     expect(sync.status).toEqual({ kind: "signin" })
   })
 
+  it("resumes the same unconfirmed edit when preview access returns", async () => {
+    const { api, calls } = scriptedApi()
+    const start = base()
+    const wait = vi.fn(() => 0 as unknown as ReturnType<typeof setTimeout>)
+    const sync = new ClubSync(api, snap(start, 1), wait)
+    const action = { type: "setAi", enabled: !start.aiEnabled } as const
+    const finished = vi.fn()
+    const confirmation = sync.confirm(action).then(finished)
+    calls[0].reject(new ClubApiError(401, "locked", "Preview access required"))
+    await tick()
+    expect(sync.status).toEqual({ kind: "locked" })
+    expect(sync.busy).toBe(true)
+    expect(sync.ownPersonId).toBe(start.viewerId)
+    expect(finished).not.toHaveBeenCalled()
+    expect(wait).toHaveBeenCalledTimes(1)
+
+    const reconnecting = sync.reconnect()
+    expect(calls[1].actions).toEqual([action])
+    expect(calls[1].options).toEqual(calls[0].options)
+    calls[1].resolve({ ok: true, snapshot: snap(reducer(start, action), 2), refused: [] })
+    await reconnecting
+    await confirmation
+    expect(finished).toHaveBeenCalledWith(true)
+    expect(sync.status).toEqual({ kind: "saved" })
+    expect(sync.version).toBe(2)
+  })
+
+  it("clears preview access feedback only after a valid read, including an unchanged club", async () => {
+    const { api } = scriptedApi()
+    const initial = snap(base(), 1)
+    api.load = vi.fn<ClubApi["load"]>()
+      .mockRejectedValueOnce(new ClubApiError(401, "locked", "Preview access required"))
+      .mockResolvedValueOnce({ ok: true, snapshot: { ...initial, clubId: "different-club" } })
+      .mockResolvedValueOnce({ ok: true, unchanged: true, version: initial.version })
+    const sync = new ClubSync(api, initial)
+
+    await sync.refresh()
+    expect(sync.status).toEqual({ kind: "locked" })
+    await sync.reconnect()
+    expect(sync.status).toEqual({ kind: "locked" })
+    await sync.refresh()
+    expect(sync.status).toEqual({ kind: "saved" })
+    expect(sync.ownPersonId).toBe(initial.personId)
+  })
+
+  it("asks the founder to resubmit an interrupted club creation instead of replaying it", async () => {
+    const { api } = scriptedApi()
+    const wait = vi.fn()
+    const initial = snap(base(), 1)
+    api.create = vi.fn<ClubApi["create"]>()
+      .mockRejectedValueOnce(new ClubApiError(401, "locked", "Preview access required"))
+      .mockResolvedValueOnce({ ok: true, snapshot: initial })
+    const sync = new ClubSync(api, null, wait)
+    const setup = { type: "completeSetup", draft: {} as never, event: null, date: "", inviteCode: "x" } as Extract<Action, { type: "completeSetup" }>
+
+    await expect(sync.confirm(setup)).resolves.toBe(false)
+    expect(sync.status).toEqual({ kind: "locked" })
+    expect(sync.busy).toBe(false)
+    expect(wait).not.toHaveBeenCalled()
+    await sync.reconnect()
+    expect(api.create).toHaveBeenCalledTimes(1)
+
+    await expect(sync.confirm(setup)).resolves.toBe(true)
+    expect(sync.clubId).toBe(initial.clubId)
+    expect(sync.status).toEqual({ kind: "saved" })
+  })
+
   it("keeps a reviewed group intact and waits for the whole verdict", async () => {
     const { api, calls } = scriptedApi()
     const start = base()

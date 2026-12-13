@@ -106,6 +106,13 @@ export const serverCopy = {
     open: "Open my club",
   },
   account: { signOut: "Sign out", label: "Signed in as {email}" },
+  preview: {
+    title: "Preview access required",
+    locked: "Netlify requires you to sign in to this preview again.",
+    keepTab: "Keep this tab open to preserve unsaved changes.",
+    reload: "Reload preview",
+    open: "Open preview in a new tab",
+  },
   sync: {
     retrying: "Not saved yet. Reconnecting…",
     refused: "A change was not saved: the server did not allow it.",
