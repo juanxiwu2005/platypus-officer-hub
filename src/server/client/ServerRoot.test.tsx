@@ -118,6 +118,16 @@ describe("server startup", () => {
     expect((screen.getByRole("button", { name: c.signIn.submit }) as HTMLButtonElement).disabled).toBe(false)
     expect(fetcher).not.toHaveBeenCalled()
     expect(fake.finishWorkspace).not.toHaveBeenCalled()
+
+    fake.signIn.mockResolvedValue({ ok: true })
+    const retryForm = screen.getByTestId("sign-in-password")
+    fireEvent.change(screen.getByLabelText(c.email), { target: { value: signedIn.email } })
+    fireEvent.change(screen.getByLabelText(c.password), { target: { value: "fictional-test-password" } })
+    fireEvent.submit(retryForm)
+    await waitFor(() => expect(screen.getByTestId("sign-in-password")).not.toBe(retryForm))
+    expect((await screen.findByRole("alert")).textContent).toBe(c.signIn.sessionLost)
+    expect(fake.signIn).toHaveBeenCalledTimes(2)
+    expect(fetcher).not.toHaveBeenCalled()
   })
 
   it("reports a club sign-in refusal after refresh without mounting the workspace", async () => {
@@ -130,6 +140,25 @@ describe("server startup", () => {
     expect((await screen.findByRole("alert")).textContent).toBe(c.sync.signin)
     expect(fake.refresh).toHaveBeenCalledTimes(1)
     expect(fetcher).toHaveBeenCalledTimes(2)
+    expect(fake.finishWorkspace).not.toHaveBeenCalled()
+  })
+
+  it("explains a sign-out that arrives before the post-password loading screen mounts", async () => {
+    fake.start.mockResolvedValueOnce(signedOut).mockImplementation(async () => {
+      fake.listener?.()
+      return signedOut
+    })
+    fake.signIn.mockResolvedValue({ ok: true })
+    const fetcher = vi.fn()
+    vi.stubGlobal("fetch", fetcher)
+    render(<ServerRoot auth={auth} />)
+
+    const form = await screen.findByTestId("sign-in-password")
+    fireEvent.change(screen.getByLabelText(c.email), { target: { value: signedIn.email } })
+    fireEvent.change(screen.getByLabelText(c.password), { target: { value: "fictional-test-password" } })
+    fireEvent.submit(form)
+    expect((await screen.findByRole("alert")).textContent).toBe(c.sync.signin)
+    expect(fetcher).not.toHaveBeenCalled()
     expect(fake.finishWorkspace).not.toHaveBeenCalled()
   })
 })

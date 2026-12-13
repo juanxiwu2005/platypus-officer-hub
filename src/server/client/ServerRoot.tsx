@@ -19,9 +19,10 @@ import type { WorkspaceData } from "./Workspace"
  * sign-up and the email confirmation, and the join completes at the next signed-in start.
  */
 type JoinPhase = { kind: "join"; invite: string; seats: SeatsResponse; person: string | null; error: string | null; signedIn: boolean; email: string | null }
+type SignInPhase = { kind: "signin"; error: string | null; view?: AccountView; seat?: JoinPhase; attempt?: number }
 type Phase =
-  | { kind: "starting" }
-  | { kind: "signin"; error: string | null; view?: AccountView; seat?: JoinPhase }
+  | { kind: "starting"; account?: SignInPhase }
+  | SignInPhase
   | { kind: "recovery" }
   | { kind: "choose"; email: string | null }
   | JoinPhase
@@ -35,6 +36,9 @@ export const CLUB_KEY = "platypus.server.club"
 const welcomeHash = "#/welcome/member/invitation"
 const openSeat = (seats: SeatsResponse, person: string | null | undefined) => person && seats.seats.some(s => s.personId === person) ? person : null
 const shown = (e: unknown) => e instanceof ClubApiError && e.status !== 0 && e.status < 500 ? e.message : c.failed
+// A quick failure can be batched before the loading screen mounts. Open a fresh password form for each failed attempt.
+const signInAgain = (error: string, account?: SignInPhase): SignInPhase =>
+  ({ kind: "signin", view: "signin", seat: account?.seat, attempt: (account?.attempt ?? 0) + 1, error })
 
 export function ServerRoot({ auth }: { auth: Auth }) {
   const api = useMemo(() => clubApi(() => auth.token(), "/api/club", previous => auth.refresh(previous)), [auth])
@@ -101,12 +105,12 @@ export function ServerRoot({ auth }: { auth: Auth }) {
     }
   }, [api, open])
 
-  const failed = useCallback(async (signal: AbortSignal, e: unknown) => {
+  const failed = useCallback(async (signal: AbortSignal, e: unknown, account?: SignInPhase) => {
     if (signal.aborted) return
     // clubApi has already tried a token refresh. A genuine 401 or lost session returns to sign-in.
     if (e instanceof ClubApiError && e.reason === "signin") {
       clearSettingsDrafts()
-      if (!signal.aborted) setPhase({ kind: "signin", error: c.sync.signin })
+      if (!signal.aborted) setPhase(signInAgain(c.sync.signin, account))
       return
     }
     if (e instanceof ClubApiError && e.reason === "not_member") clearSettingsDrafts()
@@ -117,9 +121,9 @@ export function ServerRoot({ auth }: { auth: Auth }) {
     setPhase({ kind: "failed", message: shown(e) })
   }, [])
 
-  const begin = useCallback(async (account?: Extract<Phase, { kind: "signin" }>): Promise<void> => {
+  const begin = useCallback(async (account?: SignInPhase): Promise<void> => {
     const signal = nextOperation()
-    setPhase({ kind: "starting" })
+    setPhase({ kind: "starting", account })
     const restart = () => { void begin() }
     try {
       const session = await auth.start()
@@ -131,7 +135,7 @@ export function ServerRoot({ auth }: { auth: Auth }) {
       if (!session.signedIn) {
         clearSettingsDrafts()
         if (account) {
-          setPhase({ ...account, view: "signin", error: c.signIn.sessionLost })
+          setPhase(signInAgain(c.signIn.sessionLost, account))
           return
         }
         if (address) {
@@ -164,7 +168,7 @@ export function ServerRoot({ auth }: { auth: Auth }) {
       }
       if (window.location.hash.startsWith("#/join")) window.location.hash = "#/"
       await open(signal, loaded.email, loaded.snapshot)
-    } catch (e) { await failed(signal, e) }
+    } catch (e) { await failed(signal, e, account) }
   }, [auth, api, nextOperation, open, joinSeat, failed])
 
   useEffect(() => {
@@ -173,7 +177,7 @@ export function ServerRoot({ auth }: { auth: Auth }) {
       clearSettingsDrafts()
       invalidate()
       setPhase(before => before.kind === "signin" || (before.kind === "join" && !before.signedIn)
-        ? before : { kind: "signin", error: c.sync.signin })
+        ? before : signInAgain(c.sync.signin, before.kind === "starting" ? before.account : undefined))
     })
     void begin()
     return () => { off(); invalidate() }
@@ -208,7 +212,7 @@ export function ServerRoot({ auth }: { auth: Auth }) {
       <span>{fill(c.join.joining, { club: seat.seats.club, role: chosen.role || chosen.name })}</span>
       <button type="button" className="server-link" onClick={() => setPhase(seat)} data-testid="change-seat">{c.join.change}</button>
     </> : undefined
-    return <AccountFlow key={phase.view ?? "signin"} auth={auth} error={phase.error} initial={phase.view} context={context} onSignedIn={() => void begin(phase)} />
+    return <AccountFlow key={`${phase.view ?? "signin"}-${phase.attempt ?? 0}`} auth={auth} error={phase.error} initial={phase.view} context={context} onSignedIn={() => void begin(phase)} />
   }
   if (phase.kind === "choose") return <StartChoice email={phase.email} onSignOut={() => void signOut()}
     onCreate={() => {
