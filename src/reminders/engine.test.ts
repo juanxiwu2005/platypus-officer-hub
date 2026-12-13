@@ -420,4 +420,11 @@ describe("editable reminder rules", () => {
     expect(planReminders(planned(mon, { createdOn: mon, status: "done" })).ready).toEqual([])
     expect(planReminders(planned(mon)).ready[0]).toMatchObject({ reason: "due", scheduledOn: mon })
   })
+
+  it("skips the task-created reminder when the owner already had the real assignment email, and keeps the later ones", () => {
+    const created = "2027-03-29"
+    expect(planReminders(planned(created, { createdOn: created, announcedByEmail: true })).ready).toEqual([])
+    expect(planReminders(planned(fri, { createdOn: created, announcedByEmail: true })).ready[0]).toMatchObject({ reason: "start", scheduledOn: fri })
+    expect(planReminders(planned(mon, { createdOn: created, announcedByEmail: true })).ready[0]).toMatchObject({ reason: "due", scheduledOn: mon })
+  })
 })

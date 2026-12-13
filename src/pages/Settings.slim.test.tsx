@@ -202,7 +202,7 @@ describe("slimmer Settings", () => {
     const viewer = s.people.find(p => p.id === s.viewerId)!
     const early = within(screen.getByTestId("my-early-days")).getByRole("spinbutton") as HTMLInputElement
     expect(early.value).toBe(String(viewer.daysEarly ?? 0))
-    expect((within(screen.getByTestId("my-reminder-time")).getByRole("combobox") as HTMLSelectElement).value).toBe(viewer.reminderTime ?? "morning")
+    expect((within(screen.getByTestId("my-reminder-time")).getByRole("combobox") as HTMLSelectElement).value).toBe(viewer.remindAt)
     fireEvent.change(within(mine).getByLabelText("Fictional name"), { target: { value: `${viewer.name} Jr` } })
     await waitFor(() => expect(current.state.people.find(p => p.id === viewer.id)!.name).toBe(`${viewer.name} Jr`))
     const saved = current.state.people.find(p => p.id === viewer.id)!

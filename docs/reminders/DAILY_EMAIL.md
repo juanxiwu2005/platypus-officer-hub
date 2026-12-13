@@ -10,7 +10,8 @@ day, at the time they chose. Simulated records are gone from the signed-in build
 - Each person gets at most one reminder email per club day. The outbox key is `<club day>/<person id>` for each club
   (`notification_outbox`, kind `reminder_digest`). The database keeps one row per key, so overlapping runs cannot send twice.
 - The club day is the club's own date in its time zone (`clubs.timezone`; `America/Phoenix` when it is missing or unknown).
-- Send time is `Person.reminderTime`: `morning` sends at 8:00 club time and `evening` at 18:00. No value means morning.
+- Send time is `Person.remindAt`, the field onboarding sets and My preferences › Schedule changes ("My daily reminder email
+  arrives"): `morning` sends at 8:00 club time and `evening` at 18:00. Anything else means morning.
 - The job runs every 15 minutes. An email goes out on the first run at or after the person's time.
 - If a second email for the same person and day is recorded anyway (for example a president approves one after the automatic one
   went out), it is recorded as **Not sent: this person already had an email that day**.
@@ -61,10 +62,25 @@ reminders as before and labels them **Not emailed (demo)**.
 - The job shares the assignment email's settings: `RESEND_API_KEY`, `PLATYPUS_MAIL_FROM`, `PLATYPUS_MAIL_ORIGIN`, and the optional
   `PLATYPUS_MAIL_ALLOWLIST`, `PLATYPUS_MAIL_DAILY_CAP` and `PLATYPUS_MAIL_SUBJECT_PREFIX`. The daily cap counts both kinds of
   email together.
-- When an allowlist is set, only listed addresses get mail, in every club. Any other address is recorded as **Not sent: not on the
-  test allowlist**.
-- Test clubs (`clubs.is_test`): with no allowlist, every reminder email is held and recorded as **Not sent: a test club with no allowlist**. With an
-  allowlist, they send to listed addresses only.
+- If the person already had the real "new task" assignment email for the same assignment, the "task created" line is left out of
+  the reminder email, so nobody gets two "new task" emails for one task.
+
+## Preview and production
+
+Preview and production share one database, so the two jobs must never handle the same club (Juanxi 2026-12-12: "While testing on
+Preview, mail goes only to my 4 allowlisted addresses; in production that limit is removed").
+
+- **Preview** (`PLATYPUS_MAIL_ALLOWLIST` set, even empty): the job handles only test clubs (`clubs.is_test`). It reads, records,
+  claims, counts and writes back nothing of any other club, and mails only listed addresses. Any other address is recorded as
+  **Not sent: not on the test allowlist** and gets no outbox row.
+- **Production** (no `PLATYPUS_MAIL_ALLOWLIST`): the job handles only clubs that are not test clubs, so it never mails a test club.
+- The database functions take the same scope (`p_test`) and check `clubs.is_test` again, and the daily cap counts each
+  environment's own sends.
+- Netlify runs scheduled functions on their schedule only for the published (production) deploy. On a Deploy Preview, start the
+  job by hand: Netlify › Functions › `reminder-email` › **Run now**. Each run does one pass (8:00 and 18:00 club time still
+  decide who is due).
+- A test club with no allowlist is never handled. The job's pass still holds such an email (**Not sent: a test club with no
+  allowlist**) as a second safeguard.
 
 ## Database
 

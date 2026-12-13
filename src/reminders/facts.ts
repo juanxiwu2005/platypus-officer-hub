@@ -72,6 +72,12 @@ function addedOn(node: Pick<Node, "createdOn" | "assignedOn">): string | null {
   return created && assigned ? (assigned > created ? assigned : created) : created ?? assigned
 }
 
+/** Whether the owner already had the real assignment email for this very assignment (Tasks › "Email X about this task?"). */
+function assignmentEmailed(state: DemoState, node: Pick<Node, "id" | "ownerId" | "ownerVersion">): boolean {
+  return !!node.ownerId && (state.taskEmails ?? []).some(mail => mail.nodeId === node.id && mail.toId === node.ownerId
+    && mail.deliveryRequested === true && mail.ownerVersion === (node.ownerVersion ?? 0))
+}
+
 /** Facts for rules, mail and task pages. */
 export function buildReminderFacts(state: DemoState, nodeId: string): ReminderTaskFacts | null {
   const node = state.nodes.find(n => n.id === nodeId)
@@ -102,6 +108,7 @@ export function buildReminderFacts(state: DemoState, nodeId: string): ReminderTa
     actionLink,
     source: node.source,
     planKey: JSON.stringify([node.id, node.ownerId, node.ownerVersion ?? 0, node.clubDeadline, node.latestStart]),
+    ...(assignmentEmailed(state, node) ? { announcedByEmail: true as const } : {}),
   }
 }
 

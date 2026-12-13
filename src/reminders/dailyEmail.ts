@@ -8,10 +8,12 @@ import { isReminderRuntime } from "./runtime"
  * be sent, and how a result is written back. No network, no clock of its own.
  */
 
-export type ReminderTime = "morning" | "evening"
+/** When a person's one daily reminder email goes out: Person.remindAt, which onboarding and My preferences › Schedule set. */
+export type ReminderTime = Person["remindAt"]
 /** Club-local send times, in minutes after midnight: 8:00 for morning and 18:00 for evening. */
 export const REMINDER_SEND_MINUTES: Record<ReminderTime, number> = { morning: 8 * 60, evening: 18 * 60 }
-export const reminderTimeOf = (person: Pick<Person, "reminderTime"> | undefined): ReminderTime => person?.reminderTime === "evening" ? "evening" : "morning"
+/** Anything but "evening" (a missing person, or an older or damaged record) is the morning. */
+export const reminderTimeOf = (person: Partial<Pick<Person, "remindAt">> | null | undefined): ReminderTime => person?.remindAt === "evening" ? "evening" : "morning"
 export const reminderTimeLabel = (time: ReminderTime) => time === "evening" ? "6:00 PM" : "8:00 AM"
 
 /** Minutes after local midnight in an IANA time zone, falling back to Arizona (no daylight saving time) if the zone is unknown. */
@@ -25,7 +27,7 @@ export function localMinutes(timeZone: string, now: number): number {
 }
 
 /** Whether this person's send time has come on the club's day. */
-export const sendTimeReached = (person: Pick<Person, "reminderTime"> | undefined, minutes: number) => minutes >= REMINDER_SEND_MINUTES[reminderTimeOf(person)]
+export const sendTimeReached = (person: Partial<Pick<Person, "remindAt">> | undefined, minutes: number) => minutes >= REMINDER_SEND_MINUTES[reminderTimeOf(person)]
 
 /** Domains that never receive mail (RFC 2606 and RFC 6761): example.com, example.org, example.net and the reserved top-level names. */
 const RESERVED_SECOND = ["example.com", "example.org", "example.net"]

@@ -23,9 +23,10 @@ export interface ReminderIntent { intentKey: string; recipientId: string; status
 export interface ReminderClubInput {
   state: DemoState
   timeZone: string
-  /** The club is marked is_test: it sends only when an allowlist is set (the job checks each address against it). */
+  /** The club is marked is_test. The Preview job (allowlist set) handles only test clubs; production only the others. */
   isTest: boolean
-  allowlistSet: boolean
+  /** PLATYPUS_MAIL_ALLOWLIST, lower case, when set: only these addresses get an outbox intent; any other is not sent. */
+  allowlist?: readonly string[]
   /** The site's address, for task links in automatic emails. */
   origin: string
   now: number
@@ -86,7 +87,8 @@ export async function reminderClubPass(input: ReminderClubInput): Promise<Remind
     if (!address.ok) { state = withEmailOutcome(state, email.key, "not_sent", address.reason); continue }
     // An intent for this person and day was made for another email: one email a day.
     if (byKey.has(intentKey)) { state = withEmailOutcome(state, email.key, "not_sent", "one_email_a_day"); continue }
-    const held = input.isTest && !input.allowlistSet
+    const held = input.isTest && input.allowlist === undefined
+    if (input.allowlist !== undefined && !input.allowlist.includes(address.address)) { state = withEmailOutcome(state, email.key, "not_sent", "not_on_allowlist"); continue }
     byKey.set(intentKey, email.key)
     intents.push({ intentKey, recipientId: email.recipientId, status: held ? "held" : "pending",
       payload: { emailKey: email.key, to: address.address, subject: email.subject, text: email.body, sentOn: email.sentOn } })

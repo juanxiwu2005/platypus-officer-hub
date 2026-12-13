@@ -213,6 +213,8 @@ export function planReminders(input: ReminderInput): ReminderPlan {
           // "Task created" is news only while it is fresh: a task that reached its owner long ago (or before this reminder was on)
           // is not announced as new.
           if (reason === "created" && daysBetween(day, input.today) > CREATED_REMINDER_DAYS) return []
+          // The owner already had the real assignment email for this assignment: one "new task" email is enough.
+          if (reason === "created" && task.announcedByEmail) return []
           if (reason === "start" && (task.status === "in_progress" || hasStartReply(task.startOn) || task.due && input.today > task.due)) return []
           const candidate = taskCandidate(task, reason, day, input.today, reason === "before_due" || reason === "overdue" ? rule.id : undefined)
           return [reason === "due" && includesLatestStart && delayedStart === day ? { ...candidate, consumesLatestStart: true } : candidate]

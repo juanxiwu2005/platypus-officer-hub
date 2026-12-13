@@ -13,6 +13,11 @@ import { rest, type SupabaseConfig } from "./supabase.mts"
  *   3. each club that had a send: write the results back into its reminder record.
  * Off unless PLATYPUS_REMINDER_EMAIL=on. The Resend key, sender, site address, allowlist, daily cap and subject prefix are the
  * assignment email's variables (assignmentEmail.mts).
+ *
+ * Preview and production share one database, so each run handles one kind of club only (Juanxi 2026-12-12: "While testing on
+ * Preview, mail goes only to my allowlisted addresses; in production that limit is removed"). With PLATYPUS_MAIL_ALLOWLIST set
+ * (Preview), the job reads, claims, records and counts only test clubs (clubs.is_test) and mails only listed addresses. Without
+ * it (production), it touches only clubs that are not test clubs. The database functions check the same scope again.
  */
 
 export type ReminderMailConfig = NonNullable<ReturnType<typeof assignmentEmailConfig>>
@@ -24,19 +29,25 @@ export function reminderEmailConfig(env: (name: string) => string | undefined = 
   return assignmentEmailConfig(name => name === "PLATYPUS_ASSIGNMENT_EMAIL" ? "on" : env(name))
 }
 
+/** True when this run is the Preview test run: an allowlist is set (even an empty one), so only test clubs are handled. */
+export const testClubsOnly = (mail: Pick<ReminderMailConfig, "allowlist">) => mail.allowlist !== undefined
+
 export interface ReminderClubRow { id: string; name: string; state: DemoState; version: number; timezone: string; is_test?: boolean }
 export interface ReminderLease { club_id: string; intent_key: string; lease_token: string; attempts: number; envelope_fingerprint: string | null; payload: ReminderIntentPayload | null }
 
-/** Everything the job reads and writes. Supabase in production (supabaseReminderDb), an in-memory fake in tests. */
+/**
+ * Everything the job reads and writes. Supabase in production (supabaseReminderDb), an in-memory fake in tests. `testClubs` is
+ * the run's scope (testClubsOnly): every write, claim and count is limited to clubs whose is_test equals it.
+ */
 export interface ReminderMailDb {
-  clubIds(): Promise<{ id: string; is_test: boolean }[]>
+  clubIds(testClubs: boolean): Promise<{ id: string; is_test: boolean }[]>
   loadClub(clubId: string): Promise<ReminderClubRow | null>
   outbox(clubId: string, since: number): Promise<ReminderOutboxRow[]>
   /** Compare and swap with the club's version; `state` null keeps the club and only adds the intents. False when somebody saved first. */
-  save(clubId: string, fromVersion: number, state: DemoState | null, name: string, intents: ReminderIntent[]): Promise<boolean>
-  /** Emails of either kind the provider accepted since `since`, at most `limit` counted. */
-  acceptedSince(since: number, limit: number): Promise<number>
-  claim(limit: number): Promise<ReminderLease[]>
+  save(clubId: string, fromVersion: number, state: DemoState | null, name: string, intents: ReminderIntent[], testClubs: boolean): Promise<boolean>
+  /** Emails of either kind the provider accepted since `since` for clubs in this scope, at most `limit` counted. */
+  acceptedSince(since: number, limit: number, testClubs: boolean): Promise<number>
+  claim(limit: number, testClubs: boolean): Promise<ReminderLease[]>
   prepare(lease: ReminderLease, fingerprint: string): Promise<boolean>
   finish(lease: ReminderLease, delivery: Delivery, retrySeconds: number | null): Promise<boolean>
 }
@@ -51,11 +62,12 @@ export interface ReminderRunReport { clubs: number; queued: number; sent: number
 export async function runReminderEmail(db: ReminderMailDb, mail: ReminderMailConfig, send: typeof fetch = fetch, now = Date.now(), budgetMs = 20_000): Promise<ReminderRunReport> {
   const deadline = Date.now() + budgetMs
   const report: ReminderRunReport = { clubs: 0, queued: 0, sent: 0, failed: 0, errors: 0 }
-  const clubs = await db.clubIds()
+  const test = testClubsOnly(mail)
+  const clubs = (await db.clubIds(test)).filter(club => club.is_test === test)
   for (const club of clubs) {
     if (Date.now() > deadline) break
     try {
-      const queued = await passClub(db, club.id, club.is_test, mail, now)
+      const queued = await passClub(db, club.id, test, mail, now)
       if (queued !== null) { report.clubs++; report.queued += queued }
     } catch { report.errors++ }
   }
@@ -63,7 +75,7 @@ export async function runReminderEmail(db: ReminderMailDb, mail: ReminderMailCon
   for (let round = 0; round < 5 && Date.now() <= deadline; round++) {
     const limit = await capacity(db, mail, now)
     if (limit === 0) break
-    const leases = await db.claim(limit)
+    const leases = await db.claim(limit, test)
     if (!leases.length) break
     const results = await Promise.allSettled(leases.map(lease => sendLease(db, mail, lease, send)))
     for (const [index, result] of results.entries()) {
@@ -74,33 +86,34 @@ export async function runReminderEmail(db: ReminderMailDb, mail: ReminderMailCon
     }
   }
   for (const clubId of touched) {
-    try { await writeBack(db, clubId, now) } catch { report.errors++ }
+    try { await writeBack(db, clubId, test, now) } catch { report.errors++ }
   }
   return report
 }
 
 /** One club's version-checked pass; returns how many intents it added, or null when the club could not be read or saved. */
-async function passClub(db: ReminderMailDb, clubId: string, isTest: boolean, mail: ReminderMailConfig, now: number): Promise<number | null> {
+async function passClub(db: ReminderMailDb, clubId: string, test: boolean, mail: ReminderMailConfig, now: number): Promise<number | null> {
   for (let attempt = 0; attempt < SAVE_ATTEMPTS; attempt++) {
     const row = await db.loadClub(clubId)
-    if (!row) return null
+    // A club marked or unmarked as a test club since the list was read belongs to the other environment's job.
+    if (!row || (row.is_test === true) !== test) return null
     const outbox = await db.outbox(clubId, now - 3 * DAY)
-    const result = await reminderClubPass({ state: row.state, timeZone: row.timezone, isTest: isTest || row.is_test === true,
-      allowlistSet: mail.allowlist !== undefined && mail.allowlist.length > 0, origin: mail.origin, now, outbox })
+    const result = await reminderClubPass({ state: row.state, timeZone: row.timezone, isTest: test,
+      ...(mail.allowlist !== undefined ? { allowlist: mail.allowlist } : {}), origin: mail.origin, now, outbox })
     const changed = result.state !== row.state
     if (!changed && !result.intents.length) return 0
-    if (await db.save(clubId, row.version, changed ? result.state : null, result.state.org.name.trim() || row.name, result.intents)) return result.intents.length
+    if (await db.save(clubId, row.version, changed ? result.state : null, result.state.org.name.trim() || row.name, result.intents, test)) return result.intents.length
   }
   return null
 }
 
 /** Write the results of this run's sends back into the club's record. */
-async function writeBack(db: ReminderMailDb, clubId: string, now: number): Promise<void> {
+async function writeBack(db: ReminderMailDb, clubId: string, test: boolean, now: number): Promise<void> {
   for (let attempt = 0; attempt < SAVE_ATTEMPTS; attempt++) {
     const row = await db.loadClub(clubId)
-    if (!row) return
+    if (!row || (row.is_test === true) !== test) return
     const next = reconcileReminderOutbox(row.state, await db.outbox(clubId, now - 3 * DAY))
-    if (next === row.state || await db.save(clubId, row.version, next, next.org.name.trim() || row.name, [])) return
+    if (next === row.state || await db.save(clubId, row.version, next, next.org.name.trim() || row.name, [], test)) return
   }
 }
 
@@ -108,7 +121,7 @@ async function writeBack(db: ReminderMailDb, clubId: string, now: number): Promi
 async function capacity(db: ReminderMailDb, mail: ReminderMailConfig, now: number): Promise<number> {
   if (mail.dailyCap === undefined) return BATCH
   if (mail.dailyCap === 0) return 0
-  return Math.max(0, Math.min(BATCH, mail.dailyCap - await db.acceptedSince(now - DAY, mail.dailyCap)))
+  return Math.max(0, Math.min(BATCH, mail.dailyCap - await db.acceptedSince(now - DAY, mail.dailyCap, testClubsOnly(mail))))
 }
 
 async function sendLease(db: ReminderMailDb, mail: ReminderMailConfig, lease: ReminderLease, send: typeof fetch): Promise<"accepted" | "failed" | "pending" | "lost"> {
@@ -139,25 +152,24 @@ export function supabaseReminderDb(c: SupabaseConfig): ReminderMailDb {
   const id = (lease: ReminderLease) => ({ p_club: lease.club_id, p_intent: lease.intent_key, p_lease: lease.lease_token })
   const iso = (ms: number) => encodeURIComponent(new Date(ms).toISOString())
   return {
-    async clubIds() {
-      const rows = await rest<{ id: string; is_test: boolean | null }[]>(c, "clubs?select=id,is_test&order=id.asc&limit=1000", { signal: timeout() })
+    async clubIds(testClubs) {
+      const rows = await rest<{ id: string; is_test: boolean | null }[]>(c, `clubs?select=id,is_test&is_test=is.${testClubs}&order=id.asc&limit=1000`, { signal: timeout() })
       return rows.map(row => ({ id: row.id, is_test: row.is_test === true }))
     },
     loadClub: clubId => rpc<ReminderClubRow | null>("club_workspace_by_id", { p_club: clubId }),
     outbox: (clubId, since) => rest<ReminderOutboxRow[]>(c,
       `notification_outbox?select=intent_key,status,last_error,email_key:payload->>emailKey&club_id=eq.${encodeURIComponent(clubId)}&kind=eq.reminder_digest&created_at=gte.${iso(since)}&limit=500`,
       { signal: timeout() }),
-    async save(clubId, fromVersion, state, name, intents) {
-      const version = await rpc<number | null>("save_reminder_mail", { p_club: clubId, p_from: fromVersion, p_state: state, p_name: name.slice(0, 200), p_intents: intents })
+    async save(clubId, fromVersion, state, name, intents, testClubs) {
+      const version = await rpc<number | null>("save_reminder_mail", { p_club: clubId, p_from: fromVersion, p_state: state, p_name: name.slice(0, 200), p_intents: intents, p_test: testClubs })
       return typeof version === "number"
     },
-    async acceptedSince(since, limit) {
-      const rows = await rest<unknown[]>(c,
-        `notification_outbox?select=intent_key&kind=in.(task_assigned,reminder_digest)&status=in.(accepted,delivered)&finished_at=gte.${iso(since)}&limit=${limit}`,
-        { signal: timeout() })
-      return rows.length
+    async acceptedSince(since, limit, testClubs) {
+      const count = await rpc<number | null>("reminder_mail_sent_count", { p_since: new Date(since).toISOString(), p_limit: limit, p_test: testClubs })
+      // An unreadable count is read as the cap reached, so the job never sends past it.
+      return typeof count === "number" ? count : limit
     },
-    claim: limit => rpc<ReminderLease[]>("claim_reminder_mail", { p_limit: limit }),
+    claim: (limit, testClubs) => rpc<ReminderLease[]>("claim_reminder_mail", { p_limit: limit, p_test: testClubs }),
     prepare: (lease, fingerprint) => rpc<boolean>("prepare_reminder_mail", { ...id(lease), p_fingerprint: fingerprint }),
     finish: (lease, delivery, retrySeconds) => rpc<boolean>("finish_reminder_mail", {
       ...id(lease), p_outcome: delivery.outcome, p_provider_id: delivery.outcome === "accepted" ? delivery.id : null,

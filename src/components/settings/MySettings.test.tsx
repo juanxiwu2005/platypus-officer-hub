@@ -9,7 +9,8 @@ const mine = () => screen.getByTestId("my-settings")
 const heading = (name: string | RegExp) => within(mine()).queryByRole("heading", { name, level: 3 })
 
 describe("Settings › My preferences by status", () => {
-  // DECISIONS §9a, §9b, §11.4, §11.19: no channel, busy weeks or reminder time here; their stored values are kept on save.
+  // DECISIONS §9a, §9b, §11.4: no channel or busy weeks here; their stored values are kept on save. The reminder time (§11.19)
+  // came back on 2026-12-12 as Schedule's "My daily reminder email arrives".
   it("a current officer sees About Me first; changes save for real, with Undo, and keep the stored channel, time and busy weeks", async () => {
     show(base("maya"), <MySettings />)
     const before = current.people.find(p => p.id === "maya")!
@@ -38,9 +39,12 @@ describe("Settings › My preferences by status", () => {
     await waitFor(() => expect(current.people.find(p => p.id === "maya")!.daysEarly).toBe(3))
     const time = within(mine()).getByLabelText("My daily reminder email arrives") as HTMLSelectElement
     expect([...time.options].map(o => o.textContent)).toEqual(["In the morning", "In the evening"])
-    expect(time.value).toBe("morning")
+    // The choice is remindAt, the field onboarding sets; Maya's seed time is the evening.
+    expect([before.remindAt, time.value]).toEqual(["evening", "evening"])
+    fireEvent.change(time, { target: { value: "morning" } })
+    await waitFor(() => expect(current.people.find(p => p.id === "maya")!.remindAt).toBe("morning"))
     fireEvent.change(time, { target: { value: "evening" } })
-    await waitFor(() => expect(current.people.find(p => p.id === "maya")!.reminderTime).toBe("evening"))
+    await waitFor(() => expect(current.people.find(p => p.id === "maya")!.remindAt).toBe("evening"))
     expect(current.people.find(p => p.id === "maya")!.daysEarly).toBe(3)
   })
 

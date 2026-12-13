@@ -81,7 +81,7 @@ test("a member's extra days and email time save from My preferences and leave th
   await page.getByLabel("Remind me to start this many working days early").fill("2")
   await expect.poll(async () => (await savedDemo(page)).people.find(person => person.id === "alex")?.daysEarly).toBe(2)
   await page.getByLabel("My daily reminder email arrives").selectOption("evening")
-  await expect.poll(async () => (await savedDemo(page)).people.find(person => person.id === "alex")?.reminderTime).toBe("evening")
+  await expect.poll(async () => (await savedDemo(page)).people.find(person => person.id === "alex")?.remindAt).toBe("evening")
   await page.getByRole("button", { name: "Reminders", exact: true }).click()
   await expect(chart.getByLabel(/Friday · Latest start/)).toHaveCount(1)
   expect(await noOverflow(page)).toBeLessThanOrEqual(0)

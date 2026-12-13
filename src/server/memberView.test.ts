@@ -83,6 +83,8 @@ describe("shared club member snapshot", () => {
     expect(member(view, "maya")).toMatchObject({ personalBufferDays: 1, personalBufferEnabled: false, channels: ["email"], name: "Maya Chen" })
     expect(member(view, "maya")).not.toHaveProperty("asuId")
     expect(member(view, "maya")).not.toHaveProperty("daysEarly")
+    // Maya's daily email time (evening) is hers and the reminder builders'; another member reads the default.
+    expect([state.people.find(p => p.id === "maya")!.remindAt, member(view, "maya").remindAt]).toEqual(["evening", "morning"])
     expect(scheduleForDisplay(view).nodes["t-room"]).toMatchObject({ latestStart: "2026-12-17", club: "2026-12-22" })
     expect(JSON.stringify(state)).toContain("Private expectations")
   })
@@ -96,10 +98,20 @@ describe("shared club member snapshot", () => {
     const lead = await load(state, "alex")
     // The president builds reminders, so they need Maya's own early days to send hers on her dates.
     expect(member(lead, "maya").daysEarly).toBe(3)
+    // They also see when her daily email goes out, so the board labels it 6:00 PM.
+    expect(member(lead, "maya").remindAt).toBe("evening")
+    // The older latest-start reminder delay is read by nothing now, so it stays with Maya.
+    expect(member(lead, "maya")).not.toHaveProperty("latestStartReminderDelay")
     expect(lead.feedback).toEqual(state.feedback)
     expect(lead.contacts.at(-1)?.name).toBe("Private contact")
     expect(lead.people.find(person => person.id === "maya")?.calendarLink).toBeUndefined()
     expect(buildReminderFacts(lead, "t-room")).toEqual(buildReminderFacts(state, "t-room"))
+    // An assignment email that Priya asked for reaches Maya's reminder facts the same way in the lead's view; Sam does not see it.
+    const emailed = { ...state, taskEmails: [{ id: "mail:t-room", nodeId: "t-room", toId: "maya", fromId: "priya", sentOn: day, deliveryRequested: true as const, ownerVersion: state.nodes.find(n => n.id === "t-room")!.ownerVersion ?? 0 }] }
+    const leadEmailed = await load(emailed, "alex")
+    expect(buildReminderFacts(leadEmailed, "t-room")).toEqual(buildReminderFacts(emailed, "t-room"))
+    expect(buildReminderFacts(emailed, "t-room")!.announcedByEmail).toBe(true)
+    expect((await load(emailed, "sam")).taskEmails ?? []).toEqual([])
     expect(reminderPeople(lead).find(person => person.id === "maya")).toEqual(reminderPeople(state).find(person => person.id === "maya"))
     const rejected = applyForPerson(state, "sam", [{ type: "recordReminderDigests", via: "automatic", context: { orgId: state.org.id, inviteCode: state.org.inviteCode, demoLinkKey: state.demoLinkKey }, digests: [] }])
     expect(rejected.refused).toEqual([0])

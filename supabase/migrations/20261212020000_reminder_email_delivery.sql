@@ -6,16 +6,20 @@
 --     account) and its new intents, in one transaction. A null state adds only the intents, still checked against the version.
 --   * claim / prepare / finish: the same lease, fingerprint and retry rules as the assignment email, for the reminder kind.
 -- The job decides 'held' for a test club with no PLATYPUS_MAIL_ALLOWLIST; a held intent is never claimed.
+--   * Preview and production share this database. Every function takes p_test, the calling job's scope: the Preview job
+--     (PLATYPUS_MAIL_ALLOWLIST set) passes true and may write, claim and count only test clubs (clubs.is_test); the production job
+--     passes false and may touch only the other clubs. So a Preview run never claims, fails or marks a real club's reminder, and a
+--     production run never mails a test club.
 
 alter table public.notification_outbox drop constraint notification_outbox_kind_check;
 alter table public.notification_outbox add constraint notification_outbox_kind_check
   check (kind in ('task_assigned', 'reminder_digest'));
 
-create function public.save_reminder_mail(p_club uuid, p_from bigint, p_state jsonb, p_name text, p_intents jsonb)
+create function public.save_reminder_mail(p_club uuid, p_from bigint, p_state jsonb, p_name text, p_intents jsonb, p_test boolean)
 returns bigint language plpgsql security definer set search_path = '' as $$
 declare v_version bigint;
 begin
-  perform 1 from public.clubs c where c.id = p_club and c.version = p_from for update;
+  perform 1 from public.clubs c where c.id = p_club and c.version = p_from and p_test is not null and c.is_test = p_test for update;
   if not found then return null; end if;
   if p_state is null then
     v_version := p_from;
@@ -39,17 +43,18 @@ begin
 end;
 $$;
 
-create function public.claim_reminder_mail(p_limit integer)
+create function public.claim_reminder_mail(p_limit integer, p_test boolean)
 returns table(club_id uuid, intent_key text, lease_token uuid, attempts integer, envelope_fingerprint text, payload jsonb)
 language plpgsql security definer set search_path = '' as $$
 begin
-  -- Stop inside the provider's 24-hour idempotency lifetime, including claims abandoned after a send.
+  if p_test is null then return; end if;
+  -- Stop inside the provider's 24-hour idempotency lifetime, including claims abandoned after a send. Only this job's clubs.
   with expired as (
-    select o.club_id, o.intent_key from public.notification_outbox o
+    select o.club_id, o.intent_key from public.notification_outbox o join public.clubs c on c.id = o.club_id and c.is_test = p_test
     where o.kind = 'reminder_digest'
       and (o.status = 'pending' or (o.status = 'processing' and o.lease_until <= now()))
       and (o.created_at < now() - interval '23 hours' or o.attempts >= 5)
-    order by o.created_at limit 100 for update skip locked
+    order by o.created_at limit 100 for update of o skip locked
   )
   update public.notification_outbox o set status = 'failed', last_error = 'retry_expired', finished_at = now(),
     lease_token = null, lease_until = null
@@ -57,12 +62,12 @@ begin
 
   return query
   with ready as (
-    select o.club_id, o.intent_key from public.notification_outbox o
+    select o.club_id, o.intent_key from public.notification_outbox o join public.clubs c on c.id = o.club_id and c.is_test = p_test
     where o.kind = 'reminder_digest'
       and (o.status = 'pending' and o.next_attempt_at <= now() or o.status = 'processing' and o.lease_until <= now())
       and o.created_at >= now() - interval '23 hours' and o.attempts < 5
     order by o.next_attempt_at, o.club_id, o.intent_key
-    limit greatest(0, least(coalesce(p_limit, 0), 4)) for update skip locked
+    limit greatest(0, least(coalesce(p_limit, 0), 4)) for update of o skip locked
   )
   update public.notification_outbox o set status = 'processing', attempts = o.attempts + 1,
     lease_token = gen_random_uuid(), lease_until = now() + interval '60 seconds', first_attempt_at = coalesce(o.first_attempt_at, now())
@@ -98,10 +103,23 @@ returns boolean language sql security definer set search_path = '' as $$
   ) select exists(select 1 from changed);
 $$;
 
-revoke all on function public.save_reminder_mail(uuid,bigint,jsonb,text,jsonb), public.claim_reminder_mail(integer),
-  public.prepare_reminder_mail(uuid,text,uuid,text), public.finish_reminder_mail(uuid,text,uuid,text,text,text,integer)
+-- The daily cap counts the emails of both kinds that the provider accepted for this job's clubs only, so Preview tests and
+-- production never use up each other's cap.
+create function public.reminder_mail_sent_count(p_since timestamptz, p_limit integer, p_test boolean)
+returns integer language sql stable security definer set search_path = '' as $$
+  select count(*)::integer from (
+    select 1 from public.notification_outbox o join public.clubs c on c.id = o.club_id and c.is_test = p_test
+    where o.kind in ('task_assigned', 'reminder_digest') and o.status in ('accepted', 'delivered') and o.finished_at >= p_since
+    limit greatest(0, least(coalesce(p_limit, 0), 100000))
+  ) counted;
+$$;
+
+revoke all on function public.save_reminder_mail(uuid,bigint,jsonb,text,jsonb,boolean), public.claim_reminder_mail(integer,boolean),
+  public.prepare_reminder_mail(uuid,text,uuid,text), public.finish_reminder_mail(uuid,text,uuid,text,text,text,integer),
+  public.reminder_mail_sent_count(timestamptz,integer,boolean)
   from public, anon, authenticated;
-grant execute on function public.save_reminder_mail(uuid,bigint,jsonb,text,jsonb), public.claim_reminder_mail(integer),
-  public.prepare_reminder_mail(uuid,text,uuid,text), public.finish_reminder_mail(uuid,text,uuid,text,text,text,integer)
+grant execute on function public.save_reminder_mail(uuid,bigint,jsonb,text,jsonb,boolean), public.claim_reminder_mail(integer,boolean),
+  public.prepare_reminder_mail(uuid,text,uuid,text), public.finish_reminder_mail(uuid,text,uuid,text,text,text,integer),
+  public.reminder_mail_sent_count(timestamptz,integer,boolean)
   to service_role;
 notify pgrst, 'reload schema';

@@ -180,4 +180,16 @@ describe("the owner's extra days and the task-created date (Juanxi 2026-12-12)",
     expect(facts({ createdOn: "2027-03-05", assignedOn: "2027-03-04" })).toBe("2027-03-05")
     expect(facts({ createdOn: undefined, assignedOn: undefined })).toBeNull()
   })
+  it("marks a task whose owner already had the real assignment email for this assignment, and no other", () => {
+    const s = roomState(40)
+    const node = s.nodes.find(n => n.id === room.id)!
+    const mail = { id: `mail:${room.id}`, nodeId: room.id, toId: node.ownerId!, fromId: "alex", sentOn: s.today }
+    const announced = (taskEmails: NonNullable<typeof s.taskEmails>, patch: Partial<Node> = {}) =>
+      buildReminderFacts({ ...s, taskEmails, nodes: s.nodes.map(n => n.id === room.id ? { ...n, ...patch } : n) }, room.id)!.announcedByEmail
+    expect(announced([{ ...mail, deliveryRequested: true, ownerVersion: node.ownerVersion ?? 0 }])).toBe(true)
+    // A demo record (no real email asked for), another owner, or a later assignment of the same task is not announced.
+    expect(announced([mail])).toBeUndefined()
+    expect(announced([{ ...mail, toId: "someone-else", deliveryRequested: true, ownerVersion: node.ownerVersion ?? 0 }])).toBeUndefined()
+    expect(announced([{ ...mail, deliveryRequested: true, ownerVersion: node.ownerVersion ?? 0 }], { ownerVersion: (node.ownerVersion ?? 0) + 1 })).toBeUndefined()
+  })
 })

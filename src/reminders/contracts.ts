@@ -25,6 +25,11 @@ export interface ReminderTaskFacts {
   source: string
   /** Ownership/date fingerprint rejects stale drafts. Delivered milestones are matched separately across date edits. */
   planKey: string
+  /**
+   * The owner was already sent the real "new task" assignment email for this same assignment (state.taskEmails with
+   * deliveryRequested and the same owner version), so the reminder timeline's "task created" email is not sent again.
+   */
+  announcedByEmail?: true
 }
 export type ReminderOutcome = "recorded_by_sender" | "simulated" | "queued" | "sent" | "not_sent"
 /**

@@ -416,6 +416,11 @@ export interface Person {
   roleId: string
   email: string
   channels: Channel[]
+  /**
+   * When this person's one reminder email of the day goes out: "morning" (8:00) or "evening" (18:00) in the club's time. Set in
+   * onboarding and in My preferences › Schedule ("My daily reminder email arrives", Juanxi 2026-12-12); read by the server's daily
+   * reminder job (docs/reminders/DAILY_EMAIL.md).
+   */
   remindAt: "morning" | "evening"
   /** ISO dates of Mondays of busy weeks (exams, travel). */
   busyWeeks: string[]
@@ -434,11 +439,6 @@ export interface Person {
    * Private to the person (and to whoever builds reminders). Absent means 0.
    */
   daysEarly?: number
-  /**
-   * When this person's one reminder email of the day goes out (My preferences › Schedule, Juanxi 2026-12-12): "morning" or
-   * "evening" in the club's time. Absent means morning. Read by the server's daily reminder job.
-   */
-  reminderTime?: "morning" | "evening"
   retainBufferAtHandoff?: boolean
   bufferHistoryFrom?: string
   /**

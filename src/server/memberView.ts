@@ -14,10 +14,12 @@ function directoryPerson(person: Person, directory: boolean, availability: boole
     id: person.id, name: person.name, roleId: person.roleId,
     email: directory ? person.email : "", phone: directory ? person.phone : "",
     ...(editRoles && person.asuId !== undefined ? { asuId: person.asuId } : {}),
-    channels: reminders ? person.channels.slice(0, 1) : ["email"], remindAt: "morning",
+    // Whoever builds reminders sees when each person's daily email goes out (the board says "8:00 AM" or "6:00 PM"); nobody else does.
+    channels: reminders ? person.channels.slice(0, 1) : ["email"], remindAt: reminders && person.remindAt === "evening" ? "evening" : "morning",
     // A member's extra days stay private: the server's plan already holds them in each task's saved latest start, which every view
     // shows (memberSchedule.ts). Whoever builds reminders also gets them, so a plan recomputed in their browser matches the server's.
-    ...(reminders ? { latestStartReminderDelay: person.latestStartReminderDelay, daysEarly: person.daysEarly } : {}),
+    // The older latest-start reminder delay is no longer read by any reminder (2026-12-12), so it is not sent to anyone else.
+    ...(reminders ? { daysEarly: person.daysEarly } : {}),
     careerGoal: "", interests: "", expectations: "", busyWeeks: [],
     personalBufferDays: DEFAULT_PERSONAL_BUFFER, personalBufferEnabled: false,
     freeSlots: availability ? person.freeSlots : [],
@@ -148,7 +150,9 @@ export function memberView(state: DemoState, personId: string, ownerId = personI
       ...deleted, nodes: deleted.nodes.map(node => projectNode(node, privateId, "club", compact)),
       linkedTasks: deleted.linkedTasks.map(node => projectNode(node, privateId, "club", compact)), notifications: deleted.notifications.filter(scopedNotice),
     } } : {}),
-    ...(state.taskEmails ? { taskEmails: state.taskEmails.filter(mail => (mail.toId === personId || mail.fromId === personId) && onRecord(mail.sentOn)) } : {}),
+    // Whoever builds reminders sees every assignment email record (ids and dates only, no address): the reminder plan skips the
+    // "task created" email when the owner already had one, and the plan in their browser must match the server's.
+    ...(state.taskEmails ? { taskEmails: state.taskEmails.filter(mail => (reminders || mail.toId === personId || mail.fromId === personId) && onRecord(mail.sentOn)) } : {}),
     silenceCases: active ? state.silenceCases.filter(entry => reminders || entry.ownerId === personId || caseIds.has(entry.id)) : [],
     protocolLog: protocols,
     officerGrants: active ? state.officerGrants.filter(grant => grant.ownerId === personId) : [],

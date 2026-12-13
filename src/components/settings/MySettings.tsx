@@ -22,8 +22,8 @@ export const AFTER_HANDOVER = "You can change these after your handover."
 /**
  * Settings › My preferences: About Me, Schedule, Appearance and Data. Profile and
  * Schedule save with saveProfile through useSectionSave.
- * Removed on 2026-12-05 and kept as stored: "Messages from officers reach me by" (§9a), Busy weeks (§9b, §11.4) and the older reminder
- * time `remindAt` (§11.19); Schedule's own reminder time is `reminderTime` (2026-12-12). Only the parts that apply are shown: an
+ * Removed on 2026-12-05 and kept as stored: "Messages from officers reach me by" (§9a), Busy weeks (§9b, §11.4); the reminder
+ * time `remindAt` (§11.19) is back in Schedule as "My daily reminder email arrives" (2026-12-12). Only the parts that apply are shown: an
  * incoming officer reads Profile (the reducer refuses their changes until the handover), a former officer sees Profile and Data.
  */
 export default function MySettings() {

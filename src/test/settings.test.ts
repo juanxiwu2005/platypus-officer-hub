@@ -107,11 +107,14 @@ describe("personal preferences and invitations", () => {
     expect(computeSchedule(early).nodes["e-night:quote"].latestStart < computeSchedule(s).nodes["e-night:quote"].latestStart).toBe(true)
     expect(computeSchedule(early).nodes["e-night:quote"].club).toBe(computeSchedule(s).nodes["e-night:quote"].club)
   })
-  it("saves when the daily reminder email arrives, morning by default", () => {
+  it("saves when the daily reminder email arrives in remindAt, the field onboarding also sets", () => {
     const s = { ...base(), viewerId: "maya" }, p = profilePatch(s.people[1])
-    expect(p.reminderTime).toBe("morning")
-    expect(saveProfile(s, "maya", { ...p, reminderTime: "evening" }).people[1].reminderTime).toBe("evening")
-    expect(validateProfile({ ...p, reminderTime: "noon" as never })).toBeTruthy()
+    const morning = saveProfile(s, "maya", { ...p, remindAt: "morning" })
+    expect(morning.people[1].remindAt).toBe("morning")
+    expect(saveProfile(morning, "maya", { ...p, remindAt: "evening" }).people[1].remindAt).toBe("evening")
+    expect(saveProfile(morning, { type: "saveProfile", personId: "maya", patch: { remindAt: "evening" }, fieldsOnly: true }).people[1].remindAt).toBe("evening")
+    expect(validateProfile({ ...p, remindAt: "noon" as never })).toBeTruthy()
+    expect("reminderTime" in p).toBe(false)
     expect(validateProfile({ ...p, daysEarly: 11 })).toBeTruthy()
   })
   it("rejects real contact details, invalid times and non-Monday busy weeks", () => {

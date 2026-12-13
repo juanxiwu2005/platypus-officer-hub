@@ -16,8 +16,3 @@ export function earlyDays(person?: Pick<Person, "daysEarly"> | null): number {
   const days = person?.daysEarly
   return validEarlyDays(days) ? days : DEFAULT_EARLY_DAYS
 }
-
-/** When this person's one daily reminder email arrives (Person.reminderTime). Absent, or anything else, is the morning. */
-export const REMINDER_TIMES = ["morning", "evening"] as const
-export type ReminderTime = (typeof REMINDER_TIMES)[number]
-export const reminderTimeOf = (person?: Pick<Person, "reminderTime"> | null): ReminderTime => person?.reminderTime === "evening" ? "evening" : "morning"

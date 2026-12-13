@@ -7,7 +7,7 @@ import { checkReminderAddress, localMinutes, recordedEmails, sendTimeReached } f
 import { planReminderDigests, recordReminderDigests, prepareReminderDigest } from "../reminders/digest"
 import { isReminderRuntime } from "../reminders/runtime"
 import { reminderClubPass, reminderIntentKey, type ReminderIntent, type ReminderOutboxRow } from "./dailyReminders"
-import { reminderEmailConfig, runReminderEmail, type ReminderClubRow, type ReminderLease, type ReminderMailConfig, type ReminderMailDb } from "../../netlify/lib/reminderEmail.mts"
+import { reminderEmailConfig, runReminderEmail, testClubsOnly, type ReminderClubRow, type ReminderLease, type ReminderMailConfig, type ReminderMailDb } from "../../netlify/lib/reminderEmail.mts"
 
 /* Fictional club, people and addresses. America/Phoenix is UTC-7 all year, so 15:00Z is 8:00 in the club. */
 const TODAY = "2026-12-07"
@@ -21,7 +21,7 @@ function club(mode: ReminderMode = "auto_email", people: Partial<Record<string, 
   const room = demo.nodes.find(n => n.id === "t-room")!
   const task = (id: string, title: string, ownerId: string) => ({ ...room, id, title, ownerId, eventId: null, status: "accepted" as const, dependsOn: [],
     clubDeadline: "2026-12-10", latestStart: TODAY, createdOn: "2026-12-01", ownerVersion: 0 })
-  const defaults: Record<string, Partial<Person>> = { maya: { email: MAYA }, jordan: { email: JORDAN, reminderTime: "evening" } }
+  const defaults: Record<string, Partial<Person>> = { maya: { email: MAYA, remindAt: "morning" }, jordan: { email: JORDAN, remindAt: "evening" } }
   return reducer({
     ...demo, today: TODAY, viewerId: "alex",
     org: { ...demo.org, settings: { ...demo.org.settings, reminderMode: mode } },
@@ -31,8 +31,8 @@ function club(mode: ReminderMode = "auto_email", people: Partial<Record<string, 
   }, { type: "upgradeReminderPlan" })
 }
 
-const pass = (state: DemoState, now: number, outbox: ReminderOutboxRow[] = [], extra: { isTest?: boolean; allowlistSet?: boolean } = {}) =>
-  reminderClubPass({ state, timeZone: ZONE, isTest: extra.isTest ?? false, allowlistSet: extra.allowlistSet ?? false, origin: ORIGIN, now, outbox })
+const pass = (state: DemoState, now: number, outbox: ReminderOutboxRow[] = [], extra: { isTest?: boolean; allowlist?: string[] } = {}) =>
+  reminderClubPass({ state, timeZone: ZONE, isTest: extra.isTest ?? false, ...(extra.allowlist ? { allowlist: extra.allowlist } : {}), origin: ORIGIN, now, outbox })
 const rowsFor = (intents: ReminderIntent[]): ReminderOutboxRow[] => intents.map(i => ({ intent_key: i.intentKey, status: i.status, last_error: null, email_key: i.payload.emailKey }))
 const deliveriesOf = (state: DemoState) => isReminderRuntime(state.reminderRuntime) ? state.reminderRuntime.deliveries : []
 
@@ -85,9 +85,9 @@ describe("morning and evening send times", () => {
     expect(localMinutes("Not/AZone", at(18, 5))).toBe(18 * 60 + 5)
     expect(localMinutes("America/New_York", at(8))).toBe(10 * 60)
     expect(sendTimeReached({}, 479)).toBe(false)
-    expect(sendTimeReached({ reminderTime: "morning" }, 480)).toBe(true)
-    expect(sendTimeReached({ reminderTime: "evening" }, 17 * 60 + 59)).toBe(false)
-    expect(sendTimeReached({ reminderTime: "evening" }, 18 * 60)).toBe(true)
+    expect(sendTimeReached({ remindAt: "morning" }, 480)).toBe(true)
+    expect(sendTimeReached({ remindAt: "evening" }, 17 * 60 + 59)).toBe(false)
+    expect(sendTimeReached({ remindAt: "evening" }, 18 * 60)).toBe(true)
   })
 
   it("records nobody before 8:00, the morning person at 8:00 and the evening person at 18:00", async () => {
@@ -180,14 +180,19 @@ describe("idempotency", () => {
 
 describe("test clubs", () => {
   it("holds every email of a test club when no allowlist is set", async () => {
-    const result = await pass(club(), at(8, 30), [], { isTest: true, allowlistSet: false })
+    const result = await pass(club(), at(8, 30), [], { isTest: true })
     expect(result.intents).toMatchObject([{ status: "held", recipientId: "maya" }])
     expect(recordedEmails(result.state).find(e => e.recipientId === "maya")).toMatchObject({ outcome: "not_sent", notSentReason: "test_club" })
   })
 
-  it("lets a test club send once an allowlist is set; the sender checks each address against it", async () => {
-    const result = await pass(club(), at(8, 30), [], { isTest: true, allowlistSet: true })
+  it("lets a test club send once an allowlist is set, and only to listed addresses", async () => {
+    const result = await pass(club(), at(8, 30), [], { isTest: true, allowlist: [MAYA] })
     expect(result.intents).toMatchObject([{ status: "pending", recipientId: "maya" }])
+    const other = await pass(club(), at(8, 30), [], { isTest: true, allowlist: [JORDAN] })
+    expect(other.intents).toEqual([])
+    expect(recordedEmails(other.state).find(e => e.recipientId === "maya")).toMatchObject({ outcome: "not_sent", notSentReason: "not_on_allowlist" })
+    // An empty allowlist is still set: nothing goes out.
+    expect((await pass(club(), at(8, 30), [], { isTest: true, allowlist: [] })).intents).toEqual([])
   })
 })
 
@@ -196,25 +201,30 @@ const CLUB = "11111111-2222-4333-8444-555555555555"
 const MAIL: ReminderMailConfig = { key: "re_fixture", from: "Platypus <reminders@fictional-platypus.org>", origin: ORIGIN }
 interface OutboxEntry { club_id: string; intent_key: string; status: string; payload: ReminderIntent["payload"]; attempts: number; lease_token: string | null; envelope_fingerprint: string | null; last_error: string | null }
 
-function fakeDb(state: DemoState, isTest = false) {
-  const clubs = new Map<string, ReminderClubRow>([[CLUB, { id: CLUB, name: "Ridgeline Club", state, version: 1, timezone: ZONE, is_test: isTest }]])
+/**
+ * One shared database, as Preview and production share one: each function honours the job's scope the way the migration does
+ * (save, claim and count only clubs whose is_test equals it). `extra` adds more clubs.
+ */
+function fakeDb(state: DemoState, isTest = false, extra: ReminderClubRow[] = []) {
+  const clubs = new Map<string, ReminderClubRow>([[CLUB, { id: CLUB, name: "Ridgeline Club", state, version: 1, timezone: ZONE, is_test: isTest }], ...extra.map(row => [row.id, row] as const)])
   const outbox: OutboxEntry[] = []
   let leases = 0
+  const inScope = (id: string, test: boolean) => (clubs.get(id)?.is_test === true) === test
   const db: ReminderMailDb = {
-    clubIds: async () => [...clubs.values()].map(c => ({ id: c.id, is_test: c.is_test === true })),
+    clubIds: async test => [...clubs.values()].filter(c => (c.is_test === true) === test).map(c => ({ id: c.id, is_test: c.is_test === true })),
     loadClub: async id => { const row = clubs.get(id); return row ? structuredClone(row) : null },
     outbox: async id => outbox.filter(o => o.club_id === id).map(o => ({ intent_key: o.intent_key, status: o.status, last_error: o.last_error, email_key: o.payload.emailKey })),
-    save: async (id, from, next, name, intents) => {
+    save: async (id, from, next, name, intents, test) => {
       const row = clubs.get(id)
-      if (!row || row.version !== from) return false
+      if (!row || row.version !== from || !inScope(id, test)) return false
       if (next) clubs.set(id, { ...row, state: structuredClone(next), name, version: from + 1 })
       for (const i of intents) if (!outbox.some(o => o.club_id === id && o.intent_key === i.intentKey)) {
         outbox.push({ club_id: id, intent_key: i.intentKey, status: i.status, payload: i.payload, attempts: 0, lease_token: null, envelope_fingerprint: null, last_error: null })
       }
       return true
     },
-    acceptedSince: async () => outbox.filter(o => o.status === "accepted").length,
-    claim: async limit => outbox.filter(o => o.status === "pending").slice(0, limit).map(o => {
+    acceptedSince: async (_since, _limit, test) => outbox.filter(o => o.status === "accepted" && inScope(o.club_id, test)).length,
+    claim: async (limit, test) => outbox.filter(o => o.status === "pending" && inScope(o.club_id, test)).slice(0, limit).map(o => {
       o.status = "processing"; o.attempts++; o.lease_token = `lease-${++leases}`
       return { club_id: o.club_id, intent_key: o.intent_key, lease_token: o.lease_token, attempts: o.attempts, envelope_fingerprint: o.envelope_fingerprint, payload: o.payload } satisfies ReminderLease
     }),
@@ -231,7 +241,7 @@ function fakeDb(state: DemoState, isTest = false) {
       return true
     },
   }
-  return { db, clubs, outbox, stored: () => clubs.get(CLUB)!.state }
+  return { db, clubs, outbox, stored: (id = CLUB) => clubs.get(id)!.state }
 }
 const resend = () => vi.fn<typeof fetch>(async () => Response.json({ id: "provider-fixture" }))
 
@@ -247,6 +257,11 @@ describe("the reminder email job", () => {
     expect(reminderEmailConfig(get)).toEqual(MAIL)
     Object.assign(env, { PLATYPUS_MAIL_ALLOWLIST: `${MAYA}, ${JORDAN}`, PLATYPUS_MAIL_DAILY_CAP: "5", PLATYPUS_MAIL_SUBJECT_PREFIX: "[Test]" })
     expect(reminderEmailConfig(get)).toEqual({ ...MAIL, allowlist: [MAYA, JORDAN], dailyCap: 5, subjectPrefix: "[Test]" })
+    expect(testClubsOnly(reminderEmailConfig(get)!)).toBe(true)
+    env.PLATYPUS_MAIL_ALLOWLIST = ""
+    expect(testClubsOnly(reminderEmailConfig(get)!)).toBe(true)
+    delete env.PLATYPUS_MAIL_ALLOWLIST
+    expect(testClubsOnly(reminderEmailConfig(get)!)).toBe(false)
     env.PLATYPUS_MAIL_DAILY_CAP = "many"
     expect(reminderEmailConfig(get)).toBeNull()
   })
@@ -276,12 +291,14 @@ describe("the reminder email job", () => {
     expect(recordedEmails(stored()).map(e => e.outcome)).toEqual(["sent", "sent"])
   })
 
-  it("sends a test club's email only to allowlisted addresses, and holds everything without an allowlist", async () => {
-    const held = fakeDb(club(), true), send = resend()
-    await runReminderEmail(held.db, MAIL, send, at(8, 15))
+  it("sends a test club's email only to allowlisted addresses, and production never touches a test club", async () => {
+    const production = fakeDb(club(), true), send = resend()
+    const untouched = production.stored()
+    await runReminderEmail(production.db, MAIL, send, at(8, 15))
     expect(send).not.toHaveBeenCalled()
-    expect(held.outbox).toMatchObject([{ status: "held" }])
-    expect(recordedEmails(held.stored())[0]).toMatchObject({ outcome: "not_sent", notSentReason: "test_club" })
+    expect(production.outbox).toEqual([])
+    expect(production.stored()).toBe(untouched)
+    expect(production.clubs.get(CLUB)!.version).toBe(1)
 
     const listed = fakeDb(club(), true)
     await runReminderEmail(listed.db, { ...MAIL, allowlist: [MAYA] }, send, at(8, 15))
@@ -292,6 +309,47 @@ describe("the reminder email job", () => {
     await runReminderEmail(other.db, { ...MAIL, allowlist: ["someone@ridgeline-club.org"] }, send, at(8, 15))
     expect(send).toHaveBeenCalledTimes(1)
     expect(recordedEmails(other.stored())[0]).toMatchObject({ outcome: "not_sent", notSentReason: "not_on_allowlist" })
+    expect(other.outbox).toEqual([])
+  })
+
+  it("keeps Preview and production apart in one shared database", async () => {
+    const TEST_CLUB = "99999999-2222-4333-8444-555555555555"
+    const fake = fakeDb(club(), false, [{ id: TEST_CLUB, name: "Test Club", state: club(), version: 1, timezone: ZONE, is_test: true }])
+    const send = resend()
+    const preview = { ...MAIL, allowlist: [MAYA], subjectPrefix: "[Preview]" }
+    // Production records the real club's email but has not sent it yet (its cap is used up); then a Preview run comes. It must
+    // not claim, fail or mark that row, or write the real club.
+    await runReminderEmail(fake.db, { ...MAIL, dailyCap: 0 }, send, at(8, 15))
+    expect(send).not.toHaveBeenCalled()
+    expect(fake.outbox.filter(o => o.club_id === CLUB)).toMatchObject([{ status: "pending", attempts: 0 }])
+    expect(fake.outbox.filter(o => o.club_id === TEST_CLUB)).toEqual([])
+    const realBefore = structuredClone(fake.clubs.get(CLUB)!)
+    await runReminderEmail(fake.db, preview, send, at(8, 20))
+    expect(send.mock.calls.map(([, init]) => JSON.parse(String(init?.body)).subject.startsWith("[Preview] "))).toEqual([true])
+    expect(fake.outbox.find(o => o.club_id === CLUB)).toMatchObject({ status: "pending", attempts: 0, lease_token: null, last_error: null })
+    expect(fake.clubs.get(CLUB)).toEqual(realBefore)
+    expect(fake.outbox.find(o => o.club_id === TEST_CLUB)).toMatchObject({ status: "accepted" })
+    expect(recordedEmails(fake.stored(TEST_CLUB))[0]).toMatchObject({ recipientId: "maya", outcome: "sent" })
+    // Production then sends the real club's email and leaves the test club's record and outbox alone.
+    const testBefore = structuredClone(fake.clubs.get(TEST_CLUB)!)
+    const live = resend()
+    await runReminderEmail(fake.db, MAIL, live, at(8, 30))
+    expect(live).toHaveBeenCalledTimes(1)
+    expect(JSON.parse(String(live.mock.calls[0]![1]?.body)).subject.startsWith("[Preview]")).toBe(false)
+    expect(recordedEmails(fake.stored())[0]).toMatchObject({ recipientId: "maya", outcome: "sent" })
+    expect(fake.clubs.get(TEST_CLUB)).toEqual(testBefore)
+  })
+
+  it("counts the daily cap per environment, so Preview tests and production do not use up each other's cap", async () => {
+    const TEST_CLUB = "99999999-2222-4333-8444-555555555555"
+    const fake = fakeDb(club(), false, [{ id: TEST_CLUB, name: "Test Club", state: club(), version: 1, timezone: ZONE, is_test: true }])
+    const send = resend()
+    await runReminderEmail(fake.db, { ...MAIL, dailyCap: 1 }, send, at(8, 15))
+    expect(send).toHaveBeenCalledTimes(1)
+    await runReminderEmail(fake.db, { ...MAIL, allowlist: [MAYA], dailyCap: 1 }, send, at(8, 20))
+    expect(send).toHaveBeenCalledTimes(2)
+    await runReminderEmail(fake.db, { ...MAIL, allowlist: [JORDAN], dailyCap: 1 }, send, at(18, 5))
+    expect(send).toHaveBeenCalledTimes(2)
   })
 
   it("honors a daily cap of zero by sending nothing and keeping the email queued", async () => {
