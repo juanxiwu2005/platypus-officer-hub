@@ -1,7 +1,7 @@
 import type { Config } from "@netlify/functions"
 import { CLUB_BACKUP_PAGE_SIZE, handleClubBackup, type BackupAuditRow } from "../../src/server/clubBackup.ts"
 import { fail, json, rateLimit, TooManyRequests } from "../lib/http.mts"
-import { rest, supabaseClubDb, supabaseConfig } from "../lib/supabase.mts"
+import { memberAccountEmails, rest, supabaseClubDb, supabaseConfig } from "../lib/supabase.mts"
 
 export default async (request: Request) => {
   const config = supabaseConfig()
@@ -21,7 +21,7 @@ export default async (request: Request) => {
       })
       if (cursor) query.set("or", `(created_at.lt.${cursor.at},and(created_at.eq.${cursor.at},id.lt.${cursor.id}))`)
       return rest<BackupAuditRow[]>(config, `audit_events?${query}`)
-    })
+    }, Date.now(), (club, seats) => memberAccountEmails(config, club, seats))
     if (Buffer.byteLength(JSON.stringify(reply.body)) > 5_000_000) {
       return json({ ok: false, reason: "unavailable", message: "This club backup is too large to download at once." }, 413)
     }
