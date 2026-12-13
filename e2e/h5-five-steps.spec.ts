@@ -143,14 +143,15 @@ test("the vice president cannot act on another role's handover", async ({ page }
   await expect(page.getByTestId("hand-row-r-fin").getByRole("link", { name: "Name…" })).toHaveCount(0)
 })
 
-test("the President role waits for the other roles, with the vice president acting as the president", async ({ page }) => {
+test("only the president runs the President role's handover, even with a vice president (2026-12-12)", async ({ page }) => {
   test.setTimeout(90_000)
   await withVicePresident(page)
-  // The president cannot name their own successor: the vice president acts for the President role.
-  await viewAs(page, "alex")
+  // The vice president no longer acts for the President role: only the president may name, plan, mark and confirm it.
+  await viewAs(page, "vera")
   await openRolePage(page, "r-pres", "President")
   await expectStep(page, "name", "waiting")
-  await viewAs(page, "vera")
+  await expect((await openStep(page, "name")).getByRole("button", { name: "Name", exact: true })).toHaveCount(0)
+  await viewAs(page, "alex")
   await openRolePage(page, "r-pres", "President")
   await expectStep(page, "name", "mine")
   await nameNext(page, { name: "Pat Example" })
@@ -161,9 +162,8 @@ test("the President role waits for the other roles, with the vice president acti
   await viewAs(page, pat)
   await (await openStep(page, "meet")).getByRole("button", { name: "Confirm", exact: true }).click()
   await expectStep(page, "meet", "done")
-  // Steps 1–4 are done. The other roles in the round are not handed over yet, and the President role no longer waits for them
-  // (Juanxi 2026-11-30): the vice president confirms it now.
-  await viewAs(page, "vera")
+  // Steps 1–4 are done. The President role no longer waits for the other roles (Juanxi 2026-11-30): the president confirms it now.
+  await viewAs(page, "alex")
   await expectStep(page, "handover", "mine")
   const step5 = await openStep(page, "handover")
   await expect(step5.getByTestId("handover-blockers")).toHaveCount(0)
