@@ -3,6 +3,9 @@ import { cleanup, render, screen } from "@testing-library/react"
 import { ErrorBoundary, clearSavedDemo } from "../main"
 import { FRESH_PARAM, MAX_AUTO_RELOADS, RELOAD_WINDOW_MS, errorLine, freshUrl, isChunkLoadError, reloadForNewVersion, stripFreshParam } from "../lib/chunkReload"
 
+const build = vi.hoisted(() => ({ server: false }))
+vi.mock("../server/session", async orig => ({ ...(await orig<typeof import("../server/session")>()), serverBuild: () => build.server }))
+
 /** Audit §5.3: a render error used to leave a white page, and damaged saved data repeated it on every reload. */
 function Boom(): never { throw new Error("broken node") }
 
@@ -20,6 +23,19 @@ describe("error boundary", () => {
     expect(screen.getByTestId("app-error").textContent).toMatch(/Reload first/)
     expect(screen.getByRole("button", { name: "Reload" })).toBeTruthy()
     expect(screen.getByRole("button", { name: "Reset demo data" })).toBeTruthy()
+  })
+
+  it("on the server version, says the club's data is safe and offers Reload only", () => {
+    cleanup()
+    build.server = true
+    try {
+      render(<ErrorBoundary><Boom /></ErrorBoundary>)
+      const page = screen.getByTestId("app-error").textContent ?? ""
+      expect(page).toMatch(/safe on the server/)
+      expect(page).not.toMatch(/demo/i)
+      expect(screen.queryByTestId("error-reset")).toBeNull()
+      expect(screen.getAllByRole("button").map(button => button.textContent)).toEqual(["Reload"])
+    } finally { build.server = false }
   })
 })
 

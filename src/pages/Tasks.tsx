@@ -56,7 +56,14 @@ export default function Tasks() {
       <select className="select" aria-label="Task scope" value={scope} onChange={e => setScope(e.target.value)}><option value="mine">My tasks</option><option value="team">Team tasks</option></select>
       <select className="select" aria-label="Task type" value={kind} onChange={e => setKind(e.target.value)}><option value="all">All types</option><option value="club">Club tasks</option><option value="event">Event tasks</option></select>
       {/* S3 (2026-11-23): the Table is the only view; "+ New task" and Ask are the ways to create a task. */}
-      <NewTask onCreated={(text, id, nodeId, ownerId) => { setNotice(text); setUndoId(id); if (promptForEmail && ownerId && ownerId !== state.viewerId) setEmailAsk(nodeId) }} />
+      <NewTask onCreated={(text, id, nodeId, ownerId) => {
+        const forSomeoneElse = !!ownerId && ownerId !== state.viewerId
+        // On the server, when no assignment email can be queued (sending off, a test club, or acting as someone), the notice says
+        // plainly that none went out (2026-12-12).
+        setNotice(forSomeoneElse && serverBacked && assignmentMail?.canQueueAssignmentEmail !== true ? `${text} No email was sent: email is off for this club.` : text)
+        setUndoId(id)
+        if (promptForEmail && forSomeoneElse) setEmailAsk(nodeId)
+      }} />
     </>} />
     {emailAsk && <EmailAsk nodeId={emailAsk} onDone={sent => { setEmailAsk(null); if (sent) setNotice(text => `${text} ${sent}`.trim()) }} />}
     {notice && <p className="board-notice" role="status">{notice}{undoId && <button type="button" className="link" data-testid="new-task-undo" onClick={() => { dispatch({ type: "undoAuto", id: undoId }); say("Task removed.") }}>Undo</button>}</p>}

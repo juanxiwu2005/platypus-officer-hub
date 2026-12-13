@@ -1,5 +1,6 @@
 import { Component, type ErrorInfo, type ReactNode } from "react"
 import { errorLine, isChunkLoadError, loadFresh, reloadForNewVersion } from "./lib/chunkReload"
+import { serverBuild } from "./server/session"
 
 /**
  * Clear the saved demo without going through the store: when the saved state is the thing that
@@ -31,6 +32,8 @@ export class AppErrorBoundary extends Component<{ children: ReactNode }, { faile
     if (!this.state.failed) return this.props.children
     if (this.state.reloading) return <div className="shell single"><main id="main"><p className="small muted" role="status">Loading the latest version…</p></main></div>
     const page = typeof window !== "undefined" ? window.location.hash.replace(/^#/, "") || "/" : "/"
+    // The server version keeps the club on the server: nothing to reset in this browser, so no demo wording (2026-12-12).
+    const server = serverBuild()
     return (
       // .shell.single: .shell is a two-column grid for the nav, and there is no nav here.
       <div className="shell single">
@@ -38,9 +41,12 @@ export class AppErrorBoundary extends Component<{ children: ReactNode }, { faile
           <section className="card" role="alert" data-testid="app-error">
             <header><h2>Platypus could not {this.state.files ? "load" : "open"} this page</h2></header>
             {this.state.files
-              ? <><p className="small">The page's files did not download; your saved demo is fine. Check the connection. On a preview, Netlify may ask you to sign in again.</p>
+              ? <><p className="small">The page's files did not download; {server ? "your club's data is safe on the server" : "your saved demo is fine"}. Check the connection. On a preview, Netlify may ask you to sign in again.</p>
                 <div className="action-row"><button type="button" className="btn btn-primary" onClick={() => loadFresh()}>Load the latest version</button></div></>
-              : <><p className="small">Something in the demo went wrong. Reload first. If reloading keeps failing, the saved demo data is damaged — reset it to start again from the example club.</p>
+              : server
+                ? <><p className="small">Something on this page went wrong. Your club's data is safe on the server. Reload to try again.</p>
+                  <div className="action-row"><button type="button" className="btn btn-primary" onClick={() => window.location.reload()}>Reload</button></div></>
+                : <><p className="small">Something in the demo went wrong. Reload first. If reloading keeps failing, the saved demo data is damaged — reset it to start again from the example club.</p>
                 <div className="action-row">
                   <button type="button" className="btn btn-primary" onClick={() => window.location.reload()}>Reload</button>
                   <button type="button" className="btn" data-testid="error-reset" onClick={() => { clearSavedDemo(); window.location.reload() }}>Reset demo data</button>
