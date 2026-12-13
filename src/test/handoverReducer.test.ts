@@ -38,13 +38,20 @@ describe("who acts: the role's handover lead only", () => {
     { kind: "complete", roleId, successor: { kind: "vacant" } },
   ]
 
-  it("the outgoing officer and other officers cannot start, name, clear, plan, mark or finish", () => {
-    const s = learned()
-    for (const who of ["maya", "sam"]) {
-      const v = as(s, who)
-      for (const a of [...leadActions("r-fin"), { kind: "clearIncoming", roleId: "r-fin" }, { kind: "meetPlan", roleId: "r-fin", on: s.today }, { kind: "meetDone", roleId: "r-fin" }, { kind: "complete", roleId: "r-fin" }] as HandoffAction[])
-        expect(act(v, a)).toBe(v)
-    }
+  it("an officer outside the role's line cannot start, name, clear, plan, mark or finish", () => {
+    const s = learned(), v = as(s, "sam")
+    for (const a of [...leadActions("r-fin"), { kind: "clearIncoming", roleId: "r-fin" }, { kind: "meetPlan", roleId: "r-fin", on: s.today }, { kind: "meetDone", roleId: "r-fin" }, { kind: "complete", roleId: "r-fin" }] as HandoffAction[])
+      expect(act(v, a)).toBe(v)
+  })
+
+  it("the outgoing officer names and undoes their own successor, but the one-on-one and the handover stay with the president (2026-12-12)", () => {
+    const maya = as(plain(), "maya")
+    const named = nameTaylor(maya)
+    expect(named.people.find(p => p.id === rec(named).incomingId)?.name).toBe("Taylor Example")
+    expect(rec(act(named, { kind: "clearIncoming", roleId: "r-fin" })).incomingId).toBeNull()
+    const s = as(learned(), "maya")
+    for (const a of [{ kind: "meetPlan", roleId: "r-fin", on: s.today }, { kind: "meetDone", roleId: "r-fin" }, { kind: "complete", roleId: "r-fin" }, { kind: "complete", roleId: "r-fin", successor: { kind: "vacant" } }] as HandoffAction[])
+      expect(act(s, a)).toBe(s)
   })
 
   it("the vice president no longer acts on other roles' handovers (decision 7)", () => {
@@ -57,12 +64,14 @@ describe("who acts: the role's handover lead only", () => {
     expect(rec(nameTaylor(s)).incomingId).toBeTruthy()
   })
 
-  it("for the President role the vice president leads, not the president", () => {
-    const s = withVp()
-    expect(act(s, { kind: "setIncoming", roleId: "r-pres", successor: { kind: "new", name: "Pat Example" } })).toBe(s)
-    const named = act(as(s, "vera"), { kind: "setIncoming", roleId: "r-pres", successor: { kind: "new", name: "Pat Example" } })
+  it("only the president manages the President role's handover, even with a vice president (2026-12-12)", () => {
+    const s = withVp(), vera = as(s, "vera")
+    expect(act(vera, { kind: "setIncoming", roleId: "r-pres", successor: { kind: "new", name: "Pat Example" } })).toBe(vera)
+    const named = act(s, { kind: "setIncoming", roleId: "r-pres", successor: { kind: "new", name: "Pat Example" } })
     expect(rec(named, "r-pres").incomingId).toBeTruthy()
-    const done = handOver(as(s, "vera"), "r-pres", { kind: "new", name: "Pat Example" })
+    const veraNamed = as(named, "vera")
+    expect(act(veraNamed, { kind: "clearIncoming", roleId: "r-pres" })).toBe(veraNamed)
+    const done = handOver(s, "r-pres", { kind: "new", name: "Pat Example" })
     expect(rec(done, "r-pres").completed).toBe(true)
     expect(s.people.find(p => p.id === holder(done, "r-pres"))?.name).toBeUndefined() // a new person
     expect(done.people.find(p => p.id === holder(done, "r-pres"))!.name).toBe("Pat Example")
@@ -107,17 +116,29 @@ describe("naming works without a season", () => {
   })
 
   it("nobody is named for two open handovers at once: the second name is refused until the first is cleared", () => {
-    // Vera, as vice president, names Sam the next President; Alex then tries to name Sam the next Treasurer as well.
-    const pres = act(as(withVp(), "vera"), { kind: "setIncoming", roleId: "r-pres", successor: { kind: "existing", personId: "sam" } })
+    // Alex names Sam the next President, then tries to name Sam the next Treasurer as well.
+    const pres = act(plain(), { kind: "setIncoming", roleId: "r-pres", successor: { kind: "existing", personId: "sam" } })
     expect(rec(pres, "r-pres").incomingId).toBe("sam")
     const s = as(pres, "alex")
     expect(act(s, { kind: "setIncoming", roleId: "r-fin", successor: { kind: "existing", personId: "sam" } })).toBe(s)
-    // Once Vera changes the next President, Sam can be named for Treasurer.
-    const cleared = as(act(as(pres, "vera"), { kind: "clearIncoming", roleId: "r-pres" }), "alex")
+    // Once Alex takes Sam off the President handover, Sam can be named for Treasurer.
+    const cleared = as(act(pres, { kind: "clearIncoming", roleId: "r-pres" }), "alex")
     expect(rec(act(cleared, { kind: "setIncoming", roleId: "r-fin", successor: { kind: "existing", personId: "sam" } })).incomingId).toBe("sam")
     // A finished handover does not count: it is no longer open.
     const finished = as({ ...pres, handoffRoles: pres.handoffRoles.map(h => h.roleId === "r-pres" ? { ...h, completed: true } : h) }, "alex")
     expect(rec(act(finished, { kind: "setIncoming", roleId: "r-fin", successor: { kind: "existing", personId: "sam" } })).incomingId).toBe("sam")
+  })
+
+  it("Undo frees the name and email again, and naming them again gives a new seat, so the old link stops working (Juanxi 2026-12-12)", () => {
+    const first = act(plain(), { kind: "setIncoming", roleId: "r-fin", successor: { kind: "new", name: "Taylor Example", email: "taylor@example.test" } })
+    const id = rec(first).incomingId!
+    const undone = act(act(first, { kind: "invite", roleId: "r-fin" }), { kind: "clearIncoming", roleId: "r-fin" })
+    expect(rec(undone).incomingId).toBeNull()
+    expect(undone.people.some(p => p.id === id)).toBe(false)
+    const again = act(undone, { kind: "setIncoming", roleId: "r-fin", successor: { kind: "new", name: "Taylor Example", email: "taylor@example.test" } })
+    expect(rec(again).incomingId).toBeTruthy()
+    expect(rec(again).incomingId).not.toBe(id)
+    expect(again.people.find(p => p.id === rec(again).incomingId)?.invitationConfirmedOn).toBeUndefined()
   })
 
   it("a refused name opens nothing: no season, no record", () => {

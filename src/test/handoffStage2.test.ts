@@ -182,9 +182,10 @@ describe("D7: hand over one role without a club-wide season", () => {
     expect(s.handoffRoles.map(r => r.roleId)).toEqual(["r-fin", "r-mkt"])
   })
 
-  it("only the role's handover lead (here the president) can start one", () => {
+  it("only someone who manages the role can start one: the president or the role's own officer (2026-12-12)", () => {
     const s0 = { ...seedDemo(), handoff: null, handoffRoles: [] }
-    expect(act(as(s0, "maya"), { kind: "startRole", roleId: "r-fin" })).toEqual(as(s0, "maya"))
+    expect(act(as(s0, "sam"), { kind: "startRole", roleId: "r-fin" })).toEqual(as(s0, "sam"))
+    expect(act(as(s0, "maya"), { kind: "startRole", roleId: "r-fin" }).handoffRoles.map(h => h.roleId)).toEqual(["r-fin"])
     expect(act(as(s0, "alex"), { kind: "startRole", roleId: "nope" })).toEqual(as(s0, "alex"))
   })
 

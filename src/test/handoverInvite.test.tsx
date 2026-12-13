@@ -43,9 +43,11 @@ describe("naming a new person with an email", () => {
 })
 
 describe("the invite action", () => {
-  it("only the lead can report the day they sent the invitation", () => {
+  it("only someone who manages the handover can record the day the invitation went out (2026-12-12)", () => {
     const s = name(fresh(), "taylor@example.org")
-    expect(act(as(s, "maya"), { kind: "invite", roleId: "r-fin" })).toEqual(as(s, "maya"))
+    expect(act(as(s, "sam"), { kind: "invite", roleId: "r-fin" })).toEqual(as(s, "sam"))
+    // The outgoing Treasurer manages their own role's handover.
+    expect(taylor(act(as(s, "maya"), { kind: "invite", roleId: "r-fin" }))?.invitationConfirmedOn).toBe(s.today)
     const sent = act(s, { kind: "invite", roleId: "r-fin" })
     expect(taylor(sent)?.invitationConfirmedOn).toBe(s.today)
     expect(taylor(sent)?.invitedOn).toBeUndefined()
@@ -94,12 +96,12 @@ describe("the role page", () => {
     const panel = screen.getByTestId("handover-invite")
     expect(within(panel).getByTestId("invite-status").textContent).toMatch(/^Gmail draft requested on .+\. Delivery is unconfirmed\./)
   })
-  it("no invitation for someone already in the club, for the outgoing officer, or once they have joined", () => {
+  it("no invitation for someone already in the club, for an officer outside the role's line, or once they have joined", () => {
     const { unmount } = rolePage(act(fresh(), { kind: "setIncoming", roleId: "r-fin", successor: { kind: "existing", personId: "sam" } }))
     expect(screen.queryByTestId("handover-invite")).toBeNull()
     unmount()
     const s = name(fresh(), "taylor@example.org")
-    const second = rolePage(as(s, "maya"))
+    const second = rolePage(as(s, "sam"))
     expect(screen.queryByTestId("handover-invite")).toBeNull()
     second.unmount()
     const joined = { ...s, people: s.people.map(p => p.id === taylor(s)!.id ? { ...p, setupCompletedOn: s.today } : p) }

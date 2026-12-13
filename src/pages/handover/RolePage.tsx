@@ -16,7 +16,7 @@ import { roleDossier, type DossierBlock, type DossierRow } from "../../lib/roleD
 import { withSourceNames } from "../../lib/sourceNames"
 import {
   currentHandoverStep, handoverBlockers, handoverLeadId, handoverLearning, handoverSteps, mayManageHandover, mayNameSuccessor, myIncomingRoleId,
-  visibleHandoverRoleIds, type HandoverStep,
+  successorJoined, visibleHandoverRoleIds, type HandoverStep,
 } from "../../lib/handoverSteps"
 import { checklistItems, checklistOpen } from "../../lib/handoverChecklist"
 import { ClubChecklist } from "./ClubChecklist"
@@ -58,7 +58,7 @@ export function tasksThatMove(s: DemoState, roleId: string): TaskNode[] {
 
 /**
  * One role's handover as a full page (Juanxi 2026-11-29): the five steps as one vertical list. Only the open step is expanded; done
- * steps reopen read-only. Steps 1, 4 and 5 are the lead's (the president, or the vice president for the President role); steps 2–3
+ * steps reopen read-only. Steps 4 and 5 are the president's; step 1 is open to whoever manages the role (2026-12-12); steps 2–3
  * and the next officer's half of step 4 come from W2's LearnSteps. Every step state comes from src/lib/handoverSteps.ts.
  */
 export default function HandoverRolePage({ roleId }: { roleId: string }) {
@@ -98,7 +98,10 @@ export default function HandoverRolePage({ roleId }: { roleId: string }) {
   const incomingId = r?.incomingId ?? null
   const outgoingId = r?.completed ? r.outgoingId : (r?.outgoingId ?? role.holderId)
   const completed = !!r?.completed
-  const isLead = mayManageHandover(state, roleId)
+  // Juanxi 2026-12-12 (DECISIONS §16): naming, Undo and the invitation are for whoever may manage this handover; steps 4 and 5,
+  // leaving the role open and starting a new round on this page stay with the president (isLead).
+  const isLead = !!me && handoverLeadId(state, roleId) === me
+  const canManage = mayManageHandover(state, roleId)
   const isIncoming = !!incomingId && incomingId === me
   const isOutgoing = !isLead && !!outgoingId && outgoingId === me
   const m = r?.meeting
@@ -137,7 +140,7 @@ export default function HandoverRolePage({ roleId }: { roleId: string }) {
     <Suspense fallback={<p className="small muted">Loading…</p>}><LearnSteps roleId={roleId} step={step} readOnly={readOnly} /></Suspense>
   // A done step (and every step after the handover) reopens read-only: nothing there can undo it.
   const bodies: Record<HandoverStep["id"], (x: HandoverStep) => ReactNode> = {
-    name: () => <NameStep roleId={roleId} isLead={isLead} onNamed={() => setAskToSend(roleId)} />,
+    name: () => <NameStep roleId={roleId} isLead={isLead} canManage={canManage} onNamed={() => setAskToSend(roleId)} />,
     read: x => isIncoming ? learn("read", x.done) : <LearnStatus roleId={roleId} kind="read" />,
     cards: x => isIncoming ? learn("cards", x.done) : <LearnStatus roleId={roleId} kind="cards" />,
     // Both halves of step 4 place the club checklist themselves: before the step's action, as the one-on-one's outline.
@@ -157,7 +160,7 @@ export default function HandoverRolePage({ roleId }: { roleId: string }) {
     {completed && <p className="good-text" data-testid="handed-over">{incomingId ? `Handed over to ${fullName(state, incomingId)}` : "Left open"}{r?.completedOn ? ` on ${fmtLong(r.completedOn)}` : ""}.</p>}
     {/* A finished round stays in handoffHistory; the lead starts the next one here (startRole). */}
     {/* The invitation for a new next officer sits right under who takes over, so the lead sees it as soon as they name someone. */}
-    {isLead && !completed && (state.memberSnapshot
+    {canManage && !completed && (state.memberSnapshot
       ? <HostedInvitePanel key={roleId} roleId={roleId} askToSend={askToSend === roleId} closePrompt={() => setAskToSend(null)} />
       : <InvitePanel roleId={roleId} />)}
     {completed && isLead && <div className="action-row"><button type="button" className="btn small" data-testid="start-new-handover" onClick={() => act({ kind: "startRole", roleId })}>Start a new handover</button></div>}
@@ -193,7 +196,7 @@ export default function HandoverRolePage({ roleId }: { roleId: string }) {
 const useAct = () => { const { dispatch } = useStore(); return (action: HandoffAction) => dispatch({ type: "handoffAction", action }) }
 
 /** Step 1: the lead names the next officer (a new person or someone already in the club), changes them, or leaves the role open. */
-function NameStep({ roleId, isLead, onNamed }: { roleId: string; isLead: boolean; onNamed: () => void }) {
+function NameStep({ roleId, isLead, canManage, onNamed }: { roleId: string; isLead: boolean; canManage: boolean; onNamed: () => void }) {
   const { state, confirmDispatch } = useStore(); const act = useAct()
   const [saving, setSaving] = useState(false)
   const [failed, setFailed] = useState(false)
@@ -203,15 +206,15 @@ function NameStep({ roleId, isLead, onNamed }: { roleId: string; isLead: boolean
   const incoming = fullName(state, r?.incomingId)
   const leadFirst = firstName(state, handoverLeadId(state, roleId)) ?? "the president"
   // A role left open can still be handed to someone later: the lead names them here, which opens a new round (B5).
-  if (r?.completed && (r.incomingId || !isLead)) return <p className="small">{r.incomingId ? <>Handed to <b>{incoming}</b>.</> : "Left open."}</p>
+  if (r?.completed && (r.incomingId || !canManage)) return <p className="small">{r.incomingId ? <>Handed to <b>{incoming}</b>.</> : "Left open."}</p>
   if (r?.incomingId) return <>
     <p className="small">Next officer: <b>{incoming}</b>.</p>
-    {isLead && !state.memberSnapshot && <div className="action-row"><button type="button" className="btn small" onClick={() => act({ kind: "clearIncoming", roleId })}>Change next officer</button></div>}
+    {/* Undo (Juanxi 2026-12-12) takes the choice back until the new next officer has joined; the hosted panel has its own. */}
+    {canManage && !state.memberSnapshot && !successorJoined(state, roleId) && <div className="action-row"><button type="button" className="btn small" data-testid="handover-undo" onClick={() => act({ kind: "clearIncoming", roleId })}>Undo</button></div>}
   </>
   const presidentId = state.roles.find(x => x.fn === "president")?.holderId
-  // Amendment §1.7a: nobody is offered themself; for the President role only the president may name the vice president, so the
-  // president (not the lead there) sees a list with the vice president only. Someone already named for another open handover is
-  // not offered either: the reducer refuses a second role for them (takingOver).
+  // Nobody is offered themself (mayNameSuccessor), nor the president. Someone already named for another open handover is not
+  // offered either: the reducer refuses a second role for them (takingOver).
   const canNameNew = mayNameSuccessor(state, roleId, null)
   const choices = state.people.filter(p => p.id !== r?.outgoingId && p.id !== role.holderId && !p.incomingFor && p.id !== presidentId && !takingOver(state, p.id, roleId) && mayNameSuccessor(state, roleId, p.id))
   if (!canNameNew && !choices.length) return <p className="small muted">Waiting on {leadFirst} to name the next officer.</p>
@@ -318,13 +321,21 @@ function HostedInvitePanel({ roleId, askToSend, closePrompt }: { roleId: string;
   const [busy, setBusy] = useState(false)
   const [copied, setCopied] = useState<"yes" | "no" | null>(null)
   const [status, setStatus] = useState<{ personId: string; text: string } | null>(null)
+  const [draftFallback, setDraftFallback] = useState(false)
   const record = state.handoffRoles.find(entry => entry.roleId === roleId)
   const person = state.people.find(entry => entry.id === record?.incomingId)
   if (!record || !person) return null
   const pending = person.incomingFor === roleId && !person.setupCompletedOn
+  const joined = successorJoined(state, roleId)
   const link = record.inviteCode
     ? `${window.location.origin}${window.location.pathname}#/join?${new URLSearchParams({ invite: record.inviteCode, person: person.id })}`
     : null
+  // The fallback when Platypus cannot send (email paused, or the send failed): a Gmail draft with the same targeted link.
+  const address = operationalEmail(person.email)
+  const draft = link && address ? composeUrl("email",
+    `Hi ${person.name.split(" ")[0]},\n\nYou are taking over as ${state.roles.find(role => role.id === roleId)?.displayName ?? "an officer"} in ${state.org.name}. Sign in with this email address to join the club and open your handover:\n${link}`,
+    `Join ${state.org.name} on Platypus`, address) : null
+  const openDraft = () => { if (draft) window.open(draft, "_blank", "noopener,noreferrer") }
   const act = async (kind: "prepareInvite" | "clearIncoming") => {
     setBusy(true)
     const action: HandoffAction = kind === "prepareInvite" ? { kind, roleId, expectedIncomingId: person.id }
@@ -347,8 +358,9 @@ function HostedInvitePanel({ roleId, askToSend, closePrompt }: { roleId: string;
     setShowPrompt(false)
     closePrompt()
     const message = result === "accepted" ? "The mail service accepted the handover invitation."
-      : result === "not_allowed" ? "Platypus could not send to this address. You can copy the invitation link."
-      : "Platypus could not confirm a new send. You can copy the invitation link or try again later."
+      : result === "not_allowed" ? "Platypus could not send to this address. Send it from a Gmail draft or copy the invitation link."
+      : "Platypus could not confirm a new send. Send it from a Gmail draft, copy the invitation link, or try again later."
+    setDraftFallback(result !== "accepted")
     setStatus({ personId: person.id, text: message })
   }
   return <div className="hand-invite" data-testid="handover-invite">
@@ -356,19 +368,29 @@ function HostedInvitePanel({ roleId, askToSend, closePrompt }: { roleId: string;
     {person.incomingFor === roleId && person.setupCompletedOn && <p className="small good-text">{person.name} finished officer setup.</p>}
     <div className="action-row">
       {pending && link && mail?.canSendHandoverInvite && <button type="button" className="btn small btn-primary" disabled={busy} onClick={() => setShowPrompt(true)}>Send invitation</button>}
+      {pending && draft && (draftFallback || !mail?.canSendHandoverInvite) && <a className="btn small" href={draft} target="_blank" rel="noopener noreferrer" data-log-name="handover-invite-email">Open Gmail draft</a>}
       {pending && link && <button type="button" className="btn small" disabled={busy} onClick={() => void copy()}>{copied === "yes" ? "Copied" : "Copy link"}</button>}
       {pending && !link && operationalEmail(person.email) && <button type="button" className="btn small" disabled={busy} onClick={() => void act("prepareInvite")}>Create invitation link</button>}
-      <button type="button" className="btn small" disabled={busy} onClick={() => void act("clearIncoming")}>Undo nomination</button>
+      {/* Undo stays until the new next officer has joined (Juanxi 2026-12-12); the server refuses it after that too. */}
+      {!joined && <button type="button" className="btn small" data-testid="handover-undo" disabled={busy} onClick={() => void act("clearIncoming")}>Undo</button>}
     </div>
     {copied === "no" && link && <p className="small">Copy this link: <span className="hand-invite-link">{link}</span></p>}
+    {/* The owner's wording (2026-12-12): "Send email invitation to {name}?" with Send and Cancel. Platypus sends it itself; while
+        email is paused the same question opens a Gmail draft instead. */}
     {pending && link && (showPrompt || askToSend) && <ConfirmDialog
-      title="Send an invitation?"
+      title={`Send email invitation to ${person.name}?`}
       message={mail?.canSendHandoverInvite
-        ? `Platypus will email ${person.name} an invitation to this handover.`
-        : "Invitation email is paused. Copy the link to share the invitation yourself."}
-      confirmLabel={mail?.canSendHandoverInvite ? "Send invitation" : "Copy link"}
+        ? `Platypus will email ${person.name} a link to join the club and open this handover.`
+        : draft ? "Platypus can't send email right now. Send opens a Gmail draft with the invitation."
+        : "Platypus can't send email right now. Copy the link to share the invitation yourself."}
+      confirmLabel={mail?.canSendHandoverInvite || draft ? "Send" : "Copy link"}
+      cancelLabel="Cancel"
       busy={busy}
-      onConfirm={() => mail?.canSendHandoverInvite ? void send() : void copy().then(close)}
+      onConfirm={() => {
+        if (mail?.canSendHandoverInvite) void send()
+        else if (draft) { openDraft(); close() }
+        else void copy().then(close)
+      }}
       onCancel={close}
     />}
   </div>
