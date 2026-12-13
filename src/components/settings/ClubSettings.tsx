@@ -55,10 +55,12 @@ function LegacyMaterials({ workspace, showEmpty }: { workspace: WorkspaceConfig;
     return bytes ? [{ id: file.id, name: file.name, url: `data:application/octet-stream;base64,${bytes}` }] : []
   })
   const empty = !links.length && !files.length
+  // On the server these older materials are saved with the club, not in this browser (2026-12-12).
+  const { serverBacked } = useStore()
   if (empty && !showEmpty) return null
   return <SettingsGroup title="Saved links and files" testId="legacy-materials">
-    {empty ? <p className="st-line">No older club links or files are saved in this browser.</p> : <>
-      <p className="st-line">Stored in this browser. Links open external sites.</p>
+    {empty ? <p className="st-line">{serverBacked ? "No older club links or files are saved." : "No older club links or files are saved in this browser."}</p> : <>
+      <p className="st-line">{serverBacked ? "Saved with the club." : "Stored in this browser."} Links open external sites.</p>
       {links.map(link => <div className="st-static" key={link.label}>
         <span className="st-label">{link.label}</span>
         <a className="wrap-link" href={link.url} target="_blank" rel="noreferrer">{link.url}</a>

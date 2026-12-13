@@ -128,6 +128,7 @@ function SettingsDraftBoundary({ sync, children }: { sync: ClubSync; children: R
 
 function SyncLine({ status, onDismiss }: { status: SyncStatus; onDismiss: () => void }) {
   if (status.kind === "retrying") return <div role="status" className="save-status err server-sync" data-testid="server-sync">{c.sync.retrying}</div>
+  if (status.kind === "locked") return <div role="alert" className="save-status err server-sync" data-testid="server-sync">{c.sync.locked} <button type="button" className="btn small" onClick={() => window.location.reload()}>{c.sync.reload}</button></div>
   if (status.kind === "refused") return <div role="alert" className="save-status err server-sync" data-testid="server-sync">{c.sync.refused} <button type="button" className="btn small" onClick={onDismiss}>{c.sync.dismiss}</button></div>
   return null
 }

@@ -42,6 +42,39 @@ export async function rest<T>(c: SupabaseConfig, path: string, init: RequestInit
 
 export const eq = (value: string) => `eq.${encodeURIComponent(value)}`
 
+const ACCOUNT_EMAIL_BATCH = 8
+/** One slow Auth read must not hold the whole backup past the function's time limit: it stays null instead. */
+export const ACCOUNT_EMAIL_WAIT_MS = 4_000
+/** Above this many seats the backup lists members without the Auth lookup (one Auth read per seat). */
+const MAX_ACCOUNT_EMAILS = 200
+
+async function accountEmail(c: SupabaseConfig, userId: string): Promise<string | null> {
+  try {
+    const res = await fetch(`${c.url}/auth/v1/admin/users/${encodeURIComponent(userId)}`,
+      { headers: serverHeaders(c), signal: AbortSignal.timeout(ACCOUNT_EMAIL_WAIT_MS) })
+    if (!res.ok) return null
+    const user = await res.json() as { email?: unknown }
+    return typeof user.email === "string" && user.email ? user.email : null
+  } catch { return null }
+}
+
+/**
+ * The President's club backup (src/server/clubBackup.ts): each current seat's sign-in email, read with Supabase Auth's admin API
+ * (server key only), keyed by seat. Only seats in `wanted` are read, eight at a time; an address that cannot be read stays null.
+ */
+export async function memberAccountEmails(c: SupabaseConfig, clubId: string, wanted?: ReadonlySet<string>): Promise<Map<string, string | null>> {
+  const rows = (await rest<{ user_id: string; person_id: string }[]>(c, `club_members?select=user_id,person_id&club_id=${eq(clubId)}`))
+    .filter(row => !wanted || wanted.has(row.person_id))
+  const emails = new Map<string, string | null>()
+  if (rows.length > MAX_ACCOUNT_EMAILS) return emails
+  for (let i = 0; i < rows.length; i += ACCOUNT_EMAIL_BATCH) {
+    const batch = rows.slice(i, i + ACCOUNT_EMAIL_BATCH)
+    const found = await Promise.all(batch.map(row => accountEmail(c, row.user_id)))
+    batch.forEach((row, n) => emails.set(row.person_id, found[n]))
+  }
+  return emails
+}
+
 function fullLegacyWorkspace(row: ClubRow): ClubRow {
   if (!Array.isArray(row.state?.nodes)) throw new SupabaseError("Club storage requires assembled reads")
   return row

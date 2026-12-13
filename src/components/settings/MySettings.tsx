@@ -38,6 +38,12 @@ function MyPreferences() {
   const server = useServerSession()
   const exportAllowed = !server?.test?.actingAs
   const backup = server?.clubBackup
+  // The President's "Export my data" also downloads the whole club (Codex's /api/club/backup), beside the personal file.
+  const clubBackup = useClubBackup(exportAllowed && backup && isPresidentAs(state) ? () => backup.prepareClubBackup() : null)
+  const exportAll = () => {
+    exportData()
+    clubBackup?.download()
+  }
   const view = myView(person, role?.fn)
   const editable = can(state, "profile.editOwn")
   const { value, set, status } = useSectionSave<MyFields>({
@@ -85,30 +91,35 @@ function MyPreferences() {
     {view.appearance && <div className="my-group form-stack"><AppearanceSetting /></div>}
     <div className="my-group form-stack">
       <h3>Data</h3>
-      <div className="action-row"><button type="button" className="btn" data-testid="export-data" disabled={!exportAllowed} onClick={exportData}>Export my data</button></div>
-      {exportAllowed && backup && isPresidentAs(state) && <ClubBackup prepare={() => backup.prepareClubBackup()} />}
+      <div className="action-row"><button type="button" className="btn" data-testid="export-data" disabled={!exportAllowed} onClick={exportAll}>Export my data</button></div>
+      {clubBackup && <ClubBackupStatus {...clubBackup} />}
     </div>
   </SettingsSection>
 }
 
-function ClubBackup({ prepare }: { prepare: () => Promise<object> }) {
+type ClubBackupRun = { loading: boolean; error: string; download: () => void }
+
+function useClubBackup(prepare: (() => Promise<object>) | null): ClubBackupRun | null {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState("")
-  const download = async () => {
+  if (!prepare) return null
+  const download = () => {
+    if (loading) return
     setLoading(true)
     setError("")
-    try {
-      const backup = await prepare()
+    void prepare().then(backup => {
       downloadText(`platypus-club-backup-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(backup, null, 2))
-    } catch (error) {
-      setError(error instanceof Error ? error.message : "The club backup could not be downloaded.")
-    } finally {
-      setLoading(false)
-    }
+    }, (failure: unknown) => {
+      setError(failure instanceof Error ? failure.message : "The club backup could not be downloaded.")
+    }).finally(() => setLoading(false))
   }
+  return { loading, error, download }
+}
+
+function ClubBackupStatus({ loading, error, download }: ClubBackupRun) {
   return <>
-    <p className="small muted">Download your club directory, settings, events, tasks, Playbook and recorded change history. This file contains club contact details.</p>
-    <div className="action-row"><button type="button" className="btn" disabled={loading} onClick={() => void download()}>{loading ? "Preparing backup…" : "Export club backup"}</button></div>
-    {error && <p className="small late-text" role="alert">{error}</p>}
+    <p className="small muted" data-testid="export-club-hint">Also downloads a club backup: directory, settings, events, tasks, Playbook and change history. It contains club contact details.</p>
+    {loading && <p className="small muted" role="status">Preparing the club backup…</p>}
+    {error && <p className="small late-text" role="alert">{error} <button type="button" className="btn small" onClick={download}>Retry club backup</button></p>}
   </>
 }

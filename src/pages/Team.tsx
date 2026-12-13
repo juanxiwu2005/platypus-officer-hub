@@ -12,29 +12,34 @@ import { YourCheers } from "../components/cheers/YourCheers"
 const BAND = { "Room to help": 1, Focused: 2, "Needs support": 3 } as const
 
 export default function Team() {
-  const { state } = useStore()
   return <>
     <PageHead path="/team" />
-    {state.memberSnapshot ? <YourCheers /> : <div className="grid-2">
-      <section className="card" aria-labelledby="off-h">
-        <header><h2 id="off-h">Workload</h2><Info>Next 14 days.</Info></header>
-        <table className="tbl" data-testid="officers"><tbody>{officers(state).map(p => {
-          const w = workload(state, p.id)
-          return <tr key={p.id} className="wl-row">
-            <td><span className="who"><Avatar name={p.name} />{p.name.split(" ")[0]}</span></td>
-            <td className="small muted">{roleName(state, p.roleId)}</td>
-            <td><Hover card={w.nodes.length ? <>{w.nodes.slice(0, 5).map(n => <span key={n.id} className="hc-line">{n.title}</span>)}</> : "No open work in the next two weeks."}>
-              <span className={`band b${BAND[w.band as keyof typeof BAND]}`} tabIndex={0} role="img" aria-label={`Workload: ${w.band}`}><i /><i /><i /></span>
-            </Hover></td>
-            <td className="small">{w.band}</td>
-          </tr>
-        })}</tbody></table>
-      </section>
-      {/* Cheers (R1): every viewer's own cheers replace the Contributions board, which returns later for the president only. */}
-      <YourCheers />
-    </div>}
+    {/* Cheers fills the top of the page (Juanxi, 2026-12-12): the Workload card waits for a later stage, see WorkloadCard. */}
+    <YourCheers />
     <MeetingFinder />
   </>
+}
+
+/**
+ * The Workload card (next 14 days per officer). Hidden since 2026-12-12 (Juanxi: keep the idea for a later stage, hide it now),
+ * so Cheers can fill the top of Team; its code and engine/team.ts workload() stay so it can return as it was.
+ */
+export function WorkloadCard() {
+  const { state } = useStore()
+  return <section className="card" aria-labelledby="off-h">
+    <header><h2 id="off-h">Workload</h2><Info>Next 14 days.</Info></header>
+    <table className="tbl" data-testid="officers"><tbody>{officers(state).map(p => {
+      const w = workload(state, p.id)
+      return <tr key={p.id} className="wl-row">
+        <td><span className="who"><Avatar name={p.name} />{p.name.split(" ")[0]}</span></td>
+        <td className="small muted">{roleName(state, p.roleId)}</td>
+        <td><Hover card={w.nodes.length ? <>{w.nodes.slice(0, 5).map(n => <span key={n.id} className="hc-line">{n.title}</span>)}</> : "No open work in the next two weeks."}>
+          <span className={`band b${BAND[w.band as keyof typeof BAND]}`} tabIndex={0} role="img" aria-label={`Workload: ${w.band}`}><i /><i /><i /></span>
+        </Hover></td>
+        <td className="small">{w.band}</td>
+      </tr>
+    })}</tbody></table>
+  </section>
 }
 
 /**

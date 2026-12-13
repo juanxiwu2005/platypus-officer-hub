@@ -5,8 +5,11 @@ import { closeRail } from "./helpers"
 // On a computer it is unchanged: no delay, no slide (e2e/feel.spec.ts guards the no-delay part).
 test.skip(({ isMobile }) => !isMobile, "the bottom sheet only exists where nothing can hover")
 
-/** The card checked here: Team's workload meter (R-S0 W2 took the risk mark and its card off the home page). */
-const METER = '[data-testid="officers"] .hover'
+/**
+ * The card checked here: a Team cheer row's (R-S0 W2 took the risk mark and its card off the home page, and Team's Workload
+ * card is hidden since 2026-12-12). The demo viewer has cheers in the v2 seed.
+ */
+const METER = '[data-testid="your-cheers"] .hover'
 async function fresh(page: Page) {
   await page.goto("/#/")
   await page.evaluate(() => window.localStorage.clear())

@@ -51,8 +51,8 @@ export const TOUR_SLIDES: TourSlide[] = [
   {
     id: "team",
     title: "Team",
-    body: "See who has room to help, thank people for good work, and find a time when everyone can meet.",
-    points: ["Workload: Room to help, Focused, Needs support", "Give points to cheer someone on", "Meeting time finds a shared slot", "Share your free hours in My availability"],
+    body: "Thank people for good work, and find a time when everyone can meet.",
+    points: ["See your points left this week", "Give points to cheer someone on", "Meeting time finds a shared slot", "Share your free hours in My availability"],
     path: "/team",
     pathLabel: "Open Team",
   },

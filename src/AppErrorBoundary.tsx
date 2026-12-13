@@ -1,5 +1,6 @@
 import { Component, type ErrorInfo, type ReactNode } from "react"
 import { errorLine, isChunkLoadError, loadFresh, reloadForNewVersion } from "./lib/chunkReload"
+import { serverBuild } from "./server/session"
 
 /**
  * Clear the saved demo without going through the store: when the saved state is the thing that
@@ -31,6 +32,9 @@ export class AppErrorBoundary extends Component<{ children: ReactNode; server?: 
     if (!this.state.failed) return this.props.children
     if (this.state.reloading) return <div className="shell single"><main id="main"><p className="small muted" role="status">Loading the latest version…</p></main></div>
     const page = typeof window !== "undefined" ? window.location.hash.replace(/^#/, "") || "/" : "/"
+    // The server version keeps the club on the server: nothing to reset in this browser, so no demo wording (2026-12-12).
+    // serverMain passes `server`; the build flag covers a boundary mounted without it.
+    const server = this.props.server || serverBuild()
     return (
       // .shell.single: .shell is a two-column grid for the nav, and there is no nav here.
       <div className="shell single">
@@ -38,11 +42,11 @@ export class AppErrorBoundary extends Component<{ children: ReactNode; server?: 
           <section className="card" role="alert" data-testid="app-error">
             <header><h2>Platypus could not {this.state.files ? "load" : "open"} this page</h2></header>
             {this.state.files
-              ? <><p className="small">{this.props.server
+              ? <><p className="small">{server
                 ? "The page's files did not download. Your club's data is safe on the server. Check the connection."
                 : "The page's files did not download; your saved demo is fine. Check the connection. On a preview, Netlify may ask you to sign in again."}</p>
                 <div className="action-row"><button type="button" className="btn btn-primary" onClick={() => loadFresh()}>Load the latest version</button></div></>
-              : this.props.server
+              : server
                 // Server mode: the club's data is on the server, and clearing "platypus." keys would also sign the person out.
                 ? <><p className="small">Something on this page went wrong. Your club's data is safe on the server. Reload first. If it keeps failing, share the Details below when you ask for help.</p>
                   <div className="action-row"><button type="button" className="btn btn-primary" onClick={() => window.location.reload()}>Reload</button></div></>

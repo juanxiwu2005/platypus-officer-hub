@@ -1,6 +1,7 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { base, current, show, withAdvisor, withFormer, withIncoming } from "../../test/roleViewsFixtures"
+import { ServerSessionContext } from "../../server/session"
 import MySettings, { AFTER_HANDOVER } from "./MySettings"
 
 beforeEach(() => localStorage.clear())
@@ -73,5 +74,37 @@ describe("Settings › My preferences by status", () => {
     expect(screen.queryByTestId("busy-weeks")).toBeNull()
     expect(screen.queryByLabelText(/Keep my extra days/)).toBeNull()
     expect(within(mine()).getByLabelText("Name").matches(":disabled")).toBe(false)
+  })
+})
+
+describe("Settings › My preferences › Export my data on the server", () => {
+  const withBackup = (prepareClubBackup: () => Promise<object>) =>
+    <ServerSessionContext.Provider value={{ email: null, menu: null, clubBackup: { prepareClubBackup } }}><MySettings /></ServerSessionContext.Provider>
+
+  it("the President's export also downloads the whole club backup; a failed backup offers its own retry", async () => {
+    const urls = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:fixture")
+    const names: string[] = []
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) { names.push(this.download) })
+    try {
+      const prepare = vi.fn<() => Promise<object>>().mockRejectedValueOnce(new Error("Club access changed. Start the backup again."))
+        .mockResolvedValue({ format: "platypus-club-backup" })
+      show(base("alex"), withBackup(prepare))
+      expect(screen.getByTestId("export-club-hint").textContent).toMatch(/club backup/)
+      fireEvent.click(screen.getByTestId("export-data"))
+      expect(prepare).toHaveBeenCalledTimes(1)
+      const failed = await screen.findByRole("alert")
+      expect(failed.textContent).toContain("Club access changed")
+      fireEvent.click(within(failed).getByRole("button", { name: "Retry club backup" }))
+      await waitFor(() => expect(names.some(name => /^platypus-club-backup-\d{4}-\d\d-\d\d\.json$/.test(name))).toBe(true))
+      expect(prepare).toHaveBeenCalledTimes(2)
+    } finally { urls.mockRestore(); click.mockRestore() }
+  })
+
+  it("another officer's export stays personal", () => {
+    const prepare = vi.fn<() => Promise<object>>()
+    show(base("maya"), withBackup(prepare))
+    expect(screen.queryByTestId("export-club-hint")).toBeNull()
+    fireEvent.click(screen.getByTestId("export-data"))
+    expect(prepare).not.toHaveBeenCalled()
   })
 })

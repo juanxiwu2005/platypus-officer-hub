@@ -244,6 +244,31 @@ describe("ClubSync", () => {
     expect(sync.status).toEqual({ kind: "signin" })
   })
 
+  it("keeps changes and retries, without signing out, when the preview site's own sign-in lapses", async () => {
+    const { api, calls } = scriptedApi()
+    const waits: (() => void)[] = []
+    const sync = new ClubSync(api, snap(base(), 1), (_ms, run) => { waits.push(run); return 0 as unknown as ReturnType<typeof setTimeout> })
+    sync.send([{ type: "setAi", enabled: false }])
+    calls[0].reject(new ClubApiError(401, "locked", "reload"))
+    await tick()
+    expect(sync.status).toEqual({ kind: "locked" })
+    waits[0]()
+    expect(calls[1].actions).toEqual([{ type: "setAi", enabled: false }])
+  })
+
+  it("clears the locked line once a read gets through, even when the club did not change", async () => {
+    const { api } = scriptedApi()
+    let locked = true
+    const load = api.load
+    api.load = async (...args) => { if (locked) throw new ClubApiError(401, "locked", "reload"); return load(...args) }
+    const sync = new ClubSync(api, snap(base(), 1))
+    await sync.refresh()
+    expect(sync.status).toEqual({ kind: "locked" })
+    locked = false
+    await sync.refresh()
+    expect(sync.status).toEqual({ kind: "saved" })
+  })
+
   it("keeps a reviewed group intact and waits for the whole verdict", async () => {
     const { api, calls } = scriptedApi()
     const start = base()

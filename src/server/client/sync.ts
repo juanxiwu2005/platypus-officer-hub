@@ -30,6 +30,8 @@ export type SyncStatus =
   | { kind: "saved" }
   | { kind: "saving" }
   | { kind: "retrying" }
+  /** The site in front of the server refused the request (a Deploy Preview's Netlify sign-in lapsed); edits wait. */
+  | { kind: "locked" }
   | { kind: "refused"; count: number }
   | { kind: "signin" }
   | { kind: "removed" }
@@ -375,7 +377,10 @@ export class ClubSync implements RemoteStore {
         // A capability may be revoked without a data write, so views with Test tools always refresh in full.
         const useVersion = !full && !actor && !from.testViewAs && !from.testTools
         const r = await this.api.load(from.clubId, useVersion ? from.version : undefined, actor ?? undefined, useVersion ? from.personId : undefined)
-        if (this.reading !== read || this.stopped || this.busy || this.confirmed !== from || actor !== this.actingAs || !("snapshot" in r)) return
+        if (this.reading !== read || this.stopped || this.busy || this.confirmed !== from || actor !== this.actingAs) return
+        // The site let this read through again: clear a "locked" line left by an earlier request, also when nothing changed.
+        if (this.status.kind === "locked") this.setStatus(this.inflight.length || this.pending.length ? { kind: "saving" } : { kind: "saved" })
+        if (!("snapshot" in r)) return
         const next = r.snapshot
         if (next.clubId !== from.clubId || (!this.matchesView(next, actor) && !this.matchesView(next, null))) return
         const changedView = next.state.memberReadScope !== from.state.memberReadScope || next.personId !== from.personId || next.actingAs !== from.actingAs || next.testViewAs !== from.testViewAs || next.testTools !== from.testTools
@@ -451,6 +456,14 @@ export class ClubSync implements RemoteStore {
     if (reason === "signin") { this.stop(); this.setStatus({ kind: "signin" }); return }
     if (reason === "not_member") { this.stop(); this.setStatus({ kind: "removed" }); return }
     if (reason === "already_in_other_club") { this.stop(); this.inflight = []; this.pending = []; this.setStatus({ kind: "otherClub" }); return }
+    if (reason === "locked") {
+      // Not a Platypus sign-out: keep every edit and keep trying, so the club saves once the page is reloaded or unlocked.
+      this.setStatus({ kind: "locked" })
+      if (!sending) return
+      const wait = RETRY_MS[Math.min(this.retries++, RETRY_MS.length - 1)]
+      this.timer = this.wait(wait, () => { this.timer = null; if (!this.stopped) void this.push() })
+      return
+    }
     if (!sending) return
     if (reason === "invalid") {
       const dropped = this.inflight.length
