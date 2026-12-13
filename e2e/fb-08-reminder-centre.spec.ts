@@ -62,7 +62,7 @@ const panel = (page: Page) => page.getByTestId("digest-panel")
 /** Traffic-light board (2026-12-02): open one person's combined email in Details and wait until the rule-written email is ready. */
 async function openEmail(page: Page, id = "jordan") {
   await openEmailTile(page, id)
-  // R-S0: the review modes open an editable draft; "Simulate automatically" keeps the read-only email.
+  // R-S0: the review modes open an editable draft; "Send automatically" keeps the read-only email.
   await expect(person(page, id).getByTestId("rq-draft").or(person(page, id).getByTestId("digest-body"))).toBeVisible()
 }
 /** S2: the row's own Send ("Review, then simulate") records that person's email. */
@@ -80,7 +80,7 @@ const closeHistory = async (page: Page) => { await page.getByRole("button", { na
 test("no mode opens manual drafts and an automatic simulation takes effect only after confirmation and delay", async ({ page, isMobile }) => {
   await open(page)
   // An unset setting uses manual drafts. This local fixture also exposes the browser simulation controls.
-  await expect(page.getByTestId("rq-summary-line")).toContainText("1 simulation to approve")
+  await expect(page.getByTestId("rq-summary-line")).toContainText("1 email to approve")
   await expect(page.getByTestId("choose-mode")).toHaveCount(0)
   // The old Today cards and the old five lists are gone.
   for (const gone of ["Needs a nudge", "Semester goals", "Superstar of the week", "This week", "Needs your OK"]) await expect(page.getByRole("heading", { name: gone })).toHaveCount(0)
@@ -97,7 +97,7 @@ test("no mode opens manual drafts and an automatic simulation takes effect only 
   await shot(page, "president-no-mode", isMobile)
   expect(await scan(page)).toEqual([])
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0)
-  await expect(page.getByTestId("send-all-digests")).toHaveText("Simulate 1 email")
+  await expect(page.getByTestId("send-all-digests")).toHaveText("Send 1 email")
   // Turning automatic sending on requires confirmation. Cancel leaves the stored default untouched.
   await page.clock.install({ time: new Date("2026-12-06T18:00:00Z") })
   await page.goto("/#/settings?reminders=1")
@@ -185,7 +185,7 @@ test("Review, then simulate: the row's Send records the whole email; every task 
 test("Review, then simulate: Send all N emails records every email in one store action", async ({ page }) => {
   await open(page, "review_then_auto")
   await page.getByTestId("send-all-digests").click()
-  await expect(page.getByTestId("rq-feedback")).toHaveText("Simulated for 1 person today.")
+  await expect(page.getByTestId("rq-feedback")).toHaveText("Recorded for 1 person today.")
   await expect(page.getByTestId("band-toggle-red")).toBeFocused()
   await expect(page.getByTestId("send-all-digests")).toHaveCount(0)
   const saved = await demo(page)
@@ -196,7 +196,7 @@ test("Review, then simulate: Send all N emails records every email in one store 
   expect(log.filter(e => e.type === "recordReminderBatch")).toHaveLength(0)
 })
 
-test("Simulate automatically: the email is recorded without a button, survives reload, and the page only shows status", async ({ page, isMobile }) => {
+test("Send automatically: the email is recorded without a button, survives reload, and the page only shows status", async ({ page, isMobile }) => {
   await open(page, "auto_email")
   await expect(page.getByTestId("send-all-digests")).toHaveCount(0)
   await expect(page.getByTestId("open-first-draft")).toHaveCount(0)
@@ -267,10 +267,10 @@ test("an officer who is not a lead sees a read-only Your reminders", async ({ pa
   await expect(mine).toContainText("Coming up")
   await expect(mine).toContainText("Planned reminder")
   await expect(mine).not.toContainText("To Jordan")   // R-S0 W2: no "To <your own name>"
-  await expect(mine.getByText("Simulated", { exact: true })).toHaveCount(3)
+  await expect(mine.getByText("Recorded", { exact: true })).toHaveCount(3)
   expect((await demo(page)).reminderRuntime!.deliveries.every(d => d.recipientId === "jordan")).toBe(true)
   await expect(page.getByTestId("reminder-centre")).toHaveCount(0)
-  for (const name of [/^Simulate/, /^Open draft/, "Follow up", "History"]) await expect(page.locator("main").getByRole("button", { name, exact: typeof name === "string" })).toHaveCount(0)
+  for (const name of [/^Send \d+ emails?$/, /^Send email to/, /^Open draft/, "Follow up", "History"]) await expect(page.locator("main").getByRole("button", { name, exact: typeof name === "string" })).toHaveCount(0)
   await shot(page, "officer", isMobile)
   expect(await scan(page)).toEqual([])
 })

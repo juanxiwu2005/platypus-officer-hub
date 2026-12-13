@@ -25,13 +25,14 @@ export function nudgeBlocked(state: DemoState, n: Node): string | null {
   if (n.status === "done") return "This task is complete. No reminder is needed."
   if (!n.ownerId) return "Assign an owner first."
   const sent = state.nudges.filter(x => x.nodeId === n.id)
-  const simulated = state.protocolLog.filter(e => e.nodeId === n.id && e.kind === "reminder" && e.recipientIds.length).length
+  // Earlier protocol reminders still count toward this task's limit. They were never emails, so they no longer count toward the
+  // weekly limit, which counts actual reminder emails (Juanxi, 2026-12-12: a real email environment).
+  const earlier = state.protocolLog.filter(e => e.nodeId === n.id && e.kind === "reminder" && e.recipientIds.length).length
   if (sent.some(x => x.response !== null)) return "The owner has replied. Review their update before reminding again."
   if (sent.some(x => n.lastUpdate && n.lastUpdate > x.sentOn)) return "The task has a newer update. Review it before reminding again."
-  if (sent.length + simulated >= reminderCap(state.org.settings)) return "This task has reached its reminder limit."
-  const weeklySimulated = state.protocolLog.filter(e => e.kind === "reminder" && e.recipientIds.includes(n.ownerId!) && daysBetween(e.scheduledOn, state.today) >= 0 && daysBetween(e.scheduledOn, state.today) < 7).length
+  if (sent.length + earlier >= reminderCap(state.org.settings)) return "This task has reached its reminder limit."
   const weeklySent = state.nudges.filter(x => state.nodes.find(t => t.id === x.nodeId)?.ownerId === n.ownerId && daysBetween(x.sentOn, state.today) >= 0 && daysBetween(x.sentOn, state.today) < 7).length
-  if (weeklySent + weeklySimulated >= PERSON_WEEKLY_EMAIL_LIMIT) return "This owner has reached the weekly reminder limit."
+  if (weeklySent >= PERSON_WEEKLY_EMAIL_LIMIT) return "This owner has reached the weekly reminder limit."
   return null
 }
 

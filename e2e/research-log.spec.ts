@@ -71,7 +71,7 @@ async function session(page: Page) {
   await expect(panel.getByRole("link", { name: "Open Gmail draft" })).toHaveCount(0)
   // Settings redesign §1.3: follow-ups now count from the deadline, so two days on this task's reminder may not be due yet. The log
   // only needs the composer opened and closed, so either of its two final buttons will do.
-  await expect(panel.getByRole("button", { name: /^(Simulate email|Reminder unavailable)$/ })).toBeVisible()
+  await expect(panel.getByRole("button", { name: /^(Send|Reminder unavailable)$/ })).toBeVisible()
   await panel.getByRole("button", { name: "Close reminder" }).click()
   // 3. Click a few things: a page link, a drop-down, the demo clock (a data change with its earlier value)
   await closeRail(page)

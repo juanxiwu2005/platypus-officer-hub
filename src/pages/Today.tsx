@@ -78,7 +78,7 @@ function ReminderCentre({ q }: { q: Centre }) {
       const result = await sendReminderDigests({ getState, tryDispatch }, dc.groups.map(g => g.id), window.location.origin, "platypus", () => alive.current, resolve)
       loadedDraftModule()?.dropDrafts(result.recordedGroupIds)
       if (alive.current) setFeedback(sendAllFeedback(result.recordedGroupIds.length, earlier, result.error))
-    } catch { if (alive.current) setFeedback("These simulations were not recorded. Please try again.") }
+    } catch { if (alive.current) setFeedback("These emails were not saved. Please try again.") }
     finally {
       if (alive.current) { setBusy(false); summary.current?.focus() }   // Send all may disappear: focus never falls to the page body
     }
@@ -94,7 +94,7 @@ function ReminderCentre({ q }: { q: Centre }) {
   const status = <p role="status" id={statusId} className="dg-top-note dg-feedback" data-testid="rq-feedback">{automaticReminders.busy ? "Preparing automatic reminders…" : said}</p>
   // A club without a saved sending choice reviews its reminders (DECISIONS §7a), so there is always a mode here.
   const action = !ready || serverBuild() ? null
-    : q.mode === "review_then_auto" && n > 0 ? <button type="button" className="btn btn-primary small" data-testid="send-all-digests" disabled={busy || persistenceFailed || !!sendBlocker} aria-describedby={sendBlocker ? statusId : undefined} onClick={sendAll}>{busy ? "Recording…" : `Simulate ${n} email${n === 1 ? "" : "s"}`}</button>
+    : q.mode === "review_then_auto" && n > 0 ? <button type="button" className="btn btn-primary small" data-testid="send-all-digests" disabled={busy || persistenceFailed || !!sendBlocker} aria-describedby={sendBlocker ? statusId : undefined} onClick={sendAll}>{busy ? "Saving…" : `Send ${n} email${n === 1 ? "" : "s"}`}</button>
     : null
   const selected = selectedId
   return <div className="rq dg tb" data-testid="reminder-centre" data-mode={q.mode} data-busy={busy || automaticReminders.busy}>
@@ -116,11 +116,11 @@ function ReminderCentre({ q }: { q: Centre }) {
     {/* Cheers (R1, F7): president and VP, Monday to Wednesday. */}
     <WeeklyLine />
     {ready && <>
-      <p className="tb-mode small muted" data-testid="rq-mode">{serverBuild() ? (auto ? "Automatic reminder emails. " : "Send reminders yourself. ") : q.mode ? <>Demo emails: {REMINDER_MODE_COPY.options[q.mode].title}. </> : null}<Link to="/settings?reminders=1">{q.mode ? "Change" : "Choose a reminder mode"}</Link></p>
+      <p className="tb-mode small muted" data-testid="rq-mode">{serverBuild() ? (auto ? "Automatic reminder emails. " : "Send reminders yourself. ") : q.mode ? <>Demo emails: {REMINDER_MODE_COPY.options[q.mode].title}. This demo does not send email. </> : null}<Link to="/settings?reminders=1">{q.mode ? "Change" : "Choose a reminder mode"}</Link></p>
       <TrafficBoard bands={lights} seen={seen} selected={selected} onPick={id => { setFeedback(""); rail.show({ kind: "reminderItem", id }) }} action={action} summaryRef={summary} />
       {hiddenCount > 0 && <p className="tb-hidden-note small muted" data-testid="rq-hidden">{hiddenCount} archived or snoozed{" "}
         <button type="button" className="btn btn-quiet small" data-testid="rq-hidden-toggle" aria-pressed={showHidden} onClick={() => setShowHidden(v => !v)}>{showHidden ? "Hide them" : "Show them"}</button></p>}
-      {notSent.length > 0 && <p className="dg-top-note" data-testid="rq-auto-failed">Simulation not recorded: {notSent.join(", ")}</p>}
+      {notSent.length > 0 && <p className="dg-top-note" data-testid="rq-auto-failed">Automatic reminders not recorded: {notSent.join(", ")}</p>}
       {status}
     </>}
     {history && <p className="dg-history-link" data-testid="rq-history">
