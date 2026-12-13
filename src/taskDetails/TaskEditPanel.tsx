@@ -9,9 +9,12 @@ import { taskLinks } from "./links"
 import { buildReminderFacts } from "../reminders/facts"
 import { sameJson } from "../lib/sameJson"
 
+/** A club task with no notes and only the old filler reason: the edit box starts empty, as Task Details shows no line (2026-12-12). */
+const fillerOnly = (node: Node) => (!node.eventId || !!node.clubTask) && node.why === "Supports our club's plan."
+
 export function TaskEditPanel({ node, due, ownerOnly = false, onClose }: { node: Node; due: string | null; ownerOnly?: boolean; onClose: () => void }) {
   const { state, confirmDispatch, saveProblem, getState } = useStore()
-  const [title, setTitle] = useState(node.title), [instructions, setInstructions] = useState(node.instructions ?? buildReminderFacts(state, node.id)?.requirement ?? "")
+  const [title, setTitle] = useState(node.title), [instructions, setInstructions] = useState(node.instructions ?? (fillerOnly(node) ? "" : buildReminderFacts(state, node.id)?.requirement ?? ""))
   const [owner, setOwner] = useState(node.ownerId ?? ""), [date, setDate] = useState(due ?? "")
   const [links, setLinks] = useState(() => taskLinks(state, node).map((link, index) => ({ ...link, key: `existing-${index}` })))
   const [error, setError] = useState("")
