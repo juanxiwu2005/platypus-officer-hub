@@ -6,6 +6,7 @@ import {
 } from "../../engine/eventQuestions"
 import { sameJson } from "../../lib/sameJson"
 import { isolateDialog, trapTabKey } from "../../lib/focus"
+import { lockPageScroll } from "../../lib/scrollLock"
 import type { StepCond } from "../../data/types"
 import { ConfirmDialog } from "../workflowLibrary/ConfirmDialog"
 import type { BuilderPolicy, BuilderSnapshot } from "./model"
@@ -45,8 +46,7 @@ export function ManageConditionsDialog({ snapshot, policy, onChange, onClose }: 
     if (!element) return
     const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null
     const restore = isolateDialog(element)
-    const previousOverflow = document.body.style.overflow
-    document.body.style.overflow = "hidden"
+    const unlockScroll = lockPageScroll()
     title.current?.focus()
     const keys = (event: KeyboardEvent) => {
       if ([...document.querySelectorAll('[aria-modal="true"].wfl-dialog')].at(-1) !== element) return
@@ -56,7 +56,7 @@ export function ManageConditionsDialog({ snapshot, policy, onChange, onClose }: 
     document.addEventListener("keydown", keys, true)
     return () => {
       document.removeEventListener("keydown", keys, true)
-      document.body.style.overflow = previousOverflow
+      unlockScroll()
       restore()
       opener?.focus()
     }

@@ -8,6 +8,7 @@ import { saveFailedText, taskDefinitionKey, validTaskLinks } from "./data"
 import { taskLinks } from "./links"
 import { buildReminderFacts } from "../reminders/facts"
 import { sameJson } from "../lib/sameJson"
+import { lockPageScroll } from "../lib/scrollLock"
 
 export function TaskEditPanel({ node, due, ownerOnly = false, onClose }: { node: Node; due: string | null; ownerOnly?: boolean; onClose: () => void }) {
   const { state, confirmDispatch, saveProblem, getState } = useStore()
@@ -21,8 +22,7 @@ export function TaskEditPanel({ node, due, ownerOnly = false, onClose }: { node:
   const base = useRef(taskDefinitionKey(node)), originalDate = useRef(due)
   const panel = useRef<HTMLDivElement>(null)
   useEffect(() => {
-    const opener = document.activeElement as HTMLElement | null, previous = document.body.style.overflow
-    document.body.style.overflow = "hidden"
+    const opener = document.activeElement as HTMLElement | null, unlockScroll = lockPageScroll()
     panel.current?.querySelector<HTMLElement>("input, select")?.focus()
     function key(event: KeyboardEvent) {
       if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); onClose() }
@@ -34,7 +34,7 @@ export function TaskEditPanel({ node, due, ownerOnly = false, onClose }: { node:
       event.stopPropagation()
     }
     document.addEventListener("keydown", key, true)
-    return () => { document.body.style.overflow = previous; document.removeEventListener("keydown", key, true); opener?.focus() }
+    return () => { unlockScroll(); document.removeEventListener("keydown", key, true); opener?.focus() }
   }, [onClose])
   async function save() {
     if (saving) return
