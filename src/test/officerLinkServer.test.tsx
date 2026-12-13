@@ -14,9 +14,11 @@ const page = (server: boolean) => {
 afterEach(cleanup)
 
 describe("an officer task link that does not open", () => {
-  it("on the server: no demo line, and the problem names the account, not the browser", () => {
+  // The server never lets an older same-browser link act for someone (reminders port, 7b9823ae), so it points to Tasks instead.
+  it("on the server: no demo line, and the older link points to the task in Platypus, not the browser", () => {
     page(true)
-    expect(screen.getByRole("status").textContent).toBe("This link is expired, changed, or not for this account. Ask the president for a fresh link.")
+    expect(screen.getByRole("status").textContent).toBe("This older task link no longer works. Open your task from Tasks in Platypus, or ask the president for a fresh link.")
+    expect(screen.getByRole("link", { name: "Open Tasks" }).getAttribute("href")).toBe("/tasks")
     expect(document.body.textContent).not.toMatch(/demo|this browser/i)
   })
   it("in the demo build keeps the local-link wording", () => {
