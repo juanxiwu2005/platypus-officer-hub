@@ -17,6 +17,7 @@ export const serverCopy = {
     noAccount: "New to Platypus?",
     create: "Create account",
     wrong: "Email or password is incorrect.",
+    sessionLost: "We could not keep you signed in. Please try again.",
     unconfirmed: "Confirm your email first. Open the link we sent you.",
     resend: "Resend confirmation email",
   },

@@ -6,6 +6,7 @@ import { ClubApiError, clubApi } from "./api"
 // session that is gone, reaches the screens as "sign in again". A refresh that cannot reach Supabase is a network error.
 const ok = (body: unknown) => new Response(JSON.stringify({ ok: true, ...body as object }), { status: 200 })
 const unauthorized = () => new Response(JSON.stringify({ ok: false, reason: "signin", message: "Sign in again to continue." }), { status: 401 })
+const tokenFor = (sessionId: string, version: number) => `header.${btoa(JSON.stringify({ session_id: sessionId, version }))}.signature`
 
 function stub(...answers: Response[]) {
   const seen: { url: string; auth: string | null }[] = []
@@ -21,12 +22,26 @@ afterEach(() => { vi.unstubAllGlobals() })
 describe("clubApi", () => {
   it("refreshes the token once after a 401 and sends the request again", async () => {
     const seen = stub(unauthorized(), ok({ userId: "u", email: null, clubs: [] }))
-    let token = "old-token-aaaaaaaaaaaaaaaa"
-    const refresh = vi.fn(async () => { token = "new-token-bbbbbbbbbbbbbbbb"; return "ok" as const })
+    const before = tokenFor("fictional-session", 1), after = tokenFor("fictional-session", 2)
+    let token = before
+    const refresh = vi.fn(async () => { token = after; return "ok" as const })
     const me = await clubApi(async () => token, "/api/club", refresh).me()
     expect(me.clubs).toEqual([])
     expect(refresh).toHaveBeenCalledTimes(1)
-    expect(seen.map(s => s.auth)).toEqual(["Bearer old-token-aaaaaaaaaaaaaaaa", "Bearer new-token-bbbbbbbbbbbbbbbb"])
+    expect(refresh).toHaveBeenCalledWith(before)
+    expect(seen.map(s => s.auth)).toEqual([`Bearer ${before}`, `Bearer ${after}`])
+  })
+
+  it.each([tokenFor("different-session", 1), null])("does not replay a write if the original session is replaced or cleared (%s)", async next => {
+    const before = tokenFor("fictional-session", 1)
+    let token: string | null = before
+    const seen = stub(unauthorized())
+    const refresh = vi.fn(async () => { token = next; return "ok" as const })
+    const api = clubApi(async () => token, "/api/club", refresh)
+
+    await expect(api.actions("club-id", [{ type: "setAi", enabled: false }], undefined, { expectedPersonId: "seat-id" })).rejects.toMatchObject({ reason: "signin", status: 401 })
+    expect(seen.map(request => request.auth)).toEqual([`Bearer ${before}`])
+    expect(refresh).toHaveBeenCalledTimes(1)
   })
 
   it("reports sign-in only when the fresh token is refused too, or the session is gone", async () => {

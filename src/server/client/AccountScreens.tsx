@@ -74,6 +74,7 @@ export function AccountFlow({ auth, error, initial = "signin", context, onSigned
   const [code, setCode] = useState("")
   const [codeSent, setCodeSent] = useState(false)
   const [busy, setBusy] = useState(false)
+  const submitting = useRef(false)
   const [problem, setProblem] = useState<string | null>(error)
   const [note, setNote] = useState<string | null>(null)
   const [unconfirmed, setUnconfirmed] = useState(false)
@@ -82,15 +83,22 @@ export function AccountFlow({ auth, error, initial = "signin", context, onSigned
   const [fieldErrors, setFieldErrors] = useState<{ email?: string; password?: string; confirm?: string }>({})
   const go = (next: AccountView) => { setView(next); setProblem(null); setNote(null); setUnconfirmed(false); setFieldErrors({}); setPassword(""); setConfirm(""); setCodeSent(false); setCode(""); setAgreed(false); setAgreeError(null) }
   const address = email.trim()
-  const run = async (work: () => Promise<void>) => { setBusy(true); setProblem(null); setNote(null); try { await work() } finally { setBusy(false) } }
+  const run = async (work: () => Promise<void>) => {
+    if (submitting.current) return
+    submitting.current = true
+    setBusy(true); setProblem(null); setNote(null)
+    try { await work() }
+    catch { setProblem(c.problems.failed) }
+    finally { submitting.current = false; setBusy(false) }
+  }
   const emailOk = () => { if (validEmail(address)) return true; setFieldErrors({ email: c.problems.badEmail }); return false }
 
   const signIn = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault()
     const form = new FormData(e.currentTarget)
     // Password managers can fill the DOM without firing React change events before submitting.
-    const loginEmail = String(form.get("email") ?? address).trim()
-    const loginPassword = String(form.get("password") ?? password)
+    const loginEmail = String(form.get("email") ?? "").trim()
+    const loginPassword = String(form.get("password") ?? "")
     const errors = { email: validEmail(loginEmail) ? undefined : c.problems.badEmail, password: loginPassword ? undefined : c.problems.noPassword }
     setEmail(loginEmail)
     setFieldErrors(errors)
@@ -134,7 +142,7 @@ export function AccountFlow({ auth, error, initial = "signin", context, onSigned
     e.preventDefault()
     void run(async () => { const failed = await auth.verifyCode(address, code.trim()); if (failed) setProblem(failed); else onSignedIn() })
   }
-  const emailField = <Field label={c.email} name="email" type="email" value={email} autoComplete="username" autoFocus required error={fieldErrors.email} onChange={e => { setEmail(e.target.value); setFieldErrors(f => ({ ...f, email: undefined })) }} />
+  const emailField = <Field label={c.email} name="email" type="email" {...(view === "signin" ? { defaultValue: email } : { value: email })} autoComplete="username" autoFocus required error={fieldErrors.email} onChange={e => { setEmail(e.target.value); setFieldErrors(f => ({ ...f, email: undefined })) }} />
   const ctx = context ? <div className="server-context">{context}</div> : null
 
   if (view === "signup") return <AuthLayout title={c.signUp.title} below={<>{c.signUp.haveAccount} <Quiet onClick={() => go("signin")} testId="to-sign-in">{c.signUp.signIn}</Quiet></>}>
@@ -192,9 +200,9 @@ export function AccountFlow({ auth, error, initial = "signin", context, onSigned
 
   return <AuthLayout title={c.signIn.title} below={<>{c.signIn.noAccount} <Quiet onClick={() => go("signup")} testId="to-sign-up">{c.signIn.create}</Quiet></>}>
     {ctx}
-    <form noValidate onSubmit={signIn} className="server-form" data-testid="sign-in-password">
+    <form key="password-sign-in" noValidate onSubmit={signIn} className="server-form" data-testid="sign-in-password">
       {emailField}
-      <Field label={c.password} name="password" type="password" value={password} autoComplete="current-password" required error={fieldErrors.password} onChange={e => { setPassword(e.target.value); setFieldErrors(f => ({ ...f, password: undefined })) }} />
+      <Field label={c.password} name="password" type="password" autoComplete="current-password" required error={fieldErrors.password} onChange={() => setFieldErrors(f => ({ ...f, password: undefined }))} />
       <Problem text={problem} />
       {unconfirmed && <button type="button" className="btn server-submit" onClick={resend} disabled={busy}>{c.signIn.resend}</button>}
       {note && <p role="status" className="server-note">{note}</p>}

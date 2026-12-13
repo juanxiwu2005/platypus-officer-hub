@@ -1,6 +1,7 @@
 import type { Action, TestToolKind } from "../../data/store"
 import type { SubmissionHistoryFile, SubmissionHistoryPage, SubmissionHistoryQuery } from "../../taskDetails/contracts"
 import { PlaybookImportError, type ImportRequest } from "./playbookImport"
+import { sameSession } from "./sessionLifetime"
 import type { ActionsRequest, ActionsResponse, BootstrapResponse, ClubError, ClubSnapshot, CreateRequest, LoadResponse, MeResponse, SeatsResponse, TestToolResponse } from "../contract"
 import type { SharedTaskAttachment, TaskAttachment } from "../../taskDetails/contracts"
 import type { PersonalTaskExportPage, PersonalTaskExportQuery } from "../../taskDetails/personalExportContracts"
@@ -53,25 +54,27 @@ const WAIT_MS = 20_000
 const IMPORT_WAIT_MS = 35_000
 
 /**
- * `refresh` (optional) renews the access token. A request the server answers with 401 is sent once more after a successful
- * refresh, so an expired token never signs anyone out; only a 401 on a freshly refreshed token, or a session that is gone,
- * reaches the caller as "signin". A refresh that cannot reach Supabase is a network error, which callers retry.
+ * `refresh` (optional) renews the access token. A request the server answers with 401 is sent once more if the same session
+ * refreshed. A refused, ended or replaced session reaches the caller as "signin". An unreachable provider is a network error.
  */
-export function clubApi(token: () => Promise<string | null>, base = "/api/club", refresh?: () => Promise<"ok" | "gone" | "offline">): ClubApi {
+export function clubApi(token: () => Promise<string | null>, base = "/api/club", refresh?: (rejectedToken?: string) => Promise<"ok" | "gone" | "offline">): ClubApi {
   const offline = () => new ClubApiError(0, "network", "Platypus could not reach the server.")
-  async function call<T>(path: string, body?: unknown, { anonymous = false, again = true, signal, upload, download }: {
-    anonymous?: boolean; again?: boolean; signal?: AbortSignal; upload?: { blob: Blob; name: string }; download?: boolean
+  const signin = () => new ClubApiError(401, "signin", "Sign in again to continue.")
+  async function call<T>(path: string, body?: unknown, { anonymous = false, retryOf, signal, upload, download }: {
+    anonymous?: boolean; retryOf?: string; signal?: AbortSignal; upload?: { blob: Blob; name: string }; download?: boolean
   } = {}): Promise<T> {
     if (signal?.aborted) throw offline()
     let t = await token()
     if (signal?.aborted) throw offline()
-    if (!t && !anonymous && refresh) {
+    if (!t && !anonymous && refresh && !retryOf) {
       const r = await refresh()
       if (r === "offline") throw offline()
       if (r === "ok") t = await token()
     }
     if (signal?.aborted) throw offline()
-    if (!t && !anonymous) throw new ClubApiError(401, "signin", "Sign in again to continue.")
+    // A sign-out or a different signed-in account in another tab cannot authorize an earlier request's replay.
+    if (retryOf && (!t || !sameSession(retryOf, t))) throw signin()
+    if (!t && !anonymous) throw signin()
     const isPlaybookImport = path.startsWith("playbook-import")
     let res: Response
     try {
@@ -89,10 +92,10 @@ export function clubApi(token: () => Promise<string | null>, base = "/api/club",
       throw offline()
     }
     if (signal?.aborted) throw offline()
-    if (res.status === 401 && t && again && refresh) {
-      const r = await refresh()
+    if (res.status === 401 && t && !retryOf && refresh) {
+      const r = await refresh(t)
       if (r === "offline") throw offline()
-      if (r === "ok") return call(path, body, { anonymous, again: false, signal, upload, download })
+      if (r === "ok") return call(path, body, { anonymous, retryOf: t, signal, upload, download })
     }
     if (res.ok && download) {
       if (res.headers.get("content-type")?.split(";")[0] !== "application/octet-stream"

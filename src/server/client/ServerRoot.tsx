@@ -5,8 +5,7 @@ import type { ClubSnapshot, SeatsResponse } from "../contract"
 import { AccountFlow, AuthLayout, JoinSeats, OneClub, SetPassword, StartChoice, type AccountView } from "./AccountScreens"
 import { ClubApiError, clubApi } from "./api"
 import { setApiToken } from "../../lib/api"
-import { createAuth, restorePage } from "./auth"
-import type { ServerConfig } from "./config"
+import { restorePage, type Auth } from "./auth"
 import { fill, serverCopy as c } from "./copy"
 import { clearPendingJoin, inviteInAddress, joinHash, readPendingJoin, savePendingJoin } from "./forms"
 import type { WorkspaceData } from "./Workspace"
@@ -37,9 +36,8 @@ const welcomeHash = "#/welcome/member/invitation"
 const openSeat = (seats: SeatsResponse, person: string | null | undefined) => person && seats.seats.some(s => s.personId === person) ? person : null
 const shown = (e: unknown) => e instanceof ClubApiError && e.status !== 0 && e.status < 500 ? e.message : c.failed
 
-export function ServerRoot({ config }: { config: ServerConfig }) {
-  const auth = useMemo(() => createAuth(config), [config])
-  const api = useMemo(() => clubApi(() => auth.token(), "/api/club", () => auth.refresh()), [auth])
+export function ServerRoot({ auth }: { auth: Auth }) {
+  const api = useMemo(() => clubApi(() => auth.token(), "/api/club", previous => auth.refresh(previous)), [auth])
   const [phase, setPhase] = useState<Phase>({ kind: "starting" })
   // The AI endpoints answer only signed-in club members in server mode (netlify/lib/aiAccess.mts); /api calls carry the token.
   useEffect(() => { setApiToken(() => auth.token()); return () => setApiToken(null) }, [auth])
@@ -108,7 +106,7 @@ export function ServerRoot({ config }: { config: ServerConfig }) {
     // clubApi has already tried a token refresh. A genuine 401 or lost session returns to sign-in.
     if (e instanceof ClubApiError && e.reason === "signin") {
       clearSettingsDrafts()
-      if (!signal.aborted) setPhase({ kind: "signin", error: null })
+      if (!signal.aborted) setPhase({ kind: "signin", error: c.sync.signin })
       return
     }
     if (e instanceof ClubApiError && e.reason === "not_member") clearSettingsDrafts()
@@ -119,7 +117,7 @@ export function ServerRoot({ config }: { config: ServerConfig }) {
     setPhase({ kind: "failed", message: shown(e) })
   }, [])
 
-  const begin = useCallback(async (): Promise<void> => {
+  const begin = useCallback(async (account?: Extract<Phase, { kind: "signin" }>): Promise<void> => {
     const signal = nextOperation()
     setPhase({ kind: "starting" })
     const restart = () => { void begin() }
@@ -132,6 +130,10 @@ export function ServerRoot({ config }: { config: ServerConfig }) {
       const pending = readPendingJoin()
       if (!session.signedIn) {
         clearSettingsDrafts()
+        if (account) {
+          setPhase({ ...account, view: "signin", error: c.signIn.sessionLost })
+          return
+        }
         if (address) {
           const seats = await api.seats(address.invite, signal)
           if (signal.aborted) return
@@ -170,7 +172,8 @@ export function ServerRoot({ config }: { config: ServerConfig }) {
       if (manualSignOut.current) return
       clearSettingsDrafts()
       invalidate()
-      setPhase({ kind: "signin", error: null })
+      setPhase(before => before.kind === "signin" || (before.kind === "join" && !before.signedIn)
+        ? before : { kind: "signin", error: c.sync.signin })
     })
     void begin()
     return () => { off(); invalidate() }
@@ -205,7 +208,7 @@ export function ServerRoot({ config }: { config: ServerConfig }) {
       <span>{fill(c.join.joining, { club: seat.seats.club, role: chosen.role || chosen.name })}</span>
       <button type="button" className="server-link" onClick={() => setPhase(seat)} data-testid="change-seat">{c.join.change}</button>
     </> : undefined
-    return <AccountFlow key={phase.view ?? "signin"} auth={auth} error={phase.error} initial={phase.view} context={context} onSignedIn={() => void begin()} />
+    return <AccountFlow key={phase.view ?? "signin"} auth={auth} error={phase.error} initial={phase.view} context={context} onSignedIn={() => void begin(phase)} />
   }
   if (phase.kind === "choose") return <StartChoice email={phase.email} onSignOut={() => void signOut()}
     onCreate={() => {

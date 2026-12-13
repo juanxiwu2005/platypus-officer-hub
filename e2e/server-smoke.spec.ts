@@ -8,10 +8,22 @@ import { handleClub, type ClubDb, type ClubOp, type ClubRow } from "../src/serve
 const authOrigin = "https://phase-a-fixture.supabase.co"
 const clubId = "7a038ad1-934b-44a7-b5fa-7ac3cc5d4831"
 const email = "preview.officer@example.org"
+const password = "fictional-password"
 const authHeaders = {
   "access-control-allow-origin": "*",
   "access-control-allow-methods": "GET, POST, OPTIONS",
   "access-control-allow-headers": "*",
+}
+
+function fixtureSession(now: number, jti: string) {
+  const confirmedAt = new Date(now).toISOString()
+  const expiry = Math.floor(now / 1_000) + 3_600
+  const payload = { exp: expiry, jti, session_id: "1da91d20-2c1b-4cbb-9697-254f132ac482" }
+  return {
+    access_token: `fixture.${Buffer.from(JSON.stringify(payload)).toString("base64url")}.fixture`,
+    refresh_token: "fictional-refresh", token_type: "bearer", expires_in: 3_600, expires_at: expiry,
+    user: { id: "fictional-officer", aud: "authenticated", role: "authenticated", email, app_metadata: {}, user_metadata: {}, created_at: confirmedAt, email_confirmed_at: confirmedAt },
+  }
 }
 
 test.skip(process.env.VITE_PLATYPUS_SERVER !== "on", "Requires the signed-in build")
@@ -32,12 +44,12 @@ test("signs in with one bootstrap, exports private work and confirms settings sa
   ] } }
   const row: ClubRow = { id: clubId, name: state.org.name, invite_code: "8d534f27-d02a-454d-a9ef-7c0418d02421", state, version: 1, timezone: DEFAULT_TIME_ZONE }
   const member = { club_id: clubId, person_id: state.viewerId, is_admin: true }
-  const confirmedAt = new Date(now).toISOString()
-  const user = { id: "fictional-officer", aud: "authenticated", role: "authenticated", email, app_metadata: {}, user_metadata: {}, created_at: confirmedAt, email_confirmed_at: confirmedAt }
-  const expiry = Math.floor(now / 1000) + 3600
-  const token = "fixture." + Buffer.from(JSON.stringify({ exp: expiry })).toString("base64url") + ".fixture"
+  const session = fixtureSession(now, "password")
+  const { access_token: token, user } = session
   const operations: string[] = []
   let membershipActive = true
+  const pendingPassword = Promise.withResolvers<void>()
+  const pendingBootstrap = Promise.withResolvers<void>()
   const pendingSave = Promise.withResolvers<void>()
   const db: ClubDb = {
     userFromToken: async value => value === token ? { id: user.id, email: user.email, verifiedEmail: email } : null,
@@ -72,6 +84,7 @@ test("signs in with one bootstrap, exports private work and confirms settings sa
     const auth = request.headers().authorization
     const body = request.method() === "POST" ? request.postDataJSON() : undefined
     const result = await handleClub({ op, token: auth?.slice("Bearer ".length) ?? null, query: url.searchParams, body, now }, db)
+    if (op === "bootstrap") await pendingBootstrap.promise
     await route.fulfill({ status: result.status, json: result.body })
   })
   await page.route(`${authOrigin}/**`, async route => {
@@ -82,15 +95,20 @@ test("signs in with one bootstrap, exports private work and confirms settings sa
     }
     const url = new URL(request.url())
     if (url.pathname === "/auth/v1/token" && url.searchParams.get("grant_type") === "password") {
-      await route.fulfill({ status: 200, headers: authHeaders, json: {
-        access_token: token, refresh_token: "fixture-refresh", token_type: "bearer", expires_in: 3600, expires_at: expiry, user,
-      } })
+      if (request.postDataJSON()?.password !== password) {
+        await route.fulfill({ status: 400, headers: authHeaders, json: { error_code: "invalid_credentials", msg: "Invalid login credentials" } })
+        return
+      }
+      await pendingPassword.promise
+      await route.fulfill({ status: 200, headers: authHeaders, json: session })
       return
     }
     await route.fulfill({ status: 400, headers: authHeaders, json: { message: "Unexpected fixture request" } })
   })
 
   const loginAssets = new Set<string>()
+  let documentRequests = 0
+  page.on("request", request => { if (request.isNavigationRequest() && request.frame() === page.mainFrame()) documentRequests++ })
   page.on("response", response => {
     const url = new URL(response.url())
     if (url.origin === new URL(page.url()).origin && /^\/assets\/.*\.(js|css)$/.test(url.pathname)) loginAssets.add(response.url())
@@ -103,12 +121,41 @@ test("signs in with one bootstrap, exports private work and confirms settings sa
   expect([...loginAssets].some(url => /Workspace|workflow-rules/.test(url))).toBe(false)
   const loginBytes = await Promise.all([...loginAssets].map(async url => gzipSync(await (await page.request.get(url)).body()).length))
   expect(loginBytes.reduce((total, bytes) => total + bytes, 0)).toBeLessThan(150_000)
-  await form.locator('input[type="email"]').fill(email)
-  await form.locator('input[type="password"]').fill("fictional-password")
-  const bootstrap = page.waitForResponse(response => response.url().endsWith("/api/club/bootstrap"))
-  await form.locator('button[type="submit"]').click()
+  const emailField = form.getByLabel("Email", { exact: true })
+  const passwordField = form.getByLabel("Password", { exact: true })
+  const submit = form.getByRole("button", { name: "Sign in", exact: true })
+  await emailField.fill(email)
+  await passwordField.fill("incorrect-fictional-password")
+  await submit.click()
+  await expect(form.getByRole("alert")).toHaveText("Email or password is incorrect.")
+  await expect(emailField).toHaveValue(email)
+  await expect(submit).toBeEnabled()
+  await expect(page.getByTestId("server-account")).toHaveCount(0)
+  expect(operations).toEqual([])
+  expect(documentRequests).toBe(1)
+
+  // Simulate a password manager filling the field without sending React change events.
+  await passwordField.evaluate((field, value) => { (field as HTMLInputElement).value = value }, password)
+  const bootstrapRequest = page.waitForRequest(request => new URL(request.url()).pathname === "/api/club/bootstrap")
+  const bootstrap = page.waitForResponse(response => new URL(response.url()).pathname === "/api/club/bootstrap")
+  try {
+    await submit.click()
+    await expect(form.getByRole("button", { name: "Signing in…" })).toBeDisabled()
+    expect(operations).toEqual([])
+  } finally {
+    pendingPassword.resolve()
+  }
+  try {
+    expect((await bootstrapRequest).headers().authorization).toBe(`Bearer ${token}`)
+    await expect(page.getByTestId("reminder-centre")).toHaveCount(0)
+    await expect(page.getByTestId("server-account")).toHaveCount(0)
+    expect(documentRequests).toBe(1)
+  } finally {
+    pendingBootstrap.resolve()
+  }
   await expect(page.getByTestId("reminder-centre")).toBeVisible()
   await expect(page.getByTestId("server-account")).toContainText(email)
+  expect(documentRequests).toBe(1)
   expect(operations.filter(op => op === "bootstrap" || op === "me")).toEqual(["bootstrap"])
   expect(await (await bootstrap).text()).not.toContain(priorWork)
 
@@ -145,4 +192,95 @@ test("signs in with one bootstrap, exports private work and confirms settings sa
   await expect(settings).toHaveCount(0)
   await expect(page.getByTestId("server-account")).toHaveCount(0)
   await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible()
+})
+
+test("explains a rejected sign-in after token refresh and keeps a bookmarked workspace private", async ({ page }) => {
+  const now = Date.now()
+  const initial = fixtureSession(now, "password"), refreshed = fixtureSession(now, "refresh")
+  const grants: string[] = []
+  const bootstrapTokens: (string | undefined)[] = []
+
+  await page.route(`${authOrigin}/**`, async route => {
+    const request = route.request()
+    if (request.method() === "OPTIONS") {
+      await route.fulfill({ status: 204, headers: authHeaders })
+      return
+    }
+    const url = new URL(request.url())
+    const grant = url.searchParams.get("grant_type")
+    if (url.pathname !== "/auth/v1/token" || (grant !== "password" && grant !== "refresh_token")) {
+      await route.fulfill({ status: 400, headers: authHeaders, json: { message: "Unexpected fixture request" } })
+      return
+    }
+    grants.push(grant)
+    await route.fulfill({ status: 200, headers: authHeaders, json: grant === "password" ? initial : refreshed })
+  })
+  await page.route("**/api/**", async route => {
+    const request = route.request()
+    if (new URL(request.url()).pathname !== "/api/club/bootstrap") {
+      await route.fulfill({ status: 503, json: { configured: false } })
+      return
+    }
+    bootstrapTokens.push(request.headers().authorization)
+    await route.fulfill({ status: 401, json: { ok: false, reason: "signin", message: "Sign in again to continue." } })
+  })
+
+  await page.goto("/#/settings?tab=me")
+  const form = page.getByTestId("sign-in-password")
+  await expect(form).toBeVisible()
+  expect(bootstrapTokens).toEqual([])
+  await expect(page.getByTestId("my-settings")).toHaveCount(0)
+  await form.getByLabel("Email", { exact: true }).fill(email)
+  await form.getByLabel("Password", { exact: true }).fill(password)
+  const submit = form.getByRole("button", { name: "Sign in", exact: true })
+  await submit.click()
+
+  await expect(form.getByRole("alert")).toHaveText("Your sign-in has ended.")
+  await expect(submit).toBeEnabled()
+  await expect(page.getByTestId("my-settings")).toHaveCount(0)
+  await expect(page.getByTestId("server-account")).toHaveCount(0)
+  expect(grants).toEqual(["password", "refresh_token"])
+  expect(bootstrapTokens).toEqual([`Bearer ${initial.access_token}`, `Bearer ${refreshed.access_token}`])
+})
+
+test("opens the signed-in start screen when another tab refreshes the same session first", async ({ page }) => {
+  const now = Date.now()
+  const initial = fixtureSession(now, "password")
+  const earlierRefresh = fixtureSession(now, "earlier-refresh")
+  const otherTab = { ...fixtureSession(now, "other-tab"), refresh_token: "fictional-refresh-other-tab" }
+  const pendingRefresh = Promise.withResolvers<void>()
+  const bootstrapTokens: (string | undefined)[] = []
+  await page.route(`${authOrigin}/**`, async route => {
+    if (route.request().method() === "OPTIONS") {
+      await route.fulfill({ status: 204, headers: authHeaders })
+      return
+    }
+    const grant = new URL(route.request().url()).searchParams.get("grant_type")
+    if (grant === "refresh_token") await pendingRefresh.promise
+    await route.fulfill({ status: 200, headers: authHeaders, json: grant === "password" ? initial : earlierRefresh })
+  })
+  await page.route("**/api/club/bootstrap", async route => {
+    const authorization = route.request().headers().authorization
+    bootstrapTokens.push(authorization)
+    if (authorization === `Bearer ${otherTab.access_token}`) {
+      await route.fulfill({ json: { ok: true, email, snapshot: null } })
+      return
+    }
+    await route.fulfill({ status: 401, json: { ok: false, reason: "signin", message: "Sign in again to continue." } })
+  })
+
+  await page.goto("/")
+  const form = page.getByTestId("sign-in-password")
+  await form.getByLabel("Email", { exact: true }).fill(email)
+  await form.getByLabel("Password", { exact: true }).fill(password)
+  try {
+    const started = page.waitForRequest(request => new URL(request.url()).searchParams.get("grant_type") === "refresh_token")
+    await form.getByRole("button", { name: "Sign in", exact: true }).click()
+    await started
+    await page.evaluate(session => localStorage.setItem("platypus.server.auth", JSON.stringify(session)), otherTab)
+  } finally {
+    pendingRefresh.resolve()
+  }
+  await expect(page.getByRole("heading", { name: "Get started", exact: true })).toBeVisible()
+  expect(bootstrapTokens).toEqual([`Bearer ${initial.access_token}`, `Bearer ${otherTab.access_token}`])
 })
