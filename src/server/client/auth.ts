@@ -152,7 +152,13 @@ export function createAuth(config: ServerConfig): Auth {
     async refresh() {
       const { data, error } = await client.refreshSession()
       if (data.session) return activity.accepts(sessionId(data.session.access_token)) ? "ok" : "gone"
-      return error && isAuthRetryableFetchError(error) ? "offline" : "gone"
+      if (error && isAuthRetryableFetchError(error)) return "offline"
+      // A failed renewal does not mean the session is gone. Another renewal (this tab's timer, or another tab) may have replaced
+      // the tokens while this one was on its way, and auth-js then discards this one's result. Whatever is saved now decides:
+      // answering "gone" here would end a session that is still good.
+      const saved = await client.getSession()
+      const session = saved.data.session
+      return session && activity.accepts(sessionId(session.access_token)) ? "ok" : "gone"
     },
     async signOut() {
       setRecovery(false)

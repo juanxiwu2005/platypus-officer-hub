@@ -103,10 +103,17 @@ export function ServerRoot({ config }: { config: ServerConfig }) {
     }
   }, [api, open])
 
-  const failed = useCallback(async (signal: AbortSignal, e: unknown) => {
+  /** Set after one start-up was retried because the session still looked good; cleared by any other start-up. */
+  const retried = useRef(false)
+  const failed = useCallback(async (signal: AbortSignal, e: unknown, again?: () => void) => {
     if (signal.aborted) return
     // clubApi has already tried a token refresh. A genuine 401 or lost session returns to sign-in.
     if (e instanceof ClubApiError && e.reason === "signin") {
+      // A session that is still saved may only have lost a race with a token renewal (for example right after signing in).
+      // Try once more before showing the sign-in screen, so a good sign-in is not lost.
+      const still = again && !retried.current ? await auth.token().catch(() => null) : null
+      if (signal.aborted) return
+      if (still && again) { retried.current = true; again(); return }
       clearSettingsDrafts()
       if (!signal.aborted) setPhase({ kind: "signin", error: null })
       return
@@ -117,9 +124,11 @@ export function ServerRoot({ config }: { config: ServerConfig }) {
       return
     }
     setPhase({ kind: "failed", message: shown(e) })
-  }, [])
+  }, [auth])
 
-  const begin = useCallback(async (): Promise<void> => {
+  /** `retry`: the one extra start-up that `failed` allows; any other start-up (a new sign-in, Try again) allows it again. */
+  const begin = useCallback(async (retry = false): Promise<void> => {
+    if (!retry) retried.current = false
     const signal = nextOperation()
     setPhase({ kind: "starting" })
     const restart = () => { void begin() }
@@ -162,7 +171,7 @@ export function ServerRoot({ config }: { config: ServerConfig }) {
       }
       if (window.location.hash.startsWith("#/join")) window.location.hash = "#/"
       await open(signal, loaded.email, loaded.snapshot)
-    } catch (e) { await failed(signal, e) }
+    } catch (e) { await failed(signal, e, () => { void begin(true) }) }
   }, [auth, api, nextOperation, open, joinSeat, failed])
 
   useEffect(() => {

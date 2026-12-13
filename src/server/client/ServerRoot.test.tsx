@@ -7,13 +7,16 @@ import { serverCopy as c } from "./copy"
 const fake = vi.hoisted(() => ({
   listener: null as (() => void) | null,
   start: vi.fn(),
+  token: vi.fn(async (): Promise<string | null> => "fictional-token-for-tests"),
+  refresh: vi.fn(async () => "gone" as const),
   finishWorkspace: vi.fn(() => ({ sync: { onCreated: vi.fn(), stop: vi.fn() }, state: {} })),
 }))
 
 vi.mock("./auth", () => ({
   createAuth: () => ({
     start: fake.start,
-    token: async () => "fictional-token-for-tests",
+    token: fake.token,
+    refresh: fake.refresh,
     onSignedOut: (listener: () => void) => {
       fake.listener = listener
       return () => { fake.listener = null }
@@ -91,6 +94,30 @@ describe("server startup", () => {
 
     await screen.findByRole("heading", { name: c.recovery.title })
     expect(fetcher).not.toHaveBeenCalled()
+    expect(fake.finishWorkspace).not.toHaveBeenCalled()
+  })
+
+  it("tries once more instead of showing sign-in when a 401 arrives while the session is still saved", async () => {
+    fake.start.mockResolvedValue(signedIn)
+    const refused = () => new Response(JSON.stringify({ ok: false, reason: "signin", message: "Sign in again to continue." }), { status: 401 })
+    const fetcher = vi.fn().mockResolvedValueOnce(refused()).mockResolvedValueOnce(boot({ clubId: "fictional-club" }))
+    vi.stubGlobal("fetch", fetcher)
+
+    render(<ServerRoot config={config} />)
+
+    await screen.findByText("Test workspace is ready")
+    expect(fetcher).toHaveBeenCalledTimes(2)
+  })
+
+  it("shows sign-in after the one extra try when the server still refuses the session", async () => {
+    fake.start.mockResolvedValue(signedIn)
+    const fetcher = vi.fn(async () => new Response(JSON.stringify({ ok: false, reason: "signin", message: "Sign in again to continue." }), { status: 401 }))
+    vi.stubGlobal("fetch", fetcher)
+
+    render(<ServerRoot config={config} />)
+
+    await screen.findByTestId("sign-in-password")
+    expect(fetcher).toHaveBeenCalledTimes(2)
     expect(fake.finishWorkspace).not.toHaveBeenCalled()
   })
 })
