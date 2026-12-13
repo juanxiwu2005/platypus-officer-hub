@@ -13,6 +13,7 @@ import { buildReminderFacts, buildReminderInput, reminderPeople, reminderSenderN
 import { buildReminderMail } from "./mail"
 import { planReminders } from "./engine"
 import SingleTaskPage from "./SingleTaskPage"
+import { ServerSessionContext } from "../server/session"
 
 vi.mock("../taskDetails/fileStorage", async original => ({ ...await original<typeof import("../taskDetails/fileStorage")>(), ...await import("../test/taskFileStorageMock") }))
 
@@ -460,5 +461,30 @@ describe("authorization changes do not reuse old verification", () => {
     render(<Host state={unavailable} token={token} />)
     expect(await screen.findByRole("heading", { name: "Check your task link" })).toBeTruthy()
     expect(screen.queryByTestId("single-task-page")).toBeNull()
+  })
+})
+
+describe("task link on the server", () => {
+  // Juanxi, 2026-12-12: the link opens in the recipient's own signed-in account, so the same-browser demo line goes.
+  const onServer = (state: DemoState, token: string) => render(<MemoryRouter><ServerSessionContext.Provider value={{ email: null, menu: null }}>
+    <StoreProvider initial={state}><SingleTaskPage token={token} /></StoreProvider></ServerSessionContext.Provider></MemoryRouter>)
+
+  it("drops the local demo line and shows the task to its recipient", async () => {
+    const { state, token } = await issued()
+    onServer({ ...state, viewerId: "jordan" }, token)
+    await screen.findByTestId("single-task-page")
+    expect(screen.queryByText(/Local demo/)).toBeNull()
+  })
+
+  it("tells someone signed in to another account how to open the link", async () => {
+    onServer(fixture(), "missing.token")
+    expect(await screen.findByText(/If the email went to someone else, sign in with their account/)).toBeTruthy()
+    expect(screen.queryByText(/Local demo/)).toBeNull()
+  })
+
+  it("keeps the demo line in the local demo", async () => {
+    const { state, token } = await issued()
+    await show(state, token)
+    expect(screen.getByText(/Local demo/)).toBeTruthy()
   })
 })
