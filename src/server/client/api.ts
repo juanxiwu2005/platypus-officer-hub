@@ -1,6 +1,7 @@
 import type { Action, TestToolKind } from "../../data/store"
 import type { SubmissionHistoryFile, SubmissionHistoryPage, SubmissionHistoryQuery } from "../../taskDetails/contracts"
 import { PlaybookImportError, type ImportRequest } from "./playbookImport"
+import { serverCopy as c } from "./copy"
 import { sameSession } from "./sessionLifetime"
 import type { ActionsRequest, ActionsResponse, BootstrapResponse, ClubError, ClubSnapshot, CreateRequest, LoadResponse, MeResponse, SeatsResponse, TestToolResponse } from "../contract"
 import type { SharedTaskAttachment, TaskAttachment } from "../../taskDetails/contracts"
@@ -11,7 +12,7 @@ import type { ClubBackupAuditPage, ClubBackupSnapshot } from "../clubBackup"
 
 export class ClubApiError extends Error {
   status: number
-  reason: ClubError["reason"] | "network"
+  reason: ClubError["reason"] | "network" | "locked"
   constructor(status: number, reason: ClubApiError["reason"], message: string, readonly retryAfterMs?: number) {
     super(message); this.status = status; this.reason = reason
   }
@@ -92,11 +93,6 @@ export function clubApi(token: () => Promise<string | null>, base = "/api/club",
       throw offline()
     }
     if (signal?.aborted) throw offline()
-    if (res.status === 401 && t && !retryOf && refresh) {
-      const r = await refresh(t)
-      if (r === "offline") throw offline()
-      if (r === "ok") return call(path, body, { anonymous, retryOf: t, signal, upload, download })
-    }
     if (res.ok && download) {
       if (res.headers.get("content-type")?.split(";")[0] !== "application/octet-stream"
         || res.headers.get("content-disposition")?.split(";")[0] !== "attachment") {
@@ -106,8 +102,18 @@ export function clubApi(token: () => Promise<string | null>, base = "/api/club",
     }
     let data: unknown = null
     try { data = await res.json() } catch { /* not JSON: handled below */ }
+    if (signal?.aborted) throw offline()
     if (res.ok && data && typeof data === "object" && (data as { ok?: unknown }).ok === true) return data as T
     const e = (data ?? {}) as Partial<ClubError> & { reason?: string; conflicts?: unknown }
+    if (res.status === 401) {
+      // Preview protection can reject a request before the club function receives it.
+      if (e.ok !== false || e.reason !== "signin") throw new ClubApiError(401, "locked", c.preview.locked)
+      if (t && !retryOf && refresh) {
+        const r = await refresh(t)
+        if (r === "offline") throw offline()
+        if (r === "ok") return call(path, body, { anonymous, retryOf: t, signal, upload, download })
+      }
+    }
     if (isPlaybookImport) throw new PlaybookImportError({ ok: false, reason: e.reason ?? "unavailable",
       message: typeof e.message === "string" ? e.message : "The import service could not answer. Try again.",
       ...(Array.isArray(e.conflicts) ? { conflicts: e.conflicts.filter((entry): entry is string => typeof entry === "string") } : {}),

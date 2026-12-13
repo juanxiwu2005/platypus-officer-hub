@@ -30,6 +30,7 @@ export type SyncStatus =
   | { kind: "saved" }
   | { kind: "saving" }
   | { kind: "retrying" }
+  | { kind: "locked" }
   | { kind: "refused"; count: number }
   | { kind: "signin" }
   | { kind: "removed" }
@@ -359,6 +360,17 @@ export class ClubSync implements RemoteStore {
   /** Ask the server for a newer copy. Skipped while this browser's own changes are on their way. */
   refresh(): Promise<void> { return this.read(false) }
 
+  /** After reopening the preview, try the waiting batch or confirm access with a read. */
+  reconnect(): Promise<void> {
+    if (this.stopped) return Promise.resolve()
+    if (this.status.kind === "locked" && this.timer !== null) {
+      clearTimeout(this.timer)
+      this.timer = null
+      return this.push()
+    }
+    return this.refresh()
+  }
+
   /** Load the whole club again to learn whether the server still allows test-mode member switching. */
   private reload(): Promise<void> { return this.read(true) }
 
@@ -375,11 +387,14 @@ export class ClubSync implements RemoteStore {
         // A capability may be revoked without a data write, so views with Test tools always refresh in full.
         const useVersion = !full && !actor && !from.testViewAs && !from.testTools
         const r = await this.api.load(from.clubId, useVersion ? from.version : undefined, actor ?? undefined, useVersion ? from.personId : undefined)
-        if (this.reading !== read || this.stopped || this.busy || this.confirmed !== from || actor !== this.actingAs || !("snapshot" in r)) return
-        const next = r.snapshot
-        if (next.clubId !== from.clubId || (!this.matchesView(next, actor) && !this.matchesView(next, null))) return
-        const changedView = next.state.memberReadScope !== from.state.memberReadScope || next.personId !== from.personId || next.actingAs !== from.actingAs || next.testViewAs !== from.testViewAs || next.testTools !== from.testTools
-        if (next.version > from.version || (next.version === from.version && (full || changedView))) this.take(next)
+        if (this.reading !== read || this.stopped || this.busy || this.confirmed !== from || actor !== this.actingAs) return
+        if ("snapshot" in r) {
+          const next = r.snapshot
+          if (next.version < from.version || next.clubId !== from.clubId || (!this.matchesView(next, actor) && !this.matchesView(next, null))) return
+          const changedView = next.state.memberReadScope !== from.state.memberReadScope || next.personId !== from.personId || next.actingAs !== from.actingAs || next.testViewAs !== from.testViewAs || next.testTools !== from.testTools
+          if (next.version > from.version || full || changedView) this.take(next)
+        } else if (!useVersion || r.unchanged !== true || r.version !== from.version) return
+        if (this.status.kind === "locked" && !this.busy) this.setStatus({ kind: "saved" })
       } catch (e) {
         if (this.reading === read && this.confirmed === from && actor === this.actingAs && !this.stopped) this.failed(e, false)
       } finally {
@@ -406,7 +421,7 @@ export class ClubSync implements RemoteStore {
     const run = this.pending.findIndex(q => q.actAs !== first.actAs || q.confirmation !== first.confirmation)
     this.inflight = this.pending.splice(0, Math.min(run === -1 ? this.pending.length : run, MAX_ACTIONS_PER_REQUEST))
     this.mutationId = crypto.randomUUID()
-    this.setStatus({ kind: "saving" })
+    if (this.status.kind !== "locked") this.setStatus({ kind: "saving" })
     void this.push()
   }
 
@@ -438,6 +453,7 @@ export class ClubSync implements RemoteStore {
         if (r.refused.length) { this.setStatus({ kind: "refused", count: r.refused.length }); this.flush(); return }
       }
       if (!this.busy) this.setStatus({ kind: "saved" })
+      else if (this.status.kind === "locked") this.setStatus({ kind: "saving" })
       this.flush()
     } catch (e) {
       if (!this.stopped) this.failed(e, true)
@@ -451,6 +467,17 @@ export class ClubSync implements RemoteStore {
     if (reason === "signin") { this.stop(); this.setStatus({ kind: "signin" }); return }
     if (reason === "not_member") { this.stop(); this.setStatus({ kind: "removed" }); return }
     if (reason === "already_in_other_club") { this.stop(); this.inflight = []; this.pending = []; this.setStatus({ kind: "otherClub" }); return }
+    if (reason === "locked") {
+      if (this.status.kind !== "locked") this.setStatus({ kind: "locked" })
+      if (!this.confirmed) {
+        // Creation has no confirmed club or seat to bind a retry to. The founder can resubmit the setup in this tab.
+        this.failConfirmations()
+        this.inflight = []
+        this.pending = []
+        this.retries = 0
+        return
+      }
+    }
     if (!sending) return
     if (reason === "invalid") {
       const dropped = this.inflight.length
@@ -465,7 +492,7 @@ export class ClubSync implements RemoteStore {
       return
     }
     // Keep the batch and its identifier intact, even if more edits are queued before the retry.
-    this.setStatus({ kind: "retrying" })
+    if (this.status.kind !== "locked") this.setStatus({ kind: "retrying" })
     const ms = RETRY_MS[Math.min(this.retries++, RETRY_MS.length - 1)]
     this.timer = this.wait(ms, () => { this.timer = null; if (!this.stopped) void this.push() })
   }

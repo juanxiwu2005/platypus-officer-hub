@@ -6,6 +6,7 @@ import { ClubApiError, clubApi } from "./api"
 // session that is gone, reaches the screens as "sign in again". A refresh that cannot reach Supabase is a network error.
 const ok = (body: unknown) => new Response(JSON.stringify({ ok: true, ...body as object }), { status: 200 })
 const unauthorized = () => new Response(JSON.stringify({ ok: false, reason: "signin", message: "Sign in again to continue." }), { status: 401 })
+const previewLocked = () => new Response("<html>Login Redirect</html>", { status: 401, headers: { "content-type": "text/html" } })
 const tokenFor = (sessionId: string, version: number) => `header.${btoa(JSON.stringify({ session_id: sessionId, version }))}.signature`
 
 function stub(...answers: Response[]) {
@@ -20,6 +21,24 @@ function stub(...answers: Response[]) {
 afterEach(() => { vi.unstubAllGlobals() })
 
 describe("clubApi", () => {
+  it("distinguishes preview access from an expired Platypus session, even for anonymous seats", async () => {
+    const seen = stub(previewLocked(), new Response(JSON.stringify({ reason: "signin" }), { status: 401 }))
+    const refresh = vi.fn(async () => "ok" as const)
+    await expect(clubApi(async () => "fixture-token", "/api/club", refresh).me()).rejects.toMatchObject({ reason: "locked", status: 401 })
+    const seats = clubApi(async () => null, "/api/club", refresh).seats("12345678-1234-4234-8234-123456789abc")
+    await expect(seats).rejects.toMatchObject({ reason: "locked", status: 401 })
+    expect(seen).toHaveLength(2)
+    expect(refresh).not.toHaveBeenCalled()
+  })
+
+  it("keeps the session if the preview denies the request after a genuine token refresh", async () => {
+    const seen = stub(unauthorized(), previewLocked())
+    const refresh = vi.fn(async () => "ok" as const)
+    await expect(clubApi(async () => "fixture-token", "/api/club", refresh).me()).rejects.toMatchObject({ reason: "locked", status: 401 })
+    expect(seen).toHaveLength(2)
+    expect(refresh).toHaveBeenCalledTimes(1)
+  })
+
   it("refreshes the token once after a 401 and sends the request again", async () => {
     const seen = stub(unauthorized(), ok({ userId: "u", email: null, clubs: [] }))
     const before = tokenFor("fictional-session", 1), after = tokenFor("fictional-session", 2)

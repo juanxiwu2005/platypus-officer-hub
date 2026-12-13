@@ -2,7 +2,8 @@ import { readFile } from "node:fs/promises"
 import { gzipSync } from "node:zlib"
 import { expect, test } from "@playwright/test"
 import { seedDemo } from "../src/data/seed"
-import { dateIn, DEFAULT_TIME_ZONE } from "../src/server/core"
+import type { BootstrapResponse } from "../src/server/contract"
+import { dateIn, DEFAULT_TIME_ZONE, personalize } from "../src/server/core"
 import { handleClub, type ClubDb, type ClubOp, type ClubRow } from "../src/server/handler"
 
 const authOrigin = "https://phase-a-fixture.supabase.co"
@@ -241,6 +242,90 @@ test("explains a rejected sign-in after token refresh and keeps a bookmarked wor
   await expect(page.getByTestId("server-account")).toHaveCount(0)
   expect(grants).toEqual(["password", "refresh_token"])
   expect(bootstrapTokens).toEqual([`Bearer ${initial.access_token}`, `Bearer ${refreshed.access_token}`])
+})
+
+test("reloads the same Platypus session after preview access is restored", async ({ page }) => {
+  const now = Date.now()
+  const session = fixtureSession(now, "password")
+  const bearer = `Bearer ${session.access_token}`
+  const state = seedDemo(dateIn(DEFAULT_TIME_ZONE, now), "v2")
+  state.people = state.people.map(person => person.id === state.viewerId
+    ? { ...person, setupCompletedOn: state.today, accountEmail: email }
+    : person)
+  const bootstrap: BootstrapResponse = { ok: true, email, snapshot: {
+    accountId: session.user.id, clubId, personId: state.viewerId, version: 1, serverNow: now,
+    state: personalize(state, state.viewerId, state.viewerId, true),
+  } }
+  let previewAccess = false
+  let documentRequests = 0
+  const authRequests: string[] = []
+  const bootstrapTokens: (string | undefined)[] = []
+  page.on("request", request => { if (request.resourceType() === "document") documentRequests++ })
+  await page.route(`${authOrigin}/**`, async route => {
+    const request = route.request()
+    if (request.method() === "OPTIONS") {
+      await route.fulfill({ status: 204, headers: authHeaders })
+      return
+    }
+    const url = new URL(request.url())
+    authRequests.push(url.pathname + url.search)
+    if (url.pathname === "/auth/v1/token" && url.searchParams.get("grant_type") === "password") {
+      await route.fulfill({ status: 200, headers: authHeaders, json: session })
+      return
+    }
+    await route.fulfill({ status: 400, headers: authHeaders, json: { message: "Unexpected fixture request" } })
+  })
+  await page.route("**/api/**", async route => {
+    const request = route.request()
+    const path = new URL(request.url()).pathname
+    const authorization = request.headers().authorization
+    if (path === "/api/club/bootstrap") {
+      bootstrapTokens.push(authorization)
+      if (!previewAccess) {
+        await route.fulfill({ status: 401, contentType: "text/html", body: "<!doctype html><title>Preview protection</title><h1>Sign in to continue</h1>" })
+        return
+      }
+      if (authorization === bearer) {
+        await route.fulfill({ json: bootstrap })
+        return
+      }
+      await route.fulfill({ status: 401, json: { ok: false, reason: "signin", message: "Sign in again to continue." } })
+      return
+    }
+    if (path === "/api/club/load" && previewAccess && authorization === bearer) {
+      await route.fulfill({ json: { ok: true, unchanged: true, version: 1 } })
+      return
+    }
+    await route.fulfill({ status: 503, json: { configured: false } })
+  })
+
+  await page.goto("/#/settings?tab=me")
+  const form = page.getByTestId("sign-in-password")
+  await expect(form).toBeVisible()
+  expect(bootstrapTokens).toEqual([])
+  await form.getByLabel("Email", { exact: true }).fill(email)
+  await form.getByLabel("Password", { exact: true }).fill(password)
+  await form.getByRole("button", { name: "Sign in", exact: true }).click()
+
+  await expect(page.getByRole("alert")).toContainText(/Netlify.*sign in.*preview/i)
+  await expect(page.getByRole("button", { name: "Try again", exact: true })).toBeVisible()
+  const reload = page.getByRole("button", { name: "Reload preview", exact: true })
+  await expect(reload).toBeVisible()
+  await expect(form).toHaveCount(0)
+  await expect(page.getByTestId("my-settings")).toHaveCount(0)
+  await expect(page.getByTestId("server-account")).toHaveCount(0)
+  expect(bootstrapTokens).toEqual([bearer])
+  expect(authRequests).toEqual(["/auth/v1/token?grant_type=password"])
+  expect(documentRequests).toBe(1)
+
+  previewAccess = true
+  await reload.click()
+  await expect(page.getByTestId("my-settings")).toBeVisible()
+  await expect(page.getByTestId("server-account")).toContainText(email)
+  await expect(page).toHaveURL(/#\/settings\?tab=me$/)
+  expect(documentRequests).toBe(2)
+  expect(bootstrapTokens).toEqual([bearer, bearer])
+  expect(authRequests).toEqual(["/auth/v1/token?grant_type=password"])
 })
 
 test("opens the signed-in start screen when another tab refreshes the same session first", async ({ page }) => {
