@@ -107,6 +107,8 @@ export const serverCopy = {
   account: { signOut: "Sign out", label: "Signed in as {email}" },
   sync: {
     retrying: "Not saved yet. Reconnecting…",
+    locked: "Not saved yet: this preview asks you to sign in to Netlify again. Reload the page to continue.",
+    reload: "Reload",
     refused: "A change was not saved: the server did not allow it.",
     signin: "Your sign-in has ended.",
     signInAgain: "Sign in again",

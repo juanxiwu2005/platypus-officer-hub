@@ -120,4 +120,16 @@ describe("server startup", () => {
     expect(fetcher).toHaveBeenCalledTimes(2)
     expect(fake.finishWorkspace).not.toHaveBeenCalled()
   })
+
+  it("offers Reload, not sign-in, when the preview site's own sign-in refuses the start-up", async () => {
+    fake.start.mockResolvedValue(signedIn)
+    const fetcher = vi.fn(async () => new Response("<html>Login Redirect</html>", { status: 401, headers: { "content-type": "text/html" } }))
+    vi.stubGlobal("fetch", fetcher)
+
+    render(<ServerRoot config={config} />)
+
+    expect(await screen.findByRole("button", { name: c.sync.reload })).toBeTruthy()
+    expect(screen.queryByTestId("sign-in-password")).toBeNull()
+    expect(fake.refresh).not.toHaveBeenCalled()
+  })
 })

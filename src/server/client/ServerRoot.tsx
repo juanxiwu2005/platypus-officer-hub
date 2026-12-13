@@ -26,7 +26,7 @@ type Phase =
   | { kind: "recovery" }
   | { kind: "choose"; email: string | null }
   | JoinPhase
-  | { kind: "failed"; message: string }
+  | { kind: "failed"; message: string; reload?: boolean }
   /** One club per account: joining (`join`) or creating another club was refused because this account already has one. */
   | { kind: "otherClub"; email: string | null; join: boolean }
   | ({ kind: "ready"; email: string | null; Workspace: typeof import("./Workspace").Workspace } & WorkspaceData)
@@ -123,7 +123,8 @@ export function ServerRoot({ config }: { config: ServerConfig }) {
       setPhase({ kind: "failed", message: c.join.invalid })
       return
     }
-    setPhase({ kind: "failed", message: shown(e) })
+    // The preview site's own sign-in lapsed: only reloading the page unlocks it, and the Platypus session stays.
+    setPhase({ kind: "failed", message: shown(e), ...(e instanceof ClubApiError && e.reason === "locked" ? { reload: true } : {}) })
   }, [auth])
 
   /** `retry`: the one extra start-up that `failed` allows; any other start-up (a new sign-in, Try again) allows it again. */
@@ -202,7 +203,7 @@ export function ServerRoot({ config }: { config: ServerConfig }) {
   if (phase.kind === "starting") return <AuthLayout title={c.loading}><span className="spin" role="status" aria-label={c.loading} /></AuthLayout>
   if (phase.kind === "failed") return <AuthLayout title={c.failedTitle}>
     <p role="alert" className="server-lead">{phase.message}</p>
-    <button type="button" className="btn btn-primary server-submit" onClick={() => void begin()}>{c.retry}</button>
+    <button type="button" className="btn btn-primary server-submit" onClick={() => { if (phase.reload) window.location.reload(); else void begin() }}>{phase.reload ? c.sync.reload : c.retry}</button>
   </AuthLayout>
   if (phase.kind === "otherClub") return <OneClub email={phase.email} join={phase.join} onSignOut={() => void signOut()}
     onOpen={() => { window.location.hash = "#/"; void begin() }} />
