@@ -112,12 +112,14 @@ describe("weekday timeline", () => {
   it("shows saved legacy rules without saving, and leaves follow-up settings intact", async () => {
     const s = fixture()
     const t = { nudgeDays: 2, checkDays: 2, overdueDays: 4, stages: { start: true, nudge: false, club: true, check: false, over: true } }
-    show({ ...s, org: { ...s.org, settings: { ...s.org.settings, reminderTimeline: t } } })
+    // The withdrawn planning buffer (planningBufferDays, Juanxi 2026-12-12) may still be in old saves: it loads without errors and is never read.
+    const legacy = { ...s.org.settings, reminderTimeline: t, planningBufferDays: 2 } as typeof s.org.settings
+    show({ ...s, org: { ...s.org, settings: legacy } })
     await screen.findByTestId("reminder-timeline")
     expect(screen.queryByText("Before the due date")).toBeNull()
     expect(settings().reminderRules).toBeUndefined()
     expect(screen.queryByLabelText("Planning buffer")).toBeNull()
-    expect(settings().planningBufferDays).toBeUndefined()
+    expect(screen.queryByText(/Aim to finish|Planning target/)).toBeNull()
     expect(settings().reminderTimeline).toEqual(t)
     expect(settings().clubBufferBusinessDays).toBe(s.org.settings.clubBufferBusinessDays)
   })
