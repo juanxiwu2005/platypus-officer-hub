@@ -32,9 +32,12 @@ export async function sendHandoverInvitation(db: SupabaseConfig, mail: MailConfi
   } catch (err) {
     if (!missingFunction(err)) throw err
     // The hosted database does not have migration 20261213015000_targeted_handover_invites yet (docs/handoff/handover.md), so
-    // there is no outbox row to reserve. The handler has already checked who may send and to which saved address; here we only
-    // refuse a person whose seat is already taken. The provider's idempotency key keeps a retried press to one email per address
-    // and club day. Such a send is not counted by the daily cap.
+    // there is no outbox row to reserve: such a send would not count toward the daily cap and would leave no delivery record.
+    // Send it only in Preview test mode, to an address on PLATYPUS_MAIL_ALLOWLIST; everywhere else answer "not_allowed" so the
+    // page offers its draft/copy option instead. The handler has already checked who may send and to which saved address; here
+    // we also refuse a person whose seat is already taken. The provider's idempotency key keeps a retried press to one email per
+    // address and club day.
+    if (!mail.allowlist?.includes(request.address)) return "not_allowed"
     const seated = await rest<unknown[]>(db, `club_members?select=person_id&club_id=${eq(request.clubId)}&person_id=${eq(request.personId)}`)
     if (seated.length) return "not_allowed"
     const result = await sendEmail(mail.key, idempotency, envelope, send)

@@ -71,9 +71,11 @@ What the merged code does against the live function (no migration needed):
   left, email on file) and refuses a seat another account holds. It returns `joinInvite` (the club's own code) and `address`.
 - The join handler then requires the account's confirmed address (`verifiedEmail`) to equal that saved address, and calls the live
   `join_club` with the club's code, which accepts the named next officer. The same people can join as with Codex's function.
-- Mail: `reserve_handover_invite_mail` / `finish_handover_invite_mail` are missing, so `handoverMail.mts` refuses a person whose
-  seat is taken and sends once with the provider's idempotency key (one email per address and club day). That send is not recorded
-  in `notification_outbox` and not counted by the daily cap.
+- Mail: `reserve_handover_invite_mail` / `finish_handover_invite_mail` are missing, so there is no outbox row (no delivery record,
+  no daily cap). `handoverMail.mts` therefore sends only in Preview test mode, to an address on `PLATYPUS_MAIL_ALLOWLIST`; it
+  refuses a person whose seat is taken and sends once with the provider's idempotency key (one email per address and club day).
+  Without an allowlist (production) it answers `not_allowed`, and the page offers its Gmail draft / copy-link option instead.
+  Platypus-sent handover email outside the allowlist starts working once `20261213015000` is applied.
 - Not available until the migration: the `revoke_withdrawn_handover` trigger. The flows above do not need it, because Undo is
   refused once the successor joined, and the targeted path only admits a confirmed address (so the join always stores it).
 
