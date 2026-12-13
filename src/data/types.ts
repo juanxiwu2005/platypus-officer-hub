@@ -66,8 +66,6 @@ export interface OrgSettings {
   reminderTimeline?: ReminderTimeline
   /** Owner-facing reminder rules. Older dates and private follow-ups keep their saved configuration. */
   reminderRules?: ReminderRule[]
-  /** Legacy export field. The former planning target is no longer used when calculating reminder dates. */
-  planningBufferDays?: number
   /** Server-stamped time gate and generation for automatic reminders. */
   automaticReminderActivation?: { generation: number; notBefore: number | null }
   /**

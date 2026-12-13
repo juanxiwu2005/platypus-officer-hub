@@ -51,7 +51,7 @@ describe("the editable email in a person's row", () => {
     type(body, body.value.replace(/^(Hi Maya,)/, `$1\n\n${LINE}`))
     expect(box.getByTestId("rq-draft-restore").getAttribute("aria-disabled")).toBe("false")
     type(body, body.value.replace(token, ""))
-    const send = row("maya").getByRole("button", { name: "Simulate email for Maya" }) as HTMLButtonElement
+    const send = row("maya").getByRole("button", { name: "Send email to Maya" }) as HTMLButtonElement
     expect(box.getByTestId("rq-draft-missing").textContent).toContain("Missing link: ")
     expect(send.disabled).toBe(true)
     fireEvent.click(box.getByTestId("rq-draft-putback"))
@@ -98,12 +98,12 @@ describe("the editable email in a person's row", () => {
   })
 
   // DECISIONS §7a: "I review, then I send" is withdrawn, so a draft never offers I sent this; an old stored manual choice reads as
-  // review and shows the same editor with Simulate email. (Open in Gmail is the quiet draft link every review draft has, Dec 12.)
+  // review and shows the same editor with Send. (Open in Gmail is the quiet draft link every review draft has, Dec 12.)
   it("an old manual choice reviews like review_then_auto: no I sent this", async () => {
     show("review_then_self" as ReminderMode)
     await openRow("maya", "Maya Chen")
     expect(row("maya").queryByTestId("rq-person-sent-self")).toBeNull()
-    expect(row("maya").getByRole("button", { name: "Simulate email for Maya" })).toBeTruthy()
+    expect(row("maya").getByRole("button", { name: "Send email to Maya" })).toBeTruthy()
   })
 
   it("Send all sends each current draft, and stops with a named reason when one has a missing link", async () => {
@@ -172,8 +172,8 @@ describe("the editable email in a person's row", () => {
     await openRow("maya", "Maya Chen")
     expect(row("maya").getByTestId("rq-draft-changed")).toBeTruthy()
     expect(latest.reminderRuntime!.digests ?? []).toEqual([])
-    await waitFor(() => expect((row("maya").getByRole("button", { name: "Simulate email for Maya" }) as HTMLButtonElement).disabled).toBe(false))
-    fireEvent.click(row("maya").getByRole("button", { name: "Simulate email for Maya" }), { detail: 1 })
+    await waitFor(() => expect((row("maya").getByRole("button", { name: "Send email to Maya" }) as HTMLButtonElement).disabled).toBe(false))
+    fireEvent.click(row("maya").getByRole("button", { name: "Send email to Maya" }), { detail: 1 })
     await waitFor(() => expect(latest.reminderRuntime!.digests).toHaveLength(1), { timeout: 8000 })
     expect(latest.reminderRuntime!.digests![0]).toMatchObject({ edited: true, recipientId: "maya" })
   })
@@ -229,8 +229,8 @@ describe("the action log", () => {
     type(body, `${body.value}\n${secret} body`)
     type(body, body.value.replace(/\[Open task: [^\]]+\]/, ""))
     for (const id of ["rq-draft-putback", "rq-draft-undo", "rq-draft-redo", "rq-draft-restore", "rq-draft-undo"]) fireEvent.click(row("maya").getByTestId(id))
-    await waitFor(() => expect((row("maya").getByRole("button", { name: "Simulate email for Maya" }) as HTMLButtonElement).disabled).toBe(false))
-    fireEvent.click(row("maya").getByRole("button", { name: "Simulate email for Maya" }), { detail: 1 })
+    await waitFor(() => expect((row("maya").getByRole("button", { name: "Send email to Maya" }) as HTMLButtonElement).disabled).toBe(false))
+    fireEvent.click(row("maya").getByRole("button", { name: "Send email to Maya" }), { detail: 1 })
     await waitFor(() => expect(latest.reminderRuntime!.digests).toHaveLength(1), { timeout: 8000 })
     expect(latest.reminderRuntime!.digests![0].body).toContain(secret)
     const written = JSON.stringify(log())

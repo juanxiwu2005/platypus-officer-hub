@@ -11,6 +11,10 @@ import { makeTaskAccessGrant, taskAccessUrl } from "./taskAccess"
 import { buildReminderFacts, reminderPeople, reminderSenderName } from "./facts"
 import { buildReminderMail } from "./mail"
 
+// The signed-in build (VITE_PLATYPUS_SERVER=on) for one test; every other test runs the local demo build.
+const build = vi.hoisted(() => ({ server: false }))
+vi.mock("../server/session", async original => ({ ...await original<typeof import("../server/session")>(), serverBuild: () => build.server }))
+
 const NODE = "mail-room"
 let latest: DemoState
 function Controls() {
@@ -32,12 +36,27 @@ function fixture(mode: ReminderMode = "review_then_auto", enable = true): DemoSt
 }
 const show = (state = fixture(), onClose = vi.fn()) => render(<MemoryRouter><StoreProvider initial={state}><Controls /><ReminderComposer nodeId={NODE} onClose={onClose} /></StoreProvider></MemoryRouter>)
 const preview = () => within(screen.getByRole("region", { name: "Reminder email" }))
-const simulate = () => screen.getByRole("button", { name: "Simulate email" })
+const simulate = () => screen.getByRole("button", { name: "Send" })
 
 beforeEach(() => { localStorage.clear(); vi.stubGlobal("crypto", webcrypto) })
 afterEach(() => { cleanup(); localStorage.clear(); vi.unstubAllGlobals() })
 
 describe("real reminder composer state integration", () => {
+  // Juanxi 2026-12-12 (a real email environment): the signed-in build offers no browser-recorded "Platypus send", which the
+  // server refuses; reminder emails come only from the server's daily job. The draft opens in Gmail and nothing is recorded.
+  it("in the signed-in build there is no Send, only the draft to open in Gmail, and nothing is recorded", async () => {
+    build.server = true
+    try {
+      show()
+      const gmail = await screen.findByRole("link", { name: "Open in Gmail" })
+      expect(gmail.getAttribute("href")).toMatch(/^https:\/\/mail\.google\.com\/mail\/\?/)
+      expect(screen.queryByRole("button", { name: "Send" })).toBeNull()
+      expect(screen.queryByText(/simulat/i)).toBeNull()
+      expect(latest.nudges).toEqual([])
+      expect(latest.reminderRuntime!.deliveries).toEqual([])
+    } finally { build.server = false }
+  })
+
   it("prepares an immediate rule-only mail with one reusable entry and no AI controls or requests", async () => {
     const fetch = vi.fn()
     vi.stubGlobal("fetch", fetch)
@@ -56,7 +75,7 @@ describe("real reminder composer state integration", () => {
   })
 
   // DECISIONS §7a: there is no hand-sent draft (no channel choice, no "Open Gmail draft", no "I sent this reminder").
-  it("opening the task does not record a send; Simulate email saves the exact checked snapshot", async () => {
+  it("opening the task does not record a send; Send saves the exact checked snapshot", async () => {
     show()
     await waitFor(() => expect(preview().getByRole("link", { name: "Open task" })).toBeTruthy())
     expect(screen.queryByLabelText("Preferred channel")).toBeNull()
@@ -65,7 +84,7 @@ describe("real reminder composer state integration", () => {
     expect(latest.nudges).toEqual([])
     expect(latest.reminderRuntime!.deliveries).toEqual([])
     fireEvent.click(simulate())
-    await waitFor(() => expect(screen.getByRole("status").textContent).toBe("Simulated reminder recorded in this browser."))
+    await waitFor(() => expect(screen.getByRole("status").textContent).toBe("Recorded in this browser. No email was sent."))
     expect(latest.nudges).toEqual([])
     expect(latest.reminderRuntime!.deliveries).toHaveLength(1)
     const recorded = latest.reminderRuntime!.deliveries[0].message!
@@ -79,12 +98,12 @@ describe("real reminder composer state integration", () => {
 
   it("platform approval uses email and succeeds only once the new runtime records the message", async () => {
     show(fixture("review_then_auto", true))
-    const approve = await screen.findByRole("button", { name: "Simulate email" })
+    const approve = await screen.findByRole("button", { name: "Send" })
     expect(screen.queryByLabelText("Preferred channel")).toBeNull()
     expect(screen.queryByTestId("reminder-mode-note")).toBeNull()
     expect(latest.reminderRuntime!.deliveries).toEqual([])
     fireEvent.click(approve)
-    await waitFor(() => expect(screen.getByRole("status").textContent).toBe("Simulated reminder recorded in this browser."))
+    await waitFor(() => expect(screen.getByRole("status").textContent).toBe("Recorded in this browser. No email was sent."))
     expect(latest.reminderRuntime!.deliveries).toHaveLength(1)
     expect(latest.reminderRuntime!.deliveries[0]).toMatchObject({ via: "platypus", outcome: "simulated", message: { source: "rules", channel: "email", recipientId: "jordan" } })
     expect(latest.nudges).toEqual([])
@@ -94,13 +113,13 @@ describe("real reminder composer state integration", () => {
     const enabled = fixture("review_then_auto", true)
     const waiting = reducer({ ...enabled, viewerId: "jordan" }, { type: "replyTask", nodeId: NODE, reply: "waiting", input: { waitingOn: "Please confirm which room layout is needed", waitingOnPersonId: "sam" } })
     show({ ...waiting, viewerId: "alex" })
-    await screen.findByRole("button", { name: "Simulate email" })
+    await screen.findByRole("button", { name: "Send" })
     expect(screen.getByRole("heading", { level: 2 }).textContent).toBe("Sam Okafor")
     expect(screen.getByTestId("nudge-body").textContent).toContain("Jordan is waiting on your input.")
     expect(screen.getByTestId("nudge-body").textContent).not.toContain("Reserve a room for 40 attendees")
     expect(latest.taskAccessGrants!.at(-1)).toMatchObject({ scope: "waiting", ownerId: "jordan", recipientId: "sam" })
     fireEvent.click(simulate())
-    await waitFor(() => expect(screen.getByRole("status").textContent).toBe("Simulated reminder recorded in this browser."))
+    await waitFor(() => expect(screen.getByRole("status").textContent).toBe("Recorded in this browser. No email was sent."))
     expect(screen.getByRole("heading", { level: 2 }).textContent).toBe("Sam Okafor")
     expect(latest.reminderRuntime!.deliveries[0].message).toMatchObject({ recipientId: "sam", channel: "email", intendedEmail: "sam.okafor@example.org" })
     expect(latest.nodes[0].ownerId).toBe("jordan")
@@ -108,7 +127,7 @@ describe("real reminder composer state integration", () => {
 
   it("reassignment replaces the prepared email before it can be confirmed", async () => {
     show()
-    await screen.findByRole("button", { name: "Simulate email" })
+    await screen.findByRole("button", { name: "Send" })
     fireEvent.click(screen.getByRole("button", { name: "Reassign to Sam" }))
     await waitFor(() => expect(screen.getByRole("heading", { level: 2 }).textContent).toBe("Sam Okafor"))
     expect(latest.nudges).toEqual([])
@@ -120,7 +139,7 @@ describe("real reminder composer state integration", () => {
     const waiting = reducer({ ...enabled, viewerId: "jordan" }, { type: "replyTask", nodeId: NODE, reply: "waiting", input: { waitingOn: "School approval" } })
     show({ ...waiting, viewerId: "alex" })
     expect(screen.getByRole("status").textContent).toContain("Choose who this task is waiting on")
-    expect(screen.queryByRole("button", { name: "Simulate email" })).toBeNull()
+    expect(screen.queryByRole("button", { name: "Send" })).toBeNull()
     cleanup()
     show({ ...fixture(), viewerId: "sam" })
     expect(screen.getByRole("status").textContent).toMatch(/^Only the president.* can change reminder rules or send reminders\.$/)
@@ -176,7 +195,7 @@ describe("real reminder composer state integration", () => {
     await screen.findByText("Review the saved reminder plan before preparing another message.")
     expect(screen.queryByRole("link", { name: "Open task" })).toBeNull()
     expect(screen.queryByRole("link", { name: /Open .* draft/ })).toBeNull()
-    expect(screen.queryByRole("button", { name: "Simulate email" })).toBeNull()
+    expect(screen.queryByRole("button", { name: "Send" })).toBeNull()
     expect(latest.taskAccessGrants).toBeUndefined()
     expect(latest.nudges).toEqual([])
     expect(latest.reminderRuntime).toBe(invalid)
@@ -186,13 +205,13 @@ describe("real reminder composer state integration", () => {
   it("a failed confirmation write cannot publish an in-memory send or display success", async () => {
     show()
     await waitFor(() => expect(preview().getByRole("link", { name: "Open task" })).toBeTruthy())
-    const confirm = await screen.findByRole("button", { name: "Simulate email" })
+    const confirm = await screen.findByRole("button", { name: "Send" })
     const write = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new Error("Storage unavailable") })
     try {
       fireEvent.click(confirm)
       await screen.findByText(/This browser could not save your changes/)
       expect(latest.nudges).toEqual([])
-      expect(screen.queryByText("Simulated reminder recorded in this browser.")).toBeNull()
+      expect(screen.queryByText("Recorded in this browser. No email was sent.")).toBeNull()
       expect(latest.reminderRuntime!.deliveries).toEqual([])
     } finally { write.mockRestore() }
   })
@@ -215,8 +234,8 @@ describe("real reminder composer state integration", () => {
       show(first)
       await screen.findByRole("button", {name: "Reminder unavailable"})
       expect(latest.reminderRuntime!.deliveries).toEqual(first.reminderRuntime!.deliveries)
-      expect(screen.queryByText("Simulated reminder recorded in this browser.")).toBeNull()
-      expect(screen.queryByRole("button", { name: "Simulate email" })).toBeNull()
+      expect(screen.queryByText("Recorded in this browser. No email was sent.")).toBeNull()
+      expect(screen.queryByRole("button", { name: "Send" })).toBeNull()
     } finally { failed?.mockRestore() }
   })
 

@@ -8,3 +8,14 @@ export function operationalEmail(value: unknown): string | null {
   if (address.length > 254 || !ADDRESS.test(address)) return null
   return RESERVED_DOMAIN.test(address.split("@")[1]) ? null : address
 }
+
+/**
+ * Why an address cannot receive operational mail, or null when operationalEmail accepts it: missing (empty), malformed, or a
+ * reserved example domain (example.com/.org/.net/.edu, *.example, *.test, *.invalid, *.localhost) that never reaches a person.
+ */
+export function operationalEmailProblem(value: unknown): "missing" | "malformed" | "reserved" | null {
+  if (typeof value !== "string" || !value.trim()) return "missing"
+  const address = value.trim().toLowerCase()
+  if (address.length > 254 || !ADDRESS.test(address)) return "malformed"
+  return RESERVED_DOMAIN.test(address.split("@")[1]) ? "reserved" : null
+}

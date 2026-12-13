@@ -21,7 +21,8 @@ export function ReminderHistoryPanel() {
   const q = useMemo(() => reminderCentre(state), [state])
   const centre = useMemo(() => digestCentre(state, q), [state, q])
   const runtime = isReminderRuntime(state.reminderRuntime) ? state.reminderRuntime : null
-  const digests: ReminderDigestSnapshot[] = (runtime?.digests ?? []).filter(d => !state.memberSnapshot || d.providerId || d.via === "manual").reverse()
+  // Signed in, earlier simulated emails stay listed as "Not emailed (earlier record)" (reminderRecordLabel).
+  const digests: ReminderDigestSnapshot[] = [...(runtime?.digests ?? [])].reverse()
   const single = q.sent.filter(x => !x.digestId)
   const titleOf = (digestId: string, nodeId: string) => runtime?.deliveries.find(d => d.digestId === digestId && d.nodeId === nodeId)?.taskTitle
     ?? state.nodes.find(n => n.id === nodeId)?.title ?? "Earlier task"
@@ -42,14 +43,14 @@ export function ReminderHistoryPanel() {
         {digests.map(d => {
           const nodeIds = digestNodeIds(d)
           return <li key={d.id} className="dg-hist" data-testid="rq-row" data-digest={d.id}>
-          <span className="dg-hist-line">To <b>{firstName(d.recipientName)}</b> · {nodeIds.length} task{nodeIds.length === 1 ? "" : "s"} · {fmtLong(d.sentOn)} · {reminderRecordLabel(d.via, !!d.providerId)}{d.edited && <> <span className="rq-tag" data-testid="rq-edited">Edited</span></>}</span>
+          <span className="dg-hist-line">To <b>{firstName(d.recipientName)}</b> · {nodeIds.length} task{nodeIds.length === 1 ? "" : "s"} · {fmtLong(d.sentOn)} · {reminderRecordLabel(d.via, !!d.providerId, state.memberSnapshot === true)}{d.edited && <> <span className="rq-tag" data-testid="rq-edited">Edited</span></>}</span>
           <details className="rc-snapshot"><summary>Recorded email</summary>
             <ul className="dg-hist-tasks">{nodeIds.map(id => <li key={id} data-node={id}>{titleOf(d.id, id)}</li>)}</ul>
             <pre>{d.text}</pre>
           </details>
         </li>})}
         {single.map(x => <li key={x.id} className="dg-hist" data-testid="rq-row" data-node={x.nodeId}>
-          <span className="dg-hist-line"><b>{x.taskTitle}</b> · {x.recipientName ? <>To {x.recipientName}</> : x.legacy ? "Recipient not recorded" : "Earlier reminder"} · {fmtShort(x.sentOn!)} <span className="rq-tag">{reminderRecordLabel(x.via, x.outcome === "accepted")}</span></span>
+          <span className="dg-hist-line"><b>{x.taskTitle}</b> · {x.recipientName ? <>To {x.recipientName}</> : x.legacy ? "Recipient not recorded" : "Earlier reminder"} · {fmtShort(x.sentOn!)} <span className="rq-tag">{reminderRecordLabel(x.via, x.outcome === "accepted", state.memberSnapshot === true)}</span></span>
           <span className="dg-hist-note">{x.explanation}</span>
           {x.message && <details className="rc-snapshot"><summary>Recorded email</summary><pre>{x.message.text}</pre></details>}
         </li>)}

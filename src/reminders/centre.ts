@@ -72,8 +72,11 @@ export function reminderCentre(state: DemoState): ReminderCentre {
     explanation: c.explanation, scheduledOn: c.scheduledOn })
   const sent: CentreRow[] = []
   const runtime = isReminderRuntime(state.reminderRuntime) ? state.reminderRuntime : null
-  const deliveries = (runtime?.deliveries ?? []).filter(d => !state.memberSnapshot || d.outcome !== "simulated")
-  for (const d of deliveries) sent.push({ ...base(d.nodeId), id: d.id, deliveryId: d.id,
+  const all = runtime?.deliveries ?? []
+  // Signed in it is a real email environment: earlier simulated records stay in History, labelled "Not emailed (earlier
+  // record)" (reminderRecordLabel), but never count as an email a person could reply to.
+  const deliveries = all.filter(d => !state.memberSnapshot || d.outcome !== "simulated")
+  for (const d of all) sent.push({ ...base(d.nodeId), id: d.id, deliveryId: d.id,
     eventName: d.eventName, taskTitle: d.taskTitle, recipientId: d.recipientId, recipientName: d.recipientName,
     ownerId: d.ownerId, ownerVersion: d.ownerVersion, due: d.due, reason: d.reason,
     explanation: d.waitingRequestId ? "A request for help." : d.reason === "no_reply" ? "A follow-up after no reply." : "Recorded reminder.",
@@ -220,16 +223,22 @@ const countPeople = (n: number) => n === 1 ? "1 person" : `${n} people`
  */
 export function sendAllFeedback(sent: number, earlier: number, error: string | null): string {
   const parts: string[] = []
-  if (sent && !earlier && !error) parts.push(sent === 1 ? "Simulated for 1 person today." : `Simulated for all ${sent} today.`)
-  else if (sent) parts.push(`Simulated for ${countPeople(sent)}.`)
+  if (sent && !earlier && !error) parts.push(sent === 1 ? "Recorded for 1 person today." : `Recorded for all ${sent} today.`)
+  else if (sent) parts.push(`Recorded for ${countPeople(sent)}.`)
   if (sent && earlier) parts.push(`${earlier} ${earlier === 1 ? "was" : "were"} recorded earlier today.`)
   if (error) parts.push(error)
-  return parts.join(" ") || "These simulations were not recorded. Please try again."
+  return parts.join(" ") || "These emails were not saved. Please try again."
 }
 
-export function reminderRecordLabel(via: CentreRow["via"], accepted = false): string {
+/**
+ * A recorded reminder's short state. "Sent": the email provider accepted it. Signed in (`real`, a real email environment since
+ * Juanxi's 2026-12-12 decision) a Platypus record the provider never accepted is an earlier simulated record: "Not emailed
+ * (earlier record)". The local demo cannot send email, so there it stays "Recorded".
+ */
+export function reminderRecordLabel(via: CentreRow["via"], accepted = false, real = false): string {
   if (accepted) return "Sent"
-  return via === "manual" ? "Reported sent" : via === "automatic" || via === "platypus" ? "Simulated" : "Recorded"
+  if (via === "manual") return "Reported sent"
+  return real && (via === "automatic" || via === "platypus") ? "Not emailed (earlier record)" : "Recorded"
 }
 
 /**
@@ -312,7 +321,7 @@ export function digestCentre(state: DemoState, centre: ReminderCentre = reminder
   const weekStart = addDays(today, -6)
   const inWeek = (on?: string) => !!on && on >= weekStart && on <= today
   const sentWeek = (runtime?.digests ?? []).filter(d => inWeek(d.sentOn) && live(d) && (!state.memberSnapshot || d.providerId || d.via === "manual")).length
-    + centre.sent.filter(x => !x.digestId && !x.legacy && inWeek(x.sentOn)).length
+    + centre.sent.filter(x => !x.digestId && !x.legacy && inWeek(x.sentOn) && (!state.memberSnapshot || x.outcome !== "simulated")).length
   return { groups: plan.groups, people, tasks: plan.groups.reduce((n, g) => n + g.candidates.length, 0), sentToday: sentToday.length, sentWeek, fix,
     nextCheck: on ? { on, count: new Set(later.map(c => c.nodeId)).size } : null, held }
 }

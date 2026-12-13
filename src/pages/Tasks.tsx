@@ -153,7 +153,8 @@ export function taskChip(state: { people: { id: string; name: string }[]; viewer
 }
 
 /**
- * Right after a task is given to someone else, offer an assignment email. The demo records a simulation.
+ * Right after a task is given to someone else, offer an assignment email. Signed in, it is queued for a real email; the local
+ * demo records it in this browser and says that no email is sent.
  */
 function EmailAsk({ nodeId, onDone }: { nodeId: string; onDone: (sent: string | null) => void }) {
   const { state, tryDispatch, confirmDispatch, serverBacked } = useStore()
@@ -172,7 +173,7 @@ function EmailAsk({ nodeId, onDone }: { nodeId: string; onDone: (sent: string | 
     const action = { type: "sendTaskEmail" as const, nodeId, ...(delivery ? { delivery: { ownerId: to.id, ownerVersion: node.ownerVersion ?? 0 } } : {}) }
     const finish = (accepted: boolean) => {
       setSaving(false)
-      if (accepted) close(delivery ? `Assignment email queued for ${first}.` : `Simulated email recorded for ${first}.`)
+      if (accepted) close(delivery ? `Assignment email queued for ${first}.` : `Email recorded for ${first}. This demo does not send email.`)
       else setError(true)
     }
     if (serverBacked) {
@@ -184,12 +185,12 @@ function EmailAsk({ nodeId, onDone }: { nodeId: string; onDone: (sent: string | 
   return <div className="email-ask-backdrop">
     <div className="card email-ask" role="alertdialog" aria-modal="true" aria-labelledby="email-ask-title" aria-describedby="email-ask-text" data-testid="email-ask"
       onKeyDown={e => { if (e.key === "Escape" && !saving) { e.preventDefault(); e.stopPropagation(); close(null) } }}>
-      <h2 id="email-ask-title">{delivery ? `Email ${first} about this task?` : `Simulate an email to ${first}?`}</h2>
+      <h2 id="email-ask-title">{`Email ${first} about this task?`}</h2>
       <p id="email-ask-text" className="small">{delivery ? `Queues an assignment email about “${node.title}” for the officer's verified account.` : `Records a demo email about “${node.title}” in this browser. No email is sent.`}</p>
-      {error && <p role="alert" className="small late-text">{delivery ? "Could not queue the email. Try again." : "Could not record the simulation. Check browser saving and try again."}</p>}
+      {error && <p role="alert" className="small late-text">{delivery ? "Could not queue the email. Try again." : "Could not record the email. Check browser saving and try again."}</p>}
       <div className="email-ask-buttons ctl-row">
         <button ref={send} type="button" className="btn btn-primary" disabled={saving} onClick={record}>
-          {saving ? "Saving…" : delivery ? "Queue email" : "Record simulation"}
+          {saving ? "Saving…" : delivery ? "Queue email" : "Record email"}
         </button>
         <button type="button" className="btn" disabled={saving} onClick={() => close(null)}>Not now</button>
       </div>

@@ -16,7 +16,8 @@ import { gmailComposeUrl } from "./gmail"
 const DraftEditor = lazy(() => import("./DraftEditor"))
 
 /**
- * One person's row: their tasks, a disclosure with the full email, and the mode's one action. Nothing is really sent.
+ * One person's row: their tasks, a disclosure with the full email, and the mode's one action. Only the local demo shows Send,
+ * and it records the email without sending it; the signed-in build shows the draft to open in Gmail or copy (no simulation).
  * Button rule: the summary card's action (Send all, or Choose how reminders go out) is the screen's one filled button, so
  * row actions are outlined. Only "I review, then I send" has no summary action; there Open in Gmail stays filled.
  * Row actions are disabled while Send all runs.
@@ -78,7 +79,7 @@ export function PersonRow({ p, mode, forecast, sendingAll, reveal = 0, onAction,
       const result = recordReminderDigests({ getState, tryDispatch }, [ready], how, edit ? { [ready.groupId]: edit } : undefined)
       if (!result.recordedGroupIds.includes(ready.groupId)) { setNote(result.error ?? "This email changed. Review the new version, then try again."); retry(); return }
       loadedDrafts?.dropDrafts([ready.groupId])
-      onSent?.(how === "manual" ? `Marked as sent to ${first}.` : `Simulated reminder recorded for ${first}.`)
+      onSent?.(how === "manual" ? `Marked as sent to ${first}.` : `Recorded for ${first}. This demo does not send email.`)
       toggle.current?.focus()
     } catch { setNote("This reminder was not recorded. Please try again.") }
     finally { setBusy(false) }
@@ -101,10 +102,10 @@ export function PersonRow({ p, mode, forecast, sendingAll, reveal = 0, onAction,
         </button>}
       </h3>
       {p.held > 0 && <span className="dg-state" data-testid="rq-person-held">+{p.held} in the next email</span>}
-      {status === "sent" ? <span className="dg-state sent">{Icons.check}{reminderRecordLabel(p.sent?.via, !!p.sent?.providerId)}</span>
+      {status === "sent" ? <span className="dg-state sent">{Icons.check}{reminderRecordLabel(p.sent?.via, !!p.sent?.providerId, state.memberSnapshot === true)}</span>
         : !serverBuild() && status === "next" && mode === "review_then_auto"
-          ? <button type="button" className="btn small" data-testid="rq-person-send" aria-label={`Simulate email for ${first}`}
-              disabled={busy || sendingAll || persistenceFailed || !!blocker} onClick={event => record("platypus", event.detail)}>{busy ? "Recording…" : "Simulate email"}</button>
+          ? <button type="button" className="btn small" data-testid="rq-person-send" aria-label={`Send email to ${first}`}
+              disabled={busy || sendingAll || persistenceFailed || !!blocker} onClick={event => record("platypus", event.detail)}>{busy ? "Saving…" : "Send"}</button>
           : null}
     </div>
     {/* R-S0 W2: the full title wraps (never cut); "At risk" is plain text read after it, not a red mark or a tab stop. */}

@@ -270,15 +270,23 @@ describe("private ten-day silence walkthrough", () => {
     expect(nudgeCheck(subject, body.join("\n")).ok).toBe(true)
     expect(entry.text).not.toMatch(/URGENT|Just use AI|ASAP/)
   })
-  it("manual and simulated reminders share task and weekly limits", () => {
+  it("earlier protocol reminders count toward the task limit; only recorded emails count toward the weekly limit", () => {
     const day5 = advanceClock(clockCase(), 5)
     const action = { type: "confirmNudgeSent", nodeId: "t-silence", channel: "sms", text: "A checked demo draft" } as const
     const third = reducer(day5, action)
     expect(third.nudges).toHaveLength(1)
     expect(nudgeBlocked(third, third.nodes[0])).toMatch(/task.*limit/)
     expect(reducer(third, action)).toBe(third)
+    // Juanxi, 2026-12-12 (a real email environment): earlier protocol reminders were never emails, so they no longer use up the
+    // owner's weekly email limit; recorded reminder emails for the owner's other tasks still do.
+    const owner = day5.nodes[0].ownerId!
     const week = { ...day5, protocolLog: Array.from({ length: 6 }, (_, i) => ({ ...day5.protocolLog[0], id: `weekly-${i}`, nodeId: `other-${i}`, scheduledOn: day5.today })) }
-    expect(nudgeBlocked(week, week.nodes[0])).toMatch(/weekly/)
+    expect(nudgeBlocked(week, week.nodes[0])).toBeNull()
+    const others = Array.from({ length: 6 }, (_, i) => ({ ...day5.nodes[0], id: `other-${i}` }))
+    const mailed = { ...day5, nodes: [...day5.nodes, ...others],
+      nudges: others.map((n, i) => ({ id: `mail-${i}`, nodeId: n.id, channel: "email" as const, text: "Earlier email", sentBy: "sam", sentOn: day5.today, response: null })) }
+    expect(mailed.nodes[0].ownerId).toBe(owner)
+    expect(nudgeBlocked(mailed, mailed.nodes[0])).toMatch(/weekly/)
   })
 })
 

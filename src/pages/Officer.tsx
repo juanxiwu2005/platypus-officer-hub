@@ -9,7 +9,16 @@ const SingleTaskPage = lazy(() => import("../reminders/SingleTaskPage"))
 
 export default function Officer() {
   const [params] = useSearchParams()
-  return params.has("access") ? <SingleTaskPage token={params.get("access") ?? ""} preferPlan /> : <LegacyOfficer />
+  const server = !!useServerSession()
+  return params.has("access") ? <SingleTaskPage token={params.get("access") ?? ""} preferPlan /> : server ? <RetiredLink /> : <LegacyOfficer />
+}
+
+/** The older same-browser link (?token=) acts for another person, which the server never allows: point to the task in Platypus instead. */
+function RetiredLink() {
+  return <main className="officer-page"><header><Link to="/">Platypus</Link><span className="tag accent">Your task</span></header>
+    <section className="card"><h1>Check your task link</h1><p role="status">This older task link no longer works. Open your task from Tasks in Platypus, or ask the president for a fresh link.</p>
+      <p><Link to="/tasks">Open Tasks</Link></p></section>
+  </main>
 }
 
 function LegacyOfficer() {

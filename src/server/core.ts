@@ -15,6 +15,8 @@ import { validDate } from "../lib/commands"
 import { daysBetween } from "../lib/dates"
 import { sameJson, stableJson } from "../lib/sameJson"
 import { reminderActionEligible, stampAutomaticActivation } from "../reminders/activation"
+import { usableTaskAccessGrant } from "../reminders/taskAccess"
+import { taskWorkActor } from "../taskDetails/authorization"
 import { memberView } from "./memberView"
 import { cleanSetupPerson } from "./accountSetup"
 import { allowsSetupAction } from "../data/accountAvailability"
@@ -97,7 +99,11 @@ export function applyForPerson(state: DemoState, personId: string, actions: read
     if (raw.type === "reviewChange" && !can(current, "changes.approve")
       && current.changeSets.find(change => change.id === raw.id)?.by !== personId) { refused.push(index); return }
     if (!reminderActionEligible(current, raw, now)) { refused.push(index); return }
-    if ((raw.type === "saveTaskWork" || raw.type === "updateTaskTarget") && raw.authorization !== undefined) { refused.push(index); return }
+    // A task link from a reminder email acts for the person it was sent to. On the server it works only when that person is the
+    // signed-in account, so nobody can act for someone else through a link; the older same-browser link kind stays refused.
+    if ((raw.type === "saveTaskWork" || raw.type === "updateTaskTarget") && raw.authorization !== undefined
+      && (raw.authorization.kind !== "access" || taskWorkActor(current, raw.nodeId, raw.authorization) !== personId)) { refused.push(index); return }
+    if (raw.type === "taskAccessAction" && usableTaskAccessGrant(current, raw.token)?.recipientId !== personId) { refused.push(index); return }
     if (raw.type === "publishWorkflowTemplate" && !raw.expectedDraft) { refused.push(index); return }
     let next: DemoState
     let additions: TaskAttachment[] = []

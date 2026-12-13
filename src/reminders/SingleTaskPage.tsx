@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react"
 import { Link, Navigate } from "react-router-dom"
 import { useStore } from "../data/store"
+import { useServerSession } from "../server/session"
 import type { Node } from "../data/types"
 import { TaskDetail } from "../components/TaskDetail"
 import { addDays, fmtLong } from "../lib/dates"
@@ -22,6 +23,8 @@ const optionalText = (value: object, key: string): string => {
 export default function SingleTaskPage({ token, preferPlan = false }: { token: string; preferPlan?: boolean }) {
   const { state } = useStore()
   const { grant, checking } = useTaskAccess(token)
+  // On the server the link opens in the recipient's own signed-in account; only the local demo keeps links in one browser.
+  const local = !useServerSession()
   const node = state.nodes.find(n => n.id === grant?.nodeId)
   const request = grant?.scope === "waiting" && isReminderRuntime(state.reminderRuntime) ? state.reminderRuntime.waitingRequests.find(r => r.id === grant.waitingRequestId) : undefined
   const available = !checking && node && (grant?.scope !== "waiting" || !!request)
@@ -30,18 +33,19 @@ export default function SingleTaskPage({ token, preferPlan = false }: { token: s
     <div className="single-task-shell">
       <header className="single-task-brand"><Link to="/" aria-label="Platypus home">Platypus</Link><span>Your task</span></header>
       {available && grant ? <TaskContent key={grant.id} node={node} grant={grant} request={request} token={token} />
-        : <Unavailable checking={checking} token={token} />}
-      <p className="single-task-demo">Local demo: use the browser where this link was created.</p>
+        : <Unavailable checking={checking} token={token} local={local} />}
+      {local && <p className="single-task-demo">Local demo: use the browser where this link was created.</p>}
     </div>
   </main>
 }
 
-function Unavailable({ checking, token }: { checking: boolean; token: string }) {
+function Unavailable({ checking, token, local }: { checking: boolean; token: string; local: boolean }) {
   const heading = useRef<HTMLHeadingElement>(null)
   useEffect(() => { if (!checking) heading.current?.focus() }, [checking, token])
   return <section className="single-task-card">
     <h1 id="single-task-heading" ref={heading} tabIndex={-1}>{checking ? "Opening your task…" : "Check your task link"}</h1>
-    <p role="status">{checking ? "Checking this task link." : "This link is unavailable, expired, or the task has been reassigned. Ask your club lead for a fresh link."}</p>
+    <p role="status">{checking ? "Checking this task link." : local ? "This link is unavailable, expired, or the task has been reassigned. Ask your club lead for a fresh link."
+      : "This link is unavailable, expired, or the task has been reassigned. If the email went to someone else, sign in with their account. Otherwise ask your club lead for a fresh link."}</p>
   </section>
 }
 
