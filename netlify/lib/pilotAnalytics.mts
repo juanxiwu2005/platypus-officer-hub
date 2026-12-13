@@ -14,7 +14,8 @@ interface StoredRow {
 interface StoredSummary { category: string; participants: number; visible: number; active: number; amount: number }
 export interface StoredPilotReport { rows: StoredRow[]; summary: StoredSummary[] }
 
-const alias = (secret: string, ...parts: string[]) =>
+/** A keyed pseudonym (24 hex characters). Also used for reporter codes in netlify/lib/pilotReports.mts. */
+export const alias = (secret: string, ...parts: string[]) =>
   createHmac("sha256", secret).update(JSON.stringify(parts)).digest("hex").slice(0, 24)
 
 /** Codes are stable within the intended club. The only returned row ID belongs to a paging cursor. */
