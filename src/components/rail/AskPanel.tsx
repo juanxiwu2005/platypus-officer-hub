@@ -20,6 +20,7 @@ import { playbookAskContext } from "../../lib/playbookAsk"
 import { useServerSession, type ServerSession } from "../../server/session"
 import type { ChangeSet, DemoState } from "../../data/types"
 import type { PlanResult } from "./PlanForm"
+import { CHAT_KEY } from "../../lib/askStorage"
 
 // The New event form and its "created" card load on demand (Option A): the startup bundle has no room for them.
 const PlanFormCard = lazy(() => import("./PlanForm"))
@@ -27,7 +28,6 @@ const AnswerCard = lazy(() => import("./AnswerCard"))
 const CreatedCard = lazy(() => import("./PlanForm").then(module => ({ default: module.CreatedCard })))
 const loadingForm = <p className="small muted" data-testid="form-loading">Opening the form…</p>
 
-const CHAT_KEY = "platypus.v1.chat"
 function chatKey(session: ServerSession | null, viewerId: string): string | null {
   if (!session) return CHAT_KEY
   const scope = session.chatScope?.()
