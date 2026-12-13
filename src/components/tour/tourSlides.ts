@@ -36,7 +36,7 @@ export const TOUR_SLIDES: TourSlide[] = [
     id: "events",
     title: "Plan events",
     body: "Create an event and Platypus lays out every step, with dates worked out back from the event day.",
-    points: ["Start with + New event", "Follow the step-by-step workflow chart", "Next up shows what comes next", "Track spending in Budget line items"],
+    points: ["Start with + New event", "Follow the step-by-step workflow chart", "Red marks tasks that need attention", "Track spending in Budget line items"],
     path: "/events",
     pathLabel: "Open Events",
   },
