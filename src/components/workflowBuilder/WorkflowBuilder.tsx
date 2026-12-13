@@ -273,7 +273,7 @@ export function WorkflowBuilder({ state, steps, branches, stepTeams, graph: inpu
     {managingConditions && <ManageConditionsDialog snapshot={snapshot} policy={policy} onChange={commit} onClose={() => setManagingConditions(false)} />}
     {pasting && <PasteTasksDialog snapshot={snapshot} teams={teams} forEvent={!!event} selected={selected && steps.some(item => item.key === selected) ? selected : null} onClose={() => setPasting(false)}
       onAdd={(next, keys) => { if (!commit(next)) return false; setNotice(`Added ${keys.length} task${keys.length === 1 ? "" : "s"}.`); return true }} />}
-    {graph.deadlineGroups ? <DeadlineWorkflowViews snapshot={snapshot} teams={teams} templateName={templateName ?? "Workflow"} view={deadlineView} onView={setDeadlineView} filter={teamFilter} onFilter={setChosenTeamIds} duration={duration} actions={actions}>
+    {graph.deadlineGroups ? <DeadlineWorkflowViews snapshot={snapshot} teams={teams} templateName={templateName} view={deadlineView} onView={setDeadlineView} filter={teamFilter} onFilter={setChosenTeamIds} duration={duration} actions={actions}>
       {deadlineView === "milestones"
         ? <DeadlineMilestones snapshot={snapshot} teams={teams} selected={selected} filter={teamFilter} onSelect={select} onMove={moveDeadlineTask} onReorder={reorderDeadlineTask} onAddTask={addGroupTask} onSelectGroup={selectDeadlineGroup} />
         : <MilestoneWorkflowCanvas mode="deadline" steps={steps} graph={graph} teams={teams} eventDate={eventDate} selected={selected} stepTeams={stepTeams} teamFilter={teamFilter} laneOrder={deadlineLaneOrder} onLaneOrder={setDeadlineLaneOrder}
