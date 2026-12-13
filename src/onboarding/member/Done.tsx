@@ -14,6 +14,7 @@ import { usePreview } from "./invitation/usePreview"
 import { useStore } from "../../data/store"
 import { useServerSession } from "../../server/session"
 import { myIncomingRoleId } from "../../lib/handoverSteps"
+import { afterJoinPath } from "../../lib/handoverLanding"
 import { AccountSetupFinish } from "../AccountSetupFinish"
 
 const c = onboardingCopy.member.done
@@ -100,7 +101,7 @@ function DemoDone() {
   }, [person, state.nodes])
 
   if (!person) return null
-  const open = () => { if (flow) recordEvent(flow.current.id, "complete"); endWalkthrough("completed"); navigate("/tasks") }
+  const open = () => { if (flow) recordEvent(flow.current.id, "complete"); endWalkthrough("completed"); navigate(afterJoinPath(state, person.id)) }
   return <div className="ob-m-page">
     <section className="ob-card ob-m-card">
       <MemberStrip preview={preview} />
