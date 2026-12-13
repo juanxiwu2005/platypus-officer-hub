@@ -48,6 +48,14 @@ export async function pickRole(page: Page, title: string) {
   await expect(page.getByRole("complementary", { name: c.founder.team.editing }).getByRole("heading", { level: 2 })).toHaveText(title)
   return page.getByRole("complementary", { name: c.founder.team.editing })
 }
+/** Who does what with the standard officers: type a name into each empty seat ("Use sample names" was removed 2026-12-12). */
+export async function nameStandardOfficers(page: Page, names = ["Jordan Lee", "Sam Patel", "Riley Chen", "Morgan Diaz", "Taylor Kim"]) {
+  const titles = ["Vice president", "Treasurer", "Events lead", "Marketing lead", "Secretary"]
+  for (const [i, title] of titles.entries()) {
+    const editor = await pickRole(page, title)
+    await editor.getByLabel(c.founder.team.officer, { exact: true }).fill(names[i])
+  }
+}
 /** The role titles on the chart, in the order of the role list. */
 export const chartTitles = (page: Page) => page.locator(".ob7-card b").allTextContents()
 

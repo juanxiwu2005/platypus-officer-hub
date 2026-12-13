@@ -2,9 +2,8 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { HashRouter } from "react-router-dom"
 import App from "../../App"
 import { PilotAnalytics } from "../../pilot/PilotAnalytics"
-import { UiLogger } from "../../components/UiLogger"
 import { clearSettingsDrafts, discardForeignSettingsDrafts, SettingsDraftRecovery, tabSettingsDrafts } from "../../components/settings/draftRecovery"
-import { seedDemo } from "../../data/seed"
+import { freshClubStart } from "../../data/newClub"
 import { StoreProvider, useStore } from "../../data/store"
 import type { DemoState } from "../../data/types"
 import { looksLikeCalendarLink, readCalendarLink, saveCalendarLink } from "../../lib/calendarLink"
@@ -101,7 +100,6 @@ export function Workspace({ state, sync, email, importRequest, communityRequest,
       <MoveCalendarLink sync={sync} />
       <SettingsDraftBoundary sync={sync}>
         <HashRouter>
-          <UiLogger />
           <AccountSetupGate sync={sync}>
             <PilotAnalytics clubId={sync.clubId} ownPersonId={sync.ownPersonId} actingAs={sync.actingAs}>
               <App />
@@ -141,23 +139,5 @@ function AccountMenu({ email, onSignOut }: { email: string | null; onSignOut: ()
   </div>
 }
 
-/**
- * What the founder's setup starts from before the club exists: the standard roles with only the founding member, whose name is left
- * for them to type. No sample officer and none of the sample club's work is copied into a real club (Settings redesign §11.5): every
- * other seat is open until the president names someone. The browser demo's sample club is not built from this.
- */
-export function blankStart(today: string): DemoState {
-  const s = seedDemo(today, "v2")
-  const president = s.people.find(p => p.id === s.viewerId)
-  if (!president) return s
-  const { activity: _activity, cheers: _cheers, learning: _learning, playbook: _playbook, handoffHistory: _history, reminderRuntime: _reminders, taskAccessGrants: _access, ...rest } = s
-  void _activity; void _cheers; void _learning; void _playbook; void _history; void _reminders; void _access
-  return {
-    ...rest,
-    roles: s.roles.map(r => r.holderId === president.id ? r : { ...r, holderId: null }),
-    people: [{ ...president, name: "", email: "" }],
-    // The same records completeSetup starts empty (src/data/settings.ts): they belong to the sample club's people.
-    events: [], nodes: [], nudges: [], contributions: [], contacts: [], organizations: [], interactions: [], funding: [], handoff: null, handoffRoles: [],
-    roleTerms: [], archivedRoles: [], feedback: [], changeSets: [], extensionRequests: [], notifications: [], silenceCases: [], protocolLog: [], officerGrants: [],
-  }
-}
+/** What the founder's setup starts from before the club exists: see freshClubStart (src/data/newClub.ts). */
+export const blankStart = (today: string): DemoState => freshClubStart(today)

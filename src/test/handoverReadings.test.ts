@@ -3,9 +3,8 @@ import { seedDemo, SCHEMA_VERSION } from "../data/seed"
 import { loadStateWithNotice, loggedReducer, reducer, STORAGE_KEY } from "../data/store"
 import type { DemoState, HandoverReading, LogEntry } from "../data/types"
 import { cleanReading, handoverReadingIds, isHttpsUrl, READING_IDS, READINGS_MAX, sanitizeHandoverReadings, validHandoverReadings, withSanitizedReadings } from "../data/learning/readings"
-import { DEFAULT_HANDOVER_READINGS, handoverReadingList, nextClubReadingId } from "../data/learning/readingList"
+import { DEFAULT_HANDOVER_READINGS, nextClubReadingId } from "../data/learning/readingList"
 import { handoverBlockers, handoverLearning, handoverSteps } from "../lib/handoverSteps"
-import { describeClick } from "../lib/uiLog"
 import { clubDraft, startWorkspace } from "../data/settings"
 import { parseCommand } from "../lib/commands"
 import { act, as, handOver, incomingFor, learnedAll, oldSeason, readyToHandOver, REQUIRED_CARD_IDS } from "./handoverHelpers"
@@ -30,7 +29,6 @@ describe("the default list", () => {
     expect(handoverReadingIds(s)).toEqual([...READING_IDS])
     expect(DEFAULT_HANDOVER_READINGS.map(r => [r.id, r.kind])).toEqual(READING_IDS.map(id => [id, "school"]))
     expect(DEFAULT_HANDOVER_READINGS.every(r => isHttpsUrl(r.url))).toBe(true)
-    expect(handoverReadingList(s).every(r => !r.custom)).toBe(true)
     expect(validHandoverReadings(DEFAULT_HANDOVER_READINGS)).toEqual(DEFAULT_HANDOVER_READINGS)
     expect(SCHEMA_VERSION).toBe(23)
   })
@@ -208,20 +206,5 @@ describe("club ids and the research log of screen events", () => {
     expect(nextClubReadingId(s, [], [[{ ...CLUB, id: "club-7" }], null])).toBe("club-8")
     const someone = { ...s, learning: { maya: { read: ["club-9" as const], known: [], opened: ["club-11" as const] } } }
     expect(nextClubReadingId(someone, [CLUB])).toBe("club-12")
-  })
-
-  it("a link marked data-log-href=omit records that it was external, never its address; its fixed name replaces the club's title", () => {
-    const a = document.createElement("a")
-    a.href = "https://example.org/secret-handoff"
-    a.textContent = "Platypus Club handoff notes"
-    a.setAttribute("data-log-name", "Club reading")
-    a.setAttribute("data-log-href", "omit")
-    document.body.appendChild(a)
-    const ev = describeClick(a, "/handoff/r-fin", window.location.origin)!
-    expect(ev.payload).toMatchObject({ name: "Club reading", external: true, href: "omitted" })
-    expect(JSON.stringify(ev)).not.toMatch(/secret|handoff notes/)
-    a.removeAttribute("data-log-href")
-    expect(describeClick(a, "/handoff/r-fin", window.location.origin)!.payload.href).toBe("example.org/secret-handoff")
-    a.remove()
   })
 })

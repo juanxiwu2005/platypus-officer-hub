@@ -96,13 +96,13 @@ test("Reminders: the phone appears only for WhatsApp or SMS, with its purpose, a
   await expect(page.getByLabel(/ASU/i)).toHaveCount(0)
   await expect(page.locator("main")).not.toContainText(/ASU ID/i)
 })
-test("Reminders: a phone must be a 555-01xx number, and it is dropped again if Email is chosen", async ({ page }) => {
+test("Reminders: a phone needs 10 to 15 digits, and it is dropped again if Email is chosen", async ({ page }) => {
   await toReminders(page)
-  await page.getByLabel("Phone (optional)").fill("480-123-4567")
+  await page.getByLabel("Phone (optional)").fill("480-123")
   await page.getByRole("button", { name: "Continue" }).click()
-  await expect(page.getByRole("alert")).toContainText("555-01xx")
-  await page.getByLabel("Phone (optional)").fill("480-555-0142")
-  expect((await choice(page))?.phone).toBe("480-555-0142")
+  await expect(page.getByRole("alert")).toContainText("10 to 15 digits")
+  await page.getByLabel("Phone (optional)").fill("480-123-4567")
+  expect((await choice(page))?.phone).toBe("480-123-4567")
   await page.getByRole("radio", { name: "Email" }).check()
   expect(await choice(page)).not.toHaveProperty("phone")
   await page.getByRole("radio", { name: "SMS" }).check()

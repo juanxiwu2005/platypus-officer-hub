@@ -3,6 +3,7 @@ import { closeRail, noOverflow } from "./helpers"
 import { chartTitles, continueSetup, finishSetup, openConstitution, savedSetupDraft, setupToStart, setupToTeam } from "./setupHelpers"
 
 import { insertedKey, openWorkflow, openWorkflowStep, readWorkflowState, savedWorkflow, savedWorkflowStep } from "./workflowLegacyHelpers"
+import { uploadTestConstitution } from "./constitutionFixture"
 
 test.beforeEach(async ({ page }) => {
   await page.route("**/api/health", r => r.fulfill({ json: { ok: true, configured: true, provider: "mock", model: "mock" } }))
@@ -71,7 +72,7 @@ test("a signed-out constitution request is not retried, and reload retains the s
   await page.route("**/api/setup/constitution", r => { bodies.push(r.request().postDataJSON()); return r.fulfill({ status: 401, contentType: "text/html", body: "<html><title>Login Redirect</title></html>" }) })
   await setupToStart(page)                                                         // the reading opens on Start (ob-7)
   await openConstitution(page)
-  await page.getByRole("button", { name: /Use sample/ }).click()
+  await uploadTestConstitution(page)
   await expect(page.getByRole("button", { name: "Try AI again", exact: true })).toBeVisible()
   expect(bodies).toHaveLength(1)
   expect(JSON.stringify(bodies)).not.toMatch(/personalBuffer|busyWeeks|dataUrl|careerGoal|phone|9999000|@example\.org/)

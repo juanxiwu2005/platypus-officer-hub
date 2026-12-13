@@ -110,19 +110,26 @@ describe("saveRoles", () => {
 
 describe("saveDirectory", () => {
   it("S5: one officer's bad stored email does not block saving another officer's contact fields", () => {
-    const s = base(), broken = { ...s, people: s.people.map(p => p.id === "maya" ? { ...p, email: "maya@real-mail.test" } : p) }
+    const s = base(), broken = { ...s, people: s.people.map(p => p.id === "maya" ? { ...p, email: "maya@not-an-address" } : p) }
     const next = saveDirectory(broken, [{ id: "sam", phone: "480-555-0123" }])
     expect(next.people.find(p => p.id === "sam")?.phone).toBe("480-555-0123")
-    expect(next.people.find(p => p.id === "maya")?.email).toBe("maya@real-mail.test")
+    expect(next.people.find(p => p.id === "maya")?.email).toBe("maya@not-an-address")
   })
   it("S5: a problem names the person and the field", () => {
     const s = base()
-    expect(directoryProblem(s, [{ id: "maya", email: "maya@gmail.com" }])).toEqual({ personId: "maya", field: "email", message: "Maya Chen: use an example.org demo email." })
-    expect(directoryProblem(s, [{ id: "sam", phone: "480-123-4567" }])).toMatchObject({ personId: "sam", field: "phone" })
+    expect(directoryProblem(s, [{ id: "maya", email: "maya@gmail" }])).toEqual({ personId: "maya", field: "email", message: "Maya Chen: enter a valid email address." })
+    expect(directoryProblem(s, [{ id: "sam", phone: "480-123" }])).toMatchObject({ personId: "sam", field: "phone" })
     expect(directoryProblem(s, [{ id: "sam", asuId: "1234" }])).toMatchObject({ personId: "sam", field: "asuId" })
     expect(directoryProblem(s, [{ id: "sam", name: "Maya Chen" }])).toMatchObject({ personId: "sam", field: "name", message: expect.stringMatching(/^Maya Chen: another person/) })
-    expect(whyRefused(s, { type: "saveDirectory", entries: [{ id: "maya", email: "maya@gmail.com" }] })).toEqual({ reason: "invalid", message: "Maya Chen: use an example.org demo email." })
+    expect(whyRefused(s, { type: "saveDirectory", entries: [{ id: "maya", email: "maya@gmail" }] })).toEqual({ reason: "invalid", message: "Maya Chen: enter a valid email address." })
     expect(saveDirectory(s, [{ id: "ghost", name: "Nobody" }])).toBe(s)
+  })
+  it("accepts real contact details now that the research phase is over (2026-12-01)", () => {
+    const s = base()
+    expect(directoryProblem(s, [{ id: "maya", email: "maya.chen@asu.edu", phone: "(480) 123-4567", asuId: "1234567890" }])).toBeNull()
+    const next = saveDirectory(s, [{ id: "maya", email: "maya.chen@asu.edu", phone: "(480) 123-4567", asuId: "1234567890" }])
+    expect(next.people.find(p => p.id === "maya")).toMatchObject({ email: "maya.chen@asu.edu", phone: "(480) 123-4567", asuId: "1234567890" })
+    expect(directoryProblem(s, [{ id: "sam", phone: "+44 20 7946 0958" }])).toBeNull()
   })
   it("changes only name, email, phone and ASU ID", () => {
     const s = base()
@@ -200,7 +207,7 @@ describe("whyRefused for preferences", () => {
     const s = base(), p = profilePatch(s.people.find(x => x.id === "maya")!)
     expect(whyRefused(s, { type: "saveProfile", personId: "maya", patch: p })?.reason).toBe("denied")
     expect(whyRefused(s, { type: "saveProfile", personId: "maya", patch: p, invite: s.org.inviteCode })).toBeNull()
-    expect(whyRefused(asMaya(s), { type: "saveProfile", personId: "maya", patch: { ...p, name: "Alex Rivera" } })).toEqual({ reason: "invalid", message: "Choose a distinct fictional name." })
+    expect(whyRefused(asMaya(s), { type: "saveProfile", personId: "maya", patch: { ...p, name: "Alex Rivera" } })).toEqual({ reason: "invalid", message: "Another person already has this name. Choose a different one." })
   })
 })
 

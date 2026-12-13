@@ -19,7 +19,6 @@ import { PRIVACY_POLICY_VERSION } from "../server/client/consent"
 import { allowsSetupAction, hasAccountAvailability } from "./accountAvailability"
 import { reminderRulesProblem, validPersonalDelay } from "../reminders/timing"
 import { looksLikeCalendarLink } from "../lib/calendarLink"
-import { operationalEmail } from "../lib/operationalEmail"
 
 export const ROLE_FUNCTIONS: { value: RoleFunction; label: string }[] = [
   { value: "president", label: "President" }, { value: "vice_president", label: "Vice president" },
@@ -71,22 +70,30 @@ export function validateRoles(roles: Role[], people: Person[]): string | null {
   if (!Array.isArray(roles) || roles.length < 1 || roles.length > MAX_ROLES || new Set(roles.map(r => r.id)).size !== roles.length || new Set(roles.map(r => r.displayName.trim().toLowerCase())).size !== roles.length) return `Use up to ${MAX_ROLES} roles, each with a different title.`
   if (roles.filter(r => r.fn === "president").length !== 1 || roles.filter(r => r.fn === "president" && r.holderId).length !== 1) return "Keep one president with an assigned officer."
   if (roles.some(r => !nonempty(r.id, 80) || !nonempty(r.displayName, 60) || !ROLE_FUNCTIONS.some(f => f.value === r.fn) || (r.holderId && !people.some(p => p.id === r.holderId)))) return "Each role needs a title and a valid officer."
-  if (new Set(roles.filter(r => r.holderId).map(r => r.holderId)).size !== roles.filter(r => r.holderId).length) return "Each officer holds one role in this demo."
+  if (new Set(roles.filter(r => r.holderId).map(r => r.holderId)).size !== roles.filter(r => r.holderId).length) return "Each officer holds one role."
   if (people.some(p => isOfficer(p) && !roles.some(r => r.id === p.roleId && r.holderId === p.id))) return "Match every officer to their own role."
   if (roles.some(r => r.duties !== undefined && (typeof r.duties !== "string" || r.duties.length > MAX_DUTIES))) return `Keep each role's duties under ${MAX_DUTIES} characters.`
   if (roles.some(r => r.reportsToId && (r.reportsToId === r.id || !roles.some(x => x.id === r.reportsToId))) || hasReportingLoop(roles)) return "Each role reports to a different, existing role, with no loops."
   return null
 }
 export const validPlanningNotes = (notes: unknown): notes is string => typeof notes === "string" && notes.length <= 2000
-const demoEmail = (email: unknown) => typeof email === "string" && /^[^\s@]+@example\.org$/i.test(email)
-const demoPhone = (phone: unknown) => typeof phone === "string" && (!phone.replace(/[ ()+-]/g, "") || /^(1)?[2-9]\d{2}55501\d{2}$/.test(phone.replace(/[ ()+-]/g, "")))
-const demoAsuId = (asuId: unknown) => asuId === undefined || asuId === "" || (typeof asuId === "string" && /^9999\d{6}$/.test(asuId))
-export function validateProfile(p: ProfilePatch, allowOperationalEmail = false): string | null {
-  if (!nonempty(p.name, 80) || (!demoEmail(p.email) && !(allowOperationalEmail && operationalEmail(p.email)))) {
-    return allowOperationalEmail ? "Enter a name and valid email address." : "Enter a fictional name and an example.org demo email."
-  }
-  if (!demoPhone(p.phone)) return "Leave the number blank or use a fictional US 555-01xx number."
-  if (!demoAsuId(p.asuId)) return "Leave the ASU ID blank or use a fictional 10-digit one starting with 9999."
+/**
+ * Contact checks. The research phase's rule (fictional example.org emails, 555-01xx phones, 9999 ASU IDs) ended on
+ * 2026-12-01 (docs/PROGRESS.md decision log): real details are accepted. None of them enters AI context (src/lib/aiContext.ts).
+ */
+const validEmail = (email: unknown) => typeof email === "string" && email.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
+const validPhone = (phone: unknown) => typeof phone === "string" && (!phone.replace(/[ ().+-]/g, "") || /^\d{10,15}$/.test(phone.replace(/[ ().+-]/g, "")))
+const validAsuId = (asuId: unknown) => asuId === undefined || asuId === "" || (typeof asuId === "string" && /^\d{10}$/.test(asuId))
+/** Blank, or an email address: an officer named before they join has no email yet (their sign-in email fills it when they join). */
+const optionalEmail = (email: unknown) => email === "" || validEmail(email)
+/**
+ * A person's own profile needs an email. `blankEmail`: the club setup and the officer directory, where an officer who has not joined
+ * yet may have none (Juanxi, 2026-12-12: no made-up example.org addresses any more).
+ */
+export function validateProfile(p: ProfilePatch, { blankEmail = false }: { blankEmail?: boolean } = {}): string | null {
+  if (!nonempty(p.name, 80) || !(blankEmail ? optionalEmail(typeof p.email === "string" ? p.email.trim() : p.email) : validEmail(p.email))) return "Enter a name and a valid email address."
+  if (!validPhone(p.phone)) return "Leave the phone blank or enter a number with 10 to 15 digits."
+  if (!validAsuId(p.asuId)) return "Leave the ASU ID blank or enter its 10 digits."
   if (!Array.isArray(p.channels) || !p.channels.length || new Set(p.channels).size !== p.channels.length || p.channels.some(c => !["whatsapp", "sms", "email"].includes(c)) || !["morning", "evening"].includes(p.remindAt)) return "Choose a preferred channel and morning/evening reminder time."
   if (!Array.isArray(p.busyWeeks) || p.busyWeeks.length > 20 || p.busyWeeks.some(d => !validDate(d) || new Date(d + "T12:00:00Z").getUTCDay() !== 1)) return "Choose valid busy weeks, beginning on Monday."
   if (![p.careerGoal, p.interests, p.expectations].every(v => typeof v === "string" && v.length <= 500)) return "Keep each profile note under 500 characters."
@@ -99,8 +106,8 @@ export function validateProfile(p: ProfilePatch, allowOperationalEmail = false):
 const PLANNING_NOTES_ERROR = "Keep planning notes under 2,000 characters."
 export function validateClub(d: ClubDraft): string | null {
   if (!nonempty(d.name, 80) || !nonempty(d.mission, 300)) return "Enter a club name and mission (up to 300 characters)."
-  if (!Array.isArray(d.people) || !d.people.some(isOfficer) || d.people.filter(isOfficer).length > MAX_ROLES || new Set(d.people.map(p => p.id)).size !== d.people.length || new Set(d.people.map(p => p.name.toLowerCase().trim())).size !== d.people.length) return "Use distinct fictional officers (a name can be used once)."
-  for (const p of d.people) { const error = validateProfile(p); if (error) return error }
+  if (!Array.isArray(d.people) || !d.people.some(isOfficer) || d.people.filter(isOfficer).length > MAX_ROLES || new Set(d.people.map(p => p.id)).size !== d.people.length || new Set(d.people.map(p => p.name.toLowerCase().trim())).size !== d.people.length) return "Give each officer a different name."
+  for (const p of d.people) { const error = validateProfile(p, { blankEmail: true }); if (error) return error }
   // Of the workspace only planning notes are still edited; the withdrawn links and files are not checked (see validateWorkspace).
   return validateGoals(d.goals) ?? validateRoles(d.roles, d.people) ?? (validPlanningNotes(d.workspace?.planningNotes) ? null : PLANNING_NOTES_ERROR)
 }
@@ -230,6 +237,9 @@ export const clubRulesProblem = (s: DemoState, patch: Partial<ClubRules>): strin
     : validateDefaults(mergeRules(s.org.settings, patch), s)
 
 /** Settings → directory: the first problem, naming the person and the field, so one officer's bad email says whose it is. */
+/** Owner decision (Juanxi, 2026-12-12): a member's email in the club is the email they sign in with, and nobody can change it in Platypus. */
+const SIGN_IN_EMAIL_FIXED = "A member's email is the one they sign in with and cannot be changed here."
+
 export function directoryProblem(s: DemoState, entries: DirectoryEntry[]): { personId: string | null; field: "name" | "email" | "phone" | "asuId" | null; message: string } | null {
   if (!Array.isArray(entries) || entries.length > 100 || entries.some(e => !e || typeof e.id !== "string") || new Set(entries.map(e => e.id)).size !== entries.length) return { personId: null, field: null, message: "Save each person once." }
   const merged = s.people.map(p => { const e = entries.find(x => x.id === p.id); return e ? { ...p, ...defined(e) } : p })
@@ -237,11 +247,12 @@ export function directoryProblem(s: DemoState, entries: DirectoryEntry[]): { per
     const before = s.people.find(p => p.id === e.id)
     if (!before) return { personId: e.id, field: null, message: "That person is no longer in the club." }
     const p = merged.find(x => x.id === e.id)!, who = before.name.trim() || "This officer"
-    if (!nonempty(p.name, 80)) return { personId: p.id, field: "name", message: `${who}: enter a fictional name (up to 80 characters).` }
-    if (merged.some(x => x.id !== p.id && typeof x.name === "string" && x.name.trim().toLowerCase() === p.name.trim().toLowerCase())) return { personId: p.id, field: "name", message: `${p.name.trim()}: another person already has this name. Use a distinct fictional name.` }
-    if (!demoEmail(typeof p.email === "string" ? p.email.trim() : p.email)) return { personId: p.id, field: "email", message: `${who}: use an example.org demo email.` }
-    if (!demoPhone(p.phone ?? "")) return { personId: p.id, field: "phone", message: `${who}: leave the phone blank or use a fictional US 555-01xx number.` }
-    if (!demoAsuId(p.asuId)) return { personId: p.id, field: "asuId", message: `${who}: leave the ASU ID blank or use a fictional 10-digit one starting with 9999.` }
+    if (!nonempty(p.name, 80)) return { personId: p.id, field: "name", message: `${who}: enter a name (up to 80 characters).` }
+    if (merged.some(x => x.id !== p.id && typeof x.name === "string" && x.name.trim().toLowerCase() === p.name.trim().toLowerCase())) return { personId: p.id, field: "name", message: `${p.name.trim()}: another person already has this name. Use a different name.` }
+    if (!optionalEmail(typeof p.email === "string" ? p.email.trim() : p.email)) return { personId: p.id, field: "email", message: `${who}: enter a valid email address.` }
+    if (before.accountEmail && typeof e.email === "string" && e.email.trim() !== before.email.trim()) return { personId: p.id, field: "email", message: `${who}: ${SIGN_IN_EMAIL_FIXED}` }
+    if (!validPhone(p.phone ?? "")) return { personId: p.id, field: "phone", message: `${who}: leave the phone blank or enter a number with 10 to 15 digits.` }
+    if (!validAsuId(p.asuId)) return { personId: p.id, field: "asuId", message: `${who}: leave the ASU ID blank or enter its 10 digits.` }
   }
   return null
 }
@@ -312,12 +323,12 @@ export function whyRefused(s: DemoState, a: SaveAction): SaveRefusal | null {
       return invalid("Verify your email, save your availability and agree to the current Privacy Policy.")
     }
     const patch = a.fieldsOnly ? { ...profilePatch(person), ...defined(a.patch) } : a.patch
-    const keepsDirectoryEmail = a.fieldsOnly === true && !!person.accountEmail && a.patch.email === undefined
-    const error = validateProfile(patch, keepsDirectoryEmail)
+    // A member with an account signs in with Person.accountEmail, which is their email in the club; no save changes the stored one.
+    if (person.accountEmail && typeof patch.email === "string" && patch.email.trim() !== person.email.trim()) return invalid(SIGN_IN_EMAIL_FIXED)
+    // An officer named before they joined may still have no email: keeping it blank is not a new problem.
+    const error = validateProfile(patch, { blankEmail: !person.email.trim() })
     if (error) return invalid(error)
-    return invalid(s.people.some(p => p.id !== a.personId && p.name.toLowerCase() === patch.name.trim().toLowerCase())
-      ? person.accountEmail ? "Choose a name that identifies you in this club." : "Choose a distinct fictional name."
-      : null)
+    return invalid(s.people.some(p => p.id !== a.personId && p.name.toLowerCase() === patch.name.trim().toLowerCase()) ? "Another person already has this name. Choose a different one." : null)
   }
   if (a.type === "saveAvailability") {
     if (a.personId !== s.viewerId || !s.people.some(p => p.id === a.personId)) return { reason: "denied", message: "You can change only your own free times." }

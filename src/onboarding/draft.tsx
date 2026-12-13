@@ -8,7 +8,7 @@ import { EVENT_STEPS } from "../engine/playbooks"
 import { withOwners } from "../engine/workflow"
 import type { ConstitutionDoc } from "../components/setup/ConstitutionStep"
 import type { ConstitutionRead } from "../lib/constitution"
-import { checksum, deleteJson, loadJson, saveJson } from "../lib/localDocs"
+import { checksum, deleteJson, forgetConstitutionCopy, loadJson, saveJson } from "../lib/localDocs"
 import { useServerSession } from "../server/session"
 import { presetGroups, type SetupStart } from "./founder/setup/groups"
 
@@ -115,6 +115,9 @@ export function OnboardingDraftProvider({ children }: { children: ReactNode }) {
       if (r && tab && v?.tab === tab && v.club && Date.now() - Date.parse(r.savedAt) < WEEK && !dirty.current && !wasReset.current) {
         const { tab: _tab, reading, ...rest } = v; void _tab
         setDraft(d => ({ ...d, ...rest, reading: reading?.status === "ready" ? reading : { status: "idle" } }))
+      } else if (r && !dirty.current && !(Date.now() - Date.parse(r.savedAt) < WEEK)) {
+        // An abandoned setup is never restored after a week, so its constitution text is not kept either.
+        void draftKey.then(key => key ? deleteJson(key) : null)
       }
       setReady(true)
     })
@@ -152,6 +155,7 @@ export function OnboardingDraftProvider({ children }: { children: ReactNode }) {
     // Forget the tab's walkthrough first: a save already on its way can then never be restored, whatever order the browser database runs in (OB-09 race).
     writeTab(null)
     void draftKey.then(key => key ? deleteJson(key) : null)
+    void forgetConstitutionCopy()
   }, [draftKey])
   const reset = useCallback(() => {
     if (pending.current) { clearTimeout(pending.current); pending.current = null }

@@ -3,7 +3,6 @@ import { STORAGE_KEY, useStore } from "../data/store"
 import type { DemoState } from "../data/types"
 import { blockedReason, can } from "../data/capabilities"
 import { nudgeBlocked } from "../lib/nudges"
-import { emitUi } from "../lib/uiLog"
 import { buildReminderFacts, buildReminderInput, reminderPeople, reminderSenderName } from "./facts"
 import { planReminders } from "./engine"
 import { remindersEnabled } from "./adapter"
@@ -80,7 +79,6 @@ export default function ReminderComposer({ nodeId, onClose }: { nodeId: string; 
   const ready = !recorded && !blocked && !emailProblem && !!mail?.checked && usable
 
   useEffect(() => { heading.current?.focus() }, [])
-  useEffect(() => { emitUi("ui.reminder", { action: "open", nodeId, channel: "email" }) }, [nodeId])
   useEffect(() => {
     const escape = (event: KeyboardEvent) => { if (event.key === "Escape") onClose() }
     window.addEventListener("keydown", escape)

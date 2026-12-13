@@ -9,11 +9,13 @@ import { addRole, applyReading, bossChoices, removeRole, renameRole, roleDepth, 
 const club = () => clubDraft(seedDemo("2026-10-22"))
 
 describe("Team rows", () => {
-  it("the demo team passes the checks, and every person gets an example.org email", () => {
+  it("the demo team passes the checks, and nobody's email is made up", () => {
     const c = club()
     const checked = validateTeam(c)
     expect(checked.error).toBeNull()
-    expect(checked.people.every(p => /@example\.org$/.test(p.email))).toBe(true)
+    expect(checked.people.map(p => p.email)).toEqual(c.people.map(p => p.email))
+    const blank = { ...c, people: c.people.map(p => ({ ...p, email: "" })) }
+    expect(validateTeam(blank)).toEqual({ error: null, people: blank.people })
   })
   it("renaming a role follows its title, but the president stays the president", () => {
     const c = club()
@@ -21,7 +23,7 @@ describe("Team rows", () => {
     expect(renameRole(c.roles, "r-pres", "Founder").find(r => r.id === "r-pres")?.fn).toBe("president")
     expect(renameRole(c.roles, "r-sec", "President").find(r => r.id === "r-sec")?.fn).not.toBe("president")
   })
-  it("an empty name makes an open position; a new name gets a new demo email from its own name", () => {
+  it("an empty name makes an open position; a new name has no email until they join", () => {
     const c = club()
     const open = setPersonName(c.roles, c.people, "r-fin", "")
     expect(open.roles.find(r => r.id === "r-fin")?.holderId).toBeNull()
@@ -29,7 +31,8 @@ describe("Team rows", () => {
     const renamed = setPersonName(c.roles, c.people, "r-fin", "Dana Cole")
     const person = renamed.people.find(p => p.name === "Dana Cole")!
     expect(person.email).toBe("")
-    expect(validateTeam({ roles: renamed.roles, people: renamed.people }).people.find(p => p.id === person.id)?.email).toBe("dana.cole@example.org")
+    expect(validateTeam({ roles: renamed.roles, people: renamed.people })).toMatchObject({ error: null })
+    expect(validateTeam({ roles: renamed.roles, people: renamed.people }).people.find(p => p.id === person.id)?.email).toBe("")
     const filled = setPersonName(open.roles, open.people, "r-fin", "Lee Park")
     expect(filled.roles.find(r => r.id === "r-fin")?.holderId).toBe(filled.people.find(p => p.name === "Lee Park")?.id)
     // No contact details are collected: a person made here has no phone or ASU ID.

@@ -448,7 +448,7 @@ export interface Person {
   /** Day the lead explicitly reported sending this handover invitation. */
   invitationConfirmedOn?: string
   phone: string
-  /** Fictional ASU ID (10 digits starting 9999). Kept in this browser; never sent to AI. */
+  /** ASU ID (10 digits). Never sent to AI. */
   asuId?: string
   expectations: string
   /** Date-specific half-hour availability overrides. */

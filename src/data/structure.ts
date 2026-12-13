@@ -76,7 +76,6 @@ export function blankPerson(id: string, roleId: string, name = "", template?: Pe
     personalBufferDays: 1, personalBufferEnabled: true, phone: "", asuId: "", expectations: "", freeSlots: [], setupCompletedOn: null,
   }
 }
-export const demoEmail = (name: string) => `${slug(name).replace(/-/g, ".") || "officer"}@example.org`
 
 /** Setup rows hold one role and, when someone is named, that officer. This edits the pair as one. */
 export function setHolder(roles: Role[], people: Person[], roleId: string, patch: Partial<Pick<Person, "name" | "email" | "phone" | "asuId">>): { roles: Role[]; people: Person[] } {
@@ -92,8 +91,26 @@ export function setHolder(roles: Role[], people: Person[], roleId: string, patch
     people: current ? people.map(p => p.id === current.id ? next : p) : [...people, next],
   }
 }
-/** Give a named officer a demo address when they have none, so the form does not stop on a field nobody cares about. */
-export const fillEmails = (people: Person[]): Person[] => people.map(p => p.name.trim() && !p.email.trim() ? { ...p, email: demoEmail(p.name) } : p)
+/**
+ * The sample club's made-up contact details: example.org/.com/.net/.edu addresses, 555-01xx phone numbers and the 9999 ASU IDs of
+ * src/data/seed.ts. A real club never keeps one (Juanxi, 2026-12-12): an officer who has not joined yet has a blank email and phone,
+ * and a member's sign-in email is their account email in the club (Person.accountEmail, src/server/accountSetup.ts).
+ */
+export const isPlaceholderEmail = (email: string) => /@(?:[^@\s]+\.)?example\.(?:org|com|net|edu)$/i.test(email.trim())
+export const isPlaceholderPhone = (phone: string) => /^(?:\+?1)?\d{3}55501\d{2}$/.test(phone.replace(/[^\d+]/g, ""))
+export const isPlaceholderAsuId = (asuId: string | undefined) => /^9999\d{6}$/.test(asuId ?? "")
+/** The same people with every sample contact detail blanked; the same object when there is none. */
+export function withoutPlaceholderContacts(people: Person[]): Person[] {
+  let changed = false
+  const next = people.map(p => {
+    const email = isPlaceholderEmail(p.email ?? "") ? "" : p.email, phone = isPlaceholderPhone(p.phone ?? "") ? "" : p.phone
+    const asuId = isPlaceholderAsuId(p.asuId) ? "" : p.asuId
+    if (email === p.email && phone === p.phone && asuId === p.asuId) return p
+    changed = true
+    return { ...p, email, phone, asuId }
+  })
+  return changed ? next : people
+}
 
 export function newRole(title: string, reportsToId: string | null): Role {
   const fn = fnForRole(title)

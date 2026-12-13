@@ -21,8 +21,6 @@ const parsePoints = (text: string): number => /^\d{1,9}$/.test(text.trim()) ? Nu
  * Send stays off until `validateCheer` allows it, then asks for confirmation in a dialog (a cheer cannot be undone). There is
  * no task field: a cheer opened from a finished task's thank prompt carries that task silently. Signed-in clubs receive
  * cheers in the app. The demo keeps the study's email preview.
- * Research log: the selects that name people carry `data-log-value="omit"`, and the controls whose names say who carry a fixed
- * `data-log-name`, so the log never records who was cheered or who was let know.
  */
 export default function GiveCheer({ toIds: initialTo, nodeId: initialNode }: { toIds?: string[]; nodeId?: string }) {
   const { state, tryDispatch, confirmDispatch } = useStore()
@@ -87,7 +85,7 @@ export default function GiveCheer({ toIds: initialTo, nodeId: initialNode }: { t
   }
 
   const pick = (id: string) => { if (id) setTo(t => t.includes(id) ? t : [...t, id].slice(0, MAX_RECIPIENTS)); setAdding(false) }
-  const addSelect = <select id={`${ids}-add`} className="ch-add" aria-label="Add a teammate" data-log-value="omit" value="" onChange={e => pick(e.target.value)}>
+  const addSelect = <select id={`${ids}-add`} className="ch-add" aria-label="Add a teammate" value="" onChange={e => pick(e.target.value)}>
     <option value="">+ Add</option>{left.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
   </select>
   const ccAddable = ccOpen(candidates.suggested).length + ccOpen(candidates.others).length > 0
@@ -102,14 +100,14 @@ export default function GiveCheer({ toIds: initialTo, nodeId: initialNode }: { t
       {to.length <= 1 && !adding ? <>
         <label className="ch-label" htmlFor={`${ids}-to`}>To</label>
         <div className="ch-field">{to[0] && <Avatar name={fullName(state, to[0])} size="sm" />}
-          <select id={`${ids}-to`} data-testid="cheer-to" data-log-value="omit" value={to[0] ?? ""} onChange={e => setTo(e.target.value ? [e.target.value] : [])}>
+          <select id={`${ids}-to`} data-testid="cheer-to" value={to[0] ?? ""} onChange={e => setTo(e.target.value ? [e.target.value] : [])}>
             <option value="">Choose a teammate</option>{recipients.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
           </select>
         </div>
         {to.length === 1 && left.length > 0 && <button type="button" className="btn btn-quiet small ch-more" onClick={() => setAdding(true)}>+ Add someone</button>}
       </> : <>
         <span className="ch-label" id={`${ids}-to-l`}>To</span>
-        <ul className="ch-recips" aria-labelledby={`${ids}-to-l`} data-testid="cheer-recipients">{to.map(id => <li key={id}><Avatar name={fullName(state, id)} size="sm" />{firstName(fullName(state, id))}<button type="button" className="ch-remove" data-log-name="cheer-remove" aria-label={`Remove ${fullName(state, id)}`} onClick={() => setTo(t => t.filter(x => x !== id))}>✕</button></li>)}
+        <ul className="ch-recips" aria-labelledby={`${ids}-to-l`} data-testid="cheer-recipients">{to.map(id => <li key={id}><Avatar name={fullName(state, id)} size="sm" />{firstName(fullName(state, id))}<button type="button" className="ch-remove" aria-label={`Remove ${fullName(state, id)}`} onClick={() => setTo(t => t.filter(x => x !== id))}>✕</button></li>)}
           {to.length < MAX_RECIPIENTS && left.length > 0 && <li className="ch-add-li">{addSelect}</li>}
         </ul>
       </>}
@@ -126,7 +124,7 @@ export default function GiveCheer({ toIds: initialTo, nodeId: initialNode }: { t
     </div>
     <div>
       <label className="ch-label" htmlFor={`${ids}-note`}>What did they do, and how did it help?<span className="ch-req" aria-hidden="true">*</span><span className="sr-only"> (required)</span></label>
-      <textarea id={`${ids}-note`} className="ch-note" data-log-name="cheer-note" data-testid="cheer-note" rows={3} required aria-required="true" aria-describedby={`${ids}-count`} value={note} onChange={e => setNote(e.target.value)} />
+      <textarea id={`${ids}-note`} className="ch-note" data-testid="cheer-note" rows={3} required aria-required="true" aria-describedby={`${ids}-count`} value={note} onChange={e => setNote(e.target.value)} />
       <div className="ch-count" id={`${ids}-count`}><span key={nudged ? nudge.count : 0} id={`${ids}-problem`} className={`ch-problem${nudged ? " is-nudged" : ""}`} data-testid="cheer-problem">{problem ?? ""}</span><span data-testid="cheer-count">{noteLength} / {noteLength < NOTE_MIN ? NOTE_MIN : NOTE_MAX}</span></div>
     </div>
     <div>
@@ -136,9 +134,9 @@ export default function GiveCheer({ toIds: initialTo, nodeId: initialNode }: { t
     <div>
       <label className="ch-label" htmlFor={`${ids}-cc`}>Also tell (optional)</label>
       <ul className="ch-recips" aria-label="People to let know" data-testid="cheer-cc">
-        {ccIds.map(id => <li key={id}><Avatar name={fullName(state, id)} size="sm" />{firstName(fullName(state, id))}<button type="button" className="ch-remove" data-log-name="cheer-cc-remove" aria-label={`Do not tell ${fullName(state, id)}`} onClick={() => setCc(list => list.filter(x => x !== id))}>✕</button></li>)}
+        {ccIds.map(id => <li key={id}><Avatar name={fullName(state, id)} size="sm" />{firstName(fullName(state, id))}<button type="button" className="ch-remove" aria-label={`Do not tell ${fullName(state, id)}`} onClick={() => setCc(list => list.filter(x => x !== id))}>✕</button></li>)}
         {ccIds.length < MAX_CC && ccAddable && <li className="ch-add-li">
-          <select id={`${ids}-cc`} className="ch-add" data-testid="cheer-cc-add" data-log-name="cheer-cc-add" data-log-value="omit" value="" onChange={e => { const id = e.target.value; if (id) setCc(list => list.includes(id) ? list : [...list, id].slice(0, MAX_CC)) }}>
+          <select id={`${ids}-cc`} className="ch-add" data-testid="cheer-cc-add" value="" onChange={e => { const id = e.target.value; if (id) setCc(list => list.includes(id) ? list : [...list, id].slice(0, MAX_CC)) }}>
             <option value="">+ Add</option>
             {ccOpen(candidates.suggested).length > 0 && <optgroup label="Suggested">{ccOpen(candidates.suggested).map(p => <option key={p.id} value={p.id}>{optionLabel(p)}</option>)}</optgroup>}
             {ccOpen(candidates.others).length > 0 && <optgroup label="Other officers">{ccOpen(candidates.others).map(p => <option key={p.id} value={p.id}>{optionLabel(p)}</option>)}</optgroup>}

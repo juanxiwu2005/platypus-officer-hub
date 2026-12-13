@@ -12,7 +12,6 @@ const sleep = (ms: number) => new Promise(r => setTimeout(r, ms))
 /** Answer after `ms`, unless the browser has given up on the request by then (then nothing happens). */
 const late = (ms: number, json: unknown) => async (r: Route) => { await sleep(ms); await r.fulfill({ json }).catch(() => {}) }
 const health = (page: Page) => page.route("**/api/health", r => r.fulfill({ json: { ok: true, configured: true, provider: "mock", model: "mock", syncBudgetMs: 40_000 } }))
-const answers = (page: Page) => page.evaluate(() => (JSON.parse(localStorage.getItem("platypus.v1.log") ?? "[]") as { type: string; payload?: Record<string, unknown> }[]).filter(e => e.type === "ui.answer").map(e => e.payload ?? {}))
 const scan = async (page: Page) => (await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze()).violations.map(v => `${v.id}: ${v.nodes.map(n => n.target.join(" ")).slice(0, 3).join(" ; ")}`)
 
 test("Ask: the wait says what the AI is doing, Stop answers locally at once, and the late AI answer never appears", async ({ page }) => {
@@ -39,7 +38,6 @@ test("Ask: the wait says what the AI is doing, Stop answers locally at once, and
   // The mocked AI answers at 14 s: it must not show up.
   await sleep(3_500)
   await expect(page.getByTestId("ask-panel")).not.toContainText("LATE AI ANSWER")
-  await expect.poll(async () => (await answers(page)).some(a => a.answer === "stopped" && a.fallback === true)).toBe(true)
 })
 
 test("Ask: Stop is reachable from the keyboard and keeps the form filled from the person's words", async ({ page }) => {
@@ -66,7 +64,6 @@ test("Ask: Stop is reachable from the keyboard and keeps the form filled from th
   await expect(form.getByLabel("Event name")).toHaveValue("Networking night")
   await expect(form.getByLabel("People")).toHaveValue("50")
   await expect(page.locator("#ask-input")).toBeFocused()
-  await expect.poll(async () => (await answers(page)).some(a => a.answer === "stopped" && a.refine === true)).toBe(true)
 })
 
 test("Reminder: a stalled AI endpoint does not delay the rule-written draft", async ({ page }) => {

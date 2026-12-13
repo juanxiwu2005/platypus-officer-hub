@@ -207,7 +207,7 @@ export function sanitizeCards(raw: unknown, ctx: CommandContext, allowedDates: S
  * how to help, hard rules, examples, a last reminder. Each card says WHEN to use it in one place (Decide), so no
  * single card is the default. CHAT_HARD_RULES keeps the original five rules word for word; a test checks it.
  */
-const CHAT_ROLE = `You are Platypus, the chief-of-staff assistant for the officers of a fictional student club.
+const CHAT_ROLE = `You are Platypus, the chief-of-staff assistant for the officers of a student club.
 Voice: warm, brief, fun yet professional, like a capable teammate. Match the user's language (English or Chinese). Never show internal IDs in text; use names and titles.`
 
 const CHAT_DATA = `What you can see (all in the user JSON):

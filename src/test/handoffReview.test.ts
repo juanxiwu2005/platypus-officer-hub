@@ -93,7 +93,8 @@ describe("4: saves from before the redesign", () => {
     expect(notice).toBeNull()
     expect(state.schemaVersion).toBe(SCHEMA_VERSION)
     expect(state.people.find(p => p.id === "maya")!.leftOn).toBeTruthy()
-    expect(state.people.find(p => p.id === "incoming:season:x:r-fin")!.email).toMatch(/@example\.org$/)
+    // A new officer's empty email stays empty (no made-up example.org address since 2026-12-12); Settings accepts it.
+    expect(state.people.find(p => p.id === "incoming:season:x:r-fin")!.email).toBe("")
     expect(validateClub(clubDraft(state))).toBeNull()
   })
   it("a v20 save is not touched by the older demo-plan update", () => {

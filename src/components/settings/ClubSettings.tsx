@@ -33,7 +33,7 @@ export default function ClubSettings() {
     {legacyEntry && materials}
     <div className="form-grid">
       <label>Club name<input value={value.name} maxLength={80} onChange={e => set({ ...value, name: e.target.value })} /></label>
-      <div className="st-static"><span className="st-label">School</span><p>{state.org.school}<span className="st-note">Set by your school</span></p></div>
+      {state.org.school?.trim() && <div className="st-static"><span className="st-label">School</span><p>{state.org.school}<span className="st-note">Set by your school</span></p></div>}
     </div>
     <label>Club mission<textarea maxLength={300} rows={2} value={value.mission} onChange={e => set({ ...value, mission: e.target.value })} /></label>
     <label>Planning notes<textarea maxLength={2000} rows={3} value={value.planningNotes} onChange={e => set({ ...value, planningNotes: e.target.value })} /></label>
@@ -61,7 +61,7 @@ function LegacyMaterials({ workspace, showEmpty }: { workspace: WorkspaceConfig;
       <p className="st-line">Stored in this browser. Links open external sites.</p>
       {links.map(link => <div className="st-static" key={link.label}>
         <span className="st-label">{link.label}</span>
-        <a className="wrap-link" href={link.url} target="_blank" rel="noreferrer" data-log-name={link.label} data-log-href="omit">{link.url}</a>
+        <a className="wrap-link" href={link.url} target="_blank" rel="noreferrer">{link.url}</a>
       </div>)}
       {files.map(file => <a className="wrap-link" key={file.id} href={file.url} download={file.name}>{file.name}</a>)}
     </>}

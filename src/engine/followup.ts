@@ -115,7 +115,7 @@ function runStages(input: DemoState, n: Node, c: SilenceCase, stages: Stage[], t
       if (reminders >= reminderCap(s.org.settings) || week >= PERSON_WEEKLY_EMAIL_LIMIT) { text = "Reminder skipped: the task or weekly reminder limit has been reached."; recipientIds = [] }
       else { const draft = buildNudge(s, n); text = `${draft.subject}\n${draft.body}` }
     }
-    if (stage.kind === "private_check") text = `Please check in privately about “${n.title}”. Ask for an update by ${addDays(scheduledOn, 1)} (24 hours in this demo).`
+    if (stage.kind === "private_check") text = `Please check in privately about “${n.title}”. Ask for an update by ${addDays(scheduledOn, 1)} (within 24 hours).`
     if (stage.kind === "suggest_owner") {
       candidate = suggestedOwner(s, n)
       text = `Consider ${s.people.find(p => p.id === candidate)?.name ?? "another officer"} as temporary owner for “${n.title}”. Nothing changes until you approve.`

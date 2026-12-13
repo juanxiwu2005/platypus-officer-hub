@@ -18,7 +18,7 @@ export function clearSavedDemo(): void {
  * Without this, one render error is a white page, and damaged saved data makes every reload a
  * white page again. A participant would simply be stuck, so the reset here bypasses the store.
  */
-export class AppErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean; reloading: boolean; detail: string; files: boolean }> {
+export class AppErrorBoundary extends Component<{ children: ReactNode; server?: boolean }, { failed: boolean; reloading: boolean; detail: string; files: boolean }> {
   state = { failed: false, reloading: false, detail: "", files: false }
   static getDerivedStateFromError(error: unknown) { return { failed: true, detail: errorLine(error), files: isChunkLoadError(error) } }
   componentDidCatch(error: unknown, info: ErrorInfo) {
@@ -38,13 +38,19 @@ export class AppErrorBoundary extends Component<{ children: ReactNode }, { faile
           <section className="card" role="alert" data-testid="app-error">
             <header><h2>Platypus could not {this.state.files ? "load" : "open"} this page</h2></header>
             {this.state.files
-              ? <><p className="small">The page's files did not download; your saved demo is fine. Check the connection. On a preview, Netlify may ask you to sign in again.</p>
+              ? <><p className="small">{this.props.server
+                ? "The page's files did not download. Your club's data is safe on the server. Check the connection."
+                : "The page's files did not download; your saved demo is fine. Check the connection. On a preview, Netlify may ask you to sign in again."}</p>
                 <div className="action-row"><button type="button" className="btn btn-primary" onClick={() => loadFresh()}>Load the latest version</button></div></>
-              : <><p className="small">Something in the demo went wrong. Reload first. If reloading keeps failing, the saved demo data is damaged — reset it to start again from the example club.</p>
-                <div className="action-row">
-                  <button type="button" className="btn btn-primary" onClick={() => window.location.reload()}>Reload</button>
-                  <button type="button" className="btn" data-testid="error-reset" onClick={() => { clearSavedDemo(); window.location.reload() }}>Reset demo data</button>
-                </div></>}
+              : this.props.server
+                // Server mode: the club's data is on the server, and clearing "platypus." keys would also sign the person out.
+                ? <><p className="small">Something on this page went wrong. Your club's data is safe on the server. Reload first. If it keeps failing, share the Details below when you ask for help.</p>
+                  <div className="action-row"><button type="button" className="btn btn-primary" onClick={() => window.location.reload()}>Reload</button></div></>
+                : <><p className="small">Something in the demo went wrong. Reload first. If reloading keeps failing, the saved demo data is damaged — reset it to start again from the example club.</p>
+                  <div className="action-row">
+                    <button type="button" className="btn btn-primary" onClick={() => window.location.reload()}>Reload</button>
+                    <button type="button" className="btn" data-testid="error-reset" onClick={() => { clearSavedDemo(); window.location.reload() }}>Reset demo data</button>
+                  </div></>}
             {/* What to send when asking for help: the page and the error's own message, nothing from the saved data. */}
             <details className="small" data-testid="error-detail"><summary>Details</summary><p className="muted">Page: {page}</p><p className="muted">{this.state.detail}</p></details>
           </section>

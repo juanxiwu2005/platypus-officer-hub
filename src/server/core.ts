@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from "node:crypto"
 import { reducer, reduceServerAction, withOrgSettingsDefaults, type Action } from "../data/store"
 import { seedDemo } from "../data/seed"
+import { newClubPeople, withOwnClubIdentity } from "../data/newClub"
 import { clubDraft } from "../data/settings"
 import { isOfficer, isPresident } from "../data/permissions"
 import { can, isPresidentAs, withPermissionMap, type SeatView } from "../data/capabilities"
@@ -249,5 +250,8 @@ export function newClub(request: CreateRequest | undefined, today: string): NewC
   if (state === start || !state.org.setupCompletedOn) return { ok: false }
   const name = state.org.name.trim()
   if (!name || !/^[a-f0-9-]{36}$/i.test(state.org.inviteCode ?? "")) return { ok: false }
+  // Its own id and no sample school, and no sample contact detail from an older browser's draft (src/data/newClub.ts).
+  state = { ...withOwnClubIdentity(state), people: newClubPeople(state.people) }
   return { ok: true, state, personId: state.viewerId, name, invite: state.org.inviteCode }
 }
+

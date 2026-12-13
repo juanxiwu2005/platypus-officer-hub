@@ -1,18 +1,21 @@
-import { act, cleanup, render, screen, waitFor } from "@testing-library/react"
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { SETTINGS_DRAFTS_KEY, tabSettingsDrafts } from "../../components/settings/draftRecovery"
 import { ServerRoot } from "./ServerRoot"
-import { serverCopy as c } from "./copy"
+import { fill, serverCopy as c } from "./copy"
+import { PENDING_JOIN_KEY } from "./forms"
 
 const fake = vi.hoisted(() => ({
   listener: null as (() => void) | null,
   start: vi.fn(),
+  signOut: vi.fn(async () => {}),
   finishWorkspace: vi.fn(() => ({ sync: { onCreated: vi.fn(), stop: vi.fn() }, state: {} })),
 }))
 
 vi.mock("./auth", () => ({
   createAuth: () => ({
     start: fake.start,
+    signOut: fake.signOut,
     token: async () => "fictional-token-for-tests",
     onSignedOut: (listener: () => void) => {
       fake.listener = listener
@@ -92,5 +95,77 @@ describe("server startup", () => {
     await screen.findByRole("heading", { name: c.recovery.title })
     expect(fetcher).not.toHaveBeenCalled()
     expect(fake.finishWorkspace).not.toHaveBeenCalled()
+  })
+})
+
+// The owner (2026-12-12) opened his club's invite link while signed in as its president, picked a seat and landed on the dashboard
+// with no word: join answered already_member and the club opened silently. A new account must reach the officer onboarding.
+describe("joining from an invite link", () => {
+  const INVITE = "0f1e2d3c-4b5a-4968-8776-655443322110"
+  const seats = { ok: true, club: "Supply Chain Club", seats: [{ personId: "p-vp", name: "Vice president seat", role: "Vice President" }] }
+  const club = {
+    clubId: "club-1", version: 3, personId: "p-pres",
+    state: { org: { name: "Supply Chain Club" }, people: [{ id: "p-pres", roleId: "r-pres" }], roles: [{ id: "r-pres", displayName: "President" }] },
+  }
+  const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status })
+  const pendingSeat = () => {
+    window.localStorage.setItem(PENDING_JOIN_KEY, JSON.stringify({ invite: INVITE, person: "p-vp" }))
+    window.history.replaceState(null, "", `/#/join?invite=${INVITE}&person=p-vp`)
+  }
+
+  it("sends a new account that claimed its seat to the officer onboarding", async () => {
+    fake.start.mockResolvedValue(signedIn)
+    pendingSeat()
+    const joined = { ...club, personId: "p-vp" }
+    const fetcher = vi.fn(async (url: string) => url === "/api/club/join" ? json({ ok: true, snapshot: joined }) : json({ ok: false, reason: "unexpected" }, 500))
+    vi.stubGlobal("fetch", fetcher)
+
+    render(<ServerRoot config={config} />)
+
+    await screen.findByText("Test workspace is ready")
+    expect(window.location.hash).toBe("#/welcome/member/invitation")
+    expect(fake.finishWorkspace).toHaveBeenCalledWith(expect.anything(), joined)
+    expect(window.localStorage.getItem(PENDING_JOIN_KEY)).toBeNull()
+  })
+
+  it("tells an account that is already in the club so, instead of opening the dashboard silently", async () => {
+    fake.start.mockResolvedValue(signedIn)
+    pendingSeat()
+    const fetcher = vi.fn(async (url: string) => url === "/api/club/join"
+      ? json({ ok: false, reason: "already_member", message: "You are already a member of this club." }, 409)
+      : url.startsWith("/api/club/bootstrap") ? json({ ok: true, email: signedIn.email, snapshot: club }) : json({ ok: false }, 500))
+    vi.stubGlobal("fetch", fetcher)
+
+    render(<ServerRoot config={config} />)
+
+    expect((await screen.findByTestId("already-member")).textContent).toBe(fill(c.alreadyMember.body, { club: "Supply Chain Club", role: "President" }))
+    expect(screen.getByRole("heading", { name: fill(c.alreadyMember.title, { club: "Supply Chain Club" }) })).toBeTruthy()
+    expect(fake.finishWorkspace).not.toHaveBeenCalled()
+    expect(window.location.hash).toContain("#/join?invite=")
+    expect(window.localStorage.getItem(PENDING_JOIN_KEY)).toBeNull()
+
+    // Open my club opens the account's own club.
+    fireEvent.click(screen.getByTestId("open-my-club"))
+    await screen.findByText("Test workspace is ready")
+    expect(window.location.hash).toBe("#/")
+  })
+
+  it("signing out from that screen shows the club's seats again for the officer's own account", async () => {
+    fake.start.mockResolvedValueOnce(signedIn).mockResolvedValue({ signedIn: false, email: null, linkError: null, recovery: false, policyVersion: null })
+    pendingSeat()
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => url === "/api/club/join"
+      ? json({ ok: false, reason: "already_member", message: "You are already a member of this club." }, 409)
+      : url.startsWith("/api/club/bootstrap") ? json({ ok: false, reason: "unavailable" }, 503)
+      : url.startsWith("/api/club/seats") ? json(seats) : json({ ok: false }, 500)))
+
+    render(<ServerRoot config={config} />)
+
+    // Without the account's club the screen still says it plainly.
+    expect((await screen.findByTestId("already-member")).textContent).toBe(fill(c.alreadyMember.bodyNoRole, { club: c.alreadyMember.clubFallback }))
+    fireEvent.click(screen.getByTestId("already-member-sign-out"))
+    await screen.findByTestId("join")
+    expect(fake.signOut).toHaveBeenCalledOnce()
+    expect(window.location.hash).toBe(`#/join?invite=${INVITE}`)
+    expect(screen.getByRole("radio", { name: /Vice President/ })).toBeTruthy()
   })
 })

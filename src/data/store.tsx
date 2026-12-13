@@ -51,7 +51,6 @@ import { advanceFundingLines, budgetFor, budgetLinesFor, NEW_BUDGET_LINE, syncBu
 import { attemptLastAt, firstEventChoice, loadOnboardingRecord, rearm, reminderModeChoice, type OnboardingAttempt, type OnboardingRecord } from "../lib/onboardingRecord"
 import { azTime, currentSession, keeper, loadBook, onSessionStart, SITTING_MS, type Book, type Keep, type StudySession } from "../lib/studySession"
 import { FLOW_VERSION } from "../onboarding/record"
-import { onUi, type UiEvent } from "../lib/uiLog"
 import { buildTimeline } from "../lib/timeline"
 import { BUILD_INFO } from "../lib/buildInfo"
 import { normalizeTerms } from "./roleTerms"
@@ -1109,9 +1108,24 @@ function readingsLog(list: unknown) {
   return { items: items.length, club: items.filter(r => r?.kind === "club").length, ids: items.map(r => typeof r?.id === "string" ? r.id.slice(0, 20) : null).slice(0, 12) }
 }
 
+/**
+ * Contact details as the log records them: whether each is filled, never the value. Since 2026-12-12 they are real people's email
+ * addresses, phone numbers and ASU IDs, and the on-device log outlives sign-out (docs/legal/PRIVACY_POLICY.md, Section 13).
+ */
+const CONTACT_KEYS = ["email", "phone", "asuId"] as const
+function withoutContacts(o: unknown): unknown {
+  if (!o || typeof o !== "object" || Array.isArray(o)) return o
+  const r = o as Record<string, unknown>
+  return Object.fromEntries(Object.entries(r).map(([k, v]) => (CONTACT_KEYS as readonly string[]).includes(k) ? [k, typeof v === "string" && v.trim() !== "" ? "[given]" : ""] : [k, v]))
+}
+
 /** The action's arguments as they go into the log. */
 function payloadOf(a: Action): unknown {
   switch (a.type) {
+    // Contact details: filled or not, never their values; the invite code a local preview's save carries is a join secret.
+    case "saveProfile": return slim({ personId: a.personId, ...(a.fieldsOnly ? { fieldsOnly: true } : {}), patch: withoutContacts(a.patch) })
+    case "saveDirectory": return slim({ entries: (Array.isArray(a.entries) ? a.entries : []).map(withoutContacts) })
+    case "saveClubSettings": case "completeSetup": { const { type: _type, ...rest } = a; void _type; const people = Array.isArray(a.draft?.people) ? a.draft.people.map(withoutContacts) : a.draft?.people; return slim({ ...rest, draft: a.draft && { ...a.draft, people } }) }
     case "updateTaskTarget": return { nodeId: a.nodeId, date: a.input.date, message: a.input.message, notifyPersonIds: a.input.notifyPersonIds }
     case "saveTaskWork": return { nodeId: a.nodeId, submit: a.input.submit, revision: a.input.expectedRevision, detailsLength: a.input.details?.length, attachments: a.input.attachments?.map(f => ({ id: f.id, name: f.name, size: f.size })) }
     case "recordReminderBatch": return { via: a.via, candidateIds: a.entries.map(e => e.candidateId), count: a.entries.length }
@@ -1214,11 +1228,11 @@ function beforeOf(s: DemoState, a: Action): unknown {
     case "saveOnboardingChecklist": { const c = s.org.onboardingChecklist, ok = Array.isArray(c?.modules) && c!.modules.every(m => Array.isArray(m?.items)); out = { onboardingModules: ok ? c!.modules.length : 0, onboardingItems: ok ? countItems(c!) : 0 }; break }
     case "saveWorkflow": case "resetWorkflow": out = { eventWorkflow: s.org.eventWorkflow }; break
     case "saveClubSettings": out = { name: s.org.name, mission: s.org.mission, settings: s.org.settings }; break
-    case "saveProfile": out = fields(s.people.find(p => p.id === a.personId), Object.keys(a.patch)); break
+    case "saveProfile": out = withoutContacts(fields(s.people.find(p => p.id === a.personId), Object.keys(a.patch ?? {}))) as object | undefined; break
     // The part saves: only the fields each one writes.
     case "saveClubProfile": out = { name: s.org.name, mission: s.org.mission, goals: s.org.goals, planningNotes: s.org.workspace.planningNotes }; break
     case "saveRoles": out = { roles: s.roles.map(r => ({ id: r.id, displayName: r.displayName, fn: r.fn, holderId: r.holderId, reportsToId: r.reportsToId })), workflowTeams: s.org.workflowTeams, workflowRoleTeams: s.org.workflowRoleTeams }; break
-    case "saveDirectory": out = { people: (Array.isArray(a.entries) ? a.entries : []).map(e => ({ id: e?.id, ...fields(s.people.find(p => p.id === e?.id), ["name", "email", "phone", "asuId"]) })) }; break
+    case "saveDirectory": out = { people: (Array.isArray(a.entries) ? a.entries : []).map(e => withoutContacts({ id: e?.id, ...fields(s.people.find(p => p.id === e?.id), ["name", "email", "phone", "asuId"]) })) }; break
     case "saveClubRules": out = { settings: s.org.settings }; break
     case "savePermissions": out = { permissions: s.org.settings.permissions }; break
     case "saveAvailability": { const p = s.people.find(x => x.id === a.personId); out = p ? { availabilityOverrides: Object.keys(p.availabilityOverrides ?? {}).length } : undefined; break }
@@ -1266,37 +1280,6 @@ export function loggedReducer(root: Root, msg: Msg): Root {
   const app = reduced === root.app || msg.action.type === "reset" || msg.action.type === "replace"
     ? reduced : stampAutomaticActivation(msg.action.type === "completeSetup" ? null : root.app, reduced, msg.at)
   return { app, log: appendLog(root.log, root.app, app, msg.action, msg.at, msg.session) }
-}
-
-/** The same press or event twice within this time is one thing (a double event, React's development double-run). */
-export const UI_REPEAT_MS = 600
-/** A link click already says where it went; the page change that follows within this time is not written again. */
-const LINK_NAV_MS = 2000
-
-/**
- * Append one screen event (src/lib/uiLog.ts) to the same log, same entry shape and numbering.
- * UI entries have no `before` (they change no data) and `applied` is true unless the control was switched off
- * or the answer failed. Noise is folded: an identical event right after the last one is dropped, except a
- * repeated click, which is counted in `payload.repeat` on the first entry. Pure: the caller supplies the time.
- */
-export function appendUiLog(log: LogEntry[], actor: string, ev: UiEvent, at: number, session?: string | null): LogEntry[] {
-  const payload = slim(ev.payload) as Record<string, unknown>
-  const last = log[log.length - 1]
-  if (last && last.type === ev.type && at - last.at <= UI_REPEAT_MS && last.applied === (ev.applied ?? true)) {
-    const { repeat, ...rest } = (last.payload ?? {}) as Record<string, unknown>
-    if (sameJson(rest, payload)) {
-      if (ev.type !== "ui.click") return log
-      return [...log.slice(0, -1), { ...last, payload: { ...rest, repeat: (typeof repeat === "number" ? repeat : 1) + 1 } }]
-    }
-  }
-  if (ev.type === "ui.navigate" && last?.type === "ui.click" && at - last.at <= LINK_NAV_MS) {
-    const pressed = (last.payload ?? {}) as Record<string, unknown>
-    if (pressed.to === payload.to) return log
-    // A button that changed the page ("Continue"): the click entry gets where it led, instead of a second entry.
-    if (pressed.to === undefined && !pressed.external) return [...log.slice(0, -1), { ...last, payload: { ...pressed, to: payload.to } }]
-  }
-  const entry: LogEntry = { seq: (last?.seq ?? 0) + 1, at, actor, type: ev.type, payload, applied: ev.applied ?? true, ...(session ? { session } : {}) }
-  return log.length >= LOG_LIMIT ? [...log.slice(log.length - LOG_LIMIT + 1), entry] : [...log, entry]
 }
 
 /* ───────────── Export (A7c) ───────────── */
@@ -1447,8 +1430,6 @@ interface StoreValue {
   testTool: (request: TestToolRequest) => Promise<TestToolResult>
   /** The interaction log as it is right now, oldest first (read at call time, so it is never stale). */
   getLog: () => LogEntry[]
-  /** Record one screen event into the log (the page listener and components use `emitUi`, which ends up here). */
-  logUi: (e: UiEvent) => void
   /** "Export my data": record the export, then download the file with everything up to and including it. */
   exportData: () => void
 }
@@ -1664,13 +1645,6 @@ export function StoreProvider({ children, initial, initialLog, remote }: { child
   }, [held, storageUnchanged, sessionAt, persistApp, commit, remote])
   const getState = useCallback(() => rootRef.current!.app, [])
   const saveProblem = useCallback((): SaveProblem => conflict.current ? "other-tab" : held || !saved.current.app ? "storage" : null, [held])
-  const logUi = useCallback((e: UiEvent) => {
-    const r = rootRef.current!
-    const at = Date.now()
-    const log = appendUiLog(r.log, r.app.viewerId, e, at, sessionAt(at))
-    if (log !== r.log) commit({ app: r.app, log })
-  }, [commit, sessionAt])
-  useEffect(() => onUi(logUi), [logUi])
   const getLog = useCallback(() => rootRef.current!.log, [])
   const downloadCurrent = useCallback(() => {
     if (exporting.current) return
@@ -1707,10 +1681,7 @@ export function StoreProvider({ children, initial, initialLog, remote }: { child
         if (exportEpoch.current === epoch) setExportingData(false)
       })
   }, [remote])
-  const exportData = useCallback(() => {
-    logUi({ type: "ui.export", payload: { entries: rootRef.current!.log.length + 1 } })
-    downloadCurrent()
-  }, [logUi, downloadCurrent])
+  const exportData = useCallback(() => { downloadCurrent() }, [downloadCurrent])
   const resetHere = useCallback((): boolean => {
     if (held || !storageUnchanged(true)) return false
     void clearLocalDocs(); rearm(); dispatch({ type: "reset" })
@@ -1744,7 +1715,7 @@ export function StoreProvider({ children, initial, initialLog, remote }: { child
   const automaticReminders = useAutomaticReminders(root.app, held || !!remote, getState, tryDispatch, automaticNow)
   // The log is left out of the value on purpose: a click must not re-render every screen that reads the store.
   const serverBacked = !!remote
-  const value = useMemo(() => ({ state: root.app, serverBacked, persistenceFailed, automaticReminders, dispatch, tryDispatch, confirmDispatch, tryCommitPlan, trySave, confirmSave, registerSettingsSave, saveProblem, getState, reset, testTool, getLog, logUi, exportData }), [root.app, serverBacked, persistenceFailed, automaticReminders, dispatch, tryDispatch, confirmDispatch, tryCommitPlan, trySave, confirmSave, registerSettingsSave, saveProblem, getState, reset, testTool, getLog, logUi, exportData])
+  const value = useMemo(() => ({ state: root.app, serverBacked, persistenceFailed, automaticReminders, dispatch, tryDispatch, confirmDispatch, tryCommitPlan, trySave, confirmSave, registerSettingsSave, saveProblem, getState, reset, testTool, getLog, exportData }), [root.app, serverBacked, persistenceFailed, automaticReminders, dispatch, tryDispatch, confirmDispatch, tryCommitPlan, trySave, confirmSave, registerSettingsSave, saveProblem, getState, reset, testTool, getLog, exportData])
   const shown: StorageNotice | null = notice?.kind === "storage_conflict" ? notice : saveFailed ? { kind: "save_failed" } : notice
   return <StoreContext.Provider value={value}>
     {exportingData && remote && <div role="status" className="save-status">Preparing your export…</div>}

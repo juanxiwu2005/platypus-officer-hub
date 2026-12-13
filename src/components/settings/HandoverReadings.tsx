@@ -13,7 +13,6 @@ import { sameJson } from "../../lib/sameJson"
  * `saveHandoverReadings`; a row's Edit form saves on Save. Undo walks back the last 30 saved versions made here, like the onboarding
  * checklist. When the saved list changes from outside (Reset demo, an import), the editor takes it and clears its Undo history.
  * In Settings it lives inside the "Read the documents" step. The readings gate handover step 2.
- * Club text never reaches the research log: rows and buttons carry fixed `data-log-name`s, and links `data-log-href="omit"`.
  * Loaded lazily inside the Settings chunk (entry budget).
  */
 
@@ -142,15 +141,15 @@ export default function HandoverReadings() {
       {list.map((r, i) => <li key={r.id} className="hr-row" data-testid="handover-reading-row" data-reading-id={r.id}>
         {editing && !editing.isNew && editing.id === r.id ? form(editing) : <>
           <span className="hr-main">
-            <a href={r.url} target="_blank" rel="noopener noreferrer" aria-label={`${r.title} (opens in a new tab)`} data-log-name="Handover reading link" data-log-href="omit">{r.title}</a>
+            <a href={r.url} target="_blank" rel="noopener noreferrer" aria-label={`${r.title} (opens in a new tab)`}>{r.title}</a>
             <span className={`tag${r.kind === "club" ? " accent" : ""}`}>{r.kind === "club" ? "Club" : "School"}</span>
             {r.why && <span className="hr-why">{r.why}</span>}
           </span>
           <span className="hr-actions">
-            <button type="button" id={rowId(r.id, "up")} className="btn small btn-quiet" aria-label={`Move up: ${r.title}`} data-log-name="Move reading up" disabled={i === 0} onClick={() => move(i, -1)}>↑</button>
-            <button type="button" id={rowId(r.id, "down")} className="btn small btn-quiet" aria-label={`Move down: ${r.title}`} data-log-name="Move reading down" disabled={i === list.length - 1} onClick={() => move(i, 1)}>↓</button>
-            <button type="button" id={rowId(r.id, "edit")} className="btn small" aria-label={`Edit: ${r.title}`} data-log-name="Edit reading" onClick={() => startEdit(r)}>Edit</button>
-            <button type="button" className="btn small" aria-label={`Remove: ${r.title}`} data-log-name="Remove reading" disabled={list.length <= 1} onClick={() => remove(i)}>Remove</button>
+            <button type="button" id={rowId(r.id, "up")} className="btn small btn-quiet" aria-label={`Move up: ${r.title}`} disabled={i === 0} onClick={() => move(i, -1)}>↑</button>
+            <button type="button" id={rowId(r.id, "down")} className="btn small btn-quiet" aria-label={`Move down: ${r.title}`} disabled={i === list.length - 1} onClick={() => move(i, 1)}>↓</button>
+            <button type="button" id={rowId(r.id, "edit")} className="btn small" aria-label={`Edit: ${r.title}`} onClick={() => startEdit(r)}>Edit</button>
+            <button type="button" className="btn small" aria-label={`Remove: ${r.title}`} disabled={list.length <= 1} onClick={() => remove(i)}>Remove</button>
           </span>
         </>}
       </li>)}

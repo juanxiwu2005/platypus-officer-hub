@@ -6,7 +6,7 @@ import { getWorkflowTemplate, instantiateWorkflowTemplate, STANDARD_WORKFLOW_TEM
 import { createDisplayMilestoneGraph } from "../engine/workflowMilestones"
 import { isAsuStep } from "../engine/workflowPolicy"
 import { clubDraft, type ClubDraft } from "../data/settings"
-import { blankPerson, demoEmail, DUTY_TEMPLATES } from "../data/structure"
+import { blankPerson, DUTY_TEMPLATES } from "../data/structure"
 import { reducer, type Action } from "../data/store"
 import { planReminderDigests, prepareReminderDigest } from "../reminders/digest"
 import { reminderBatchContext } from "../reminders/deliveryContracts"
@@ -31,7 +31,7 @@ function draft(s: DemoState, prefix = "c"): ClubDraft {
     [`${prefix}-adv`, "Faculty Advisor", "advisor", null],
   ]
   const roles: Role[] = rows.map(([id, displayName, fn, who], i) => ({ id, displayName, fn, holderId: who ? `p-${id}` : null, reportsToId: i ? `${prefix}-pres` : null, duties: DUTY_TEMPLATES[fn] }))
-  const people = rows.filter(([, , , who]) => who).map(([id, , , who]) => ({ ...blankPerson(`p-${id}`, id, who!), email: demoEmail(who!) }))
+  const people = rows.filter(([, , , who]) => who).map(([id, , , who]) => ({ ...blankPerson(`p-${id}`, id, who!), email: `${who!.toLowerCase().replace(/\s+/g, ".")}@example.org` }))
   return { name: "Fictional Robotics Guild", mission: "Build and race small robots together.", goals: [], roles, people, workspace: s.org.workspace }
 }
 const setup = (): Extract<Action, { type: "completeSetup" }> => ({ type: "completeSetup", draft: draft(seedDemo(undefined, "v2")), event: null, date: "", inviteCode: INVITE, reminderMode: "auto_email" })

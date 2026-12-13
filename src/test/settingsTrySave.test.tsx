@@ -34,11 +34,11 @@ describe("trySave", () => {
   it("says 'invalid' with the field's message, not a storage failure (S4)", () => {
     open()
     let result: ReturnType<typeof api.trySave> | undefined
-    act(() => { result = api.trySave({ type: "saveDirectory", entries: [{ id: "maya", email: "maya@gmail.com" }] }) })
-    expect(result).toEqual({ ok: false, reason: "invalid", message: "Maya Chen: use an example.org demo email." })
+    act(() => { result = api.trySave({ type: "saveDirectory", entries: [{ id: "maya", email: "maya@gmail" }] }) })
+    expect(result).toEqual({ ok: false, reason: "invalid", message: "Maya Chen: enter a valid email address." })
     // tryDispatch keeps its old answer for other callers: false for both kinds of failure.
     let old: boolean | undefined
-    act(() => { old = api.tryDispatch({ type: "saveDirectory", entries: [{ id: "maya", email: "maya@gmail.com" }] }) })
+    act(() => { old = api.tryDispatch({ type: "saveDirectory", entries: [{ id: "maya", email: "maya@gmail" }] }) })
     expect(old).toBe(false)
   })
   it("says 'storage' when the browser refuses the write, and keeps the on-screen data", () => {

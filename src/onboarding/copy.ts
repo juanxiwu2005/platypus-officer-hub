@@ -7,13 +7,13 @@
 export const onboardingCopy = {
   // shell
   exit: "Exit", back: "Back", next: "Continue", skip: "Skip for now", progress: "Walkthrough progress", enterHint: "to continue",
-  sections: { club: "Club", team: "Team", invite: "Preview" },
-  demo: "Demo", demoNote: "Fictional data. It stays in this browser.",
+  sections: { club: "Club", team: "Team", invite: "Invite" },
+  demo: "Demo",
   // welcome gate (OB-03)
   welcomeTitle: "Welcome to Platypus", welcomeLead: "Your club's chief of staff.",
   welcomeBody: "Set up your club in about 3 minutes.",
   start: "Start walkthrough", explore: "Explore the sample club",
-  // founder flow (ob-7): name, mission, start, work groups, who does what, invite, ready. firstEvent is kept for the phase 2 tour (not shown in setup).
+  // founder flow (ob-7): name, mission, start, teams (called work groups up to 2026-12-12), who does what, invite, ready. firstEvent is kept for the phase 2 tour (not shown in setup).
   founder: {
     // ob-7 (2026-12-02): one question per screen. Club: name, then mission.
     name: {
@@ -32,30 +32,29 @@ export const onboardingCopy = {
     },
     start: {
       title: "How should we start your team?",
-      standard: "Standard officers", standardNote: "6 roles, 4 work groups",
+      standard: "Standard officers", standardNote: "6 roles, 4 teams",
       constitution: "Import your constitution", constitutionNote: "AI reads the officer titles",
       solo: "Just me for now", soloNote: "Add roles later",
     },
     groups: {
-      title: "Name your work groups.", name: "Work group name", add: "+ Work group", remove: "Remove", newGroup: "New group",
+      title: "Name your teams.", name: "Team name", add: "+ Team", remove: "Remove", newGroup: "New team",
     },
     constitution: {
-      open: "Import roles from your constitution", sample: "Use sample", upload: "Upload a file", paste: "Paste text",
+      open: "Import roles from your constitution", upload: "Upload a file", uploadHint: "PDF, Word (.docx), .txt or .md", paste: "Paste text",
       reading: "Reading officer titles…", aiFailed: "AI is unavailable, so this was read in your browser. Check each line.",
       lead: "AI suggests roles from it and does not keep the text.",
-      leadMore: "A copy stays in this browser. PDF, Word (.docx), .txt or .md.", leadLabel: "How your text is used",
-      recommended: "Recommended", fictional: "Fictional example only",
-      pasteLabel: "Constitution text", pasteUse: "Use this text", pasteFictional: "Fictional text only. Never paste a real constitution or member details.",
+      leadMore: "This browser keeps the text only until you finish setup. Then Platypus keeps just the roles.", leadLabel: "How your text is used",
+      pasteLabel: "Constitution text", pasteUse: "Use this text", pasteNote: "Paste the sections on officer roles and remove names and personal information.",
       words: "words ready", remove: "Remove", fileLabel: "Constitution file", reading2: "Reading duties…", retry: "Try AI again",
       suggested: "Suggested by AI. Check each line.", suggestedGaps: "Suggested by AI. Some duties use standard text. Edit them.", aiOff: "AI is off, so this was read in your browser. Check each line.",
       noTitles: "No officer titles were found. These are standard roles: edit them or add your own.",
-      sampleName: "Sample constitution (fictional).txt", pastedName: "Pasted constitution.txt", tooShort: "Add a little more text: at least a sentence or two.",
+      pastedName: "Pasted constitution.txt", tooShort: "Add a little more text: at least a sentence or two.",
       tooLong: "This document is very long. Paste the sections about officers and departments.", unreadable: "This file could not be read.",
     },
     team: {
       title: "Who does what?", role: "Role", officer: "Officer name", you: "Your name", example: "e.g. Alexander", noName: "No name yet", youTag: "you",
-      reportsTo: "Reports to", nobody: "Nobody (top)", group: "Work group", addUnder: "+ Role under {role}", add: "+ Role", remove: "Remove",
-      nextRole: "Next role", sample: "Use sample names", chart: "Your club's organization chart", editing: "Selected role",
+      reportsTo: "Reports to", nobody: "Nobody (top)", group: "Team", addUnder: "+ Role under {role}", add: "+ Role", remove: "Remove",
+      nextRole: "Next role", chart: "Your club's organization chart", editing: "Selected role",
       newRole: "New role", sameName: "Each officer needs a different name.",
       suggested: "AI suggested roles.", use: "Use these suggestions",
       // Continue on this screen creates the club (ob-7; Start workspace up to ob-6). Stored values stay "start-workspace" / "keep-demo".
@@ -87,8 +86,11 @@ export const onboardingCopy = {
       subject: "Preview officer setup for {club}", message: "Preview {club} officer setup in the browser profile where the club was set up: {link}",
       emailBody: "Subject: Preview officer setup for {club}\n\nHi everyone,\n\nThis link previews {club} officer setup in the browser profile where the club was set up. Open it there to try the steps.\n{link}\n\n{name}",
       chatBody: "Preview {club} officer setup in the browser profile where the club was set up: {link}",
+      // Settings › People & teams on the server (2026-12-12): the same link is a real invitation, so say who can use it.
+      serverLinkLabel: "Invite link",
+      serverLinkNote: "Anyone with this link can join {club}. Each officer opens it, picks their own position and signs in with their own email. Share it only with your officers.",
     },
-    ready: { title: "{club} is ready.", roles: "roles", groups: "work groups", named: "officers named", today: "Go to Reminders", preview: "See what your officers will see" },
+    ready: { title: "{club} is ready.", roles: "roles", groups: "teams", named: "officers named", today: "Go to Reminders" },
   },
   // member preview (OB-07, OB-08): Invitation (with name and email since ob-6), Reminders, Done (Busy weeks removed 2026-12-05)
   member: {

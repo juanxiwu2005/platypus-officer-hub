@@ -80,7 +80,9 @@ describe("OB-09 guard", () => {
     expect(team).toContain("if (confirmed) await backUpWorkspace(archive)")
     expect(team.indexOf("await backUpWorkspace(archive)")).toBeLessThan(team.indexOf("tryDispatch(create)"))
     expect(team).toMatch(/recordSetup\("start-workspace"\)/)
-    expect(read("onboarding/founder/team/finish.ts")).toMatch(/fillEmails\(team\.people\)/)
+    // Officers keep a blank email until they join: no address is made up from their names (2026-12-12).
+    expect(read("onboarding/founder/team/finish.ts")).toMatch(/people: team\.people/)
+    expect(read("onboarding/founder/team/finish.ts")).not.toMatch(/fillEmails|example\.org/)
   })
   it("has Invite send nothing and open nothing: the message and the link are only copied (ob-7)", () => {
     const invite = read("onboarding/founder/Invite.tsx")

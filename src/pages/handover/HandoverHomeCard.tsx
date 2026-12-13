@@ -26,7 +26,7 @@ function NextOfficerCard() {
   const n = currentHandoverStep(handoverSteps(state, roleId)) + 1
   return <section className="card lp-home" aria-label="Your handover" data-testid="handover-home-card">
     <p className="lp-home-text"><b>{`You are taking over ${role}`}</b><span className="muted">{` · Step ${n} of ${HANDOVER_STEP_IDS.length}`}</span></p>
-    <Link className="btn btn-primary small" to={`/handoff/${encodeURIComponent(roleId)}`} aria-label={`Continue your ${role} handover`} data-log-name="handover-card-continue">Continue</Link>
+    <Link className="btn btn-primary small" to={`/handoff/${encodeURIComponent(roleId)}`} aria-label={`Continue your ${role} handover`}>Continue</Link>
   </section>
 }
 
@@ -71,7 +71,7 @@ function LeadCard() {
     </ul>}
     {/* Below the rows, so the heading keeps its line on a phone. One link to the board, counting the rows not shown. */}
     <p className="hp-home-foot">
-      <Link to="/handoff" data-testid="handover-lead-all" data-log-name="handover-card-all">{more > 0 ? `All handovers (${more} more)` : "All handovers"}</Link>
+      <Link to="/handoff" data-testid="handover-lead-all">{more > 0 ? `All handovers (${more} more)` : "All handovers"}</Link>
     </p>
   </section>
 }
@@ -82,11 +82,10 @@ function LeadRow({ a, slot, onAct }: { a: MyHandoverAction; slot: (el: HTMLEleme
   // A name row's line ("You: name the next officer") repeats its button, so only We talked and Confirm rows have one.
   const line = a.step === "name" ? null : handoverLine(state, handoverSteps(state, a.roleId)).text
   const to = `/handoff/${encodeURIComponent(a.roleId)}`
-  // The board's row action; each accessible name starts with the button's text and adds the role. The role's name is club-typed
-  // text (Settings), so the interaction log records a fixed name instead (data-log-name).
-  const action = a.step === "name" ? <Link ref={slot} className="btn small btn-primary" to={to} aria-label={`Name… the next ${role}`} data-log-name="handover-card-name">Name…</Link>
-    : a.step === "meet" ? <button ref={slot} type="button" className="btn small btn-primary" aria-label={`We talked: ${role}`} data-log-name="handover-card-met" onClick={() => onAct({ kind: "meetDone", roleId: a.roleId })}>We talked</button>
-    : a.step === "handover" ? <button ref={slot} type="button" className="btn small btn-primary" aria-label={`Confirm the handover: ${role}`} data-log-name="handover-card-confirm" onClick={() => onAct({ kind: "complete", roleId: a.roleId })}>Confirm the handover</button>
+  // The board's row action; each accessible name starts with the button's text and adds the role.
+  const action = a.step === "name" ? <Link ref={slot} className="btn small btn-primary" to={to} aria-label={`Name… the next ${role}`}>Name…</Link>
+    : a.step === "meet" ? <button ref={slot} type="button" className="btn small btn-primary" aria-label={`We talked: ${role}`} onClick={() => onAct({ kind: "meetDone", roleId: a.roleId })}>We talked</button>
+    : a.step === "handover" ? <button ref={slot} type="button" className="btn small btn-primary" aria-label={`Confirm the handover: ${role}`} onClick={() => onAct({ kind: "complete", roleId: a.roleId })}>Confirm the handover</button>
     : null
   return <li className="hp-home-row" data-testid={`handover-lead-row-${a.roleId}`}>
     <span className="hp-home-role">{role}</span>

@@ -38,7 +38,7 @@ test("an earlier day is cleared, the link opened twice keeps both sessions; Star
   await expect(page.locator("main h1")).toHaveText("Tasks")
   await page.getByRole("combobox", { name: "Task scope" }).selectOption({ label: "Team tasks" })
 
-  // Session 2: the link opened again; setup to the end, then the officer preview and Exit.
+  // Session 2: the link opened again; setup to the end, then Exit on Ready.
   await page.goto("/#/start")
   await h1(page, c.founder.name.title)
   await page.getByLabel(c.founder.name.field).fill("Fictional Heron Club")
@@ -54,8 +54,7 @@ test("an earlier day is cleared, the link opened twice keeps both sessions; Star
   await next()
   await h1(page, c.founder.invite.title)
   await next()
-  await page.getByRole("button", { name: c.founder.ready.preview }).click()
-  await expect(page).toHaveURL(/#\/welcome\/member\/invitation$/)
+  await expect(page).toHaveURL(/#\/welcome\/founder\/ready$/)
   await page.getByRole("button", { name: c.exit, exact: true }).click()
   await expect(page.locator("main h1")).toHaveText("Reminders")
 
@@ -79,13 +78,12 @@ test("an earlier day is cleared, the link opened twice keeps both sessions; Star
   // both sessions are in the file, each entry tagged; yesterday's entries are not (only counted)
   expect(file.onboarding.attempts.map((a: { sessionId: string }) => a.sessionId)).toEqual([first.id, second.id])
   const log = file.interactionLog.entries as { seq: number; session?: string; type: string; payload: Record<string, unknown> }[]
-  const scope = log.find(e => e.type === "ui.change" && e.payload.name === "Task scope")
-  expect(scope?.session).toBe(first.id)
   expect(log.find(e => e.type === "completeSetup")?.session).toBe(second.id)
   expect(log.filter(e => e.session === first.id)).toHaveLength(first.entries)
   expect(log.filter(e => e.session === second.id)).toHaveLength(second.entries)
   expect(JSON.stringify(file)).not.toContain("Yesterday ")
-  expect(log[0].seq).toBe(OLD + 1)                     // numbering goes on; the 49 missing numbers were the 6-hour clean-up, not the cap
+  // The 49 missing numbers were the 6-hour clean-up, not the cap. (Screen events are no longer logged since the launch cleanup,
+  // 2026-12-12, so whether numbering restarts depends on which data actions ran before the link; the cap count is what matters.)
   expect(file.interactionLog.droppedEarlier).toBe(0)
   // the CSV: Arizona time next to UTC, the session column, seconds since each session began
   const rows = toRows(file)
