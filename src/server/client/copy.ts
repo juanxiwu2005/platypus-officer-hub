@@ -33,6 +33,13 @@ export const serverCopy = {
     mustAgree: "Tick the box to agree to the Privacy Policy before you create an account.",
   },
   privacy: "Privacy Policy",
+  policyUpdate: {
+    title: "Our Privacy Policy changed",
+    body: "We updated the Privacy Policy. Read it and tick the box to keep using Platypus.",
+    submit: "Continue",
+    busy: "Saving…",
+    mustAgree: "Tick the box to agree to the updated Privacy Policy.",
+  },
   confirm: {
     title: "Check your email",
     body: "We sent a confirmation link to {email}. Open it to finish creating your account.",

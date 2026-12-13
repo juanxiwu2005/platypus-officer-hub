@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { SETTINGS_DRAFTS_KEY, tabSettingsDrafts } from "../../components/settings/draftRecovery"
 import { ServerRoot } from "./ServerRoot"
+import { PRIVACY_POLICY_VERSION } from "./consent"
 import { fill, serverCopy as c } from "./copy"
 import { PENDING_JOIN_KEY } from "./forms"
 
@@ -9,6 +10,7 @@ const fake = vi.hoisted(() => ({
   listener: null as (() => void) | null,
   start: vi.fn(),
   signOut: vi.fn(async () => {}),
+  acceptPolicy: vi.fn(async (_acceptance: unknown) => null as string | null),
   finishWorkspace: vi.fn(() => ({ sync: { onCreated: vi.fn(), stop: vi.fn() }, state: {} })),
 }))
 
@@ -16,6 +18,7 @@ vi.mock("./auth", () => ({
   createAuth: () => ({
     start: fake.start,
     signOut: fake.signOut,
+    acceptPolicy: fake.acceptPolicy,
     token: async () => "fictional-token-for-tests",
     onSignedOut: (listener: () => void) => {
       fake.listener = listener
@@ -31,7 +34,7 @@ vi.mock("./Workspace", () => ({
 }))
 
 const config = { url: "https://fictional.supabase.co", publishableKey: "sb_publishable_test" }
-const signedIn = { signedIn: true, email: "member@example.test", linkError: null, recovery: false }
+const signedIn = { signedIn: true, email: "member@example.test", linkError: null, recovery: false, policyVersion: PRIVACY_POLICY_VERSION as string | null }
 const boot = (snapshot: unknown) => new Response(JSON.stringify({ ok: true, email: signedIn.email, snapshot }))
 
 afterEach(() => {
@@ -95,6 +98,36 @@ describe("server startup", () => {
     await screen.findByRole("heading", { name: c.recovery.title })
     expect(fetcher).not.toHaveBeenCalled()
     expect(fake.finishWorkspace).not.toHaveBeenCalled()
+  })
+
+  it.each([["an older version", "1.0"], ["no stored version", null]])("asks an account with %s to accept the current Privacy Policy before opening its club", async (_label, stored) => {
+    let version: string | null = stored
+    fake.start.mockImplementation(async () => ({ ...signedIn, policyVersion: version }))
+    fake.acceptPolicy.mockImplementation(async acceptance => { version = (acceptance as { privacy_policy_version: string }).privacy_policy_version; return null })
+    const fetcher = vi.fn(async () => boot({ clubId: "fictional-club" }))
+    vi.stubGlobal("fetch", fetcher)
+
+    render(<ServerRoot config={config} />)
+
+    await screen.findByRole("heading", { name: c.policyUpdate.title })
+    expect(fetcher).not.toHaveBeenCalled()
+    expect(fake.finishWorkspace).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByTestId("agree-privacy"))
+    fireEvent.submit(screen.getByTestId("policy-update"))
+    await screen.findByText("Test workspace is ready")
+    expect(fake.acceptPolicy).toHaveBeenCalledTimes(1)
+    expect(version).toBe(PRIVACY_POLICY_VERSION)
+  })
+
+  it("does not ask an account that accepted the current version", async () => {
+    fake.start.mockResolvedValue(signedIn)
+    vi.stubGlobal("fetch", vi.fn(async () => boot({ clubId: "fictional-club" })))
+
+    render(<ServerRoot config={config} />)
+
+    await screen.findByText("Test workspace is ready")
+    expect(screen.queryByTestId("policy-update")).toBeNull()
+    expect(fake.acceptPolicy).not.toHaveBeenCalled()
   })
 })
 
