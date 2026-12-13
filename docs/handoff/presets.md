@@ -1,6 +1,6 @@
 # Handoff: preset event workflows
 
-Owner: Claude thread "Preset workflow templates" (2026-12-12). Approved by Juanxi (he chose to add them to Platypus); he later asked that every preset task be owned by its team lead.
+Owner: Claude thread "Preset workflow templates" (2026-12-12). Approved by Juanxi ("加进 Platypus"); he later asked that every preset task be owned by its team lead.
 
 ## What changed
 
@@ -18,7 +18,7 @@ Four preset custom workflows now appear in every club's template list next to th
 - Every task sets `teamDefaultOwner: true` and no `ownerRoleId`, so its team lead owns it. `estDays` is kept.
 - School deadlines (registry, food compliance, purchase request) keep their rule anchors and `ruleIds`; other tasks sit on deadline groups.
 - Presets are read in at read time, like the standard template, until a club saves its own copy (same id wins).
-- Research and design notes: the Claude Doc with the preset workflow draft (Chinese title), https://claude.ai/artifact/DRoVQb6SKFVMmjB7mXdnUt (private to Juanxi).
+- Research and design notes: Claude Doc "Platypus 预设活动工作流模板草稿".
 
 ## Files touched
 
@@ -43,12 +43,3 @@ Four preset custom workflows now appear in every club's template list next to th
 
 - `git merge-tree` against origin/fix/batch1-pre-study-fixes at 991e031 showed no conflicts. That branch changed `workflowTemplates.ts`, `teamTaskOwner.ts` and `types.ts` in other places. After merging, rerun the full vitest suite.
 - Open choice left to Juanxi: whether presets should sit in the "Platypus preset" group in the Settings picker.
-
-## Integration decision (December 13, 2026, Claude integrator)
-
-Not merged. Codex's commit `fa48a57` built the same four presets with the same names in
-`src/components/workflowLibrary/eventPresets.ts` ("Use preset: …" in Settings → Event workflows creates an editable draft that
-uses event team leads). Juanxi's rule for overlapping work is to keep the ChatGPT/Codex version, so this branch's read-time
-templates (`src/data/workflowPresetTemplates.ts`) were left out to avoid two copies of each preset. The held version stays on
-`claude/held-presets` for reference; its task lists (18 to 36 tasks each, with ASU rule anchors) can be compared with Codex's if
-Juanxi wants more detail in the presets later.
