@@ -7,7 +7,7 @@
 export const onboardingCopy = {
   // shell
   exit: "Exit", back: "Back", next: "Continue", skip: "Skip for now", progress: "Walkthrough progress", enterHint: "to continue",
-  sections: { club: "Club", team: "Team", invite: "Preview" },
+  sections: { club: "Club", team: "Team", invite: "Invite" },
   demo: "Demo", demoNote: "Fictional data. It stays in this browser.",
   // welcome gate (OB-03)
   welcomeTitle: "Welcome to Platypus", welcomeLead: "Your club's chief of staff.",
