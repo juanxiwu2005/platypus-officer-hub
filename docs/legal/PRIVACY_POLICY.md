@@ -1,6 +1,6 @@
 # Platypus Privacy Policy
 
-**Version 1.0 · Effective December 12, 2026**
+**Version 1.1 · Effective December 13, 2026**
 
 This document has three parts: **Part A, Privacy Policy** (what we collect and why), **Part B, Data Sharing Policy** (who receives what) and **Part C, Data Privacy and Handling Policy** (how we protect, keep and delete data), together "this policy." Boxes marked **What this means for you** are plain-language notes; the section text is what counts.
 
@@ -10,12 +10,12 @@ This document has three parts: **Part A, Privacy Policy** (what we collect and w
 2. **Demo mode keeps your club in your browser; account mode stores it on our servers** (Supabase, United States) so your officers can share one copy. Even in demo mode, AI features and the meeting-time finder send the data they need through our server.
 3. **What we collect:** your account details, the profile and club information you and other officers enter, files and Playbook content, and limited technical data.
 4. **Officers enter information about other people.** If your club added you to a seat, your name, role and contact details are in Platypus even if you never signed up. You can ask us to see, fix or delete them.
-5. **Who sees what.** Current officers see each other's names, roles, email and phone; your career goal, interests and calendar link are hidden from others. Invite-link holders see names in unclaimed seats. Platypus Hub can access stored data to run Platypus.
-6. **AI features send club information to ASU AIR**, an AI service run by ASU Research Computing: names, roles, tasks, extension-request reasons and, for the person asking, their own career goal and interests. Email addresses are not sent. We do not train AI models, and we do not yet know how long ASU AIR keeps requests.
+5. **Who sees what.** Current officers see each other's names, roles, email and phone; your career goal, interests and calendar link are hidden from others. Invite-link holders see names in unclaimed seats. Platypus Hub can access stored data to run Platypus, and reads answers that members report as wrong, from every club (Section 4.7).
+6. **AI features send your club's information to ASU AIR**, an AI service run by ASU Research Computing, so the answers are about your club. This is on for **every club, including real clubs**: each time someone uses the Ask panel, event review, handbook draft or command bar, the AI receives what that person can see in your club, including officers' names and roles, tasks, events, extension-request reasons and the asker's own career goal and interests. Email addresses and phone numbers are not sent. **We have no data processing agreement with ASU**, we do not train AI models, and we do not yet know how long ASU AIR keeps requests (Section 6).
 7. **Research, learning and sharing: please read Section 7.** We use your club's Playbook content and other information, with names and contact details removed, to improve Platypus, study and teach about student organizations, and publish what we learn (for example in the honors thesis, papers, open datasets and templates for other clubs), including Playbook content never shared to the community library. You can opt out of future use.
 8. **Outside Platypus, we do not publish your identifiable personal data or use it for human-subjects research without your separate, optional consent** under a protocol approved, or determined exempt, by an Institutional Review Board. Ticking the sign-up box is not that consent.
 9. **The community library is shared across clubs.** If your President shares an answer and our reviewer approves it, every signed-in Platypus user can read it without your club's name, and it stays after your club leaves unless withdrawn. Emails and phone numbers are masked automatically; names are not, so the reviewer declines answers that name people.
-10. **No sale, no ads, no tracking cookies.** Your browser keeps some Platypus data, including an on-device activity log, after you sign out; clear site data on shared computers.
+10. **No sale, no ads, no third-party analytics, no tracking cookies.** The emails our code sends carry no tracking pixels or tracked links. An **optional product pilot**, off unless you opt in and only in test clubs we enrol, measures which parts of Platypus you use and for roughly how long, under codes instead of names (Section 4.6). Your browser keeps some Platypus data, including an on-device record of the changes you make, after you sign out; clear site data on shared computers.
 11. **Your rights.** Download your data with **Settings > Export my data**. Email privacy@platypushub.com to correct or delete data, withdraw community content or opt out of research; we answer within 30 days. If a breach affects you, we notify you as the law requires (within 45 days under Arizona law).
 12. **Accepting and changes.** To create an account you must be at least 18, or at least 13 with a parent's or guardian's permission, and tick a box at sign-up; we keep the version and time with your account. For material changes we ask you again, and data you gave earlier stays under the earlier terms unless you agree.
 
@@ -115,6 +115,8 @@ When you create your account, **we store the policy version and the time you tic
 
 Visiting the website or using demo mode does not grant the Section 7 licenses.
 
+**When the policy changes materially,** the next time you open Platypus while signed in we show a screen with the same kind of unticked box and a link to the new version, and you continue only after you tick it (or you can sign out). We store the new version and time with your account the same way. If you had allowed reminder emails (Section 14) under the earlier version, your choice is kept and recorded again under the new version.
+
 ## 4. Information we collect
 
 We collect only what Platypus needs: from you, from other officers about you, and automatically.
@@ -150,7 +152,9 @@ Platypus also **creates planning aids from club activity**, such as a workload b
 | AI usage records | Netlify logs | Cost and abuse control. Feature, model, token counts, timing and outcome; **not** your question or the reply |
 | Error logs | Netlify logs | Fixing bugs; an error can occasionally include part of the data being processed |
 | Audit records | Our database | Who saved what kind of change, and when |
-| On-device activity log | Your browser only | A study log (Section 13), kept on your device unless you export it |
+| On-device change log | Your browser only | A record of the changes you make (Section 13), kept on your device unless you export it |
+| Email delivery records | Our database | Whether our email provider accepted each assignment, reminder or invitation email, with its reference (Section 14) |
+| Optional product pilot measurements | Our database, only if you opt in | Which parts of Platypus you use and for about how long (Section 4.6) |
 
 ### 4.4 Calendars and Google Drive
 
@@ -159,13 +163,26 @@ Platypus also **creates planning aids from club activity**, such as a workload b
 
 ### 4.5 What we do not collect
 
-Platypus's own code sets no cookies and uses no third-party analytics, advertising, error-tracking or session-replay tools. We do not collect payment card data, precise location, biometric data or Social Security numbers, or fingerprint devices. (Netlify sets its own cookie on password-protected preview sites.)
+Platypus's own code sets no cookies and uses no third-party analytics, advertising, error-tracking or session-replay tools. We do **not** record what you type, your keystrokes, mouse movements or screen, and the emails our code sends contain no tracking pixels or tracked links, so we do not know whether you open them or click their links. We do not collect payment card data, precise location, biometric data or Social Security numbers, or fingerprint devices. (Netlify sets its own cookie on password-protected preview sites.)
 
-**Optional product pilot.** Members of enrolled test clubs can opt in through My preferences. The pilot measures which sections they use, approximate visible and active time, and the timing and count of selected saved actions. The operator can see pseudonymous reports and download the rows. The pilot uses a 90-day window and withdrawing removes stored usage samples and future pilot access to that member's operation records. The business audit remains available for operating the service. The pilot controls are separate from the research participation described in Section 8.
+### 4.6 Optional product pilot
+
+To learn which parts of Platypus help clubs, we may run a small **product pilot**. It is built into Platypus's own code and stores its data in our own database; no outside analytics company is involved.
+
+- **Off unless you opt in.** The pilot runs only on sites where we have switched it on, only in **test clubs we have enrolled** in it, and only for members who opt in themselves under **Settings > My preferences > Optional product pilot**. No feature requires opting in, and demo mode never takes part.
+- **What it measures.** For each part of Platypus you open (Reminders, Plan, Tasks, Team, Playbook, Handoff, Rules or Settings): its name, whether a visit started, and about how many seconds it was visible and active. "Active" means the page had focus and you used it within the last 30 seconds; the times are estimates. The pilot also counts, from our existing audit records and without keeping a second copy, the times of certain saved task changes (creating, assigning, replying to or saving work on a task, or changing its target date) made after you opted in.
+- **What it does not measure.** What you type, page addresses or IDs, names, task titles, file contents, email addresses or individual clicks. It adds no email tracking.
+- **Who sees it.** Only Platypus Hub, through an administrator page that our server opens only to a confirmed account we have listed as a pilot administrator. Clubs and members appear there as **codes made with a secret key**, not names, with the time of each measurement; Platypus Hub can download a page of rows as a spreadsheet file. Because we hold the key, these codes are pseudonyms, not anonymous data. Other officers in your club cannot see pilot data, and it is never used to evaluate you.
+- **How long, and withdrawing.** Pilot measurements are deleted after **90 days**. You can withdraw at any time in the same setting: we then delete your stored measurements and leave your activity out of future reports. Withdrawing does not recall a file Platypus Hub already downloaded, and it does not delete the audit records Platypus needs to run (Section 30).
+- **Research.** The pilot is separate from the research participation in Section 8. Pilot data is used for research only after it is de-identified (Section 7.5) and after the IRB review described in Section 7.6.
+
+### 4.7 Reported answers
+
+When you mark an Ask panel answer **"This is wrong"** or report a Playbook answer, the report is saved with your club. Officers in your club who can review reports see it in **Settings > Playbook**. **Platypus Hub can also read reports from every club** on its administrator page: the club's name, where the report was made, the question, the answer, the reason you chose and any note you wrote, and whether the report is resolved. On that page the person who reported it appears as a code, not a name. We use reports to fix wrong answers and improve Platypus.
 
 ## 5. How we use information
 
-We use information to: (1) **run Platypus**; (2) **schedule and remind**; (3) **provide AI features** (Section 6); (4) **send emails** you need (Section 14); (5) **keep Platypus secure**; (6) **support you**; (7) **improve Platypus**, using usage records and de-identified or aggregated data wherever we can; (8) **research, learning and sharing** (Sections 7 and 8); and (9) **meet legal duties** and establish or defend legal claims.
+We use information to: (1) **run Platypus**; (2) **schedule and remind**; (3) **provide AI features** (Section 6); (4) **send emails** you need (Section 14); (5) **keep Platypus secure**; (6) **support you**; (7) **improve Platypus**, using audit records, reported answers (Section 4.7), pilot measurements from people who opted in (Section 4.6) and de-identified or aggregated data wherever we can; (8) **research, learning and sharing** (Sections 7 and 8); and (9) **meet legal duties** and establish or defend legal claims.
 
 We do **not** sell personal information, use it for targeted advertising, or build advertising profiles.
 
@@ -177,11 +194,13 @@ We do **not** sell personal information, use it for targeted advertising, or bui
 
 The **Ask panel** (chat assistant), **event review**, **handbook draft** (from handoff records), **command bar** (turns a sentence like "move the bake sale to Friday" into an action you confirm), **constitution reading** during set-up, **Playbook import** and **policy questions**.
 
-For a real club in account mode, the first four send club records to AI only when we have turned on AI with club data for the service. The other three send the text you provide whenever you use them.
+The first four read your club's records from our database and send them to ASU AIR **every time they are used, for every club, real clubs included**. Each request holds only what the person using the feature can already see in Platypus, and only that person's own club; one club's records are never sent with another club's request. The other three send the text you provide whenever you use them.
 
 ### 6.2 Who processes it
 
 AI requests go through our server (Netlify) to **ASU AIR**, an AI service operated by **ASU Research Computing**, under the terms that apply to our access. **We do not have a separate data processing agreement with ASU.** We have asked Research Computing to confirm in writing how long requests are kept and what data may be sent, and will update this section when we know. Using ASU AIR does not make Platypus an ASU service.
+
+**Why we send it.** The AI can only answer questions about your club, such as who has time for a task, what is at risk or what to do next, if it can read your club's records. We use ASU AIR because it is the AI service available to us as an ASU student project. We do not know which underlying AI models ASU AIR uses or whether it passes requests to other companies. Where the GDPR applies, the legal basis is in Section 18.
 
 ### 6.3 What is sent
 
@@ -266,6 +285,7 @@ Before we use or share data as "de-identified", we:
 
 - **Outside Platypus, we do not publish or share identifiable personal data** (information that names or clearly points to you) for research, teaching or sharing.
 - **We do not use identifiable personal data for human-subjects research** unless you give **separate, optional, informed consent** under a protocol approved, or determined exempt, by an Institutional Review Board (IRB). That request comes separately from sign-up, with its own unticked box. **Ticking the sign-up box is not research consent**, and saying no never affects your use of Platypus.
+- **Product pilot measurements identify you to us while they are linked to your account by our key** (Section 4.6). We use them in research only after de-identifying them under Section 7.5, and only after the IRB review or exemption described below.
 - **Before any account-mode data, even de-identified, is used in thesis research, we will obtain whatever review or exemption determination ASU's IRB requires.** Until that scope is confirmed, real account-mode data is not used for research.
 
 ### 7.7 Your promises about content
@@ -287,9 +307,9 @@ Section 7 applies to content and data submitted **after you accept this policy**
 
 Platypus was built for an honors thesis about tools for student organizations; the thesis is the student developer's own academic work.
 
-- **Prototype testing sessions** run under a separate study reviewed by ASU's IRB, with its own consent form. Participants use **fictional** club data, and their activity logs stay in their browser unless they choose to export and hand them over. That consent form governs those sessions, and ASU's review does not mean ASU operates or endorses Platypus.
+- **Prototype testing sessions** run under a separate study reviewed by ASU's IRB, with its own consent form. Participants use **fictional** club data, and their on-device change logs stay in their browser unless they choose to export and hand them over. That consent form governs those sessions, and ASU's review does not mean ASU operates or endorses Platypus.
 - **That study does not cover real club data in account mode**, which is used for research only as Section 7 describes.
-- **Your on-device activity log** becomes research data only if you take part in a study and choose to export and share it.
+- **Your on-device change log** becomes research data only if you take part in a study and choose to export and share it.
 - **We publish only** aggregated or de-identified results, such as statistics, patterns and anonymized examples.
 
 ## 9. Information about other people
@@ -315,6 +335,7 @@ If sensitive information is entered anyway, it is handled like other club data, 
 
 - Platypus is **not for children under 13**, and we do not knowingly collect personal information from them.
 - To **create an account**, you must be **at least 18**, or **at least 13 with permission from a parent or guardian**, which you confirm when you tick the sign-up box. If you are under 18, please review this policy with your parent or guardian.
+- **Product pilot measurements of users under 18** are used only to improve Platypus and are **excluded from all research data**.
 - Officers must **not enter information about children under 13**, for example youth outreach participants.
 - If we learn we hold personal information from or about a child under 13, we delete it promptly. Tell us at privacy@platypushub.com.
 - **California residents under 18** can ask us to remove content they posted (Cal. Bus. & Prof. Code §22581); this does not reach copies others made or de-identified content.
@@ -328,7 +349,7 @@ If sensitive information is entered anyway, it is handled like other club data, 
 
 ## 13. What we store in your browser
 
-Platypus uses your browser's local storage, session storage and IndexedDB, **not cookies**. These items stay on your device.
+Platypus uses your browser's local storage, session storage and IndexedDB, **not cookies**. These items stay on your device. (If you opt in to the product pilot, its measurements are sent to our server instead; Section 4.6.)
 
 | What | Browser storage key | When it is cleared |
 |---|---|---|
@@ -338,11 +359,11 @@ Platypus uses your browser's local storage, session storage and IndexedDB, **not
 | Demo club | `platypus.v1.demo` | When you clear site data |
 | Ask panel history | `platypus.v1.chat` | When you clear site data |
 | Task files and drafts; constitution text; crash-recovery copy | IndexedDB `platypus.task-work`, `platypus.docs`, `platypus.workspace-recovery` | When you clear site data |
-| **On-device activity log** | `platypus.v1.log` | Entries older than six hours when a new study session starts; otherwise when you clear site data. **Not at sign-out** |
+| **On-device change log** | `platypus.v1.log` | Entries older than six hours when a new study session starts; otherwise when you clear site data. **Not at sign-out** |
 
-**The on-device activity log** records, in both modes, the time, who you were acting as, the action type, a shortened copy of what changed (and the old value), whether it worked, and screen events such as page changes, button presses and that you "started typing" (not what you typed), up to 2,000 entries. **It is not sent to us automatically.** It is included when you press "Export my data", so check the file before you share it.
+**The on-device change log** records, in both modes, each change you save: the time, who you were acting as, the kind of change, a shortened copy of what changed (and the old value) and whether it worked, up to 2,000 entries. For email addresses, phone numbers and ASU IDs it notes only whether the field is filled, never the value. It does **not** record screen events such as page views, button presses or typing; logs kept by versions of Platypus before December 12, 2026 may still contain such entries until they are cleared. **It is not sent to us automatically.** It is included when you press "Export my data", so check the file before you share it.
 
-**Shared computers.** Signing out does not erase your club cache, Ask panel history, activity log or stored files, which anyone using that browser profile could read. On a shared computer, sign out **and** clear Platypus's site data, or use a private window.
+**Shared computers.** Signing out does not erase your club cache, Ask panel history, change log or stored files, which anyone using that browser profile could read. On a shared computer, sign out **and** clear Platypus's site data, or use a private window.
 
 
 ## 14. Emails we send
@@ -352,12 +373,14 @@ Platypus uses your browser's local storage, session storage and IndexedDB, **not
 | Account emails: confirmation, password reset, sign-in link or 6-digit code (Supabase, delivered by Resend) | When you sign up, sign in by email or reset your password | No; your account needs them |
 | Task assignment email (Resend) | When an officer assigns you a task and chooses to email you; only to people with a confirmed account, and only for real clubs | Not yet in the app (see below) |
 | Policy and security notices | Material policy changes, or a breach that affects you | No; we must send these |
-| Reminder digests (Resend) | When your club enables automatic reminders and you allow them. We group open tasks into a daily email at your chosen time. A President's email can also include urgent club tasks. | In **Settings > My preferences > Reminder email** |
-| Handover invitations (Resend) | When an authorized officer names you as a successor and chooses to email your invitation. The invitation link is tied to the nominated address. | The invitation is a one-time operational message |
+| Reminder digests (Resend) | When your club turns on automatic reminders and you allow reminder emails. At most **one email per person per day**, around 8 a.m. or 6 p.m. in your club's time zone, as you choose, grouping your open tasks. A President's email can also include urgent club tasks. Sent only to an account whose verified email is a real address (not a test or placeholder address), and only after we have switched reminder sending on for the site; until then none are sent | Yes: untick **Allow Platypus to send task reminders** in **Settings > My preferences > Reminder email** |
+| Handover invitations (Resend) | When an authorized officer names you as a successor and chooses to email your invitation; only after we have switched these emails on for the site. The invitation link is tied to the nominated address | The invitation is a one-time operational message |
 
-An assignment email contains your and the assigner's first names, the task title, deadline, event name, club name and a task link, with no tracking pixels or tracked links.
+An assignment email contains your and the assigner's first names, the task title, deadline, event name, club name and a task link.
 
-Reminder digests include the relevant task and event names, deadlines and links into the signed-in workspace. Handover invitations include the organization, role and an invitation link. We keep delivery status and provider references for operational email. Resend acceptance records that a message was queued for delivery.
+Reminder digests include the relevant task and event names, deadlines and links into the signed-in workspace. Handover invitations include your name, the club, the role and an invitation link. Test clubs get these emails only at addresses on our test list.
+
+**No email tracking.** Assignment emails, reminder digests and handover invitations are plain-text emails with no tracking pixels or tracked links, and we do not record whether they are opened or their links clicked. We keep delivery records: whether our email provider accepted each message for delivery, when, and the provider's reference. When you allow reminder emails, we record the date and the policy version in force (Section 3).
 
 **Stopping assignment emails.** There is no per-person setting yet. Email privacy@platypushub.com; we will ask the assigning officers to stop, and turn the emails off for you as soon as an in-app setting exists. We send **no** marketing emails. If we ever want to, we will ask for your consent first and include an unsubscribe link and a postal address.
 
@@ -371,10 +394,12 @@ We give **the same rights to everyone**, wherever you live and whether or not yo
 
 | Right | How to use it today |
 |---|---|
-| **Access and portability** | **Settings > Export my data** downloads a machine-readable JSON file of your own data, task work and on-device activity log (calendar links replaced with "[omitted]"). Without an account, or for anything else, email us |
+| **Access and portability** | **Settings > Export my data** downloads a machine-readable JSON file of your own data, task work and on-device change log (calendar links replaced with "[omitted]"). Without an account, or for anything else, email us |
 | **Correct** | Edit your profile in **Settings > My preferences**, ask an officer, or email us |
 | **Delete** | Remove your calendar link and optional fields yourself; for anything else, email us (Section 31) |
 | **Withdraw community content; opt out of research** | Email us (Section 7.8) |
+| **Stop reminder emails** | **Settings > My preferences > Reminder email** (Section 14) |
+| **Join or leave the product pilot** | **Settings > My preferences > Optional product pilot**, where your club takes part (Section 4.6) |
 | **Stop assignment emails; turn AI off for your club** | Email us (Sections 14 and 6.5) |
 | **Withdraw consent; object or restrict** | Email us. Withdrawal does not affect what we did before |
 | **Complain** | Contact us first. You can also contact your state attorney general or, in the EEA or UK, your data protection authority |
@@ -397,9 +422,10 @@ If a breach affects your personal information, we notify you and the authorities
 
 | Processing | Legal basis |
 |---|---|
-| Your account, club features you use, account and assignment emails | **Contract** (Art. 6(1)(b)) |
+| Your account, club features you use, account, assignment and handover emails, and reminder emails you allow | **Contract** (Art. 6(1)(b)) |
 | Information officers enter about other people; AI requests that include them | **Legitimate interests** (Art. 6(1)(f)) in running the club |
-| Security, rate limits, audit records, troubleshooting | **Legitimate interests** in protecting users and Platypus |
+| Security, rate limits, audit records, troubleshooting, reviewing reported answers | **Legitimate interests** in protecting users and Platypus and in correcting wrong answers |
+| Optional product pilot | **Consent** (you opt in, and can withdraw at any time) |
 | Improving Platypus; creating de-identified or aggregated data for research, teaching and publication | **Legitimate interests** in improving Platypus and in research. Truly anonymous data is outside the GDPR |
 | Sharing an answer to the community library | **Consent** of the President for the club's content; **legitimate interests** for any personal data in it |
 | Identifiable research | **Consent**, given separately, and **explicit consent** for any special-category data |
@@ -413,7 +439,7 @@ You have the rights of access, rectification, erasure, restriction, portability 
 
 ## 19. Changes to this policy
 
-This is **version 1.0**, effective **December 12, 2026**. Earlier versions are available on request.
+This is **version 1.1**, effective **December 13, 2026**. It replaces version 1.0 (effective December 12, 2026) and applies to everyone from its effective date. It adds that AI features send club records to ASU AIR for every club (Section 6), the optional product pilot (Section 4.6) and Platypus Hub's reading of reported answers (Section 4.7); it also states that the emails our code sends are not tracked (Section 14), and describes the on-device change log as it now works (Section 13). New accounts accept version 1.1 at sign-up; signed-in users are asked to accept it the next time they open Platypus (Section 3). Earlier versions are available on request.
 
 - **Minor changes:** we update the page and the date.
 - **Material changes** (such as a new kind of data, a new recipient, a new AI provider, or a change to Section 7): we tell you by email and in the app before the change takes effect, at least 30 days ahead where we can, unless the law or a security problem requires a change sooner. We will ask you to accept the new version before it applies to you.
@@ -441,15 +467,15 @@ This policy is governed by the laws of the State of Arizona and applicable US fe
 
 | Recipient | Role | Data | Purpose | Location | Their policy |
 |---|---|---|---|---|---|
-| **Supabase** | Database, sign-in and file storage | Account details and acceptance record; sign-in events with IP and browser details; all account-mode club records, files and community library entries | Store data; sign you in | United States (AWS us-east-2, Ohio) | https://supabase.com/privacy |
+| **Supabase** | Database, sign-in and file storage | Account details and acceptance record; sign-in events with IP and browser details; all account-mode club records, files and community library entries; email delivery records; product pilot measurements of people who opted in | Store data; sign you in | United States (AWS us-east-2, Ohio) | https://supabase.com/privacy |
 | **Netlify** | Hosting, server functions, scheduled jobs | All requests, including IP addresses, club data and AI requests passing through; usage and error logs | Serve the site; run server code and scheduled jobs | United States, delivered through Netlify's global network | https://www.netlify.com/privacy/ |
-| **Resend** | Email delivery | Recipient email and the email contents in Section 14, including sign-in links and codes | Deliver account and assignment emails | United States (to be confirmed) | https://resend.com/legal/privacy-policy |
+| **Resend** | Email delivery | Recipient email and the email contents in Section 14, including sign-in links and codes | Deliver account, assignment, reminder and handover emails | United States (to be confirmed) | https://resend.com/legal/privacy-policy |
 | **ASU AIR, operated by ASU Research Computing** | AI service, used under ASU's terms for our access; no separate data processing agreement | The AI inputs in Section 6.3 | AI features | United States (to be confirmed) | https://www.asu.edu/about/privacy (ASU's general privacy statement; no AIR-specific policy found) |
 | **Google** | Calendar and Drive, only if you use them | Our server's request for your secret calendar feed; the one Drive file you choose, using access you grant | Read busy times; import a document | United States and other countries | https://policies.google.com/privacy |
 | **Apple (iCloud)** | Calendar, only if you use an iCloud link | Our server's request for your secret calendar feed | Read busy times | United States and other countries | https://www.apple.com/legal/privacy/ |
 | **Your own messaging apps** (Gmail, WhatsApp, text, email) | Not our providers; you choose to send | The pre-written message and recipient you see before sending | Nudges and invites you send yourself | Depends on your provider | Your provider's policy |
 
-**Notes.** We have not yet confirmed each provider's log and backup retention, or whether our plans include data processing agreements; we will add these details when confirmed. If we switch AI providers for real club data, we will update this table and give notice first. We use no analytics, advertising, payment, social sign-in or error-tracking services.
+**Notes.** We have not yet confirmed each provider's log and backup retention, or whether our plans include data processing agreements; we will add these details when confirmed. If we switch AI providers for real club data, we will update this table and give notice first. We use no third-party analytics, advertising, payment, social sign-in or error-tracking services; the optional product pilot (Section 4.6) is our own code and stores its data in Supabase like other Platypus data.
 
 ## 23. Who sees what inside Platypus
 
@@ -473,7 +499,9 @@ Our server sends each signed-in person a **filtered copy** of the club based on 
 | Invite link | Officers who can invite | No |
 | Community library (approved) | **Every signed-in user of every club**, shown as from "An ASU club" | Matching passages |
 | Community library (pending) | The reviewer, with your club's name | No |
-| On-device activity log | People using that browser, and anyone you send your export to | No |
+| On-device change log | People using that browser, and anyone you send your export to | No |
+| Product pilot measurements (only if you opted in) | Only Platypus Hub, as codes instead of names, on its administrator page; not other officers | No |
+| Reports on Ask panel and Playbook answers (question, answer, reason, your note, resolved or not) | Officers in your club who can review reports; Platypus Hub for every club, with the reporter shown as a code | No |
 | All stored data | Platypus Hub, through administrative tools (Section 27) | Not applicable |
 
 ## 24. Rules for officers
@@ -510,6 +538,7 @@ These are our commitments for how Platypus is built and run.
 - **Calendar links are secrets.** Never exported or sent to AI; the server fetches only Google Calendar and iCloud addresses and does not store busy times.
 - **AI gets less.** The AI summary leaves out email addresses, phone numbers, ASU IDs and other people's optional goals, shortens text, and prompts and replies are not stored or logged.
 - **Email delivery records** do not store your email address; it is looked up at sending.
+- **Pilot measurements are coarse and coded:** a section name and whole seconds, with keyed codes instead of names, and no typed text, names or task titles (Section 4.6).
 - **Upload limits:** task files 2 MB; imports 3 MB, 100 per club, 8 per day.
 
 ## 27. Access control
@@ -518,7 +547,7 @@ These are our commitments for how Platypus is built and run.
 - **Private files.** Task files and imported documents sit in private storage. Task files download through signed-in requests; imported originals open through links that expire after 60 seconds.
 - **Secret keys stay on the server;** the app refuses to run with the database's administrative key in the browser.
 - **Audit records** are written in the same step as each club save.
-- **Operator access.** Only Platypus Hub has administrative access to the database and hosting. We access club content only to run and fix Platypus, answer requests, review community submissions, investigate abuse or security problems, prepare de-identified data under Section 7, or meet legal duties.
+- **Operator access.** Only Platypus Hub has administrative access to the database and hosting. We access club content only to run and fix Platypus (including reading reported answers from every club, Section 4.7), answer requests, review community submissions, read pilot reports (Section 4.6), investigate abuse or security problems, prepare de-identified data under Section 7, or meet legal duties. The administrator page for pilot reports and reported answers opens only for a confirmed account we have listed as a pilot administrator, which our server checks on every request.
 - **Test tools are off in production.** Tools that reset clubs or let a President act as another person exist only on preview sites and are switched off by code in production.
 
 ## 28. Security measures and known limitations
@@ -556,7 +585,9 @@ These are our commitments for how Platypus is built and run.
 | Uploaded task files never attached | About one day |
 | Imported documents and extracted drafts | On request (automatic removal of originals planned) |
 | Community library answers | Approved: kept, including after the club leaves, until withdrawn (removed within 30 days of a request). Declined: on request |
-| Assignment-email delivery records and audit records | While the club exists (a fixed period is planned); audit records longer only if needed for a security investigation or legal claim |
+| Email delivery records (assignment, reminder and handover emails) and audit records | While the club exists (a fixed period is planned); audit records longer only if needed for a security investigation or legal claim |
+| Product pilot measurements | 90 days, then deleted automatically; deleted sooner when you withdraw |
+| Reported answers | With the club record, until the club is deleted or removal is requested |
 | Test-club backups (previews only) | Until deleted by hand |
 | IP addresses and account IDs for rate limits | About an hour in server memory; never written to storage |
 | AI request content | Not stored by us; ASU AIR's retention not yet confirmed |
