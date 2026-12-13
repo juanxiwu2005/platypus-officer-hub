@@ -2,8 +2,8 @@
 import assert from "node:assert/strict"
 import { describe, it } from "vitest"
 import type { MailConfig } from "../../netlify/lib/assignmentEmail.mts"
-import { planClubReminderMail, reminderWindow, runDailyReminderEmails } from "../../netlify/lib/reminderEmail.mts"
-import { operationalEmail } from "../lib/operationalEmail"
+import { planClubReminderMail, reminderWindow, runDailyReminderEmails, testClubsOnly, unsentClubReminderMail } from "../../netlify/lib/reminderEmail.mts"
+import { operationalEmail, operationalEmailProblem } from "../lib/operationalEmail"
 import { seedDemo } from "../data/seed"
 import { saveClubRules } from "../data/settings"
 import { addDays } from "../lib/dates"
@@ -77,10 +77,59 @@ describe("daily reminder mail", () => {
     )
     club.state.people = club.state.people.map(person => person.id === "maya" ? { ...person, reminderEmailConsent: undefined } : person)
     check(["alex"])
+    assert.deepEqual(unsentClubReminderMail(club, creation, targets, [], mail).map(item => [item.recipientId, item.error]), [["maya", "no_reminder_consent"]])
+    // Preview (an allowlist, even an empty one) handles only test clubs; production only real clubs.
+    check([], { ...mail, allowlist: [address] })
     club.is_test = true
     check([])
+    assert.deepEqual(unsentClubReminderMail(club, creation, targets, [], mail), [])
     check(["alex"], { ...mail, allowlist: [address] })
+    check([], { ...mail, allowlist: [] })
     assert.deepEqual(planClubReminderMail(club, creation, [{ person_id: "alex", address: alternate }], [], { ...mail, allowlist: [alternate] }), [])
+    assert.equal(testClubsOnly(mail as MailConfig), false)
+    assert.equal(testClubsOnly({ allowlist: [] }), true)
+  })
+
+  it("mails the People & teams address and records why a member with no usable address was not sent", () => {
+    assert.equal(operationalEmailProblem(""), "missing")
+    assert.equal(operationalEmailProblem(undefined), "missing")
+    assert.equal(operationalEmailProblem("not an address"), "malformed")
+    assert.equal(operationalEmailProblem("member@example.org"), "reserved")
+    assert.equal(operationalEmailProblem("member@club.example"), "reserved")
+    assert.equal(operationalEmailProblem("member@host.invalid"), "reserved")
+    assert.equal(operationalEmailProblem("member@host.localhost"), "reserved")
+    assert.equal(operationalEmailProblem("member@example.net"), "reserved")
+    assert.equal(operationalEmailProblem("member@members.fixture.edu"), null)
+    const club = fixture()
+    const withEmail = (id: string, patch: { accountEmail?: string; email?: string }) => {
+      club.state.people = club.state.people.map(person => person.id === id ? { ...person, ...patch } : person)
+    }
+    const outcome = () => [
+      planClubReminderMail(club, creation, targets, [], mail).map(group => [group.recipientId, group.address]),
+      unsentClubReminderMail(club, creation, targets, [], mail).map(item => [item.recipientId, item.error, item.window]),
+    ]
+    // The roster address (accountEmail, the People & teams email in the signed-in build) is the address mailed.
+    assert.deepEqual(outcome(), [[["alex", address], ["maya", alternate]], []])
+    withEmail("maya", { accountEmail: "", email: "" })
+    assert.deepEqual(outcome(), [[["alex", address]], [["maya", "no_address", "evening"]]])
+    withEmail("maya", { email: "maya at fixture" })
+    assert.deepEqual(outcome()[1], [["maya", "invalid_address", "evening"]])
+    for (const reserved of ["maya@example.org", "maya@example.com", "maya@example.net", "maya@club.example", "maya@club.test", "maya@club.invalid", "maya@club.localhost"]) {
+      withEmail("maya", { email: reserved })
+      assert.deepEqual(outcome()[1], [["maya", "reserved_address", "evening"]], reserved)
+    }
+    // A roster address that is not the member's verified sign-in is never mailed.
+    withEmail("maya", { accountEmail: "maya@members.fixture.edu" })
+    assert.deepEqual(outcome()[1], [["maya", "address_not_verified", "evening"]])
+    // Without the directory's accountEmail, the directory email is the roster address.
+    withEmail("maya", { accountEmail: undefined, email: alternate })
+    assert.deepEqual(outcome(), [[["alex", address], ["maya", alternate]], []])
+    // Preview: a test club member outside the allowlist is recorded as not sent.
+    club.is_test = true
+    assert.deepEqual(unsentClubReminderMail(club, creation, targets, [], { ...mail, allowlist: [address] }).map(item => [item.recipientId, item.error]),
+      [["maya", "not_on_test_allowlist"]])
+    // Nobody without a reminder that day is recorded.
+    assert.deepEqual(unsentClubReminderMail(club, "2026-12-19", targets, [], { ...mail, allowlist: [address] }), [])
   })
 
   it("does not repeat accepted assignment mail as a creation-stage reminder", () => {
@@ -163,7 +212,10 @@ describe("daily reminder mail", () => {
     globalThis.fetch = async (input, options) => {
       const name = String(input).split("/").at(-1)!
       calls.push({ name, body: JSON.parse(String(options?.body ?? "{}")) })
-      if (name.startsWith("clubs?")) return Response.json([{ id: "test-club", timezone: "America/Phoenix" }])
+      if (name.startsWith("clubs?")) {
+        assert.match(name, /&is_test=eq\.false&/)
+        return Response.json([{ id: "test-club", timezone: "America/Phoenix" }])
+      }
       if (name === "club_workspace_by_id") return Response.json(fixture())
       if (name === "reminder_mail_targets") return Response.json(targets)
       if (name === "reminder_mail_prior_assignments") return Response.json([])
@@ -197,6 +249,56 @@ describe("daily reminder mail", () => {
       assert.equal(calls.at(-1)?.body.p_provider_id, "provider-fixture")
       assert.equal((calls.at(-1)?.body.p_digest as { intendedEmail: unknown }).intendedEmail, null)
       assert.equal((calls.at(-1)?.body.p_deliveries as Array<unknown>).length, 2)
+      // Production scope on every queue call.
+      for (const call of calls.filter(call => /_reminder_mail$/.test(call.name))) {
+        assert.equal(call.body.p_test, false, call.name)
+      }
+    } finally { globalThis.fetch = original }
+  })
+
+  it("a Preview run reads and claims only test clubs, records a member it cannot mail, and never touches a real club", async () => {
+    const calls: { name: string; body: Record<string, unknown> }[] = []
+    const original = globalThis.fetch
+    const real = fixture()
+    real.state.people = real.state.people.map(person => person.id === "maya" ? { ...person, accountEmail: "maya@example.org" } : person)
+    const test = { ...fixture(), id: "preview-club", is_test: true }
+    test.state.people = test.state.people.map(person => person.id === "maya" ? { ...person, accountEmail: "maya@example.org" } : person)
+    globalThis.fetch = async (input, options) => {
+      const name = String(input).split("/").at(-1)!
+      const body = JSON.parse(String(options?.body ?? "{}"))
+      calls.push({ name, body })
+      if (name.startsWith("clubs?")) {
+        assert.match(name, /&is_test=eq\.true&/)
+        // Even if a real club came back, the job checks is_test again and skips it.
+        return Response.json([{ id: "test-club", timezone: "America/Phoenix" }, { id: "preview-club", timezone: "America/Phoenix" }])
+      }
+      if (name === "club_workspace_by_id") return Response.json(body.p_club === "preview-club" ? test : real)
+      if (name === "reminder_mail_targets") return Response.json(targets)
+      if (name === "reminder_mail_prior_assignments") return Response.json([])
+      if (name === "reminder_mail_sent_count") return Response.json(0)
+      if (name === "enqueue_reminder_mail" || name === "finish_reminder_mail") return Response.json(true)
+      if (name === "claim_reminder_mail") return Response.json([{
+        club_id: "test-club", intent_key: `${creation}/alex`, recipient_id: "alex", day: creation,
+        lease_token: "test-lease", attempts: 1, envelope_fingerprint: null,
+      }])
+      throw new Error(`Unexpected request ${name}`)
+    }
+    const provider: typeof fetch = async () => { throw new Error("No email may be sent") }
+    try {
+      await runDailyReminderEmails(db, { ...mail, allowlist: [address], dailyCap: 5 }, now, provider)
+      const queued = calls.filter(call => call.name === "enqueue_reminder_mail")
+      // Maya's evening email is outside this morning window, so only Alex's morning email is queued.
+      assert.deepEqual(queued.map(call => [call.body.p_club, call.body.p_person, call.body.p_test, call.body.p_error]), [["preview-club", "alex", true, null]])
+      assert.ok(calls.filter(call => /_reminder_mail|_sent_count$/.test(call.name)).every(call => call.body.p_test === true))
+      assert.equal(calls.find(call => call.name === "reminder_mail_sent_count")?.body.p_limit, 5)
+      // A lease from a real club (which the database would not hand out) is finished as the wrong environment, never sent.
+      const finished = calls.find(call => call.name === "finish_reminder_mail")!
+      assert.deepEqual([finished.body.p_club, finished.body.p_outcome, finished.body.p_error], ["test-club", "failed", "wrong_environment"])
+
+      calls.length = 0
+      await runDailyReminderEmails(db, { ...mail, allowlist: [address] }, now + 10 * 60 * 60 * 1000, provider)
+      const evening = calls.filter(call => call.name === "enqueue_reminder_mail")
+      assert.deepEqual(evening.map(call => [call.body.p_club, call.body.p_person, call.body.p_error]), [["preview-club", "maya", "reserved_address"]])
     } finally { globalThis.fetch = original }
   })
 })
