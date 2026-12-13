@@ -4,7 +4,7 @@ import { RULES_VISIBLE } from "../routes"
 import { PageHead } from "../components/Page"
 import { useStore } from "../data/store"
 import type { HandoffAction } from "../data/handoff"
-import { currentHandoverStep, handoverDoneCount, handoverLine, handoverSteps, HANDOVER_STEP_IDS, mayManageHandover, myIncomingRoleId, visibleHandoverRoleIds, type HandoverStep } from "../lib/handoverSteps"
+import { currentHandoverStep, handoverDoneCount, handoverLeadId, handoverLine, handoverSteps, HANDOVER_STEP_IDS, mayManageHandover, myIncomingRoleId, visibleHandoverRoleIds, type HandoverStep } from "../lib/handoverSteps"
 import { checklistCount, checklistItems } from "../lib/handoverChecklist"
 import { Avatar, Empty } from "../components/ui"
 import "../styles/fb-12-handover.css"
@@ -60,13 +60,14 @@ export default function Handoff() {
           const inc = state.people.find(p => p.id === r?.incomingId)
           const done = handoverDoneCount(steps)
           const at = currentHandoverStep(steps)
-          const isLead = mayManageHandover(state, role.id)
+          // The president leads every row (steps 4 and 5); whoever else may manage the role's handover only names (2026-12-12).
+          const isLead = !!me && handoverLeadId(state, role.id) === me
           const outgoingView = !isLead && !line.done && !!outId && outId === me
           const step = steps.find(x => x.mine)
           const to = `/handoff/${encodeURIComponent(role.id)}`
           // The lead's one action: name (on the role page), "We talked", "Confirm the handover", or, once the round is finished,
           // "Start a new handover" (the finished round stays in handoffHistory). Nobody else acts from the board.
-          const action = !isLead ? null
+          const action = !isLead ? (step?.id === "name" && !outgoingView && mayManageHandover(state, role.id) ? <Link className="btn small btn-primary" to={to}>Name…</Link> : null)
             : line.done && r?.completed ? <button type="button" className="btn small" onClick={() => act(role.id, { kind: "startRole", roleId: role.id })}>Start a new handover</button>
             : !step ? null
             : step.id === "name" ? <Link className="btn small btn-primary" to={to}>Name…</Link>

@@ -3,7 +3,7 @@ import { validDate } from "../lib/commands"
 import { operationalEmail } from "../lib/operationalEmail"
 import { handoffDates, applySchedule } from "../engine/schedule"
 import { addNotices } from "./taskWorkflow"
-import { handoverLearning, mayManageHandover, mayNameSuccessor, meetingDone } from "../lib/handoverSteps"
+import { handoverLeadId, handoverLearning, mayManageHandover, mayNameSuccessor, meetingDone, successorJoined } from "../lib/handoverSteps"
 import { checklistItems, checklistSnapshot, copyChanges, keepTicks, mayAddChecklist, mayTickChecklist, sanitizeHandoverChecklist, updatedCopy } from "../lib/handoverChecklist"
 import { can } from "./capabilities"
 import { recordCompletedPresidentHandoff } from "./presidentHandoff"
@@ -35,16 +35,19 @@ export type HandoffAction =
  |{kind:"checklistCopyUpdate";roleId:string;items?:HandoverChecklistItem[]}
 export function changeHandoff(s:DemoState,a:HandoffAction):DemoState{
  const record="roleId" in a?s.handoffRoles.find(r=>r.roleId===a.roleId):undefined
- // Every action but the next officer's confirmation is the role's handover lead's (decision 7), not the vice president's for other roles.
- const leads=(roleId:string)=>mayManageHandover(s,roleId)
+ // Juanxi 2026-12-12 (DECISIONS §16): starting, naming, Undo and the invitation belong to whoever may manage the role's handover
+ // (mayManageHandover); leaving a role open, the one-on-one (step 4), confirming the handover (step 5) and the club checklist stay
+ // with the president (handoverLeadId), for every role.
+ const leads=(roleId:string)=>!!s.viewerId&&handoverLeadId(s,roleId)===s.viewerId
+ const manages=(roleId:string)=>mayManageHandover(s,roleId)
  const update=(patch:object)=>({...s,handoffRoles:s.handoffRoles.map(r=>r===record?{...r,...patch}:r)})
- if(a.kind==="startRole")return leads(a.roleId)?openRole(s,a.roleId)??s:s
+ if(a.kind==="startRole")return manages(a.roleId)?openRole(s,a.roleId)??s:s
  // Naming, and leaving a role open with nobody named (the lead's separate decision, with no step gates), work for any role, with or
  // without a season: the role's record (and a one-role season) is opened in the same action. A refused action leaves the state
  // exactly as it was, without the record it would have opened.
  const vacant=a.kind==="complete"&&a.successor?.kind==="vacant"&&!record?.incomingId
  if(a.kind==="setIncoming"||vacant){
-  // Nobody names themself; for the President role only the president names the vice president (amendment §1.7a).
+  // Nobody names themself; only the president manages the President role (mayNameSuccessor).
   if(a.kind==="setIncoming"?!mayNameSuccessor(s,a.roleId,a.successor.kind==="existing"?a.successor.personId:null):!leads(a.roleId))return s
   const opened=record&&!record.completed&&s.handoff?s:openRole(s,a.roleId)
   const rec=opened?.handoffRoles.find(h=>h.roleId===a.roleId)
@@ -79,21 +82,23 @@ export function changeHandoff(s:DemoState,a:HandoffAction):DemoState{
  if(!record||!s.handoff)return s
  // A handover named before the template had items for the role: the lead copies the role's items now.
  if(a.kind==="checklistAdd")return mayAddChecklist(s,record.roleId)?update({checklist:checklistSnapshot(s,record.roleId)}):s
- // Only the lead can record an invitation for a new next officer before the handover is done.
+ // Only someone who manages the handover can record an invitation for a new next officer before the handover is done.
  if(a.kind==="prepareInvite"){
   const p=s.people.find(x=>x.id===record.incomingId)
-  return s.memberSnapshot&&leads(record.roleId)&&!record.completed&&!record.inviteCode&&
+  return s.memberSnapshot&&manages(record.roleId)&&!record.completed&&!record.inviteCode&&
    p?.id===a.expectedIncomingId&&p.incomingFor===record.roleId&&!p.setupCompletedOn&&operationalEmail(p.email)?update({}):s
  }
  if(a.kind==="invite"){
   const p=s.people.find(x=>x.id===record.incomingId)
-  if(!leads(record.roleId)||record.completed||!p||p.incomingFor!==record.roleId||p.invitationConfirmedOn===s.today)return s
+  if(!manages(record.roleId)||record.completed||!p||p.incomingFor!==record.roleId||p.invitationConfirmedOn===s.today)return s
   return {...s,people:s.people.map(x=>x===p?{...x,invitationConfirmedOn:s.today}:x)}
  }
  // The reading, read-back, shadow task, one-on-one and club checklist belonged to the person no longer named; the next one starts
  // clean (naming copies the template again). Questions they raised stay for the outgoing officer.
  if(a.kind==="clearIncoming"){
-  if(!leads(record.roleId)||record.completed||!record.incomingId)return s
+  if(!manages(record.roleId)||record.completed||!record.incomingId)return s
+  // Once a new next officer has joined, Undo is gone (Juanxi 2026-12-12): their account holds the seat.
+  if(successorJoined(s,record.roleId))return s
   if(s.memberSnapshot&&(a.expectedIncomingId!==record.incomingId||a.expectedNominationVersion!==record.nominationVersion))return s
   const {meeting:_meeting,checklist:_checklist,inviteCode:_inviteCode,...rest}=record
   const noticeId=`handoff-named:${s.handoff.id}:${record.roleId}:${record.incomingId}`

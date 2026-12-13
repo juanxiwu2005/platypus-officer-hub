@@ -8,7 +8,7 @@ import { MAX_FILE_BYTES } from "../../src/taskDetails/data.ts"
 import { handleTaskFile } from "../../src/server/taskFiles.ts"
 import { boundedBody } from "../lib/playbookImportStorage.mts"
 import { supabaseTaskFiles } from "../lib/taskFileStorage.mts"
-import { assignmentEmailConfig, mailConfig } from "../lib/assignmentEmail.mts"
+import { assignmentEmailConfig } from "../lib/assignmentEmail.mts"
 import { sendHandoverInvitation } from "../lib/handoverMail.mts"
 
 /**
@@ -54,7 +54,9 @@ export default async (req: Request, context?: Context) => {
     const testViewAs = !production && process.env[TEST_VIEW_AS_ENV] === "on"
     const testTools = !production && process.env[TEST_TOOLS_ENV] === "on"
     const assignmentEmail = !!assignmentEmailConfig()
-    const handoverMail = mailConfig("PLATYPUS_HANDOVER_EMAIL")
+    // Handover invitations use the same switch and test limits as assignment email (Juanxi 2026-12-12: one setting for every
+    // email; PLATYPUS_MAIL_ALLOWLIST limits sending while testing, production drops it). No separate handover variable.
+    const handoverMail = assignmentEmailConfig()
     const db = supabaseClubDb(config, { testTools: testTools || assignmentEmail || !!handoverMail })
     db.assignmentEmail = assignmentEmail
     if (handoverMail) db.sendHandoverMail = request => sendHandoverInvitation(config, handoverMail, request)

@@ -4,7 +4,7 @@ import { useStore } from "../../data/store"
 import type { HandoverChecklistItem } from "../../data/types"
 import { WHEN_LABEL } from "../../lib/checklist"
 import { checklistItems, mayTickChecklist } from "../../lib/handoverChecklist"
-import { mayManageHandover } from "../../lib/handoverSteps"
+import { handoverLeadId } from "../../lib/handoverSteps"
 import "../../styles/fb-12-handover.css"
 
 /**
@@ -35,7 +35,7 @@ export function ClubChecklist({ roleId }: { roleId: string }) {
   if (!r?.incomingId) return null
   if (!list.length) {
     // Only the lead is told where the club's template lives.
-    const isLead = mayManageHandover(state, roleId)
+    const isLead = !!state.viewerId && state.viewerId === handoverLeadId(state, roleId)
     return isLead ? <p className="small muted" data-testid="club-checklist-setup">Set up a club checklist in <Link to={`/settings?tab=onboarding&role=${encodeURIComponent(roleId)}`}>Settings → Onboarding</Link>.</p> : null
   }
   if (!mayTickChecklist(state, roleId)) return null

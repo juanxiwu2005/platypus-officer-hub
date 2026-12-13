@@ -41,25 +41,17 @@ const board = (initial: DemoState) => render(<MemoryRouter initialEntries={["/ha
   <Routes><Route path="/handoff" element={<Handoff />} /><Route path="/handoff/:roleId" element={<p data-testid="role-route">role page</p>} /></Routes>
 </main></RailProvider></StoreProvider></MemoryRouter>)
 
-describe("2: nobody leads their own handover (amendment §1.7a)", () => {
-  it("the vice president cannot name themself as the next president", () => {
+describe("2: nobody names themself, and only the president handles the President role (Juanxi 2026-12-12, replaces amendment §1.7a)", () => {
+  it("the vice president cannot name anyone as the next president, themself included", () => {
     const s = as(withVp(), "vera")
-    expect(handoverLeadId(s, "r-pres")).toBe("vera")
+    expect(handoverLeadId(s, "r-pres")).toBe("alex")
     expect(mayNameSuccessor(s, "r-pres", "vera")).toBe(false)
-    expect(act(s, { kind: "setIncoming", roleId: "r-pres", successor: { kind: "existing", personId: "vera" } })).toBe(s)
+    expect(mayNameSuccessor(s, "r-pres", "jordan")).toBe(false)
+    expect(act(s, { kind: "setIncoming", roleId: "r-pres", successor: { kind: "existing", personId: "jordan" } })).toBe(s)
   })
 
-  it("the vice president may name anyone else, and still leads that handover", () => {
-    const s = act(as(withVp(), "vera"), { kind: "setIncoming", roleId: "r-pres", successor: { kind: "existing", personId: "jordan" } })
-    expect(incomingFor(s, "r-pres")).toBe("jordan")
-    expect(handoverLeadId(s, "r-pres")).toBe("vera")
-  })
-
-  it("only the president names the vice president; then the president leads steps 4 and 5, and the vice president cannot", () => {
-    const base = withVp()
-    // The president does not lead the President role while a vice president holds office: naming anyone else is the VP's.
-    expect(act(base, { kind: "setIncoming", roleId: "r-pres", successor: { kind: "existing", personId: "jordan" } })).toBe(base)
-    let s = act(base, { kind: "setIncoming", roleId: "r-pres", successor: { kind: "existing", personId: "vera" } })
+  it("the president names the vice president; then the president leads steps 4 and 5, and the vice president cannot", () => {
+    let s = act(withVp(), { kind: "setIncoming", roleId: "r-pres", successor: { kind: "existing", personId: "vera" } })
     expect(incomingFor(s, "r-pres")).toBe("vera")
     expect(handoverLeadId(s, "r-pres")).toBe("alex")
     s = learnedAll(s, "vera")
@@ -83,15 +75,19 @@ describe("2: nobody leads their own handover (amendment §1.7a)", () => {
     expect(act(s, { kind: "setIncoming", roleId: "r-fin", successor: { kind: "existing", personId: "alex" } })).toBe(s)
   })
 
-  it("the name list never offers the viewer themself, and offers the president only the vice president", () => {
-    rolePage(as(withVp(), "vera"), "r-pres")
-    const vpOptions = within(screen.getByRole("combobox", { name: "Who takes over?" })).getAllByRole("option").map(o => o.textContent)
-    expect(vpOptions.some(t => /Vera/.test(t ?? ""))).toBe(false)
-    expect(vpOptions).toContain("A new person")
-    cleanup()
+  it("the name list never offers the viewer themself; the vice president gets no name form for the President role", () => {
     rolePage(as(withVp(), "alex"), "r-pres")
     const presidentOptions = within(screen.getByRole("combobox", { name: "Who takes over?" })).getAllByRole("option").map(o => o.textContent)
-    expect(presidentOptions).toEqual(["Vera Example · Vice President"])
+    expect(presidentOptions.some(t => /Alex/.test(t ?? ""))).toBe(false)
+    expect(presidentOptions).toContain("A new person")
+    expect(presidentOptions).toContain("Vera Example · Vice President")
+    cleanup()
+    rolePage(as(withVp(), "maya"), "r-fin")
+    const ownOptions = within(screen.getByRole("combobox", { name: "Who takes over?" })).getAllByRole("option").map(o => o.textContent)
+    expect(ownOptions.some(t => /Maya/.test(t ?? ""))).toBe(false)
+    cleanup()
+    rolePage(as(withVp(), "vera"), "r-pres")
+    expect(screen.queryByRole("combobox", { name: "Who takes over?" })).toBeNull()
   })
 })
 

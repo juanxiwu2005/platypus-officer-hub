@@ -56,7 +56,8 @@ describe("OB-08 guard: only the Done screen saves, and only a profile", () => {
     expect(done.match(/tryDispatch\(/g)).toHaveLength(1)   // since ob-6 a refused save is reported (tryDispatch)
     expect(done).toMatch(/tryDispatch\(\{ type: "saveProfile", personId: person\.id, patch: plan\.patch, invite: state\.org\.inviteCode \}\)/)
     expect(done).toMatch(/endWalkthrough\("completed"\)/)
-    expect(done).toMatch(/navigate\("\/tasks"\)/)
+    // Tasks, or the handover page for a named next officer (src/lib/handoverLanding.ts, 2026-12-12).
+    expect(done).toMatch(/navigate\(afterJoinPath\(state, person\.id\)\)/)
   })
   it("catches each violation (these samples must be flagged)", () => {
     const bad: Record<string, string> = {

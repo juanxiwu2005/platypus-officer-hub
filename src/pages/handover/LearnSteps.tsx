@@ -96,7 +96,7 @@ function MeetStep({ roleId }: { roleId: string }) {
   const m = record?.meeting
   const leadId = handoverLeadId(state, roleId)
   const presidentId = state.roles.find(r => r.fn === "president")?.holderId ?? null
-  // "The president" unless someone else acts as the president (the vice president, for the President role).
+  // "The president" unless someone else leads the handover. Since 2026-12-12 the president leads every role, so this is a guard.
   const lead = leadId && leadId !== presidentId ? state.people.find(p => p.id === leadId)?.name.split(" ")[0] ?? "The president" : "The president"
   const mine = !!record?.incomingId && record.incomingId === state.viewerId
   const canConfirm = mine && !record?.completed && !!m?.presidentOn && !m.incomingOn

@@ -157,9 +157,23 @@ export function supabaseClubDb(c: SupabaseConfig, options: { testTools?: boolean
         const row = rows[0]
         return row ? { clubId: row.club_id, club: row.club_name, personId: row.person_id, name: row.person_name, role: row.role_name } : null
       } catch (err) {
-        if (err instanceof SupabaseError && (err.code === "PGRST202" || err.code === "42883")) return null
-        throw err
+        if (!(err instanceof SupabaseError && (err.code === "PGRST202" || err.code === "42883"))) throw err
       }
+      // The hosted database has the earlier join_club (20261212185401_join_named_successor) and not yet migration
+      // 20261213000000_targeted_handover_invites, so handover_invite_seat is missing. Find the open handover in the stored club
+      // instead, with the same conditions as handover_invitee, and join through the club's own invite: that join_club accepts the
+      // named next officer of an open handover. The handler checks the confirmed sign-in address against `address` first.
+      const filter = encodeURIComponent(JSON.stringify([{ inviteCode: invite }]))
+      const [club] = await rest<ClubRow[]>(c, `clubs?select=${columns}&state->handoffRoles=cs.${filter}&limit=1`)
+      if (!club || !Array.isArray(club.state?.handoffRoles) || !Array.isArray(club.state.people)) return null
+      const record = club.state.handoffRoles.find(entry => entry.inviteCode === invite && entry.completed === false)
+      const person = record && club.state.people.find(entry => entry.id === record.incomingId && entry.incomingFor === record.roleId && !entry.leftOn)
+      const address = person?.email?.trim().toLowerCase()
+      if (!record || !person || !address) return null
+      const holders = await rest<{ user_id: string }[]>(c, `club_members?select=user_id&club_id=${eq(club.id)}&person_id=${eq(person.id)}`)
+      if (holders.some(holder => holder.user_id !== userId)) return null
+      return { clubId: club.id, club: club.name, personId: person.id, name: person.name,
+        role: club.state.roles?.find(role => role.id === record.roleId)?.displayName ?? "", joinInvite: club.invite_code, address }
     },
     async joinClub(userId, invite, personId) {
       const rows = await rest<{ outcome: string }[]>(c, "rpc/join_club", { method: "POST", body: JSON.stringify({ p_user: userId, p_invite: invite, p_person: personId }) })

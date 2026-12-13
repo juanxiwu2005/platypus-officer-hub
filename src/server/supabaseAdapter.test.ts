@@ -209,6 +209,30 @@ describe("Supabase club adapter", () => {
     await expect(db.joinClub("u1", "inv", "p2")).rejects.toThrow("join_club returned no outcome")
   })
 
+  it("finds a targeted handover seat in the stored club while handover_invite_seat is missing (hosted join_club fallback)", async () => {
+    const invite = "bbbbbbbb-0000-4000-8000-000000000003"
+    const state = {
+      roles: [{ id: "r-fin", displayName: "Finance" }],
+      people: [{ id: "p-new", name: "Lena Test", email: " Lena@Sample-Club.edu ", incomingFor: "r-fin" }],
+      handoffRoles: [{ roleId: "r-fin", incomingId: "p-new", inviteCode: invite, completed: false }],
+    }
+    const club = { id: "c1", name: "Guild", invite_code: "club-invite", state, version: 3, timezone: "America/Phoenix" }
+    const missing = () => new Response(JSON.stringify({ code: "PGRST202" }), { status: 404 })
+    const db = supabaseClubDb({ url: URL_, key: "sb_secret_x" })
+    let calls = recordFetch([missing(), [club], []])
+    expect(await db.handoverInviteSeat!(invite, "u1")).toEqual({
+      clubId: "c1", club: "Guild", personId: "p-new", name: "Lena Test", role: "Finance", joinInvite: "club-invite", address: "lena@sample-club.edu",
+    })
+    expect(decodeURIComponent(calls[1].url)).toContain(`state->handoffRoles=cs.[{"inviteCode":"${invite}"}]`)
+    expect(calls[2].url).toContain("person_id=eq.p-new")
+    // Another account already holds the seat, or the handover is finished: no seat.
+    recordFetch([missing(), [club], [{ user_id: "someone-else" }]])
+    expect(await db.handoverInviteSeat!(invite, "u1")).toBeNull()
+    calls = recordFetch([missing(), [{ ...club, state: { ...state, handoffRoles: [{ ...state.handoffRoles[0], completed: true }] } }]])
+    expect(await db.handoverInviteSeat!(invite)).toBeNull()
+    expect(calls).toHaveLength(2)
+  })
+
   it("fails without passing Supabase's own error text on", async () => {
     recordFetch([new Response("relation secret_table does not exist", { status: 500 })])
     await expect(supabaseClubDb({ url: URL_, key: "sb_secret_x" }).loadClub("c1")).rejects.toThrow("Supabase REST 500")

@@ -1,7 +1,10 @@
 import { createHash } from "node:crypto"
 import type { HandoverMailOutcome, HandoverMailRequest } from "../../src/server/handler.ts"
 import { mailCapacity, sendEmail, type MailConfig } from "./assignmentEmail.mts"
-import { rest, type SupabaseConfig } from "./supabase.mts"
+import { eq, rest, SupabaseError, type SupabaseConfig } from "./supabase.mts"
+
+/** PostgREST's "no such function" (PGRST202) or Postgres's undefined_function (42883). */
+const missingFunction = (err: unknown) => err instanceof SupabaseError && (err.code === "PGRST202" || err.code === "42883")
 
 export async function sendHandoverInvitation(db: SupabaseConfig, mail: MailConfig, request: HandoverMailRequest,
   send: typeof fetch = fetch, now = Date.now()): Promise<HandoverMailOutcome> {
@@ -19,12 +22,26 @@ export async function sendHandoverInvitation(db: SupabaseConfig, mail: MailConfi
   const rpc = <T,>(name: string, value: object) => rest<T>(db, `rpc/${name}`, {
     method: "POST", body: JSON.stringify(value), signal: AbortSignal.timeout(4_500),
   })
-  const lease = await rpc<string | null>("reserve_handover_invite_mail", {
-    p_club: request.clubId, p_version: request.version, p_user: request.userId, p_actor: request.actorId,
-    p_invite: request.invite, p_recipient: request.personId, p_intent: intent, p_fingerprint: hash(envelope),
-  })
+  const idempotency = `platypus/handover/${request.clubId}/${intent}`
+  let lease: string | null
+  try {
+    lease = await rpc<string | null>("reserve_handover_invite_mail", {
+      p_club: request.clubId, p_version: request.version, p_user: request.userId, p_actor: request.actorId,
+      p_invite: request.invite, p_recipient: request.personId, p_intent: intent, p_fingerprint: hash(envelope),
+    })
+  } catch (err) {
+    if (!missingFunction(err)) throw err
+    // The hosted database does not have migration 20261213000000_targeted_handover_invites yet (docs/handoff/handover.md), so
+    // there is no outbox row to reserve. The handler has already checked who may send and to which saved address; here we only
+    // refuse a person whose seat is already taken. The provider's idempotency key keeps a retried press to one email per address
+    // and club day. Such a send is not counted by the daily cap.
+    const seated = await rest<unknown[]>(db, `club_members?select=person_id&club_id=${eq(request.clubId)}&person_id=${eq(request.personId)}`)
+    if (seated.length) return "not_allowed"
+    const result = await sendEmail(mail.key, idempotency, envelope, send)
+    return result.outcome === "accepted" ? "accepted" : result.outcome === "pending" ? "retry" : "not_allowed"
+  }
   if (!lease) return "retry"
-  const result = await sendEmail(mail.key, `platypus/handover/${request.clubId}/${intent}`, envelope, send)
+  const result = await sendEmail(mail.key, idempotency, envelope, send)
   const saved = await rpc<boolean>("finish_handover_invite_mail", {
     p_club: request.clubId, p_intent: intent, p_lease: lease, p_status: result.outcome,
     p_provider_id: result.outcome === "accepted" ? result.id : null,

@@ -6,7 +6,7 @@ import { canReviewExtension } from "../data/taskWorkflow"
 import { DEFAULT_ORG_SETTINGS } from "../data/settingsDefaults"
 import type { DemoState, Event, Node, Person, Role, RoleHandoff } from "../data/types"
 import { DEFAULT_PERSONAL_BUFFER } from "../engine/schedule"
-import { handoverLearning, mayManageHandover, visibleHandoverRoleIds } from "../lib/handoverSteps"
+import { handoverLearning, mayManageHandover, successorJoined, visibleHandoverRoleIds } from "../lib/handoverSteps"
 import { formerTask, incomingTask, projectNode } from "../taskDetails/memberWork"
 
 function directoryPerson(person: Person, directory: boolean, availability: boolean, editRoles: boolean, reminders: boolean, accountDirectory: boolean): Person {
@@ -60,9 +60,12 @@ function formerHandover(record: RoleHandoff): RoleHandoff {
 }
 
 function handoverView(record: RoleHandoff, viewer: DemoState, allowInvite = false): RoleHandoff {
-  const { inviteCode, ...projected } = record
-  const view = inviteCode && allowInvite && !record.completed && mayManageHandover(viewer, record.roleId)
-    ? { ...projected, inviteCode } : projected
+  const { inviteCode, incomingJoined: _joined, ...rest } = record
+  void _joined
+  const manages = !record.completed && mayManageHandover(viewer, record.roleId)
+  // A manager learns only whether the new next officer has joined (their Undo goes away), never the account behind it.
+  const projected = manages && successorJoined(viewer, record.roleId) ? { ...rest, incomingJoined: true } : rest
+  const view = inviteCode && allowInvite && manages ? { ...projected, inviteCode } : projected
   // The former day 7/30 questionnaire was visible to the President and successor only.
   if (viewer.viewerId === record.incomingId || isPresidentAs(viewer)) return view
   const { reviews: _reviews, ...shared } = view
