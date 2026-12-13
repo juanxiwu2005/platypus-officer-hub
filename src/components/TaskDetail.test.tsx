@@ -251,6 +251,23 @@ describe("the universal task page and edit drawer", () => {
     await waitFor(() => expect(store.state.nodes[0]).toMatchObject({ ownerId: "sam", status: "accepted" }))
     expect(screen.queryByTestId("task-assign")).toBeNull()
   })
+  it("lists the task's team first in Edit's Owner, then everyone else (Juanxi 2026-12-12)", async () => {
+    const base = fixture({ teamId: "ops" }, "alex")
+    const s = { ...base, org: { ...base.org, workflowTeams: [{ id: "ops", name: "Operations" }], workflowRoleTeams: { "r-events": "ops", "r-sec": "ops" } } }
+    await show(s)
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }))
+    const owner = screen.getByTestId("owner-select") as HTMLSelectElement
+    const groups = [...owner.querySelectorAll("optgroup")]
+    expect(groups.map(group => group.label)).toEqual(["Operations team", "Everyone else"])
+    const team = new Set([...groups[0].querySelectorAll("option")].map(option => option.value))
+    const holders = s.roles.filter(role => role.id === "r-events" || role.id === "r-sec").map(role => role.holderId)
+    expect(team).toEqual(new Set(holders))
+    expect([...groups[1].querySelectorAll("option")].some(option => team.has(option.value))).toBe(false)
+    expect(owner.value).toBe("jordan")
+    cleanup(); await show(fixture({}, "alex"))
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }))
+    expect((screen.getByTestId("owner-select") as HTMLSelectElement).querySelectorAll("optgroup")).toHaveLength(0)
+  })
   it("keeps event lead reassignment scoped to their teammates and to open tasks", async () => {
     const s = teamLeadFixture("jordan")
     const node = s.nodes.find(n => n.eventId === "led-1" && n.teamId === operationsId(s) && n.ownerId === "jordan")!

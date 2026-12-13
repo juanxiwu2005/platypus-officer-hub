@@ -40,6 +40,8 @@ describe("manual workflow builder", () => {
     const dialog = screen.getByRole("dialog", { name: "Paste tasks" })
     // Nothing is selected, so the team is not guessed: Add stays off until a team is chosen.
     expect((within(dialog).getByLabelText("Team") as HTMLSelectElement).value).toBe("")
+    // A template names no person, as Task details says.
+    expect(within(dialog).getByText("Owner: picked when you create an event. The team lead is suggested.")).toBeTruthy()
     fireEvent.change(within(dialog).getByLabelText("One task per line"), { target: { value: "- Print name tags\n\n2. Buy a thank-you gift" } })
     expect(within(dialog).getByText("2 tasks will be added · T−7")).toBeTruthy()
     expect((within(dialog).getByRole("button", { name: "Add tasks" }) as HTMLButtonElement).disabled).toBe(true)
@@ -262,8 +264,10 @@ describe("manual workflow builder", () => {
     expect(advancedSection.open).toBe(false)
     const ordered = [
       within(details).getByLabelText("Task name"), within(details).getByRole("group", { name: "Team" }), within(details).getByLabelText("Finish by (T±)"),
-      within(details).getByLabelText("Who does it (optional)"), within(details).getByLabelText("Days of work"),
+      within(details).getByText(/^Owner: /), within(details).getByLabelText("Days of work"),
     ]
+    // A template asks for no person (Juanxi 2026-12-12): the owner is picked when an event is created.
+    expect(within(details).queryByLabelText(/^Who does it/)).toBeNull()
     for (const element of ordered) expect(advancedSection.contains(element)).toBe(false)
     for (let index = 1; index < ordered.length; index++) expect(ordered[index - 1].compareDocumentPosition(ordered[index]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(within(details).getByText(/^Preview target: /)).toBeTruthy()
@@ -281,8 +285,11 @@ describe("manual workflow builder", () => {
     fireEvent.click(within(create).getByRole("button", { name: "Always" }))
     expect(latest.steps.find(step => step.key === "B")?.placement?.branchId).toBe("main")
     expect(within(details).queryByLabelText("Only if")).toBeNull()
-    fireEvent.change(screen.getByLabelText("Who does it (optional)"), { target: { value: "r-mkt" } })
-    expect(latest.steps.find(step => step.key === "B")).toMatchObject({ ownerRoleId: "r-mkt", fn: "marketing" })
+    // An older fixed owner still shows and can be switched to the team's lead.
+    expect(within(details).getByText(/^Owner: Jordan Patel \(Events lead\)\./)).toBeTruthy()
+    fireEvent.click(within(details).getByRole("button", { name: "Use team lead" }))
+    expect(latest.steps.find(step => step.key === "B")).toMatchObject({ ownerRoleId: null, teamDefaultOwner: true })
+    expect(within(details).getByText("Owner: picked when you create an event. The team lead is suggested.")).toBeTruthy()
   })
 
   it("changes the team with Team buttons, moving the task to that team's branch", () => {
@@ -497,10 +504,9 @@ describe("manual workflow builder", () => {
       // Not copied from the row's last task (Secretary), and not left empty.
       expect(fresh).toMatchObject({ ownerRoleId: null, teamDefaultOwner: true, dependsOn: [] })
       expect(fresh.cond).toBeUndefined()
-      const who = screen.getByLabelText("Who does it (optional)") as HTMLSelectElement
-      expect(who.selectedOptions[0].textContent).toBe("Event team lead")
-      expect(screen.getByText("Team lead: Jordan Patel (Events lead).")).toBeTruthy()
-      expect([...who.querySelectorAll("optgroup")].map(group => group.label)).toEqual(["Events team", "Marketing team", "Other roles"])
+      // People are picked when an event is created; the template names no one.
+      expect(screen.queryByLabelText(/^Who does it/)).toBeNull()
+      expect(screen.getByText("Owner: picked when you create an event. The team lead is suggested.")).toBeTruthy()
       expect(screen.queryByText("No lead set")).toBeNull()
     })
 
@@ -514,24 +520,34 @@ describe("manual workflow builder", () => {
       const fresh = latest.steps.find(step => step.title === "Post on Instagram")!
       expect(fresh).toMatchObject({ ownerRoleId: null, teamDefaultOwner: true })
       fireEvent.click(screen.getByRole("button", { name: "Edit Post on Instagram" }))
-      expect(screen.getByText("Staffed team fallback: Maya Chen (Treasurer).")).toBeTruthy()
-      expect((screen.getByLabelText("Who does it (optional)") as HTMLSelectElement).selectedOptions[0].textContent).toBe("Event team lead")
+      expect(screen.getByText("Owner: picked when you create an event. The team lead is suggested.")).toBeTruthy()
     })
 
-    it("moving a task to another team preserves explicit owners and resolves the new team default", () => {
+    it("moving a template task to another team hands it to that team's default owner, and Undo restores the old owner", () => {
       show([{ ...task("A"), ownerRoleId: null, teamDefaultOwner: true }, owned("B", "r-sec", "secretary")], led)
       fireEvent.click(screen.getByRole("button", { name: "Edit A" }))
       fireEvent.click(within(screen.getByRole("group", { name: "Team" })).getByRole("button", { name: "Marketing team" }))
       expect(latest.steps.find(step => step.key === "A")).toMatchObject({ ownerRoleId: null, teamDefaultOwner: true })
-      expect(screen.getByText("Staffed team fallback: Maya Chen (Treasurer).")).toBeTruthy()
       fireEvent.click(screen.getByRole("button", { name: "Edit B" }))
+      expect(screen.getByText(/^Owner: Priya .*\(Secretary\)\./)).toBeTruthy()
       fireEvent.click(within(screen.getByRole("group", { name: "Team" })).getByRole("button", { name: "Marketing team" }))
-      // The Secretary was picked by hand, so it stays.
-      expect(latest.steps.find(step => step.key === "B")?.ownerRoleId).toBe("r-sec")
+      // Juanxi 2026-12-12: templates name no person, so a task moved to Marketing follows the Marketing default.
+      expect(latest.steps.find(step => step.key === "B")).toMatchObject({ ownerRoleId: null, teamDefaultOwner: true })
       fireEvent.click(screen.getByRole("button", { name: "Undo edit" }))
+      expect(latest.steps.find(step => step.key === "B")).toMatchObject({ ownerRoleId: "r-sec" })
       fireEvent.click(screen.getByRole("button", { name: "Undo edit" }))
       expect(latest.stepTeams.A).toBe("events")
       expect(latest.steps.find(step => step.key === "A")?.teamDefaultOwner).toBe(true)
+    })
+
+    it("an event's own flow keeps Who does it, with the task's team listed first", () => {
+      const event = { ...seeded.events[0], teamLeads: {} }
+      render(<RailProvider><WorkflowBuilder state={led} steps={[{ ...task("A"), ownerRoleId: null, teamDefaultOwner: true }]} stepTeams={{ A: "marketing" }} teams={teams} policy="custom" event={event} onChange={() => true} /><Details /></RailProvider>)
+      fireEvent.click(screen.getByRole("button", { name: "Edit A" }))
+      const who = screen.getByLabelText("Who does it") as HTMLSelectElement
+      expect(who.selectedOptions[0].textContent).toBe("Event team lead")
+      expect([...who.querySelectorAll("optgroup")].map(group => group.label)).toEqual(["Marketing team", "Events team", "Other roles"])
+      expect(screen.getByText("Staffed team fallback: Maya Chen (Treasurer).")).toBeTruthy()
     })
   })
 
