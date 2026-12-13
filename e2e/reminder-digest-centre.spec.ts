@@ -39,7 +39,7 @@ test("the seed fits in a short page: three collapsed lights; red holds 3 emails,
   for (const band of ["red", "amber", "green"]) await expect(page.getByTestId(`band-toggle-${band}`)).toHaveAttribute("aria-expanded", "false")
   await expect(page.getByTestId("rq-tile")).toHaveCount(0)
   for (const gone of ["reminder-mode-chip", "rq-held", "rq-next", "rq-fix", "rq-people", "reminder-plan-status"]) await expect(page.getByTestId(gone)).toHaveCount(0)
-  await expect(page.getByTestId("rq-mode")).toHaveText(/^Demo emails: .+\. Change$/)
+  await expect(page.getByTestId("rq-mode")).toHaveText(/^Demo emails \(not sent\): .+\. Change$/)
   // Closed, the whole board fits on one screen.
   if (!isMobile) expect(await page.locator("main").evaluate(m => m.scrollHeight)).toBeLessThan(1000)
   await openBand(page, "red")

@@ -112,7 +112,7 @@ describe("reminder centre (concept F): one email per person", () => {
     expect(jordan.getAllByText("Due today")).toHaveLength(2)
     expect(rail.detail).toEqual({ kind: "reminderItem", id: "mail:jordan" })
     // The page names the sending mode once; it is changed only in Settings.
-    expect(screen.getByTestId("rq-mode").textContent).toMatch(/^Demo emails: .+\. Change$/)
+    expect(screen.getByTestId("rq-mode").textContent).toMatch(/^Demo emails \(not sent\): .+\. Change$/)
     for (const id of ["reminder-mode-chip", "change-mode", "rq-held", "rq-next", "rq-fix", "rq-people", "rq-history"]) expect(screen.queryByTestId(id)).toBeNull()
   })
 
