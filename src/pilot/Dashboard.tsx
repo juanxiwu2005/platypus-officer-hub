@@ -2,6 +2,7 @@ import { useEffect, useState } from "react"
 import { PageHead } from "../components/Page"
 import { ApiError, callApi } from "../lib/api"
 import { useServerSession } from "../server/session"
+import { AnswerReports } from "./AnswerReports"
 import { PILOT_HISTORY_DAYS, pilotCsv, type PilotCursor, type PilotReport, type PilotReportKind } from "./contract"
 
 const LABELS: Record<string, string> = {
@@ -18,10 +19,24 @@ function exportPage(report: PilotReport, view: PilotReportKind) {
   setTimeout(() => URL.revokeObjectURL(url), 1_000)
 }
 
+type AdminView = "pilot" | "reports"
+
+/**
+ * The operator page. Pilot usage (opt-in pilot analytics) and Reported answers (src/pilot/reports.ts) are separate views: each has
+ * its own endpoint, and Reported answers works even when pilot collection is switched off.
+ */
 export default function PilotDashboard() {
   const session = useServerSession()
+  const [admin, setAdmin] = useState<AdminView>("pilot")
   if (!session || session.test?.actingAs) return <p role="status">Pilot analytics is unavailable.</p>
-  return <Dashboard />
+  return <>
+    <PageHead path="/admin" title="Admin" />
+    <div className="action-row"><div className="seg" role="group" aria-label="Admin view">
+      <button type="button" aria-pressed={admin === "pilot"} onClick={() => setAdmin("pilot")}>Pilot usage</button>
+      <button type="button" aria-pressed={admin === "reports"} onClick={() => setAdmin("reports")}>Reported answers</button>
+    </div></div>
+    {admin === "pilot" ? <Dashboard /> : <div className="card"><AnswerReports /></div>}
+  </>
 }
 
 function Dashboard() {
@@ -46,7 +61,6 @@ function Dashboard() {
   const transition = (change: () => void) => { setReport(null); setError(""); change() }
   const next = report?.next
   return <>
-    <PageHead path="/admin" title="Pilot analytics" />
     <div className="card">
       {error && <p role="alert">{error} <button type="button" className="btn small" onClick={() => transition(() => setReload(n => n + 1))}>Retry</button></p>}
       {!error && !report && <p role="status">Loading pilot analytics…</p>}

@@ -14,6 +14,18 @@ A section exposes time only while visible. Active time counts only while focused
 
 Members can opt in or withdraw through **Settings → My preferences → Optional product pilot**. No product functionality requires opt-in. Withdrawal deletes the route samples, excludes activity from future pilot reports and does not delete the separate business audit. It cannot recall an operator CSV already downloaded. Pilot usage samples have a 90-day retention window. Task activity is read from existing audit metadata for the same window and has no second stored copy.
 
+## Reported answers
+
+The admin page has a second view, **Reported answers** (ported from Claude's held usage branch on December 13, 2026). It lists every "This is wrong" report a member made on an Ask answer (`clubs.state.feedback`) and every Playbook answer report (`clubs.state.playbook.reports`) across all clubs, open ones first and then newest first, with the club name (test clubs marked), where it was reported, the question, the answer, the Playbook reason and the member's note. **Show resolved reports** adds the resolved and reviewed ones. At most 500 reports from up to 1,000 clubs are returned per request.
+
+- Endpoint: `GET /api/pilot-reports` (`netlify/functions/pilot-reports.mts`, `netlify/lib/pilotReports.mts`, `src/pilot/reports.ts`). It reads only the report-related parts of each club's saved state with the server role.
+- Authorization: the same operator check as the pilot report, a verified account listed in `pilot_admins`. Everyone else gets 403 and no club is read.
+- Independent of `PLATYPUS_PILOT_ANALYTICS`. Switching pilot collection off does not hide reported answers; the view only needs server storage (`SUPABASE_URL` and its secret key) and the `pilot_admins` table from the pilot analytics migration (`*_pilot_usage_analytics.sql`, below). No new environment variable.
+- Reporters: when `PLATYPUS_PILOT_PSEUDONYM_KEY` (32+ characters) is set, each reporter is a keyed code scoped to their club; without the key the reporter is left out. Member names and raw IDs are never returned.
+- Before the migration: the endpoint answers `{ "state": "not_set_up" }` (Supabase PGRST205 or 42P01 for the missing table) and the page says that reported answers are not set up on this server. Without server storage it answers 404 and the page says the view is unavailable.
+
+Answer texts and members' notes are the club's own saved data. The owner decided on December 12, 2026 that the platform operator may read them to fix wrong Ask and Playbook answers; the Privacy Policy's operator-access section (Section 27) is the clause that covers this.
+
 ## Deployment dependencies
 
 These settings are prerequisites for a separately approved pilot, not part of the Preview code change.

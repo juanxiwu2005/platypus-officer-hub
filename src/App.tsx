@@ -70,7 +70,7 @@ export default function App() {
         <Route path="events" element={screen(<Events />, "Loading events…")} />
         <Route path="tasks" element={screen(<Tasks />, "Loading tasks…")} />
         <Route path="team" element={screen(<Team />, "Loading your team…")} />
-        <Route path="admin" element={screen(<PilotDashboard />, "Loading pilot analytics…")} />
+        <Route path="admin" element={screen(<PilotDashboard />, "Loading admin…")} />
         <Route path="matching" element={<Navigate to="/settings" replace />} />
         <Route path="funding" element={<Navigate to="/events" replace />} />
         <Route path="playbook" element={screen(<Playbook />, "Loading Playbook…")} />
