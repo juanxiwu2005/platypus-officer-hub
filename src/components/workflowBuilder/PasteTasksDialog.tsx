@@ -12,6 +12,8 @@ interface Props {
   selected: string | null
   onAdd: (next: BuilderSnapshot, keys: string[]) => boolean
   onClose: () => void
+  /** An event's own tasks get an owner now; a template's owner is picked when an event is created. */
+  forEvent?: boolean
 }
 
 /**
@@ -19,7 +21,7 @@ interface Props {
  * added, then add. No Waits for links are made and no existing task changes. The team is never guessed: it is the selected
  * task's team, or the person picks one.
  */
-export function PasteTasksDialog({ snapshot, teams, selected, onAdd, onClose }: Props) {
+export function PasteTasksDialog({ snapshot, teams, selected, onAdd, onClose, forEvent = false }: Props) {
   const id = useId()
   const box = useRef<HTMLDivElement>(null), text = useRef<HTMLTextAreaElement>(null)
   const cancel = useRef(onClose)
@@ -70,7 +72,7 @@ export function PasteTasksDialog({ snapshot, teams, selected, onAdd, onClose }: 
           <ol className="wfb-paste-preview small">{titles.slice(0, MAX_PASTED_TASKS).map((title, index) => <li key={index}>{title}</li>)}</ol>
         </> : <p className="small muted">Nothing to add yet.</p>}
       </div>
-      <p className="small muted">Who does it: the team's lead, else its first role.</p>
+      <p className="small muted">{forEvent ? "Owner: the team lead, or another officer on the team. You can change it in Task details." : "Owner: picked when you create an event. The team lead is suggested."}</p>
       {error && <p className="small late-text" role="alert">{error}</p>}
       <div className="action-row wfl-dialog-actions">
         <button type="button" className="btn btn-primary" disabled={!titles.length || !team} onClick={add}>Add tasks</button>

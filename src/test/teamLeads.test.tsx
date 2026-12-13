@@ -60,25 +60,48 @@ describe("team lead choices", () => {
 })
 
 describe("creating an event with team leads", () => {
-  it("gives dynamic tasks to the event lead and preserves fixed owners from a saved workflow", () => {
-    const templates = getWorkflowTemplates(base).map(template => ({
-      ...template,
-      versions: template.versions.map(version => ({
-        ...version,
-        steps: version.steps.map(step => step.key === "plan" ? { ...step, ownerRoleId: null, teamDefaultOwner: true as const } : step),
-      })),
-    }))
-    const dynamic = { ...base, org: { ...base.org, workflowTemplates: templates } }
-    const next = create(dynamic, { [ops]: "maya" })
+  it("gives every preset task to the Team lead chosen for its team (Juanxi 2026-12-12)", () => {
+    const next = create(base, { [ops]: "maya" })
     const event = next.events.find(item => item.id === "made:0")!
     expect(event.teamLeads).toMatchObject({ [ops]: "maya", [teamId("Finance")]: "maya" })
-    expect(tasksOf(next, ops).find(node => node.stepKey === "plan")).toMatchObject({ ownerId: "maya", status: "accepted" })
-    expect(tasksOf(next, ops).some(node => node.stepKey !== "plan" && node.ownerId === "jordan")).toBe(true)
+    expect(tasksOf(next, ops).length).toBeGreaterThan(1)
+    expect(tasksOf(next, ops).every(node => node.ownerId === "maya" && node.status === "accepted")).toBe(true)
+    // The event's own copy names no person: its tasks follow the team lead.
+    expect(event.workflowRun!.snapshot.steps.filter(step => event.workflowRun!.snapshot.teamMap!.stepTeams[step.key] === ops).every(step => step.teamDefaultOwner && !step.ownerRoleId)).toBe(true)
   })
-  it("keeps the workflow's owners when no leads are given, as the review card does", () => {
+  it("preserves a fixed owner that a custom workflow sets", () => {
+    const standard = getWorkflowTemplates(base)[0].versions[0]
+    const custom = {
+      id: "fixture-custom", updatedOn: base.today,
+      versions: [{ ...standard, name: "Fictional custom workflow", kind: "custom" as const, teamMap: { version: 1 as const, workflowId: "fixture-custom", stepTeams: standard.teamMap!.stepTeams },
+        steps: standard.steps.map(step => step.key === "plan" ? { ...step, ownerRoleId: "r-sec", teamDefaultOwner: undefined, fn: "secretary" as const } : step) }],
+    }
+    const s = { ...base, org: { ...base.org, workflowTemplates: [...getWorkflowTemplates(base), custom] } }
+    const plan = eventFromForm(s, form(), { templateId: "fixture-custom", templateVersion: 1 }, "made", { [ops]: "maya" })
+    if ("error" in plan) throw new Error(plan.error)
+    const next = reducer(reducer(s, { type: "draftChanges", changeSet: plan.changeSet }), { type: "reviewChange", id: "made", index: 0, decision: "applied", op: plan.op, human: plan.human })
+    expect(tasksOf(next, ops).find(node => node.stepKey === "plan")).toMatchObject({ ownerId: "priya" })
+    expect(tasksOf(next, ops).filter(node => node.stepKey !== "plan").every(node => node.ownerId === "maya")).toBe(true)
+  })
+  it("gives a template task on a team with no owner to that team's lead in the new event (Juanxi 2026-12-12)", () => {
+    const templates = getWorkflowTemplates(base).map(template => ({
+      ...template,
+      versions: template.versions.map(version => ({ ...version, steps: version.steps.map(step => step.key === "plan" ? { ...step, ownerRoleId: null, teamDefaultOwner: undefined } : step) })),
+    }))
+    const unset = { ...base, org: { ...base.org, workflowTemplates: templates } }
+    const chosen = create(unset, { [ops]: "maya" })
+    expect(tasksOf(chosen, ops).find(node => node.stepKey === "plan")).toMatchObject({ ownerId: "maya", status: "accepted" })
+    expect(chosen.events.find(item => item.id === "made:0")!.workflowRun!.snapshot.steps.find(step => step.key === "plan")).toMatchObject({ ownerRoleId: null, teamDefaultOwner: true })
+    // With no lead chosen, the team's default lead does it instead of leaving it unassigned.
+    expect(tasksOf(create(unset), ops).find(node => node.stepKey === "plan")).toMatchObject({ ownerId: "jordan", status: "accepted" })
+    // The saved template itself is unchanged.
+    expect(unset.org.workflowTemplates![0].versions[0].steps.find(step => step.key === "plan")!.teamDefaultOwner).toBeUndefined()
+  })
+  it("gives each team's tasks to its default lead when no leads are given, as the review card does", () => {
     const next = create(base)
     expect(next.events.find(item => item.id === "made:0")!.teamLeads).toBeUndefined()
-    expect(new Set(tasksOf(next, ops).map(node => node.ownerId))).toEqual(new Set(["jordan", "priya"]))
+    // Operations has no lead role set, so its first staffed role (Events lead) is the default.
+    expect(new Set(tasksOf(next, ops).map(node => node.ownerId))).toEqual(new Set(["jordan"]))
   })
   it("offers and accepts the same lead choices as the saved-workflow resolver", () => {
     const advisor = { ...base.people.find(person => person.id === "maya")!, id: "fixture-advisor", roleId: "fixture-advisor-role", name: "Fictional Advisor", setupCompletedOn: base.today }
@@ -98,7 +121,9 @@ describe("creating an event with team leads", () => {
     expect(validateReview(setup, op, { ...human, teamLeads: { [ops]: "maya" } })).toBeNull()
     const unjoined = create(setup, { [ops]: "maya" })
     expect(unjoined.events.find(item => item.id === "made:0")!.teamLeads?.[ops]).toBe("maya")
-    expect(tasksOf(unjoined, ops).filter(node => node.ownerId === "maya").every(node => node.status === "accepted")).toBe(true)
+    // Assigned when the event is made, so the tasks need no claim (Juanxi 2026-12-12), even before Maya joins.
+    expect(tasksOf(unjoined, ops).length).toBeGreaterThan(0)
+    expect(tasksOf(unjoined, ops).every(node => node.ownerId === "maya" && node.status === "accepted")).toBe(true)
     expect(validateReview(setup, op, { ...human, teamLeads: { [ops]: advisor.id } })).toMatch(/Choose a current officer/)
     const next = create(setup, { [ops]: "priya" })
     const task = tasksOf(next, ops)[0]
@@ -107,7 +132,7 @@ describe("creating an event with team leads", () => {
   it("takes eligible officers from other teams as a team's lead, refuses anyone else, before anything is drafted", () => {
     const next = create(base, { [ops]: "maya" })
     expect(next.events.find(item => item.id === "made:0")!.teamLeads?.[ops]).toBe("maya")
-    expect(tasksOf(next, ops).every(node => node.ownerId === "jordan" || node.ownerId === "priya")).toBe(true)
+    expect(tasksOf(next, ops).every(node => node.ownerId === "maya")).toBe(true)
     expect(eventFromForm(base, form(), choice, "x", { [ops]: "nobody" })).toEqual({ error: "Choose a current officer to lead the Operations team." })
     const op = sanitizeOps([{ name: "Pitch Workshop", op: "create_event" }], base)[0]
     expect(validateReview(base, op, { date, workflowTemplateId: "standard-event", workflowTemplateVersion: 1, teamLeads: { [ops]: "jordan" } })).toBeNull()

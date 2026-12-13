@@ -2,6 +2,7 @@ import { useCallback, useEffect, useId, useRef, useState, type RefObject } from 
 import { createPortal } from "react-dom"
 import { MAX_ANSWER_TEXT, MAX_QUESTION_TEXT } from "../../data/playbook"
 import { isolateDialog, trapTabKey } from "../../lib/focus"
+import { lockPageScroll } from "../../lib/scrollLock"
 import { handoffSourceLinks } from "../../lib/playbookSourceLinks"
 import { PlaybookImportError, type ImportBatch, type ImportCandidate, type ImportSelection, type ImportSource, type ImportStatus, type ImportSummary, type PlaybookImportClient } from "../../server/client/playbookImport"
 import { IMPORT_FILE_BYTES, IMPORT_TEXT_CHARACTERS } from "../../server/playbookImport/contract"
@@ -115,8 +116,7 @@ function ImportEditor({ client, categories, questions, imports, onClose, returnF
     if (!dialog) return
     const opener = returnFocus.current
     const restore = isolateDialog(dialog)
-    const overflow = document.body.style.overflow
-    document.body.style.overflow = "hidden"
+    const unlockScroll = lockPageScroll()
     closeButton.current?.focus()
     const keys = (event: KeyboardEvent) => {
       if (dialog.inert) return
@@ -126,7 +126,7 @@ function ImportEditor({ client, categories, questions, imports, onClose, returnF
     document.addEventListener("keydown", keys, true)
     return () => {
       document.removeEventListener("keydown", keys, true)
-      document.body.style.overflow = overflow
+      unlockScroll()
       restore()
       if (opener?.isConnected) opener.focus()
       else fallbackFocus.current?.focus()

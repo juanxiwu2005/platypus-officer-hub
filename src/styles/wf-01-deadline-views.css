@@ -17,6 +17,15 @@
 .wfdv-team-mark { display: inline-grid; place-items: center; flex: 0 0 auto; width: 1rem; height: 1rem; border-radius: var(--r-circle); background: var(--wfx-team); color: var(--on-accent); font-size: var(--fs-xs); }
 
 .wfdv-expand { justify-self: start; }
+
+/* Settings and an event's own editor (DeadlineWorkflowViews): one frame whose top edge is a tool band (view, task count,
+   length, edit tools), then the team filter row ending in Collapse all, then the chart. Matches the sequence editor's band. */
+.wfdv-editor { gap: var(--s4); padding: 0 var(--s5) var(--s5); }
+.wfdv-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3) var(--s4); margin: 0 calc(var(--s5) * -1); padding: var(--s3) var(--s5); background: var(--surface-2); border-bottom: 1px solid var(--line); border-radius: var(--r-lg) var(--r-lg) 0 0; }
+.wfdv-total { margin: 0; color: var(--muted); font-size: var(--fs-sm); overflow-wrap: anywhere; }
+.wfdv-editor .wfdv-controls { gap: var(--s2) var(--s3); }
+.wfdv-chart-tools { display: flex; margin-inline-start: auto; }
+.wfdv-chart-tools:empty { display: none; }
 .wfdv-ms { display: grid; gap: var(--s6); margin: 0; padding: 0; list-style: none; }
 .wfdv-ms-group { display: grid; grid-template-columns: 5.5rem minmax(0, 1fr); gap: var(--s5); align-items: stretch; border-radius: var(--r-md); }
 .wfdv-ms-label { position: relative; align-self: stretch; display: flex; align-items: start; border: 0; background: transparent; padding: 0 var(--s3) 0 0; min-height: var(--control-h-sm); text-align: left; overflow-wrap: anywhere; font-family: var(--serif); font-size: var(--fs-2xl); font-weight: 600; color: var(--ink); cursor: pointer; }

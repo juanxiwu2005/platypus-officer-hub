@@ -82,7 +82,7 @@ export function DeadlineExecutionView({ state, sched, forecast, event, projectio
               const owner = state.people.find(person => person.id === node.ownerId)?.name ?? "No owner"
               return <li key={key}>
                 <button type="button" className={`wfdv-item mxe-ms-task${done ? " is-done" : ""}`} data-testid={`flow-node-${node.stepKey ?? node.id}`} data-task-id={node.id} data-step-id={key} aria-pressed={selectedId === node.id}
-                  aria-label={`${node.title}. ${styles[node.status].label}.${atRisk ? " At risk." : ""}${startReached ? " Start date reached." : ""} Owner ${owner}. Due ${plan ? fmtShort(plan.club) : "pending"}.`} onClick={() => onSelect(node)}>
+                  aria-label={`${node.title}. ${styles[node.status].label}.${atRisk ? " At risk." : ""}${startReached ? " Start date has passed." : ""} Owner ${owner}. Due ${plan ? fmtShort(plan.club) : "pending"}.`} onClick={() => onSelect(node)}>
                   <i className={`mxe-key ${done ? "is-done" : atRisk ? "is-risk" : ""}`} aria-hidden="true" />
                   <span className="wfdv-task-title">{node.title}</span>
                   {isAsuStep(step) && <span className="wfdv-tag">ASU</span>}

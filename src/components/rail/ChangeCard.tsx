@@ -11,7 +11,7 @@ export function ChangeCard({ id }: { id: string }) {
   const { state } = useStore()
   const rail = useRail()
   const change = state.changeSets.find(c => c.id === id)
-  if (!change) return <p className="small muted">This draft was cleared by Reset demo.</p>
+  if (!change) return <p className="small muted">This draft is no longer available.</p>
   return <Suspense fallback={<p className="small muted">Loading changes…</p>}><ChangeReview change={change} onNudge={nodeId => rail.show({ kind: "nudge", id: nodeId })} /></Suspense>
 }
 
@@ -19,7 +19,7 @@ export function ChangeCard({ id }: { id: string }) {
 export function AppliedCard({ id }: { id: string }) {
   const { state, dispatch } = useStore()
   const change = state.changeSets.find(c => c.id === id)
-  if (!change) return <p className="small muted">This change was cleared by Reset demo.</p>
+  if (!change) return <p className="small muted">This change is no longer available.</p>
   const ctx = commandContext(state)
   const done = change.reviews?.some(r => r === "applied")
   return <section className="change-set applied" aria-label="Changes made" data-testid="applied-set">

@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from "react"
+import { createContext, useContext, useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from "react"
+import { createPortal } from "react-dom"
 import { workflowStepKind } from "../../../engine/workflowStepKind"
 import { isAsuStep } from "../../../engine/workflowPolicy"
 import { MAX_STEPS } from "../../../engine/workflow"
@@ -9,8 +10,12 @@ import { cellId, milestoneSections, NO_TEAM_ID, taskOrderArrow, viewRows, type V
 export const NEW_DEADLINE_GROUP = "__new_group__"
 export type DeadlineView = "milestones" | "lanes"
 
+/** Where Milestones puts its Collapse all button: the end of the team filter row, so it never takes a row of its own. */
+const ChartToolsSlot = createContext<HTMLElement | null>(null)
+
 interface ToolbarProps {
-  templateName: string
+  /** Shown before the task count when the page has no other title for the workflow (an event's own copy). */
+  templateName?: string
   teams: readonly ViewTeam[]
   snapshot: BuilderSnapshot
   view: DeadlineView
@@ -35,6 +40,7 @@ export function DeadlineWorkflowViews({ templateName, snapshot, teams, view, onV
     document.addEventListener("pointerdown", closeOutside)
     return () => document.removeEventListener("pointerdown", closeOutside)
   }, [])
+  const [chartTools, setChartTools] = useState<HTMLElement | null>(null)
   const toggleTeam = (teamId: string) => onFilter(filter.includes(teamId) ? filter.filter(id => id !== teamId) : [...filter, teamId])
   const all = !filter.length
   const chooseAll = <button type="button" className="chip wfdv-team-chip" aria-pressed={all} onClick={() => onFilter([])}>All teams</button>
@@ -44,15 +50,20 @@ export function DeadlineWorkflowViews({ templateName, snapshot, teams, view, onV
       <span className="wfdv-team-mark" aria-hidden="true">{selected ? "✓" : ""}</span>{row.name}
     </button>
   }
-  return <section className="wfdv" aria-label="Workflow" data-testid="deadline-workflow-views">
-    <header className="sr-only">
-      <div className="wfdv-heading"><h3 className="wfdv-title">Workflow</h3><p className="wfdv-sub">{templateName} · {snapshot.steps.length} {snapshot.steps.length === 1 ? "task" : "tasks"}</p></div>
-    </header>
-    <div className="wfdv-controls">
+  const count = `${snapshot.steps.length} ${snapshot.steps.length === 1 ? "task" : "tasks"}`
+  // Juanxi 2026-12-12: one frame and two short rows above the chart. Row 1: view, task count, length and edit tools.
+  // Row 2: the team filter, with Collapse all at its end. The page title already names the workflow, so no heading here.
+  return <section className="wfdv wfdv-editor" aria-label="Workflow" data-testid="deadline-workflow-views">
+    <div className="wfdv-bar">
       <div className="seg" role="group" aria-label="Workflow view">
         <button type="button" aria-pressed={view === "milestones"} onClick={() => onView("milestones")}>Milestones</button>
         <button type="button" aria-pressed={view === "lanes"} onClick={() => onView("lanes")}>Lanes</button>
       </div>
+      <p className="wfdv-total">{templateName ? `${templateName} · ${count}` : count}</p>
+      {duration}
+      {actions && <div className="wfdv-toolbar-actions">{actions}</div>}
+    </div>
+    <div className="wfdv-controls">
       {rows.length <= 5 ? <div className="wfdv-team-chips" role="group" aria-label="Team filter">{chooseAll}{rows.map(teamChip)}</div> :
         <div className="wfdv-team-chips">
           {rows.filter(row => filter.includes(row.id)).slice(0, 2).map(teamChip)}
@@ -69,10 +80,9 @@ export function DeadlineWorkflowViews({ templateName, snapshot, teams, view, onV
             </div>
           </details>
         </div>}
-      {duration}
-      {actions && <div className="wfdv-toolbar-actions">{actions}</div>}
+      <div className="wfdv-chart-tools" ref={setChartTools} />
     </div>
-    {children}
+    <ChartToolsSlot.Provider value={chartTools}>{children}</ChartToolsSlot.Provider>
   </section>
 }
 
@@ -95,6 +105,7 @@ export function DeadlineMilestones({ snapshot, teams, selected, filter, onSelect
   const [dragPosition, setDragPosition] = useState<{ key: string; x: number; y: number } | null>(null)
   const [dropTarget, setDropTarget] = useState<string | null>(null)
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set())
+  const chartTools = useContext(ChartToolsSlot)
   const sections = milestoneSections(snapshot, teams, filter)
   const byKey = new Map(snapshot.steps.map(step => [step.key, step]))
   const rows = viewRows(snapshot, teams, filter)
@@ -177,9 +188,10 @@ export function DeadlineMilestones({ snapshot, teams, selected, filter, onSelect
   const dropZone = (teamId: string | null, groupId: string) => ({ "data-wfdv-drop-group": groupId, "data-wfdv-drop-team": teamId ?? undefined })
   const blockIds = sections.flatMap(({ column, blocks }) => blocks.map(block => cellId(block.row.id, column.group.id)))
   const allOpen = blockIds.every(id => !collapsed.has(id))
+  const expand = blockIds.length > 0 && <button type="button" className="btn small wfdv-expand" onClick={() => setCollapsed(allOpen ? new Set(blockIds) : new Set())}>{allOpen ? "Collapse all" : "Expand all"}</button>
 
   return <>
-    {blockIds.length > 0 && <button type="button" className="btn small wfdv-expand" onClick={() => setCollapsed(allOpen ? new Set(blockIds) : new Set())}>{allOpen ? "Collapse all" : "Expand all"}</button>}
+    {chartTools ? expand && createPortal(expand, chartTools) : expand}
     <ol className={`wfdv-ms${dragPosition ? " is-dragging" : ""}`} data-testid="wfdv-milestone">{sections.map(({ column, blocks }) => {
       const groupId = column.group.id, zone = `group\u0000${groupId}`
       return <li key={groupId} className={`wfdv-ms-group${column.eventDay ? " is-event-day" : ""}${dropTarget === zone ? " is-drop" : ""}`} data-testid={`wfdv-ms-group-${groupId}`} {...dropZone(null, groupId)} onClick={event => {

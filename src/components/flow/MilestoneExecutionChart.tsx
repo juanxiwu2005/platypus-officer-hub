@@ -55,6 +55,6 @@ export function MilestoneExecutionChart({ state, sched, forecast, eventId, selec
     {versionNote && <p className="small muted mxe-version-note" role="note" data-testid="execution-version-note">{versionNote}</p>}
     <DeadlineExecutionView state={state} sched={sched} forecast={forecast} event={event} projection={projection} selectedId={dayId ? null : selectedId} onSelect={selectTask} selectedDayId={dayId} onEventDay={id => { setDayId(id); rail.show({ kind: "workflow" }) }} />
     {!!projection.issues.length && <div role="status">{projection.issues.map(issue => <p className="small muted" key={issue}>{issue}</p>)}</div>}
-    {!!projection.unplaced.length && <section className="mxe-unplaced" aria-label="Other activity tasks">{projection.unplaced.map(node => <button type="button" className="btn small" data-task-id={node.id} key={node.id} onClick={() => selectTask(node)}>{node.title}</button>)}</section>}
+    {!!projection.unplaced.length && <section className="mxe-unplaced" aria-label="Tasks not on the chart">{projection.unplaced.map(node => <button type="button" className="btn small" data-task-id={node.id} key={node.id} onClick={() => selectTask(node)}>{node.title}</button>)}</section>}
   </div>
 }

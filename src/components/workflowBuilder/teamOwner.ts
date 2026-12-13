@@ -47,9 +47,10 @@ export function ownerOptionLabel(state: Pick<DemoState, "roles" | "people">, rol
 
 export interface OwnerGroup { label: string; roleIds: string[] }
 
-/** The owner choices, grouped by team in team order; roles on no team come last. */
-export function ownerGroups(context: OwnerContext): OwnerGroup[] {
-  const grouped = context.teams.map(team => ({ label: team.name, roleIds: teamRoles(context, team.id).map(role => role.id) })).filter(group => group.roleIds.length)
+/** The owner choices, grouped by team in team order; roles on no team come last. The task's own team, when given, comes first. */
+export function ownerGroups(context: OwnerContext, firstTeamId?: string): OwnerGroup[] {
+  const ordered = [...context.teams].sort((a, b) => Number(b.id === firstTeamId) - Number(a.id === firstTeamId))
+  const grouped = ordered.map(team => ({ label: team.name, roleIds: teamRoles(context, team.id).map(role => role.id) })).filter(group => group.roleIds.length)
   const placed = new Set(grouped.flatMap(group => group.roleIds))
   const rest = context.roles.filter(role => role.fn !== "advisor" && !placed.has(role.id)).map(role => role.id)
   return rest.length ? [...grouped, { label: grouped.length ? "Other roles" : "Roles", roleIds: rest }] : grouped

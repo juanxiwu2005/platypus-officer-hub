@@ -34,9 +34,9 @@ function foundedClub(today = TODAY): DemoState {
 }
 
 /** Create an event through the New event form and its change list, as the president does. */
-function createEvent(s: DemoState, date: string, prefill: Record<string, unknown> = {}, id = "made"): { state: DemoState; event: Event; nodes: Node[] } {
+function createEvent(s: DemoState, date: string, prefill: Record<string, unknown> = {}, id = "made", teamLeads?: Record<string, string>): { state: DemoState; event: Event; nodes: Node[] } {
   const template = publishedWorkflowTemplates(s).find(t => t.id === STANDARD_WORKFLOW_TEMPLATE_ID)!
-  const plan = eventFromForm(s, { kind: "form", id: "f1", date, prefill: { name: "Fictional Pitch Night", ...prefill } } as never, { templateId: template.id, templateVersion: template.version }, id)
+  const plan = eventFromForm(s, { kind: "form", id: "f1", date, prefill: { name: "Fictional Pitch Night", ...prefill } } as never, { templateId: template.id, templateVersion: template.version }, id, teamLeads)
   if ("error" in plan) throw new Error(plan.error)
   let next = reducer(s, { type: "draftChanges", changeSet: plan.changeSet })
   next = reducer(next, { type: "reviewChange", id, index: 0, decision: "applied", op: plan.op, human: plan.human })
@@ -50,7 +50,7 @@ function withUnjoinedOfficer(s: DemoState, fn: string, id = "p-unjoined"): DemoS
   const role = s.roles.find(r => r.fn === fn && !r.holderId)
   if (!role) throw new Error(`No vacant ${fn} seat.`)
   const founder = s.people.find(p => p.id === s.viewerId)!
-  const person = { ...structuredClone(founder), id, name: "Fictional Treasurer", email: "treasurer@example.edu", setupCompletedOn: null }
+  const person = { ...structuredClone(founder), id, roleId: role.id, name: "Fictional Treasurer", email: "treasurer@example.edu", setupCompletedOn: null }
   return { ...s, people: [...s.people, person], roles: s.roles.map(r => r.id === role.id ? { ...r, holderId: id } : r) }
 }
 
@@ -85,7 +85,10 @@ describe("Assignments to a pre-created seat", () => {
   })
   it("template tasks for an unjoined officer are assigned and ready when they join", () => {
     const s = withUnjoinedOfficer(foundedClub(), "finance")
-    const { nodes } = createEvent(s, addDays(TODAY, 60), { funding: "usg" })
+    // The preset's tasks follow the team lead (Juanxi 2026-12-12): an officer who has not joined is never the default, so the president picks them.
+    const finance = s.org.workflowRoleTeams![s.roles.find(r => r.holderId === "p-unjoined")!.id]
+    expect(createEvent(s, addDays(TODAY, 60), { funding: "usg" }).nodes.some(n => n.ownerId === "p-unjoined")).toBe(false)
+    const { nodes } = createEvent(s, addDays(TODAY, 60), { funding: "usg" }, "made", { [finance]: "p-unjoined" })
     const theirs = nodes.filter(n => n.ownerId === "p-unjoined")
     expect(theirs.length).toBeGreaterThan(0)
     expect(theirs.every(n => n.status === "accepted" && n.acceptedOn === s.today)).toBe(true)

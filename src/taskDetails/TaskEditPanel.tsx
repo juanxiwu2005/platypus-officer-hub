@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react"
 import { createPortal } from "react-dom"
-import type { Node } from "../data/types"
+import type { DemoState, Node } from "../data/types"
 import { useStore } from "../data/store"
 import { officers } from "../data/permissions"
 import { teamMembers } from "../data/teamLeads"
@@ -8,6 +8,7 @@ import { saveFailedText, taskDefinitionKey, validTaskLinks } from "./data"
 import { taskLinks } from "./links"
 import { buildReminderFacts } from "../reminders/facts"
 import { sameJson } from "../lib/sameJson"
+import { lockPageScroll } from "../lib/scrollLock"
 
 export function TaskEditPanel({ node, due, ownerOnly = false, onClose }: { node: Node; due: string | null; ownerOnly?: boolean; onClose: () => void }) {
   const { state, confirmDispatch, saveProblem, getState } = useStore()
@@ -18,11 +19,12 @@ export function TaskEditPanel({ node, due, ownerOnly = false, onClose }: { node:
   const [saving, setSaving] = useState(false)
   const eligible = ownerOnly ? new Set(teamMembers(state, node.teamId ?? "")) : null
   const owners = officers(state).filter(person => !eligible || eligible.has(person.id))
+  // A team lead's owner-only edit already lists the team alone; the full edit lists the task's team first (Juanxi 2026-12-12).
+  const choices = ownerOnly ? { team: null, members: [], others: owners } : ownerChoices(state, node)
   const base = useRef(taskDefinitionKey(node)), originalDate = useRef(due)
   const panel = useRef<HTMLDivElement>(null)
   useEffect(() => {
-    const opener = document.activeElement as HTMLElement | null, previous = document.body.style.overflow
-    document.body.style.overflow = "hidden"
+    const opener = document.activeElement as HTMLElement | null, unlockScroll = lockPageScroll()
     panel.current?.querySelector<HTMLElement>("input, select")?.focus()
     function key(event: KeyboardEvent) {
       if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); onClose() }
@@ -34,7 +36,7 @@ export function TaskEditPanel({ node, due, ownerOnly = false, onClose }: { node:
       event.stopPropagation()
     }
     document.addEventListener("keydown", key, true)
-    return () => { document.body.style.overflow = previous; document.removeEventListener("keydown", key, true); opener?.focus() }
+    return () => { unlockScroll(); document.removeEventListener("keydown", key, true); opener?.focus() }
   }, [onClose])
   async function save() {
     if (saving) return
@@ -71,7 +73,9 @@ export function TaskEditPanel({ node, due, ownerOnly = false, onClose }: { node:
           {!ownerOnly && <label>Due<input type="date" value={date} data-testid="due-input" onChange={e => setDate(e.target.value)} /></label>}
           <label>Owner<select value={owner} data-testid="owner-select" onChange={e => setOwner(e.target.value)}>
             {(!ownerOnly || !node.ownerId) && <option value="" disabled={ownerOnly}>No owner</option>}
-            {owners.map(person => <option key={person.id} value={person.id}>{person.name}</option>)}
+            {choices.team ? <><optgroup label={choices.team}>{choices.members.map(person => <option key={person.id} value={person.id}>{person.name}</option>)}</optgroup>
+              <optgroup label="Everyone else">{choices.others.map(person => <option key={person.id} value={person.id}>{person.name}</option>)}</optgroup></>
+              : owners.map(person => <option key={person.id} value={person.id}>{person.name}</option>)}
             {node.ownerId && !owners.some(person => person.id === node.ownerId) && <option value={node.ownerId}>{state.people.find(person => person.id === node.ownerId)?.name ?? "Former teammate"}</option>}
           </select></label>
         </div>
@@ -81,4 +85,17 @@ export function TaskEditPanel({ node, due, ownerOnly = false, onClose }: { node:
       <footer><button type="button" className="btn" onClick={onClose}>Cancel</button><button type="submit" className="btn btn-primary" disabled={saving}>{saving ? "Saving…" : "Save changes"}</button></footer>
     </form>
   </div></div>, document.body)
+}
+
+/**
+ * Owner choices for an event task: the officers on the task's team come first, then everyone else (Juanxi 2026-12-12).
+ * A task with no team, or a team with no officers, lists every officer as before.
+ */
+export function ownerChoices(state: DemoState, node: Pick<Node, "teamId">) {
+  const people = officers(state)
+  const team = node.teamId ? state.org.workflowTeams?.find(item => item.id === node.teamId) : undefined
+  const ids = team ? new Set(teamMembers(state, team.id)) : new Set<string>()
+  const members = people.filter(person => ids.has(person.id))
+  if (!team || !members.length) return { team: null, members: [] as typeof people, others: people }
+  return { team: `${team.name.trim()} team`, members, others: people.filter(person => !ids.has(person.id)) }
 }

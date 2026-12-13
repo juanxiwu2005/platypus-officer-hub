@@ -81,7 +81,7 @@ export function projectMilestoneExecution(event: Event, nodes: Node[]): Mileston
     nodeByStep,
     dates: workflowMilestoneDates(graph, event.date),
     unplaced,
-    issues: unplaced.length ? ["Some activity tasks are outside the saved diagram. They remain available below."] : [],
+    issues: unplaced.length ? ["These tasks are not on this event's workflow chart, for example tasks added after the event was made. Open one to see its details."] : [],
   }
 }
 
