@@ -90,6 +90,9 @@ export function changeHandoff(s:DemoState,a:HandoffAction):DemoState{
  // clean (naming copies the template again). Questions they raised stay for the outgoing officer.
  if(a.kind==="clearIncoming"){
   if(!manages(record.roleId)||record.completed||!record.incomingId)return s
+  // A new next officer who has joined with their own account stays: Undo would delete a person whose seat an account holds.
+  const named=s.people.find(p=>p.id===record.incomingId)
+  if(named?.incomingFor===record.roleId&&named.setupCompletedOn)return s
   const {meeting:_meeting,checklist:_checklist,...rest}=record
   return {...s,handoffRoles:s.handoffRoles.map(r=>r===record?{...rest,incomingId:null,reading:{},readBack:null,shadowNodeId:null}:r)}
  }

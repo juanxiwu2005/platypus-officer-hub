@@ -215,7 +215,8 @@ function NameStep({ roleId, isLead, canManage, onNamed }: { roleId: string; isLe
     const undo = () => { setConfirmUndo(false); act({ kind: "clearIncoming", roleId }) }
     return <>
       <p className="small">Next officer: <b>{incoming}</b>.</p>
-      {canManage && <div className="action-row">
+      {/* Once a new next officer has joined with their own account, Undo is gone: their seat belongs to that account. */}
+      {canManage && !(named?.incomingFor === roleId && named.setupCompletedOn) && <div className="action-row">
         <button type="button" className="btn small" data-testid="handover-undo" onClick={() => named?.invitationConfirmedOn ? setConfirmUndo(true) : undo()}>Undo</button>
       </div>}
       {confirmUndo && <ConfirmDialog title={`Take ${incoming} off this handover?`} confirmLabel="Undo" onConfirm={undo} onCancel={() => setConfirmUndo(false)}
