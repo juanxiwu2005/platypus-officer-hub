@@ -4,6 +4,7 @@ import App from "../../App"
 import { PilotAnalytics } from "../../pilot/PilotAnalytics"
 import { clearSettingsDrafts, discardForeignSettingsDrafts, SettingsDraftRecovery, tabSettingsDrafts } from "../../components/settings/draftRecovery"
 import { freshClubStart } from "../../data/newClub"
+import { can } from "../../data/capabilities"
 import { StoreProvider, useStore } from "../../data/store"
 import type { DemoState } from "../../data/types"
 import { looksLikeCalendarLink, readCalendarLink, saveCalendarLink } from "../../lib/calendarLink"
@@ -13,6 +14,7 @@ import { arizonaToday } from "../../lib/clubDate"
 import { ServerSessionContext } from "../session"
 import { AccountSetupGate } from "./AccountSetupGate"
 import { AuthLayout } from "./AccountScreens"
+import { PRIVACY_POLICY_VERSION } from "./consent"
 import type { ClubApi } from "./api"
 import { fill, serverCopy as c } from "./copy"
 import { playbookImportClient, type ImportRequest } from "./playbookImport"
@@ -47,6 +49,29 @@ export function MoveCalendarLink({ sync }: { sync: Pick<ClubSync, "ownPersonId" 
       .catch(() => { /* Keep the browser copy if the server could not confirm the move. */ })
       .finally(() => { if (pending.current === own) pending.current = null })
   }, [unset, own, confirmDispatch])
+  return null
+}
+
+/**
+ * A reminder email consent records the Privacy Policy version it was given under (`{ policyVersion, acceptedOn }`), and the daily
+ * reminder worker sends only under the current version (netlify/lib/reminderEmail.mts). The workspace opens only after this
+ * account has accepted the current policy (ServerRoot's policy-update screen), so a person who had allowed reminder emails under
+ * an earlier version keeps that choice: it is recorded again once, under the current version and today's date. Only for the
+ * signed-in seat, never while viewing as someone else; the server also checks the verified email (src/server/handler.ts).
+ */
+export function CarryReminderConsent({ sync }: { sync: Pick<ClubSync, "ownPersonId" | "actingAs"> }) {
+  const { state, confirmDispatch } = useStore()
+  const done = useRef<string | null>(null)
+  const own = sync.ownPersonId
+  const me = own ? state.people.find(p => p.id === own) : undefined
+  const older = !!me?.reminderEmailConsent && me.reminderEmailConsent.policyVersion !== PRIVACY_POLICY_VERSION
+  const due = older && !sync.actingAs && state.viewerId === own && can(state, "profile.editOwn")
+  useEffect(() => {
+    if (!due || !own || done.current === own) return
+    done.current = own
+    void confirmDispatch({ type: "setReminderEmailConsent", allowed: true })
+      .catch(() => { /* The box in My preferences shows unticked; the person can allow reminder emails again there. */ })
+  }, [due, own, confirmDispatch])
   return null
 }
 
@@ -98,6 +123,7 @@ export function Workspace({ state, sync, email, importRequest, communityRequest,
   return <ServerSessionContext.Provider value={session}>
     <StoreProvider initial={state} initialLog={[]} remote={sync}>
       <MoveCalendarLink sync={sync} />
+      <CarryReminderConsent sync={sync} />
       <SettingsDraftBoundary sync={sync}>
         <HashRouter>
           <AccountSetupGate sync={sync}>

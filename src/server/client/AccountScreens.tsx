@@ -43,7 +43,7 @@ function Field({ label, error, hint, ...input }: { label: string; error?: string
 const PolicyLink = ({ children, testId }: { children: ReactNode; testId?: string }) =>
   <a href={PRIVACY_PATH} target="_blank" rel="noopener" className="server-policy-link" data-testid={testId}>{children}</a>
 
-/** The sign-up consent box: unticked by default, links the policy, and names its Section 7 terms. */
+/** The consent box (sign-up and policy update): unticked by default, links the policy, and names its Section 7 terms. */
 function AgreeBox({ checked, error, onChange }: { checked: boolean; error: string | null; onChange: (checked: boolean) => void }) {
   const id = useId()
   return <div className="server-agree">
@@ -230,6 +230,31 @@ export function SetPassword({ auth, onDone }: { auth: Auth; onDone: () => void }
       <Field label={c.confirmPassword} type="password" value={confirm} autoComplete="new-password" required error={errors.confirm} onChange={e => { setConfirm(e.target.value); setErrors(f => ({ ...f, confirm: undefined })) }} />
       <Problem text={problem} />
       <Submit busy={busy} label={c.recovery.submit} busyLabel={c.recovery.busy} />
+    </form>
+  </AuthLayout>
+}
+
+/** Signed in with an older (or no) accepted policy version: agree to the current Privacy Policy before anything else. */
+export function PolicyUpdate({ auth, email, onDone, onSignOut }: { auth: Auth; email: string | null; onDone: () => void; onSignOut: () => void }) {
+  const [agreed, setAgreed] = useState(false)
+  const [agreeError, setAgreeError] = useState<string | null>(null)
+  const [problem, setProblem] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const save = async (e: FormEvent) => {
+    e.preventDefault()
+    if (busy) return
+    if (!agreed) { setAgreeError(c.policyUpdate.mustAgree); return }
+    setBusy(true); setProblem(null)
+    const failed = await auth.acceptPolicy(policyAcceptance())
+    setBusy(false)
+    if (failed) setProblem(failed); else onDone()
+  }
+  return <AuthLayout title={c.policyUpdate.title} below={<SignedInAs email={email} onSignOut={onSignOut} />}>
+    <form noValidate onSubmit={e => void save(e)} className="server-form" data-testid="policy-update">
+      <p className="server-lead">{c.policyUpdate.body}</p>
+      <AgreeBox checked={agreed} error={agreeError} onChange={on => { setAgreed(on); if (on) setAgreeError(null) }} />
+      <Problem text={problem} />
+      <Submit busy={busy} label={c.policyUpdate.submit} busyLabel={c.policyUpdate.busy} disabled={!agreed} />
     </form>
   </AuthLayout>
 }

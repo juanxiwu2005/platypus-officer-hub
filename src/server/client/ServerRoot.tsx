@@ -3,7 +3,8 @@ import { clearSettingsDrafts } from "../../components/settings/draftRecovery"
 import { clearAskChats } from "../../lib/askStorage"
 import { FOUNDER_START } from "../../onboarding/target"
 import type { ClubSnapshot, SeatsResponse } from "../contract"
-import { AccountFlow, AuthLayout, AlreadyMember, JoinSeats, OneClub, SetPassword, StartChoice, type AccountView } from "./AccountScreens"
+import { AccountFlow, AuthLayout, AlreadyMember, JoinSeats, OneClub, PolicyUpdate, SetPassword, StartChoice, type AccountView } from "./AccountScreens"
+import { PRIVACY_POLICY_VERSION } from "./consent"
 import { ClubApiError, clubApi } from "./api"
 import { setApiToken } from "../../lib/api"
 import { createAuth, restorePage } from "./auth"
@@ -25,6 +26,8 @@ type Phase =
   | { kind: "starting" }
   | { kind: "signin"; error: string | null; view?: AccountView; seat?: JoinPhase }
   | { kind: "recovery" }
+  /** The account accepted an older Privacy Policy version (or none): it agrees to the current one before anything else. */
+  | { kind: "policy"; email: string | null }
   | { kind: "choose"; email: string | null }
   | JoinPhase
   | { kind: "failed"; message: string; reload?: boolean }
@@ -157,6 +160,7 @@ export function ServerRoot({ config }: { config: ServerConfig }) {
       const session = await auth.start()
       if (signal.aborted) return
       if (session.signedIn && session.recovery) { clearSettingsDrafts(); setPhase({ kind: "recovery" }); return }
+      if (session.signedIn && session.policyVersion !== PRIVACY_POLICY_VERSION) { setPhase({ kind: "policy", email: session.email }); return }
       if (session.signedIn) restorePage()
       const address = inviteInAddress(window.location.hash)
       const pending = readPendingJoin()
@@ -233,6 +237,7 @@ export function ServerRoot({ config }: { config: ServerConfig }) {
     onOpen={() => { window.location.hash = "#/"; void begin() }}
     onSignOut={() => { window.location.hash = joinHash({ invite: phase.invite, person: null }); void signOut() }} />
   if (phase.kind === "recovery") return <SetPassword auth={auth} onDone={() => void begin()} />
+  if (phase.kind === "policy") return <PolicyUpdate auth={auth} email={phase.email} onDone={() => void begin()} onSignOut={() => void signOut()} />
   if (phase.kind === "signin") {
     const seat = phase.seat
     const chosen = seat?.seats.seats.find(s => s.personId === seat.person)
