@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { clearSettingsDrafts } from "../../components/settings/draftRecovery"
+import { clearAskChats } from "../../lib/askStorage"
 import { FOUNDER_START } from "../../onboarding/target"
 import type { ClubSnapshot, SeatsResponse } from "../contract"
 import { AccountFlow, AuthLayout, JoinSeats, OneClub, SetPassword, StartChoice, type AccountView } from "./AccountScreens"
@@ -108,6 +109,7 @@ export function ServerRoot({ config }: { config: ServerConfig }) {
     // clubApi has already tried a token refresh. A genuine 401 or lost session returns to sign-in.
     if (e instanceof ClubApiError && e.reason === "signin") {
       clearSettingsDrafts()
+      clearAskChats()
       if (!signal.aborted) setPhase({ kind: "signin", error: null })
       return
     }
@@ -169,6 +171,7 @@ export function ServerRoot({ config }: { config: ServerConfig }) {
     const off = auth.onSignedOut(() => {
       if (manualSignOut.current) return
       clearSettingsDrafts()
+      clearAskChats()
       invalidate()
       setPhase({ kind: "signin", error: null })
     })
@@ -179,6 +182,7 @@ export function ServerRoot({ config }: { config: ServerConfig }) {
   const signOut = useCallback(async () => {
     const signal = nextOperation()
     clearSettingsDrafts()
+    clearAskChats()
     clearPendingJoin()
     setPhase({ kind: "starting" })
     try {

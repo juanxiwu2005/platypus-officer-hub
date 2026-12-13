@@ -111,3 +111,39 @@ describe("/api/chat and the panel with catering sources", () => {
     ])
   })
 })
+
+describe("a warmer, shorter answer (Juanxi 2026-12-12)", () => {
+  it("drops a point that repeats the conclusion or an earlier point, and keeps points that add something", async () => {
+    const { distinctPoints } = await import("../lib/chatCards")
+    const conclusion = "Only the club's top three officers listed on Sun Devil Central can submit USG-T budget and purchase requests."
+    expect(distinctPoints([
+      "Only the top three officers listed on Sun Devil Central can submit budget and purchase requests.",
+      "Requests from the advisor or members are not accepted.",
+      "Requests from members or the advisor are not accepted.",
+      "Update Sun Devil Central the same day the officers change.",
+    ], conclusion)).toEqual([
+      "Requests from the advisor or members are not accepted.",
+      "Update Sun Devil Central the same day the officers change.",
+    ])
+  })
+  it("the prompt asks for a friendly voice, one point per fact and disagreements in the closing", () => {
+    expect(CHAT_SYSTEM).toMatch(/friendly officer/)
+    expect(CHAT_SYSTEM).toMatch(/Never write one point per source/)
+    expect(CHAT_SYSTEM).toMatch(/sources disagree .* closing sentence/)
+  })
+  it("the app writes the opening with the real number of sources, in the language of the answer", async () => {
+    const { answerLead } = await import("../components/rail/AnswerCard")
+    expect(answerLead(3, "Only the top three can submit.")).toBe("I checked 3 sources, and here's what I found: ")
+    expect(answerLead(1, "Yes.")).toBe("I checked one source, and here's what I found: ")
+    expect(answerLead(2, "只有前三名干部可以提交。")).toBe("我查了 2 个来源，结论是：")
+  })
+  it("says why the AI gave no answer instead of \"AI unavailable\"", async () => {
+    const { aiRefusal } = await import("../lib/assistantLocal")
+    const { ApiError } = await import("../lib/api")
+    expect(aiRefusal(new ApiError("off", 403))).toBe("AI can't read this club's data yet")
+    expect(aiRefusal(new ApiError("signin", 401))).toBe("sign in again to use AI")
+    expect(aiRefusal(new ApiError("slow down", 429))).toMatch(/too many/)
+    expect(aiRefusal(new ApiError("late", 504))).toBe("AI didn't answer in time")
+    expect(aiRefusal(new Error("x"))).toBe("AI unavailable")
+  })
+})

@@ -162,7 +162,9 @@ test("an AI answer shows its conclusion, points, closing and a link for each sou
   await page.goto("/#/")
   await ask(page, "Who owns the final check, and is it on time?")
   const answer = page.getByTestId("ai-answer").last()
-  await expect(answer.locator(".answer-conclusion")).toHaveText("Fictional conclusion for the final check.")
+  // The app writes a friendly lead that counts the sources listed below (Juanxi 2026-12-12); the conclusion itself is bold.
+  await expect(answer.locator(".answer-conclusion")).toHaveText("I checked 2 sources, and here's what I found: Fictional conclusion for the final check.")
+  await expect(answer.locator(".answer-conclusion b")).toHaveText("Fictional conclusion for the final check.")
   await expect(answer.locator(".answer-points li")).toHaveText(["First fictional point.", "Second fictional point."])
   await expect(answer.locator(".answer-closing")).toHaveText("Fictional limit of this answer.")
   await expect(answer).toContainText("Sources (2)")

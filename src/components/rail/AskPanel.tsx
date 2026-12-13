@@ -20,6 +20,7 @@ import { playbookAskContext } from "../../lib/playbookAsk"
 import { useServerSession, type ServerSession } from "../../server/session"
 import type { ChangeSet, DemoState } from "../../data/types"
 import type { PlanResult } from "./PlanForm"
+import { CHAT_KEY } from "../../lib/askStorage"
 
 // The New event form and its "created" card load on demand (Option A): the startup bundle has no room for them.
 const PlanFormCard = lazy(() => import("./PlanForm"))
@@ -27,7 +28,6 @@ const AnswerCard = lazy(() => import("./AnswerCard"))
 const CreatedCard = lazy(() => import("./PlanForm").then(module => ({ default: module.CreatedCard })))
 const loadingForm = <p className="small muted" data-testid="form-loading">Opening the form…</p>
 
-const CHAT_KEY = "platypus.v1.chat"
 function chatKey(session: ServerSession | null, viewerId: string): string | null {
   if (!session) return CHAT_KEY
   const scope = session.chatScope?.()
@@ -412,7 +412,8 @@ function AskConversation({ storageKey, ownsChat }: { storageKey: string | null; 
         ? <div key={m.id} className={`bubble user${alreadyThere.current.has(m.id) ? "" : " is-new"}`}>{m.text}</div>
         : <div key={m.id} className={`bubble bot${alreadyThere.current.has(m.id) ? "" : " is-new"}`} data-testid="bot-reply">
           {m.cards?.map((c, i) => <CardView key={i} card={c} onPlan={(card, result) => planCreated(m.id, i, card, result)} onTask={card => submitTask(m.id, i, card)} onMoved={card => patchCard(m.id, i, card)} />)}
-          {m.source && <span className="ask-source">{m.source}</span>}
+          {/* An answer card shows its own label (AI draft · model), so the message does not repeat it (Juanxi 2026-12-12). */}
+          {m.source && !m.cards?.some(c => c.kind === "answer" || c.kind === "rule") && <span className="ask-source">{m.source}</span>}
         </div>)}
       {(waiting > 0 || backgroundWaiting > 0) && <AiWait key={waitKey} onStop={stopAll} stopTestId="ask-stop" steps={steps ?? waitSteps("")} />}
     </div>
