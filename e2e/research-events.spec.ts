@@ -57,11 +57,12 @@ test("task markers, a field edit, a hover card and time away are exported in ord
 
   // 3. A hover card read for about a second (a tap opens it on a phone, a tap elsewhere closes it).
   // R-S0 W2: the reminder page shows risk as the text "At risk" (no risk mark, so no hover card there); the card read here is
-  // Team's workload meter, a Hover card like the others. Then back to Reminders for the rest of the session.
+  // a Team cheer row's, a Hover card like the others (Team's Workload card is hidden since 2026-12-12). Then back to
+  // Reminders for the rest of the session.
   await nav(page, "Team")
   await expect(page.locator("main h1")).toHaveText("Team")
   await closeRail(page)
-  const info = page.getByTestId("officers").getByRole("img", { name: /^Workload: / }).first()
+  const info = page.getByTestId("your-cheers").getByTestId("cheer-row-who").first()
   if (phone(page)) { await info.tap(); await page.waitForTimeout(900); await page.locator("main h1").tap() }
   else { await info.hover(); await page.waitForTimeout(900); await page.mouse.move(2, 400) }
   // ...and a mouse pass that is too short to count.
@@ -115,8 +116,8 @@ test("task markers, a field edit, a hover card and time away are exported in ord
   expect(p(visible).awayMs as number).toBeGreaterThanOrEqual(1900)
 
   // the hover card: one entry of at least half a second, named by its trigger and the heading it sits under; the short pass is not there
-  // The workload meter's trigger has its own name ("Workload: <band>").
-  const hovers = log.filter(e => e.type === "ui.hover" && /^Workload: /.test(String(p(e).name)))
+  // A cheer row's trigger is logged under the fixed name "cheer-row" (data-log-name), never the person's name.
+  const hovers = log.filter(e => e.type === "ui.hover" && p(e).name === "cheer-row")
   expect(hovers).toHaveLength(1)
   expect(p(hovers[0])).toMatchObject({ route: "/team", via: phone(page) ? "tap" : "mouse" })
   expect(p(hovers[0]).ms as number).toBeGreaterThanOrEqual(800)
