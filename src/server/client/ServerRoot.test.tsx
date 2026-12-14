@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { SETTINGS_DRAFTS_KEY, tabSettingsDrafts } from "../../components/settings/draftRecovery"
 import { ServerRoot } from "./ServerRoot"
+import type { Auth, SignInResult } from "./auth"
 import { PRIVACY_POLICY_VERSION } from "./consent"
 import { fill, serverCopy as c } from "./copy"
 import { PENDING_JOIN_KEY } from "./forms"
@@ -9,35 +10,31 @@ import { PENDING_JOIN_KEY } from "./forms"
 const fake = vi.hoisted(() => ({
   listener: null as (() => void) | null,
   start: vi.fn(),
+  signIn: vi.fn(),
   signOut: vi.fn(async () => {}),
   token: vi.fn(async (): Promise<string | null> => "fictional-token-for-tests"),
-  refresh: vi.fn(async () => "gone" as const),
+  refresh: vi.fn(),
   acceptPolicy: vi.fn(async (_acceptance: unknown) => null as string | null),
   finishWorkspace: vi.fn(() => ({ sync: { onCreated: vi.fn(), stop: vi.fn() }, state: {} })),
 }))
 
-vi.mock("./auth", () => ({
-  createAuth: () => ({
-    start: fake.start,
-    signOut: fake.signOut,
-    acceptPolicy: fake.acceptPolicy,
-    token: fake.token,
-    refresh: fake.refresh,
-    onSignedOut: (listener: () => void) => {
-      fake.listener = listener
-      return () => { fake.listener = null }
-    },
-  }),
-  restorePage: () => {},
-}))
+vi.mock("./auth", () => ({ restorePage: () => {} }))
 
 vi.mock("./Workspace", () => ({
   createWorkspace: fake.finishWorkspace,
   Workspace: () => <p>Test workspace is ready</p>,
 }))
 
-const config = { url: "https://fictional.supabase.co", publishableKey: "sb_publishable_test" }
+const auth: Auth = {
+  start: fake.start, signIn: fake.signIn, refresh: fake.refresh, token: fake.token, acceptPolicy: fake.acceptPolicy, signOut: fake.signOut,
+  signUp: vi.fn(), resendConfirmation: vi.fn(), sendReset: vi.fn(), setPassword: vi.fn(), sendEmail: vi.fn(), verifyCode: vi.fn(),
+  onSignedOut(listener) {
+    fake.listener = listener
+    return () => { fake.listener = null }
+  },
+}
 const signedIn = { signedIn: true, email: "member@example.test", linkError: null, recovery: false, policyVersion: PRIVACY_POLICY_VERSION as string | null }
+const signedOut = { ...signedIn, signedIn: false, email: null, policyVersion: null }
 const boot = (snapshot: unknown) => new Response(JSON.stringify({ ok: true, email: signedIn.email, snapshot }))
 
 afterEach(() => {
@@ -46,7 +43,7 @@ afterEach(() => {
   window.sessionStorage.clear()
   window.history.replaceState(null, "", "/")
   vi.unstubAllGlobals()
-  vi.clearAllMocks()
+  vi.resetAllMocks()
 })
 
 describe("server startup", () => {
@@ -55,7 +52,7 @@ describe("server startup", () => {
     const fetcher = vi.fn(async () => boot({ clubId: "fictional-club" }))
     vi.stubGlobal("fetch", fetcher)
 
-    render(<ServerRoot config={config} />)
+    render(<ServerRoot auth={auth} />)
 
     await screen.findByText("Test workspace is ready")
     expect(fetcher).toHaveBeenCalledExactlyOnceWith("/api/club/bootstrap", expect.objectContaining({
@@ -69,7 +66,7 @@ describe("server startup", () => {
     const fetcher = vi.fn(() => new Promise<Response>(resolve => { finish = resolve }))
     vi.stubGlobal("fetch", fetcher)
 
-    render(<ServerRoot config={config} />)
+    render(<ServerRoot auth={auth} />)
     await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(1))
 
     act(() => fake.listener?.())
@@ -85,7 +82,7 @@ describe("server startup", () => {
     const account = { accountId: "account", clubId: "club", personId: "seat" }
     tabSettingsDrafts(account, () => true).stage("about-me", { name: "Before" }, { name: "My draft" })
     vi.stubGlobal("fetch", async () => new Response(JSON.stringify({ ok: false, reason: "not_member", message: "Club membership was removed." }), { status: 403 }))
-    render(<ServerRoot config={config} />)
+    render(<ServerRoot auth={auth} />)
     await screen.findByText("Club membership was removed.")
     expect(sessionStorage.getItem(SETTINGS_DRAFTS_KEY)).toBeNull()
   })
@@ -96,34 +93,38 @@ describe("server startup", () => {
     const fetcher = vi.fn()
     vi.stubGlobal("fetch", fetcher)
 
-    render(<ServerRoot config={config} />)
+    render(<ServerRoot auth={auth} />)
 
     await screen.findByRole("heading", { name: c.recovery.title })
     expect(fetcher).not.toHaveBeenCalled()
     expect(fake.finishWorkspace).not.toHaveBeenCalled()
   })
 
-  it("tries once more instead of showing sign-in when a 401 arrives while the session is still saved", async () => {
+  it("replays the start-up once instead of showing sign-in when the same session renews after a 401", async () => {
     fake.start.mockResolvedValue(signedIn)
+    fake.refresh.mockResolvedValue("ok")
     const refused = () => new Response(JSON.stringify({ ok: false, reason: "signin", message: "Sign in again to continue." }), { status: 401 })
     const fetcher = vi.fn().mockResolvedValueOnce(refused()).mockResolvedValueOnce(boot({ clubId: "fictional-club" }))
     vi.stubGlobal("fetch", fetcher)
 
-    render(<ServerRoot config={config} />)
+    render(<ServerRoot auth={auth} />)
 
     await screen.findByText("Test workspace is ready")
     expect(fetcher).toHaveBeenCalledTimes(2)
+    expect(fake.refresh).toHaveBeenCalledExactlyOnceWith("fictional-token-for-tests")
   })
 
-  it("shows sign-in after the one extra try when the server still refuses the session", async () => {
+  it("shows sign-in without a second start-up when the renewal reports the session gone", async () => {
     fake.start.mockResolvedValue(signedIn)
+    fake.refresh.mockResolvedValue("gone")
     const fetcher = vi.fn(async () => new Response(JSON.stringify({ ok: false, reason: "signin", message: "Sign in again to continue." }), { status: 401 }))
     vi.stubGlobal("fetch", fetcher)
 
-    render(<ServerRoot config={config} />)
+    render(<ServerRoot auth={auth} />)
 
     await screen.findByTestId("sign-in-password")
-    expect(fetcher).toHaveBeenCalledTimes(2)
+    expect(fetcher).toHaveBeenCalledTimes(1)
+    expect(fake.start).toHaveBeenCalledTimes(1)
     expect(fake.finishWorkspace).not.toHaveBeenCalled()
   })
 
@@ -132,7 +133,7 @@ describe("server startup", () => {
     const fetcher = vi.fn(async () => new Response("<html>Login Redirect</html>", { status: 401, headers: { "content-type": "text/html" } }))
     vi.stubGlobal("fetch", fetcher)
 
-    render(<ServerRoot config={config} />)
+    render(<ServerRoot auth={auth} />)
 
     expect(await screen.findByRole("button", { name: c.sync.reload })).toBeTruthy()
     expect(screen.queryByTestId("sign-in-password")).toBeNull()
@@ -146,7 +147,7 @@ describe("server startup", () => {
     const fetcher = vi.fn(async () => boot({ clubId: "fictional-club" }))
     vi.stubGlobal("fetch", fetcher)
 
-    render(<ServerRoot config={config} />)
+    render(<ServerRoot auth={auth} />)
 
     await screen.findByRole("heading", { name: c.policyUpdate.title })
     expect(fetcher).not.toHaveBeenCalled()
@@ -162,7 +163,7 @@ describe("server startup", () => {
     fake.start.mockResolvedValue(signedIn)
     vi.stubGlobal("fetch", vi.fn(async () => boot({ clubId: "fictional-club" })))
 
-    render(<ServerRoot config={config} />)
+    render(<ServerRoot auth={auth} />)
 
     await screen.findByText("Test workspace is ready")
     expect(screen.queryByTestId("policy-update")).toBeNull()
@@ -192,7 +193,7 @@ describe("joining from an invite link", () => {
     const fetcher = vi.fn(async (url: string) => url === "/api/club/join" ? json({ ok: true, snapshot: joined }) : json({ ok: false, reason: "unexpected" }, 500))
     vi.stubGlobal("fetch", fetcher)
 
-    render(<ServerRoot config={config} />)
+    render(<ServerRoot auth={auth} />)
 
     await screen.findByText("Test workspace is ready")
     expect(window.location.hash).toBe("#/welcome/member/invitation")
@@ -208,7 +209,7 @@ describe("joining from an invite link", () => {
       : url.startsWith("/api/club/bootstrap") ? json({ ok: true, email: signedIn.email, snapshot: club }) : json({ ok: false }, 500))
     vi.stubGlobal("fetch", fetcher)
 
-    render(<ServerRoot config={config} />)
+    render(<ServerRoot auth={auth} />)
 
     expect((await screen.findByTestId("already-member")).textContent).toBe(fill(c.alreadyMember.body, { club: "Supply Chain Club", role: "President" }))
     expect(screen.getByRole("heading", { name: fill(c.alreadyMember.title, { club: "Supply Chain Club" }) })).toBeTruthy()
@@ -230,7 +231,7 @@ describe("joining from an invite link", () => {
       : url.startsWith("/api/club/bootstrap") ? json({ ok: false, reason: "unavailable" }, 503)
       : url.startsWith("/api/club/seats") ? json(seats) : json({ ok: false }, 500)))
 
-    render(<ServerRoot config={config} />)
+    render(<ServerRoot auth={auth} />)
 
     // Without the account's club the screen still says it plainly.
     expect((await screen.findByTestId("already-member")).textContent).toBe(fill(c.alreadyMember.bodyNoRole, { club: c.alreadyMember.clubFallback }))
@@ -239,5 +240,73 @@ describe("joining from an invite link", () => {
     expect(fake.signOut).toHaveBeenCalledOnce()
     expect(window.location.hash).toBe(`#/join?invite=${INVITE}`)
     expect(screen.getByRole("radio", { name: /Vice President/ })).toBeTruthy()
+  })
+})
+
+describe("password sign-in recovery", () => {
+  it("submits a password filled without an input event only once, and explains a missing session", async () => {
+    fake.start.mockResolvedValue(signedOut)
+    let finish: (result: SignInResult) => void = () => {}
+    fake.signIn.mockReturnValue(new Promise<SignInResult>(resolve => { finish = resolve }))
+    const fetcher = vi.fn()
+    vi.stubGlobal("fetch", fetcher)
+    render(<ServerRoot auth={auth} />)
+
+    const form = await screen.findByTestId("sign-in-password")
+    const password = screen.getByLabelText(c.password)
+    // Browser autofill may set the native value without firing a change event. Editing the email re-renders React.
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(password, "fictional-test-password")
+    fireEvent.change(screen.getByLabelText(c.email), { target: { value: signedIn.email } })
+    fireEvent.submit(form)
+    fireEvent.submit(form)
+    expect(fake.signIn).toHaveBeenCalledExactlyOnceWith(signedIn.email, "fictional-test-password")
+    await act(async () => finish({ ok: true }))
+
+    expect((await screen.findByRole("alert")).textContent).toBe(c.signIn.sessionLost)
+    expect((screen.getByRole("button", { name: c.signIn.submit }) as HTMLButtonElement).disabled).toBe(false)
+    expect(fetcher).not.toHaveBeenCalled()
+    expect(fake.finishWorkspace).not.toHaveBeenCalled()
+
+    fake.signIn.mockResolvedValue({ ok: true })
+    const retryForm = screen.getByTestId("sign-in-password")
+    fireEvent.change(screen.getByLabelText(c.email), { target: { value: signedIn.email } })
+    fireEvent.change(screen.getByLabelText(c.password), { target: { value: "fictional-test-password" } })
+    fireEvent.submit(retryForm)
+    await waitFor(() => expect(screen.getByTestId("sign-in-password")).not.toBe(retryForm))
+    expect((await screen.findByRole("alert")).textContent).toBe(c.signIn.sessionLost)
+    expect(fake.signIn).toHaveBeenCalledTimes(2)
+    expect(fetcher).not.toHaveBeenCalled()
+  })
+
+  it("reports a club sign-in refusal after refresh without mounting the workspace", async () => {
+    fake.start.mockResolvedValue(signedIn)
+    fake.refresh.mockResolvedValue("ok")
+    const fetcher = vi.fn(async () => new Response(JSON.stringify({ ok: false, reason: "signin", message: "Sign in again." }), { status: 401 }))
+    vi.stubGlobal("fetch", fetcher)
+    render(<ServerRoot auth={auth} />)
+
+    expect((await screen.findByRole("alert")).textContent).toBe(c.sync.signin)
+    expect(fake.refresh).toHaveBeenCalledTimes(1)
+    expect(fetcher).toHaveBeenCalledTimes(2)
+    expect(fake.finishWorkspace).not.toHaveBeenCalled()
+  })
+
+  it("explains a sign-out that arrives before the post-password loading screen mounts", async () => {
+    fake.start.mockResolvedValueOnce(signedOut).mockImplementation(async () => {
+      fake.listener?.()
+      return signedOut
+    })
+    fake.signIn.mockResolvedValue({ ok: true })
+    const fetcher = vi.fn()
+    vi.stubGlobal("fetch", fetcher)
+    render(<ServerRoot auth={auth} />)
+
+    const form = await screen.findByTestId("sign-in-password")
+    fireEvent.change(screen.getByLabelText(c.email), { target: { value: signedIn.email } })
+    fireEvent.change(screen.getByLabelText(c.password), { target: { value: "fictional-test-password" } })
+    fireEvent.submit(form)
+    expect((await screen.findByRole("alert")).textContent).toBe(c.sync.signin)
+    expect(fetcher).not.toHaveBeenCalled()
+    expect(fake.finishWorkspace).not.toHaveBeenCalled()
   })
 })

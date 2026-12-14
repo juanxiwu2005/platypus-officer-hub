@@ -7,8 +7,7 @@ import { AccountFlow, AuthLayout, AlreadyMember, JoinSeats, OneClub, PolicyUpdat
 import { PRIVACY_POLICY_VERSION } from "./consent"
 import { ClubApiError, clubApi } from "./api"
 import { setApiToken } from "../../lib/api"
-import { createAuth, restorePage } from "./auth"
-import type { ServerConfig } from "./config"
+import { restorePage, type Auth } from "./auth"
 import { fill, serverCopy as c } from "./copy"
 import { clearPendingJoin, inviteInAddress, joinHash, readPendingJoin, savePendingJoin } from "./forms"
 import type { WorkspaceData } from "./Workspace"
@@ -22,9 +21,10 @@ import type { WorkspaceData } from "./Workspace"
  * sign-up and the email confirmation, and the join completes at the next signed-in start.
  */
 type JoinPhase = { kind: "join"; invite: string; seats: SeatsResponse; person: string | null; error: string | null; signedIn: boolean; email: string | null }
+type SignInPhase = { kind: "signin"; error: string | null; view?: AccountView; seat?: JoinPhase; attempt?: number }
 type Phase =
-  | { kind: "starting" }
-  | { kind: "signin"; error: string | null; view?: AccountView; seat?: JoinPhase }
+  | { kind: "starting"; account?: SignInPhase }
+  | SignInPhase
   | { kind: "recovery" }
   /** The account accepted an older Privacy Policy version (or none): it agrees to the current one before anything else. */
   | { kind: "policy"; email: string | null }
@@ -52,10 +52,12 @@ const seatOf = (snapshot: ClubSnapshot | null | undefined): { club: string | nul
   return { club: state?.org.name?.trim() || null, role: state?.roles.find(r => r.id === person?.roleId)?.displayName?.trim() || null }
 }
 const shown = (e: unknown) => e instanceof ClubApiError && e.status !== 0 && e.status < 500 ? e.message : c.failed
+// A quick failure can be batched before the loading screen mounts. Open a fresh password form for each failed attempt.
+const signInAgain = (error: string, account?: SignInPhase): SignInPhase =>
+  ({ kind: "signin", view: "signin", seat: account?.seat, attempt: (account?.attempt ?? 0) + 1, error })
 
-export function ServerRoot({ config }: { config: ServerConfig }) {
-  const auth = useMemo(() => createAuth(config), [config])
-  const api = useMemo(() => clubApi(() => auth.token(), "/api/club", () => auth.refresh()), [auth])
+export function ServerRoot({ auth }: { auth: Auth }) {
+  const api = useMemo(() => clubApi(() => auth.token(), "/api/club", previous => auth.refresh(previous)), [auth])
   const [phase, setPhase] = useState<Phase>({ kind: "starting" })
   // The AI endpoints answer only signed-in club members in server mode (netlify/lib/aiAccess.mts); /api calls carry the token.
   useEffect(() => { setApiToken(() => auth.token()); return () => setApiToken(null) }, [auth])
@@ -126,20 +128,13 @@ export function ServerRoot({ config }: { config: ServerConfig }) {
     }
   }, [api, open])
 
-  /** Set after one start-up was retried because the session still looked good; cleared by any other start-up. */
-  const retried = useRef(false)
-  const failed = useCallback(async (signal: AbortSignal, e: unknown, again?: () => void) => {
+  const failed = useCallback(async (signal: AbortSignal, e: unknown, account?: SignInPhase) => {
     if (signal.aborted) return
     // clubApi has already tried a token refresh. A genuine 401 or lost session returns to sign-in.
     if (e instanceof ClubApiError && e.reason === "signin") {
-      // A session that is still saved may only have lost a race with a token renewal (for example right after signing in).
-      // Try once more before showing the sign-in screen, so a good sign-in is not lost.
-      const still = again && !retried.current ? await auth.token().catch(() => null) : null
-      if (signal.aborted) return
-      if (still && again) { retried.current = true; again(); return }
       clearSettingsDrafts()
       clearAskChats()
-      if (!signal.aborted) setPhase({ kind: "signin", error: null })
+      if (!signal.aborted) setPhase(signInAgain(c.sync.signin, account))
       return
     }
     if (e instanceof ClubApiError && e.reason === "not_member") clearSettingsDrafts()
@@ -149,13 +144,11 @@ export function ServerRoot({ config }: { config: ServerConfig }) {
     }
     // The preview site's own sign-in lapsed: only reloading the page unlocks it, and the Platypus session stays.
     setPhase({ kind: "failed", message: shown(e), ...(e instanceof ClubApiError && e.reason === "locked" ? { reload: true } : {}) })
-  }, [auth])
+  }, [])
 
-  /** `retry`: the one extra start-up that `failed` allows; any other start-up (a new sign-in, Try again) allows it again. */
-  const begin = useCallback(async (retry = false): Promise<void> => {
-    if (!retry) retried.current = false
+  const begin = useCallback(async (account?: SignInPhase): Promise<void> => {
     const signal = nextOperation()
-    setPhase({ kind: "starting" })
+    setPhase({ kind: "starting", account })
     try {
       const session = await auth.start()
       if (signal.aborted) return
@@ -166,6 +159,10 @@ export function ServerRoot({ config }: { config: ServerConfig }) {
       const pending = readPendingJoin()
       if (!session.signedIn) {
         clearSettingsDrafts()
+        if (account) {
+          setPhase(signInAgain(c.signIn.sessionLost, account))
+          return
+        }
         if (address) {
           const seats = await api.seats(address.invite, signal)
           if (signal.aborted) return
@@ -196,7 +193,7 @@ export function ServerRoot({ config }: { config: ServerConfig }) {
       }
       if (window.location.hash.startsWith("#/join")) window.location.hash = "#/"
       await open(signal, loaded.email, loaded.snapshot)
-    } catch (e) { await failed(signal, e, () => { void begin(true) }) }
+    } catch (e) { await failed(signal, e, account) }
   }, [auth, api, nextOperation, open, joinSeat, failed])
 
   useEffect(() => {
@@ -205,7 +202,8 @@ export function ServerRoot({ config }: { config: ServerConfig }) {
       clearSettingsDrafts()
       clearAskChats()
       invalidate()
-      setPhase({ kind: "signin", error: null })
+      setPhase(before => before.kind === "signin" || (before.kind === "join" && !before.signedIn)
+        ? before : signInAgain(c.sync.signin, before.kind === "starting" ? before.account : undefined))
     })
     void begin()
     return () => { off(); invalidate() }
@@ -245,7 +243,7 @@ export function ServerRoot({ config }: { config: ServerConfig }) {
       <span>{fill(c.join.joining, { club: seat.seats.club, role: chosen.role || chosen.name })}</span>
       <button type="button" className="server-link" onClick={() => setPhase(seat)} data-testid="change-seat">{c.join.change}</button>
     </> : undefined
-    return <AccountFlow key={phase.view ?? "signin"} auth={auth} error={phase.error} initial={phase.view} context={context} onSignedIn={() => void begin()} />
+    return <AccountFlow key={`${phase.view ?? "signin"}-${phase.attempt ?? 0}`} auth={auth} error={phase.error} initial={phase.view} context={context} onSignedIn={() => void begin(phase)} />
   }
   if (phase.kind === "choose") return <StartChoice email={phase.email} onSignOut={() => void signOut()}
     onCreate={() => {

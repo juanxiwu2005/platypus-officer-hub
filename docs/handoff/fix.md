@@ -30,6 +30,15 @@ the pieces it lacked were ported. Nothing here is on Preview 24 yet; the integra
 `npx vite build`: largest initial chunk `index-*.js` 531,235 bytes (budget 550,000). Playwright cannot run here; the three e2e specs
 above were updated by reading and need a CI run.
 
+## Superseded by Codex's Preview 24 sign-in recovery (`7e4ffe4e`, `d73c2008`)
+Merged into `integration/preview-24-held` on 2026-12-14 with Codex as the base. Codex's renewal replaces `3d2e3639` entirely:
+`auth.refresh(rejectedToken)` reads the saved session only after an `AuthRefreshDiscardedError` and accepts it only for the same
+session (`sameSession`); `clubApi` replays a refused request once with `retryOf`, also for the start-up `bootstrap` call. The
+start-up retry from `3d2e3639` (`retried` in `ServerRoot.tsx`) was removed so a refused start-up is not retried twice; its
+ServerRoot tests now check Codex's single refresh-and-replay instead. The held real-SDK renewal test in `auth.test.ts` is kept
+(now passing the rejected token). `463eef22`'s `locked` check runs before any renewal, so a 401 without Platypus's JSON
+`reason` never refreshes, replays or signs out.
+
 ## Open
 - Codex's backup is President-only; the held branch also let the vice president export. Kept President-only; widening it is Juanxi's call.
 - The President now gets two downloads from one click; a browser may ask once to allow multiple downloads.

@@ -1,9 +1,9 @@
-import { AuthClient, isAuthRetryableFetchError, type AuthError } from "@supabase/auth-js"
+import { AuthClient, isAuthRefreshDiscardedError, isAuthRetryableFetchError, type AuthError } from "@supabase/auth-js"
 import type { ServerConfig } from "./config"
 import { serverCopy } from "./copy"
 import type { PolicyAcceptance } from "./consent"
 import { inviteInAddress, joinHash, parseInvite } from "./forms"
-import { sessionId, sessionLifetime } from "./sessionLifetime"
+import { sameSession, sessionId, sessionLifetime } from "./sessionLifetime"
 
 /**
  * Sign-in with Supabase Auth (server migration step 1). Accounts use an email and a password; a new account confirms its address
@@ -46,7 +46,7 @@ export interface Auth {
   verifyCode(email: string, code: string): Promise<string | null>
   /** The current access token, refreshed when needed; null when signed out or when a refresh could not reach Supabase. */
   token(): Promise<string | null>
-  refresh(): Promise<Refresh>
+  refresh(rejectedToken?: string): Promise<Refresh>
   signOut(): Promise<void>
   onSignedOut(listener: () => void): () => void
 }
@@ -102,8 +102,12 @@ export function createAuth(config: ServerConfig): Auth {
         policyVersion: typeof stored === "string" ? stored : null }
     },
     async signIn(email, password) {
-      const { error } = await client.signInWithPassword({ email, password })
-      if (!error) return { ok: true }
+      const { data, error } = await client.signInWithPassword({ email, password })
+      if (!error) {
+        if (!data.session) return { ok: false, problem: serverCopy.signIn.sessionLost }
+        setRecovery(false)
+        return { ok: true }
+      }
       if (error.code === "email_not_confirmed") return { ok: false, problem: serverCopy.signIn.unconfirmed, unconfirmed: true }
       if (limited(error)) return { ok: false, problem: p.tooMany }
       if (isAuthRetryableFetchError(error)) return { ok: false, problem: p.offline }
@@ -161,16 +165,15 @@ export function createAuth(config: ServerConfig): Auth {
       const { data } = await client.getSession()
       return data.session && activity.accepts(sessionId(data.session.access_token)) ? data.session.access_token : null
     },
-    async refresh() {
-      const { data, error } = await client.refreshSession()
-      if (data.session) return activity.accepts(sessionId(data.session.access_token)) ? "ok" : "gone"
-      if (error && isAuthRetryableFetchError(error)) return "offline"
-      // A failed renewal does not mean the session is gone. Another renewal (this tab's timer, or another tab) may have replaced
-      // the tokens while this one was on its way, and auth-js then discards this one's result. Whatever is saved now decides:
-      // answering "gone" here would end a session that is still good.
-      const saved = await client.getSession()
-      const session = saved.data.session
-      return session && activity.accepts(sessionId(session.access_token)) ? "ok" : "gone"
+    async refresh(rejectedToken) {
+      const result = await client.refreshSession()
+      // A discarded refresh may have raced a tab signing in to a different account. Recover only a known session.
+      const { data, error } = rejectedToken && isAuthRefreshDiscardedError(result.error) ? await client.getSession() : result
+      if (data.session) {
+        const accessToken = data.session.access_token
+        return (!rejectedToken || sameSession(rejectedToken, accessToken)) && activity.accepts(sessionId(accessToken)) ? "ok" : "gone"
+      }
+      return error && isAuthRetryableFetchError(error) ? "offline" : "gone"
     },
     async signOut() {
       setRecovery(false)

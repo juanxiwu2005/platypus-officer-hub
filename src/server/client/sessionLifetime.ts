@@ -50,3 +50,9 @@ export function sessionId(accessToken: string): string | null {
     return typeof session_id === "string" ? session_id : null
   } catch { return null }
 }
+
+export function sameSession(previous: string, current: string): boolean {
+  if (previous === current) return true
+  const id = sessionId(previous)
+  return !!id && sessionId(current) === id
+}

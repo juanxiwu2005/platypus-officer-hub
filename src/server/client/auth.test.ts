@@ -1,7 +1,27 @@
-import { afterEach, describe, expect, it, vi } from "vitest"
+import { AuthRefreshDiscardedError } from "@supabase/auth-js"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { AUTH_STORAGE_KEY, createAuth } from "./auth"
 
+/** `fake`: replace the SDK's refresh and session reads with mocks; false runs the pinned SDK against a stubbed fetch. */
+const sdk = vi.hoisted(() => ({ fake: true, refreshSession: vi.fn(), getSession: vi.fn() }))
+
+vi.mock("@supabase/auth-js", async original => {
+  const real = await original<typeof import("@supabase/auth-js")>()
+  return {
+    ...real,
+    AuthClient: class extends real.AuthClient {
+      constructor(...args: ConstructorParameters<typeof real.AuthClient>) {
+        super(...args)
+        if (sdk.fake) Object.assign(this, { refreshSession: sdk.refreshSession, getSession: sdk.getSession, onAuthStateChange() {} })
+      }
+    },
+  }
+})
+
 const config = { url: "https://fictional.supabase.co", publishableKey: "sb_publishable_test" }
+const discarded = () => ({ data: { session: null }, error: new AuthRefreshDiscardedError() })
+const token = (id: string, version: number) => `header.${btoa(JSON.stringify({ session_id: id, version }))}.signature`
+
 const part = (o: object) => btoa(JSON.stringify(o)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "")
 let issued = 0
 /** A fictional saved session; each one has its own access token. */
@@ -17,14 +37,50 @@ const session = () => {
 const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } })
 
 afterEach(() => {
+  vi.resetAllMocks()
+  vi.unstubAllGlobals()
+  sdk.fake = true
   window.localStorage.clear()
   window.sessionStorage.clear()
-  vi.unstubAllGlobals()
 })
 
-describe("token renewal", () => {
+describe("browser auth refresh races", () => {
+  it("accepts a concurrent token rotation only for the same named session", async () => {
+    const auth = createAuth(config)
+    sdk.refreshSession.mockResolvedValue(discarded())
+    sdk.getSession.mockResolvedValue({ data: { session: { access_token: token("fictional-session", 2) } }, error: null })
+
+    expect(await auth.refresh(token("fictional-session", 1))).toBe("ok")
+    expect(sdk.getSession).toHaveBeenCalledTimes(1)
+  })
+
+  it("ends the session when a concurrent sign-out cleared the saved session", async () => {
+    const auth = createAuth(config)
+    sdk.refreshSession.mockResolvedValue(discarded())
+    sdk.getSession.mockResolvedValue({ data: { session: null }, error: null })
+
+    expect(await auth.refresh(token("fictional-session", 1))).toBe("gone")
+    expect(sdk.getSession).toHaveBeenCalledTimes(1)
+  })
+
+  it("cannot recover an unbound request or a request for a different session", async () => {
+    const auth = createAuth(config)
+    sdk.refreshSession.mockResolvedValue(discarded())
+    sdk.getSession.mockResolvedValue({ data: { session: { access_token: token("other-session", 1) } }, error: null })
+
+    expect(await auth.refresh()).toBe("gone")
+    expect(sdk.getSession).not.toHaveBeenCalled()
+    expect(await auth.refresh(token("fictional-session", 1))).toBe("gone")
+    expect(sdk.getSession).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe("token renewal with the pinned SDK", () => {
+  beforeEach(() => { sdk.fake = false })
+
   it("keeps the session when another renewal replaced the tokens while this one was on its way", async () => {
-    window.localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(session()))
+    const saved = session()
+    window.localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(saved))
     const fromOtherRenewal = session()
     vi.stubGlobal("fetch", vi.fn(async () => {
       // Another tab (or this tab's own timer) saves its renewed session first; auth-js then discards this renewal's result.
@@ -34,7 +90,8 @@ describe("token renewal", () => {
     const auth = createAuth(config)
     await auth.start()
 
-    expect(await auth.refresh()).toBe("ok")
+    // The refused request carried the first token; the tokens that replaced it belong to the same session.
+    expect(await auth.refresh(saved.access_token)).toBe("ok")
     expect(await auth.token()).toBe(fromOtherRenewal.access_token)
   })
 
