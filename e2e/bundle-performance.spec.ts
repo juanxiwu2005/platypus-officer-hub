@@ -43,7 +43,7 @@ test("PDF code and its worker load only after selecting a PDF", async ({ page },
   await page.route("**/api/**", route => route.fulfill({ status: 503, json: { message: "Offline bundle check" } }))
   await page.goto("/#/welcome/founder/start")                             // the reading opens on Start since ob-7
   await page.getByRole("button", { name: /Import your constitution/ }).click()
-  await expect(page.getByRole("button", { name: "Upload a file", exact: true })).toBeVisible()
+  await expect(page.getByRole("button", { name: /^Upload a file\b/ })).toBeVisible()   // its name also carries the file types (2026-12-12)
   await page.waitForLoadState("networkidle")
   expect(scripts.filter(url => /\/pdf[.-]/i.test(url))).toEqual([])
   await page.getByLabel("Constitution file", { exact: true }).setInputFiles("e2e/fixtures/fictional-constitution.pdf")
