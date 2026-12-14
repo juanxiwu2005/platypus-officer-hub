@@ -13,15 +13,25 @@ test("the shared setup creates the workspace only with Continue on Who does what
   const before = await page.evaluate(() => localStorage.getItem("platypus.v1.demo"))
   const ed = await pickRole(page, "Treasurer")
   await ed.getByLabel(c.founder.team.role, { exact: true }).fill("VP of Finance")
-  await ed.getByLabel(c.founder.team.officer, { exact: true }).fill("Dana Cole")   // the Team page lists named officers
+  await ed.getByLabel(c.founder.team.officer, { exact: true }).fill("Dana Cole")   // the officer directory lists named officers
   await page.getByRole("button", { name: c.back, exact: true }).click()
   await page.getByRole("button", { name: c.next, exact: true }).click()
   expect(await page.evaluate(() => localStorage.getItem("platypus.v1.demo"))).toBe(before)
   await finishSetup(page)
-  await page.goto("/#/team")
-  await expect(page.locator("main").getByText("VP of Finance", { exact: true }).first()).toBeVisible()
+  // The Team page opens on Cheers since 2026-12-12 (its Workload card with every officer's role is hidden), so the saved roles and
+  // officers are read in Settings › People & teams, before and after a reload.
+  const renamedRole = async () => {
+    await page.goto("/#/settings")
+    await page.getByRole("button", { name: "People & teams", exact: true }).click()
+    const row = page.getByTestId("officer-directory").getByRole("row").filter({ has: page.getByRole("button", { name: "VP of Finance", exact: true }) })
+    await expect(row).toHaveCount(1)
+    await expect(row).toContainText("Dana Cole")
+  }
+  await renamedRole()
   await page.reload()
-  await expect(page.locator("main").getByText("VP of Finance", { exact: true }).first()).toBeVisible()
+  await renamedRole()
+  await page.goto("/#/team")
+  await expect(page.locator("main h1")).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1)
 })
 
