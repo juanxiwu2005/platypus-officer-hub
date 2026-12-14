@@ -4,6 +4,7 @@ import { expect, test } from "@playwright/test"
 import { seedDemo } from "../src/data/seed"
 import { PRIVACY_POLICY_VERSION } from "../src/server/client/consent"
 import { dateIn, DEFAULT_TIME_ZONE } from "../src/server/core"
+import { handleClubBackup } from "../src/server/clubBackup"
 import { handleClub, type ClubDb, type ClubOp, type ClubRow } from "../src/server/handler"
 
 const authOrigin = "https://phase-a-fixture.supabase.co"
@@ -81,11 +82,22 @@ test("signs in with one bootstrap, exports private work and confirms settings sa
       return
     }
     const path = url.pathname.slice("/api/club/".length)
+    const auth = request.headers().authorization
+    const bearer = auth?.slice("Bearer ".length) ?? null
+    if (path === "backup") {
+      // The President's Export my data also downloads the club backup (netlify/functions/club-backup.mts), served here by the
+      // same handler with an empty activity log. The version check reads the fixture row, as the Supabase join would.
+      operations.push(path)
+      const access = { ...db, memberClubVersion: async (id: string, club: string) => membershipActive && id === user.id && club === clubId
+        ? { ...member, club: { version: row.version, timezone: row.timezone, today: row.state.today } } : null }
+      const result = await handleClubBackup(bearer, url.searchParams, access, async () => [], now)
+      await route.fulfill({ status: result.status, json: result.body })
+      return
+    }
     const op = (path === "personal-task-export" ? "personal_task_export" : path) as ClubOp
     operations.push(op)
-    const auth = request.headers().authorization
     const body = request.method() === "POST" ? request.postDataJSON() : undefined
-    const result = await handleClub({ op, token: auth?.slice("Bearer ".length) ?? null, query: url.searchParams, body, now }, db)
+    const result = await handleClub({ op, token: bearer, query: url.searchParams, body, now }, db)
     if (op === "bootstrap") await pendingBootstrap.promise
     await route.fulfill({ status: result.status, json: result.body })
   })
@@ -165,7 +177,10 @@ test("signs in with one bootstrap, exports private work and confirms settings sa
   const settings = page.getByTestId("my-settings")
   await expect(settings.getByRole("heading", { name: "Schedule", exact: true })).toBeVisible()
   await expect(settings.getByTestId("calendar-sync")).toHaveCount(0)
-  const personalExport = page.waitForEvent("download")
+  // The signed-in President's Export my data downloads the personal file and, beside it, the whole club backup.
+  await expect(settings.getByTestId("export-club-hint")).toBeVisible()
+  const personalExport = page.waitForEvent("download", download => download.suggestedFilename().startsWith("platypus-personal-"))
+  const clubExport = page.waitForEvent("download", download => download.suggestedFilename().startsWith("platypus-club-backup-"))
   await settings.getByTestId("export-data").click()
   const archived = await personalExport
   expect(archived.suggestedFilename()).toMatch(/^platypus-personal-/)
@@ -173,6 +188,14 @@ test("signs in with one bootstrap, exports private work and confirms settings sa
   expect(exported).toContain(priorWork)
   expect(exported).not.toContain(teammateWork)
   expect(operations.filter(op => op === "personal_task_export")).toHaveLength(2)
+  const clubArchive = await clubExport
+  expect(clubArchive.suggestedFilename()).toMatch(/^platypus-club-backup-\d{4}-\d\d-\d\d\.json$/)
+  const clubBackup = JSON.parse(await readFile(await clubArchive.path(), "utf8"))
+  expect(clubBackup).toMatchObject({ format: "platypus-club-backup", revision: row.version, activityLog: [] })
+  expect(JSON.stringify(clubBackup)).toContain(email)
+  // Snapshot, one activity-log page, and the closing version check.
+  expect(operations.filter(op => op === "backup")).toHaveLength(3)
+  await expect(settings.getByRole("alert")).toHaveCount(0)
   await expect(settings.getByLabel("Sign-in email", { exact: true })).toHaveValue(email)
   const name = settings.getByLabel("Name", { exact: true })
   const write = page.waitForRequest(request => request.url().endsWith("/api/club/actions") && request.postDataJSON()?.actions?.some((action: { type: string }) => action.type === "saveProfile"))
