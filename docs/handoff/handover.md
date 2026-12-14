@@ -107,3 +107,8 @@ that is Codex's intended behaviour.
   the handover page, Undo hidden.
 - Demo mode has no Platypus-sent email (Gmail draft only), by design.
 - Applying `20261213015000` (after `20261213010000`) needs Juanxi's yes.
+- Small race until `20261213015000` is applied: if Undo lands between `join_club`'s insert and the join's account-email save, the
+  handover record can be withdrawn while the membership row stays, leaving that account stuck under "one club per account". The
+  migration's `revoke_withdrawn_handover` trigger cleans this up; until then fix such a row by hand (with Juanxi's yes).
+- Without `20261213015000`, Platypus-sent handover emails go only to Preview allowlist addresses (no outbox row means no daily
+  cap or delivery record); everyone else gets the draft/copy option.
