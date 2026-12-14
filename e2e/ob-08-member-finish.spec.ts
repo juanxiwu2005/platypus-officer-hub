@@ -96,9 +96,10 @@ test("Done does not save a profile that fails the Settings rules, and says so", 
   await page.goto("/#/welcome/member/invitation")
   await cont(page)   // the club exists now
   const before = await club(page)
-  await page.evaluate(k => sessionStorage.setItem(k, JSON.stringify({ v: 1, personId: "maya", email: "maya@gmail.com" })), MEMBER_KEY)
+  await page.evaluate(k => sessionStorage.setItem(k, JSON.stringify({ v: 1, personId: "maya", email: "maya@gmail" })), MEMBER_KEY)
   await page.evaluate(() => { location.hash = "#/welcome/member/done" })
-  await expect(page.getByRole("alert")).toContainText("example.org")
+  // Real addresses are accepted since 2026-12-01 (src/data/settings.ts validEmail); a malformed one still fails the Settings rules.
+  await expect(page.getByRole("alert")).toContainText("valid email")
   await expect(page.getByRole("alert")).toContainText("We couldn't save your choices")
   expect((await club(page)).people).toEqual(before.people)
   expect(await session(page, MEMBER_KEY)).not.toBeNull()   // kept, so Back can fix it

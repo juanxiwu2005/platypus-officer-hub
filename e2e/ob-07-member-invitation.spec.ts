@@ -53,9 +53,10 @@ test("Invitation asks for the name and email (the You screen up to ob-5): prefil
   await expect(page.getByLabel("Email")).toHaveValue("maya.chen@example.org")
   await expect(page.getByTestId("member-strip")).not.toContainText("Fictional demo. Choosing a name does not verify an identity.")   // the Demo strip says it once
   await expect(page.getByRole("button", { name: "Not you?" })).toHaveCount(0)                    // one name per thing: Change, in the strip
-  await page.getByLabel("Email").fill("maya@gmail.com")
+  // Real addresses are accepted since 2026-12-01 (src/data/settings.ts validEmail), so check a malformed one.
+  await page.getByLabel("Email").fill("maya@gmail")
   await page.getByRole("button", { name: "Continue" }).click()
-  await expect(page.getByRole("alert")).toContainText("example.org")
+  await expect(page.getByRole("alert")).toContainText("valid email")
   await expect(page).toHaveURL(/member\/invitation$/)
   await page.getByLabel("Name").fill("")
   await page.getByLabel("Email").fill("maya.c@example.org")
