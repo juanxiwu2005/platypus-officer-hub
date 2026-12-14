@@ -1125,6 +1125,10 @@ function payloadOf(a: Action): unknown {
     // Contact details: filled or not, never their values; the invite code a local preview's save carries is a join secret.
     case "saveProfile": return slim({ personId: a.personId, ...(a.fieldsOnly ? { fieldsOnly: true } : {}), patch: withoutContacts(a.patch) })
     case "saveDirectory": return slim({ entries: (Array.isArray(a.entries) ? a.entries : []).map(withoutContacts) })
+    // CRM contacts and partner organizations hold real email addresses and phone numbers too (Privacy Policy, Section 13).
+    case "addContact": { const { type: _type, ...rest } = a; void _type; return slim(withoutContacts(rest)) }
+    case "updateContact": return slim({ id: a.id, patch: withoutContacts(a.patch) })
+    case "updateOrganization": return slim({ id: a.id, patch: withoutContacts(a.patch) })
     case "saveClubSettings": case "completeSetup": { const { type: _type, ...rest } = a; void _type; const people = Array.isArray(a.draft?.people) ? a.draft.people.map(withoutContacts) : a.draft?.people; return slim({ ...rest, draft: a.draft && { ...a.draft, people } }) }
     case "updateTaskTarget": return { nodeId: a.nodeId, date: a.input.date, message: a.input.message, notifyPersonIds: a.input.notifyPersonIds }
     case "saveTaskWork": return { nodeId: a.nodeId, submit: a.input.submit, revision: a.input.expectedRevision, detailsLength: a.input.details?.length, attachments: a.input.attachments?.map(f => ({ id: f.id, name: f.name, size: f.size })) }
@@ -1164,7 +1168,7 @@ function payloadOf(a: Action): unknown {
     case "advanceFunding": return { eventId: a.eventId, stage: a.expected?.stage }
     case "reviewChange": {
       const human = a.human && { ...a.human, funding: a.human.funding ? { stage: a.human.funding.stage } : undefined }
-      return { id: a.id, index: a.index, decision: a.decision, op: slim(a.op), human: slim(human) }
+      return { id: a.id, index: a.index, decision: a.decision, op: slim(withoutContacts(a.op)), human: slim(human) }
     }
     case "publishWorkflowTemplate": return { id: a.id }
     case "saveWorkflowTemplateDraft": return { id: a.id, draft: slim(a.draft) }

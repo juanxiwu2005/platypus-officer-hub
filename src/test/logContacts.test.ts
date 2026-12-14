@@ -31,4 +31,14 @@ describe("contact details in the on-device log", () => {
     expect(preview.text).not.toContain(s.org.inviteCode)
     expect(preview.text).toContain("freeSlots")
   })
+
+  it("a CRM contact add or edit logs which details are filled, not the address or number", () => {
+    const added = logged({ type: "addContact", name: "Sam Rivera", organization: "Desert Table", relation: "Vendor", ownerRoleId: "r-pres", cadenceDays: 30, email: VALUES[0], phone: VALUES[1] })
+    for (const value of VALUES) expect(added.text).not.toContain(value)
+    const edited = logged({ type: "updateContact", id: "c-caterer", patch: { email: VALUES[3], phone: VALUES[1] } })
+    expect(edited.applied).toBe(true)
+    for (const value of VALUES) expect(edited.text).not.toContain(value)
+    expect(edited.text).not.toContain("jamie@desert-table.example.org")
+    expect(edited.text).toContain("[given]")
+  })
 })
