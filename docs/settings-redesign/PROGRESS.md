@@ -4,6 +4,10 @@ This file lets any new AI session (or person) pick the Settings redesign up with
 
 Read first, in this order: `AGENTS.md`, `CLAUDE.md`, this file, `docs/settings-redesign/DECISIONS.md` (it overrides everything else, including `REVIEW.md` and the prototypes), then the `REVIEW.md` sections named below.
 
+## Latest: Preview 24 integration (2026-12-14)
+
+Claude's held branches were merged onto Codex's Preview 24 with Codex's version kept where both built the same feature. What each area does, what was merged, what is open and the pending database and Netlify steps are in `docs/handoff/INTEGRATION.md` (per area: `docs/handoff/<area>.md`). Start there.
+
 ## Preview 24 fix queue (from 2026-12-11)
 
 Juanxi is testing Preview 24 (branch `fix/batch1-pre-study-fixes`, PR #24) and sends issues one at a time. One Claude thread owns this queue and is the only writer to that branch; pushes of fixes are authorized, and test-fix commits continue until the GitHub checks are green. Before starting an item, compare its files with the items in progress below; items that share a file are done in one pass, and only items with no shared file run in parallel.
