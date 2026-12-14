@@ -41,6 +41,17 @@ test("Setup keeps the sample events, tasks, risks and handoff in the new club", 
 
   await page.goto("/#/")
   await closeRail(page)
+  // Officers named in setup keep a blank email until they join with their sign-in email (Juanxi, 2026-12-12; src/data/newClub.ts), so
+  // nobody can be emailed yet: their tasks wait under "Needs you now" as fixes ("No valid email") instead of going out.
+  await expect(page.getByTestId("band-toggle-red")).toContainText(/[1-9]\d* to fix/)
+  // Once everyone has an email (as when each officer has joined), the sample's reminders can go out.
+  await page.evaluate(() => {
+    const s = JSON.parse(localStorage.getItem("platypus.v1.demo")!)
+    for (const p of s.people) if (!p.email) p.email = `${(p.name || p.id).toLowerCase().replace(/[^a-z0-9]+/g, ".")}@example.org`
+    localStorage.setItem("platypus.v1.demo", JSON.stringify(s))
+  })
+  await page.reload()
+  await closeRail(page)
   // The home page is the reminder centre (the stars card left home): each owner's tasks are combined into one email, and an owner with an
   // at-risk task has a reminder email to open (traffic-light board: the email's tile opens it in Details). R-S0 W2: "At risk" is
   // plain text after the task title.
