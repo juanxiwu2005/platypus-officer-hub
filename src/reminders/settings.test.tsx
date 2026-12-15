@@ -4,8 +4,12 @@ import { MemoryRouter } from "react-router-dom"
 import Settings from "../pages/Settings"
 import { RailProvider, useRail } from "../components/rail/RailContext"
 import { seedDemo } from "../data/seed"
-import { reducer, STORAGE_KEY, StoreProvider, useStore } from "../data/store"
+import { reducer, STORAGE_KEY, StoreProvider, useStore, type RemoteStore } from "../data/store"
 import type { DemoState } from "../data/types"
+
+// Whether this site's reminder worker emails the club (F-01). The demo build always says yes; the server tests below set it.
+const site = vi.hoisted(() => ({ automatic: true }))
+vi.mock("../server/session", async orig => ({ ...(await orig<typeof import("../server/session")>()), useAutomaticReminderEmail: () => site.automatic }))
 
 let current: ReturnType<typeof useStore>
 function Probe() { current = useStore(); return null }
@@ -19,7 +23,58 @@ const settings = () => current.state.org.settings
 const toggle = () => screen.findByRole("switch", { name: "Send reminders automatically" }) as Promise<HTMLInputElement>
 const approve = () => screen.getByRole("button", { name: "Turn on automatic sending" })
 beforeEach(() => localStorage.clear())
-afterEach(() => { cleanup(); vi.restoreAllMocks(); localStorage.clear() })
+afterEach(() => { cleanup(); vi.restoreAllMocks(); localStorage.clear(); site.automatic = true })
+
+/** The signed-in build: the store is backed by the server (a scripted remote that accepts every change). */
+function showServer(initial: DemoState, automatic: boolean) {
+  site.automatic = automatic
+  let state = initial
+  let apply: (next: DemoState) => void = () => {}
+  const remote: RemoteStore = {
+    send: vi.fn(),
+    confirmPlan: vi.fn(async () => false),
+    attach: receive => { apply = receive; return () => {} },
+    confirm: vi.fn<RemoteStore["confirm"]>(async action => { state = reducer(state, action); apply(state); return true }),
+  }
+  render(<MemoryRouter initialEntries={["/settings?tab=reminders"]}><StoreProvider initial={initial} remote={remote}><RailProvider><Probe /><Settings /><Details /></RailProvider></StoreProvider></MemoryRouter>)
+}
+const withMode = (mode: "auto_email" | "review_then_auto") => {
+  const s = fixture()
+  return { ...s, org: { ...s.org, settings: { ...s.org.settings, reminderMode: mode } } }
+}
+
+describe("reminder settings when this site sends no automatic email (F-01)", () => {
+  it("says automatic email is off and does not let it be switched on", async () => {
+    showServer(withMode("review_then_auto"), false)
+    const control = await toggle()
+    expect(screen.getByTestId("reminder-mode-line").textContent).toBe("Automatic email is off on this site. Officers send reminders from Today.")
+    expect(control.checked).toBe(false)
+    expect(control.matches(":disabled")).toBe(true)
+    fireEvent.click(control)
+    expect(screen.queryByRole("dialog")).toBeNull()
+    expect(settings().reminderMode).toBe("review_then_auto")
+  })
+
+  it("still lets a club saved in automatic mode switch to review", async () => {
+    showServer(withMode("auto_email"), false)
+    const control = await toggle()
+    expect(screen.getByTestId("reminder-mode-line").textContent).toMatch(/Automatic email is off on this site/)
+    expect(control.checked).toBe(true)
+    expect(control.matches(":disabled")).toBe(false)
+    fireEvent.click(control)
+    fireEvent.click(screen.getByRole("button", { name: "Turn off automatic sending" }))
+    await waitFor(() => expect(settings().reminderMode).toBe("review_then_auto"))
+    expect(control.matches(":disabled")).toBe(true)
+  })
+
+  it("where the site does email, says reminders go out only on days that have them (R-04)", async () => {
+    showServer(withMode("auto_email"), true)
+    await toggle()
+    const line = screen.getByTestId("reminder-mode-line").textContent ?? ""
+    expect(line).toBe("On a day a member has reminders, Platypus sends them in one email at that member’s preferred time.")
+    expect(line).not.toMatch(/daily email/)
+  })
+})
 
 describe("automatic reminder settings", () => {
   it("cancels without writing, starts a delay on confirmation and invalidates it when switched off", async () => {

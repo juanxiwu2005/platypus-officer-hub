@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react"
 import { Link, useSearchParams } from "react-router-dom"
 import { useOptionalRail } from "../rail/RailContext"
 import { useStore } from "../../data/store"
+import { useAutomaticReminderEmail } from "../../server/session"
 import type { ReminderRule, ReminderRuleAnchor } from "../../data/types"
 import { isPresidentAs } from "../../data/capabilities"
 import { TASK_DUE_RANGE, WEEKLY_REMINDER_EMAIL_CHOICES, clubTaskDueDays, validWeeklyReminderEmailLimit, weeklyReminderEmailLimit } from "../../data/settingsDefaults"
@@ -28,6 +29,8 @@ export default function ReminderSettings() {
   const readOnly = useManagedBy("reminders.edit")
   const settings = state.org.settings
   const enabled = settings.reminderMode === "auto_email"
+  // This site sends no automatic reminder email for this club (F-01): turning it on is refused, turning it off still works.
+  const emailOff = serverBacked && !useAutomaticReminderEmail()
   const [confirm, setConfirm] = useState<boolean | null>(null)
   const [savingMode, setSavingMode] = useState(false)
   const [modeError, setModeError] = useState("")
@@ -96,17 +99,19 @@ export default function ReminderSettings() {
       <div className="rr-mode">
         <div>
           <h3>Automatic sending</h3>
-          <p className="st-line">{enabled
-            ? serverBacked ? "Platypus groups tasks into one daily email at each member’s preferred time." : "The demo records automatic reminders."
-            : "Open a draft and send the email yourself."}</p>
+          <p className="st-line" data-testid="reminder-mode-line">{emailOff
+            ? "Automatic email is off on this site. Officers send reminders from Today."
+            : enabled
+              ? serverBacked ? "On a day a member has reminders, Platypus sends them in one email at that member’s preferred time." : "The demo records automatic reminders."
+              : "Open a draft and send the email yourself."}</p>
         </div>
         <label className="switch">
           <span className="sr-only">Send reminders automatically</span>
           <input type="checkbox" role="switch" checked={enabled} data-testid="settings-reminder-mode"
-            disabled={!!readOnly} onChange={() => { setConfirm(!enabled); setModeError("") }} />
+            disabled={!!readOnly || (emailOff && !enabled)} onChange={() => { setConfirm(!enabled); setModeError("") }} />
         </label>
       </div>
-      {confirm !== null && !readOnly && <ConfirmDialog danger title={confirm ? "Turn on automatic reminders?" : "Turn off automatic reminders?"}
+      {confirm !== null && !readOnly && !(confirm && emailOff) && <ConfirmDialog danger title={confirm ? "Turn on automatic reminders?" : "Turn off automatic reminders?"}
         message={modeError || (confirm ? (serverBacked ? "Platypus can email members with verified addresses at their preferred time." : "The demo records automatic reminders.") : "Queued automatic reminders will stop. You can prepare and send reminders yourself.")}
         confirmLabel={confirm ? "Turn on automatic sending" : "Turn off automatic sending"}
         busy={savingMode} onConfirm={() => void saveMode(confirm)} onCancel={() => { if (!savingMode) { setModeError(""); setConfirm(null) } }} />}
