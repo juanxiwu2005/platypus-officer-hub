@@ -33,7 +33,7 @@ tsc, `typecheck:netlify`, lint, full vitest (3,414 passed, 1 skipped) and build 
 
 ## Hosted database (applied December 15, 2026, with Juanxi's yes)
 
-On 2026-12-15 (about 01:25 UTC) Juanxi said "备份后装上这3个更新" (back up, then apply these 3). Done:
+On 2026-12-15 (about 01:25 UTC) Juanxi said to back up first and then apply these 3. Done:
 - Backup first: schema `backup_20261215` holds copies of `clubs`, `club_members`, `notification_outbox` and `audit_events`, plus
   table `definitions` with the old `join_club`, `phase_a_private_fields`, their grants and the old
   `notification_outbox_kind_check`. Not exposed to `anon`/`authenticated`. The older `backup_20261212` is still there.
