@@ -1546,10 +1546,13 @@ export function StoreProvider({ children, initial, initialLog, remote }: { child
     setSaveFailed(!(saved.current.app && saved.current.log))
   }, [root.app, held, persistApp])
   useEffect(() => {
+    // Server mode never reads a stored change log back (the workspace starts it empty and exports read memory), so nothing is
+    // written to this browser for the next person on it (A09). An older demo log already stored is left alone (study data).
+    if (remote) { saved.current.log = true; return }
     if (held || !storageUnchanged()) return
     saved.current.log = saveLog(root.log)
     setSaveFailed(!(saved.current.app && saved.current.log))
-  }, [root.log, held, storageUnchanged])
+  }, [root.log, held, storageUnchanged, remote])
   // The study session new entries belong to. A session runs for one sitting: after 6 hours new entries carry none, until a new one begins.
   const [bootSession] = useState(currentSession)
   const sessionRef = useRef<StudySession | null>(bootSession)
@@ -1733,7 +1736,7 @@ export function StoreProvider({ children, initial, initialLog, remote }: { child
       if (settingsSave.current?.() === false) return
       const current = rootRef.current!
       saved.current.app = persistApp(current.app)
-      if (saved.current.app) { savedApp.current = current.app; saved.current.log = saveLog(current.log) }
+      if (saved.current.app) { savedApp.current = current.app; saved.current.log = remote ? true : saveLog(current.log) }
       setSaveFailed(!(saved.current.app && saved.current.log))
     } : undefined} onDismiss={shown.kind === "restored_demo" && !held ? () => setNotice(null) : undefined} />}
     {children}
