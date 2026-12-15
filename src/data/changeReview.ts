@@ -1,9 +1,10 @@
-import type { DemoState, Event, EventDayCount, Node } from "./types"
+import type { Contact, DemoState, Event, EventDayCount, Node } from "./types"
 import { canLead, isOfficer } from "./permissions"
 import { blockedReason, can, isRecommended, seatsOf } from "./capabilities"
 import { commandContext, sanitizeOps, validDate, type CommandOp } from "../lib/commands"
 import type { ChangeSet, Tier } from "./types"
 import { applySchedule } from "../engine/schedule"
+import { stableJson } from "../lib/sameJson"
 import { topoOrder } from "../engine/schedule"
 import { budgetFor, fundingAdvanceProblem, type FundingAdvanceBasis } from "../engine/eventBudget"
 import { taskAnchor } from "../engine/taskDates"
@@ -218,6 +219,63 @@ export function assignedNotice(s: DemoState, node: Node): DemoState {
 export interface TaskLink { eventId: string; branchId: string; order: number; teamId?: string }
 export const MAX_NEW_TASK_NOTES = 1200
 export interface NewTask { title: string; ownerId: string | null; eventId: string | null; tier?: Tier; link?: TaskLink; notes?: string }
+/** A 53-bit string hash (cyrb53), enough to notice that a record changed; not a security measure. */
+function fingerprint(text: string): string {
+  let h1 = 0xdeadbeef, h2 = 0x41c6ce57
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i)
+    h1 = Math.imul(h1 ^ c, 2654435761); h2 = Math.imul(h2 ^ c, 1597334677)
+  }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909)
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909)
+  return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36)
+}
+/**
+ * What Undo compares (F-16). Left out: the dates the rule engine writes after every change, when the task was first stored, and
+ * the fields a member's snapshot leaves out or cuts (src/taskDetails/memberWork.ts projectNode), so the browser and the server
+ * reach the same answer. Saved work still counts, through its revision, which every snapshot keeps.
+ */
+function nodeMark(n: Node): string {
+  const { officialDeadline: _o, clubDeadline: _c, latestStart: _l, createdOn: _created, matching: _m, targetDates: _t, priorSubmissionCount: _p, taskWork, ...rest } = n
+  void _o; void _c; void _l; void _created; void _m; void _t; void _p
+  return fingerprint(stableJson({ ...rest, workRevision: taskWork?.revision ?? null }))
+}
+const contactMark = (c: Contact) => fingerprint(stableJson(c))
+
+/** What an Undo button says when the change can no longer be put back (F-16). */
+export const UNDO_UNAVAILABLE = "Changed since. Undo is no longer available."
+
+/** The fingerprints a change keeps for Undo, read from the state right after it applied. */
+export function undoMarks(s: DemoState, nodeIds: Iterable<string>, contactIds: Iterable<string>): NonNullable<ChangeSet["after"]> {
+  const nodes = new Set(nodeIds), contacts = new Set(contactIds)
+  return {
+    nodes: Object.fromEntries(s.nodes.filter(n => nodes.has(n.id)).map(n => [n.id, nodeMark(n)])),
+    contacts: Object.fromEntries(s.contacts.filter(c => contacts.has(c.id)).map(c => [c.id, contactMark(c)])),
+  }
+}
+
+/**
+ * Whether Undo may still put this applied change back (F-16): only while every task and contact it touched or created is exactly as
+ * the change left it, and no task it created has saved work or is done. A change saved before fingerprints were kept is refused.
+ */
+export function undoStillSafe(s: DemoState, change: ChangeSet): boolean {
+  const after = change.after
+  if (!after || typeof after.nodes !== "object" || !after.nodes || typeof after.contacts !== "object" || !after.contacts) return false
+  const created = change.createdIds ?? []
+  const touched = [...(change.before?.nodes ?? []).map(n => n.id), ...created]
+  for (const id of touched) {
+    const node = s.nodes.find(n => n.id === id)
+    if (!node) { if (created.includes(id)) continue; return false }
+    if (after.nodes[id] !== nodeMark(node)) return false
+    if (created.includes(id) && (node.taskWork !== undefined || node.status === "done")) return false
+  }
+  for (const contact of change.before?.contacts ?? []) {
+    const current = s.contacts.find(c => c.id === contact.id)
+    if (!current || after.contacts[contact.id] !== contactMark(current)) return false
+  }
+  return true
+}
+
 /**
  * The Ask task form and the Tasks page form (M2b, FB-5): one task per owner, applied at once as the viewer, with Undo.
  * An assigned task is ready for its owner. Standalone tasks need a due date from today on.
@@ -251,8 +309,9 @@ export function createTasks(s: DemoState, a: { id: string; sentence: string; tas
     next = assignedNotice(next, next.nodes.find(n => n.id === id)!)
     createdIds.push(id)
   })
-  const record: ChangeSet = { id: a.id, sentence: a.sentence, ops, status: "applied", reviews: ops.map(() => "applied"), source: a.source, auto: true, by: s.viewerId, before: { nodes: [], contacts: [] }, createdIds }
-  return applySchedule({ ...next, changeSets: [...next.changeSets, record] })
+  const scheduled = applySchedule(next)
+  const record: ChangeSet = { id: a.id, sentence: a.sentence, ops, status: "applied", reviews: ops.map(() => "applied"), source: a.source, auto: true, by: s.viewerId, before: { nodes: [], contacts: [] }, createdIds, after: undoMarks(scheduled, createdIds, []) }
+  return { ...scheduled, changeSets: [...scheduled.changeSets, record] }
 }
 
 /**

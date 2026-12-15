@@ -84,7 +84,8 @@ export function computeForecast(state: DemoState, seed = 20261022): Forecast {
         const end = available[id] ?? blockedDate
         if (end > start) start = end
       }
-      const [lo, hi] = EFFORT[node.tier]
+      // An unknown tier in old or hand-made data counts as light work instead of stopping the forecast for everyone (E3).
+      const [lo, hi] = EFFORT[node.tier] ?? EFFORT.light
       const delay = node.status === "blocked" ? 3 : node.status === "waiting" ? draw(1, 3) : 0
       const finish = clock(node, start, draw(lo, hi) + task.effort + delay)
       if (finish <= deadline) hit[node.id]++

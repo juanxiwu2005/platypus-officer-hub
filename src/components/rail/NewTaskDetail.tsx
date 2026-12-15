@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react"
 import { useStore } from "../../data/store"
 import { newTaskNotice } from "../../data/board"
-import { MAX_NEW_TASK_NOTES } from "../../data/changeReview"
-import { canLead } from "../../data/changeReview"
+import { canLead, createTasks, MAX_NEW_TASK_NOTES } from "../../data/changeReview"
+import { can } from "../../data/capabilities"
 import { officers } from "../../data/permissions"
 import { addDays, fmtShort } from "../../lib/dates"
 import { defaultTaskDue } from "../../engine/taskDates"
@@ -24,9 +24,11 @@ const ANYONE = "__anyone"
  * Details and give focus back to "+ New task"; the Tasks page shows the notice with Undo. Loaded on demand.
  */
 export default function NewTaskDetail({ n, onCreated }: { n: number; onCreated?: NewTaskCreated }) {
-  const { state, dispatch } = useStore()
+  const { state, tryDispatch } = useStore()
   const rail = useRail()
   const lead = canLead(state)
+  // The same right createTasks checks for a linked task (E5): who may edit an event's steps, by default the president or VP.
+  const canLink = can(state, "events.editSteps")
   const [title, setTitle] = useState("")
   const [notes, setNotes] = useState("")
   const [assignee, setAssignee] = useState(state.viewerId)
@@ -36,7 +38,7 @@ export default function NewTaskDetail({ n, onCreated }: { n: number; onCreated?:
   const name = useRef<HTMLInputElement>(null)
   const others = officers(state).filter(p => p.id !== state.viewerId)
   const events = linkableEvents(state)
-  const event = events.find(e => e.id === eventId)
+  const event = canLink ? events.find(e => e.id === eventId) : undefined
   const ownerId = assignee === ANYONE ? null : assignee
   const branch = event ? linkBranch(state, event, ownerId) : null
   const owner = state.people.find(p => p.id === ownerId)
@@ -51,10 +53,13 @@ export default function NewTaskDetail({ n, onCreated }: { n: number; onCreated?:
         const name = title.trim()
         if (!name) return setError("Give the task a name.")
         if (!/^\d{4}-\d{2}-\d{2}$/.test(due) || due < state.today) return setError("Pick a due date from today on.")
-        const linkProblem = eventId ? linkError(state, eventId, due) : null
+        const linkProblem = event ? linkError(state, event.id, due) : null
         if (linkProblem) return setError(linkProblem)
         const id = `tasks-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`
-        dispatch({ type: "createTasks", id, sentence: name, tasks: [{ title: name, notes, ownerId, eventId: null, ...(event ? { link: { eventId: event.id, branchId: branch?.branchId ?? "event-lead", order: branch?.order ?? 0, ...(branch?.teamId ? { teamId: branch.teamId } : {}) } } : {}) }], date: due, buffered: false, source: "Added on the Tasks page" })
+        const action = { type: "createTasks" as const, id, sentence: name, tasks: [{ title: name, notes, ownerId, eventId: null, ...(event ? { link: { eventId: event.id, branchId: branch?.branchId ?? "event-lead", order: branch?.order ?? 0, ...(branch?.teamId ? { teamId: branch.teamId } : {}) } } : {}) }], date: due, buffered: false, source: "Added on the Tasks page" }
+        // No success notice, Undo or email question for a task that was not added (E5): the same rule the store applies is checked
+        // first, and a save the store refuses is reported too.
+        if (createTasks(state, action) === state || !tryDispatch(action)) return setError("This task could not be added.")
         onCreated?.(newTaskNotice(state, ownerId), id, `${id}:0`, ownerId)
         rail.closeDetail()
       }}>
@@ -72,8 +77,8 @@ export default function NewTaskDetail({ n, onCreated }: { n: number; onCreated?:
           return <button key={days} type="button" className="btn" aria-pressed={due === date} disabled={!!event && date >= event.date} onClick={() => { setDue(date); setError("") }}>In {days} days</button>
         })}</div>
       </div>
-      {/* Only the president or VP may put a task into an event's flow (Juanxi 2026-11-28); other officers make club tasks. */}
-      {lead && <>
+      {/* Only who may edit an event's steps puts a task into its flow (Juanxi 2026-11-28; by default the president or VP); others make club tasks. */}
+      {canLink && <>
         <label className="new-task-link">Event (optional)<select aria-label="Link to an event" value={eventId} onChange={e => { setEventId(e.target.value); setError("") }}>
           <option value="">None</option>
           {events.map(e => <option key={e.id} value={e.id}>{e.name} · {fmtShort(e.date)}</option>)}

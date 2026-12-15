@@ -126,6 +126,27 @@ describe("an open handover's own copy (DECISIONS §11.18)", () => {
     expect(copy(refused.state)).toBe(copy(after))
   })
 
+  it("a vice president cannot update the President handover's copy (H-02)", () => {
+    // Alex names a fictional next President; Jordan is made vice president, which holds onboarding.edit by default.
+    const s0 = act(named(), { kind: "setIncoming", roleId: "r-pres", successor: { kind: "new", name: "Morgan Example" } })
+    const s = { ...s0, roles: s0.roles.map(r => r.id === "r-events" ? { ...r, displayName: "Vice President", fn: "vice_president" as const } : r) }
+    const after = edited(s)
+    const vp = as(after, "jordan")
+    expect(can(vp, "onboarding.edit")).toBe(true)
+    expect(copy(after, "r-pres").length).toBeGreaterThan(0)
+    // Neither the update nor a supplied list (the Undo form) reaches the President's copy.
+    expect(act(vp, { kind: "checklistCopyUpdate", roleId: "r-pres" })).toBe(vp)
+    const shorter = copy(after, "r-pres").slice(1)
+    expect(act(as(after, "alex"), { kind: "checklistCopyUpdate", roleId: "r-pres", items: shorter })).not.toBe(after)
+    expect(act(vp, { kind: "checklistCopyUpdate", roleId: "r-pres", items: shorter })).toBe(vp)
+    const refused = applyForPerson(after, "jordan", [{ type: "handoffAction", action: { kind: "checklistCopyUpdate", roleId: "r-pres", items: shorter } }])
+    expect(refused.refused).toEqual([0])
+    expect(copy(refused.state, "r-pres")).toBe(copy(after, "r-pres"))
+    // The vice president still updates another role's copy, and the President still updates their own.
+    expect(copy(act(vp, { kind: "checklistCopyUpdate", roleId: "r-fin" }))).toEqual(updatedCopy(vp, "r-fin"))
+    expect(copy(act(after, { kind: "checklistCopyUpdate", roleId: "r-pres" }), "r-pres")).toEqual(updatedCopy(after, "r-pres"))
+  })
+
   it("persists a moved item and its changed deadline together through the server save", () => {
     const s = named(), template = s.org.onboardingChecklist!
     const first = template.modules[0].items[0]

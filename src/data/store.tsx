@@ -13,8 +13,8 @@ import type { ApplicationPackage } from "../lib/preflight"
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import type { BudgetLineItem, ChangeSet, DemoState, Event, FundingAllocation, HandoverReading, LogEntry, Node, OnboardingChecklist, Phase, StepTemplate, WorkflowBranch, WorkflowTemplateDraft, WorkflowTeam } from "./types"
 import { countItems, sameChecklist, sanitizeChecklist } from "../lib/checklist"
-import { commandContext, isSmallOp, sanitizeOps } from "../lib/commands"
-import { assignedNotice, canApplyOp, canChangeEvent, canLead, createTasks, newObjects, sendTaskEmail, undoCreatedEvent, validateReview, type HumanInputs, type NewTask } from "./changeReview"
+import { commandContext, isSmallOp, sanitizeOps, TIERS } from "../lib/commands"
+import { assignedNotice, canApplyOp, canChangeEvent, canLead, createTasks, newObjects, sendTaskEmail, undoCreatedEvent, undoMarks, undoStillSafe, validateReview, type HumanInputs, type NewTask } from "./changeReview"
 import { assignTeamTaskError } from "./teamLeads"
 import { nudgeBlocked } from "../lib/nudges"
 import type { Channel, NudgeVia } from "./types"
@@ -373,8 +373,40 @@ function restoreEventNodes(state: DemoState, eventId: string, nodes: Node[], bra
   return applySchedule({ ...state, events: state.events.map(e => e.id === eventId && branches !== undefined ? { ...e, workflowBranches: structuredClone(branches) } : e), nodes: [...state.nodes.filter(n => n.eventId !== eventId), ...restored] })
 }
 
+/** The longest `why` or `draftLink` a task keeps, like its instructions. */
+const NODE_TEXT_LIMIT = 1200
+const knownRole = (state: DemoState, id: unknown) => typeof id === "string" && state.roles.some(r => r.id === id)
+
+/**
+ * The fields updateNode copies as sent, checked here because the server runs this reducer for every member (E3): a wrong value is
+ * refused as a whole, not repaired. An owner, deadline or link the task already has may be sent back unchanged.
+ */
+function nodePatchAllowed(state: DemoState, node: Node, patch: Partial<NodePatch>): boolean {
+  if ("ownerId" in patch && patch.ownerId !== node.ownerId && patch.ownerId !== null
+    && !state.people.some(p => p.id === patch.ownerId && isOfficer(p))) return false
+  if ("clubDeadlineOverride" in patch && patch.clubDeadlineOverride !== node.clubDeadlineOverride && patch.clubDeadlineOverride !== null
+    && !(typeof patch.clubDeadlineOverride === "string" && validDate(patch.clubDeadlineOverride))) return false
+  if ("why" in patch && (typeof patch.why !== "string" || patch.why.length > NODE_TEXT_LIMIT)) return false
+  if ("draftLink" in patch && patch.draftLink !== null && (typeof patch.draftLink !== "string" || patch.draftLink.length > NODE_TEXT_LIMIT)) return false
+  if ("approverRoleId" in patch && patch.approverRoleId !== null && !knownRole(state, patch.approverRoleId)) return false
+  for (const field of ["consultedRoleIds", "informedRoleIds"] as const)
+    if (field in patch && !(Array.isArray(patch[field]) && patch[field]!.every(roleId => knownRole(state, roleId)))) return false
+  if ("dependsOn" in patch && !sameJson(patch.dependsOn, node.dependsOn)) {
+    const deps = patch.dependsOn
+    // Only steps of the same event (or other tasks with no event), never itself, and the steps must still have an order.
+    const group = state.nodes.filter(n => n.eventId === node.eventId)
+    if (!Array.isArray(deps) || deps.some(d => typeof d !== "string" || d === node.id || !group.some(n => n.id === d))) return false
+    if (topoOrder(group.map(n => n.id === node.id ? { ...n, dependsOn: deps } : n)).looped.length) return false
+  }
+  return true
+}
+
 function updateNode(state: DemoState, id: string, raw: NodePatch): DemoState {
   const patch = pick(raw, NODE_FIELDS)
+  const current = state.nodes.find(n => n.id === id)
+  if (current && !nodePatchAllowed(state, current, patch)) return state
+  if (patch.tier !== undefined && !(TIERS as readonly string[]).includes(patch.tier)) delete patch.tier
+  if (patch.dependsOn !== undefined) patch.dependsOn = [...new Set(patch.dependsOn)]
   if (patch.externalLinks !== undefined && !validTaskLinks(patch.externalLinks)) return state
   for (const field of ["instructions", "completionCriteria"] as const) if (patch[field] !== undefined) patch[field] = String(patch[field]).trim().slice(0, 1200)
   if (patch.title !== undefined) { const t = String(patch.title).trim().slice(0, 100); if (t) patch.title = t; else delete patch.title }
@@ -509,6 +541,19 @@ function coreReducer(state: DemoState, action: Action, server = false): DemoStat
     : action.type === "moveTask" && state.nodes.find(n => n.id === action.nodeId)?.status !== next.nodes.find(n => n.id === action.nodeId)?.status ? [action.nodeId] : []
   return afterReminderAction(state, next, actorId, updated)
 }
+/** The longest output id and report text kept, and how many unresolved reports one person may hold (S2: the club stays loadable). */
+export const REPORT_ID_LIMIT = 2000
+export const REPORT_TEXT_LIMIT = 2000
+export const OPEN_REPORT_LIMIT = 100
+/** "This is wrong": one report per output and person. Ids and text are cut to their limits, and the cut id is what deduplicates. */
+function reportOutput(state: DemoState, rawId: unknown, rawText: unknown): DemoState {
+  if (typeof rawId !== "string" || typeof rawText !== "string") return state
+  const outputId = rawId.slice(0, REPORT_ID_LIMIT)
+  const mine = state.feedback.filter(f => f.reportedBy === state.viewerId)
+  if (mine.some(f => f.outputId === outputId) || mine.filter(f => !f.resolved).length >= OPEN_REPORT_LIMIT) return state
+  const id = `report:${nextCounter(state.feedback.map(f => f.id), /^report:(\d+)/)}`
+  return { ...state, feedback: [...state.feedback, { id, outputId, text: rawText.slice(0, REPORT_TEXT_LIMIT), reportedBy: state.viewerId, on: state.today, resolved: false }] }
+}
 /**
  * What someone who is not a current officer may do while viewed as (D-3a): a next officer who has not taken the role yet (or a former officer)
  * reads, works through their own handoff steps and switches view, but cannot claim, create or change tasks, contacts, events or settings.
@@ -531,7 +576,7 @@ function baseReducer(state: DemoState, action: Action, server: boolean): DemoSta
     // Learning path (option B): everyone studies, a next officer before they take the role included; only their own entry changes.
     case "learnAction": return changeLearning(state, action.action, state.viewerId)
     case "roleChange": return changeRole(state,action.change)
-    case "reportOutput": return state.feedback.some(f=>f.outputId===action.outputId&&f.reportedBy===state.viewerId)?state:{...state,feedback:[...state.feedback,{id:`report:${nextCounter(state.feedback.map(f=>f.id),/^report:(\d+)/)}`,outputId:action.outputId.slice(0,20000),text:action.text.slice(0,10000),reportedBy:state.viewerId,on:state.today,resolved:false}]}
+    case "reportOutput": return reportOutput(state, action.outputId, action.text)
     case "resolveReport":return can(state,"reports.review")?{...state,feedback:state.feedback.map(f=>f.id===action.id?{...f,resolved:true}:f)}:state
     case "contacted":
     case "contactCadence": {
@@ -637,7 +682,14 @@ function baseReducer(state: DemoState, action: Action, server: boolean): DemoSta
       // Event Details stay open to every officer; date, name and headcount follow who may create events.
       const patch = pick(action.patch, canChangeEvent(state) ? ["date", "name", "headcount", "food", "details"] : ["details"])
       if (!Object.keys(patch).length) return state
-      if (patch.date !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(patch.date)) return state
+      // The same rules as Event Details (E7): a real calendar date, a 1–120 character name and 1 to 5,000 people.
+      if (patch.date !== undefined && !(typeof patch.date === "string" && validDate(patch.date))) return state
+      if (patch.name !== undefined) {
+        const name = typeof patch.name === "string" ? patch.name.trim() : ""
+        if (!name || name.length > 120) return state
+        patch.name = name
+      }
+      if (patch.headcount !== undefined && !(Number.isInteger(patch.headcount) && patch.headcount >= 1 && patch.headcount <= 5000)) return state
       if (patch.food !== undefined && !EVENT_FOODS.includes(patch.food)) return state
       if (patch.details !== undefined) patch.details = String(patch.details).slice(0, 5000) || undefined
       // Food is editable in Details (Juanxi 2026-12-02); its three checklist ticks follow it so "This event has" stays true.
@@ -664,12 +716,15 @@ function baseReducer(state: DemoState, action: Action, server: boolean): DemoSta
         const leads = input.teamLeads && typeof input.teamLeads === "object" ? Object.fromEntries(Object.entries(input.teamLeads).filter(([team, person]) => typeof team === "string" && typeof person === "string")) : undefined
         return [[index, { date: input.date, ...(leads ? { teamLeads: leads } : {}), ...(input.eventDays === 1 || input.eventDays === 2 || input.eventDays === 3 ? { eventDays: input.eventDays } : {}) }]]
       }))
-      return { ...state, changeSets: [...state.changeSets, { ...action.changeSet, workflowChoices, ...(Object.keys(formInputs).length ? { formInputs } : { formInputs: undefined }), ops, status: "pending", reviews: ops.map(() => "pending") }] }
+      // A draft is never an applied small change: nothing it carries can be undone with undoAuto (F-16).
+      return { ...state, changeSets: [...state.changeSets, { ...action.changeSet, workflowChoices, ...(Object.keys(formInputs).length ? { formInputs } : { formInputs: undefined }), ops, status: "pending", reviews: ops.map(() => "pending"), auto: undefined, before: undefined, after: undefined, createdIds: undefined, undone: undefined }] }
     }
     case "aiAutoApply": return aiAutoApply(state, action.changeSet)
     case "undoAuto": {
       const change = state.changeSets.find(c => c.id === action.id)
       if (!change?.auto || change.undone || !change.before || (change.by !== state.viewerId && !can(state, "changes.approve"))) return state
+      // Undo never overwrites later work (F-16): refused once a touched or created record changed since, or a created task has work.
+      if (!undoStillSafe(state, change)) return state
       const nodes = new Map(change.before.nodes.map(n => [n.id, n])), contacts = new Map(change.before.contacts.map(c => [c.id, c]))
       // Tasks this change created are removed, along with any links and notices that point at them.
       const created = new Set(change.createdIds ?? [])
@@ -1546,10 +1601,13 @@ export function StoreProvider({ children, initial, initialLog, remote }: { child
     setSaveFailed(!(saved.current.app && saved.current.log))
   }, [root.app, held, persistApp])
   useEffect(() => {
+    // Server mode never reads a stored change log back (the workspace starts it empty and exports read memory), so nothing is
+    // written to this browser for the next person on it (A09). An older demo log already stored is left alone (study data).
+    if (remote) { saved.current.log = true; return }
     if (held || !storageUnchanged()) return
     saved.current.log = saveLog(root.log)
     setSaveFailed(!(saved.current.app && saved.current.log))
-  }, [root.log, held, storageUnchanged])
+  }, [root.log, held, storageUnchanged, remote])
   // The study session new entries belong to. A session runs for one sitting: after 6 hours new entries carry none, until a new one begins.
   const [bootSession] = useState(currentSession)
   const sessionRef = useRef<StudySession | null>(bootSession)
@@ -1733,7 +1791,7 @@ export function StoreProvider({ children, initial, initialLog, remote }: { child
       if (settingsSave.current?.() === false) return
       const current = rootRef.current!
       saved.current.app = persistApp(current.app)
-      if (saved.current.app) { savedApp.current = current.app; saved.current.log = saveLog(current.log) }
+      if (saved.current.app) { savedApp.current = current.app; saved.current.log = remote ? true : saveLog(current.log) }
       setSaveFailed(!(saved.current.app && saved.current.log))
     } : undefined} onDismiss={shown.kind === "restored_demo" && !held ? () => setNotice(null) : undefined} />}
     {children}
@@ -1817,6 +1875,8 @@ function aiAutoApply(state: DemoState, set: ChangeSet): DemoState {
     ...set, ops, reviews, notes, auto: true, by: state.viewerId,
     status: reviews.includes("applied") ? "applied" : "rejected",
     before: { nodes: state.nodes.filter(n => touchedNodes.has(n.id)), contacts: state.contacts.filter(c => touchedContacts.has(c.id)) },
+    // Small edits create nothing, and nothing the request carried decides what Undo removes or compares (F-16).
+    createdIds: undefined, undone: undefined, after: undoMarks(next, touchedNodes, touchedContacts),
   }
   return { ...next, changeSets: [...next.changeSets, record] }
 }

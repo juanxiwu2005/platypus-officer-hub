@@ -5,7 +5,7 @@ import { handoffDates, applySchedule } from "../engine/schedule"
 import { addNotices } from "./taskWorkflow"
 import { handoverLeadId, handoverLearning, mayManageHandover, mayNameSuccessor, meetingDone, successorJoined } from "../lib/handoverSteps"
 import { checklistItems, checklistSnapshot, copyChanges, keepTicks, mayAddChecklist, mayTickChecklist, sanitizeHandoverChecklist, updatedCopy } from "../lib/handoverChecklist"
-import { can } from "./capabilities"
+import { can, isPresidentAs } from "./capabilities"
 import { recordCompletedPresidentHandoff } from "./presidentHandoff"
 /** Who takes the role over: a new person, someone already in the club (an officer or a former officer), or nobody yet (the role stays open). */
 export type Successor=|{kind:"new";name:string;email?:string}|{kind:"existing";personId:string}|{kind:"vacant"}
@@ -70,7 +70,8 @@ export function changeHandoff(s:DemoState,a:HandoffAction):DemoState{
  }
  // Never silent: only this action, pressed in Settings › Onboarding, changes an open handover's copy.
  if(a.kind==="checklistCopyUpdate"){
-  if(!record?.incomingId||record.completed||!can(s,"onboarding.edit"))return s
+  // Only the President controls the President's handover (H-02): a vice president with onboarding.edit cannot rewrite its copy.
+  if(!record?.incomingId||record.completed||!can(s,"onboarding.edit")||(s.roles.find(r=>r.id===record.roleId)?.fn==="president"&&!isPresidentAs(s)))return s
   const copy=record.checklist??[]
   let next:HandoverChecklistItem[]|null=null
   if(a.items===undefined)next=copy.length&&copyChanges(s,record.roleId)?updatedCopy(s,record.roleId):null
