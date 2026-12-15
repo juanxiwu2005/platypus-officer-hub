@@ -1,19 +1,17 @@
 import { createHash } from "node:crypto"
 import type { ClubRow } from "../../src/server/handler.ts"
-import type { DemoState } from "../../src/data/types.ts"
 import { isPresidentAs } from "../../src/data/capabilities.ts"
 import { forecastFor } from "../../src/engine/forecast.ts"
 import { dateIn, DEFAULT_TIME_ZONE } from "../../src/lib/clubDate.ts"
-import { operationalEmail, operationalEmailProblem } from "../../src/lib/operationalEmail.ts"
 import { buildReminderInput } from "../../src/reminders/facts.ts"
 import { emailLimitReason, planReminders } from "../../src/reminders/engine.ts"
 import { buildReminderDigestMail } from "../../src/reminders/mail.ts"
 import { planTaskPath } from "../../src/reminders/planEntry.ts"
-import { PRIVACY_POLICY_VERSION } from "../../src/server/client/consent.ts"
-import { DIGEST_TASK_CAP, validReminderDay } from "../../src/reminders/policy.ts"
+import { DIGEST_TASK_CAP } from "../../src/reminders/policy.ts"
 import { urgentDigestText, urgentItems } from "../../src/reminders/urgency.ts"
 import { isReminderRuntime } from "../../src/reminders/runtime.ts"
 import { sendEmail, type MailConfig } from "./assignmentEmail.mts"
+import { reminderAddress, type ReminderSkipReason } from "./mailRecipient.mts"
 import { rest, supabaseClubDb, type SupabaseConfig } from "./supabase.mts"
 
 interface Target { person_id: string; address: string }
@@ -44,32 +42,7 @@ export function reminderWindow(timeZone: string, now: number): "morning" | "even
  */
 export const testClubsOnly = (mail: Pick<MailConfig, "allowlist">) => mail.allowlist !== undefined
 
-/** Why a planned reminder email was not sent; recorded on the day's outbox row (last_error) instead of an email. */
-export type ReminderSkipReason = "no_address" | "invalid_address" | "reserved_address" | "address_not_verified"
-  | "setup_incomplete" | "no_reminder_consent" | "not_on_test_allowlist"
-
-type Recipient = DemoState["people"][number]
-/**
- * The address a reminder goes to (Juanxi 2026-12-12: "Send only to a real email address in Settings > People & teams"). In the
- * signed-in build People & teams shows a member's accountEmail, which the server copies from the confirmed sign-in and nobody else
- * can change, so that is the roster address; the older directory email is the fallback for a person without one. The sign-in
- * target must still match it, so mail never goes to an address the member did not verify.
- */
-export function reminderAddress(person: Recipient | undefined, signIn: string | undefined, day: string, mail: MailConfig):
-  { address: string } | { skip: ReminderSkipReason } {
-  const roster = person?.accountEmail?.trim() ? person.accountEmail : person?.email
-  const problem = operationalEmailProblem(roster)
-  if (problem) return { skip: problem === "missing" ? "no_address" : problem === "malformed" ? "invalid_address" : "reserved_address" }
-  const address = operationalEmail(roster)!
-  if (!signIn || operationalEmail(signIn) !== address) return { skip: "address_not_verified" }
-  if (!person?.setupCompletedOn || ("accountSetup" in person && person.accountSetup)) return { skip: "setup_incomplete" }
-  const consent = person.reminderEmailConsent
-  if (consent?.policyVersion !== PRIVACY_POLICY_VERSION || !validReminderDay(consent.acceptedOn) || consent.acceptedOn > day) {
-    return { skip: "no_reminder_consent" }
-  }
-  if (mail.allowlist && !mail.allowlist.includes(address)) return { skip: "not_on_test_allowlist" }
-  return { address }
-}
+export { reminderAddress, type ReminderSkipReason } from "./mailRecipient.mts"
 
 const assignmentKey = (person: string, node: string, version: string | number) => JSON.stringify([person, node, String(version)])
 type Planned = ReturnType<typeof planReminders>["ready"]
