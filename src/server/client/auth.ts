@@ -87,12 +87,19 @@ export function createAuth(config: ServerConfig): Auth {
   client.onAuthStateChange(event => { if (event === "PASSWORD_RECOVERY") setRecovery(true) })
   const linkError = readLinkError()
   const activity = sessionLifetime(() => window.localStorage)
+  // Set while start() removes an idle-expired session: that is not a sign-out the open screens need to hear about.
+  let ending = false
   return {
     async start() {
       const { data, error } = await client.getSession()
       // A refresh that could not reach Supabase keeps the saved session: say so instead of showing the sign-in screen.
       if (!data.session && error && isAuthRetryableFetchError(error)) throw new Error("offline")
       const accepted = data.session && activity.accepts(sessionId(data.session.access_token), true)
+      // Past the inactivity limit the session is ended, not only hidden: its refresh token must not stay on a shared computer.
+      if (data.session && !accepted) {
+        ending = true
+        try { await client.signOut({ scope: "local" }) } catch { /* the sign-in screen shows either way */ } finally { ending = false }
+      }
       const email = accepted ? data.session?.user.email ?? null : null
       if (!data.session) setRecovery(false)
       // Read from the saved session's user. Another device's newer acceptance shows here after the next token refresh; until then
@@ -180,7 +187,7 @@ export function createAuth(config: ServerConfig): Auth {
       await client.signOut({ scope: "local" })
     },
     onSignedOut(listener) {
-      const { data } = client.onAuthStateChange(event => { if (event === "SIGNED_OUT") listener() })
+      const { data } = client.onAuthStateChange(event => { if (event === "SIGNED_OUT" && !ending) listener() })
       const interact = () => activity.touch()
       window.addEventListener("pointerdown", interact)
       window.addEventListener("keydown", interact)
