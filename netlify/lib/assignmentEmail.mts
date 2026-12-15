@@ -1,6 +1,8 @@
 import { createHash } from "node:crypto"
+import { dateIn } from "../../src/lib/clubDate.ts"
 import { planTaskPath } from "../../src/reminders/planEntry.ts"
-import { rest, type SupabaseConfig } from "./supabase.mts"
+import { reminderAddress } from "./mailRecipient.mts"
+import { rest, supabaseClubDb, type SupabaseConfig } from "./supabase.mts"
 
 /**
  * Test-phase limits, each set only by its own Netlify variable and removed by deleting that variable (owner decision,
@@ -29,6 +31,10 @@ export function mailConfig(flag: string, env: (name: string) => string | undefin
     const url = new URL(env("PLATYPUS_MAIL_ORIGIN") ?? "")
     if (url.protocol !== "https:" || url.username || url.password || url.pathname !== "/" || url.search || url.hash) return null
     origin = url.origin
+    // Production links must open production: a Preview origin saved for every context fails closed instead of sending
+    // production members to the Preview build, which shares the database.
+    const site = env("URL")?.trim()
+    if (env("CONTEXT") === "production" && site && origin !== new URL(site).origin) return null
   } catch { return null }
   const config: MailConfig = { key, from, origin }
   // A test limit that is set but unreadable pauses the worker instead of sending without it.
@@ -69,20 +75,26 @@ export async function runAssignmentQueue(db: SupabaseConfig, mail: MailConfig, s
   })
   const leases = await rpc<Lease[]>("claim_assignment_mail", { p_limit: limit })
   const useDailyReminders = mailConfig("PLATYPUS_REMINDER_EMAIL") !== null
+  const clubs = supabaseClubDb(db, { assembledStorage: true, testTools: true })
   return Promise.allSettled(leases.map(async lease => {
     const id = { p_club: lease.club_id, p_intent: lease.intent_key, p_lease: lease.lease_token }
     const dailyReminders = useDailyReminders && await rpc<boolean>("uses_daily_reminder_mail", { p_club: lease.club_id })
     const recipient = dailyReminders ? null : await rpc<Recipient | null>("assignment_mail_recipient", id)
+    // The task owner's own setup and email consent decide, exactly as for daily reminders, so withdrawing consent in My
+    // preferences also stops assignment emails.
+    const club = recipient ? await clubs.loadClub(lease.club_id) : null
+    const ownerId = club?.state.nodes.find(node => node.id === recipient?.taskId)?.ownerId
+    const owner = ownerId ? club?.state.people.find(person => person.id === ownerId) : undefined
+    const checked = recipient && club && owner ? reminderAddress(owner, recipient.address, dateIn(club.timezone, now), mail) : null
     let delivery: Delivery
     if (dailyReminders) delivery = { outcome: "failed", error: "managed_by_daily_reminders" }
-    else if (!recipient) delivery = { outcome: "failed", error: "recipient_unavailable" }
-    else if (mail.allowlist && !mail.allowlist.includes(recipient.address.trim().toLowerCase())) {
-      delivery = { outcome: "failed", error: "not_on_test_allowlist" }
-    } else {
+    else if (!recipient || !checked) delivery = { outcome: "failed", error: "recipient_unavailable" }
+    else if ("skip" in checked) delivery = { outcome: "failed", error: checked.skip }
+    else {
       const href = `${mail.origin}/#${planTaskPath(recipient.eventId, recipient.taskId)}`
       const copy = assignmentEmailCopy(recipient, href, assignmentEmailVariant(lease.club_id, lease.intent_key))
       const envelope = JSON.stringify({
-        from: mail.from, to: [recipient.address], subject: `${mail.subjectPrefix ? `${mail.subjectPrefix} ` : ""}${copy.subject}`,
+        from: mail.from, to: [checked.address], subject: `${mail.subjectPrefix ? `${mail.subjectPrefix} ` : ""}${copy.subject}`,
         text: copy.text,
       })
       const fingerprint = createHash("sha256").update(envelope).digest("hex")

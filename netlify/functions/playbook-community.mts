@@ -10,7 +10,7 @@ const rejected = (status: number, reason: string, message: string) => json({ ok:
 export default async (req: Request) => {
   if (req.method !== "GET" && req.method !== "POST") return rejected(405, "invalid", "Use GET or POST.")
   const config = supabaseConfig()
-  if (!config) return rejected(503, "unavailable", "The community library is unavailable on this preview.")
+  if (!config) return rejected(503, "unavailable", "The community library is unavailable on this site.")
   const auth = req.headers.get("authorization") ?? ""
   const token = /^Bearer [\w.-]{20,4096}$/.test(auth) ? auth.slice(7) : null
   if (!token) return rejected(401, "signin", "Sign in to use the community library.")

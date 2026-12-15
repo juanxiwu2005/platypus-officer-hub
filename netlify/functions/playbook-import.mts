@@ -13,7 +13,7 @@ export default async (req: Request, context: Context) => {
   if (req.method !== "GET" && req.method !== "POST") return rejected(405, "invalid", "Use GET or POST.")
   const config = supabaseConfig()
   if (process.env.PLATYPUS_PLAYBOOK_IMPORT !== "on" || !config) {
-    return rejected(503, "unavailable", "Handoff import is unavailable on this preview.")
+    return rejected(503, "unavailable", "Handoff import is unavailable on this site.")
   }
   const worker = importWorkerUrl(context?.deploy?.id, context?.site?.name)
   const auth = req.headers.get("authorization") ?? ""
@@ -25,7 +25,7 @@ export default async (req: Request, context: Context) => {
       body = await readJSON(req, Math.ceil(IMPORT_FILE_BYTES / 3) * 4 + 4_096)
       const op = (body as { op?: unknown }).op
       if ((op === "submit" || op === "retry") && !importAirReady()) {
-        return rejected(503, "unavailable", "Document extraction is unavailable on this preview.")
+        return rejected(503, "unavailable", "Document extraction is unavailable on this site.")
       }
     }
     else rateLimit(req)

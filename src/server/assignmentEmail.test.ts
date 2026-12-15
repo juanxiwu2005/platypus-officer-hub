@@ -1,22 +1,36 @@
 // @vitest-environment node
 import { afterEach, describe, expect, it, vi } from "vitest"
-import { ASSIGNMENT_EMAIL_VARIANTS, assignmentEmailConfig, assignmentEmailCopy, assignmentEmailVariant, runAssignmentQueue } from "../../netlify/lib/assignmentEmail.mts"
+import { ASSIGNMENT_EMAIL_VARIANTS, assignmentEmailConfig, assignmentEmailCopy, assignmentEmailVariant, mailConfig, runAssignmentQueue } from "../../netlify/lib/assignmentEmail.mts"
+import { reminderAddress as reExported } from "../../netlify/lib/reminderEmail.mts"
+import { reminderAddress } from "../../netlify/lib/mailRecipient.mts"
+import { PRIVACY_POLICY_VERSION } from "./client/consent"
 
 const db = { url: "https://fictional.supabase.co", key: "sb_secret_fixture" }
 const mail = { key: "re_fixture", from: "Platypus <officers@example.test>", origin: "https://club.example.test" }
 const lease = { club_id: "test-club", intent_key: "task-intent", lease_token: "test-lease", attempts: 1, envelope_fingerprint: null as string | null }
-const recipient = { address: "verified@example.test", taskId: "task 1", eventId: null }
+const recipient = { address: "verified@members.fixture.edu", taskId: "task 1", eventId: null }
 const accepted = () => Response.json({ id: "provider-fixture" })
+type Owner = Record<string, unknown>
+const owner: Owner = {
+  id: "sam", name: "Sam Fixture", accountEmail: recipient.address, setupCompletedOn: "2026-12-01",
+  reminderEmailConsent: { acceptedOn: "2026-12-01", policyVersion: PRIVACY_POLICY_VERSION },
+}
+const club = (person: Owner | null) => ({
+  id: lease.club_id, name: "Fictional club", invite_code: "not-used", version: 3, timezone: "America/Phoenix", is_test: false,
+  state: { nodes: [{ id: recipient.taskId, ownerId: "sam" }], people: person ? [person] : [] },
+})
 
-function outbox(changes: { recipient?: typeof recipient | null; fingerprint?: string; prepared?: boolean } = {}) {
+function outbox(changes: { recipient?: typeof recipient | null; fingerprint?: string; prepared?: boolean; owner?: Owner | null } = {}) {
   const calls: { name: string; body: unknown }[] = []
   const pending = "recipient" in changes ? changes.recipient : recipient
+  const person = "owner" in changes ? changes.owner! : owner
   const fetcher = vi.fn<typeof fetch>(async (input, options) => {
     const name = String(input).split("/").at(-1)!
     calls.push({ name, body: JSON.parse(String(options?.body)) })
     switch (name) {
       case "claim_assignment_mail": return Response.json([{ ...lease, envelope_fingerprint: changes.fingerprint ?? null }])
       case "assignment_mail_recipient": return Response.json(pending)
+      case "club_workspace_by_id": return Response.json(club(person))
       case "prepare_assignment_mail": return Response.json(changes.prepared ?? true)
       case "finish_assignment_mail": return Response.json(true)
       default: throw new Error("Unexpected database request")
@@ -88,17 +102,65 @@ describe("assignment email queue", () => {
   it("skips an address that is not on the test allowlist and marks the subject", async () => {
     const calls = outbox()
     const send = vi.fn<typeof fetch>(async () => accepted())
-    await runAssignmentQueue(db, { ...mail, allowlist: ["someone-else@example.test"] }, send)
+    await runAssignmentQueue(db, { ...mail, allowlist: ["someone-else@members.fixture.edu"] }, send)
     expect(send).not.toHaveBeenCalled()
     expect(calls.at(-1)).toEqual({ name: "finish_assignment_mail", body: expect.objectContaining({ p_outcome: "failed", p_error: "not_on_test_allowlist" }) })
 
     outbox()
-    const marked = vi.fn<typeof fetch>(async (_url, options) => {
-      expect(JSON.parse(String(options?.body)).subject).toBe("[Test] You have a new task in Platypus")
-      return accepted()
-    })
-    await runAssignmentQueue(db, { ...mail, allowlist: ["verified@example.test"], subjectPrefix: "[Test]" }, marked)
+    const marked = vi.fn<typeof fetch>(async () => accepted())
+    await runAssignmentQueue(db, { ...mail, allowlist: ["verified@members.fixture.edu"], subjectPrefix: "[Test]" }, marked)
     expect(marked).toHaveBeenCalledOnce()
+    expect(JSON.parse(String(marked.mock.calls[0][1]?.body)).subject).toMatch(/^\[Test\] \S/)
+  })
+
+  it("no assignment email without reminder consent, after withdrawal, or before setup is complete", async () => {
+    const owners: [string, Owner][] = [
+      // Withdrawing consent in My preferences removes reminderEmailConsent; never giving it looks the same.
+      ["no_reminder_consent", { ...owner, reminderEmailConsent: undefined }],
+      ["no_reminder_consent", { ...owner, reminderEmailConsent: { acceptedOn: "2026-12-01", policyVersion: "0.9" } }],
+      ["setup_incomplete", { ...owner, setupCompletedOn: undefined }],
+      ["setup_incomplete", { ...owner, accountSetup: "member" }],
+      ["address_not_verified", { ...owner, accountEmail: "someone-else@members.fixture.edu" }],
+    ]
+    for (const [reason, person] of owners) {
+      const calls = outbox({ owner: person })
+      const send = vi.fn<typeof fetch>(async () => accepted())
+      await runAssignmentQueue(db, mail, send)
+      expect(send).not.toHaveBeenCalled()
+      expect(calls.map(call => call.name)).not.toContain("prepare_assignment_mail")
+      expect(calls.at(-1)).toEqual({ name: "finish_assignment_mail", body: expect.objectContaining({ p_outcome: "failed", p_error: reason }) })
+    }
+    // The owner is no longer in the club document: nothing is sent.
+    const calls = outbox({ owner: null })
+    const send = vi.fn<typeof fetch>(async () => accepted())
+    await runAssignmentQueue(db, mail, send)
+    expect(send).not.toHaveBeenCalled()
+    expect(calls.at(-1)?.body).toMatchObject({ p_outcome: "failed", p_error: "recipient_unavailable" })
+  })
+
+  it("keeps reminderAddress importable from reminderEmail", () => {
+    expect(reExported).toBe(reminderAddress)
+  })
+
+  it("production mailConfig refuses a foreign origin", () => {
+    const env: Record<string, string> = {
+      PLATYPUS_ASSIGNMENT_EMAIL: "on", RESEND_API_KEY: mail.key, PLATYPUS_MAIL_FROM: mail.from,
+      PLATYPUS_MAIL_ORIGIN: "https://deploy-preview-24--club.example.test", CONTEXT: "production", URL: mail.origin,
+    }
+    const get = (name: string) => env[name]
+    expect(mailConfig("PLATYPUS_ASSIGNMENT_EMAIL", get)).toBeNull()
+    env.PLATYPUS_MAIL_ORIGIN = `${mail.origin}/`
+    expect(mailConfig("PLATYPUS_ASSIGNMENT_EMAIL", get)).toEqual(mail)
+    env.URL = "not a url"
+    expect(mailConfig("PLATYPUS_ASSIGNMENT_EMAIL", get)).toBeNull()
+    // Outside production (and without a site URL) the origin is used as set, so Preview links keep opening the Preview.
+    env.PLATYPUS_MAIL_ORIGIN = "https://deploy-preview-24--club.example.test"
+    env.URL = mail.origin
+    env.CONTEXT = "deploy-preview"
+    expect(mailConfig("PLATYPUS_ASSIGNMENT_EMAIL", get)?.origin).toBe("https://deploy-preview-24--club.example.test")
+    env.CONTEXT = "production"
+    delete env.URL
+    expect(mailConfig("PLATYPUS_ASSIGNMENT_EMAIL", get)?.origin).toBe("https://deploy-preview-24--club.example.test")
   })
 
   it("claims only what the daily cap still allows and claims nothing once it is reached", async () => {
