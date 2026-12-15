@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest"
 import { isRecoveryLink } from "./auth"
-import { clearPendingJoin, inviteInAddress, joinHash, MIN_PASSWORD, parseInvite, passwordProblems, PENDING_JOIN_KEY, readPendingJoin, savePendingJoin, validEmail } from "./forms"
+import { clearPendingJoin, inviteInAddress, joinHash, MIN_PASSWORD, parseInvite, passwordProblems, PENDING_JOIN_KEY, PENDING_JOIN_MS, readPendingJoin, savePendingJoin, validEmail } from "./forms"
 import { serverCopy as c } from "./copy"
 
 // Server mode's account screens (src/server/client/forms.ts): email and password checks, invite links, the seat kept across sign-up.
@@ -70,6 +70,21 @@ describe("the seat chosen before sign-up", () => {
     expect(readPendingJoin(broken)).toBeNull()
     expect(() => savePendingJoin({ invite: CODE, person: "p" }, broken)).not.toThrow()
     expect(() => clearPendingJoin(broken)).not.toThrow()
+  })
+
+  // Audit A03: a seat picked on a shared computer was claimed silently by the next account that signed in there, days later.
+  it("a pending seat older than a day is ignored", () => {
+    const store = memoryStore()
+    const saved = Date.UTC(2026, 11, 1, 12)
+    savePendingJoin({ invite: CODE, person: "p-c-doe" }, store, saved)
+    expect(readPendingJoin(store, saved + PENDING_JOIN_MS - 1)).toEqual({ invite: CODE, person: "p-c-doe" })
+    expect(readPendingJoin(store, saved + PENDING_JOIN_MS + 1)).toBeNull()
+    expect(store.data.has(PENDING_JOIN_KEY)).toBe(false)
+
+    // A record from before save times were stored is dropped as well.
+    store.data.set(PENDING_JOIN_KEY, JSON.stringify({ invite: CODE, person: "p-c-doe" }))
+    expect(readPendingJoin(store)).toBeNull()
+    expect(store.data.has(PENDING_JOIN_KEY)).toBe(false)
   })
 })
 

@@ -1,6 +1,7 @@
 import { AuthRefreshDiscardedError } from "@supabase/auth-js"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { AUTH_STORAGE_KEY, createAuth } from "./auth"
+import { SESSION_IDLE_MS } from "./sessionLifetime"
 
 /** `fake`: replace the SDK's refresh and session reads with mocks; false runs the pinned SDK against a stubbed fetch. */
 const sdk = vi.hoisted(() => ({ fake: true, refreshSession: vi.fn(), getSession: vi.fn() }))
@@ -93,6 +94,28 @@ describe("token renewal with the pinned SDK", () => {
     // The refused request carried the first token; the tokens that replaced it belong to the same session.
     expect(await auth.refresh(saved.access_token)).toBe("ok")
     expect(await auth.token()).toBe(fromOtherRenewal.access_token)
+  })
+
+  // Audit A12: past the 14-day limit the sign-in screen showed, but the session and its refresh token stayed in storage.
+  it("an idle-expired session is removed from storage", async () => {
+    const saved = session()
+    window.localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(saved))
+    window.localStorage.setItem("platypus.server.sessionActivity", JSON.stringify({ id: "session-1", at: Date.now() - SESSION_IDLE_MS - 1 }))
+    const fetcher = vi.fn(async () => new Response(null, { status: 204 }))
+    vi.stubGlobal("fetch", fetcher)
+    const auth = createAuth(config)
+    const signedOut = vi.fn()
+    const off = auth.onSignedOut(signedOut)
+
+    const started = await auth.start()
+
+    expect(started.signedIn).toBe(false)
+    expect(window.localStorage.getItem(AUTH_STORAGE_KEY)).toBeNull()
+    expect(await auth.token()).toBeNull()
+    expect(fetcher).toHaveBeenCalledWith(expect.stringContaining("/auth/v1/logout?scope=local"), expect.anything())
+    // Ending it at start-up is not a sign-out from an open workspace.
+    expect(signedOut).not.toHaveBeenCalled()
+    off()
   })
 
   it("reports a session with nothing saved as gone", async () => {
