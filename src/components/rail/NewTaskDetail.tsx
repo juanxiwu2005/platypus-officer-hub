@@ -24,7 +24,7 @@ const ANYONE = "__anyone"
  * Details and give focus back to "+ New task"; the Tasks page shows the notice with Undo. Loaded on demand.
  */
 export default function NewTaskDetail({ n, onCreated }: { n: number; onCreated?: NewTaskCreated }) {
-  const { state, confirmDispatch } = useStore()
+  const { state, tryDispatch } = useStore()
   const rail = useRail()
   const lead = canLead(state)
   // The same right createTasks checks for a linked task (E5): who may edit an event's steps, by default the president or VP.
@@ -35,7 +35,6 @@ export default function NewTaskDetail({ n, onCreated }: { n: number; onCreated?:
   const [due, setDue] = useState(() => defaultTaskDue(state))
   const [eventId, setEventId] = useState("")
   const [error, setError] = useState("")
-  const [saving, setSaving] = useState(false)
   const name = useRef<HTMLInputElement>(null)
   const others = officers(state).filter(p => p.id !== state.viewerId)
   const events = linkableEvents(state)
@@ -56,21 +55,13 @@ export default function NewTaskDetail({ n, onCreated }: { n: number; onCreated?:
         if (!/^\d{4}-\d{2}-\d{2}$/.test(due) || due < state.today) return setError("Pick a due date from today on.")
         const linkProblem = event ? linkError(state, event.id, due) : null
         if (linkProblem) return setError(linkProblem)
-        if (saving) return
         const id = `tasks-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`
         const action = { type: "createTasks" as const, id, sentence: name, tasks: [{ title: name, notes, ownerId, eventId: null, ...(event ? { link: { eventId: event.id, branchId: branch?.branchId ?? "event-lead", order: branch?.order ?? 0, ...(branch?.teamId ? { teamId: branch.teamId } : {}) } } : {}) }], date: due, buffered: false, source: "Added on the Tasks page" }
-        // No success notice, Undo or email question for a task that was not added (E5): check the rule first, then wait for the save
-        // (in a shared club, the server's answer).
-        const refused = "This task could not be added."
-        if (createTasks(state, action) === state) return setError(refused)
-        const notice = newTaskNotice(state, ownerId)
-        setSaving(true)
-        void confirmDispatch(action).then(ok => {
-          setSaving(false)
-          if (!ok) return setError(refused)
-          onCreated?.(notice, id, `${id}:0`, ownerId)
-          rail.closeDetail()
-        })
+        // No success notice, Undo or email question for a task that was not added (E5): the same rule the store applies is checked
+        // first, and a save the store refuses is reported too.
+        if (createTasks(state, action) === state || !tryDispatch(action)) return setError("This task could not be added.")
+        onCreated?.(newTaskNotice(state, ownerId), id, `${id}:0`, ownerId)
+        rail.closeDetail()
       }}>
       <label className="new-task-name">Task name<input id="new-task-name" ref={name} autoFocus value={title} maxLength={100} placeholder="e.g. Order name tags" aria-label="New task name" onChange={e => { setTitle(e.target.value); setError("") }} /></label>
       <label>Assign to<select aria-label="Assign to" value={assignee} onChange={e => setAssignee(e.target.value)}>
@@ -97,7 +88,7 @@ export default function NewTaskDetail({ n, onCreated }: { n: number; onCreated?:
       <label>Notes (optional)<textarea value={notes} maxLength={MAX_NEW_TASK_NOTES} rows={3} onChange={e => setNotes(e.target.value)} /></label>
       {error && <p className="small late-text" role="alert">{error}</p>}
       <div className="new-task-buttons">
-        <button className="btn btn-primary" type="submit" disabled={saving}>Add</button>
+        <button className="btn btn-primary" type="submit">Add</button>
         <button className="btn" type="button" onClick={rail.closeDetail}>Cancel</button>
       </div>
     </form>
