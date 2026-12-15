@@ -75,7 +75,7 @@ describe("error page ways out and unsaved changes (F-04)", () => {
     window.location.hash = "#/tasks/broken"
     const reload = vi.fn()
     const location = window.location
-    vi.spyOn(window, "location", "get").mockReturnValue({ reload, get hash() { return location.hash }, set hash(value: string) { location.hash = value } } as Location)
+    vi.spyOn(window, "location", "get").mockReturnValue({ reload, get hash() { return location.hash }, set hash(value: string) { location.hash = value } } as unknown as Location)
     render(<ErrorBoundary server><Boom /></ErrorBoundary>)
     fireEvent.click(screen.getByRole("button", { name: "Open the home page" }))
     expect(location.hash).toBe("#/")
