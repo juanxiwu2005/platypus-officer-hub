@@ -103,8 +103,10 @@ export default async (req: Request) => {
     })
     const cards = sanitizeCards(reply, ctx, allowedDates, { policyIds: new Set(policyIds), dates: new Set(sourceDates), playbookIds: new Set(playbook.map(x => x.id)), cateringIds: new Set(catering.map(x => x.id)) })
     // The sources go back with the reply, so the browser re-checks the cards the same way and can name and link each source.
+    // Owner decision O-5 (2026-12-15): a reply to a Playbook question proposes no edits, whatever the shared answers asked for.
     const visibleCards = formOnly ? cards.filter(card => card.kind === "form" || card.kind === "text")
-      : publicOnly ? cards.filter(card => card.kind === "answer" || card.kind === "rule" || card.kind === "text") : cards
+      : publicOnly ? cards.filter(card => card.kind === "answer" || card.kind === "rule" || card.kind === "text")
+      : playbookQuestion ? cards.filter(card => card.kind !== "changes") : cards
     return json({ cards: visibleCards, source: "ai", model, provider, ...(formOnly ? {} : { sources: { policyIds, dates: sourceDates, playbook, catering } }) })
   } catch (e) { return fail(e) }
 }
