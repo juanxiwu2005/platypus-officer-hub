@@ -45,13 +45,25 @@ On 2026-12-15 (about 01:25 UTC) Juanxi said to back up first and then apply thes
 - Checked afterwards: both clubs (the test club and one real club) have the same version, `state` hash, `is_test`,
   `storage_mode` (`legacy`) and members as before; outbox and audit row counts unchanged; 19 new functions, 4 `pilot_*` tables
   and the `revoke_withdrawn_handover` trigger exist.
-- Not done (still needs his yes): adding his auth user id to `pilot_admins`; turning on `PLATYPUS_REMINDER_EMAIL`.
+- Later the same day, with his yes to both: his two accounts (the one in the test club and the one in the real club) were added
+  to `pilot_admins`, and `PLATYPUS_REMINDER_EMAIL=on` was set in the `deploy-preview` context only, the same context as the
+  other mail settings (Resend key aside, all mail variables are Preview-only; production has no Supabase settings yet).
+- His rule for reminder mail (2026-12-15): a person gets mail only on a day they have reminders, and all of that day's
+  reminders go in one email. The code already works this way (`planClubReminderMail` returns nothing for a person with no
+  due reminders, and the outbox key is club + day + person); `src/server/reminderEmail.test.ts` now checks it explicitly.
+- Netlify scheduled functions do not run on their own on Deploy Previews. On Preview 24 the reminder worker sends only when
+  someone presses Run now on `reminder-email` in Netlify during the club's 8 AM or 6 PM hour; it then mails only test clubs and
+  only the allowlisted addresses, with the `[Test]` subject prefix and the daily cap of 80.
+- The `/#/admin` page's reported answers work for those accounts now. Its usage and operations views stay unavailable until
+  the pilot itself is started (`PLATYPUS_PILOT_ANALYTICS`, `VITE_PLATYPUS_PILOT_ANALYTICS`, `PLATYPUS_PILOT_PSEUDONYM_KEY`, and
+  enrolling a test club in `pilot_clubs`), which needs his yes.
 
-## Still waiting on Juanxi (each needs his yes)
+## Netlify switches and open decisions (each change needs his yes)
 
 Netlify switches (all off or unchanged by this push):
-- `PLATYPUS_REMINDER_EMAIL`: still off. Migration 1 is applied; turn it on only when he says to send.
-- `PLATYPUS_ASSIGNMENT_EMAIL`: keep off in Preview (cross-environment risk in `reminders.md`); it now also controls handover email.
+- `PLATYPUS_REMINDER_EMAIL`: on in `deploy-preview` only (December 15, his yes). Production stays off.
+- `PLATYPUS_ASSIGNMENT_EMAIL`: currently on in `deploy-preview` (he set it on December 12); see the cross-environment note in
+  `reminders.md`. It also controls handover email.
 - Pilot: `PLATYPUS_PILOT_ANALYTICS` / `VITE_PLATYPUS_PILOT_ANALYTICS` off unless he starts the pilot; `PLATYPUS_PILOT_RETENTION=on`
   wherever it runs; optional `PLATYPUS_PILOT_PSEUDONYM_KEY` (32+ characters) for reporter codes.
 - `PLATYPUS_AI_CLUB_DATA=on` everywhere (his Dec 12 decision; policy 1.1 says so).

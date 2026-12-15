@@ -64,6 +64,20 @@ describe("daily reminder mail", () => {
     assert.equal(reminderWindow(club.timezone, now + 10 * 60 * 60 * 1000), "evening")
   })
 
+  it("sends nothing on a day with no reminders, and at most one combined email per person on a day with some", () => {
+    const club = fixture()
+    // Juanxi 2026-12-15: mail goes only on a day the person has reminders, all of that day's reminders in one email.
+    assert.equal(planClubReminderMail(club, "2026-12-19", targets, [], mail).length, 0)
+    const finished = fixture()
+    finished.state.nodes = finished.state.nodes.map(node => ({ ...node, status: "done" }))
+    for (const day of [creation, start, due, "2026-12-28"]) {
+      assert.equal(planClubReminderMail(finished, day, targets, [], mail).length, 0)
+      assert.equal(unsentClubReminderMail(finished, day, targets, [], mail).length, 0)
+    }
+    const groups = planClubReminderMail(club, creation, targets, [], mail)
+    assert.equal(new Set(groups.map(group => group.recipientId)).size, groups.length)
+  })
+
   it("rejects placeholders, missing consent, mismatched accounts and unlisted test clubs", () => {
     assert.equal(operationalEmail("member@example.org"), null)
     assert.equal(operationalEmail("member@preview.example.com"), null)
