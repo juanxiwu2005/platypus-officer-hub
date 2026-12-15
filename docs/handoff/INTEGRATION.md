@@ -2,7 +2,7 @@
 
 Read this first if you are an AI taking over. Owner: Juanxi (not a programmer; answer him in plain language). Never merge,
 push to or change `main` without his explicit yes. No hosted Supabase migration and no Netlify/Supabase setting change
-without his yes.
+without his yes. Hosted database state: see "Hosted database" below.
 
 ## What happened
 
@@ -31,16 +31,26 @@ its own branch from `991e031`, merged into `integration/preview-24-held`, review
 tsc, `typecheck:netlify`, lint, full vitest (3,414 passed, 1 skipped) and build (largest initial chunk about 517 KB, budget
 550 KB) passed locally. Playwright cannot run in Claude's workspace; GitHub CI runs it.
 
-## Waiting on Juanxi (each needs his yes)
+## Hosted database (applied December 15, 2026, with Juanxi's yes)
 
-Hosted database (back up first; apply in this order; the reminder code and SQL must ship together):
-1. `20261213010000_reminder_email_delivery.sql` (Codex's reminder mail, renamed from `20261212020000`).
-2. `20261213015000_targeted_handover_invites.sql` (needs 1 first; renamed from `20261212030000`).
-3. `20261213020000_pilot_usage_analytics.sql` (renamed from `20261212060000`), then add his auth user id to `pilot_admins`.
-Already applied: everything up to `20261212185401_join_named_successor`.
+On 2026-12-15 (about 01:25 UTC) Juanxi said "备份后装上这3个更新" (back up, then apply these 3). Done:
+- Backup first: schema `backup_20261215` holds copies of `clubs`, `club_members`, `notification_outbox` and `audit_events`, plus
+  table `definitions` with the old `join_club`, `phase_a_private_fields`, their grants and the old
+  `notification_outbox_kind_check`. Not exposed to `anon`/`authenticated`. The older `backup_20261212` is still there.
+- Applied, in order, with the repo files' exact text (checked by hash): `20261213010000_reminder_email_delivery`,
+  `20261213015000_targeted_handover_invites`, `20261213020000_pilot_usage_analytics`. The Supabase tool recorded them in
+  `supabase_migrations.schema_migrations` as `20261215012452`, `20261215012522` and `20261215012547` (same names). Like
+  earlier hosted migrations, the hosted version numbers differ from the repo file names; reconcile before any
+  `supabase db push` (for example `supabase migration repair`), or it will try to apply them again.
+- Checked afterwards: both clubs (the test club and one real club) have the same version, `state` hash, `is_test`,
+  `storage_mode` (`legacy`) and members as before; outbox and audit row counts unchanged; 19 new functions, 4 `pilot_*` tables
+  and the `revoke_withdrawn_handover` trigger exist.
+- Not done (still needs his yes): adding his auth user id to `pilot_admins`; turning on `PLATYPUS_REMINDER_EMAIL`.
+
+## Still waiting on Juanxi (each needs his yes)
 
 Netlify switches (all off or unchanged by this push):
-- `PLATYPUS_REMINDER_EMAIL`: keep off until migration 1 is applied and he says to send.
+- `PLATYPUS_REMINDER_EMAIL`: still off. Migration 1 is applied; turn it on only when he says to send.
 - `PLATYPUS_ASSIGNMENT_EMAIL`: keep off in Preview (cross-environment risk in `reminders.md`); it now also controls handover email.
 - Pilot: `PLATYPUS_PILOT_ANALYTICS` / `VITE_PLATYPUS_PILOT_ANALYTICS` off unless he starts the pilot; `PLATYPUS_PILOT_RETENTION=on`
   wherever it runs; optional `PLATYPUS_PILOT_PSEUDONYM_KEY` (32+ characters) for reporter codes.
@@ -54,4 +64,4 @@ Decisions:
 - Policy: lawyer review, written ASU AIR approval, a working privacy@platypushub.com, Resend open/click tracking off.
 
 Known follow-ups (not blockers): Preview and production share one database and Auth, so accepting 1.1 on Preview counts in
-production too; freeze the 1.1 text or bump to 1.2 if it changes. Small handover Undo race until migration 2 (see `handover.md`).
+production too; freeze the 1.1 text or bump to 1.2 if it changes. The handover Undo race (see `handover.md`) is closed now that migration 2 is applied.
