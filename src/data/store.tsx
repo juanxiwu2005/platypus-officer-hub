@@ -14,7 +14,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import type { BudgetLineItem, ChangeSet, DemoState, Event, FundingAllocation, HandoverReading, LogEntry, Node, OnboardingChecklist, Phase, StepTemplate, WorkflowBranch, WorkflowTemplateDraft, WorkflowTeam } from "./types"
 import { countItems, sameChecklist, sanitizeChecklist } from "../lib/checklist"
 import { commandContext, isSmallOp, sanitizeOps, TIERS } from "../lib/commands"
-import { assignedNotice, canApplyOp, canChangeEvent, canLead, createTasks, newObjects, sendTaskEmail, undoCreatedEvent, validateReview, type HumanInputs, type NewTask } from "./changeReview"
+import { assignedNotice, canApplyOp, canChangeEvent, canLead, createTasks, newObjects, sendTaskEmail, undoCreatedEvent, undoMarks, undoStillSafe, validateReview, type HumanInputs, type NewTask } from "./changeReview"
 import { assignTeamTaskError } from "./teamLeads"
 import { nudgeBlocked } from "../lib/nudges"
 import type { Channel, NudgeVia } from "./types"
@@ -716,12 +716,15 @@ function baseReducer(state: DemoState, action: Action, server: boolean): DemoSta
         const leads = input.teamLeads && typeof input.teamLeads === "object" ? Object.fromEntries(Object.entries(input.teamLeads).filter(([team, person]) => typeof team === "string" && typeof person === "string")) : undefined
         return [[index, { date: input.date, ...(leads ? { teamLeads: leads } : {}), ...(input.eventDays === 1 || input.eventDays === 2 || input.eventDays === 3 ? { eventDays: input.eventDays } : {}) }]]
       }))
-      return { ...state, changeSets: [...state.changeSets, { ...action.changeSet, workflowChoices, ...(Object.keys(formInputs).length ? { formInputs } : { formInputs: undefined }), ops, status: "pending", reviews: ops.map(() => "pending") }] }
+      // A draft is never an applied small change: nothing it carries can be undone with undoAuto (F-16).
+      return { ...state, changeSets: [...state.changeSets, { ...action.changeSet, workflowChoices, ...(Object.keys(formInputs).length ? { formInputs } : { formInputs: undefined }), ops, status: "pending", reviews: ops.map(() => "pending"), auto: undefined, before: undefined, after: undefined, createdIds: undefined, undone: undefined }] }
     }
     case "aiAutoApply": return aiAutoApply(state, action.changeSet)
     case "undoAuto": {
       const change = state.changeSets.find(c => c.id === action.id)
       if (!change?.auto || change.undone || !change.before || (change.by !== state.viewerId && !can(state, "changes.approve"))) return state
+      // Undo never overwrites later work (F-16): refused once a touched or created record changed since, or a created task has work.
+      if (!undoStillSafe(state, change)) return state
       const nodes = new Map(change.before.nodes.map(n => [n.id, n])), contacts = new Map(change.before.contacts.map(c => [c.id, c]))
       // Tasks this change created are removed, along with any links and notices that point at them.
       const created = new Set(change.createdIds ?? [])
@@ -1872,6 +1875,8 @@ function aiAutoApply(state: DemoState, set: ChangeSet): DemoState {
     ...set, ops, reviews, notes, auto: true, by: state.viewerId,
     status: reviews.includes("applied") ? "applied" : "rejected",
     before: { nodes: state.nodes.filter(n => touchedNodes.has(n.id)), contacts: state.contacts.filter(c => touchedContacts.has(c.id)) },
+    // Small edits create nothing, and nothing the request carried decides what Undo removes or compares (F-16).
+    createdIds: undefined, undone: undefined, after: undoMarks(next, touchedNodes, touchedContacts),
   }
   return { ...next, changeSets: [...next.changeSets, record] }
 }

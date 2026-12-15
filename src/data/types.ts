@@ -859,6 +859,12 @@ export interface ChangeSet {
   undone?: boolean
   /** Tasks this change created; Undo removes them. */
   createdIds?: string[]
+  /**
+   * Audit F-16: a short fingerprint of each task and contact the change touched or created, taken right after it applied (see
+   * `undoMarks` in changeReview.ts). Undo is refused once any of them differs, so it never overwrites later work. Fingerprints, not
+   * copies, so a member's snapshot carries nothing of a task it may not read. A change saved without them can no longer be undone.
+   */
+  after?: { nodes: Record<string, string>; contacts: Record<string, string> }
 }
 
 export interface DemoState {

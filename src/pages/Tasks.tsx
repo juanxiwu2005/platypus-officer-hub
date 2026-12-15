@@ -14,6 +14,7 @@ import { TaskTypeIcon } from "../components/TaskTypeIcon"
 import type { NewTaskCreated } from "../components/rail/NewTaskDetail"
 import { isClubTask, taskKind } from "../data/clubTasks"
 import { inactiveEventIds, onInactiveEvent } from "../data/eventLifecycle"
+import { UNDO_UNAVAILABLE } from "../data/changeReview"
 
 import { planTaskPath, resolvePlanEntry } from "../reminders/planEntry"
 import { useTaskAccess } from "../reminders/useTaskAccess"
@@ -23,7 +24,7 @@ import { useServerSession } from "../server/session"
 export { isInTaskHorizon }
 
 export default function Tasks() {
-  const { state, dispatch, serverBacked } = useStore()
+  const { state, tryDispatch, serverBacked } = useStore()
   const assignmentMail = useServerSession()?.assignmentMail
   const promptForEmail = !serverBacked || (assignmentMail?.canQueueAssignmentEmail === true && state.org.settings.reminderMode !== "auto_email")
   const { person } = useViewer()
@@ -69,7 +70,7 @@ export default function Tasks() {
       }} />
     </>} />
     {emailAsk && <EmailAsk nodeId={emailAsk} onDone={sent => { setEmailAsk(null); if (sent) setNotice(text => `${text} ${sent}`.trim()) }} />}
-    {notice && <p className="board-notice" role="status">{notice}{undoId && <button type="button" className="link" data-testid="new-task-undo" onClick={() => { dispatch({ type: "undoAuto", id: undoId }); say("Task removed.") }}>Undo</button>}</p>}
+    {notice && <p className="board-notice" role="status">{notice}{undoId && <button type="button" className="link" data-testid="new-task-undo" onClick={() => say(tryDispatch({ type: "undoAuto", id: undoId }) ? "Task removed." : UNDO_UNAVAILABLE)}>Undo</button>}</p>}
     <TaskTable nodes={visible} showOwner={scope === "team"} />
     <FollowupPanel />
   </>
