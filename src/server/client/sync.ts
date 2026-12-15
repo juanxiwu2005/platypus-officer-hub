@@ -193,6 +193,8 @@ export class ClubSync implements RemoteStore {
   get canUseTaskFiles(): boolean { return !this.stopped && !this.switchingView && this.actingAs === null && this.confirmed?.taskFiles === true }
   get canUploadTaskFiles(): boolean { return this.canUseTaskFiles && this.confirmed?.taskFileUploads === true }
   get canQueueAssignmentEmail(): boolean { return !this.stopped && !this.switchingView && !this.actingAs && this.confirmed?.assignmentEmail === true }
+  /** Whether this deployment's reminder worker emails this club; otherwise officers send reminders themselves from Today. */
+  get automaticReminderEmail(): boolean { return !this.stopped && this.confirmed?.reminderEmail === true }
 
   async uploadTaskFile(nodeId: string, ownerVersion: number, file: TaskAttachment, bytes: Blob) {
     const clubId = this.clubId
@@ -382,8 +384,11 @@ export class ClubSync implements RemoteStore {
         if (this.status.kind === "locked") this.setStatus(this.inflight.length || this.pending.length ? { kind: "saving" } : { kind: "saved" })
         if (!("snapshot" in r)) return
         const next = r.snapshot
-        if (next.clubId !== from.clubId || (!this.matchesView(next, actor) && !this.matchesView(next, null))) return
+        if (next.clubId !== from.clubId) return
+        if (this.otherAccount(next)) return
+        if (!this.matchesView(next, actor) && !this.matchesView(next, null)) return
         const changedView = next.state.memberReadScope !== from.state.memberReadScope || next.personId !== from.personId || next.actingAs !== from.actingAs || next.testViewAs !== from.testViewAs || next.testTools !== from.testTools
+          || next.reminderEmail !== from.reminderEmail
         if (next.version > from.version || (next.version === from.version && (full || changedView))) this.take(next)
       } catch (e) {
         if (this.reading === read && this.confirmed === from && actor === this.actingAs && !this.stopped) this.failed(e, false)
@@ -432,6 +437,7 @@ export class ClubSync implements RemoteStore {
           expectedPersonId: this.confirmed.personId, mutationId: this.mutationId, ...(confirmation ? { atomic: true } : {}),
         })
         if (this.stopped) return
+        if (this.otherAccount(r.snapshot)) return
         if (r.snapshot.personId !== this.confirmed.personId) throw new ClubApiError(403, "not_member", "Your club seat changed.")
         if (r.snapshot.clubId !== this.confirmed.clubId || !this.matchesView(r.snapshot, actAs)) {
           throw new ClubApiError(503, "unavailable", "The server returned a different test view.")
@@ -481,6 +487,18 @@ export class ClubSync implements RemoteStore {
     this.setStatus({ kind: "retrying" })
     const ms = RETRY_MS[Math.min(this.retries++, RETRY_MS.length - 1)]
     this.timer = this.wait(ms, () => { this.timer = null; if (!this.stopped) void this.push() })
+  }
+
+  /**
+   * Another tab signed in to a different account, so this browser's session now belongs to it: stop, keep the other account's
+   * club off this workspace, and show the signed-out screen. Older deployments may omit accountId; then nothing is compared.
+   */
+  private otherAccount(snapshot: ClubSnapshot): boolean {
+    const own = this.confirmed?.accountId
+    if (!own || !snapshot.accountId || snapshot.accountId === own) return false
+    this.stop()
+    this.setStatus({ kind: "signin" })
+    return true
   }
 
   private matchesView(snapshot: ClubSnapshot, actor: string | null): boolean {

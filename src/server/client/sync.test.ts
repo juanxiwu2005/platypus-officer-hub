@@ -244,6 +244,54 @@ describe("ClubSync", () => {
     expect(sync.status).toEqual({ kind: "signin" })
   })
 
+  it("a snapshot for a different account stops the workspace", async () => {
+    // A read: another tab signed in to a different account, and this tab's next poll comes back for it.
+    const { api, calls } = scriptedApi()
+    const own: ClubSnapshot = { ...snap(base(), 1), accountId: "account-own" }
+    api.load = vi.fn<ClubApi["load"]>(async () => ({ ok: true, snapshot: { ...own, version: 2, accountId: "account-other", state: { ...own.state, aiEnabled: false } } }))
+    const sync = new ClubSync(api, own)
+    const shown: DemoState[] = []
+    sync.attach(s => shown.push(s))
+    await sync.refresh()
+    expect(sync.status).toEqual({ kind: "signin" })
+    expect(sync.version).toBe(1)
+    expect(sync.ownPersonId).toBeNull()
+    expect(shown.every(s => s.aiEnabled === own.state.aiEnabled)).toBe(true)
+    sync.send([{ type: "setAi", enabled: false }])
+    expect(calls).toHaveLength(0)
+
+    // A write: the answer to this tab's change names another account.
+    const second = scriptedApi()
+    const writer = new ClubSync(second.api, own)
+    writer.send([{ type: "setAi", enabled: false }])
+    second.calls[0].resolve({ ok: true, snapshot: { ...own, version: 2, accountId: "account-other" }, refused: [] })
+    await tick()
+    expect(writer.status).toEqual({ kind: "signin" })
+    expect(writer.version).toBe(1)
+    writer.send([{ type: "setAi", enabled: true }])
+    expect(second.calls).toHaveLength(1)
+
+    // An older deployment without accountId is not treated as a change.
+    const third = scriptedApi()
+    third.api.load = vi.fn<ClubApi["load"]>(async () => ({ ok: true, snapshot: { ...snap(base(), 2) } }))
+    const legacy = new ClubSync(third.api, own)
+    await legacy.refresh()
+    expect(legacy.version).toBe(2)
+    expect(legacy.status).toEqual({ kind: "saved" })
+  })
+
+  it("reports automatic reminder email only while the server says it handles this club", async () => {
+    const { api } = scriptedApi()
+    const off = new ClubSync(api, snap(base(), 1))
+    expect(off.automaticReminderEmail).toBe(false)
+    const on = new ClubSync(api, { ...snap(base(), 1), reminderEmail: true })
+    expect(on.automaticReminderEmail).toBe(true)
+    on.stop()
+    expect(on.automaticReminderEmail).toBe(false)
+    const none = new ClubSync(api, null)
+    expect(none.automaticReminderEmail).toBe(false)
+  })
+
   it("keeps changes and retries, without signing out, when the preview site's own sign-in lapses", async () => {
     const { api, calls } = scriptedApi()
     const waits: (() => void)[] = []

@@ -5,6 +5,7 @@ import { useStore } from "../data/store"
 import type { Person } from "../data/types"
 import { defaultReminderRules } from "../reminders/timing"
 import { PRIVACY_PATH, PRIVACY_POLICY_VERSION } from "../server/client/consent"
+import { useAutomaticReminderEmail } from "../server/session"
 
 interface AccountSetupFinishProps {
   person: Person
@@ -16,6 +17,8 @@ interface AccountSetupFinishProps {
 export function AccountSetupFinish({ person, profile, onBack, onComplete }: AccountSetupFinishProps) {
   const { state, confirmSave } = useStore()
   const founder = person.accountSetup === "founder"
+  // F-01: a new club starts in automatic mode only where this site really emails it; otherwise officers review and send.
+  const automatic = useAutomaticReminderEmail()
   const savedCount = state.org.settings.reminderRules?.length ?? 3
   const [count, setCount] = useState(savedCount >= 1 && savedCount <= 3 ? savedCount : 3)
   const [time, setTime] = useState(profile?.remindAt ?? person.remindAt)
@@ -30,7 +33,7 @@ export function AccountSetupFinish({ person, profile, onBack, onComplete }: Acco
     setError("")
     try {
       if (founder) {
-        const rules = await confirmSave({ type: "saveClubRules", rules: { reminderMode: "auto_email", reminderRules: defaultReminderRules(count) } })
+        const rules = await confirmSave({ type: "saveClubRules", rules: { reminderMode: automatic ? "auto_email" : "review_then_auto", reminderRules: defaultReminderRules(count) } })
         if (!rules.ok) { setError(rules.message); return }
       }
       const result = await confirmSave({ type: "saveProfile", personId: person.id, fieldsOnly: true,
@@ -50,7 +53,9 @@ export function AccountSetupFinish({ person, profile, onBack, onComplete }: Acco
       <p>Select the times you can usually meet. Platypus uses your availability to help your team find a meeting time.</p>
       <MyAvailability startEditing />
       {founder && <>
-        <p>Platypus automatically emails members about their assigned tasks. You can update these rules in Settings → Reminders.</p>
+        <p>{automatic
+          ? "Platypus automatically emails members about their assigned tasks. You can update these rules in Settings → Reminders."
+          : "Officers send task reminders from Today. You can update these rules in Settings → Reminders."}</p>
         <label className="field">How many reminders should each task have?
           <select value={count} onChange={event => setCount(Number(event.target.value))}>
             <option value={1}>1 · When assigned</option>

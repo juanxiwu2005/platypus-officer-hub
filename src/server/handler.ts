@@ -79,6 +79,11 @@ export interface ClubDb {
   taskFiles?: TaskFilesDb
   taskFileUploads?: boolean
   assignmentEmail?: boolean
+  /**
+   * This deployment's daily reminder worker is on (PLATYPUS_REMINDER_EMAIL). `testClubsOnly`: the Preview run, which emails only
+   * clubs marked `is_test`; otherwise the production run, which emails only real clubs (netlify/lib/reminderEmail.mts).
+   */
+  reminderEmail?: { testClubsOnly: boolean }
   /** The account an access token belongs to, or null when the token is missing, expired or not valid. */
   userFromToken(token: string): Promise<{ id: string; email: string | null; verifiedEmail?: string | null } | null>
   memberships(userId: string): Promise<(MemberRow & { name: string })[]>
@@ -273,6 +278,7 @@ export async function handleClub(req: ClubRequest, db: ClubDb): Promise<Reply> {
         ...(attachmentIds.length ? { attachmentIds } : {}),
       }), {
         stillAuthorized: async () => (await db.membership(user.id, clubId))?.person_id === member.person_id,
+        capSize: true,
       })
       if (saved === "revoked") return fail("not_member")
       if (saved === "refused") return fail(missingSeat ? "not_member" : "invalid")
@@ -475,6 +481,7 @@ function snapshot(row: Pick<ClubRow, "id" | "version" | "state" | "is_test">, ac
     ...(db.taskFiles ? { taskFiles: true, taskFileUploads: db.taskFileUploads === true } : {}),
     ...(db.assignmentEmail && !row.is_test && !actingAs ? { assignmentEmail: true } : {}),
     ...(db.sendHandoverMail && !actingAs ? { handoverMail: true } : {}),
+    ...(db.reminderEmail && db.reminderEmail.testClubsOnly === (row.is_test === true) && !actingAs ? { reminderEmail: true } : {}),
   }
 }
 
@@ -502,13 +509,14 @@ async function openSeats(req: ClubRequest, db: ClubDb): Promise<Reply> {
 /**
  * Load the club, bring its date up to today, apply `change`, and save with compare and swap. When another officer saved first,
  * start again from their copy: actions are intentions ("tick this step"), so they apply to the newest club. Returns null after
- * SAVE_ATTEMPTS lost races, and "refused" (nothing written) when `change` returns null. An unchanged club is not written.
+ * SAVE_ATTEMPTS lost races, and "refused" (nothing written) when `change` returns null or, with `capSize` (member edits only;
+ * loads keep working), when the change would grow the club past MAX_CLUB_JSON. An unchanged club is not written.
  * `audit` is read after `change`, so it can name who the change ran as. On write retry, check that the original seat is
  * still held before trying again. The database enforces the same rule inside the transaction.
  */
 async function saveWith(db: ClubDb, clubId: string, change: (state: DemoState, row: ClubRow) => DemoState | null,
   now: number, audit: () => AuditNote,
-  { initial, stillAuthorized }: { initial?: ClubRow; stillAuthorized?: () => Promise<boolean> } = {},
+  { initial, stillAuthorized, capSize }: { initial?: ClubRow; stillAuthorized?: () => Promise<boolean>; capSize?: boolean } = {},
 ): Promise<{ row: ClubRow } | "refused" | "revoked" | null> {
   for (let attempt = 0; attempt < SAVE_ATTEMPTS; attempt++) {
     if (attempt > 0 && stillAuthorized && !await stillAuthorized()) return "revoked"
@@ -518,9 +526,22 @@ async function saveWith(db: ClubDb, clubId: string, change: (state: DemoState, r
     const next = change(dated, row)
     if (next === null) return "refused"
     if (next === row.state || (dated === row.state && sameClub(next, row.state))) return { row }
+    if (capSize && tooLarge(next, row.state)) return "refused"
     if (await db.saveClub(clubId, row.version, next, next.org.name.trim() || row.name, audit())) return { row: { ...row, state: next, name: next.org.name.trim() || row.name, version: row.version + 1 } }
   }
   return stillAuthorized && !await stillAuthorized() ? "revoked" : null
+}
+
+/**
+ * The largest club document a change may grow to, in JSON characters. A club past it could no longer be loaded within the
+ * functions' limits, so a change that grows it further is refused; a change that keeps or shrinks its size still saves, so a club
+ * already over the cap can be cleaned up.
+ */
+export const MAX_CLUB_JSON = 2_500_000
+
+function tooLarge(next: DemoState, current: DemoState): boolean {
+  const size = JSON.stringify(next).length
+  return size > MAX_CLUB_JSON && size > JSON.stringify(current).length
 }
 
 /** applyForPerson copies the record to set viewerId even when every action was refused; that copy is not a change. */

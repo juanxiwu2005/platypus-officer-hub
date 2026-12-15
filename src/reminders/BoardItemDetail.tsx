@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { Link } from "react-router-dom"
 import { useStore, useViewer } from "../data/store"
+import { useAutomaticReminderEmail } from "../server/session"
 import { isPresident } from "../data/permissions"
 import { useRail } from "../components/rail/RailContext"
 import { NudgeComposer } from "../components/NudgeComposer"
@@ -60,6 +61,7 @@ export default function BoardItemDetail({ id }: { id: string }) {
   const index = item ? items.findIndex(x => x.id === item.id) : -1
   const lastIndex = useRef(index)
   if (index >= 0) lastIndex.current = index
+  const automaticEmail = useAutomaticReminderEmail()
   const [composing, setComposing] = useState(false)
   const [note, setNote] = useState("")
   const [acted, setActed] = useState(false)
@@ -126,7 +128,9 @@ export default function BoardItemDetail({ id }: { id: string }) {
   const recordedReminder = ownerPerson?.sent?.providerId ? `Platypus emailed ${first} today.`
     : ownerPerson?.sent?.via === "manual" ? `You reported sending a reminder to ${first} today.`
     : state.memberSnapshot ? `A reminder for ${first} was recorded today but not emailed.` : `A reminder for ${first} was recorded today. This demo does not send email.`
-  const remindNote = sentToday ? recordedReminder
+  // F-01: in automatic mode on a site whose reminder worker does not email this club, nothing is planned and nothing goes out.
+  const remindNote: ReactNode = sentToday ? recordedReminder
+    : q.mode === "auto_email" && !automaticEmail ? <>Automatic email is off on this site, so no reminder goes out. To send reminders yourself, change the sending mode in <Link to="/settings?reminders=1">Settings › Reminders</Link>.</>
     : inToday && q.mode === "auto_email" ? state.memberSnapshot ? `A reminder for ${first} is planned today.` : `A reminder for ${first} is planned today. This demo does not send email.`
     : !canRemind ? summary?.explanation ?? "" : ""
   const canChooseWaiting = isPresident(state) || node?.ownerId === state.viewerId

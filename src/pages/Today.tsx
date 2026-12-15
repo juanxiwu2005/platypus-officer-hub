@@ -12,7 +12,7 @@ import type { PreparedDigest } from "../reminders/digestContracts"
 import { bands, boardItems } from "../reminders/board"
 import { hiddenAs, useBoardMarks } from "../reminders/seen"
 import { TrafficBoard } from "../reminders/TrafficBoard"
-import { serverBuild } from "../server/session"
+import { serverBuild, useAutomaticReminderEmail } from "../server/session"
 import { REMINDER_MODE_COPY } from "../data/reminderMode"
 import { YourReminders } from "../reminders/YourReminders"
 import { WeeklyLine } from "../components/cheers/WeeklyLine"
@@ -36,6 +36,7 @@ export default function Today() {
  */
 function ReminderCentre({ q }: { q: Centre }) {
   const { state, tryDispatch, getState, persistenceFailed, automaticReminders, exportData } = useStore()
+  const automaticEmail = useAutomaticReminderEmail()
   const rail = useRail()
   const dc = useMemo(() => digestCentre(state, q), [state, q])
   const marks = useBoardMarks()
@@ -116,7 +117,7 @@ function ReminderCentre({ q }: { q: Centre }) {
     {/* Cheers (R1, F7): president and VP, Monday to Wednesday. */}
     <WeeklyLine />
     {ready && <>
-      <p className="tb-mode small muted" data-testid="rq-mode">{serverBuild() ? (auto ? "Automatic reminder emails. " : "Send reminders yourself. ") : q.mode ? <>Demo emails (not sent): {REMINDER_MODE_COPY.options[q.mode].title}. </> : null}<Link to="/settings?reminders=1">{q.mode ? "Change" : "Choose a reminder mode"}</Link></p>
+      <p className="tb-mode small muted" data-testid="rq-mode">{serverBuild() ? (auto ? automaticEmail ? "Automatic reminder emails. " : "Automatic reminder emails are off on this site. " : "Send reminders yourself. ") : q.mode ? <>Demo emails (not sent): {REMINDER_MODE_COPY.options[q.mode].title}. </> : null}<Link to="/settings?reminders=1">{q.mode ? "Change" : "Choose a reminder mode"}</Link></p>
       <TrafficBoard bands={lights} seen={seen} selected={selected} onPick={id => { setFeedback(""); rail.show({ kind: "reminderItem", id }) }} action={action} summaryRef={summary} />
       {hiddenCount > 0 && <p className="tb-hidden-note small muted" data-testid="rq-hidden">{hiddenCount} archived or snoozed{" "}
         <button type="button" className="btn btn-quiet small" data-testid="rq-hidden-toggle" aria-pressed={showHidden} onClick={() => setShowHidden(v => !v)}>{showHidden ? "Hide them" : "Show them"}</button></p>}

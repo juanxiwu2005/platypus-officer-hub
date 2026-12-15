@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { HashRouter } from "react-router-dom"
 import App from "../../App"
+import { AppErrorBoundary } from "../../AppErrorBoundary"
 import { PilotAnalytics } from "../../pilot/PilotAnalytics"
 import { clearSettingsDrafts, discardForeignSettingsDrafts, SettingsDraftRecovery, tabSettingsDrafts } from "../../components/settings/draftRecovery"
 import { freshClubStart } from "../../data/newClub"
@@ -107,7 +108,7 @@ export function Workspace({ state, sync, email, importRequest, communityRequest,
   }, [sync])
   const [dismissed, setDismissed] = useState<SyncStatus | null>(null)
   // The top bar's Test pill (components/chrome/TestTools.tsx) reads ClubSync and shows only what the server allows.
-  const session = useMemo(() => ({ email, menu: <AccountMenu email={email} onSignOut={onSignOut} />, test: sync, taskFiles: sync, assignmentMail: sync, handoverMail: sync, submissionHistory: sync.submissionHistory, clubBackup: sync,
+  const session = useMemo(() => ({ email, menu: <AccountMenu email={email} onSignOut={onSignOut} />, test: sync, taskFiles: sync, assignmentMail: sync, handoverMail: sync, reminderMail: sync, submissionHistory: sync.submissionHistory, clubBackup: sync,
     chatScope: () => {
       const { draftAccountId: accountId, clubId, ownPersonId: personId } = sync
       return accountId && clubId && personId && !sync.actingAs ? { accountId, clubId, personId } : null
@@ -125,13 +126,16 @@ export function Workspace({ state, sync, email, importRequest, communityRequest,
       <MoveCalendarLink sync={sync} />
       <CarryReminderConsent sync={sync} />
       <SettingsDraftBoundary sync={sync}>
-        <HashRouter>
-          <AccountSetupGate sync={sync}>
-            <PilotAnalytics clubId={sync.clubId} ownPersonId={sync.ownPersonId} actingAs={sync.actingAs}>
-              <App />
-            </PilotAnalytics>
-          </AccountSetupGate>
-        </HashRouter>
+        {/* A page error stays inside the club: ClubSync, its unsaved-changes guard and the save line keep running. */}
+        <AppErrorBoundary server inner unsaved={() => sync.busy}>
+          <HashRouter>
+            <AccountSetupGate sync={sync}>
+              <PilotAnalytics clubId={sync.clubId} ownPersonId={sync.ownPersonId} actingAs={sync.actingAs}>
+                <App />
+              </PilotAnalytics>
+            </AccountSetupGate>
+          </HashRouter>
+        </AppErrorBoundary>
       </SettingsDraftBoundary>
     </StoreProvider>
     {status !== dismissed && <SyncLine status={status} onDismiss={() => setDismissed(status)} />}

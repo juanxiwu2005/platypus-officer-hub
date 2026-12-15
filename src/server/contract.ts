@@ -32,6 +32,8 @@ export interface ClubSnapshot {
   assignmentEmail?: boolean
   /** This deployment can request delivery of a targeted handover invitation. */
   handoverMail?: boolean
+  /** This deployment's reminder worker emails this club (PLATYPUS_REMINDER_EMAIL on, for this kind of club). Absent: it does not. */
+  reminderEmail?: boolean
 }
 
 export interface Membership {

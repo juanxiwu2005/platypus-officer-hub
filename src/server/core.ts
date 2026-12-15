@@ -168,11 +168,11 @@ export const NO_TEST_GATE: TestGate = { viewAs: false, tools: false, isTest: fal
 
 /**
  * Test-mode member switching (docs/server-migration/PLAN.md): whether this seat may run requests as another member. Only with a
- * test switch on (the legacy view-as switch, or the test tools in a test club), and only for the seat that holds the club's
- * president role in the club's current record.
+ * test switch on (the legacy view-as switch or the test tools), only in a club marked `is_test` (real clubs share the database
+ * with every preview), and only for the seat that holds the club's president role in the club's current record.
  */
 export const mayTestViewAs = (state: SeatView, ownPersonId: string, gate: TestGate): boolean =>
-  (gate.viewAs || (gate.tools && gate.isTest)) && isPresidentAs(state, ownPersonId)
+  (gate.viewAs || gate.tools) && gate.isTest && isPresidentAs(state, ownPersonId)
 
 /** The test tools (reset, start fresh, move clock): only with PLATYPUS_TEST_TOOLS on, in a test club, for its president's seat. */
 export const mayUseTestTools = (state: DemoState, ownPersonId: string, gate: TestGate): boolean =>
