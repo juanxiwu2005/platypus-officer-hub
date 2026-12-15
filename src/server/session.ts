@@ -41,6 +41,8 @@ export interface ServerSession {
   playbookCommunity?: PlaybookCommunityClient
   taskFiles?: SharedTaskFiles
   assignmentMail?: { readonly canQueueAssignmentEmail: boolean }
+  /** Whether this deployment's reminder worker emails this club (ClubSync, from the server's snapshot). */
+  reminderMail?: { readonly automaticReminderEmail: boolean }
   handoverMail?: {
     readonly canSendHandoverInvite: boolean
     sendHandoverInvite(roleId: string, personId: string): Promise<"accepted" | "retry" | "not_allowed">
@@ -54,3 +56,12 @@ export const useServerSession = (): ServerSession | null => useContext(ServerSes
 
 /** Whether this build runs on the server: VITE_PLATYPUS_SERVER=on, set per Netlify deploy context. */
 export const serverBuild = (): boolean => (import.meta as unknown as { env?: Record<string, string | undefined> }).env?.VITE_PLATYPUS_SERVER === "on"
+
+/**
+ * Whether choosing "Platypus sends automatically" really sends email here. The demo build keeps its simulated automatic mode;
+ * the signed-in build only when the server says this deployment's reminder worker emails this club (F-01).
+ */
+export function useAutomaticReminderEmail(): boolean {
+  const session = useServerSession()
+  return !serverBuild() || session?.reminderMail?.automaticReminderEmail === true
+}
