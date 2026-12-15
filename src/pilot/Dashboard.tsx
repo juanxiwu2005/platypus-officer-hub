@@ -20,14 +20,16 @@ function exportPage(report: PilotReport, view: PilotReportKind) {
 }
 
 type AdminView = "pilot" | "reports"
+/** netlify/functions/pilot-analytics.mts answers this (404) while pilot collection is switched off, before any account check. */
+const PILOT_OFF = "Pilot measurement has not been started on this server."
 
 /**
  * The operator page. Pilot usage (opt-in pilot analytics) and Reported answers (src/pilot/reports.ts) are separate views: each has
- * its own endpoint, and Reported answers works even when pilot collection is switched off.
+ * its own endpoint, and Reported answers works even when pilot collection is switched off, so the page opens on it.
  */
 export default function PilotDashboard() {
   const session = useServerSession()
-  const [admin, setAdmin] = useState<AdminView>("pilot")
+  const [admin, setAdmin] = useState<AdminView>("reports")
   if (!session || session.test?.actingAs) return <p role="status">Pilot analytics is unavailable.</p>
   return <>
     <PageHead path="/admin" title="Admin" />
@@ -44,6 +46,7 @@ function Dashboard() {
   const [history, setHistory] = useState<PilotCursor[]>([])
   const [report, setReport] = useState<PilotReport | null>(null)
   const [error, setError] = useState("")
+  const [off, setOff] = useState(false)
   const [reload, setReload] = useState(0)
   const cursor = history.at(-1)
   useEffect(() => {
@@ -53,16 +56,18 @@ function Dashboard() {
       .then(result => { if (!controller.signal.aborted) setReport(result) })
       .catch(error => {
         if (controller.signal.aborted) return
-        setError(error instanceof ApiError && (error.status === 401 || error.status === 404)
-          ? "Pilot analytics is unavailable for this account." : "The pilot report could not load.")
+        const known = error instanceof ApiError && (error.status === 401 || error.status === 404)
+        setOff(known && error.status === 404 && error.message === PILOT_OFF)
+        setError(known ? error.message : "The pilot report could not load.")
       })
     return () => controller.abort()
   }, [view, cursor, reload])
-  const transition = (change: () => void) => { setReport(null); setError(""); change() }
+  const transition = (change: () => void) => { setReport(null); setError(""); setOff(false); change() }
   const next = report?.next
   return <>
     <div className="card">
-      {error && <p role="alert">{error} <button type="button" className="btn small" onClick={() => transition(() => setReload(n => n + 1))}>Retry</button></p>}
+      {error && off && <p role="status">{error}</p>}
+      {error && !off && <p role="alert">{error} <button type="button" className="btn small" onClick={() => transition(() => setReload(n => n + 1))}>Retry</button></p>}
       {!error && !report && <p role="status">Loading pilot analytics…</p>}
       {report && <>
         <div className="action-row">

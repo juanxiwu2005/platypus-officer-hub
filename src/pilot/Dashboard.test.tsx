@@ -10,10 +10,11 @@ const session: ServerSession = { email: "operator@example.test", menu: null }
 const report = (over: Partial<AnswerReport>): AnswerReport => ({ clubName: "Fictional Robotics Club", isTest: false, source: "ask",
   key: Math.random().toString(36), on: "2026-12-10", done: false, question: null, answer: null, reason: null, note: null, reporter: null, ...over })
 
-function stubApi(reports: (url: string) => Response) {
+const pilotOff = () => Response.json({ message: "Pilot measurement has not been started on this server.", reason: "off" }, { status: 404 })
+function stubApi(reports: (url: string) => Response, pilot: () => Response = pilotOff) {
   const fetcher = vi.fn(async (input: RequestInfo | URL) => {
     const url = String(input)
-    return url.startsWith("/api/pilot-reports") ? reports(url) : Response.json({ message: "Pilot analytics is unavailable." }, { status: 404 })
+    return url.startsWith("/api/pilot-reports") ? reports(url) : pilot()
   })
   vi.stubGlobal("fetch", fetcher)
   return fetcher
@@ -32,7 +33,11 @@ describe("admin page: reported answers", () => {
       report({ done: true, question: "Old question", answer: "Old answer" }),
     ] }))
     open()
-    expect(await screen.findByText("Pilot analytics is unavailable for this account.", { exact: false })).toBeTruthy()
+    // The page opens on Reported answers, which works while the pilot is off.
+    expect(screen.getByRole("button", { name: "Reported answers" }).getAttribute("aria-pressed")).toBe("true")
+    expect((await screen.findByTestId("admin-reports-count")).textContent).toBe("2 open of 3.")
+    fireEvent.click(screen.getByRole("button", { name: "Pilot usage" }))
+    expect(await screen.findByText("Pilot measurement has not been started on this server.", { exact: false })).toBeTruthy()
     fireEvent.click(screen.getByRole("button", { name: "Reported answers" }))
     expect((await screen.findByTestId("admin-reports-count")).textContent).toBe("2 open of 3.")
     expect(screen.getByText("Who books rooms?")).toBeTruthy()
@@ -43,6 +48,25 @@ describe("admin page: reported answers", () => {
     fireEvent.click(screen.getByTestId("admin-reports-done"))
     expect(screen.getByText("Old question")).toBeTruthy()
     expect(fetcher.mock.calls.some(([url]) => String(url) === "/api/pilot-reports")).toBe(true)
+  })
+
+  it("says pilot measurement has not started, as a status without Retry, while the pilot is off", async () => {
+    stubApi(() => Response.json({ state: "not_set_up" }))
+    open()
+    fireEvent.click(screen.getByRole("button", { name: "Pilot usage" }))
+    const notice = await screen.findByText("Pilot measurement has not been started on this server.")
+    expect(notice.getAttribute("role")).toBe("status")
+    expect(screen.queryByRole("button", { name: "Retry" })).toBeNull()
+    expect(screen.queryByText("Pilot analytics is unavailable for this account.", { exact: false })).toBeNull()
+  })
+
+  it("tells an account outside the pilot admins so, with Retry", async () => {
+    stubApi(() => Response.json({ state: "not_set_up" }),
+      () => Response.json({ message: "Pilot analytics is unavailable for this account." }, { status: 404 }))
+    open()
+    fireEvent.click(screen.getByRole("button", { name: "Pilot usage" }))
+    expect((await screen.findByText("Pilot analytics is unavailable for this account.", { exact: false })).getAttribute("role")).toBe("alert")
+    expect(screen.getByRole("button", { name: "Retry" })).toBeTruthy()
   })
 
   it("says the view is not set up when the pilot tables are missing", async () => {
