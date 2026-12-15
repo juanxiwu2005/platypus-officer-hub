@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { clearSettingsDrafts } from "../../components/settings/draftRecovery"
 import { clearAskChats } from "../../lib/askStorage"
 import { FOUNDER_START } from "../../onboarding/target"
@@ -48,7 +48,14 @@ export const CLUB_KEY = "platypus.server.club"
 const welcomeHash = "#/welcome/member/invitation"
 /** Replace the page address with the app's root without a history entry (no router is mounted on these screens). */
 const leaveForRoot = () => window.history.replaceState(window.history.state, "", `${window.location.pathname}${window.location.search}#/`)
-
+/** How long Sign out waits for the last changes to save before it asks. */
+const SIGN_OUT_WAIT_MS = 5_000
+async function settled(sync: { readonly busy: boolean }) {
+  const end = Date.now() + SIGN_OUT_WAIT_MS
+  while (sync.busy && Date.now() < end) await new Promise(resolve => setTimeout(resolve, 100))
+}
+// Loaded only when the question is asked, so the sign-in screens stay small.
+const ConfirmDialog = lazy(() => import("../../components/workflowLibrary/ConfirmDialog").then(m => ({ default: m.ConfirmDialog })))
 const openSeat = (seats: SeatsResponse, person: string | null | undefined) => person && seats.seats.some(s => s.personId === person) ? person : null
 /** The club's name and the account's role in it, from the account's own club (one club per account). */
 const seatOf = (snapshot: ClubSnapshot | null | undefined): { club: string | null; role: string | null } => {
@@ -69,7 +76,11 @@ export function ServerRoot({ auth }: { auth: Auth }) {
 
   const current = useRef<{ controller: AbortController; workspace?: WorkspaceData } | null>(null)
   const manualSignOut = useRef(false)
+  // Sign out while changes are still saving: waiting (one wait at a time), then asking whether to sign out anyway.
+  const waitingSignOut = useRef(false)
+  const [askSignOut, setAskSignOut] = useState(false)
   const invalidate = useCallback(() => {
+    setAskSignOut(false)
     current.current?.controller.abort()
     current.current?.workspace?.sync.stop()
     current.current = null
@@ -234,7 +245,16 @@ export function ServerRoot({ auth }: { auth: Auth }) {
     return () => { off(); invalidate() }
   }, [auth, begin, invalidate])
 
-  const signOut = useCallback(async () => {
+  /** `anyway`: the person confirmed signing out with changes that are not saved yet. */
+  const signOut = useCallback(async (anyway = false) => {
+    const sync = current.current?.workspace?.sync
+    if (!anyway && sync?.busy) {
+      if (waitingSignOut.current) return
+      waitingSignOut.current = true
+      try { await settled(sync) } finally { waitingSignOut.current = false }
+      // Still saving (for example while offline): stopping now would drop those changes, so ask first.
+      if (sync.busy && current.current?.workspace?.sync === sync) { setAskSignOut(true); return }
+    }
     const signal = nextOperation()
     clearSettingsDrafts()
     clearAskChats()
@@ -243,6 +263,8 @@ export function ServerRoot({ auth }: { auth: Auth }) {
     try {
       manualSignOut.current = true
       await auth.signOut()
+      // The next account starts at the root, not on the last page (for example founder setup). An invite link stays.
+      if (!inviteInAddress(window.location.hash)) leaveForRoot()
       if (!signal.aborted && inviteInAddress(window.location.hash)) void begin()
       else if (!signal.aborted) setPhase({ kind: "signin", error: null })
     } catch (e) { await failed(signal, e) }
@@ -305,11 +327,17 @@ export function ServerRoot({ auth }: { auth: Auth }) {
       try { await joinSeat(signal, phase.invite, phase.person, phase.email) }
       catch (e) { if (!signal.aborted) setPhase({ ...phase, error: shown(e) }) }
     }} />
-  return <phase.Workspace state={phase.state} sync={phase.sync} email={phase.email} importRequest={api.playbookImport} communityRequest={api.playbookCommunity} onSignOut={() => void signOut()}
-    onOtherClub={() => {
-      invalidate()
-      setPhase({ kind: "otherClub", email: phase.email, join: false })
-    }} />
+  return <>
+    <phase.Workspace state={phase.state} sync={phase.sync} email={phase.email} importRequest={api.playbookImport} communityRequest={api.playbookCommunity} onSignOut={() => void signOut()}
+      onOtherClub={() => {
+        invalidate()
+        setPhase({ kind: "otherClub", email: phase.email, join: false })
+      }} />
+    {askSignOut && <Suspense fallback={null}>
+      <ConfirmDialog title={c.account.unsavedTitle} message={c.account.unsavedSignOut} confirmLabel={c.account.signOut} danger
+        onConfirm={() => void signOut(true)} onCancel={() => setAskSignOut(false)} />
+    </Suspense>}
+  </>
 }
 
 function remember(clubId: string) { try { window.localStorage.setItem(CLUB_KEY, clubId) } catch { /* storage unavailable: the first club opens */ } }

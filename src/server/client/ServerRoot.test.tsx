@@ -22,7 +22,10 @@ vi.mock("./auth", () => ({ restorePage: () => {} }))
 
 vi.mock("./Workspace", () => ({
   createWorkspace: fake.finishWorkspace,
-  Workspace: () => <p>Test workspace is ready</p>,
+  Workspace: ({ onSignOut }: { onSignOut: () => void }) => <>
+    <p>Test workspace is ready</p>
+    <button type="button" onClick={onSignOut}>Mock sign out</button>
+  </>,
 }))
 
 const auth: Auth = {
@@ -312,6 +315,84 @@ describe("joining from an invite link", () => {
     await screen.findByText("Test workspace is ready")
     expect(window.localStorage.getItem(PENDING_JOIN_KEY)).toBeNull()
     expect(fetcher).not.toHaveBeenCalledWith("/api/club/join", expect.anything())
+  })
+})
+
+// Audit A04 and A06: Sign out stopped saving at once, and kept the last page (founder setup) for the next account.
+describe("signing out", () => {
+  const workspaceWith = (sync: { busy: boolean }) => {
+    const stop = vi.fn()
+    fake.finishWorkspace.mockReturnValue({ sync: Object.assign(sync, { onCreated: vi.fn(), stop }), state: {} } as never)
+    return stop
+  }
+
+  it("sign out waits for unsaved changes", async () => {
+    fake.start.mockResolvedValue(signedIn)
+    vi.stubGlobal("fetch", vi.fn(async () => boot({ clubId: "fictional-club" })))
+    const sync = { busy: true }
+    const stop = workspaceWith(sync)
+    render(<ServerRoot auth={auth} />)
+    await screen.findByText("Test workspace is ready")
+
+    // The change saves within the wait: sign-out goes ahead without a question.
+    fireEvent.click(screen.getByRole("button", { name: "Mock sign out" }))
+    await new Promise(resolve => setTimeout(resolve, 150))
+    expect(fake.signOut).not.toHaveBeenCalled()
+    expect(stop).not.toHaveBeenCalled()
+    sync.busy = false
+    await screen.findByTestId("sign-in-password")
+    expect(fake.signOut).toHaveBeenCalledOnce()
+    expect(screen.queryByRole("dialog")).toBeNull()
+  })
+
+  it("asks before signing out when changes are still not saved after the wait", async () => {
+    fake.start.mockResolvedValue(signedIn)
+    vi.stubGlobal("fetch", vi.fn(async () => boot({ clubId: "fictional-club" })))
+    const stop = workspaceWith({ busy: true })
+    render(<ServerRoot auth={auth} />)
+    await screen.findByText("Test workspace is ready")
+
+    const waitOut = async () => {
+      vi.useFakeTimers()
+      try {
+        fireEvent.click(screen.getByRole("button", { name: "Mock sign out" }))
+        await act(() => vi.advanceTimersByTimeAsync(5_200))
+      } finally { vi.useRealTimers() }
+      return screen.findByRole("dialog")
+    }
+
+    const dialog = await waitOut()
+    expect(dialog.textContent).toContain(c.account.unsavedSignOut)
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }))
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+    expect(fake.signOut).not.toHaveBeenCalled()
+    expect(stop).not.toHaveBeenCalled()
+    expect(screen.getByText("Test workspace is ready")).toBeTruthy()
+
+    await waitOut()
+    fireEvent.click(screen.getByRole("button", { name: c.account.signOut }))
+    await screen.findByTestId("sign-in-password")
+    expect(fake.signOut).toHaveBeenCalledOnce()
+    expect(stop).toHaveBeenCalled()
+  })
+
+  it("after sign-out the next account without a club sees Get started", async () => {
+    fake.start.mockResolvedValue(signedIn)
+    fake.signIn.mockResolvedValue({ ok: true })
+    vi.stubGlobal("fetch", vi.fn(async () => boot(null)))
+    workspaceWith({ busy: false })
+    window.history.replaceState(null, "", "/#/welcome/founder/name")
+
+    render(<ServerRoot auth={auth} />)
+    await screen.findByText("Test workspace is ready")
+    fireEvent.click(screen.getByRole("button", { name: "Mock sign out" }))
+    await screen.findByTestId("sign-in-password")
+    expect(window.location.hash).toBe("#/")
+
+    fireEvent.change(screen.getByLabelText(c.email), { target: { value: "second@example.test" } })
+    fireEvent.change(screen.getByLabelText(c.password), { target: { value: "fictional-test-password" } })
+    fireEvent.submit(screen.getByTestId("sign-in-password"))
+    await screen.findByTestId("start-choice")
   })
 })
 

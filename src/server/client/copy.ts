@@ -123,7 +123,12 @@ export const serverCopy = {
     create: "This account already belongs to a club. For now, an account can be in only one club. To start another club, sign out and use another email.",
     open: "Open my club",
   },
-  account: { signOut: "Sign out", label: "Signed in as {email}" },
+  account: {
+    signOut: "Sign out",
+    label: "Signed in as {email}",
+    unsavedTitle: "Sign out?",
+    unsavedSignOut: "Your last changes are not saved yet. Sign out anyway?",
+  },
   sync: {
     retrying: "Not saved yet. Reconnecting…",
     locked: "Not saved yet: this preview asks you to sign in to Netlify again. Reload the page to continue.",
