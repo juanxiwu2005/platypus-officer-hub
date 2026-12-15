@@ -13,7 +13,7 @@ import type { ApplicationPackage } from "../lib/preflight"
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import type { BudgetLineItem, ChangeSet, DemoState, Event, FundingAllocation, HandoverReading, LogEntry, Node, OnboardingChecklist, Phase, StepTemplate, WorkflowBranch, WorkflowTemplateDraft, WorkflowTeam } from "./types"
 import { countItems, sameChecklist, sanitizeChecklist } from "../lib/checklist"
-import { commandContext, isSmallOp, sanitizeOps } from "../lib/commands"
+import { commandContext, isSmallOp, sanitizeOps, TIERS } from "../lib/commands"
 import { assignedNotice, canApplyOp, canChangeEvent, canLead, createTasks, newObjects, sendTaskEmail, undoCreatedEvent, validateReview, type HumanInputs, type NewTask } from "./changeReview"
 import { assignTeamTaskError } from "./teamLeads"
 import { nudgeBlocked } from "../lib/nudges"
@@ -373,8 +373,40 @@ function restoreEventNodes(state: DemoState, eventId: string, nodes: Node[], bra
   return applySchedule({ ...state, events: state.events.map(e => e.id === eventId && branches !== undefined ? { ...e, workflowBranches: structuredClone(branches) } : e), nodes: [...state.nodes.filter(n => n.eventId !== eventId), ...restored] })
 }
 
+/** The longest `why` or `draftLink` a task keeps, like its instructions. */
+const NODE_TEXT_LIMIT = 1200
+const knownRole = (state: DemoState, id: unknown) => typeof id === "string" && state.roles.some(r => r.id === id)
+
+/**
+ * The fields updateNode copies as sent, checked here because the server runs this reducer for every member (E3): a wrong value is
+ * refused as a whole, not repaired. An owner, deadline or link the task already has may be sent back unchanged.
+ */
+function nodePatchAllowed(state: DemoState, node: Node, patch: Partial<NodePatch>): boolean {
+  if ("ownerId" in patch && patch.ownerId !== node.ownerId && patch.ownerId !== null
+    && !state.people.some(p => p.id === patch.ownerId && isOfficer(p))) return false
+  if ("clubDeadlineOverride" in patch && patch.clubDeadlineOverride !== node.clubDeadlineOverride && patch.clubDeadlineOverride !== null
+    && !(typeof patch.clubDeadlineOverride === "string" && validDate(patch.clubDeadlineOverride))) return false
+  if ("why" in patch && (typeof patch.why !== "string" || patch.why.length > NODE_TEXT_LIMIT)) return false
+  if ("draftLink" in patch && patch.draftLink !== null && (typeof patch.draftLink !== "string" || patch.draftLink.length > NODE_TEXT_LIMIT)) return false
+  if ("approverRoleId" in patch && patch.approverRoleId !== null && !knownRole(state, patch.approverRoleId)) return false
+  for (const field of ["consultedRoleIds", "informedRoleIds"] as const)
+    if (field in patch && !(Array.isArray(patch[field]) && patch[field]!.every(roleId => knownRole(state, roleId)))) return false
+  if ("dependsOn" in patch && !sameJson(patch.dependsOn, node.dependsOn)) {
+    const deps = patch.dependsOn
+    // Only steps of the same event (or other tasks with no event), never itself, and the steps must still have an order.
+    const group = state.nodes.filter(n => n.eventId === node.eventId)
+    if (!Array.isArray(deps) || deps.some(d => typeof d !== "string" || d === node.id || !group.some(n => n.id === d))) return false
+    if (topoOrder(group.map(n => n.id === node.id ? { ...n, dependsOn: deps } : n)).looped.length) return false
+  }
+  return true
+}
+
 function updateNode(state: DemoState, id: string, raw: NodePatch): DemoState {
   const patch = pick(raw, NODE_FIELDS)
+  const current = state.nodes.find(n => n.id === id)
+  if (current && !nodePatchAllowed(state, current, patch)) return state
+  if (patch.tier !== undefined && !(TIERS as readonly string[]).includes(patch.tier)) delete patch.tier
+  if (patch.dependsOn !== undefined) patch.dependsOn = [...new Set(patch.dependsOn)]
   if (patch.externalLinks !== undefined && !validTaskLinks(patch.externalLinks)) return state
   for (const field of ["instructions", "completionCriteria"] as const) if (patch[field] !== undefined) patch[field] = String(patch[field]).trim().slice(0, 1200)
   if (patch.title !== undefined) { const t = String(patch.title).trim().slice(0, 100); if (t) patch.title = t; else delete patch.title }
@@ -650,7 +682,14 @@ function baseReducer(state: DemoState, action: Action, server: boolean): DemoSta
       // Event Details stay open to every officer; date, name and headcount follow who may create events.
       const patch = pick(action.patch, canChangeEvent(state) ? ["date", "name", "headcount", "food", "details"] : ["details"])
       if (!Object.keys(patch).length) return state
-      if (patch.date !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(patch.date)) return state
+      // The same rules as Event Details (E7): a real calendar date, a 1–120 character name and 1 to 5,000 people.
+      if (patch.date !== undefined && !(typeof patch.date === "string" && validDate(patch.date))) return state
+      if (patch.name !== undefined) {
+        const name = typeof patch.name === "string" ? patch.name.trim() : ""
+        if (!name || name.length > 120) return state
+        patch.name = name
+      }
+      if (patch.headcount !== undefined && !(Number.isInteger(patch.headcount) && patch.headcount >= 1 && patch.headcount <= 5000)) return state
       if (patch.food !== undefined && !EVENT_FOODS.includes(patch.food)) return state
       if (patch.details !== undefined) patch.details = String(patch.details).slice(0, 5000) || undefined
       // Food is editable in Details (Juanxi 2026-12-02); its three checklist ticks follow it so "This event has" stays true.
