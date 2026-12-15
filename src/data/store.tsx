@@ -509,6 +509,19 @@ function coreReducer(state: DemoState, action: Action, server = false): DemoStat
     : action.type === "moveTask" && state.nodes.find(n => n.id === action.nodeId)?.status !== next.nodes.find(n => n.id === action.nodeId)?.status ? [action.nodeId] : []
   return afterReminderAction(state, next, actorId, updated)
 }
+/** The longest output id and report text kept, and how many unresolved reports one person may hold (S2: the club stays loadable). */
+export const REPORT_ID_LIMIT = 2000
+export const REPORT_TEXT_LIMIT = 2000
+export const OPEN_REPORT_LIMIT = 100
+/** "This is wrong": one report per output and person. Ids and text are cut to their limits, and the cut id is what deduplicates. */
+function reportOutput(state: DemoState, rawId: unknown, rawText: unknown): DemoState {
+  if (typeof rawId !== "string" || typeof rawText !== "string") return state
+  const outputId = rawId.slice(0, REPORT_ID_LIMIT)
+  const mine = state.feedback.filter(f => f.reportedBy === state.viewerId)
+  if (mine.some(f => f.outputId === outputId) || mine.filter(f => !f.resolved).length >= OPEN_REPORT_LIMIT) return state
+  const id = `report:${nextCounter(state.feedback.map(f => f.id), /^report:(\d+)/)}`
+  return { ...state, feedback: [...state.feedback, { id, outputId, text: rawText.slice(0, REPORT_TEXT_LIMIT), reportedBy: state.viewerId, on: state.today, resolved: false }] }
+}
 /**
  * What someone who is not a current officer may do while viewed as (D-3a): a next officer who has not taken the role yet (or a former officer)
  * reads, works through their own handoff steps and switches view, but cannot claim, create or change tasks, contacts, events or settings.
@@ -531,7 +544,7 @@ function baseReducer(state: DemoState, action: Action, server: boolean): DemoSta
     // Learning path (option B): everyone studies, a next officer before they take the role included; only their own entry changes.
     case "learnAction": return changeLearning(state, action.action, state.viewerId)
     case "roleChange": return changeRole(state,action.change)
-    case "reportOutput": return state.feedback.some(f=>f.outputId===action.outputId&&f.reportedBy===state.viewerId)?state:{...state,feedback:[...state.feedback,{id:`report:${nextCounter(state.feedback.map(f=>f.id),/^report:(\d+)/)}`,outputId:action.outputId.slice(0,20000),text:action.text.slice(0,10000),reportedBy:state.viewerId,on:state.today,resolved:false}]}
+    case "reportOutput": return reportOutput(state, action.outputId, action.text)
     case "resolveReport":return can(state,"reports.review")?{...state,feedback:state.feedback.map(f=>f.id===action.id?{...f,resolved:true}:f)}:state
     case "contacted":
     case "contactCadence": {
