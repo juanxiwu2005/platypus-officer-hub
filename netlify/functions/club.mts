@@ -8,7 +8,8 @@ import { MAX_FILE_BYTES } from "../../src/taskDetails/data.ts"
 import { handleTaskFile } from "../../src/server/taskFiles.ts"
 import { boundedBody } from "../lib/playbookImportStorage.mts"
 import { supabaseTaskFiles } from "../lib/taskFileStorage.mts"
-import { assignmentEmailConfig } from "../lib/assignmentEmail.mts"
+import { assignmentEmailConfig, mailConfig } from "../lib/assignmentEmail.mts"
+import { testClubsOnly } from "../lib/reminderEmail.mts"
 import { sendHandoverInvitation } from "../lib/handoverMail.mts"
 
 /**
@@ -57,8 +58,13 @@ export default async (req: Request, context?: Context) => {
     // Handover invitations use the same switch and test limits as assignment email (Juanxi 2026-12-12: one setting for every
     // email; PLATYPUS_MAIL_ALLOWLIST limits sending while testing, production drops it). No separate handover variable.
     const handoverMail = assignmentEmailConfig()
-    const db = supabaseClubDb(config, { testTools: testTools || assignmentEmail || !!handoverMail })
+    // The daily reminder worker's switch: snapshots say whether it emails this club, so the app never promises automatic email
+    // that this deployment does not send.
+    const reminderMail = mailConfig("PLATYPUS_REMINDER_EMAIL")
+    // Every switch that depends on clubs.is_test reads it (member switching is allowed only in test clubs).
+    const db = supabaseClubDb(config, { testTools: testTools || testViewAs || assignmentEmail || !!handoverMail || !!reminderMail })
     db.assignmentEmail = assignmentEmail
+    db.reminderEmail = reminderMail ? { testClubsOnly: testClubsOnly(reminderMail) } : undefined
     if (handoverMail) db.sendHandoverMail = request => sendHandoverInvitation(config, handoverMail, request)
     db.taskFileUploads = process.env[TASK_FILES_ENV] === "on"
     if (db.taskFileUploads || process.env[TASK_FILE_READS_ENV] === "on") db.taskFiles = supabaseTaskFiles(config)

@@ -43,6 +43,7 @@ const setup = (): Extract<Action, { type: "completeSetup" }> => ({ type: "comple
 class FakeDb implements ClubDb {
   taskFiles?: TaskFilesDb
   assignmentEmail?: boolean
+  reminderEmail?: { testClubsOnly: boolean }
   taskFileUploads?: boolean
   clubs = new Map<string, ClubRow>()
   audits: { clubId: string; note: AuditNote | TestAuditNote }[] = []
@@ -793,6 +794,55 @@ describe("club API", () => {
   })
 })
 
+describe("reminder email and club size", () => {
+  const reminderFlag = async (db: FakeDb, clubId: string, query: Record<string, string> = {}, flag?: boolean) => {
+    const loaded = (await call(db, "load", "t-pres", undefined, { club: clubId, ...query }, NOW, flag, flag)).body as LoadResponse
+    if (!("snapshot" in loaded)) throw new Error("expected a snapshot")
+    return loaded.snapshot.reminderEmail
+  }
+
+  it("snapshot reports reminderEmail only when the worker handles this club", async () => {
+    const { db, clubId } = await withClub()
+    await call(db, "join", "t-emery", { invite: INVITE, person: "p-c-doe" })
+    // Flag absent: this deployment sends no automatic reminder email.
+    expect(await reminderFlag(db, clubId)).toBeUndefined()
+    // Flag with an allowlist (the Preview run) handles only test clubs.
+    db.reminderEmail = { testClubsOnly: true }
+    expect(await reminderFlag(db, clubId)).toBeUndefined()
+    db.clubs.get(clubId)!.is_test = true
+    expect(await reminderFlag(db, clubId)).toBe(true)
+    // Flag without an allowlist (the production run) handles only real clubs.
+    db.reminderEmail = { testClubsOnly: false }
+    expect(await reminderFlag(db, clubId)).toBeUndefined()
+    db.clubs.get(clubId)!.is_test = false
+    expect(await reminderFlag(db, clubId)).toBe(true)
+    // While acting as another member the flag is never reported.
+    db.reminderEmail = { testClubsOnly: true }
+    db.clubs.get(clubId)!.is_test = true
+    expect(await reminderFlag(db, clubId, { actAs: "p-c-doe" }, true)).toBeUndefined()
+  })
+
+  it("refuses a change that grows the club past the size cap; a shrinking change still saves", async () => {
+    const { db, clubId } = await withClub()
+    const row = db.clubs.get(clubId)!
+    const rename = (name: string): Action => ({ type: "saveClubProfile", profile: { name } })
+    // Fill the club to just under the cap, so a longer name grows it past.
+    const base = JSON.stringify({ ...row.state, padding: "" }).length
+    row.state = { ...row.state, padding: "x".repeat(2_500_000 - base - 5) } as DemoState
+    const grow = await call(db, "actions", "t-pres", { clubId, actions: [rename("Fictional Robotics Guild of the Long Name")] })
+    expect(grow).toMatchObject({ status: 400, body: { reason: "invalid" } })
+    expect(db.clubs.get(clubId)!.version).toBe(1)
+    expect(db.writes).toBe(0)
+    // A club already over the cap can still shrink.
+    row.state = { ...row.state, padding: "x".repeat(2_500_100 - base) } as DemoState
+    const shrink = await call(db, "actions", "t-pres", { clubId, actions: [rename("Guild")] })
+    expect(shrink).toMatchObject({ status: 200, body: { refused: [] } })
+    expect(db.clubs.get(clubId)!).toMatchObject({ version: 2, name: "Guild" })
+    // Loads keep working for an oversized club.
+    expect((await call(db, "load", "t-pres", undefined, { club: clubId })).status).toBe(200)
+  })
+})
+
 describe("Give points through the club API", () => {
   it("saves a cheer with a long enough note for the sender and shows it to the recipient", async () => {
     const { db, clubId } = await withClub()
@@ -898,9 +948,15 @@ describe("test-mode member switching", () => {
     const me = state.people.find(p => p.id === personId)!
     return { type: "saveProfile", personId, patch: { ...me, name } }
   }
+  /** Member switching works only in a club marked is_test (F-02): real clubs share the database with every preview. */
+  async function withTestClub() {
+    const made = await withClub()
+    made.db.clubs.get(made.clubId)!.is_test = true
+    return made
+  }
 
   it("is off by default: an act-as request is refused for actions and ignored for load", async () => {
-    const { db, clubId } = await withClub()
+    const { db, clubId } = await withTestClub()
     const club = db.clubs.get(clubId)!.state
     const r = await call(db, "actions", "t-pres", { clubId, actions: [{ type: "setAi", enabled: false }], actAs: "p-c-doe" })
     expect(r).toMatchObject({ status: 400, body: { reason: "invalid" } })
@@ -913,7 +969,7 @@ describe("test-mode member switching", () => {
   })
 
   it("tells the president it is allowed only when the server flag is on", async () => {
-    const { db, clubId } = await withClub()
+    const { db, clubId } = await withTestClub()
     const on = (await asTest(db, "load", "t-pres", undefined, { club: clubId })).body as LoadResponse
     expect("snapshot" in on && on.snapshot.testViewAs).toBe(true)
     const off = (await call(db, "load", "t-pres", undefined, { club: clubId })).body as LoadResponse
@@ -921,7 +977,7 @@ describe("test-mode member switching", () => {
   })
 
   it("with the flag on, lets the president act as a member, under that member's own permission rules", async () => {
-    const { db, clubId } = await withClub()
+    const { db, clubId } = await withTestClub()
     await call(db, "join", "t-emery", { invite: INVITE, person: "p-c-doe" })
     const club = db.clubs.get(clubId)!.state
     const loaded = (await asTest(db, "load", "t-pres", undefined, { club: clubId, actAs: "p-c-doe" })).body as LoadResponse
@@ -942,7 +998,7 @@ describe("test-mode member switching", () => {
   })
 
   it("with the flag on, refuses a member whose seat is not the president", async () => {
-    const { db, clubId } = await withClub()
+    const { db, clubId } = await withTestClub()
     await call(db, "join", "t-emery", { invite: INVITE, person: "p-c-doe" })
     const r = await asTest(db, "actions", "t-emery", { clubId, actions: [{ type: "setAi", enabled: false }], actAs: "p-c-pres" })
     expect(r).toMatchObject({ status: 400, body: { reason: "invalid" } })
@@ -954,7 +1010,7 @@ describe("test-mode member switching", () => {
   })
 
   it("with the flag on, refuses a person who is not in this club", async () => {
-    const { db, clubId } = await withClub()
+    const { db, clubId } = await withTestClub()
     const other = { ...setup(), draft: draft(seedDemo(undefined, "v2"), "o"), inviteCode: "87654321-4321-4321-4321-cba987654321" }
     await call(db, "create", "t-other", { action: other })
     expect([...db.clubs.values()].some(c => c.state.people.some(p => p.id === "p-o-doe"))).toBe(true)
@@ -964,6 +1020,23 @@ describe("test-mode member switching", () => {
     expect(db.clubs.get(clubId)!.version).toBe(1)
     const loaded = (await asTest(db, "load", "t-pres", undefined, { club: clubId, actAs: "p-o-doe" })).body as LoadResponse
     expect("snapshot" in loaded && loaded.snapshot.state.viewerId).toBe("p-c-pres")
+  })
+
+  it("legacy view-as is refused in a club that is not is_test", async () => {
+    const { db, clubId } = await withClub()
+    await call(db, "join", "t-emery", { invite: INVITE, person: "p-c-doe" })
+    expect(db.clubs.get(clubId)!.is_test).toBeUndefined()
+    const loaded = (await asTest(db, "load", "t-pres", undefined, { club: clubId, actAs: "p-c-doe" })).body as LoadResponse
+    expect("snapshot" in loaded && loaded.snapshot.state.viewerId).toBe("p-c-pres")
+    expect("snapshot" in loaded && loaded.snapshot).not.toHaveProperty("actingAs")
+    expect("snapshot" in loaded && loaded.snapshot).not.toHaveProperty("testViewAs")
+    const r = await asTest(db, "actions", "t-pres", { clubId, actions: [{ type: "setAi", enabled: false }], actAs: "p-c-doe" })
+    expect(r).toMatchObject({ status: 400, body: { reason: "invalid" } })
+    expect(db.clubs.get(clubId)!.version).toBe(1)
+    // The test tools switch does not allow it in a real club either.
+    const withTools = (await call(db, "load", "t-pres", undefined, { club: clubId, actAs: "p-c-doe" }, NOW, false, true)).body as LoadResponse
+    expect("snapshot" in withTools && withTools.snapshot.state.viewerId).toBe("p-c-pres")
+    expect((await call(db, "actions", "t-pres", { clubId, actions: [{ type: "setAi", enabled: false }], actAs: "p-c-doe" }, undefined, NOW, true, true)).status).toBe(400)
   })
 })
 
