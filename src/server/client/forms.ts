@@ -48,22 +48,29 @@ export const joinHash = (i: Invite): string => `#/join?invite=${encodeURICompone
 
 /**
  * The seat a person chose before they had an account. Kept in localStorage beside RETURN_KEY so it survives the email
- * confirmation round trip; the join completes after the next sign-in, then the key is removed.
+ * confirmation round trip; the join completes after the next sign-in, then the key is removed. A record carries the time it was
+ * saved and is dropped after PENDING_JOIN_MS, so a seat picked on a shared computer does not wait there for the next account.
  */
 export const PENDING_JOIN_KEY = "platypus.server.pendingJoin"
+export const PENDING_JOIN_MS = 24 * 60 * 60 * 1_000
 
 type Store = Pick<Storage, "getItem" | "setItem" | "removeItem">
 const local = (): Store | null => { try { return window.localStorage } catch { return null } }
 
-export function savePendingJoin(join: { invite: string; person: string }, store: Store | null = local()) {
-  try { store?.setItem(PENDING_JOIN_KEY, JSON.stringify({ invite: join.invite, person: join.person })) } catch { /* storage unavailable: the person picks again */ }
+export function savePendingJoin(join: { invite: string; person: string }, store: Store | null = local(), now = Date.now()) {
+  try { store?.setItem(PENDING_JOIN_KEY, JSON.stringify({ invite: join.invite, person: join.person, savedAt: now })) } catch { /* storage unavailable: the person picks again */ }
 }
 
-export function readPendingJoin(store: Store | null = local()): { invite: string; person: string } | null {
+/** The saved seat, or null. A record without a save time (saved before 2026-12-15) or older than a day is removed. */
+export function readPendingJoin(store: Store | null = local(), now = Date.now()): { invite: string; person: string } | null {
   try {
     const raw = store?.getItem(PENDING_JOIN_KEY)
     if (!raw) return null
-    const v = JSON.parse(raw) as { invite?: unknown; person?: unknown }
+    const v = JSON.parse(raw) as { invite?: unknown; person?: unknown; savedAt?: unknown } | null
+    if (typeof v?.savedAt !== "number" || !Number.isFinite(v.savedAt) || now - v.savedAt > PENDING_JOIN_MS || v.savedAt > now + 60_000) {
+      if (v) clearPendingJoin(store)
+      return null
+    }
     return typeof v.invite === "string" && UUID.test(v.invite) && typeof v.person === "string" && v.person && v.person.length <= 100 ? { invite: v.invite, person: v.person } : null
   } catch { return null }
 }

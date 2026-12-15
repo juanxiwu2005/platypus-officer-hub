@@ -18,7 +18,8 @@ import type { WorkspaceData } from "./Workspace"
  * its store talks to the server through ClubSync.
  *
  * An invite link opened while signed out shows the club's open seats first; the chosen seat is kept (PENDING_JOIN_KEY) through
- * sign-up and the email confirmation, and the join completes at the next signed-in start.
+ * sign-up and the email confirmation, and the join completes at the next signed-in start from that link. A saved seat found
+ * without its link in the address (another person may have picked it on this computer) is shown, never claimed silently.
  */
 type JoinPhase = { kind: "join"; invite: string; seats: SeatsResponse; person: string | null; error: string | null; signedIn: boolean; email: string | null }
 type SignInPhase = { kind: "signin"; error: string | null; view?: AccountView; seat?: JoinPhase; attempt?: number }
@@ -30,7 +31,8 @@ type Phase =
   | { kind: "policy"; email: string | null }
   | { kind: "choose"; email: string | null }
   | JoinPhase
-  | { kind: "failed"; message: string; reload?: boolean }
+  /** `home`: the invite link is not valid; the button leaves the link and continues to sign-in or the account's own club. */
+  | { kind: "failed"; message: string; reload?: boolean; home?: boolean }
   /** One club per account: joining (`join`) or creating another club was refused because this account already has one. */
   | { kind: "otherClub"; email: string | null; join: boolean }
   /**
@@ -44,6 +46,9 @@ type Phase =
 export const CLUB_KEY = "platypus.server.club"
 
 const welcomeHash = "#/welcome/member/invitation"
+/** Replace the page address with the app's root without a history entry (no router is mounted on these screens). */
+const leaveForRoot = () => window.history.replaceState(window.history.state, "", `${window.location.pathname}${window.location.search}#/`)
+
 const openSeat = (seats: SeatsResponse, person: string | null | undefined) => person && seats.seats.some(s => s.personId === person) ? person : null
 /** The club's name and the account's role in it, from the account's own club (one club per account). */
 const seatOf = (snapshot: ClubSnapshot | null | undefined): { club: string | null; role: string | null } => {
@@ -120,7 +125,9 @@ export function ServerRoot({ auth }: { auth: Auth }) {
           if (!signal.aborted) setPhase({ kind: "join", invite, seats, person: openSeat(seats, person),
             error: "This account could not claim the selected seat. Sign in with the email address that received the invitation.", signedIn: true, email })
         } catch (seatError) {
-          if (!signal.aborted) setPhase({ kind: "failed", message: seatError instanceof ClubApiError && seatError.reason === "invalid" ? c.join.invalid : shown(seatError) })
+          if (signal.aborted) return
+          if (seatError instanceof ClubApiError && seatError.reason === "invalid") setPhase({ kind: "failed", message: c.join.invalid, home: true })
+          else setPhase({ kind: "failed", message: shown(seatError) })
         }
         return
       }
@@ -139,7 +146,8 @@ export function ServerRoot({ auth }: { auth: Auth }) {
     }
     if (e instanceof ClubApiError && e.reason === "not_member") clearSettingsDrafts()
     if (e instanceof ClubApiError && e.reason === "invalid" && inviteInAddress(window.location.hash)) {
-      setPhase({ kind: "failed", message: c.join.invalid })
+      // Before 2026-12-15 the only button was Try again, which opened the same link and failed again.
+      setPhase({ kind: "failed", message: c.join.invalid, home: true })
       return
     }
     // The preview site's own sign-in lapsed: only reloading the page unlocks it, and the Platypus session stays.
@@ -156,7 +164,9 @@ export function ServerRoot({ auth }: { auth: Auth }) {
       if (session.signedIn && session.policyVersion !== PRIVACY_POLICY_VERSION) { setPhase({ kind: "policy", email: session.email }); return }
       if (session.signedIn) restorePage()
       const address = inviteInAddress(window.location.hash)
-      const pending = readPendingJoin()
+      let pending = readPendingJoin()
+      // A seat saved for another invite does not belong to this link.
+      if (pending && address && address.invite !== pending.invite) { clearPendingJoin(); pending = null }
       if (!session.signedIn) {
         clearSettingsDrafts()
         if (account) {
@@ -173,8 +183,23 @@ export function ServerRoot({ auth }: { auth: Auth }) {
         setPhase({ kind: "signin", error: session.linkError })
         return
       }
-      // A seat chosen before signing up survives email confirmation and is claimed when the account signs in.
-      if (pending && (!address || address.invite === pending.invite)) { await joinSeat(signal, pending.invite, pending.person, session.email); return }
+      // A seat chosen before signing up survives email confirmation and is claimed when the account signs in from that link (the
+      // confirmation link always carries the invite).
+      if (pending && address) { await joinSeat(signal, pending.invite, pending.person, session.email); return }
+      // Without the link in the address the saved seat may be another visitor's on a shared computer: show it, and the person
+      // presses Join (or Back, which forgets it). Before 2026-12-15 it was claimed for whichever account signed in next.
+      if (pending) {
+        const seats = await api.seats(pending.invite, signal).catch((e: unknown) => {
+          if (e instanceof ClubApiError && e.reason === "invalid") return null
+          throw e
+        })
+        if (signal.aborted) return
+        if (seats) {
+          setPhase({ kind: "join", invite: pending.invite, seats, person: openSeat(seats, pending.person), error: null, signedIn: true, email: session.email })
+          return
+        }
+        clearPendingJoin()
+      }
       if (address) {
         const seats = await api.seats(address.invite, signal)
         if (!signal.aborted) setPhase({ kind: "join", invite: address.invite, seats, person: openSeat(seats, address.person), error: null, signedIn: true, email: session.email })
@@ -227,7 +252,11 @@ export function ServerRoot({ auth }: { auth: Auth }) {
   if (phase.kind === "starting") return <AuthLayout title={c.loading}><span className="spin" role="status" aria-label={c.loading} /></AuthLayout>
   if (phase.kind === "failed") return <AuthLayout title={c.failedTitle}>
     <p role="alert" className="server-lead">{phase.message}</p>
-    <button type="button" className="btn btn-primary server-submit" onClick={() => { if (phase.reload) window.location.reload(); else void begin() }}>{phase.reload ? c.sync.reload : c.retry}</button>
+    <button type="button" className="btn btn-primary server-submit" onClick={() => {
+      if (phase.reload) window.location.reload()
+      else if (phase.home) { leaveForRoot(); clearPendingJoin(); void begin() }
+      else void begin()
+    }}>{phase.reload ? c.sync.reload : phase.home ? c.join.continueHome : c.retry}</button>
   </AuthLayout>
   if (phase.kind === "otherClub") return <OneClub email={phase.email} join={phase.join} onSignOut={() => void signOut()}
     onOpen={() => { window.location.hash = "#/"; void begin() }} />
@@ -255,8 +284,14 @@ export function ServerRoot({ auth }: { auth: Auth }) {
     onJoin={invite => { window.location.hash = joinHash(invite); void begin() }} />
   if (phase.kind === "join") return <JoinSeats seats={phase.seats} person={phase.person} error={phase.error} signedIn={phase.signedIn} email={phase.email}
     onPick={person => setPhase({ ...phase, person, error: null })}
-    onSkip={() => { window.location.hash = "#/"; void begin() }}
+    onSkip={() => { clearPendingJoin(); window.location.hash = "#/"; void begin() }}
     onSignOut={() => void signOut()}
+    onSignIn={() => {
+      // An officer who already joined signs in without picking a seat; the link leaves the address so the club opens next.
+      clearPendingJoin()
+      leaveForRoot()
+      setPhase({ kind: "signin", error: null })
+    }}
     onContinue={async () => {
       if (!phase.person) return
       if (!phase.signedIn) {

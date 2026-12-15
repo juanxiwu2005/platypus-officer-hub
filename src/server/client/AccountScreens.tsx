@@ -327,17 +327,22 @@ export function AlreadyMember({ email, club, role, onOpen, onSignOut }: { email:
   </AuthLayout>
 }
 
-/** An invite link: the club's name and its open officer seats. Signed out, Continue leads to the account screens. */
-export function JoinSeats({ seats, person, error, signedIn, email, onPick, onContinue, onSkip, onSignOut }: {
+/**
+ * An invite link: the club's name and its open officer seats. Signed out, Continue leads to the account screens, and an officer
+ * who already joined (for example on another device) signs in from the quiet link without picking a seat again.
+ */
+export function JoinSeats({ seats, person, error, signedIn, email, onPick, onContinue, onSkip, onSignOut, onSignIn }: {
   seats: SeatsResponse; person: string | null; error: string | null; signedIn: boolean; email: string | null
-  onPick: (person: string) => void; onContinue: () => Promise<void>; onSkip: () => void; onSignOut: () => void
+  onPick: (person: string) => void; onContinue: () => Promise<void>; onSkip: () => void; onSignOut: () => void; onSignIn: () => void
 }) {
   const [busy, setBusy] = useState(false)
   const [missing, setMissing] = useState(false)
   const below = signedIn ? <SignedInAs email={email} onSignOut={onSignOut} /> : undefined
+  const signIn = signedIn ? null : <div className="server-links"><Quiet onClick={onSignIn} testId="join-sign-in">{c.join.haveAccount}</Quiet></div>
   if (!seats.seats.length) return <AuthLayout title={fill(c.join.title, { club: seats.club })} below={below}>
     <p className="server-lead">{c.join.none}</p>
     {signedIn && <button type="button" className="btn server-submit" onClick={onSkip}>{c.join.open}</button>}
+    {signIn}
   </AuthLayout>
   return <AuthLayout title={fill(c.join.title, { club: seats.club })} below={below} wide>
     <form noValidate className="server-form" data-testid="join" onSubmit={async e => {
@@ -356,6 +361,7 @@ export function JoinSeats({ seats, person, error, signedIn, email, onPick, onCon
       <Problem text={error} />
       <Submit busy={busy} label={signedIn ? c.join.join : c.join.continue} />
       {signedIn && <div className="server-links"><Quiet onClick={onSkip} testId="join-back">{c.start.back}</Quiet></div>}
+      {signIn}
     </form>
   </AuthLayout>
 }

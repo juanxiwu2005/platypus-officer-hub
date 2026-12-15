@@ -105,6 +105,8 @@ export const serverCopy = {
     invalid: "This invite link is not valid. Ask your president for a new one.",
     open: "Open my club",
     pick: "Choose your position.",
+    continueHome: "Continue to Platypus",
+    haveAccount: "Already joined? Sign in",
   },
   alreadyMember: {
     title: "You're already in {club}",
