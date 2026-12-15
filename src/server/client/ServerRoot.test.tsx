@@ -246,6 +246,24 @@ describe("joining from an invite link", () => {
     expect(screen.getByRole("radio", { name: /Vice President/ })).toBeTruthy()
   })
 
+  // Owner decision O-1: a seat saved for another email shows why, keeps the seat chosen, and offers signing out.
+  it("tells an account whose email differs from the seat's saved email which email to use", async () => {
+    fake.start.mockResolvedValue(signedIn)
+    pendingSeat()
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => url === "/api/club/join"
+      ? json({ ok: false, reason: "seat_email", message: "Server wording." }, 403)
+      : url.startsWith("/api/club/seats") ? json(seats) : json({ ok: false }, 500)))
+
+    render(<ServerRoot auth={auth} />)
+
+    expect((await screen.findByRole("alert")).textContent).toBe(c.join.seatEmail)
+    expect(c.join.seatEmail).toBe("This seat is saved for a different email. Sign in with the email your president added for you, or ask your president to update it.")
+    expect((screen.getByRole("radio", { name: /Vice President/ }) as HTMLInputElement).checked).toBe(true)
+    expect(fake.finishWorkspace).not.toHaveBeenCalled()
+    expect(window.localStorage.getItem(PENDING_JOIN_KEY)).toBeNull()
+    expect(window.location.hash).toContain(`#/join?invite=${INVITE}`)
+  })
+
   // Audit A01: an incoming officer reopening a used handover link, signed in or not, saw "not valid" with only Try again.
   it("an invalid invite link leads into Platypus, signed in and signed out", async () => {
     fake.start.mockResolvedValue(signedIn)

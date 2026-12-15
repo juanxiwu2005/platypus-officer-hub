@@ -103,6 +103,7 @@ export const serverCopy = {
     change: "Change",
     none: "Every officer seat in this club is taken. Ask your president for help.",
     invalid: "This invite link is not valid. Ask your president for a new one.",
+    seatEmail: "This seat is saved for a different email. Sign in with the email your president added for you, or ask your president to update it.",
     open: "Open my club",
     pick: "Choose your position.",
     continueHome: "Continue to Platypus",

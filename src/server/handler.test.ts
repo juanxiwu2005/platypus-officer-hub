@@ -359,6 +359,57 @@ describe("club API", () => {
     expect((await call(db, "me", "t-casey")).body).toMatchObject({ clubs: [{ clubId, personId: "p-c-vpf", isAdmin: false }] })
   })
 
+  describe("club invite and a seat's saved email (owner decision O-1)", () => {
+    /** A club whose Vice President of Finance seat is saved with a real-looking (fictional) operational email. */
+    async function savedSeat(email = "casey.ito@fictional-guild.org") {
+      const { db, clubId } = await withClub()
+      const row = db.clubs.get(clubId)!
+      row.state = { ...row.state, people: row.state.people.map(p => p.id === "p-c-vpf" ? { ...p, email } : p) }
+      const verified: Record<string, string> = { casey: "casey.ito@fictional-guild.org", stranger: "someone.else@fictional-guild.org", upper: "  Casey.Ito@Fictional-Guild.ORG " }
+      const fromToken = db.userFromToken.bind(db)
+      db.userFromToken = async token => { const user = await fromToken(token); return user && { ...user, verifiedEmail: verified[user.id] ?? null } }
+      return { db, clubId }
+    }
+
+    it("lets the account whose verified email matches claim the seat", async () => {
+      const { db, clubId } = await savedSeat()
+      const joined = await call(db, "join", "t-casey", { invite: INVITE, person: "p-c-vpf" })
+      expect(joined.status).toBe(200)
+      expect((await call(db, "me", "t-casey")).body).toMatchObject({ clubs: [{ clubId, personId: "p-c-vpf" }] })
+    })
+
+    it("club invite refuses a seat whose saved email differs from the verified sign-in", async () => {
+      const { db } = await savedSeat()
+      const refused = await call(db, "join", "t-stranger", { invite: INVITE, person: "p-c-vpf" })
+      expect(refused.status).toBe(403)
+      expect(refused.body).toEqual({ ok: false, reason: "seat_email",
+        message: "This seat is saved for a different email. Sign in with the email your president added for you, or ask your president to update it." })
+      // An account with no confirmed email is refused too, and nothing was claimed: the right person still joins.
+      expect((await call(db, "join", "t-unconfirmed", { invite: INVITE, person: "p-c-vpf" })).body).toMatchObject({ reason: "seat_email" })
+      expect(db.members.some(m => m.person_id === "p-c-vpf")).toBe(false)
+      expect((await call(db, "seats", null, undefined, { invite: INVITE })).body).toMatchObject({ seats: expect.arrayContaining([expect.objectContaining({ personId: "p-c-vpf" })]) })
+      expect((await call(db, "join", "t-casey", { invite: INVITE, person: "p-c-vpf" })).status).toBe(200)
+    })
+
+    it("compares the saved and verified emails trimmed and in any case", async () => {
+      const { db } = await savedSeat("  CASEY.ITO@fictional-guild.org")
+      expect((await call(db, "join", "t-upper", { invite: INVITE, person: "p-c-vpf" })).status).toBe(200)
+    })
+
+    it("keeps a seat saved without an email, or with a reserved example address, first-come", async () => {
+      for (const email of ["", "casey.ito@example.org"]) {
+        const { db } = await savedSeat(email)
+        expect((await call(db, "join", "t-stranger", { invite: INVITE, person: "p-c-vpf" })).status).toBe(200)
+      }
+    })
+
+    it("still answers already_member to an account that is already in the club", async () => {
+      const { db } = await savedSeat()
+      expect((await call(db, "join", "t-stranger", { invite: INVITE, person: "p-c-doe" })).status).toBe(200)
+      expect((await call(db, "join", "t-stranger", { invite: INVITE, person: "p-c-vpf" })).body).toMatchObject({ reason: "already_member" })
+    })
+  })
+
   it("returns the joined member's current projection after a concurrent role change", async () => {
     const { db, clubId } = await withClub()
     const lookup = db.clubByInvite.bind(db)

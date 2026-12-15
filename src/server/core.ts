@@ -12,6 +12,7 @@ import type { TaskAttachment } from "../taskDetails/contracts"
 import { taskWork } from "../taskDetails/data"
 import { getWorkflowTemplate, withStandardTemplateName, workflowDraftHead } from "../data/workflowTemplates"
 import { validDate } from "../lib/commands"
+import { operationalEmail } from "../lib/operationalEmail"
 import { daysBetween } from "../lib/dates"
 import { sameJson, stableJson } from "../lib/sameJson"
 import { reminderActionEligible, stampAutomaticActivation } from "../reminders/activation"
@@ -236,6 +237,16 @@ export function personalize(state: DemoState, personId: string, ownerId: string 
 export function claimableSeat(state: DemoState, personId: string): boolean {
   const person = state.people.find(p => p.id === personId)
   return Boolean(person && isOfficer(person))
+}
+
+/**
+ * Whether an account with this verified sign-in email may claim `personId` through the club-wide invite (owner decision O-1,
+ * 2026-12-15). A seat saved with a real operational email needs the same address (trimmed, any case); a seat saved without one,
+ * or with a reserved example address, stays first-come.
+ */
+export function seatEmailMatches(state: DemoState, personId: string, verifiedEmail: string | null | undefined): boolean {
+  const saved = operationalEmail(state.people.find(p => p.id === personId)?.email)
+  return !saved || verifiedEmail?.trim().toLowerCase() === saved
 }
 
 export type NewClub = { ok: true; state: DemoState; personId: string; name: string; invite: string } | { ok: false }

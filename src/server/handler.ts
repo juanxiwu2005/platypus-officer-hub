@@ -6,7 +6,7 @@ import { mayManageHandover } from "../lib/handoverSteps"
 import { operationalEmail } from "../lib/operationalEmail"
 import type { TestToolKind } from "../data/store"
 import type { ActionsResponse, BootstrapResponse, ClubError, ClubErrorReason, ClubSnapshot, LoadResponse, MeResponse, SeatsResponse, TestToolResponse } from "./contract"
-import { actorFor, applyForPerson, catchUpToday, claimableSeat, dateIn, DEFAULT_TIME_ZONE, mayTestViewAs, mayUseTestTools, moveClubClock, newClub, personalize, rebuildClub, validActions, type Actor, type TestGate } from "./core"
+import { actorFor, applyForPerson, catchUpToday, claimableSeat, dateIn, DEFAULT_TIME_ZONE, mayTestViewAs, mayUseTestTools, moveClubClock, newClub, personalize, rebuildClub, seatEmailMatches, validActions, type Actor, type TestGate } from "./core"
 import type { SubmissionHistoryFile, SubmissionHistoryPage } from "../taskDetails/contracts"
 import { validAttachment } from "../taskDetails/data"
 import { fallbackHistorySource, HISTORY_PAGE_SIZE, historyAuthority, memberReadScope, parseHistoryRead, type HistoryRead, type HistorySource } from "./taskSubmissionHistory"
@@ -134,7 +134,8 @@ const MESSAGES: Record<ClubErrorReason, string> = {
   signin: "Sign in again to continue.",
   not_member: "You are not a member of this club.",
   invalid: "This request was not valid.",
-  seat_taken: "Someone has already joined as this officer. Ask your president for a new invite.",
+  seat_taken: "Someone has already joined as this officer. Ask your president to contact the Platypus team.",
+  seat_email: "This seat is saved for a different email. Sign in with the email your president added for you, or ask your president to update it.",
   already_member: "You are already a member of this club.",
   already_in_other_club: "This account already belongs to a club. For now, an account can be in only one club.",
   busy: "The club changed while saving. Try again.",
@@ -143,7 +144,7 @@ const MESSAGES: Record<ClubErrorReason, string> = {
   unavailable: "The club could not be reached. Try again in a moment.",
   not_allowed: "Test tools are not switched on for this club.",
 }
-const STATUS: Record<ClubErrorReason, number> = { signin: 401, not_member: 403, invalid: 400, seat_taken: 409, already_member: 409, already_in_other_club: 409, busy: 409, history_changed: 409, export_changed: 409, unavailable: 503, not_allowed: 403 }
+const STATUS: Record<ClubErrorReason, number> = { signin: 401, not_member: 403, invalid: 400, seat_taken: 409, seat_email: 403, already_member: 409, already_in_other_club: 409, busy: 409, history_changed: 409, export_changed: 409, unavailable: 503, not_allowed: 403 }
 
 export const fail = (reason: ClubErrorReason): Reply => ({ status: STATUS[reason], body: { ok: false, reason, message: MESSAGES[reason] } satisfies ClubError })
 const ok = (body: unknown): Reply => ({ status: 200, body })
@@ -333,6 +334,10 @@ export async function handleClub(req: ClubRequest, db: ClubDb): Promise<Reply> {
       // and again by join_club in the same transaction as the insert.
       const clubs = await db.memberships(user.id)
       if (clubs.length && !clubs.some(m => m.club_id === clubId)) return fail("already_in_other_club")
+      // Owner decision O-1 (2026-12-15): through the club-wide link, a seat the president saved with a real email is claimed only by
+      // the account whose verified sign-in email matches it. Seats saved without one stay first-come (docs/server-migration/PLAN.md).
+      // A member of this club still gets already_member from join_club.
+      if (club && !clubs.length && !seatEmailMatches(club.state, person, user.verifiedEmail)) return fail("seat_email")
       const outcome = await db.joinClub(user.id, targeted?.joinInvite ?? invite, person)
       if (outcome !== "joined") return fail(outcome)
       // Re-read after the claim so a snapshot taken before a transfer never exposes the old officer view.
