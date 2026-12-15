@@ -13,6 +13,7 @@ import { isOfficer } from "../data/permissions"
 import { TaskTypeIcon } from "../components/TaskTypeIcon"
 import type { NewTaskCreated } from "../components/rail/NewTaskDetail"
 import { isClubTask, taskKind } from "../data/clubTasks"
+import { inactiveEventIds, onInactiveEvent } from "../data/eventLifecycle"
 
 import { planTaskPath, resolvePlanEntry } from "../reminders/planEntry"
 import { useTaskAccess } from "../reminders/useTaskAccess"
@@ -45,7 +46,9 @@ export default function Tasks() {
 
   // "My tasks" is the same list the Plan badge counts (src/data/myWork.ts): mine, tasks a teammate is waiting on me for,
   // and, for the president or VP, open work with no owner yet.
-  const visible = state.nodes.filter(n => scope === "team" ? isInTaskHorizon(n, state.today) : inMyTasks(state, n, person.id)).filter(n => kind === "all" || taskKind(n) === kind)
+  // A cancelled or archived event's tasks are off every list, Team tasks included (E4); "My tasks" already leaves them out.
+  const inactive = inactiveEventIds(state)
+  const visible = state.nodes.filter(n => scope === "team" ? isInTaskHorizon(n, state.today) && !onInactiveEvent(state, n, inactive) : inMyTasks(state, n, person.id)).filter(n => kind === "all" || taskKind(n) === kind)
   if (params.has("access")) {
     if (entry.checking) return <p role="status">Opening task…</p>
     if (entry.error || !entry.node) return <section className="card"><h1>Check your task link</h1><p role="alert">{entry.error ?? "This task is unavailable."}</p><Link to="/events">Open Plan</Link></section>
@@ -108,7 +111,8 @@ function TaskTable({ nodes, showOwner }: { nodes: Node[]; showOwner: boolean }) 
   const byDue = (a: Node, b: Node) => (a.clubDeadline ?? "9999").localeCompare(b.clubDeadline ?? "9999") || (a.latestStart ?? "9999").localeCompare(b.latestStart ?? "9999") || a.id.localeCompare(b.id)
   const open = nodes.filter(n => n.status !== "done").sort(byDue)
   const done = nodes.filter(n => n.status === "done").sort((a, b) => (b.completedOn ?? b.lastUpdate ?? "").localeCompare(a.completedOn ?? a.lastUpdate ?? "") || a.id.localeCompare(b.id))
-  const eventGroups = state.events.map(e => ({ id: e.id, name: e.name, rows: open.filter(n => n.eventId === e.id && !isClubTask(n)) })).filter(g => g.rows.length)
+  const inactive = inactiveEventIds(state)
+  const eventGroups = state.events.filter(e => !inactive.has(e.id)).map(e => ({ id: e.id, name: e.name, rows: open.filter(n => n.eventId === e.id && !isClubTask(n)) })).filter(g => g.rows.length)
   const clubGroup = { id: "", name: "Club tasks", rows: open.filter(n => isClubTask(n)) }
   // Groups whose work is all more than three weeks away start folded, like monday's collapsed groups.
   const folded = (g: { id: string; rows: Node[] }) => toggled[g.id] ?? g.rows.every(n => n.latestStart && daysBetween(state.today, n.latestStart) > 21)
