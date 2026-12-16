@@ -29,7 +29,8 @@ hr { border:0; border-top:1px solid var(--line); margin: 32px 0; }
 <body>
 <div class="wrap"><div class="top"><a href="/">← Back to Platypus</a><span>Version 1.1</span></div>
 <h1 id="platypus-privacy-policy">Platypus Privacy Policy</h1>
-<p><strong>Version 1.1 · Effective December 13, 2026</strong></p>
+<p><strong>Version 1.1 · Effective December 13, 2026 · Corrected
+December 15, 2026</strong></p>
 <p>This document has three parts: <strong>Part A, Privacy
 Policy</strong> (what we collect and why), <strong>Part B, Data Sharing
 Policy</strong> (who receives what) and <strong>Part C, Data Privacy and
@@ -94,12 +95,12 @@ cookies.</strong> The emails our code sends carry no tracking pixels or
 tracked links. An <strong>optional product pilot</strong>, off unless
 you opt in and only in test clubs we enrol, measures which parts of
 Platypus you use and for roughly how long, under codes instead of names
-(Section 4.6). Your browser keeps some Platypus data, including an
-on-device record of the changes you make, after you sign out; clear site
-data on shared computers.</li>
+(Section 4.6). Your browser keeps some Platypus data after you sign out,
+and in demo mode an on-device record of the changes you make (Section
+13); clear site data on shared computers.</li>
 <li><strong>Your rights.</strong> Download your data with
-<strong>Settings &gt; Export my data</strong>. Email <a
-href="mailto:privacy@platypushub.com">privacy@platypushub.com</a> to
+<strong>Settings &gt; My preferences &gt; Export my data</strong>. Email
+<a href="mailto:privacy@platypushub.com">privacy@platypushub.com</a> to
 correct or delete data, withdraw community content or opt out of
 research; we answer within 30 days. If a breach affects you, we notify
 you as the law requires (within 45 days under Arizona law).</li>
@@ -403,8 +404,8 @@ being processed</td>
 <tr class="odd">
 <td>On-device change log</td>
 <td>Your browser only</td>
-<td>A record of the changes you make (Section 13), kept on your device
-unless you export it</td>
+<td>In demo mode, a record of the changes you make (Section 13), kept on
+your device unless you export it</td>
 </tr>
 <tr class="even">
 <td>Email delivery records</td>
@@ -926,19 +927,21 @@ to our server instead; Section 4.6.)</p>
 <tr class="odd">
 <td>Sign-in session (keeps you signed in)</td>
 <td><code>platypus.server.auth</code>; a password-recovery flag in
-session storage</td>
+session storage (<code>platypus.server.recovery</code>)</td>
 <td>When you sign out on that device or the session ends</td>
 </tr>
 <tr class="even">
 <td>Pending join link and unsaved settings</td>
-<td><code>pendingJoin</code>, <code>settings-drafts</code></td>
+<td><code>platypus.server.pendingJoin</code>,
+<code>platypus.server.settings-drafts</code></td>
 <td>At sign-out</td>
 </tr>
 <tr class="odd">
 <td>Club cache, return path, display preferences, onboarding drafts,
 study session marker</td>
-<td><code>platypus.server.club</code>, <code>returnTo</code>,
-<code>platypus.v1.session</code> and similar keys</td>
+<td><code>platypus.server.club</code>,
+<code>platypus.server.returnTo</code>, <code>platypus.v1.session</code>
+and similar keys</td>
 <td>When you clear site data</td>
 </tr>
 <tr class="even">
@@ -948,8 +951,11 @@ study session marker</td>
 </tr>
 <tr class="odd">
 <td>Ask panel history</td>
-<td><code>platypus.v1.chat</code></td>
-<td>When you clear site data</td>
+<td><code>platypus.v1.chat</code> in demo mode; in account mode,
+<code>platypus.v1.chat.</code> followed by your account, club and seat
+IDs</td>
+<td>Account mode: when you sign out or your sign-in ends. Demo mode:
+when you clear site data</td>
 </tr>
 <tr class="even">
 <td>Task files and drafts; constitution text; crash-recovery copy</td>
@@ -959,7 +965,7 @@ study session marker</td>
 <td>When you clear site data</td>
 </tr>
 <tr class="odd">
-<td><strong>On-device change log</strong></td>
+<td><strong>On-device change log</strong> (demo mode)</td>
 <td><code>platypus.v1.log</code></td>
 <td>Entries older than six hours when a new study session starts;
 otherwise when you clear site data. <strong>Not at
@@ -967,19 +973,28 @@ sign-out</strong></td>
 </tr>
 </tbody>
 </table>
-<p><strong>The on-device change log</strong> records, in both modes,
-each change you save: the time, who you were acting as, the kind of
-change, a shortened copy of what changed (and the old value) and whether
-it worked, up to 2,000 entries. For email addresses, phone numbers and
-ASU IDs it notes only whether the field is filled, never the value. It
-does <strong>not</strong> record screen events such as page views,
-button presses or typing; logs kept by versions of Platypus before
-December 12, 2026 may still contain such entries until they are cleared.
+<p><strong>The on-device change log</strong> records, in demo mode, each
+change you save: the time, who you were acting as, the kind of change, a
+shortened copy of what changed (and the old value) and whether it
+worked, up to 2,000 entries. For email addresses, phone numbers and ASU
+IDs it notes only whether the field is filled, never the value. It does
+<strong>not</strong> record screen events such as page views, button
+presses or typing; logs kept by earlier versions of Platypus may still
+contain such entries until they are cleared; in demo mode, such entries
+more than six hours old also go when a new study session starts.
 <strong>It is not sent to us automatically.</strong> It is included when
 you press "Export my data", so check the file before you share it.</p>
-<p><strong>Shared computers.</strong> Signing out does not erase your
-club cache, Ask panel history, change log or stored files, which anyone
-using that browser profile could read. On a shared computer, sign out
+<p><strong>In account mode</strong> Platypus writes no change log to
+your browser. It keeps the same kind of record only in the open page's
+memory, which ends when you close or reload the page, and "Export my
+data" includes your own entries from it (the time, the kind of change
+and whether it worked). A change log that an earlier version of Platypus
+wrote to your browser stays there until you clear site data.</p>
+<p><strong>Shared computers.</strong> Signing out erases your Ask panel
+history, pending join link and unsaved settings. It does not erase your
+club cache, display preferences, stored files and drafts, crash-recovery
+copy or any change log already in the browser, which anyone using that
+browser profile could read. On a shared computer, sign out
 <strong>and</strong> clear Platypus's site data, or use a private
 window.</p>
 <h2 id="14-emails-we-send">14. Emails we send</h2>
@@ -1073,10 +1088,10 @@ live and whether or not you have an account.</p>
 <tbody>
 <tr class="odd">
 <td><strong>Access and portability</strong></td>
-<td><strong>Settings &gt; Export my data</strong> downloads a
-machine-readable JSON file of your own data, task work and on-device
-change log (calendar links replaced with "[omitted]"). Without an
-account, or for anything else, email us</td>
+<td><strong>Settings &gt; My preferences &gt; Export my data</strong>
+downloads a machine-readable JSON file of your own data, task work and
+change log (Section 13), with calendar links replaced with "[omitted]".
+Without an account, or for anything else, email us</td>
 </tr>
 <tr class="even">
 <td><strong>Correct</strong></td>
@@ -1240,6 +1255,12 @@ not tracked (Section 14), and describes the on-device change log as it
 now works (Section 13). New accounts accept version 1.1 at sign-up;
 signed-in users are asked to accept it the next time they open Platypus
 (Section 3). Earlier versions are available on request.</p>
+<p><strong>Corrected on December 15, 2026:</strong> wording fixes only.
+The Summary and Sections 4.3, 13 and 16 now give the full browser
+storage keys and the full path to <strong>Export my data</strong>, and
+Section 13 describes what signing out clears and how the change log
+works in account mode. Nothing about what we collect or share changed,
+so you are not asked to accept the policy again.</p>
 <ul>
 <li><strong>Minor changes:</strong> we update the page and the
 date.</li>

@@ -1,6 +1,6 @@
 # Platypus Privacy Policy
 
-**Version 1.1 · Effective December 13, 2026**
+**Version 1.1 · Effective December 13, 2026 · Corrected December 15, 2026**
 
 This document has three parts: **Part A, Privacy Policy** (what we collect and why), **Part B, Data Sharing Policy** (who receives what) and **Part C, Data Privacy and Handling Policy** (how we protect, keep and delete data), together "this policy." Boxes marked **What this means for you** are plain-language notes; the section text is what counts.
 
@@ -15,8 +15,8 @@ This document has three parts: **Part A, Privacy Policy** (what we collect and w
 7. **Research, learning and sharing: please read Section 7.** We use your club's Playbook content and other information, with names and contact details removed, to improve Platypus, study and teach about student organizations, and publish what we learn (for example in the honors thesis, papers, open datasets and templates for other clubs), including Playbook content never shared to the community library. You can opt out of future use.
 8. **Outside Platypus, we do not publish your identifiable personal data or use it for human-subjects research without your separate, optional consent** under a protocol approved, or determined exempt, by an Institutional Review Board. Ticking the sign-up box is not that consent.
 9. **The community library is shared across clubs.** If your President shares an answer and our reviewer approves it, every signed-in Platypus user can read it without your club's name, and it stays after your club leaves unless withdrawn. Emails and phone numbers are masked automatically; names are not, so the reviewer declines answers that name people.
-10. **No sale, no ads, no third-party analytics, no tracking cookies.** The emails our code sends carry no tracking pixels or tracked links. An **optional product pilot**, off unless you opt in and only in test clubs we enrol, measures which parts of Platypus you use and for roughly how long, under codes instead of names (Section 4.6). Your browser keeps some Platypus data, including an on-device record of the changes you make, after you sign out; clear site data on shared computers.
-11. **Your rights.** Download your data with **Settings > Export my data**. Email privacy@platypushub.com to correct or delete data, withdraw community content or opt out of research; we answer within 30 days. If a breach affects you, we notify you as the law requires (within 45 days under Arizona law).
+10. **No sale, no ads, no third-party analytics, no tracking cookies.** The emails our code sends carry no tracking pixels or tracked links. An **optional product pilot**, off unless you opt in and only in test clubs we enrol, measures which parts of Platypus you use and for roughly how long, under codes instead of names (Section 4.6). Your browser keeps some Platypus data after you sign out, and in demo mode an on-device record of the changes you make (Section 13); clear site data on shared computers.
+11. **Your rights.** Download your data with **Settings > My preferences > Export my data**. Email privacy@platypushub.com to correct or delete data, withdraw community content or opt out of research; we answer within 30 days. If a breach affects you, we notify you as the law requires (within 45 days under Arizona law).
 12. **Accepting and changes.** To create an account you must be at least 18, or at least 13 with a parent's or guardian's permission, and tick a box at sign-up; we keep the version and time with your account. For material changes we ask you again, and data you gave earlier stays under the earlier terms unless you agree.
 
 ## Table of contents
@@ -152,7 +152,7 @@ Platypus also **creates planning aids from club activity**, such as a workload b
 | AI usage records | Netlify logs | Cost and abuse control. Feature, model, token counts, timing and outcome; **not** your question or the reply |
 | Error logs | Netlify logs | Fixing bugs; an error can occasionally include part of the data being processed |
 | Audit records | Our database | Who saved what kind of change, and when |
-| On-device change log | Your browser only | A record of the changes you make (Section 13), kept on your device unless you export it |
+| On-device change log | Your browser only | In demo mode, a record of the changes you make (Section 13), kept on your device unless you export it |
 | Email delivery records | Our database | Whether our email provider accepted each assignment, reminder or invitation email, with its reference (Section 14) |
 | Optional product pilot measurements | Our database, only if you opt in | Which parts of Platypus you use and for about how long (Section 4.6) |
 
@@ -353,17 +353,19 @@ Platypus uses your browser's local storage, session storage and IndexedDB, **not
 
 | What | Browser storage key | When it is cleared |
 |---|---|---|
-| Sign-in session (keeps you signed in) | `platypus.server.auth`; a password-recovery flag in session storage | When you sign out on that device or the session ends |
-| Pending join link and unsaved settings | `pendingJoin`, `settings-drafts` | At sign-out |
-| Club cache, return path, display preferences, onboarding drafts, study session marker | `platypus.server.club`, `returnTo`, `platypus.v1.session` and similar keys | When you clear site data |
+| Sign-in session (keeps you signed in) | `platypus.server.auth`; a password-recovery flag in session storage (`platypus.server.recovery`) | When you sign out on that device or the session ends |
+| Pending join link and unsaved settings | `platypus.server.pendingJoin`, `platypus.server.settings-drafts` | At sign-out |
+| Club cache, return path, display preferences, onboarding drafts, study session marker | `platypus.server.club`, `platypus.server.returnTo`, `platypus.v1.session` and similar keys | When you clear site data |
 | Demo club | `platypus.v1.demo` | When you clear site data |
-| Ask panel history | `platypus.v1.chat` | When you clear site data |
+| Ask panel history | `platypus.v1.chat` in demo mode; in account mode, `platypus.v1.chat.` followed by your account, club and seat IDs | Account mode: when you sign out or your sign-in ends. Demo mode: when you clear site data |
 | Task files and drafts; constitution text; crash-recovery copy | IndexedDB `platypus.task-work`, `platypus.docs`, `platypus.workspace-recovery` | When you clear site data |
-| **On-device change log** | `platypus.v1.log` | Entries older than six hours when a new study session starts; otherwise when you clear site data. **Not at sign-out** |
+| **On-device change log** (demo mode) | `platypus.v1.log` | Entries older than six hours when a new study session starts; otherwise when you clear site data. **Not at sign-out** |
 
-**The on-device change log** records, in both modes, each change you save: the time, who you were acting as, the kind of change, a shortened copy of what changed (and the old value) and whether it worked, up to 2,000 entries. For email addresses, phone numbers and ASU IDs it notes only whether the field is filled, never the value. It does **not** record screen events such as page views, button presses or typing; logs kept by versions of Platypus before December 12, 2026 may still contain such entries until they are cleared. **It is not sent to us automatically.** It is included when you press "Export my data", so check the file before you share it.
+**The on-device change log** records, in demo mode, each change you save: the time, who you were acting as, the kind of change, a shortened copy of what changed (and the old value) and whether it worked, up to 2,000 entries. For email addresses, phone numbers and ASU IDs it notes only whether the field is filled, never the value. It does **not** record screen events such as page views, button presses or typing; logs kept by earlier versions of Platypus may still contain such entries until they are cleared; in demo mode, such entries more than six hours old also go when a new study session starts. **It is not sent to us automatically.** It is included when you press "Export my data", so check the file before you share it.
 
-**Shared computers.** Signing out does not erase your club cache, Ask panel history, change log or stored files, which anyone using that browser profile could read. On a shared computer, sign out **and** clear Platypus's site data, or use a private window.
+**In account mode** Platypus writes no change log to your browser. It keeps the same kind of record only in the open page's memory, which ends when you close or reload the page, and "Export my data" includes your own entries from it (the time, the kind of change and whether it worked). A change log that an earlier version of Platypus wrote to your browser stays there until you clear site data.
+
+**Shared computers.** Signing out erases your Ask panel history, pending join link and unsaved settings. It does not erase your club cache, display preferences, stored files and drafts, crash-recovery copy or any change log already in the browser, which anyone using that browser profile could read. On a shared computer, sign out **and** clear Platypus's site data, or use a private window.
 
 
 ## 14. Emails we send
@@ -394,7 +396,7 @@ We give **the same rights to everyone**, wherever you live and whether or not yo
 
 | Right | How to use it today |
 |---|---|
-| **Access and portability** | **Settings > Export my data** downloads a machine-readable JSON file of your own data, task work and on-device change log (calendar links replaced with "[omitted]"). Without an account, or for anything else, email us |
+| **Access and portability** | **Settings > My preferences > Export my data** downloads a machine-readable JSON file of your own data, task work and change log (Section 13), with calendar links replaced with "[omitted]". Without an account, or for anything else, email us |
 | **Correct** | Edit your profile in **Settings > My preferences**, ask an officer, or email us |
 | **Delete** | Remove your calendar link and optional fields yourself; for anything else, email us (Section 31) |
 | **Withdraw community content; opt out of research** | Email us (Section 7.8) |
@@ -440,6 +442,8 @@ You have the rights of access, rectification, erasure, restriction, portability 
 ## 19. Changes to this policy
 
 This is **version 1.1**, effective **December 13, 2026**. It replaces version 1.0 (effective December 12, 2026) and applies to everyone from its effective date. It adds that AI features send club records to ASU AIR for every club (Section 6), the optional product pilot (Section 4.6) and Platypus Hub's reading of reported answers (Section 4.7); it also states that the emails our code sends are not tracked (Section 14), and describes the on-device change log as it now works (Section 13). New accounts accept version 1.1 at sign-up; signed-in users are asked to accept it the next time they open Platypus (Section 3). Earlier versions are available on request.
+
+**Corrected on December 15, 2026:** wording fixes only. The Summary and Sections 4.3, 13 and 16 now give the full browser storage keys and the full path to **Export my data**, and Section 13 describes what signing out clears and how the change log works in account mode. Nothing about what we collect or share changed, so you are not asked to accept the policy again.
 
 - **Minor changes:** we update the page and the date.
 - **Material changes** (such as a new kind of data, a new recipient, a new AI provider, or a change to Section 7): we tell you by email and in the app before the change takes effect, at least 30 days ahead where we can, unless the law or a security problem requires a change sooner. We will ask you to accept the new version before it applies to you.
