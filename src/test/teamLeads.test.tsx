@@ -175,16 +175,26 @@ describe("the New event form", () => {
   })
 
   // Juanxi 2026-12-11: only he could be picked, because no other officer had finished joining yet.
-  it("folds the leads away and offers officers who have not joined, labelled as such", () => {
+  // Juanxi 2026-12-16: the leads are never folded, because a folded section was skipped and leadless teams broke tasks later.
+  it("always shows the leads with the count line and offers officers who have not joined, labelled as such", () => {
     store.state = { ...base, org: { ...base.org, setupCompletedOn: base.today }, people: base.people.map(person => ({ ...person, setupCompletedOn: person.id === base.viewerId ? base.today : null })) }
     render(<PlanForm card={form()} onDone={vi.fn(() => null)} />)
-    const more = screen.getByTestId("team-leads-more") as HTMLDetailsElement
-    expect(more.open).toBe(false)
-    expect(more.querySelector("summary")!.textContent).toMatch(/^Team leads · \d+ teams/)
+    expect(screen.queryByTestId("team-leads-more")).toBeNull()
+    expect(screen.getByTestId("team-leads").closest("details")).toBeNull()
+    expect(screen.getByTestId("team-leads-count").textContent).toMatch(/^Team leads · \d+ teams/)
     const select = within(screen.getByRole("group", { name: "Team leads" })).getByLabelText("Operations lead") as HTMLSelectElement
     expect([...select.querySelectorAll("option")].some(o => o.textContent === "Maya Chen (not joined yet)")).toBe(true)
     expect(screen.queryByTestId("unjoined-lead-note")).toBeNull()
     fireEvent.change(select, { target: { value: "maya" } })
     expect(screen.getByTestId("unjoined-lead-note").textContent).toBe("A lead who has not joined yet can see their assigned tasks after joining.")
+  })
+  it("keeps a team with no lead in view and counts it in the heading", () => {
+    // Every officer sits on Operations, so the other teams start with no lead.
+    store.state = { ...base, org: { ...base.org, workflowRoleTeams: Object.fromEntries(base.roles.map(role => [role.id, ops])) } }
+    render(<PlanForm card={form()} onDone={vi.fn(() => null)} />)
+    const heading = screen.getByTestId("team-leads-count").textContent!
+    const leadless = within(screen.getByRole("group", { name: "Team leads" })).getAllByRole("combobox").filter(select => (select as HTMLSelectElement).value === "").length
+    expect(leadless).toBeGreaterThan(0)
+    expect(heading).toContain(` · ${leadless} without a lead`)
   })
 })
