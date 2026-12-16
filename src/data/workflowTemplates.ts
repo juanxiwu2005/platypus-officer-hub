@@ -14,29 +14,6 @@ import { customConditionsError, workflowQuestionSettingsError } from "../engine/
 import { resolveTeamTaskOwners, withTeamDefaultForUnsetOwners, withTeamDefaultOwners } from "./teamTaskOwner"
 import { cleanTemplateRouteLinks } from "./routeDependencyCleanup"
 
-/**
- * The four "(ASU detailed)" preset workflows live in their own chunk (src/data/workflowPresetTemplates.ts) so Today stays
- * within its JavaScript budget. Workflow screens load it (src/data/usePresetWorkflowTemplates.ts); once loaded it registers here and
- * getWorkflowTemplates reads the presets in, like the standard template, until the club saves its own copy (same id wins).
- * The dynamic import stays out of this file: the workflow-rules chunk must not hold Vite's preload helper, or the sign-in
- * page would download that chunk (e2e/server-smoke.spec.ts).
- */
-export const PRESET_WORKFLOW_TEMPLATE_IDS: readonly string[] = ["preset-social", "preset-showcase", "preset-competition", "preset-trip"]
-export const isPresetWorkflowTemplateId = (id: string) => PRESET_WORKFLOW_TEMPLATE_IDS.includes(id)
-type PresetWorkflowSource = (s: DemoState) => WorkflowTemplate[]
-let presetWorkflowSource: PresetWorkflowSource | undefined
-const presetWorkflowListeners = new Set<() => void>()
-export function registerPresetWorkflowTemplates(source: PresetWorkflowSource): void {
-  if (presetWorkflowSource === source) return
-  presetWorkflowSource = source
-  presetWorkflowListeners.forEach(listener => listener())
-}
-export const presetWorkflowTemplatesLoaded = (): boolean => !!presetWorkflowSource
-export function subscribePresetWorkflowTemplates(listener: () => void): () => void {
-  presetWorkflowListeners.add(listener)
-  return () => { presetWorkflowListeners.delete(listener) }
-}
-
 /** This built-in identity is scoped by Org.id; user-created templates use generated IDs. */
 export const STANDARD_WORKFLOW_TEMPLATE_ID = "standard-event"
 /** The standard template's name (Settings redesign §11.5, Juanxi 2026-12-05). It was "Speaker series" before. */
@@ -102,9 +79,7 @@ export function withStandardTemplateName(s: DemoState): DemoState {
 
 /** Read compatibility only: opening Settings must not mutate data or recreate existing event tasks. */
 export function getWorkflowTemplates(s: DemoState): WorkflowTemplate[] {
-  const stored = presetTasksFollowTeamLeads(s, renameOldStandardTemplate(s.org.workflowTemplates ?? []))
-  // Preset workflows read in, once loaded, until the club saves them, like the standard template.
-  const templates = [...stored, ...(presetWorkflowSource?.(s) ?? []).filter(preset => !stored.some(template => template.id === preset.id))]
+  const templates = presetTasksFollowTeamLeads(s, renameOldStandardTemplate(s.org.workflowTemplates ?? []))
   if (templates.some(template => template.id === STANDARD_WORKFLOW_TEMPLATE_ID)) return copy(templates)
   const steps = withOwners(copy(orgSteps(s)), s.roles)
   const stepTeams = presetWorkflowStepTeams(s, steps)

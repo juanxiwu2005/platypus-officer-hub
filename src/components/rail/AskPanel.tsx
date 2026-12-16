@@ -20,7 +20,6 @@ import { useServerSession, type ServerSession } from "../../server/session"
 import type { ChangeSet, DemoState } from "../../data/types"
 import type { PlanResult } from "./PlanForm"
 import { CHAT_KEY } from "../../lib/askStorage"
-import { loadPresetWorkflowTemplates } from "../../data/usePresetWorkflowTemplates"
 
 // The New event form and its "created" card load on demand (Option A): the startup bundle has no room for them.
 const PlanFormCard = lazy(() => import("./PlanForm"))
@@ -271,8 +270,6 @@ function AskConversation({ storageKey, ownsChat }: { storageKey: string | null; 
   async function send(raw: string, source?: Focus) {
     const t = raw.trim()
     if (!t || owner.current) return
-    // An answer can propose an event from a saved workflow, so the "(ASU detailed)" presets load while the model answers.
-    void loadPresetWorkflowTemplates()
     const basis = getState(), currentScope = checkRequestScope(basis, { background: true })
     const turn = ++latestSend.current
     const lookingAt = source ?? activeFocus

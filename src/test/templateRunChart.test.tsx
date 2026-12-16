@@ -21,8 +21,6 @@ import { buildLaneLayout } from "../components/workflowBuilder/laneLayout"
 import { flowChartKind, projectMilestoneExecution } from "../components/flow/milestoneExecution"
 import { MetroChart } from "../components/flow/MetroChart"
 import { RailProvider } from "../components/rail/RailContext"
-// Loads the "(ASU detailed)" preset workflows, as the workflow screens do.
-import "../data/workflowPresetTemplates"
 
 // The user-reported bug (November 28, 2026): an event made from "Speaker series · v1" drew as one row per team, with no
 // main line, instead of the branch chart Settings shows for that template. Every saved template must now draw like Settings.
@@ -38,9 +36,7 @@ const appState = (workflow: "v2" | "legacy" = "v2") => ensureWorkflowPresetTeams
 function createRun(state: DemoState, templateId: string, id = "run-1", checks: Record<string, boolean> = allChecks): { state: DemoState; event: Event; nodes: Node[] } {
   const version = findWorkflowTemplateVersion(state, templateId)!
   const human = { date: "2027-04-15", workflowTemplateId: templateId, workflowTemplateVersion: version.version }
-  // With every checklist box ticked, the template's own questions are answered yes too, so every task is generated.
-  const customChecks = checks === allChecks ? Object.fromEntries((version.customConditions ?? []).map(item => [item.id, true])) : {}
-  const op = sanitizeOps([{ ...raw, checks, ...(Object.keys(customChecks).length ? { customChecks } : {}) }], state)[0]
+  const op = sanitizeOps([{ ...raw, checks }], state)[0]
   expect(validateReview(state, op, human)).toBeNull()
   const created = newObjects(state, op, id, human)
   const next = { ...state, events: created.events!, nodes: created.nodes! }
@@ -107,7 +103,7 @@ describe("events created from saved workflow templates draw like the template in
   it("covers every template the default application seed offers", () => {
     const state = appState()
     const templates = getWorkflowTemplates(state)
-    expect(templates.map(template => template.versions.at(-1)?.name)).toEqual(["General event", "Social or general meeting (ASU detailed)", "Showcase or gala (ASU detailed)", "Competition or hackathon (ASU detailed)", "Trip, retreat or conference travel (ASU detailed)"])
+    expect(templates.map(template => template.versions.at(-1)?.name)).toEqual(["General event"])
     for (const template of templates) expectRunMatchesSettings(state, template.id)
   })
 
