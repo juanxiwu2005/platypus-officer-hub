@@ -20,7 +20,7 @@ import { useServerSession, type ServerSession } from "../../server/session"
 import type { ChangeSet, DemoState } from "../../data/types"
 import type { PlanResult } from "./PlanForm"
 import { CHAT_KEY } from "../../lib/askStorage"
-import { loadPresetWorkflowTemplates } from "../../data/workflowTemplates"
+import { loadPresetWorkflowTemplates } from "../../data/usePresetWorkflowTemplates"
 
 // The New event form and its "created" card load on demand (Option A): the startup bundle has no room for them.
 const PlanFormCard = lazy(() => import("./PlanForm"))

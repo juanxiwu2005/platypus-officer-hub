@@ -64,8 +64,10 @@ in every club's template list without any click. Juanxi chose to keep both sets 
 - Loading: the preset data (about 22 KB) is its own chunk, because adding it to the eager `workflow-rules` chunk pushed Today
   past the 900,000-byte initial JavaScript budget in `e2e/bundle-performance.spec.ts` (911,282 on the first CI run). The
   always-loaded part is the id list and a small registry in `src/data/workflowTemplates.ts`
-  (`PRESET_WORKFLOW_TEMPLATE_IDS`, `loadPresetWorkflowTemplates`, `registerPresetWorkflowTemplates`). The hook
-  `usePresetWorkflowTemplates` (`src/data/usePresetWorkflowTemplates.ts`) loads the chunk and re-renders on Settings, the
+  (`PRESET_WORKFLOW_TEMPLATE_IDS`, `registerPresetWorkflowTemplates`). `loadPresetWorkflowTemplates` and the hook
+  `usePresetWorkflowTemplates` (`src/data/usePresetWorkflowTemplates.ts`) load the chunk; the dynamic import must stay out of
+  `workflowTemplates.ts`, or Vite's preload helper lands in `workflow-rules` and the sign-in page downloads it
+  (`e2e/server-smoke.spec.ts`). The hook loads the chunk and re-renders on Settings, the
   workflow library, the event-plan workflow picker and the milestone chart; Ask starts the load when a message is sent.
   Before the chunk arrives, `getWorkflowTemplates` returns the list without the four presets. Unit tests that expect the
   presets import `src/data/workflowPresetTemplates.ts`; `src/test/workflowPresetLoading.test.ts` covers the lazy path.

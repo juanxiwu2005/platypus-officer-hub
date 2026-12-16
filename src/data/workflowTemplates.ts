@@ -16,14 +16,15 @@ import { cleanTemplateRouteLinks } from "./routeDependencyCleanup"
 
 /**
  * The four "(ASU detailed)" preset workflows live in their own chunk (src/data/workflowPresetTemplates.ts) so Today stays
- * within its JavaScript budget. Workflow screens load it (usePresetWorkflowTemplates); once loaded it registers here and
+ * within its JavaScript budget. Workflow screens load it (src/data/usePresetWorkflowTemplates.ts); once loaded it registers here and
  * getWorkflowTemplates reads the presets in, like the standard template, until the club saves its own copy (same id wins).
+ * The dynamic import stays out of this file: the workflow-rules chunk must not hold Vite's preload helper, or the sign-in
+ * page would download that chunk (e2e/server-smoke.spec.ts).
  */
 export const PRESET_WORKFLOW_TEMPLATE_IDS: readonly string[] = ["preset-social", "preset-showcase", "preset-competition", "preset-trip"]
 export const isPresetWorkflowTemplateId = (id: string) => PRESET_WORKFLOW_TEMPLATE_IDS.includes(id)
 type PresetWorkflowSource = (s: DemoState) => WorkflowTemplate[]
 let presetWorkflowSource: PresetWorkflowSource | undefined
-let presetWorkflowLoad: Promise<void> | undefined
 const presetWorkflowListeners = new Set<() => void>()
 export function registerPresetWorkflowTemplates(source: PresetWorkflowSource): void {
   if (presetWorkflowSource === source) return
@@ -34,11 +35,6 @@ export const presetWorkflowTemplatesLoaded = (): boolean => !!presetWorkflowSour
 export function subscribePresetWorkflowTemplates(listener: () => void): () => void {
   presetWorkflowListeners.add(listener)
   return () => { presetWorkflowListeners.delete(listener) }
-}
-/** Starts loading the preset chunk once; a failed download can be tried again later. */
-export function loadPresetWorkflowTemplates(): Promise<void> {
-  presetWorkflowLoad ??= import("./workflowPresetTemplates").then(() => undefined, () => { presetWorkflowLoad = undefined })
-  return presetWorkflowLoad
 }
 
 /** This built-in identity is scoped by Org.id; user-created templates use generated IDs. */
