@@ -17,14 +17,14 @@ export const DIGEST_TASK_CAP = 8
 export const digestWordBudget = (items: number) => 40 + 48 * items
 /** Weekly and daily limits count emails: a person digest is one email, an older single reminder is its own email. */
 export const deliveryEmailKey = (value: Pick<ReminderDelivery, "id" | "digestId">) => value.digestId ?? value.id
-/** Which `via` each sending choice allows (unchanged from confirmReminderDelivery). */
+/** Reviewed reminders support explicitly recorded manual delivery and the older approval record. */
 export const allowedReminderVia = (mode: string | null | undefined): ReminderDelivery["via"][] =>
-  mode === "auto_email" ? ["automatic", "platypus"] : mode === "review_then_auto" ? ["platypus"] : ["manual"]
+  mode === "auto_email" ? ["automatic", "platypus"] : ["manual", "platypus"]
 export const validReminderDay = (value: unknown): value is string => typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value)
   && Number.isFinite(Date.parse(`${value}T12:00:00Z`)) && new Date(`${value}T12:00:00Z`).toISOString().slice(0, 10) === value
 /** Old acknowledgements receive a deterministic default without rewriting their history. */
 export const expectedInputOn = (request: WaitingRequest) => request.expectedOn ?? addDays(request.respondedOn ?? request.createdOn, FOLLOWUP_DAYS)
-export const isMilestone = (reason: string) => ["start", "due", "overdue"].includes(reason)
+export const isMilestone = (reason: string) => ["created", "before_due", "start", "due", "overdue"].includes(reason)
 export const importantReminder = (value: Pick<ReminderCandidate, "reason" | "due">, on: string) => value.reason === "due" || value.reason === "overdue" || !!value.due && value.due < on
 export const importantDelivery = (value: ReminderDelivery) => importantReminder(value, value.sentOn)
 export const reminderPriority = (value: ReminderCandidate, today: string) => value.reason === "overdue" ? 0 : value.reason === "due" ? 1 : importantReminder(value, today) ? 2 : value.reason === "start" ? 3 : 4

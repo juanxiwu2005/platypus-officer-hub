@@ -14,10 +14,11 @@ const CHOICES: { channel: Channel; label: string }[] = [{ channel: "whatsapp", l
 const TIMES: { value: "morning" | "evening"; label: string }[] = [{ value: "morning", label: c.morning }, { value: "evening", label: c.evening }]
 const needsPhone = (channel: Channel) => channel !== "email"
 
-/** Member screen 2 of 4: where reminders go and when. The example bubble below shows exactly what one would look like; it sends nothing. */
+/** Member screen 2 of 3: where reminders go and when. The example bubble below shows exactly what one would look like; it sends nothing. */
 export function Reminders() {
   const preview = usePreview()
   if (!preview.person) return null
+  if (preview.server) return <AccountReminderTime key={preview.person.id} preview={preview} person={preview.person} />
   return <RemindersForm key={preview.person.id} preview={preview} person={preview.person} />
 }
 
@@ -68,5 +69,31 @@ function RemindersForm({ preview, person }: { preview: Preview; person: Person }
       </div>
     </section>
     <StepFooter onBack={() => { flow?.back() }} />
+  </form>
+}
+
+function AccountReminderTime({ preview, person }: { preview: Preview; person: Person }) {
+  const flow = useFlow()
+  const [remindAt, setRemindAt] = useState<"morning" | "evening">(preview.stored?.remindAt ?? person.remindAt)
+  return <form className="ob-m-page" onSubmit={event => {
+    event.preventDefault()
+    preview.save({ channel: "email", remindAt })
+    flow?.next()
+  }}>
+    <section className="ob-card ob-m-card">
+      <h1>When would you like to get reminder emails?</h1>
+      <div className="ob-m-seg" role="radiogroup" aria-label={c.timeLabel}>
+        {TIMES.map(time => <label key={time.value}><input type="radio" name="remindAt" value={time.value}
+          checked={remindAt === time.value} onChange={() => setRemindAt(time.value)} /><span>{time.label}</span></label>)}
+      </div>
+      <div className="ob-m-sample" data-testid="sample-reminder">
+        <p className="ob-m-sample-tag small muted">{c.example}</p>
+        <div className="ob-m-bubble is-email">
+          <ChannelIcon channel="email" />
+          <p>Speaker Series: Confirm the guest speaker and share their name, title and talk topic with the marketing team.</p>
+        </div>
+      </div>
+    </section>
+    <StepFooter onBack={() => flow?.back()} />
   </form>
 }

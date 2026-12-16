@@ -4,6 +4,7 @@ import "./workflowLibrary.css"
 export interface MenuButtonItem {
   label: string
   onSelect: () => void
+  icon?: ReactNode
   disabled?: boolean
   /** Shown as the item's tooltip and accessible description, e.g. why it is disabled. */
   hint?: string
@@ -48,7 +49,7 @@ export function MenuButton({ label, items, className = "btn small", ariaLabel, a
   return <div className="mb-wrap" ref={wrap}>
     <button ref={trigger} type="button" className={className} aria-label={ariaLabel} aria-haspopup="menu" aria-expanded={open} aria-controls={open ? id : undefined} onClick={() => setOpen(!open)} onKeyDown={event => { if (event.key === "ArrowDown" && !open) { event.preventDefault(); setOpen(true) } }}>{label}<span className="mb-caret" aria-hidden="true">▾</span></button>
     {open && <div ref={list} id={id} role="menu" className={`mb-menu mb-${align}`} onKeyDown={onKey}>
-      {items.map(item => <button key={item.label} type="button" role="menuitem" className="mb-item" disabled={item.disabled} title={item.hint} onClick={() => { close(true); item.onSelect() }}>{item.label}</button>)}
+      {items.map(item => <button key={item.label} type="button" role="menuitem" className="mb-item" disabled={item.disabled} title={item.hint} onClick={() => { close(true); item.onSelect() }}>{item.icon}{item.label}</button>)}
     </div>}
   </div>
 }

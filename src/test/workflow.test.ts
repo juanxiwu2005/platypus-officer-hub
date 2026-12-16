@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 import { seedDemo } from "../data/seed"
 import { reducer } from "../data/store"
+import type { Node } from "../data/types"
 import { validateReply, safeLink } from "../data/taskWorkflow"
 import { computeSchedule } from "../engine/schedule"
 import { advanceClock, recoveryPreview } from "../engine/followup"
@@ -23,11 +24,13 @@ describe("claim handshake and status permissions", () => {
     expect(free.nodes.find(n => n.id === "e-night:rsvp")).toMatchObject({ ownerId: "jordan", status: "accepted" })
     expect(reducer({ ...free, viewerId: "sam" }, { type: "claimTask", nodeId: "e-night:rsvp" })).toMatchObject({ nodes: free.nodes })
   })
-  it("requires a claim before status updates and denies another officer", () => {
+  it("allows assigned owners to update legacy tasks and requires unowned tasks to be claimed", () => {
     expect(reducer({ ...s, viewerId: "maya" }, { type: "replyTask", nodeId: "t-news", reply: "done" })).toEqual({ ...s, viewerId: "maya" })
     const seed = personal("sam")
     const sam = { ...seed, nodes: seed.nodes.map(n => n.id === "e-speaker:flyer" ? { ...n, status: "unclaimed" as const, acceptedOn: null } : n) }
-    expect(reducer(sam, { type: "replyTask", nodeId: "e-speaker:flyer", reply: "done" })).toBe(sam)
+    const done = reducer(sam, { type: "replyTask", nodeId: "e-speaker:flyer", reply: "done" })
+    expect(done.nodes.find(n => n.id === "e-speaker:flyer")).toMatchObject({ ownerId: "sam", status: "done", acceptedOn: null })
+    expect(reducer(s, { type: "replyTask", nodeId: "e-night:rsvp", reply: "done" })).toBe(s)
     expect(validateReply(sam, sam.nodes.find(n => n.id === "t-news")!, "sam", "hack" as never, {})).toMatch(/supported/)
   })
 
@@ -178,6 +181,21 @@ describe("private ten-day silence walkthrough", () => {
     expect(jump.notifications).toEqual(daily.notifications)
     expect(advanceClock(jump, 1).protocolLog.filter(e => e.nodeId === "t-silence")).toHaveLength(5)
   })
+  it("gives a generated handover review fresh work instead of inheriting the source task's private evidence", () => {
+    const base = clockCase()
+    const source: Node = {
+      ...base.nodes[0],
+      externalLinks: [{ label: "Private evidence", url: "https://example.test/evidence" }],
+      workflowSource: { runId: "past-run", templateId: "past-template", templateVersion: 1, templateStepId: "past-step" },
+      taskWork: { version: 2, revision: 1, files: [], submissions: [], drafts: [{ authorId: "jordan", details: "Original working notes", attachmentIds: [], savedOn: base.today }] },
+      targetDates: { version: 1, revision: 1, changes: [] },
+    }
+    const result = advanceClock({ ...base, nodes: [source] }, 10)
+    const retro = result.nodes.find(node => node.id.startsWith("retro:"))!
+    expect(retro).toMatchObject({ status: "unclaimed", draftLink: null, dependsOn: [] })
+    for (const field of ["taskWork", "externalLinks", "targetDates", "workflowSource"]) expect(retro).not.toHaveProperty(field)
+    expect(result.nodes.find(node => node.id === source.id)?.taskWork).toEqual(source.taskWork)
+  })
   it("an owner reply stops the current case; past messages remain as private history", () => {
     const day5 = advanceClock(clockCase(), 5)
     const reply = reducer({ ...day5, viewerId: "jordan" }, { type: "replyTask", nodeId: "t-silence", reply: "waiting", input: { waitingOn: "School or vendor approval" } })
@@ -199,13 +217,33 @@ describe("private ten-day silence walkthrough", () => {
     expect(applied.nodes.find(n => n.id === "t-silence")!.latestStart).toBe(preview.latestStart)
     expect(applied.nodes.find(n => n.id === "t-silence")!.officialDeadline).toBe(day10.nodes[0].officialDeadline)
   })
-  it("recovery dates use the engine and preserve official deadlines and busy weeks", () => {
+  // DECISIONS §9 / §11.4: busy weeks no longer push recovery dates (Maya's stored week of Nov 9 used to move this to Nov 16).
+  it("recovery dates use the engine and preserve official deadlines", () => {
     const late = { ...s, today: "2026-11-09" }
     const p = recoveryPreview(late, "e-night:usg")!
     expect(p.official).toBe("2026-11-04")
     expect(p.latestStart >= late.today).toBe(true)
-    expect(p.latestStart).toBe("2026-11-16")
+    expect(p.latestStart).toBe("2026-11-09")
     expect(p.issues.some(i => i.code === "official_missed")).toBe(true)
+  })
+
+  it("matches full planning for recovery across earlier events and a linked standalone task", () => {
+    const events = [20, 21, 22].map(day => ({ ...s.events[0], id: `recovery-event-${day}`, date: `2027-01-${day}`, workflowRun: undefined }))
+    const base = clockCase().nodes[0]
+    const tasks: Node[] = [
+      { ...base, id: "prerequisite", eventId: events[0].id, dependsOn: [], clubDeadlineOverride: "2026-12-10" },
+      { ...base, id: "bridge", eventId: events[1].id, dependsOn: ["prerequisite"], clubDeadlineOverride: "2026-12-01" },
+      { ...base, id: "subject", eventId: events[2].id, dependsOn: ["bridge"], clubDeadlineOverride: "2026-12-01" },
+      { ...base, id: "linked-standalone", eventId: events[2].id, clubTask: true, dependsOn: ["subject"] },
+    ]
+    const state = { ...s, today: "2026-12-08", events, nodes: tasks }
+    expect(computeSchedule(state).nodes.subject.pushedBy).toBe("bridge")
+    for (const current of [state, { ...state, events: [...events].reverse() }]) {
+      for (const { id } of tasks) {
+        const nodes = tasks.map(node => node.id === id ? { ...node, recoveryFrom: state.today } : node)
+        expect(recoveryPreview(current, id)).toEqual(computeSchedule({ ...current, nodes }).nodes[id])
+      }
+    }
   })
   it("respects reminder caps, ignores backward/huge clock jumps, and prevents officer clock changes", () => {
     const base = clockCase()
@@ -232,15 +270,23 @@ describe("private ten-day silence walkthrough", () => {
     expect(nudgeCheck(subject, body.join("\n")).ok).toBe(true)
     expect(entry.text).not.toMatch(/URGENT|Just use AI|ASAP/)
   })
-  it("manual and simulated reminders share task and weekly limits", () => {
+  it("earlier protocol reminders count toward the task limit; only recorded emails count toward the weekly limit", () => {
     const day5 = advanceClock(clockCase(), 5)
     const action = { type: "confirmNudgeSent", nodeId: "t-silence", channel: "sms", text: "A checked demo draft" } as const
     const third = reducer(day5, action)
     expect(third.nudges).toHaveLength(1)
     expect(nudgeBlocked(third, third.nodes[0])).toMatch(/task.*limit/)
     expect(reducer(third, action)).toBe(third)
+    // Juanxi, 2026-12-12 (a real email environment): earlier protocol reminders were never emails, so they no longer use up the
+    // owner's weekly email limit; recorded reminder emails for the owner's other tasks still do.
+    const owner = day5.nodes[0].ownerId!
     const week = { ...day5, protocolLog: Array.from({ length: 6 }, (_, i) => ({ ...day5.protocolLog[0], id: `weekly-${i}`, nodeId: `other-${i}`, scheduledOn: day5.today })) }
-    expect(nudgeBlocked(week, week.nodes[0])).toMatch(/weekly/)
+    expect(nudgeBlocked(week, week.nodes[0])).toBeNull()
+    const others = Array.from({ length: 6 }, (_, i) => ({ ...day5.nodes[0], id: `other-${i}` }))
+    const mailed = { ...day5, nodes: [...day5.nodes, ...others],
+      nudges: others.map((n, i) => ({ id: `mail-${i}`, nodeId: n.id, channel: "email" as const, text: "Earlier email", sentBy: "sam", sentOn: day5.today, response: null })) }
+    expect(mailed.nodes[0].ownerId).toBe(owner)
+    expect(nudgeBlocked(mailed, mailed.nodes[0])).toMatch(/weekly/)
   })
 })
 

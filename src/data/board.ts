@@ -60,8 +60,7 @@ export function moveTask(s: DemoState, nodeId: string, to: NodeStatus, beforeId:
 }
 
 /**
- * Where a task from the page-head form went (FB-5), said in the person's own words. It follows createTasks: your own
- * task is in To do at once; someone else's waits in Not claimed until they accept it; no owner means anyone can claim it.
+ * Where a task from the page-head form went (FB-5). A task with an owner is in To do; anyone can claim a task with no owner.
  */
 export function newTaskNotice(s: DemoState, ownerId: string | null): string {
   if (ownerId === s.viewerId) return `Added to your ${label(s, "accepted")}.`

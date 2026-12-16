@@ -1,5 +1,7 @@
 import type { DemoState } from "../data/types"
 import { canCreateEvent, canLead } from "../data/changeReview"
+import { can, youCan } from "../data/capabilities"
+import { BUDGET_SOURCES, budgetFor, budgetTotal } from "../engine/eventBudget"
 import { forecastFor } from "../engine/forecast"
 import { workload } from "../engine/team"
 import { personalBuffer } from "../engine/schedule"
@@ -14,6 +16,9 @@ import { visibleHandoverRoleIds } from "./handoverSteps"
  * Juanxi 2026-10-23: "AI can access all data managed under the current account"). Same visibility as the pages:
  * - other officers' personal buffers, private notices and private replies are left out;
  * - uploaded files, the demo signing key and officer links never leave the browser.
+ * `you.can` lists what the asker may do (capabilities.ts `can`, one true or false per right), so Ask knows it without guessing; it names
+ * rights only, which every officer can already read in Settings › Permissions.
+ * No email addresses: the model never needs them, and they would leave the club for ASU AIR (AI harness, 2026-12-12).
  * All dates here come from the rule engine or from people; the assistant may repeat them, never invent them.
  */
 export function aiSnapshot(s: DemoState) {
@@ -25,12 +30,12 @@ export function aiSnapshot(s: DemoState) {
   const seenRoles = new Set(visibleHandoverRoleIds(s))
   return {
     today: s.today,
-    you: me && { id: me.id, name: me.name, role: role(me.roleId), canApprove: lead, canCreateEvents: canCreateEvent(s), personalBufferDays: personalBuffer(s, me).days, busyWeeks: me.busyWeeks, remindAt: me.remindAt, channels: me.channels },
+    you: me && { id: me.id, name: me.name, role: role(me.roleId), can: youCan(s), canApprove: can(s, "changes.approve"), canCreateEvents: canCreateEvent(s), personalBufferDays: personalBuffer(s, me).days, remindAt: me.remindAt, channels: me.channels },
     club: { name: s.org.name, school: s.org.school, mission: s.org.mission, goals: s.org.goals.map(({ label, target, current, unit }) => ({ label, target, current, unit })), clubBufferBusinessDays: s.org.settings.clubBufferBusinessDays, sendMode: s.org.settings.sendMode, tags: (s.org.board?.tags ?? []).map(({ id, label }) => ({ id, label })), planningNotes: s.org.workspace.planningNotes.slice(0, 1500) },
     roles: s.roles.map(r => ({ id: r.id, title: r.displayName, function: r.fn, holder: name(r.holderId), holderId: r.holderId, reportsTo: role(r.reportsToId), duties: dutiesOf(r) })),
     people: officers(s).map(p => {
       const w = workload(s, p.id)
-      return { id: p.id, name: p.name, role: role(p.roleId), email: p.email, channels: p.channels, busyWeeks: p.busyWeeks, careerGoal: p.careerGoal, interests: p.interests, workload: w.band }
+      return { id: p.id, name: p.name, role: role(p.roleId), channels: p.channels, careerGoal: p.careerGoal, interests: p.interests, workload: w.band }
     }),
     events: s.events.map(e => ({ id: e.id, name: e.name, date: e.date, type: e.type, headcount: e.headcount, venue: e.venue, food: e.food, funding: e.funding, speaker: e.speaker, details: e.details ?? null, risk: f.events[e.id]?.color ?? null })),
     tasks: s.nodes.map(n => n.status === "done"
@@ -41,7 +46,17 @@ export function aiSnapshot(s: DemoState) {
         risk: f.nodes[n.id]?.color ?? null, onTimeChance: f.nodes[n.id] ? Math.round(f.nodes[n.id].probability * 100) : null,
         waitsFor: n.dependsOn, waitingOn: n.waitingOn, rules: n.ruleIds, why: n.why.slice(0, 200),
       }),
-    funding: s.funding.map(x => ({ eventId: x.eventId, event: s.events.find(e => e.id === x.eventId)?.name, source: x.source, amount: x.amount, spent: x.spent ?? 0, stage: x.stage, spendBy: x.spendBy })),
+    funding: s.events.flatMap(event => {
+      const budget = budgetFor(s, event), allocation = budget.allocation
+      if (!budget.lines.length && !allocation) return []
+      const requestedBySource = BUDGET_SOURCES.flatMap(({ id }) => {
+        const lines = budget.lines.filter(line => line.source === id)
+        return lines.length ? [{ source: id, amount: budgetTotal(lines) }] : []
+      })
+      return [{ eventId: event.id, event: event.name, source: budget.source, requested: budget.requested, requestedBySource,
+        allocated: allocation?.amount ?? null, spent: allocation ? (allocation.spent ?? 0) : null,
+        stage: allocation ? budget.stage : null, spendBy: allocation?.spendBy ?? null }]
+    }),
     partners: visibleContacts(s).map(c => ({ id: c.id, name: c.name, title: c.title, organization: orgName(s, c.organizationId), relation: c.relation, stage: c.stage, tags: c.tags, owner: role(c.ownerRoleId), lastContact: c.lastContact, cadenceDays: c.cadenceDays, events: c.eventIds, nextStep: nextStep(s, c.id)?.nextStep ?? null })),
     // The five-step handover (2026-11-29), with the board's visibility: only the roles the viewer can see there, and only who and
     // a coarse state. The step id is NOT sent: steps 2–4 depend on the next officer's readings and cards, and learning progress

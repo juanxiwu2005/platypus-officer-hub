@@ -8,7 +8,8 @@ import { EVENT_STEPS } from "../engine/playbooks"
 import { withOwners } from "../engine/workflow"
 import type { ConstitutionDoc } from "../components/setup/ConstitutionStep"
 import type { ConstitutionRead } from "../lib/constitution"
-import { deleteJson, loadJson, saveJson } from "../lib/localDocs"
+import { checksum, deleteJson, forgetConstitutionCopy, loadJson, saveJson } from "../lib/localDocs"
+import { useServerSession } from "../server/session"
 import { presetGroups, type SetupStart } from "./founder/setup/groups"
 
 /** The AI's reading of the constitution while the president keeps going. Shared by every setup entry. */
@@ -86,6 +87,11 @@ export function freshDraft(state: DemoState): OnboardingDraft {
  */
 export function OnboardingDraftProvider({ children }: { children: ReactNode }) {
   const { state } = useStore()
+  const session = useServerSession()
+  const hosted = session !== null
+  const owner = session?.email
+  const draftKey = useMemo(() => !hosted ? Promise.resolve(DRAFT_ID)
+    : owner ? checksum(owner.toLowerCase()).then(hash => hash ? `${DRAFT_ID}:${hash}` : null) : Promise.resolve(null), [hosted, owner])
   const stateRef = useRef(state)
   useEffect(() => { stateRef.current = state }, [state])
   const [draft, setDraft] = useState<OnboardingDraft>(() => freshDraft(state))
@@ -103,17 +109,20 @@ export function OnboardingDraftProvider({ children }: { children: ReactNode }) {
     let on = true
     const tab = readTab()
     const give = setTimeout(() => { if (on) setReady(true) }, LOAD_LIMIT)
-    void loadJson<Saved>(DRAFT_ID).then(r => {
+    void draftKey.then(key => key ? loadJson<Saved>(key) : null).then(r => {
       if (!on) return
       const v = r?.value
       if (r && tab && v?.tab === tab && v.club && Date.now() - Date.parse(r.savedAt) < WEEK && !dirty.current && !wasReset.current) {
         const { tab: _tab, reading, ...rest } = v; void _tab
         setDraft(d => ({ ...d, ...rest, reading: reading?.status === "ready" ? reading : { status: "idle" } }))
+      } else if (r && !dirty.current && !(Date.now() - Date.parse(r.savedAt) < WEEK)) {
+        // An abandoned setup is never restored after a week, so its constitution text is not kept either.
+        void draftKey.then(key => key ? deleteJson(key) : null)
       }
       setReady(true)
     })
     return () => { on = false; clearTimeout(give) }
-  }, [])
+  }, [draftKey])
 
   const save = useCallback(() => {
     if (pending.current) { clearTimeout(pending.current); pending.current = null }
@@ -121,8 +130,9 @@ export function OnboardingDraftProvider({ children }: { children: ReactNode }) {
     const tab = readTab() ?? newTab()
     const { reading, ...rest } = latest.current
     // A reading still in progress is not kept: after a reload the shell starts it again (useResumeReading).
-    void saveJson(DRAFT_ID, { ...rest, tab, ...(reading.status === "ready" && reading.pending === 0 ? { reading } : {}) } satisfies Saved)
-  }, [])
+    void draftKey.then(key => key && !closed.current && readTab() === tab
+      ? saveJson(key, { ...rest, tab, ...(reading.status === "ready" && reading.pending === 0 ? { reading } : {}) } satisfies Saved) : null)
+  }, [draftKey])
   useEffect(() => {
     latest.current = draft
     if (!dirty.current || closed.current) return
@@ -144,15 +154,16 @@ export function OnboardingDraftProvider({ children }: { children: ReactNode }) {
     if (pending.current) { clearTimeout(pending.current); pending.current = null }
     // Forget the tab's walkthrough first: a save already on its way can then never be restored, whatever order the browser database runs in (OB-09 race).
     writeTab(null)
-    void deleteJson(DRAFT_ID)
-  }, [])
+    void draftKey.then(key => key ? deleteJson(key) : null)
+    void forgetConstitutionCopy()
+  }, [draftKey])
   const reset = useCallback(() => {
     if (pending.current) { clearTimeout(pending.current); pending.current = null }
     closed.current = false; dirty.current = false; wasReset.current = true
     newTab()
-    void deleteJson(DRAFT_ID)
+    void draftKey.then(key => key ? deleteJson(key) : null)
     setDraft(freshDraft(stateRef.current))
-  }, [])
+  }, [draftKey])
   const value = useMemo(() => ({ draft, patch, update, reset, clear }), [draft, patch, update, reset, clear])
   return <DraftContext.Provider value={value}>{ready ? children : null}</DraftContext.Provider>
 }

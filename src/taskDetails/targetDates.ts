@@ -3,6 +3,7 @@ import { isOfficer, isPresident } from "../data/permissions"
 import { validDate } from "../lib/commands"
 import { applySchedule, computeSchedule } from "../engine/schedule"
 import { closeSilence } from "../data/taskWorkflow"
+import { sameJson } from "../lib/sameJson"
 
 export interface TaskTargetInput { date: string; message: string; notifyPersonIds: string[]; expectedTask: string }
 export interface TaskTargetChange { id: string; actorId: string; ownerId: string | null; ownerVersion: number; on: string; previousDate: string | null; date: string; message: string; notifiedPersonIds: string[]; affectedNodeIds: string[] }
@@ -22,7 +23,7 @@ export function targetImpact(s: DemoState, nodeId: string, date: string) {
   const affected = s.nodes.filter(n => {
     if (n.status === "done" || !descendants.has(n.id)) return false
     const a = before.nodes[n.id], b = after.nodes[n.id]
-    return n.dependsOn.includes(nodeId) || (a && b && (a.club !== b.club || a.latestStart !== b.latestStart || JSON.stringify(a.issues) !== JSON.stringify(b.issues)))
+    return n.dependsOn.includes(nodeId) || (a && b && (a.club !== b.club || a.latestStart !== b.latestStart || !sameJson(a.issues, b.issues)))
   })
   return { before, after, affected, state: changed }
 }
@@ -30,7 +31,7 @@ export function targetImpact(s: DemoState, nodeId: string, date: string) {
 /** The target, immutable change record and one notice per selected person persist together. */
 export function updateTaskTarget(s: DemoState, nodeId: string, actorId: string, input: TaskTargetInput): DemoState {
   const n = s.nodes.find(n => n.id === nodeId), actor = s.people.find(p => p.id === actorId)
-  if (!n || !actor || !isOfficer(actor) || (n.ownerId !== actorId && !isPresident(s, actorId)) || n.status === "unclaimed" || n.status === "done" || !input || !validDate(input.date) || input.date < s.today || input.date === n.clubDeadline || typeof input.message !== "string" || input.message.length > 300 || input.expectedTask !== taskTargetKey(n) || !Array.isArray(input.notifyPersonIds) || input.notifyPersonIds.length > s.people.length || !input.notifyPersonIds.every(id => typeof id === "string" && s.people.some(p => p.id === id && isOfficer(p)))) return s
+  if (!n || !actor || !isOfficer(actor) || (n.ownerId !== actorId && !isPresident(s, actorId)) || (n.status === "unclaimed" && !n.ownerId) || n.status === "done" || !input || !validDate(input.date) || input.date < s.today || input.date === n.clubDeadline || typeof input.message !== "string" || input.message.length > 300 || input.expectedTask !== taskTargetKey(n) || !Array.isArray(input.notifyPersonIds) || input.notifyPersonIds.length > s.people.length || !input.notifyPersonIds.every(id => typeof id === "string" && s.people.some(p => p.id === id && isOfficer(p)))) return s
   const log = targetLog(n)
   if (!log) return s
   const impact = targetImpact(s, nodeId, input.date), next = applySchedule(impact.state)

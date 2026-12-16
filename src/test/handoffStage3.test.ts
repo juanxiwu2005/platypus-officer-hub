@@ -64,7 +64,7 @@ describe("the next officer exists before the handover (B3)", () => {
     const s = name(season(), "r-fin", { kind: "new", name: "Taylor Example" })
     const p = s.people.find(x => x.name === "Taylor Example")!
     expect(p).toMatchObject({ incomingFor: "r-fin", roleId: "r-fin" })
-    expect(p.email).toMatch(/@example\.org$/)
+    expect(p.email).toBe("")
     expect(record(s, "r-fin")).toMatchObject({ incomingId: p.id, completed: false })
     expect(holder(s, "r-fin")).toBe("maya") // Maya still holds the role
     expect(isOfficer(p)).toBe(false)
@@ -139,15 +139,15 @@ describe("the next officer exists before the handover (B3)", () => {
     expect(act(ready, { kind: "complete", roleId: "r-fin", successor: { kind: "vacant" } })).toEqual(ready)
   })
 
-  it("refuses: the president, the current holder, an unknown person, a repeated name, and anyone but the president", () => {
+  it("refuses: the president, the current holder, an unknown person, a repeated name, and anyone who does not manage the role", () => {
     const s = as(season(), "alex")
     expect(name(s, "r-fin", { kind: "existing", personId: "alex" })).toEqual(s)
     expect(name(s, "r-fin", { kind: "existing", personId: "maya" })).toEqual(s)
     expect(name(s, "r-fin", { kind: "existing", personId: "nobody" })).toEqual(s)
     expect(name(s, "r-fin", { kind: "new", name: s.people.find(p => p.id === "sam")!.name.toUpperCase() })).toEqual(s)
     expect(name(s, "r-fin", { kind: "new", name: "  " })).toEqual(s)
-    const byMaya = act(as(s, "maya"), { kind: "setIncoming", roleId: "r-fin", successor: { kind: "new", name: "Taylor Example" } })
-    expect(byMaya).toEqual(as(s, "maya"))
+    const bySam = act(as(s, "sam"), { kind: "setIncoming", roleId: "r-fin", successor: { kind: "new", name: "Taylor Example" } })
+    expect(bySam).toEqual(as(s, "sam"))
   })
 
   it("starting a new round for the role drops a successor that was named for the old one", () => {

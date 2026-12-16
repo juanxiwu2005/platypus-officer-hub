@@ -56,10 +56,12 @@ describe("calibrated steps: the latest start (reminder day)", () => {
     expect(codes(s, "checkin")).not.toContain("after_event")
   })
 
-  it("skips the owner's busy week", () => {
+  // DECISIONS §9 / §11.4: stored busy weeks no longer move dates.
+  it("ignores the owner's stored busy week", () => {
     const s = world([node("plan", { startDays: 65, dueDays: 60 })], person("alex", { busyWeeks: ["2027-02-08"] }))
-    expect(plan(s, "plan").latestStart).toBe("2027-02-05")
-    expect(plan(s, "plan").explain.latestStart).toContain("Alex's busy week")
+    expect(plan(s, "plan").latestStart).toBe("2027-02-10")
+    expect(plan(s, "plan").explain.latestStart).not.toMatch(/busy week/i)
+    expect(s.people.find(p => p.id === "alex")?.busyWeeks).toEqual(["2027-02-08"])
   })
 
   it("counts only the personal buffer above the default one day", () => {

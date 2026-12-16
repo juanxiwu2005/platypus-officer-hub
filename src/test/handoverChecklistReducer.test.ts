@@ -44,14 +44,14 @@ describe("naming the next officer copies the role's checklist", () => {
     const named = nameTaylor(s)
     const list = rec(named).checklist!
     expect(list).toEqual(checklistSnapshot(s, "r-fin"))
-    expect(list.length).toBe(15)
+    expect(list.length).toBe(21)
     expect(list.every(i => !i.doneOn && !i.doneBy)).toBe(true)
     // Someone already in the club gets the same copy.
     expect(rec(act(s, { kind: "setIncoming", roleId: "r-fin", successor: { kind: "existing", personId: "jordan" } })).checklist).toEqual(list)
-    // Another role gets its own items.
+    // Another role gets the same template in its own copy.
     const riley = act(named, { kind: "setIncoming", roleId: "r-mkt", successor: { kind: "new", name: "Riley Example" } })
     expect(rec(riley, "r-mkt").checklist).toEqual(checklistSnapshot(s, "r-mkt"))
-    expect(rec(riley, "r-mkt").checklist).not.toEqual(list)
+    expect(rec(riley, "r-mkt").checklist).toEqual(list)
   })
 
   it("is a copy: editing the template later does not change the handover", () => {
@@ -63,15 +63,15 @@ describe("naming the next officer copies the role's checklist", () => {
     expect(rec(after).checklist![0].title).toBe(before![0].title)
   })
 
-  it("leaves the field absent without a template, or when the template gives the role nothing", () => {
+  it("has no copy without a template and copies all items from a role-filtered template", () => {
     const bare = nameTaylor(noTemplate(base()))
     expect(rec(bare).incomingId).toBeTruthy()
     expect("checklist" in rec(bare)).toBe(false)
     const s = base()
     const others: OnboardingChecklist = { ...s.org.onboardingChecklist!, modules: s.org.onboardingChecklist!.modules.map(m => ({ ...m, items: m.items.filter(i => !i.everyone && !i.roleIds.includes("r-fin")) })) }
     const elsewhere = { ...s, org: { ...s.org, onboardingChecklist: others } }
-    expect(checklistSnapshot(elsewhere, "r-fin")).toEqual([])
-    expect("checklist" in rec(nameTaylor(elsewhere))).toBe(false)
+    expect(checklistSnapshot(elsewhere, "r-fin").length).toBeGreaterThan(0)
+    expect(rec(nameTaylor(elsewhere)).checklist).toEqual(checklistSnapshot(elsewhere, "r-fin"))
   })
 
   it("a refused naming changes nothing", () => {
@@ -237,7 +237,7 @@ describe("checklistTick", () => {
   })
 })
 
-describe("the President role: the lead ticks (amendment 7a), the outgoing president only when leading", () => {
+describe("the President role: the president leads and ticks (2026-12-12, replaces amendment 7a)", () => {
   const presidentOf = (s: DemoState) => s.roles.find(r => r.fn === "president")!.holderId
 
   it("the vice president named next president: the president leads and ticks, the vice president ticks, others are refused", () => {
@@ -257,17 +257,17 @@ describe("the President role: the lead ticks (amendment 7a), the outgoing presid
     }
   })
 
-  it("someone else named next president: the vice president (lead) and the next officer tick; the outgoing president and others are refused", () => {
-    const s = as(withVp(), "vera")
+  it("someone else named next president: the president (lead, 2026-12-12) and the next officer tick; the vice president and others are refused", () => {
+    const s = withVp()
     const named = act(s, { kind: "setIncoming", roleId: "r-pres", successor: { kind: "new", name: "Pat Example" } })
     const pat = incomingFor(named, "r-pres")!
     expect(pat).toBeTruthy()
     const items = rec(named, "r-pres").checklist!
-    const byVp = tick(named, items[0].id, true, "r-pres")
-    expect(rec(byVp, "r-pres").checklist![0]).toMatchObject({ doneOn: s.today, doneBy: "vera" })
-    const byPat = tick(as(byVp, pat), items[1].id, true, "r-pres")
+    const byPresident = tick(named, items[0].id, true, "r-pres")
+    expect(rec(byPresident, "r-pres").checklist![0]).toMatchObject({ doneOn: s.today, doneBy: "alex" })
+    const byPat = tick(as(byPresident, pat), items[1].id, true, "r-pres")
     expect(rec(byPat, "r-pres").checklist![1]).toMatchObject({ doneOn: s.today, doneBy: pat })
-    for (const viewer of ["alex", "maya", "jordan", "sam"]) {
+    for (const viewer of ["vera", "maya", "jordan", "sam"]) {
       const v = as(byPat, viewer)
       expect(tick(v, items[2].id, true, "r-pres"), viewer).toBe(v)
     }

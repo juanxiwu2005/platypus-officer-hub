@@ -1,0 +1,25 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Settings · New officers</title><link rel="stylesheet" href="../kit.css">
+<style>
+.moved{max-width:560px;display:grid;gap:12px}
+</style></head>
+<body data-active="onboarding" data-proto="New officers (moved)">
+<template id="notes"><div class="cols">
+<div><h3>Where it went</h3><ul>
+<li>New officers is now the third view of People &amp; teams: Chart · Contact list · New officers (DECISIONS §2d, §4, §8).</li>
+<li>The role × item matrix and the handover readings live there, with their design notes.</li>
+</ul></div>
+</div></template>
+<main id="content" class="sec">
+  <div class="sec-head"><h2>New officers</h2></div>
+  <div class="card moved">
+    <p>New officers is now a view of People &amp; teams.</p>
+    <p><a class="btn primary" id="go-people" href="../people/index.html">Open People &amp; teams</a></p>
+  </div>
+</main>
+<script src="../kit.js"></script>
+<script>{
+  const a = document.querySelector('[data-k-link="people"]')
+  if (a) document.getElementById('go-people').href = a.href
+}</script>
+</body></html>

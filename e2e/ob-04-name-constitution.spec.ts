@@ -3,6 +3,7 @@ import AxeBuilder from "@axe-core/playwright"
 import { openMore } from "./helpers"
 import { chartTitles, openConstitution } from "./setupHelpers"
 import { onboardingCopy as c } from "../src/onboarding/copy"
+import { uploadTestConstitution } from "./constitutionFixture"
 
 // OB-04: the club name (alone on screen 1 since ob-7) and the constitution reading (on Start since ob-7, under "Import your constitution";
 // inline on Team in ob-6). The constitution endpoint is mocked; nothing real is sent anywhere.
@@ -93,20 +94,19 @@ test.describe("Constitution (on Start)", () => {
     await openConstitution(page)
     await expect(page.getByRole("button", { name: new RegExp(c.founder.start.constitution) })).toHaveAttribute("aria-pressed", "true")
     await expect(page.getByRole("button", { name: c.next, exact: true })).toBeDisabled()
-    await page.getByRole("button", { name: /Use sample/ }).click()
+    await uploadTestConstitution(page)
     await expect(page.getByRole("button", { name: c.next, exact: true })).toBeEnabled()
   })
-  test("Use sample: AI reads in the background, the rows follow, and the reading finishes after the panel is closed", async ({ page }) => {
+  test("Upload a file: it is the first choice, AI reads in the background, the rows follow, and the reading finishes after the panel is closed", async ({ page }) => {
     await mockAi(page, 700)
     await page.goto(START)
     await openConstitution(page)
     expect(words(await panelText(page))).toBeLessThanOrEqual(40)
-    await expect(page.locator(".ob-const-option").first()).toContainText("Use sample")      // the sample is first
-    await expect(page.locator(".ob-const-option").first()).toContainText("Recommended")
-    await expect(page.locator(".ob-const-option").first()).toContainText("Fictional example only")
+    await expect(page.locator(".ob-const-option").first()).toContainText(t.upload)          // uploading is first
+    await expect(page.locator(".ob-const-option")).toHaveCount(2)                          // Upload a file, Paste text: no sample
+    expect(await panelText(page)).not.toMatch(/sample|fictional|recommended/i)
     expect(sent).toEqual([])                                                  // nothing is sent before a choice
-    await page.getByRole("button", { name: /Use sample/ }).click()
-    await expect(page.getByTestId("constitution-chip")).toContainText("Sample constitution")
+    await uploadTestConstitution(page)
     await expect(page.getByTestId("constitution-import").getByRole("status")).toContainText("Reading officer titles…")
     expect(words(await panelText(page))).toBeLessThanOrEqual(40)
     await page.getByRole("button", { name: c.next, exact: true }).click()      // go on: no waiting
@@ -126,7 +126,7 @@ test.describe("Constitution (on Start)", () => {
     await page.getByRole("button", { name: c.founder.mission.presets[1] }).click()
     await page.getByRole("button", { name: c.next, exact: true }).click()
     await openConstitution(page)
-    await page.getByRole("button", { name: /Use sample/ }).click()
+    await uploadTestConstitution(page)
     await page.getByRole("button", { name: c.back, exact: true }).click()
     await expect(page).toHaveURL(/#\/welcome\/founder\/mission$/)
     await page.getByRole("button", { name: c.next, exact: true }).click()
@@ -165,7 +165,7 @@ test.describe("Constitution (on Start)", () => {
     await expect(page.getByTestId("constitution-chip")).toContainText("Pasted constitution.txt")
     await expect(page.getByTestId("reading-note")).toContainText("Suggested by AI", { timeout: 15_000 })
     await page.getByTestId("constitution-chip").getByRole("button", { name: "Remove" }).click()   // choosing again is possible
-    await expect(page.getByRole("button", { name: /Use sample/ })).toBeVisible()
+    await expect(page.getByRole("button", { name: /Upload a file/ })).toBeVisible()
   })
   test("the note says how the text is used without contradicting itself, and no 'later in Settings' hint is left", async ({ page }) => {
     await page.goto(START)
@@ -180,7 +180,7 @@ test.describe("Constitution (on Start)", () => {
     await page.route("**/api/setup/constitution", r => r.fulfill({ status: 500, json: { message: "HTTP 500 upstream" } }))
     await page.goto(START)
     await openConstitution(page)
-    await page.getByRole("button", { name: /Use sample/ }).click()
+    await uploadTestConstitution(page)
     const note = page.getByTestId("reading-note")
     await expect(note).toContainText(t.aiFailed, { timeout: 20_000 })
     expect(await page.locator("main").innerText()).not.toMatch(/HTTP|\b[45]\d\d\b/)
@@ -191,10 +191,10 @@ test.describe("Constitution (on Start)", () => {
     await mockAi(page)
     await page.goto("/#/")
     await openMore(page)
-    await page.getByRole("checkbox", { name: "AI features" }).uncheck()
+    await page.getByRole("switch", { name: "AI features" }).uncheck()
     await page.evaluate(() => { location.hash = "#/welcome/founder/start" })
     await openConstitution(page)
-    await page.getByRole("button", { name: /Use sample/ }).click()
+    await uploadTestConstitution(page)
     await expect(page.getByTestId("reading-note")).toContainText("read in your browser", { timeout: 15_000 })
     expect(sent).toEqual([])
   })
@@ -218,7 +218,7 @@ test.describe("Constitution (on Start)", () => {
     await page.emulateMedia({ colorScheme: "dark" })
     expect(await scan(page)).toEqual([])
     await page.getByRole("button", { name: "Paste text" }).click()
-    await page.getByRole("button", { name: /Use sample/ }).click()
+    await uploadTestConstitution(page)
     await expect(page.getByTestId("reading-note")).toContainText("Suggested by AI", { timeout: 15_000 })
     expect(words(await panelText(page))).toBeLessThanOrEqual(40)
     expect(await scan(page)).toEqual([])

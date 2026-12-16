@@ -109,6 +109,14 @@ export function studentOffReason(d: string, busy?: Set<string>): string | null {
   return null
 }
 
+/**
+ * Busy weeks no longer shape scheduling (Settings redesign, DECISIONS.md §9b and §11.4, 2026-12-05). The weeks stay stored on each
+ * person, so setting this back to true restores the old behaviour, but planning, meeting times and workload read none of them now.
+ */
+export const BUSY_WEEKS_IN_SCHEDULING: boolean = false
+/** The busy weeks scheduling uses for a person: none while BUSY_WEEKS_IN_SCHEDULING is off. Every engine reads busy weeks through this. */
+export const scheduledBusyWeeks = (person: { busyWeeks?: string[] } | null | undefined): string[] => BUSY_WEEKS_IN_SCHEDULING ? person?.busyWeeks ?? [] : []
+
 /** Busy weeks are stored as the Monday of each week; the whole Monday–Sunday is blocked. */
 export function busyDays(busyWeeks: string[] = []): Set<string> {
   const blocked = new Set<string>()

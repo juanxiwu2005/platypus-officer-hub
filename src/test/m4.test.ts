@@ -211,12 +211,13 @@ describe("M4 · the organization chart", () => {
 })
 
 describe("M4 · ASU ID", () => {
-  it("accepts a fictional 9999 ID or nothing, and saves with the profile", () => {
+  it("accepts a 10-digit ID or nothing, and saves with the profile", () => {
     const p = profilePatch(base.people[0])
     expect(p.asuId).toBe("9999000001")
     expect(validateProfile({ ...p, asuId: "" })).toBeNull()
-    expect(validateProfile({ ...p, asuId: "1234567890" })).toMatch(/fictional/)
-    expect(validateProfile({ ...p, asuId: "99990001" })).toMatch(/fictional/)
+    expect(validateProfile({ ...p, asuId: "1234567890" })).toBeNull()
+    expect(validateProfile({ ...p, asuId: "99990001" })).toMatch(/10 digits/)
+    expect(validateProfile({ ...p, asuId: "12345678901" })).toMatch(/10 digits/)
     expect(saveProfile(base, "alex", { ...p, asuId: "9999123456" }).people[0].asuId).toBe("9999123456")
   })
 })

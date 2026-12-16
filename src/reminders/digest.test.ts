@@ -1,11 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { webcrypto } from "node:crypto"
 import { seedDemo } from "../data/seed"
-import { appendLog, reducer, type Action } from "../data/store"
+import { appendLog, loggedReducer, reducer, type Action } from "../data/store"
 import type { DemoState, ReminderMode } from "../data/types"
 import { addDays } from "../lib/dates"
 import type { ReminderDelivery, ReminderInput, ReminderRuntime, ReminderTaskFacts } from "./contracts"
 import type { PreparedDigest } from "./digestContracts"
+import { reminderBatchContext } from "./deliveryContracts"
 import { planReminderDigests, prepareReminderDigest, recordReminderDigests, sendReminderDigests } from "./digest"
 import { confirmReminderDelivery, createReminderRuntime, planReminders } from "./engine"
 import { buildReminderFacts, buildReminderInput, reminderPeople } from "./facts"
@@ -65,6 +66,19 @@ describe("B1: the seed plan records exactly what it shows", () => {
     expect((await sendReminderDigests(api, plan.groups.map(g => g.id), ORIGIN, "platypus")).recordedGroupIds).toEqual([])
     expect(api.getState().reminderRuntime!.deliveries).toHaveLength(5)
   })
+})
+
+it("guards automatic browser records at the store boundary", async () => {
+  const at = 10_000
+  const root = loggedReducer({ app: seed(), log: [] }, { action: { type: "saveClubRules", rules: { reminderMode: "auto_email" } }, at })
+  const digest = await prepared(memory(root.app), "maya", "automatic")
+  const action: Action = { type: "recordReminderDigests", via: "automatic", context: reminderBatchContext(root.app), digests: [digest] }
+
+  const refused = loggedReducer(root, { action, at: at + 29_999 })
+  expect(refused.app).toBe(root.app)
+  expect(refused.app.taskAccessGrants).toBe(root.app.taskAccessGrants)
+  const accepted = loggedReducer(root, { action, at: at + 30_000 })
+  expect(accepted.app.reminderRuntime?.digests).toMatchObject([{ groupId: digest.groupId, via: "automatic" }])
 })
 
 /* ---------- Engine limits per email (pure input, fictional people). ---------- */
@@ -216,19 +230,16 @@ describe("recording person digests", () => {
     expect(api.getState().reminderRuntime!.deliveries).toEqual([])
     expect(recordReminderDigests(api, [group], "platypus").recordedGroupIds).toEqual([group.groupId])
   })
-  it("manual is only for review_then_self, needs a lead, and saves links before any draft is opened", async () => {
-    const api = memory(seed("review_then_self"))
-    const group = await prepared(api, "jordan", "manual")
-    expect(api.getState().taskAccessGrants).toHaveLength(3)
-    expect(api.getState().reminderRuntime!.deliveries).toEqual([])
-    expect(await prepareReminderDigest(api, group.groupId, ORIGIN, "platypus")).toHaveProperty("error")
-    expect(recordReminderDigests(api, [group], "platypus").recordedGroupIds).toEqual([])
-    const member = memory({ ...api.getState(), viewerId: "jordan" })
-    expect(await prepareReminderDigest(member, group.groupId, ORIGIN, "manual")).toHaveProperty("error")
-    expect(recordReminderDigests(member, [group], "manual").recordedGroupIds).toEqual([])
-    expect(recordReminderDigests(api, [group], "manual").recordedGroupIds).toEqual([group.groupId])
-    expect(api.getState().reminderRuntime!.deliveries.every(d => d.via === "manual" && d.outcome === "recorded_by_sender")).toBe(true)
-    expect(await prepareReminderDigest(memory(seed("review_then_auto")), groupOf(seed("review_then_auto"), "jordan").id, ORIGIN, "manual")).toHaveProperty("error")
+  it("manual drafts record only on explicit confirmation, and are unavailable in automatic mode", async () => {
+    const automatic = memory(seed("auto_email"))
+    expect(await prepareReminderDigest(automatic, groupOf(automatic.getState(), "jordan").id, ORIGIN, "manual")).toHaveProperty("error")
+    for (const mode of ["review_then_auto", "review_then_self"] as const) {
+      const api = memory(seed(mode as ReminderMode))
+      const group = await prepared(api, "jordan", "manual")
+      expect(api.getState().reminderRuntime!.deliveries).toEqual([])
+      expect(recordReminderDigests(api, [group], "manual").recordedGroupIds).toEqual([group.groupId])
+      expect(api.getState().reminderRuntime!.deliveries.every(d => d.outcome === "recorded_by_sender")).toBe(true)
+    }
   })
   it("automatic is only for auto_email and needs no lead; platypus also works there for a lead", async () => {
     const review = memory(seed("review_then_auto"))
@@ -350,5 +361,21 @@ describe("runtime validation of digests", () => {
     const kept = { ...api.getState(), reminderRuntime: bad[3] }
     expect(planReminderDigests(kept).groups).toEqual([])
     expect(reducer(kept, { type: "upgradeReminderPlan" })).toBe(kept)
+  })
+})
+
+describe("Reminders follow Plan (Dec 12)", () => {
+  it("a recorded email whose tasks were all deleted is not shown, and one with some left lists only those", async () => {
+    const s = seed(), api = memory(s)
+    await sendReminderDigests(api, planReminderDigests(s).groups.map(g => g.id), ORIGIN, "platypus")
+    const after = api.getState(), digests = after.reminderRuntime!.digests!
+    const maya = digests.find(d => d.recipientId === "maya")!, jordan = digests.find(d => d.recipientId === "jordan")!
+    expect(digestCentre(after).sentToday).toBe(3)
+    // Maya's only task and Jordan's first task are deleted in Plan.
+    const gone = new Set([...maya.nodeIds, jordan.nodeIds[0]!])
+    const centre = digestCentre({ ...after, nodes: after.nodes.filter(n => !gone.has(n.id)) })
+    expect(centre.sentToday).toBe(2)
+    expect(centre.people.some(p => p.recipientId === "maya")).toBe(false)
+    expect(centre.people.find(p => p.recipientId === "jordan")!.tasks.map(t => t.nodeId)).toEqual(jordan.nodeIds.slice(1))
   })
 })

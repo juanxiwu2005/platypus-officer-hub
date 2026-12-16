@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react"
 import { useStore, workspaceHasWork } from "../../data/store"
+import { useServerSession } from "../../server/session"
 import type { Person, Role } from "../../data/types"
 import { TEAM_TONES } from "../../engine/teamOrgChart"
 import { onboardingCopy } from "../copy"
@@ -7,7 +8,7 @@ import { useOnboardingDraft, type OnboardingDraft } from "../draft"
 import { useFlow } from "../engine/useFlow"
 import { recordSetup } from "../record"
 import { nextRoleId } from "./setup/chart"
-import { addRoleUnder, groupOf, groupsError, sampleNames } from "./setup/groups"
+import { addRoleUnder, groupOf, groupsError } from "./setup/groups"
 import { moveForward, SetupScreen } from "./setup/Screen"
 import { SetupChart } from "./setup/SetupChart"
 import { finishSetup } from "./team/finish"
@@ -24,7 +25,7 @@ const c = onboardingCopy.founder.team
  * reminders sent automatically (Juanxi, 2026-12-02); the first event comes later, in the tour.
  */
 export function Team() {
-  const { state, getState, tryDispatch, exportData } = useStore()
+  const { state, getState, tryDispatch, confirmDispatch, exportData } = useStore()
   const { draft, update, clear } = useOnboardingDraft()
   const flow = useFlow()
   const { roles, people } = draft.club
@@ -37,7 +38,9 @@ export function Team() {
   const started = useRef(false)
   const mounted = useRef(false)
   const confirmation = useRef<HTMLParagraphElement>(null)
-  const replaces = useMemo(() => workspaceHasWork(state) || draftsFound, [state, draftsFound])
+  // On the server an account has no demo workspace to replace or back up (docs/server-migration/PLAN.md).
+  const server = useServerSession() !== null
+  const replaces = useMemo(() => !server && (workspaceHasWork(state) || draftsFound), [server, state, draftsFound])
   useEffect(() => { mounted.current = true; return () => { mounted.current = false } }, [])
   useEffect(() => { if (confirming) confirmation.current?.focus() }, [confirming])
   const editor = useRef<HTMLElement>(null)
@@ -95,17 +98,20 @@ export function Team() {
     setSaving(true)
     setSaveError("")
     try {
-      const { archiveWorkspace, backUpWorkspace } = await import("../../data/workspaceRecovery")
-      const archive = await archiveWorkspace(current)
-      if (!mounted.current) return
-      if (!confirmed && archive.taskDrafts.length) {
-        setDraftsFound(true)
-        setConfirming(true)
-        return
+      if (!server) {
+        const { archiveWorkspace, backUpWorkspace } = await import("../../data/workspaceRecovery")
+        const archive = await archiveWorkspace(current)
+        if (!mounted.current) return
+        if (!confirmed && archive.taskDrafts.length) {
+          setDraftsFound(true)
+          setConfirming(true)
+          return
+        }
+        if (confirmed) await backUpWorkspace(archive)
+        if (!mounted.current) return
       }
-      if (confirmed) await backUpWorkspace(archive)
-      if (!mounted.current) return
-      if (current !== getState() || !tryDispatch({ type: "completeSetup", draft: plan.club, event: null, date: "", inviteCode: draft.inviteCode, reminderMode: "auto_email", teams: plan.teams })) {
+      const create = { type: "completeSetup" as const, draft: plan.club, event: null, date: "", inviteCode: draft.inviteCode, reminderMode: "auto_email" as const, teams: plan.teams }
+      if (current !== getState() || !(server ? await confirmDispatch(create) : tryDispatch(create))) {
         setSaveError(c.saveFailed)
         return
       }
@@ -130,7 +136,6 @@ export function Team() {
         <div className="ob7-legend" aria-hidden="true">{draft.teams.map((t, i) => <span key={t.id} className={`wfx-tone-${i % TEAM_TONES}`}>{t.name} · {roles.filter(r => groupOf(draft.teams, draft.roleTeams, r) === t.id).length}</span>)}</div>
         <div className="ob7-row">
           <button type="button" className="btn small" onClick={() => addUnder(null)}>{c.add}</button>
-          <button type="button" className="btn btn-quiet small" onClick={() => editClub(club => sampleNames(club.roles, club.people))}>{c.sample}</button>
         </div>
       </div>
       {selected && <aside ref={editor} key={selected.id} className="ob7-editor" aria-label={c.editing}>

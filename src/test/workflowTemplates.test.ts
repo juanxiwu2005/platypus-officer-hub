@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 import { seedDemo } from "../data/seed"
 import type { DemoState, Event, StepTemplate, WorkflowTemplateDraft } from "../data/types"
-import { STANDARD_WORKFLOW_TEMPLATE_ID, discardWorkflowTemplateDraft, originalWorkflowPreset, restoreWorkflowPreset, duplicateWorkflowTemplate, findWorkflowTemplateVersion, getWorkflowTemplate, getWorkflowTemplates, instantiateWorkflowTemplate, newWorkflowTemplate, newWorkflowStepId, publishWorkflowTemplate, publishedWorkflowTemplates, saveWorkflowTemplateDraft, setDefaultWorkflowTemplate, workflowTemplateDraftError, workflowTemplatePublishError, workflowTemplateRunError } from "../data/workflowTemplates"
+import { STANDARD_WORKFLOW_TEMPLATE_ID, archiveWorkflowTemplate, restoreArchivedWorkflowTemplate, restoreWorkflowTemplateVersion, discardWorkflowTemplateDraft, originalWorkflowPreset, restoreWorkflowPreset, duplicateWorkflowTemplate, findWorkflowTemplateVersion, getWorkflowTemplate, getWorkflowTemplates, instantiateWorkflowTemplate, newWorkflowTemplate, newWorkflowStepId, publishWorkflowTemplate, publishedWorkflowTemplates, saveWorkflowTemplateDraft, setDefaultWorkflowTemplate, workflowTemplateDraftError, workflowTemplatePublishError, workflowTemplateRunError } from "../data/workflowTemplates"
 import { EVENT_STEPS, stepsFor } from "../engine/playbooks"
 import { computeSchedule } from "../engine/schedule"
 import { ensureWorkflowPresetTeams } from "../data/workflowTeamDefaults"
@@ -31,7 +31,7 @@ describe("workflow template identities and versions", () => {
   it("projects the legacy standard without changing state, old nodes or schema", () => {
     const s = base(), before = structuredClone(s)
     expect(getWorkflowTemplates(s)[0].id).toBe(STANDARD_WORKFLOW_TEMPLATE_ID)
-    expect(publishedWorkflowTemplates(s)[0]).toMatchObject({ name: "Speaker series", version: 1 })
+    expect(publishedWorkflowTemplates(s)[0]).toMatchObject({ name: "General event", version: 1 })
     expect(s).toEqual(before)
     expect(s.org.workflowTemplates).toBeUndefined()
   })
@@ -99,6 +99,16 @@ describe("workflow template identities and versions", () => {
     const edited = saveWorkflowTemplateDraft(s, "visit-template", { ...version, baseVersion: 1 })
     expect(getWorkflowTemplate(publishWorkflowTemplate(edited, "visit-template"), "visit-template")?.versions).toHaveLength(1)
   })
+  it("publishes only the exact draft that the editor reviewed, even at the same base version", () => {
+    const opened = newWorkflowTemplate(base(), "visit-template", "Company visit")
+    const first = saveWorkflowTemplateDraft(opened, "visit-template", draft(opened))
+    const expected = getWorkflowTemplate(first, "visit-template")!.draft!
+    const newer = saveWorkflowTemplateDraft(first, "visit-template", { ...expected, name: "Fictional updated visit" })
+    expect(publishWorkflowTemplate(newer, "visit-template", expected)).toBe(newer)
+    const current = getWorkflowTemplate(newer, "visit-template")!.draft!
+    const saved = publishWorkflowTemplate(newer, "visit-template", JSON.parse(JSON.stringify(current)))
+    expect(findWorkflowTemplateVersion(saved, "visit-template")?.name).toBe("Fictional updated visit")
+  })
   it("requires explicit valid teams at publish, including teams with no tasks in snapshots", () => {
     const s = newWorkflowTemplate(base(), "visit-template", "Company visit")
     const ungrouped = saveWorkflowTemplateDraft(s, "visit-template", { ...draft(s), teamMap: undefined })
@@ -122,6 +132,40 @@ describe("workflow template identities and versions", () => {
     expect(getWorkflowTemplate(copied, "speaker-copy")?.draft?.steps.map(item => item.key)).toEqual(EVENT_STEPS.map(item => item.key))
     expect(getWorkflowTemplate(copied, "speaker-copy")?.draft?.kind).toBe("standard")
   })
+  it("archives a default only with a replacement and keeps pinned runs and versions recoverable", () => {
+    const s = setDefaultWorkflowTemplate(published(), "visit-template")
+    const initial = instantiateWorkflowTemplate(s, event(), { templateId: "visit-template", templateVersion: 1 })
+    const live = { ...s, events: [initial.event], nodes: initial.nodes }
+    expect(archiveWorkflowTemplate(live, STANDARD_WORKFLOW_TEMPLATE_ID)).toBe(live)
+    expect(archiveWorkflowTemplate(live, "visit-template")).toBe(live)
+    const archived = archiveWorkflowTemplate(live, "visit-template", STANDARD_WORKFLOW_TEMPLATE_ID)
+    expect(archived.org.defaultWorkflowTemplateId).toBe(STANDARD_WORKFLOW_TEMPLATE_ID)
+    expect(publishedWorkflowTemplates(archived).map(item => item.id)).not.toContain("visit-template")
+    expect(findWorkflowTemplateVersion(archived, "visit-template")).toBeUndefined()
+    expect(findWorkflowTemplateVersion(archived, "visit-template", 1)).toEqual(initial.event.workflowRun && findWorkflowTemplateVersion(live, "visit-template", 1))
+    const selection = { templateId: "visit-template", templateVersion: 1 }
+    expect(instantiateWorkflowTemplate(archived, event("opened-form"), selection).error).toMatch(/no longer available/)
+    expect(instantiateWorkflowTemplate(archived, initial.event, selection)).toEqual({ event: initial.event, nodes: [] })
+    expect(archived.events).toBe(live.events)
+    expect(archived.nodes).toBe(live.nodes)
+    const restored = restoreArchivedWorkflowTemplate(archived, "visit-template")
+    expect(publishedWorkflowTemplates(restored).map(item => item.id)).toContain("visit-template")
+    expect(restored.org.defaultWorkflowTemplateId).toBe(STANDARD_WORKFLOW_TEMPLATE_ID)
+  })
+
+  it("restores an immutable old version to the draft, then publishes it as a new version", () => {
+    const firstVersion = published()
+    const original = findWorkflowTemplateVersion(firstVersion, "visit-template", 1)!
+    const draftV2 = { ...draft(firstVersion), baseVersion: 1, name: "Planning retreat" }
+    const secondVersion = publishWorkflowTemplate(saveWorkflowTemplateDraft(firstVersion, "visit-template", draftV2), "visit-template")
+    const recovered = restoreWorkflowTemplateVersion(secondVersion, "visit-template", 1)
+    expect(getWorkflowTemplate(recovered, "visit-template")?.draft).toMatchObject({ baseVersion: 2, name: original.name })
+    expect(findWorkflowTemplateVersion(recovered, "visit-template")?.name).toBe(draftV2.name)
+    expect(findWorkflowTemplateVersion(recovered, "visit-template", 1)).toEqual(original)
+    const publishedAgain = publishWorkflowTemplate(recovered, "visit-template")
+    expect(findWorkflowTemplateVersion(publishedAgain, "visit-template")).toMatchObject({ version: 3, name: original.name })
+  })
+
   it("keeps the current published default until another published template is chosen", () => {
     const s = newWorkflowTemplate(published(), "blank", "Blank")
     expect(setDefaultWorkflowTemplate(s, "blank")).toBe(s)

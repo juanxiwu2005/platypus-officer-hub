@@ -88,11 +88,14 @@ describe("personal preferences and invitations", () => {
     expect(saveProfile(s, "maya", p, s.org.inviteCode).people[1].remindAt).toBe("morning")
     const reset = reducer(s, { type: "reset" }); expect(saveProfile(reset, "maya", p, s.org.inviteCode)).toBe(reset)
   })
-  it("reschedules busy weeks and keeps official deadlines fixed", () => {
+  // DECISIONS §9 / §11.4: busy weeks are kept but no longer move dates.
+  it("stores busy weeks without rescheduling, and keeps official deadlines fixed", () => {
     const s = { ...base(), viewerId: "maya" }; const patch = { ...profilePatch(s.people[1]), busyWeeks: ["2026-10-26"] }
     const next = saveProfile(s, "maya", patch)
-    expect(next.nodes.find(n => n.id === "e-night:usg")!.latestStart! < "2026-10-26").toBe(true)
-    expect(next.nodes.find(n => n.id === "e-night:usg")?.officialDeadline).toBe("2026-11-04")
+    expect(next.people[1].busyWeeks).toEqual(["2026-10-26"])
+    const usg = (st: typeof s) => st.nodes.find(n => n.id === "e-night:usg")!
+    expect(usg(next).latestStart).toBe(usg(s).latestStart)
+    expect(usg(next).officialDeadline).toBe("2026-11-04")
   })
   it("uses the default buffer when customization is disabled", () => {
     const s = { ...base(), viewerId: "maya" }, p = profilePatch(s.people[1])
@@ -101,9 +104,10 @@ describe("personal preferences and invitations", () => {
     expect(computeSchedule(off).nodes["e-night:usg"].latestStart).toBe(computeSchedule(s).nodes["e-night:usg"].latestStart)
     expect(computeSchedule(custom).nodes["e-night:usg"].latestStart).not.toBe(computeSchedule(off).nodes["e-night:usg"].latestStart)
   })
-  it("rejects real contact details, invalid times and non-Monday busy weeks", () => {
-    const p = profilePatch(base().people[0]); expect(validateProfile({ ...p, email: "real@gmail.com" })).toBeTruthy()
-    expect(validateProfile({ ...p, phone: "480-123-4567" })).toBeTruthy(); expect(validateProfile({ ...p, phone: "+1 480-555-0100" })).toBeNull()
+  it("accepts real contact details and rejects malformed ones, invalid times and non-Monday busy weeks", () => {
+    const p = profilePatch(base().people[0]); expect(validateProfile({ ...p, email: "real@gmail.com" })).toBeNull()
+    expect(validateProfile({ ...p, email: "real@gmail" })).toBeTruthy(); expect(validateProfile({ ...p, email: "not an email" })).toBeTruthy()
+    expect(validateProfile({ ...p, phone: "480-123" })).toBeTruthy(); expect(validateProfile({ ...p, phone: "480-123-4567" })).toBeNull(); expect(validateProfile({ ...p, phone: "+1 480-555-0100" })).toBeNull()
     expect(validateProfile({ ...p, busyWeeks: ["2026-10-22"] })).toBeTruthy()
     expect(validateProfile({ ...p, freeSlots: [{ day: 1, from: "20:00", to: "18:00" }] })).toBeTruthy()
     // One-off availability is no longer part of the profile (S3, 2026-12-02); saveAvailability checks it.

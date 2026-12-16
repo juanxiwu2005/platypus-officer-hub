@@ -9,15 +9,12 @@ import "../../styles/fb-12-handover.css"
 
 /**
  * The club checklist inside the handover (option A, Juanxi 2026-11-30; docs/feedback-fix/HANDOVER_CHECKLIST_CONTRACT.md §4): the
- * role's items from the Settings → Onboarding template, as the one-on-one's outline ("Go through these together") in step 4. It
+ * shared items from the Settings › Onboarding template, as the one-on-one's outline ("Go through these together") in step 4. It
  * stays in step 4 when the step is done and after the handover (reopen step 4), and ticking is optional and never blocks a step.
  * A handover with no copy yet shows the template's items live; the first tick saves the copy (checklistItems).
  *
  * Only the role's handover lead and its named next officer see it and may tick (mayTickChecklist); everyone else sees nothing.
  * Loaded with the role page chunk (RolePage and LearnSteps import it), never in the entry bundle.
- *
- * Titles and module names are club text and are never recorded with screen events: each checkbox carries a fixed
- * `data-log-name`, and the list uses no fieldset, legend or role="group" (whose name would be recorded as the checkbox's group).
  */
 /** Consecutive items of one module, in list order (the list keeps the template's order, so a module is one run). */
 function byModule(list: HandoverChecklistItem[]): { module: string; items: HandoverChecklistItem[] }[] {
@@ -37,9 +34,9 @@ export function ClubChecklist({ roleId }: { roleId: string }) {
   const list = checklistItems(state, roleId)
   if (!r?.incomingId) return null
   if (!list.length) {
-    // The template gives this role nothing: only the lead is told where it lives. The next officer sees nothing.
+    // Only the lead is told where the club's template lives.
     const isLead = !!state.viewerId && state.viewerId === handoverLeadId(state, roleId)
-    return isLead ? <p className="small muted" data-testid="club-checklist-setup">Set up a club checklist in <Link to="/settings?tab=onboarding">Settings → Onboarding</Link>.</p> : null
+    return isLead ? <p className="small muted" data-testid="club-checklist-setup">Set up a club checklist in <Link to={`/settings?tab=onboarding&role=${encodeURIComponent(roleId)}`}>Settings → Onboarding</Link>.</p> : null
   }
   if (!mayTickChecklist(state, roleId)) return null
 
@@ -62,7 +59,7 @@ export function ClubChecklist({ roleId }: { roleId: string }) {
                 name is the title alone) and read as the checkbox's description instead. */}
             <label>
               {/* The title is the club's own text: screen events record this fixed name instead. */}
-              <input type="checkbox" data-log-name="handover-checklist-item" checked={!!item.doneOn} aria-describedby={when ? whenId : undefined} onChange={e => tick(item.id, e.currentTarget.checked)} />
+              <input type="checkbox" checked={!!item.doneOn} aria-describedby={when ? whenId : undefined} onChange={e => tick(item.id, e.currentTarget.checked)} />
               <span className="hc-title">{item.title}</span>
               {when && <span className="hc-when" id={whenId} aria-hidden="true">{when}</span>}
             </label>

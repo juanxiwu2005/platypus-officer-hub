@@ -11,6 +11,11 @@ import type { DemoState } from "../src/data/types"
 
 test.beforeEach(async ({ page }) => {
   await page.route("**/api/**", route => route.fulfill({ status: 503, json: { configured: false } }))
+  // These tests count and page through the club's own questions, so every demo seat starts on "Our club"; the default of
+  // "Our club + Our community" and the remembered pick are covered in src/test/playbookCommunity.test.tsx.
+  await page.addInitScript(() => {
+    for (const id of ["alex", "maya", "jordan", "sam", "priya"]) localStorage.setItem(`platypus.v1.playbookScope.${id}`, "club")
+  })
 })
 
 const FUNDING_Q = "How far ahead must an event funding request go in?"
@@ -213,8 +218,6 @@ test("Ask AI on a row: Ask opens with the question filled in and the focus chip,
   await expect(page.getByTestId("focus-chip")).toHaveText(`Looking at: ${FUNDING_Q}×`)
   await page.waitForTimeout(500)
   expect(calls).toEqual([])
-  const log = await page.evaluate(() => JSON.parse(localStorage.getItem("platypus.v1.log") ?? "[]") as { type: string }[])
-  expect(log.filter(e => e.type === "ui.ask")).toEqual([])
   // Closing the chip ends the question's context: Ask looks at the page again.
   await page.getByTestId("focus-chip").getByRole("button", { name: "Stop using this context" }).click()
   await expect(page.getByTestId("focus-chip")).toHaveText("Looking at: Playbook×")
@@ -231,7 +234,7 @@ test("sending from Ask AI includes playbookQuestion in the /api/chat request (se
   await page.getByRole("button", { name: "Send", exact: true }).click()
   await expect.poll(() => bodies.length).toBe(1)
   const body = bodies[0] as { focus: unknown; playbookQuestion: { kind: string; questionId: string; question: string; category: string; rules: { sourceName: string; text: string }[]; clubRules: { author: string }[]; tips: { author: string; likes: number }[] } }
-  expect(body.focus).toEqual({ kind: "playbook-question", id: "pq-1", title: FUNDING_Q })
+  expect(body.focus).toEqual({ kind: "playbook-question", id: "pq-1", title: FUNDING_Q, selected: true })
   expect(body.playbookQuestion).toMatchObject({ kind: "playbook-question", questionId: "pq-1", question: FUNDING_Q, category: "Funding" })
   expect(body.playbookQuestion.rules[0].sourceName).toBe("The Bylaws of the Undergraduate Student Government - Tempe of Arizona State University")
   expect(body.playbookQuestion.clubRules.map(c => c.author)).toEqual(["Alex Rivera"])
@@ -344,7 +347,7 @@ test("no horizontal overflow with rows open, an answer in Details and the add fo
   expect(await noOverflow(page)).toBeLessThanOrEqual(1)
 })
 
-// ───────────── Focus, logging names, delete, rights, bounded lists and words ─────────────
+// ───────────── Focus, delete, rights, bounded lists and words ─────────────
 
 const logOf = (page: Page) => page.evaluate(() => JSON.parse(localStorage.getItem("platypus.v1.log") ?? "[]") as { type: string; payload: Record<string, unknown>; applied?: boolean }[])
 const focusedId = (page: Page) => page.evaluate(() => document.activeElement?.id ?? "")
@@ -373,18 +376,6 @@ function largePlaybook(s: DemoState): DemoState {
   const answers = questions.slice(0, 50).flatMap((q, i) => [0, 1, 2].map(j => ({ id: `pa-x${i}-${j}`, questionId: q.id, kind: j ? "experience" as const : "club" as const, text: "An answer of ordinary length. ".repeat(12).trim(), authorId: "maya", on: "2026-11-01", status: "active" as const, votes: { up: [], down: [] } })))
   return { ...s, playbook: { questions, answers, categories } }
 }
-
-test("opening a row and Ask AI log fixed names, never the question text; the screen-reader names stay the question", async ({ page }) => {
-  await openPlaybook(page)
-  await expect(head(page, FUNDING_Q)).toHaveAccessibleName(new RegExp(`^${FUNDING_Q.replace(/[?$]/g, "\\$&")}`))
-  await head(page, FUNDING_Q).click()
-  await row(page, FUNDING_Q).getByRole("button", { name: "1 more" }).click()
-  await askAi(page, FUNDING_Q).click()
-  await expect.poll(async () => (await logOf(page)).filter(e => e.type === "ui.click").map(e => e.payload.name)).toEqual(expect.arrayContaining(["Playbook question", "Playbook Ask AI"]))
-  const log = JSON.stringify(await logOf(page))
-  expect(log).not.toContain("How far ahead")
-  expect(log).not.toContain("vendor quote")
-})
 
 test("empty Playbook: Add experience, and the president starts from the handoff notes", async ({ page }) => {
   await openPlaybook(page)
@@ -497,7 +488,22 @@ test("only the president or VP can delete; an author keeps Edit on their own tip
   await r.locator("[data-kind=club]").click()
   await expect(detail(page).getByTestId("pb-detail-foot").getByRole("button")).toHaveText(["This is wrong"])
   await detail(page).getByTestId("pb-report").click()
-  await detail(page).getByTestId("pb-report-form").getByLabel("Out of date").check()
+  const form = detail(page).getByTestId("pb-report-form")
+  await form.getByLabel("Out of date").check()
+  await form.getByRole("textbox").fill("Check the current deadline.")
+  await page.evaluate(() => {
+    const write = Storage.prototype.setItem
+    Storage.prototype.setItem = function (key, value) {
+      if (key === "platypus.v1.demo" && value.includes('"answerId":"pa-2","reason":"outdated"')) {
+        Storage.prototype.setItem = write
+        throw new DOMException("Simulated report save refusal", "QuotaExceededError")
+      }
+      write.call(this, key, value)
+    }
+  })
+  await detail(page).getByTestId("pb-report-send").click()
+  await expect(form.getByRole("alert")).toHaveText("The report could not be saved. Try again.")
+  await expect(form.getByRole("textbox")).toHaveValue("Check the current deadline.")
   await detail(page).getByTestId("pb-report-send").click()
   await expect(detail(page).getByTestId("pb-my-report")).toBeVisible()
   await expect(detail(page).getByTestId("pb-report")).toHaveCount(0)
@@ -505,6 +511,31 @@ test("only the president or VP can delete; an author keeps Edit on their own tip
   await expect(r.getByRole("button", { name: "More actions for this question" })).toHaveCount(0)
   const saved = await savedDemo(page)
   expect(saved.playbook!.reports).toEqual([expect.objectContaining({ answerId: "pa-2", reason: "outdated", by: "maya" })])
+  await expect(page.getByTestId("nav-playbook-review")).toHaveCount(0)
+  await expect(detail(page).getByTestId("pb-reports")).toHaveCount(0)
+  await viewAs(page, "alex")
+  await page.goto("/#/settings?tab=playbook")
+  await page.reload()
+  await closeRail(page)
+  await expect(page.getByTestId("nav-playbook-review")).toHaveText("1 report needs review")
+  await expect(page.getByTestId("settings-playbook-review")).toHaveText("1 report needs review")
+  const reports = page.getByTestId("reported-answers")
+  await expect(reports).toContainText("Out of date")
+  await reports.getByRole("link", { name: "Open answer" }).click()
+  await expect(detail(page).getByTestId("pb-reports")).toContainText("1 open")
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - (visualViewport?.width ?? innerWidth))).toBeLessThanOrEqual(1)
+  await detail(page).getByRole("button", { name: "Delete", exact: true }).click()
+  await detail(page).getByTestId("pb-delete-yes").click()
+  await page.getByRole("button", { name: "Close details" }).click()
+  await page.goto("/#/settings?tab=playbook")
+  await page.reload()
+  await expect(reports).toContainText("Answer removed")
+  await expect(page.getByTestId("nav-playbook-review")).toHaveText("1 report needs review")
+  await reports.getByRole("button", { name: "Mark reviewed" }).click()
+  await expect(reports).toContainText("Reviewed")
+  await expect(page.getByTestId("nav-playbook-review")).toHaveCount(0)
+  await expect(page.getByTestId("settings-playbook-review")).toHaveCount(0)
+
 })
 
 test("an old save whose questions were all hidden shows the empty state (hidden items are dropped when read)", async ({ page }) => {

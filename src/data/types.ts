@@ -34,8 +34,14 @@ export interface OrgSettings {
   clubBufferBusinessDays: number
   /** Silence protocol days (SEO Ghost Owner Protocol defaults). */
   silenceProtocol: { nudgeDays: number[]; presidentDay: number; reassignDay: number; retroDay: number }
-  /** Max reminders per task (quick answer 1). */
+  /**
+   * Max reminders per task (quick answer 1). Since the reminder timeline (Settings redesign §7b) the stage switches in
+   * `reminderTimeline.stages` decide which reminders go out; this number is kept in step with them. The engine still reads it as the
+   * limit on reminders about one waiting request, and it fills the switches once for saved data from before the timeline.
+   */
   maxRemindersPerTask: number
+  /** Maximum actual reminder emails per member over seven days. Older clubs default to six. */
+  weeklyReminderEmailLimit?: 3 | 6 | 10 | "unlimited"
   /** "review": AI drafts, a person sends. "auto": v1.5+, email only, internal only. */
   sendMode: "review" | "auto"
   quietHours: { from: string; to: string }
@@ -51,10 +57,56 @@ export interface OrgSettings {
    * How reminders reach officers (P3-H, Juanxi 2026-11-08; chosen in Settings). Nothing in the app ever sends email (sendMode stays "review").
    * New clubs start with "review_then_auto" (S2, 2026-11-22). Old saved data without it stays valid and is never given a choice.
    */
-  reminderMode?: ReminderMode
+  reminderMode?: ReminderMode | LegacyReminderMode
+  /**
+   * The reminder timeline (Settings redesign, DECISIONS §7b and §1.3): day offsets around a task's club deadline and which stages are
+   * on. The start reminder's offset is `taskDueDays`, and the club deadline is `clubBufferBusinessDays`. Filled once on load for saved
+   * data from before the timeline (settingsDefaults.ts, withSettingsDefaults); readers use reminderTimelineOf, which fills it the same way.
+   */
+  reminderTimeline?: ReminderTimeline
+  /** Owner-facing reminder rules. Older dates and private follow-ups keep their saved configuration. */
+  reminderRules?: ReminderRule[]
+  /** Server-stamped time gate and generation for automatic reminders. */
+  automaticReminderActivation?: { generation: number; notBefore: number | null }
+  /**
+   * Who holds each grantable right (Settings › Permissions; DECISIONS §5, REVIEW §1): the role ids that hold it, or "everyone" for
+   * every current officer. A right follows the seat, so it passes to whoever holds the role next. The president's role always holds
+   * every right, so it is never listed. A missing right uses the recommended seats (capabilities.ts). Only the president changes this
+   * map (DECISIONS §1.1), and that ability is not itself a right in it. Filled once on load from `eventCreators` and the Playbook's
+   * `managers` (capabilities.ts, withPermissionMap); those older fields are kept for export and rollback and are no longer read.
+   */
+  permissions?: PermissionMap
 }
-/** The three answers on the walkthrough's Reminders screen, in the order shown (fixed). */
-export type ReminderMode = "auto_email" | "review_then_self" | "review_then_auto"
+/** The rights a president can give to roles in Settings › Permissions. `events.create` also covers changing, cancelling and deleting events. */
+export type PermissionRight =
+  | "events.create" | "events.editSteps" | "budget.edit" | "funding.advance" | "changes.approve"
+  | "club.edit" | "roles.edit" | "invite" | "workflow.edit" | "reminders.edit" | "onboarding.edit"
+  | "playbook.manage" | "reports.review"
+/** The role ids that hold a right, or "everyone" (every current officer). */
+export type PermissionSeats = string[] | "everyone"
+export type PermissionMap = Partial<Record<PermissionRight, PermissionSeats>>
+/**
+ * How reminders go out (DECISIONS §7a, 2026-12-05): Platypus sends them automatically, or the president reviews them and Platypus sends.
+ * The walkthrough's Reminders screen offered a third answer, "I review, then I send" (`review_then_self`); it is no longer offered.
+ */
+export type ReminderMode = "auto_email" | "review_then_auto"
+/** The withdrawn "I review, then I send" answer. Saved data and study logs may still hold it; it is read as "review_then_auto". */
+export type LegacyReminderMode = "review_then_self"
+/** The stages of the reminder timeline, in order (DECISIONS §7b). The recovery plan follows the check-in switch. */
+export type ReminderStage = "start" | "nudge" | "club" | "check" | "over"
+/**
+ * The club's reminder timeline. Offsets are calendar days around a task's club deadline: the nudge goes out `nudgeDays` before it, the
+ * private check-in comes `checkDays` after it, and the overdue reminder `overdueDays` after it. A stage that is off is not sent.
+ */
+export interface ReminderTimeline {
+  nudgeDays: number
+  checkDays: number
+  overdueDays: number
+  stages: Record<ReminderStage, boolean>
+}
+
+export type ReminderRuleAnchor = "created" | "latest_start" | "before_due" | "due" | "overdue"
+export interface ReminderRule { id: string; anchor: ReminderRuleAnchor; days: number }
 
 /** Which events a workflow step applies to. Names, not functions, so a workflow can be saved with the club. */
 export type EventCheck = "funding" | "food" | "externalFood" | "onsiteFood" | "speaker" | "partner" | "travel" | "parking" | "advisor" | "access" | "safety" | "outdoor" | "alcohol" | "drone" | "media" | "prize" | "schoolApproval" | "content" | "rsvp"
@@ -93,6 +145,8 @@ export interface StepTemplate {
   fn: RoleFunction
   /** The specific role that does this step, once the club has chosen one. Otherwise the first role with the right function. */
   ownerRoleId?: string | null
+  /** The task follows the staffed team default at creation, instead of a fixed role. */
+  teamDefaultOwner?: true
   phase: Phase
   anchor?: Anchor
   estDays: number
@@ -100,6 +154,8 @@ export interface StepTemplate {
   dependsOn?: string[]
   ruleIds?: string[]
   cond?: StepCond
+  /** A template's own condition id (WorkflowTemplateContent.customConditions). The step is required only when the event answered yes, in addition to `cond`. */
+  customCond?: string
   why: string
   source: string
   consulted?: RoleFunction[]
@@ -133,6 +189,8 @@ export interface EventWorkflow {
 }
 
 /** Authored task identity is its stable key within a template, never its label or position. */
+export type EventDayCount = 1 | 2 | 3
+
 export interface WorkflowMilestoneGraph {
   version: 1
   eventDays: { id: string; title: string; offsetDays: number; details: string }[]
@@ -143,11 +201,28 @@ export interface WorkflowMilestoneGraph {
   /** `details` is an optional author note for the team assignment (up to 400 characters). `side` and `order` are an
       optional hand-set lane position (Juanxi 2026-12-02): which side of the main line and the top-to-bottom rank. */
   teamBranches: { id: string; teamId: string; fromId: string; toId: string; stepIds: string[]; details?: string; side?: "above" | "below"; order?: number }[]
-  taskAnchors: Record<string, { eventDayId: string; offsetDays: number; unit?: "calendar" | "business" }>
+  taskAnchors: Record<string, { eventDayId: string; offsetDays: number; unit?: "calendar" | "business"; deadlineGroupId?: string }>
+  /** Authored deadlines. Existing offsets count from Day 1; a new post-event group counts from the final event day.
+      The fixed event days are also deadline positions. ASU task dates stay on their rule anchors. */
+  deadlineGroups?: { id: string; offsetDays: number; anchor?: "event-end" }[]
+  /** Legacy exact and business-day anchors can appear in nearby groups without changing their dates. */
+  preserveDeadlineAnchors?: true
+  /** Shared Milestones/Lanes display order. Operational task order is stored separately. */
+  taskDisplayOrder?: string[]
+  /** `false`: team routes and the main line are display only and never add prerequisites; every dependency is an explicit
+      Waits for. Absent: the older behavior, where each route's order also chained its tasks. */
+  routeDependencies?: false
+  /** `true` (only with `routeDependencies: false`): no Waits for in this content was copied from a team route or the main line.
+      Set by every adoption of deadline groups since 2026-12-05, which no longer copies route links, and by the one-time cleanup
+      of older adoptions (DECISIONS.md §1.4, src/data/routeDependencyCleanup.ts). Absent on an adopted graph: not cleaned yet. */
+  routeLinksCleared?: true
 }
 
+/** Event form order and which optional questions appear before More conditions. */
+export interface WorkflowQuestionSetting { id: string; common: boolean; removed?: true }
+
 export interface WorkflowTemplateContent {
-  /** Optional, version-scoped one/two-day authoring graph. Historical templates remain unchanged. */
+  /** Optional, version-scoped multi-day authoring graph. Historical templates remain unchanged. */
   milestoneGraph?: WorkflowMilestoneGraph
   /** Explicit dependencies keep team membership separate from precedence. Older sequential snapshots retain their saved behavior. */
   teamExecution?: "sequential" | "dependencies"
@@ -158,6 +233,10 @@ export interface WorkflowTemplateContent {
   branches?: WorkflowBranch[]
   /** Kept in each version so regrouping the next draft cannot change an existing run. */
   teamMap?: { version: 1; workflowId: string; stepTeams: Record<string, string> }
+  /** The template's own yes/no conditions (e.g. "Livestreamed"), versioned with it: at most 12, labels 1 to 60 characters, unique. */
+  customConditions?: { id: string; label: string }[]
+  /** Missing keeps the question order and placement used by earlier versions. */
+  eventQuestionSettings?: WorkflowQuestionSetting[]
 }
 export interface WorkflowTemplateDraft extends WorkflowTemplateContent { baseVersion: number }
 export interface WorkflowTemplateVersion extends WorkflowTemplateContent { version: number; savedOn: string }
@@ -166,17 +245,32 @@ export interface WorkflowTemplate {
   versions: WorkflowTemplateVersion[]
   draft?: WorkflowTemplateDraft
   updatedOn: string
+  archivedOn?: string
   copiedFrom?: { templateId: string; templateVersion: number }
 }
 export type WorkflowPresetTeam = "leadership" | "operations" | "marketing" | "finance"
-export interface WorkflowTeam { id: string; name: string }
+/**
+ * A team: a group of roles that owns work (DECISIONS §1.2; edited in Settings › People & teams, §4). `tone` is its colour
+ * (`wfx-tone-N`, 0–5); absent, the colour follows its position in the list (teamTone). `leadRoleId` is the role that leads it;
+ * absent, the team has no lead. Both are optional, so clubs saved before them load unchanged.
+ */
+export interface WorkflowTeam { id: string; name: string; tone?: number; leadRoleId?: string }
+/**
+ * The last team deleted in People & teams (deleteTeam), kept so Undo can put it back (§11.17): the team as it was, where it stood,
+ * the roles and preset slot it had, where its roles and tasks went, and for each workflow the version saved before its tasks moved
+ * (`savedVersion`), the version made with the tasks moved (`movedVersion`), and the unsaved draft's tasks and branches that moved.
+ */
+export interface TeamDeletion {
+  team: WorkflowTeam; index: number; presetKeys: WorkflowPresetTeam[]; roleIds: string[]; rolesTo: string; tasksTo: string; on: string
+  templates: { id: string; savedVersion?: number; movedVersion?: number; draftSteps: string[]; draftBranches: string[] }[]
+}
 export interface WorkflowRun {
   id: string
   templateId: string
   templateVersion: number
   templateName: string
   /** This event's own copy of the workflow and its team names: it starts as the template version and changes only through Plan's Edit flow (runFlow.ts), never the template. Actual work lives only on the generated Nodes. */
-  snapshot: WorkflowTemplateVersion & { teams: WorkflowTeam[] }
+  snapshot: WorkflowTemplateVersion & { teams: WorkflowTeam[]; taskDisplayOrder?: string[] }
 }
 
 export interface Org {
@@ -201,6 +295,8 @@ export interface Org {
   workflowRoleTeams?: Record<string, string>
   /** Stable defaults bind semantic work groups to editable organization team names. */
   workflowPresetTeamIds?: Partial<Record<WorkflowPresetTeam, string>>
+  /** Undo for the last team deleted (deleteTeam). Absent: nothing to undo. */
+  lastTeamDeletion?: TeamDeletion
   /** Task board look (v1.1): renamed statuses, colours, custom tags and card fields. Kept in old saves but no longer applied or editable: the six statuses are fixed (S3, 2026-11-23); tags still show on tasks. */
   board?: BoardSettings
   /** The new-officer onboarding template (Settings → Onboarding, option C matrix). Absent: not set up yet; no schema change. */
@@ -309,10 +405,16 @@ export interface ArchivedRole extends Role {
 }
 
 export interface Person {
+  /** Own reminder-board triage, shared across this account's devices. */
+  reminderInbox?: import("../reminders/inboxMarks").InboxMark[]
   id: string
   name: string
   roleId: string
   email: string
+  /** Sign-in address copied from a confirmed Supabase account for the club directory. */
+  accountEmail?: string
+  accountSetup?: "founder" | "member"
+  reminderEmailConsent?: { policyVersion: string; acceptedOn: string }
   channels: Channel[]
   remindAt: "morning" | "evening"
   /** ISO dates of Mondays of busy weeks (exams, travel). */
@@ -322,6 +424,9 @@ export interface Person {
   /** Personal buffer in days. Visible only to the person and used only for scheduling (plan §9). */
   personalBufferDays: number
   personalBufferEnabled: boolean
+  latestStartReminderDelay?: number
+  /** Private extra workdays for the start reminder. The shared deadline stays fixed. */
+  latestStartExtraWorkdays?: number
   retainBufferAtHandoff?: boolean
   bufferHistoryFrom?: string
   /**
@@ -341,11 +446,17 @@ export interface Person {
   /** Day the lead explicitly reported sending this handover invitation. */
   invitationConfirmedOn?: string
   phone: string
-  /** Fictional ASU ID (10 digits starting 9999). Kept in this browser; never sent to AI. */
+  /** ASU ID (10 digits). Never sent to AI. */
   asuId?: string
   expectations: string
   /** Date-specific half-hour availability overrides. */
   availabilityOverrides?: Record<string, boolean>
+  /**
+   * The person's own calendar link (Settings › My preferences › Calendar sync, DECISIONS.md §9c). A secret: only its owner sees it
+   * (the server sends each member only their own, server/core.ts personalize); it is never exported, logged or sent to AI.
+   * Absent: never set here (an older build may still hold it in this browser, src/lib/calendarLink.ts). "": removed.
+   */
+  calendarLink?: string
   /** Prior weekly templates stay available to the scheduling engine for dates before a later change. */
   weeklyAvailabilityHistory?: { startsOn: string; freeSlots: FreeSlot[] }[]
   /** The current weekly template, effective from the newest availability-history date onward. */
@@ -373,6 +484,8 @@ export interface Event {
   speaker: boolean
   /** Situation-based answers from the event intake. They decide which yellow workflow nodes exist. */
   checks?: EventChecks
+  /** Answers to the workflow version's custom conditions, by condition id. Absent or false means no. */
+  customChecks?: Record<string, boolean>
   goalId: string | null
   playbookId: string
   /** What the organizer wrote about the event in their own words (form "Details"); the event review reads it. */
@@ -381,6 +494,8 @@ export interface Event {
   phaseOrder?: Phase[]
   /** Event Budget is the sole user-facing source for line-item funding progress. */
   budgetItems?: BudgetLineItem[]
+  /** The club's allocation and pre-submission record for this event's funding source. Requested amounts and progress come from its lines. */
+  fundingAllocation?: FundingAllocation
   /**
    * Cancelled on this day (Events design A v2, Juanxi 2026-12-02). The event stays in the list as a record; its open tasks
    * leave reminders and task lists. Absent for an event that goes ahead.
@@ -388,6 +503,12 @@ export interface Event {
   cancelledOn?: string
   /** Archived: hidden from the event list, every record kept; only a held or cancelled event can be archived. */
   archived?: boolean
+  /**
+   * The club day this event was created from a workflow (Settings redesign §11.5, Juanxi 2026-12-05). Two rules follow from it:
+   * no generated deadline or start falls before this day (engine/schedule.ts), and the standard purchasing chain is made only when
+   * the event needs funding (engine/playbooks.ts). Absent on events made earlier: they keep their tasks and dates as they were.
+   */
+  createdOn?: string
 }
 
 /** What Delete removed, kept until the next delete or until Undo, so Undo can put it all back. */
@@ -398,6 +519,7 @@ export interface DeletedEventRecord {
   /** Club tasks that were linked to the event, as they were before Delete unlinked them. */
   linkedTasks: Node[]
   notifications: Notice[]
+  /** Older funding records retained for compatibility, history and event deletion recovery. */
   funding: Funding[]
   on: string
   by: string
@@ -440,6 +562,8 @@ export interface Node {
   /** Actual task overrides and work only; workflow templates remain independent. */
   externalLinks?: import("../taskDetails/contracts").TaskExternalLink[]
   taskWork?: import("../taskDetails/contracts").TaskWork
+  /** Number of older authorized submissions available on demand in the server view. */
+  priorSubmissionCount?: number
   targetDates?: import("../taskDetails/targetDates").TaskTargetLog
   /** Optional human-authored instructions; reminder facts never invent missing details. */
   instructions?: string
@@ -482,6 +606,7 @@ export interface Node {
   /** Where the step comes from, e.g. "OA101 step 20" or "SEO T-14 checklist". */
   source: string
   lastUpdate: string | null
+  createdOn?: string
   assignedOn?: string
   completedOn?: string
   recoveryFrom?: string
@@ -501,7 +626,8 @@ export interface Node {
 }
 
 /** A "new task" email the maker chose to send when they gave someone a task (Juanxi, 2026-11-28). Demo: nothing leaves the app. Not a reminder. */
-export interface TaskEmail { id: string; nodeId: string; toId: string; fromId: string; sentOn: string }
+export interface TaskEmail { id: string; nodeId: string; toId: string; fromId: string; sentOn: string; deliveryRequested?: true; ownerVersion?: number }
+export interface TaskEmailDelivery { ownerId: string; ownerVersion: number }
 
 export interface Nudge {
   message?: import("../reminders/accessContracts").ReminderMailSnapshot
@@ -653,14 +779,20 @@ export type FundingStage =
   | "ordered_or_reimbursed"
   | "attendance_submitted"
 
-export interface Funding {
-  eventId: string
+export interface FundingAllocation {
   source: Event["funding"]
+  /** Money allocated by the funder. The requested amount is calculated from the budget line items. */
   amount: number
-  stage: FundingStage
   spendBy: string | null
   spent?: number
   application?: import("../lib/preflight").ApplicationPackage
+}
+
+/** Historical funding from before allocations lived on their event. Read for compatibility. */
+export interface Funding extends Omit<FundingAllocation, "spent"> {
+  eventId: string
+  stage: FundingStage
+  spent?: number | null
 }
 
 export interface Rule {
@@ -708,8 +840,11 @@ export interface HandoffSeason {
 export interface ChangeSet {
   /** Human-selected templates survive the trip from New event to its approval card. */
   workflowChoices?: Record<number, { templateId: string; templateVersion: number }>
-  /** New event form (review option B, Juanxi 2026-11-28): the date and team leads the person typed, kept until they press Create event. */
-  formInputs?: Record<number, { date: string; teamLeads?: Record<string, string> }>
+  /**
+   * New event form (review option B, Juanxi 2026-11-28): the date, team leads and event length (DECISIONS §11.14) the person chose,
+   * kept until they press Create event. A draft saved before the event length was asked has none: the workflow's own length applies.
+   */
+  formInputs?: Record<number, { date: string; teamLeads?: Record<string, string>; eventDays?: EventDayCount }>
   id: string
   sentence: string
   ops: { op: string; [key: string]: unknown }[]
@@ -724,9 +859,21 @@ export interface ChangeSet {
   undone?: boolean
   /** Tasks this change created; Undo removes them. */
   createdIds?: string[]
+  /**
+   * Audit F-16: a short fingerprint of each task and contact the change touched or created, taken right after it applied (see
+   * `undoMarks` in changeReview.ts). Undo is refused once any of them differs, so it never overwrites later work. Fingerprints, not
+   * copies, so a member's snapshot carries nothing of a task it may not read. A change saved without them can no longer be undone.
+   */
+  after?: { nodes: Record<string, string>; contacts: Record<string, string> }
 }
 
 export interface DemoState {
+  /** Marks a server read model with authoritative stored dates and scoped personal inputs. */
+  memberSnapshot?: true
+  /** Authorization stamp for on-demand member reads. It excludes ordinary data writes. */
+  memberReadScope?: string
+  /** Server snapshot only: the people the lead may recognize this week. */
+  weeklyRecognition?: string[]
   taskAccessGrants?: import("../reminders/accessContracts").TaskAccessGrant[]
   /** Versioned rule reminders; legacy saves require an explicit upgrade to complete-mail delivery. */
   reminderRuntime?: import("../reminders/contracts").ReminderRuntime
@@ -748,11 +895,14 @@ export interface DemoState {
   contacts: Contact[]
   organizations: Organization[]
   interactions: Interaction[]
+  /** Older funding records retained for compatibility, history and event deletion recovery. */
   funding: Funding[]
   handoff: HandoffSeason | null
   handoffRoles: RoleHandoff[]
   /** Earlier rounds of role handoffs, kept when a role is handed over again or a new season starts (never erased). Optional: absent in older saves. */
   handoffHistory?: (RoleHandoff & { season: string | null })[]
+  /** Private follow-up checklists, one for each completed club handover round. */
+  presidentHandoffReviews?: import("./presidentHandoff").PresidentHandoffReview[]
   /** The club's Playbook: question-first experience library (Playbook phase 1, 2026-11-25). Optional: absent in older saves, read as empty. */
   playbook?: Playbook
   /** Who held which role, and when (Handoff stage 3). Maintained by normalizeTerms. */
@@ -785,6 +935,8 @@ export interface DemoState {
    * by person id. Optional: absent in older saves, read as empty. Ids only, never text, and never sent to the AI.
    */
   learning?: LearningBook
+  /** Server snapshot only: counts visible to people taking part in an active handover. */
+  handoverLearningSummary?: Record<string, { read: number; readings: number; cards: number; required: number }>
 }
 
 /**
@@ -864,7 +1016,7 @@ export interface HandoverMeeting { on?:string|null; presidentOn?:string|null; in
  * in progress. `when` stays a relative label (never a date). Ticked when `doneOn` is set; `doneBy` is the person who ticked it.
  */
 export interface HandoverChecklistItem { id:string; title:string; module:string; when:ChecklistWhen; doneOn?:string; doneBy?:string }
-export interface RoleHandoff { roleId:string; outgoingId:string|null; interview:string[]; entries:HandbookEntry[]; sources:HandbookSource[]; startDate?:string; fingerprint:string; source:string; model:string|null; confirmed:boolean; approved:boolean; checks:string[]; completed:boolean; reviewed:boolean; incomingId:string|null; completedOn?:string|null; questions?:HandoffQuestion[]; reading?:Record<string,"got"|"unclear">; readBack?:ReadBack|null; shadowNodeId?:string|null; reviews?:HandoffReview[]; meeting?:HandoverMeeting; checklist?:HandoverChecklistItem[] }
+export interface RoleHandoff { roleId:string; outgoingId:string|null; interview:string[]; entries:HandbookEntry[]; sources:HandbookSource[]; startDate?:string; fingerprint:string; source:string; model:string|null; confirmed:boolean; approved:boolean; checks:string[]; completed:boolean; reviewed:boolean; incomingId:string|null; nominationVersion?:number; inviteCode?:string; /** Server member view only: the new next officer's account has joined (never stored). */ incomingJoined?:boolean; completedOn?:string|null; questions?:HandoffQuestion[]; reading?:Record<string,"got"|"unclear">; readBack?:ReadBack|null; shadowNodeId?:string|null; reviews?:HandoffReview[]; meeting?:HandoverMeeting; checklist?:HandoverChecklistItem[] }
 /** A question for the outgoing officer (Handoff stage 5). "gap" questions come from holes in the role's records; "unclear" ones from the new officer's reading. Answers become interview lines. */
 export interface HandoffQuestion { id:string; text:string; kind:"gap"|"unclear"; status:"open"|"answered"|"skipped"; answer:string }
 /** The new officer's own words on three fixed questions, and which answers the handbook does not seem to cover. Nothing here is a score. */
@@ -918,6 +1070,8 @@ export interface PlaybookQuestion {
   origin: "seed" | "handoff" | "club" | "asked" | "records" | "community"
   /** Set when merged into another question; old links follow it. */
   mergedInto?: string
+  /** The ASU community question (src/data/community.ts) the writer picked as the same question when adding this one. */
+  communityId?: string
   createdOn: string
   createdBy: string | null
 }
@@ -930,12 +1084,17 @@ export interface PlaybookAnswer {
   authorId: string | null
   /** For rule answers: the policy record ID it quotes (shown as the source name). */
   policyId?: string
+  /** Reviewed links from the original handoff notes, visible only in the club's Playbook. */
+  sourceLinks?: string[]
   on: string
   verifiedOn?: string
   /** Hiding was removed on 2026-11-26 (delete instead); an old save's "hidden" answers are dropped when read (src/data/playbook.ts). */
   status: "active" | "stale"
   votes: { up: string[]; down: string[] }
-  /** Phase 4 interface only. */
+  /**
+   * The community library (src/data/community.ts): "pending" when the President submitted it and an admin has not reviewed it yet,
+   * "shared" once approved. Absent or "none": the club's own.
+   */
   share?: "none" | "pending" | "shared"
 }
 export interface PlaybookAsked { id: string; questionText: string; askedBy: string; askedOn: string; status: "open" | "answered"; questionId?: string }
@@ -950,7 +1109,7 @@ export interface Playbook {
   reads?: Record<string, string[]>
   /** Who may change answers (Settings › Playbook, Juanxi 2026-12-02). Absent: the president and VP manage, and authors edit their own tips. */
   settings?: PlaybookSettings
-  /** "This is wrong" reports on answers, one per officer and answer. Reports on a school rule go to the Platypus team. */
+  /** "This is wrong" reports on answers, one per officer and answer. School rule reports are recorded locally. */
   reports?: PlaybookReport[]
 }
 /** Settings › Playbook. Only the president changes them. */
@@ -961,4 +1120,4 @@ export interface PlaybookSettings {
   ownTips: boolean
 }
 export type PlaybookReportReason = "outdated" | "untrue" | "missing" | "other"
-export interface PlaybookReport { id: string; answerId: string; reason: PlaybookReportReason; note?: string; by: string; on: string }
+export interface PlaybookReport { id: string; answerId: string; reason: PlaybookReportReason; note?: string; by: string; on: string; reviewedOn?: string; removedKind?: PlaybookAnswer["kind"] }

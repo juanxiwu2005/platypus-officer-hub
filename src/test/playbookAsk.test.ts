@@ -129,4 +129,18 @@ describe("the context travels to /api/chat as playbookQuestion", () => {
     await chatFn(request({ message: "Plan a networking night", context: commandContext(s), purpose: "form", playbookQuestion: ctx }))
     expect(JSON.parse(chat.mock.calls[2][0].user)).not.toHaveProperty("playbookQuestion")
   })
+
+  // Owner decision O-5 (audit H-04): a Playbook answer written by someone else must not turn a question into an edit.
+  it("Playbook-question replies carry no changes card", async () => {
+    const s = base()
+    const task = s.nodes.find(n => n.status !== "done")!
+    chat.mockResolvedValue({ data: { cards: [{ kind: "text", text: "Four weeks ahead." }, { kind: "changes", ops: [{ op: "set_status", nodeId: task.id, status: "done" }] }] }, model: "mock", provider: "mock" })
+    const ctx = playbookAskContext(s, "pq-1")!
+    const request = (body: unknown) => new Request("https://example.org/api/chat", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) })
+    const asked = await (await chatFn(request({ message: "How far ahead?", context: commandContext(s), playbookQuestion: ctx }))).json()
+    expect(asked.cards).toEqual([{ kind: "text", text: "Four weeks ahead." }])
+    // The same reply to an ordinary message keeps its changes card, for review.
+    const plain = await (await chatFn(request({ message: "How far ahead?", context: commandContext(s) }))).json()
+    expect(plain.cards.map((c: { kind: string }) => c.kind)).toEqual(["text", "changes"])
+  })
 })

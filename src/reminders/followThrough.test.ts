@@ -25,7 +25,7 @@ function task(patch: Partial<ReminderTaskFacts> = {}): ReminderTaskFacts {
   return t
 }
 function input(patch: Partial<ReminderInput> = {}): ReminderInput {
-  return { today: START, mode: "review_then_self", maxPerTask: 3, tasks: [task()], runtime: createReminderRuntime(START), people: [
+  return { today: START, mode: "review_then_auto", maxPerTask: 3, tasks: [task()], runtime: createReminderRuntime(START), people: [
     { id: "jordan", name: "Jordan", email: "jordan@example.org", active: true, lead: false, channel: "email" },
     { id: "sam", name: "Sam", email: "sam@example.org", active: true, lead: false, channel: "whatsapp" },
   ], ...patch }
@@ -33,7 +33,7 @@ function input(patch: Partial<ReminderInput> = {}): ReminderInput {
 function sent(i: ReminderInput): ReminderInput {
   const id = planReminders(i).ready[0]?.id
   expect(id).toBeDefined()
-  return { ...i, runtime: confirmReminderDelivery(i, id!, "manual") }
+  return { ...i, runtime: confirmReminderDelivery(i, id!, "platypus") }
 }
 const advance = (i: ReminderInput, days: number) => ({ ...i, today: addDays(START, days) })
 
@@ -62,15 +62,17 @@ describe("milestone history and bounded no-reply follow-up", () => {
   it("rejects stale pending drafts while preserving the future unsent milestone", () => {
     const i = input(), old = planReminders(i).ready[0].id
     const next = { ...i, tasks: [task({ startOn: "2027-04-12", due: "2027-04-15" })] }
-    expect(confirmReminderDelivery(next, old, "manual")).toBe(next.runtime)
+    expect(confirmReminderDelivery(next, old, "platypus")).toBe(next.runtime)
     expect(planReminders(next).upcoming[0].scheduledOn).toBe("2027-04-12")
   })
-  it("follows up exactly once after two days, leaving three milestone slots available", () => {
+  // DECISIONS §7b: the nudge goes out once, nudgeDays (3) before the club deadline, only when the last reminder had no reply.
+  it("nudges once, three days before the club deadline, and keeps the due and overdue stages", () => {
     let i = sent(input())
-    expect(planReminders(advance(i, 1)).ready).toEqual([])
-    expect(planReminders(advance(i, 2)).ready[0].reason).toBe("no_reply")
-    i = sent(advance(i, 2))
-    expect(planReminders(advance(i, 4)).ready).toEqual([])
+    expect(planReminders(advance(i, 2)).ready).toEqual([])
+    expect(planReminders(advance(i, 9)).ready).toEqual([])
+    expect(planReminders(advance(i, 10)).ready[0]).toMatchObject({ reason: "no_reply", scheduledOn: "2027-04-07" })
+    i = sent(advance(i, 10))
+    expect(planReminders(advance(i, 11)).ready).toEqual([])
     i = sent({ ...i, today: DUE })
     i = sent({ ...i, today: "2027-04-13" })
     expect(i.runtime.deliveries.map(d => d.reason)).toEqual(["start", "no_reply", "due", "overdue"])
@@ -85,9 +87,9 @@ describe("milestone history and bounded no-reply follow-up", () => {
   it("cancels an unanswered candidate after an owner reply, pause, reassignment or date change", () => {
     const i = sent(input()), facts = i.tasks[0]
     const runtime = transitionReminderRuntime({ runtime: i.runtime, before: [facts], after: [facts], actorId: "jordan", updatedNodeIds: [facts.nodeId], today: addDays(START, 1) })
-    expect(planReminders({ ...advance(i, 2), runtime }).ready).toEqual([])
+    expect(planReminders({ ...advance(i, 10), runtime }).ready).toEqual([])
     for (const patch of [{ status: "done" }, { status: "waiting" }, { status: "blocked" }, { ownerId: "sam", ownerVersion: 1 }, { due: "2027-04-12" }] as const) {
-      expect(planReminders({ ...advance(i, 2), tasks: [task(patch)] }).ready.some(c => c.reason === "no_reply")).toBe(false)
+      expect(planReminders({ ...advance(i, 10), tasks: [task(patch)] }).ready.some(c => c.reason === "no_reply")).toBe(false)
     }
   })
 })
@@ -115,7 +117,7 @@ describe("waiting requests remain open until input is provided", () => {
     expect(planReminders(i).upcoming[0]).toMatchObject({ reason: "waiting_followup", scheduledOn: addDays(START, 2) })
   })
   it("writes the correct reason in both kinds of follow-up email, with one task entry", () => {
-    const ordinary = advance(sent(input()), 2), helper = advance(sent(waiting()), 2)
+    const ordinary = advance(sent(input()), 10), helper = advance(sent(waiting()), 2)
     for (const [i, reason] of [[ordinary, "Checking in again on this one. Could you share a quick update?"], [helper, "Jordan asked for help and hasn't heard back yet."]] as const) {
       const candidate = planReminders(i).ready[0], request = i.runtime.waitingRequests[0]
       const mail = buildReminderMail({ today: i.today, facts: i.tasks[0], recipient: i.people.find(p => p.id === candidate.recipientId)!, candidate, request, requesterName: "Jordan", taskUrl: "https://demo.example.org/#/officer?access=fictional.signature" })

@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test"
 import AxeBuilder from "@axe-core/playwright"
 import { closeRail } from "./helpers"
-import { insertedKey, openWorkflow, openWorkflowStep, savedWorkflow, savedWorkflowStep } from "./workflowLegacyHelpers"
+import { openMenu, openWorkflow, openWorkflowStep, savedWorkflow, savedWorkflowStep } from "./workflowLegacyHelpers"
 
 async function eventCoordinate(page: Page, key: string) {
   return page.getByTestId(`flow-node-${key}`).evaluate((element, mobile) => Number.parseFloat((element.parentElement as HTMLElement).style.getPropertyValue(mobile ? "--y" : "--x")), test.info().project.name === "mobile")
@@ -26,15 +26,16 @@ test("event workflow keyboard move changes visible order and saved dependencies"
   expect(await eventCoordinate(page, "promotionItems")).toBeLessThan(await eventCoordinate(page, "contentCreation"))
 })
 
-test("before the first speaker node keeps its branch and scope", async ({ page }) => {
+test("editing a speaker task keeps its saved branch and condition", async ({ page }) => {
   await openWorkflow(page)
-  const keys = (await savedWorkflow(page)).steps.map(step => step.key)
+  const before = (await savedWorkflowStep(page, "partner"))!
   const panel = await openWorkflowStep(page, "partner")
-  await panel.getByRole("button", { name: "Add before", exact: true }).click()
-  const key = await insertedKey(page, keys)
-  expect((await savedWorkflowStep(page, key))?.placement?.branchId).toBe("speaker")
-  expect((await savedWorkflowStep(page, key))?.cond).toBe("externalGuest")
-  expect((await savedWorkflowStep(page, "partner"))?.dependsOn).toContain(key)
+  await panel.getByLabel("Task name", { exact: true }).fill("Confirm the visiting partner")
+  await expect.poll(async () => (await savedWorkflowStep(page, "partner"))?.title).toBe("Confirm the visiting partner")
+  const after = (await savedWorkflowStep(page, "partner"))!
+  expect(after.placement).toEqual(before.placement)
+  expect(after.cond).toBe(before.cond)
+  expect(after.dependsOn).toEqual(before.dependsOn)
 })
 
 test("workflow workdays reject empty and out of range drafts then persist an intentional edit", async ({ page }) => {
@@ -54,19 +55,32 @@ test("workflow workdays reject empty and out of range drafts then persist an int
   await input.fill("10")
   await expect.poll(async () => (await savedWorkflowStep(page, "budget"))?.estDays).toBe(10)
   expect((await savedWorkflowStep(page, "budget"))?.startPolicy).toBe("effort")
-  await page.reload(); await page.getByRole("button", { name: "Workflow", exact: true }).click()
+  await page.reload(); await page.getByRole("button", { name: "Event workflows", exact: true }).click()
   const restoredPanel = await openWorkflowStep(page, "budget")
   await expect(restoredPanel.getByLabel("Days of work", { exact: true })).toHaveValue("10")
 })
 
 // 2026-11-19 (Juanxi): the preset's main line is adjustable. Organization core steps such as Full Check can be
 // deleted from the preset; ASU-rule steps stay protected (see workflow-setup.spec.ts) and Restore brings the preset back.
-test("Full Check can be removed from the preset, with Restore named as the way back", async ({ page }) => {
+test("Full Check can be removed and restored from Manage versions", async ({ page }) => {
   await openWorkflow(page)
-  const panel = await openWorkflowStep(page, "finalcheck")
-  await expect(panel.getByRole("button", { name: "Delete task", exact: true })).toBeEnabled()
-  await expect(panel).toContainText("Restore Platypus preset brings it back.")
+  const task = page.getByTestId("workflow-task-finalcheck")
+  await task.click()
+  const panel = page.getByTestId("workflow-builder-details")
+  await panel.getByRole("button", { name: "Delete task", exact: true }).click()
+  const deletion = page.getByRole("dialog", { name: "Delete task?", exact: true })
+  await expect(deletion).toContainText("Undo restores it.")
+  await deletion.getByRole("button", { name: "Delete task", exact: true }).click()
+  await expect(task).toHaveCount(0)
+  await expect.poll(() => savedWorkflowStep(page, "finalcheck")).toBeUndefined()
   await closeRail(page)
+
+  await openMenu(page, "Workflow actions", "Manage versions")
+  const manager = page.getByRole("dialog", { name: "Manage versions", exact: true })
+  await manager.getByRole("button", { name: "Restore Platypus preset", exact: true }).click()
+  const restore = page.getByRole("dialog", { name: "Restore preset", exact: true })
+  await restore.getByRole("button", { name: "Restore preset", exact: true }).click()
+  await expect(task).toBeVisible()
   await expect(page.getByTestId("workflow-task-plan")).toBeVisible()
 })
 

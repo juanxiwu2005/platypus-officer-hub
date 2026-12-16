@@ -32,12 +32,12 @@ it("opens and exports existing v23 work without interpreting or losing retired m
   expect(JSON.parse(localStorage.getItem(STORAGE_KEY)!).nodes).toEqual(state.nodes)
 })
 
-it("uses the previous task assignment form's selected owner even if an archived matching setting remains enabled", () => {
+it("uses the manually selected owner even if an archived matching setting remains enabled", () => {
   const state = archivedClub()
   const next = reducer(state, { type: "createTasks", id: "rollback-task", sentence: "Fictional manual task", tasks: [{ title: "Fictional manual task", ownerId: "maya", eventId: null }], date: "2026-11-10", buffered: false })
   const created = next.nodes.filter(node => node.id === "rollback-task:0")
   expect(created).toHaveLength(1)
-  expect(created[0]).toMatchObject({ ownerId: "maya", status: "unclaimed" })
+  expect(created[0]).toMatchObject({ ownerId: "maya", status: "accepted", acceptedOn: state.today })
   expect(created[0].matching).toBeUndefined()
   expect(next.matching).toBe(state.matching)
   expect(next.matchingContext).toBe(state.matchingContext)

@@ -1,0 +1,102 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Settings · Testing</title><link rel="stylesheet" href="../kit.css">
+<style>
+#content{display:grid;gap:20px;align-content:start;max-width:760px}
+.page-head{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}
+.page-head h1{font-size:26px}
+.tools{margin:0;padding-left:18px;display:grid;gap:4px;font-size:14px}
+.log{list-style:none;margin:0;padding:0;display:grid;gap:4px;font-size:13px}
+.log li{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:6px 10px;border-radius:var(--r-sm);background:var(--surface-2)}
+.checks{list-style:none;margin:0;padding:0;display:grid;gap:6px;font-size:14px;color:var(--muted)}
+.checks li{display:flex;align-items:center;gap:8px}
+.checks .i{color:var(--good)}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+details{font-size:14px;color:var(--muted)}
+details summary{cursor:pointer;min-height:32px;display:flex;align-items:center;color:var(--ink)}
+details ul{margin:6px 0 0;padding-left:18px}
+details li{margin:4px 0}
+code{font-size:13px;background:var(--surface-2);padding:1px 5px;border-radius:5px;color:var(--ink)}
+.status-card{background:var(--surface-2);box-shadow:none}
+.status-card h2{font-size:17px}
+</style></head>
+<body data-active="testing" data-proto="Testing">
+<template id="notes"><div class="cols">
+  <div><h3>Problems today</h3><ul>
+    <li class="bad">Preview 24 runs in server mode, so the browser version's Demo menu (View as, reset, clock) disappears.</li>
+    <li class="bad">The only thing left is a small "Test · View as" button, which needs <code>PLATYPUS_TEST_VIEW_AS=on</code>, a redeploy and the president seat.</li>
+    <li class="bad">Reset does nothing in server mode: the store treats it as a no-op and the server refuses it.</li>
+  </ul></div>
+  <div><h3>What this design changes</h3><ul>
+    <li class="ok">① Testing leaves Settings. A "Test" button sits at the top right of every page, in preview builds only.</li>
+    <li class="ok">② View as switches in one click and shows a "Viewing as … · Back to me" banner under the top bar. The choice survives moving between pages.</li>
+    <li class="ok">③ Reset demo data, Start fresh club and Move clock each ask for a confirm step first. The clock only moves forward.</li>
+    <li class="ok">④ A status list says why the Test button might be missing.</li>
+  </ul></div>
+  <div><h3>Decided</h3><ul>
+    <li>Testing lives in the top bar, not in Settings (§10).</li>
+    <li><code>PLATYPUS_TEST_TOOLS</code> is turned on for Netlify deploy previews only, never production (§11.8).</li>
+    <li>Only clubs marked <code>clubs.is_test</code> can be reset (§11.7).</li>
+  </ul></div>
+  <div><h3>Engineering impact</h3><ul>
+    <li>New endpoints <code>POST /api/club/test/{reset,fresh,clock}</code>, separate from normal actions.</li>
+    <li>The server checks <code>PLATYPUS_TEST_TOOLS</code>, the president seat and <code>clubs.is_test</code>.</li>
+    <li>Before reset or fresh: back up the club data and write an audit record. <code>fresh</code> reuses <code>startWorkspace(withSample)</code>.</li>
+    <li>Move clock stores a per-club offset (for example <code>clubs.clock_offset_days</code>).</li>
+    <li>Replaces <code>DemoMenu</code> and <code>TestViewAs</code> in the top bar in both modes. Pages react to the <code>k-viewas</code> event here; the app uses the viewer in the store.</li>
+  </ul></div>
+</div></template>
+
+<main id="content">
+  <div class="page-head"><h1>Testing</h1><span class="pill warn">Moved to the top bar</span></div>
+
+  <section class="card sec" aria-labelledby="h-moved">
+    <div class="sec-head"><h2 id="h-moved">Testing now lives in the top bar</h2><span class="hint-dot" aria-hidden="true">1</span></div>
+    <p class="lede">Use the Test button at the top right of any page. It is shown in preview builds only.</p>
+    <ul class="tools">
+      <li><b>View as</b>: switch to any officer's seat.<span class="hint-dot" aria-hidden="true">2</span></li>
+      <li><b>Reset demo data</b>, <b>Start fresh club</b>, <b>Move clock</b>: each asks to confirm.<span class="hint-dot" aria-hidden="true">3</span></li>
+    </ul>
+    <div class="row"><button type="button" class="btn primary" id="open">Open test tools</button></div>
+  </section>
+
+  <section class="card sec" aria-labelledby="h-log">
+    <div class="sec-head"><h2 id="h-log">What pages receive</h2></div>
+    <ul class="log" id="log" aria-live="polite"></ul>
+  </section>
+
+  <section class="card sec status-card" aria-labelledby="h-status">
+    <div class="sec-head"><h2 id="h-status">Status</h2><span class="hint-dot" aria-hidden="true">4</span></div>
+    <ul class="checks" id="checks"></ul>
+    <details>
+      <summary>Why might the Test button be missing?</summary>
+      <ul>
+        <li>It only appears on preview builds (Netlify deploy previews), never on the real app.</li>
+        <li>Set <code>PLATYPUS_TEST_TOOLS=on</code> for the Deploy previews context in Netlify. It replaces <code>PLATYPUS_TEST_VIEW_AS</code>.</li>
+        <li>Changing an environment variable needs a new deploy. Redeploy, then reload.</li>
+        <li>You must hold the president seat, and the club must be marked as a test club.</li>
+      </ul>
+    </details>
+  </section>
+</main>
+
+<script src="../kit.js"></script>
+<script>{
+  const { icon, esc, $, viewAs, testTools } = window.K
+
+  const log = []
+  function renderLog() {
+    $('#log').innerHTML = log.length ? log.map(t => `<li>${t}</li>`).join('')
+      : `<li><span class="muted">Viewing as ${esc(viewAs().name)}. Use the Test button; events show here.</span></li>`
+  }
+  function add(html) { log.unshift(html); log.splice(5); renderLog() }
+  window.addEventListener('k-viewas', e => add(`<code>k-viewas</code><span>${esc(e.detail.name)} · ${esc(e.detail.role)}${e.detail.isPresident ? ' · president' : ''}</span>`))
+  window.addEventListener('k-test-action', e => add(`<code>k-test-action</code><span>${esc(e.detail.action)}${e.detail.date ? ' · ' + esc(e.detail.date) : ''}</span>`))
+
+  $('#checks').innerHTML = ['Preview build', 'Test tools switched on for this deploy', 'You hold the president seat', 'Club marked as a test club']
+    .map(t => `<li>${icon('check')}<span>${esc(t)}</span><span class="sr">: yes</span></li>`).join('')
+
+  function init() { renderLog(); $('#open').onclick = () => testTools.open(); testTools.open() }
+  // kit.js builds the frame on DOMContentLoaded; open the popover after it.
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init()
+}</script>
+</body></html>

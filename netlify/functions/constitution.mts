@@ -1,6 +1,7 @@
 import type { Config } from "@netlify/functions"
 import { chatJSON, syncAiBudgetMs } from "../lib/ai.mts"
 import { BadRequest, fail, json, readJSON } from "../lib/http.mts"
+import { aiAccess } from "../lib/aiAccess.mts"
 import { CONSTITUTION_DUTIES_SYSTEM, CONSTITUTION_STRUCTURE_SYSTEM, DUTY_BATCH, relevantExcerpt, sanitizeDuties, sanitizeRead, type DutyItem } from "../../src/lib/constitution.ts"
 
 /**
@@ -24,6 +25,8 @@ export default async (req: Request) => {
     const part = body.part === "duties" ? "duties" : "structure"
     if (raw.trim().length < 20) throw new BadRequest("Add some constitution text first.")
     if (raw.length > MAX_TEXT) throw new BadRequest("This text is too long to send. The browser sends the relevant parts only.")
+    // Server mode: signed in. The founder reads the constitution while setting up, possibly before the club exists.
+    await aiAccess(req, "account")
     const text = relevantExcerpt(raw.replace(/[\w.+-]+@[\w-]+\.[\w.-]+/g, "[email]").replace(/\b(?:\+?1[ .-]?)?\(?\d{3}\)?[ .-]\d{3}[ .-]\d{4}\b/g, "[phone]"))
     if (part === "structure") {
       const { data, model, provider } = await chatJSON({ task: "constitution_read", system: CONSTITUTION_STRUCTURE_SYSTEM, user: JSON.stringify({ text }), maxTokens: 1200, temperature: 0.1, timeoutMs: timeoutMs() })

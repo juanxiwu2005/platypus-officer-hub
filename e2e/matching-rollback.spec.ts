@@ -57,14 +57,20 @@ test("withdraws responsibility pages and creates tasks through the previous owne
   for (const node of original.nodes) expect(after.nodes.find(candidate => candidate.id === node.id)).toEqual(node)
 })
 
-test("existing assigned work remains claimable without the withdrawn responsibility configuration", async ({ page }) => {
+test("existing assigned work can be submitted without the withdrawn responsibility configuration", async ({ page }) => {
   await archivedBrowser(page)
   await page.goto("/#/tasks")
   await viewAs(page, "maya")
   await page.goto("/#/tasks?node=fictional-retired-task")
-  await expect(page.getByTestId("task-matching")).toHaveCount(0)
-  await page.getByRole("button", { name: "I've got it", exact: true }).click()
-  await expect.poll(async () => (await savedDemo(page)).nodes.find(node => node.id === "fictional-retired-task")?.status).toBe("accepted")
+  const detail = page.getByTestId("task-detail")
+  await expect(detail).toBeVisible()
+  await expect(detail.getByTestId("task-matching")).toHaveCount(0)
+  await expect(detail.getByRole("button", { name: "I've got it", exact: true })).toHaveCount(0)
+  const result = "Archived assignment completed by its existing owner."
+  await detail.getByLabel("Details", { exact: true }).fill(result)
+  await detail.getByRole("button", { name: "Submit & mark done", exact: true }).click()
+  await expect.poll(async () => (await savedDemo(page)).nodes.find(node => node.id === "fictional-retired-task"))
+    .toMatchObject({ status: "done", ownerId: "maya", taskWork: { submissions: [expect.objectContaining({ authorId: "maya", details: result })] } })
   await page.reload()
   expect((await savedDemo(page)).matching).toEqual(retired)
 })

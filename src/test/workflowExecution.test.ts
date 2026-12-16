@@ -2,8 +2,9 @@ import { describe, expect, it } from "vitest"
 import type { DemoState, StepTemplate, WorkflowTemplateVersion } from "../data/types"
 import type { CommandOp } from "../lib/commands"
 import { seedDemo } from "../data/seed"
-import { newObjects, validateReview } from "../data/changeReview"
+import { draftEventNodes, newObjects, validateReview } from "../data/changeReview"
 import { applySchedule } from "../engine/schedule"
+import { archiveWorkflowTemplate, findWorkflowTemplateVersion, instantiateWorkflowTemplate, restoreArchivedWorkflowTemplate } from "../data/workflowTemplates"
 
 const op: Extract<CommandOp, { op: "create_event" }> = { op: "create_event", name: "Company visit", type: "offcampus", headcount: 20, venue: "offcampus", food: "none", funding: "none", speaker: false, checks: {} }
 const first = "169c3159-aadb-4ae7-84bb-c31db9e3e331"
@@ -52,6 +53,25 @@ describe("saved workflow → event execution", () => {
     expect(secondRun.events.find(event => event.id === "visit-april")!.workflowRun!.snapshot.steps).toHaveLength(2)
     expect(secondRun.events.find(event => event.id === "visit-may")!.workflowRun!.templateVersion).toBe(2)
     expect(new Set(secondRun.nodes.map(node => node.id)).size).toBe(secondRun.nodes.length)
+  })
+
+  it("stops stale selections from starting an archived workflow and preserves events already pinned to it", () => {
+    const initial = base()
+    const created = newObjects(initial, op, "visit-april", human)
+    const pinned = { ...initial, ...created }
+    const archived = archiveWorkflowTemplate(pinned, "tpl-visit", "standard-event")
+    expect(archived.org.defaultWorkflowTemplateId).toBe("standard-event")
+    expect(findWorkflowTemplateVersion(archived, "tpl-visit", 1)).toEqual(version)
+    expect(archived.nodes).toBe(pinned.nodes)
+    expect(archived.events).toBe(pinned.events)
+    const event = archived.events.find(item => item.id === "visit-april")!
+    const selection = { templateId: "tpl-visit", templateVersion: 1 }
+    expect(instantiateWorkflowTemplate(archived, event, selection)).toEqual({ event, nodes: [] })
+    expect(instantiateWorkflowTemplate(archived, { ...event, id: "visit-may" }, selection).error).toMatch(/no longer available/)
+    expect(validateReview(archived, op, human)).toMatch(/active workflow/)
+    expect(draftEventNodes(archived, op, human)).toEqual([])
+    expect(newObjects(archived, op, "visit-may", human)).toEqual({})
+    expect(validateReview(restoreArchivedWorkflowTemplate(archived, "tpl-visit"), op, human)).toBeNull()
   })
 
   it("does not duplicate or reset any work when the same creation request is replayed", () => {

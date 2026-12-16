@@ -21,7 +21,7 @@ test("Invitation shows the club, the role, its reports-to line and duties", asyn
   await expect(card).toContainText("Reports to President")
   await expect(card).toContainText("budget")
   await expect(page.getByTestId("member-strip")).toContainText("Previewing as Maya Chen")
-  await expect(page.locator("main li")).toHaveCount(3)
+  await expect(page.locator("main li")).toHaveCount(1)
   await expect(page.locator("main")).toContainText("Changes stay in this browser")
   expect(await words(page)).toBeLessThanOrEqual(60)
 })
@@ -53,9 +53,10 @@ test("Invitation asks for the name and email (the You screen up to ob-5): prefil
   await expect(page.getByLabel("Email")).toHaveValue("maya.chen@example.org")
   await expect(page.getByTestId("member-strip")).not.toContainText("Fictional demo. Choosing a name does not verify an identity.")   // the Demo strip says it once
   await expect(page.getByRole("button", { name: "Not you?" })).toHaveCount(0)                    // one name per thing: Change, in the strip
-  await page.getByLabel("Email").fill("maya@gmail.com")
+  // Real addresses are accepted since 2026-12-01 (src/data/settings.ts validEmail), so check a malformed one.
+  await page.getByLabel("Email").fill("maya@gmail")
   await page.getByRole("button", { name: "Continue" }).click()
-  await expect(page.getByRole("alert")).toContainText("example.org")
+  await expect(page.getByRole("alert")).toContainText("valid email")
   await expect(page).toHaveURL(/member\/invitation$/)
   await page.getByLabel("Name").fill("")
   await page.getByLabel("Email").fill("maya.c@example.org")
@@ -96,19 +97,19 @@ test("Reminders: the phone appears only for WhatsApp or SMS, with its purpose, a
   await expect(page.getByLabel(/ASU/i)).toHaveCount(0)
   await expect(page.locator("main")).not.toContainText(/ASU ID/i)
 })
-test("Reminders: a phone must be a 555-01xx number, and it is dropped again if Email is chosen", async ({ page }) => {
+test("Reminders: a phone needs 10 to 15 digits, and it is dropped again if Email is chosen", async ({ page }) => {
   await toReminders(page)
-  await page.getByLabel("Phone (optional)").fill("480-123-4567")
+  await page.getByLabel("Phone (optional)").fill("480-123")
   await page.getByRole("button", { name: "Continue" }).click()
-  await expect(page.getByRole("alert")).toContainText("555-01xx")
-  await page.getByLabel("Phone (optional)").fill("480-555-0142")
-  expect((await choice(page))?.phone).toBe("480-555-0142")
+  await expect(page.getByRole("alert")).toContainText("10 to 15 digits")
+  await page.getByLabel("Phone (optional)").fill("480-123-4567")
+  expect((await choice(page))?.phone).toBe("480-123-4567")
   await page.getByRole("radio", { name: "Email" }).check()
   expect(await choice(page)).not.toHaveProperty("phone")
   await page.getByRole("radio", { name: "SMS" }).check()
   await page.getByLabel("Phone (optional)").fill("")
   await page.getByRole("button", { name: "Continue" }).click()   // blank is allowed
-  await expect(page).toHaveURL(/member\/busy-weeks$/)
+  await expect(page).toHaveURL(/member\/done$/)   // DECISIONS §9b: no Busy weeks screen
 })
 test("the example reminder changes with the channel and the time, and sends nothing", async ({ page }) => {
   const requests: string[] = []
@@ -147,8 +148,7 @@ test("the preview keeps its choices in sessionStorage only, changes nothing in t
   const before = await club(page)
   await page.getByRole("radio", { name: "Email" }).check()
   await page.getByRole("radio", { name: "Morning" }).check()
-  await page.getByRole("button", { name: "Continue" }).click()
-  await expect(page).toHaveURL(/member\/busy-weeks$/)
+  // Busy weeks no longer sits between Reminders and Done (DECISIONS §9b), and Done saves on arrival, so check before Continue.
   const saved = await choice(page)
   expect(saved).toEqual({ v: 1, personId: "maya", name: "Maya Chen", channel: "email", remindAt: "morning" })
   expect(Object.keys(saved!).every(k => ["v", "personId", "name", "email", "phone", "channel", "remindAt"].includes(k))).toBe(true)
@@ -190,6 +190,7 @@ test("no accessibility problems on both screens, in light and dark", async ({ pa
 test("the example bubble only fades; with reduced motion it changes at once", async ({ page }) => {
   await toReminders(page)
   await page.emulateMedia({ reducedMotion: "no-preference" })
+  await page.locator('input[name="channel"][value="sms"]').waitFor({ state: "attached" })
   const during = await page.evaluate(async () => {
     const radio = [...document.querySelectorAll<HTMLInputElement>("input[name=channel]")].find(r => r.value === "sms")!
     radio.click()

@@ -30,3 +30,8 @@
   for = "/assets/*"
   [headers.values]
     Cache-Control = "public, max-age=31536000, immutable"
+
+[functions.playbook-import-worker]
+  node_bundler = "esbuild"
+  external_node_modules = ["mammoth", "pdfjs-dist", "word-extractor"]
+  included_files = ["netlify/lib/playbookImportParser.cjs"]

@@ -169,7 +169,7 @@ describe("ReadingList", () => {
     const toggle = vi.fn(), open = vi.fn()
     const unopened = [
       { id: "funding" as const, title: "Funding Guide", why: "Why one.", href: "https://example.org/fictional-funding", read: false },
-      { id: "club-1" as const, title: "Fictional club notes", href: "https://example.org/club-notes", read: false, custom: true },
+      { id: "club-1" as const, title: "Fictional club notes", href: "https://example.org/club-notes", read: false },
       { id: "outdoor" as const, title: "Outdoor Events", why: "Why three.", href: "https://example.org/fictional-outdoor", read: true },
     ]
     const { rerender } = render(<ReadingList items={unopened} onToggle={toggle} onOpen={open} handover />)
@@ -194,11 +194,6 @@ describe("ReadingList", () => {
     const after = screen.getAllByRole("button", { name: /^I read this:/ }) as HTMLButtonElement[]
     expect(after.map(b => b.disabled)).toEqual([false, false, false])
     expect(screen.queryByText("Open it first")).toBeNull()
-    // Club text gets fixed names in the research log and its address is not recorded.
-    const clubLink = screen.getByRole("link", { name: "Fictional club notes (opens in a new tab)" })
-    expect([clubLink.getAttribute("data-log-name"), clubLink.getAttribute("data-log-href")]).toEqual(["Club reading", "omit"])
-    expect(after[1].getAttribute("data-log-name")).toBe("I read this (club reading)")
-    expect(screen.getByRole("link", { name: "Funding Guide (opens in a new tab)" }).hasAttribute("data-log-href")).toBe(false)
   })
   it("a read-only list never records an open", () => {
     const open = vi.fn()

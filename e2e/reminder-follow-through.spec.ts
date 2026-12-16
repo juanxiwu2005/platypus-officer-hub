@@ -51,20 +51,21 @@ test.beforeEach(async ({ page, context }) => {
   await context.route(url => !["localhost", "127.0.0.1"].includes(url.hostname), route => route.abort())
 })
 
-test("no reply produces one actionable follow-up, then an enabled task review instead of a dead button", async ({ page }, info) => {
+test("a pre-due reminder opens from no-reply history, then offers task review until the next reminder", async ({ page }, info) => {
   const initial = await open(page)
   await openEmail(page, "jordan")
   await approve(page, 1, "jordan")
-  await simulateDate(page, addDays(initial.today, 2))
+  // The pre-due rule counts back from the due date (Apr 10 minus 3 days is Apr 7).
+  await simulateDate(page, addDays(initial.today, 6))
   await openHistory(page)
   const noReply = page.getByTestId("rq-no-reply")
   await expect(noReply.getByRole("button", { name: "Follow up", exact: true })).toBeEnabled()
   await noReply.getByRole("button", { name: "Follow up", exact: true }).click()
-  // The follow-up opens in the compose box (R-S0 §4); its rule-written text asks again for an update.
-  await expect(row(page, "jordan").getByTestId("rq-draft-body")).toHaveValue(/Checking in again on this one\. Could you share a quick update\?/)
+  // Follow up opens the already-available pre-due reminder in the compose box.
+  await expect(row(page, "jordan").getByTestId("rq-draft-body")).toHaveValue(/The due date is coming up/)
   await approve(page, 2, "jordan")
-  expect((await read(page)).reminderRuntime!.deliveries.map(d => d.reason)).toEqual(["start", "no_reply"])
-  await simulateDate(page, addDays(initial.today, 4))
+  expect((await read(page)).reminderRuntime!.deliveries.map(d => d.reason)).toEqual(["start", "before_due"])
+  await simulateDate(page, addDays(initial.today, 8))   // The due-day reminder is still upcoming.
   await openHistory(page)
   await expect(noReply.getByRole("button", { name: "Review task", exact: true })).toBeEnabled()
   await expect(noReply).toContainText("Next check:")

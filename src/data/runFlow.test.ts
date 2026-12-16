@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 import type { DemoState } from "./types"
 import type { CommandOp } from "../lib/commands"
+import { withDefaultDeadlineGroups } from "../engine/deadlineGroups"
 import { sanitizeOps } from "../lib/commands"
 import { seedDemo } from "./seed"
 import { EVENT_CHECKLIST } from "./eventChecklist"
@@ -9,6 +10,7 @@ import { newObjects, validateReview } from "./changeReview"
 import { findWorkflowTemplateVersion, getWorkflowTemplate, STANDARD_WORKFLOW_TEMPLATE_ID } from "./workflowTemplates"
 import { editRunFlow, runFlowEditError, type RunFlowDefinition } from "./runFlow"
 import { reducer } from "./store"
+import { applyForPerson } from "../server/core"
 import { addMilestoneTask, moveMilestoneTask } from "../components/workflowBuilder/milestoneCommands"
 import type { BuilderSnapshot } from "../components/workflowBuilder/model"
 import { flowChartKind, projectMilestoneExecution, runMilestoneGraph } from "../components/flow/milestoneExecution"
@@ -37,6 +39,23 @@ const definitionOf = (snapshot: BuilderSnapshot): RunFlowDefinition => ({ steps:
 const runNodes = (state: DemoState) => state.nodes.filter(node => node.eventId === "run-1")
 
 describe("editRunFlow", () => {
+  it("saves and undoes display order on old events without rebuilding any operational tasks", () => {
+    const { state, event } = templateEvent()
+    const before = builderOf(state)
+    const graph = withDefaultDeadlineGroups(before.milestoneGraph!)
+    expect(event.workflowRun!.snapshot.milestoneGraph).toBeUndefined()
+    const order = before.steps.slice(0, 2).map(step => step.key).reverse()
+    const ordered = editRunFlow(state, event.id, definitionOf({ ...before, milestoneGraph: { ...graph, taskDisplayOrder: order } }))
+    const snapshot = ordered.events.find(item => item.id === event.id)!.workflowRun!.snapshot
+    expect(snapshot.milestoneGraph).toBeUndefined()
+    expect(snapshot.taskDisplayOrder).toEqual(order)
+    expect(runMilestoneGraph(snapshot).taskDisplayOrder).toEqual(order)
+    expect(ordered.nodes).toBe(state.nodes)
+    const reverted = editRunFlow(ordered, event.id, definitionOf({ ...before, milestoneGraph: graph }))
+    expect(reverted.nodes).toBe(state.nodes)
+    expect(reverted.events.find(item => item.id === event.id)!.workflowRun!.snapshot).toEqual(event.workflowRun!.snapshot)
+  })
+
   it("moves a task to another team branch and keeps its id, owner, status and work", () => {
     const { state } = templateEvent()
     const before = builderOf(state), graph = before.milestoneGraph!
@@ -62,6 +81,75 @@ describe("editRunFlow", () => {
     expect(JSON.stringify(getWorkflowTemplate(next, STANDARD_WORKFLOW_TEMPLATE_ID))).toBe(template)
   })
 
+  it("keeps live prerequisite changes on the first edit of a run with a display-only graph", () => {
+    const { state, event } = templateEvent()
+    expect(event.workflowRun!.snapshot.milestoneGraph).toBeUndefined()
+    const node = (key: string) => runNodes(state).find(item => item.stepKey === key)!
+    const editedTask = node("contentCreation"), originalParent = node("marketingNeeds"), liveParent = node("plan")
+    expect(editedTask.dependsOn).toContain(originalParent.id)
+    const afterLiveEdit = {
+      ...state,
+      nodes: state.nodes.map(item => item.id === editedTask.id
+        ? { ...item, dependsOn: [...item.dependsOn.filter(id => id !== originalParent.id), liveParent.id] }
+        : item),
+    }
+    const before = builderOf(afterLiveEdit)
+    const next = editRunFlow(afterLiveEdit, event.id, definitionOf({
+      ...before,
+      steps: before.steps.map(step => step.key === editedTask.stepKey ? { ...step, title: "Prepare the final creative" } : step),
+    }))
+    expect(next.nodes.find(item => item.id === editedTask.id)?.title).toBe("Prepare the final creative")
+    expect(Object.fromEntries(runNodes(next).map(item => [item.id, item.dependsOn]))).toEqual(
+      Object.fromEntries(runNodes(afterLiveEdit).map(item => [item.id, item.dependsOn])),
+    )
+    expect(next.events.find(item => item.id === event.id)?.workflowRun?.snapshot.milestoneGraph?.routeDependencies).toBe(false)
+  })
+
+  it("applies changes to authored links while retaining independently added live links", () => {
+    const { state, event } = templateEvent()
+    const idOf = (key: string) => runNodes(state).find(node => node.stepKey === key)!.id
+    const taskId = idOf("contentCreation"), liveParent = idOf("plan"), newParent = idOf("budget")
+    const live = { ...state, nodes: state.nodes.map(node => node.id === taskId ? { ...node, dependsOn: [...node.dependsOn, liveParent] } : node) }
+    const before = builderOf(live)
+    const next = editRunFlow(live, event.id, definitionOf({
+      ...before,
+      steps: before.steps.map(step => step.key === "contentCreation" ? { ...step, dependsOn: ["budget"] } : step),
+    }))
+    expect(next.nodes.find(node => node.id === taskId)?.dependsOn).toEqual([liveParent, newParent])
+  })
+
+  it("keeps the saved task set when event details have changed a condition", () => {
+    const { state, event } = templateEvent()
+    const foodTask = runNodes(state).find(node => node.stepKey === "foodCompliance")!
+    expect(foodTask).toBeTruthy()
+    const updated = reducer(state, { type: "updateEvent", id: event.id, patch: { food: "none", headcount: 300 } })
+    expect(updated.events.find(item => item.id === event.id)?.food).toBe("none")
+
+    const before = builderOf(updated)
+    const definition = definitionOf({
+      ...before, steps: before.steps.map(step => step.key === "plan" ? { ...step, title: "Review the updated event plan" } : step),
+    })
+    const applied = applyForPerson(updated, updated.viewerId, [{ type: "editRunFlow", eventId: event.id, definition }])
+    expect(applied.refused).toEqual([])
+    expect(applied.state.nodes.find(node => node.stepKey === "plan" && node.eventId === event.id)?.title).toBe("Review the updated event plan")
+    expect(runNodes(applied.state).map(node => node.id).sort()).toEqual(runNodes(state).map(node => node.id).sort())
+    expect(applied.state.nodes.find(node => node.id === foodTask.id)?.ruleIds).toEqual(foodTask.ruleIds)
+  })
+
+  it("refuses edits to an existing live task's condition in an authenticated action", () => {
+    const { state, event } = templateEvent()
+    const before = builderOf(state)
+    expect(before.steps.find(step => step.key === "partner")?.cond).toBe("externalGuest")
+    const definition = definitionOf({
+      ...before, steps: before.steps.map(step => step.key === "partner" ? { ...step, cond: "offcampus" } : step),
+    })
+    expect(runFlowEditError(state, event.id, definition)).toMatch(/conditions in the workflow template/)
+    const rejected = applyForPerson(state, state.viewerId, [{ type: "editRunFlow", eventId: event.id, definition }])
+    expect(rejected.refused).toEqual([0])
+    expect(rejected.state.nodes).toBe(state.nodes)
+    expect(rejected.state.events).toBe(state.events)
+  })
+
   it("adds a new task as a new activity task, and takes an untouched one out again", () => {
     const { state } = templateEvent()
     const before = builderOf(state), branch = before.milestoneGraph!.teamBranches[0]
@@ -76,6 +164,17 @@ describe("editRunFlow", () => {
     const back = editRunFlow(next, "run-1", definitionOf(before))
     expect(back.nodes.some(node => node.id === fresh.id)).toBe(false)
     expect(runNodes(back)).toHaveLength(runNodes(state).length)
+  })
+
+  it("uses the event's eligible team lead only for a newly added dynamic task", () => {
+    const { state, event } = templateEvent()
+    const before = builderOf(state), branch = before.milestoneGraph!.teamBranches[0]
+    const appointed = { ...state, events: state.events.map(item => item.id === event.id ? { ...item, teamLeads: { [branch.teamId]: "maya" } } : item) }
+    const raw = addMilestoneTask(before, branch.id, "extra-dynamic")
+    const added = { ...raw, steps: raw.steps.map(step => step.key === "extra-dynamic" ? { ...step, ownerRoleId: null, teamDefaultOwner: true as const } : step) }
+    const next = editRunFlow(appointed, event.id, definitionOf(added))
+    expect(next.nodes.find(node => node.stepKey === "extra-dynamic")).toMatchObject({ ownerId: "maya", status: "accepted" })
+    for (const old of runNodes(state)) expect(next.nodes.find(node => node.id === old.id)?.ownerId).toBe(old.ownerId)
   })
 
   it("refuses to take out a task that has work on it, and changes nothing", () => {

@@ -58,6 +58,21 @@ export class StoppedError extends Error {
 export const wasStopped = (e: unknown) => e instanceof StoppedError
 
 /**
+ * Server mode: where /api calls get the signed-in account's access token (AI harness, 2026-12-12). ServerRoot registers it
+ * after sign-in; the server's AI endpoints then answer only signed-in club members (netlify/lib/aiAccess.mts). The browser
+ * demo registers nothing and sends no token.
+ */
+let apiToken: (() => Promise<string | null>) | null = null
+export function setApiToken(getter: (() => Promise<string | null>) | null) { apiToken = getter }
+async function authHeader(): Promise<Record<string, string>> {
+  if (!apiToken) return {}
+  try {
+    const token = await apiToken()
+    return token ? { authorization: `Bearer ${token}` } : {}
+  } catch { return {} }
+}
+
+/**
  * One request to /api. `signal` (FB-1): the person's Stop button; aborting it ends the request at once with a StoppedError,
  * which callers tell apart from a timeout (an AbortError from the time limit) with wasStopped().
  */
@@ -68,9 +83,12 @@ export async function callApi<T>(path: string, body?: unknown, timeoutMs = 30_00
   const stop = () => ctrl.abort()
   signal?.addEventListener("abort", stop)
   try {
+    // Only server mode waits for a token; the demo starts its request at once, as before.
+    const auth = apiToken ? await authHeader() : {}
+    if (signal?.aborted) throw new StoppedError()
     const res = await fetch("/api" + path, {
       method: body === undefined ? "GET" : "POST",
-      headers: body === undefined ? {} : { "content-type": "application/json" },
+      headers: body === undefined ? auth : { "content-type": "application/json", ...auth },
       body: body === undefined ? undefined : JSON.stringify(body),
       signal: ctrl.signal,
     })

@@ -72,13 +72,17 @@ describe("OB-09 guard", () => {
   it("creates the workspace once with its work groups and initial reminders, after any confirmed backup (ob-7)", () => {
     const team = read("onboarding/founder/Team.tsx")
     expect(existsSync(join(root, "onboarding/founder/Confirm.tsx"))).toBe(false)
-    expect(team.match(/tryDispatch\(/g)).toHaveLength(1)
-    expect(team).toMatch(/tryDispatch\(\{ type: "completeSetup", draft: plan\.club, event: null, date: "", inviteCode: draft\.inviteCode, reminderMode: "auto_email", teams: plan\.teams \}\)/)
+    expect(team.match(/\b(?:confirmDispatch|tryDispatch)\(/g)).toEqual(["confirmDispatch(", "tryDispatch("])
+    expect(team).toMatch(/const create = \{ type: "completeSetup" as const, draft: plan\.club, event: null, date: "", inviteCode: draft\.inviteCode, reminderMode: "auto_email" as const, teams: plan\.teams \}/)
+    expect(team).toMatch(/server \? await confirmDispatch\(create\) : tryDispatch\(create\)/)
     expect(team).toMatch(/if \(started\.current\) return/)
     expect(team).toMatch(/started\.current = true/)
-    expect(team.indexOf("await backUpWorkspace(archive)")).toBeLessThan(team.indexOf('tryDispatch({ type: "completeSetup"'))
+    expect(team).toContain("if (confirmed) await backUpWorkspace(archive)")
+    expect(team.indexOf("await backUpWorkspace(archive)")).toBeLessThan(team.indexOf("tryDispatch(create)"))
     expect(team).toMatch(/recordSetup\("start-workspace"\)/)
-    expect(read("onboarding/founder/team/finish.ts")).toMatch(/fillEmails\(team\.people\)/)
+    // Officers keep a blank email until they join: no address is made up from their names (2026-12-12).
+    expect(read("onboarding/founder/team/finish.ts")).toMatch(/people: team\.people/)
+    expect(read("onboarding/founder/team/finish.ts")).not.toMatch(/fillEmails|example\.org/)
   })
   it("has Invite send nothing and open nothing: the message and the link are only copied (ob-7)", () => {
     const invite = read("onboarding/founder/Invite.tsx")

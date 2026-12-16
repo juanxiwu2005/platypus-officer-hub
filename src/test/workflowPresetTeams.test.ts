@@ -4,8 +4,10 @@ import { EVENT_STEPS } from "../engine/playbooks"
 import { ensureWorkflowPresetTeams, presetWorkflowStepTeams, WORKFLOW_PRESET_TEAMS } from "../data/workflowTeamDefaults"
 import { instantiateWorkflowTemplate, getWorkflowTemplates } from "../data/workflowTemplates"
 import { loadStateWithNotice, reducer, STORAGE_KEY } from "../data/store"
-import { saveWorkflowTeams } from "../data/workflowTeamSettings"
-import type { Event } from "../data/types"
+import type { DemoState, Event, WorkflowTeam } from "../data/types"
+
+/** Teams are saved with the roles now (saveRoles, DECISIONS §4); this saves them with the roles unchanged. */
+const saveWorkflowTeams = (s: DemoState, teams: WorkflowTeam[], roleTeams: Record<string, string>) => reducer(s, { type: "saveRoles", roles: s.roles, teams, roleTeams })
 
 afterEach(() => localStorage.clear())
 const event: Event = { id: "preset-visit", name: "Fictional speaker event", date: "2027-04-12", type: "speaker", headcount: 30, venue: "campus", food: "none", funding: "none", speaker: true, checks: { speaker: true }, goalId: null, playbookId: "seo-event" }
@@ -60,6 +62,17 @@ describe("restored standard workflow team defaults", () => {
     const renamed = { ...adopted, org: { ...adopted.org, workflowTeams: teams.map((team, i) => ({ ...team, name: `Free label ${i}` })) } }
     expect(ensureWorkflowPresetTeams(renamed)).toBe(renamed)
     expect(Object.keys(presetWorkflowStepTeams(renamed, EVENT_STEPS))).toHaveLength(46)
+  })
+
+  it("does not bring a deleted preset team back or move roles when a saved club loads (REVIEW §3 finding 1)", () => {
+    const state = ensureWorkflowPresetTeams(seedDemo(undefined, "v2"))
+    const gone = reducer(state, { type: "deleteTeam", teamId: "workflow-finance", rolesTo: "", tasksTo: "workflow-operations" })
+    expect(gone.org.workflowTeams).toHaveLength(3)
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(gone))
+    const loaded = loadStateWithNotice().state
+    expect(loaded.org.workflowTeams).toEqual(gone.org.workflowTeams)
+    expect(loaded.org.workflowRoleTeams).toEqual(gone.org.workflowRoleTeams)
+    expect(loaded.org.workflowRoleTeams!["r-fin"]).toBe("")
   })
 
   it("loads v23 and creates a ready standard run without requiring team setup", () => {

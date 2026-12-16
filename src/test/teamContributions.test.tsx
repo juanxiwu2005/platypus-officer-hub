@@ -5,7 +5,7 @@ import { seedDemo } from "../data/seed"
 import { StoreProvider } from "../data/store"
 import { RailProvider } from "../components/rail/RailContext"
 import { Rail } from "../components/rail/Rail"
-import { Contributions } from "../pages/Team"
+import Team, { Contributions } from "../pages/Team"
 
 /**
  * The Contributions board is not rendered since Cheers R1 (it returns later for the president only), so the browser tests that
@@ -26,5 +26,16 @@ describe("Contributions board (kept for its return)", () => {
     fireEvent.click(buttons[0])
     const detail = await screen.findByTestId("task-detail")
     expect(within(detail).getByRole("heading", { name: title })).toBeTruthy()
+  })
+})
+
+describe("Team page (Juanxi, 2026-12-12)", () => {
+  it("opens on Cheers with the points left; the Workload card is hidden", () => {
+    const s = seedDemo(undefined, "v2")
+    render(<MemoryRouter initialEntries={["/team"]}><StoreProvider initial={s}><RailProvider><Team /></RailProvider></StoreProvider></MemoryRouter>)
+    expect(screen.getByTestId("your-cheers")).toBeTruthy()
+    expect(screen.getByTestId("cheer-left")).toBeTruthy()
+    expect(screen.queryByTestId("officers")).toBeNull()
+    expect(screen.queryByRole("heading", { name: "Workload" })).toBeNull()
   })
 })

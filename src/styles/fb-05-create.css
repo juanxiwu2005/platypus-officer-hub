@@ -50,10 +50,12 @@
 .plan-form .form-3 > label { flex: 1 1 4.5rem; min-width: 0; }
 .plan-form .form-3 > label:first-child { flex: 1.6 1 8.5rem; }
 
-/* "This event has…": the six common checklist items as toggle chips. Each chip is a label around a native checkbox, so the
+/* "This event has…" (the chosen workflow's questions) and "ASU requirements": yes/no questions as toggle chips. Each chip is a label around a native checkbox, so the
    checkbox keeps its own name, keyboard behavior and focus ring; the pill is the label's hit area (DESIGN_TOKENS 12.2 rule 9). */
 .plan-form .event-has { display: grid; gap: var(--s3); min-width: 0; margin: 0; padding: 0; border: 0; }
 .plan-form .event-has legend { margin-bottom: var(--s3); padding: 0; font-size: var(--fs-sm); color: var(--muted); }
+.event-more-conditions > summary { width: fit-content; min-height: var(--control-h-sm); align-content: center; cursor: pointer; }
+.event-more-conditions > div + div { margin-top: var(--s3); }
 .plan-form .check-chips { display: flex; flex-wrap: wrap; gap: var(--s3); min-width: 0; }
 .plan-form .check-chip {
   display: inline-flex;
@@ -75,13 +77,15 @@
 .plan-form .check-chip:hover { border-color: var(--accent); }
 .plan-form .check-chip:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-ink); }
 
-/* "Other checklists": the remaining items, folded; it opens by itself when one of them is ticked (PlanForm.tsx). */
-/* "This event has" and Other checklists are one group (Juanxi 2026-12-02): no line between them, and one dashed line under
-   Other checklists. --line was too faint to see there, so the line uses the form-control colour. */
-.plan-form .more-checks { min-width: 0; padding-bottom: var(--s4); border-bottom: 1px dashed var(--control-line); }
-.plan-form .more-checks > summary { padding-block: var(--s2); line-height: 1.25; cursor: pointer; font-size: var(--fs-sm); font-weight: 600; color: var(--ink); }
-.plan-form .more-checks > summary .muted { font-weight: 400; }
-.plan-form .more-checks .checklist { display: grid; gap: var(--s2); min-width: 0; margin: var(--s3) 0 0; padding: 0; border: 0; }
+/* What the answers make (owner decision, Dec 3 2026): a count line, then the waits a skipped task changes. Flagged waits use
+   the warning colour; the dashed line closes the question groups as the old Other checklists line did. */
+.plan-form .question-preview { display: grid; gap: var(--s2); min-width: 0; padding-bottom: var(--s4); border-bottom: 1px dashed var(--control-line); }
+.plan-form .question-preview p { margin: 0; }
+.plan-form .question-preview ul { display: grid; gap: var(--s1); margin: 0; padding-left: var(--s5); }
+/* Secondary parts of the form, folded (Juanxi 2026-12-11): the waits your answers change, and the team leads. */
+.plan-form .plan-form-more { display: grid; gap: var(--s2); min-width: 0; }
+.plan-form .plan-form-more > summary { width: fit-content; min-height: var(--control-h-sm); align-content: center; font-size: var(--fs-sm); color: var(--muted); cursor: pointer; }
+.plan-form .plan-form-more ul { color: var(--muted); }
 
 /* The card that follows Create event: the event's name, Open event and Undo. */
 .created-card .action-row { gap: var(--control-gap); }
@@ -93,3 +97,6 @@
 .plan-form .team-lead-row label { display: block; min-width: 0; }
 .plan-form .team-lead-row select { width: 100%; }
 .plan-form .team-lead-name { font-size: var(--fs-sm); min-width: 0; }
+/* How long the event lasts (DECISIONS §11.14): a label over the 1 day / 2 days choice, beside Date and People. */
+.plan-form .form-3 > .event-lasts { display: grid; gap: 2px; flex: 1 1 auto; min-width: 0; font-size: var(--fs-sm); color: var(--muted); }
+.plan-form .event-lasts .seg { justify-self: start; }

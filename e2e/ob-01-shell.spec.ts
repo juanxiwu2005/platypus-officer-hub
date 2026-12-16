@@ -7,28 +7,28 @@ import { onboardingCopy as c } from "../src/onboarding/copy"
 // four member screens and redirects for every older address.
 const scan = async (page: import("@playwright/test").Page) => (await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze()).violations.map(v => v.id)
 
-test("the founder flow shows three stages, Club, Team and Preview, and the chain follows the route (ob-7)", async ({ page }) => {
+test("the founder flow shows three stages, Club, Team and Invite, and the chain follows the route (ob-7)", async ({ page }) => {
   await page.goto("/#/welcome/founder/name")
   const chain = page.getByRole("list", { name: "Walkthrough progress" })
   await expect(chain.getByRole("listitem")).toHaveCount(3)
-  await expect(chain.getByRole("listitem")).toHaveText([/Club/, /Team/, /Preview/])
+  await expect(chain.getByRole("listitem")).toHaveText([/Club/, /Team/, /Invite/])
   await expect(chain.locator("[aria-current=step]")).toHaveText(/Club/)
   await page.goto("/#/welcome/founder/groups")
   await expect(chain.locator("[aria-current=step]")).toHaveText(/Team/)
   await expect(chain.locator(".is-done")).toHaveCount(1)
   await page.goto("/#/welcome/founder/invite")
-  await expect(chain.locator("[aria-current=step]")).toHaveText(/Preview/)
+  await expect(chain.locator("[aria-current=step]")).toHaveText(/Invite/)
   await expect(chain.locator(".is-done")).toHaveCount(2)
 })
-test("the member flow has its own four steps", async ({ page }) => {
+test("the member flow has its own three steps (Busy weeks removed, DECISIONS §9b)", async ({ page }) => {
   await page.goto("/#/welcome/member/reminders")
-  await expect(page.getByRole("list", { name: "Walkthrough progress" }).getByRole("listitem")).toHaveCount(4)
+  await expect(page.getByRole("list", { name: "Walkthrough progress" }).getByRole("listitem")).toHaveCount(3)
 })
 test("the welcome page has no progress chain or app frame", async ({ page }) => {
   for (const path of ["/#/welcome"]) {
     await page.goto(path)
     await expect(page.getByRole("list", { name: "Walkthrough progress" })).toHaveCount(0)
-    await expect(page.getByRole("combobox", { name: "View as" })).toHaveCount(0)
+    await expect(page.getByTestId("test-tools")).toHaveCount(0)
   }
 })
 

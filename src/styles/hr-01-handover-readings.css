@@ -1,14 +1,10 @@
-/* Settings → Onboarding → Handover readings (2026-11-30; src/components/settings/HandoverReadings.tsx). Loaded by its lazy
+/* Settings › People & teams › New officers › Handover readings (2026-11-30; src/components/settings/HandoverReadings.tsx). Loaded by its lazy
    component only. Tokens only (docs/DESIGN_TOKENS.md); no motion. One compact row per reading: title link, kind tag and the
    optional why line, then Move up / Move down / Edit / Remove. On a phone the buttons wrap under the title. */
 
 .hr-root h3, .hr-root p { margin: 0; }
-/* Closed by default: the heading is the toggle, with the count beside it. The chevron turns without motion. */
-.hr-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s2) var(--s5); }
-.hr-toggle { display: inline-flex; align-items: center; gap: var(--s3); min-height: 32px; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; cursor: pointer; }
-@media (pointer: coarse) { .hr-toggle { min-height: 44px; } }
-.hr-chev { width: 16px; height: 16px; color: var(--muted); }
-.hr-toggle[aria-expanded="true"] .hr-chev { transform: rotate(90deg); }
+/* Always open (DECISIONS §8a): the heading, the "Required before handover step 2" marker and "Same for every role." on one line. */
+.hr-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s5); }
 .hr-list { display: grid; margin: 0; padding: 0; list-style: none; }
 .hr-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3) var(--s5); min-width: 0; padding: var(--s4) 0; border-bottom: 1px solid var(--line); }
 .hr-row:last-child { border-bottom: 0; }

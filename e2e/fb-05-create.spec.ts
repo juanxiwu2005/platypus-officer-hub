@@ -68,6 +68,11 @@ test.describe("+ New event (PLAN 8.1)", () => {
     const date = addDays(s.today, 40)
     await form.getByLabel("Event name").fill("Stage Night")
     await form.getByLabel("Date").fill(date)
+    // DECISIONS §11.14: the form asks how long the event lasts, starting on the workflow's "Usually lasts" (one day).
+    const lasts = form.getByRole("group", { name: "Event lasts", exact: true })
+    await expect(lasts.getByRole("button", { name: "1 day", exact: true })).toHaveAttribute("aria-pressed", "true")
+    await lasts.getByRole("button", { name: "2 days", exact: true }).click()
+    await expect(lasts.getByRole("button", { name: "2 days", exact: true })).toHaveAttribute("aria-pressed", "true")
     // Events design A v2 (2026-12-02): the form says what it would make, Create event makes the event at once, and the
     // same panel shows the new event's Details with Undo.
     await expect(form.getByTestId("new-event-preview")).toContainText(/^Makes \d+ tasks? for \d+ (person|people)/)
@@ -75,6 +80,8 @@ test.describe("+ New event (PLAN 8.1)", () => {
     await expect(rail.getByTestId("event-created")).toContainText("Stage Night created")
     await expect(rail.getByTestId("event-detail")).toContainText(/Stage Night/)
     await expect.poll(async () => (await demo(page)).events.find(e => e.name === "Stage Night")?.date).toBe(date)
+    // Stored as the event's own "Event lasts": its copy of the workflow has two event days.
+    expect((await demo(page)).events.find(e => e.name === "Stage Night")?.workflowRun?.snapshot.milestoneGraph?.eventDays.length).toBe(2)
     expect(chatCalls).toBe(0)
     // Everything after the form is as before: the plan check follows in Ask, and the new event opens on the Events page.
     await openAsk(page)
@@ -96,7 +103,7 @@ test.describe("+ New event (PLAN 8.1)", () => {
 
   test("the reason follows Settings when the president opens events to chosen officers", async ({ page }) => {
     await page.goto("/#/events")
-    await rewrite(page, s => ({ ...s, org: { ...s.org, settings: { ...s.org.settings, eventCreators: "chosen", eventCreatorIds: ["maya"] } } }))
+    await rewrite(page, s => ({ ...s, org: { ...s.org, settings: { ...s.org.settings, permissions: { ...s.org.settings.permissions, "events.create": ["r-fin"] } } } }))
     await viewAs(page, "sam")
     await closeRail(page)
     await expect(page.getByTestId("new-event-why")).toHaveText("Only the president, VP and officers they choose can create events.")
@@ -116,7 +123,7 @@ test.describe("+ New event (PLAN 8.1)", () => {
 })
 
 test.describe("+ New task: assign a person, one Due (PLAN 8.2, 8.3)", () => {
-  test("the president gives a task to Sam: it waits in Not claimed until Sam accepts", async ({ page }, info) => {
+  test("the president gives a task to Sam, who can work on it immediately", async ({ page }, info) => {
     await page.goto("/#/tasks")
     await closeRail(page)
     const s = await savedDemo(page)
@@ -137,21 +144,21 @@ test.describe("+ New task: assign a person, one Due (PLAN 8.2, 8.3)", () => {
     await expect(page.getByTestId("new-task-form")).toHaveCount(0)
     // A task for someone else offers one local email simulation, which can be dismissed.
     const ask = page.getByTestId("email-ask")
-    await expect(ask.getByRole("button", { name: "Record simulation", exact: true })).toBeFocused()
+    await expect(ask.getByRole("button", { name: "Record email", exact: true })).toBeFocused()
     await ask.getByRole("button", { name: "Not now", exact: true }).click()
     await expect(ask).toHaveCount(0)
     await expect(page.getByTestId("new-task")).toBeFocused()
     expect((await savedDemo(page)).taskEmails ?? []).toEqual([])
     const task = await savedTask(page, "Print the sign-in sheet")
-    expect(task).toMatchObject({ ownerId: "sam", status: "unclaimed", clubDeadline: addDays(s.today, s.org.settings.taskDueDays ?? 5) })
+    expect(task).toMatchObject({ ownerId: "sam", status: "accepted", clubDeadline: addDays(s.today, s.org.settings.taskDueDays ?? 5) })
     expect((await demo(page)).notifications.some(n => n.nodeId === task.id && n.recipientId === "sam")).toBe(true)
-    // Sam sees it as Not claimed in their own task list and accepts it.
+    // Sam can submit work from the task without a claim step.
     await viewAs(page, "sam")
     await closeRail(page)
     const mine = page.getByTestId("my-tasks").getByTestId("task-card").filter({ hasText: "Print the sign-in sheet" })
-    await expect(mine).toContainText("Not claimed")
     await mine.getByRole("button", { name: "Print the sign-in sheet" }).click()
-    await page.getByTestId("task-detail").getByRole("button", { name: "I've got it", exact: true }).click()
+    await expect(page.getByTestId("task-detail").getByRole("button", { name: "I've got it", exact: true })).toHaveCount(0)
+    await expect(page.getByTestId("task-detail").getByRole("button", { name: "Submit & mark done", exact: true })).toBeVisible()
     expect(await savedTask(page, task.id)).toMatchObject({ ownerId: "sam", status: "accepted" })
   })
 
@@ -210,10 +217,10 @@ test.describe("+ New task: assign a person, one Due (PLAN 8.2, 8.3)", () => {
     expect((await new AxeBuilder({ page }).include("[data-testid=new-task-form]").analyze()).violations).toEqual([])
     await form.getByRole("button", { name: "Add", exact: true }).click()
     const ask = page.getByTestId("email-ask")
-    await expect(ask).toContainText("Simulate an email to Sam?")
+    await expect(ask).toContainText("Email Sam about this task?")
     expect((await new AxeBuilder({ page }).include("[data-testid=email-ask]").analyze()).violations).toEqual([])
-    await ask.getByRole("button", { name: "Record simulation", exact: true }).click()
-    await expect(page.locator(".board-notice")).toContainText("Simulated email recorded for Sam.")
+    await ask.getByRole("button", { name: "Record email", exact: true }).click()
+    await expect(page.locator(".board-notice")).toContainText("Email recorded for Sam. This demo does not send email.")
     const task = await savedTask(page, "Print name badges")
     expect(task).toMatchObject({ eventId: "e-night", clubTask: true, ownerId: "sam", clubDeadline: addDays(s.today, 3), placement: { branchId: "marketing" } })
     expect((await savedDemo(page)).taskEmails).toEqual([expect.objectContaining({ nodeId: task.id, toId: "sam" })])

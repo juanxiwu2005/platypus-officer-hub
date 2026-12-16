@@ -13,6 +13,7 @@ import { buildReminderFacts, buildReminderInput, reminderPeople, reminderSenderN
 import { buildReminderMail } from "./mail"
 import { planReminders } from "./engine"
 import SingleTaskPage from "./SingleTaskPage"
+import { ServerSessionContext } from "../server/session"
 
 vi.mock("../taskDetails/fileStorage", async original => ({ ...await original<typeof import("../taskDetails/fileStorage")>(), ...await import("../test/taskFileStorageMock") }))
 
@@ -191,18 +192,20 @@ describe("the standalone owner task", () => {
     expect(saved.reminderRuntime).toEqual(malformed)
   })
 
-  it("requires the existing claim handshake before offering progress actions", async () => {
-    const { state, token } = await issued(fixture({ status: "unclaimed", acceptedOn: null }))
+  it("lets the granted owner immediately submit an assigned task with a legacy unclaimed status", async () => {
+    const { state, token, grant } = await issued(fixture({ status: "unclaimed", acceptedOn: null }))
     await show(state, token)
-    expect(screen.queryByRole("button", { name: "Done" })).toBeNull()
-    fireEvent.click(screen.getByRole("button", { name: "I've got it" }))
-    await screen.findByRole("button", { name: "Waiting on someone…" })
-    expect(latest.nodes[0].status).toBe("accepted")
-    expect(latest.nodes[0].ownerId).toBe("jordan")
-    expect(usableTaskAccessGrant(latest, token)).toBeTruthy()
-    fireEvent.change(screen.getByLabelText("Details"), { target: { value: "Room confirmed; reference saved." } }); fireEvent.click(screen.getByRole("button", { name: "Submit & mark done" }))
-    await waitFor(() => expect(latest.nodes[0].status).toBe("done"))
-    expect(usableTaskAccessGrant(latest, token)).toBeTruthy()
+    expect(screen.queryByRole("button", { name: "I've got it" })).toBeNull()
+    expect(screen.getByRole("button", { name: "Waiting on someone…" })).toBeTruthy()
+    expect(latest.nodes[0]).toMatchObject({ status: "unclaimed", ownerId: "jordan", acceptedOn: null })
+    expect(usableTaskAccessGrant(latest, token)?.id).toBe(grant.id)
+    const details = "Room confirmed; reference saved."
+    fireEvent.change(screen.getByLabelText("Details"), { target: { value: details } })
+    fireEvent.click(screen.getByRole("button", { name: "Submit & mark done" }))
+    await waitFor(() => expect(latest.nodes[0]).toMatchObject({ status: "done", ownerId: "jordan", acceptedOn: null }))
+    expect(latest.nodes[0].taskWork?.submissions).toMatchObject([{ authorId: "jordan", details }])
+    expect(latest.viewerId).toBe("alex")
+    expect(usableTaskAccessGrant(latest, token)?.id).toBe(grant.id)
   })
 
   it("saves the actual waiting detail and target, while excluding self and former people from the chooser", async () => {
@@ -308,7 +311,7 @@ describe("the standalone owner task", () => {
     const late = applySchedule({ ...s, today: addDays(official, 1), nodes: s.nodes.map(n => ({ ...n, clubDeadlineOverride: addDays(official, 2) })) })
     const { state, token } = await issued(late)
     await show(state, token)
-    expect(screen.getByText(/Schedule notes/).parentElement!.textContent).toContain("ASU")
+    expect(screen.getAllByRole("alert").some(alert => alert.textContent?.includes("ASU deadline"))).toBe(true)
     expect(screen.getByTestId("single-task-page").querySelector(".td-head")!.textContent).not.toContain("ASU deadline")
   })
 
@@ -458,5 +461,30 @@ describe("authorization changes do not reuse old verification", () => {
     render(<Host state={unavailable} token={token} />)
     expect(await screen.findByRole("heading", { name: "Check your task link" })).toBeTruthy()
     expect(screen.queryByTestId("single-task-page")).toBeNull()
+  })
+})
+
+describe("task link on the server", () => {
+  // Juanxi, 2026-12-12: the link opens in the recipient's own signed-in account, so the same-browser demo line goes.
+  const onServer = (state: DemoState, token: string) => render(<MemoryRouter><ServerSessionContext.Provider value={{ email: null, menu: null }}>
+    <StoreProvider initial={state}><SingleTaskPage token={token} /></StoreProvider></ServerSessionContext.Provider></MemoryRouter>)
+
+  it("drops the local demo line and shows the task to its recipient", async () => {
+    const { state, token } = await issued()
+    onServer({ ...state, viewerId: "jordan" }, token)
+    await screen.findByTestId("single-task-page")
+    expect(screen.queryByText(/Local demo/)).toBeNull()
+  })
+
+  it("tells someone signed in to another account how to open the link", async () => {
+    onServer(fixture(), "missing.token")
+    expect(await screen.findByText(/If the email went to someone else, sign in with their account/)).toBeTruthy()
+    expect(screen.queryByText(/Local demo/)).toBeNull()
+  })
+
+  it("keeps the demo line in the local demo", async () => {
+    const { state, token } = await issued()
+    await show(state, token)
+    expect(screen.getByText(/Local demo/)).toBeTruthy()
   })
 })

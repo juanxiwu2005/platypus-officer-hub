@@ -2,7 +2,8 @@ import { useEffect, useState } from "react"
 import { useLocation, useNavigate } from "react-router-dom"
 import { EVENT_FOODS, useStore } from "../data/store"
 import type { Event } from "../data/types"
-import { canChangeEvent, canLead, eventBlocked } from "../data/changeReview"
+import { canChangeEvent, eventBlocked } from "../data/changeReview"
+import { can } from "../data/capabilities"
 import { eventKind, eventTaskCount, mayEditEvent, type EventKind } from "../data/eventLifecycle"
 import { EVENT_CHECKLIST } from "../data/eventChecklist"
 import { useRail, type EventAction } from "./rail/RailContext"
@@ -77,7 +78,7 @@ export function EventDetail({ eventId, created, action }: { eventId: string; cre
 
   // Right after Create event: what was made, with Undo for its creator or a lead (as in the chat's confirmation).
   const change = created ? state.changeSets.find(c => c.id === created) : undefined
-  const mayUndo = !!change && !change.undone && (change.by === state.viewerId || canLead(state))
+  const mayUndo = !!change && !change.undone && (change.by === state.viewerId || can(state, "changes.approve"))
   const undo = () => {
     if (!change) return
     dispatch({ type: "undoCreatedEvent", id: change.id })

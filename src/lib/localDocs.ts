@@ -1,9 +1,7 @@
 /**
- * A small browser database (IndexedDB) for text read from documents during setup, such as the club constitution.
- * It lives only in this browser; Phase 3 keeps it that way and a later version moves it to the server.
- * Every call fails quietly (private windows, blocked storage, tests): setup works without it.
+ * A small browser database (IndexedDB) for the unfinished setup draft, which holds an imported constitution's text until setup ends.
+ * It lives only in this browser. Every call fails quietly (private windows, blocked storage, tests): setup works without it.
  */
-export interface LocalDoc { id: string; kind: "constitution"; fileName: string; text: string; checksum: string; savedAt: string }
 
 const DB = "platypus.docs", STORE = "docs"
 const open = () => new Promise<IDBDatabase>((resolve, reject) => {
@@ -48,8 +46,11 @@ export async function saveJsonWithBackup(id: string, value: unknown): Promise<bo
 }
 export const deleteJson = (id: string) => run("readwrite", s => s.delete(id))
 
-export const saveLocalDoc = async (doc: LocalDoc) => (await run("readwrite", s => s.put(doc))) !== null
-export const loadLocalDoc = (id = "constitution") => run<LocalDoc>("readonly", s => s.get(id))
+/**
+ * Up to 2026-12-12 setup also kept a full copy of an imported constitution under this id. Nothing ever read it, so it is no longer
+ * written, and this removes a copy left from before (launch cleanup).
+ */
+export const forgetConstitutionCopy = () => run("readwrite", s => s.delete("constitution"))
 export const clearLocalDocs = () => run("readwrite", s => s.clear())
 
 export async function checksum(text: string): Promise<string> {

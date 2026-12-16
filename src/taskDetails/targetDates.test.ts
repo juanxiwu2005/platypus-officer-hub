@@ -67,12 +67,17 @@ describe("direct team target dates", () => {
     const unknown = { ...s, nodes: s.nodes.map(n => n.id === "room" ? { ...n, targetDates: { version: 99 } as unknown as Node["targetDates"] } : n) }
     expect(update(unknown)).toBe(unknown)
   })
-  it("requires a claimed open task and the current owner or president, without needing any configured approver", () => {
+  it("requires an open, assigned task and the current owner or president", () => {
     const s = fixture(); s.nodes[0].approverRoleId = null
     const noLead = { ...s, roles: s.roles.filter(r => r.fn !== "president" && r.fn !== "vice_president") }
     expect(update(noLead, { ...input(noLead), notifyPersonIds: [] }).nodes[0].clubDeadline).toBe("2027-04-08")
     expect(update({ ...s, viewerId: "alex" }).nodes[0].clubDeadline).toBe("2027-04-08")
-    for (const status of ["done", "unclaimed"] as const) { const closed = { ...s, nodes: s.nodes.map(n => n.id === "room" ? { ...n, status } : n) }; expect(update(closed)).toBe(closed) }
+    const completed = { ...s, nodes: s.nodes.map(node => node.id === "room" ? { ...node, status: "done" as const } : node) }
+    expect(update(completed)).toBe(completed)
+    const legacy = { ...s, nodes: s.nodes.map(node => node.id === "room" ? { ...node, status: "unclaimed" as const } : node) }
+    expect(update(legacy).nodes[0].clubDeadline).toBe("2027-04-08")
+    const noOwner = { ...legacy, nodes: legacy.nodes.map(node => node.id === "room" ? { ...node, ownerId: null } : node) }
+    expect(update(noOwner)).toBe(noOwner)
     const other = { ...s, viewerId: "maya" }; expect(update(other)).toBe(other)
   })
   it("attributes email-entry updates to its owner and consumes legacy grants only after successful saving", async () => {

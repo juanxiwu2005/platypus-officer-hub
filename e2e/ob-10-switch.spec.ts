@@ -3,10 +3,10 @@ import { WELCOME_ON, onboardingRecord } from "./ob-helpers"
 import { onboardingCopy as c } from "../src/onboarding/copy"
 import { openDemoMenu } from "./helpers"
 
-// OB-10: Start walkthrough now runs the new founder flow end to end, then the officer preview, in ONE recorded attempt.
+// OB-10: Start walkthrough runs the founder flow end to end in ONE recorded attempt. Since 2026-12-12 Ready no longer opens the officer preview.
 const next = (page: import("@playwright/test").Page) => page.getByRole("button", { name: c.next, exact: true })
 
-test("a first visit runs welcome → founder flow → invite → officer preview → tasks as one recorded attempt", async ({ page }) => {
+test("a first visit runs welcome → founder flow → invite → ready → Reminders as one recorded attempt", async ({ page }) => {
   const forbidden: string[] = []
   page.on("request", r => { if (/\/api\/(org|workspace)/.test(r.url())) forbidden.push(r.url()) })
   await page.goto(WELCOME_ON)
@@ -23,29 +23,24 @@ test("a first visit runs welcome → founder flow → invite → officer preview
   await next(page).click()                                                         // creates the club
   await expect(page.getByRole("heading", { level: 1, name: c.founder.invite.title })).toBeVisible()
   await next(page).click()
-  await page.getByRole("button", { name: c.founder.ready.preview }).click()
-  await expect(page).toHaveURL(/#\/welcome\/member\/invitation$/)
-  await next(page).click(); await next(page).click()                              // invitation, reminders
-  await page.getByRole("button", { name: c.member.busyWeeks.skip }).click()
-  await expect(page).toHaveURL(/#\/welcome\/member\/done$/)
-  await page.getByRole("button", { name: c.member.done.cta }).click()
-  await expect(page).toHaveURL(/#\/tasks/)
+  await page.getByRole("button", { name: c.founder.ready.today }).click()
+  await expect(page).toHaveURL(/#\/$/)
 
   const rec = await onboardingRecord(page)
   expect(rec.attempts).toHaveLength(1)
   expect(rec.attempts[0]).toMatchObject({ entry: "start", outcome: "completed", flowVersion: "ob-7", setupChoice: "start-workspace" })
   const steps = rec.attempts[0].steps.map(s => `${s.step}:${s.event}`)
-  const founder = ["name", "mission", "start", "groups", "team", "invite", "ready"].flatMap(id => [`founder.${id}:enter`, `founder.${id}:leave`])
-  expect(steps.slice(0, 14)).toEqual(founder)
-  for (const expected of ["member.invitation:enter", "member.busy-weeks:skip", "member.done:enter", "member.done:complete"]) expect(steps).toContain(expected)
-  expect(steps.some(x => /founder\.(reminders|constitution|goals|first-event|confirm)|member\.(you|about)/.test(x))).toBe(false)   // ob-7: seven founder and four member screens
+  const founder = ["name", "mission", "start", "groups", "team", "invite"].flatMap(id => [`founder.${id}:enter`, `founder.${id}:leave`])
+  expect(steps.slice(0, 12)).toEqual(founder)
+  expect(steps.slice(12)).toEqual(["founder.ready:enter", "founder.ready:complete"])
+  expect(steps.some(x => /founder\.(reminders|constitution|goals|first-event|confirm)|member\./.test(x))).toBe(false)   // the seven founder screens only
   expect(JSON.stringify(rec)).not.toContain("Moonlight")                                // behaviour only, never what was typed
   const stored = await page.evaluate(() => localStorage.getItem("platypus.v1.demo") ?? "")
   expect(stored).toContain("Moonlight Typing Society")                                  // …while the club itself was really created
   expect(forbidden).toEqual([])
 })
 
-test("Replay walkthrough from the Demo menu starts the same flow and records a second attempt", async ({ page }) => {
+test("Replay walkthrough from the Test dialog starts the same flow and records a second attempt", async ({ page }) => {
   await page.goto(WELCOME_ON)
   await page.getByRole("button", { name: c.explore }).click()
   await page.goto("/#/welcome/start")
@@ -60,7 +55,7 @@ test("the old classic link enters the same founder setup", async ({ page }) => {
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(c.founder.name.title)
 })
 
-test("the Demo menu has two test buttons that open the onboarding pages without recording anything and without any URL flag", async ({ page }) => {
+test("the Test dialog has two test buttons that open the onboarding pages without recording anything and without any URL flag", async ({ page }) => {
   await page.goto("/#/")                                    // no ?walkthrough=1, no private window
   await openDemoMenu(page)
   await page.getByTestId("test-onboarding-president").click()
@@ -111,15 +106,14 @@ for (const door of ["Settings → Open officer preview", "/join", "/welcome/clas
     await expect(page).toHaveURL(/#\/welcome\/founder\/name$/)
     const before = (await onboardingRecord(page)).attempts[0].steps
     await page.goto("/#/settings")
-    await page.getByRole("button", { name: "People & roles", exact: true }).click()
+    await page.getByRole("button", { name: "People & teams", exact: true }).click()
     await page.getByTestId("people-settings").getByText("Officer setup preview", { exact: true }).click()
     const tryLink = page.getByRole("link", { name: "Open officer preview" })
     const query = new globalThis.URL((await tryLink.getAttribute("href"))!).hash.replace(/^#\/join/, "")
     if (door === "Settings → Open officer preview") await tryLink.click()
     else await page.goto(`/#${door}${query}`)
     await expect(page).toHaveURL(/#\/welcome\/member\/invitation\?invite=/)
-    await next(page).click(); await next(page).click()                            // invitation, reminders
-    await page.getByRole("button", { name: c.member.busyWeeks.skip }).click()
+    await next(page).click(); await next(page).click()                            // invitation, reminders (no Busy weeks: DECISIONS §9b)
     await expect(page).toHaveURL(/#\/welcome\/member\/done$/)
     await page.getByRole("button", { name: c.member.done.cta }).click()
     await expect(page).toHaveURL(/#\/tasks/)

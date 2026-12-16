@@ -11,6 +11,9 @@ import "../../styles/st-01-settings.css"
 export function SaveLine({ status, testId }: { status: SaveState; testId?: string }) {
   if (status.kind === "idle") return null
   if (status.kind === "pending") return <p role="status" className="save-line" data-testid={testId}>Saving…</p>
+  if (status.kind === "recovered") return <p role="status" className="save-line" data-testid={testId}>Unsaved changes recovered.
+    <button type="button" className="link" onClick={status.save}>Save</button><button type="button" className="link" onClick={status.discard}>Discard</button>
+  </p>
   if (status.kind === "saved") return <p role="status" className="save-line ok" data-testid={testId}>Saved<span aria-hidden="true">·</span><button type="button" className="link" onClick={status.undo}>Undo</button></p>
   if (status.kind === "refused") return <p role="status" className="save-line err" data-testid={testId}>{status.message}</p>
   return <p role="status" className="save-line err" data-testid={testId}>{status.message}<button type="button" className="link" onClick={status.retry}>Retry</button></p>
@@ -60,7 +63,8 @@ export function OptionCards<V extends string>({ legend, name, value, options, on
   legend: ReactNode
   name: string
   value: V | undefined
-  options: readonly { value: V; label: string; hint?: string; testId?: string }[]
+  /** `icon`: an optional decorative glyph before the label (Appearance). */
+  options: readonly { value: V; label: string; hint?: string; icon?: ReactNode; testId?: string }[]
   onChange: (value: V) => void
   disabled?: boolean
   testId?: string
@@ -73,6 +77,7 @@ export function OptionCards<V extends string>({ legend, name, value, options, on
       const hintId = o.hint ? `${id}-${o.value}` : undefined
       return <label key={o.value} className="st-option">
         <input type="radio" name={name} value={o.value} checked={value === o.value} onChange={() => onChange(o.value)} data-testid={o.testId} aria-describedby={hintId} />
+        {o.icon && <span className="st-option-icon" aria-hidden="true">{o.icon}</span>}
         <span>{o.label}{o.hint && <small id={hintId} aria-hidden="true">{o.hint}</small>}</span>
       </label>
     })}

@@ -165,14 +165,13 @@ test("the history shows a 280-character note in full", async ({ page }) => {
   expect(box.lines, "a long note takes more than two lines").toBeGreaterThan(2)
 })
 
-test("the research log never names who was cheered, who was let know, or the task: Team row, send flow, Email link and inbox", async ({ page }, info) => {
+test("the exported cheer action never names who was cheered, who was let know, or the task: Team row, send flow, Email link and inbox", async ({ page }, info) => {
   const phone = info.project.name === "mobile"
   const press = (l: ReturnType<Page["locator"]>) => phone ? l.tap() : l.click()
   await seed(page, { cheers: [PAIR[0], { ...PAIR[1], email: true, nodeId: "e-night:venue" }], viewerId: "maya", notifications: [{ id: "cheer:ch-901:maya", recipientId: "maya", nodeId: "", kind: "cheer", text: "Jordan sent you 50 points.", createdOn: "2026-10-29", read: false, cheerId: "ch-901" }] })
   const s = await saved(page)
   const task = s.nodes.find((n: { id: string }) => n.id === "e-night:venue")
   const event = s.events.find((e: { id: string }) => e.id === "e-night")
-  const startSeq = await page.evaluate(() => Math.max(0, ...JSON.parse(localStorage.getItem("platypus.v1.log") ?? "[]").map((e: { seq: number }) => e.seq)))
   // 1. The Team row's hover card, read for most of a second.
   await page.goto("/#/team")
   await closeRail(page)
@@ -215,19 +214,13 @@ test("the research log never names who was cheered, who was let know, or the tas
   // 4. Export, as a participant would.
   await page.goto("/#/settings")
   await closeRail(page)
-  await press(page.getByRole("button", { name: "My preferences" }))
+  await press(page.getByRole("button", { name: "My preferences", exact: true }))
   const [download] = await Promise.all([page.waitForEvent("download"), page.getByTestId("export-data").click()])
   const file = JSON.parse(readFileSync((await download.path())!, "utf8"))
-  const ui = (file.interactionLog.entries as { seq: number; type: string; payload: Record<string, unknown> }[]).filter(e => e.seq > startSeq && e.type.startsWith("ui."))
-  // The flow above was recorded, by fixed names where a name would say who or what.
-  expect(ui.filter(e => e.type === "ui.change").map(e => e.payload.name)).toEqual(expect.arrayContaining(["To", "Add a teammate", "cheer-cc-add"]))
-  for (const e of ui.filter(x => x.type === "ui.change" && ["To", "Add a teammate", "cheer-cc-add"].includes(String(x.payload.name)))) expect(e.payload).not.toHaveProperty("value")
-  expect(ui.some(e => e.type === "ui.hover" && e.payload.name === "cheer-row")).toBe(true)
-  for (const name of ["inbox-cheer", "cheer-remove", "cheer-cc-remove", "cheer-email", "More points", "Party"]) expect(ui.some(e => e.type === "ui.click" && e.payload.name === name), name).toBe(true)
-  // The data action names nobody either: counts only, the people let know included.
+  // The data action names nobody: counts only, the people let know included.
   const sends = (file.interactionLog.entries as { type: string; payload: Record<string, unknown> }[]).filter(e => e.type === "cheerAction" && e.payload?.kind === "send")
   expect(sends.at(-1)?.payload).toMatchObject({ recipients: 2, points: 150, card: "party", email: true, cc: 1 })
-  const text = JSON.stringify(ui)
+  const text = JSON.stringify(sends)
   for (const p of s.people as { name: string }[]) for (const part of p.name.split(" ")) expect(text, `${p.name} is in the log`).not.toContain(part)
   expect(text).not.toContain(task.title)
   expect(text).not.toContain(event.name)
@@ -261,7 +254,7 @@ test("the history dialog filters and groups by week, traps focus, and Escape ret
   expect(await scan(page)).toEqual([])
 })
 
-test("Send stays off until the note is long enough; the form has no task field, quick starts or Also email (R1.1)", async ({ page }) => {
+test("Send stays off until the note is long enough; the form has no task field, quick starts or Also email (R1.1)", async ({ page }, info) => {
   await seed(page, { cheers: [] })
   const form = await openGive(page)
   await expect(form.getByRole("heading", { name: "Give points" })).toBeVisible()
@@ -269,16 +262,28 @@ test("Send stays off until the note is long enough; the form has no task field, 
   const send = form.getByTestId("cheer-send")
   await expect(send).toBeDisabled()
   const note = form.getByLabel(/What did they do, and how did it help\?/)
-  await expect(note).toHaveAttribute("data-log-name", "cheer-note")
   await expect(note).toHaveAttribute("aria-required", "true")
   await expect(form.locator(".ch-req")).toHaveText("*")
   await note.fill("Thanks")
   await expect(send).toBeDisabled()
   await expect(form.getByTestId("cheer-problem")).toHaveText("Write at least 10 characters.")
+  await expect(form.getByTestId("cheer-count")).toHaveText("6 / 10")
+  // The off Send explains itself: hovering shows the reason above it, a press turns the reason red instead of sending.
+  if (info.project.name !== "mobile") {
+    await send.hover()
+    await expect(form.getByTestId("cheer-send-tip")).toBeVisible()
+    await expect(form.getByTestId("cheer-send-tip")).toHaveText("Write at least 10 characters.")
+  }
+  await send.click({ force: true })
+  await expect(form.getByTestId("cheer-problem")).toHaveClass(/is-nudged/)
+  await expect(page.getByTestId("cheer-confirm")).toHaveCount(0)
   await note.fill("Thanks for booking the room so early.")
   await expect(send).toBeEnabled()
   await expect(form.getByTestId("cheer-problem")).toHaveText("")
+  await expect(form.getByTestId("cheer-send-tip")).toHaveCount(0)
   await expect(form).toContainText("37 / 280")
+  // One column inside the rail: no field runs past the panel's right edge.
+  expect(await form.evaluate(el => { const box = el.closest(".detail-scroll") ?? el; return box.scrollWidth <= box.clientWidth })).toBe(true)
   for (const gone of ["For a task (optional)", "Delivered on time", "Also email", "Card"]) await expect(form.getByText(gone, { exact: true })).toHaveCount(0)
   await expect(form.getByRole("group", { name: "Trophy" }).getByRole("button")).toHaveCount(8)
   await expect(form.getByRole("group", { name: "Trophy" }).getByRole("button", { name: "Trophy" })).toHaveAttribute("aria-pressed", "true")

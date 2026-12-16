@@ -50,15 +50,12 @@ for (const entry of ["/#/setup", "/#/welcome/classic", "/#/welcome/setup"]) {
   })
 }
 
-// Settings overhaul ⑥B: the former "Replay setup" is "Start a new club…", set apart at the bottom of Club, and asks twice.
-test("Settings Start a new club opens the same guide after a second step", async ({ page }) => {
-  await page.goto("/#/settings")
-  const box = page.getByTestId("start-new-club")
-  await box.getByRole("button", { name: "Start a new club…", exact: true }).click()
-  await expect(page).toHaveURL(/#\/settings$/)
-  await box.getByRole("button", { name: "Yes, start a new club", exact: true }).click()
-  await expect(page).toHaveURL(/#\/welcome\/founder\/name$/)
-  await expect(page.locator("main h1")).toHaveText("What's your club called?")
+// Settings redesign (DECISIONS.md §3c, 2026-12-05): "Start a new club" is not part of Club profile; the Test pill's "Start fresh club" does it.
+test("Club profile has no Start a new club", async ({ page }) => {
+  await page.goto("/#/settings?tab=club")
+  await expect(page.getByTestId("club-settings")).toBeVisible()
+  await expect(page.getByTestId("start-new-club")).toHaveCount(0)
+  await expect(page.getByRole("button", { name: /Start a new club/ })).toHaveCount(0)
 })
 
 test("ob-6: an older setup draft is no longer offered (its importer was removed) and is left in this browser untouched", async ({ page }) => {

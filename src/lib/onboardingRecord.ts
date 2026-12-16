@@ -1,5 +1,5 @@
-import type { LogEntry, ReminderMode } from "../data/types"
-import { isReminderMode, REMINDER_MODES, reminderModeTestId } from "../data/reminderMode"
+import type { LegacyReminderMode, LogEntry, ReminderMode } from "../data/types"
+import { isStudyReminderMode, STUDY_REMINDER_MODES, reminderModeTestId } from "../data/reminderMode"
 
 /** Browser-only evidence for the optional onboarding walkthrough. It never stores form values. */
 export type OnboardingEvent = "enter" | "leave" | "back" | "skip" | "complete" | "exit"
@@ -130,7 +130,8 @@ export function firstEventChoice(attempt: OnboardingAttempt | undefined, step = 
   return null
 }
 
-export type ReminderModeChoice = ReminderMode | "skipped"
+/** The answer as given, the withdrawn "I review, then I send" included (DECISIONS §7a): the study export keeps what was chosen. */
+export type ReminderModeChoice = ReminderMode | LegacyReminderMode | "skipped"
 export const REMINDERS_STEP = "founder.reminders"
 export const REMINDERS_ROUTE = "/welcome/founder/reminders"
 
@@ -157,10 +158,10 @@ export function reminderModeChoice(attempt: OnboardingAttempt | undefined, log: 
     if (e.type !== "ui.change" || e.at > leftAt || e.at < attempt.startedAt || (attempt.sessionId && e.session !== attempt.sessionId)) continue
     const p = (e.payload ?? {}) as Record<string, unknown>
     if (p.route !== REMINDERS_ROUTE || p.checked !== true) continue
-    const mode = REMINDER_MODES.find(m => reminderModeTestId(m) === p.testid)
+    const mode = STUDY_REMINDER_MODES.find(m => reminderModeTestId(m) === p.testid)
     if (mode) return mode
   }
-  return isReminderMode(stored) ? stored : null
+  return isStudyReminderMode(stored) ? stored : null
 }
 
 /** The attempt's latest moment (its start, a step, or its end): what the 6-hour session clean-up compares. */

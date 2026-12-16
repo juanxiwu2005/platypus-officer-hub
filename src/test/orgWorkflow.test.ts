@@ -61,9 +61,9 @@ describe("org workflow · checks against ASU rules (the engine's, not the AI's)"
   })
   it("blocks a missing rule step, a changed rule deadline, a lost rule order, a loop and a dangling link", () => {
     const steps = presetSteps()
-    expect(checkWorkflow(steps.filter(s => s.key !== "foodCompliance"), base.roles).map(i => i.text).join("\n")).toMatch(/Food Exception Permit” is missing.*Student Organization Handbook 2025–26/)
+    expect(checkWorkflow(steps.filter(s => s.key !== "foodCompliance"), base.roles).map(i => i.text).join("\n")).toMatch(/Get the food permit” is missing.*Student Organization Handbook 2025–26/)
     expect(checkWorkflow(steps.map(s => s.key === "purchaseRequest" ? { ...s, anchor: { kind: "target" as const, days: 3, unit: "calendar" as const, label: "x" } } : s), base.roles).some(i => i.level === "blocked" && /USG Spending Guidelines/.test(i.text) && !/\bR09\b/.test(i.text))).toBe(true)
-    expect(checkWorkflow(steps.map(s => s.key === "purchaseRequest" ? { ...s, dependsOn: ["budget"] } : s), base.roles).some(i => i.level === "blocked" && /Budget Approval/.test(i.text))).toBe(true)
+    expect(checkWorkflow(steps.map(s => s.key === "purchaseRequest" ? { ...s, dependsOn: ["budget"] } : s), base.roles).some(i => i.level === "blocked" && /Get budget approval/.test(i.text))).toBe(true)
     expect(checkWorkflow(steps.map(s => s.key === "plan" ? { ...s, dependsOn: ["backup"] } : s), base.roles).some(i => i.level === "blocked" && /waits for itself/.test(i.text))).toBe(true)
     expect(checkWorkflow(steps.map(s => s.key === "contentCreation" ? { ...s, dependsOn: ["ghost"] } : s), base.roles).some(i => i.level === "blocked" && /not in the workflow/.test(i.text))).toBe(true)
   })

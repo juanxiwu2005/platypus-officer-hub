@@ -631,24 +631,26 @@ describe("Playbook model: Settings › Playbook and reports (design A, 2026-12-0
 
   it("only the president changes the settings; the VP and other officers cannot", () => {
     const vp = as(withVp(), "jordan")
-    expect(act(vp, { kind: "setSettings", managers: "officers" })).toBe(vp)
+    expect(act(vp, { kind: "setSettings", ownTips: false })).toBe(vp)
     const officer = as(base(), "maya")
     expect(act(officer, { kind: "setSettings", ownTips: false })).toBe(officer)
     const s = base()
-    const next = act(s, { kind: "setSettings", managers: "president" })
-    expect(playbookSettings(next)).toEqual({ managers: "president", ownTips: true })
+    expect(playbookSettings(act(s, { kind: "setSettings", ownTips: false }))).toEqual({ managers: "lead", ownTips: false })
     // A bad value or no change is refused.
-    expect(act(s, { kind: "setSettings", managers: "everyone" as "lead" })).toBe(s)
-    expect(act(s, { kind: "setSettings", managers: "lead" })).toBe(s)
+    expect(act(s, { kind: "setSettings", ownTips: "no" as unknown as boolean })).toBe(s)
+    expect(act(s, { kind: "setSettings", ownTips: true })).toBe(s)
+    // Settings redesign (DECISIONS §5): who manages club rules is set in Permissions, so `managers` no longer changes anything here.
+    expect(act(s, { kind: "setSettings", managers: "president" })).toBe(s)
   })
 
+  // Who manages club rules is `playbook.manage` in the permissions map (Settings › Permissions, the president only).
+  const managedBy = (s: DemoState, seats: string[] | "everyone"): DemoState => ({ ...s, org: { ...s.org, settings: { ...s.org.settings, permissions: { "playbook.manage": seats } } } })
   it("managers: president only leaves the VP with tips; every officer lets any officer manage club rules", () => {
-    const pres = act(withVp(), { kind: "setSettings", managers: "president" })
-    const vp = as(pres, "jordan")
+    const vp = as(managedBy(withVp(), []), "jordan")
     expect(playbookRights(vp).manage).toBe(false)
     expect(act(vp, { kind: "editAnswer", answerId: "pa-2", text: "We submit 6 weeks ahead." })).toBe(vp)
     expect(act(vp, addA("pa-50", "pq-1")).playbook!.answers.some(a => a.id === "pa-50")).toBe(true)
-    const all = as(act(base(), { kind: "setSettings", managers: "officers" }), "sam")
+    const all = as(managedBy(base(), "everyone"), "sam")
     expect(playbookRights(all).manage).toBe(true)
     expect(ans(act(all, { kind: "editAnswer", answerId: "pa-2", text: "We submit 6 weeks ahead." }), "pa-2").text).toBe("We submit 6 weeks ahead.")
     expect(canDeleteAnswer(all, ans(all, "pa-3"))).toBe(true)
@@ -681,23 +683,29 @@ describe("Playbook model: Settings › Playbook and reports (design A, 2026-12-0
     expect(act(next, report("pr-1", "pa-3"))).toBe(next)
   })
 
-  it("a manager's edit clears the answer's reports; the author's own edit keeps them", () => {
+  it("editing the answer keeps pending reports and deduplicates reports from the same officer", () => {
     const reported = act(as(base(), "sam"), report("pr-1", "pa-3"))
     const byAuthor = act(as(reported, "maya"), { kind: "editAnswer", answerId: "pa-3", text: "Send all quotes together." })
     expect(reportsOn(byAuthor, "pa-3")).toHaveLength(1)
     const byManager = act(as(reported, "alex"), { kind: "editAnswer", answerId: "pa-3", text: "Send all quotes in one email." })
-    expect(reportsOn(byManager, "pa-3")).toEqual([])
+    expect(reportsOn(byManager, "pa-3")).toHaveLength(1)
+    expect(pb(byManager).reports).toEqual([expect.objectContaining({ id: "pr-1" })])
+    expect(canReport(as(byManager, "sam"), ans(byManager, "pa-3"))).toBe(false)
   })
 
-  it("deleting an answer drops its reports, and restoreAnswer brings the answer back without them", () => {
+  it("deleting an answer keeps its report open until a reviewer acts, even if the answer is restored", () => {
     const reported = act(as(base(), "sam"), report("pr-1", "pa-3"))
     const was = ans(reported, "pa-3")
     const deleted = act(as(reported, "alex"), { kind: "deleteAnswer", answerId: "pa-3" })
     expect(pb(deleted).answers.some(a => a.id === "pa-3")).toBe(false)
-    expect(pb(deleted).reports ?? []).toEqual([])
+    expect(pb(deleted).reports).toEqual([expect.objectContaining({ id: "pr-1", removedKind: "experience" })])
+    expect(act(deleted, { kind: "addAnswer", id: was.id, questionId: was.questionId, answerKind: "experience", text: "Replacement tip" })).toBe(deleted)
     const back = act(deleted, { kind: "restoreAnswer", answer: was })
     expect(ans(back, "pa-3")).toMatchObject({ text: was.text, kind: "experience", authorId: "maya", votes: was.votes })
-    expect(reportsOn(back, "pa-3")).toEqual([])
+    expect(reportsOn(back, "pa-3")).toHaveLength(1)
+    const reviewed = act(deleted, { kind: "reviewReport", reportId: "pr-1" })
+    expect(pb(reviewed).reports).toEqual([expect.objectContaining({ id: "pr-1", reviewedOn: reviewed.today })])
+    expect(reportsOn(reviewed, "pa-3")).toEqual([])
     // Only someone who may delete it can bring it back, an id that is still there is refused, and a school rule never comes back this way.
     const sam = as(deleted, "sam")
     expect(act(sam, { kind: "restoreAnswer", answer: was })).toBe(sam)

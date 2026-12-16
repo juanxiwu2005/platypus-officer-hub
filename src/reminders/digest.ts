@@ -1,6 +1,6 @@
 import type { Action } from "../data/store"
 import type { DemoState } from "../data/types"
-import { canLead } from "../data/permissions"
+import { blockedReason, can } from "../data/capabilities"
 import type { DigestEdit, DigestRecordResult, PreparedDigest, ReminderDigestGroup, ReminderDigestPlan, ReminderDigestSnapshot } from "./digestContracts"
 import type { ReminderCandidate, ReminderDelivery } from "./contracts"
 import type { TaskAccessGrant } from "./accessContracts"
@@ -14,6 +14,8 @@ import { buildReminderDigestMail, buildReminderMail } from "./mail"
 import { validatedReminderMessage } from "./message"
 import { checkDigestEdit, draftTitleOf } from "./draftLinks"
 import { makeTaskAccessGrant, taskAccessIssueValid, taskAccessToken, taskAccessUrl, usableTaskAccessGrant, verifyTaskAccessGrant } from "./taskAccess"
+import { sameJson } from "../lib/sameJson"
+import { planTaskPath } from "./planEntry"
 
 type Store = { getState: () => DemoState; tryDispatch: (a: Action) => boolean }
 export type DigestVia = ReminderDelivery["via"]
@@ -61,7 +63,7 @@ function digestFor(s: DemoState, group: ReminderDigestGroup, taskUrls: string[],
     const request = candidate.waitingRequestId ? s.reminderRuntime.waitingRequests.find(r => r.id === candidate.waitingRequestId) : undefined
     items.push({ facts, candidate, request, requesterName: people.find(p => p.id === facts.ownerId)?.name, taskUrl: taskUrls[index] })
   }
-  const mail = buildReminderDigestMail({ today: s.today, recipient, items, senderName: reminderSenderName(s, via) })
+  const mail = buildReminderDigestMail({ today: s.today, recipient, items, senderName: reminderSenderName(s, via), signedInLinks: s.memberSnapshot === true })
   if (!mail.checked) return null
   return { version: 1, groupId: group.id, recipientId: recipient.id, recipientName: recipient.name, intendedEmail: mail.intendedEmail,
     channel: "email", preparedOn: s.today, subject: mail.subject, body: mail.body, text: mail.text, taskUrls: mail.taskUrls,
@@ -78,9 +80,18 @@ async function prepare(store: Store, groupId: string, origin: string, via: Diges
   const start = store.getState()
   if (!v2(start)) return { error: "Enable the updated reminder plan first." }
   if (!allowedReminderVia(start.org.settings.reminderMode).includes(via)) return { error: "This sending choice does not match the club's reminder setting." }
-  if (via !== "automatic" && !canLead(start)) return { error: "Only the president or vice president can prepare reminders." }
+  if (via !== "automatic" && !can(start, "reminders.edit")) return { error: blockedReason(start, "reminders.edit") ?? "You cannot prepare reminders." }
   const group = planReminderDigests(start).groups.find(g => g.id === groupId)
   if (!group) return { error: CHANGED }
+  if (start.memberSnapshot) {
+    const urls = group.candidates.map(candidate => {
+      const node = start.nodes.find(task => task.id === candidate.nodeId)
+      return `${origin}/#${planTaskPath(node?.eventId, candidate.nodeId)}`
+    })
+    const digest = digestFor(start, group, urls, via)
+    return digest ? { groupId, recipientId: group.recipientId, entries: [], digest }
+      : { error: "Review the task wording or details before preparing this email." }
+  }
   const grants: TaskAccessGrant[] = []
   try {
     for (const candidate of group.candidates) {
@@ -190,8 +201,8 @@ export async function sendReminderDigests(store: Store, groupIds: string[], orig
  */
 export function applyReminderDigests(s: DemoState, batch: ReminderDigestBatch): DemoState {
   if (!v2(s) || !batch || !Array.isArray(batch.digests)) return s
-  if (JSON.stringify(batch.context) !== JSON.stringify(reminderBatchContext(s))) return s
-  if (!allowedReminderVia(s.org.settings.reminderMode).includes(batch.via) || (batch.via !== "automatic" && !canLead(s))) return s
+  if (!sameJson(batch.context, reminderBatchContext(s))) return s
+  if (!allowedReminderVia(s.org.settings.reminderMode).includes(batch.via) || (batch.via !== "automatic" && !can(s, "reminders.edit"))) return s
   if (s.taskAccessGrants !== undefined && !Array.isArray(s.taskAccessGrants)) return s
   let next: DemoState = s
   for (const prepared of batch.digests.slice(0, 100)) {

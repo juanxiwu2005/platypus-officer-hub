@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest"
-import { cleanup, render, screen, within } from "@testing-library/react"
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react"
 import type { DemoState, Event, Node, WorkflowMilestoneGraph } from "../data/types"
 import type { CommandOp } from "../lib/commands"
 import { sanitizeOps } from "../lib/commands"
@@ -9,6 +9,10 @@ import { ensureWorkflowPresetTeams } from "../data/workflowTeamDefaults"
 import { newObjects, validateReview } from "../data/changeReview"
 import { duplicateWorkflowTemplate, findWorkflowTemplateVersion, getWorkflowTemplate, getWorkflowTemplates, newWorkflowTemplate, publishWorkflowTemplate, restoreWorkflowPreset, saveWorkflowTemplateDraft, STANDARD_WORKFLOW_TEMPLATE_ID } from "../data/workflowTemplates"
 import { WORKFLOW_DAY_ONE, WORKFLOW_DONE, WORKFLOW_START } from "../engine/workflowMilestones"
+import { setTaskDeadlineGroup, withDefaultDeadlineGroups } from "../engine/deadlineGroups"
+import { milestoneSections } from "../components/workflowBuilder/views/deadlineLayout"
+import { currentRunTeams } from "../data/workflowTeamSettings"
+import { teamTone } from "../engine/teamOrgChart"
 import { computeSchedule } from "../engine/schedule"
 import { placementOf } from "../engine/workflowBranches"
 import { draftOf } from "../components/workflowLibrary/WorkflowLibrary"
@@ -99,11 +103,11 @@ describe("events created from saved workflow templates draw like the template in
   it("covers every template the default application seed offers", () => {
     const state = appState()
     const templates = getWorkflowTemplates(state)
-    expect(templates.map(template => template.versions.at(-1)?.name)).toEqual(["Speaker series"])
+    expect(templates.map(template => template.versions.at(-1)?.name)).toEqual(["General event"])
     for (const template of templates) expectRunMatchesSettings(state, template.id)
   })
 
-  it("draws Speaker series v1 with its main line, before-event branches and after-event close-out branches", () => {
+  it("draws General event v1 (formerly Speaker series) with its main line, before-event branches and after-event close-out branches", () => {
     const { nodes, projection } = expectRunMatchesSettings(appState(), STANDARD_WORKFLOW_TEMPLATE_ID)
     const graph = projection.graph!
     expect(graph.spine).toEqual([WORKFLOW_START, "finalcheck", "checkin", WORKFLOW_DAY_ONE, "headcount", WORKFLOW_DONE])
@@ -153,12 +157,18 @@ describe("events created from saved workflow templates draw like the template in
     expect(placementOf(nodes.find(node => node.stepKey === "rsvp")!).branchId).toBe("marketing")
   })
 
-  it("covers a custom workflow authored on the Settings canvas", () => {
+  it("covers a custom workflow authored in a Settings deadline group", () => {
     let state = newWorkflowTemplate(appState(), "visit", "Company visit")
     const draft = getWorkflowTemplate(state, "visit")!.draft!
     const team = state.org.workflowTeams![1].id
     let snapshot = addMilestoneBranch({ steps: draft.steps, branches: draft.branches, stepTeams: draft.teamMap!.stepTeams, milestoneGraph: draft.milestoneGraph }, { teamId: team, fromId: WORKFLOW_START, toId: WORKFLOW_DAY_ONE }, "visit-route")
-    for (const key of ["agree", "transport", "briefing"]) snapshot = addMilestoneTask(snapshot, "visit-route", key)
+    const deadline = draft.milestoneGraph!.deadlineGroups!.find(group => group.offsetDays === -7)!
+    for (const key of ["agree", "transport", "briefing"]) {
+      snapshot = addMilestoneTask(snapshot, "visit-route", key)
+      const placement = setTaskDeadlineGroup(snapshot.steps, snapshot.milestoneGraph!, key, deadline.id)
+      expect(placement.error).toBeNull()
+      snapshot = { ...snapshot, milestoneGraph: placement.graph }
+    }
     state = saveWorkflowTemplateDraft(state, "visit", { ...draft, steps: snapshot.steps, teamMap: { version: 1, workflowId: "visit", stepTeams: snapshot.stepTeams }, milestoneGraph: snapshot.milestoneGraph })
     state = publishWorkflowTemplate(state, "visit")
     const { projection } = expectRunMatchesSettings(state, "visit")
@@ -182,41 +192,39 @@ describe("chart selection", () => {
     expect(flowChartKind(event, nodes)).toBe("branch-metro")
   })
 
-  it("renders the Speaker series run in Plan with every task, the main line stations and one labelled pill per branch", async () => {
+  // Juanxi 2026-12-12: an event from a version saved before deadline groups showed the old branch chart while Settings
+  // showed Milestones. Settings draws such a version with the default groups, so the event now does the same.
+  it("renders the General event run in Plan as Settings' Milestones view, with every task and the event day", async () => {
     const { state, event, nodes, projection } = expectRunMatchesSettings(appState(), STANDARD_WORKFLOW_TEMPLATE_ID)
-    // Plan's MetroChart picks the chart; before this fix it drew the team-row tracks here.
+    expect(projection.graph!.deadlineGroups).toBeUndefined()
     render(<RailProvider><MetroChart state={state} sched={computeSchedule(state)} forecast={{ nodes: {}, events: {} }} eventId={event.id} selectedId={null} onSelect={() => {}} canEdit /></RailProvider>)
     await screen.findByTestId("milestone-execution-chart")
-    const chart = screen.getByTestId("flow-chart")
-    expect(within(chart).getAllByTestId(/^flow-node-/)).toHaveLength(nodes.length)
-    for (const id of ["flow-start", "flow-event-day-1", "flow-done", "flow-node-finalcheck", "flow-node-checkin", "flow-node-headcount"]) expect(within(chart).getByTestId(id)).toBeTruthy()
-    const lanes = within(chart).getAllByTestId("milestone-execution-branch")
-    expect(lanes).toHaveLength(projection.graph!.teamBranches.filter(branch => branch.stepIds.length).length)
-    for (const lane of lanes) expect(lane.textContent).toMatch(/^(Club leadership|Operations|Marketing|Finance) · \d+ steps?$/)
+    const view = screen.getByTestId("deadline-execution-view")
+    expect(screen.queryByTestId("flow-chart")).toBeNull()
+    fireEvent.click(within(view).getByRole("button", { name: "Expand all" }))
+    expect(within(view).getAllByTestId(/^flow-node-/)).toHaveLength(nodes.length)
+    for (const id of ["flow-event-day-1", "flow-node-finalcheck", "flow-node-checkin", "flow-node-headcount"]) expect(within(view).getByTestId(id)).toBeTruthy()
+    const graph = withDefaultDeadlineGroups(projection.graph!)
+    const snapshot = event.workflowRun!.snapshot
+    const settings = milestoneSections({ steps: projection.steps, stepTeams: snapshot.teamMap!.stepTeams, milestoneGraph: graph }, currentRunTeams(state, projection.teams), [])
+      .filter(section => section.blocks.length).map(section => [section.column.label, section.blocks.flatMap(block => block.stepKeys)])
+    const shown = [...view.querySelectorAll<HTMLElement>("[data-testid^='execution-group-']")].map(group => [group.querySelector(".mxe-ms-label span")!.textContent, [...group.querySelectorAll<HTMLElement>("[data-step-id]")].map(task => task.dataset.stepId)]).filter(([, keys]) => keys!.length)
+    expect(shown).toEqual(settings)
     expect(screen.queryByTestId("team-execution-chart")).toBeNull()
   })
 
-  it("draws each dot in its own line's colour and shows no phase strip (Juanxi 2026-11-28)", async () => {
+  it("colours each team block as its team and shows no phase strip (Juanxi 2026-11-28)", async () => {
     const { state, event, projection } = expectRunMatchesSettings(appState(), STANDARD_WORKFLOW_TEMPLATE_ID)
     render(<RailProvider><MetroChart state={state} sched={computeSchedule(state)} forecast={{ nodes: {}, events: {} }} eventId={event.id} selectedId={null} onSelect={() => {}} canEdit /></RailProvider>)
     await screen.findByTestId("milestone-execution-chart")
-    const chart = screen.getByTestId("flow-chart")
-    expect(within(chart).queryByRole("list", { name: "Workflow phases" })).toBeNull()
-    const tracks = within(chart).getAllByTestId("milestone-execution-track")
-    const toneOf = (element: Element) => [...element.classList].find(name => name.startsWith("wfx-tone-"))
-    let checked = 0
-    for (const lane of within(chart).getAllByTestId("milestone-execution-branch")) {
-      const track = tracks.find(item => item.getAttribute("data-branch-id") === lane.getAttribute("data-branch-id"))!
-      expect(toneOf(track)).toBe(toneOf(lane))
-      const ids = projection.graph!.teamBranches.find(branch => branch.id === lane.getAttribute("data-branch-id"))?.stepIds ?? []
-      for (const id of ids) {
-        const dot = chart.querySelector(`[data-step-id="${id}"]`)
-        if (!dot || dot.classList.contains("is-shared")) continue
-        expect(toneOf(dot), id).toBe(toneOf(track)); checked++
-      }
+    const view = screen.getByTestId("deadline-execution-view")
+    expect(within(view).queryByRole("list", { name: "Workflow phases" })).toBeNull()
+    const teams = currentRunTeams(state, projection.teams)
+    const blocks = view.querySelectorAll<HTMLElement>("[data-testid^='execution-block-']")
+    expect(blocks.length).toBeGreaterThan(3)
+    for (const block of blocks) {
+      const team = teams.find(item => block.dataset.testid!.startsWith(`execution-block-${item.id}-`))!
+      expect([...block.classList]).toContain(`wfx-tone-${String(teamTone(teams, team.id) ?? "none")}`)
     }
-    expect(checked).toBeGreaterThan(5)
-    // Main-line dots carry no branch tone, so they take the main line's colour.
-    for (const dot of chart.querySelectorAll(".mxe-task.is-shared")) expect(toneOf(dot)).toBeUndefined()
   })
 })

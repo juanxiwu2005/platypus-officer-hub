@@ -1,0 +1,23 @@
+/* The reminder example uses a weekday scale and one shared due-date line. */
+.rr-mode { display: flex; justify-content: space-between; align-items: center; gap: var(--s5); }
+.rr-mode h3 { margin: 0; }
+.rr-mode .st-line { margin-bottom: 0; }
+.rr-buffer { display: flex; align-items: center; flex-wrap: wrap; gap: var(--s3) var(--s6); margin-bottom: var(--s5); }
+.rr-buffer label { display: flex; gap: var(--s4); align-items: center; }
+.rr-buffer .st-line { margin: 0; }
+.rr-chart { min-width: 0; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); }
+.rr-chart-actions { display: flex; justify-content: flex-end; padding: var(--s4) var(--s5) 0; }
+.rr-counts { display: flex; flex-wrap: wrap; gap: var(--s3) var(--s6); padding: var(--s3) var(--s5) var(--s5); color: var(--muted); font-size: var(--fs-sm); }
+.rr-counts strong { color: var(--ink); }
+.rr-scroll { overflow-x: auto; }
+.rr-axis { display: grid; isolation: isolate; grid-template-columns: repeat(var(--rr-columns), minmax(4.5rem, 1fr)); grid-template-rows: repeat(var(--rr-stacks), minmax(var(--control-h-sm), auto)) var(--s3) auto; width: max-content; min-width: 100%; padding: var(--s3) 0 var(--s4); }
+.rr-track { grid-column: 1 / -1; grid-row: -3 / -2; align-self: center; border-top: 1px solid var(--control-line); }
+.rr-due-line { grid-column: var(--rr-column); grid-row: 1 / -2; justify-self: center; width: 0; border-inline-start: 2px solid var(--accent); }
+.rr-day { grid-column: var(--rr-column); grid-row: -2 / -1; padding: var(--s3); color: var(--muted); text-align: center; font-size: var(--fs-xs); }
+.rr-day small, .rr-day strong { display: block; }
+.rr-day-due strong { color: var(--accent); }
+.rr-node { grid-column: var(--rr-column); grid-row: var(--rr-row); display: grid; place-items: center; z-index: var(--z-raised); }
+.rr-dot { display: grid; place-items: center; min-width: 2rem; min-height: 2rem; border: 1px solid var(--accent); border-radius: var(--r-pill); color: var(--accent); background: var(--surface); font: inherit; font-size: var(--fs-sm); cursor: pointer; }
+.rr-dot[aria-pressed="true"] { background: var(--accent-soft); box-shadow: 0 0 0 1px var(--accent); }
+.rr-dot-adjustable { touch-action: pan-y; }
+.rr-unscheduled { margin: var(--s3) var(--s5); }

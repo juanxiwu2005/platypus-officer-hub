@@ -1,9 +1,9 @@
 import { useRef, useState, type KeyboardEvent } from "react"
 import { useStore } from "../data/store"
-import { profilePatch } from "../data/settings"
 import type { Person } from "../data/types"
 import { GRID_FROM, GRID_ROWS, GRID_STEP, availabilityKey, cellKey, cellsToSlots, slotsToCells, sundayOf, weeklySlotsOn } from "../engine/team"
 import { addDays, fmtShort, fromISO } from "../lib/dates"
+import { sameJson } from "../lib/sameJson"
 
 /** "6:00 pm"; short form "6p" for hour ticks. */
 export const clock = (m: number, short = false) => {
@@ -37,11 +37,11 @@ const sameSet = (a: Set<string>, b: Set<string>) => a.size === b.size && [...a].
  * Every-week time is teal, only-this-week time is purple, and a usual half hour taken off this week is an empty cell
  * with a teal edge. Only this week draws a dashed purple frame that names the week.
  */
-export function MyAvailability() {
+export function MyAvailability({ startEditing = false }: { startEditing?: boolean } = {}) {
   const { state, dispatch } = useStore()
   const me = state.people.find(p => p.id === state.viewerId) ?? state.people[0]
   const [week, setWeek] = useState(0)
-  const [editing, setEditing] = useState(false)
+  const [editing, setEditing] = useState(startEditing)
   const [scope, setScope] = useState<"week" | "once">("week")
   const [confirming, setConfirming] = useState(false)
   const [draft, setDraftState] = useState<Draft | null>(null)
@@ -69,14 +69,14 @@ export function MyAvailability() {
   const snapshot = (): Saved => ({ freeSlots: me.freeSlots, weeklyAvailabilityHistory: me.weeklyAvailabilityHistory, availabilityOverrides: me.availabilityOverrides })
   // The weekly times are part of the profile; the one-off times are saved on their own (saveAvailability), each only when it changed.
   const save = (next: Saved) => {
-    if (JSON.stringify(next.freeSlots) !== JSON.stringify(me.freeSlots) || JSON.stringify(next.weeklyAvailabilityHistory ?? []) !== JSON.stringify(me.weeklyAvailabilityHistory ?? []))
-      dispatch({ type: "saveProfile", personId: me.id, patch: { ...profilePatch(me), freeSlots: next.freeSlots, weeklyAvailabilityHistory: next.weeklyAvailabilityHistory ?? [] } })
-    if (JSON.stringify(next.availabilityOverrides ?? {}) !== JSON.stringify(me.availabilityOverrides ?? {})) dispatch({ type: "saveAvailability", personId: me.id, overrides: next.availabilityOverrides ?? {} })
+    if (!sameJson(next.freeSlots, me.freeSlots) || !sameJson(next.weeklyAvailabilityHistory ?? [], me.weeklyAvailabilityHistory ?? []))
+      dispatch({ type: "saveProfile", personId: me.id, fieldsOnly: true, patch: { freeSlots: next.freeSlots, weeklyAvailabilityHistory: next.weeklyAvailabilityHistory ?? [] } })
+    if (!sameJson(next.availabilityOverrides ?? {}, me.availabilityOverrides ?? {})) dispatch({ type: "saveAvailability", personId: me.id, overrides: next.availabilityOverrides ?? {} })
   }
   /** Saves a changed draft, remembering what was there before so Undo can bring it back. */
   const commit = (d: Draft) => {
     const weeklyChanged = !sameSet(d.weekly, saved.weekly)
-    const overridesChanged = JSON.stringify(d.overrides) !== JSON.stringify(saved.overrides)
+    const overridesChanged = !sameJson(d.overrides, saved.overrides)
     setDraft(null)
     if (!weeklyChanged && !overridesChanged) return
     history.current = [...history.current.slice(-29), snapshot()]

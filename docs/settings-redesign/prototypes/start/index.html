@@ -1,0 +1,238 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Settings · Start here</title><link rel="stylesheet" href="../kit.css">
+<style>
+#content{max-width:820px}
+.view[hidden]{display:none}
+/* Progress */
+.prog{display:grid;gap:6px}
+.prog .row{justify-content:space-between}
+.bar{height:8px;border-radius:999px;background:var(--surface-2);border:1px solid var(--line);overflow:hidden}
+.bar>i{display:block;height:100%;background:var(--accent);border-radius:999px;transition:width 240ms var(--ease)}
+/* Setup path */
+ol.path{list-style:none;margin:0;padding:0;display:grid;gap:12px;position:relative}
+ol.path::before{content:"";position:absolute;left:19px;top:24px;bottom:24px;width:2px;background:var(--line)}
+.step{display:grid;grid-template-columns:40px minmax(0,1fr);gap:14px;position:relative}
+.step .num{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;font-weight:700;background:var(--surface);border:2px solid var(--control-line);color:var(--muted);z-index:1;margin-top:14px}
+.step.done .num{background:var(--good);border-color:var(--good);color:var(--on-accent)}
+.step.done .num svg{width:18px;height:18px}
+.step .card{padding:14px 16px;display:grid;gap:10px}
+.step .top{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px}
+.step .top h3{font:600 16px/1.3 var(--sans);display:flex;align-items:center;gap:8px}
+.step .top h3 svg{color:var(--accent-ink)}
+.step .meta{color:var(--muted);font-size:13px;margin:0}
+.step .foot{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 12px}
+.chk{display:inline-flex;align-items:center;gap:8px;font-size:13px;color:var(--muted);cursor:pointer;min-height:36px}
+.chk input{width:18px;height:18px;accent-color:var(--accent);margin:0}
+/* Personal step: set apart from the club-wide steps */
+.step.personal .card{border-style:dashed}
+.scope{font-size:12px;color:var(--muted);font-weight:600}
+/* Club profile */
+.saveline{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--muted)}
+.saveline[hidden]{display:none}
+.saveline svg{color:var(--good);width:16px;height:16px}
+.fields{display:grid;gap:16px}
+.fields input[type=text]{width:100%}
+.static{min-height:36px;display:flex;align-items:center;gap:8px;font-size:15px;color:var(--ink)}
+.static svg{color:var(--muted);width:16px;height:16px}
+.backlink{justify-self:start}
+</style></head>
+<body data-active="start" data-proto="Start here + Club profile" data-notes-open="true">
+<template id="notes"><div class="cols">
+  <div><h3>Overall problems</h3><ul>
+    <li class="bad">8 tabs side by side: no clear place to start and no visible order.</li>
+    <li class="bad">Many settings are hard-coded and can only be viewed, not changed (Permissions page).</li>
+    <li class="bad">The same thing lives in two places: teams appear in both People and Workflow; Playbook managers sit in the Playbook tab while other permissions sit in Permissions.</li>
+    <li class="bad">Some settings are not wired into the product at all: "reminder time" and quiet hours are not used by the sending engine; Goals are only seen by the AI (Ask).</li>
+    <li class="bad">In server mode the testing tools (View as, Reset) disappear.</li>
+    <li class="bad">New events come out wrong: fictional members are copied in, funding tasks have no condition, and tasks are overdue as soon as they are created.</li>
+  </ul></div>
+  <div><h3>New structure</h3><ul>
+    <li class="ok">3 groups, 7 entries: Your club / How work runs / Just you. Testing moves to a Test button in the top bar of preview builds.</li>
+    <li class="ok">① "Start here" walks you through 6 steps in order: 5 for the club, then My preferences. Steps can be checked off, with progress shown at the top.</li>
+    <li class="ok">② Every step and every setting has a small tag showing "which pages this changes".</li>
+    <li class="ok">③ My preferences is the last step, marked "Just you". It is done once your calendar is connected.</li>
+    <li class="ok">④ Club profile keeps name, school and mission. Planning notes are labeled "Used by Ask" and only show up in Ask answers.</li>
+    <li>New officers is now a view of People &amp; teams, so the "Also here" card and the "Where did it go?" table are gone.</li>
+  </ul></div>
+  <div><h3>Links to the other prototypes</h3><ul id="proto-links">
+    <li>Each tab has its own prototype: click the page in the Settings navigation on the left to jump there (if published).</li>
+    <li>This page has two views: Start here and Club profile (switch with the left navigation or the "Open" button).</li>
+  </ul></div>
+  <div><h3>Decided</h3><ul>
+    <li class="ok">Only the president can change Permissions (§1.1).</li>
+    <li class="ok">"Team" is the one word for a group of roles (§1.2).</li>
+    <li class="ok">Silence days count from the deadline (§11.1).</li>
+    <li class="ok">Old route dependencies are cleaned up (§1.4); new event fixes ship as one bug batch (§11.5).</li>
+    <li class="ok">Goals are hidden from Settings; the stored data stays (§3b).</li>
+    <li class="ok">No "Start a new club" in Club profile; a fresh club is a testing tool (§3c).</li>
+  </ul></div>
+  <div><h3>Engineering impact</h3><ul>
+    <li>One club per account for now: a unique <code>club_members.person_id</code>, enforced by the server; multi-club later drops that constraint (§3d).</li>
+  </ul></div>
+</div></template>
+
+<main id="content">
+  <!-- View 1: Start here -->
+  <section class="view sec" id="v-start" aria-labelledby="h-start">
+    <div class="sec-head"><h2 id="h-start">Settings</h2></div>
+    <p class="lede">Set these up in order. Each step changes what officers see.</p>
+
+    <div class="prog">
+      <div class="row"><b id="prog-label" class="small"></b><span class="small muted" id="prog-next"></span></div>
+      <div class="bar" role="progressbar" aria-labelledby="prog-label" aria-valuemin="0" id="prog-bar"><i></i></div>
+    </div>
+
+    <h3 class="sub">Setup path<span class="hint-dot" aria-hidden="true">1</span></h3>
+    <ol class="path" id="path"></ol>
+  </section>
+
+  <!-- View 2: Club profile -->
+  <section class="view sec" id="v-club" aria-labelledby="h-club" hidden>
+    <button type="button" class="btn ghost sm backlink" data-go="start">Start here</button>
+    <div class="sec-head"><h2 id="h-club">Club profile</h2>
+      <div class="side"><span class="saveline" id="saveline" role="status" hidden></span></div></div>
+
+    <div class="card fields">
+      <label class="f"><span>Club name</span><input type="text" id="f-name" data-k="name" autocomplete="off"></label>
+      <span class="affects"><b>Shows on</b><span>Top bar</span><span>Invite emails</span></span>
+      <div class="f"><span class="small muted">School</span><div class="static">ASU Tempe <span class="small muted">· set at signup</span> <span title="Locked"></span></div></div>
+      <label class="f"><span>Mission (one sentence)</span><input type="text" id="f-mission" data-k="mission" maxlength="160" autocomplete="off"></label>
+      <span class="affects"><b>Shows on</b><span>Ask answers</span><span>New officers welcome</span></span>
+    </div>
+
+    <div class="card stack">
+      <div class="row"><h3 class="sub">Used by Ask<span class="hint-dot" aria-hidden="true">4</span></h3>
+        <span class="affects"><b>Shows on</b><span>Ask answers</span></span></div>
+      <label class="f"><span>Planning notes</span><textarea id="f-notes" data-k="notes" rows="4"></textarea></label>
+    </div>
+  </section>
+</main>
+
+<script src="../kit.js"></script>
+<script>{
+const init = () => {
+  const { icon, esc, $, $$, toast } = window.K
+  const LINKS = {"start": "https://claude.ai/artifact/MsEWYiAcQTzjpx1y18xVwG", "club": "https://claude.ai/artifact/MsEWYiAcQTzjpx1y18xVwG#club", "permissions": "https://claude.ai/artifact/QQW1WcTNekJKwhmjLnELGv", "people": "https://claude.ai/artifact/GLJbHecFaXXZ1owigFqLaZ", "workflow": "https://claude.ai/artifact/BFFChGr1N3159dLMfAzM8k", "reminders": "https://claude.ai/artifact/NbiwSpGgJVeSC4Dt4BbR4E", "onboarding": "https://claude.ai/artifact/RBVdprWszBVxcDbGFWkGhT", "me": "https://claude.ai/artifact/JAe3FBsgi7D9RVkxeykme3", "testing": "https://claude.ai/artifact/EpW8TFYy32KFcHzGEadEYE", "new-event": "https://claude.ai/artifact/5seQgyQcvFaYnh2fnVP8VN"}
+
+  /* ---------- Data ---------- */
+  const steps = [
+    // Club-wide steps first.
+    { id: 'club', icon: 'club', title: 'Club profile', meta: 'Name, school and mission', pill: ['Done', 'good'], affects: ['Top bar', 'Invite emails', 'Ask answers'], done: true },
+    { id: 'people', icon: 'users', title: 'People & teams', meta: '5 of 6 seats filled · Vice president open', pill: ['In progress', 'warn'], affects: ['Who gets tasks', 'Handover', 'Meeting time'], done: false },
+    { id: 'permissions', icon: 'shield', title: 'Permissions', meta: 'Using the recommended setup', pill: ['Recommended', 'accent'], affects: ['Who can edit', 'Playbook', 'Approvals'], done: false },
+    { id: 'workflow', icon: 'flow', title: 'Event workflows', meta: 'Speaker series · version 3', pill: ['Ready', 'good'], affects: ['New event tasks', 'Plan board', 'Deadlines'], done: true },
+    { id: 'reminders', icon: 'bell', title: 'Reminders', meta: 'Sent automatically', pill: ['On', 'good'], affects: ['Officer emails', 'Weekly digest', 'Late flags'], done: true },
+    // Then the viewer's own step; done once the calendar is connected.
+    { id: 'me', icon: 'user', title: 'My preferences', personal: true, meta: 'Calendar sync, appearance and your extra days', pill: ['Calendar not connected', 'warn'], donePill: ['Calendar connected', 'good'], affects: ['Your calendar', 'Your deadlines', 'Theme'], done: false },
+  ]
+  const pillOf = s => s.done ? (s.donePill || (s.pill[1] === 'good' ? s.pill : ['Done', 'good'])) : s.pill
+  const label = id => ($(`[data-k-tab="${id}"], [data-k-link="${id}"]`)?.textContent || id).trim()
+
+  /* ---------- Navigation between this page's two views ---------- */
+  function show(view, focus) {
+    $('#v-start').hidden = view !== 'start'
+    $('#v-club').hidden = view !== 'club'
+    ;['start', 'club'].forEach(id => {
+      const b = $(`[data-k-tab="${id}"]`)
+      if (!b) return
+      if (id === view) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current')
+    })
+    document.title = 'Settings · ' + (view === 'club' ? 'Club profile' : 'Start here')
+    if (focus) { const h = $(view === 'club' ? '#h-club' : '#h-start'); h.tabIndex = -1; h.focus() }
+    window.scrollTo({ top: 0 })
+  }
+  // Other tabs: reuse the kit's behaviour (its navigation link to that prototype, or explain).
+  const openTab = id => {
+    if (id === 'start' || id === 'club') return show(id, true)
+    const href = $(`[data-k-link="${id}"]`)?.href || LINKS[id]
+    if (href) { const a = document.createElement('a'); a.href = href; a.target = '_top'; document.body.append(a); a.click(); a.remove(); return }
+    toast('Opens ' + label(id) + ' (separate prototype)')
+  }
+  ;['start', 'club'].forEach(id => { const b = $(`[data-k-tab="${id}"]`); if (b) b.onclick = () => show(id, true) })
+
+  /* ---------- View 1: Start here ---------- */
+  const affects = list => `<span class="affects"><b>What it changes</b>${list.map(a => `<span>${esc(a)}</span>`).join('')}</span>`
+  function renderPath() {
+    $('#path').innerHTML = steps.map((s, i) => {
+      const [pText, pTone] = pillOf(s)
+      return `
+      <li class="step ${s.done ? 'done' : ''} ${s.personal ? 'personal' : ''}" data-step="${s.id}">
+        <span class="num" aria-hidden="true">${s.done ? icon('check') : i + 1}</span>
+        <div class="card">
+          <div class="top">
+            <h3>${icon(s.icon)}<span><span class="sr-num" style="position:absolute;left:-9999px">Step ${i + 1}: </span>${esc(s.title)}</span></h3>
+            ${s.personal ? '<span class="scope">Just you</span><span class="hint-dot" aria-hidden="true">3</span>' : ''}
+            <span class="pill ${pTone}">${esc(pText)}</span>
+          </div>
+          <p class="meta">${esc(s.meta)}</p>
+          <div>${affects(s.affects)}${i === 1 ? '<span class="hint-dot" aria-hidden="true">2</span>' : ''}</div>
+          <div class="foot">
+            <label class="chk"><input type="checkbox" data-done="${s.id}" ${s.done ? 'checked' : ''}>${s.personal ? 'Calendar connected' : 'Mark as done'}</label>
+            <button type="button" class="btn sm ${!s.done && steps.find(x => !x.done) === s ? 'primary' : ''}" data-open="${s.id}">Open ${icon('arrow')}</button>
+          </div>
+        </div>
+      </li>`
+    }).join('')
+    const n = steps.filter(s => s.done).length, next = steps.find(s => !s.done)
+    $('#prog-label').textContent = n === steps.length ? `All ${n} done` : `${n} of ${steps.length} done`
+    $('#prog-next').textContent = next ? 'Next: ' + next.title : 'Set up'
+    $('#prog-bar').setAttribute('aria-valuemax', steps.length)
+    $('#prog-bar').setAttribute('aria-valuenow', n)
+    $('#prog-bar i').style.width = (n / steps.length * 100) + '%'
+  }
+  $('#path').addEventListener('change', e => {
+    const id = e.target.dataset.done; if (!id) return
+    const s = steps.find(x => x.id === id); s.done = e.target.checked
+    renderPath(); $(`[data-done="${id}"]`).focus()
+    if (steps.every(x => x.done)) toast('Setup complete')
+  })
+  $('#path').addEventListener('click', e => { const b = e.target.closest('[data-open]'); if (b) openTab(b.dataset.open) })
+
+  /* ---------- View 2: Club profile ---------- */
+  const club = {
+    name: 'Desert Founders Society',
+    mission: 'Help ASU students turn ideas into ventures through mentors, events and peers.',
+    notes: 'Spring focus: Networking Night (Mar 25) and Spring Speaker Night (Mar 18). Keep dinner budgets under $25 per person.',
+  }
+  let saved = JSON.parse(JSON.stringify(club))
+  const backBtn = $('.backlink'); backBtn.innerHTML = icon('chevron', 'i') + 'Start here'
+  backBtn.querySelector('svg').style.transform = 'rotate(180deg)'
+  backBtn.onclick = () => show('start', true)
+  $('.static span[title]').outerHTML = `<span title="Set at signup">${icon('lock')}</span>`
+
+  const fill = () => {
+    $('#f-name').value = club.name; $('#f-mission').value = club.mission; $('#f-notes').value = club.notes
+    $('.topbar .pill').textContent = club.name || 'Untitled club'
+  }
+  function commit(msg) {
+    if (JSON.stringify(club) === JSON.stringify(saved)) return
+    const before = JSON.parse(JSON.stringify(saved))
+    saved = JSON.parse(JSON.stringify(club))
+    const line = $('#saveline')
+    line.hidden = false
+    line.innerHTML = `${icon('check')}<span>${esc(msg || 'Saved')}</span> · <button type="button" class="link">Undo</button>`
+    line.querySelector('button').onclick = () => {
+      Object.assign(club, JSON.parse(JSON.stringify(before))); saved = JSON.parse(JSON.stringify(before))
+      fill(); line.innerHTML = `${icon('undo')}<span>Change undone</span>`
+    }
+  }
+  // Text fields save on blur (change event).
+  $$('[data-k]').forEach(el => el.addEventListener('change', () => {
+    club[el.dataset.k] = el.value.trim()
+    if (el.dataset.k === 'name') { if (!club.name) { club.name = saved.name; el.value = saved.name; toast('Club name can’t be empty'); return } $('.topbar .pill').textContent = club.name }
+    commit()
+  }))
+
+  /* ---------- Notes: list which other prototypes are published ---------- */
+  const pl = $('#proto-links')
+  if (pl) {
+    const ids = ['people', 'permissions', 'workflow', 'reminders', 'me']
+    pl.insertAdjacentHTML('beforeend', ids.map(id => `<li>${esc(label(id))}: ${LINKS[id] ? `<a href="${esc(LINKS[id])}" target="_top">Open prototype</a>` : '<span class="muted">Link not configured</span>'}</li>`).join(''))
+  }
+
+  renderPath(); fill(); show(location.hash === '#club' ? 'club' : 'start')
+}
+// kit.js builds the frame on DOMContentLoaded; run after it.
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init()
+}</script>
+</body></html>

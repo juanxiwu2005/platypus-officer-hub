@@ -1,5 +1,4 @@
 import { expect, test, type Page } from "@playwright/test"
-import { changeEventDate } from "./helpers"
 
 // DX-13: a <details> opens and closes by growing and shrinking, not by jumping. Reduce Motion: it jumps, as before.
 async function plant(page: Page) {
@@ -45,20 +44,14 @@ test.describe("Reduce Motion", () => {
 })
 
 test("a real disclosure in the app still opens and shows its content", async ({ page }) => {
-  await page.goto("/#/events")
-  await page.evaluate(() => window.localStorage.clear())
-  await page.reload()
-  await page.getByTestId("view-flow").click()
-  // The shared task details keep one disclosure, Schedule notes, for a step with a real schedule problem. Moving the
-  // event this close to the demo day leaves Purchase Request with one (the dates still come from the rule engine).
-  await changeEventDate(page, "2026-11-10")
-  await page.getByTestId("flow-node-purchaseRequest").click()
-  const notes = page.getByTestId("task-detail").locator("details.task-schedule-notes")
-  const summary = notes.locator("> summary")
+  await page.goto("/#/settings?tab=reminders")
+  const settings = page.getByTestId("reminder-settings")
+  const disclosure = settings.locator("details").filter({ has: page.getByText("Task defaults", { exact: true }) })
+  const summary = disclosure.locator("> summary")
+  const defaultDate = disclosure.getByLabel("Default due date for new tasks")
   await expect(summary).toBeVisible()
-  await expect(summary).toContainText("Schedule notes")
-  await expect(notes.locator("li").first()).toBeHidden()
+  await expect(defaultDate).toBeHidden()
   await summary.click()
-  await expect(notes).toHaveAttribute("open", "")
-  await expect(notes.locator("li").first()).toBeVisible()
+  await expect(disclosure).toHaveAttribute("open", "")
+  await expect(defaultDate).toBeVisible()
 })

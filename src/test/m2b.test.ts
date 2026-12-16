@@ -156,14 +156,13 @@ describe("tasks are open to everyone (Juanxi, 2026-10-27)", () => {
     const undone = reducer(next, { type: "undoAuto", id: "t-test" })
     expect(undone.nodes.some(x => x.id === "t-test:0")).toBe(false)
   })
-  // FB-5 (PLAN 8.2, the M2b rule in AGENTS.md rule 3): a task given to someone else waits in Not claimed until they
-  // accept it. It used to enter To do at once, which skipped the claim handshake the notice asks for.
-  it("anyone can give a standalone task to someone else; it waits in Not claimed until they accept, and they are told", () => {
+  it("an officer can give a standalone task to someone else and the recipient can start it immediately", () => {
     const next = make(as("sam"), [{ title: "Print badges", ownerId: "jordan" }])
-    expect(next.nodes.find(x => x.id === "t-test:0")).toMatchObject({ ownerId: "jordan", status: "unclaimed", acceptedOn: null })
+    expect(next.nodes.find(x => x.id === "t-test:0")).toMatchObject({ ownerId: "jordan", status: "accepted", acceptedOn: next.today })
     expect(next.notifications.some(n => n.recipientId === "jordan" && /Sam gave you a new task/.test(n.text))).toBe(true)
-    expect(reducer(next, { type: "claimTask", nodeId: "t-test:0" }).nodes.find(x => x.id === "t-test:0")!.status).toBe("unclaimed") // Sam cannot claim it for Jordan
-    expect(reducer(as("jordan", next), { type: "claimTask", nodeId: "t-test:0" }).nodes.find(x => x.id === "t-test:0")).toMatchObject({ ownerId: "jordan", status: "accepted" })
+    expect(reducer(next, { type: "claimTask", nodeId: "t-test:0" })).toBe(next)
+    const started = reducer(as("jordan", next), { type: "replyTask", nodeId: "t-test:0", reply: "working" })
+    expect(started.nodes.find(x => x.id === "t-test:0")).toMatchObject({ ownerId: "jordan", status: "in_progress" })
   })
   it("several owners make one task each; an officer's task with no owner is their own", () => {
     expect(make(base, [{ title: "A", ownerId: "maya" }, { title: "A", ownerId: "jordan" }]).nodes.filter(n => n.id.startsWith("t-test:")).map(n => n.ownerId)).toEqual(["maya", "jordan"])
@@ -203,9 +202,12 @@ describe("who can create events", () => {
     expect(canCreateEvent(as("maya", withMode("chosen", ["r-fin"])))).toBe(true)
     expect(canCreateEvent(as("sam", withMode("chosen", ["r-fin"])))).toBe(false)
   })
-  it("settings accept only 3, 5 or 7 days and the three modes", () => {
+  // The start reminder is a handle on the reminder timeline now (DECISIONS §7b), so any whole number of days from 2 to 21.
+  it("settings accept 2 to 21 days for a task and the event-creator choices", () => {
     expect(validateDefaults({ ...base.org.settings, taskDueDays: 5, eventCreators: "chosen", eventCreatorIds: ["maya"] })).toBeNull()
-    expect(validateDefaults({ ...base.org.settings, taskDueDays: 4 })).toMatch(/3, 5 or 7/)
+    expect(validateDefaults({ ...base.org.settings, taskDueDays: 4 })).toBeNull()
+    expect(validateDefaults({ ...base.org.settings, taskDueDays: 1 })).toMatch(/2 to 21/)
+    expect(validateDefaults({ ...base.org.settings, taskDueDays: 22 })).toMatch(/2 to 21/)
     expect(validateDefaults({ ...base.org.settings, eventCreators: "anyone" as never })).toMatch(/who can create/)
   })
 })

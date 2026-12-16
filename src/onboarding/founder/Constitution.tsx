@@ -2,8 +2,8 @@ import { useRef, useState } from "react"
 import { Info } from "../../components/ui"
 import type { ConstitutionDoc } from "../../components/setup/ConstitutionStep"
 import { useStore } from "../../data/store"
+import { useServerSession } from "../../server/session"
 import { MAX_DOC_CHARS } from "../../lib/readDocument"
-import { SAMPLE_CONSTITUTION } from "../../lib/sampleConstitution"
 import { onboardingCopy } from "../copy"
 import { useOnboardingDraft } from "../draft"
 import { prepareDoc } from "./constitution/prepare"
@@ -12,13 +12,14 @@ import { useReading } from "./constitution/useReading"
 const text = onboardingCopy.founder.constitution
 
 /**
- * Where the officer roles can come from: the sample, an uploaded file or pasted text. Up to ob-5 this was its own screen; since ob-6 (S6) it opens
+ * Where the officer roles can come from: an uploaded file (the first choice) or pasted text. Up to ob-5 this was its own screen; since ob-6 (S6) it opens
  * inline on the Team screen ("Import roles from your constitution"). Choosing a document starts the AI reading in the background; the result is
  * applied to the roles as soon as it arrives, unless the president already edited them (see constitution/useReading.ts).
  */
 export function ConstitutionImport({ id }: { id: string }) {
   const { draft, update, patch } = useOnboardingDraft()
   const { state } = useStore()
+  const server = useServerSession() !== null
   const reader = useReading()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
@@ -42,21 +43,22 @@ export function ConstitutionImport({ id }: { id: string }) {
   const words = doc ? doc.text.split(/\s+/).filter(Boolean).length : 0
 
   return <div id={id} className="ob-const" data-testid="constitution-import">
-    <p className="ob-const-lead">{text.lead}<Info label={text.leadLabel}>{text.leadMore}</Info></p>
+    <p className="ob-const-lead">{server ? "Platypus AI suggests officer titles and duties." : text.lead}<Info label={text.leadLabel}>
+      {server ? "Relevant sections go to ASU AIR for processing. Remove contact details and private information before uploading. PDF, Word (.docx), .txt and .md are supported." : text.leadMore}
+    </Info></p>
     {doc ? <div className="doc-chip" data-testid="constitution-chip">
       <b>{doc.fileName}</b><span>{words.toLocaleString("en-US")} {text.words}</span>
       <button type="button" className="btn small" onClick={remove}>{text.remove}</button>
     </div> : <ul className="ob-const-options">
-      <li><button type="button" className="ob-const-option is-recommended" disabled={busy} onClick={() => void run(() => prepareDoc(text.sampleName, SAMPLE_CONSTITUTION))}>
-        <b>{text.sample}</b><span><em>{text.recommended}</em> · {text.fictional}</span>
-      </button></li>
-      <li><button type="button" className="ob-const-option" disabled={busy} onClick={() => fileInput.current?.click()}><b>{text.upload}</b></button>
+      <li><button type="button" className="ob-const-option is-recommended" disabled={busy} onClick={() => fileInput.current?.click()}>
+        <b>{text.upload}</b><span>{text.uploadHint}</span>
+      </button>
         <input ref={fileInput} type="file" hidden accept=".pdf,.docx,.txt,.md" aria-label={text.fileLabel} tabIndex={-1}
           onChange={event => { const f = event.target.files?.[0]; event.target.value = ""; if (f) void run(() => prepareDoc(f.name, "", f)) }} /></li>
       <li><button type="button" className="ob-const-option" aria-expanded={pasting} aria-controls="ob-const-paste" disabled={busy} onClick={() => setPasting(!pasting)}><b>{text.paste}</b></button>
         {pasting && <div id="ob-const-paste" className="ob-const-paste">
           <label className="field">{text.pasteLabel}<textarea rows={6} maxLength={MAX_DOC_CHARS} value={paste} aria-describedby="ob-const-paste-note" onChange={event => setPaste(event.target.value)} /></label>
-          <p id="ob-const-paste-note" className="sr-only">{text.pasteFictional}</p>
+          <p id="ob-const-paste-note" className="sr-only">{text.pasteNote}</p>
           <button type="button" className="btn btn-primary small" disabled={busy || paste.trim().length < 20} onClick={() => void run(() => prepareDoc(text.pastedName, paste))}>{text.pasteUse}</button>
         </div>}
       </li>

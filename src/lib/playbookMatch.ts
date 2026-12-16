@@ -42,8 +42,11 @@ export interface SimilarOptions {
   limit?: number
 }
 
+/** What the matcher reads of a question: a club's own or one in the ASU community library (src/data/community.ts). */
+export type MatchableQuestion = Pick<PlaybookQuestion, "id" | "text" | "category" | "policyIds">
+
 /** How similar `text` (with its options) is to an existing question; 0 when they share no content word. */
-export function similarityScore(words: Set<string>, q: PlaybookQuestion, opts: SimilarOptions = {}): number {
+export function similarityScore(words: Set<string>, q: MatchableQuestion, opts: SimilarOptions = {}): number {
   const other = questionWords(q.text)
   let shared = 0
   for (const w of words) if (other.has(w)) shared++
@@ -56,11 +59,16 @@ export function similarityScore(words: Set<string>, q: PlaybookQuestion, opts: S
 
 /** Up to three live questions (not merged) most like `text`, best first; ties keep the Playbook's order. */
 export function similarQuestions(s: DemoState, text: string, opts: SimilarOptions = {}): PlaybookQuestion[] {
+  return similarIn(playbookOf(s).questions.filter(q => !q.mergedInto), text, opts)
+}
+
+/** Up to three questions of `list` most like `text`, best first; ties keep the list's order. */
+export function similarIn<Q extends MatchableQuestion>(list: readonly Q[], text: string, opts: SimilarOptions = {}): Q[] {
   const words = questionWords(text)
   if (!words.size) return []
   const limit = Math.max(0, Math.min(MAX_SIMILAR, opts.limit ?? MAX_SIMILAR))
-  return playbookOf(s).questions
-    .filter(q => !q.mergedInto && q.id !== opts.excludeId)
+  return list
+    .filter(q => q.id !== opts.excludeId)
     .map((q, i) => ({ q, i, score: similarityScore(words, q, opts) }))
     .filter(x => x.score >= MIN_SIMILARITY)
     .sort((a, b) => b.score - a.score || a.i - b.i)

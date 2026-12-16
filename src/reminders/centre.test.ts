@@ -3,7 +3,7 @@ import { seedDemo } from "../data/seed"
 import { reducer } from "../data/store"
 import { addDays, fmtLong } from "../lib/dates"
 import { createReminderRuntime } from "./engine"
-import { digestCentre, personRowPath, reminderCentre, sendAllFeedback, taskReminderSummary } from "./centre"
+import { digestCentre, personRowPath, reminderCentre, sendAllFeedback, reminderRecordLabel, taskReminderSummary } from "./centre"
 import type { DemoState } from "../data/types"
 import type { ReminderDelivery, ReminderRuntime, ReminderUpdate } from "./contracts"
 
@@ -91,7 +91,7 @@ describe("shared reminder centre presentation", () => {
   it("shows the next planned check for a no-reply task as a readable date, not an ISO date", () => {
     const s = base(), saved = withLedger(s, [delivery(s)])
     const active: DemoState = { ...saved, today: addDays(s.today, 2), reminderRuntime: { ...saved.reminderRuntime!, version: 2, mailRequiredAfter: 1 } as ReminderRuntime }
-    const q = reminderCentre(active)
+    const q = reminderCentre({ ...active, org: { ...active.org, settings: { ...active.org.settings, reminderRules: [{ id: "due", anchor: "due", days: 0 }] } } })
     expect(q.runtimeState).toBe("active")
     const next = q.thisWeek.find(x => x.nodeId === NODE)!.scheduledOn!
     expect(q.noReply[0].blockedReason).toBe(`Next check: ${fmtLong(next)}. You can review the task now.`)
@@ -126,13 +126,23 @@ describe("shared reminder centre presentation", () => {
 
 describe("step 0 presentation helpers (2026-11-27)", () => {
   it("Send all feedback counts today, not only this click, and keeps a failure apart", () => {
-    expect(sendAllFeedback(3, 0, null)).toBe("Simulated for all 3 today.")
-    expect(sendAllFeedback(1, 0, null)).toBe("Simulated for 1 person today.")
-    expect(sendAllFeedback(2, 1, null)).toBe("Simulated for 2 people. 1 was recorded earlier today.")
-    expect(sendAllFeedback(1, 2, null)).toBe("Simulated for 1 person. 2 were recorded earlier today.")
-    expect(sendAllFeedback(2, 0, "One email changed.")).toBe("Simulated for 2 people. One email changed.")
+    expect(sendAllFeedback(3, 0, null)).toBe("Recorded for all 3 today.")
+    expect(sendAllFeedback(1, 0, null)).toBe("Recorded for 1 person today.")
+    expect(sendAllFeedback(2, 1, null)).toBe("Recorded for 2 people. 1 was recorded earlier today.")
+    expect(sendAllFeedback(1, 2, null)).toBe("Recorded for 1 person. 2 were recorded earlier today.")
+    expect(sendAllFeedback(2, 0, "One email changed.")).toBe("Recorded for 2 people. One email changed.")
     expect(sendAllFeedback(0, 1, "Not saved.")).toBe("Not saved.")
-    expect(sendAllFeedback(0, 0, null)).toBe("These simulations were not recorded. Please try again.")
+    expect(sendAllFeedback(0, 0, null)).toBe("These emails were not saved. Please try again.")
+  })
+
+  it("labels a recorded reminder: Sent when the provider accepted it; signed in, an older Platypus record was never emailed", () => {
+    expect(reminderRecordLabel("platypus", true, true)).toBe("Sent")
+    expect(reminderRecordLabel("automatic", false, true)).toBe("Not emailed (earlier record)")
+    expect(reminderRecordLabel("platypus", false, true)).toBe("Not emailed (earlier record)")
+    expect(reminderRecordLabel("manual", false, true)).toBe("Reported sent")
+    // The local demo cannot send email: its records stay "Recorded", never "Simulated".
+    expect(reminderRecordLabel("platypus")).toBe("Recorded")
+    expect(reminderRecordLabel("automatic")).toBe("Recorded")
   })
 
   it("Follow up links to a person's row on the home page", () => {

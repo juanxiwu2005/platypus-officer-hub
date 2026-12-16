@@ -36,13 +36,26 @@ async function seed(page: Page, viewerId = "alex", waiting = false, club = false
 const panel = (page: Page) => page.getByTestId("rail")
 const task = (page: Page) => page.getByTestId("task-detail")
 async function seeRoom(page: Page) { await expect(task(page).getByRole("heading", { name: "Reserve a room", exact: true })).toBeVisible(); await expect(task(page).getByLabel("Details", { exact: true })).toBeEnabled() }
-async function seeOther(page: Page) {
+const publishedRequirements = "40 attendees. Accessible room. Projector required."
+async function seeOtherContext(page: Page) {
   await expect(task(page).getByRole("heading", { name: "Confirm event requirements", exact: true })).toBeVisible()
-  await expect(task(page)).toContainText("40 attendees. Accessible room. Projector required.")
   await expect(task(page)).not.toContainText("PRIVATE unsubmitted notes")
-  await expect(task(page).getByRole("textbox")).toHaveCount(0)
   await expect(task(page).getByRole("combobox", { name: "Task status" })).toHaveCount(0)
+}
+async function seeOther(page: Page) {
+  await seeOtherContext(page)
+  await expect(task(page)).toContainText(publishedRequirements)
+  await expect(task(page).getByRole("textbox")).toHaveCount(0)
   await expect(task(page).getByRole("button", { name: /Edit|Add files|Submit/ })).toHaveCount(0)
+}
+async function seeCollaborativeSubmission(page: Page) {
+  await seeOtherContext(page)
+  const details = task(page).getByRole("textbox", { name: "Details", exact: true })
+  await expect(details).toBeEnabled()
+  await expect(details).toHaveValue(publishedRequirements)
+  await expect(task(page).getByRole("button", { name: "Update submission", exact: true })).toBeEnabled()
+  await expect(task(page).getByRole("button", { name: /Edit|Add files|Reopen/ })).toHaveCount(0)
+  await expect(task(page).getByLabel("Attach files", { exact: true })).toHaveCount(0)
 }
 test.beforeEach(async ({ page, context }) => {
   await page.route("**/api/**", route => route.fulfill({ status: 503, json: { message: "Offline Plan entry verification" } }))
@@ -120,8 +133,9 @@ test("a direct task bookmark restores the selected event and Details despite sav
   await page.goto(`/#${planTaskPath(PLAN_EVENT, PLAN_ROOM)}`); await seeRoom(page)
   await expect(page.getByTestId("view-flow")).toHaveAttribute("aria-pressed", "true")
   await page.reload(); await seeRoom(page)
-  await panel(page).getByLabel("View task in this event").selectOption(PLAN_OTHER); await seeOther(page)
-  await page.reload(); await seeOther(page)
+  await panel(page).getByLabel("View task in this event").selectOption(PLAN_OTHER)
+  await seeCollaborativeSubmission(page)
+  await page.reload(); await seeCollaborativeSubmission(page)
   await page.goBack(); await seeRoom(page)
 })
 

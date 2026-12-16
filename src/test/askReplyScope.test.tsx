@@ -29,7 +29,10 @@ it("does not apply a delayed ordinary Ask reply over a newer edit to its target"
   fireEvent.click(screen.getByRole("button", { name: "Save task edit" }))
   expect(store.getState().nodes.find(node => node.id === target)?.title).toBe(manualTitle)
   await act(async () => finish(Response.json({ source: "ai", cards: [{ kind: "changes", ops: [{ op: "rename_task", nodeId: target, title: lateTitle }] }] })))
-  expect(await screen.findByText("This item changed while Ask was working. Check its current values and try again.")).toBeTruthy()
+  // Owner decision O-5 (audit H-04): an AI rename never applies on its own. The late reply waits in the review card, which names the
+  // task by its current (manual) title, and nothing changes until the person presses Apply.
+  expect(await screen.findByTestId("change-set")).toBeTruthy()
+  expect(screen.getByTestId("change-set").textContent).toContain(manualTitle)
   expect(store.getState().nodes.find(node => node.id === target)?.title).toBe(manualTitle)
-  expect(store.getState().changeSets.some(set => set.ops.some(op => op.op === "rename_task" && op.title === lateTitle))).toBe(false)
+  expect(store.getState().changeSets.some(set => set.status !== "pending" && set.ops.some(op => op.op === "rename_task" && op.title === lateTitle))).toBe(false)
 })

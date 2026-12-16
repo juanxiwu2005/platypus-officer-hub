@@ -2,9 +2,8 @@
  * Calendar option C (Juanxi, 2026-12-01), browser side: an officer pastes their own calendar link in
  * Settings → My preferences → Calendar sync, and the half-hours they are busy there become "not free" in Meeting time.
  *
- * The link is a secret (anyone with it can read the calendar), so it stays in this browser in its own key, outside the
- * demo state: it is not exported, not shown to other officers and not sent to AI. /api/calendar-busy reads it once and
- * answers with start and end times only.
+ * The link is a secret (anyone with it can read the calendar). It is kept on the person (src/lib/calendarLink.ts): never exported,
+ * never sent to other officers and never sent to AI. /api/calendar-busy reads it once and answers with start and end times only.
  */
 import { ApiError, callApi } from "./api"
 import { addDays } from "./dates"
@@ -16,47 +15,7 @@ const PHOENIX_OFFSET_MS = 7 * 3_600_000
 
 export interface BusyRange { start: number; end: number }
 
-/** Under the "platypus." prefix every key this app writes uses, so resetting the demo (src/main.tsx clearSavedDemo) removes it too. */
-export const linkKey = (personId: string) => `platypus.calendar-link.${personId}`
-/** The key the first builds used (2026-12-01). Read once and moved to linkKey. */
-export const oldLinkKey = (personId: string) => `platypus-calendar-link:${personId}`
-const local = (): Storage | null => { try { return window.localStorage } catch { return null } }
-
-export function readCalendarLink(personId: string): string {
-  try {
-    const store = local()
-    if (!store) return ""
-    const link = store.getItem(linkKey(personId))
-    if (link !== null) return link
-    const old = store.getItem(oldLinkKey(personId))
-    if (old === null) return ""
-    // Move it once; if this browser will not take the new key, keep using the old one.
-    try { store.setItem(linkKey(personId), old); store.removeItem(oldLinkKey(personId)) } catch { /* storage full or blocked */ }
-    return old
-  } catch { return "" }
-}
-/** False when this browser cannot keep it (private window, storage full); the link then lasts until reload. */
-export function saveCalendarLink(personId: string, link: string): boolean {
-  try {
-    const store = local()
-    if (!store) return false
-    if (link) store.setItem(linkKey(personId), link)
-    else store.removeItem(linkKey(personId))
-    store.removeItem(oldLinkKey(personId))
-    return true
-  } catch { return false }
-}
-
-/** The same check the server makes, so a wrong link is caught before anything is sent. */
-export function looksLikeCalendarLink(raw: string): boolean {
-  const text = raw.trim().replace(/^webcals?:/i, "https:")
-  try {
-    const url = new URL(text)
-    if (url.protocol !== "https:") return false
-    const host = url.hostname.toLowerCase()
-    return (host === "calendar.google.com" && url.pathname.startsWith("/calendar/ical/")) || host === "icloud.com" || host.endsWith(".icloud.com")
-  } catch { return false }
-}
+export { linkKey, looksLikeCalendarLink, oldLinkKey, readCalendarLink, saveCalendarLink } from "./calendarLink"
 
 /**
  * The Meeting time half-hours (8:00–22:00, club time) that overlap a busy range, as availability-override keys.

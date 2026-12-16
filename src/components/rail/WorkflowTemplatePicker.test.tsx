@@ -45,6 +45,20 @@ describe("human workflow selection", () => {
     expect(screen.getByRole("option", { name: "Company visit revised · v2" })).toBeTruthy()
   })
 
+  it("says when Settings has unsaved workflow changes that this event will not use", () => {
+    render(<WorkflowTemplatePicker state={store.state} value={choice} onChange={vi.fn()} />)
+    expect(screen.queryByTestId("workflow-draft-note")).toBeNull()
+    cleanup()
+    // A draft identical to the saved version is not a change.
+    store.state.org.workflowTemplates![0].draft = { ...structuredClone(version), baseVersion: 1 }
+    render(<WorkflowTemplatePicker state={store.state} value={choice} onChange={vi.fn()} />)
+    expect(screen.queryByTestId("workflow-draft-note")).toBeNull()
+    cleanup()
+    store.state.org.workflowTemplates![0].draft = { ...structuredClone(version), baseVersion: 1, steps: [{ ...version.steps[0], title: "Confirm transport and parking" }] }
+    render(<WorkflowTemplatePicker state={store.state} value={choice} onChange={vi.fn()} />)
+    expect(screen.getByTestId("workflow-draft-note").textContent).toBe("Settings has newer changes to this workflow that are not saved as a version yet, so this event uses v1.")
+  })
+
   it("keeps an unavailable selected version explicit so the organizer must choose again", () => {
     render(<WorkflowTemplatePicker state={store.state} value={{ ...choice, templateVersion: 8 }} onChange={vi.fn()} />)
     expect(screen.getByRole("option", { name: /Saved version unavailable/ })).toBeTruthy()
@@ -55,7 +69,7 @@ describe("human workflow selection", () => {
     const done = vi.fn()
     render(<PlanForm card={{ kind: "form", id: "form-visit", date: "2027-04-16", prefill: { name: "Fictional company visit" } }} onDone={done} />)
     fireEvent.click(screen.getByRole("button", { name: "Review event" }))
-    expect(done).toHaveBeenCalledWith(expect.objectContaining({ done: true, date: "2027-04-16" }), choice, undefined)
+    expect(done).toHaveBeenCalledWith(expect.objectContaining({ done: true, date: "2027-04-16" }), choice, undefined, 1)
     expect(store.dispatch).not.toHaveBeenCalled()
     expect(rail.requestReview).not.toHaveBeenCalled()
   })

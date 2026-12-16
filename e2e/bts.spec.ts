@@ -3,7 +3,7 @@ import AxeBuilder from "@axe-core/playwright"
 import { ask, closeRail, openAsk, openDemoMenu, openMore, viewAs } from "./helpers"
 import { enableUpdatedReminders } from "./reminderHelpers"
 
-// "Behind the scenes" (S7): a switch in the Demo menu that shows where numbers, dates and AI output come from.
+// "Behind the scenes" (S7): a switch in the Test dialog that shows where numbers, dates and AI output come from.
 // Off (the default) means the notes are not in the page at all.
 const NOTES = ".bts, .bts-row, .bts-tr"
 const KEY = "platypus.v1.bts"
@@ -44,7 +44,7 @@ test("the switch turns on and off, keeps its state after a reload, and removes t
   expect(await setting(page)).toBe("1")
   await closeRail(page)
   await expect(page.locator(".bts").first()).toBeVisible()
-  await expect(page.getByTestId("reminder-centre")).toContainText("Checks use each task's Start by and Due dates; a final check is 3 days overdue. One email per person per day.")
+  await expect(page.getByTestId("reminder-centre")).toContainText("Checks follow the club's reminder timeline in Settings › Reminders. One email per person per day.")
   await page.reload()
   await page.waitForTimeout(300)
   await expect(page.locator(".bts").first()).toBeVisible()
@@ -65,7 +65,7 @@ test("when on: dates show where they come from on Reminders, Events and Tasks", 
   // FB-8: the home page is the reminder centre; its send days and Due come from the rule engine (the Events strip moved off home).
   // Traffic-light board (2026-12-02): the page note says which dates the checks use.
   await expect(page.getByTestId("reminder-centre").locator(".bts").first()).toContainText("Rule engine")
-  await expect(page.getByTestId("reminder-centre").locator(".bts").first()).toContainText("Start by and Due dates")
+  await expect(page.getByTestId("reminder-centre").locator(".bts").first()).toContainText("reminder timeline")
   await page.goto("/#/events")
   await expect(page.locator("main .bts").first()).toBeVisible()
   // S3 removed the List view, and with it the per-step Due and reminder notes; the event's own notes stay.
@@ -96,7 +96,7 @@ test("when on: Event Budget says where progress comes from; off removes it", asy
 test("when on: the new-task form explains its one date and the plan check says whether AI wrote it", async ({ page }) => {
   await page.goto("/#/")
   await openMore(page)
-  await page.getByRole("checkbox", { name: "AI features" }).uncheck()
+  await page.getByRole("switch", { name: "AI features" }).uncheck()
   await switchOn(page)
   await ask(page, "Add a task: order name tags")
   const form = page.getByTestId("task-form")
@@ -107,7 +107,7 @@ test("when on: the new-task form explains its one date and the plan check says w
   await page.getByTestId("plan-form").getByRole("button", { name: "Review event" }).click()
   // Review option B: the form drafts; Create event in the change list is the approval.
   await page.getByTestId("change-set").last().getByRole("button", { name: "Create event" }).click()
-  await expect(page.getByTestId("flow-chart")).toBeVisible()
+  await expect(page.getByTestId("milestone-execution-chart")).toBeVisible()
   await openAsk(page) // Navigation closes the side panel on phones; reopen it to read the plan check.
   const review = page.getByTestId("event-review")
   await expect(review.locator(".bts.k-rule").first()).toContainText(/Rule engine check · AI off.*No AI wrote this list/)

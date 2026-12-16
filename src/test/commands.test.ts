@@ -5,6 +5,7 @@ import { reducer } from "../data/store"
 import { validateReview } from "../data/changeReview"
 import { buildEventNodes } from "../engine/playbooks"
 import { computeSchedule } from "../engine/schedule"
+import { applyForPerson } from "../server/core"
 
 const state = seedDemo()
 export const COMMAND_CASES: { sentence: string; expected: Partial<CommandOp> }[] = [
@@ -82,6 +83,40 @@ describe("command boundary and review", () => {
     expect(reducer(officer, action)).toBe(officer)
     const vp = { ...s, roles: [...s.roles, { id: "vp", fn: "vice_president" as const, displayName: "VP", holderId: "maya" }], people: s.people.map(p => p.id === "maya" ? { ...p, roleId: "vp" } : p), viewerId: "maya" }
     expect(reducer(vp, action).changeSets[0].status).toBe("applied")
+  })
+  it("does not record an approved mutation that the underlying permissions refuse", () => {
+    const funding = state.funding[0]
+    const operations: CommandOp[] = [
+      { op: "set_funding_amount", eventId: funding.eventId, amount: funding.amount + 50 },
+      { op: "assign_owner", nodeId: "t-news", ownerId: "priya" },
+      { op: "update_event", eventId: state.events[0].id, name: "Fictional revised event" },
+    ]
+    const configured = {
+      ...state,
+      org: { ...state.org, settings: { ...state.org.settings, permissions: { "changes.approve": ["r-mkt"] } } },
+    }
+    const review = (index: number) => ({ type: "reviewChange", id: "limited-review", index, decision: "applied" }) as const
+    const drafted = reducer(configured, {
+      type: "draftChanges", changeSet: { id: "limited-review", sentence: "Fictional edits", ops: operations, status: "pending" },
+    })
+    const response = applyForPerson(drafted, "sam", operations.map((_, index) => review(index)))
+    expect(response.refused).toEqual([0, 1, 2])
+    expect(response.state.changeSets).toBe(drafted.changeSets)
+    expect(response.state.funding).toBe(drafted.funding)
+    expect(response.state.nodes).toBe(drafted.nodes)
+    expect(response.state.events).toBe(drafted.events)
+    const approved = reducer(drafted, review(0))
+    expect(approved.events.find(event => event.id === funding.eventId)?.fundingAllocation?.amount).toBe(funding.amount + 50)
+    expect(approved.funding).toBe(drafted.funding)
+  })
+  it("still records review of rule answers and reminder drafts without sending or changing tasks", () => {
+    for (const op of [{ op: "answer_question", citations: ["R08"] }, { op: "propose_nudge", nodeId: "t-news" }]) {
+      const s = draft(op)
+      const acknowledged = reducer(s, { type: "reviewChange", id: "review-1", index: 0, decision: "applied" })
+      expect(acknowledged.changeSets.at(-1)).toMatchObject({ status: "applied", reviews: ["applied"] })
+      expect(acknowledged.nodes).toBe(s.nodes)
+      expect(acknowledged.nudges).toBe(s.nudges)
+    }
   })
   it("refuses dependency cycles and cross-event links", () => {
     const child = state.nodes.find(n => n.dependsOn.length)!

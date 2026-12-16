@@ -28,6 +28,34 @@ describe("confirmation dialog", () => {
     expect(document.activeElement).toBe(opener)
   })
 
+  it("returns focus through a nested confirmation to the original workflow menu", () => {
+    function Nested() {
+      const [manage, setManage] = useState(false), [restore, setRestore] = useState(false)
+      return <div>
+        <button type="button" onClick={() => setManage(true)}>Workflow actions</button>
+        {manage && <ConfirmDialog title="Manage versions" cancelLabel="Close versions" onCancel={() => setManage(false)}>
+          <button type="button" onClick={() => setRestore(true)}>Restore version</button>
+        </ConfirmDialog>}
+        {restore && <ConfirmDialog title="Restore to draft?" confirmLabel="Restore" onConfirm={() => setRestore(false)} onCancel={() => setRestore(false)} />}
+      </div>
+    }
+    render(<Nested />)
+    const opener = screen.getByRole("button", { name: "Workflow actions" })
+    opener.focus()
+    fireEvent.click(opener)
+    expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Manage versions" }))
+    const restore = screen.getByRole("button", { name: "Restore version" })
+    restore.focus()
+    fireEvent.click(restore)
+    fireEvent.keyDown(screen.getByRole("button", { name: "Cancel" }), { key: "Escape" })
+    expect(screen.getByRole("dialog", { name: "Manage versions" })).toBeTruthy()
+    expect(screen.queryByRole("dialog", { name: "Restore to draft?" })).toBeNull()
+    expect(document.activeElement).toBe(restore)
+    fireEvent.keyDown(restore, { key: "Escape" })
+    expect(screen.queryByRole("dialog")).toBeNull()
+    expect(document.activeElement).toBe(opener)
+  })
+
   it("confirms once and closes", () => {
     const confirm = vi.fn()
     render(<Harness onConfirm={confirm} />)

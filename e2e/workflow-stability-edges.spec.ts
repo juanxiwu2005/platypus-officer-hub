@@ -7,36 +7,31 @@ test.beforeEach(async ({ page }) => {
   await page.route("**/api/**", route => route.fulfill({ status: 503, json: { message: "Offline workflow check" } }))
 })
 
-test("inserting before shared Full Check keeps its team without a branch prompt", async ({ page }) => {
-  await openWorkflow(page)
+test("a Full Check can share its team's group with a new task without adding prerequisites", async ({ page }) => {
+  const settings = await openWorkflow(page)
   const before = await savedWorkflow(page)
   const keys = before.steps.map(step => step.key)
   const reference = before.steps.find(step => step.key === "finalcheck")!
   const panel = await openWorkflowStep(page, "finalcheck")
   await expect(panel.getByRole("combobox", { name: "Insertion branch", exact: true })).toHaveCount(0)
-  await panel.getByRole("button", { name: "Add before", exact: true }).click()
+  await closeRail(page)
+  await settings.getByRole("button", { name: "Add task for Club leadership, T−14", exact: true }).click()
   const key = await insertedKey(page, keys)
   const step = (await savedWorkflowStep(page, key))!
-  expect(step.placement?.branchId).toBe(reference.placement?.branchId ?? "main")
-  expect(step.cond).toBe(reference.cond)
+  expect(step.placement?.branchId).toBe("main")
+  expect(step.cond).toBeUndefined()
+  expect(step.dependsOn).toEqual([])
   expect((await savedWorkflow(page)).teamMap?.stepTeams[key]).toBe(before.teamMap?.stepTeams.finalcheck)
-  expect((await savedWorkflowStep(page, "finalcheck"))?.dependsOn).toContain(key)
+  expect((await savedWorkflowStep(page, "finalcheck"))?.dependsOn).toEqual(reference.dependsOn)
 })
 
-test("a mixed-scope template line has no double-click or double-tap action", async ({ page }) => {
-  await openWorkflow(page)
+test("a lane guide has no double-click or double-tap action", async ({ page }) => {
+  const settings = await openWorkflow(page)
   const before = await saved(page)
-  // Settings draws team branch lines (no separate dependency arrows); they carry no pointer actions.
-  const line = page.getByTestId("workflow-branch-track").first()
-  await line.scrollIntoViewIfNeeded()
-  const point = await line.evaluate(element => {
-    const path = element as SVGPathElement
-    const at = path.getPointAtLength(path.getTotalLength() / 2)
-    const point = new DOMPoint(at.x, at.y).matrixTransform(path.getScreenCTM()!)
-    return { x: point.x, y: point.y }
-  })
-  if (test.info().project.name === "mobile") { await page.touchscreen.tap(point.x, point.y); await page.touchscreen.tap(point.x, point.y) }
-  else await page.mouse.dblclick(point.x, point.y)
+  await settings.getByRole("button", { name: "Lanes", exact: true }).click()
+  const line = settings.locator(".wfx-deadline-guide").first()
+  await expect(line).toHaveCount(1)
+  await line.dispatchEvent("dblclick")
   await expect(page.getByTestId("flow-menu")).toHaveCount(0)
   await expect(page.getByRole("button", { name: "Undo edit", exact: true })).toBeDisabled()
   expect(await saved(page)).toEqual(before)
@@ -83,7 +78,7 @@ test("an actual event adds and undoes a complete branch snapshot", async ({ page
 test("pointer movement updates the real screen order", async ({ page }) => {
   test.skip(test.info().project.name === "mobile", "Desktop pointer gesture; mobile keyboard order is covered separately.")
   // The legacy Plan retains its existing pointer-reordering behavior independently
-  // of the new compact Settings sequence editor.
+  // of the Settings deadline-group editor.
   await page.goto("/#/events?event=e-speaker")
   await closeRail(page)
   await page.getByTestId("flow-edit-toggle").click()

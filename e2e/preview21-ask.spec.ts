@@ -36,7 +36,11 @@ test("a delayed form response cannot overwrite a newer applied task title", asyn
     await expect(form.getByTestId("ai-reading")).toBeVisible()
     await expect.poll(() => formRequests).toBe(1)
     await ask(page, "Please give the checklist entry a different label.")
-    await expect(page.getByTestId("applied-set")).toContainText(newer)
+    // Owner decision O-5 (audit H-04): the AI's rename waits in the review card until Apply is pressed.
+    const review = page.getByTestId("change-set").last()
+    await expect(review).toContainText(newer)
+    expect((await savedDemo(page)).nodes.find(node => node.id === target)?.title).not.toBe(newer)
+    await review.getByRole("button", { name: "Apply 1 change" }).click()
     await expect.poll(async () => (await savedDemo(page)).nodes.find(node => node.id === target)?.title).toBe(newer)
     release()
     await expect(form.getByTestId("ai-reading")).toHaveCount(0)
@@ -74,7 +78,7 @@ test("New chat discards a pending answer and a fresh request can finish", async 
     release()
     await expect(page.getByTestId("ai-wait")).toHaveCount(0)
     const saved = await savedDemo(page)
-    expect(saved.nodes.find(node => node.id === "e-night:finalcheck")?.title).toBe("Full Check Alert Changes")
+    expect(saved.nodes.find(node => node.id === "e-night:finalcheck")?.title).toBe("Run the final check")
     expect(saved.changeSets.some(set => set.ops.some(op => op.op === "rename_task" && op.title === "Discarded fictional task title"))).toBe(false)
   } finally {
     release()
@@ -119,7 +123,9 @@ test("source buttons keep the selected catalog link across online and offline an
   expect(legacy).toEqual([])
   await ask(page, "Can we bring homemade food?")
   await expect(page.getByTestId("rule-answer").last()).toContainText("Homemade food may not be served.")
-  expect(legacy).toEqual(["Can we bring homemade food?"])
+  // Since 2026-12-12 only a question that names a rule-book id (R01–R16) uses /api/ask; a keyword match is answered by the AI with
+  // the policy archive first, and here (no AI) by the keyword rule book in the browser.
+  expect(legacy).toEqual([])
 })
 
 test("a failed contextual Playbook submission makes only one request per explicit try", async ({ page }) => {
@@ -148,4 +154,26 @@ test("a failed contextual Playbook submission makes only one request per explici
   await ask(page, question)
   await expect(page.getByTestId("bot-reply").last()).toContainText("Fictional retry succeeded.")
   expect(requests).toBe(3)
+})
+
+// Juanxi, 2026-12-12: every answer is one conclusion, its points, a closing on what it may miss, then a link for every source.
+test("an AI answer shows its conclusion, points, closing and a link for each source", async ({ page }) => {
+  await page.route("**/api/chat", route => route.fulfill({ json: {
+    source: "ai", model: "mock",
+    cards: [{ kind: "answer", conclusion: "Fictional conclusion for the final check.", points: ["First fictional point.", "Second fictional point."], closing: "Fictional limit of this answer.", sources: ["e-night:finalcheck", "ASU-R-010", "made-up-id"] }],
+    sources: { policyIds: ["ASU-R-010"], dates: [], playbook: [], catering: [] },
+  } }))
+  await page.goto("/#/")
+  await ask(page, "Who owns the final check, and is it on time?")
+  const answer = page.getByTestId("ai-answer").last()
+  // The app writes a friendly lead that counts the sources listed below (Juanxi 2026-12-12); the conclusion itself is bold.
+  await expect(answer.locator(".answer-conclusion")).toHaveText("I checked 2 sources, and here's what I found: Fictional conclusion for the final check.")
+  await expect(answer.locator(".answer-conclusion b")).toHaveText("Fictional conclusion for the final check.")
+  await expect(answer.locator(".answer-points li")).toHaveText(["First fictional point.", "Second fictional point."])
+  await expect(answer.locator(".answer-closing")).toHaveText("Fictional limit of this answer.")
+  await expect(answer).toContainText("Sources (2)")
+  await expect(answer.getByRole("link", { name: "ASU Event Registry ↗" })).toHaveAttribute("href", "https://eventreg.asu.edu/")
+  await expect(answer.locator('[data-source-id="made-up-id"]')).toHaveCount(0)
+  await answer.getByRole("button", { name: "Task: Run the final check" }).click()
+  await expect(page.getByRole("heading", { name: "Run the final check" }).first()).toBeVisible()
 })

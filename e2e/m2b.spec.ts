@@ -55,7 +55,10 @@ test("the event form asks only what changes the plan, then the plan is checked",
   const form = page.getByTestId("plan-form")
   await expect(form.getByLabel("Type")).toHaveCount(0)
   await expect(form.getByRole("combobox", { name: "Funding", exact: true })).toHaveCount(0)
-  await expect(form.getByRole("checkbox", { name: "Need funding or reimbursement" })).toBeVisible()
+  // Owner decision, Dec 3 2026: only the chosen version's questions. Since §11.5 (Dec 5 2026) the standard preset's money
+  // chain needs funding, so the funding question is asked, and it starts unticked.
+  await expect(form.getByRole("checkbox", { name: "Need funding or reimbursement" })).not.toBeChecked()
+  await expect(form.getByRole("group", { name: "ASU requirements" })).toBeVisible()
   await form.getByLabel("Event name").fill("Stage Night")
   await form.getByLabel("Date").fill("2026-12-03")
   await form.getByLabel("Food", { exact: true }).selectOption("yes")
@@ -78,16 +81,22 @@ test("an officer cannot start an event unless the president allows it", async ({
 })
 
 test("Settings: the usual task length sets the new task's due date, and the president can open events to everyone", async ({ page }) => {
-  // Since the Settings overhaul the task length is in Reminders & deadlines and who creates events is in Permissions.
+  // Since the Settings overhaul the task length is in Reminders and who creates events is in Permissions.
   await page.goto("/#/settings?tab=reminders")
   const reminders = page.getByTestId("reminder-settings")
-  await reminders.getByLabel("Usual task length").selectOption("7")
+  await reminders.getByText("Task defaults", { exact: true }).click()
+  await reminders.getByLabel("Default due date for new tasks").selectOption("7")
   await expect(reminders.getByRole("status")).toContainText("Saved")
   await page.getByRole("button", { name: "Permissions", exact: true }).click()
   const permissions = page.getByTestId("permissions-settings")
-  await permissions.getByLabel("Every officer").check()
+  // Grant the whole event bundle to every role. Each of the three rights is saved as "everyone".
+  for (const role of ["Treasurer", "Events lead", "Marketing lead", "Secretary"]) {
+    await permissions.getByRole("checkbox", { name: new RegExp(`^${role}: Events`) }).check()
+  }
   await expect(permissions.getByRole("status")).toContainText("Saved")
-  expect(await page.evaluate(() => JSON.parse(localStorage.getItem("platypus.v1.demo")!).org.settings)).toMatchObject({ taskDueDays: 7, eventCreators: "everyone" })
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem("platypus.v1.demo")!).org.settings)).toMatchObject({
+    taskDueDays: 7, permissions: { "events.create": "everyone", "events.editSteps": "everyone", "budget.edit": "everyone" },
+  })
   const configured = await savedDemo(page)
   await ask(page, "Add a task")
   await expect(page.getByTestId("task-form").getByLabel("Due", { exact: true })).toHaveValue(addDays(configured.today, 7))

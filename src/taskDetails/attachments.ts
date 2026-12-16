@@ -9,8 +9,16 @@ export function taskFileReference(file: File): TaskAttachment {
   if (!validAttachment(result)) throw new Error(`${file.name}: choose a PDF, Office document, text file, PNG, JPG or WebP image.`)
   return result
 }
-export async function downloadTaskAttachment(file: TaskAttachment, pendingBlob?: Blob) {
-  const blob = pendingBlob ?? await taskAttachmentBlob(file)
+export async function readSharedTaskAttachment(file: TaskAttachment, download?: () => Promise<Blob>): Promise<Blob> {
+  if (!download) throw new Error("The shared file is unavailable.")
+  const blob = await download()
+  if (blob.size !== file.size) throw new Error("The downloaded file was incomplete.")
+  return blob
+}
+
+export async function downloadTaskAttachment(file: TaskAttachment, pendingBlob?: Blob, downloadShared?: () => Promise<Blob>) {
+  const blob = file.storage === "club" ? await readSharedTaskAttachment(file, pendingBlob ? async () => pendingBlob : downloadShared)
+    : pendingBlob ?? await taskAttachmentBlob(file)
   const url = URL.createObjectURL(new Blob([blob], { type: "application/octet-stream" }))
   const link = document.createElement("a")
   link.href = url; link.download = file.name; link.click()

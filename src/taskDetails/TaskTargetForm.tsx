@@ -9,6 +9,7 @@ import { targetImpact, targetLog, taskTargetKey } from "./targetDates"
 import { suggestedTargetPeople } from "./targetPeople"
 import { fmtShort } from "../lib/dates"
 import type { TaskAuthorization } from "./contracts"
+import { sameJson } from "../lib/sameJson"
 
 export function TaskTargetForm({ node, actorId, authorization, onSaved, onCancel }: { node: Node; actorId: string; authorization?: TaskAuthorization; onSaved: (message: string) => void; onCancel: () => void }) {
   const { state, tryDispatch, saveProblem, getState } = useStore(), heading = useId()
@@ -32,7 +33,7 @@ export function TaskTargetForm({ node, actorId, authorization, onSaved, onCancel
     if (planned && planned.club !== date) { setError(`Connected tasks place this target on ${fmtShort(planned.club)}. Choose that date or review the connected tasks.`); return }
     const accepted = tryDispatch({ type: "updateTaskTarget", nodeId: node.id, authorization, input: { date, message, notifyPersonIds: selected, expectedTask: baseline.task } })
     const saved = getState().nodes.find(n => n.id === node.id), record = saved && targetLog(saved)?.changes.at(-1)
-    if (!accepted || saved?.clubDeadline !== date || saved.targetDates?.revision !== (baseline.revision ?? -1) + 1 || record?.actorId !== actorId || JSON.stringify(record.notifiedPersonIds) !== JSON.stringify(selected)) { setError(saveFailedText(saveProblem(), "Date not saved. Try again.")); return }
+    if (!accepted || saved?.clubDeadline !== date || saved.targetDates?.revision !== (baseline.revision ?? -1) + 1 || record?.actorId !== actorId || !sameJson(record.notifiedPersonIds, selected)) { setError(saveFailedText(saveProblem(), "Date not saved. Try again.")); return }
     onSaved(`Target date updated. ${selected.length ? `${selected.length} ${selected.length === 1 ? "person" : "people"} notified.` : "No one selected for notification."}`)
   }
   return <form className="task-progress-form task-target-form" aria-labelledby={heading} onSubmit={e => { e.preventDefault(); save() }}>

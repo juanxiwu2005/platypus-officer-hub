@@ -30,7 +30,8 @@ export function validatedReminderMessage(s: DemoState, raw: ReminderMailSnapshot
     if (candidate && (candidate.recipientId !== grant.recipientId || candidate.waitingRequestId !== grant.waitingRequestId)) return null
     if (!candidate && grant.scope !== "owner") return null
     const request = grant.waitingRequestId ? s.reminderRuntime?.waitingRequests.find(r => r.id === grant.waitingRequestId) : undefined
-    if ((request || s.org.settings.reminderMode === "auto_email" || s.org.settings.reminderMode === "review_then_auto") && (raw.channel !== "email" || !raw.intendedEmail)) return null
+    // Platypus sends every reminder now ("I review, then I send" was withdrawn, DECISIONS §7a), so each one needs an email address.
+    if (raw.channel !== "email" || !raw.intendedEmail) return null
     const expected = buildReminderMail({ today: s.today, facts, recipient, taskUrl: raw.taskUrl, candidate, request, requesterName: people.find(p => p.id === facts.ownerId)?.name, senderName: reminderSenderName(s, via) })
     if (!expected.checked || Object.entries(expected).some(([key, value]) => raw[key as keyof typeof raw] !== value)) return null
     return { ...expected, channel: raw.channel, preparedOn: raw.preparedOn, accessId: raw.accessId }

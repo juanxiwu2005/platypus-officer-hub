@@ -55,7 +55,7 @@ describe("S3: one forecast per state change", () => {
     fireEvent.click(screen.getByRole("link", { name: "Reminders" }))
     await screen.findByTestId("reminder-centre")
     expect(runs()).toBe(1)
-    fireEvent.change(screen.getByLabelText("View as"), { target: { value: "maya" } })
+    fireEvent.click(screen.getByTestId("view-as-maya"))   // View as in the Test dialog: one click on a seat
     await screen.findByTestId("your-reminders")
     expect(runs()).toBe(2)
   })

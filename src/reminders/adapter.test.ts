@@ -15,7 +15,7 @@ import { grantToken, makeOfficerGrant } from "../lib/officerLinks"
 import { webcrypto } from "node:crypto"
 
 const NODE = "t-room"
-function fixture(mode: ReminderMode = "review_then_self"): DemoState {
+function fixture(mode: ReminderMode = "review_then_auto"): DemoState {
   const s = seedDemo(undefined, "v2")
   const n = s.nodes.find(n => n.id === NODE)!
   const scheduled = applySchedule({ ...s, org: { ...s.org, settings: { ...s.org.settings, reminderMode: mode } }, events: [], funding: [], nodes: [{ ...n, anchor: { kind: "fixed", official: null, club: "2026-11-05" }, clubDeadlineOverride: null, ownerVersion: 0, dependsOn: [], status: "accepted", waitingOn: null, waitingOnPersonId: null }], nudges: [], protocolLog: [], notifications: [], silenceCases: [], extensionRequests: [] })
@@ -38,7 +38,7 @@ async function record(s: DemoState) {
   const facts = buildReminderFacts(issued, candidate.nodeId)!
   const people = reminderPeople(issued)
   const mail = buildReminderMail({today: s.today, facts, candidate, recipient: people.find(p => p.id === candidate.recipientId)!, taskUrl: taskAccessUrl("https://demo.example.org", grant), senderName: reminderSenderName(issued)})
-  return reducer(issued, {type: "confirmPlannedReminder", candidateId: candidate.id, via: "manual", message: {...mail, channel: "email", preparedOn: s.today, accessId: grant.id}})
+  return reducer(issued, {type: "confirmPlannedReminder", candidateId: candidate.id, via: "platypus", message: {...mail, channel: "email", preparedOn: s.today, accessId: grant.id}})
 }
 
 beforeEach(() => { localStorage.clear(); vi.stubGlobal("crypto", webcrypto) })
@@ -80,7 +80,7 @@ describe("stage one: actual reducer integration", () => {
     expect(plan(moved).upcoming.some(c => c.reason === "due")).toBe(true)
   })
 
-  it.each(["review_then_self", "review_then_auto"] as const)("Waiting on automatically creates a separate, deduplicated target mail in %s", mode => {
+  it.each(["review_then_auto", "auto_email"] as const)("Waiting on automatically creates a separate, deduplicated target mail in %s", mode => {
     const s = replyWaiting(enable(fixture(mode)))
     const q = plan(s)
     expect(q.ready.map(c => [c.reason, c.recipientId])).toEqual([["waiting_on", "sam"]])

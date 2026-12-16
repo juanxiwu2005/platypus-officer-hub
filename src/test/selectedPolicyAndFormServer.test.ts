@@ -20,7 +20,8 @@ describe("policy answers scoped to the selected catalog record", () => {
   it("checks only the chosen record and rejects model citations outside it", async () => {
     model.mockResolvedValue({ data: { inScope: true, answer: "Fictional archive answer.", citations: ["ASU-R-011"] }, model: "mock", provider: "mock", ms: 0 })
     const reaction = await policyAnswer(post("policy-answer", { question: "What does the Event Registry cover?", sourceId: "ASU-R-010" }))
-    expect(JSON.parse(model.mock.calls[0][0].user).sources.map((source: { recordId: string }) => source.recordId)).toEqual(["ASU-R-010"])
+    // The record's best passages (2026-12-12: passages, not one excerpt), all from the chosen record.
+    expect([...new Set(JSON.parse(model.mock.calls[0][0].user).sources.map((source: { recordId: string }) => source.recordId))]).toEqual(["ASU-R-010"])
     expect(await reaction.json()).toMatchObject({ inScope: false, citations: [] })
   })
 

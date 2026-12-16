@@ -12,13 +12,13 @@ import { EventMenu, type EventMenuAt } from "../components/EventMenu"
 import { forecastFor } from "../engine/forecast"
 import { daysBetween, fmtLong } from "../lib/dates"
 import { Empty, Info } from "../components/ui"
-import { canLead, eventBlocked } from "../data/changeReview"
+import { eventBlocked } from "../data/changeReview"
+import { can } from "../data/capabilities"
 import { eventKind, type EventKind } from "../data/eventLifecycle"
 import type { DemoState, Event } from "../data/types"
 import { SEVERITY_TONE } from "./helpers"
 import { EventBudget } from "../components/EventBudget"
-import { budgetTotal } from "../engine/eventBudget"
-import { NextUp } from "../components/NextUp"
+import { budgetLinesFor, budgetTotal } from "../engine/eventBudget"
 import { isAtRisk } from "../lib/nextUp"
 
 import { resolvePlanEntry } from "../reminders/planEntry"
@@ -49,7 +49,7 @@ export default function Events() {
   const chart = useRef<HTMLDivElement>(null)
   const [savedView, setViewState] = useState<View>("flow")
   const [editingFlow, setEditingFlow] = useState(false)
-  const lead = canLead(state)
+  const lead = can(state, "events.editSteps")
   const requestedView = params.get("view")
   const view: View = requestedView === "flow" || requestedView === "budget" ? requestedView : params.has("node") ? "flow" : savedView
   const forecast = forecastFor(state)
@@ -58,7 +58,8 @@ export default function Events() {
   // Editing belongs to one event: choosing another event closes it.
   useEffect(() => { setEditingFlow(false) }, [ev?.id])
   useEffect(() => {
-    if (rail.detail?.kind === "budgetLine" && (view !== "budget" || rail.detail.eventId !== ev?.id)) rail.closeDetail()
+    const detail = rail.detail
+    if ((detail?.kind === "budgetLine" || detail?.kind === "funding") && (view !== "budget" || detail.eventId !== ev?.id)) rail.closeDetail()
   }, [rail.detail, rail.closeDetail, view, ev?.id])
   const eventsByDate = useMemo(() => [...state.events].sort((a, b) => a.date.localeCompare(b.date) || a.name.localeCompare(b.name)), [state.events])
   const listed = useMemo(() => eventsByDate.filter(e => !e.archived), [eventsByDate])
@@ -187,7 +188,7 @@ export default function Events() {
           <span className="spacer" />
           <div className="stat-row">
             <div data-testid="event-stat-people"><b className="num">{ev.headcount}</b><span>{ev.headcount === 1 ? "person" : "people"}</span></div>
-            <div><b className="num">${budgetTotal(ev.budgetItems).toLocaleString()}</b><span>requested</span></div>
+            <div><b className="num">${budgetTotal(budgetLinesFor(state, ev)).toLocaleString()}</b><span>requested</span></div>
             <div><b className="num">{daysBetween(state.today, ev.date)}</b><span>days left</span></div>
             <div><b className="num">{done}/{nodes.length}</b><span>done</span></div>
             <div className={red ? "late-text" : ""}><b className="num">{red}</b><span>at risk</span></div>
@@ -198,7 +199,7 @@ export default function Events() {
         {evIssues.length > 0 && <ul className="issues" data-testid="event-issues">{evIssues.map(i => <li key={i.code} className={`issue ${SEVERITY_TONE[i.severity]}`}>{i.text}</li>)}</ul>}
         <BtsRow>
           <Bts label="Data">The event date is the one date a person sets. Every step date below is computed from it.</Bts>
-          <Bts label="Rule engine">Each step has an ASU deadline (where a rule sets one), a club deadline and a Start by day, worked out backwards from the event date. Warnings come from the same schedule.</Bts>
+          <Bts label="Rule engine">Due dates and start days come from the workflow and the event date. School rules still apply.</Bts>
           <Bts label="Computed">Days left = event date minus today (calendar days). At risk = unfinished steps with a schedule error, a red forecast, Stuck status, or a passed club deadline.</Bts>
         </BtsRow>
       </section>
@@ -211,10 +212,9 @@ export default function Events() {
         {lead && view === "flow" && <button type="button" className="btn small" aria-pressed={editingFlow} onClick={() => setEditingFlow(editing => !editing)} data-testid="flow-edit-toggle">{editingFlow ? "Done editing" : "Edit flow"}</button>}
       </div>
 
-      {view === "flow" && <BtsRow><Bts label="Computed">{templateGraph ? "Branches and the main line come from this event's copy of its workflow template; Edit flow changes this event only. Dates come from the rule engine." : "Each dot's place comes from its dates. Colour: done when finished; at risk with a schedule error, a red forecast, Stuck status or a passed club deadline; started or due when work began or its start day has come; otherwise not started."}</Bts><Bts label="Forecast">{Math.round((forecast.events[ev.id]?.probability ?? 0) * 100)}% of {forecast.events[ev.id]?.runs.toLocaleString()} simulated runs finish this event on time.</Bts></BtsRow>}
+      {view === "flow" && <BtsRow><Bts label="Computed">{templateGraph ? "Branches and the main line come from this event's copy of its workflow template; Edit flow changes this event only. Dates come from the rule engine." : "Each dot's place comes from its dates. Colour: done when finished; at risk with a schedule error, a red forecast, Stuck status or a passed club deadline; red date when the work should have started; otherwise not started."}</Bts><Bts label="Forecast">{Math.round((forecast.events[ev.id]?.probability ?? 0) * 100)}% of {forecast.events[ev.id]?.runs.toLocaleString()} simulated runs finish this event on time.</Bts></BtsRow>}
       {view === "flow" && templateGraph && editingFlow && <Suspense fallback={<p className="small muted" role="status">Loading editor…</p>}><RunFlowEditor key={ev.id} eventId={ev.id} /></Suspense>}
       {view === "flow" && !(templateGraph && editingFlow) && <div className="metro-fade" ref={chart}><MetroChart key={ev.id} state={state} sched={sched} forecast={forecast} eventId={ev.id} selectedId={selected} onSelect={openNode} canEdit={lead && !templateGraph} editing={editingFlow} onEditingChange={setEditingFlow} /></div>}
-      {view === "flow" && !editingFlow && <NextUp eventId={ev.id} sched={sched} forecast={forecast} onOpen={openNode} />}
         {view === "budget" && <EventBudget event={ev} />}
       </div>
     </div>

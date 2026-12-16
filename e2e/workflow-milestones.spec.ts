@@ -3,9 +3,8 @@ import { waitOn } from "./taskHelpers"
 import AxeBuilder from "@axe-core/playwright"
 import type { DemoState, StepTemplate, WorkflowMilestoneGraph, WorkflowTemplate } from "../src/data/types"
 import { getWorkflowTemplates } from "../src/data/workflowTemplates"
-import { noOverflow } from "./helpers"
-import { openBranch, openMenu, setBranchTeam, waitForDraftSave } from "./workflowLegacyHelpers"
-import { dragToSlot } from "./workflowDrag"
+import { expandRunWorkflow, noOverflow } from "./helpers"
+import { openMenu, waitForDraftSave } from "./workflowLegacyHelpers"
 
 const ID = "milestone-browser-fixture"
 const read = (page: Page): Promise<DemoState> => page.evaluate(() => JSON.parse(localStorage.getItem("platypus.v1.demo")!))
@@ -22,7 +21,7 @@ async function closeRail(page: Page) {
 async function open(page: Page, id?: string) {
   await page.goto("/#/settings")
   await closeRail(page)
-  await page.getByRole("button", { name: "Workflow", exact: true }).click()
+  await page.getByRole("button", { name: "Event workflows", exact: true }).click()
   if (id) await page.getByRole("combobox", { name: "Saved workflow", exact: true }).selectOption(id)
   return page.getByTestId("workflow-builder")
 }
@@ -43,7 +42,7 @@ async function publish(page: Page, count = 1) {
 }
 
 /** A saved fictional draft supplies all three intervals, without bypassing any edit or publish operation under test. */
-async function fixture(page: Page, includeEmpty = false) {
+async function fixture(page: Page) {
   await page.goto("/#/settings")
   const state = await read(page), team = state.org.workflowPresetTeamIds!.operations!, otherTeam = state.org.workflowPresetTeamIds!.marketing!
   const role = state.roles.find(role => role.holderId === state.viewerId)!
@@ -52,7 +51,7 @@ async function fixture(page: Page, includeEmpty = false) {
     version: 1, start: { title: "Start", details: "Start together." }, done: { title: "Done", details: "Keep the records." },
     eventDays: [{ id: "__event__", title: "Day 1", offsetDays: 0, details: "Opening program." }, { id: "__event2__", title: "Day 2", offsetDays: 1, details: "Closing program." }],
     spine: ["__start__", "shared", "__event__", "__event2__", "__end__"],
-    teamBranches: [{ id: "before-day", teamId: team, fromId: "__start__", toId: "shared", stepIds: ["prepare"] }, { id: "between-days", teamId: team, fromId: "__event__", toId: "__event2__", stepIds: ["between"] }, { id: "after-days", teamId: team, fromId: "__event2__", toId: "__end__", stepIds: ["after"] }, ...(includeEmpty ? [{ id: "empty-parallel", teamId: otherTeam, fromId: "__start__", toId: "shared", stepIds: [] }] : [])],
+    teamBranches: [{ id: "before-day", teamId: team, fromId: "__start__", toId: "shared", stepIds: ["prepare"] }, { id: "between-days", teamId: team, fromId: "__event__", toId: "__event2__", stepIds: ["between"] }, { id: "after-days", teamId: team, fromId: "__event2__", toId: "__end__", stepIds: ["after"] }],
     taskAnchors: { prepare: { eventDayId: "__event__", offsetDays: -3 }, shared: { eventDayId: "__event__", offsetDays: -1 }, between: { eventDayId: "__event2__", offsetDays: -1 }, after: { eventDayId: "__event2__", offsetDays: 2 } },
   }
   const template: WorkflowTemplate = { id: ID, updatedOn: state.today, versions: [], draft: { name: "Two-day fixture", kind: "custom", teamExecution: "dependencies", steps, milestoneGraph: graph, teamMap: { version: 1, workflowId: ID, stepTeams: Object.fromEntries(steps.map(step => [step.key, team])) }, baseVersion: 0 } }
@@ -62,7 +61,7 @@ async function fixture(page: Page, includeEmpty = false) {
   }, { state, template })
   await page.reload()
   const builder = await open(page, ID)
-  await expect(builder.getByTestId("workflow-event-day-2")).toBeVisible()
+  await expect(builder.getByRole("button", { name: "Edit deadline group Day 2", exact: true })).toBeVisible()
   return { builder, before: state, team, otherTeam }
 }
 
@@ -81,125 +80,50 @@ async function createEvent(page: Page, template: WorkflowTemplate, name: string,
   return (await read(page)).events.find(event => event.name === name)!
 }
 
-async function dragToBranch(page: Page, sourceKey: string, targetBranch: string, touch: boolean) {
-  await dragToSlot(page, `workflow-task-${sourceKey}`, slot => slot.branchId === targetBranch, touch)
-}
-
-test("only one-day and two-day workflows exist and every boundary, date and shared task edits in Details", async ({ page }) => {
+test("the three fixed days accept tasks and shortening confirms the moved deadline", async ({ page }) => {
   const builder = await open(page)
-  await openMenu(page, "New workflow", "Blank workflow")
-  await page.getByLabel("Workflow name", { exact: true }).fill("Editable milestone stations")
-  const length = builder.getByRole("group", { name: "Workflow length", exact: true })
-  expect(await length.getByRole("button").allTextContents()).toEqual(["1-day", "2-day"])
-  await expect(length.getByRole("button", { name: "1-day", exact: true })).toHaveAttribute("aria-pressed", "true")
-  await length.getByRole("button", { name: "2-day", exact: true }).click()
-  await expect(length.getByRole("button", { name: "2-day", exact: true })).toHaveAttribute("aria-pressed", "true")
-  for (const [id, name, current] of [["workflow-start", "Preparation starts", "Start"], ["workflow-done", "Records complete", "Done"]]) {
-    await builder.getByTestId(id).click()
-    // Details swap to the newly selected station one render later; type only once they show this station.
-    await expect(page.getByTestId("workflow-builder-details")).toHaveAttribute("aria-label", `Details: ${current}`)
-    await page.getByLabel("Station name", { exact: true }).fill(name)
-    await page.getByTestId("workflow-builder-details").getByRole("textbox", { name: "Details", exact: true }).fill(`${name} description`)
-    await closeRail(page)
-  }
-  for (const [index, name] of [[1, "Opening day"], [2, "Closing day"]] as const) {
-    await builder.getByTestId(`workflow-event-day-${index}`).click()
-    // Switching to two days keeps Day 1's name ("Event day") and adds "Day 2".
-    await expect(page.getByTestId("workflow-builder-details")).toHaveAttribute("aria-label", `Details: ${index === 1 ? "Event day" : "Day 2"}`)
-    await page.getByLabel("Event day name", { exact: true }).fill(name)
-    await page.getByTestId("workflow-builder-details").getByRole("textbox", { name: "Details", exact: true }).fill(`${name} program`)
-    if (index === 2) await page.getByLabel("Days after Day 1", { exact: true }).fill("3")
-    await closeRail(page)
-  }
-  await openMenu(page, "Add", "Full check")
-  await page.getByLabel("Task name", { exact: true }).fill("Shared readiness review")
-  await page.getByTestId("workflow-builder-details").getByRole("textbox", { name: "Details", exact: true }).fill("Review the same materials together.")
-  const saved = await save(page), id = (await current(page)).id
-  expect(saved.milestoneGraph!.eventDays.map(day => [day.title, day.offsetDays, day.details])).toEqual([["Opening day", 0, "Opening day program"], ["Closing day", 3, "Closing day program"]])
-  expect(saved.milestoneGraph!.start).toEqual({ title: "Preparation starts", details: "Preparation starts description" })
-  expect(saved.milestoneGraph!.done).toEqual({ title: "Records complete", details: "Records complete description" })
-  const shared = saved.steps.find(step => step.title === "Shared readiness review")!
-  expect(saved.milestoneGraph!.spine).toContain(shared.key)
-  await page.reload(); await open(page, id)
-  await expect(builder.getByRole("button", { name: "Edit Closing day", exact: true })).toBeVisible()
-  await builder.getByRole("button", { name: "Edit Shared readiness review", exact: true }).click()
-  await expect(page.getByLabel("Task name", { exact: true })).toHaveValue("Shared readiness review")
-  await expect(page.getByTestId("workflow-builder-details").getByRole("textbox", { name: "Details", exact: true })).toHaveValue("Review the same materials together.")
-})
-
-test("branches choose existing teams and keep independent before, between-day and after-day junctions", async ({ page }) => {
-  const { builder, before, otherTeam } = await fixture(page)
-  await openMenu(page, "Add", "Team branch")
-  await page.getByRole("combobox", { name: "Team", exact: true }).selectOption(otherTeam)
-  await page.getByRole("combobox", { name: "Starts at", exact: true }).selectOption("__event__")
-  await page.getByRole("combobox", { name: "Joins at", exact: true }).selectOption("__event2__")
-  await page.getByRole("button", { name: "Add branch", exact: true }).last().click()
-  let saved = await save(page)
-  const branch = saved.milestoneGraph!.teamBranches.find(item => !["before-day", "between-days", "after-days"].includes(item.id))!
-  expect(branch).toMatchObject({ teamId: otherTeam, fromId: "__event__", toId: "__event2__", stepIds: [] })
-  expect((await read(page)).org.workflowTeams).toEqual(before.org.workflowTeams)
-  const finance = before.org.workflowPresetTeamIds!.finance!
-  await setBranchTeam(page, branch.id, finance)
-  saved = await save(page)
-  expect(saved.milestoneGraph!.teamBranches.find(item => item.id === branch.id)?.teamId).toBe(finance)
-  expect(saved.milestoneGraph!.teamBranches.slice(0, 3).map(item => [item.fromId, item.toId])).toEqual([["__start__", "shared"], ["__event__", "__event2__"], ["__event2__", "__end__"]])
-  expect((await read(page)).org.workflowTeams).toEqual(before.org.workflowTeams)
-  expect((await read(page)).roles).toEqual(before.roles)
-  await builder.getByTestId("workflow-task-prepare").click()
-  await page.getByTestId("workflow-builder-details").getByRole("combobox", { name: "Team", exact: true }).selectOption(finance)
-  saved = await save(page)
-  expect(saved.milestoneGraph!.teamBranches.find(item => item.id === "before-day")?.teamId).toBe(finance)
-  expect(saved.teamMap!.stepTeams.prepare).toBe(finance)
-})
-
-test("every real node keeps its identity through Details, cross-branch mouse or touch movement, Undo and reload", async ({ page, isMobile }) => {
-  const { builder } = await fixture(page, true)
-  for (const key of ["prepare", "shared", "between", "after"]) {
-    await builder.getByTestId(`workflow-task-${key}`).click()
-    await page.getByLabel("Task name", { exact: true }).fill(`Edited ${key}`)
-    await page.getByTestId("workflow-builder-details").getByRole("textbox", { name: "Details", exact: true }).fill(`Saved ${key} instructions`)
-    await closeRail(page)
-  }
-  const original = await save(page)
-  await dragToBranch(page, "prepare", "empty-parallel", isMobile)
-  await expect.poll(async () => (await current(page)).draft?.milestoneGraph?.teamBranches.find(branch => branch.id === "empty-parallel")?.stepIds).toEqual(["prepare"])
-  const changed = await save(page)
-  expect(changed.steps.map(step => ({ key: step.key, title: step.title, why: step.why, ownerRoleId: step.ownerRoleId, estDays: step.estDays }))).toEqual(original.steps.map(step => ({ key: step.key, title: step.title, why: step.why, ownerRoleId: step.ownerRoleId, estDays: step.estDays })))
-  expect(changed.milestoneGraph!.taskAnchors).toEqual(original.milestoneGraph!.taskAnchors)
-  await builder.getByRole("button", { name: "Undo edit", exact: true }).click()
-  expect((await save(page)).milestoneGraph).toEqual(original.milestoneGraph)
-  await page.reload(); await open(page, ID)
-  for (const key of ["prepare", "shared", "between", "after"]) {
-    await builder.getByTestId(`workflow-task-${key}`).click()
-    await expect(page.getByLabel("Task name", { exact: true })).toHaveValue(`Edited ${key}`)
-    await expect(page.getByTestId("workflow-builder-details").getByRole("textbox", { name: "Details", exact: true })).toHaveValue(`Saved ${key} instructions`)
-    await closeRail(page)
-  }
-  expect(await noOverflow(page)).toBeLessThanOrEqual(1)
-})
-
-test("cleared branch teams remain unassigned through new tasks and role-team application stays consistent", async ({ page }) => {
-  const { builder, before } = await fixture(page)
-  await (await openBranch(page, "before-day")).getByRole("combobox", { name: "Team", exact: true }).selectOption("")
-  let saved = await save(page)
-  expect(saved.milestoneGraph!.teamBranches.find(branch => branch.id === "before-day")?.teamId).toBe("")
-  expect(Object.hasOwn(saved.teamMap!.stepTeams, "prepare")).toBe(false)
-  await builder.getByTestId("workflow-segment-before-day").getByRole("button", { name: "Add task to Choose team branch", exact: true }).click()
+  await openMenu(page, "Workflow actions", "New workflow")
+  await page.getByLabel("Workflow name", { exact: true }).fill("Three event dates")
+  const duration = builder.getByRole("group", { name: "Usually lasts", exact: true })
+  expect(await duration.getByRole("button").allTextContents()).toEqual(["1 day", "2 days", "3 days"])
+  await duration.getByRole("button", { name: "3 days", exact: true }).click()
+  await builder.getByRole("button", { name: "Edit deadline group Day 3", exact: true }).click()
+  const details = page.getByTestId("workflow-builder-details")
+  await expect(details).toContainText("fixed date")
+  await expect(details.getByRole("button", { name: "Delete group" })).toHaveCount(0)
+  await closeRail(page)
+  await builder.getByRole("button", { name: "Add task for Operations, Day 3", exact: true }).click()
   await expect(page.getByLabel("Task name", { exact: true })).toHaveValue("New task")
-  await expect(page.getByTestId("workflow-builder-details").getByRole("combobox", { name: "Team", exact: true })).toHaveValue("")
-  saved = await save(page)
-  const branch = saved.milestoneGraph!.teamBranches.find(branch => branch.id === "before-day")!
-  expect(branch.stepIds).toHaveLength(2)
-  expect(branch.stepIds.every(key => !Object.hasOwn(saved.teamMap!.stepTeams, key))).toBe(true)
-  await openMenu(page, "Versions", "Apply role teams")
-  saved = await save(page)
-  for (const branch of saved.milestoneGraph!.teamBranches) for (const key of branch.stepIds) {
-    if (branch.teamId) expect(saved.teamMap!.stepTeams[key]).toBe(branch.teamId)
-    else expect(Object.hasOwn(saved.teamMap!.stepTeams, key)).toBe(false)
-  }
-  expect((await read(page)).org.workflowTeams).toEqual(before.org.workflowTeams)
-  await page.reload(); await open(page, ID)
-  expect((await save(page)).milestoneGraph).toEqual(saved.milestoneGraph)
+  await page.getByLabel("Task name", { exact: true }).fill("Close the registration desk")
+  const long = await save(page)
+  const key = long.steps[0].key
+  expect(long.milestoneGraph!.eventDays.map(day => day.offsetDays)).toEqual([0, 1, 2])
+  expect(long.milestoneGraph!.taskAnchors[key].eventDayId).toBe("__event3__")
+  await builder.getByRole("button", { name: "Lanes", exact: true }).click()
+  await expect(builder.getByTestId("workflow-deadline-station-__event3__")).toBeVisible()
+  await duration.getByRole("button", { name: "2 days", exact: true }).click()
+  const confirm = page.getByRole("dialog", { name: "Change event length" })
+  await expect(confirm).toContainText("1 task deadline moves")
+  await confirm.getByRole("button", { name: "Cancel" }).click()
+  await expect(builder.getByTestId("workflow-deadline-station-__event3__")).toBeVisible()
+  await duration.getByRole("button", { name: "2 days", exact: true }).click()
+  await confirm.getByRole("button", { name: "Change length" }).click()
+  expect((await save(page)).milestoneGraph!.taskAnchors[key].eventDayId).toBe("__event2__")
+  await builder.getByRole("button", { name: "Undo edit", exact: true }).click()
+  expect((await save(page)).milestoneGraph).toEqual(long.milestoneGraph)
+})
+
+test("opening a legacy template displays fixed days without writing its exact dates, routes or dependencies", async ({ page }) => {
+  const { builder } = await fixture(page)
+  const before = await current(page)
+  await expect(builder.getByTestId("workflow-task-between")).toBeVisible()
+  await expect(builder.getByRole("button", { name: "Edit deadline group Day 2", exact: true })).toBeVisible()
+  await builder.getByRole("button", { name: "Lanes", exact: true }).click()
+  await expect(builder.getByTestId("workflow-deadline-station-__event2__")).toBeVisible()
+  expect(await current(page)).toEqual(before)
+  await page.reload()
+  await open(page, ID)
+  expect(await current(page)).toEqual(before)
 })
 
 test("saved two-day workflows open actual Plan tasks while day stations remain fixed, read-only dates", async ({ page }) => {
@@ -212,7 +136,8 @@ test("saved two-day workflows open actual Plan tasks while day stations remain f
   expect(Object.fromEntries(tasks.map(node => [node.stepKey, node.clubDeadline]))).toEqual({ prepare: "2027-04-13", shared: "2027-04-15", between: "2027-04-16", after: "2027-04-19" })
   expect(tasks.some(node => ["__start__", "__end__", "__event__", "__event2__"].includes(node.stepKey ?? ""))).toBe(false)
   await expect(page.getByTestId("milestone-execution-chart")).toBeVisible()
-  await expect(page.getByTestId("flow-chart").locator("button.m-dot")).toHaveCount(4)
+  await expandRunWorkflow(page)
+  await expect(page.getByTestId("deadline-execution-view").locator("[data-testid^='flow-node-']")).toHaveCount(4)
   await expect(page.getByTestId("flow-event-day-2")).toContainText("Apr 17")
   await page.getByTestId("flow-event-day-2").click()
   const station = page.getByTestId("execution-milestone-details")
@@ -230,7 +155,8 @@ test("saved two-day workflows open actual Plan tasks while day stations remain f
   expect(state.nodes.find(node => node.id === shared.id)?.status).toBe("waiting")
   await expect(page.getByTestId("flow-event-day-2")).toContainText("Apr 17")
   await page.reload(); await closeRail(page)
-  await page.getByTestId("flow-chart").scrollIntoViewIfNeeded()
+  await expandRunWorkflow(page)
+  await page.getByTestId("flow-node-shared").scrollIntoViewIfNeeded()
   await expect(page.getByTestId("flow-node-shared")).toBeInViewport()
   await expect(page.getByTestId("flow-event-day-2")).toContainText("Apr 17")
   const reminders = before.reminderRuntime?.deliveries ?? []
@@ -243,24 +169,25 @@ test("one/two-day authoring and actual execution remain accessible in both theme
   const { builder } = await fixture(page)
   for (const colorScheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme })
-    await builder.getByTestId("workflow-event-day-1").focus()
-    await builder.getByTestId("workflow-event-day-1").press("Enter")
-    await expect(page.getByLabel("Event day name", { exact: true })).toBeVisible()
+    const day = builder.getByRole("button", { name: "Edit deadline group Day 1", exact: true })
+    await day.focus()
+    await day.press("Enter")
+    await expect(page.getByTestId("workflow-builder-details")).toContainText("fixed date")
     await closeRail(page)
     expect(await noOverflow(page)).toBeLessThanOrEqual(1)
     const axe = await new AxeBuilder({ page }).include("[data-testid='workflow-template-editor']").withTags(["wcag2a", "wcag2aa"]).analyze()
     expect(axe.violations.filter(issue => ["serious", "critical"].includes(issue.impact ?? ""))).toEqual([])
     await page.screenshot({ path: info.outputPath(`milestone-editor-${colorScheme}.png`), fullPage: false })
-    await builder.locator(".wfx-scroll").screenshot({ path: info.outputPath(`milestone-editor-${colorScheme}-canvas.png`) })
+    await builder.getByTestId("wfdv-milestone").screenshot({ path: info.outputPath(`milestone-editor-${colorScheme}-groups.png`) })
   }
   const template = await publish(page)
   await createEvent(page, template, "Readable two-day execution")
-  const tones = await page.getByTestId("milestone-execution-branch").evaluateAll(branches => branches.map(branch => [...branch.classList].find(name => name.startsWith("wfx-tone-"))))
+  const tones = await page.locator("[data-testid^='execution-block-']").evaluateAll(blocks => blocks.map(block => [...block.classList].find(name => name.startsWith("wfx-tone-"))))
   expect(new Set(tones).size).toBe(1)
   const axe = await new AxeBuilder({ page }).include("[data-testid='milestone-execution-chart']").withTags(["wcag2a", "wcag2aa"]).analyze()
   expect(axe.violations.filter(issue => ["serious", "critical"].includes(issue.impact ?? ""))).toEqual([])
   expect(await noOverflow(page)).toBeLessThanOrEqual(1)
-  await page.getByTestId("flow-chart").scrollIntoViewIfNeeded()
-  await page.getByTestId("flow-chart").screenshot({ path: info.outputPath("milestone-plan-dark-canvas.png") })
+  await page.getByTestId("deadline-execution-view").scrollIntoViewIfNeeded()
+  await page.getByTestId("deadline-execution-view").screenshot({ path: info.outputPath("milestone-plan-dark-canvas.png") })
   await page.screenshot({ path: info.outputPath("milestone-plan-dark.png"), fullPage: false })
 })

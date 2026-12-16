@@ -39,7 +39,7 @@ export async function readDocumentFile(file: File): Promise<string> {
 /** Hide emails and phone numbers, refuse documents that contain credentials, and fingerprint the result. */
 export async function documentSource(text: string, fileName: string) {
   const clean = text.replace(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi, "[contact redacted]").replace(/\b(?:\+?1[ .-]?)?\(?\d{3}\)?[ .-]\d{3}[ .-]\d{4}\b/g, "[phone redacted]")
-  if (/(?:api[_ -]?key|password|secret)\s*[:=]\s*\S+/i.test(clean)) throw new Error("Remove credentials before uploading this fictional document.")
+  if (/(?:api[_ -]?key|password|secret)\s*[:=]\s*\S+/i.test(clean)) throw new Error("Remove credentials before uploading this document.")
   let checksum = ""
   try { checksum = [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(clean)))].map(n => n.toString(16).padStart(2, "0")).join("") } catch { /* fingerprint is optional */ }
   return { fileName, text: clean, checksum: checksum || `${clean.length}-${fileName}`, uploadedAt: new Date().toISOString() }

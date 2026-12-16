@@ -7,6 +7,7 @@ import { seedDemo } from "../data/seed"
 import type { DemoState } from "../data/types"
 import { invitationEmailProblem, type HandoffAction } from "../data/handoff"
 import HandoverRolePage from "../pages/handover/RolePage"
+import { ServerSessionContext } from "../server/session"
 
 /**
  * Juanxi 2026-12-01: naming a new person as the next officer takes their email too, and the lead invites them with the club's join
@@ -21,9 +22,9 @@ const rolePage = (initial: DemoState) => render(<MemoryRouter initialEntries={["
 afterEach(cleanup)
 
 describe("naming a new person with an email", () => {
-  it("keeps the email given (trimmed, lower case); without one, a fictional example.org address as before", () => {
+  it("keeps the email given (trimmed, lower case); without one, no email until they join", () => {
     expect(taylor(name(fresh(), "  Taylor.Example@Example.ORG "))?.email).toBe("taylor.example@example.org")
-    expect(taylor(name(fresh()))?.email).toMatch(/@example\.org$/)
+    expect(taylor(name(fresh()))?.email).toBe("")
   })
   it("refuses an email that is not one, or that someone in the club already uses", () => {
     const s = fresh()
@@ -43,9 +44,11 @@ describe("naming a new person with an email", () => {
 })
 
 describe("the invite action", () => {
-  it("only the lead can report the day they sent the invitation", () => {
+  it("only someone who manages the handover can record the day the invitation went out (2026-12-12)", () => {
     const s = name(fresh(), "taylor@example.org")
-    expect(act(as(s, "maya"), { kind: "invite", roleId: "r-fin" })).toEqual(as(s, "maya"))
+    expect(act(as(s, "sam"), { kind: "invite", roleId: "r-fin" })).toEqual(as(s, "sam"))
+    // The outgoing Treasurer manages their own role's handover.
+    expect(taylor(act(as(s, "maya"), { kind: "invite", roleId: "r-fin" }))?.invitationConfirmedOn).toBe(s.today)
     const sent = act(s, { kind: "invite", roleId: "r-fin" })
     expect(taylor(sent)?.invitationConfirmedOn).toBe(s.today)
     expect(taylor(sent)?.invitedOn).toBeUndefined()
@@ -87,6 +90,17 @@ describe("the role page", () => {
     expect(within(panel).getByTestId("invite-status").textContent).toMatch(/^You reported sending the invitation on /)
     expect(within(panel).getByRole("link", { name: "Open Gmail draft" })).toBeTruthy()
   })
+  it("on the server the invitation is a real join link: no demo or browser wording, and the note says who can use it", () => {
+    const s = name(fresh(), "taylor@example.org")
+    render(<MemoryRouter initialEntries={["/handoff/r-fin"]}><ServerSessionContext.Provider value={{ email: "alex@example.org", menu: null }}><StoreProvider initial={s}><RailProvider><main><HandoverRolePage roleId="r-fin" /></main></RailProvider></StoreProvider></ServerSessionContext.Provider></MemoryRouter>)
+    const panel = screen.getByTestId("handover-invite")
+    const body = new URL(within(panel).getByRole("link", { name: "Open Gmail draft" }).getAttribute("href")!).searchParams.get("body")!
+    expect(body).toContain(`Here is your link to join ${s.org.name} on Platypus as the next Treasurer.`)
+    expect(body).toMatch(/#\/join\?invite=[^&\s]+&person=incoming%3A/)
+    expect(body).not.toMatch(/demo|browser/i)
+    expect(panel.textContent).toContain(`Anyone with this link can join ${s.org.name}. Send it only to Taylor.`)
+    expect(panel.textContent).not.toMatch(/demo|browser/i)
+  })
   it("keeps a legacy Gmail draft date without treating it as confirmation", () => {
     const s = name(fresh(), "taylor@example.org")
     taylor(s)!.invitedOn = s.today
@@ -94,12 +108,12 @@ describe("the role page", () => {
     const panel = screen.getByTestId("handover-invite")
     expect(within(panel).getByTestId("invite-status").textContent).toMatch(/^Gmail draft requested on .+\. Delivery is unconfirmed\./)
   })
-  it("no invitation for someone already in the club, for the outgoing officer, or once they have joined", () => {
+  it("no invitation for someone already in the club, for an officer outside the role's line, or once they have joined", () => {
     const { unmount } = rolePage(act(fresh(), { kind: "setIncoming", roleId: "r-fin", successor: { kind: "existing", personId: "sam" } }))
     expect(screen.queryByTestId("handover-invite")).toBeNull()
     unmount()
     const s = name(fresh(), "taylor@example.org")
-    const second = rolePage(as(s, "maya"))
+    const second = rolePage(as(s, "sam"))
     expect(screen.queryByTestId("handover-invite")).toBeNull()
     second.unmount()
     const joined = { ...s, people: s.people.map(p => p.id === taylor(s)!.id ? { ...p, setupCompletedOn: s.today } : p) }

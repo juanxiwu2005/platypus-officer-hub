@@ -14,7 +14,6 @@ import { CHAPTERS, REQUIRED_READING } from "../data/learning/content"
 import { REQUIRED_CARD } from "../data/learning/progress"
 import type { DemoState, Role } from "../data/types"
 import { HandoverHomeEntry } from "../pages/handover/HandoverHomeEntry"
-import { installUiCapture, type UiEvent } from "../lib/uiLog"
 
 /**
  * HP W2, the lead's handover card on the Reminders home (docs/feedback-fix/HANDOFF_PLACEMENT_CONTRACT.md §4): the entry gate,
@@ -212,7 +211,6 @@ describe("the lead card", () => {
     expect(all).toHaveLength(1)
     expect(all[0].textContent).toBe("All handovers (2 more)")
     expect(all[0].getAttribute("href")).toBe("/handoff")
-    expect(all[0].getAttribute("data-log-name")).toBe("handover-card-all")
     expect(within(el).queryByText(/^and \d+ more$/)).toBeNull()
   })
 })
@@ -252,44 +250,6 @@ describe("switching the viewer (View as)", () => {
   })
 })
 
-describe("the interaction log", () => {
-  /** Club-typed role names: the log must never record them. */
-  const secret = (s: DemoState): DemoState => ({ ...s, roles: s.roles.map(r => ({ ...r, displayName: `${r.displayName} SECRET` })) })
-  const clicks = async (state: DemoState, press: (el: HTMLElement) => HTMLElement[]) => {
-    mount(secret(state))
-    const el = await card()
-    const got: UiEvent[] = []
-    const stop = installUiCapture(document, e => got.push(e), { trustedOnly: false })
-    try { for (const target of press(el)) fireEvent.click(target) } finally { stop() }
-    return got.filter(e => e.type === "ui.click").map(e => e.payload)
-  }
-
-  it("Name… and All handovers log fixed names, never the role's name", async () => {
-    const logged = await clicks(base(), el => [within(el).getByRole("link", { name: "Name… the next Treasurer SECRET" }), within(el).getByRole("link", { name: "All handovers" })])
-    expect(logged.map(p => p.name)).toEqual(["handover-card-name", "handover-card-all"])
-    expect(logged.map(p => p.to)).toEqual(["/handoff/r-fin", "/handoff"])
-    expect(JSON.stringify(logged)).not.toMatch(/SECRET/)
-  })
-
-  it("We talked and Confirm the handover log fixed names", async () => {
-    const met = await clicks(jordanNext(true), el => [within(el).getByRole("button", { name: "We talked: Treasurer SECRET" })])
-    expect(met.map(p => p.name)).toEqual(["handover-card-met"])
-    cleanup()
-    const confirmed = await clicks(jordanNext(true, { presidentOn: "2026-10-20", incomingOn: "2026-10-21" }), el => [within(el).getByRole("button", { name: "Confirm the handover: Treasurer SECRET" })])
-    expect(confirmed.map(p => p.name)).toEqual(["handover-card-confirm"])
-    expect(JSON.stringify([...met, ...confirmed])).not.toMatch(/SECRET/)
-  })
-
-  it("the next officer's Continue logs a fixed name too", async () => {
-    mount(secret({ ...jordanNext(false), viewerId: "jordan" }))
-    const go = within(await screen.findByTestId("handover-home-card")).getByRole("link", { name: "Continue your Treasurer SECRET handover" })
-    const got: UiEvent[] = []
-    const stop = installUiCapture(document, e => got.push(e), { trustedOnly: false })
-    try { fireEvent.click(go) } finally { stop() }
-    expect(got.map(e => e.payload.name)).toEqual(["handover-card-continue"])
-  })
-})
-
 describe("outside a handover", () => {
   it("with no handover started (no open record), the president gets no card", async () => {
     mount({ ...seedDemo(), handoff: null, handoffRoles: [], viewerId: "alex" })
@@ -298,20 +258,16 @@ describe("outside a handover", () => {
   })
 })
 
-describe("a next officer who also leads", () => {
-  it("sees the next-officer card first, then the lead card with one thing (singular)", async () => {
+describe("a next officer who also holds a role", () => {
+  it("a vice president named next officer gets only their own card: since 2026-12-12 only the president leads", async () => {
     const s = base()
-    // Priya as vice president leads the President role's handover, and is named the next Treasurer.
+    // Priya as vice president no longer leads the President role's handover; she is named the next Treasurer.
     const roles = s.roles.map(r => r.id === "r-sec" ? { ...r, fn: "vice_president" as const } : r)
-    // Every other role is handed over already, so the President role is Priya's one lead step.
     mount({ ...s, roles, viewerId: "priya", handoffRoles: s.handoffRoles.map(h => h.roleId === "r-fin" ? { ...fin(s), incomingId: "priya" } : h.roleId === "r-pres" ? h : { ...h, completed: true }) })
-    const lead = await card()
-    const next = screen.getByTestId("handover-home-card")
+    const next = await screen.findByTestId("handover-home-card")
     expect(next.textContent).toBe("You are taking over Treasurer · Step 2 of 5Continue")
-    expect(next.compareDocumentPosition(lead) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    expect(within(lead).getByRole("heading", { level: 2 }).textContent).toBe("Handover · 1 thing for you")
-    expect(rowsOf(lead).map(r => r.querySelector(".hp-home-role")!.textContent)).toEqual(["President"])
-    expect(within(lead).getByRole("link", { name: "Name… the next President" }).getAttribute("href")).toBe("/handoff/r-pres")
+    await new Promise(r => setTimeout(r, 50))
+    expect(screen.queryByTestId("handover-lead-card")).toBeNull()
   })
 
   it("a next officer without lead steps keeps only their own card", async () => {

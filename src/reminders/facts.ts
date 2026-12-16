@@ -1,10 +1,12 @@
 import { inactiveEventIds, onInactiveEvent } from "../data/eventLifecycle"
 import type { DemoState, Event, Node } from "../data/types"
-import { canLead, isOfficer } from "../data/permissions"
-import { isLead } from "../data/capabilities"
+import { isOfficer } from "../data/permissions"
+import { can, isLead } from "../data/capabilities"
+import { latestStartWithExtraDays, personalDelay, reminderRulesOf } from "./timing"
+import { clubTaskDueDays, effectiveReminderMode, reminderTimelineOf, weeklyReminderEmailLimit } from "../data/settingsDefaults"
 import { fmtShort, fromISO, toISO } from "../lib/dates"
 import { taskActionLink } from "./actionLinks"
-import type { ReminderDelivery, ReminderInput, ReminderPerson, ReminderRuntime, ReminderTaskFacts } from "./contracts"
+import type { ReminderDelivery, ReminderInput, ReminderPerson, ReminderRuntime, ReminderStagePlan, ReminderTaskFacts } from "./contracts"
 
 const text = (value: string) => value.trim().replace(/\s+/g, " ")
 const sentence = (value: string) => /[.!?]$/.test(value) ? value : `${value}.`
@@ -65,11 +67,19 @@ function importance(state: DemoState, node: Node, event: Event | undefined): str
 }
 
 /** Facts for rules, mail and task pages. */
-export function buildReminderFacts(state: DemoState, nodeId: string): ReminderTaskFacts | null {
+export function buildReminderFacts(state: DemoState, nodeId: string, realEmail = state.memberSnapshot === true): ReminderTaskFacts | null {
   const node = state.nodes.find(n => n.id === nodeId)
   if (!node) return null
   const event = state.events.find(e => e.id === node.eventId)
   // Campus routing does not apply to off-campus venues.
+  const person = state.people.find(p => p.id === node.ownerId)
+  const personalStart = realEmail || person?.latestStartExtraWorkdays !== undefined
+  const delay = personalStart ? 0 : personalDelay(person?.latestStartReminderDelay)
+  const createdOn = node.createdOn ?? event?.createdOn ?? node.assignedOn ?? null
+  const estimate = Math.max(0, node.estDays)
+  const extraDays = person?.latestStartExtraWorkdays ?? 0
+  const derivedStart = personalStart && node.clubDeadline ? latestStartWithExtraDays(node.clubDeadline, estimate, extraDays) : null
+  const startOn = derivedStart && createdOn && derivedStart < createdOn ? createdOn : derivedStart ?? node.latestStart
   const actionLink = node.stepKey === "venue" && event?.venue === "offcampus" ? null : taskActionLink(node)
   return {
     nodeId: node.id,
@@ -84,12 +94,14 @@ export function buildReminderFacts(state: DemoState, nodeId: string): ReminderTa
     ownerVersion: node.ownerVersion ?? 0,
     status: node.status,
     due: node.clubDeadline,
-    startOn: node.latestStart,
+    startOn,
+    startDelay: delay,
+    createdOn: realEmail ? createdOn : node.createdOn ?? null,
     waitingOn: node.waitingOn,
     waitingOnPersonId: node.waitingOnPersonId ?? null,
     actionLink,
     source: node.source,
-    planKey: JSON.stringify([node.id, node.ownerId, node.ownerVersion ?? 0, node.clubDeadline, node.latestStart]),
+    planKey: JSON.stringify([node.id, node.ownerId, node.ownerVersion ?? 0, node.clubDeadline, startOn, ...(delay ? [delay] : [])]),
   }
 }
 
@@ -110,24 +122,35 @@ export function reminderPeople(state: DemoState): ReminderPerson[] {
  * email is prepared by nobody, so it has no sign-off; the app never signs one with a name it guessed.
  */
 export function reminderSenderName(state: DemoState, via?: ReminderDelivery["via"]): string | null {
-  if (via === "automatic" || !canLead(state)) return null
+  if (via === "automatic" || !can(state, "reminders.edit")) return null
   return state.people.find(p => p.id === state.viewerId)?.name ?? null
 }
 
+/** The club's reminder timeline as the engine reads it (DECISIONS §7b): the start reminder's offset is the task length. */
+export function reminderStagePlan(state: Pick<DemoState, "org">, realEmail = false): ReminderStagePlan {
+  const t = reminderTimelineOf(state.org.settings)
+  return { rules: reminderRulesOf(state.org.settings, realEmail), startDays: clubTaskDueDays(state.org.settings), nudgeDays: t.nudgeDays, overdueDays: t.overdueDays,
+    on: { start: t.stages.start, nudge: t.stages.nudge, club: t.stages.club, over: t.stages.over } }
+}
+
 /** Adapt facts without effects or runtime changes. */
-export function buildReminderInput(state: DemoState, runtime: ReminderRuntime): ReminderInput {
+export function buildReminderInput(state: DemoState, runtime: ReminderRuntime, realEmail = state.memberSnapshot === true): ReminderInput {
   const inactive = inactiveEventIds(state)
   return {
     today: state.today,
-    mode: state.org.settings.reminderMode ?? null,
+    realEmail,
+    weeklyReminderEmailLimit: weeklyReminderEmailLimit(state.org.settings),
+    mode: effectiveReminderMode(state.org.settings),
+    stages: reminderStagePlan(state, realEmail),
+    // Kept in step with the stage switches; it still limits the reminders about one waiting request.
     maxPerTask: state.org.settings.maxRemindersPerTask,
     people: reminderPeople(state),
     // A cancelled or archived event's tasks get no reminders (Events design A v2, 2026-12-02); their history is kept.
     tasks: state.nodes.flatMap(node => {
       if (onInactiveEvent(state, node, inactive)) return []
-      const facts = buildReminderFacts(state, node.id)
+      const facts = buildReminderFacts(state, node.id, realEmail)
       return facts ? [facts] : []
     }),
-    runtime,
+    runtime: realEmail ? { ...runtime, deliveries: runtime.deliveries.filter(delivery => delivery.outcome !== "simulated") } : runtime,
   }
 }

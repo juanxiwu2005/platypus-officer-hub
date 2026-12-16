@@ -1,6 +1,7 @@
 import type { Person, Role } from "../data/types"
 import { DUTY_TEMPLATES, MAX_DUTIES, MAX_ROLES, fnForRole, orderRoles, slug } from "../data/structure"
 import { stripDates } from "./chatCards"
+import { withUntrustedDataRule } from "./aiPrompts"
 
 /**
  * Reading a club constitution (M4). The browser extracts the text and, when the president presses Continue, sends only that
@@ -23,7 +24,7 @@ Remember: JSON only.`
  * The browser puts each position's duties on that position. If duties fail, standard duties fill in.
  * There are no departments: work is shared out by role, and the AI reads every role's duties when it does.
  */
-export const CONSTITUTION_STRUCTURE_SYSTEM = `You read the constitution of a student club for Platypus, the club's chief-of-staff assistant, and describe how the club is organised.
+export const CONSTITUTION_STRUCTURE_SYSTEM = withUntrustedDataRule(`You read the constitution of a student club for Platypus, the club's chief-of-staff assistant, and describe how the club is organised.
 Input JSON: {"text": "<the constitution, plain text>"}.
 
 Find:
@@ -35,16 +36,16 @@ Keep every string short. Do not write duties.
 
 Reply with JSON only: {"mission":null,"roles":[{"title":"","reportsTo":null,"isAdvisor":false}],"notes":[""]}
 
-${SHARED_RULES}`
+${SHARED_RULES}`)
 
-export const CONSTITUTION_DUTIES_SYSTEM = `You read the constitution of a student club for Platypus, the club's chief-of-staff assistant, and say what a few named positions are responsible for.
+export const CONSTITUTION_DUTIES_SYSTEM = withUntrustedDataRule(`You read the constitution of a student club for Platypus, the club's chief-of-staff assistant, and say what a few named positions are responsible for.
 Input JSON: {"text": "<the constitution, plain text>", "items": [{"name": "<exact position title>"}]}.
 
 For each item give duties: one or two short sentences copied or condensed from the text, starting with a verb ("Plans the weekly events and books venues."). Leave duties as an empty string when the text says nothing about it. Return every item once, with its exact name.
 
 Reply with JSON only: {"items":[{"name":"","duties":""}]}
 
-${SHARED_RULES}`
+${SHARED_RULES}`)
 
 /** The duties request names at most this many positions, so each answer is short enough to finish in time. */
 export const DUTY_BATCH = 6
@@ -82,6 +83,24 @@ export function relevantExcerpt(text: string, max = 24_000): string {
   return parts.filter(p => keep.has(p.i)).map(p => p.t).join("\n\n") || text.slice(0, max)
 }
 
+/** A signature line at the end of a constitution: "Alex Doe, Finance Intern 10/2/26" (a name, a comma, a title, a date). */
+export const isSignatureLine = (line: string) => /^[A-Z][\p{L}'\u2019.-]+(?:\s+[A-Z][\p{L}'\u2019.-]+){1,3},\s*[^,]{2,80}?\s+\d{1,2}\/\d{1,2}\/\d{2,4}$/u.test(line.trim())
+
+/**
+ * The text one reading request carries: the relevant excerpt, at most `maxChars` characters (the server reads no more than its
+ * default excerpt anyway) and small enough in bytes for the server to accept the request (readJSON in constitution.mts allows
+ * 64,000 bytes). Text outside ASCII takes two to four bytes a character, so a constitution in Chinese, for example, is cut further.
+ */
+export const REQUEST_TEXT_BYTES = 56_000
+export function requestExcerpt(text: string, maxChars = 24_000, maxBytes = REQUEST_TEXT_BYTES): string {
+  // Signature lines carry officers' names and nothing about the positions, so they are not sent.
+  const body = text.split("\n").filter(line => !isSignatureLine(line)).join("\n")
+  const bytes = (t: string) => new TextEncoder().encode(JSON.stringify(t)).length
+  let max = maxChars, out = relevantExcerpt(body, max)
+  for (let i = 0; i < 8 && bytes(out) > maxBytes; i++) { max = Math.floor(max * maxBytes / bytes(out) * 0.95); out = relevantExcerpt(body, max) }
+  return out
+}
+
 export interface ReadRole { title: string; reportsTo: string | null; duties: string; isAdvisor: boolean }
 export interface ConstitutionRead {
   mission: string | null
@@ -106,10 +125,12 @@ export function sanitizeRead(raw: unknown, source: ConstitutionRead["source"] = 
     seen.add(title.toLowerCase())
     return [{ title, reportsTo: text(x.reportsTo, 60) || null, duties: text(x.duties, MAX_DUTIES), isAdvisor: x.isAdvisor === true || /\b(advisor|adviser)\b/i.test(title) }]
   }).slice(0, MAX_ROLES)
-  const titles = new Set(roles.map(r => r.title.toLowerCase()))
+  // "reportsTo" names another role found here, matched without case or a leading "the" ("The President"); anything else becomes null.
+  const key = (t: string) => t.toLowerCase().replace(/^the\s+/, "")
+  const boss = (r: ReadRole) => r.reportsTo && key(r.reportsTo) !== key(r.title) ? roles.find(x => key(x.title) === key(r.reportsTo!))?.title ?? null : null
   return {
     mission: text(o.mission, 300) || null,
-    roles: roles.map(r => ({ ...r, reportsTo: r.reportsTo && titles.has(r.reportsTo.toLowerCase()) && r.reportsTo.toLowerCase() !== r.title.toLowerCase() ? roles.find(x => x.title.toLowerCase() === r.reportsTo!.toLowerCase())!.title : null })),
+    roles: roles.map(r => ({ ...r, reportsTo: boss(r) })),
     notes: (Array.isArray(o.notes) ? o.notes : []).slice(0, 4).map(n => text(n, 160)).filter(Boolean),
     source,
   }
@@ -127,7 +148,9 @@ function letteredDuties(source: string, title: string): string {
   const head = new RegExp(`^[ \\t\\f\\u200b]*(?:Section\\s+\\d+[\\s\\u200b.:-]*)?${esc}[ \\t\\f\\u200b]*$`, "im").exec(source)
   if (!head) return ""
   const body = source.slice(head.index + head[0].length).split(/\n[ \t\f\u200b]*(?:Section\s+\d+|Article\s+[IVXLC\d]+)\b/i)[0]
-  const items = [...body.matchAll(/^[ \t\f\u200b]*[A-H1-9][.)]\u200b?[ \t]+([^\n]+(?:\n(?![ \t\f\u200b]*[A-H1-9][.)])[ \t\f\u200b]+[^\n]+)*)/gm)].map(m => m[1].replace(/\s+/g, " ").trim().replace(/[.;]+$/, "")).filter(Boolean)
+  // An item goes on over the next lines when they are indented, or when its line stops mid-sentence (no . ; or : at the end):
+  // text taken from a PDF wraps a long item onto unindented lines ("... to promote the" / "organization.").
+  const items = [...body.matchAll(/^[ \t\f\u200b]*[A-H1-9][.)]\u200b?[ \t]+([^\n]+(?:\n(?![ \t\f\u200b]*(?:[A-H1-9][.)]|$))(?:[ \t\f\u200b]+|(?<![.;:][ \t\f\u200b]*\n))[^\n]+)*)/gm)].map(m => m[1].replace(/\s+/g, " ").trim().replace(/[.;]+$/, "")).filter(Boolean)
   return items.length ? text(items.slice(0, 3).join(". ") + ".", MAX_DUTIES) : ""
 }
 
@@ -142,7 +165,8 @@ export function readLocally(source: string): ConstitutionRead {
   const text0 = source.replace(/\r\n?/g, "\n")
   const sentences = text0.split(/(?<=[.!?])\s+|\n+/).map(s => s.trim()).filter(Boolean)
   const titles: string[] = []
-  for (const s of sentences) for (const m of s.matchAll(TITLE_RE)) {
+  // A signature line names who signed, not a position the text sets up.
+  for (const s of sentences) if (!isSignatureLine(s)) for (const m of s.matchAll(TITLE_RE)) {
     const t = m[0].replace(/\s+/g, " ").trim()
     if (!titles.some(x => x.toLowerCase() === t.toLowerCase())) titles.push(t)
   }

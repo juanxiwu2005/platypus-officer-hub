@@ -9,12 +9,12 @@ test("Settings has an Export my data button that downloads the data and the inte
   await closeRail(page)
   const before = await savedDemo(page)
   // do something so the log has a line to show
-  await page.getByTestId("demo-menu").click()
+  await page.getByTestId("test-tools").click()
   await page.getByTestId("clock-1").click()
   await expect(page.getByTestId("demo-date")).toHaveText(fmtLong(addDays(before.today, 1)))
-  await page.keyboard.press("Escape")   // the Demo menu floats over the page; on a phone the page now starts higher, under it
+  await page.keyboard.press("Escape")   // the Test dialog floats over the page; on a phone the page now starts higher, under it
   const after = await savedDemo(page)
-  await page.getByRole("button", { name: "My preferences" }).click()
+  await page.getByRole("button", { name: "My preferences", exact: true }).click()
   const [download] = await Promise.all([page.waitForEvent("download"), page.getByTestId("export-data").click()])
   expect(download.suggestedFilename()).toMatch(/^platypus-export-.*\.json$/)
   const file = JSON.parse(readFileSync((await download.path())!, "utf8"))
@@ -36,7 +36,7 @@ test("when the browser refuses to save, the page says so instead of staying sile
   await expect(page.getByTestId("storage-banner")).toHaveCount(0)
   await page.evaluate(() => { Storage.prototype.setItem = () => { throw new DOMException("full", "QuotaExceededError") } })
   await closeRail(page)
-  await page.getByTestId("demo-menu").click()
+  await page.getByTestId("test-tools").click()
   await page.getByTestId("clock-1").click()
   await expect(page.getByTestId("storage-banner")).toContainText("could not be saved")
   await expect(page.getByRole("button", { name: "Download my data" })).toBeVisible()

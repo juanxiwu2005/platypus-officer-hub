@@ -12,6 +12,7 @@
 | [Technical co-founder onboarding](TECHNICAL_COFOUNDER_ONBOARDING.md) | Architecture, responsibilities, access, and a proposed first month |
 | [Progress and decisions](PROGRESS.md) | Dated work, approvals, evidence, and unresolved issues |
 | [Product plan](PRODUCT_PLAN.md) | Approved product scope and staged roadmap; later dated decisions may supersede it |
+| [Settings redesign handoff](settings-redesign/README.md) | Preview 24 Settings review, Juanxi's 2026-12-05 decisions, and the HTML prototypes to build from |
 
 [English cleanup handoff and translation review limits](ENGLISH_CLEANUP_HANDOFF.md) · [GitHub language audit](GITHUB_LANGUAGE_AUDIT.md)
 

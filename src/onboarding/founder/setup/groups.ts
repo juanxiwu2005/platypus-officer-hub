@@ -1,16 +1,16 @@
 import type { Person, Role, RoleFunction, WorkflowTeam } from "../../../data/types"
 import type { ClubDraft } from "../../../data/settings"
 import { MAX_ROLES, newRole, presidentRole } from "../../../data/structure"
-import { WORKFLOW_PRESET_TEAMS } from "../../../data/workflowTeamDefaults"
+import { WORKFLOW_PRESET_TEAMS, defaultTeamFor } from "../../../data/workflowTeamDefaults"
 import { MAX_WORKFLOW_TEAMS, teamNameError } from "../../../data/workflowTeamSettings"
-import { setPersonName, treeOrderRoles } from "../team/rows"
+import { treeOrderRoles } from "../team/rows"
 import { onboardingCopy } from "../../copy"
 
 /**
  * Work groups and roles for the ob-7 founder setup (Juanxi, 2026-12-02). Everything here is pure so it can be tested without a page.
- * The groups are the organization's workflow teams (Settings → Roles & teams and Settings → Workflow use the same ones): the four preset
- * groups keep their stable IDs, so the standard event steps stay with Finance, Marketing and so on, and, as in Settings, they can be renamed
- * but not removed. Groups the president adds get new IDs and can be removed again. A role's group is stored explicitly ("" = no group);
+ * The groups are the organization's teams (Settings › People & teams edits the same ones later): the four preset groups keep their stable
+ * IDs, so the standard event steps stay with Finance, Marketing and so on, and in setup they can be renamed but not removed (Settings can
+ * delete one later, moving its tasks). Groups the president adds get new IDs and can be removed again. A role's group is stored explicitly ("" = no group);
  * advisors are never in a group.
  */
 const c = onboardingCopy.founder.groups
@@ -21,13 +21,8 @@ export type SetupStart = "standard" | "constitution" | "solo"
 export const presetGroups = (): WorkflowTeam[] => WORKFLOW_PRESET_TEAMS.map(p => ({ id: p.id, name: p.name }))
 export const isPresetGroup = (id: string) => WORKFLOW_PRESET_TEAMS.some(p => p.id === id)
 
-/** Where a role starts: the preset group for its function (as Settings would place it), else no group. */
-const EXTRA: Partial<Record<RoleFunction, string>> = { outreach: "marketing", membership: "operations" }
-export function defaultGroup(fn: RoleFunction): string {
-  if (fn === "advisor") return ""
-  const key = WORKFLOW_PRESET_TEAMS.find(p => p.functions.includes(fn))?.key ?? EXTRA[fn]
-  return WORKFLOW_PRESET_TEAMS.find(p => p.key === key)?.id ?? ""
-}
+/** Where a role starts: the preset group for its function, else no group. The same default as Settings (defaultTeamFor, REVIEW §3). */
+export const defaultGroup = (fn: RoleFunction): string => defaultTeamFor({ fn }, presetGroups())
 
 /** The group a role is in now: its explicit choice if it has one and that group still exists, else its default. */
 export function groupOf(teams: readonly WorkflowTeam[], roleTeams: Readonly<Record<string, string>>, role: Role): string {
@@ -41,7 +36,7 @@ export function setupRoleTeams(teams: readonly WorkflowTeam[], roleTeams: Readon
   return Object.fromEntries(roles.filter(r => r.fn !== "advisor").map(r => [r.id, groupOf(teams, roleTeams, r)]))
 }
 
-/** Add a group named "New group", "New group 2"… Null at the limit Settings uses. */
+/** Add a group named "New team", "New team 2"… (the name Settings gives a new team). Null at the limit Settings uses. */
 export function addGroup(teams: readonly WorkflowTeam[]): { teams: WorkflowTeam[]; id: string } | null {
   if (teams.length >= MAX_WORKFLOW_TEAMS) return null
   const used = new Set(teams.map(t => t.name.trim().toLowerCase()))
@@ -91,18 +86,4 @@ export function addRoleUnder(roles: Role[], parentId: string | null): { roles: R
   const parent = roles.find(r => r.id === parentId) ?? presidentRole(roles) ?? null
   const role = newRole(title, parent?.id ?? null)
   return { roles: treeOrderRoles([...roles, role]), id: role.id }
-}
-
-/** Fictional names for "Use sample names" (study rule: fictional people only). Names already in use are skipped. */
-export const SAMPLE_NAMES = ["Jordan Lee", "Sam Patel", "Riley Chen", "Morgan Diaz", "Taylor Kim", "Casey Nguyen", "Jamie Park", "Avery Brooks", "Quinn Foster", "Drew Alvarez"]
-export function sampleNames(roles: Role[], people: Person[]): { roles: Role[]; people: Person[] } {
-  const used = new Set(people.map(p => p.name.trim().toLowerCase()))
-  const free = SAMPLE_NAMES.filter(n => !used.has(n.toLowerCase()))
-  let out = { roles, people }
-  for (const r of roles) {
-    if (!free.length) break
-    if (r.fn === "president" || out.people.some(p => p.id === r.holderId && p.name.trim())) continue
-    out = setPersonName(out.roles, out.people, r.id, free.shift()!)
-  }
-  return out
 }

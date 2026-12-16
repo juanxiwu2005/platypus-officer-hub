@@ -1,0 +1,391 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Settings · Permissions</title><link rel="stylesheet" href="../kit.css">
+<style>
+.saveline{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--good)}
+.saveline .link{color:var(--accent-ink)}
+.diffline{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;font-size:13px;color:var(--muted);min-height:20px}
+.diffline .dotk{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--warn)}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+/* Tighter section rhythm (DECISIONS 5b) */
+#pm.sec{gap:10px}
+#pm .lede{margin:-4px 0 0}
+#pm .callout{padding:8px 12px}
+
+/* Prototype-only aid: preview the page as the president or another officer */
+.proto-aid{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin:0 0 12px;padding:6px 10px;border:1px dashed var(--warn);border-radius:var(--r-md);background:var(--warn-soft);color:var(--warn);font-size:13px}
+.proto-aid b{font-weight:650}
+.proto-aid .seg{background:var(--surface)}
+.proto-aid .who{color:var(--muted)}
+
+/* Matrix */
+.mx{min-width:680px}
+.mx th.c,.mx td.c{text-align:center;padding:2px 4px;width:88px}
+.mx thead th.c{padding:6px 4px}
+.mx tbody th.rl{padding:2px 6px 2px 12px;height:36px}
+.mx thead th{vertical-align:bottom}
+.mx .rn{display:block;color:var(--ink);font-size:13px}
+.mx .rh{display:block;font-weight:400;font-size:12px;margin-top:2px}
+.mx th.open .rn{color:var(--muted);font-weight:500}
+.mx .rl{position:sticky;left:0;z-index:1;background:var(--surface);font-weight:500;min-width:250px;text-align:left}
+.mx thead .rl{background:var(--surface-2)}
+.mx .rl>div{display:flex;align-items:center;gap:4px;justify-content:space-between}
+.mx tr.grp th,.mx tr.grp td{background:var(--surface-2);font:600 13px/1.3 var(--sans);color:var(--ink);padding:6px 12px;height:auto}
+.mx tr.grp th{display:table-cell}
+.mx tr.grp.lockg th,.mx tr.grp.lockg td{color:var(--muted)}
+.mx tr.grp .gl{display:inline-flex;align-items:center;gap:6px}
+.mx tbody tr:not(.grp):hover td,.mx tbody tr:not(.grp):hover th{background:color-mix(in srgb,var(--surface-2) 55%,var(--surface))}
+.cell{position:relative;display:inline-grid;place-items:center;width:32px;height:32px;border-radius:8px;border:1px solid var(--control-line);background:var(--surface);color:var(--accent-ink);cursor:pointer;padding:0;transition:background var(--dur) var(--ease)}
+.cell:hover{background:var(--surface-2)}
+.cell[aria-pressed=true]{background:var(--accent-soft);border-color:var(--accent)}
+.cell[aria-disabled=true]{cursor:default;border-style:dashed;border-color:var(--line)}
+.cell[aria-disabled=true][aria-pressed=true]{border-style:solid;border-color:transparent;color:var(--accent-ink)}
+.cell.vp:not([aria-pressed=true]){border-color:color-mix(in srgb,var(--control-line) 60%,transparent)}
+/* Read-only (another officer): keep the on/off look, drop the affordance */
+.cell.ro,.cell.ro:hover{cursor:default;background:var(--surface)}
+.cell.ro[aria-disabled=true]{border-style:solid;border-color:var(--line)}
+.cell.ro[aria-pressed=true]{background:var(--accent-soft);border-color:transparent}
+.cell .dot,.dotm{position:absolute;top:2px;right:2px;width:7px;height:7px;border-radius:50%;background:var(--warn)}
+.dotm{position:static;display:inline-block;margin-left:4px}
+.ib{display:inline-grid;place-items:center;width:32px;height:32px;border:0;border-radius:8px;background:transparent;color:var(--muted);cursor:pointer;flex:none}
+.ib:hover{background:var(--surface-2);color:var(--ink)}
+.swrow{display:inline-flex;align-items:center;gap:10px;cursor:pointer}
+.foot{font-size:13px;color:var(--muted);margin:0}
+
+/* By role */
+.rchips{display:flex;flex-wrap:wrap;gap:6px}
+.rchips .pill{padding:0 6px;font-size:11px}
+.byrole{gap:10px}
+.byrole .stack{gap:8px}
+.lists{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));align-items:start}
+.lists .rows .srow,.tipsrow .srow{grid-template-columns:minmax(0,1fr) auto;padding:6px 12px}
+.sw input:disabled{cursor:default}
+.sw input:disabled+span{opacity:.55}
+.lists .t{display:flex;align-items:center;gap:2px;font-weight:500}
+.lk{display:inline-grid;place-items:center;width:40px;height:32px;color:var(--muted)}
+.empty{padding:14px;color:var(--muted);font-size:14px;background:var(--surface)}
+
+/* Drawer extras */
+.drawer h4{margin:0}
+.drawer p{margin:0}
+.drawer .rchips .chip[aria-disabled=true]{cursor:default;opacity:.85}
+@media (max-width:560px){
+  .mx .rl{min-width:170px}.sec-head .side{margin-left:0}
+  #pm.card{padding:14px}
+  .lists .rows .srow,.tipsrow .srow{padding:4px 10px;gap:4px 10px}
+  .lists .srow .d{font-size:12px}
+}
+</style></head>
+<body data-active="permissions" data-proto="Permissions">
+<template id="notes"><div class="cols">
+  <div><h3>Problems today</h3><ul>
+    <li class="bad">Only 1 of 14 rows can be changed (who can create events); the rest are hard-coded in the switch in <code>capabilities.ts</code>.</li>
+    <li class="bad">The two Playbook switches are in another tab and only the president can change them, yet the VP can change event-creation permission, so the two sets of rules are inconsistent.</li>
+    <li>"Reported answers" is actually about reports on AI answers, not the Playbook.</li>
+    <li>"Edit event budgets" links to the wrong page (People &amp; roles).</li>
+    <li>Many permissions are not listed at all: sending reminders, reassigning tasks, approving changes from Ask, undoing other people's changes, and more.</li>
+    <li>"Officer setup preview" is really just the invite link, and the name is hard to understand.</li>
+  </ul></div>
+  <div><h3>What this design changes</h3><ul>
+    <li class="ok">① Every cell is clickable; the president column is locked; cells that differ from the recommended settings show a small dot. Rows are about 36 px high, cells 32 px.</li>
+    <li class="ok">② View by role (mobile friendly): pick a role, see "Can do / Can't do", and toggle directly.</li>
+    <li class="ok">③ Playbook settings merge into Permissions; the Playbook settings page goes away.</li>
+    <li class="ok">④ President-only rights are gathered in one locked group. Changing permissions is not a row: it cannot be granted.</li>
+    <li class="ok">⑤ Click ⓘ on any row to see which pages it affects and who can do it now.</li>
+    <li class="ok">⑥ Only the president can change this page. Other officers see it read-only, with one line naming the president. Use "Preview as" (or View as in the top-bar Test popover) to see both.</li>
+    <li class="ok">⑦ Presets are gone. One line shows how many changes differ from recommended, with Reset to recommended (Undo in the toast).</li>
+  </ul></div>
+  <div><h3>Decided</h3><ul>
+    <li>Only the president changes permissions; the right is not grantable (§1.1).</li>
+    <li>No presets; keep only "Reset to recommended" (§5a, §11.2).</li>
+    <li>Tighter spacing: shorter rows, smaller gaps, less padding on phones (§5b).</li>
+  </ul></div>
+  <div><h3>Still open</h3><ul>
+    <li class="ask">Should the other President only rights (hand over seats, start over) ever be delegated to the VP?</li>
+    <li class="ask">Should "Review reported AI answers" live here, or next to Ask?</li>
+  </ul></div>
+  <div><h3>Engineering impact</h3><ul>
+    <li>Gate <code>setPermissions</code> / <code>saveSettings({permissions})</code> on the president seat in the reducer, not through <code>can()</code>, so nobody can grant it away.</li>
+    <li>Add <code>org.settings.permissions</code> (a list of roles stored per capability), migrated on load from the old fields <code>eventCreators</code> / <code>playbook.settings</code>.</li>
+    <li>All reducers switch to <code>can()</code> (today editSteps, workflow, onboarding and reminders use <code>canLead</code> directly, bypassing the settings).</li>
+    <li>The server runs the same reducer, so it takes effect automatically.</li>
+    <li>The AI context needs to give Ask a "what you can do" table.</li>
+    <li>Tests: <code>capabilities.test.ts</code>, <code>PermissionsSettings.test.tsx</code> and two e2e tests need changes.</li>
+  </ul></div>
+</div></template>
+
+<main id="content">
+  <div class="proto-aid" id="aid" role="group" aria-label="Prototype only: preview as"></div>
+  <section class="sec card" id="pm" aria-labelledby="pm-title">
+    <div class="sec-head">
+      <h2 id="pm-title">Permissions</h2>
+      <div class="side" id="side"></div>
+    </div>
+    <p class="lede">Each right belongs to a role, so it passes to whoever holds the role next.</p>
+    <div id="roline"></div>
+    <div class="diffline" id="diffline" aria-live="polite"></div>
+    <div id="view"></div>
+    <p class="foot">Every officer can always add and update their own tasks, ask Platypus, read the Playbook and change their own preferences.</p>
+  </section>
+</main>
+
+<div class="scrim" id="scrim"></div>
+<aside class="drawer" id="drawer" role="dialog" aria-modal="true" aria-labelledby="dr-title" inert>
+  <header><h3 id="dr-title">About</h3><span class="hint-dot" aria-hidden="true">5</span><button type="button" class="ib" id="dr-close" aria-label="Close"></button></header>
+  <div class="body" id="dr-body"></div>
+  <footer><button type="button" class="btn primary" id="dr-done">Done</button></footer>
+</aside>
+
+<script src="../kit.js"></script>
+<script>{
+const { icon, esc, $, $$, toast } = K
+const ROLES = [
+  { id: 'P', name: 'President', who: 'Alex Rivera' },
+  { id: 'VP', name: 'Vice president', who: null },
+  { id: 'T', name: 'Treasurer', who: 'Maya Chen' },
+  { id: 'E', name: 'Events lead', who: 'Jordan Patel' },
+  { id: 'S', name: 'Secretary', who: 'Priya Nair' },
+  { id: 'M', name: 'Marketing lead', who: 'Sam Okafor' },
+]
+const RN = Object.fromEntries(ROLES.map(r => [r.id, r]))
+const L = ['P', 'VP']
+const GROUPS = [
+  { id: 'events', name: 'Events', rights: [
+    { id: 'ev.create', label: 'Create, change and cancel events', rec: L, about: 'Add an event, move its date or venue, or cancel it.', where: ['Plan page', 'Event details', 'Ask'] },
+    { id: 'ev.tasks', label: "Edit an event's tasks", rec: ['P', 'VP', 'E'], about: "Add, remove or reorder the steps of one event's plan.", where: ['Event details', 'Reminders', 'Ask'] },
+    { id: 'ev.budget', label: 'Edit event budgets', rec: ['P', 'VP', 'T', 'E'], about: "Set and change the budget lines of an event.", where: ['Event details', 'Budget panel', 'Ask'] },
+  ]},
+  { id: 'money', name: 'Money', rights: [
+    { id: 'mo.funding', label: 'Move funding requests', rec: ['P', 'VP', 'T'], about: 'Move a funding request between Draft, Submitted, Approved and Paid.', where: ['Funding board', 'Event details', 'Ask'] },
+  ]},
+  { id: 'tasks', name: 'Tasks and reminders', rights: [
+    { id: 'tk.remind', label: 'Send reminders and reassign tasks', rec: L, about: "Nudge another officer about their task, or hand it to someone else.", where: ['Reminders', 'Team page', 'Ask'] },
+    { id: 'tk.approve', label: 'Approve changes Ask suggests', rec: L, about: "Accept or reject changes Ask proposes for the club, and undo other officers' changes.", where: ['Ask', 'Change history'] },
+  ]},
+  { id: 'setup', name: 'Club setup', rights: [
+    { id: 'cs.profile', label: 'Edit club profile and goals', rec: L, about: "Change the club's name, mission and semester goals.", where: ['Club profile', 'Ask'] },
+    { id: 'cs.people', label: 'Edit people, roles and teams', rec: L, about: 'Invite officers, give them a role and put them on a team.', where: ['People & teams', 'Team page'] },
+    { id: 'cs.workflow', label: 'Edit event workflows', rec: L, about: 'Change the step templates new events start from.', where: ['Event workflows', 'Plan page'] },
+    { id: 'cs.reminders', label: 'Edit reminder rules', rec: L, about: 'Change when and how Platypus reminds officers.', where: ['Reminders', 'Reminder emails'] },
+    { id: 'cs.handover', label: 'Edit new-officer handover', rec: L, about: 'Change the handover steps and the invite link new officers get.', where: ['New officers', 'Invite link'] },
+  ]},
+  { id: 'playbook', name: 'Playbook', hint: 3, rights: [
+    { id: 'pb.rules', label: 'Manage club rules', rec: L, about: 'Add, edit and retire the club rules in the Playbook.', where: ['Playbook', 'Ask'] },
+    { id: 'pb.reports', label: 'Review reported AI answers', rec: L, about: 'See answers from Ask that officers reported as wrong, and fix the source.', where: ['Ask', 'Playbook'] },
+  ]},
+  { id: 'pres', name: 'President only', locked: true, hint: 4, rights: [
+    { id: 'pr.seats', label: 'Make a role president, VP or treasurer', rec: ['P'], about: 'Hand over the president, vice president or treasurer seat.', where: ['People & teams', 'New officers'] },
+    { id: 'pr.reset', label: 'Start over or delete the club', rec: ['P'], about: "Clear the club's data or delete the club.", where: ['Club profile'] },
+  ]},
+]
+GROUPS.forEach(g => g.rights.forEach(r => { r.group = g }))
+const RIGHTS = GROUPS.flatMap(g => g.rights)
+const RB = Object.fromEntries(RIGHTS.map(r => [r.id, r]))
+const TIPS = { id: 'pb.tips', label: 'Officers can edit their own tips', about: 'Each officer can edit the tips they wrote for their role. When off, only people who manage club rules can.', where: ['Playbook', 'New officers'] }
+const EDITABLE = RIGHTS.filter(r => !r.group.locked)
+const ALL = ROLES.map(r => r.id)
+
+const recommended = () => ({ perms: Object.fromEntries(RIGHTS.map(r => [r.id, [...r.rec]])), tips: true })
+let state = recommended()
+let history = []
+let view = window.innerWidth < 640 ? 'role' : 'action'
+let role = 'T'
+let drawerId = null, opener = null
+// Who is looking. Only the president can change this page (DECISIONS 1.1); everyone else reads it.
+const PRES = RN.P.who
+const OTHER = { name: 'Maya Chen', role: 'T' }
+let viewer = { president: true, name: PRES, role: 'P' }
+const ro = () => !viewer.president
+const RO_MSG = `Only the president (${PRES}) can change permissions.`
+
+const snap = () => JSON.stringify(state)
+const has = (id, r) => r === 'P' || state.perms[id].includes(r)
+const order = list => ALL.filter(r => list.includes(r))
+function change(fn) { if (ro()) { toast(RO_MSG); return } history.push(snap()); fn(); render() }
+function undo() { if (!history.length || ro()) return; state = JSON.parse(history.pop()); render() }
+function toggle(id, r) {
+  const right = RB[id]
+  if (r === 'P' || right.group.locked) return
+  const on = has(id, r)
+  change(() => { state.perms[id] = order(on ? state.perms[id].filter(x => x !== r) : [...state.perms[id], r]) })
+}
+function setTips(v) { change(() => { state.tips = v }) }
+const differs = (id, r) => r !== 'P' && has(id, r) !== RB[id].rec.includes(r)
+function diffCount() {
+  let n = 0
+  EDITABLE.forEach(rt => ALL.forEach(r => { if (differs(rt.id, r)) n++ }))
+  return n + (state.tips ? 0 : 1)
+}
+function resetAll() {
+  if (ro()) { toast(RO_MSG); return }
+  if (!diffCount()) return
+  change(() => { state = recommended() })
+  toast('Back to recommended', undo)
+}
+function setViewer(v) {
+  viewer = v
+  if (!v.president && RN[v.role]) role = v.role
+  render()
+}
+function words(list) {
+  const parts = order(list).map(r => `${RN[r].name} (${RN[r].who || 'open seat'})`)
+  if (parts.length < 2) return parts.join('')
+  return parts.slice(0, -1).join(', ') + ' and ' + parts.at(-1)
+}
+
+/* ---- Header controls ---- */
+function renderAid() {
+  const who = viewer.president ? `${PRES}, President` : `${esc(viewer.name)}, ${esc(RN[viewer.role] ? RN[viewer.role].name : 'Officer')}`
+  $('#aid').innerHTML = `<b>Prototype</b><span>Preview as</span>
+    <div class="seg" role="group" aria-label="Preview as">
+      <button type="button" data-as="pres" data-f="as:pres" aria-pressed="${viewer.president}">President</button>
+      <button type="button" data-as="other" data-f="as:other" aria-pressed="${!viewer.president}">Another officer</button>
+    </div><span class="who">${who}</span><span class="hint-dot" aria-hidden="true">6</span>`
+}
+function renderSide() {
+  $('#side').innerHTML = `
+    <div class="seg" role="group" aria-label="View">
+      <button type="button" data-view="action" aria-pressed="${view === 'action'}">${icon('board')}By action</button>
+      <button type="button" data-view="role" aria-pressed="${view === 'role'}">${icon('users')}By role<span class="hint-dot" aria-hidden="true">2</span></button>
+    </div>
+    ${history.length && !ro() ? `<span class="saveline">${icon('check')}Saved · <button type="button" class="link" data-act="undo" data-f="undo">Undo</button></span>` : ''}`
+  $('#roline').innerHTML = ro() ? `<div class="callout">${icon('lock')}<span>${esc(RO_MSG)}</span></div>` : ''
+  const n = diffCount()
+  const count = n ? `<span class="dotk" aria-hidden="true"></span><span>${n} change${n > 1 ? 's' : ''} from recommended</span>` : '<span>Matches recommended</span>'
+  $('#diffline').innerHTML = count
+    + (n && !ro() ? `<span aria-hidden="true">·</span><button type="button" class="link" data-act="reset" data-f="reset">Reset to recommended</button>` : '')
+    + '<span class="hint-dot" aria-hidden="true">7</span>'
+}
+
+/* ---- By action ---- */
+function cell(rt, r) {
+  const label = esc(rt.label)
+  if (r.id === 'P') return `<button type="button" class="cell" aria-pressed="true" aria-disabled="true" title="The president can always do this" aria-label="President: ${label}. Always allowed">${icon('lock')}</button>`
+  if (rt.group.locked) return `<button type="button" class="cell" aria-pressed="false" aria-disabled="true" title="Only the president can do this" aria-label="${r.name}: ${label}. Only the president can do this"></button>`
+  const on = has(rt.id, r.id), d = differs(rt.id, r.id)
+  const aria = `${r.name}: ${label}${on ? '' : ', not allowed'}${d ? ', changed from recommended' : ''}`
+  if (ro()) return `<button type="button" class="cell ro" aria-pressed="${on}" aria-disabled="true" data-f="c:${rt.id}|${r.id}" title="${esc(RO_MSG)}" aria-label="${aria}">${on ? icon('check') : ''}${d ? '<span class="dot" aria-hidden="true"></span>' : ''}</button>`
+  const tip = r.who ? (on ? 'Allowed' : 'Not allowed') : 'Applies when someone takes this seat'
+  return `<button type="button" class="cell${r.who ? '' : ' vp'}" data-cell="${rt.id}|${r.id}" data-f="c:${rt.id}|${r.id}" aria-pressed="${on}" title="${tip}" aria-label="${aria}">${on ? icon('check') : ''}${d ? '<span class="dot" aria-hidden="true"></span>' : ''}</button>`
+}
+const infoBtn = (id, label) => `<button type="button" class="ib" data-info="${id}" data-f="i:${id}" aria-label="About: ${esc(label)}">${icon('info')}</button>`
+function renderMatrix() {
+  const head = `<thead><tr><th class="rl" scope="col">Who can<span class="hint-dot" aria-hidden="true">1</span></th>${ROLES.map(r => `<th scope="col" class="c${r.who ? '' : ' open'}"><span class="rn">${r.name}</span><span class="rh">${r.who ? esc(r.who) : '<span class="pill">open</span>'}</span></th>`).join('')}</tr></thead>`
+  const body = GROUPS.map(g => {
+    const gh = `<tr class="grp${g.locked ? ' lockg' : ''}"><th scope="rowgroup" class="rl"><span class="gl">${g.locked ? icon('lock') : ''}${g.name}${g.hint ? `<span class="hint-dot" aria-hidden="true">${g.hint}</span>` : ''}</span></th><td colspan="${ROLES.length}"></td></tr>`
+    const rows = g.rights.map(rt => `<tr><th scope="row" class="rl"><div><span>${esc(rt.label)}</span>${infoBtn(rt.id, rt.label)}</div></th>${ROLES.map(r => `<td class="c">${cell(rt, r)}</td>`).join('')}</tr>`).join('')
+    const tips = g.id === 'playbook' ? `<tr><th scope="row" class="rl"><div><span>${TIPS.label}</span>${infoBtn(TIPS.id, TIPS.label)}</div></th><td colspan="${ROLES.length}">${tipsSwitch()}</td></tr>` : ''
+    return gh + rows + tips
+  }).join('')
+  return `<div class="tbl-wrap"><table class="tbl mx"><caption class="sr">Who can do what, by role</caption>${head}<tbody>${body}</tbody></table></div>`
+}
+function tipsSwitch(compact) {
+  const dis = ro() ? ` disabled title="${esc(RO_MSG)}"` : ''
+  if (compact) return `<label class="sw"><input type="checkbox" role="switch" data-tips data-f="tips" ${state.tips ? 'checked' : ''}${dis} aria-label="${TIPS.label}"><span></span></label>`
+  return `<label class="swrow"><span class="sw"><input type="checkbox" role="switch" data-tips data-f="tips" ${state.tips ? 'checked' : ''}${dis} aria-label="${TIPS.label}"><span></span></span><span class="small ${state.tips ? '' : 'muted'}">${state.tips ? 'On for every officer' : 'Off · only club-rule managers edit tips'}</span>${state.tips ? '' : '<span class="dotm" title="Changed from recommended" aria-hidden="true"></span>'}</label>`
+}
+
+/* ---- By role ---- */
+function item(rt, r) {
+  const on = has(rt.id, r), locked = r === 'P' || rt.group.locked
+  const ctl = locked
+    ? `<span class="lk" role="img" aria-label="Locked" title="${r === 'P' ? 'The president can always do this' : 'Only the president can do this'}">${icon('lock')}</span>`
+    : `<label class="sw"><input type="checkbox" role="switch" data-sw="${rt.id}|${r}" data-f="s:${rt.id}|${r}" ${on ? 'checked' : ''}${ro() ? ` disabled title="${esc(RO_MSG)}"` : ''} aria-label="${esc(rt.label)}"><span></span></label>`
+  return `<div class="srow"><div><div class="t"><span>${esc(rt.label)}</span>${infoBtn(rt.id, rt.label)}${differs(rt.id, r) && !locked ? '<span class="dotm" title="Changed from recommended" aria-hidden="true"></span>' : ''}</div><div class="d">${rt.group.name}</div></div>${ctl}</div>`
+}
+function renderRole() {
+  const r = RN[role]
+  const can = RIGHTS.filter(rt => has(rt.id, role)), cant = RIGHTS.filter(rt => !has(rt.id, role))
+  const list = (title, arr, empty) => `<section class="stack"><h3 class="sub">${title} <span class="pill">${arr.length}</span></h3><div class="rows">${arr.length ? arr.map(rt => item(rt, role)).join('') : `<div class="empty">${empty}</div>`}</div></section>`
+  return `<div class="stack byrole">
+    <div class="rchips" role="group" aria-label="Role">${ROLES.map(x => `<button type="button" class="chip" data-role="${x.id}" data-f="r:${x.id}" aria-pressed="${x.id === role}">${x.name}${x.who ? '' : ' <span class="pill">open</span>'}</button>`).join('')}</div>
+    <p class="small muted" style="margin:0">${r.who ? `Held by ${esc(r.who)}` : 'Open seat. Changes apply when someone takes this seat.'}</p>
+    <div class="lists">${list('Can', can, 'Nothing beyond the basics below')}${list("Can't", cant, 'Nothing. The president can do everything.')}</div>
+    <div class="rows tipsrow"><div class="srow"><div><div class="t" style="display:flex;align-items:center;gap:2px"><span>${TIPS.label}</span>${infoBtn(TIPS.id, TIPS.label)}</div><div class="d">Playbook · ${state.tips ? 'every officer' : 'only club-rule managers'}</div></div>${tipsSwitch(true)}</div></div>
+  </div>`
+}
+
+/* ---- Drawer ---- */
+function renderDrawer() {
+  if (!drawerId) return
+  const isTips = drawerId === TIPS.id
+  const rt = isTips ? TIPS : RB[drawerId]
+  $('#dr-title').textContent = rt.label
+  const where = `<span class="affects"><b>Shows on</b>${rt.where.map(w => `<span>${esc(w)}</span>`).join('')}</span>`
+  let who
+  if (isTips) {
+    who = `<p>${state.tips ? 'Every officer, for their own tips.' : `Only people who manage club rules: ${words(state.perms['pb.rules'])}.`}</p><div>${tipsSwitch()}</div>`
+  } else {
+    const list = order(['P', ...state.perms[rt.id].filter(x => x !== 'P')])
+    const chips = ROLES.map(r => {
+      const locked = r.id === 'P' || rt.group.locked
+      const off = locked || ro()
+      const title = r.id === 'P' ? 'The president can always do this' : locked ? 'Only the president can do this' : ro() ? RO_MSG : ''
+      return `<button type="button" class="chip" ${off ? 'aria-disabled="true"' : `data-cell="${rt.id}|${r.id}"`} data-f="d:${rt.id}|${r.id}" aria-pressed="${has(rt.id, r.id)}" title="${esc(title)}">${has(rt.id, r.id) ? icon('check') : ''}${r.name}${locked ? icon('lock') : ''}</button>`
+    }).join('')
+    const recDiff = !ro() && !rt.group.locked && ALL.some(r => differs(rt.id, r))
+    who = `<p>${words(list)}.</p><div class="rchips" role="group" aria-label="Roles">${chips}</div>
+      ${recDiff ? `<p class="small muted">Recommended: ${rt.rec.map(r => RN[r].name).join(', ')}. <button type="button" class="link" data-act="rowreset" data-f="rowreset">Use recommended</button></p>` : ''}
+      ${list.includes('VP') ? `<div class="callout info">${icon('info')}<span>Vice president is an open seat. Applies when someone takes this seat.</span></div>` : ''}
+      ${rt.group.locked ? `<div class="callout">${icon('lock')}<span>Only the president can do this.</span></div>` : ''}`
+  }
+  $('#dr-body').innerHTML = `<p>${esc(rt.about)}</p>
+    <div class="stack"><h4 class="sub">Where it applies</h4>${where}</div>
+    <div class="stack"><h4 class="sub">Who can do it now</h4>${who}</div>`
+}
+function openDrawer(id, from) {
+  drawerId = id; opener = from
+  renderDrawer()
+  $('#drawer').classList.add('open'); $('#drawer').inert = false; $('#scrim').classList.add('open')
+  $('#dr-close').focus()
+}
+function closeDrawer() {
+  drawerId = null
+  $('#drawer').classList.remove('open'); $('#drawer').inert = true; $('#scrim').classList.remove('open')
+  const f = opener && opener.dataset.f && $(`[data-f="${opener.dataset.f}"]`)
+  if (f) f.focus()
+}
+
+/* ---- Render + events ---- */
+function render() {
+  const fk = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.f : null
+  renderAid()
+  renderSide()
+  $('#view').innerHTML = view === 'action' ? renderMatrix() : renderRole()
+  renderDrawer()
+  if (fk) { const el = $(`[data-f="${CSS.escape(fk)}"]`); if (el) el.focus({ preventScroll: true }) }
+}
+
+document.addEventListener('click', e => {
+  const t = e.target.closest('button')
+  if (!t) return
+  if (t.dataset.as) { setViewer(t.dataset.as === 'pres' ? { president: true, name: PRES, role: 'P' } : { president: false, ...OTHER }); return }
+  if (t.dataset.view) { view = t.dataset.view; render(); return }
+  if (t.dataset.role) { role = t.dataset.role; render(); return }
+  if (t.dataset.info) { openDrawer(t.dataset.info, t); return }
+  if (t.dataset.cell) { const [id, r] = t.dataset.cell.split('|'); toggle(id, r); return }
+  if (t.getAttribute('aria-disabled') === 'true') { toast(t.title || 'Locked'); return }
+  const act = t.dataset.act
+  if (act === 'undo') undo()
+  if (act === 'reset') resetAll()
+  if (act === 'rowreset' && drawerId) { const rt = RB[drawerId]; change(() => { state.perms[rt.id] = [...rt.rec] }) }
+})
+document.addEventListener('change', e => {
+  const t = e.target
+  if (t.dataset.sw) { const [id, r] = t.dataset.sw.split('|'); toggle(id, r); return }
+  if ('tips' in t.dataset) setTips(t.checked)
+})
+$('#dr-close').innerHTML = icon('x')
+$('#dr-close').onclick = closeDrawer
+$('#dr-done').onclick = closeDrawer
+$('#scrim').onclick = closeDrawer
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && drawerId) closeDrawer() })
+// The top-bar Test popover ("View as") tells every page who is looking.
+window.addEventListener('k-viewas', e => {
+  const d = e.detail || {}
+  const seat = ROLES.find(r => r.id === d.id || r.name.toLowerCase() === String(d.role || '').toLowerCase() || (d.name && r.who === d.name))
+  const president = typeof d.isPresident === 'boolean' ? d.isPresident : !!seat && seat.id === 'P'
+  setViewer({ president, name: d.name || (seat && seat.who) || 'Officer', role: seat ? seat.id : null })
+})
+render()
+}</script>
+</body></html>

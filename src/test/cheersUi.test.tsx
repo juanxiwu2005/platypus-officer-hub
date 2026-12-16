@@ -14,7 +14,6 @@ import { joinNames, mondayOf, otherLabel, pointsLabel } from "../components/chee
 import { PrivateInbox } from "../components/PrivateInbox"
 import { useStore } from "../data/store"
 import { CHEER_CARD_NAME, CHEER_CARDS } from "../data/cheerRules"
-import { describeClick, describeHover, installUiCapture, type UiEvent } from "../lib/uiLog"
 
 // Cheers interface (R1, docs/feedback-fix/CHEERS_R1_CONTRACT.md §5; R1.1 amendments §8). These run against src/data/cheers.ts
 // as it is, so they check what the screens show and keep private, not the model's rules (src/test/cheers*.test.ts covers those).
@@ -81,6 +80,7 @@ describe("Your cheers (F1)", () => {
     expect(screen.queryAllByTestId("cheer-row")).toHaveLength(0)
     expect(screen.getByTestId("your-cheers").textContent).not.toContain(NOTE)
     expect(screen.getByText(/No cheers yet/)).toBeTruthy()
+    expect(screen.getByRole("meter", { name: "Points left this week" })).toBeTruthy()
     expect(screen.getByRole("button", { name: "Give points" })).toBeTruthy()
     expect(screen.queryByRole("button", { name: "View history" })).toBeNull()
   })
@@ -108,18 +108,44 @@ describe("Give points (F2, R1.1)", () => {
   const note = () => screen.getByTestId("cheer-note") as HTMLTextAreaElement
   const points = () => screen.getByTestId("cheer-points") as HTMLInputElement
 
-  it("keeps Send off until the note is long enough, and marks the note for the research log by a fixed name", () => {
+  it("keeps Send off until the note is long enough", () => {
     mount(demo("maya", []), <Opened toIds={["jordan"]} />)
     const send = screen.getByTestId("cheer-send") as HTMLButtonElement
-    expect(note().getAttribute("data-log-name")).toBe("cheer-note")
+    const off = () => send.getAttribute("aria-disabled") === "true"
     expect(note().required).toBe(true)
-    expect(send.disabled).toBe(true)
+    expect(off()).toBe(true)
     fireEvent.change(note(), { target: { value: "Thanks" } })
-    expect(send.disabled).toBe(true)
+    expect(off()).toBe(true)
     expect(screen.getByTestId("cheer-problem").textContent).toBe("Write at least 10 characters.")
+    // Until the minimum, the count measures against it.
+    expect(screen.getByTestId("cheer-count").textContent).toBe("6 / 10")
     fireEvent.change(note(), { target: { value: NOTE } })
-    expect(send.disabled).toBe(false)
+    expect(off()).toBe(false)
+    expect(send.hasAttribute("aria-describedby")).toBe(false)
     expect(screen.getByText(`${NOTE.length} / 280`)).toBeTruthy()
+  })
+
+  it("explains an off Send: hovering shows the reason, and pressing it makes the reason red instead of opening the dialog", () => {
+    mount(demo("maya", []), <Opened toIds={["jordan"]} />)
+    fireEvent.change(note(), { target: { value: "Thanks" } })
+    const send = screen.getByTestId("cheer-send")
+    const problem = () => screen.getByTestId("cheer-problem")
+    // The same reason sits in the card above Send and is read with the button.
+    expect(screen.getByTestId("cheer-send-tip").textContent).toBe("Write at least 10 characters.")
+    expect(send.getAttribute("aria-describedby")).toBe(problem().id)
+    expect(problem().classList.contains("is-nudged")).toBe(false)
+    fireEvent.click(send)
+    expect(screen.queryByTestId("cheer-confirm")).toBeNull()
+    expect(problem().classList.contains("is-nudged")).toBe(true)
+    // Another reason starts quiet again; fixing the last one removes the card.
+    fireEvent.change(points(), { target: { value: "99" } })
+    expect(problem().textContent).toBe("Give at least 100 points.")
+    expect(problem().classList.contains("is-nudged")).toBe(false)
+    fireEvent.change(points(), { target: { value: "100" } })
+    fireEvent.change(note(), { target: { value: NOTE } })
+    expect(screen.queryByTestId("cheer-send-tip")).toBeNull()
+    fireEvent.click(send)
+    expect(screen.getByTestId("cheer-confirm")).toBeTruthy()
   })
 
   it("labels the note with the question and a small asterisk; screen readers hear that it is required", () => {
@@ -183,7 +209,7 @@ describe("Give points (F2, R1.1)", () => {
     for (const [typed, problem] of [["99", "Give at least 100 points."], ["150.5", "Enter whole points."], ["", "Enter whole points."], ["301", "Only 300 points left this week."]]) {
       fireEvent.change(points(), { target: { value: typed } })
       expect(screen.getByTestId("cheer-problem").textContent, typed).toBe(problem)
-      expect((screen.getByTestId("cheer-send") as HTMLButtonElement).disabled, typed).toBe(true)
+      expect(screen.getByTestId("cheer-send").getAttribute("aria-disabled"), typed).toBe("true")
     }
     // From a typed value above what is left, − goes straight to the last step that fits.
     fireEvent.change(points(), { target: { value: "420" } })
@@ -259,14 +285,12 @@ describe("Give points (F2, R1.1)", () => {
   it("let others know: the president first, chosen people as chips, never the sender or a recipient, sent with the cheer", async () => {
     mount(demo("maya", []), <Opened toIds={["jordan"]} />)
     const add = screen.getByLabelText("Also tell (optional)") as HTMLSelectElement
-    expect(add.getAttribute("data-log-value")).toBe("omit")
-    expect(add.getAttribute("data-log-name")).toBe("cheer-cc-add")
     const groups = [...add.querySelectorAll("optgroup")].map(g => [g.label, [...g.querySelectorAll("option")].map(o => o.value)])
     expect(groups).toEqual([["Suggested", ["alex"]], ["Other officers", ["priya", "sam"]]])
     fireEvent.change(add, { target: { value: "alex" } })
     fireEvent.change(screen.getByLabelText("Also tell (optional)"), { target: { value: "priya" } })
     const chips = screen.getByTestId("cheer-cc")
-    expect(within(chips).getByRole("button", { name: "Do not tell Alex Rivera" }).getAttribute("data-log-name")).toBe("cheer-cc-remove")
+    expect(within(chips).getByRole("button", { name: "Do not tell Alex Rivera" })).toBeTruthy()
     expect([...(screen.getByLabelText("Also tell (optional)") as HTMLSelectElement).options].map(o => o.value)).toEqual(["", "sam"])
     fireEvent.change(note(), { target: { value: NOTE } })
     fireEvent.click(screen.getByTestId("cheer-send"))
@@ -289,7 +313,6 @@ describe("history and the email text (F3, R1.1)", () => {
     const toggles = within(dialog).getAllByRole("button", { name: "Email" })
     expect(toggles).toHaveLength(1)
     expect(toggles[0].getAttribute("aria-expanded")).toBe("false")
-    expect(toggles[0].getAttribute("data-log-name")).toBe("cheer-email")
     fireEvent.click(toggles[0])
     expect(toggles[0].getAttribute("aria-expanded")).toBe("true")
     const text = within(dialog).getByTestId("cheer-email-text")
@@ -335,7 +358,6 @@ describe("history and the email text (F3, R1.1)", () => {
     const link = screen.getByTestId("inbox-cheer")
     expect(link.textContent).toBe(`Maya recognized Jordan: “${NOTE}”`)
     expect(link.getAttribute("href")).toContain("cheer=ch-1")
-    expect(link.getAttribute("data-log-name")).toBe("inbox-cheer")
     first.unmount()
     const card = mount(s, <CardsHost />, "/?cheer=ch-1")
     const dialog = await screen.findByRole("dialog", { name: "Thank you, Jordan!" })
@@ -410,51 +432,5 @@ describe("private inbox: cheer notices", () => {
     expect(links[0].getAttribute("href")).toContain("cheer=ch-1")
     const unread = own.filter(n => !n.read).length + 1
     expect(screen.getByText(`${unread} unread`)).toBeTruthy()
-  })
-})
-
-describe("research log: Cheers never names who was cheered, who was let know, or the task", () => {
-  it("the send form's choices, the confirmation, the Team row's hover card, the Email link and the inbox link are logged by fixed names only", async () => {
-    const s = demo("alex", [cheer({ id: "ch-1", fromId: "maya", toIds: ["alex"], nodeId: "e-night:venue", seenBy: ["alex"], email: true })])
-    const task = s.nodes.find(n => n.id === "e-night:venue")!
-    const got: UiEvent[] = []
-    const stop = installUiCapture(document, e => got.push(e), { trustedOnly: false })
-    const notices = [{ id: "cheer:ch-1:alex", recipientId: "alex", nodeId: "e-night:venue", kind: "cheer" as const, text: "Maya sent you 250 points.", createdOn: "2026-10-31", read: false, cheerId: "ch-1" }]
-    mount({ ...s, notifications: notices }, <><YourCheers /><PrivateInbox /><GiveCheer nodeId={task.id} /></>, "/team")
-    // Give points: choose two people, then remove one; let two others know, then remove one; points and a trophy.
-    fireEvent.change(screen.getByTestId("cheer-to"), { target: { value: "jordan" } })
-    fireEvent.click(screen.getByRole("button", { name: "+ Add someone" }))
-    fireEvent.change(screen.getByLabelText("Add a teammate"), { target: { value: "maya" } })
-    fireEvent.click(screen.getByRole("button", { name: "Remove Maya Chen" }))
-    fireEvent.change(screen.getByLabelText("Also tell (optional)"), { target: { value: "sam" } })
-    fireEvent.change(screen.getByLabelText("Also tell (optional)"), { target: { value: "priya" } })
-    fireEvent.click(screen.getByRole("button", { name: "Do not tell Priya Nair" }))
-    fireEvent.click(screen.getByRole("button", { name: "More points" }))
-    fireEvent.click(screen.getByRole("button", { name: "Heart" }))
-    fireEvent.change(screen.getByTestId("cheer-note"), { target: { value: NOTE } })
-    fireEvent.click(screen.getByTestId("cheer-send"))
-    fireEvent.click(await screen.findByTestId("cheer-confirm-send"))
-    // The history's Email link.
-    fireEvent.click(screen.getByRole("button", { name: "View history" }))
-    fireEvent.click(within(await screen.findByRole("dialog", { name: "Cheers history" })).getAllByRole("button", { name: "Email" })[0])
-    fireEvent.keyDown(document, { key: "Escape" })
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
-    // The inbox's cheer link.
-    fireEvent.click(screen.getByTestId("inbox-cheer"))
-    stop()
-    // The Team row's hover card (written when it closes, here directly).
-    const row = screen.getAllByTestId("cheer-row-who")[0].closest(".hover")!
-    got.push(describeHover(row, 800, "mouse", "/team")!)
-    const changes = got.filter(e => e.type === "ui.change")
-    expect(changes.map(e => e.payload.name)).toEqual(["To", "Add a teammate", "cheer-cc-add", "cheer-cc-add"])
-    for (const e of changes) expect(e.payload).not.toHaveProperty("value")
-    const clicks = got.filter(e => e.type === "ui.click").map(e => e.payload.name)
-    expect(clicks).toEqual(expect.arrayContaining(["cheer-remove", "cheer-cc-remove", "More points", "Heart", "Send", "cheer-email", "inbox-cheer"]))
-    expect(got.find(e => e.type === "ui.hover")?.payload.name).toBe("cheer-row")
-    expect(describeClick(screen.getByTestId("inbox-cheer"), "/", "http://localhost")?.payload.name).toBe("inbox-cheer")
-    const text = JSON.stringify(got)
-    for (const p of s.people) for (const part of p.name.split(" ")) expect(text, `${p.name} in the log`).not.toContain(part)
-    expect(text).not.toContain(task.title)
-    expect(text).not.toContain("caterer")
   })
 })

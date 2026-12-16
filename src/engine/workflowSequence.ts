@@ -2,6 +2,7 @@ import type { DemoState, Event, StepTemplate, WorkflowBranch } from "../data/typ
 import { computeSchedule } from "./schedule"
 import { stepsAsNodes } from "./workflow"
 import { addDays } from "../lib/dates"
+import { sameJson } from "../lib/sameJson"
 
 /** Stable authored order. Dependencies always outrank the optional relative-date hint. */
 function topologicalSteps(steps: readonly StepTemplate[], dates: Readonly<Record<string, string>> = {}): StepTemplate[] | null {
@@ -46,7 +47,7 @@ export function sequenceTeamSteps(steps: readonly StepTemplate[], stepTeams: Rea
   }
   return steps.map(step => {
     const next = deps.get(step.key)
-    return next && JSON.stringify(step.dependsOn ?? []) !== JSON.stringify(next) ? { ...step, dependsOn: next } : step
+    return next && !sameJson(step.dependsOn ?? [], next) ? { ...step, dependsOn: next } : step
   })
 }
 
@@ -56,7 +57,7 @@ export function sequenceTeamSteps(steps: readonly StepTemplate[], stepTeams: Rea
  */
 export function sequenceTeamStepsForDraft(state: DemoState, steps: StepTemplate[], stepTeams: Readonly<Record<string, string>>, branches?: WorkflowBranch[], policy: "standard" | "custom" = "custom"): StepTemplate[] {
   // Most keystrokes edit an already ordered draft. Avoid re-running the calendar merely to confirm its chain.
-  if (JSON.stringify(sequenceTeamSteps(steps, stepTeams)) === JSON.stringify(steps)) return steps
+  if (sameJson(sequenceTeamSteps(steps, stepTeams), steps)) return steps
   const event: Event = { id: "workflow-sequence-preview", name: "Workflow sequence", date: addDays(state.today, 42), type: "social", headcount: 30, venue: "campus", food: "none", funding: "none", speaker: false, checks: {}, goalId: null, playbookId: `workflow-editor-${policy}`, workflowBranches: branches }
   const nodes = stepsAsNodes(steps, event.id).map((node, index) => ({ ...node, ...(steps[index].timing ? { timing: steps[index].timing } : {}) }))
   const schedule = computeSchedule({ ...state, people: [], events: [event], nodes })

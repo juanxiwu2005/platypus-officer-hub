@@ -1,10 +1,10 @@
 import { beforeEach, describe, expect, it } from "vitest"
 import { seedDemo } from "../data/seed"
 import { loadStateWithNotice, reducer, STORAGE_KEY } from "../data/store"
-import { blockedReason, can, capabilityRows, DEFAULT_EVENT_CREATORS, withEventCreatorRoles, type Capability } from "../data/capabilities"
+import { blockedReason, can, DEFAULT_EVENT_CREATORS, PERMISSION_BUNDLES, PERMISSION_RIGHTS, withEventCreatorRoles, type Capability } from "../data/capabilities"
 import { canLead, isPresident } from "../data/permissions"
 import { canCreateEvent, notAllowedText } from "../data/changeReview"
-import { patchRole, roleChangeError } from "../data/roleEdits"
+import { addRole, patchRole, roleChangeError } from "../data/roleEdits"
 import { clubDraft } from "../data/settings"
 import { getWorkflowTemplate, workflowTemplateDraftError } from "../data/workflowTemplates"
 import type { DemoState, OnboardingChecklist, Role, WorkflowTemplate, WorkflowTemplateContent } from "../data/types"
@@ -19,7 +19,7 @@ const withCreators = (mode: "leads" | "everyone" | "chosen", roleIds?: string[],
 const former = (s: DemoState, id: string): DemoState => ({ ...s, people: s.people.map(p => p.id === id ? { ...p, leftOn: "2026-10-01" } : p) })
 const incoming = (s: DemoState): DemoState => ({ ...s, people: [...s.people, { ...s.people.find(p => p.id === "maya")!, id: "riley", name: "Riley Example", email: "riley.example@example.org", incomingFor: "r-fin" }] })
 
-const LEAD_ONLY: Capability[] = ["club.edit", "roles.edit", "workflow.edit", "onboarding.edit", "events.editSteps", "reports.review", "invite"]
+const LEAD_ONLY: Capability[] = ["club.edit", "roles.edit", "workflow.edit", "reminders.edit", "onboarding.edit", "events.editSteps", "changes.approve", "reports.review", "invite"]
 
 describe("can: today's rules in one table", () => {
   it("the president and VP lead; plain officers do not", () => {
@@ -43,10 +43,11 @@ describe("can: today's rules in one table", () => {
     expect(["alex", "jordan", "maya", "sam"].map(id => can(as(id, vp), "funding.advance"))).toEqual([true, true, true, false])
   })
 
-  it("budgets and one's own preferences are every current officer's; former and incoming officers read only", () => {
+  it("only leads can edit budgets by default; every current officer can edit personal preferences", () => {
+    expect(["alex", "jordan", "maya", "sam"].map(id => can(as(id, vp), "budget.edit"))).toEqual([true, true, false, false])
+    expect(can(as("sam", vp), "profile.editOwn")).toBe(true)
     for (const c of ["budget.edit", "profile.editOwn"] as const) {
-      expect(can(as("sam", vp), c)).toBe(true)
-      expect(can(as("sam", former(vp, "sam")), c)).toBe(false)
+      expect(can(as("jordan", former(vp, "jordan")), c)).toBe(false)
       expect(can(as("riley", incoming(vp)), c)).toBe(false)
     }
   })
@@ -96,25 +97,19 @@ describe("blockedReason names who can", () => {
     expect(blockedReason(as("riley", incoming(vp)), "budget.edit")).toBe("Only current officers can change budgets.")
   })
 
-  it("the AI and review copy say the president or vice president choose, and that it covers changing events", () => {
-    expect(notAllowedText({ op: "create_event" })).toBe("The president or vice president choose who can create, change, cancel and delete events (Settings).")
+  // Settings redesign (DECISIONS §1.1): only the president changes permissions, so only the president chooses.
+  it("the AI and review copy say the president chooses, and that it covers changing events", () => {
+    expect(notAllowedText({ op: "create_event" })).toBe("The president chooses who can create, change, cancel and delete events (Settings › Permissions).")
   })
 })
 
-describe("capabilityRows: the generated Who can do what card", () => {
-  it("has one row per rule, with the club's own role titles", () => {
-    const rows = capabilityRows(vp)
-    expect(rows.map(r => r.id)).toEqual(["club.edit", "roles.edit", "roles.setFunction", "invite", "events.create", "events.editSteps", "workflow.edit", "onboarding.edit", "funding.advance", "budget.edit", "playbook.manage", "playbook.settings", "reports.review", "profile.editOwn"])
-    const row = (id: Capability, s = vp) => capabilityRows(s).find(r => r.id === id)!
-    expect(row("club.edit")).toEqual({ id: "club.edit", label: "Change the club's name, mission and goals", who: ["President", "Vice President"], where: "club" })
-    expect(row("roles.setFunction").who).toEqual(["President"])
-    expect(row("funding.advance").who).toEqual(["President", "Vice President", "Treasurer"])
-    expect(row("events.create").who).toEqual(["President", "Vice President"])
-    expect(row("events.create", withCreators("chosen", ["r-mkt"])).who).toEqual(["President", "Vice President", "Marketing lead"])
-    expect(row("events.create", withCreators("everyone")).who).toEqual(["Every current officer"])
-    expect(row("events.create").where).toBe("permissions")
-    // Without a VP role the function's own name stands in.
-    expect(row("club.edit", base).who).toEqual(["President", "Vice president"])
+describe("permission bundles", () => {
+  it("lists each grantable right once across six Settings rows", () => {
+    expect(PERMISSION_BUNDLES).toHaveLength(6)
+    expect(PERMISSION_BUNDLES.flatMap(row => row.rights).sort()).toEqual([...PERMISSION_RIGHTS].sort())
+    expect(PERMISSION_BUNDLES.find(row => row.id === "events")?.where).toBeUndefined()
+    expect(PERMISSION_BUNDLES.find(row => row.id === "club")?.where).toContain("onboarding")
+    expect(PERMISSION_BUNDLES.find(row => row.id === "playbook")?.where).toEqual(["playbook"])
   })
 })
 
@@ -147,11 +142,12 @@ describe("event creators are stored by role (filled once on load)", () => {
 })
 
 describe("a role's function is explicit (②B)", () => {
-  it("a rename keeps a saved role's function; only a new role gets a suggestion from its title", () => {
+  it("a rename keeps the internal function for existing and new Settings roles", () => {
     expect(patchRole(base.roles, "r-mkt", { displayName: "Vice President" }).find(r => r.id === "r-mkt")!.fn).toBe("marketing")
-    expect(patchRole(base.roles, "r-mkt", { displayName: "Treasurer" }, true).find(r => r.id === "r-mkt")!.fn).toBe("finance")
-    // Still one president: a second "President" title is suggested as vice president.
-    expect(patchRole(base.roles, "r-mkt", { displayName: "President" }, true).find(r => r.id === "r-mkt")!.fn).toBe("vice_president")
+    const { roles, role } = addRole(base.roles)
+    expect(role.fn).toBe("programs")
+    expect(patchRole(roles, role.id, { displayName: "Treasurer" }).find(r => r.id === role.id)?.fn).toBe("programs")
+    expect(patchRole(roles, role.id, { displayName: "President" }).find(r => r.id === role.id)?.fn).toBe("programs")
   })
 
   const fnOf = (roles: Role[], id: string, fn: Role["fn"]) => roles.map(r => r.id === id ? { ...r, fn } : r)

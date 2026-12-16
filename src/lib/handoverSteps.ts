@@ -7,8 +7,8 @@ import { handoverReadingIds } from "../data/learning/readings"
  * order: the president names the next officer; the next officer reads the club's documents (the six school documents unless the
  * club changed the list in Settings, 2026-11-30), then flips the 75 required rule cards; the president and the next officer each
  * confirm their one-on-one; the president confirms the handover. A step opens only when every earlier step is done, and the
- * reducer checks the same rules (handoverBlockers), so the numbers on the screen are the real order. For the President role itself
- * the vice president acts as "the president" (decision 6).
+ * reducer checks the same rules (handoverBlockers), so the numbers on the screen are the real order. Whoever may manage the role's
+ * handover (mayManageHandover) acts as its lead; for the President role that is the president alone (Juanxi, 2026-12-12).
  *
  * Pure functions over DemoState: no store, no React, and no learning content (only ids from progress.ts and readings.ts), so the
  * role cards can use them without loading the card deck. Frozen in Stage A: change the signatures only through the contract.
@@ -24,7 +24,7 @@ export const HANDOVER_STEP_TITLES: Record<HandoverStepId, string> = {
   meet: "One-on-one with the president",
   handover: "Confirm the handover",
 }
-/** Who does a step: the handover lead (the president, or the vice president for the President role), the next officer, or both. */
+/** Who does a step: the handover lead (whoever may manage the role's handover), the next officer, or both. */
 export type HandoverActor = "lead" | "incoming" | "both"
 export interface HandoverStep {
   id: HandoverStepId
@@ -41,34 +41,82 @@ export interface HandoverStep {
   detail: string
 }
 
-const holderOf = (s: DemoState, fn: string) => s.roles.find(r => r.fn === fn)?.holderId ?? null
+const presidentId = (s: DemoState) => s.roles.find(r => r.fn === "president")?.holderId ?? null
 const recordOf = (s: DemoState, roleId: string): RoleHandoff | undefined => s.handoffRoles.find(r => r.roleId === roleId)
 
 /**
- * The person who acts as "the president" for this role's handover (steps 1, 4 and 5): the president, except for the President
- * role itself, where the vice president acts, or the president when no vice president holds office.
+ * The person who acts as "the president" for this role's handover (the one-on-one, and the name the pages show): the president,
+ * for every role. Juanxi, 2026-12-12: nobody but the president manages the President role's handover, so the vice president no
+ * longer stands in for it (this replaces amendment §1.7a), in the demo and on the server alike.
  */
-export function handoverLeadId(s: DemoState, roleId: string): string | null {
-  const role = s.roles.find(r => r.id === roleId)
-  const president = holderOf(s, "president")
-  if (role?.fn !== "president") return president
-  // Amendment §1.7a (2026-11-30): when the vice president is the named next president, the president leads instead, so nobody
-  // leads their own handover.
-  const vp = holderOf(s, "vice_president")
-  return vp && recordOf(s, roleId)?.incomingId !== vp ? vp : president
+export function handoverLeadId(s: DemoState, _roleId: string): string | null {
+  return presidentId(s)
+}
+
+/** The role the viewer holds now as a current officer (their own seat, held by them), or undefined. */
+const viewerRole = (s: DemoState) => {
+  const me = s.viewerId
+  const viewer = me ? s.people.find(person => person.id === me && !person.leftOn && !person.incomingFor) : undefined
+  return viewer ? s.roles.find(role => role.id === viewer.roleId && role.holderId === me) : undefined
+}
+
+/** Whether `roleId` reports to `topId` through the reporting lines, at any depth; a loop in the data ends the walk. */
+const reportsUnder = (s: DemoState, roleId: string, topId: string): boolean => {
+  const visited = new Set([roleId])
+  let parent = s.roles.find(role => role.id === roleId)?.reportsToId
+  while (parent && !visited.has(parent)) {
+    if (parent === topId) return true
+    visited.add(parent)
+    parent = s.roles.find(role => role.id === parent)?.reportsToId
+  }
+  return false
 }
 
 /**
- * Whether the viewer may name this person (a person id, or null for a new person) as the role's next officer (amendment §1.7a):
- * the lead may name anyone but themself; for the President role, only the president may name the vice president. The reducer and
- * the name step's list use the same rule.
+ * Who may manage a role's handover (Juanxi, 2026-12-12), in the demo and on the server, and in the reducer, the pages and the
+ * invitation endpoint alike:
+ * - the president manages every handover, their own included;
+ * - nobody but the president manages the President role's handover;
+ * - anyone else manages their own role's handover and those of the roles under it: roles that report to theirs at any depth, and
+ *   the roles on a team they lead (`org.workflowTeams[].leadRoleId`, membership from `org.workflowRoleTeams`) with the roles under
+ *   those. Being on the same team without leading it gives no say over a teammate's handover.
+ */
+export function mayManageHandover(s: DemoState, roleId: string): boolean {
+  const own = viewerRole(s)
+  const target = s.roles.find(role => role.id === roleId)
+  if (!own || !target) return false
+  if (own.fn === "president") return true
+  if (target.fn === "president") return false
+  if (own.id === target.id || reportsUnder(s, target.id, own.id)) return true
+  const led = new Set((s.org.workflowTeams ?? []).filter(team => team.leadRoleId === own.id).map(team => team.id))
+  if (!led.size) return false
+  const teamOf = s.org.workflowRoleTeams ?? {}
+  const onLedTeam = (id: string) => led.has(teamOf[id] ?? "")
+  return onLedTeam(target.id) || s.roles.some(role => role.id !== own.id && onLedTeam(role.id) && reportsUnder(s, target.id, role.id))
+}
+
+/**
+ * Whether the viewer may name this person (a person id, or null for a new person) as the role's next officer: whoever may manage
+ * the role's handover (mayManageHandover), never naming themself. The reducer and the name step's list use the same rule.
  */
 export function mayNameSuccessor(s: DemoState, roleId: string, personId: string | null): boolean {
   const me = s.viewerId
   if (!me || personId === me) return false
-  const vp = holderOf(s, "vice_president")
-  if (s.roles.find(r => r.id === roleId)?.fn === "president" && vp && personId === vp) return holderOf(s, "president") === me
-  return handoverLeadId(s, roleId) === me
+  return mayManageHandover(s, roleId)
+}
+
+/**
+ * Whether the new next officer named for this role has joined (Juanxi, 2026-12-12: Undo goes away once they have). In the demo,
+ * joining is finishing the member welcome in this browser (`setupCompletedOn`). On the server it is their account taking the seat:
+ * the join stores their confirmed account address and a setup marker on the person (syncVerifiedAccountEmail), which the server's
+ * reducer sees directly; the member view hides those and gives a manager only `incomingJoined` on the handover record. An existing
+ * officer named for another role is never "new".
+ */
+export function successorJoined(s: DemoState, roleId: string): boolean {
+  const r = recordOf(s, roleId)
+  const person = r?.incomingId ? s.people.find(p => p.id === r.incomingId) : undefined
+  if (!r || r.completed || !person || person.incomingFor !== roleId) return false
+  return !!r.incomingJoined || !!person.setupCompletedOn || !!person.accountEmail || !!person.accountSetup
 }
 
 /**
@@ -77,6 +125,8 @@ export function mayNameSuccessor(s: DemoState, roleId: string, personId: string 
  * list does not count, and a reading added later is one more to read.
  */
 export function handoverLearning(s: DemoState, personId: string | null) {
+  const summary = personId && !s.learning?.[personId] ? s.handoverLearningSummary?.[personId] : undefined
+  if (summary) return summary
   const p = personId ? progressOf(s, personId) : { read: [], known: [] }
   const list = handoverReadingIds(s)
   return { read: list.filter(id => p.read.includes(id)).length, readings: list.length, cards: p.known.filter(id => REQUIRED_CARD.test(id)).length, required: REQUIRED_CARD_COUNT }
@@ -92,9 +142,11 @@ export function handoverBlockers(s: DemoState, roleId: string): string[] {
   const r = recordOf(s, roleId)
   if (r?.completed) return []
   if (!r?.incomingId) return ["Name the next officer first."]
-  const first = s.people.find(p => p.id === r.incomingId)?.name.split(" ")[0] ?? "The next officer"
+  const candidate = s.people.find(p => p.id === r.incomingId)
+  const first = candidate?.name.split(" ")[0] ?? "The next officer"
   const l = handoverLearning(s, r.incomingId)
   const out: string[] = []
+  if (s.memberSnapshot && candidate?.incomingFor && !candidate.setupCompletedOn) out.push(`${first} has not finished officer setup yet.`)
   if (l.read < l.readings) out.push(`${first} has read ${l.read} of ${l.readings} documents.`)
   if (l.cards < l.required) out.push(`${first} has ${l.cards} of ${l.required} rule cards.`)
   if (!r.meeting?.presidentOn) out.push("The one-on-one is not marked as done yet.")
@@ -118,10 +170,11 @@ export function handoverSteps(s: DemoState, roleId: string): HandoverStep[] {
     meet: completed || meetingDone(m),
     handover: completed,
   }
-  const isLead = !!leadId && leadId === me
+  // Step 1 is open to whoever manages the role's handover; steps 4 and 5 stay with the president (DECISIONS §16, 2026-12-12).
+  const isLead = !!me && leadId === me
   const isIncoming = !!incomingId && incomingId === me
   const mineFor: Record<HandoverStepId, boolean> = {
-    name: isLead,
+    name: mayManageHandover(s, roleId),
     read: isIncoming,
     cards: isIncoming,
     meet: (isLead && !m?.presidentOn) || (isIncoming && !!m?.presidentOn && !m?.incomingOn),
@@ -178,11 +231,12 @@ export function visibleHandoverRoleIds(s: DemoState): string[] {
   const me = s.viewerId
   // The same rule as capabilities.ts `isLead`, written out: this file is in the closed handover-rules chunk (learningBundle.test.ts),
   // so it cannot import the data modules.
-  const lead = s.roles.some(r => r.holderId === me && (r.fn === "president" || r.fn === "vice_president"))
+  if (!me) return []
+  const lead = !s.memberSnapshot && s.roles.some(r => r.holderId === me && (r.fn === "president" || r.fn === "vice_president"))
   if (lead) return s.roles.map(r => r.id)
   return s.roles.filter(role => {
     const r = recordOf(s, role.id)
-    return role.holderId === me || r?.outgoingId === me || r?.incomingId === me
+    return mayManageHandover(s, role.id) || role.holderId === me || r?.outgoingId === me || r?.incomingId === me
   }).map(r => r.id)
 }
 
@@ -211,7 +265,9 @@ export function myHandoverActions(s: DemoState): MyHandoverAction[] {
     const r = s.handoffRoles.find(h => h.roleId === roleId)
     if (!r || r.completed) continue
     const step = handoverSteps(s, roleId).find(x => x.mine)
-    if (step) out.push({ roleId, step: step.id, lead: handoverLeadId(s, roleId) === me && step.id !== "read" && step.id !== "cards" && !(step.id === "meet" && r?.incomingId === me) })
+    // Naming is open to whoever manages the role (2026-12-12), but only the president is counted on for it: for anyone else it
+    // is a choice, so it adds no badge or home card.
+    if (step && !(step.id === "name" && handoverLeadId(s, roleId) !== me)) out.push({ roleId, step: step.id, lead: handoverLeadId(s, roleId) === me && step.id !== "read" && step.id !== "cards" && !(step.id === "meet" && r?.incomingId === me) })
   }
   return out
 }

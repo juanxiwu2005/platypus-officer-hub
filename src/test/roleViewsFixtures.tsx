@@ -27,7 +27,7 @@ export const withAdvisor = (s: DemoState): DemoState => ({
 
 export let current: DemoState
 function Probe() { current = useStore().state; return null }
-/** The side panel's Details tab, reduced to what People & roles puts there, with its close button (Juanxi, 2026-12-02). */
+/** The side panel's Details tab, reduced to what People & teams puts there, with its close button (Juanxi, 2026-12-02). */
 export function Details() {
   const rail = useRail()
   return <aside aria-label="Details">{rail.detail?.kind === "roles" && <button type="button" onClick={rail.closeDetail}>Close details</button>}{rail.workflowDetail}</aside>

@@ -63,7 +63,7 @@ export function validateReply(s: DemoState, n: Node, actorId: string, reply: Tas
   if (!["done", "todo", "working", "waiting", "help", "extension"].includes(reply)) return "Choose a supported task update."
   if (n.ownerId !== actorId && !isPresident(s, actorId)) return "Only this task's owner or the president can send an update."
   if (n.status === "done" && (isBudgetControlledNode(n) || !["todo", "working", "waiting", "help"].includes(reply))) return "This task is already complete."
-  if (n.status === "unclaimed") return "Tap “I've got it” before updating this task."
+  if (n.status === "unclaimed" && !n.ownerId) return "Tap “I've got it” before updating this task."
   if (reply === "waiting" && !input.waitingOn?.trim()) return "Choose who or what you are waiting on."
   if (reply === "extension") {
     if (input.draftLink && !safeLink(input.draftLink)) return "Use an http or https link."
@@ -88,6 +88,21 @@ export function claimTask(s: DemoState, nodeId: string, actorId: string): DemoSt
 export function replyToTask(s: DemoState, nodeId: string, actorId: string, reply: TaskReply, input: ReplyInput = {}): DemoState {
   const n = s.nodes.find(n => n.id === nodeId)
   if (!n || (reply === "done" && isBudgetControlledNode(n)) || validateReply(s, n, actorId, reply, input)) return s
+  return applyTaskReply(s, n, actorId, reply, input)
+}
+
+/** Current club members can submit evidence on another officer's event task. The submission is saved atomically by saveTaskWork. */
+export function canSubmitEventTask(s: DemoState, n: Node, actorId: string): boolean {
+  return !!n.eventId && !n.clubTask && s.events.some(event => event.id === n.eventId && !event.archived && !event.cancelledOn)
+    && s.people.some(person => person.id === actorId && isOfficer(person))
+}
+
+export function completeEventTaskFromSubmission(s: DemoState, n: Node, actorId: string): DemoState {
+  if (n.status === "done" || isBudgetControlledNode(n) || !canSubmitEventTask(s, n, actorId)) return s
+  return applyTaskReply(s, n, actorId, "done", {})
+}
+
+function applyTaskReply(s: DemoState, n: Node, actorId: string, reply: TaskReply, input: ReplyInput): DemoState {
   const reopening = n.status === "done"
   const status = reply === "extension" ? n.status : reply === "done" ? "done" : reply === "todo" ? "accepted" : reply === "waiting" ? "waiting" : reply === "help" ? "blocked" : "in_progress"
   const waitingOnPersonId = reply === "extension" ? n.waitingOnPersonId : reply === "waiting" && input.waitingOnPersonId && input.waitingOnPersonId !== actorId && s.people.some(p => p.id === input.waitingOnPersonId) ? input.waitingOnPersonId : null

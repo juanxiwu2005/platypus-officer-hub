@@ -1,6 +1,6 @@
 import type { Event } from "../data/types"
 import { useStore } from "../data/store"
-import { BUDGET_CATEGORIES, BUDGET_SOURCES, BUDGET_STATUSES, budgetTotal, formatBudgetAmount, lineTotal } from "../engine/eventBudget"
+import { BUDGET_CATEGORIES, BUDGET_SOURCES, BUDGET_STATUSES, budgetFor, formatBudgetAmount, lineTotal } from "../engine/eventBudget"
 import { Bts, BtsRow } from "./Bts"
 import { useRail } from "./rail/RailContext"
 import { can } from "../data/capabilities"
@@ -8,20 +8,19 @@ import { can } from "../data/capabilities"
 export function EventBudget({ event }: { event: Event }) {
   const { state, dispatch } = useStore()
   const rail = useRail()
-  const funding = state.funding.find(record => record.eventId === event.id)
+  const { allocation, lines, requested } = budgetFor(state, event)
   const canStartFunding = can(state, "funding.advance")
-  const lines = event.budgetItems ?? []
   const editable = can(state, "budget.edit")
   return <section className="card event-budget" data-testid="event-budget">
     <div className="toolbar">
       <h3>Line items</h3>
       {editable && <button type="button" className="btn btn-primary small" data-testid="budget-line-add" onClick={() => rail.show({ kind: "budgetLine", eventId: event.id })}>+ Add line item</button>}
     </div>
-    {event.funding !== "none" && <div className="action-row">
-      <button type="button" className="btn small" disabled={!funding && !canStartFunding} onClick={() => {
-        if (!funding) dispatch({ type: "startFunding", eventId: event.id })
+    {(event.funding !== "none" || allocation) && <div className="action-row">
+      <button type="button" className="btn small" disabled={!allocation && !canStartFunding} onClick={() => {
+        if (!allocation) dispatch({ type: "startFunding", eventId: event.id })
         rail.show({ kind: "funding", eventId: event.id })
-      }}>{funding ? "Funding application" : "Start funding application"}</button>
+      }}>{allocation ? "Funding application" : "Start funding application"}</button>
     </div>}
     <div className="tbl-wrap event-budget-scroll" data-testid="event-budget-scroll">
       <table className="tbl event-budget-table" aria-label="Budget line items">
@@ -38,7 +37,7 @@ export function EventBudget({ event }: { event: Event }) {
             <td>{BUDGET_STATUSES.find(option => option.id === line.status)?.label ?? line.status}</td>
           </tr>
         })}</tbody>
-        <tfoot><tr><th colSpan={4}>Total requested</th><th className="num">{formatBudgetAmount(budgetTotal(lines))}</th><td colSpan={2} /></tr></tfoot>
+        <tfoot><tr><th colSpan={4}>Total requested</th><th className="num">{formatBudgetAmount(requested)}</th><td colSpan={2} /></tr></tfoot>
       </table>
     </div>
     {!lines.length && <p className="small muted">No line items yet.</p>}

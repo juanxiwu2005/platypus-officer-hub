@@ -11,6 +11,7 @@ export const CHANNELS: readonly Channel[] = ["whatsapp", "sms", "email"]
 export interface MemberChoice {
   v: 1
   personId: string
+  scope?: string
   name?: string
   email?: string
   phone?: string
@@ -29,6 +30,8 @@ export function parseChoice(raw: string | null): MemberChoice | null {
   const personId = text(o.personId, 80)
   if (o.v !== 1 || !personId) return null
   const out: MemberChoice = { v: 1, personId }
+  const scope = text(o.scope, 160)
+  if (scope !== undefined) out.scope = scope
   const name = text(o.name, 80), email = text(o.email, 120), phone = text(o.phone, 40)
   if (name !== undefined) out.name = name
   if (email !== undefined) out.email = email

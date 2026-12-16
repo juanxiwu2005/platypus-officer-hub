@@ -1,0 +1,6 @@
+/* "+ New task" in Details (Juanxi, 2026-12-12). The Tasks page form from src/styles/fb-05-create.css, stacked in one column
+   because Details is narrow. Tokens only: see docs/DESIGN_TOKENS.md and AGENTS.md 7.1. No motion: the form simply appears. */
+.new-task-detail { display: grid; gap: var(--s5); padding-block: var(--s2) var(--s5); }
+.new-task-detail .new-task-title { margin: 0; font-size: var(--fs-lg); }
+.new-task-detail .new-task-form { grid-template-columns: minmax(0, 1fr); gap: var(--s5); margin: 0; }
+.new-task-detail .new-task-link-note { grid-column: auto; }

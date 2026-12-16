@@ -2,7 +2,7 @@ import { useId, useState } from "react"
 import { useStore } from "../../data/store"
 import { allowanceOf, canSendCheers, validateCheer, type CheerAction } from "../../data/cheers"
 import { ccCandidates, cheerRecipients } from "../../data/cheerViews"
-import { CHEER_CARD_DEFAULT, CHEER_CARD_EMOJI, CHEER_CARD_NAME, CHEER_CARDS, MAX_CC, MAX_RECIPIENTS, NOTE_MAX, POINTS_DEFAULT, POINTS_MIN, POINTS_STEP } from "../../data/cheerRules"
+import { CHEER_CARD_DEFAULT, CHEER_CARD_EMOJI, CHEER_CARD_NAME, CHEER_CARDS, MAX_CC, MAX_RECIPIENTS, NOTE_MAX, NOTE_MIN, POINTS_DEFAULT, POINTS_MIN, POINTS_STEP } from "../../data/cheerRules"
 import type { CheerCard, Person } from "../../data/types"
 import { Avatar, Empty } from "../ui"
 import { useRail } from "../rail/RailContext"
@@ -19,13 +19,11 @@ const parsePoints = (text: string): number => /^\d{1,9}$/.test(text.trim()) ? Nu
  * F2 (R1, amended by R1.1 §8): Give points, in the right rail's Details. To; points with − and + (steps of 50 from 100, any
  * whole number from 100 typed, at most what is left); the required note; a trophy; and "Also tell (optional)".
  * Send stays off until `validateCheer` allows it, then asks for confirmation in a dialog (a cheer cannot be undone). There is
- * no task field: a cheer opened from a finished task's thank prompt carries that task silently. Every cheer is emailed to its
- * recipients by Platypus (the demo records it and sends nothing), so there is no "Also email".
- * Research log: the selects that name people carry `data-log-value="omit"`, and the controls whose names say who carry a fixed
- * `data-log-name`, so the log never records who was cheered or who was let know.
+ * no task field: a cheer opened from a finished task's thank prompt carries that task silently. Signed-in clubs receive
+ * cheers in the app. The demo keeps the study's email preview.
  */
 export default function GiveCheer({ toIds: initialTo, nodeId: initialNode }: { toIds?: string[]; nodeId?: string }) {
-  const { state, tryDispatch } = useStore()
+  const { state, tryDispatch, confirmDispatch } = useStore()
   const rail = useRail()
   const viewer = state.viewerId
   const ids = useId()
@@ -39,7 +37,10 @@ export default function GiveCheer({ toIds: initialTo, nodeId: initialNode }: { t
   const [card, setCard] = useState<CheerCard>(CHEER_CARD_DEFAULT)
   const [cc, setCc] = useState<string[]>([])
   const [confirming, setConfirming] = useState(false)
+  const [sending, setSending] = useState(false)
   const [error, setError] = useState("")
+  // A press on Send while it is off: the reason under the note turns red and shakes once (the count replays it on every press).
+  const [nudge, setNudge] = useState<{ problem: string; count: number } | null>(null)
 
   if (!canSendCheers(state, viewer)) return <Empty>Only current officers can give points.</Empty>
 
@@ -61,35 +62,52 @@ export default function GiveCheer({ toIds: initialTo, nodeId: initialNode }: { t
   const optionLabel = (p: Person) => { const role = roleName(p); return role ? `${p.name} · ${role}` : p.name }
   const toNames = joinNames(to.map(id => fullName(state, id)))
   const toFirst = joinNames(to.map(id => firstName(fullName(state, id))))
+  const noteLength = note.trim().length
+  // Red only while the reason that was pressed on still holds; a new reason starts quiet again.
+  const nudged = !!problem && nudge?.problem === problem
 
-  const send = () => {
+  const send = async () => {
     setConfirming(false)
-    if (problem) return
-    if (!tryDispatch({ type: "cheerAction", action })) { setError("This cheer was not sent. Please try again."); return }
+    if (problem || sending) return
+    const dispatchAction = { type: "cheerAction", action } as const
+    setSending(true)
     setError("")
-    toast(`Cheer sent. ${toFirst} will ${to.length > 1 ? "each " : ""}get an email.`)
-    rail.closeDetail()
+    try {
+      const sent = state.memberSnapshot ? await confirmDispatch(dispatchAction) : tryDispatch(dispatchAction)
+      if (!sent) { setError("This cheer was not sent. Please try again."); return }
+      toast(state.memberSnapshot ? `Cheer sent to ${toFirst}.` : `Cheer sent. ${toFirst} will ${to.length > 1 ? "each " : ""}get an email.`)
+      rail.closeDetail()
+    } catch {
+      setError("This cheer was not sent. Please try again.")
+    } finally {
+      setSending(false)
+    }
   }
 
   const pick = (id: string) => { if (id) setTo(t => t.includes(id) ? t : [...t, id].slice(0, MAX_RECIPIENTS)); setAdding(false) }
-  const addSelect = <select id={`${ids}-add`} className="ch-add" aria-label="Add a teammate" data-log-value="omit" value="" onChange={e => pick(e.target.value)}>
+  const addSelect = <select id={`${ids}-add`} className="ch-add" aria-label="Add a teammate" value="" onChange={e => pick(e.target.value)}>
     <option value="">+ Add</option>{left.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
   </select>
   const ccAddable = ccOpen(candidates.suggested).length + ccOpen(candidates.others).length > 0
-  return <form className="ch-panel" data-testid="give-cheer" aria-labelledby={`${ids}-h`} noValidate onSubmit={e => { e.preventDefault(); if (!problem) setConfirming(true) }}>
+  return <form className="ch-panel" data-testid="give-cheer" aria-labelledby={`${ids}-h`} noValidate onSubmit={e => {
+    e.preventDefault()
+    if (sending) return
+    if (problem) setNudge(n => ({ problem, count: (n?.count ?? 0) + 1 }))
+    else setConfirming(true)
+  }}>
     <div className="ch-head"><h2 id={`${ids}-h`} className="ch-title">Give points</h2><span className="ch-left" data-testid="cheer-form-left">{fmtPoints(allowance.left)} left this week</span></div>
     <div>
       {to.length <= 1 && !adding ? <>
         <label className="ch-label" htmlFor={`${ids}-to`}>To</label>
         <div className="ch-field">{to[0] && <Avatar name={fullName(state, to[0])} size="sm" />}
-          <select id={`${ids}-to`} data-testid="cheer-to" data-log-value="omit" value={to[0] ?? ""} onChange={e => setTo(e.target.value ? [e.target.value] : [])}>
+          <select id={`${ids}-to`} data-testid="cheer-to" value={to[0] ?? ""} onChange={e => setTo(e.target.value ? [e.target.value] : [])}>
             <option value="">Choose a teammate</option>{recipients.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
           </select>
         </div>
         {to.length === 1 && left.length > 0 && <button type="button" className="btn btn-quiet small ch-more" onClick={() => setAdding(true)}>+ Add someone</button>}
       </> : <>
         <span className="ch-label" id={`${ids}-to-l`}>To</span>
-        <ul className="ch-recips" aria-labelledby={`${ids}-to-l`} data-testid="cheer-recipients">{to.map(id => <li key={id}><Avatar name={fullName(state, id)} size="sm" />{firstName(fullName(state, id))}<button type="button" className="ch-remove" data-log-name="cheer-remove" aria-label={`Remove ${fullName(state, id)}`} onClick={() => setTo(t => t.filter(x => x !== id))}>✕</button></li>)}
+        <ul className="ch-recips" aria-labelledby={`${ids}-to-l`} data-testid="cheer-recipients">{to.map(id => <li key={id}><Avatar name={fullName(state, id)} size="sm" />{firstName(fullName(state, id))}<button type="button" className="ch-remove" aria-label={`Remove ${fullName(state, id)}`} onClick={() => setTo(t => t.filter(x => x !== id))}>✕</button></li>)}
           {to.length < MAX_RECIPIENTS && left.length > 0 && <li className="ch-add-li">{addSelect}</li>}
         </ul>
       </>}
@@ -106,8 +124,8 @@ export default function GiveCheer({ toIds: initialTo, nodeId: initialNode }: { t
     </div>
     <div>
       <label className="ch-label" htmlFor={`${ids}-note`}>What did they do, and how did it help?<span className="ch-req" aria-hidden="true">*</span><span className="sr-only"> (required)</span></label>
-      <textarea id={`${ids}-note`} className="ch-note" data-log-name="cheer-note" data-testid="cheer-note" rows={3} required aria-required="true" aria-describedby={`${ids}-count`} value={note} onChange={e => setNote(e.target.value)} />
-      <div className="ch-count" id={`${ids}-count`}><span data-testid="cheer-problem">{problem ?? ""}</span><span>{note.trim().length} / {NOTE_MAX}</span></div>
+      <textarea id={`${ids}-note`} className="ch-note" data-testid="cheer-note" rows={3} required aria-required="true" aria-describedby={`${ids}-count`} value={note} onChange={e => setNote(e.target.value)} />
+      <div className="ch-count" id={`${ids}-count`}><span key={nudged ? nudge.count : 0} id={`${ids}-problem`} className={`ch-problem${nudged ? " is-nudged" : ""}`} data-testid="cheer-problem">{problem ?? ""}</span><span data-testid="cheer-count">{noteLength} / {noteLength < NOTE_MIN ? NOTE_MIN : NOTE_MAX}</span></div>
     </div>
     <div>
       <span className="ch-label" id={`${ids}-card`}>Trophy</span>
@@ -116,9 +134,9 @@ export default function GiveCheer({ toIds: initialTo, nodeId: initialNode }: { t
     <div>
       <label className="ch-label" htmlFor={`${ids}-cc`}>Also tell (optional)</label>
       <ul className="ch-recips" aria-label="People to let know" data-testid="cheer-cc">
-        {ccIds.map(id => <li key={id}><Avatar name={fullName(state, id)} size="sm" />{firstName(fullName(state, id))}<button type="button" className="ch-remove" data-log-name="cheer-cc-remove" aria-label={`Do not tell ${fullName(state, id)}`} onClick={() => setCc(list => list.filter(x => x !== id))}>✕</button></li>)}
+        {ccIds.map(id => <li key={id}><Avatar name={fullName(state, id)} size="sm" />{firstName(fullName(state, id))}<button type="button" className="ch-remove" aria-label={`Do not tell ${fullName(state, id)}`} onClick={() => setCc(list => list.filter(x => x !== id))}>✕</button></li>)}
         {ccIds.length < MAX_CC && ccAddable && <li className="ch-add-li">
-          <select id={`${ids}-cc`} className="ch-add" data-testid="cheer-cc-add" data-log-name="cheer-cc-add" data-log-value="omit" value="" onChange={e => { const id = e.target.value; if (id) setCc(list => list.includes(id) ? list : [...list, id].slice(0, MAX_CC)) }}>
+          <select id={`${ids}-cc`} className="ch-add" data-testid="cheer-cc-add" value="" onChange={e => { const id = e.target.value; if (id) setCc(list => list.includes(id) ? list : [...list, id].slice(0, MAX_CC)) }}>
             <option value="">+ Add</option>
             {ccOpen(candidates.suggested).length > 0 && <optgroup label="Suggested">{ccOpen(candidates.suggested).map(p => <option key={p.id} value={p.id}>{optionLabel(p)}</option>)}</optgroup>}
             {ccOpen(candidates.others).length > 0 && <optgroup label="Other officers">{ccOpen(candidates.others).map(p => <option key={p.id} value={p.id}>{optionLabel(p)}</option>)}</optgroup>}
@@ -128,7 +146,12 @@ export default function GiveCheer({ toIds: initialTo, nodeId: initialNode }: { t
     </div>
     <div className="ch-send">
       <span className="ch-hint" />
-      <button type="submit" className="btn btn-primary" data-testid="cheer-send" disabled={!!problem}>{to.length > 1 ? `Send ${to.length} cheers` : "Send"}</button>
+      {/* Send stays pressable while off (aria-disabled, not disabled): a press then points at the reason, and hovering or
+          focusing it shows the same reason in a small card. Screen readers hear it through aria-describedby. */}
+      <span className="hover ch-send-btn">
+        <button type="submit" className="btn btn-primary" data-testid="cheer-send" disabled={sending} aria-disabled={problem ? true : undefined} aria-describedby={problem ? `${ids}-problem` : undefined}>{sending ? "Sending…" : to.length > 1 ? `Send ${to.length} cheers` : "Send"}</button>
+        {problem && <span className="hover-card" aria-hidden="true" data-testid="cheer-send-tip">{problem}</span>}
+      </span>
     </div>
     {error && <p className="small late-text" role="alert">{error}</p>}
     {confirming && <CheerDialog labelledBy={`${ids}-confirm-h`} onClose={() => setConfirming(false)} narrow testId="cheer-confirm">
@@ -136,7 +159,7 @@ export default function GiveCheer({ toIds: initialTo, nodeId: initialNode }: { t
       <p className="small muted ch-confirm-text">You can't undo this.{ccIds.length > 0 && <> {joinNames(ccIds.map(id => firstName(fullName(state, id))))} will see it too.</>}</p>
       <div className="ch-row ch-confirm-act">
         <button type="button" className="btn" data-autofocus data-testid="cheer-confirm-cancel" onClick={() => setConfirming(false)}>Cancel</button>
-        <button type="button" className="btn btn-primary" data-testid="cheer-confirm-send" onClick={send}>Send</button>
+        <button type="button" className="btn btn-primary" data-testid="cheer-confirm-send" onClick={() => void send()}>Send</button>
       </div>
     </CheerDialog>}
   </form>

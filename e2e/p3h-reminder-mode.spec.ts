@@ -86,7 +86,7 @@ test("the export says ob-7, has no Reminders answer, ticks or steps, no first-ev
   await finishSetup(page)
   await closeRail(page)
   await page.getByRole("navigation", { name: "Sections" }).getByRole("link", { name: "Settings" }).click()
-  await page.getByRole("button", { name: "My preferences" }).click()
+  await page.getByRole("button", { name: "My preferences", exact: true }).click()
   const [download] = await Promise.all([page.waitForEvent("download"), page.getByTestId("export-data").click()])
   const file = JSON.parse(readFileSync((await download.path())!, "utf8"))
 

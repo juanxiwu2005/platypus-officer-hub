@@ -6,7 +6,7 @@ import { STARTER_SOURCES, starterChecklist } from "../data/checklistStarter"
 import {
   allRolesGet, CHECKLIST_WHEN, checklistIdMaker, countEveryone, countForRole, countItems, effectiveWhen, getsItem, itemsForRole,
   MAX_CHECKLIST_ITEMS, MAX_CHECKLIST_MODULES, MAX_ITEM_TITLE, MAX_MODULE_ITEMS, MAX_MODULE_TITLE, sameChecklist,
-  sanitizeChecklist, toggleCell, toggleEveryone, UNTITLED_MODULE, WHEN_LABEL,
+  sanitizeChecklist, toggleCell, toggleColumn, toggleEveryone, UNTITLED_MODULE, WHEN_LABEL,
 } from "../lib/checklist"
 import { addPasted, parsePastedList, parseShorthand } from "../lib/checklistParse"
 
@@ -96,7 +96,8 @@ describe("reading the matrix", () => {
     expect(countForRole(c, "r-fin")).toBe(2)
     expect(countForRole(c, "r-mkt")).toBe(2)
     expect(countForRole({ ...c, modules: [c.modules[1]] }, "r-mkt")).toBe(0)
-    expect(itemsForRole(c, "r-fin").map(x => [x.module.id, x.item.id])).toEqual([["m1", "a"], ["m2", "c"]])
+    const shared = [["m1", "a"], ["m1", "b"], ["m2", "c"], ["m2", "d"]]
+    for (const id of ROLES) expect(itemsForRole(c, id).map(x => [x.module.id, x.item.id])).toEqual(shared)
   })
 
   it("compares checklists without updatedOn", () => {
@@ -112,6 +113,29 @@ describe("reading the matrix", () => {
     const makeId = checklistIdMaker(list([mod({ id: "ck-4", items: [item({ id: "ck-9" })] })]))
     expect([makeId(), makeId()]).toEqual(["ck-10", "ck-11"])
     expect(checklistIdMaker()()).toBe("ck-0")
+  })
+})
+
+describe("toggleColumn (a role's header, DECISIONS §8a)", () => {
+  const sample = () => list([mod({ items: [item({ id: "a" }), item({ id: "b", everyone: false, roleIds: ["r-pres"] }), item({ id: "c", hiddenFor: ["r-fin"] })] })])
+
+  it("gives the role every item it lacks, keeping the Everyone rule, and leaves the other roles alone", () => {
+    const next = toggleColumn(sample(), "r-fin", ROLES)
+    expect(next.modules[0].items.every(i => getsItem(i, "r-fin"))).toBe(true)
+    expect(next.modules[0].items[2]).toEqual(item({ id: "c" }))
+    expect(next.modules[0].items[1]).toMatchObject({ everyone: false, roleIds: ["r-pres", "r-fin"] })
+    expect(countForRole(next, "r-pres")).toBe(countForRole(sample(), "r-pres"))
+  })
+  it("clears the column when the role already gets every item, and gives the column back on a second click", () => {
+    const full = toggleColumn(sample(), "r-fin", ROLES)
+    const cleared = toggleColumn(full, "r-fin", ROLES)
+    expect(countForRole(cleared, "r-fin")).toBe(0)
+    expect(countForRole(cleared, "r-pres")).toBe(3)
+    expect(countForRole(toggleColumn(cleared, "r-fin", ROLES), "r-fin")).toBe(3)
+  })
+  it("returns the same checklist when there are no items", () => {
+    const empty = list([mod()])
+    expect(toggleColumn(empty, "r-fin", ROLES)).toBe(empty)
   })
 })
 

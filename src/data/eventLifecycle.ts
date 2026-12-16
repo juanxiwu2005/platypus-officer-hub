@@ -1,6 +1,7 @@
 import type { DemoState, Event, Node } from "./types"
 import { applySchedule } from "../engine/schedule"
 import { canChangeEvent, eventBlocked } from "./changeReview"
+import { orphanFollowupIds } from "./followupLinks"
 
 /*
  * Cancel, delete and archive an event (Events design A v2, Juanxi 2026-12-02).
@@ -66,7 +67,9 @@ export const eventTaskCount = (s: DemoState, id: string) => s.nodes.filter(n => 
 export function deleteEvent(s: DemoState, id: string): DemoState {
   const index = s.events.findIndex(e => e.id === id)
   if (index < 0 || !canChangeEvent(s)) return s
-  const removed = new Set(s.nodes.filter(n => n.eventId === id && !n.clubTask).map(n => n.id))
+  const own = new Set(s.nodes.filter(n => n.eventId === id && !n.clubTask).map(n => n.id))
+  // Open follow-ups of those tasks go too, and are kept in the record so Undo brings them back (followupLinks.ts).
+  const removed = new Set([...own, ...orphanFollowupIds(s, own)])
   const linkedTasks = s.nodes.filter(n => n.clubTask && n.eventId === id)
   const nodes = s.nodes.filter(n => !removed.has(n.id)).map(n => {
     let next = n.dependsOn.some(d => removed.has(d)) ? { ...n, dependsOn: n.dependsOn.filter(d => !removed.has(d)) } : n

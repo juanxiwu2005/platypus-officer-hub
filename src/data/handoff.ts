@@ -1,10 +1,12 @@
 import type { DemoState, HandoverChecklistItem, HandoverMeeting, Person, Role, RoleHandoff } from "./types"
-import { demoEmail } from "./structure"
 import { validDate } from "../lib/commands"
+import { operationalEmail } from "../lib/operationalEmail"
 import { handoffDates, applySchedule } from "../engine/schedule"
 import { addNotices } from "./taskWorkflow"
-import { handoverLeadId, handoverLearning, mayNameSuccessor, meetingDone } from "../lib/handoverSteps"
-import { checklistItems, checklistSnapshot, mayAddChecklist, mayTickChecklist, sanitizeHandoverChecklist } from "../lib/handoverChecklist"
+import { handoverLeadId, handoverLearning, mayManageHandover, mayNameSuccessor, meetingDone, successorJoined } from "../lib/handoverSteps"
+import { checklistItems, checklistSnapshot, copyChanges, keepTicks, mayAddChecklist, mayTickChecklist, sanitizeHandoverChecklist, updatedCopy } from "../lib/handoverChecklist"
+import { can, isPresidentAs } from "./capabilities"
+import { recordCompletedPresidentHandoff } from "./presidentHandoff"
 /** Who takes the role over: a new person, someone already in the club (an officer or a former officer), or nobody yet (the role stays open). */
 export type Successor=|{kind:"new";name:string;email?:string}|{kind:"existing";personId:string}|{kind:"vacant"}
 /**
@@ -18,7 +20,8 @@ export type HandoffAction =
  |{kind:"setIncoming";roleId:string;successor:{kind:"new";name:string;email?:string}|{kind:"existing";personId:string}}
  // The lead explicitly records that they sent the invitation themselves.
  |{kind:"invite";roleId:string}
- |{kind:"clearIncoming";roleId:string}
+ |{kind:"clearIncoming";roleId:string;expectedIncomingId?:string;expectedNominationVersion?:number}
+ |{kind:"prepareInvite";roleId:string;expectedIncomingId:string}
  |{kind:"complete";roleId:string;incomingName?:string;successor?:Successor}
  |{kind:"meetPlan";roleId:string;on:string|null}
  |{kind:"meetDone";roleId:string}
@@ -27,18 +30,24 @@ export type HandoffAction =
  // items for the role; the lead or the next officer ticks or unticks one item, before or after the handover.
  |{kind:"checklistAdd";roleId:string}
  |{kind:"checklistTick";roleId:string;itemId:string;done:boolean}
+ // "Update <first name>'s copy too" (DECISIONS §11.18): whoever may change onboarding brings an open handover's own copy up to the
+ // club template, ticks kept; with `items` (Undo) the earlier list comes back, its ticks still read from the current copy.
+ |{kind:"checklistCopyUpdate";roleId:string;items?:HandoverChecklistItem[]}
 export function changeHandoff(s:DemoState,a:HandoffAction):DemoState{
  const record="roleId" in a?s.handoffRoles.find(r=>r.roleId===a.roleId):undefined
- // Every action but the next officer's confirmation is the role's handover lead's (decision 7), not the vice president's for other roles.
+ // Juanxi 2026-12-12 (DECISIONS §16): starting, naming, Undo and the invitation belong to whoever may manage the role's handover
+ // (mayManageHandover); leaving a role open, the one-on-one (step 4), confirming the handover (step 5) and the club checklist stay
+ // with the president (handoverLeadId), for every role.
  const leads=(roleId:string)=>!!s.viewerId&&handoverLeadId(s,roleId)===s.viewerId
+ const manages=(roleId:string)=>mayManageHandover(s,roleId)
  const update=(patch:object)=>({...s,handoffRoles:s.handoffRoles.map(r=>r===record?{...r,...patch}:r)})
- if(a.kind==="startRole")return leads(a.roleId)?openRole(s,a.roleId)??s:s
+ if(a.kind==="startRole")return manages(a.roleId)?openRole(s,a.roleId)??s:s
  // Naming, and leaving a role open with nobody named (the lead's separate decision, with no step gates), work for any role, with or
  // without a season: the role's record (and a one-role season) is opened in the same action. A refused action leaves the state
  // exactly as it was, without the record it would have opened.
  const vacant=a.kind==="complete"&&a.successor?.kind==="vacant"&&!record?.incomingId
  if(a.kind==="setIncoming"||vacant){
-  // Nobody names themself; for the President role only the president names the vice president (amendment §1.7a).
+  // Nobody names themself; only the president manages the President role (mayNameSuccessor).
   if(a.kind==="setIncoming"?!mayNameSuccessor(s,a.roleId,a.successor.kind==="existing"?a.successor.personId:null):!leads(a.roleId))return s
   const opened=record&&!record.completed&&s.handoff?s:openRole(s,a.roleId)
   const rec=opened?.handoffRoles.find(h=>h.roleId===a.roleId)
@@ -59,21 +68,44 @@ export function changeHandoff(s:DemoState,a:HandoffAction):DemoState{
   const ticked:HandoverChecklistItem=a.done?{...open,doneOn:s.today,doneBy:s.viewerId}:open
   return update({checklist:list.map(i=>i===item?ticked:i)})
  }
+ // Never silent: only this action, pressed in Settings › Onboarding, changes an open handover's copy.
+ if(a.kind==="checklistCopyUpdate"){
+  // Only the President controls the President's handover (H-02): a vice president with onboarding.edit cannot rewrite its copy.
+  if(!record?.incomingId||record.completed||!can(s,"onboarding.edit")||(s.roles.find(r=>r.id===record.roleId)?.fn==="president"&&!isPresidentAs(s)))return s
+  const copy=record.checklist??[]
+  let next:HandoverChecklistItem[]|null=null
+  if(a.items===undefined)next=copy.length&&copyChanges(s,record.roleId)?updatedCopy(s,record.roleId):null
+  else{const kept=sanitizeHandoverChecklist(a.items);next=kept?keepTicks(kept,copy):null}
+  if(!next||JSON.stringify(next)===JSON.stringify(copy))return s
+  if(next.length)return update({checklist:next})
+  return {...s,handoffRoles:s.handoffRoles.map(r=>r===record?withoutChecklist(r):r)}
+ }
  if(!record||!s.handoff)return s
  // A handover named before the template had items for the role: the lead copies the role's items now.
  if(a.kind==="checklistAdd")return mayAddChecklist(s,record.roleId)?update({checklist:checklistSnapshot(s,record.roleId)}):s
- // Only the lead can record an invitation for a new next officer before the handover is done.
+ // Only someone who manages the handover can record an invitation for a new next officer before the handover is done.
+ if(a.kind==="prepareInvite"){
+  const p=s.people.find(x=>x.id===record.incomingId)
+  return s.memberSnapshot&&manages(record.roleId)&&!record.completed&&!record.inviteCode&&
+   p?.id===a.expectedIncomingId&&p.incomingFor===record.roleId&&!p.setupCompletedOn&&operationalEmail(p.email)?update({}):s
+ }
  if(a.kind==="invite"){
   const p=s.people.find(x=>x.id===record.incomingId)
-  if(!leads(record.roleId)||record.completed||!p||p.incomingFor!==record.roleId||p.invitationConfirmedOn===s.today)return s
+  if(!manages(record.roleId)||record.completed||!p||p.incomingFor!==record.roleId||p.invitationConfirmedOn===s.today)return s
   return {...s,people:s.people.map(x=>x===p?{...x,invitationConfirmedOn:s.today}:x)}
  }
  // The reading, read-back, shadow task, one-on-one and club checklist belonged to the person no longer named; the next one starts
  // clean (naming copies the template again). Questions they raised stay for the outgoing officer.
  if(a.kind==="clearIncoming"){
-  if(!leads(record.roleId)||record.completed||!record.incomingId)return s
-  const {meeting:_meeting,checklist:_checklist,...rest}=record
-  return {...s,handoffRoles:s.handoffRoles.map(r=>r===record?{...rest,incomingId:null,reading:{},readBack:null,shadowNodeId:null}:r)}
+  if(!manages(record.roleId)||record.completed||!record.incomingId)return s
+  // Once a new next officer has joined, Undo is gone (Juanxi 2026-12-12): their account holds the seat.
+  if(successorJoined(s,record.roleId))return s
+  if(s.memberSnapshot&&(a.expectedIncomingId!==record.incomingId||a.expectedNominationVersion!==record.nominationVersion))return s
+  const {meeting:_meeting,checklist:_checklist,inviteCode:_inviteCode,...rest}=record
+  const noticeId=`handoff-named:${s.handoff.id}:${record.roleId}:${record.incomingId}`
+  return {...s,
+   handoffRoles:s.handoffRoles.map(r=>r===record?{...rest,incomingId:null,reading:{},readBack:null,shadowNodeId:null}:r),
+   ...(s.memberSnapshot?{notifications:s.notifications.filter(notice=>notice.id!==noticeId)}:{})}
  }
  if(a.kind==="complete")return leads(record.roleId)?completeHandoff(s,record,a.successor??(a.incomingName!==undefined?{kind:"new",name:a.incomingName}:undefined)):s
  // The one-on-one (step 4): the lead may plan its day once someone is named; "We talked" only after steps 1–3; then the next officer confirms.
@@ -116,7 +148,16 @@ function openRole(s:DemoState,roleId:string):DemoState|null{
  const old=s.handoffRoles.find(h=>h.roleId===role.id)
  // What earlier new officers said was missing (accepted by the president) stays with the role for the next round.
  const fresh={...seasonRecord(role),...(old?.reviews?.some(x=>x.accepted)?{reviews:old.reviews.filter(x=>x.accepted)}:{})}
- if(!s.handoff)return {...keepHistory(s,s.handoffRoles),handoff:{id:`season:${s.today}`,from:s.today,to:handoffDates(s.today).review,roleIds:[role.id],partial:true},handoffRoles:[fresh]}
+ const reviewed=recordCompletedPresidentHandoff(s)
+ const finished=reviewed.presidentHandoffReviews?.some(entry=>entry.roundId===s.handoff?.id)
+ if(!s.handoff||finished){
+  const archived=keepHistory(reviewed,s.handoffRoles)
+  const used=new Set([...(archived.handoffHistory??[]).map(h=>h.season),...(archived.presidentHandoffReviews??[]).map(entry=>entry.roundId)])
+  const base=`season:${s.today}`
+  let id=base
+  for(let i=2;used.has(id);i++)id=`${base}:${i}`
+  return {...archived,handoff:{id,from:s.today,to:handoffDates(s.today).review,roleIds:[role.id],partial:true},handoffRoles:[fresh]}
+ }
  if(old&&!old.completed)return null
  // A role left open at its last handoff is reopened with the interview and handbook it already has; a role handed to someone starts a new round.
  // A new round never starts with a checklist: naming copies the template (the finished round keeps its list in handoffHistory).
@@ -154,8 +195,8 @@ export function syncSeasonRoles(s:DemoState):DemoState{
 }
 /**
  * Saves from before the Handoff redesign (v14–v21): a finished handoff there left the outgoing officer looking like a current officer
- * without a role and gave the new one an empty email, so Settings could never be saved again (B1). Mark such people as former officers
- * and give a new officer with no email a fictional example.org one. Nothing else changes; returns the same object when nothing is wrong.
+ * without a role, so Settings could never be saved again (B1). Mark such people as former officers. A new officer's empty email is
+ * left empty: Settings accepts a blank email since 2026-12-12. Nothing else changes; returns the same object when nothing is wrong.
  */
 export function repairLegacyHandoff(s:DemoState):DemoState{
  const holds=new Set(s.roles.map(r=>r.holderId).filter(Boolean))
@@ -164,8 +205,7 @@ export function repairLegacyHandoff(s:DemoState):DemoState{
  const people=s.people.map(p=>{
   let q=p
   if(!p.leftOn&&!p.incomingFor&&!holds.has(p.id)&&outgoing.has(p.id)){q={...q,leftOn:s.handoffRoles.find(h=>h.completed&&h.outgoingId===p.id)?.completedOn??s.today};changed=true}
-  if(!p.email.trim()&&p.id.startsWith("incoming:")){q={...q,email:uniqueDemoEmail(s,p.name)};changed=true}
-  return q
+   return q
  })
  return changed?{...s,people}:s
 }
@@ -177,15 +217,16 @@ export function invitationEmailProblem(s:DemoState,raw:string):string|null{
  const email=raw.trim().toLowerCase()
  if(!email)return null
  if(email.length>254||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))return "Enter an email address, for example name@example.org."
- if(s.people.some(p=>p.email.trim().toLowerCase()===email))return "Someone in the club already uses this email."
+ if(s.people.some(p=>p.email.trim().toLowerCase()===email||operationalEmail(p.accountEmail)===email))return "Someone in the club already uses this email."
  return null
 }
-/** A fictional example.org address for a new officer, distinct from everyone's (Settings requires one). */
-function uniqueDemoEmail(s:DemoState,name:string):string{
- const taken=new Set(s.people.map(p=>p.email.toLowerCase()))
- const base=demoEmail(name),[local]=base.split("@")
- for(let n=1;;n++){const email=n===1?base:`${local}.${n}@example.org`;if(!taken.has(email.toLowerCase()))return email}
+/** Undo keeps the person's history. Renaming the same nominee can start a new invitation. */
+export function reusableHandoverCandidate(s: DemoState, roleId: string, name: string, email: string): Person | undefined {
+ const address=operationalEmail(email)
+ return address?s.people.find(person=>person.incomingFor===roleId&&!person.leftOn&&person.email.trim().toLowerCase()===address&&
+  person.name.toLowerCase()===name.trim().toLowerCase()&&!takingOver(s,person.id)):undefined
 }
+
 
 const blankPerson=(roleId:string):Omit<Person,"id"|"name"|"email">=>({roleId,channels:["email"],remindAt:"morning",busyWeeks:[],careerGoal:"",interests:"",personalBufferDays:1,personalBufferEnabled:true,phone:"",expectations:"",freeSlots:[],setupCompletedOn:null})
 /**
@@ -218,6 +259,7 @@ function completeHandoff(s:DemoState,record:RoleHandoff,given:Successor|undefine
   if(!p||p.id===role.holderId||p.id===record.outgoingId)return s
   vacated=s.roles.find(r=>r.holderId===p.id&&r.id!==role.id)
   if(vacated?.fn==="president")return s
+  if(s.memberSnapshot&&p.incomingFor&&!p.setupCompletedOn)return s
   const {leftOn:_formerMark,incomingFor:_waiting,...profile}=p
   incoming={...profile,roleId:role.id}
  }
@@ -226,8 +268,9 @@ function completeHandoff(s:DemoState,record:RoleHandoff,given:Successor|undefine
  const moved=new Set(s.nodes.filter(n=>!!from&&n.ownerId===from&&n.status!=="done"&&(!!holder||n.fn===role.fn)).map(n=>n.id))
  const owner=incoming?.id??null
  const president=s.roles.find(r=>r.fn==="president")?.holderId??s.viewerId
+ const {inviteCode:_inviteCode,...finishedRecord}=record
  let next:DemoState=applySchedule({...s,
-  handoffRoles:s.handoffRoles.map(h=>h===record?{...record,completed:true,incomingId:owner,completedOn:s.today}:h),
+  handoffRoles:s.handoffRoles.map(h=>h===record?{...finishedRecord,completed:true,incomingId:owner,completedOn:s.today}:h),
   viewerId:holder&&s.viewerId===holder.id?(owner??president):s.viewerId,
   roles:s.roles.map(r=>r.id===role.id?{...r,holderId:owner}:r.id===vacated?.id?{...r,holderId:null}:r),
   people:[...s.people.map(p=>p.id===incoming?.id?incoming:p.id===holder?.id?{...p,leftOn:s.today,...(p.retainBufferAtHandoff?{}:{personalBufferDays:1,bufferHistoryFrom:s.today})}:p),...(incoming&&!s.people.some(p=>p.id===incoming!.id)?[incoming]:[])],
@@ -237,7 +280,7 @@ function completeHandoff(s:DemoState,record:RoleHandoff,given:Successor|undefine
   silenceCases:s.silenceCases.map(c=>!c.closedOn&&moved.has(c.nodeId)?{...c,closedOn:s.today}:c)})
  const first=[...moved][0]
  if(incoming&&first)next=addNotices(next,first,[incoming.id],"info",`${moved.size} open task${moved.size===1?"":"s"} from ${role.displayName} ${moved.size===1?"is":"are"} now yours.`,`handoff:${s.handoff.id}:${role.id}:${incoming.id}`)
- return next
+ return recordCompletedPresidentHandoff(next)
 }
 
 /**
@@ -253,12 +296,21 @@ function nameSuccessor(s:DemoState,record:RoleHandoff,succ:{kind:"new";name:stri
  if(!s.handoff||!role||record.completed||record.incomingId)return s
  const season=s.handoff.id
  const list=checklistSnapshot(s,role.id)
- const named=(h:RoleHandoff,personId:string):RoleHandoff=>list.length?{...h,incomingId:personId,checklist:list}:{...withoutChecklist(h),incomingId:personId}
+ const named=(h:RoleHandoff,personId:string):RoleHandoff=>{
+  const revision=s.memberSnapshot?{nominationVersion:(h.nominationVersion??0)+1}:{}
+  return list.length?{...h,...revision,incomingId:personId,checklist:list}:{...withoutChecklist(h),...revision,incomingId:personId}
+ }
  const set=(personId:string,people=s.people)=>addNotices({...s,people,handoffRoles:s.handoffRoles.map(h=>h===record?named(h,personId):h)},"",[personId],"info",`You are taking over ${role.displayName}. Your handover has five steps.`,`handoff-named:${season}:${role.id}`)
  if(succ.kind==="existing"){
   const p=s.people.find(x=>x.id===succ.personId)
   if(!p||p.incomingFor||p.id===role.holderId||p.id===record.outgoingId||s.roles.some(r=>r.holderId===p.id&&r.fn==="president")||takingOver(s,p.id,role.id))return s
   return set(p.id)
+ }
+ if(s.memberSnapshot){
+  const email=operationalEmail(succ.email)
+  if(!email)return s
+  const previouslyNamed=reusableHandoverCandidate(s,role.id,succ.name,email)
+  if(previouslyNamed)return set(previouslyNamed.id,s.people.map(person=>person===previouslyNamed?{...person,setupCompletedOn:null}:person))
  }
  const person=newPerson(s,role,succ.name,succ.email)
  if(!person)return s
@@ -325,16 +377,16 @@ export function withSanitizedChecklists(s:DemoState):DemoState{
  return {...s,handoffRoles:handoffRoles as RoleHandoff[],...(handoffHistory?{handoffHistory}:{})}
 }
 
-/** A new fictional person for a role, with a free id, name and example.org email; null when the name is empty, too long or already in the club. */
+/** A new person for a role, with a free id, name and the email given (blank when none); null when the name is empty, too long or already in the club. */
 function newPerson(s:DemoState,role:Role,rawName:string,rawEmail?:string):Person|null{
  const name=rawName.trim()
  if(!name||name.length>80||s.people.some(p=>p.name.toLowerCase()===name.toLowerCase()))return null
- // An email given for the invitation must look like one and belong to nobody else in the club; none given: a fictional one.
+ // An email given for the invitation must look like one and belong to nobody else in the club; none given: blank until they join.
  const email=typeof rawEmail==="string"?rawEmail.trim().toLowerCase():""
  if(email&&invitationEmailProblem(s,email))return null
  // Never reuse the id of someone named and then dropped: old notices and history would point at the new person.
  const used=new Set([...s.people.map(p=>p.id),...s.notifications.map(n=>n.recipientId),...(s.roleTerms??[]).map(t=>t.personId),...s.handoffRoles.flatMap(h=>[h.incomingId,h.outgoingId]),...(s.handoffHistory??[]).flatMap(h=>[h.incomingId,h.outgoingId])])
  let id=`incoming:${s.handoff!.id}:${role.id}`
  for(let n=2;used.has(id);n++)id=`incoming:${s.handoff!.id}:${role.id}:${n}`
- return {...blankPerson(role.id),id,name,email:email||uniqueDemoEmail(s,name),bufferHistoryFrom:s.today}
+ return {...blankPerson(role.id),id,name,email,bufferHistoryFrom:s.today}
 }

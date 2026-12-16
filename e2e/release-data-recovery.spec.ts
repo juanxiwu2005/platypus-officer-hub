@@ -32,12 +32,7 @@ test("the old Links & files bookmark retrieves the saved club materials after re
   await closeRail(page)
   const materials = page.getByTestId("legacy-materials")
   const file = materials.getByRole("link", { name: filename })
-  for (const [url, label] of [[driveLink, "Drive folder"], [calendarUrl, "Calendar link"]]) {
-    const link = materials.getByRole("link", { name: url })
-    await expect(link).toHaveAttribute("href", url)
-    await expect(link).toHaveAttribute("data-log-name", label)
-    await expect(link).toHaveAttribute("data-log-href", "omit")
-  }
+  for (const url of [driveLink, calendarUrl]) await expect(materials.getByRole("link", { name: url })).toHaveAttribute("href", url)
   expect(await download(page, file, filename)).toBe(contents)
   await page.reload()
   await closeRail(page)
@@ -52,7 +47,7 @@ test("the old Links & files bookmark explains when there are no saved materials"
   await closeRail(page)
   const materials = page.getByTestId("legacy-materials")
   await expect(materials).toHaveText(/No older club links or files are saved in this browser\./)
-  await page.getByRole("navigation", { name: "Settings sections" }).getByRole("button", { name: "Club", exact: true }).click()
+  await page.getByRole("navigation", { name: "Settings sections" }).getByRole("button", { name: "Club profile", exact: true }).click()
   await expect(materials).toHaveCount(0)
 })
 

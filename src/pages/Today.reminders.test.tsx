@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { MemoryRouter } from "react-router-dom"
 import { webcrypto } from "node:crypto"
 import { RailProvider, useRail } from "../components/rail/RailContext"
@@ -11,11 +11,12 @@ import type { DemoState, ReminderMode } from "../data/types"
 import { createReminderRuntime } from "../reminders/engine"
 import * as digest from "../reminders/digest"
 import type { PreparedDigest, ReminderDigestSnapshot } from "../reminders/digestContracts"
-import { BoardDetails, closeDetails, openBand, openEmail, openTask } from "../test/boardHarness"
+import { BoardDetails, closeDetails, openBand, openEmail, openTask, showAllLights } from "../test/boardHarness"
 import { addDays } from "../lib/dates"
 import type { ReminderDelivery } from "../reminders/contracts"
 import Today from "./Today"
 import { clearDrafts } from "../reminders/draft"
+import { AUTO_READ_MS } from "../reminders/BoardItemDetail"
 
 // The engine's prepare/record/send are owned elsewhere; the page is tested against the frozen contract.
 // By default each mock calls the real function, so engine-driven paths (automatic mode) keep their real behaviour.
@@ -43,7 +44,9 @@ function fixture(mode: ReminderMode = "review_then_auto", active = true): DemoSt
 }
 /** The shipped seed club on its demo day (Sat Oct 31): 3 people, 5 tasks, 8 to fix. */
 const seedClub = (mode: ReminderMode | null = "review_then_auto") => reducer({ ...seedDemo(undefined, "v2"), org: { ...seedDemo(undefined, "v2").org, settings: { ...seedDemo(undefined, "v2").org.settings, reminderMode: mode ?? undefined } } }, { type: "upgradeReminderPlan" })
-const show = (state = fixture(), path = "/") => render(<MemoryRouter initialEntries={[path]}><StoreProvider initial={state}><RailProvider><Observer /><Today /><BoardDetails /></RailProvider></StoreProvider></MemoryRouter>)
+const showFolded = (state = fixture(), path = "/") => render(<MemoryRouter initialEntries={[path]}><StoreProvider initial={state}><RailProvider><Observer /><Today /><BoardDetails /></RailProvider></StoreProvider></MemoryRouter>)
+/** Most checks read all three lights, so this unfolds them first ("Show all reminders", Dec 12); showFolded keeps the default. */
+const show = (state = fixture(), path = "/") => { const view = showFolded(state, path); showAllLights(); return view }
 const feedback = () => screen.getByTestId("rq-feedback")
 const section = (id: string) => within(screen.getByTestId(id))
 /** A light's tiles, opening that light first (which folds the others); with no light, the tiles showing now. */
@@ -97,9 +100,11 @@ describe("reminder centre (concept F): one email per person", () => {
   it("groups one person's tasks into one email with a reason chip per task; the board starts with every light collapsed", async () => {
     const s = fixture()
     show({ ...s, today: s.nodes[0].clubDeadline! })
-    for (const band of ["red", "amber", "green"]) expect(screen.getByTestId(`band-toggle-${band}`).getAttribute("aria-expanded")).toBe("false")
+    for (const band of ["red", "green"]) expect(screen.getByTestId(`band-toggle-${band}`).getAttribute("aria-expanded")).toBe("false")
+    // With nothing waiting or stuck, "Keep an eye on" is not shown at all (Juanxi, 2026-12-11).
+    expect(screen.queryByTestId("band-amber")).toBeNull()
     expect(tiles()).toHaveLength(0)
-    expect(summaryOf("red")).toContain("1 simulation to approve")
+    expect(summaryOf("red")).toContain("1 email to approve")
     expect(tiles("red").filter(t => t.dataset.kind === "mail").map(t => t.dataset.recipient)).toEqual(["jordan"])
     const jordan = within(await openEmail("jordan"))
     expect(screen.getAllByTestId("rq-person")).toHaveLength(1)
@@ -107,7 +112,7 @@ describe("reminder centre (concept F): one email per person", () => {
     expect(jordan.getAllByText("Due today")).toHaveLength(2)
     expect(rail.detail).toEqual({ kind: "reminderItem", id: "mail:jordan" })
     // The page names the sending mode once; it is changed only in Settings.
-    expect(screen.getByTestId("rq-mode").textContent).toMatch(/^Demo emails: .+\. Change$/)
+    expect(screen.getByTestId("rq-mode").textContent).toMatch(/^Demo emails \(not sent\): .+\. Change$/)
     for (const id of ["reminder-mode-chip", "change-mode", "rq-held", "rq-next", "rq-fix", "rq-people", "rq-history"]) expect(screen.queryByTestId(id)).toBeNull()
   })
 
@@ -116,14 +121,14 @@ describe("reminder centre (concept F): one email per person", () => {
     show(s)
     const groups = digest.planReminderDigests(s).groups
     // Each light is a heading that reads its name, count and summary (the coloured count itself is hidden from screen readers).
-    for (const name of ["Needs you now: 10. 3 simulations to approve · 2 without an owner · 5 behind schedule", "Keep an eye on: 6. 4 waiting on someone · 2 stuck", "Drafts are ready: 0. Review drafts before simulating."])
+    for (const name of ["Needs you now: 2. 2 urgent tasks · 3 emails to approve · 2 without an owner · 3 behind schedule", "Keep an eye on: 6. 4 waiting on someone · 2 stuck", "Drafts are ready: 0. Review drafts before sending."])
       expect(screen.getByRole("button", { name })).toBeTruthy()
     const red = tiles("red")
     expect(red.filter(t => t.dataset.kind === "mail").map(t => t.dataset.recipient)).toEqual(groups.map(g => g.recipientId))
     expect(red.filter(t => t.dataset.kind === "no_owner").map(t => t.dataset.node)).toEqual(["t-photos", "t-tabling"])
     // Overdue first, then the tasks that should have started.
     expect(red.filter(t => ["overdue", "behind"].includes(t.dataset.kind!)).map(t => t.dataset.kind)).toEqual(["overdue", "overdue", "behind", "behind", "behind"])
-    expect(within(screen.getByTestId("band-red")).getAllByRole("heading", { level: 3 }).map(h => h.textContent)).toEqual(["Email simulations to approve", "No owner yet", "Behind schedule"])
+    expect(within(screen.getByTestId("band-red")).getAllByRole("heading", { level: 3 }).map(h => h.textContent)).toEqual(["Urgent", "Emails to approve", "No owner yet", "Behind schedule"])
     const amber = tiles("amber")
     expect(amber.map(t => t.dataset.kind)).toEqual(["waiting", "waiting", "waiting", "waiting", "stuck", "stuck"])
     expect(within(amber[0]).getByText(/^Maya · Waiting on a reply from the USG/)).toBeTruthy()
@@ -147,12 +152,30 @@ describe("reminder centre (concept F): one email per person", () => {
     expect(expanded()).toEqual([])
   })
 
+  it("day to day only Needs you now shows; the light is red only for urgent tasks (Juanxi 2026-12-12)", () => {
+    const s = seedClub()
+    showFolded(s)
+    expect(screen.getByTestId("band-red")).toBeTruthy()
+    expect(screen.queryByTestId("band-amber")).toBeNull()
+    expect(screen.queryByTestId("band-green")).toBeNull()
+    expect(screen.getByTestId("tb-more").textContent).toMatch(/^\d+ more in Keep an eye on and Reminder activity\./)
+    expect(screen.getByTestId("band-red").querySelector(".tb-light")!.classList.contains("tb-l-red")).toBe(true)
+    fireEvent.click(screen.getByTestId("tb-show-all"))
+    expect(screen.getByTestId("band-amber")).toBeTruthy()
+    expect(screen.getByTestId("tb-show-all").getAttribute("aria-expanded")).toBe("true")
+    cleanup()
+    // Overdue by less than three days, nothing is urgent: the light stays grey.
+    showFolded({ ...s, nodes: s.nodes.map(n => n.id === "t-recon" || n.id === "t-silence" ? { ...n, status: "done" as const } : n) })
+    expect(summaryOf("red")).toMatch(/^Nothing urgent · /)
+    expect(screen.getByTestId("band-red").querySelector(".tb-light")!.classList.contains("tb-l-calm")).toBe(true)
+  })
+
   it("with nothing to send or watch, the lights say so and cannot be opened", () => {
     const s = seedClub()
     show({ ...s, nodes: s.nodes.map(n => ({ ...n, status: "done" as const })) })
     expect(summaryOf("red")).toBe("Nothing needs you right now.")
-    expect(summaryOf("amber")).toBe("Nothing is waiting or stuck.")
-    for (const band of ["red", "amber"]) expect(screen.getByTestId(`band-toggle-${band}`).hasAttribute("disabled")).toBe(true)
+    expect(screen.getByTestId("band-toggle-red").hasAttribute("disabled")).toBe(true)
+    expect(screen.queryByTestId("band-amber")).toBeNull()
     expect(screen.queryByTestId("send-all-digests")).toBeNull()
   })
 
@@ -162,10 +185,10 @@ describe("reminder centre (concept F): one email per person", () => {
     show(s)
     const ids = digest.planReminderDigests(s).groups.map(g => g.id)
     // The button names its count, and its accessible name is the same.
-    expect(screen.getAllByRole("button", { name: /^Simulate \d+ emails?$/ })).toHaveLength(1)
+    expect(screen.getAllByRole("button", { name: /^Send \d+ emails?$/ })).toHaveLength(1)
     expect(within(screen.getByTestId("rq-summary")).getByTestId("send-all-digests")).toBeTruthy()
-    fireEvent.click(screen.getByRole("button", { name: "Simulate 3 emails" }))
-    await waitFor(() => expect(feedback().textContent).toBe("Simulated for all 3 today."))
+    fireEvent.click(screen.getByRole("button", { name: "Send 3 emails" }))
+    await waitFor(() => expect(feedback().textContent).toBe("Recorded for all 3 today."))
     expect(feedback().getAttribute("role")).toBe("status")
     // Focus goes to the red light's button, never to the page body.
     expect(document.activeElement).toBe(screen.getByTestId("band-toggle-red"))
@@ -179,7 +202,7 @@ describe("reminder centre (concept F): one email per person", () => {
     show(seedClub("review_then_auto"))
     fireEvent.click(screen.getByTestId("send-all-digests"))
     await screen.findByText("Not implemented yet.")
-    expect(screen.queryByText(/^Simulated for/)).toBeNull()
+    expect(screen.queryByText(/^Recorded for/)).toBeNull()
   })
 
   it("an email tile opens that person's full email in Details, as an editable draft", async () => {
@@ -198,7 +221,12 @@ describe("reminder centre (concept F): one email per person", () => {
     const body = (email.getByRole("textbox", { name: "Message" }) as HTMLTextAreaElement).value
     expect(body.match(/\[Open task: [^\]]+\]/g)).toHaveLength(1)
     expect(body).not.toMatch(/https?:/)
-    expect(prepare.mock.calls[0][3]).toBe("platypus")
+    expect(prepare.mock.calls[0][3]).toBe("manual")
+    const gmail = email.getByRole("link", { name: "Open in Gmail" })
+    expect(gmail.getAttribute("href")).toMatch(/^https:\/\/mail\.google\.com\/mail\/\?view=cm&/)
+    expect(gmail.getAttribute("href")).toContain("to=maya%40example.org")
+    expect(gmail.getAttribute("target")).toBe("_blank")
+    expect(email.getByRole("button", { name: "Mark as sent" })).toBeTruthy()
     closeDetails()
     expect(screen.queryByTestId("board-detail")).toBeNull()
   })
@@ -207,7 +235,7 @@ describe("reminder centre (concept F): one email per person", () => {
     show(seedClub("review_then_auto"))
     const jordan = within(await openEmail("jordan"))
     await jordan.findByTestId("rq-draft-subject")
-    const send = jordan.getByRole("button", { name: "Simulate email for Jordan" })
+    const send = jordan.getByRole("button", { name: "Send email to Jordan" })
     fireEvent.click(send, { detail: 1 })
     fireEvent.click(send, { detail: 2 })
     await waitFor(() => expect(record).toHaveBeenCalledTimes(1))
@@ -216,7 +244,7 @@ describe("reminder centre (concept F): one email per person", () => {
     // The email on screen is the one recorded.
     const maya = within(await openEmail("maya"))
     await maya.findByTestId("rq-draft-subject")
-    fireEvent.click(maya.getByRole("button", { name: "Simulate email for Maya" }))
+    fireEvent.click(maya.getByRole("button", { name: "Send email to Maya" }))
     await waitFor(() => expect(record).toHaveBeenCalledTimes(2))
     expect(record.mock.calls[1][1][0].digest.subject).toBe("1 Platypus task need you")
     expect(fetch).not.toHaveBeenCalled()
@@ -227,7 +255,7 @@ describe("reminder centre (concept F): one email per person", () => {
     show(seedClub("review_then_auto"))
     const jordan = within(await openEmail("jordan"))
     await jordan.findByTestId("rq-draft-subject")
-    fireEvent.click(jordan.getByRole("button", { name: "Simulate email for Jordan" }))
+    fireEvent.click(jordan.getByRole("button", { name: "Send email to Jordan" }))
     await jordan.findByText("This email changed. Please review the latest plan.")
     expect(latest.reminderRuntime!.digests ?? []).toEqual([])
   })
@@ -238,10 +266,10 @@ describe("reminder centre (concept F): one email per person", () => {
     expect([...centre.querySelectorAll(".btn-primary")]).toEqual([screen.getByTestId("send-all-digests")])
     const jordan = within(await openEmail("jordan"))
     await jordan.findByTestId("rq-draft-subject")
-    fireEvent.click(jordan.getByRole("button", { name: "Simulate email for Jordan" }), { detail: 1 })
+    fireEvent.click(jordan.getByRole("button", { name: "Send email to Jordan" }), { detail: 1 })
     await waitFor(() => expect(record).toHaveBeenCalledTimes(1))
     // The status line inside Details says it once; the page's own status line does not repeat it.
-    await waitFor(() => expect(detail().getAllByText("Simulated reminder recorded for Jordan.")).toHaveLength(1))
+    await waitFor(() => expect(detail().getAllByText("Recorded for Jordan. This demo does not send email.")).toHaveLength(1))
     expect(feedback().textContent).toBe("")
   })
 
@@ -253,40 +281,26 @@ describe("reminder centre (concept F): one email per person", () => {
     await maya.findByTestId("rq-draft-subject")
     prepare.mockClear()
     fireEvent.click(screen.getByTestId("send-all-digests"))
-    await waitFor(() => expect(screen.getByTestId("send-all-digests").textContent).toBe("Recording…"))
+    await waitFor(() => expect(screen.getByTestId("send-all-digests").textContent).toBe("Saving…"))
     expect(screen.getByTestId("reminder-centre").dataset.busy).toBe("true")
     finish({ recordedGroupIds: [], failedGroupIds: [], error: null })
-    await waitFor(() => expect(screen.getByTestId("send-all-digests").textContent).toBe("Simulate 3 emails"))
+    await waitFor(() => expect(screen.getByTestId("send-all-digests").textContent).toBe("Send 3 emails"))
     expect(screen.getByTestId("reminder-centre").dataset.busy).toBe("false")
     expect(screen.getByTestId("reminder-centre").hasAttribute("aria-busy")).toBe(false)
   })
 
-  it("review_then_self: each email opens in Gmail; I sent this appears only after the draft was opened, then records as manual", async () => {
-    show(seedClub("review_then_self"))
-    expect(screen.queryByTestId("send-all-digests")).toBeNull()
-    expect(summaryOf("red")).toContain("3 email drafts")
+  // DECISIONS §7a: "I review, then I send" is withdrawn. An old stored manual choice, and no choice, both review through Platypus.
+  it.each(["review_then_self", null] as const)("an old reminder mode %s reviews like review_then_auto: Send, never I sent this", async mode => {
+    show(seedClub(mode as ReminderMode | null))
+    expect(screen.getByTestId("send-all-digests").textContent).toBe("Send 3 emails")
+    expect(summaryOf("red")).toContain("3 emails to approve")
+    expect(screen.queryByTestId("choose-mode")).toBeNull()
     const maya = within(await openEmail("maya"))
-    expect(maya.queryByRole("button", { name: /^Simulate/ })).toBeNull()
-    const draft = await maya.findByRole("link", { name: "Open in Gmail" })
-    expect(draft.getAttribute("href")).toMatch(/^https:\/\/mail\.google\.com\/mail\/\?view=cm/)
-    expect(draft.getAttribute("target")).toBe("_blank")
+    expect(await maya.findByRole("button", { name: "Send email to Maya" })).toBeTruthy()
     expect(maya.queryByRole("button", { name: "I sent this" })).toBeNull()
-    expect(prepare.mock.calls[0][3]).toBe("manual")
-    fireEvent.click(draft)
-    fireEvent.click(maya.getByRole("button", { name: "I sent this" }))
-    await waitFor(() => expect(record).toHaveBeenCalledTimes(1))
-    expect(record.mock.calls[0][2]).toBe("manual")
-    expect(record.mock.calls[0][1].map(p => p.recipientId)).toEqual(["maya"])
-    await waitFor(() => expect(detail().getAllByText("Confirmation recorded for Maya.")).toHaveLength(1))
-    cleanup()
-    // With no mode chosen yet, the lead sends it themselves.
-    show(seedClub(null))
-    const first = within(await openEmail("maya"))
-    expect(await first.findByRole("link", { name: "Open in Gmail" })).toBeTruthy()
-    expect(first.queryByRole("button", { name: /^Simulate/ })).toBeNull()
   })
 
-  it("auto_email shows no send button; today's emails are in the green light; no mode links to the choice", async () => {
+  it("auto_email shows no send button; today's emails are in the green light", async () => {
     show(seedClub("auto_email"))
     expect(screen.queryByTestId("send-all-digests")).toBeNull()
     expect(screen.queryByTestId("open-first-draft")).toBeNull()
@@ -298,16 +312,6 @@ describe("reminder centre (concept F): one email per person", () => {
     await waitFor(() => expect(summaryOf("green")).toMatch(/^3 recorded today · 0 replied/), { timeout: 5000 })
     expect(tiles("green").map(t => t.dataset.kind)).toEqual(["sent", "sent", "sent"])
     expect(screen.queryByTestId("rq-auto-failed")).toBeNull()
-    cleanup()
-    show(seedClub(null))
-    // With no sending mode, the red light's action is the one link to the choice.
-    const choose = within(screen.getByTestId("rq-summary")).getAllByRole("link", { name: "Choose how reminders go out" })
-    expect(choose).toHaveLength(1)
-    expect(screen.getAllByTestId("choose-mode")).toEqual(choose)
-    expect(choose[0].getAttribute("href")).toBe("/settings?reminders=1")
-    expect(choose[0].className.split(" ")).toEqual(expect.arrayContaining(["btn", "btn-primary", "small"]))
-    expect(screen.getByTestId("band-toggle-green").querySelector(".tb-title")!.textContent).toMatch(/^Reminders are off/)
-    expect(screen.queryByTestId("send-all-digests")).toBeNull()
   })
 
   it("a sent email moves from red to green and its Details follow it; Send all counts today", { timeout: 20000 }, async () => {
@@ -317,14 +321,14 @@ describe("reminder centre (concept F): one email per person", () => {
     show(seedClub("review_then_auto"))
     const jordan = within(await openEmail("jordan"))
     await jordan.findByTestId("rq-draft-subject", {}, { timeout: 5000 })
-    fireEvent.click(jordan.getByRole("button", { name: "Simulate email for Jordan" }), { detail: 1 })
+    fireEvent.click(jordan.getByRole("button", { name: "Send email to Jordan" }), { detail: 1 })
     await waitFor(() => expect(latest.reminderRuntime!.digests).toHaveLength(1), { timeout: 5000 })
     await waitFor(() => expect(screen.getByTestId("board-detail").dataset.item).toBe("sent:jordan"), { timeout: 5000 })
     expect(screen.getByTestId("rq-person").dataset.state).toBe("sent")
     expect(tiles("red").filter(t => t.dataset.kind === "mail").map(t => t.dataset.recipient)).toEqual(["maya", "priya"])
     expect(summaryOf("green")).toMatch(/^1 recorded today · 0 replied/)
-    fireEvent.click(screen.getByRole("button", { name: "Simulate 2 emails" }))
-    await waitFor(() => expect(feedback().textContent).toBe("Simulated for 2 people. 1 was recorded earlier today."), { timeout: 5000 })
+    fireEvent.click(screen.getByRole("button", { name: "Send 2 emails" }))
+    await waitFor(() => expect(feedback().textContent).toBe("Recorded for 2 people. 1 was recorded earlier today."), { timeout: 5000 })
     expect(latest.reminderRuntime!.digests).toHaveLength(3)
     expect(screen.queryByTestId("send-all-digests")).toBeNull()
     expect(document.activeElement).toBe(screen.getByTestId("band-toggle-red"))
@@ -357,7 +361,7 @@ describe("reminder centre (concept F): one email per person", () => {
     show(seedClub("review_then_auto"))
     const maya = within(await openEmail("maya"))
     expect((await maya.findByText("Not implemented yet.")).getAttribute("role")).toBe("alert")
-    fireEvent.click(maya.getByRole("button", { name: "Simulate email for Maya" }), { detail: 1 })
+    fireEvent.click(maya.getByRole("button", { name: "Send email to Maya" }), { detail: 1 })
     await waitFor(() => expect(prepare).toHaveBeenCalledTimes(2))
     expect(record).not.toHaveBeenCalled()
     expect(feedback().textContent).toBe("")
@@ -367,7 +371,7 @@ describe("reminder centre (concept F): one email per person", () => {
     show(seedClub("auto_email"))
     const maya = within(await openEmail("maya"))
     await maya.findByText("To: maya@example.org")
-    expect(maya.queryAllByRole("button", { name: /Simulate|Skip|I sent/ })).toHaveLength(0)
+    expect(maya.queryAllByRole("button", { name: /^Send|Skip|I sent/ })).toHaveLength(0)
     expect(maya.queryByRole("link", { name: "Open in Gmail" })).toBeNull()
   })
 
@@ -386,7 +390,7 @@ describe("reminder centre (concept F): one email per person", () => {
     const sequence = runtime.sequence + earlier.length
     show({ ...s, reminderRuntime: { ...runtime, sequence, mailRequiredAfter: sequence, deliveries: [...runtime.deliveries, ...earlier] } })
     expect(tiles("red").filter(t => t.dataset.kind === "mail").map(t => t.dataset.recipient)).toEqual(["priya"])
-    expect(summaryOf("red")).toMatch(/^1 simulation to approve/)
+    expect(summaryOf("red")).toMatch(/^2 urgent tasks · 1 email to approve/)
     const held = tiles("green").filter(t => t.dataset.kind === "held")
     expect(held.map(t => t.dataset.recipient).sort()).toEqual(["jordan", "maya"])
     fireEvent.click(held.find(t => t.dataset.recipient === "maya")!)
@@ -402,12 +406,12 @@ describe("reminder centre (concept F): one email per person", () => {
     expect(tiles("red").some(t => t.dataset.item === "mail:maya")).toBe(false)
     const sent = tiles("green").find(t => t.dataset.recipient === "maya")!
     expect(sent.dataset.kind).toBe("sent")
-    expect(within(sent).getByText("Simulated")).toBeTruthy()
+    expect(within(sent).getByText("Recorded")).toBeTruthy()
     fireEvent.click(sent)
     const maya = within(await waitFor(() => screen.getByTestId("rq-person")))
-    expect(maya.queryByRole("button", { name: /^Simulate/ })).toBeNull()
+    expect(maya.queryByRole("button", { name: /^Send/ })).toBeNull()
     expect(maya.getByTestId("digest-subject").textContent).toBe("Your tasks")
-    expect(screen.getByRole("button", { name: "Simulate 2 emails" })).toBeTruthy()
+    expect(screen.getByRole("button", { name: "Send 2 emails" })).toBeTruthy()
     expect(screen.getByTestId("rq-history").textContent).toBe("History")
     fireEvent.click(screen.getByRole("button", { name: "History" }))
     const history = within(screen.getByTestId("rq-sent"))
@@ -418,7 +422,7 @@ describe("reminder centre (concept F): one email per person", () => {
 
   it("a task tile's Details hold its actions: the legacy review, a no-owner task, and choosing who a task waits on", async () => {
     // Explicit upgrade (S2): until saves upgrade automatically on load, the test puts the plan into the updated state itself.
-    const s = fixture("review_then_self", false)
+    const s = fixture("review_then_auto", false)
     const old = { id: "old", nodeId: "room", channel: "email" as const, text: "Earlier mail", sentBy: "alex", sentOn: s.today, response: null }
     const legacy = { ...s, reminderRuntime: { ...createReminderRuntime(s.today), legacyUnresolvedNodeIds: ["room"] }, nudges: [old] }
     show(reducer(legacy, { type: "upgradeReminderPlan" }))
@@ -449,19 +453,106 @@ describe("reminder centre (concept F): one email per person", () => {
     show({ ...vp, roles: vp.roles.map(r => r.id === "r-pres" ? { ...r, fn: "vice_president" as const } : r) })
     await openTask("t-news")
     expect(detail().queryByRole("button", { name: "Choose who it waits on" })).toBeNull()
-    expect(detail().getByRole("link", { name: "Open in Plan" })).toBeTruthy()
+    // The task's name is the link to it (Dec 12), with "Open in Task" on hover; there is no separate Open in Plan button.
+    const name = detail().getByTestId("board-open-task")
+    expect(name.textContent).toBe(vp.nodes.find(n => n.id === "t-news")!.title)
+    expect(name.getAttribute("title")).toBe("Open in Task")
+    expect(detail().queryByRole("link", { name: "Open in Plan" })).toBeNull()
   })
 
-  it("Mark as seen dims a tile and takes it out of the light's count, and Undo brings it back", async () => {
+  it("Mark as read takes a tile out of the light's count and Mark as unread brings it back; Details mark it read after five seconds", async () => {
     show(seedClub())
     expect(summaryOf("amber")).toBe("4 waiting on someone · 2 stuck")
     await openTask("t-news")
-    fireEvent.click(detail().getByTestId("board-seen"))
-    expect(detail().getByText(/Marked as seen\./)).toBeTruthy()
+    // Archive and Snooze are bordered icon buttons named on hover; Mark as read is a checkbox of its own (Dec 12).
+    for (const id of ["board-archive", "board-snooze"]) expect(detail().getByTestId(id).className.split(" ")).not.toContain("btn-quiet")
+    expect(detail().getByRole("button", { name: "Archive" }).getAttribute("title")).toBe("Archive")
+    expect(detail().getByRole("button", { name: "Snooze" }).getAttribute("title")).toBe("Snooze")
+    const read = detail().getByRole("checkbox", { name: "Mark as read" }) as HTMLInputElement
+    expect(read.checked).toBe(false)
+    fireEvent.click(read)
+    expect((detail().getByRole("checkbox", { name: "Read" }) as HTMLInputElement).checked).toBe(true)
     expect(summaryOf("amber")).toBe("3 waiting on someone · 2 stuck")
     expect(tiles("amber").find(t => t.dataset.node === "t-news")!.className.split(" ")).toContain("done")
-    fireEvent.click(detail().getByRole("button", { name: "Undo" }))
+    fireEvent.click(detail().getByTestId("board-read"))
     expect(summaryOf("amber")).toBe("4 waiting on someone · 2 stuck")
+    // Pressing Mark as unread keeps it unread for this visit, even after five seconds.
+    vi.useFakeTimers()
+    try {
+      act(() => { vi.advanceTimersByTime(AUTO_READ_MS + 100) })
+      expect(summaryOf("amber")).toBe("4 waiting on someone · 2 stuck")
+    } finally { vi.useRealTimers() }
+  })
+
+  it("opening a tile marks it read after five seconds, and the arrow keys move to the next and previous item", async () => {
+    show(seedClub())
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      await openTask("t-news")
+      act(() => { vi.advanceTimersByTime(AUTO_READ_MS - 1000) })
+      expect(summaryOf("amber")).toBe("4 waiting on someone · 2 stuck")
+      act(() => { vi.advanceTimersByTime(1100) })
+      expect(summaryOf("amber")).toBe("3 waiting on someone · 2 stuck")
+    } finally { vi.useRealTimers() }
+    const first = screen.getByTestId("board-detail").dataset.item
+    fireEvent.keyDown(window, { key: "ArrowRight" })
+    const second = screen.getByTestId("board-detail").dataset.item
+    expect(second).not.toBe(first)
+    fireEvent.keyDown(window, { key: "ArrowLeft" })
+    expect(screen.getByTestId("board-detail").dataset.item).toBe(first)
+    // Arrows typed in a field do not move.
+    const field = document.createElement("input"); document.body.append(field)
+    fireEvent.keyDown(field, { key: "ArrowRight" })
+    expect(screen.getByTestId("board-detail").dataset.item).toBe(first)
+    field.remove()
+  })
+
+  it("Archive and Snooze take a tile off the board and open the next one; the page can show them and move them back", async () => {
+    show(seedClub())
+    await openTask("t-news")
+    fireEvent.click(detail().getByTestId("board-archive"))
+    expect(screen.getByTestId("board-detail").dataset.item).not.toBe("task:t-news")
+    expect(tiles("amber").some(t => t.dataset.node === "t-news")).toBe(false)
+    expect(summaryOf("amber")).toBe("3 waiting on someone · 2 stuck")
+    const next = screen.getByTestId("board-detail").dataset.item!.replace("task:", "")
+    fireEvent.click(detail().getByTestId("board-snooze"))
+    fireEvent.click(detail().getByTestId("board-snooze-1"))
+    expect(tiles("amber").some(t => t.dataset.node === next)).toBe(false)
+    expect(screen.getByTestId("rq-hidden").textContent).toMatch(/^2 archived or snoozed/)
+    fireEvent.click(screen.getByTestId("rq-hidden-toggle"))
+    expect(tiles("amber").some(t => t.dataset.node === "t-news")).toBe(true)
+    await openTask("t-news")
+    expect(detail().getByTestId("board-hidden").textContent).toMatch(/^Archived/)
+    fireEvent.click(detail().getByTestId("board-move-back"))
+    expect(screen.getByTestId("rq-hidden").textContent).toMatch(/^1 archived or snoozed/)
+  })
+
+  it("plan A: a crowded light shows one tile per event; pressing it lists that event's tasks, and Details open from there", async () => {
+    const s = seedClub()
+    const room = s.nodes.find(n => n.id === "t-room")!
+    const event = s.events[0]
+    const crowd = Array.from({ length: 14 }, (_, i) => ({ ...room, id: `crowd-${i}`, title: `Crowd task ${i}`, eventId: i < 7 ? event.id : null }))
+    show({ ...s, nodes: [...s.nodes, ...crowd] })
+    openBand("red")
+    const red = within(screen.getByTestId("band-red"))
+    // Emails stay as their own tiles; tasks fold into one tile per event.
+    expect(red.getAllByTestId("rq-tile").every(t => t.dataset.kind === "mail")).toBe(true)
+    const scopes = red.getAllByTestId("rq-scope")
+    expect(scopes.map(t => t.dataset.scope)).toContain(event.id)
+    expect(scopes.map(t => t.dataset.scope)).toContain("club")
+    const gala = scopes.find(t => t.dataset.scope === event.id)!
+    expect(gala.textContent).toContain(event.name)
+    expect(gala.textContent).toMatch(/\d+ (overdue|behind)/)
+    fireEvent.click(gala)
+    expect(gala.getAttribute("aria-expanded")).toBe("true")
+    const listed = red.getAllByTestId("rq-tile").filter(t => t.dataset.kind !== "mail")
+    expect(listed.length).toBeGreaterThanOrEqual(7)
+    expect(listed.every(t => s.nodes.concat(crowd).find(n => n.id === t.dataset.node)?.eventId === event.id)).toBe(true)
+    // Opening another event folds the first.
+    fireEvent.click(scopes.find(t => t.dataset.scope === "club")!)
+    expect(gala.getAttribute("aria-expanded")).toBe("false")
+    await openTask("crowd-9")
+    expect(screen.getByTestId("board-detail").dataset.item).toBe("task:crowd-9")
   })
 
   it("a task behind schedule offers Remind now: inside today's email it opens that person's email, and nothing is sent until Send", async () => {
@@ -476,7 +567,7 @@ describe("reminder centre (concept F): one email per person", () => {
   })
 
   it("an older plan is not a blank page: a short reason and one way to update it, without enabling anything here", () => {
-    const s = fixture("review_then_self", false)
+    const s = fixture("review_then_auto", false)
     show(s)
     expect(screen.queryByRole("button", { name: "Enable updated reminders" })).toBeNull()
     expect(screen.queryByRole("heading", { name: "Enable updated reminders" })).toBeNull()
@@ -500,7 +591,7 @@ describe("reminder centre (concept F): one email per person", () => {
     const retry = await screen.findByRole("button", { name: "Retry automatic reminders" })
     expect(latest.reminderRuntime!.deliveries).toEqual([])
     // Failures are listed apart from what was sent.
-    expect(screen.getByTestId("rq-auto-failed").textContent).toBe("Simulation not recorded: Jordan Patel")
+    expect(screen.getByTestId("rq-auto-failed").textContent).toBe("Automatic reminders not recorded: Jordan Patel")
     expect(summaryOf("green")).toMatch(/^0 recorded today/)
     const calls = write.mock.calls.length
     await new Promise(resolve => setTimeout(resolve, 30))
@@ -518,7 +609,7 @@ describe("reminder centre (concept F): one email per person", () => {
   })
 
   it("a failed legacy review keeps its prior saved state, and a save failure is one short line", async () => {
-    const active = fixture("review_then_self")
+    const active = fixture("review_then_auto")
     show({ ...active, reminderRuntime: { ...active.reminderRuntime!, legacyUnresolvedNodeIds: ["room"] } })
     await openTask("room")
     const block = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new Error("No storage") })
@@ -567,7 +658,7 @@ describe("reminder centre (concept F): one email per person", () => {
     show({ ...s, viewerId: "sam" })
     expect(screen.getByTestId("your-reminders")).toBeTruthy()
     expect(screen.queryByTestId("reminder-centre")).toBeNull()
-    expect(screen.queryByRole("button", { name: /Simulate|Enable|allow future|draft/ })).toBeNull()
+    expect(screen.queryByRole("button", { name: /^Send|Enable|allow future|draft/ })).toBeNull()
     expect(latest.reminderRuntime!.deliveries).toEqual([])
     cleanup()
     const recorded = { ...s, reminderRuntime: { ...createReminderRuntime(s.today), sequence: 1, deliveries: [{ id: "old-delivery", candidateId: "old", nodeId: "room", ownerId: "jordan", ownerVersion: 0, recipientId: "jordan", recipientName: "Jordan when sent", taskTitle: "Original room task", eventName: "Earlier event", due: s.today, reason: "start" as const, planKey: "old", scheduledOn: s.today, sentOn: s.today, sequence: 1, via: "manual" as const, outcome: "recorded_by_sender" as const }] } }

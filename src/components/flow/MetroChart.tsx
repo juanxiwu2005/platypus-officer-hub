@@ -2,9 +2,8 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState, type CSSPropertie
 import type { DemoState, Node, WorkflowBranch } from "../../data/types"
 import type { Schedule } from "../../engine/schedule"
 import type { Forecast } from "../../engine/forecast"
-import { fmtShort } from "../../lib/dates"
+import { fmtMonthDay, fmtShort } from "../../lib/dates"
 import { firstName, worstIssue } from "../../pages/helpers"
-import { nodeStop } from "../../lib/phases"
 import { isAtRisk } from "../../lib/nextUp"
 import { useStatusStyles, useTouch } from "../ui"
 import { EVENT_KEY, END_KEY, START_KEY, metroLayout } from "./metro"
@@ -301,7 +300,7 @@ function LegacyMetroChart({ state, sched, forecast, eventId, selectedId, onSelec
 
   const stateOf = (n: Node) => {
     if (tpl) return "todo" as const
-    return nodeStop(n, state.today, isAtRisk(state, sched, forecast, n))
+    return n.status === "done" ? "done" : isAtRisk(state, sched, forecast, n) ? "risk" : "todo"
   }
   const lastDoneMain = L.stations.reduce((k, s, i) => (s.node?.status === "done" ? i : k), -1)
   const mainPts = L.stations.map(s => pos(s.col, 0))
@@ -344,19 +343,20 @@ function LegacyMetroChart({ state, sched, forecast, eventId, selectedId, onSelec
     const p = pos(col, row)
     const st = stateOf(n)
     const plan = sched.nodes[n.id]
+    const startReached = !tpl && n.status !== "done" && !!plan?.latestStart && plan.latestStart <= state.today
     const issue = tpl ? undefined : worstIssue(plan?.issues)    // a workflow has no dates, so the dates' problems are not its problems
     const owner = state.people.find(x => x.id === n.ownerId)?.name
     const mark = tpl?.marks?.[n.id]
     const label = tpl ? tpl.lines(n).join(". ") + "." : `${n.title}. ${styles[n.status].label}. Owner ${owner ?? "none"}. Due ${plan ? fmtShort(plan.club) : "pending"}.${issue ? ` ${issue.text}` : ""}`
-    const kind = workflowStepKind(n, branchDefinitions) === "core" ? "baseline" : "situation"
+    const kind = tpl && workflowStepKind(n, branchDefinitions) !== "core" ? "situation" : "baseline"
     const showCard = hoveredId === n.id || focusedId === n.id
     const cardId = `flow-card-${n.id}`
     return <div key={n.id} className={`m-node ${labelSide} ${n.id === selectedId ? "is-selected" : ""}${drag?.id === n.id ? " is-dragging" : ""}`} style={{ "--x": `${p.x}px`, "--y": `${p.y}px` } as CSSProperties}
       onPointerEnter={e => { if (e.pointerType !== "touch") setHoveredId(n.id) }} onPointerLeave={() => setHoveredId(null)}
       onFocus={() => setFocusedId(n.id)} onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) setFocusedId(null) }}>
-      <button type="button" className={`m-dot ${kind} ${st} ${issue ? `has-${issue.severity}` : ""}${mark ? ` mark-${mark}` : ""}`} onClick={e => { if (justDragged.current) { justDragged.current = false; return } if (on && touch && e.detail > 0) openNode(n.id, e); else onSelect(n.id) }} aria-label={`${label}. ${kind === "baseline" ? "Core event step." : "Situation-based step."}${on ? " Drag to move it, double-click for more, or press Alt and an arrow key to move it." : ""}`} data-testid={`flow-node-${n.stepKey ?? n.id}`}
+      <button type="button" className={`m-dot${tpl ? "" : " plan-task-dot"} ${kind} ${st} ${issue ? `has-${issue.severity}` : ""}${mark ? ` mark-${mark}` : ""}`} onClick={e => { if (justDragged.current) { justDragged.current = false; return } if (on && touch && e.detail > 0) openNode(n.id, e); else onSelect(n.id) }} aria-label={`${label}.${tpl ? kind === "baseline" ? " Core event step." : " Situation-based step." : startReached ? " Start date has passed." : ""}${on ? " Drag to move it, double-click for more, or press Alt and an arrow key to move it." : ""}`} data-testid={`flow-node-${n.stepKey ?? n.id}`}
         aria-describedby={showCard ? cardId : undefined} onPointerDown={e => onDown(e, n.id)} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onCancel} onDoubleClick={e => openNode(n.id, e)} onContextMenu={e => { if (on) { e.preventDefault(); openNode(n.id, e) } }} onKeyDown={e => onKey(e, n.id)} />
-      <span className="m-label" aria-hidden="true"><b>{shortTitle(n)}</b><span>{tpl ? tpl.sublabel(n) : showOwner ? firstName(state, n.ownerId) : null}</span></span>
+      <span className="m-label" aria-hidden="true"><b>{shortTitle(n)}</b><span>{tpl ? tpl.sublabel(n) : showOwner ? firstName(state, n.ownerId) : null}</span>{!tpl && plan && <time className={startReached ? "late-text" : "muted"} dateTime={plan.club}>{fmtMonthDay(plan.club)}</time>}</span>
       {showCard && <span id={cardId} className="m-card" role="tooltip">
         <b>{n.title}</b>
         {tpl ? tpl.lines(n).slice(1).map((t, i) => <span key={i}>{t}</span>) : <>
@@ -456,7 +456,7 @@ function LegacyMetroChart({ state, sched, forecast, eventId, selectedId, onSelec
       })()}
     </div>
     {tpl ? <div className="m-legend small" aria-label="Legend"><span><i className="m-dot baseline todo" />Core event step</span><span><i className="m-dot situation todo" />Situation-based step</span></div> : <div className="m-legend small" aria-label="Legend">
-      <span><i className="m-dot done" />Done</span><span><i className="m-dot now" />Started or due</span><span><i className="m-dot todo" />Not started</span><span><i className="m-dot risk" />At risk</span>
+      <span><i className="m-dot plan-task-dot done" />Done</span><span><i className="m-dot todo" />Not started</span><span><i className="m-dot plan-task-dot risk" />At risk</span><span><span className="late-text">Red date</span> means work should have started</span>
     </div>}
   </div>
   {addingBranch && <WorkflowBranchDialog roles={state.roles} onAdd={createBranch} onClose={() => setAddingBranch(false)} />}

@@ -1,20 +1,23 @@
 import { describe, expect, it } from "vitest"
 import { seedDemo } from "../data/seed"
 import { reducer } from "../data/store"
-import type { Role } from "../data/types"
+import type { Person, Role } from "../data/types"
 import { WORKFLOW_PRESET_TEAMS, applySetupTeams } from "../data/workflowTeamDefaults"
-import { teamSnapshot, teamStepCounts } from "../data/workflowTeamSettings"
+import { teamSnapshot, teamWorkflowUse } from "../data/workflowTeamSettings"
 import { freshDraft } from "../onboarding/draft"
 import { chartLayout, nextRoleId } from "../onboarding/founder/setup/chart"
-import { addGroup, addRoleUnder, defaultGroup, groupOf, groupsError, isPresetGroup, presetGroups, removeGroup, rolesForStart, sampleNames, setupRoleTeams } from "../onboarding/founder/setup/groups"
+import { addGroup, addRoleUnder, defaultGroup, groupOf, groupsError, isPresetGroup, presetGroups, removeGroup, rolesForStart, setupRoleTeams } from "../onboarding/founder/setup/groups"
 import { finishSetup } from "../onboarding/founder/team/finish"
-import { validateTeam } from "../onboarding/founder/team/rows"
+import { setPersonName, validateTeam } from "../onboarding/founder/team/rows"
 
 // ob-7 (Juanxi, 2026-12-02): design A with "Who does what" edited on the organization chart. These tests cover the pure parts and the
 // data the setup hands to the rest of the app (Settings → Roles & teams, Settings → Workflow, Reminders): work groups, role groups, reminders.
 const base = () => seedDemo("2026-10-22")
 const code = "12345678-1234-1234-1234-123456789abc"
 const role = (id: string, reportsToId: string | null, fn: Role["fn"] = "programs"): Role => ({ id, displayName: id, fn, holderId: null, reportsToId })
+/** Names every empty seat but the president's, as a president does by hand on Who does what ("Use sample names" was removed 2026-12-12). */
+const nameSeats = (club: { roles: Role[]; people: Person[] }) => club.roles.reduce((out, r, i) =>
+  r.fn === "president" ? out : setPersonName(out.roles, out.people, r.id, `Officer ${i}`), club)
 
 describe("work groups", () => {
   it("start as the four Settings preset groups, which can be renamed but not removed", () => {
@@ -25,7 +28,7 @@ describe("work groups", () => {
   })
   it("adds groups with distinct names and removes them again, moving their roles to no group", () => {
     const one = addGroup(presetGroups())!, two = addGroup(one.teams)!
-    expect(two.teams.slice(-2).map(t => t.name)).toEqual(["New group", "New group 2"])
+    expect(two.teams.slice(-2).map(t => t.name)).toEqual(["New team", "New team 2"])
     const out = removeGroup(two.teams, { r1: one.id, r2: "workflow-finance" }, one.id)
     expect(out.teams.some(t => t.id === one.id)).toBe(false)
     expect(out.roleTeams).toEqual({ r1: "", r2: "workflow-finance" })
@@ -67,9 +70,9 @@ describe("roles", () => {
     expect(made.roles.find(r => r.id === made.id)).toMatchObject({ displayName: "New role", reportsToId: roles[2].id })
     expect(addRoleUnder(made.roles, null)!.roles.find(r => r.displayName === "New role 2")?.reportsToId).toBe(roles[0].id)
   })
-  it("fills empty seats with fictional sample names, skipping names in use, never the president", () => {
+  it("gives every standard seat its own person once named, keeping the president's", () => {
     const club = rolesForStart("standard", freshDraft(base()).club)
-    const filled = sampleNames(club.roles, club.people)
+    const filled = nameSeats(club)
     expect(filled.people).toHaveLength(6)
     expect(new Set(filled.people.map(p => p.name)).size).toBe(6)
     expect(filled.people.find(p => p.id === club.roles[0].holderId)?.name).toBe(club.people[0].name)
@@ -101,7 +104,7 @@ describe("Continue on Who does what: the club the rest of the app reads", () => 
   const setUp = () => {
     const s = base(), d = freshDraft(s)
     const start = rolesForStart("standard", d.club)
-    const club = sampleNames(start.roles, start.people)
+    const club = nameSeats(start)
     const g = addGroup(d.teams)!
     const teams = g.teams.map(t => t.id === "workflow-marketing" ? { ...t, name: "Outreach and media" } : t)
     const events = club.roles.find(r => r.displayName === "Events lead")!
@@ -114,16 +117,15 @@ describe("Continue on Who does what: the club the rest of the app reads", () => 
   it("stores the work groups, renamed and added ones included, with every role's group, where Settings → Roles & teams reads them", () => {
     const { next, g, events } = setUp()
     const snap = teamSnapshot(next)
-    expect(snap.teams.map(t => t.name)).toEqual(["Club leadership", "Operations", "Outreach and media", "Finance", "New group"])
+    expect(snap.teams.map(t => t.name)).toEqual(["Club leadership", "Operations", "Outreach and media", "Finance", "New team"])
     expect(snap.roleTeams[events.id]).toBe(g.id)
     expect(next.roles.filter(r => r.fn !== "advisor").every(r => Object.hasOwn(snap.roleTeams, r.id))).toBe(true)
     expect(next.org.workflowPresetTeamIds).toEqual(Object.fromEntries(WORKFLOW_PRESET_TEAMS.map(p => [p.key, p.id])))
   })
   it("keeps the standard event steps with the renamed preset groups (Settings → Workflow counts them)", () => {
     const { next } = setUp()
-    const { counts } = teamStepCounts(next)
-    expect(counts["workflow-marketing"]).toBeGreaterThan(0)
-    expect(counts["workflow-finance"]).toBeGreaterThan(0)
+    expect(teamWorkflowUse(next, "workflow-marketing").tasks).toBeGreaterThan(0)
+    expect(teamWorkflowUse(next, "workflow-finance").tasks).toBeGreaterThan(0)
   })
   it("starts reminders on automatic sending and creates no first event", () => {
     const { next } = setUp()

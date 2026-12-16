@@ -1,6 +1,7 @@
 import type { DemoState, NodeStatus, ReminderMode } from "../data/types"
 import { STATUS_DEFAULTS } from "../components/ui/statusDefaults"
-import { canLead } from "../data/permissions"
+import { can } from "../data/capabilities"
+import { effectiveReminderMode } from "../data/settingsDefaults"
 import { forecastFor } from "../engine/forecast"
 import { addDays, daysBetween, fmtLong } from "../lib/dates"
 import { buildReminderFacts, buildReminderInput } from "./facts"
@@ -9,7 +10,7 @@ import { isReminderRuntime } from "./runtime"
 import type { ReminderCandidate, ReminderDelivery, ReminderReason } from "./contracts"
 import type { ReminderMailSnapshot } from "./accessContracts"
 import { planReminderDigests } from "./digest"
-import type { ReminderDigestGroup, ReminderDigestSnapshot } from "./digestContracts"
+import { digestNodeIds, type ReminderDigestGroup, type ReminderDigestSnapshot } from "./digestContracts"
 
 export type CentreRuntimeState = "active" | "legacy" | "invalid"
 export interface CentreRow {
@@ -23,7 +24,7 @@ export interface CentreRow {
   reply?: string; days?: number; legacy?: boolean; sequence?: number
 }
 export interface ReminderCentre {
-  runtimeState: CentreRuntimeState; mode: ReminderMode | null
+  runtimeState: CentreRuntimeState; mode: ReminderMode
   needsOk: CentreRow[]; thisWeek: CentreRow[]; sent: CentreRow[]
   replies: CentreRow[]; noReply: CentreRow[]; blocked: CentreRow[]
   approvableCandidateIds: string[]
@@ -40,7 +41,7 @@ const BLOCKED = {
   task_limit: "This recipient has reached the reminder limit for this task.",
   weekly_limit: "This recipient has reached the weekly reminder limit.",
   weekly_reserved: "The remaining weekly slots are reserved for due and overdue reminders.",
-  daily_limit: "This recipient has reached today's two-reminder limit.",
+  daily_limit: "This recipient has reached today's reminder limit.",
   daily_reserved: "Today's remaining slot is reserved for a due or overdue reminder.",
   already_sent_today: "A reminder for this task and recipient was already recorded today.",
   paused: "This task needs support. Ordinary reminders are paused.",
@@ -57,7 +58,7 @@ const newest = (a: CentreRow, b: CentreRow) => (b.sentOn ?? "").localeCompare(a.
 
 /** Presentation only: an upcoming plan never becomes a sent fact. */
 export function reminderCentre(state: DemoState): ReminderCentre {
-  const status = runtimeState(state), mode = state.org.settings.reminderMode ?? null
+  const status = runtimeState(state), mode: ReminderMode = effectiveReminderMode(state.org.settings)
   const forecast = forecastFor(state)
   const base = (nodeId: string): CentreRow => {
     const facts = buildReminderFacts(state, nodeId)
@@ -71,17 +72,21 @@ export function reminderCentre(state: DemoState): ReminderCentre {
     explanation: c.explanation, scheduledOn: c.scheduledOn })
   const sent: CentreRow[] = []
   const runtime = isReminderRuntime(state.reminderRuntime) ? state.reminderRuntime : null
-  for (const d of runtime?.deliveries ?? []) sent.push({ ...base(d.nodeId), id: d.id, deliveryId: d.id,
+  const all = runtime?.deliveries ?? []
+  // Signed in it is a real email environment: earlier simulated records stay in History, labelled "Not emailed (earlier
+  // record)" (reminderRecordLabel), but never count as an email a person could reply to.
+  const deliveries = all.filter(d => !state.memberSnapshot || d.outcome !== "simulated")
+  for (const d of all) sent.push({ ...base(d.nodeId), id: d.id, deliveryId: d.id,
     eventName: d.eventName, taskTitle: d.taskTitle, recipientId: d.recipientId, recipientName: d.recipientName,
     ownerId: d.ownerId, ownerVersion: d.ownerVersion, due: d.due, reason: d.reason,
     explanation: d.waitingRequestId ? "A request for help." : d.reason === "no_reply" ? "A follow-up after no reply." : "Recorded reminder.",
     sentOn: d.sentOn, scheduledOn: d.scheduledOn, via: d.via, outcome: d.outcome, message: d.message, sequence: d.sequence, digestId: d.digestId })
-  for (const n of state.nudges) sent.push({ ...base(n.nodeId), id: `legacy:${n.id}`, legacy: true,
+  for (const n of state.nudges) if (!state.memberSnapshot || n.via !== "platypus") sent.push({ ...base(n.nodeId), id: `legacy:${n.id}`, legacy: true,
     eventName: null, taskTitle: n.message?.subject ?? "Earlier reminder", recipientId: n.message?.recipientId ?? null,
     recipientName: name(state, n.message?.recipientId ?? null), ownerId: null, ownerVersion: null, due: null,
     explanation: n.message ? "Earlier reminder · saved message" : "Earlier reminder · recipient not recorded",
     sentOn: n.sentOn, via: "legacy", message: n.message })
-  for (const p of state.protocolLog.filter(p => p.kind === "reminder" && p.recipientIds.length)) sent.push({
+  for (const p of state.protocolLog.filter(p => !state.memberSnapshot && p.kind === "reminder" && p.recipientIds.length)) sent.push({
     ...base(p.nodeId), id: `legacy:${p.id}`, legacy: true, eventName: null, taskTitle: "Earlier reminder",
     recipientId: null, recipientName: null, ownerId: null, ownerVersion: null, due: null,
     explanation: "Earlier reminder · recipient not recorded", sentOn: p.scheduledOn, via: "legacy",
@@ -89,7 +94,7 @@ export function reminderCentre(state: DemoState): ReminderCentre {
   const replies: CentreRow[] = [], noReply: CentreRow[] = []
   // A scope has its own recipient, assignment and (for a helper) waiting request.
   const latest = new Map<string, ReminderDelivery>()
-  for (const d of runtime?.deliveries ?? []) {
+  for (const d of deliveries) {
     const key = JSON.stringify([d.nodeId, d.ownerId, d.ownerVersion, d.recipientId, d.waitingRequestId ?? null])
     if (!latest.has(key) || latest.get(key)!.sequence < d.sequence) latest.set(key, d)
   }
@@ -135,7 +140,7 @@ export function reminderCentre(state: DemoState): ReminderCentre {
   }
   return { runtimeState: status, mode, needsOk, thisWeek: [...future.values()].sort(riskFirst), sent: sent.sort(newest),
     replies: replies.sort(newest), noReply: noReply.sort(riskFirst), blocked,
-    approvableCandidateIds: mode === "review_then_auto" && canLead(state) ? needsOk.map(x => x.candidateId!) : [] }
+    approvableCandidateIds: mode === "review_then_auto" && can(state, "reminders.edit") ? needsOk.map(x => x.candidateId!) : [] }
 }
 
 export function taskReminderSummary(state: DemoState, nodeId: string): TaskReminderSummary {
@@ -156,7 +161,7 @@ export function taskReminderSummary(state: DemoState, nodeId: string): TaskRemin
     : !node ? "This task is unavailable." : blocked?.explanation ?? (!candidate ? explanation : null)
   if (centre.runtimeState !== "active") explanation = blockedReason!
   return { runtimeState: centre.runtimeState, recipientId, recipientName: name(state, recipientId), explanation,
-    blockedReason, canPrepare: centre.runtimeState === "active" && !!candidate && canLead(state),
+    blockedReason, canPrepare: centre.runtimeState === "active" && !!candidate && can(state, "reminders.edit"),
     candidateId: candidate?.candidateId, history: centre.sent.filter(x => x.nodeId === nodeId) }
 }
 
@@ -218,15 +223,22 @@ const countPeople = (n: number) => n === 1 ? "1 person" : `${n} people`
  */
 export function sendAllFeedback(sent: number, earlier: number, error: string | null): string {
   const parts: string[] = []
-  if (sent && !earlier && !error) parts.push(sent === 1 ? "Simulated for 1 person today." : `Simulated for all ${sent} today.`)
-  else if (sent) parts.push(`Simulated for ${countPeople(sent)}.`)
+  if (sent && !earlier && !error) parts.push(sent === 1 ? "Recorded for 1 person today." : `Recorded for all ${sent} today.`)
+  else if (sent) parts.push(`Recorded for ${countPeople(sent)}.`)
   if (sent && earlier) parts.push(`${earlier} ${earlier === 1 ? "was" : "were"} recorded earlier today.`)
   if (error) parts.push(error)
-  return parts.join(" ") || "These simulations were not recorded. Please try again."
+  return parts.join(" ") || "These emails were not saved. Please try again."
 }
 
-export function reminderRecordLabel(via: CentreRow["via"]): string {
-  return via === "manual" ? "Reported sent" : via === "automatic" || via === "platypus" ? "Simulated" : "Recorded"
+/**
+ * A recorded reminder's short state. "Sent": the email provider accepted it. Signed in (`real`, a real email environment since
+ * Juanxi's 2026-12-12 decision) a Platypus record the provider never accepted is an earlier simulated record: "Not emailed
+ * (earlier record)". The local demo cannot send email, so there it stays "Recorded".
+ */
+export function reminderRecordLabel(via: CentreRow["via"], accepted = false, real = false): string {
+  if (accepted) return "Sent"
+  if (via === "manual") return "Reported sent"
+  return real && (via === "automatic" || via === "platypus") ? "Not emailed (earlier record)" : "Recorded"
 }
 
 /**
@@ -245,6 +257,8 @@ export function reasonChip(c: ReminderCandidate, today: string): { label: string
   if (c.reason === "no_reply") return { label: "Follow-up", tone: "info" }
   if (c.overdueDays > 0) return { label: `${c.overdueDays} day${c.overdueDays === 1 ? "" : "s"} overdue`, tone: "late" }
   if (c.reason === "overdue") return { label: "Overdue", tone: "late" }
+  if (c.reason === "created") return { label: "New task", tone: "info" }
+  if (c.reason === "before_due") return { label: "Due soon", tone: "warn" }
   if (c.reason === "due") return { label: "Due today", tone: "warn" }
   // R-S0: factual wording (REMINDER_EMAIL_RESEARCH_2026-11-18.md): no start update is recorded, not a judgement.
   return { label: c.scheduledOn < today ? "No start update" : "Starts today", tone: "warn" }
@@ -259,7 +273,11 @@ export function digestCentre(state: DemoState, centre: ReminderCentre = reminder
   const plan = centre.runtimeState === "active" ? planReminderDigests(state) : { groups: [], blocked: [], upcoming: [] }
   const runtime = isReminderRuntime(state.reminderRuntime) ? state.reminderRuntime : null
   const forecast = forecastFor(state)
-  const sentToday = (runtime?.digests ?? []).filter(d => d.sentOn === today)
+  // Reminders follow Plan (Juanxi, Dec 12): a recorded email whose tasks were all deleted since is no longer shown or counted
+  // here, and a recorded email lists only its tasks that still exist. The record itself stays in History.
+  const liveNodes = new Set(state.nodes.map(n => n.id))
+  const live = (d: ReminderDigestSnapshot) => digestNodeIds(d).some(id => liveNodes.has(id))
+  const sentToday = (runtime?.digests ?? []).filter(d => d.sentOn === today && live(d) && (!state.memberSnapshot || d.providerId || d.via === "manual"))
   const latestSent = new Map<string, ReminderDigestSnapshot>()
   for (const d of sentToday) latestSent.set(d.recipientId, d)
   const titleOf = (nodeId: string) => state.nodes.find(n => n.id === nodeId)?.title
@@ -274,7 +292,7 @@ export function digestCentre(state: DemoState, centre: ReminderCentre = reminder
         const chip = reasonChip(c, today)
         return { id: c.id, nodeId: c.nodeId, title: titleOf(c.nodeId) ?? "Earlier task", chip: chip.label, tone: chip.tone, risk: forecast.nodes[c.nodeId]?.color === "red" }
       })
-      : (sent?.nodeIds ?? []).map(nodeId => ({ id: `${sent!.id}:${nodeId}`, nodeId, chip: null, tone: "info" as const, risk: false,
+      : (sent ? digestNodeIds(sent) : []).filter(nodeId => liveNodes.has(nodeId)).map(nodeId => ({ id: `${sent!.id}:${nodeId}`, nodeId, chip: null, tone: "info" as const, risk: false,
         title: runtime?.deliveries.find(d => d.digestId === sent!.id && d.nodeId === nodeId)?.taskTitle ?? titleOf(nodeId) ?? "Earlier task" }))
     const inEmail = new Set(tasks.map(t => t.nodeId))
     return { recipientId, name, initials: initials(name), group, sent, tasks,
@@ -302,8 +320,8 @@ export function digestCentre(state: DemoState, centre: ReminderCentre = reminder
   const on = later.map(c => c.scheduledOn).sort()[0]
   const weekStart = addDays(today, -6)
   const inWeek = (on?: string) => !!on && on >= weekStart && on <= today
-  const sentWeek = (runtime?.digests ?? []).filter(d => inWeek(d.sentOn)).length
-    + centre.sent.filter(x => !x.digestId && !x.legacy && inWeek(x.sentOn)).length
+  const sentWeek = (runtime?.digests ?? []).filter(d => inWeek(d.sentOn) && live(d) && (!state.memberSnapshot || d.providerId || d.via === "manual")).length
+    + centre.sent.filter(x => !x.digestId && !x.legacy && inWeek(x.sentOn) && (!state.memberSnapshot || x.outcome !== "simulated")).length
   return { groups: plan.groups, people, tasks: plan.groups.reduce((n, g) => n + g.candidates.length, 0), sentToday: sentToday.length, sentWeek, fix,
     nextCheck: on ? { on, count: new Set(later.map(c => c.nodeId)).size } : null, held }
 }

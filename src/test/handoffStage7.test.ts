@@ -2,7 +2,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 import { describe, expect, it } from "vitest"
 import { seedDemo } from "../data/seed"
-import { appendUiLog, loggedReducer } from "../data/store"
+import { loggedReducer } from "../data/store"
 import { firstQuestions, MAX_FIRST_QUESTIONS } from "../lib/firstQuestions"
 import { handbookSources, sanitizeHandbook, sourceFingerprint } from "../lib/handbook"
 import { oldSeason, withRecord } from "./handoverHelpers"
@@ -11,7 +11,8 @@ import type { DemoState, LogEntry } from "../data/types"
 
 /**
  * Handoff stage 7 (docs/HANDOFF_EXECUTION_PLAN.md §8). Juanxi (Q3): the product's question record and the research log are one; nothing new is
- * recorded. So this reads the log that is already kept, and these tests use the REAL logging functions, so the shape read here is the shape written.
+ * recorded. Since the launch cleanup (2026-12-12) Ask questions are no longer logged, so firstQuestions only reads "ui.ask" entries an
+ * older log still holds; these tests write entries of that stored shape.
  */
 type Root = Parameters<typeof loggedReducer>[0]
 /** Every source file under a folder (none while it does not exist yet). */
@@ -30,7 +31,7 @@ function story() {
   let root: Root = { app: s, log: [] }
   let t = T
   const run = (action: Action, viewer?: string) => { root = loggedReducer({ ...root, app: viewer ? { ...root.app, viewerId: viewer } : root.app }, { action, at: (t += 1000) }) }
-  const ask = (actor: string, question: string) => { root = { ...root, log: appendUiLog(root.log, actor, { type: "ui.ask", payload: { question, via: "typed", route: "/" } }, (t += 1000)) } }
+  const ask = (actor: string, question: string) => { const at = (t += 1000); root = { ...root, log: [...root.log, { seq: (root.log.at(-1)?.seq ?? 0) + 1, at, actor, type: "ui.ask", payload: { question, via: "typed", route: "/" }, applied: true }] } }
   return { root: () => root, log: () => root.log, run, ask }
 }
 

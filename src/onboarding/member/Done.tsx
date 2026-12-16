@@ -12,11 +12,15 @@ import { previewPatch, previewProblem } from "./invitation/profile"
 import { StepFooter } from "./invitation/StepFooter"
 import { usePreview } from "./invitation/usePreview"
 import { useStore } from "../../data/store"
+import { useServerSession } from "../../server/session"
+import { myIncomingRoleId } from "../../lib/handoverSteps"
+import { afterJoinPath } from "../../lib/handoverLanding"
+import { AccountSetupFinish } from "../AccountSetupFinish"
 
 const c = onboardingCopy.member.done
 
 /**
- * Member screen 4 of 4 (ob-6): the one place the preview is saved. On arrival the choices made on the earlier screens are checked with the same rules as
+ * Member screen 3 of 3 (ob-6; Busy weeks removed 2026-12-05): the one place the preview is saved. On arrival the choices made on the earlier screens are checked with the same rules as
  * Settings (validateProfile) and saved once with saveProfile; if they do not pass, nothing is saved and the screen says why.
  * Since ob-6 this is also where a shared invitation link (/join) ends, so a save the browser refuses is said too (as the classic Join page did):
  * the staged choices are kept and Try again saves them. An invitation link records nothing (gate/Redirect.tsx `outside`), so here endWalkthrough
@@ -24,6 +28,30 @@ const c = onboardingCopy.member.done
  * Open my tasks ends the walkthrough and goes to Tasks. It never changes who is viewing: the person walking through is the president.
  */
 export function Done() {
+  const server = useServerSession() !== null
+  return server ? <AccountDone /> : <DemoDone />
+}
+
+function AccountDone() {
+  const preview = usePreview()
+  const navigate = useNavigate()
+  const { state, person, stored } = preview
+  const flow = useFlow()
+  if (!person) return null
+  const outgoing = myIncomingRoleId(state)
+  const open = () => { clearStaged(); navigate(outgoing ? `/handoff/${encodeURIComponent(outgoing)}` : "/tasks", { replace: true }) }
+  if (person.accountSetup !== "member") return <section className="ob-card ob-m-card">
+    <h1>{c.joinedTitle}</h1><button type="button" className="btn btn-primary" onClick={open}>{outgoing ? "Open my handover" : c.cta}</button>
+  </section>
+  return <AccountSetupFinish
+    person={person}
+    profile={{ name: stored?.name ?? person.name, remindAt: stored?.remindAt ?? person.remindAt }}
+    onBack={() => flow?.back()}
+    onComplete={open}
+  />
+}
+
+function DemoDone() {
   const preview = usePreview()
   const { tryDispatch } = useStore()
   const flow = useFlow()
@@ -37,8 +65,9 @@ export function Done() {
   const plan = useMemo(() => {
     if (!person || !stored) return null
     const extra = readExtra(person.id)
+    // Busy weeks are no longer asked for (DECISIONS.md §9b): the person's stored weeks are kept as they are.
     const patch = previewPatch(person, stored, {
-      busyWeeks: extra?.busyWeeks ?? person.busyWeeks, careerGoal: extra?.careerGoal ?? person.careerGoal,
+      busyWeeks: person.busyWeeks, careerGoal: extra?.careerGoal ?? person.careerGoal,
       interests: extra?.interests ?? person.interests, expectations: extra?.expectations ?? person.expectations,
     })
     return { patch, problem: previewProblem(state.people, person, patch) }
@@ -72,7 +101,7 @@ export function Done() {
   }, [person, state.nodes])
 
   if (!person) return null
-  const open = () => { if (flow) recordEvent(flow.current.id, "complete"); endWalkthrough("completed"); navigate("/tasks") }
+  const open = () => { if (flow) recordEvent(flow.current.id, "complete"); endWalkthrough("completed"); navigate(afterJoinPath(state, person.id)) }
   return <div className="ob-m-page">
     <section className="ob-card ob-m-card">
       <MemberStrip preview={preview} />
