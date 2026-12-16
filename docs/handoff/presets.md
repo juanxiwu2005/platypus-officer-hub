@@ -8,10 +8,10 @@ Four preset custom workflows now appear in every club's template list next to th
 
 | Id | Name | Event days | Tasks | Template questions |
 |---|---|---|---|---|
-| preset-social | Social or general meeting | 1 | 18 | collects-money |
-| preset-showcase | Showcase or gala | 1 | 36 | sells-tickets |
-| preset-competition | Competition or hackathon | 2 | 34 | under-18 |
-| preset-trip | Trip, retreat or conference travel | 1 | 29 | conference-entry, overnight, members-pay, international |
+| preset-social | Social or general meeting (ASU detailed) | 1 | 18 | collects-money |
+| preset-showcase | Showcase or gala (ASU detailed) | 1 | 36 | sells-tickets |
+| preset-competition | Competition or hackathon (ASU detailed) | 2 | 34 | under-18 |
+| preset-trip | Trip, retreat or conference travel (ASU detailed) | 1 | 29 | conference-entry, overnight, members-pay, international |
 
 - Data only. Each preset is an ordinary custom workflow built with the existing milestone and deadline-group helpers.
 - Teams follow the club's preset team slots (`org.workflowPresetTeamIds`), else the first team. A club with no team gets no presets.
@@ -42,13 +42,35 @@ Four preset custom workflows now appear in every club's template list next to th
 ## Unfinished / for whoever merges
 
 - `git merge-tree` against origin/fix/batch1-pre-study-fixes at 991e031 showed no conflicts. That branch changed `workflowTemplates.ts`, `teamTaskOwner.ts` and `types.ts` in other places. After merging, rerun the full vitest suite.
-- Open choice left to Juanxi: whether presets should sit in the "Platypus preset" group in the Settings picker.
 
-## Integration decision (December 13, 2026, Claude integrator)
+## Restored next to Codex's presets (December 16, 2026, Claude)
 
-Not merged. Codex's commit `fa48a57` built the same four presets with the same names in
-`src/components/workflowLibrary/eventPresets.ts` ("Use preset: …" in Settings → Event workflows creates an editable draft that
-uses event team leads). Juanxi's rule for overlapping work is to keep the ChatGPT/Codex version, so this branch's read-time
-templates (`src/data/workflowPresetTemplates.ts`) were left out to avoid two copies of each preset. The held version stays on
-`claude/held-presets` for reference; its task lists (18 to 36 tasks each, with ASU rule anchors) can be compared with Codex's if
-Juanxi wants more detail in the presets later.
+The December 13 integration left this work out because Codex's quick presets in `src/components/workflowLibrary/eventPresets.ts`
+use the same four names. They are not the same: Codex's are short generic drafts a club creates with "Use preset: ..." in
+Workflow actions; these are 18 to 36 tasks each with ASU rule anchors, template questions and team-lead owners, and they appear
+in every club's template list without any click. Juanxi chose to keep both sets (December 16, 2026).
+
+- Re-applied commits fa8ce6a, f0ea80d and 92f4bdd (plus these notes) on top of `c98c714`, the tree merged to `main` as `c2fdf0f`.
+  One conflict in `getWorkflowTemplates`: the stored list now goes through Codex's `presetTasksFollowTeamLeads` first, then the
+  four presets are read in when no stored template has the same id.
+- Telling them apart: these four are named with an "(ASU detailed)" suffix and are listed in the "Platypus preset" group of
+  the Saved workflow picker, next to General event (`isPresetWorkflowTemplateId` in `src/data/workflowPresetTemplates.ts`).
+  Codex's "Use preset" menu and its draft names are unchanged, so a draft made from it is listed under "Your organization".
+  Juanxi can ask for other names; change the four `name` fields and the expectations in
+  `src/test/workflowPresetTemplates.test.ts`, `src/test/templateRunChart.test.tsx` and `e2e/workflow-settings-layout.spec.ts`.
+- Saved data is not migrated. A club that already saved a template with one of these ids keeps its own copy (same id wins, and
+  its saved name is kept). Existing events keep their own tasks. The presets join a club's saved list only when the club saves
+  or creates a workflow, exactly like the standard template.
+- Loading: the preset data (about 22 KB) is its own chunk, because adding it to the eager `workflow-rules` chunk pushed Today
+  past the 900,000-byte initial JavaScript budget in `e2e/bundle-performance.spec.ts` (911,282 on the first CI run). The
+  always-loaded part is the id list and a small registry in `src/data/workflowTemplates.ts`
+  (`PRESET_WORKFLOW_TEMPLATE_IDS`, `registerPresetWorkflowTemplates`). `loadPresetWorkflowTemplates` and the hook
+  `usePresetWorkflowTemplates` (`src/data/usePresetWorkflowTemplates.ts`) load the chunk; the dynamic import must stay out of
+  `workflowTemplates.ts`, or Vite's preload helper lands in `workflow-rules` and the sign-in page downloads it
+  (`e2e/server-smoke.spec.ts`). The hook loads the chunk and re-renders on Settings, the
+  workflow library, the event-plan workflow picker and the milestone chart; Ask starts the load when a message is sent.
+  Before the chunk arrives, `getWorkflowTemplates` returns the list without the four presets. Unit tests that expect the
+  presets import `src/data/workflowPresetTemplates.ts`; `src/test/workflowPresetLoading.test.ts` covers the lazy path.
+- `e2e/settings-roles-teams.spec.ts` now expects "40 steps in 5 workflows" when deleting Finance, as the unit tests do.
+- Checks on this branch: `npx vitest run` (303 files, 3504 tests passed, 1 skipped), `tsc` for app and Netlify, `npm run lint`
+  (English, CSS, ESLint, guardrails). Playwright could not download a browser locally; CI runs the e2e shards.

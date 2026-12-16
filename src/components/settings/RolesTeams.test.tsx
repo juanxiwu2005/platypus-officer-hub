@@ -7,6 +7,8 @@ import { RailProvider } from "../rail/RailContext"
 import { base, current, Details, show } from "../../test/roleViewsFixtures"
 import { PeopleChart } from "./RolesTeams"
 import PeopleSettings from "./PeopleSettings"
+// Loads the "(ASU detailed)" preset workflows, as the workflow screens do.
+import "../../data/workflowPresetTemplates"
 
 beforeEach(() => localStorage.clear())
 afterEach(() => { cleanup(); localStorage.clear(); vi.clearAllMocks() })
@@ -158,7 +160,7 @@ describe("Settings › People & teams: teams are edited on the Chart (DECISIONS 
     const dialog = screen.getByRole("dialog", { name: "Delete Finance?" })
     expect(dialog.textContent).toContain("Events already made keep their own copy.")
     fireEvent.change(within(dialog).getByLabelText("1 role moves to"), { target: { value: "workflow-operations" } })
-    fireEvent.change(within(dialog).getByLabelText("12 steps in 1 workflow move to"), { target: { value: "workflow-leadership" } })
+    fireEvent.change(within(dialog).getByLabelText("40 steps in 5 workflows move to"), { target: { value: "workflow-leadership" } })
     fireEvent.click(within(dialog).getByRole("button", { name: "Delete team" }))
     expect(screen.queryByRole("dialog")).toBeNull()
     expect(current.org.workflowTeams!.map(t => t.name)).toEqual(["Club leadership", "Operations", "Marketing"])

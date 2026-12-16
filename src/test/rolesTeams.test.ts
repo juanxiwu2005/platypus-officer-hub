@@ -8,6 +8,8 @@ import { getWorkflowTemplates, instantiateWorkflowTemplate, STANDARD_WORKFLOW_TE
 import { addRole, canRemoveRole, reportsToChoices } from "../data/roleEdits"
 import { applyForPerson } from "../server/core"
 import type { DemoState, Event, WorkflowTeam, WorkflowTemplate } from "../data/types"
+// Loads the "(ASU detailed)" preset workflows, as the workflow screens do.
+import "../data/workflowPresetTemplates"
 
 const demo = (): DemoState => ensureWorkflowPresetTeams(seedDemo(undefined, "v2"))
 const event: Event = { id: "team-visit", name: "Fictional speaker event", date: "2027-04-12", type: "speaker", headcount: 30, venue: "campus", food: "none", funding: "none", speaker: true, checks: { speaker: true }, goalId: null, playbookId: "seo-event" }
@@ -31,7 +33,8 @@ describe("Roles & teams: deleting a team (DECISIONS §4, §11.6, §11.17)", () =
   it("deletes a preset team: its roles and its steps move, a new workflow version is saved after the old one", () => {
     const s = demo()
     const before = getWorkflowTemplates(s).find(t => t.id === STANDARD_WORKFLOW_TEMPLATE_ID)!
-    expect(teamWorkflowUse(s, ids.fin)).toEqual({ tasks: 12, workflows: 1 })
+    // General event has 12 Finance tasks; the four preset workflows add 28.
+    expect(teamWorkflowUse(s, ids.fin)).toEqual({ tasks: 40, workflows: 5 })
     const gone = reducer(s, { type: "deleteTeam", teamId: ids.fin, rolesTo: ids.ops, tasksTo: ids.lead })
     expect(gone.org.workflowTeams!.map(t => t.id)).toEqual([ids.lead, ids.ops, ids.mkt])
     // The other teams keep the colours they had by position.
@@ -46,7 +49,8 @@ describe("Roles & teams: deleting a team (DECISIONS §4, §11.6, §11.17)", () =
     expect(Object.values(latest.teamMap!.stepTeams).filter(id => id === ids.lead)).toHaveLength(13)
     expect(Object.values(latest.teamMap!.stepTeams)).not.toContain(ids.fin)
     expect(teamWorkflowUse(gone, ids.fin)).toEqual({ tasks: 0, workflows: 0 })
-    expect([ids.lead, ids.ops, ids.mkt].map(team => teamWorkflowUse(gone, team).tasks)).toEqual([13, 25, 8])
+    // General event: 13, 25 and 8 tasks; the four preset workflows' Finance tasks moved to Club leadership too.
+    expect([ids.lead, ids.ops, ids.mkt].map(team => teamWorkflowUse(gone, team).tasks)).toEqual([60, 74, 29])
     // A new event uses the new version and runs with the teams that are left.
     expect(instantiateWorkflowTemplate(gone, event, { templateId: STANDARD_WORKFLOW_TEMPLATE_ID }).error).toBeUndefined()
     // The load migration does not bring the deleted preset team back.
