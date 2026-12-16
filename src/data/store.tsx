@@ -700,8 +700,9 @@ function baseReducer(state: DemoState, action: Action, server: boolean): DemoSta
     case "draftChanges": {
       if (state.changeSets.some(c => c.id === action.changeSet.id)) return state
       const accepted = action.changeSet.ops.flatMap((raw, originalIndex) => {
+        // Small edits stay in the set too (owner decision O-5, audit H-04): an AI reply's edits wait for Apply like every other change.
         const op = sanitizeOps([raw], commandContext(state))[0]
-        return op && !isSmallOp(op) ? [{ op, originalIndex }] : []
+        return op ? [{ op, originalIndex }] : []
       })
       const ops = accepted.map(item => item.op)
       if (!ops.length) return state
@@ -763,6 +764,22 @@ function baseReducer(state: DemoState, action: Action, server: boolean): DemoSta
         const clean = sanitizeOps([raw], commandContext(state))[0]
         op = clean
         switch (clean.op) {
+          // Small edits (O-5) apply through the same paths as the older auto-apply (aiAutoApply), so the effect is the same.
+          case "set_status": {
+            const node = state.nodes.find(n => n.id === clean.nodeId)!
+            if (node.status === clean.status || canMoveTask(state, node, clean.status)) return state
+            next = moveTask(state, node.id, clean.status, null)
+            break
+          }
+          case "rename_task":
+          case "set_tags":
+            next = coreReducer(state, { type: "updateNode", id: clean.nodeId, patch: clean.op === "rename_task" ? { title: clean.title } : { tags: clean.tags } })
+            if (next.nodes === state.nodes) return state
+            break
+          case "mark_contacted":
+            next = coreReducer(state, { type: "contacted", id: clean.contactId })
+            if (next.contacts === state.contacts) return state
+            break
           case "assign_owner":
           case "set_tier":
           case "link_dependency": {
@@ -1833,8 +1850,10 @@ export function useViewer() {
 
 
 /**
- * Small AI edits apply at once, as the viewer: the same permission checks as clicking in the page.
+ * Small edits apply at once, as the viewer: the same permission checks as clicking in the page.
  * Anything the viewer may not do is skipped with a note. The touched records are kept for Undo.
+ * Since owner decision O-5 (audit H-04) only a command the person typed in Ask, read by the app's own grammar, applies this way;
+ * the AI's edits wait for Apply in the review card (reviewChange). The action stays so saved changes and their Undo keep working.
  */
 function aiAutoApply(state: DemoState, set: ChangeSet): DemoState {
   if (state.changeSets.some(c => c.id === set.id)) return state

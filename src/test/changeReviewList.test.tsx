@@ -69,4 +69,22 @@ describe("the change list", () => {
     expect(review().reviews).toMatchObject({ 0: "rejected", 1: "rejected" })
     expect(store.state.nodes.find(n => n.id === "t-news")?.tier).toBe(before)
   })
+
+  it("an AI status move waits in the list: an officer applies their own with one press, and another's says why it cannot", async () => {
+    // Owner decision O-5 (audit H-04). Sam owns the newsletter; Priya owns the transition notes.
+    const s = store.state
+    store.state = { ...s, viewerId: "sam", changeSets: [{ id: "two-edits", sentence: "Fictional request", status: "pending", source: "AI draft", ops: [
+      { op: "set_status", nodeId: "t-news", status: "in_progress" },
+      { op: "set_status", nodeId: "t-notes", status: "done" },
+    ] }] }
+    view()
+    const [mine, theirs] = await screen.findAllByTestId("review-row")
+    expect(mine.textContent).toContain("Waiting → Working on it")
+    expect(theirs.textContent).toContain("You can move your own tasks.")
+    expect((theirs.querySelector("input[type=checkbox]") as HTMLInputElement).disabled).toBe(true)
+    fireEvent.click(screen.getByRole("button", { name: "Apply 1 change" }))
+    expect(store.state.nodes.find(n => n.id === "t-news")?.status).toBe("in_progress")
+    expect(store.state.nodes.find(n => n.id === "t-notes")?.status).toBe(s.nodes.find(n => n.id === "t-notes")?.status)
+    expect(review().reviews).toMatchObject({ 0: "applied", 1: "pending" })
+  })
 })

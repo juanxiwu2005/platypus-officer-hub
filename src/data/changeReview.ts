@@ -1,5 +1,6 @@
-import type { Contact, DemoState, Event, EventDayCount, Node } from "./types"
+import type { Contact, DemoState, Event, EventDayCount, Node, NodeStatus } from "./types"
 import { canLead, isOfficer } from "./permissions"
+import { canMoveTask } from "./board"
 import { blockedReason, can, isRecommended, seatsOf } from "./capabilities"
 import { commandContext, sanitizeOps, validDate, type CommandOp } from "../lib/commands"
 import type { ChangeSet, Tier } from "./types"
@@ -36,10 +37,38 @@ export function eventBlocked(s: DemoState, verb: "create" | "change"): string | 
   if (seats !== "everyone" && vps.every(r => seats.includes(r.id))) return `Only the president, VP and officers they choose can ${verb} events.`
   return blockedReason(s, capability)?.replace(/ can (create|change, cancel or delete) events\.$/, ` can ${verb} events.`) ?? null
 }
+/**
+ * Why the viewer may not make this small edit themselves, or null when they may (owner decision O-5, audit H-04). Since the AI's small
+ * edits wait for Apply like every other change, Apply checks the viewer's own rights, exactly as the older auto-apply did (store.tsx
+ * aiAutoApply): a status move as on the task board (canMoveTask), task details for the president or VP, a contact log for the partner's
+ * owner or a lead. Undefined for any other operation.
+ */
+export function ownEditProblem(s: DemoState, op: { op: string; nodeId?: unknown; status?: unknown; contactId?: unknown }): string | null | undefined {
+  switch (op.op) {
+    case "set_status": {
+      const node = s.nodes.find(n => n.id === op.nodeId)
+      return node ? canMoveTask(s, node, op.status as NodeStatus) : "This task is no longer in the plan."
+    }
+    case "rename_task":
+    case "set_tags":
+    case "set_tier":
+      return canLead(s) ? null : "Only the president or VP can edit task details."
+    case "mark_contacted": {
+      const contact = s.contacts.find(c => c.id === op.contactId)
+      if (!contact) return "This partner is no longer in the list."
+      return canLead(s) || s.roles.find(r => r.id === contact.ownerRoleId)?.holderId === s.viewerId ? null : "Only the partner's owner or a lead can log contact."
+    }
+    default: return undefined
+  }
+}
+
 /** Tasks are open to everyone: for yourself, or for anyone else in the club (Juanxi, 2026-10-27). */
-export function canApplyOp(s: DemoState, op: { op: string; eventId?: string | null }): boolean {
+export function canApplyOp(s: DemoState, op: { op: string; eventId?: string | null; nodeId?: unknown; status?: unknown; contactId?: unknown }): boolean {
   // Administrative tasks are open to all officers. Adding a step to an event is `events.editSteps`, even when Platypus drafted it;
-  // every other change Ask suggests is approved by those who hold `changes.approve` (Settings › Permissions).
+  // a small edit follows the viewer's own rights (ownEditProblem); every other change Ask suggests is approved by those who hold
+  // `changes.approve` (Settings › Permissions).
+  const own = ownEditProblem(s, op)
+  if (own !== undefined) return own === null
   if (op.op === "add_node") return !op.eventId || can(s, "events.editSteps")
   if (op.op === "create_event") return canCreateEvent(s)
   if (op.op === "set_funding_amount" || op.op === "advance_funding") {
@@ -47,7 +76,9 @@ export function canApplyOp(s: DemoState, op: { op: string; eventId?: string | nu
   }
   return can(s, "changes.approve")
 }
-export function notAllowedText(op: { op: string }): string {
+export function notAllowedText(op: { op: string; nodeId?: unknown; status?: unknown; contactId?: unknown }, s?: DemoState): string {
+  const own = s && ownEditProblem(s, op)
+  if (own) return own
   if (op.op === "create_event") return "The president chooses who can create, change, cancel and delete events (Settings › Permissions)."
   if (op.op === "set_funding_amount") return "Approving an allocation needs permission to approve changes and manage funding."
   if (op.op === "advance_funding") return "Approving this stage change needs permission to approve changes, manage funding and edit the budget."
@@ -84,9 +115,12 @@ export function validateReview(s: DemoState, raw: unknown, human: HumanInputs = 
   const op = sanitizeOps([raw], commandContext(s))[0]
   if (!op) return "This change no longer matches your club's current plan. Please draft it again."
   if (!canApplyOp(s, op)) {
+    const own = ownEditProblem(s, op)
+    if (own) return own
     if (op.op === "set_funding_amount" || op.op === "advance_funding") return notAllowedText(op)
     return op.op === "create_event" ? "Only the president, VP or officers they choose can create events." : "Only the president or vice president can approve changes."
   }
+  if (unchangedEdit(s, op)) return "Nothing to change: it is already like this."
   // A standalone task needs a due date. An event adjustment inherits the event's
   // rule-engine schedule, so it must never ask the president to invent one.
   if ((op.op === "create_event" || (op.op === "add_node" && !op.eventId)) && !validDate(human.date ?? "")) return "Choose and confirm a date before applying this change."
@@ -128,6 +162,17 @@ export function validateReview(s: DemoState, raw: unknown, human: HumanInputs = 
     if (n.status === "done" || !n.ownerId) return "Choose an open task with an owner before drafting a reminder."
   }
   return null
+}
+
+/** A small edit that would leave its task as it is (the older auto-apply noted "Already there." and changed nothing). */
+function unchangedEdit(s: DemoState, op: CommandOp): boolean {
+  const node = "nodeId" in op ? s.nodes.find(n => n.id === op.nodeId) : undefined
+  if (!node) return false
+  if (op.op === "set_status") return node.status === op.status
+  if (op.op === "rename_task") return node.title === op.title
+  if (op.op === "set_tier") return node.tier === op.tier
+  if (op.op === "set_tags") return stableJson([...(node.tags ?? [])].sort()) === stableJson([...op.tags].sort())
+  return false
 }
 
 function newEvent(s: DemoState, op: Extract<CommandOp, { op: "create_event" }>, id: string, human: HumanInputs): Event {

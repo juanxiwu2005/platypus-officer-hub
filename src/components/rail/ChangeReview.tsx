@@ -2,7 +2,8 @@ import { lazy, Suspense, useEffect, useRef, useState } from "react"
 import { useNavigate } from "react-router-dom"
 import { useStore, type Action } from "../../data/store"
 import type { ChangeSet, DemoState, Tier } from "../../data/types"
-import { commandContext, humanEventDate, opLabel, TIERS, type CommandOp } from "../../lib/commands"
+import { commandContext, humanEventDate, opLabel, STATUSES, TIERS, type CommandOp } from "../../lib/commands"
+import { STATUS_DEFAULTS } from "../ui/statusDefaults"
 import { canApplyOp, notAllowedText, previewNewEvent, validateReview, type HumanInputs } from "../../data/changeReview"
 import { budgetFor, formatBudgetAmount, FUNDING_STAGES, fundingAdvanceBasis } from "../../engine/eventBudget"
 import { defaultTaskDue } from "../../engine/taskDates"
@@ -28,6 +29,8 @@ const CreatedCard = lazy(() => import("./PlanForm").then(module => ({ default: m
 /** Operations that are not plan changes keep their own Acknowledge / Approve draft card. */
 const ownCard = (op: CommandOp) => op.op === "answer_question" || op.op === "propose_nudge"
 const isNew = (op: CommandOp) => op.op === "create_event" || op.op === "add_node" || op.op === "add_contact"
+/** Changes whose row has nothing to edit behind an Edit button: the line already says all of it. */
+const noFields = (op: CommandOp) => op.op === "set_tags" || op.op === "mark_contacted"
 
 interface Row { op: CommandOp; date: string; workflow?: WorkflowChoice; ticked: boolean; editing: boolean; error: string }
 
@@ -62,6 +65,8 @@ function consequence(state: DemoState, op: CommandOp, row: Row): string {
     case "add_node": return [op.eventId ? `In ${state.events.find(e => e.id === op.eventId)?.name ?? "the event"}` : row.date ? `Due ${fmtShort(row.date)}` : "No due date yet", op.ownerId ? `${person(op.ownerId)} gets it` : "Anyone can claim it"].join(" · ")
     case "assign_owner": return `${person(node(op.nodeId)?.ownerId)} → ${person(op.ownerId)}`
     case "set_tier": return `${node(op.nodeId)?.tier ?? "—"} → ${op.tier}`
+    case "set_status": { const now = node(op.nodeId)?.status; return `${now ? STATUS_DEFAULTS[now].label : "—"} → ${STATUS_DEFAULTS[op.status].label}` }
+    case "mark_contacted": { const last = state.contacts.find(c => c.id === op.contactId)?.lastContact; return `Last contact ${last ? fmtShort(last) : "not logged"} → today` }
     case "link_dependency": return `${node(op.nodeId)?.title ?? "This task"} waits until ${node(op.dependsOnId)?.title ?? "the other task"} is done`
     case "update_event": {
       const ev = state.events.find(e => e.id === op.eventId)
@@ -170,14 +175,14 @@ export default function ChangeReview({ change, onNudge }: { change: ChangeSet; o
             <span className="review-text"><b>{label}</b>
               <span className="small muted">{pending && !row.ticked ? "Not applied: unticked" : !pending ? (review === "applied" ? "Applied" : "Not applied") : consequence(state, op, row)}</span>
             </span>
-            {pending && allowed && <button type="button" className="btn btn-quiet small" aria-expanded={row.editing} onClick={() => patch(i, { editing: !row.editing })}>{row.editing ? "Done" : "Edit"}</button>}
+            {pending && allowed && !noFields(op) && <button type="button" className="btn btn-quiet small" aria-expanded={row.editing} onClick={() => patch(i, { editing: !row.editing })}>{row.editing ? "Done" : "Edit"}</button>}
           </div>
           {preview && <div className="review-line review-sub" data-testid="review-tasks">
             <span className={`review-mark is-new`} aria-hidden="true">+</span>
             <span className="review-text"><b>{preview.tasks} {preview.tasks === 1 ? "task" : "tasks"} for {preview.people} {preview.people === 1 ? "person" : "people"}</b>{preview.firstDue && <span className="small muted">First due {fmtShort(preview.firstDue)}</span>}</span>
           </div>}
-          {pending && !allowed && <p className="small muted">{notAllowedText(ops[i])}</p>}
-          {pending && row.editing && <ReviewFields state={state} op={row.op} date={row.date} workflow={row.workflow} onOp={next => patch(i, { op: next, error: "" })} onDate={date => patch(i, { date, error: "" })} onWorkflow={workflow => patch(i, { workflow, error: "" })} />}
+          {pending && !allowed && <p className="small muted">{notAllowedText(ops[i], state)}</p>}
+          {pending && row.editing && !noFields(row.op) && <ReviewFields state={state} op={row.op} date={row.date} workflow={row.workflow} onOp={next => patch(i, { op: next, error: "" })} onDate={date => patch(i, { date, error: "" })} onWorkflow={workflow => patch(i, { workflow, error: "" })} />}
           {pending && row.error && <p className="small late-text" role="alert">{row.error}</p>}
           {!pending && review === "applied" && op.op === "create_event" && <Suspense fallback={null}><CreatedCard card={{ kind: "created", changeSetId: change.id, eventId: `${change.id}:${i}`, name: op.name }} /></Suspense>}
         </li>
@@ -217,6 +222,8 @@ function ReviewFields({ state, op, date, workflow, onOp, onDate, onWorkflow }: {
     </>}
     {op.op === "assign_owner" && <>{nodeSelect(op.nodeId, nodeId => onOp({ ...op, nodeId }))}{ownerSelect(op.ownerId, ownerId => onOp({ ...op, ownerId }))}</>}
     {op.op === "set_tier" && <>{nodeSelect(op.nodeId, nodeId => onOp({ ...op, nodeId }))}{tierSelect(op.tier, tier => onOp({ ...op, tier }))}</>}
+    {op.op === "set_status" && <label>Status<select aria-label="Status" value={op.status} onChange={e => onOp({ ...op, status: e.target.value as typeof op.status })}>{STATUSES.map(st => <option key={st} value={st}>{STATUS_DEFAULTS[st].label}</option>)}</select></label>}
+    {op.op === "rename_task" && <label>Task title<input value={op.title} maxLength={100} onChange={e => onOp({ ...op, title: e.target.value })} /></label>}
     {op.op === "link_dependency" && <>{nodeSelect(op.nodeId, nodeId => onOp({ ...op, nodeId }))}{nodeSelect(op.dependsOnId, dependsOnId => onOp({ ...op, dependsOnId }), "Must wait for")}</>}
     {op.op === "set_funding_amount" && <label>Allocated amount ($)<input type="number" min={0} max={1000000} value={op.amount} onChange={e => onOp({ ...op, amount: Number(e.target.value) })} /></label>}
     {op.op === "update_event" && <>
@@ -262,7 +269,7 @@ function ChangeItem({ change, initial, index, onNudge }: { change: ChangeSet; in
     <div className="action-row">{pending ? <>
       <button className="btn btn-primary" disabled={!allowed} onClick={apply}>{op.op === "answer_question" ? "Acknowledge" : "Approve draft"}</button>
       <button className="btn" disabled={!allowed} onClick={() => dispatch({ type: "reviewChange", id: change.id, index, decision: "rejected" })}>Reject</button>
-      {!allowed && <span className="small muted">{notAllowedText(initial)}</span>}
+      {!allowed && <span className="small muted">{notAllowedText(initial, state)}</span>}
     </> : <span className={`tag ${review === "applied" ? "good" : ""}`}>{review === "applied" ? "Approved" : "Rejected"}</span>}</div>
   </article>
 }
