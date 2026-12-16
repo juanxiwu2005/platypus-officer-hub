@@ -1,6 +1,5 @@
 import type { DemoState } from "../../data/types"
 import { findWorkflowTemplateVersion, getWorkflowTemplate, hasUnsavedWorkflowChanges, publishedWorkflowTemplates, STANDARD_WORKFLOW_TEMPLATE_ID } from "../../data/workflowTemplates"
-import { usePresetWorkflowTemplates } from "../../data/usePresetWorkflowTemplates"
 
 export interface WorkflowChoice { templateId: string; templateVersion: number }
 
@@ -14,7 +13,6 @@ export function initialWorkflowChoice(state: DemoState, saved?: WorkflowChoice):
 
 /** Both event entry points use the same human-only, version-pinned selection. */
 export function WorkflowTemplatePicker({ state, value, onChange }: { state: DemoState; value: WorkflowChoice | undefined; onChange: (choice: WorkflowChoice) => void }) {
-  usePresetWorkflowTemplates()
   const options: (WorkflowChoice & { name: string })[] = publishedWorkflowTemplates(state).map(item => ({ name: item.name, templateId: item.id, templateVersion: item.version }))
   const selected = value && options.find(item => item.templateId === value.templateId && item.templateVersion === value.templateVersion)
   if (value && !selected && findWorkflowTemplateVersion(state, value.templateId, value.templateVersion)) {

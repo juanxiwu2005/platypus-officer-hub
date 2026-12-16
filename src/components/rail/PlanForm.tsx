@@ -259,10 +259,10 @@ export function PlanForm({ card, onDone, mode }: { card: FormCard; onDone: PlanD
         {rewired.length > 0 && <ul data-testid="rewired-waits">{rewired.map(item => <li key={waitKey(item)}>{item.waitsFor.length ? `${item.task.title} waits for ${titles(item.waitsFor)} instead of ${item.skipped.title}.` : `${item.task.title} no longer waits for ${item.skipped.title}.`}</li>)}</ul>}
       </details>}
     </div>}
-    {teams.length > 0 && <details className="plan-form-more" data-testid="team-leads-more">
-      {/* Folded (Juanxi 2026-12-11): each team already has its default lead; open to change one. */}
-      <summary>{`Team leads · ${teams.length} ${teams.length === 1 ? "team" : "teams"}${leadless ? ` · ${leadless} without a lead` : ""}`}</summary>
-      <fieldset className="team-leads" data-testid="team-leads" aria-label="Team leads">
+    {/* Always open (Juanxi 2026-12-16): folded, it was easy to skip, and a team with no lead breaks its tasks later.
+        This replaces the folded version of 2026-12-11. The count line stays as the section's heading. */}
+    {teams.length > 0 && <fieldset className="team-leads" data-testid="team-leads" aria-label="Team leads">
+        <legend data-testid="team-leads-count">{`Team leads · ${teams.length} ${teams.length === 1 ? "team" : "teams"}`}{leadless > 0 && <span className="late-text">{` · ${leadless} without a lead`}</span>}</legend>
         {teams.map(t => <div key={t.teamId} className="team-lead-row">
           {/* The name only: the step count does not help choose a lead (Juanxi 2026-12-02). */}
           <span className="team-lead-name">{t.name}</span>
@@ -274,8 +274,7 @@ export function PlanForm({ card, onDone, mode }: { card: FormCard; onDone: PlanD
           </select></label>
         </div>)}
         {Object.values(chosenLeads).some(id => !holdsSeat(state, id)) && <p className="small muted" data-testid="unjoined-lead-note">A lead who has not joined yet can see their assigned tasks after joining.</p>}
-      </fieldset>
-    </details>}
+      </fieldset>}
     <label>Details<textarea rows={3} maxLength={500} autoComplete="off" value={f.details} onChange={e => edit({ details: e.target.value })} placeholder="Describe the event, agenda, audience, venue needs, partners, supplies, accessibility needs, and anything a form or assistant should know." /></label>
     {blocked && <p className="small muted">{blocked}</p>}
     {error && <p ref={errorBox} className="small late-text" role="alert" tabIndex={-1}>{error}</p>}

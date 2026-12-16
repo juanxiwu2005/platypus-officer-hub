@@ -9,7 +9,6 @@ import { projectMilestoneExecution } from "./milestoneExecution"
 import { DeadlineExecutionView } from "./DeadlineExecutionView"
 import { currentRunTeams } from "../../data/workflowTeamSettings"
 import { getWorkflowTemplate, hasUnsavedWorkflowChanges } from "../../data/workflowTemplates"
-import { usePresetWorkflowTemplates } from "../../data/usePresetWorkflowTemplates"
 import "../workflowBuilder/lane-editor.css"
 import "./milestoneExecution.css"
 
@@ -21,7 +20,6 @@ interface Props { state: DemoState; sched: Schedule; forecast: Forecast; eventId
  * the activity does the same here. Display only: each task keeps its own due date, and nothing is written back.
  */
 export function MilestoneExecutionChart({ state, sched, forecast, eventId, selectedId, onSelect }: Props) {
-  usePresetWorkflowTemplates()
   const event = state.events.find(item => item.id === eventId)
   // Team names and colours as the club has them now; a team deleted since keeps the event's own name (REVIEW §3 finding 4).
   const projection = useMemo(() => {

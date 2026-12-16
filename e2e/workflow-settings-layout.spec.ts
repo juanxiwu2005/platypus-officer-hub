@@ -69,13 +69,7 @@ test("the header groups saved workflows and Workflow actions closes with Escape 
   await expect(page.getByLabel("Workflow name", { exact: true })).toHaveValue("Untitled workflow")
   const picker = page.getByRole("combobox", { name: "Saved workflow", exact: true })
   expect(await picker.locator("optgroup").evaluateAll(groups => groups.map(group => group.getAttribute("label")))).toEqual(["Platypus preset", "Your organization"])
-  await expect(picker.locator('optgroup[label="Platypus preset"] option')).toHaveText([
-    /^General event( · Draft)?$/,
-    /^Social or general meeting \(ASU detailed\)( · Draft)?$/,
-    /^Showcase or gala \(ASU detailed\)( · Draft)?$/,
-    /^Competition or hackathon \(ASU detailed\)( · Draft)?$/,
-    /^Trip, retreat or conference travel \(ASU detailed\)( · Draft)?$/,
-  ])
+  await expect(picker.locator('optgroup[label="Platypus preset"] option')).toHaveText([/^General event( · Draft)?$/])
   await expect(picker.locator('optgroup[label="Your organization"] option')).toContainText(["Untitled workflow · Draft"])
   await expect(page.getByTestId("workflow-settings").getByRole("button", { name: "Save draft", exact: true })).toHaveCount(0)
   const more = menuTrigger(page, "Workflow actions")
@@ -84,10 +78,6 @@ test("the header groups saved workflows and Workflow actions closes with Escape 
   const menu = page.getByTestId("workflow-settings").getByRole("menu")
   await expect(menu.getByRole("menuitem")).toHaveText([
     "New workflow",
-    "Use preset: Social or general meeting",
-    "Use preset: Showcase or gala",
-    "Use preset: Competition or hackathon",
-    "Use preset: Trip, retreat or conference travel",
     "Duplicate workflow",
     "Use by default",
     "Manage versions",

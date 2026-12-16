@@ -81,6 +81,7 @@
 .ch-count { display: flex; justify-content: space-between; gap: var(--s4); font-size: var(--fs-xs); color: var(--muted); margin-top: var(--s2); }
 /* Why Send is off, after a press on the off Send: red, a little heavier, and one short shake (none with Reduce Motion). */
 .ch-count .ch-problem { display: inline-block; }
+.ch-count.is-short { color: var(--late); }
 .ch-count .ch-problem.is-nudged { color: var(--late); font-weight: 600; animation: ch-shake var(--dur-slow) var(--ease-in-out); }
 @keyframes ch-shake { 20%, 60% { transform: translateX(-4px); } 40%, 80% { transform: translateX(4px); } }
 @media (prefers-reduced-motion: reduce) { .ch-count .ch-problem.is-nudged { animation: none; } }

@@ -267,7 +267,7 @@ test("Send stays off until the note is long enough; the form has no task field, 
   await note.fill("Thanks")
   await expect(send).toBeDisabled()
   await expect(form.getByTestId("cheer-problem")).toHaveText("Write at least 10 characters.")
-  await expect(form.getByTestId("cheer-count")).toHaveText("6 / 10")
+  await expect(form.getByTestId("cheer-count")).toHaveText("6 / 280")
   // The off Send explains itself: hovering shows the reason above it, a press turns the reason red instead of sending.
   if (info.project.name !== "mobile") {
     await send.hover()

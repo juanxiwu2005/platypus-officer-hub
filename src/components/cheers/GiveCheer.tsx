@@ -125,7 +125,8 @@ export default function GiveCheer({ toIds: initialTo, nodeId: initialNode }: { t
     <div>
       <label className="ch-label" htmlFor={`${ids}-note`}>What did they do, and how did it help?<span className="ch-req" aria-hidden="true">*</span><span className="sr-only"> (required)</span></label>
       <textarea id={`${ids}-note`} className="ch-note" data-testid="cheer-note" rows={3} required aria-required="true" aria-describedby={`${ids}-count`} value={note} onChange={e => setNote(e.target.value)} />
-      <div className="ch-count" id={`${ids}-count`}><span key={nudged ? nudge.count : 0} id={`${ids}-problem`} className={`ch-problem${nudged ? " is-nudged" : ""}`} data-testid="cheer-problem">{problem ?? ""}</span><span data-testid="cheer-count">{noteLength} / {noteLength < NOTE_MIN ? NOTE_MIN : NOTE_MAX}</span></div>
+      {/* Juanxi 2026-12-16: the count always measures against the 280 maximum; a started note under the minimum shows red. */}
+      <div className={`ch-count${noteLength > 0 && noteLength < NOTE_MIN ? " is-short" : ""}`} id={`${ids}-count`} data-testid="cheer-count-line"><span key={nudged ? nudge.count : 0} id={`${ids}-problem`} className={`ch-problem${nudged ? " is-nudged" : ""}`} data-testid="cheer-problem">{problem ?? ""}</span><span data-testid="cheer-count">{noteLength} / {NOTE_MAX}</span></div>
     </div>
     <div>
       <span className="ch-label" id={`${ids}-card`}>Trophy</span>
