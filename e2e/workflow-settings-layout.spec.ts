@@ -78,10 +78,6 @@ test("the header groups saved workflows and Workflow actions closes with Escape 
   const menu = page.getByTestId("workflow-settings").getByRole("menu")
   await expect(menu.getByRole("menuitem")).toHaveText([
     "New workflow",
-    "Use preset: Social or general meeting",
-    "Use preset: Showcase or gala",
-    "Use preset: Competition or hackathon",
-    "Use preset: Trip, retreat or conference travel",
     "Duplicate workflow",
     "Use by default",
     "Manage versions",

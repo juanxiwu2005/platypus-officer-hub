@@ -12,7 +12,6 @@ import { sameJson, stableJson } from "../../lib/sameJson"
 import { checksum } from "../../lib/localDocs"
 import { SettingsDraftRecovery } from "../settings/draftRecovery"
 import { SettingsSaves } from "../settings/useSectionSave"
-import { eventPresetDraft, eventPresets } from "./eventPresets"
 
 const rawDraftOf = (template: WorkflowTemplate): WorkflowTemplateDraft => {
   if (template.draft) return structuredClone(template.draft)
@@ -44,19 +43,17 @@ export default function WorkflowLibrary() {
   const own = templates.filter(item => item.id !== STANDARD_WORKFLOW_TEMPLATE_ID)
   const defaultId = state.org.defaultWorkflowTemplateId ?? STANDARD_WORKFLOW_TEMPLATE_ID
   const latest = template?.versions[template.versions.length - 1]
-  const create = (preset?: typeof eventPresets[number]) => {
+  const create = () => {
     if (!flush.current()) return
     const id = crypto.randomUUID()
-    const draft = preset ? eventPresetDraft(state, id, preset) : undefined
-    if (draft === null) { setError("Set up your work groups before using a preset."); return }
-    if (!tryDispatch({ type: "newWorkflowTemplate", id, name: draft?.name ?? "Untitled workflow", ...(draft ? { draft } : {}) })) {
+    if (!tryDispatch({ type: "newWorkflowTemplate", id, name: "Untitled workflow" })) {
       setError("Could not create the workflow. Try again."); return
     }
     setSelected(id); setError("")
   }
+  // Only General event for now (Juanxi 2026-12-16): the "Use preset" workflows wait on branch claude/held-presets-2.
   const newWorkflowActions: MenuButtonItem[] = [
     { label: "New workflow", onSelect: () => create() },
-    ...eventPresets.map(preset => ({ label: `Use preset: ${preset.name}`, onSelect: () => create(preset), hint: preset.description })),
   ]
   const option = (item: WorkflowTemplate) => <option key={item.id} value={item.id}>{templateName(item)}{item.draft ? " · Draft" : ""}</option>
   const picker = <label className="wfl-picker"><span className="sr-only">Saved workflow</span><select aria-label="Saved workflow" value={template?.id ?? ""} onChange={e => { if (flush.current()) { setSelected(e.target.value); setError("") } }}>

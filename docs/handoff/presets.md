@@ -52,3 +52,26 @@ uses event team leads). Juanxi's rule for overlapping work is to keep the ChatGP
 templates (`src/data/workflowPresetTemplates.ts`) were left out to avoid two copies of each preset. The held version stays on
 `claude/held-presets` for reference; its task lists (18 to 36 tasks each, with ASU rule anchors) can be compared with Codex's if
 Juanxi wants more detail in the presets later.
+
+## Both preset sets removed for now (December 16, 2026, Claude)
+
+Juanxi asked to keep only "General event" for now and let clubs edit it; preset workflows come back later.
+
+- **Removed from `main`:** the four "(ASU detailed)" read-time presets (PR #28, reverted) and Codex's four "Use preset: …" items in
+  Settings → Event workflows (`src/components/workflowLibrary/eventPresets.ts` and its test).
+- **Kept for later:** branch `claude/held-presets-2` holds `main` at `7dea119` with both sets: Codex's `eventPresets.ts` and the
+  lazy-loaded `src/data/workflowPresetTemplates.ts` with `src/data/usePresetWorkflowTemplates.ts`.
+- **Saved data is not changed.** A workflow a club already made with "Use preset" is stored in that club and stays in its list.
+  Events keep their own copy of their tasks.
+
+### Why "Social or general meeting (ASU detailed)" could not create an event on production
+
+The ASU detailed presets were added at read time in the browser, after a lazy `import()` that registers them
+(`registerPresetWorkflowTemplates`). The Netlify club function runs the same reducer on the server to accept each change, but it
+never imports `workflowPresetTemplates.ts`. So the server could not find template `preset-social` version 1, refused
+`reviewChange`, and the form showed "This event could not be saved. Try again." General event and every workflow saved in the
+club were not affected, because the server reads those from the club's own data.
+
+**Before bringing the ASU detailed presets back:** register them on the server too (import the module in the club function
+entry or make the registry load on the server), or save a preset into the club's own template list the first time it is used, and
+add a test that creates an event from a preset through the server's reducer with only the club's stored templates.
