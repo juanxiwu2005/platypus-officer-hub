@@ -226,8 +226,17 @@ function draftSet(sentence: string, ops: CommandOp[], source: string): ChangeSet
   return { id: `change-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, sentence, ops, status: "pending", source }
 }
 
-/** Small edits apply at once (with Undo); bigger ones become a change set to review (Juanxi, 2026-10-23). */
-export function splitChanges(sentence: string, ops: CommandOp[], source: string): { cards: ChatCard[]; changeSet?: ChangeSet; autoSet?: ChangeSet } {
+/**
+ * The change cards for a reply. Changes the AI proposes all become one change set that applies only when the person presses Apply
+ * (owner decision O-5, audit H-04: the AI reads text other people wrote, so it never edits on its own). `typed`: a command the person
+ * typed themselves, read by the app's own grammar with no model involved; its small edits apply at once (with Undo) and bigger ones
+ * are reviewed (Juanxi, 2026-10-23).
+ */
+export function splitChanges(sentence: string, ops: CommandOp[], source: string, opts: { typed?: boolean } = {}): { cards: ChatCard[]; changeSet?: ChangeSet; autoSet?: ChangeSet } {
+  if (!opts.typed) {
+    const changeSet = ops.length ? draftSet(sentence, ops, source) : undefined
+    return { cards: changeSet ? [{ kind: "changes", changeSetId: changeSet.id }] : [], changeSet }
+  }
   const small = ops.filter(isSmallOp), big = ops.filter(o => !isSmallOp(o))
   const autoSet = small.length ? draftSet(sentence, small, source) : undefined
   const changeSet = big.length ? { ...draftSet(sentence, big, source), id: `change-${Date.now()}-${Math.random().toString(36).slice(2, 6)}b` } : undefined
@@ -390,7 +399,8 @@ export async function respond(text: string, s: DemoState, viewerId: string, focu
   if (ops.length && ops.every(o => o.op === "answer_question") || RULE_Q_RE.test(t)) return ruleAnswer()
   if (ops.length && !ops.some(o => o.op === "answer_question")) {
     const source = s.aiEnabled ? "Platypus" : "Platypus · AI off"
-    return { ...splitChanges(t, ops, source), source }
+    // The person typed this command and the app's own grammar read it (no model), so its small edits apply at once.
+    return { ...splitChanges(t, ops, source, { typed: true }), source }
   }
   if (s.aiEnabled && !askedPlaybook) {
     try {

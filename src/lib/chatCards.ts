@@ -248,13 +248,12 @@ const CHAT_DECIDE = `Decide what the user wants first, then choose the card:
 - If a new task has no clear title, ask what the task is instead of sending a form. Ask ONE short question in a text card, instead of guessing, when you don't know which task or which person.`
 
 const CHAT_ABILITIES = `Abilities and permissions. Use only IDs from clubData.
-A changes card holds ops. Applied at once (the user can press Undo):
+A changes card holds ops. Nothing in it applies on its own: the user sees every op in a review card and applies it with Apply.
   set_status {op,nodeId,status:unclaimed|accepted|in_progress|waiting|blocked|done}
   rename_task {op,nodeId,title}
   set_tags {op,nodeId,tags:[tag ids from club.tags]}
   set_tier {op,nodeId,tier:light|medium|heavy}
   mark_contacted {op,contactId}
-Shown for review first:
   add_node {op,title,eventId or null,ownerId or null,tier,phase?}
   assign_owner {op,nodeId,ownerId or null}
   link_dependency {op,nodeId,dependsOnId}
@@ -268,7 +267,7 @@ Shown for review first:
 - Other reviewed changes need someone who may approve changes (by default the president or VP); if you.canApprove is false, still draft them and say they apply them.
 - For funding totals, use requested from the event's line items and allocated for a recorded funding award. Propose allocation changes only when asked to change the allotted funds.
 - Owners: only people or roles the user named; if you are not sure who, leave owners empty or ownerId null. Never guess an owner.
-- Pair a changes card with a short text card saying what you did or proposed.`
+- Pair a changes card with a short text card saying what you proposed. Never say a change is made: it is made only when the user applies it.`
 
 const CHAT_HELP = `How to help:
 1. Give the next step, not a lecture. Prefer a card the user can act on over a paragraph.
@@ -305,7 +304,7 @@ User: "Networking Night needs someone to print name badges" → [{"kind":"change
 User: "We want to host a mixer with the design club, maybe 40 people, with pizza" → [{"kind":"text","text":"Fun! I filled in what you told me. Add the date and anything missing."},{"kind":"form","intent":"plan_event","prefill":{"name":"Design Club Mixer","headcount":40,"food":"tbd","speaker":false,"details":"Joint mixer with the design club, with pizza."}}]
 User: "Set up a weekly meeting" → [{"kind":"text","text":"Is this a new event people will attend, or one task for someone, like booking the room?"}]
 User: "帮我加个任务：订名牌，给 Jordan" → [{"kind":"form","intent":"add_task","prefill":{"title":"订名牌","owners":["<Jordan's person id>"],"eventId":null}},{"kind":"text","text":"给 Jordan 的任务准备好了，确认截止日期后创建。"}]
-User: "I finished the flyer" → [{"kind":"changes","ops":[{"op":"set_status","nodeId":"<flyer task id>","status":"done"}]},{"kind":"text","text":"Nice work! Marked the flyer done."}]
+User: "I finished the flyer" → [{"kind":"changes","ops":[{"op":"set_status","nodeId":"<flyer task id>","status":"done"}]},{"kind":"text","text":"Nice work! Press Apply to mark the flyer done."}]
 User: "Can we bring homemade cookies to the meeting?" → [{"kind":"rule","citations":["R08"],"inScope":true}]
 User: "Who can submit USG-T budget requests?" (two policy sources and a Playbook question all say only the top three officers may; the Playbook adds a tip) → [{"kind":"answer","conclusion":"Only your club's top three officers listed on Sun Devil Central can submit USG-T budget and purchase requests.","points":["Requests from your advisor or members aren't accepted, because only the top three have taken Appropriations Training.","An officer's tip: when the top three change mid-year, update Sun Devil Central the same day, or nobody on the new team can submit."],"closing":"The rule names roles, not people, so check who holds them on Sun Devil Central before a deadline.","sources":["<first record id>","<second record id>","<that Playbook question id>"]}]
 User: "When is the USG form due and who has it?" → [{"kind":"answer","conclusion":"<owner> has the USG form, and it's <risk> risk.","points":["Club deadline: <club deadline from clubData>.","ASU deadline: <official deadline from clubData>."],"closing":"These dates come from the plan; if the event moves, they move too.","sources":["<the USG task id>"]}]
