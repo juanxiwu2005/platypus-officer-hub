@@ -7,6 +7,8 @@ import { RailProvider } from "../rail/RailContext"
 import { base, current, Details, show } from "../../test/roleViewsFixtures"
 import { PeopleChart } from "./RolesTeams"
 import PeopleSettings from "./PeopleSettings"
+// Loads the "(ASU detailed)" preset workflows, as the workflow screens do.
+import "../../data/workflowPresetTemplates"
 
 beforeEach(() => localStorage.clear())
 afterEach(() => { cleanup(); localStorage.clear(); vi.clearAllMocks() })

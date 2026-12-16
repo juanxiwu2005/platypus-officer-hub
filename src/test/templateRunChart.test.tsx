@@ -21,6 +21,8 @@ import { buildLaneLayout } from "../components/workflowBuilder/laneLayout"
 import { flowChartKind, projectMilestoneExecution } from "../components/flow/milestoneExecution"
 import { MetroChart } from "../components/flow/MetroChart"
 import { RailProvider } from "../components/rail/RailContext"
+// Loads the "(ASU detailed)" preset workflows, as the workflow screens do.
+import "../data/workflowPresetTemplates"
 
 // The user-reported bug (November 28, 2026): an event made from "Speaker series · v1" drew as one row per team, with no
 // main line, instead of the branch chart Settings shows for that template. Every saved template must now draw like Settings.

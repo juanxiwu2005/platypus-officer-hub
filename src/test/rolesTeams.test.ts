@@ -8,6 +8,8 @@ import { getWorkflowTemplates, instantiateWorkflowTemplate, STANDARD_WORKFLOW_TE
 import { addRole, canRemoveRole, reportsToChoices } from "../data/roleEdits"
 import { applyForPerson } from "../server/core"
 import type { DemoState, Event, WorkflowTeam, WorkflowTemplate } from "../data/types"
+// Loads the "(ASU detailed)" preset workflows, as the workflow screens do.
+import "../data/workflowPresetTemplates"
 
 const demo = (): DemoState => ensureWorkflowPresetTeams(seedDemo(undefined, "v2"))
 const event: Event = { id: "team-visit", name: "Fictional speaker event", date: "2027-04-12", type: "speaker", headcount: 30, venue: "campus", food: "none", funding: "none", speaker: true, checks: { speaker: true }, goalId: null, playbookId: "seo-event" }

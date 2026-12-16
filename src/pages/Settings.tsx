@@ -13,6 +13,7 @@ import StartHere from "../components/settings/StartHere"
 import { SettingsSaves } from "../components/settings/useSectionSave"
 import { SettingsDraftRecovery } from "../components/settings/draftRecovery"
 import { useServerSession } from "../server/session"
+import { usePresetWorkflowTemplates } from "../data/usePresetWorkflowTemplates"
 import "../styles/st-01-settings.css"
 
 /*
@@ -34,6 +35,7 @@ const WorkflowLibrary = lazy(() => import("../components/workflowLibrary/Workflo
 const Loading = ({ text = "Loading…" }: { text?: string }) => <p className="st-loading">{text}</p>
 
 export default function Settings() {
+  usePresetWorkflowTemplates()
   const session = useServerSession()
   const drafts = useContext(SettingsDraftRecovery)
   const { state } = useStore()

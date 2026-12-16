@@ -139,7 +139,8 @@ test("deleting a preset team asks where its roles and steps go, saves a workflow
   await expect(dialog).toContainText("Events already made keep their own copy.")
   expect(await serious(page, "[data-testid='delete-team-dialog']")).toEqual([])
   await dialog.getByLabel("1 role moves to").selectOption({ label: "Operations" })
-  await dialog.getByLabel("12 steps in 1 workflow move to").selectOption({ label: "Club leadership" })
+  // General event has 12 Finance steps; the four "(ASU detailed)" preset workflows add 28.
+  await dialog.getByLabel("40 steps in 5 workflows move to").selectOption({ label: "Club leadership" })
   await dialog.getByRole("button", { name: "Delete team", exact: true }).click()
   await expect(dialog).toHaveCount(0)
   await expect.poll(async () => (await read(page)).org.workflowTeams!.map(t => t.name)).toEqual(["Club leadership", "Operations", "Marketing"])

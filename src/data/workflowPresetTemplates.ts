@@ -3,6 +3,7 @@ import { EVENT_STEPS } from "../engine/playbooks"
 import { createWorkflowMilestoneGraph } from "../engine/workflowMilestones"
 import { anchorForDeadline, deadlineBinding, EVENT_DAY_GROUP_ID, WORKFLOW_DAY_IDS } from "../engine/deadlineCalendar"
 import { WORKFLOW_PRESET_TEAMS } from "./workflowTeamDefaults"
+import { registerPresetWorkflowTemplates } from "./workflowTemplates"
 
 /**
  * Preset event workflows offered to every club next to the standard "General event" (approved by Juanxi 2026-12-12).
@@ -325,12 +326,6 @@ function presetGraph(definition: PresetDefinition, steps: StepTemplate[], stepTe
   return { ...graph, taskAnchors }
 }
 
-/**
- * Codex's quick "Use preset" drafts (src/components/workflowLibrary/eventPresets.ts) use the same four event names,
- * so these detailed versions carry an "(ASU detailed)" suffix and sit in the "Platypus preset" picker group.
- */
-export const isPresetWorkflowTemplateId = (id: string) => PRESET_WORKFLOW_IDS.includes(id)
-
 /** The presets as saved templates (one published version each) for this club. */
 export function presetWorkflowTemplates(s: DemoState): WorkflowTemplate[] {
   return PRESET_WORKFLOW_DEFINITIONS.flatMap(definition => {
@@ -338,3 +333,8 @@ export function presetWorkflowTemplates(s: DemoState): WorkflowTemplate[] {
     return content ? [{ id: definition.id, updatedOn: PRESET_WORKFLOW_SAVED_ON, versions: [{ ...content, version: 1, savedOn: PRESET_WORKFLOW_SAVED_ON }] }] : []
   })
 }
+
+// Codex's quick "Use preset" drafts (src/components/workflowLibrary/eventPresets.ts) use the same four event names, so these
+// detailed versions carry an "(ASU detailed)" suffix and sit in the "Platypus preset" picker group. Loading this module
+// (it is its own chunk) makes getWorkflowTemplates read them in.
+registerPresetWorkflowTemplates(presetWorkflowTemplates)

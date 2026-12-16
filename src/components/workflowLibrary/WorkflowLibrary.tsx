@@ -1,7 +1,7 @@
 import { useCallback, useContext, useEffect, useRef, useState, type MutableRefObject, type ReactNode } from "react"
 import { downloadText, reducer, useStore, type Action } from "../../data/store"
 import type { StepTemplate, WorkflowBranch, WorkflowTemplate, WorkflowTemplateDraft, WorkflowMilestoneGraph, WorkflowQuestionSetting, DemoState } from "../../data/types"
-import { getWorkflowTemplate, getWorkflowTemplates, hasUnsavedWorkflowChanges, originalWorkflowPreset, publishedWorkflowTemplates, STANDARD_WORKFLOW_TEMPLATE_ID, workflowDraftHead, workflowTemplatePublishError, type WorkflowDraftExpectation } from "../../data/workflowTemplates"
+import { getWorkflowTemplate, getWorkflowTemplates, hasUnsavedWorkflowChanges, isPresetWorkflowTemplateId, originalWorkflowPreset, publishedWorkflowTemplates, STANDARD_WORKFLOW_TEMPLATE_ID, workflowDraftHead, workflowTemplatePublishError, type WorkflowDraftExpectation } from "../../data/workflowTemplates"
 import { WorkflowBuilder } from "../workflowBuilder/WorkflowBuilder"
 import { createDisplayMilestoneGraph } from "../../engine/workflowMilestones"
 import { presetWorkflowStepTeams } from "../../data/workflowTeamDefaults"
@@ -13,7 +13,7 @@ import { checksum } from "../../lib/localDocs"
 import { SettingsDraftRecovery } from "../settings/draftRecovery"
 import { SettingsSaves } from "../settings/useSectionSave"
 import { eventPresetDraft, eventPresets } from "./eventPresets"
-import { isPresetWorkflowTemplateId } from "../../data/workflowPresetTemplates"
+import { usePresetWorkflowTemplates } from "../../data/usePresetWorkflowTemplates"
 
 const rawDraftOf = (template: WorkflowTemplate): WorkflowTemplateDraft => {
   if (template.draft) return structuredClone(template.draft)
@@ -31,6 +31,7 @@ export const draftOf = (template: WorkflowTemplate, state: DemoState): WorkflowT
 const templateName = (template: WorkflowTemplate) => template.draft?.name ?? template.versions[template.versions.length - 1]?.name ?? "Untitled workflow"
 
 export default function WorkflowLibrary() {
+  usePresetWorkflowTemplates()
   const { state, tryDispatch } = useStore()
   const allTemplates = getWorkflowTemplates(state)
   const templates = allTemplates.filter(item => !item.archivedOn)

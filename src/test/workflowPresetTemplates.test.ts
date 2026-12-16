@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 import { seedDemo } from "../data/seed"
 import { ensureWorkflowPresetTeams } from "../data/workflowTeamDefaults"
-import { instantiateWorkflowTemplate, workflowTemplateDraftError, workflowTemplateRunError } from "../data/workflowTemplates"
+import { instantiateWorkflowTemplate, PRESET_WORKFLOW_TEMPLATE_IDS, workflowTemplateDraftError, workflowTemplateRunError } from "../data/workflowTemplates"
 import { PRESET_WORKFLOW_DEFINITIONS, PRESET_WORKFLOW_IDS, presetWorkflowTemplates } from "../data/workflowPresetTemplates"
 import { workflowMilestoneGraphError, taskCalendarOffset } from "../engine/workflowMilestones"
 import { isAsuStep } from "../engine/workflowPolicy"
@@ -13,6 +13,8 @@ const club = (): DemoState => ensureWorkflowPresetTeams(seedDemo(undefined, "v2"
 describe("preset event workflows", () => {
   it("offers four presets with the approved task counts", () => {
     expect(PRESET_WORKFLOW_IDS).toEqual(["preset-social", "preset-showcase", "preset-competition", "preset-trip"])
+    // The always-loaded id list (used by the picker) matches the lazily loaded definitions.
+    expect(PRESET_WORKFLOW_TEMPLATE_IDS).toEqual(PRESET_WORKFLOW_IDS)
     expect(PRESET_WORKFLOW_DEFINITIONS.map(item => item.tasks.length)).toEqual([18, 36, 34, 29])
     expect(presetWorkflowTemplates(club()).map(item => item.versions[0].name)).toEqual(["Social or general meeting (ASU detailed)", "Showcase or gala (ASU detailed)", "Competition or hackathon (ASU detailed)", "Trip, retreat or conference travel (ASU detailed)"])
   })

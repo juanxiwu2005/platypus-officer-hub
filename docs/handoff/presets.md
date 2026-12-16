@@ -61,5 +61,14 @@ in every club's template list without any click. Juanxi chose to keep both sets 
 - Saved data is not migrated. A club that already saved a template with one of these ids keeps its own copy (same id wins, and
   its saved name is kept). Existing events keep their own tasks. The presets join a club's saved list only when the club saves
   or creates a workflow, exactly like the standard template.
-- Checks on this branch: `npx vitest run` (302 files, 3503 tests passed, 1 skipped), `tsc` for app and Netlify, `npm run lint`
+- Loading: the preset data (about 22 KB) is its own chunk, because adding it to the eager `workflow-rules` chunk pushed Today
+  past the 900,000-byte initial JavaScript budget in `e2e/bundle-performance.spec.ts` (911,282 on the first CI run). The
+  always-loaded part is the id list and a small registry in `src/data/workflowTemplates.ts`
+  (`PRESET_WORKFLOW_TEMPLATE_IDS`, `loadPresetWorkflowTemplates`, `registerPresetWorkflowTemplates`). The hook
+  `usePresetWorkflowTemplates` (`src/data/usePresetWorkflowTemplates.ts`) loads the chunk and re-renders on Settings, the
+  workflow library, the event-plan workflow picker and the milestone chart; Ask starts the load when a message is sent.
+  Before the chunk arrives, `getWorkflowTemplates` returns the list without the four presets. Unit tests that expect the
+  presets import `src/data/workflowPresetTemplates.ts`; `src/test/workflowPresetLoading.test.ts` covers the lazy path.
+- `e2e/settings-roles-teams.spec.ts` now expects "40 steps in 5 workflows" when deleting Finance, as the unit tests do.
+- Checks on this branch: `npx vitest run` (303 files, 3504 tests passed, 1 skipped), `tsc` for app and Netlify, `npm run lint`
   (English, CSS, ESLint, guardrails). Playwright could not download a browser locally; CI runs the e2e shards.
