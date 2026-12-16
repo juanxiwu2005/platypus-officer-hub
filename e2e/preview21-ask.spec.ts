@@ -36,7 +36,11 @@ test("a delayed form response cannot overwrite a newer applied task title", asyn
     await expect(form.getByTestId("ai-reading")).toBeVisible()
     await expect.poll(() => formRequests).toBe(1)
     await ask(page, "Please give the checklist entry a different label.")
-    await expect(page.getByTestId("applied-set")).toContainText(newer)
+    // Owner decision O-5 (audit H-04): the AI's rename waits in the review card until Apply is pressed.
+    const review = page.getByTestId("change-set").last()
+    await expect(review).toContainText(newer)
+    expect((await savedDemo(page)).nodes.find(node => node.id === target)?.title).not.toBe(newer)
+    await review.getByRole("button", { name: "Apply 1 change" }).click()
     await expect.poll(async () => (await savedDemo(page)).nodes.find(node => node.id === target)?.title).toBe(newer)
     release()
     await expect(form.getByTestId("ai-reading")).toHaveCount(0)

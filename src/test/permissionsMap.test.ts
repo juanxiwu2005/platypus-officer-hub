@@ -100,9 +100,10 @@ describe("reducers deny what the map denies, and allow what it grants", () => {
   })
 
   it("changes Ask suggests follow changes.approve; event steps Ask suggests follow events.editSteps", () => {
-    expect(canApplyOp(as("jordan", vp), { op: "set_tier" })).toBe(true)
-    expect(canApplyOp(as("jordan", withMap({ "changes.approve": [] })), { op: "set_tier" })).toBe(false)
-    expect(canApplyOp(as("sam", withMap({ "changes.approve": ["r-mkt"] })), { op: "set_tier" })).toBe(true)
+    // assign_owner, not set_tier: since O-5 a small edit (set_tier and the like) follows the viewer's own rights (aiChangeReview.test.ts).
+    expect(canApplyOp(as("jordan", vp), { op: "assign_owner" })).toBe(true)
+    expect(canApplyOp(as("jordan", withMap({ "changes.approve": [] })), { op: "assign_owner" })).toBe(false)
+    expect(canApplyOp(as("sam", withMap({ "changes.approve": ["r-mkt"] })), { op: "assign_owner" })).toBe(true)
     expect(canApplyOp(as("sam", withMap({ "events.editSteps": ["r-mkt"] })), { op: "add_node", eventId: "e-night" })).toBe(true)
     expect(canApplyOp(as("jordan", withMap({ "events.editSteps": [] })), { op: "add_node", eventId: "e-night" })).toBe(false)
   })

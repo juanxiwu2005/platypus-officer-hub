@@ -27,10 +27,10 @@ export function answerSources(ids: readonly string[], s: DemoState, check: Sourc
   })
 }
 
-/** Turn checked wire cards into panel cards (tasks are ranked here, change sets drafted for review). */
+/** Turn checked wire cards into panel cards (tasks are ranked here, change sets drafted for review, never applied). */
 function fromWire(cards: WireCard[], text: string, s: DemoState, viewerId: string, source: string, focus: Focus | null, check: SourceCheck = { policyIds: new Set(), dates: new Set() }, labels: SourceLabels = { playbook: new Map(), catering: new Map() }): Reply {
   const out: ChatCard[] = []
-  let changeSet: ChangeSet | undefined, autoSet: ChangeSet | undefined
+  let changeSet: ChangeSet | undefined
   for (const c of cards) {
     if (c.kind === "text") out.push(textCard(c.text))
     if (c.kind === "form" && c.intent === "plan_event") out.push({ kind: "form", id: uid(), prefill: c.prefill, date: humanEventDate(text, s.today) })
@@ -43,9 +43,10 @@ function fromWire(cards: WireCard[], text: string, s: DemoState, viewerId: strin
     }
     if (c.kind === "rule" && c.answer) out.push({ kind: "rule", question: text, answer: c.answer, citations: c.citations, inScope: c.inScope, label: `${source} · checked policy sources` })
     else if (c.kind === "rule") { const a = groundedAnswer({ inScope: c.inScope, confidence: 1, citations: c.citations }, null); out.push({ kind: "rule", question: text, answer: a.answer, citations: a.citations, inScope: a.inScope, label: source }) }
-    if (c.kind === "changes" && !changeSet && !autoSet) { const r = splitChanges(text, c.ops, source); changeSet = r.changeSet; autoSet = r.autoSet; out.push(...r.cards) }
+    // Every change the AI proposes waits for Apply in one reviewed set; nothing it sends applies on its own (O-5, audit H-04).
+    if (c.kind === "changes" && !changeSet) { const r = splitChanges(text, c.ops, source); changeSet = r.changeSet; out.push(...r.cards) }
   }
-  return { cards: out, source, changeSet, autoSet }
+  return { cards: out, source, changeSet }
 }
 
 /** One /api/chat reply, checked: its cards as the panel shows them, or null when no card survived the checks. */

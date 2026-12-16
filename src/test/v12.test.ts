@@ -82,7 +82,9 @@ describe("v1.2 AI changes: small apply at once with Undo, big wait for review", 
     const f = s.funding[0]
     const drafted = reducer(s, { type: "draftChanges", changeSet: set([{ op: "set_funding_amount", eventId: f.eventId, amount: (f.spent ?? 0) + 123 }, { op: "set_status", nodeId: s.nodes[0].id, status: "done" }], "big-1") })
     const change = drafted.changeSets.find(c => c.id === "big-1")!
-    expect(change.ops.map(o => o.op)).toEqual(["set_funding_amount"]) // small ops never wait in review
+    // Owner decision O-5 (audit H-04): small ops in an AI reply wait in review too, and drafting applies nothing.
+    expect(change.ops.map(o => o.op)).toEqual(["set_funding_amount", "set_status"])
+    expect(drafted.nodes).toBe(s.nodes)
     expect(drafted.funding[0].amount).toBe(f.amount)
     const applied = reducer(drafted, { type: "reviewChange", id: "big-1", index: 0, decision: "applied" })
     expect(applied.events.find(event => event.id === f.eventId)?.fundingAllocation?.amount).toBe((f.spent ?? 0) + 123)

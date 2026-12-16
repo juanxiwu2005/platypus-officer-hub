@@ -129,6 +129,13 @@ export function ServerRoot({ auth }: { auth: Auth }) {
         if (!signal.aborted) setPhase({ kind: "join", invite, seats, person: null, error: e.message, signedIn: true, email })
         return
       }
+      if (e.reason === "seat_email") {
+        // Owner decision O-1: the seat keeps its place in the list, and the account may sign out to use the saved address.
+        clearPendingJoin()
+        const seats = await api.seats(invite, signal)
+        if (!signal.aborted) setPhase({ kind: "join", invite, seats, person: openSeat(seats, person), error: c.join.seatEmail, signedIn: true, email })
+        return
+      }
       if (e.reason === "invalid") {
         clearPendingJoin()
         try {
