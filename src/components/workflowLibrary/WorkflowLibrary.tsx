@@ -13,6 +13,7 @@ import { checksum } from "../../lib/localDocs"
 import { SettingsDraftRecovery } from "../settings/draftRecovery"
 import { SettingsSaves } from "../settings/useSectionSave"
 import { eventPresetDraft, eventPresets } from "./eventPresets"
+import { isPresetWorkflowTemplateId } from "../../data/workflowPresetTemplates"
 
 const rawDraftOf = (template: WorkflowTemplate): WorkflowTemplateDraft => {
   if (template.draft) return structuredClone(template.draft)
@@ -41,7 +42,9 @@ export default function WorkflowLibrary() {
   const [error, setError] = useState("")
   const template = allTemplates.find(item => item.id === selected) ?? templates.find(item => item.id === state.org.defaultWorkflowTemplateId) ?? templates[0]
   const preset = templates.find(item => item.id === STANDARD_WORKFLOW_TEMPLATE_ID)
-  const own = templates.filter(item => item.id !== STANDARD_WORKFLOW_TEMPLATE_ID)
+  // The four "(ASU detailed)" preset workflows (src/data/workflowPresetTemplates.ts) sit with General event.
+  const asuPresets = templates.filter(item => isPresetWorkflowTemplateId(item.id))
+  const own = templates.filter(item => item.id !== STANDARD_WORKFLOW_TEMPLATE_ID && !isPresetWorkflowTemplateId(item.id))
   const defaultId = state.org.defaultWorkflowTemplateId ?? STANDARD_WORKFLOW_TEMPLATE_ID
   const latest = template?.versions[template.versions.length - 1]
   const create = (preset?: typeof eventPresets[number]) => {
@@ -60,7 +63,7 @@ export default function WorkflowLibrary() {
   ]
   const option = (item: WorkflowTemplate) => <option key={item.id} value={item.id}>{templateName(item)}{item.draft ? " · Draft" : ""}</option>
   const picker = <label className="wfl-picker"><span className="sr-only">Saved workflow</span><select aria-label="Saved workflow" value={template?.id ?? ""} onChange={e => { if (flush.current()) { setSelected(e.target.value); setError("") } }}>
-    {preset && <optgroup label="Platypus preset">{option(preset)}</optgroup>}
+    {(preset || !!asuPresets.length) && <optgroup label="Platypus preset">{preset && option(preset)}{asuPresets.map(option)}</optgroup>}
     {!!own.length && <optgroup label="Your organization">{own.map(option)}</optgroup>}
     {template?.archivedOn && <option value={template.id}>{templateName(template)} · Deleted</option>}
   </select></label>

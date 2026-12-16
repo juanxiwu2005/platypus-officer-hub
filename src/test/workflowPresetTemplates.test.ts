@@ -14,7 +14,7 @@ describe("preset event workflows", () => {
   it("offers four presets with the approved task counts", () => {
     expect(PRESET_WORKFLOW_IDS).toEqual(["preset-social", "preset-showcase", "preset-competition", "preset-trip"])
     expect(PRESET_WORKFLOW_DEFINITIONS.map(item => item.tasks.length)).toEqual([18, 36, 34, 29])
-    expect(presetWorkflowTemplates(club()).map(item => item.versions[0].name)).toEqual(["Social or general meeting", "Showcase or gala", "Competition or hackathon", "Trip, retreat or conference travel"])
+    expect(presetWorkflowTemplates(club()).map(item => item.versions[0].name)).toEqual(["Social or general meeting (ASU detailed)", "Showcase or gala (ASU detailed)", "Competition or hackathon (ASU detailed)", "Trip, retreat or conference travel (ASU detailed)"])
   })
 
   it("passes the template and run checks for a club", () => {

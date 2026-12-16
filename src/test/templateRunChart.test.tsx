@@ -105,7 +105,7 @@ describe("events created from saved workflow templates draw like the template in
   it("covers every template the default application seed offers", () => {
     const state = appState()
     const templates = getWorkflowTemplates(state)
-    expect(templates.map(template => template.versions.at(-1)?.name)).toEqual(["General event", "Social or general meeting", "Showcase or gala", "Competition or hackathon", "Trip, retreat or conference travel"])
+    expect(templates.map(template => template.versions.at(-1)?.name)).toEqual(["General event", "Social or general meeting (ASU detailed)", "Showcase or gala (ASU detailed)", "Competition or hackathon (ASU detailed)", "Trip, retreat or conference travel (ASU detailed)"])
     for (const template of templates) expectRunMatchesSettings(state, template.id)
   })
 

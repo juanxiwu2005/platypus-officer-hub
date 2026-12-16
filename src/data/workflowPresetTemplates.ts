@@ -67,7 +67,7 @@ const at = (task: PresetTask, due: Due, extra: Partial<PresetTask> = {}): Preset
 export const PRESET_WORKFLOW_DEFINITIONS: readonly PresetDefinition[] = [
   {
     id: "preset-social",
-    name: "Social or general meeting",
+    name: "Social or general meeting (ASU detailed)",
     description: "Light workflow for general body meetings, socials, game nights, study sessions and tabling. Most weekly meetings with no food or funding show only the core tasks.",
     days: 1,
     groups: [-21, -14, -7, -2, 3],
@@ -95,7 +95,7 @@ export const PRESET_WORKFLOW_DEFINITIONS: readonly PresetDefinition[] = [
   },
   {
     id: "preset-showcase",
-    name: "Showcase or gala",
+    name: "Showcase or gala (ASU detailed)",
     description: "For cultural nights, talent shows, festivals and year-end banquets or award nights. Starts 90 days out; the hard parts are the venue, performers, sound and tickets.",
     days: 1,
     groups: [-90, -60, -30, -14, -7, -1, 14],
@@ -141,7 +141,7 @@ export const PRESET_WORKFLOW_DEFINITIONS: readonly PresetDefinition[] = [
   },
   {
     id: "preset-competition",
-    name: "Competition or hackathon",
+    name: "Competition or hackathon (ASU detailed)",
     description: "For hackathons, case competitions, pitch contests and charity tournaments. Starts 90 days out and usually runs two days; the hard parts are registration, judges and mentors, how prizes are described, and no overnight stays on campus.",
     days: 2,
     groups: [-90, -60, -30, -14, -2, 7, 14],
@@ -185,7 +185,7 @@ export const PRESET_WORKFLOW_DEFINITIONS: readonly PresetDefinition[] = [
   },
   {
     id: "preset-trip",
-    name: "Trip, retreat or conference travel",
+    name: "Trip, retreat or conference travel (ASU detailed)",
     description: "For off-campus visits, overnight retreats, and conferences or competitions elsewhere. Starts 60 days out; the hard parts are advisor approval, transportation, the roster with emergency contacts, and payments and reimbursement.",
     days: 1,
     groups: [-60, -30, -14, -7, -2, 7, 14],
@@ -324,6 +324,12 @@ function presetGraph(definition: PresetDefinition, steps: StepTemplate[], stepTe
   }
   return { ...graph, taskAnchors }
 }
+
+/**
+ * Codex's quick "Use preset" drafts (src/components/workflowLibrary/eventPresets.ts) use the same four event names,
+ * so these detailed versions carry an "(ASU detailed)" suffix and sit in the "Platypus preset" picker group.
+ */
+export const isPresetWorkflowTemplateId = (id: string) => PRESET_WORKFLOW_IDS.includes(id)
 
 /** The presets as saved templates (one published version each) for this club. */
 export function presetWorkflowTemplates(s: DemoState): WorkflowTemplate[] {
