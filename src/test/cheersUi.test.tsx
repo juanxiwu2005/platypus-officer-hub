@@ -117,10 +117,12 @@ describe("Give points (F2, R1.1)", () => {
     fireEvent.change(note(), { target: { value: "Thanks" } })
     expect(off()).toBe(true)
     expect(screen.getByTestId("cheer-problem").textContent).toBe("Write at least 10 characters.")
-    // Until the minimum, the count measures against it.
-    expect(screen.getByTestId("cheer-count").textContent).toBe("6 / 10")
+    // The count always measures against the 280 maximum; under the minimum the line turns red (Juanxi 2026-12-16).
+    expect(screen.getByTestId("cheer-count").textContent).toBe("6 / 280")
+    expect(screen.getByTestId("cheer-count-line").classList.contains("is-short")).toBe(true)
     fireEvent.change(note(), { target: { value: NOTE } })
     expect(off()).toBe(false)
+    expect(screen.getByTestId("cheer-count-line").classList.contains("is-short")).toBe(false)
     expect(send.hasAttribute("aria-describedby")).toBe(false)
     expect(screen.getByText(`${NOTE.length} / 280`)).toBeTruthy()
   })
