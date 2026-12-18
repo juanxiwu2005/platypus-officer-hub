@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
-import { AccountFlow, PolicyUpdate } from "./AccountScreens"
+import { AccountFlow, PolicyUpdate, StartChoice } from "./AccountScreens"
 import type { Auth } from "./auth"
 import { PRICING_PATH, PRIVACY_PATH, PRIVACY_POLICY_VERSION } from "./consent"
 import { serverCopy as c } from "./copy"
@@ -32,6 +32,7 @@ describe("sign-up Privacy Policy consent", () => {
     expect(screen.getByTestId("privacy-signup").getAttribute("href")).toBe(PRIVACY_PATH)
     expect(screen.getByTestId("privacy-footer").getAttribute("href")).toBe(PRIVACY_PATH)
     expect(screen.getByTestId("pricing-footer").getAttribute("href")).toBe(PRICING_PATH)
+    expect(screen.getByTestId("signup-no-card").textContent).toBe(c.signUp.noCard)
     expect(screen.getByText(/content license and research terms in Section 7/)).toBeTruthy()
   })
 
@@ -90,5 +91,14 @@ describe("policy-update screen", () => {
     fireEvent.submit(screen.getByTestId("policy-update"))
     expect(await screen.findByText("Could not save.")).toBeTruthy()
     expect(onDone).not.toHaveBeenCalled()
+  })
+})
+
+describe("no card needed", () => {
+  it("says so on the Get started screen and links Pricing", () => {
+    render(<StartChoice email="officer@example.org" onCreate={() => {}} onJoin={() => {}} onSignOut={() => {}} />)
+    const note = screen.getByTestId("start-no-card")
+    expect(note.textContent).toContain(c.start.noCard)
+    expect(note.querySelector("a")?.getAttribute("href")).toBe(PRICING_PATH)
   })
 })

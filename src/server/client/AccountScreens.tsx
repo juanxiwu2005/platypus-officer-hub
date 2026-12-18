@@ -155,6 +155,7 @@ export function AccountFlow({ auth, error, initial = "signin", context, onSigned
 
   if (view === "signup") return <AuthLayout title={c.signUp.title} demo below={<>{c.signUp.haveAccount} <Quiet onClick={() => go("signin")} testId="to-sign-in">{c.signUp.signIn}</Quiet></>}>
     {ctx}
+    <p className="server-nocard" data-testid="signup-no-card">{c.signUp.noCard}</p>
     <form noValidate onSubmit={signUp} className="server-form" data-testid="sign-up">
       {emailField}
       <Field label={c.password} type="password" value={password} autoComplete="new-password" required minLength={8} hint={c.passwordHint} error={fieldErrors.password} onChange={e => { setPassword(e.target.value); setFieldErrors(f => ({ ...f, password: undefined })) }} />
@@ -287,6 +288,7 @@ export function StartChoice({ email, onCreate, onJoin, onSignOut }: { email: str
     onJoin(invite)
   }
   return <AuthLayout title={c.start.title} below={<SignedInAs email={email} onSignOut={onSignOut} />}>
+    <p className="server-nocard" data-testid="start-no-card">{c.start.noCard} <a href={PRICING_PATH} className="server-policy-link">{c.pricing}</a></p>
     {!joining ? <div className="server-choices" data-testid="start-choice">
       <button type="button" className="server-choice" onClick={onCreate} data-testid="choose-create"><ChoiceIcon kind="create" /><span>{c.start.create}</span></button>
       <button type="button" className="server-choice" onClick={() => setJoining(true)} data-testid="choose-join"><ChoiceIcon kind="join" /><span>{c.start.join}</span></button>

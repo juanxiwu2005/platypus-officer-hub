@@ -1,34 +1,32 @@
 # Pricing page handoff
 
-**December 18, 2026 (UTC) · Claude.** Juanxi asked for a pricing page on the Platypus website that club officers can screenshot or save as a PDF and attach to a USG funding request as a quote.
+**December 18, 2026 (UTC) · Claude.** Juanxi asked for a pricing page on the Platypus website that club officers can screenshot or save as a PDF and attach to a USG funding request as a quote. The page was redesigned the same day after his feedback (layout like buying an iPhone on apple.com).
 
 ## What exists
 
 - `public/pricing/index.html`, served at `/pricing/`. A static page like `/privacy/`: no sign-in, no React bundle, no page word budget, works in demo and server builds.
-- Sign-in screens link it from the footer ("Privacy Policy · Pricing"); `PRICING_PATH` in `src/server/client/consent.ts`, test in `src/server/client/AccountScreens.consent.test.tsx`.
-- Sections: a founding-offer line, two plan cards (Semester, and Year highlighted; no free plan), Semester showing $99 with $149 struck through, Year at $269, "How clubs pay", a feature comparison table, a quote builder, FAQ and a contact block.
-- Quote builder: club name and officer name (optional), plan (Semester or Year), price (founding or regular), start month. The quote shows a number (`PQ-YYYYMMDD-<club initials>`), today's date, valid-until date (60 days), Platypus Hub as vendor, Arizona State University as bill-to, line item at the regular price, a founding discount line when the founding price is picked, total, terms, the 30-day cancellation note and the computed invoice and due dates. "Print or save as PDF" prints only the quote.
+- Screenshots in `public/pricing/img/` (WebP, 1200 px wide) come from demo-data prototype captures in `docs/prototypes/` (reminders, event plan, playbook), cropped to drop the demo top bar. They are placeholders: replace them with captures of the new demo when it is ready.
+- Layout: a hero; then two columns. Left, "What your club gets": three screenshots with plain captions (reminder emails, event plan, ASU rules with sources) and a short list of what else is included. Right, a sticky "Choose your plan" panel with a switch (One semester, One academic year; academic year selected first), one price at a time with the struck-through comparison price, plan facts, a "No card. No payment details." box, the payment timeline (start, day 60 last day to cancel and invoice sent, day 90 due) and a button to the quote. On narrow screens the panel comes first. Below: the quote builder, FAQ and contact. There is no separate comparison table (both plans have every feature; only length and price differ).
+- Quote builder: club name, officer name (optional), plan, "first semester / a later semester" (One semester only, while the promotion runs), start month. The quote line is the semester price times the number of semesters with a discount row when one applies (promotion, or academic year price), total, terms, notes and the computed last cancel day, invoice date and due date. "Print or save as PDF" prints only the quote.
+- Sign-up screen and the "Get started" screen (create or join a club) say "No card or payment details needed" (`serverCopy.signUp.noCard`, `serverCopy.start.noCard`, class `.server-nocard`); the "Get started" note links Pricing. Tests in `src/server/client/AccountScreens.consent.test.tsx`.
 
-## Sources for every price and promise
+## Prices and rules (Juanxi's December 18 messages)
 
-From the December 16, 2026 pricing strategy (Claude Doc "Platypus pricing strategy") and Juanxi's December 18 messages:
+- **One semester:** $149 per semester of 6 months. **Promotion:** $139 for a club's first semester when it starts before July 1, 2027; from the second semester, $149. He asked for a promotion price of $129 or $139 so that the academic year stays cheaper than a promoted first semester plus a regular second semester; Claude picked $139 ($139 + $149 = $288, above $269). The page hides the promotion automatically from July 1, 2027.
+- **One academic year:** $269 for 12 months (two semesters), shown against $298 (two semesters at $149), saving $29.
+- **No founding price, no "first 10 clubs" offer, no founding setup** (dropped in his December 18 messages). The five clubs that tested Platypus get their first semester free by private arrangement; the page does not mention it.
+- **No free plan.**
+- **No card and no payment details** at sign-up or later; stated on the pricing page and in the sign-up flow.
+- **60-day rule (his correction, December 18):** a club can cancel within 60 days of its start date at no cost; if it stays, the invoice goes to Arizona State University on day 60 and is due 30 days after the invoice date (about day 90).
+- Invoice to Arizona State University, paid by USG. Members and officers never pay.
 
-- **One Semester plan** (his third December 18 message: $99 is the first-10-clubs discount on $149, not a separate plan): regular $149 per semester of 6 months; founding price $99 for the first 10 paying clubs, locked through Spring 2028; founding clubs get setup help (member import and first event) (strategy).
-- **Year plan** (same message: let clubs request a full year): 12 months, $269 (Claude proposed it as about 10% under two semesters). **No founding price on the Year plan** (his fourth December 18 message: the founding price is only for the Semester plan); the quote's price choice is disabled for Year.
-- **No free plan** (his second December 18 message): every club picks Semester or Year.
-- **Both plans:** a club can cancel within 30 days of its start date at no cost; the invoice goes out 30 days after the start date and is due 60 days later, because USG funding takes about 60 days (his second December 18 message). This replaces the strategy's founding-only 30-day refund and invoice-after-approval wording.
-- Invoice to Arizona State University, paid by USG; payment terms net 60 (his message).
-- Members and officers never pay (strategy).
+## Defaults chosen here (confirm with Juanxi)
 
-## Defaults chosen here (not in the strategy; confirm with Juanxi)
-
-- Contact address on the page and the quote: `billing@platypushub.com` (one constant, `CONTACT`, in the page script). Juanxi's rule (December 18, 2026): no personal address anywhere a visitor can see it; every public address is an `@platypushub.com` address. Mail to these addresses is forwarded to him for now (set up outside the repository).
-- A quote is valid for 60 days (he accepted 30 to 60; 60 matches the USG review time).
-- The invoice date is day 30 after the start date (he said payment is requested after 30 or 60 days; day 30 plus net 60 gives about 90 days).
-- The default start month is next month.
+- Contact address on the page and the quote: `billing@platypushub.com` (`CONTACT` in the page script). His rule: no personal address anywhere a visitor can see it.
+- A quote is valid for 60 days. The default start month is next month.
+- The plan switch opens on One academic year (he wants to lead clubs to it).
 
 ## Known gaps
 
-- The app does not track plans, the 30-day window or payment yet; every club currently has every feature.
-- Email reminders are built but `PLATYPUS_REMINDER_EMAIL` is off in production (on for Deploy Previews only) as of December 16, 2026. Turn it on before selling the Club plan.
+- The app does not track plans, the promotion, the 60-day window or payment yet; every club has every feature.
 - No payment or invoice system exists in the app; invoices are made by hand.

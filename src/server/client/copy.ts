@@ -32,6 +32,7 @@ export const serverCopy = {
     agreeLink: "Privacy Policy",
     agreeAfter: ", including the content license and research terms in Section 7. I am at least 18 years old, or at least 13 with permission from a parent or guardian.",
     mustAgree: "Tick the box to agree to the Privacy Policy before you create an account.",
+    noCard: "No card or payment details needed.",
   },
   privacy: "Privacy Policy",
   pricing: "Pricing",
@@ -99,6 +100,7 @@ export const serverCopy = {
     continue: "Continue",
     badInvite: "That is not a Platypus invite link or code.",
     back: "Back",
+    noCard: "No card or payment details needed. Your club can cancel within 60 days at no cost.",
   },
   join: {
     title: "Join {club}",
