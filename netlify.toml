@@ -26,6 +26,12 @@
   [headers.values]
     Cache-Control = "no-cache"
 
+# The public demo's page (/demo/), checked the same way.
+[[headers]]
+  for = "/demo/*"
+  [headers.values]
+    Cache-Control = "no-cache"
+
 [[headers]]
   for = "/assets/*"
   [headers.values]

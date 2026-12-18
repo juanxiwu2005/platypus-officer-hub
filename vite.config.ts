@@ -34,6 +34,9 @@ export default defineConfig(({ mode }) => ({
     outDir: "dist",
     sourcemap: false,
     rollupOptions: {
+      // The app (index.html) and the public demo (demo/index.html, served at /demo/). The demo is always the browser demo, so the
+      // signed-in entry swap above never touches it.
+      input: { main: "index.html", demo: "demo/index.html" },
       output: {
         // These foundational packages only depend on each other, never on app modules.
         // Keep the shared React runtime cacheable across independently loaded screens.

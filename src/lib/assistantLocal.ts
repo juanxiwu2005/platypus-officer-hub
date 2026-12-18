@@ -115,6 +115,8 @@ export function aiRefusal(e: unknown): string {
   const status = e instanceof ApiError ? e.status : 0
   if (status === 401) return "sign in again to use AI"
   if (status === 403) return "AI can't read this club's data yet"
+  // The public demo's limits (netlify/lib/demoAccess.mts) say which limit and when to try again.
+  if (status === 429 && e instanceof ApiError && /^(demo limit|this demo visitor|the demo's)/.test(e.message)) return e.message
   if (status === 429) return "too many AI questions, try again in a minute"
   return aiMiss(e) === "timeout" ? "AI didn't answer in time" : "AI unavailable"
 }
