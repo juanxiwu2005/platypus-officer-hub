@@ -41,15 +41,12 @@ h1, h2, h3 { font-family: var(--serif); font-weight: 600; letter-spacing: -.01em
 .btn:hover { border-color: var(--accent); }
 .btn-primary { background:var(--accent); border-color:var(--accent); color:var(--on-accent); }
 .btn-primary:hover { filter: brightness(1.06); }
-.btn:focus-visible, select:focus-visible, input:focus-visible, summary:focus-visible, .seg button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.btn:focus-visible, select:focus-visible, input:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .hero { text-align:center; padding: 32px 0 8px; }
 .eyebrow { display:inline-block; font-size:13px; font-weight:600; color:var(--accent-ink); background:var(--accent-soft); padding: 4px 10px; border-radius: 999px; }
 .hero h1 { font-size: clamp(28px, 4.4vw, 44px); margin: 14px auto 10px; max-width: 760px; }
 .hero p { color:var(--muted); max-width: 640px; margin: 0 auto; font-size:16px; }
-.seg { display:inline-flex; margin: 22px auto 0; padding:4px; border:1px solid var(--line); border-radius: 999px; background:var(--surface); }
-.seg button { border:0; background:none; color:var(--muted); font: 600 14px/1 var(--sans); padding: 9px 16px; border-radius: 999px; cursor:pointer; }
-.seg button[aria-pressed="true"] { background:var(--accent-soft); color:var(--accent-ink); }
-.plans { display:grid; grid-template-columns: repeat(2, 1fr); gap:16px; margin: 28px auto 10px; max-width: 840px; align-items: stretch; }
+.plans { display:grid; grid-template-columns: repeat(2, 1fr); gap:16px; margin: 40px auto 10px; max-width: 840px; align-items: stretch; }
 .plan { position:relative; display:flex; flex-direction:column; background:var(--surface); border:1px solid var(--line); border-radius: var(--r-lg); padding: 24px 22px; box-shadow: var(--elev-1); }
 .plan.featured { border: 2px solid var(--accent); }
 .badge { position:absolute; top:-12px; left:50%; transform: translateX(-50%); white-space:nowrap; background:var(--accent); color:var(--on-accent); font-size:12px; font-weight:700; padding: 4px 12px; border-radius:999px; }
@@ -67,7 +64,6 @@ h1, h2, h3 { font-family: var(--serif); font-weight: 600; letter-spacing: -.01em
   url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18'%3E%3Cpath d='M5 9.3l2.6 2.5L13 6.4' fill='none' stroke='%230f766e' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/18px no-repeat; }
 .plan li.dim { color:var(--muted); }
 .plan .lead { font-weight:600; }
-.founding { text-align:center; margin: 26px auto 0; max-width: 640px; background:var(--accent-soft); color:var(--accent-ink); font-weight:600; border-radius: 999px; padding: 8px 16px; }
 .note { text-align:center; color:var(--muted); font-size:14px; margin: 8px 0 0; }
 section { padding: 44px 0 0; }
 section > h2 { font-size: 28px; text-align:center; margin-bottom: 8px; }
@@ -122,7 +118,7 @@ details p { margin: 0 0 14px; color:var(--muted); }
 footer { color:var(--muted); font-size:13px; text-align:center; padding: 32px 0 40px; }
 @media (max-width: 900px) { .plans, .steps { grid-template-columns: 1fr; max-width: 460px; margin-left:auto; margin-right:auto; } .quote-grid { grid-template-columns: 1fr; } .plan .for, .sub { min-height:0; } }
 @media (max-width: 560px) { .doc { padding: 20px; } .parties, .terms { grid-template-columns: 1fr; } .doc-head { flex-direction: column; } .doc h3, .doc .meta { text-align:left; } }
-@media (prefers-reduced-motion: no-preference) { .btn, .seg button { transition: background-color .15s ease, border-color .15s ease; } }
+@media (prefers-reduced-motion: no-preference) { .btn { transition: background-color .15s ease, border-color .15s ease; } }
 /* Print or save as PDF: only the quote. */
 @media print {
   @page { margin: 14mm; }
@@ -148,13 +144,12 @@ footer { color:var(--muted); font-size:13px; text-align:center; padding: 32px 0 
     <p>Pick a semester or a full year. Start right away and cancel within 30 days at no cost. After that we invoice Arizona State University with 60-day payment terms, so you can add Platypus to your USG funding request.</p>
   </div>
 
-  <p class="founding">Founding offer: the first 10 clubs on the Semester plan pay $99 instead of $149, locked through Spring 2028.</p>
   <div class="plans">
     <article class="plan" aria-labelledby="p-semester">
       <h2 id="p-semester">Semester</h2>
       <p class="for">Six months of Platypus for your whole club.</p>
-      <div class="price"><b>$99</b><s>$149</s><span>/ semester</span></div>
-      <p class="sub">Founding price for the first 10 clubs. Regular price $149.</p>
+      <div class="price"><b>$149</b><span>/ semester</span></div>
+      <p class="sub">One price for the whole club, every semester.</p>
       <a class="btn" href="#quote" data-plan="semester">Get a quote</a>
       <ul>
         <li>Cancel within 30 days and pay nothing</li>
@@ -166,7 +161,6 @@ footer { color:var(--muted); font-size:13px; text-align:center; padding: 32px 0 
         <li>Meeting time that reads calendar busy times</li>
         <li>Cheers to thank your team</li>
         <li>Full club backup download</li>
-        <li>Founding clubs: setup with the founder, we import your members and build your first event together</li>
       </ul>
     </article>
 
@@ -175,7 +169,7 @@ footer { color:var(--muted); font-size:13px; text-align:center; padding: 32px 0 
       <h2 id="p-year">Year</h2>
       <p class="for">Twelve months of Platypus, requested once.</p>
       <div class="price"><b>$269</b><span>/ year</span></div>
-      <p class="sub">Less than two semesters at the regular price ($298).</p>
+      <p class="sub">Less than two semesters ($298).</p>
       <a class="btn btn-primary" href="#quote" data-plan="year">Get a quote</a>
       <ul>
         <li>Cancel within 30 days and pay nothing</li>
@@ -210,8 +204,7 @@ footer { color:var(--muted); font-size:13px; text-align:center; padding: 32px 0 
         <thead><tr><th scope="col">Plan</th><th scope="col">Semester</th><th scope="col">Year</th></tr></thead>
         <tbody>
           <tr><th scope="row">Access</th><td>6 months</td><td>12 months</td></tr>
-          <tr><th scope="row">Founding price, first 10 clubs, locked through Spring 2028</th><td>$99</td><td class="no" aria-label="Not offered">—</td></tr>
-          <tr><th scope="row">Regular price</th><td>$149</td><td>$269</td></tr>
+          <tr><th scope="row">Price</th><td>$149</td><td>$269</td></tr>
           <tr><th scope="row">Funding requests to file</th><td>One per semester</td><td>One per year</td></tr>
           <tr class="group"><th colspan="3" scope="colgroup">Included in both</th></tr>
           <tr><th scope="row">Events with task workflows, owners and due dates</th><td>Unlimited</td><td>Unlimited</td></tr>
@@ -222,7 +215,6 @@ footer { color:var(--muted); font-size:13px; text-align:center; padding: 32px 0 
           <tr><th scope="row">Meeting time with calendar busy times</th><td class="yes" aria-label="Included">✓</td><td class="yes" aria-label="Included">✓</td></tr>
           <tr><th scope="row">Cheers to thank your team</th><td class="yes" aria-label="Included">✓</td><td class="yes" aria-label="Included">✓</td></tr>
           <tr><th scope="row">Full club backup download</th><td class="yes" aria-label="Included">✓</td><td class="yes" aria-label="Included">✓</td></tr>
-          <tr><th scope="row">Setup with the founder</th><td>Founding clubs</td><td class="no" aria-label="Not included">—</td></tr>
           <tr><th scope="row">Cancel within 30 days at no cost</th><td class="yes" aria-label="Included">✓</td><td class="yes" aria-label="Included">✓</td></tr>
           <tr><th scope="row">Invoice to ASU 30 days after start, net 60</th><td class="yes" aria-label="Included">✓</td><td class="yes" aria-label="Included">✓</td></tr>
         </tbody>
@@ -239,8 +231,6 @@ footer { color:var(--muted); font-size:13px; text-align:center; padding: 32px 0 
         <div class="field"><label for="q-person">Prepared for</label><input id="q-person" autocomplete="name" placeholder="Officer name (optional)" maxlength="80"></div>
         <div class="field"><label for="q-plan">Plan</label>
           <select id="q-plan"><option value="semester">Semester · 6 months</option><option value="year">Year · 12 months</option></select></div>
-        <div class="field"><label for="q-rate">Price</label>
-          <select id="q-rate"><option value="founding">Founding club price (first 10 clubs)</option><option value="regular">Regular price</option></select><span class="hint">The founding price is for the Semester plan only.</span></div>
         <div class="field"><label for="q-start">Start</label><input id="q-start" type="month"><span class="hint">Access starts on the first day of this month.</span></div>
         <div class="actions"><button type="button" class="btn btn-primary" id="q-print">Print or save as PDF</button></div>
       </form>
@@ -259,9 +249,6 @@ footer { color:var(--muted); font-size:13px; text-align:center; padding: 32px 0 
           <tbody><tr>
             <td><strong id="d-item"></strong><br><span id="d-period"></span><br>Unlimited officers and members.</td>
             <td class="num" id="d-qty"></td><td class="num" id="d-unit"></td><td class="num" id="d-amount"></td>
-          </tr><tr id="d-disc-row">
-            <td>Founding club discount<br>First 10 clubs on the Semester plan, locked through Spring 2028</td>
-            <td class="num"></td><td class="num"></td><td class="num" id="d-disc"></td>
           </tr></tbody>
           <tfoot><tr><td colspan="3">Total (USD)</td><td class="num" id="d-total"></td></tr></tfoot>
         </table>
@@ -286,7 +273,6 @@ footer { color:var(--muted); font-size:13px; text-align:center; padding: 32px 0 
       <details><summary>Is there a free plan?</summary><p>No. Every club picks the Semester or Year plan. You can start right away and cancel within 30 days at no cost.</p></details>
       <details><summary>Can we start before USG approves the request?</summary><p>Yes. Any club can start right away. Nothing is invoiced in the first 30 days, and the invoice that follows is due 60 days later.</p></details>
       <details><summary>What if Platypus isn't right for us?</summary><p>Cancel within 30 days of your start date and you pay nothing. On either plan, the president can download a full club backup at any time.</p></details>
-      <details><summary>What happens to the founding rate later?</summary><p>The first 10 paying clubs keep $99 per semester through Spring 2028, even after the regular price applies to new clubs.</p></details>
     </div>
   </section>
 
@@ -304,8 +290,8 @@ footer { color:var(--muted); font-size:13px; text-align:center; padding: 32px 0 
   // The one contact address on this page. Change it here.
   var CONTACT = "billing@platypushub.com"
   var PLANS = {
-    semester: { name: "Platypus Semester plan", months: 6, regular: 149, founding: 99, billing: "One semester (6 months)" },
-    year: { name: "Platypus Year plan", months: 12, regular: 269, founding: null, billing: "One year (12 months)" }
+    semester: { name: "Platypus Semester plan", months: 6, price: 149, billing: "One semester (6 months)" },
+    year: { name: "Platypus Year plan", months: 12, price: 269, billing: "One year (12 months)" }
   }
   var $ = function (id) { return document.getElementById(id) }
   var money = function (n) { return "$" + n.toLocaleString("en-US") + ".00" }
@@ -314,7 +300,7 @@ footer { color:var(--muted); font-size:13px; text-align:center; padding: 32px 0 
 
   document.querySelectorAll("[data-contact]").forEach(function (a) { a.href = "mailto:" + CONTACT; a.textContent = CONTACT })
 
-  document.querySelectorAll("[data-plan]").forEach(function (a) { a.addEventListener("click", function () { $("q-plan").value = a.dataset.plan; if (PLANS[a.dataset.plan].founding !== null) $("q-rate").value = "founding"; render() }) })
+  document.querySelectorAll("[data-plan]").forEach(function (a) { a.addEventListener("click", function () { $("q-plan").value = a.dataset.plan; render() }) })
 
   // Quote.
   var today = new Date()
@@ -323,9 +309,6 @@ footer { color:var(--muted); font-size:13px; text-align:center; padding: 32px 0 
   var pad = function (n) { return String(n).padStart(2, "0") }
   function render() {
     var plan = PLANS[$("q-plan").value]
-    $("q-rate").disabled = plan.founding === null
-    if (plan.founding === null) $("q-rate").value = "regular"
-    var founding = plan.founding !== null && $("q-rate").value === "founding"
     var club = $("q-club").value.trim(), person = $("q-person").value.trim()
     var parts = ($("q-start").value || "").split("-"), s = parts.length === 2 ? new Date(Number(parts[0]), Number(parts[1]) - 1, 1) : start
     var end = new Date(s.getFullYear(), s.getMonth() + plan.months, 0)
@@ -340,23 +323,19 @@ footer { color:var(--muted); font-size:13px; text-align:center; padding: 32px 0 
     $("d-item").textContent = plan.name
     $("d-period").textContent = "Access " + month(s) + " to " + month(end) + " (" + plan.months + " months)"
     $("d-qty").textContent = "1"
-    $("d-unit").textContent = money(plan.regular)
-    $("d-amount").textContent = money(plan.regular)
-    $("d-disc-row").hidden = !founding
-    $("d-disc").textContent = "-" + money(plan.regular - plan.founding)
-    $("d-total").textContent = money(founding ? plan.founding : plan.regular)
+    $("d-unit").textContent = money(plan.price)
+    $("d-amount").textContent = money(plan.price)
+    $("d-total").textContent = money(plan.price)
     $("d-billing").textContent = plan.billing
     var invoice = new Date(s.getFullYear(), s.getMonth(), s.getDate() + 30)
     var due = new Date(invoice.getFullYear(), invoice.getMonth(), invoice.getDate() + 60)
-    var notes = (founding
-      ? ["Founding club price, locked through Spring 2028.", "Includes setup with the founder: member import and the club's first event."]
-      : []).concat(["Includes every Platypus feature for every officer and member.",
-        "The club may cancel within 30 days of the start date at no charge.",
-        "Invoice to Arizona State University on " + fmt(invoice) + ", payment due " + fmt(due) + " (net 60)."])
+    var notes = ["Includes every Platypus feature for every officer and member.",
+      "The club may cancel within 30 days of the start date at no charge.",
+      "Invoice to Arizona State University on " + fmt(invoice) + ", payment due " + fmt(due) + " (net 60)."]
     var list = $("d-notes"); list.textContent = ""
     notes.forEach(function (n) { var li = document.createElement("li"); li.textContent = n; list.appendChild(li) })
   }
-  ;["q-club", "q-person", "q-plan", "q-rate", "q-start"].forEach(function (id) { $(id).addEventListener("input", render); $(id).addEventListener("change", render) })
+  ;["q-club", "q-person", "q-plan", "q-start"].forEach(function (id) { $(id).addEventListener("input", render); $(id).addEventListener("change", render) })
   $("q-print").addEventListener("click", function () { window.print() })
   render()
 })()
