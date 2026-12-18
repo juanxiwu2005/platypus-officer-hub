@@ -17,7 +17,7 @@
 - **No founding price, no "first 10 clubs" offer, no founding setup** (dropped in his December 18 messages). The five clubs that tested Platypus get their first semester free by private arrangement; the page does not mention it.
 - **No free plan.**
 - **No card and no payment details** at sign-up or later; stated on the pricing page and in the sign-up flow.
-- **60-day rule:** a club can cancel within 60 days of its start date at no cost (the invoice is then canceled); the invoice goes to Arizona State University 30 days after the start date and is due 60 days after the invoice date (about day 90). Claude read "60 天内付掉 invoice" as 60 days after the invoice; confirm with Juanxi if he meant 60 days after the start.
+- **60-day rule:** a club can cancel within 60 days of its start date at no cost (the invoice is then canceled); the invoice goes to Arizona State University 30 days after the start date and is due 60 days after the invoice date (about day 90). Claude read his "pay the invoice within 60 days" as 60 days after the invoice; confirm with Juanxi if he meant 60 days after the start.
 - Invoice to Arizona State University, paid by USG. Members and officers never pay.
 
 ## Defaults chosen here (confirm with Juanxi)
