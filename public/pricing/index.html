@@ -190,9 +190,8 @@ footer { color:var(--muted); font-size:13px; text-align:center; padding: 32px 0 
       <p class="nocard">No card. No payment details.<span>Nothing to enter or pay when you sign up. We invoice Arizona State University, and USG pays.</span></p>
       <ol class="timeline" aria-label="How payment works">
         <li><b>Start</b><span>Your club starts using Platypus.</span></li>
-        <li><b>Day 30</b><span>We send the invoice to Arizona State University.</span></li>
-        <li><b>Day 60</b><span>Last day to cancel at no cost. If you cancel, we cancel the invoice.</span></li>
-        <li><b>Day 90</b><span>The invoice is due, 60 days after we sent it.</span></li>
+        <li><b>Day 60</b><span>Last day to cancel at no cost. If you stay, we send the invoice to Arizona State University.</span></li>
+        <li><b>Day 90</b><span>The invoice is due, 30 days after we sent it.</span></li>
       </ol>
       <a class="btn btn-primary" href="#quote" id="pp-quote">Make a quote for this plan</a>
     </aside>
@@ -237,7 +236,7 @@ footer { color:var(--muted); font-size:13px; text-align:center; padding: 32px 0 
           <tfoot><tr><td colspan="3">Total (USD)</td><td class="num" id="d-total"></td></tr></tfoot>
         </table>
         <div class="terms">
-          <div><h4>Payment terms</h4><p>Invoice 30 days after the start date, due 60 days after the invoice</p></div>
+          <div><h4>Payment terms</h4><p>Invoice 60 days after the start date, due 30 days after the invoice</p></div>
           <div><h4>Payment method</h4><p>Invoice to Arizona State University. No card needed.</p></div>
           <div><h4>Billing period</h4><p id="d-billing"></p></div>
         </div>
@@ -252,13 +251,13 @@ footer { color:var(--muted); font-size:13px; text-align:center; padding: 32px 0 
     <div class="faq">
       <details><summary>Do we need a card or payment details?</summary><p>No. Nobody enters a card or any payment details, to sign up or later. We send the invoice to Arizona State University, and USG pays it from your club's funds.</p></details>
       <details><summary>Can we pay with USG funds?</summary><p>Yes, that is how most clubs pay. USG Tempe's spending rules list software or subscriptions an organization needs to operate as an operating expense. Attach the quote above to your request; USG decides each request.</p></details>
-      <details><summary>Who gets the invoice, and when is it due?</summary><p>We make the invoice out to Arizona State University, as USG asks, and USG pays us directly. We send it 30 days after your start date, and it is due 60 days after that, about 90 days from your start. That leaves time for your funding request to go through.</p></details>
+      <details><summary>Who gets the invoice, and when is it due?</summary><p>We make the invoice out to Arizona State University, as USG asks, and USG pays us directly. We send it 60 days after your start date, and it is due 30 days after that, about 90 days from your start. That leaves time for your funding request to go through.</p></details>
       <details><summary>Why is One academic year cheaper?</summary><p>Two semesters at $149 cost $298. One academic year is $269, so your club saves $29 and files one funding request instead of two.</p></details>
       <details><summary>How does the $139 semester promotion work?</summary><p>Clubs that start before July 1, 2027 pay $139 for their first semester. From the second semester, One semester is $149.</p></details>
       <details><summary>Do members or officers pay?</summary><p>No. The club pays one price, and every officer and member uses Platypus at no cost to them.</p></details>
       <details><summary>Is there a free plan?</summary><p>No. Every club picks One semester or One academic year. You can start today and cancel within 60 days at no cost.</p></details>
-      <details><summary>Can we start before USG approves the request?</summary><p>Yes. Start today. The invoice goes out on day 30 and is due 60 days later, and you can still cancel at no cost until day 60.</p></details>
-      <details><summary>What if Platypus isn't right for us?</summary><p>Cancel within 60 days of your start date and you pay nothing; we cancel the invoice. On either plan, the president can download a full club backup at any time.</p></details>
+      <details><summary>Can we start before USG approves the request?</summary><p>Yes. Start today. You can cancel at no cost until day 60. The invoice goes out on day 60 and is due 30 days later.</p></details>
+      <details><summary>What if Platypus isn't right for us?</summary><p>Cancel within 60 days of your start date and you pay nothing; we never send an invoice. On either plan, the president can download a full club backup at any time.</p></details>
     </div>
   </section>
 
@@ -345,13 +344,13 @@ footer { color:var(--muted); font-size:13px; text-align:center; padding: 32px 0 
     $("d-disc").textContent = "-" + money(gross - total)
     $("d-total").textContent = money(total)
     $("d-billing").textContent = plan.billing
-    var invoice = new Date(s.getFullYear(), s.getMonth(), s.getDate() + 30)
-    var due = new Date(invoice.getFullYear(), invoice.getMonth(), invoice.getDate() + 60)
+    var invoice = new Date(s.getFullYear(), s.getMonth(), s.getDate() + 60)
+    var due = new Date(invoice.getFullYear(), invoice.getMonth(), invoice.getDate() + 30)
     var lastCancel = new Date(s.getFullYear(), s.getMonth(), s.getDate() + 60)
     var notes = ["Includes every Platypus feature for every officer and member.",
       "No card or payment details needed.",
-      "The club may cancel at no charge until " + fmt(lastCancel) + " (60 days after the start date); the invoice is then canceled.",
-      "Invoice to Arizona State University on " + fmt(invoice) + ", payment due " + fmt(due) + " (60 days after the invoice)."]
+      "The club may cancel at no charge until " + fmt(lastCancel) + " (60 days after the start date); no invoice is then sent.",
+      "Invoice to Arizona State University on " + fmt(invoice) + ", payment due " + fmt(due) + " (30 days after the invoice)."]
     if (promo) notes.push("From the club's second semester, One semester is $" + SEMESTER + ".")
     var list = $("d-notes"); list.textContent = ""
     notes.forEach(function (n) { var li = document.createElement("li"); li.textContent = n; list.appendChild(li) })
