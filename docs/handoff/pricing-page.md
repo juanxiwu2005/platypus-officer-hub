@@ -22,7 +22,7 @@ From the December 16, 2026 pricing strategy (Claude Doc "Platypus pricing strate
 
 ## Defaults chosen here (not in the strategy; confirm with Juanxi)
 
-- Contact address on the page: `juanxiwu@asu.edu` (one constant, `CONTACT`, in the page script).
+- Contact address on the page and the quote: `billing@platypushub.com` (one constant, `CONTACT`, in the page script). Juanxi's rule (December 18, 2026): no personal address anywhere a visitor can see it; every public address is an `@platypushub.com` address. Mail to these addresses is forwarded to him for now (set up outside the repository).
 - A quote is valid for 60 days (he accepted 30 to 60; 60 matches the USG review time).
 - The invoice date is day 30 after the start date (he said payment is requested after 30 or 60 days; day 30 plus net 60 gives about 90 days).
 - The default start month is next month.
