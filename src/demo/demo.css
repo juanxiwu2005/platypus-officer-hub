@@ -1,0 +1,15 @@
+/* The public demo's banner (src/demo/DemoBanner.tsx). */
+.demo-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 4px 12px;
+  padding: 6px 16px;
+  background: var(--accent-soft);
+  color: var(--ink);
+  font-size: 13px;
+  line-height: 1.4;
+  text-align: center;
+}
+.demo-banner-link { color: var(--accent-ink); font-weight: 600; white-space: nowrap; }

@@ -13,6 +13,8 @@ export const PRIVACY_POLICY_VERSION = "1.1"
 export const PRIVACY_PATH = "/privacy/"
 /** The public pricing page (public/pricing/index.html), linked from the sign-in footer. */
 export const PRICING_PATH = "/pricing/"
+/** The public demo (demo/index.html): a fictional club in browser memory, no account. Linked beside sign-in and sign-up. */
+export const DEMO_PATH = "/demo/"
 
 export type PolicyAcceptance = { privacy_policy_version: string; privacy_policy_accepted_at: string }
 

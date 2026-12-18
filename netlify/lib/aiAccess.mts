@@ -4,6 +4,7 @@ import type { ClubDb } from "../../src/server/handler.ts"
 import { memberView } from "../../src/server/memberView.ts"
 import { supabaseClubDb, supabaseConfig } from "./supabase.mts"
 import { AccessDenied, TooManyRequests } from "./http.mts"
+import { demoLimit, demoVisitor, type CountStore } from "./demoAccess.mts"
 
 /**
  * Who may use an AI endpoint, and with which club data (AI harness phase 1, 2026-12-12).
@@ -14,6 +15,9 @@ import { AccessDenied, TooManyRequests } from "./http.mts"
  * access token /api/club uses). Endpoints that read club data also need the account's club membership, and they read the club
  * from the database themselves, through memberView, so the model sees exactly what that member may see on the pages. Club data
  * the browser sends is ignored.
+ *
+ * Public demo (/demo/, 2026-12-18): a request with the demo's visitor header and no sign-in gets demo mode in every build, after the
+ * demo's own limits (netlify/lib/demoAccess.mts). Its club is fictional and travels from the browser, as in the browser demo.
  *
  * Club data reaches ASU AIR only for a test club (clubs.is_test) or when PLATYPUS_AI_CLUB_DATA=on. Real member data stays off AIR
  * until Juanxi has Research Computing's answer on which data level AIR may process (docs/AI_SETUP.md).
@@ -58,7 +62,7 @@ export function accountLimit(userId: string, now = Date.now()) {
   if (accountHits.size > 5000) for (const [k, v] of accountHits) if (!v.some(t => t > hour)) accountHits.delete(k)
 }
 
-export interface AiAccessDeps { env?: Env; db?: ClubDb | null; now?: number }
+export interface AiAccessDeps { env?: Env; db?: ClubDb | null; now?: number; demoStore?: CountStore }
 
 const dbFor = (deps: AiAccessDeps): ClubDb | null => {
   if (deps.db !== undefined) return deps.db
@@ -75,8 +79,13 @@ const dbFor = (deps: AiAccessDeps): ClubDb | null => {
  */
 export async function aiAccess(req: Request, need: "account" | "club" | "club-if-member" | "chat", deps: AiAccessDeps = {}): Promise<AiAccess> {
   const env = deps.env ?? processEnv
-  if (!aiServerMode(env)) return { mode: "demo" }
   const token = bearer(req)
+  const visitor = token ? null : demoVisitor(req)
+  if (visitor) {
+    await demoLimit(req, visitor, { env, now: deps.now, store: deps.demoStore })
+    return { mode: "demo" }
+  }
+  if (!aiServerMode(env)) return { mode: "demo" }
   if (!token) throw new AccessDenied(401, "signin", "Sign in to use AI.")
   const db = dbFor(deps)
   if (!db) throw new AccessDenied(503, "unavailable", "AI is not available right now.")

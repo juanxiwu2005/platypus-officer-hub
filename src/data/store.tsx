@@ -642,7 +642,7 @@ function baseReducer(state: DemoState, action: Action, server: boolean): DemoSta
     }
 
     case "reset":
-      return ensureWorkflowPresetTeams(seedDemo(undefined, "v2"))
+      return ensureWorkflowPresetTeams(startingDemo())
     case "moveTask": return moveTask(state, action.nodeId, action.status, action.beforeId ?? null)
     case "addContact": return addContact(state, action)
     case "updateContact": return updateContact(state, action.id, action.patch)
@@ -1020,6 +1020,14 @@ function backUp(raw: string, tag: string): string | null {
 }
 
 /**
+ * The club a browser demo starts from (and Reset returns to): the sample club, unless an entry set its own. Only the public demo
+ * (src/demo/main.tsx, /demo/) sets one, before the app loads; it never changes after that.
+ */
+let demoSeed: (() => DemoState) | null = null
+export function setDemoSeed(seed: (() => DemoState) | null) { demoSeed = seed }
+const startingDemo = (): DemoState => demoSeed ? demoSeed() : seedDemo(undefined, "v2")
+
+/**
  * Load the saved demo. Nothing the person typed is ever thrown away silently: if the saved data is from another
  * structure version, or cannot be read, it is first copied to a backup key, and the notice says where.
  */
@@ -1041,7 +1049,7 @@ export function workspaceHasWork(state: DemoState): boolean {
   const snapshot = (value: DemoState) => JSON.stringify({
     ...value, viewerId: "", aiEnabled: false, demoLinkKey: "", org: { ...value.org, inviteCode: "" },
   })
-  return snapshot(state) !== snapshot(normalizeLoadedDemo(seedDemo(undefined, "v2")))
+  return snapshot(state) !== snapshot(normalizeLoadedDemo(startingDemo()))
 }
 
 /**
@@ -1068,8 +1076,8 @@ export function withCurrentReminders(s: DemoState): DemoState {
 
 function readStateWithNotice(): { state: DemoState; notice: StorageNotice | null } {
   let raw: string | null = null
-  try { raw = store().getItem(STORAGE_KEY) } catch { return { state: seedDemo(undefined, "v2"), notice: null } } // storage blocked: nothing to protect; a failed save will say so
-  if (!raw) return { state: seedDemo(undefined, "v2"), notice: null }
+  try { raw = store().getItem(STORAGE_KEY) } catch { return { state: startingDemo(), notice: null } } // storage blocked: nothing to protect; a failed save will say so
+  if (!raw) return { state: startingDemo(), notice: null }
   let parsed: DemoState | null = null
   try { parsed = JSON.parse(raw) as DemoState } catch { parsed = null }
   // Matching S3 rollback checkpoint: retain v23 fields verbatim. Keep this reader when rolling back feature writes.
@@ -1117,7 +1125,7 @@ function readStateWithNotice(): { state: DemoState; notice: StorageNotice | null
   }
   const fromVersion = parsed && typeof parsed === "object" && typeof parsed.schemaVersion === "number" ? parsed.schemaVersion : null
   const backupKey = backUp(raw, fromVersion === null ? "unreadable" : `v${fromVersion}`)
-  return { state: seedDemo(undefined, "v2"), notice: { kind: "restored_demo", why: fromVersion === null ? "unreadable" : "version", fromVersion, backupKey, raw } }
+  return { state: startingDemo(), notice: { kind: "restored_demo", why: fromVersion === null ? "unreadable" : "version", fromVersion, backupKey, raw } }
 }
 
 export function loadState(): DemoState {

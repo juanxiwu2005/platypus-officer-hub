@@ -3,7 +3,7 @@ import { NavLink } from "react-router-dom"
 import { useStore, useViewer, type TestToolRequest } from "../../data/store"
 import { getHealth, type Health } from "../../lib/api"
 import { addDays, daysBetween, fmtLong } from "../../lib/dates"
-import { useServerSession } from "../../server/session"
+import { publicDemoBuild, useServerSession } from "../../server/session"
 import { useBts } from "../Bts"
 import { Avatar } from "../ui"
 import { Switch } from "../ui/Switch"
@@ -157,7 +157,7 @@ export function TestTools({ onNotice }: { onNotice: (message: string) => void })
       <div className="test-head">
         <div>
           <p className="test-title" id="test-tools-title">{words.title}</p>
-          <p className="small muted" data-testid="ai-status">{demo ? `${words.demoNote} ${aiNote} Nothing is sent from this page.` : words.serverNote}</p>
+          <p className="small muted" data-testid="ai-status">{demo ? `${words.demoNote} ${aiNote} ${publicDemoBuild() ? "The club stays in this tab; only AI questions go to the server." : "Nothing is sent from this page."}` : words.serverNote}</p>
         </div>
         <button type="button" className="btn btn-quiet icon-btn" aria-label={words.close} onClick={done} data-testid="test-close">
           <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5.5 5.5l9 9M14.5 5.5l-9 9" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" /></svg>

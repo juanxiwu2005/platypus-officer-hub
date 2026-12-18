@@ -35,6 +35,11 @@ export const serverCopy = {
   },
   privacy: "Privacy Policy",
   pricing: "Pricing",
+  demo: {
+    lead: "Just looking?",
+    link: "Try the demo club",
+    note: "No account needed. Nothing is saved.",
+  },
   policyUpdate: {
     title: "Our Privacy Policy changed",
     body: "We updated the Privacy Policy. Read it and tick the box to keep using Platypus.",
