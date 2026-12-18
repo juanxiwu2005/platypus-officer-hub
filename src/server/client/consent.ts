@@ -11,6 +11,8 @@
  */
 export const PRIVACY_POLICY_VERSION = "1.1"
 export const PRIVACY_PATH = "/privacy/"
+/** The public pricing page (public/pricing/index.html), linked from the sign-in footer. */
+export const PRICING_PATH = "/pricing/"
 
 export type PolicyAcceptance = { privacy_policy_version: string; privacy_policy_accepted_at: string }
 
