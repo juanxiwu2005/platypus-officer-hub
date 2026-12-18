@@ -1,13 +1,14 @@
 <!doctype html>
 <!-- Public pricing page (Juanxi, 2026-12-18). Static like /privacy/: no sign-in, no app bundle, no page word budget.
-     Prices and promises come only from the December 16, 2026 pricing strategy and Juanxi's December 18 messages; change them here and
-     in docs/handoff/pricing-page.md together. Every feature listed was checked against main on 2026-12-18. -->
+     Prices and promises come from Juanxi's December 18 messages (see docs/handoff/pricing-page.md); change them here, in PRICES below,
+     and in that file together. Every feature listed was checked against main on 2026-12-18. Screenshots in img/ are demo-data placeholders
+     until the new demo is ready. -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Pricing · Platypus</title>
-<meta name="description" content="Platypus pricing for student organizations: one price per club, per semester or per year, invoiced to Arizona State University with 60-day payment terms.">
+<meta name="description" content="Platypus pricing for student organizations: one price per club for one semester or one academic year. No card needed; invoiced to Arizona State University.">
 <link rel="canonical" href="/pricing/">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <meta name="color-scheme" content="light dark">
@@ -29,6 +30,7 @@
   --accent:#3fb8a8; --accent-ink:#7fd6ca; --accent-soft:#14302c; --on-accent:#06201d; --good:#6fcf8a; --warn:#e7a74a; --warn-soft:#33270f;
   --elev-1: 0 1px 2px rgba(0,0,0,.3), 0 4px 14px rgba(0,0,0,.25); }
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
 body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.55 var(--sans); -webkit-font-smoothing: antialiased; }
 a { color: var(--accent-ink); }
 h1, h2, h3 { font-family: var(--serif); font-weight: 600; letter-spacing: -.01em; line-height: 1.2; text-wrap: balance; margin: 0; }
@@ -46,43 +48,42 @@ h1, h2, h3 { font-family: var(--serif); font-weight: 600; letter-spacing: -.01em
 .eyebrow { display:inline-block; font-size:13px; font-weight:600; color:var(--accent-ink); background:var(--accent-soft); padding: 4px 10px; border-radius: 999px; }
 .hero h1 { font-size: clamp(28px, 4.4vw, 44px); margin: 14px auto 10px; max-width: 760px; }
 .hero p { color:var(--muted); max-width: 640px; margin: 0 auto; font-size:16px; }
-.plans { display:grid; grid-template-columns: repeat(2, 1fr); gap:16px; margin: 40px auto 10px; max-width: 840px; align-items: stretch; }
-.plan { position:relative; display:flex; flex-direction:column; background:var(--surface); border:1px solid var(--line); border-radius: var(--r-lg); padding: 24px 22px; box-shadow: var(--elev-1); }
-.plan.featured { border: 2px solid var(--accent); }
-.badge { position:absolute; top:-12px; left:50%; transform: translateX(-50%); white-space:nowrap; background:var(--accent); color:var(--on-accent); font-size:12px; font-weight:700; padding: 4px 12px; border-radius:999px; }
-.plan h2 { font-size: 22px; }
-.plan .for { color:var(--muted); margin: 4px 0 16px; min-height: 2.9em; }
-.price { display:flex; align-items:baseline; gap:8px; flex-wrap:wrap; }
-.price b { font-family: var(--serif); font-size: 42px; line-height:1; letter-spacing:-.02em; }
-.price s { color:var(--muted); font-size:18px; }
-.price span { color:var(--muted); }
-.sub { color:var(--muted); font-size:13px; margin: 6px 0 18px; min-height: 2.6em; }
-.plan .btn { width:100%; }
-.plan ul { list-style:none; padding:0; margin: 20px 0 0; display:grid; gap:10px; }
-.plan li { display:grid; grid-template-columns: 18px 1fr; gap:10px; }
-.plan li::before { content:""; width:18px; height:18px; margin-top:2px; border-radius:50%; background: var(--accent-soft)
+.buy { display:grid; grid-template-columns: minmax(0, 1.25fr) minmax(320px, 1fr); gap: 36px; align-items:start; margin-top: 36px; }
+.gains > h2 { font-size: 24px; margin-bottom: 18px; }
+.gain { margin: 0 0 28px; }
+.gain img { display:block; width:100%; height:auto; border:1px solid var(--line); border-radius: var(--r-lg); box-shadow: var(--elev-1); background:var(--surface); }
+.gain figcaption { margin-top: 12px; }
+.gain h3 { font-size: 19px; margin-bottom: 4px; }
+.gain p { margin:0; color:var(--muted); }
+.more { list-style:none; padding:0; margin: 0; display:grid; grid-template-columns: 1fr 1fr; gap:10px 18px; }
+.more li, .facts li { display:grid; grid-template-columns: 18px 1fr; gap:10px; }
+.more li::before, .facts li::before { content:""; width:18px; height:18px; margin-top:2px; border-radius:50%; background: var(--accent-soft)
   url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18'%3E%3Cpath d='M5 9.3l2.6 2.5L13 6.4' fill='none' stroke='%230f766e' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/18px no-repeat; }
-.plan li.dim { color:var(--muted); }
-.plan .lead { font-weight:600; }
+.pick { position: sticky; top: 16px; background:var(--surface); border:1px solid var(--line); border-radius: var(--r-lg); padding: 22px; box-shadow: var(--elev-1); }
+.pick > h2 { font-size: 22px; margin-bottom: 14px; }
+.switch { display:grid; grid-template-columns: 1fr 1fr; gap:8px; }
+.switch button { text-align:left; display:grid; gap:2px; padding: 12px 14px; border-radius: var(--r-md); border:1px solid var(--control-line); background:var(--surface); color:var(--ink); font: 600 15px/1.3 var(--sans); cursor:pointer; }
+.switch button small { font-weight:500; color:var(--muted); font-size:13px; }
+.switch button[aria-pressed="true"] { border: 2px solid var(--accent); padding: 11px 13px; background: var(--accent-soft); }
+.switch button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.price { display:flex; align-items:baseline; gap:10px; flex-wrap:wrap; margin-top: 20px; }
+.price b { font-family: var(--serif); font-size: 52px; line-height:1; letter-spacing:-.02em; }
+.price s { color:var(--muted); font-size:24px; text-decoration-thickness: 2px; }
+.price span { color:var(--muted); }
+.pill { display:inline-block; margin-top: 10px; font-size:13px; font-weight:700; color:var(--accent-ink); background:var(--accent-soft); padding: 4px 10px; border-radius: 999px; }
+.pill:empty { display:none; }
+.sub { color:var(--muted); font-size:14px; margin: 8px 0 0; }
+.facts { list-style:none; padding:0; margin: 18px 0 0; display:grid; gap:8px; font-size:14px; }
+.nocard { margin: 18px 0 0; padding: 12px 14px; border-radius: var(--r-md); background: var(--warn-soft); font-weight:600; }
+.nocard span { display:block; font-weight:400; color:var(--muted); font-size:14px; }
+.timeline { list-style:none; padding:0; margin: 16px 0 0; display:grid; gap:0; font-size:14px; }
+.timeline li { display:grid; grid-template-columns: 64px 1fr; gap: 10px; padding: 8px 0; border-top: 1px solid var(--line); }
+.timeline b { color: var(--accent-ink); }
+.pick .btn { width:100%; margin-top: 18px; }
 .note { text-align:center; color:var(--muted); font-size:14px; margin: 8px 0 0; }
 section { padding: 44px 0 0; }
 section > h2 { font-size: 28px; text-align:center; margin-bottom: 8px; }
 section > .intro { text-align:center; color:var(--muted); max-width: 640px; margin: 0 auto 22px; }
-.steps { display:grid; grid-template-columns: repeat(3, 1fr); gap:16px; counter-reset: step; }
-.step { background:var(--surface); border:1px solid var(--line); border-radius: var(--r-lg); padding: 20px; }
-.step::before { counter-increment: step; content: counter(step); display:inline-grid; place-items:center; width:30px; height:30px; border-radius:50%; background:var(--accent); color:var(--on-accent); font-weight:700; margin-bottom:10px; }
-.step h3 { font-size: 17px; margin-bottom: 6px; }
-.step p { margin:0; color:var(--muted); }
-.table-wrap { overflow-x:auto; border:1px solid var(--line); border-radius: var(--r-lg); background:var(--surface); }
-table.compare { width:100%; border-collapse: collapse; min-width: 620px; }
-.compare th, .compare td { padding: 11px 16px; border-bottom: 1px solid var(--line); text-align:left; vertical-align: top; }
-.compare thead th { font-family:var(--serif); font-size:16px; background:var(--surface-2); }
-.compare th:not(:first-child), .compare td:not(:first-child) { text-align:center; width: 18%; }
-.compare tbody tr:last-child td, .compare tbody tr:last-child th { border-bottom:0; }
-.compare tbody th { font-weight: 500; }
-.compare tr.group th { background: var(--surface-2); font-size:13px; text-transform: uppercase; letter-spacing:.04em; color:var(--muted); font-weight:700; }
-.yes { color:var(--good); font-weight:700; }
-.no { color:var(--muted); }
 .quote-grid { display:grid; grid-template-columns: 320px 1fr; gap: 20px; align-items:start; }
 .panel { background:var(--surface); border:1px solid var(--line); border-radius: var(--r-lg); padding: 20px; }
 .field { display:grid; gap:6px; margin-bottom: 14px; }
@@ -116,7 +117,8 @@ details p { margin: 0 0 14px; color:var(--muted); }
 .cta h2 { font-size: 26px; margin-bottom: 8px; }
 .cta p { color:var(--muted); margin: 0 0 16px; }
 footer { color:var(--muted); font-size:13px; text-align:center; padding: 32px 0 40px; }
-@media (max-width: 900px) { .plans, .steps { grid-template-columns: 1fr; max-width: 460px; margin-left:auto; margin-right:auto; } .quote-grid { grid-template-columns: 1fr; } .plan .for, .sub { min-height:0; } }
+@media (max-width: 900px) { .buy { grid-template-columns: 1fr; } .pick { position: static; order: -1; } .quote-grid { grid-template-columns: 1fr; } }
+@media (max-width: 560px) { .more { grid-template-columns: 1fr; } }
 @media (max-width: 560px) { .doc { padding: 20px; } .parties, .terms { grid-template-columns: 1fr; } .doc-head { flex-direction: column; } .doc h3, .doc .meta { text-align:left; } }
 @media (prefers-reduced-motion: no-preference) { .btn { transition: background-color .15s ease, border-color .15s ease; } }
 /* Print or save as PDF: only the quote. */
@@ -140,87 +142,63 @@ footer { color:var(--muted); font-size:13px; text-align:center; padding: 32px 0 
 <main class="wrap">
   <div class="hero">
     <span class="eyebrow">Pricing</span>
-    <h1>One price per club. Every officer and member included.</h1>
-    <p>Pick a semester or a full year. Start right away and cancel within 30 days at no cost. After that we invoice Arizona State University with 60-day payment terms, so you can add Platypus to your USG funding request.</p>
+    <h1>One price for your whole club.</h1>
+    <p>Every officer and member included. No card and no payment details. Start today and cancel within 60 days at no cost.</p>
   </div>
 
-  <div class="plans">
-    <article class="plan" aria-labelledby="p-semester">
-      <h2 id="p-semester">Semester</h2>
-      <p class="for">Six months of Platypus for your whole club.</p>
-      <div class="price"><b>$149</b><span>/ semester</span></div>
-      <p class="sub">One price for the whole club, every semester.</p>
-      <a class="btn" href="#quote" data-plan="semester">Get a quote</a>
-      <ul>
-        <li>Cancel within 30 days and pay nothing</li>
-        <li>Unlimited events and task workflows</li>
-        <li>Email reminders: one email on a day someone has reminders, never on days without</li>
-        <li>Ask Platypus about ASU and USG rules, with sources (fair use)</li>
-        <li>Write and import club tips in the Playbook</li>
-        <li>Five-step officer handover</li>
-        <li>Meeting time that reads calendar busy times</li>
-        <li>Cheers to thank your team</li>
-        <li>Full club backup download</li>
+  <div class="buy">
+    <div class="gains">
+      <h2>What your club gets</h2>
+      <figure class="gain">
+        <img src="img/reminders.webp" width="1200" height="743" loading="lazy" alt="Reminders page: three officers were each sent one email listing the tasks they need to update today.">
+        <figcaption><h3>Platypus reminds people, so you don't chase them</h3><p>On a day an officer has tasks due, they get one email with every task and a link to update it. On days with nothing due, no email.</p></figcaption>
+      </figure>
+      <figure class="gain">
+        <img src="img/event-plan.webp" width="1200" height="743" loading="lazy" alt="Speaker Night event: a flow of tasks with owners and due dates, one task marked at risk, and the task details open on the right.">
+        <figcaption><h3>Every event has a plan you can see</h3><p>Each task has an owner and a due date. Dots show what is done, in progress or at risk, so you know where to step in.</p></figcaption>
+      </figure>
+      <figure class="gain">
+        <img src="img/playbook.webp" width="1200" height="700" loading="lazy" alt="Playbook: questions about funding, venues and food, each answered with the ASU rule it comes from and the club's own tips.">
+        <figcaption><h3>ASU rules answered, with the source</h3><p>Ask how far ahead a funding request must go in, or whether members can bring food. The answer shows the ASU or USG rule it comes from, next to your club's own tips.</p></figcaption>
+      </figure>
+      <ul class="more" aria-label="Also included">
+        <li>Unlimited events and workflows</li>
+        <li>Five-step handover to next year's officers</li>
+        <li>Meeting times from everyone's calendar busy times</li>
+        <li>Cheers so officers can thank each other</li>
+        <li>Full club backup download at any time</li>
+        <li>Every feature, for every officer and member</li>
       </ul>
-    </article>
+    </div>
 
-    <article class="plan featured" aria-labelledby="p-year">
-      <span class="badge">Best value · one funding request</span>
-      <h2 id="p-year">Year</h2>
-      <p class="for">Twelve months of Platypus, requested once.</p>
-      <div class="price"><b>$269</b><span>/ year</span></div>
-      <p class="sub">Less than two semesters ($298).</p>
-      <a class="btn btn-primary" href="#quote" data-plan="year">Get a quote</a>
-      <ul>
-        <li>Cancel within 30 days and pay nothing</li>
-        <li>Unlimited events and task workflows</li>
-        <li>Email reminders: one email on a day someone has reminders, never on days without</li>
-        <li>Ask Platypus about ASU and USG rules, with sources (fair use)</li>
-        <li>Write and import club tips in the Playbook</li>
-        <li>Five-step officer handover</li>
-        <li>Meeting time that reads calendar busy times</li>
-        <li>Cheers to thank your team</li>
-        <li>Full club backup download</li>
+    <aside class="pick" aria-labelledby="pick-title">
+      <h2 id="pick-title">Choose your plan</h2>
+      <div class="switch" role="group" aria-label="Plan">
+        <button type="button" data-choose="semester" aria-pressed="false">One semester<small>6 months</small></button>
+        <button type="button" data-choose="year" aria-pressed="true">One academic year<small>12 months · 2 semesters</small></button>
+      </div>
+      <div aria-live="polite">
+        <div class="price"><b id="pp-price">$269</b><s id="pp-was">$298</s><span id="pp-per">/ academic year</span></div>
+        <span class="pill" id="pp-pill">You save $29 compared with two semesters</span>
+        <p class="sub" id="pp-sub">Two semesters at $149 would be $298. One funding request covers the whole year.</p>
+      </div>
+      <ul class="facts">
+        <li id="pp-access">12 months of access for the whole club</li>
+        <li id="pp-requests">One USG funding request per year</li>
+        <li>Every feature for every officer and member</li>
       </ul>
-    </article>
+      <p class="nocard">No card. No payment details.<span>Nothing to enter or pay when you sign up. We invoice Arizona State University, and USG pays.</span></p>
+      <ol class="timeline" aria-label="How payment works">
+        <li><b>Start</b><span>Your club starts using Platypus.</span></li>
+        <li><b>Day 30</b><span>We send the invoice to Arizona State University.</span></li>
+        <li><b>Day 60</b><span>Last day to cancel at no cost. If you cancel, we cancel the invoice.</span></li>
+        <li><b>Day 90</b><span>The invoice is due, 60 days after we sent it.</span></li>
+      </ol>
+      <a class="btn btn-primary" href="#quote" id="pp-quote">Make a quote for this plan</a>
+    </aside>
   </div>
-  <p class="note">No free plan: every club picks one of these. Members and officers never pay. Campus-wide license for a university or student government? <a href="#contact">Contact us</a>.</p>
 
-  <section aria-labelledby="how">
-    <h2 id="how">How clubs pay</h2>
-    <p class="intro">No personal card and no money out of your own pocket.</p>
-    <div class="steps">
-      <div class="step"><h3>Start, and decide within 30 days</h3><p>Pick a plan and start right away. Cancel within 30 days of your start date and you owe nothing.</p></div>
-      <div class="step"><h3>Add it to your USG request</h3><p>USG Tempe's spending rules list software or subscriptions an organization needs to operate as an operating expense. Use the quote below.</p></div>
-      <div class="step"><h3>We invoice ASU on day 30</h3><p>The invoice goes to Arizona State University 30 days after your start date and is due 60 days later. USG pays Platypus Hub directly.</p></div>
-    </div>
-  </section>
-
-  <section aria-labelledby="compare">
-    <h2 id="compare">Compare plans</h2>
-    <p class="intro">Both plans include every feature. Every feature listed here is in Platypus today.</p>
-    <div class="table-wrap">
-      <table class="compare">
-        <thead><tr><th scope="col">Plan</th><th scope="col">Semester</th><th scope="col">Year</th></tr></thead>
-        <tbody>
-          <tr><th scope="row">Access</th><td>6 months</td><td>12 months</td></tr>
-          <tr><th scope="row">Price</th><td>$149</td><td>$269</td></tr>
-          <tr><th scope="row">Funding requests to file</th><td>One per semester</td><td>One per year</td></tr>
-          <tr class="group"><th colspan="3" scope="colgroup">Included in both</th></tr>
-          <tr><th scope="row">Events with task workflows, owners and due dates</th><td>Unlimited</td><td>Unlimited</td></tr>
-          <tr><th scope="row">Reminder board and email reminders, one email per day at most</th><td class="yes" aria-label="Included">✓</td><td class="yes" aria-label="Included">✓</td></tr>
-          <tr><th scope="row">Ask Platypus about ASU and USG rules, with sources</th><td>Fair use</td><td>Fair use</td></tr>
-          <tr><th scope="row">Playbook, ASU community library and your club's own tips</th><td class="yes" aria-label="Included">✓</td><td class="yes" aria-label="Included">✓</td></tr>
-          <tr><th scope="row">Five-step officer handover</th><td class="yes" aria-label="Included">✓</td><td class="yes" aria-label="Included">✓</td></tr>
-          <tr><th scope="row">Meeting time with calendar busy times</th><td class="yes" aria-label="Included">✓</td><td class="yes" aria-label="Included">✓</td></tr>
-          <tr><th scope="row">Cheers to thank your team</th><td class="yes" aria-label="Included">✓</td><td class="yes" aria-label="Included">✓</td></tr>
-          <tr><th scope="row">Full club backup download</th><td class="yes" aria-label="Included">✓</td><td class="yes" aria-label="Included">✓</td></tr>
-          <tr><th scope="row">Cancel within 30 days at no cost</th><td class="yes" aria-label="Included">✓</td><td class="yes" aria-label="Included">✓</td></tr>
-          <tr><th scope="row">Invoice to ASU 30 days after start, net 60</th><td class="yes" aria-label="Included">✓</td><td class="yes" aria-label="Included">✓</td></tr>
-        </tbody>
-      </table>
-    </div>
-  </section>
+  <p class="note">There is no free plan. Campus-wide license for a university or student government? <a href="#contact">Contact us</a>.</p>
 
   <section id="quote" aria-labelledby="quote-title">
     <h2 id="quote-title">Make a quote for your funding request</h2>
@@ -230,7 +208,10 @@ footer { color:var(--muted); font-size:13px; text-align:center; padding: 32px 0 
         <div class="field"><label for="q-club">Club name</label><input id="q-club" autocomplete="organization" placeholder="Your club" maxlength="80"></div>
         <div class="field"><label for="q-person">Prepared for</label><input id="q-person" autocomplete="name" placeholder="Officer name (optional)" maxlength="80"></div>
         <div class="field"><label for="q-plan">Plan</label>
-          <select id="q-plan"><option value="semester">Semester · 6 months</option><option value="year">Year · 12 months</option></select></div>
+          <select id="q-plan"><option value="semester">One semester · 6 months</option><option value="year" selected>One academic year · 12 months</option></select></div>
+        <div class="field" id="q-first-field"><label for="q-first">Semester</label>
+          <select id="q-first"><option value="first">Our club's first semester on Platypus</option><option value="later">A later semester</option></select>
+          <span class="hint" id="q-first-hint">The $139 promotion is for the first semester of clubs that start before July 1, 2027.</span></div>
         <div class="field"><label for="q-start">Start</label><input id="q-start" type="month"><span class="hint">Access starts on the first day of this month.</span></div>
         <div class="actions"><button type="button" class="btn btn-primary" id="q-print">Print or save as PDF</button></div>
       </form>
@@ -249,12 +230,15 @@ footer { color:var(--muted); font-size:13px; text-align:center; padding: 32px 0 
           <tbody><tr>
             <td><strong id="d-item"></strong><br><span id="d-period"></span><br>Unlimited officers and members.</td>
             <td class="num" id="d-qty"></td><td class="num" id="d-unit"></td><td class="num" id="d-amount"></td>
+          </tr><tr id="d-disc-row">
+            <td id="d-disc-label"></td>
+            <td class="num"></td><td class="num"></td><td class="num" id="d-disc"></td>
           </tr></tbody>
           <tfoot><tr><td colspan="3">Total (USD)</td><td class="num" id="d-total"></td></tr></tfoot>
         </table>
         <div class="terms">
-          <div><h4>Payment terms</h4><p>Invoice 30 days after the start date, due net 60</p></div>
-          <div><h4>Payment method</h4><p>Invoice to Arizona State University</p></div>
+          <div><h4>Payment terms</h4><p>Invoice 30 days after the start date, due 60 days after the invoice</p></div>
+          <div><h4>Payment method</h4><p>Invoice to Arizona State University. No card needed.</p></div>
           <div><h4>Billing period</h4><p id="d-billing"></p></div>
         </div>
         <ul class="doc-notes" id="d-notes"></ul>
@@ -266,13 +250,15 @@ footer { color:var(--muted); font-size:13px; text-align:center; padding: 32px 0 
   <section aria-labelledby="faq">
     <h2 id="faq">Questions</h2>
     <div class="faq">
+      <details><summary>Do we need a card or payment details?</summary><p>No. Nobody enters a card or any payment details, to sign up or later. We send the invoice to Arizona State University, and USG pays it from your club's funds.</p></details>
       <details><summary>Can we pay with USG funds?</summary><p>Yes, that is how most clubs pay. USG Tempe's spending rules list software or subscriptions an organization needs to operate as an operating expense. Attach the quote above to your request; USG decides each request.</p></details>
-      <details><summary>Who gets the invoice, and when is it due?</summary><p>Platypus Hub makes the invoice out to Arizona State University, as USG asks, and USG pays us directly. We send it 30 days after your start date, and payment is due 60 days after the invoice date. That is about 90 days from the start, which leaves time for your funding request to go through.</p></details>
-      <details><summary>What counts as a semester?</summary><p>Six months of access from your start month. The Year plan covers 12 months with one funding request for $269.</p></details>
+      <details><summary>Who gets the invoice, and when is it due?</summary><p>We make the invoice out to Arizona State University, as USG asks, and USG pays us directly. We send it 30 days after your start date, and it is due 60 days after that, about 90 days from your start. That leaves time for your funding request to go through.</p></details>
+      <details><summary>Why is One academic year cheaper?</summary><p>Two semesters at $149 cost $298. One academic year is $269, so your club saves $29 and files one funding request instead of two.</p></details>
+      <details><summary>How does the $139 semester promotion work?</summary><p>Clubs that start before July 1, 2027 pay $139 for their first semester. From the second semester, One semester is $149.</p></details>
       <details><summary>Do members or officers pay?</summary><p>No. The club pays one price, and every officer and member uses Platypus at no cost to them.</p></details>
-      <details><summary>Is there a free plan?</summary><p>No. Every club picks the Semester or Year plan. You can start right away and cancel within 30 days at no cost.</p></details>
-      <details><summary>Can we start before USG approves the request?</summary><p>Yes. Any club can start right away. Nothing is invoiced in the first 30 days, and the invoice that follows is due 60 days later.</p></details>
-      <details><summary>What if Platypus isn't right for us?</summary><p>Cancel within 30 days of your start date and you pay nothing. On either plan, the president can download a full club backup at any time.</p></details>
+      <details><summary>Is there a free plan?</summary><p>No. Every club picks One semester or One academic year. You can start today and cancel within 60 days at no cost.</p></details>
+      <details><summary>Can we start before USG approves the request?</summary><p>Yes. Start today. The invoice goes out on day 30 and is due 60 days later, and you can still cancel at no cost until day 60.</p></details>
+      <details><summary>What if Platypus isn't right for us?</summary><p>Cancel within 60 days of your start date and you pay nothing; we cancel the invoice. On either plan, the president can download a full club backup at any time.</p></details>
     </div>
   </section>
 
@@ -289,31 +275,60 @@ footer { color:var(--muted); font-size:13px; text-align:center; padding: 32px 0 
 (function () {
   // The one contact address on this page. Change it here.
   var CONTACT = "billing@platypushub.com"
+  // Prices (Juanxi, December 18, 2026). One semester: $149, or $139 for the first semester of clubs that start before July 1, 2027.
+  // One academic year: $269, shown against two semesters at $149 ($298).
+  var SEMESTER = 149, PROMO = 139, PROMO_END = new Date(2027, 6, 1), YEAR = 269
   var PLANS = {
-    semester: { name: "Platypus Semester plan", months: 6, price: 149, billing: "One semester (6 months)" },
-    year: { name: "Platypus Year plan", months: 12, price: 269, billing: "One year (12 months)" }
+    semester: { name: "Platypus · One semester", months: 6, billing: "One semester (6 months)" },
+    year: { name: "Platypus · One academic year", months: 12, billing: "One academic year (12 months)" }
   }
   var $ = function (id) { return document.getElementById(id) }
   var money = function (n) { return "$" + n.toLocaleString("en-US") + ".00" }
   var fmt = function (d) { return d.toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" }) }
   var month = function (d) { return d.toLocaleDateString("en-US", { year: "numeric", month: "long" }) }
+  var today = new Date()
+  var promoOpen = today < PROMO_END
 
   document.querySelectorAll("[data-contact]").forEach(function (a) { a.href = "mailto:" + CONTACT; a.textContent = CONTACT })
 
-  document.querySelectorAll("[data-plan]").forEach(function (a) { a.addEventListener("click", function () { $("q-plan").value = a.dataset.plan; render() }) })
+  // Plan switch: one price at a time.
+  var chosen = "year"
+  function showPlan() {
+    document.querySelectorAll("[data-choose]").forEach(function (b) { b.setAttribute("aria-pressed", String(b.dataset.choose === chosen)) })
+    if (chosen === "year") {
+      $("pp-price").textContent = "$" + YEAR; $("pp-was").textContent = "$" + SEMESTER * 2; $("pp-was").hidden = false
+      $("pp-per").textContent = "/ academic year"
+      $("pp-pill").textContent = "You save $" + (SEMESTER * 2 - YEAR) + " compared with two semesters"
+      $("pp-sub").textContent = "Two semesters at $" + SEMESTER + " would be $" + SEMESTER * 2 + ". One funding request covers the whole year."
+      $("pp-access").textContent = "12 months of access for the whole club"
+      $("pp-requests").textContent = "One USG funding request per year"
+    } else {
+      $("pp-price").textContent = "$" + (promoOpen ? PROMO : SEMESTER); $("pp-was").textContent = "$" + SEMESTER; $("pp-was").hidden = !promoOpen
+      $("pp-per").textContent = promoOpen ? "/ first semester" : "/ semester"
+      $("pp-pill").textContent = promoOpen ? "Promotion until July 1, 2027" : ""
+      $("pp-sub").textContent = promoOpen ? "The promotion is for your first semester only. From your second semester, One semester is $" + SEMESTER + "." : "One price for the whole club, every semester."
+      $("pp-access").textContent = "6 months of access for the whole club"
+      $("pp-requests").textContent = "One USG funding request per semester"
+    }
+  }
+  document.querySelectorAll("[data-choose]").forEach(function (b) { b.addEventListener("click", function () { chosen = b.dataset.choose; showPlan() }) })
+  $("pp-quote").addEventListener("click", function () { $("q-plan").value = chosen; render() })
 
   // Quote.
-  var today = new Date()
   var start = new Date(today.getFullYear(), today.getMonth() + 1, 1)
   $("q-start").value = start.getFullYear() + "-" + String(start.getMonth() + 1).padStart(2, "0")
   var pad = function (n) { return String(n).padStart(2, "0") }
   function render() {
-    var plan = PLANS[$("q-plan").value]
+    var key = $("q-plan").value, plan = PLANS[key]
     var club = $("q-club").value.trim(), person = $("q-person").value.trim()
     var parts = ($("q-start").value || "").split("-"), s = parts.length === 2 ? new Date(Number(parts[0]), Number(parts[1]) - 1, 1) : start
     var end = new Date(s.getFullYear(), s.getMonth() + plan.months, 0)
     var valid = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 60)
     var initials = (club || "CLUB").replace(/[^A-Za-z0-9 ]/g, "").split(/\s+/).filter(Boolean).map(function (w) { return w[0] }).join("").slice(0, 5).toUpperCase() || "CLUB"
+    $("q-first-field").hidden = key !== "semester" || !promoOpen
+    var promo = key === "semester" && $("q-first").value === "first" && s < PROMO_END
+    var qty = key === "year" ? 2 : 1, gross = SEMESTER * qty
+    var total = key === "year" ? YEAR : promo ? PROMO : SEMESTER
     $("d-no").textContent = "PQ-" + today.getFullYear() + pad(today.getMonth() + 1) + pad(today.getDate()) + "-" + initials
     $("d-date").textContent = fmt(today)
     $("d-valid").textContent = fmt(valid)
@@ -321,22 +336,29 @@ footer { color:var(--muted); font-size:13px; text-align:center; padding: 32px 0 
     $("d-person").textContent = person
     $("d-person-line").hidden = !person
     $("d-item").textContent = plan.name
-    $("d-period").textContent = "Access " + month(s) + " to " + month(end) + " (" + plan.months + " months)"
-    $("d-qty").textContent = "1"
-    $("d-unit").textContent = money(plan.price)
-    $("d-amount").textContent = money(plan.price)
-    $("d-total").textContent = money(plan.price)
+    $("d-period").textContent = "Access " + month(s) + " to " + month(end) + " (" + plan.months + " months" + (key === "year" ? ", 2 semesters" : "") + ")"
+    $("d-qty").textContent = String(qty)
+    $("d-unit").textContent = money(SEMESTER)
+    $("d-amount").textContent = money(gross)
+    $("d-disc-row").hidden = total === gross
+    $("d-disc-label").textContent = key === "year" ? "Academic year price" : "Promotion: first semester, for clubs that start before July 1, 2027"
+    $("d-disc").textContent = "-" + money(gross - total)
+    $("d-total").textContent = money(total)
     $("d-billing").textContent = plan.billing
     var invoice = new Date(s.getFullYear(), s.getMonth(), s.getDate() + 30)
     var due = new Date(invoice.getFullYear(), invoice.getMonth(), invoice.getDate() + 60)
+    var lastCancel = new Date(s.getFullYear(), s.getMonth(), s.getDate() + 60)
     var notes = ["Includes every Platypus feature for every officer and member.",
-      "The club may cancel within 30 days of the start date at no charge.",
-      "Invoice to Arizona State University on " + fmt(invoice) + ", payment due " + fmt(due) + " (net 60)."]
+      "No card or payment details needed.",
+      "The club may cancel at no charge until " + fmt(lastCancel) + " (60 days after the start date); the invoice is then canceled.",
+      "Invoice to Arizona State University on " + fmt(invoice) + ", payment due " + fmt(due) + " (60 days after the invoice)."]
+    if (promo) notes.push("From the club's second semester, One semester is $" + SEMESTER + ".")
     var list = $("d-notes"); list.textContent = ""
     notes.forEach(function (n) { var li = document.createElement("li"); li.textContent = n; list.appendChild(li) })
   }
-  ;["q-club", "q-person", "q-plan", "q-start"].forEach(function (id) { $(id).addEventListener("input", render); $(id).addEventListener("change", render) })
+  ;["q-club", "q-person", "q-plan", "q-first", "q-start"].forEach(function (id) { $(id).addEventListener("input", render); $(id).addEventListener("change", render) })
   $("q-print").addEventListener("click", function () { window.print() })
+  showPlan()
   render()
 })()
 </script>
