@@ -148,7 +148,7 @@ footer { color:var(--muted); font-size:13px; text-align:center; padding: 32px 0 
     <p>Pick a semester or a full year. Start right away and cancel within 30 days at no cost. After that we invoice Arizona State University with 60-day payment terms, so you can add Platypus to your USG funding request.</p>
   </div>
 
-  <p class="founding">Founding offer: the first 10 clubs pay the founding price, locked through Spring 2028.</p>
+  <p class="founding">Founding offer: the first 10 clubs on the Semester plan pay $99 instead of $149, locked through Spring 2028.</p>
   <div class="plans">
     <article class="plan" aria-labelledby="p-semester">
       <h2 id="p-semester">Semester</h2>
@@ -174,8 +174,8 @@ footer { color:var(--muted); font-size:13px; text-align:center; padding: 32px 0 
       <span class="badge">Best value · one funding request</span>
       <h2 id="p-year">Year</h2>
       <p class="for">Twelve months of Platypus, requested once.</p>
-      <div class="price"><b>$179</b><s>$269</s><span>/ year</span></div>
-      <p class="sub">Founding price for the first 10 clubs. Regular price $269, less than two semesters.</p>
+      <div class="price"><b>$269</b><span>/ year</span></div>
+      <p class="sub">Less than two semesters at the regular price ($298).</p>
       <a class="btn btn-primary" href="#quote" data-plan="year">Get a quote</a>
       <ul>
         <li>Cancel within 30 days and pay nothing</li>
@@ -187,7 +187,6 @@ footer { color:var(--muted); font-size:13px; text-align:center; padding: 32px 0 
         <li>Meeting time that reads calendar busy times</li>
         <li>Cheers to thank your team</li>
         <li>Full club backup download</li>
-        <li>Founding clubs: setup with the founder, we import your members and build your first event together</li>
       </ul>
     </article>
   </div>
@@ -211,7 +210,7 @@ footer { color:var(--muted); font-size:13px; text-align:center; padding: 32px 0 
         <thead><tr><th scope="col">Plan</th><th scope="col">Semester</th><th scope="col">Year</th></tr></thead>
         <tbody>
           <tr><th scope="row">Access</th><td>6 months</td><td>12 months</td></tr>
-          <tr><th scope="row">Founding price, first 10 clubs, locked through Spring 2028</th><td>$99</td><td>$179</td></tr>
+          <tr><th scope="row">Founding price, first 10 clubs, locked through Spring 2028</th><td>$99</td><td class="no" aria-label="Not offered">—</td></tr>
           <tr><th scope="row">Regular price</th><td>$149</td><td>$269</td></tr>
           <tr><th scope="row">Funding requests to file</th><td>One per semester</td><td>One per year</td></tr>
           <tr class="group"><th colspan="3" scope="colgroup">Included in both</th></tr>
@@ -223,7 +222,7 @@ footer { color:var(--muted); font-size:13px; text-align:center; padding: 32px 0 
           <tr><th scope="row">Meeting time with calendar busy times</th><td class="yes" aria-label="Included">✓</td><td class="yes" aria-label="Included">✓</td></tr>
           <tr><th scope="row">Cheers to thank your team</th><td class="yes" aria-label="Included">✓</td><td class="yes" aria-label="Included">✓</td></tr>
           <tr><th scope="row">Full club backup download</th><td class="yes" aria-label="Included">✓</td><td class="yes" aria-label="Included">✓</td></tr>
-          <tr><th scope="row">Setup with the founder</th><td>Founding clubs</td><td>Founding clubs</td></tr>
+          <tr><th scope="row">Setup with the founder</th><td>Founding clubs</td><td class="no" aria-label="Not included">—</td></tr>
           <tr><th scope="row">Cancel within 30 days at no cost</th><td class="yes" aria-label="Included">✓</td><td class="yes" aria-label="Included">✓</td></tr>
           <tr><th scope="row">Invoice to ASU 30 days after start, net 60</th><td class="yes" aria-label="Included">✓</td><td class="yes" aria-label="Included">✓</td></tr>
         </tbody>
@@ -241,7 +240,7 @@ footer { color:var(--muted); font-size:13px; text-align:center; padding: 32px 0 
         <div class="field"><label for="q-plan">Plan</label>
           <select id="q-plan"><option value="semester">Semester · 6 months</option><option value="year">Year · 12 months</option></select></div>
         <div class="field"><label for="q-rate">Price</label>
-          <select id="q-rate"><option value="founding">Founding club price (first 10 clubs)</option><option value="regular">Regular price</option></select></div>
+          <select id="q-rate"><option value="founding">Founding club price (first 10 clubs)</option><option value="regular">Regular price</option></select><span class="hint">The founding price is for the Semester plan only.</span></div>
         <div class="field"><label for="q-start">Start</label><input id="q-start" type="month"><span class="hint">Access starts on the first day of this month.</span></div>
         <div class="actions"><button type="button" class="btn btn-primary" id="q-print">Print or save as PDF</button></div>
       </form>
@@ -261,7 +260,7 @@ footer { color:var(--muted); font-size:13px; text-align:center; padding: 32px 0 
             <td><strong id="d-item"></strong><br><span id="d-period"></span><br>Unlimited officers and members.</td>
             <td class="num" id="d-qty"></td><td class="num" id="d-unit"></td><td class="num" id="d-amount"></td>
           </tr><tr id="d-disc-row">
-            <td>Founding club discount<br>First 10 clubs, locked through Spring 2028</td>
+            <td>Founding club discount<br>First 10 clubs on the Semester plan, locked through Spring 2028</td>
             <td class="num"></td><td class="num"></td><td class="num" id="d-disc"></td>
           </tr></tbody>
           <tfoot><tr><td colspan="3">Total (USD)</td><td class="num" id="d-total"></td></tr></tfoot>
@@ -282,12 +281,12 @@ footer { color:var(--muted); font-size:13px; text-align:center; padding: 32px 0 
     <div class="faq">
       <details><summary>Can we pay with USG funds?</summary><p>Yes, that is how most clubs pay. USG Tempe's spending rules list software or subscriptions an organization needs to operate as an operating expense. Attach the quote above to your request; USG decides each request.</p></details>
       <details><summary>Who gets the invoice, and when is it due?</summary><p>Platypus Hub makes the invoice out to Arizona State University, as USG asks, and USG pays us directly. We send it 30 days after your start date, and payment is due 60 days after the invoice date. That is about 90 days from the start, which leaves time for your funding request to go through.</p></details>
-      <details><summary>What counts as a semester?</summary><p>Six months of access from your start month. The Year plan covers 12 months with one funding request and costs less than two semesters.</p></details>
+      <details><summary>What counts as a semester?</summary><p>Six months of access from your start month. The Year plan covers 12 months with one funding request for $269.</p></details>
       <details><summary>Do members or officers pay?</summary><p>No. The club pays one price, and every officer and member uses Platypus at no cost to them.</p></details>
       <details><summary>Is there a free plan?</summary><p>No. Every club picks the Semester or Year plan. You can start right away and cancel within 30 days at no cost.</p></details>
       <details><summary>Can we start before USG approves the request?</summary><p>Yes. Any club can start right away. Nothing is invoiced in the first 30 days, and the invoice that follows is due 60 days later.</p></details>
       <details><summary>What if Platypus isn't right for us?</summary><p>Cancel within 30 days of your start date and you pay nothing. On either plan, the president can download a full club backup at any time.</p></details>
-      <details><summary>What happens to the founding rate later?</summary><p>The first 10 paying clubs keep the founding price ($99 per semester or $179 per year) through Spring 2028, even after the regular price applies to new clubs.</p></details>
+      <details><summary>What happens to the founding rate later?</summary><p>The first 10 paying clubs keep $99 per semester through Spring 2028, even after the regular price applies to new clubs.</p></details>
     </div>
   </section>
 
@@ -306,7 +305,7 @@ footer { color:var(--muted); font-size:13px; text-align:center; padding: 32px 0 
   var CONTACT = "billing@platypushub.com"
   var PLANS = {
     semester: { name: "Platypus Semester plan", months: 6, regular: 149, founding: 99, billing: "One semester (6 months)" },
-    year: { name: "Platypus Year plan", months: 12, regular: 269, founding: 179, billing: "One year (12 months)" }
+    year: { name: "Platypus Year plan", months: 12, regular: 269, founding: null, billing: "One year (12 months)" }
   }
   var $ = function (id) { return document.getElementById(id) }
   var money = function (n) { return "$" + n.toLocaleString("en-US") + ".00" }
@@ -315,7 +314,7 @@ footer { color:var(--muted); font-size:13px; text-align:center; padding: 32px 0 
 
   document.querySelectorAll("[data-contact]").forEach(function (a) { a.href = "mailto:" + CONTACT; a.textContent = CONTACT })
 
-  document.querySelectorAll("[data-plan]").forEach(function (a) { a.addEventListener("click", function () { $("q-plan").value = a.dataset.plan; render() }) })
+  document.querySelectorAll("[data-plan]").forEach(function (a) { a.addEventListener("click", function () { $("q-plan").value = a.dataset.plan; if (PLANS[a.dataset.plan].founding !== null) $("q-rate").value = "founding"; render() }) })
 
   // Quote.
   var today = new Date()
@@ -323,7 +322,10 @@ footer { color:var(--muted); font-size:13px; text-align:center; padding: 32px 0 
   $("q-start").value = start.getFullYear() + "-" + String(start.getMonth() + 1).padStart(2, "0")
   var pad = function (n) { return String(n).padStart(2, "0") }
   function render() {
-    var plan = PLANS[$("q-plan").value], founding = $("q-rate").value === "founding"
+    var plan = PLANS[$("q-plan").value]
+    $("q-rate").disabled = plan.founding === null
+    if (plan.founding === null) $("q-rate").value = "regular"
+    var founding = plan.founding !== null && $("q-rate").value === "founding"
     var club = $("q-club").value.trim(), person = $("q-person").value.trim()
     var parts = ($("q-start").value || "").split("-"), s = parts.length === 2 ? new Date(Number(parts[0]), Number(parts[1]) - 1, 1) : start
     var end = new Date(s.getFullYear(), s.getMonth() + plan.months, 0)
