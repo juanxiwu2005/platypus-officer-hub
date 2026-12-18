@@ -98,5 +98,15 @@
 .server-agree label { font-size: var(--fs-sm); color: var(--ink); line-height: 1.45; }
 .server-agree .server-field-err { grid-column: 2; }
 .server-policy-link { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+/* Sign-in, sign-up and Get started with the demo card: a pair. At laptop widths the card stands beside the panel at its top edge,
+   so it is seen without scrolling and covers nothing; below 900px it stacks under the panel as before. */
+.server-pair { width: 100%; display: grid; gap: var(--s6); justify-items: center; }
+@media (min-width: 900px) {
+  .server-auth-demo { padding-top: calc(var(--s7) * 2); align-content: start; }
+  .server-pair { grid-template-columns: minmax(0, 420px) 280px; justify-content: center; align-items: start; gap: var(--s7); }
+  .server-pair .server-demo { max-width: 280px; flex-direction: column; align-items: stretch; text-align: left; position: sticky; top: var(--s7); }
+  .server-pair .server-demo-go { justify-content: center; }
+}
+@media (min-width: 900px) and (min-height: 900px) { .server-auth-demo { align-content: center; } }
 @media (max-width: 600px) { .server-demo { flex-wrap: wrap; } .server-demo-go { width: 100%; justify-content: center; } }
 @media (prefers-reduced-motion: reduce) { .server-demo { transition: none; } .server-demo:active { transform: none; } }

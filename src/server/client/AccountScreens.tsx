@@ -18,13 +18,15 @@ export function AuthLayout({ title, children, below, wide = false, demo = false 
   useEffect(() => {
     if (!panel.current?.contains(document.activeElement)) heading.current?.focus({ preventScroll: true })
   }, [title])
-  return <div className="server-auth">
-    <main id="main" ref={panel} className={`server-panel ctl-lg${wide ? " server-panel-wide" : ""}`} aria-labelledby="server-title">
-      <div className="server-mark"><Logo /><span>{c.brand}</span></div>
-      <h1 id="server-title" className="server-title" ref={heading} tabIndex={-1}>{title}</h1>
-      {children}
-    </main>
-    {demo && <DemoInvite />}
+  const main = <main id="main" ref={panel} className={`server-panel ctl-lg${wide ? " server-panel-wide" : ""}`} aria-labelledby="server-title">
+    <div className="server-mark"><Logo /><span>{c.brand}</span></div>
+    <h1 id="server-title" className="server-title" ref={heading} tabIndex={-1}>{title}</h1>
+    {children}
+  </main>
+  // With the demo card, laptop-width screens place it beside the panel, at the top, so it shows without scrolling and never
+  // covers the form (Juanxi 2026-12-18: on sign-up it sat below the fold). Narrow screens keep it under the panel.
+  return <div className={`server-auth${demo ? " server-auth-demo" : ""}`}>
+    {demo ? <div className="server-pair">{main}<DemoInvite /></div> : main}
     {below && <div className="server-below">{below}</div>}
     <footer className="server-footer">{c.footer} · <PolicyLink testId="privacy-footer">{c.privacy}</PolicyLink> · <a href={PRICING_PATH} className="server-policy-link" data-testid="pricing-footer">{c.pricing}</a></footer>
   </div>
