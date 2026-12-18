@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { aiAccess, resetAccountLimit } from "../../netlify/lib/aiAccess.mts"
-import { DEMO_HEADER, DEMO_LIMITS, DemoLimitReached, demoLimit, demoVisitor, memoryCountStore } from "../../netlify/lib/demoAccess.mts"
+import { COUNT_STORE_TIMEOUT_MS, DEMO_HEADER, DEMO_LIMITS, DemoLimitReached, demoLimit, demoVisitor, memoryCountStore } from "../../netlify/lib/demoAccess.mts"
 import { AccessDenied } from "../../netlify/lib/http.mts"
 
 // The public demo (/demo/): AI calls are counted per visitor on the server, with an address cap and a site-wide daily cap.
@@ -80,5 +80,17 @@ describe("aiAccess with the demo header", () => {
 
   it("without the header, a server build still asks for a sign-in", async () => {
     await expect(aiAccess(req(null), "club", { demoStore: memoryCountStore() })).rejects.toBeInstanceOf(AccessDenied)
+  })
+})
+
+describe("demo counter store", () => {
+  it("falls back to memory when the store does not answer in time", async () => {
+    vi.useFakeTimers()
+    try {
+      const never = { read: () => new Promise<unknown>(() => {}), write: () => new Promise<void>(() => {}) }
+      const done = demoLimit(req(), VISITOR, { env: noEnv, store: never, now: START })
+      await vi.advanceTimersByTimeAsync(COUNT_STORE_TIMEOUT_MS * 2 + 100)
+      await expect(done).resolves.toBeUndefined()
+    } finally { vi.useRealTimers() }
   })
 })

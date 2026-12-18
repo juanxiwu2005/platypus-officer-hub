@@ -37,9 +37,10 @@ export const serverCopy = {
   privacy: "Privacy Policy",
   pricing: "Pricing",
   demo: {
-    lead: "Just looking?",
-    link: "Try the demo club",
-    note: "No account needed. Nothing is saved.",
+    title: "Try the demo club",
+    note: "Play president of a made-up club first. No account needed, and nothing is saved.",
+    action: "Open demo",
+    newTab: "(opens in a new tab)",
   },
   policyUpdate: {
     title: "Our Privacy Policy changed",

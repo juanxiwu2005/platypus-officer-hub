@@ -4,6 +4,7 @@ import { STANDARD_WORKFLOW_TEMPLATE_ID } from "../data/workflowTemplates"
 import { boardItems } from "../reminders/board"
 import { digestCentre, reminderCentre } from "../reminders/centre"
 import { DEMO_INCOMING_NAME, publicDemoSeed } from "./publicSeed"
+import { aiSnapshot, demoSnapshot } from "../lib/aiContext"
 import { installMemoryStorage, MemoryStorage, VISITOR_KEY, visitorId } from "./memoryStorage"
 
 // The public demo club (Juanxi 2026-12-18): a small, fictional club the visitor runs as president.
@@ -60,5 +61,26 @@ describe("demo storage", () => {
     win.localStorage.setItem("platypus.v1.demo", "{}")
     expect(real.getItem("platypus.v1.demo")).toBeNull()
     expect(visitorId(real)).toBe(visitor)
+  })
+})
+
+describe("demo Ask snapshot", () => {
+  it("is small enough for the model to answer in time and keeps the tasks that need attention", () => {
+    const full = aiSnapshot(publicDemoSeed())
+    const trimmed = demoSnapshot(full) as typeof full
+    expect(JSON.stringify(full).length).toBeGreaterThan(50_000)
+    expect(JSON.stringify(trimmed).length).toBeLessThan(30_000)
+    const kept = new Set(trimmed.tasks.map(t => t.id))
+    for (const t of full.tasks) {
+      if (t.status !== "accepted" && t.status !== "done") expect(kept.has(t.id)).toBe(true)
+      if ("overdue" in t && t.overdue) expect(kept.has(t.id)).toBe(true)
+    }
+    expect(trimmed.events).toEqual(full.events)
+    expect(trimmed.people).toEqual(full.people)
+  })
+
+  it("leaves data without a date or task list as it is", () => {
+    expect(demoSnapshot({ club: { name: "x" } })).toEqual({ club: { name: "x" } })
+    expect(demoSnapshot(null)).toEqual({})
   })
 })
