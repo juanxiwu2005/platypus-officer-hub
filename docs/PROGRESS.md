@@ -1,3 +1,5 @@
+> **December 18, 2026 (UTC) · Claude · Pricing: one Semester plan and a Year plan.** Juanxi said $99 is the first-10-clubs discount on the $149 plan, not a second plan, and asked for a yearly option. The page now has Semester ($149, founding $99) and Year ($269, founding $179; prices to confirm), both with the regular price struck through. The quote shows the regular price and a founding discount line.
+
 > **December 18, 2026 (UTC) · Claude · Public addresses are @platypushub.com only.** Juanxi asked that no personal address appear anywhere on the site. The pricing page and quote now show `billing@platypushub.com`; the Privacy Policy already uses `privacy@platypushub.com`. A search of `src`, `public`, `netlify` and `supabase` found no other personal address shown to visitors.
 
 > **December 18, 2026 (UTC) · Claude · Pricing: no free plan, 30-day cancel.** Juanxi dropped the Free plan. Both paid plans now say a club can cancel within 30 days of its start at no cost, the invoice to ASU goes out on day 30 and is due net 60. Quotes are valid 60 days and list the invoice and due dates. Details: `docs/handoff/pricing-page.md`.
