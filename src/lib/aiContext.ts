@@ -83,6 +83,31 @@ export function formSnapshot(data: unknown): Record<string, unknown> {
   return Object.fromEntries(FORM_KEYS.filter(k => k in d).map(k => [k, d[k]]))
 }
 
+/**
+ * The public demo club's snapshot for Ask, trimmed so ASU AIR can answer inside the time budget. Production 2026-12-18:
+ * the demo club's full snapshot was about 68,000 characters (163 tasks, most of them accepted steps months away), and
+ * /api/chat ran out of time on every question. This keeps every open task that needs attention (anything not simply
+ * accepted), accepted tasks that start within DEMO_TASK_DAYS days or are overdue, and tasks done in the last 30 days:
+ * about 23,000 characters. Applied on the server to the demo only; a member's club is sent as it is.
+ */
+export const DEMO_TASK_DAYS = 21
+export function demoSnapshot(data: unknown): Record<string, unknown> {
+  const d = data && typeof data === "object" && !Array.isArray(data) ? data as Record<string, unknown> : {}
+  const today = typeof d.today === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d.today) ? d.today : null
+  if (!today || !Array.isArray(d.tasks)) return d
+  const shift = (days: number) => new Date(Date.parse(`${today}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10)
+  const soon = shift(DEMO_TASK_DAYS), monthAgo = shift(-30)
+  const text = (v: unknown) => typeof v === "string" ? v : ""
+  const tasks = d.tasks.filter(t => {
+    if (!t || typeof t !== "object") return false
+    const task = t as Record<string, unknown>
+    if (task.status === "done") return text(task.completedOn) >= monthAgo
+    if (task.status !== "accepted") return true
+    return task.overdue === true || (!!text(task.startBy) && text(task.startBy) <= soon)
+  })
+  return { ...d, tasks }
+}
+
 /** Every date the app itself knows. Only these may appear in the assistant's words. */
 export function knownDates(value: unknown, out = new Set<string>()): Set<string> {
   if (typeof value === "string") { for (const m of value.matchAll(/\b\d{4}-\d{2}-\d{2}\b/g)) out.add(m[0]) }

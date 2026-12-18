@@ -67,9 +67,17 @@ function blobStore(): CountStore {
 /** Reads and writes that fail (Blobs not configured) use this instance's memory instead, so the demo never breaks for lack of a counter. */
 function safe(store: CountStore): CountStore {
   return {
-    read: key => store.read(key).catch(() => fallback.read(key)),
-    write: (key, value) => store.write(key, value).catch(() => fallback.write(key, value)),
+    read: key => inTime(store.read(key)).catch(() => fallback.read(key)),
+    write: (key, value) => inTime(store.write(key, value)).catch(() => fallback.write(key, value)),
   }
+}
+
+/** A counter read or write that takes longer than this uses the fallback, so a slow store never eats the AI's time budget. */
+export const COUNT_STORE_TIMEOUT_MS = 1_500
+function inTime<T>(work: Promise<T>): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const late = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error("count store timed out")), COUNT_STORE_TIMEOUT_MS) })
+  return Promise.race([work, late]).finally(() => clearTimeout(timer))
 }
 
 type Env = (name: string) => string | undefined

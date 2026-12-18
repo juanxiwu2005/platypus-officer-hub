@@ -5,7 +5,7 @@ import { commandContext, parseCommand } from "../../src/lib/commands.ts"
 import { chatSystemFor, datesIn, sanitizeCards } from "../../src/lib/chatCards.ts"
 import { RULES } from "../../src/data/rules.ts"
 import { SHARED_POOL } from "../../src/data/sharedPool.ts"
-import { aiSnapshot, formSnapshot, knownDates } from "../../src/lib/aiContext.ts"
+import { aiSnapshot, demoSnapshot, formSnapshot, knownDates } from "../../src/lib/aiContext.ts"
 import { cleanData, contextFrom } from "../lib/clean.mts"
 import { cleanPlaybookAsk } from "../../src/lib/playbookAskWire.ts"
 import { playbookContextById } from "../../src/lib/playbookAskMatch.ts"
@@ -56,7 +56,8 @@ export default async (req: Request) => {
     // "form": the browser already shows the new event/task form and only wants it filled in from the message.
     // The model then needs the club, roles, people and events, not every task, the shared pool or the rule text.
     const club = cleanData(server ? aiSnapshot(server) : demo ? body.data : null)
-    const data = formOnly ? formSnapshot(club) : club
+    // The public demo club is large (four full General events); its snapshot is trimmed so the model can answer in time.
+    const data = formOnly ? formSnapshot(club) : demo ? demoSnapshot(club) : club
     const allowedDates = knownDates(data)
     const history = (!publicOnly && Array.isArray(body.history) ? body.history : []).slice(-6).map(h => ({ role: h?.role === "assistant" ? "assistant" : "user", text: str(h?.text, 400) })).filter(h => h.text)
     const community = mergeCommunity(!formOnly && !demo ? await approvedCommunity() : [])

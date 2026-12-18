@@ -24,18 +24,25 @@ export function AuthLayout({ title, children, below, wide = false, demo = false 
       <h1 id="server-title" className="server-title" ref={heading} tabIndex={-1}>{title}</h1>
       {children}
     </main>
-    {below && <div className="server-below">{below}</div>}
     {demo && <DemoInvite />}
+    {below && <div className="server-below">{below}</div>}
     <footer className="server-footer">{c.footer} · <PolicyLink testId="privacy-footer">{c.privacy}</PolicyLink> · <a href={PRICING_PATH} className="server-policy-link" data-testid="pricing-footer">{c.pricing}</a></footer>
   </div>
 }
 
-/** Sign-in and sign-up only: a way to look around a fictional club first, in a new tab so a half-filled form is kept. */
-const DemoInvite = () => <div className="server-demo" data-testid="try-demo">
-  <span>{c.demo.lead}</span>
-  <a href={DEMO_PATH} target="_blank" rel="noopener" className="btn server-demo-link" data-testid="try-demo-link">{c.demo.link}</a>
-  <span className="server-hint">{c.demo.note}</span>
-</div>
+/**
+ * Sign-in, sign-up and Get started: one large card that opens the fictional demo club (Juanxi 2026-12-18: "a prominent Demo button,
+ * one click to the demo"). It opens in a new tab so a half-filled form is kept.
+ */
+const DemoInvite = () => <a href={DEMO_PATH} target="_blank" rel="noopener" className="server-demo" data-testid="try-demo-link">
+  <svg className="server-demo-icon" viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" strokeWidth="1.8" /><path d="M10 8.5v7l5.5-3.5z" fill="currentColor" /></svg>
+  <span className="server-demo-text" data-testid="try-demo">
+    <strong>{c.demo.title}</strong>
+    <span className="server-hint">{c.demo.note}</span>
+  </span>
+  <span className="btn btn-primary server-demo-go" aria-hidden="true">{c.demo.action}</span>
+  <span className="sr-only">{c.demo.newTab}</span>
+</a>
 
 function Field({ label, error, hint, ...input }: { label: string; error?: string | null; hint?: string } & InputHTMLAttributes<HTMLInputElement>) {
   const id = useId()
@@ -287,7 +294,7 @@ export function StartChoice({ email, onCreate, onJoin, onSignOut }: { email: str
     if (!invite) { setError(c.start.badInvite); return }
     onJoin(invite)
   }
-  return <AuthLayout title={c.start.title} below={<SignedInAs email={email} onSignOut={onSignOut} />}>
+  return <AuthLayout title={c.start.title} demo below={<SignedInAs email={email} onSignOut={onSignOut} />}>
     <p className="server-nocard" data-testid="start-no-card">{c.start.noCard} <a href={PRICING_PATH} className="server-policy-link">{c.pricing}</a></p>
     {!joining ? <div className="server-choices" data-testid="start-choice">
       <button type="button" className="server-choice" onClick={onCreate} data-testid="choose-create"><ChoiceIcon kind="create" /><span>{c.start.create}</span></button>

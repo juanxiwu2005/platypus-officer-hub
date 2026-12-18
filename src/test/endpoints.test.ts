@@ -6,7 +6,7 @@ import chatFn from "../../netlify/functions/chat.mts"
 import { resetRateLimit } from "../../netlify/lib/http.mts"
 import { seedDemo } from "../data/seed"
 import { commandContext } from "../lib/commands"
-import { aiSnapshot } from "../lib/aiContext"
+import { aiSnapshot, demoSnapshot } from "../lib/aiContext"
 
 const state = seedDemo()
 const request = (body: unknown, path = "/api/command") => new Request("https://example.org" + path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) })
@@ -46,7 +46,9 @@ describe("server endpoint contract", () => {
     const usg = state.nodes.find(n => n.id === "e-night:usg")!
     const r = await (await chatFn(request({ message: "What should I focus on?", context: commandContext(state), data }, "/api/chat"))).json()
     const sent = JSON.parse(chat.mock.calls[0][0].user)
-    expect(sent.clubData.tasks.length).toBe(state.nodes.length)
+    // Without a signed-in member the request is the demo, whose tasks are trimmed to the ones that need attention (demoSnapshot).
+    expect(sent.clubData.tasks.length).toBe((demoSnapshot(data).tasks as unknown[]).length)
+    expect(sent.clubData.tasks.length).toBeGreaterThan(0)
     expect(sent.sharedPool.approvalTimes.length).toBeGreaterThan(0)
     expect(JSON.stringify(sent)).not.toMatch(/sk-should-not-pass|demoLinkKey|dataUrl/)
     expect(chat.mock.calls[0][0].system).toMatch(/ONE short question/)
