@@ -44,6 +44,8 @@
 }
 .server-link:hover { text-decoration: underline; text-underline-offset: 3px; }
 .server-below { font-size: var(--fs-md); color: var(--muted); text-align: center; display: flex; flex-wrap: wrap; justify-content: center; align-items: baseline; gap: var(--s2) var(--s3); }
+.server-demo { font-size: var(--fs-md); color: var(--muted); text-align: center; display: grid; justify-items: center; gap: var(--s2); }
+.server-demo-link { text-decoration: none; }
 .server-email { overflow-wrap: anywhere; }
 .server-footer { font-size: var(--fs-xs); color: var(--muted); text-align: center; }
 

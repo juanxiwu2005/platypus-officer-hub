@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState, type FormEvent, type InputHTMLAttri
 import { Logo } from "../../components/icons"
 import type { SeatsResponse } from "../contract"
 import type { Auth } from "./auth"
-import { PRICING_PATH, PRIVACY_PATH, policyAcceptance } from "./consent"
+import { DEMO_PATH, PRICING_PATH, PRIVACY_PATH, policyAcceptance } from "./consent"
 import { fill, serverCopy as c } from "./copy"
 import { parseInvite, passwordProblems, validEmail, type Invite } from "./forms"
 
@@ -11,7 +11,7 @@ import { parseInvite, passwordProblems, validEmail, type Invite } from "./forms"
  * fields, one primary button and quiet secondary links. Every screen of this file uses AuthLayout.
  */
 
-export function AuthLayout({ title, children, below, wide = false }: { title: string; children?: ReactNode; below?: ReactNode; wide?: boolean }) {
+export function AuthLayout({ title, children, below, wide = false, demo = false }: { title: string; children?: ReactNode; below?: ReactNode; wide?: boolean; demo?: boolean }) {
   const heading = useRef<HTMLHeadingElement>(null)
   const panel = useRef<HTMLElement>(null)
   // A new screen without an autofocused field moves focus to its title, so keyboard and screen-reader users start at the top.
@@ -25,9 +25,17 @@ export function AuthLayout({ title, children, below, wide = false }: { title: st
       {children}
     </main>
     {below && <div className="server-below">{below}</div>}
+    {demo && <DemoInvite />}
     <footer className="server-footer">{c.footer} · <PolicyLink testId="privacy-footer">{c.privacy}</PolicyLink> · <a href={PRICING_PATH} className="server-policy-link" data-testid="pricing-footer">{c.pricing}</a></footer>
   </div>
 }
+
+/** Sign-in and sign-up only: a way to look around a fictional club first, in a new tab so a half-filled form is kept. */
+const DemoInvite = () => <div className="server-demo" data-testid="try-demo">
+  <span>{c.demo.lead}</span>
+  <a href={DEMO_PATH} target="_blank" rel="noopener" className="btn server-demo-link" data-testid="try-demo-link">{c.demo.link}</a>
+  <span className="server-hint">{c.demo.note}</span>
+</div>
 
 function Field({ label, error, hint, ...input }: { label: string; error?: string | null; hint?: string } & InputHTMLAttributes<HTMLInputElement>) {
   const id = useId()
@@ -145,7 +153,7 @@ export function AccountFlow({ auth, error, initial = "signin", context, onSigned
   const emailField = <Field label={c.email} name="email" type="email" {...(view === "signin" ? { defaultValue: email } : { value: email })} autoComplete="username" autoFocus required error={fieldErrors.email} onChange={e => { setEmail(e.target.value); setFieldErrors(f => ({ ...f, email: undefined })) }} />
   const ctx = context ? <div className="server-context">{context}</div> : null
 
-  if (view === "signup") return <AuthLayout title={c.signUp.title} below={<>{c.signUp.haveAccount} <Quiet onClick={() => go("signin")} testId="to-sign-in">{c.signUp.signIn}</Quiet></>}>
+  if (view === "signup") return <AuthLayout title={c.signUp.title} demo below={<>{c.signUp.haveAccount} <Quiet onClick={() => go("signin")} testId="to-sign-in">{c.signUp.signIn}</Quiet></>}>
     {ctx}
     <p className="server-nocard" data-testid="signup-no-card">{c.signUp.noCard}</p>
     <form noValidate onSubmit={signUp} className="server-form" data-testid="sign-up">
@@ -199,7 +207,7 @@ export function AccountFlow({ auth, error, initial = "signin", context, onSigned
     <div className="server-links"><Quiet onClick={() => go("signin")}>{c.link.password}</Quiet></div>
   </AuthLayout>
 
-  return <AuthLayout title={c.signIn.title} below={<>{c.signIn.noAccount} <Quiet onClick={() => go("signup")} testId="to-sign-up">{c.signIn.create}</Quiet></>}>
+  return <AuthLayout title={c.signIn.title} demo below={<>{c.signIn.noAccount} <Quiet onClick={() => go("signup")} testId="to-sign-up">{c.signIn.create}</Quiet></>}>
     {ctx}
     <form key="password-sign-in" noValidate onSubmit={signIn} className="server-form" data-testid="sign-in-password">
       {emailField}

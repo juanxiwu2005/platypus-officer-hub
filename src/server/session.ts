@@ -54,8 +54,13 @@ export interface ServerSession {
 export const ServerSessionContext = createContext<ServerSession | null>(null)
 export const useServerSession = (): ServerSession | null => useContext(ServerSessionContext)
 
-/** Whether this build runs on the server: VITE_PLATYPUS_SERVER=on, set per Netlify deploy context. */
-export const serverBuild = (): boolean => (import.meta as unknown as { env?: Record<string, string | undefined> }).env?.VITE_PLATYPUS_SERVER === "on"
+let publicDemo = false
+/** The public demo (/demo/) is the browser demo in every build: it marks itself before the app loads (src/demo/main.tsx). */
+export function markPublicDemo() { publicDemo = true }
+/** True on the public demo page (demo/index.html), which keeps its club in browser memory and sends only AI questions. */
+export const publicDemoBuild = (): boolean => publicDemo
+/** Whether this build runs on the server: VITE_PLATYPUS_SERVER=on, set per Netlify deploy context, except in the public demo. */
+export const serverBuild = (): boolean => !publicDemo && (import.meta as unknown as { env?: Record<string, string | undefined> }).env?.VITE_PLATYPUS_SERVER === "on"
 
 /**
  * Whether choosing "Platypus sends automatically" really sends email here. The demo build keeps its simulated automatic mode;

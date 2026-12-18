@@ -73,6 +73,13 @@ async function authHeader(): Promise<Record<string, string>> {
 }
 
 /**
+ * The public demo (/demo/, src/demo/main.tsx): its visitor id, sent with every /api call so the server can count the demo's AI calls
+ * (netlify/lib/demoAccess.mts). Null everywhere else.
+ */
+let demoVisitorId: string | null = null
+export function setDemoVisitor(id: string | null) { demoVisitorId = id }
+
+/**
  * One request to /api. `signal` (FB-1): the person's Stop button; aborting it ends the request at once with a StoppedError,
  * which callers tell apart from a timeout (an AbortError from the time limit) with wasStopped().
  */
@@ -84,7 +91,7 @@ export async function callApi<T>(path: string, body?: unknown, timeoutMs = 30_00
   signal?.addEventListener("abort", stop)
   try {
     // Only server mode waits for a token; the demo starts its request at once, as before.
-    const auth = apiToken ? await authHeader() : {}
+    const auth: Record<string, string> = apiToken ? await authHeader() : demoVisitorId ? { "x-platypus-demo": demoVisitorId } : {}
     if (signal?.aborted) throw new StoppedError()
     const res = await fetch("/api" + path, {
       method: body === undefined ? "GET" : "POST",

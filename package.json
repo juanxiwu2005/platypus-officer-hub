@@ -22,6 +22,7 @@
     "test:english": "node --test scripts/check-english.test.mjs"
   },
   "dependencies": {
+    "@netlify/blobs": "11.1.14",
     "@supabase/auth-js": "2.120.0",
     "ical.js": "2.2.1",
     "mammoth": "^1.13.0",
