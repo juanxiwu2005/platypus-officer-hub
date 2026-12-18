@@ -49,7 +49,7 @@ h1, h2, h3 { font-family: var(--serif); font-weight: 600; letter-spacing: -.01em
 .seg { display:inline-flex; margin: 22px auto 0; padding:4px; border:1px solid var(--line); border-radius: 999px; background:var(--surface); }
 .seg button { border:0; background:none; color:var(--muted); font: 600 14px/1 var(--sans); padding: 9px 16px; border-radius: 999px; cursor:pointer; }
 .seg button[aria-pressed="true"] { background:var(--accent-soft); color:var(--accent-ink); }
-.plans { display:grid; grid-template-columns: repeat(3, 1fr); gap:16px; margin: 28px 0 10px; align-items: stretch; }
+.plans { display:grid; grid-template-columns: repeat(2, 1fr); gap:16px; margin: 28px auto 10px; max-width: 840px; align-items: stretch; }
 .plan { position:relative; display:flex; flex-direction:column; background:var(--surface); border:1px solid var(--line); border-radius: var(--r-lg); padding: 24px 22px; box-shadow: var(--elev-1); }
 .plan.featured { border: 2px solid var(--accent); }
 .badge { position:absolute; top:-12px; left:50%; transform: translateX(-50%); white-space:nowrap; background:var(--accent); color:var(--on-accent); font-size:12px; font-weight:700; padding: 4px 12px; border-radius:999px; }
@@ -144,7 +144,7 @@ footer { color:var(--muted); font-size:13px; text-align:center; padding: 32px 0 
   <div class="hero">
     <span class="eyebrow">Pricing</span>
     <h1>One price per club. Every officer and member included.</h1>
-    <p>Billed per semester (6 months). We invoice Arizona State University with 60-day payment terms, so you can add Platypus to your USG funding request.</p>
+    <p>Billed per semester (6 months). Start right away and cancel within 30 days at no cost. After that we invoice Arizona State University with 60-day payment terms, so you can add Platypus to your USG funding request.</p>
     <div class="seg" role="group" aria-label="Billing period">
       <button type="button" aria-pressed="true" data-term="1">1 semester</button>
       <button type="button" aria-pressed="false" data-term="2">Full year (2 semesters)</button>
@@ -152,21 +152,6 @@ footer { color:var(--muted); font-size:13px; text-align:center; padding: 32px 0 
   </div>
 
   <div class="plans">
-    <article class="plan" aria-labelledby="p-free">
-      <h2 id="p-free">Free</h2>
-      <p class="for">For a small club that wants to try Platypus first.</p>
-      <div class="price"><b>$0</b></div>
-      <p class="sub">No invoice needed.</p>
-      <a class="btn" href="/">Start free</a>
-      <ul>
-        <li>Events and tasks, one active event at a time</li>
-        <li>Reminder board in the app</li>
-        <li>Ask Platypus about ASU rules, with a monthly limit</li>
-        <li>Read the Playbook and the ASU community library</li>
-        <li>Download your own data any time</li>
-      </ul>
-    </article>
-
     <article class="plan featured" aria-labelledby="p-founding">
       <span class="badge">Founding offer · first 10 clubs</span>
       <h2 id="p-founding">Founding club</h2>
@@ -177,8 +162,6 @@ footer { color:var(--muted); font-size:13px; text-align:center; padding: 32px 0 
       <ul>
         <li class="lead">Everything in Club, plus:</li>
         <li>Setup with the founder: we import your members and build your first event together</li>
-        <li>Start now; we invoice after your USG request is approved</li>
-        <li>Full refund within 30 days if it isn't right for your club</li>
         <li>$99 per semester locked through Spring 2028</li>
       </ul>
     </article>
@@ -190,6 +173,7 @@ footer { color:var(--muted); font-size:13px; text-align:center; padding: 32px 0 
       <p class="sub" data-sub="149">About $25 a month. Invoice to ASU, net 60.</p>
       <a class="btn" href="#quote" data-plan="club">Get a quote</a>
       <ul>
+        <li>Cancel within 30 days and pay nothing</li>
         <li>Unlimited events and task workflows</li>
         <li>Email reminders: one email on a day someone has reminders, never on days without</li>
         <li>Ask Platypus about ASU and USG rules, with sources (fair use)</li>
@@ -201,15 +185,15 @@ footer { color:var(--muted); font-size:13px; text-align:center; padding: 32px 0 
       </ul>
     </article>
   </div>
-  <p class="note">Members and officers never pay. Campus-wide license for a university or student government? <a href="#contact">Contact us</a>.</p>
+  <p class="note">No free plan: every club picks one of these. Members and officers never pay. Campus-wide license for a university or student government? <a href="#contact">Contact us</a>.</p>
 
   <section aria-labelledby="how">
     <h2 id="how">How clubs pay</h2>
     <p class="intro">No personal card and no money out of your own pocket.</p>
     <div class="steps">
+      <div class="step"><h3>Start, and decide within 30 days</h3><p>Pick a plan and start right away. Cancel within 30 days of your start date and you owe nothing.</p></div>
       <div class="step"><h3>Add it to your USG request</h3><p>USG Tempe's spending rules list software or subscriptions an organization needs to operate as an operating expense. Use the quote below.</p></div>
-      <div class="step"><h3>We invoice ASU</h3><p>Platypus Hub sends an invoice made out to Arizona State University. Payment is due 60 days after the invoice date.</p></div>
-      <div class="step"><h3>USG pays us directly</h3><p>Your USG funds pay Platypus Hub. The club's access runs 6 months from the start date for each semester.</p></div>
+      <div class="step"><h3>We invoice ASU on day 30</h3><p>The invoice goes to Arizona State University 30 days after your start date and is due 60 days later. USG pays Platypus Hub directly.</p></div>
     </div>
   </section>
 
@@ -218,25 +202,26 @@ footer { color:var(--muted); font-size:13px; text-align:center; padding: 32px 0 
     <p class="intro">Every feature listed here is in Platypus today.</p>
     <div class="table-wrap">
       <table class="compare">
-        <thead><tr><th scope="col">Feature</th><th scope="col">Free</th><th scope="col">Founding club</th><th scope="col">Club</th></tr></thead>
+        <thead><tr><th scope="col">Feature</th><th scope="col">Founding club</th><th scope="col">Club</th></tr></thead>
         <tbody>
-          <tr class="group"><th colspan="4" scope="colgroup">Plan and remind</th></tr>
-          <tr><th scope="row">Events with task workflows, owners and due dates</th><td>1 active event</td><td>Unlimited</td><td>Unlimited</td></tr>
-          <tr><th scope="row">Reminder board: who is behind, waiting or stuck</th><td class="yes" aria-label="Included">✓</td><td class="yes" aria-label="Included">✓</td><td class="yes" aria-label="Included">✓</td></tr>
-          <tr><th scope="row">Email reminders, combined into one email per day</th><td class="no" aria-label="Not included">—</td><td class="yes" aria-label="Included">✓</td><td class="yes" aria-label="Included">✓</td></tr>
-          <tr class="group"><th colspan="4" scope="colgroup">Ask and learn</th></tr>
-          <tr><th scope="row">Ask Platypus about ASU and USG rules, with sources</th><td>Monthly limit</td><td>Fair use</td><td>Fair use</td></tr>
-          <tr><th scope="row">Read the Playbook and the ASU community library</th><td class="yes" aria-label="Included">✓</td><td class="yes" aria-label="Included">✓</td><td class="yes" aria-label="Included">✓</td></tr>
-          <tr><th scope="row">Write and import your club's own tips</th><td class="no" aria-label="Not included">—</td><td class="yes" aria-label="Included">✓</td><td class="yes" aria-label="Included">✓</td></tr>
-          <tr class="group"><th colspan="4" scope="colgroup">Team and handover</th></tr>
-          <tr><th scope="row">Five-step officer handover</th><td class="no" aria-label="Not included">—</td><td class="yes" aria-label="Included">✓</td><td class="yes" aria-label="Included">✓</td></tr>
-          <tr><th scope="row">Meeting time with calendar busy times</th><td class="no" aria-label="Not included">—</td><td class="yes" aria-label="Included">✓</td><td class="yes" aria-label="Included">✓</td></tr>
-          <tr><th scope="row">Cheers to thank your team</th><td class="no" aria-label="Not included">—</td><td class="yes" aria-label="Included">✓</td><td class="yes" aria-label="Included">✓</td></tr>
-          <tr class="group"><th colspan="4" scope="colgroup">Account and billing</th></tr>
-          <tr><th scope="row">Download your data</th><td>Your own</td><td>Whole club</td><td>Whole club</td></tr>
-          <tr><th scope="row">Setup with the founder</th><td class="no" aria-label="Not included">—</td><td class="yes" aria-label="Included">✓</td><td class="no" aria-label="Not included">—</td></tr>
-          <tr><th scope="row">Invoice to ASU, net 60</th><td class="no" aria-label="Not included">—</td><td class="yes" aria-label="Included">✓</td><td class="yes" aria-label="Included">✓</td></tr>
-          <tr><th scope="row">Price per semester (6 months)</th><td>$0</td><td>$99, locked through Spring 2028</td><td>$149</td></tr>
+          <tr class="group"><th colspan="3" scope="colgroup">Plan and remind</th></tr>
+          <tr><th scope="row">Events with task workflows, owners and due dates</th><td>Unlimited</td><td>Unlimited</td></tr>
+          <tr><th scope="row">Reminder board: who is behind, waiting or stuck</th><td class="yes" aria-label="Included">✓</td><td class="yes" aria-label="Included">✓</td></tr>
+          <tr><th scope="row">Email reminders, combined into one email per day</th><td class="yes" aria-label="Included">✓</td><td class="yes" aria-label="Included">✓</td></tr>
+          <tr class="group"><th colspan="3" scope="colgroup">Ask and learn</th></tr>
+          <tr><th scope="row">Ask Platypus about ASU and USG rules, with sources</th><td>Fair use</td><td>Fair use</td></tr>
+          <tr><th scope="row">Read the Playbook and the ASU community library</th><td class="yes" aria-label="Included">✓</td><td class="yes" aria-label="Included">✓</td></tr>
+          <tr><th scope="row">Write and import your club's own tips</th><td class="yes" aria-label="Included">✓</td><td class="yes" aria-label="Included">✓</td></tr>
+          <tr class="group"><th colspan="3" scope="colgroup">Team and handover</th></tr>
+          <tr><th scope="row">Five-step officer handover</th><td class="yes" aria-label="Included">✓</td><td class="yes" aria-label="Included">✓</td></tr>
+          <tr><th scope="row">Meeting time with calendar busy times</th><td class="yes" aria-label="Included">✓</td><td class="yes" aria-label="Included">✓</td></tr>
+          <tr><th scope="row">Cheers to thank your team</th><td class="yes" aria-label="Included">✓</td><td class="yes" aria-label="Included">✓</td></tr>
+          <tr class="group"><th colspan="3" scope="colgroup">Account and billing</th></tr>
+          <tr><th scope="row">Download your data</th><td>Whole club</td><td>Whole club</td></tr>
+          <tr><th scope="row">Setup with the founder</th><td class="yes" aria-label="Included">✓</td><td class="no" aria-label="Not included">—</td></tr>
+          <tr><th scope="row">Cancel within 30 days at no cost</th><td class="yes" aria-label="Included">✓</td><td class="yes" aria-label="Included">✓</td></tr>
+          <tr><th scope="row">Invoice to ASU 30 days after start, net 60</th><td class="yes" aria-label="Included">✓</td><td class="yes" aria-label="Included">✓</td></tr>
+          <tr><th scope="row">Price per semester (6 months)</th><td>$99, locked through Spring 2028</td><td>$149</td></tr>
         </tbody>
       </table>
     </div>
@@ -275,7 +260,7 @@ footer { color:var(--muted); font-size:13px; text-align:center; padding: 32px 0 
           <tfoot><tr><td colspan="3">Total (USD)</td><td class="num" id="d-total"></td></tr></tfoot>
         </table>
         <div class="terms">
-          <div><h4>Payment terms</h4><p>Net 60 from the invoice date</p></div>
+          <div><h4>Payment terms</h4><p>Invoice 30 days after the start date, due net 60</p></div>
           <div><h4>Payment method</h4><p>Invoice to Arizona State University</p></div>
           <div><h4>Billing period</h4><p>Per semester (6 months)</p></div>
         </div>
@@ -289,11 +274,12 @@ footer { color:var(--muted); font-size:13px; text-align:center; padding: 32px 0 
     <h2 id="faq">Questions</h2>
     <div class="faq">
       <details><summary>Can we pay with USG funds?</summary><p>Yes, that is how most clubs pay. USG Tempe's spending rules list software or subscriptions an organization needs to operate as an operating expense. Attach the quote above to your request; USG decides each request.</p></details>
-      <details><summary>Who gets the invoice, and when is it due?</summary><p>Platypus Hub makes the invoice out to Arizona State University, as USG asks, and USG pays us directly. Payment is due 60 days after the invoice date, which leaves time for your funding request to go through.</p></details>
+      <details><summary>Who gets the invoice, and when is it due?</summary><p>Platypus Hub makes the invoice out to Arizona State University, as USG asks, and USG pays us directly. We send it 30 days after your start date, and payment is due 60 days after the invoice date. That is about 90 days from the start, which leaves time for your funding request to go through.</p></details>
       <details><summary>What counts as a semester?</summary><p>Six months of access from your start month. A full year is two semesters.</p></details>
       <details><summary>Do members or officers pay?</summary><p>No. The club pays one price, and every officer and member uses Platypus at no cost to them.</p></details>
-      <details><summary>Can a founding club start before USG approves the request?</summary><p>Yes. Founding clubs can start right away, and we send the invoice once your USG request is approved.</p></details>
-      <details><summary>What if Platypus isn't right for us?</summary><p>Founding clubs get a full refund within 30 days. On any plan, the president can download a full club backup at any time.</p></details>
+      <details><summary>Is there a free plan?</summary><p>No. Every club picks the Founding club or Club plan. You can start right away and cancel within 30 days at no cost.</p></details>
+      <details><summary>Can we start before USG approves the request?</summary><p>Yes. Any club can start right away. Nothing is invoiced in the first 30 days, and the invoice that follows is due 60 days later.</p></details>
+      <details><summary>What if Platypus isn't right for us?</summary><p>Cancel within 30 days of your start date and you pay nothing. On either plan, the president can download a full club backup at any time.</p></details>
       <details><summary>What happens to the founding rate later?</summary><p>The first 10 paying clubs keep $99 per semester through Spring 2028, even after the regular price applies to new clubs.</p></details>
     </div>
   </section>
@@ -346,7 +332,7 @@ footer { color:var(--muted); font-size:13px; text-align:center; padding: 32px 0 
     var club = $("q-club").value.trim(), person = $("q-person").value.trim()
     var parts = ($("q-start").value || "").split("-"), s = parts.length === 2 ? new Date(Number(parts[0]), Number(parts[1]) - 1, 1) : start
     var end = new Date(s.getFullYear(), s.getMonth() + 6 * terms, 0)
-    var valid = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 30)
+    var valid = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 60)
     var initials = (club || "CLUB").replace(/[^A-Za-z0-9 ]/g, "").split(/\s+/).filter(Boolean).map(function (w) { return w[0] }).join("").slice(0, 5).toUpperCase() || "CLUB"
     $("d-no").textContent = "PQ-" + today.getFullYear() + pad(today.getMonth() + 1) + pad(today.getDate()) + "-" + initials
     $("d-date").textContent = fmt(today)
@@ -360,9 +346,13 @@ footer { color:var(--muted); font-size:13px; text-align:center; padding: 32px 0 
     $("d-unit").textContent = money(PRICES[plan])
     $("d-amount").textContent = money(PRICES[plan] * terms)
     $("d-total").textContent = money(PRICES[plan] * terms)
-    var notes = plan === "founding"
-      ? ["Founding club rate, $99 per semester, locked through Spring 2028 (regular price $149).", "Includes setup with the founder: member import and the club's first event.", "Invoice sent after the club's USG funding request is approved. Full refund within 30 days."]
-      : ["Includes all Club plan features for every officer and member."]
+    var invoice = new Date(s.getFullYear(), s.getMonth(), s.getDate() + 30)
+    var due = new Date(invoice.getFullYear(), invoice.getMonth(), invoice.getDate() + 60)
+    var notes = (plan === "founding"
+      ? ["Founding club rate, $99 per semester, locked through Spring 2028 (regular price $149).", "Includes setup with the founder: member import and the club's first event."]
+      : ["Includes all Club plan features for every officer and member."]).concat([
+        "The club may cancel within 30 days of the start date at no charge.",
+        "Invoice to Arizona State University on " + fmt(invoice) + ", payment due " + fmt(due) + " (net 60)."])
     var list = $("d-notes"); list.textContent = ""
     notes.forEach(function (n) { var li = document.createElement("li"); li.textContent = n; list.appendChild(li) })
   }
