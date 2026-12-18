@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState, type FormEvent, type InputHTMLAttri
 import { Logo } from "../../components/icons"
 import type { SeatsResponse } from "../contract"
 import type { Auth } from "./auth"
-import { PRIVACY_PATH, policyAcceptance } from "./consent"
+import { PRICING_PATH, PRIVACY_PATH, policyAcceptance } from "./consent"
 import { fill, serverCopy as c } from "./copy"
 import { parseInvite, passwordProblems, validEmail, type Invite } from "./forms"
 
@@ -25,7 +25,7 @@ export function AuthLayout({ title, children, below, wide = false }: { title: st
       {children}
     </main>
     {below && <div className="server-below">{below}</div>}
-    <footer className="server-footer">{c.footer} · <PolicyLink testId="privacy-footer">{c.privacy}</PolicyLink></footer>
+    <footer className="server-footer">{c.footer} · <PolicyLink testId="privacy-footer">{c.privacy}</PolicyLink> · <a href={PRICING_PATH} className="server-policy-link" data-testid="pricing-footer">{c.pricing}</a></footer>
   </div>
 }
 

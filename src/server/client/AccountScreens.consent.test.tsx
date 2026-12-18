@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { AccountFlow, PolicyUpdate } from "./AccountScreens"
 import type { Auth } from "./auth"
-import { PRIVACY_PATH, PRIVACY_POLICY_VERSION } from "./consent"
+import { PRICING_PATH, PRIVACY_PATH, PRIVACY_POLICY_VERSION } from "./consent"
 import { serverCopy as c } from "./copy"
 
 afterEach(cleanup)
@@ -31,6 +31,7 @@ describe("sign-up Privacy Policy consent", () => {
     expect((screen.getByRole("button", { name: c.signUp.submit }) as HTMLButtonElement).disabled).toBe(true)
     expect(screen.getByTestId("privacy-signup").getAttribute("href")).toBe(PRIVACY_PATH)
     expect(screen.getByTestId("privacy-footer").getAttribute("href")).toBe(PRIVACY_PATH)
+    expect(screen.getByTestId("pricing-footer").getAttribute("href")).toBe(PRICING_PATH)
     expect(screen.getByText(/content license and research terms in Section 7/)).toBeTruthy()
   })
 
