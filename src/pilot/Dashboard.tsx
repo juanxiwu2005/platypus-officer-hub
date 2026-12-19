@@ -2,6 +2,7 @@ import { useEffect, useState } from "react"
 import { PageHead } from "../components/Page"
 import { ApiError, callApi } from "../lib/api"
 import { useServerSession } from "../server/session"
+import { BusinessMetricsView } from "../admin/BusinessMetrics"
 import { AnswerReports } from "./AnswerReports"
 import { PILOT_HISTORY_DAYS, pilotCsv, type PilotCursor, type PilotReport, type PilotReportKind } from "./contract"
 
@@ -19,25 +20,27 @@ function exportPage(report: PilotReport, view: PilotReportKind) {
   setTimeout(() => URL.revokeObjectURL(url), 1_000)
 }
 
-type AdminView = "pilot" | "reports"
+type AdminView = "business" | "pilot" | "reports"
 /** netlify/functions/pilot-analytics.mts answers this (404) while pilot collection is switched off, before any account check. */
 const PILOT_OFF = "Pilot measurement has not been started on this server."
 
 /**
- * The operator page. Pilot usage (opt-in pilot analytics) and Reported answers (src/pilot/reports.ts) are separate views: each has
- * its own endpoint, and Reported answers works even when pilot collection is switched off, so the page opens on it.
+ * The operator page. Business (src/admin/metrics.ts, aggregates for running Platypus), Pilot usage (opt-in pilot analytics) and
+ * Reported answers (src/pilot/reports.ts) are separate views, each with its own endpoint. Business and Reported answers work even
+ * when pilot collection is switched off; the page opens on Business (Juanxi 2026-12-19).
  */
 export default function PilotDashboard() {
   const session = useServerSession()
-  const [admin, setAdmin] = useState<AdminView>("reports")
+  const [admin, setAdmin] = useState<AdminView>("business")
   if (!session || session.test?.actingAs) return <p role="status">Pilot analytics is unavailable.</p>
   return <>
     <PageHead path="/admin" title="Admin" />
     <div className="action-row"><div className="seg" role="group" aria-label="Admin view">
+      <button type="button" aria-pressed={admin === "business"} onClick={() => setAdmin("business")}>Business</button>
       <button type="button" aria-pressed={admin === "pilot"} onClick={() => setAdmin("pilot")}>Pilot usage</button>
       <button type="button" aria-pressed={admin === "reports"} onClick={() => setAdmin("reports")}>Reported answers</button>
     </div></div>
-    {admin === "pilot" ? <Dashboard /> : <div className="card"><AnswerReports /></div>}
+    {admin === "business" ? <BusinessMetricsView /> : admin === "pilot" ? <Dashboard /> : <div className="card"><AnswerReports /></div>}
   </>
 }
 
