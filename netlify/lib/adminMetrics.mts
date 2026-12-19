@@ -113,12 +113,15 @@ export function supabaseAdminMetricsDb(c: SupabaseConfig): AdminMetricsDb {
   }
 }
 
+function within<T>(work: Promise<T>): Promise<T> {
+  return Promise.race([work, new Promise<never>((_, reject) => setTimeout(() => reject(new Error("timeout")), 4_000))])
+}
+
 /** Demo AI counts from the Netlify Blobs store that netlify/lib/demoAccess.mts writes ("demo-ai-limits"). Read-only. */
 export function blobDemoReader(): DemoReader {
   return {
     async usage(days) {
       const store = getStore({ name: "demo-ai-limits", consistency: "strong" })
-      const within = <T>(work: Promise<T>) => Promise.race([work, new Promise<never>((_, reject) => setTimeout(() => reject(new Error("timeout")), 4_000))])
       const counts = await within(Promise.all(days.map(d => store.get(`site/${d}`, { type: "json" }) as Promise<unknown>)))
       let visitors: number | null = null
       try {
