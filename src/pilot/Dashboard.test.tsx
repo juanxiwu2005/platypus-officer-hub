@@ -14,6 +14,7 @@ const pilotOff = () => Response.json({ message: "Pilot measurement has not been 
 function stubApi(reports: (url: string) => Response, pilot: () => Response = pilotOff) {
   const fetcher = vi.fn(async (input: RequestInfo | URL) => {
     const url = String(input)
+    if (url.startsWith("/api/admin-metrics")) return Response.json({ state: "not_set_up" })
     return url.startsWith("/api/pilot-reports") ? reports(url) : pilot()
   })
   vi.stubGlobal("fetch", fetcher)
@@ -33,8 +34,9 @@ describe("admin page: reported answers", () => {
       report({ done: true, question: "Old question", answer: "Old answer" }),
     ] }))
     open()
-    // The page opens on Reported answers, which works while the pilot is off.
-    expect(screen.getByRole("button", { name: "Reported answers" }).getAttribute("aria-pressed")).toBe("true")
+    // The page opens on Business (2026-12-19); Reported answers still works while the pilot is off.
+    expect(screen.getByRole("button", { name: "Business" }).getAttribute("aria-pressed")).toBe("true")
+    fireEvent.click(screen.getByRole("button", { name: "Reported answers" }))
     expect((await screen.findByTestId("admin-reports-count")).textContent).toBe("2 open of 3.")
     fireEvent.click(screen.getByRole("button", { name: "Pilot usage" }))
     expect(await screen.findByText("Pilot measurement has not been started on this server.", { exact: false })).toBeTruthy()
