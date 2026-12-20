@@ -1,0 +1,27 @@
+/* Business view of the operator page (/#/admin, src/admin/BusinessMetrics.tsx). Loaded with that view only. */
+.ad-business { display: grid; gap: 16px; }
+.ad-business h2 { font-size: var(--fs-lg); margin: 0 0 8px; }
+.ad-two { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); }
+.ad-tiles { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); margin: 8px 0; }
+.ad-tile { display: grid; gap: 2px; padding: 12px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface-2); }
+.ad-tile b { font-size: var(--fs-2xl); font-family: var(--serif); font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
+.ad-tile span { font-size: var(--fs-sm); color: var(--ink); }
+.ad-tile small { font-size: var(--fs-xs); color: var(--muted); }
+.ad-tbl td, .ad-tbl th { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ad-tbl td:first-child { white-space: normal; }
+.ad-cohort td, .ad-cohort th { text-align: center; }
+
+/* Single-series column chart: one hue (accent), 4px rounded data end, 2px surface gap between columns. */
+.ad-columns { display: flex; align-items: flex-end; gap: 2px; height: 140px; margin: 12px 0; padding-bottom: 20px; border-bottom: 1px solid var(--line); }
+.ad-col { position: relative; flex: 1 1 0; height: 100%; display: flex; align-items: flex-end; justify-content: center; min-width: 0; }
+.ad-col-bar { display: block; width: min(28px, 70%); height: var(--v); min-height: 2px; background: var(--accent); border-radius: var(--r-xs) var(--r-xs) 0 0; }
+.ad-col:hover .ad-col-bar { background: var(--accent-ink); }
+.ad-col-label { position: absolute; bottom: -20px; font-size: var(--fs-xs); color: var(--muted); white-space: nowrap; }
+.ad-columns .ad-col:nth-child(even) .ad-col-label { visibility: hidden; }
+
+/* Activation funnel: label, bar, number. */
+.ad-funnel { list-style: none; padding: 0; margin: 8px 0 0; display: grid; gap: 8px; }
+.ad-funnel li { display: grid; grid-template-columns: minmax(120px, 1fr) 2fr auto; gap: 8px; align-items: center; font-size: var(--fs-sm); }
+.ad-funnel-track { display: block; height: 10px; background: var(--surface-2); border-radius: var(--r-xs); }
+.ad-funnel-bar { display: block; height: 100%; width: var(--v); background: var(--accent); border-radius: var(--r-xs); }
+.ad-funnel-num { font-variant-numeric: tabular-nums; }
